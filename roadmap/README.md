@@ -17,7 +17,7 @@ end (`git log --grep='^Step: '`). Standing while "Next" runs:
   `acquisition-mcp/tests/goldens/counted_tasks.txt`.
 - New work on `acq web`'s pages is parked (the frontends' "Not
   doing"); a fault in what a page does today is still fixed. Parked
-  with it: #285, #302, #327, #323 to #326, #182's and #194's rest,
+  with it: #285, #302, #327, #372, #323 to #326, #182's and #194's rest,
   the pages' goldens held another way, and 4-full's parts 2 and 3.
 - The reading rule of `AGENTS.md`, "The workspace", is a trial until
   the sitting of `audits/reading-2026-11/README.md` is run again.
@@ -26,10 +26,14 @@ end (`git log --grep='^Step: '`). Standing while "Next" runs:
 
 In order. A session takes the first item (C180), skipping one that
 names a wait not yet met, without a planning session; an item leaves
-when its step closes or the owner strikes it. Whether item 2 goes
-ahead of item 1 is the owner's (#370).
+when its step closes or the owner strikes it.
 
-1. What is left of the programme after the whole-project review,
+1. The desktop GUI (C202), in the order of `briefs/desktop-design.md`
+   §4. The search's answers shaped for a tree are built. Next the
+   read-only window: a design session for its own rules, then the
+   owner's ruling on it, then the crate. While that ruling is
+   waited on, item 2's steps are taken.
+2. What is left of the programme after the whole-project review,
    each its own step. `audits/whole-review-2026-11/NEXT.md` says what
    each is; its table is as it stood on 2026-11-25.
    - B5's account half: `Account`'s fields made private. Its router
@@ -43,10 +47,6 @@ ahead of item 1 is the owner's (#370).
      (#66's comment of 2026-11-09 says it goes at once). Whether to
      count that send is then put to the owner, the test before the
      question (C179).
-2. The desktop GUI (C202), in the order of `briefs/desktop-design.md`
-   §4. The search's answers shaped for a tree are built. Next the
-   read-only window: a design session for its own rules, then the
-   owner's ruling, then the crate.
 3. The rest of the test-shape group's t6 (#142): the seeds not yet
    read from the seeded world, and the door's corpus. t7 (#143) only
    if t6 shows the shape pays.
