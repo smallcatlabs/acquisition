@@ -118,7 +118,7 @@ async fn a_quote_with_no_daemon_is_the_one_note() {
         .unwrap()
         .record_login("Alice#1234", "u-q", false, 1, &[])
         .unwrap();
-    acquisition_store::Store::open(&acquisition_store::account_path(&dir, "Alice#1234"))
+    acquisition_store::Store::open(&acquisition_store::index::account_path(&dir, "Alice#1234"))
         .unwrap()
         .record(
             &acquisition_store::Endpoint::Profile,
@@ -829,7 +829,7 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
         .unwrap()
         .record_login(PLANTED_USER, PLANTED_UUID, false, 1_000, &[])
         .unwrap();
-    let store_file = acquisition_store::account_path(&mock, PLANTED_USER);
+    let store_file = acquisition_store::index::account_path(&mock, PLANTED_USER);
     acquisition_store::Store::open(&store_file)
         .unwrap()
         .record(
@@ -1411,7 +1411,8 @@ mod kept {
 
     use acquisition_store::backup::sqlite_files;
     use acquisition_store::corpus::{Membership, RealmScope};
-    use acquisition_store::{Annotations, Store, account_path};
+    use acquisition_store::index::account_path;
+    use acquisition_store::{Annotations, Index, Store};
     use acquisition_verbs::backup::{self as kept, Held};
     use acquisition_verbs::{Account, Door, Frontend};
     use serde_json::{Value, json};
@@ -1823,5 +1824,36 @@ mod kept {
             ),
             (15, 4, 1)
         );
+    }
+
+    /// C201 — a renamed account's backup and restore: the seeded owner's
+    /// account renamed at GGG (`Alicia#9`, the same uuid) keeps the facts
+    /// file it had, and its backup holds that file, history and all; with
+    /// the three files removed, the restore puts the facts back into the
+    /// file the entry names, never one the new name gives, and the
+    /// documents read as they did before.
+    #[test]
+    fn c201_a_renamed_accounts_backup_round_trips_its_history() {
+        let (s, _) = seeded_world(seeded::Seeded::owner());
+        Index::load(&s.mock)
+            .unwrap()
+            .record_login("Alicia#9", seeded::ALICE_UUID, false, KEPT_AT, &[])
+            .unwrap();
+        let alicia = frontend(&s.mock).account(Some("Alicia#9")).unwrap();
+        let file = account_path(&s.mock, seeded::ALICE);
+        assert_eq!(alicia.entry.facts_path(&s.mock), file);
+        let before = held_now(&s.mock);
+        let dir = s.mock.parent().unwrap().join("backup");
+        let made = kept::backup(&alicia, &dir, KEPT_AT).unwrap();
+        assert_eq!(made.manifest.account.name, "Alicia#9");
+        assert_eq!(made.manifest.facts.as_ref().unwrap().file, "Alice_1234.db");
+        for file in kept_files(&s.mock) {
+            remove_with_logs(&file);
+        }
+        let restored = kept::restore(&alicia, &dir, KEPT_AT).unwrap();
+        assert_eq!(restored.restored.len(), 3, "{:?}", restored.standing);
+        assert_eq!(restored.restored[0].path, file.display().to_string());
+        assert!(!account_path(&s.mock, "Alicia#9").exists());
+        assert_eq!(held_now(&s.mock), before);
     }
 }

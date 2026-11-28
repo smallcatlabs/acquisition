@@ -11,7 +11,8 @@ use crate::harness;
 use std::time::{Duration, Instant};
 
 use acquisition_plan::{PolicyWrite, put_sync_policy};
-use acquisition_store::{Annotations, Endpoint, Index, Provenance, Store, account_path};
+use acquisition_store::index::account_path;
+use acquisition_store::{Annotations, Endpoint, Index, Provenance, Store};
 use harness::{Mcp, spawn_daemon};
 use serde_json::{Value, json};
 

@@ -13,7 +13,8 @@ use std::process::Output;
 use acquisition_plan::price::Buyout;
 use acquisition_plan::shop::{Cell, Page, ShopRender, Verdict};
 use acquisition_plan::{PolicyWrite, SyncPolicy, put_sync_policy};
-use acquisition_store::{Annotations, Endpoint, Index, Provenance, Store, account_path};
+use acquisition_store::index::account_path;
+use acquisition_store::{Annotations, Endpoint, Index, Provenance, Store};
 use serde_json::{Value, json};
 
 use crate::harness;

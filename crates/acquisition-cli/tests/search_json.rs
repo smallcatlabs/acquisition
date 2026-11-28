@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 
 use acquisition_search::answer::PLACE_ORDER_WORDS;
-use acquisition_store::{Endpoint, Index, Store, account_path};
+use acquisition_store::index::account_path;
+use acquisition_store::{Endpoint, Index, Store};
 use serde_json::{Value, json};
 
 use crate::harness;

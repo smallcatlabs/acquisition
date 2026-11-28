@@ -4,9 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
-use acquisition_store::{
-    Annotations, Endpoint, Index, IntentValue, Provenance, Store, account_path,
-};
+use acquisition_store::index::account_path;
+use acquisition_store::{Annotations, Endpoint, Index, IntentValue, Provenance, Store};
 use serde_json::{Value, json};
 
 use crate::harness;

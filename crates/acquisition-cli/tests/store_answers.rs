@@ -11,7 +11,8 @@
 use std::path::{Path, PathBuf};
 
 use acquisition_store::bound::LISTED;
-use acquisition_store::{Endpoint, Index, Store, account_path};
+use acquisition_store::index::account_path;
+use acquisition_store::{Endpoint, Index, Store};
 use serde_json::{Value, json};
 
 use crate::harness;

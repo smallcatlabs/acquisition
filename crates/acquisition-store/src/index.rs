@@ -6,10 +6,21 @@
 //! at start (the keyring crate cannot enumerate). Secrets never live here.
 //!
 //! C50 (the stable account key): `accounts.json` maps username,
-//! discriminator and provider to the uuid; fact files are named by
-//! username ([`account_path`]; what an account holds now is refetchable,
-//! the history they hold is not, C201), annotation files by uuid
-//! (`annotations_path`, `annotations.rs`).
+//! discriminator and provider to the uuid; annotation files are named by
+//! uuid (`annotations_path`, `annotations.rs`).
+//!
+//! C201 (the history in an account's facts is kept state): a facts file
+//! is never moved or copied, since SQLite's file, `-wal` and `-shm`
+//! cannot be renamed safely while a process holds them. So an account
+//! keeps the file it has across a rename at GGG: the entry names its
+//! file ([`AccountEntry::facts_file`]) wherever it differs from what its
+//! username gives ([`account_path`]), and every door opens the file its
+//! entry names ([`AccountEntry::facts_path`]). One function says which
+//! file an account has ([`Index::facts_for`]): the one the uuid's entry
+//! has; else what the username gives; else, where another entry's file
+//! already has that name, one made from the uuid. The daemon binds each
+//! username it meets to its file for its lifetime ([`FactsBinding`]), so
+//! a job in flight across a rename lands in the one file.
 
 use std::path::{Path, PathBuf};
 
@@ -46,6 +57,14 @@ pub struct AccountEntry {
     /// it reads and writes unchanged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keyring_names: Vec<String>,
+    /// C201: the name of the account's facts file in the store directory,
+    /// where it differs from what the username gives: the file an
+    /// account renamed at GGG already had, or one made from its uuid where
+    /// another entry's file has its username's name. Absent otherwise, so
+    /// an index of accounts never renamed is written as before. An entry
+    /// that has a file never changes it ([`AccountEntry::facts_name`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facts_file: Option<String>,
 }
 
 /// An entry as a file may hold it: files an earlier build wrote carry
@@ -62,6 +81,8 @@ struct StoredEntry {
     keyring_names: Vec<String>,
     #[serde(default)]
     keyring_name: Option<String>,
+    #[serde(default)]
+    facts_file: Option<String>,
 }
 
 impl From<StoredEntry> for AccountEntry {
@@ -78,11 +99,32 @@ impl From<StoredEntry> for AccountEntry {
             persisted: e.persisted,
             uuid: e.uuid,
             keyring_names: names,
+            facts_file: e.facts_file,
         }
     }
 }
 
 impl AccountEntry {
+    /// The name of the facts file this entry has: the one it names, else
+    /// what its username gives.
+    pub fn facts_name(&self) -> String {
+        self.facts_file
+            .clone()
+            .unwrap_or_else(|| facts_name_of(&self.username))
+    }
+
+    /// C201: the account's facts file under the store directory `dir`,
+    /// the one file every door opens for it, kept across a rename.
+    pub fn facts_path(&self, dir: &Path) -> PathBuf {
+        dir.join(self.facts_name())
+    }
+
+    /// The entry's file recorded as `file`: named only where its username
+    /// gives another.
+    fn keep_facts(&mut self, file: String) {
+        self.facts_file = (file != facts_name_of(&self.username)).then_some(file);
+    }
+
     /// Add each of `names` the entry does not carry yet, in order.
     fn hold(&mut self, names: &[String]) {
         for name in names {
@@ -159,14 +201,88 @@ impl std::error::Error for Resolve {}
 /// without case, since a filesystem may fold it. The escape puts `~`
 /// before the stem, a character `filename_safe` never emits, so an
 /// escaped name can meet no username's file and two stems never meet in
-/// one escaped name.
+/// one escaped name. What a username gives, not the file an account has:
+/// a door opens the file its entry names ([`AccountEntry::facts_path`]),
+/// kept across a rename (C201).
 pub fn account_path(dir: &Path, username: &str) -> PathBuf {
+    dir.join(facts_name_of(username))
+}
+
+/// The facts file's name `username` gives: [`account_path`]'s, without
+/// a directory.
+fn facts_name_of(username: &str) -> String {
     let stem = filename_safe(username);
     let lower = stem.to_ascii_lowercase();
     let reserved = RESERVED_STEMS.contains(&lower.as_str()) || lower.ends_with(".annotations");
     match reserved {
-        true => dir.join(format!("{ESCAPE}{stem}.db")),
-        false => dir.join(format!("{stem}.db")),
+        true => format!("{ESCAPE}{stem}.db"),
+        false => format!("{stem}.db"),
+    }
+}
+
+/// C201: the facts file's name made from an account's uuid, for a
+/// username whose file another account already has. `~`, the escape, is
+/// outside [`filename_safe`]'s alphabet and starts no reserved stem with
+/// `facts-`, so it meets no username's file.
+fn uuid_facts_name(uuid: &str) -> String {
+    format!("{ESCAPE}facts-{}.db", filename_safe(uuid))
+}
+
+/// C201, decision 3 of the step that built it: which facts file each
+/// username a daemon met names, for the daemon's lifetime. Bound at its
+/// restore (each entry's username to its file, [`FactsBinding::of`]), at
+/// a profile response's landing (the job's username to the file
+/// [`Index::facts_for`] gives) and at a rename (the new name to the old
+/// name's file, the old name kept, [`FactsBinding::rename`]); never
+/// unbound. A name never bound names what its username gives, as before
+/// any rename. A landing asks this, never the index, so a job in flight
+/// across a rename, or submitted before the rename's index write, lands
+/// in the one file.
+#[derive(Debug, Default, Clone)]
+pub struct FactsBinding {
+    names: std::collections::HashMap<String, String>,
+}
+
+impl FactsBinding {
+    /// Each of the index's entries' usernames bound to its file.
+    pub fn of(index: &Index) -> FactsBinding {
+        FactsBinding {
+            names: index
+                .entries
+                .iter()
+                .map(|e| (e.username.clone(), e.facts_name()))
+                .collect(),
+        }
+    }
+
+    /// `username` bound to `file`, the one decision 2's function gave.
+    pub fn bind(&mut self, username: &str, file: String) {
+        self.names.insert(username.to_string(), file);
+    }
+
+    /// A rename: `to` bound to the file `from` names, and `from` kept.
+    /// The empty name a session holds before its login lands names no
+    /// file and binds nothing.
+    pub fn rename(&mut self, from: &str, to: &str) {
+        if from.is_empty() || from == to {
+            return;
+        }
+        let file = self.name(from);
+        self.names.insert(from.to_string(), file.clone());
+        self.names.insert(to.to_string(), file);
+    }
+
+    /// The name of the facts file `username` names.
+    pub fn name(&self, username: &str) -> String {
+        self.names
+            .get(username)
+            .cloned()
+            .unwrap_or_else(|| facts_name_of(username))
+    }
+
+    /// The facts file `username` names under the store directory `dir`.
+    pub fn path(&self, dir: &Path, username: &str) -> PathBuf {
+        dir.join(self.name(username))
     }
 }
 
@@ -306,13 +422,41 @@ impl Index {
         .or_else(|| self.entries.iter().position(|e| e.username == username))
     }
 
+    /// C201: the name of the facts file the account `uuid`, known as
+    /// `username` now, has: the one the uuid's entry has; else the one a
+    /// uuid-less entry wearing `username` has (the same account, before
+    /// uuids, which [`Self::record_login`] adopts); else what the username
+    /// gives, unless another entry's file already has that name (an
+    /// account renamed away from it keeps it), and then one made from the
+    /// uuid. A pure function of the index: an entry that has a file is
+    /// never given another.
+    pub fn facts_for(&self, uuid: &str, username: &str) -> String {
+        if let Some(e) = self
+            .entries
+            .iter()
+            .find(|e| e.uuid.as_deref() == Some(uuid))
+            .or_else(|| {
+                self.entries
+                    .iter()
+                    .find(|e| e.uuid.is_none() && e.username == username)
+            })
+        {
+            return e.facts_name();
+        }
+        let given = facts_name_of(username);
+        match self.entries.iter().any(|e| e.facts_name() == given) {
+            true => uuid_facts_name(uuid),
+            false => given,
+        }
+    }
+
     /// Record a completed login. The uuid is required at login (C50): a
     /// login only reaches the index once the profile fetch delivered it.
     /// If the uuid is already listed under a different username, the
     /// account was renamed — the entry follows the new name (a mapping
-    /// update; the uuid-named annotation file is untouched, the old
-    /// username-named fact file is orphaned, with the history it holds,
-    /// C201). C144: `hold` is every name a keyring entry for the account may now be under —
+    /// update; the uuid-named annotation file is untouched) and keeps the
+    /// facts file it had, named in the entry ([`Self::facts_for`], C201).
+    /// C144: `hold` is every name a keyring entry for the account may now be under —
     /// the name just saved and the old names not yet cleared — added to
     /// the entry in this same write, so no stop between two writes leaves
     /// a name the index does not reach.
@@ -324,6 +468,8 @@ impl Index {
         at: i64,
         hold: &[String],
     ) -> Result<()> {
+        // C201: the file the account has, read before the entry moves.
+        let file = self.facts_for(uuid, username);
         // A rename would otherwise leave two entries for one uuid, which no
         // selector could tell apart.
         if let Some(e) = self
@@ -335,6 +481,7 @@ impl Index {
             e.last_login = at;
             e.persisted = persisted;
             e.hold(hold);
+            e.keep_facts(file);
             // A uuid-less entry already wearing this name is a pre-uuid
             // leftover for the same account: drop it rather than leave an
             // ambiguous twin. Entries with another uuid keep their row —
@@ -349,6 +496,7 @@ impl Index {
                 e.persisted = persisted;
                 e.uuid = Some(uuid.to_string());
                 e.hold(hold);
+                e.keep_facts(file);
             }
             None => {
                 let mut e = AccountEntry {
@@ -357,8 +505,10 @@ impl Index {
                     persisted,
                     uuid: Some(uuid.to_string()),
                     keyring_names: Vec::new(),
+                    facts_file: None,
                 };
                 e.hold(hold);
+                e.keep_facts(file);
                 self.entries.push(e);
             }
         }
@@ -380,6 +530,8 @@ impl Index {
         at: i64,
     ) -> Result<()> {
         let name = [username.to_string()];
+        // C201: a new entry for a known uuid takes the file it would have
+        let file = uuid.map(|uuid| self.facts_for(uuid, username));
         let found = self.position(uuid, username).or_else(|| {
             old_name.and_then(|old| self.entries.iter().position(|e| e.username == old))
         });
@@ -398,8 +550,12 @@ impl Index {
                     persisted: false,
                     uuid: uuid.map(str::to_string),
                     keyring_names: Vec::new(),
+                    facts_file: None,
                 };
                 e.hold(&name);
+                if let Some(file) = file {
+                    e.keep_facts(file);
+                }
                 self.entries.push(e);
             }
         }
@@ -429,6 +585,7 @@ impl Index {
                     persisted,
                     uuid: None,
                     keyring_names: Vec::new(),
+                    facts_file: None,
                 };
                 e.hold(hold);
                 self.entries.push(e);

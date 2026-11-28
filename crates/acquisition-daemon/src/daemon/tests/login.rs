@@ -1470,6 +1470,9 @@ fn c144_a_re_login_whose_save_fails_clears_the_previous_entry() {
 /// renamed username moves the uuid's index entry to the new name and clears the entry under the
 /// name the index mapped the uuid to, which nothing could reach again.
 /// The index knows the uuid the account server answers for the new name.
+/// C201 (the history is kept state): the login's profile, which carries
+/// that uuid, lands in the facts file the account had under its old
+/// name, and no file is made for the new name.
 #[test]
 fn c144_a_re_login_under_a_renamed_username_clears_the_old_names_entry() {
     let clock = Arc::new(ParkingClock::new());
@@ -1478,6 +1481,17 @@ fn c144_a_re_login_under_a_renamed_username_clears_the_old_names_entry() {
     Index::load(&store_dir)
         .unwrap()
         .record_login("Old#1", "uuid-New#1", true, 1, &[])
+        .unwrap();
+    let old = acquisition_store::index::account_path(&store_dir, "Old#1");
+    Store::open(&old)
+        .unwrap()
+        .record(
+            &Endpoint::Profile,
+            &json!({}),
+            200,
+            &json!({ "uuid": "uuid-New#1", "name": "Old#1" }),
+            1,
+        )
         .unwrap();
     credentials
         .entries
@@ -1506,6 +1520,24 @@ fn c144_a_re_login_under_a_renamed_username_clears_the_old_names_entry() {
         let entry = index.get("New#1").unwrap();
         assert_eq!(entry.uuid.as_deref(), Some("uuid-New#1"));
         assert!(entry.persisted);
+        assert_eq!(
+            entry.facts_path(&dir),
+            old,
+            "the entry names the file it had"
+        );
+        assert_eq!(
+            Store::open_read_only(&old)
+                .unwrap()
+                .status()
+                .unwrap()
+                .responses,
+            2,
+            "the new login's profile landed beside the old one"
+        );
+        assert!(
+            !acquisition_store::index::account_path(&dir, "New#1").exists(),
+            "no file is made for the new name"
+        );
         door.finish().await;
     });
 }

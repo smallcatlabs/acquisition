@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use acquisition_store::account_path;
+use acquisition_store::index::account_path;
 use acquisition_store::world::World;
 use serde_json::json;
 

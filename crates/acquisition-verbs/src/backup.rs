@@ -54,7 +54,7 @@ use acquisition_store::backup::standing;
 use acquisition_store::world::{Lock, World};
 use acquisition_store::{
     Annotations, BUYOUT_KIND, SAVED_SEARCH_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
-    SYNC_POLICY_SCOPE, Store, User, account_path, annotations_path, user_path,
+    SYNC_POLICY_SCOPE, Store, User, annotations_path, user_path,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Map;
@@ -321,7 +321,7 @@ fn write_backup(
     dir: &Path,
     now: i64,
 ) -> anyhow::Result<Manifest> {
-    let facts_at = account_path(store, &account.entry.username);
+    let facts_at = account.entry.facts_path(store);
     let facts = match facts_at.try_exists()? {
         false => None,
         true => {
@@ -474,7 +474,7 @@ pub fn restore(account: &Account, dir: &Path, now: i64) -> anyhow::Result<Restor
         }
         sources.push((
             Held::Facts,
-            account_path(&store, &account.entry.username),
+            account.entry.facts_path(&store),
             Source::Facts(opened),
         ));
     }

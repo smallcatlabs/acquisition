@@ -22,9 +22,9 @@ use std::path::{Path, PathBuf};
 
 use acquisition_plan::price::Buyout;
 use acquisition_plan::{PolicyWrite, put_sync_policy};
+use acquisition_store::index::account_path;
 use acquisition_store::{
     Annotations, Endpoint, Index, Provenance, SAVED_SEARCH_SCOPE, SavedSearch, Store, User,
-    account_path,
 };
 use serde_json::{Value, json};
 

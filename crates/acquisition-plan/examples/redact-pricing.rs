@@ -49,7 +49,7 @@ use acquisition_plan::price::PriceTarget;
 use acquisition_protocol::realm::Realm;
 use acquisition_store::{
     AnnotationRow, Annotations, CharacterSnapshot, Index, ItemSnapshot, PricingSnapshot, Store,
-    TabSnapshot, account_path, store_dir,
+    TabSnapshot, store_dir,
 };
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::Value;
@@ -290,7 +290,7 @@ fn main() -> Result<()> {
             entry.username
         );
     };
-    let store = Store::open_read_only(&account_path(&dir, &entry.username))?;
+    let store = Store::open_read_only(&entry.facts_path(&dir))?;
     let annotations = Annotations::open_read_only_for(&dir, uuid)?;
     let snapshot = store.pricing_snapshot(realm.as_str(), &league, &annotations)?;
     let redacted = Redactor::new()?.snapshot(snapshot)?;

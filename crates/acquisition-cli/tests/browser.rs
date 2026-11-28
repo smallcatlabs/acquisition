@@ -1654,7 +1654,7 @@ const SETTLED: &str = "new Promise((done) => { let quiet = 0; \
 #[test]
 fn the_window_shows_the_servers_rows_in_place_and_follows_a_moved_basis() {
     let (scratch, web) = offline_web("browsertable");
-    let mut store = acquisition_store::Store::open(&acquisition_store::account_path(
+    let mut store = acquisition_store::Store::open(&acquisition_store::index::account_path(
         &scratch.0.join("mock"),
         USER,
     ))
@@ -1917,7 +1917,7 @@ fn the_window_shows_the_servers_rows_in_place_and_follows_a_moved_basis() {
 #[test]
 fn opening_a_far_parent_keeps_its_head_in_view_and_every_tick() {
     let (scratch, web) = offline_web("browserplaces");
-    let mut store = acquisition_store::Store::open(&acquisition_store::account_path(
+    let mut store = acquisition_store::Store::open(&acquisition_store::index::account_path(
         &scratch.0.join("mock"),
         USER,
     ))
@@ -2042,7 +2042,7 @@ fn look_at(place: &str) -> String {
 #[test]
 fn a_grouped_page_shows_each_open_places_rows_and_keeps_its_place() {
     let (scratch, web) = offline_web("browsergrouped");
-    let mut store = acquisition_store::Store::open(&acquisition_store::account_path(
+    let mut store = acquisition_store::Store::open(&acquisition_store::index::account_path(
         &scratch.0.join("mock"),
         USER,
     ))
@@ -2214,7 +2214,7 @@ fn a_grouped_page_shows_each_open_places_rows_and_keeps_its_place() {
 #[test]
 fn opening_a_far_row_shows_its_card_under_it_and_keeps_every_tick() {
     let (scratch, web) = offline_web("browserrow");
-    let mut store = acquisition_store::Store::open(&acquisition_store::account_path(
+    let mut store = acquisition_store::Store::open(&acquisition_store::index::account_path(
         &scratch.0.join("mock"),
         USER,
     ))

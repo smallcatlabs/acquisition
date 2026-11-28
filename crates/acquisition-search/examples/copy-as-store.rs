@@ -8,7 +8,7 @@
 //! gate: the input is a track's `raw/`.
 
 use acquisition_store::corpus::RealmScope;
-use acquisition_store::{Index, Store, account_path};
+use acquisition_store::{Index, Store};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
@@ -21,8 +21,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = name.unwrap_or_else(|| uuid.clone());
     let mock = std::path::Path::new(&dir).join("mock");
     std::fs::create_dir_all(&mock)?;
-    Index::load(&mock)?.record_login(&name, &uuid, false, acquisition_store::now(), &[])?;
-    let to = account_path(&mock, &name);
+    let mut index = Index::load(&mock)?;
+    index.record_login(&name, &uuid, false, acquisition_store::now(), &[])?;
+    let to = index
+        .find(Some(&uuid), &name)
+        .ok_or("the index just written names no entry for the copy's account")?
+        .facts_path(&mock);
     std::fs::rename(&copy, &to)?;
     println!("{}", to.display());
     Ok(())

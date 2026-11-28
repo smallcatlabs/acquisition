@@ -34,7 +34,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use acquisition_store::{Index, Store, account_path, store_dir};
+use acquisition_store::{Index, Store, store_dir};
 use anyhow::{Result, anyhow, bail};
 use serde_json::json;
 
@@ -70,7 +70,7 @@ fn main() -> Result<()> {
     let dir = dir.unwrap_or_else(|| store_dir(&provider));
     let index = Index::load(&dir)?;
     let entry = index.resolve(account.as_deref())?.clone();
-    let store = Store::open_read_only(&account_path(&dir, &entry.username))?;
+    let store = Store::open_read_only(&entry.facts_path(&dir))?;
 
     let mut found = Vec::new();
     let mut missing = 0usize;

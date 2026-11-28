@@ -598,6 +598,25 @@ impl Daemon {
                         installed = Some(session.generations);
                         if let Some(new_name) = &renamed {
                             s.auth.rename(account, new_name);
+                            // C201: what is keyed by username follows the
+                            // rename where the session does: every open
+                            // job of the account, in memory and on disk,
+                            // so an apply's spent check still counts it.
+                            let open: Vec<JobId> = s
+                                .jobs
+                                .iter()
+                                .filter(|(_, e)| {
+                                    !e.info().state.is_terminal()
+                                        && e.info().account.as_deref() == Some(account)
+                                })
+                                .map(|(id, _)| *id)
+                                .collect();
+                            for id in open {
+                                if let Some(entry) = s.jobs.get_mut(&id) {
+                                    entry.follow_rename(new_name);
+                                    self.persist(entry);
+                                }
+                            }
                         }
                         Ok(result)
                     }

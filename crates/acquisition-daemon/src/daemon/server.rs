@@ -605,11 +605,11 @@ impl Daemon {
             .lock()
             .unwrap()
             .as_ref()
-            .map(|(account, store)| (account.clone(), store.checkpoint()));
-        if let Some((account, checkpoint)) = store_checkpoint {
+            .map(|(file, store)| (file.display().to_string(), store.checkpoint()));
+        if let Some((file, checkpoint)) = store_checkpoint {
             match checkpoint {
                 Ok(c) => self.log(&format!(
-                    "store: {account}'s facts checkpointed on exit ({} of {} WAL pages{})",
+                    "store: {file} checkpointed on exit ({} of {} WAL pages{})",
                     c.checkpointed,
                     c.wal_pages,
                     if c.busy {
@@ -619,7 +619,7 @@ impl Daemon {
                     }
                 )),
                 Err(e) => self.note_error(&format!(
-                    "store: checkpoint of {account}'s facts on exit failed: {e:#}"
+                    "store: checkpoint of {file} on exit failed: {e:#}"
                 )),
             }
         }

@@ -37,7 +37,7 @@ use std::path::PathBuf;
 
 use acquisition_plan::listing::{ListingReport, resolve};
 use acquisition_protocol::realm::Realm;
-use acquisition_store::{Annotations, Index, Store, account_path, store_dir};
+use acquisition_store::{Annotations, Index, Store, store_dir};
 use anyhow::{Context, Result, anyhow, bail};
 
 const USAGE: &str = "usage: cargo run -p acquisition-plan --example listing-report -- \
@@ -115,7 +115,7 @@ fn main() -> Result<()> {
             entry.username
         );
     };
-    let store = Store::open_read_only(&account_path(&dir, &entry.username))?;
+    let store = Store::open_read_only(&entry.facts_path(&dir))?;
     let annotations = Annotations::open_read_only_for(&dir, uuid)?;
     let snapshot = store.pricing_snapshot(realm.as_str(), &league, &annotations)?;
     let report = resolve(&snapshot).context("resolving the listing state")?;

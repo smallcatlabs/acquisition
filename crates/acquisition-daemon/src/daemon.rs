@@ -112,7 +112,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use acquisition_store::jobs::{JobDb, JobRow, ListedJob, Retention};
 use acquisition_store::world::{Lock, World, app_runtime_dir};
-use acquisition_store::{Endpoint, Index, Store, account_matches, account_path};
+use acquisition_store::{Endpoint, FactsBinding, Index, Store, account_matches};
 use anyhow::Result;
 use serde_json::{Value, json};
 use tokio::io::{AsyncWrite, AsyncWriteExt, BufReader};
@@ -597,6 +597,12 @@ struct Sessions {
     last_login: Option<String>,
     /// Keyring health from restore, shown when there is no session to ask.
     keyring: String,
+    /// C201: the facts file each username this daemon met names, bound at
+    /// the restore, a profile's landing and a rename, never unbound; what
+    /// a landing writes to and a stash job is judged against
+    /// (`with_store`, `admit_listed`), so a job in flight across a rename
+    /// lands in the account's one file.
+    facts: FactsBinding,
 }
 
 /// The selector names no live session: `not_logged_in`, remedy `acq auth`.
@@ -626,6 +632,9 @@ impl Sessions {
         if from == to {
             return;
         }
+        // C201: the new name names the old name's file, the old kept for
+        // a job already sending under it.
+        self.facts.rename(from, to);
         if let Some(mut session) = self.by_account.remove(from) {
             session.username = Some(to.to_string());
             self.by_account.insert(to.to_string(), session);
@@ -1113,10 +1122,10 @@ pub struct Daemon {
     /// The provider's store directory (`acquisition-store`): one file per
     /// account plus the account index. `None` in tests: nothing recorded.
     store_dir: Option<PathBuf>,
-    /// The open store for the current session's account, opened on first
-    /// record and reopened when the session's username changes. The daemon
-    /// only ever writes it.
-    store: Mutex<Option<(String, Store)>>,
+    /// The open store, by its file: opened on first record and reopened
+    /// when a job's account names another file (C201: the binding, not
+    /// the username, says which). The daemon only ever writes it.
+    store: Mutex<Option<(PathBuf, Store)>>,
     /// C133: the exit, begun at most once. Outside every lock.
     exit: Exit,
     /// C148 — whether the start's restore has landed: `false` from the

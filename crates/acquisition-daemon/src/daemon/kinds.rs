@@ -267,9 +267,11 @@ impl Daemon {
                 "the store knows no place for a {kind} response"
             )));
         };
-        // The job's account — fixed at submit — selects the file, never the
-        // session at landing time: a login as B while A's refresh is still
-        // landing must not file A's tabs under B.
+        // The job's account — fixed at submit — selects the file, through
+        // the daemon's facts binding (C201: a name a rename left still
+        // names the account's file), never the session at landing time: a
+        // login as B while A's refresh is still landing must not file A's
+        // tabs under B.
         let Some(account) = account else {
             return Err(not_recorded(format!(
                 "the job has no account to file the {kind} response under"
@@ -311,22 +313,31 @@ impl Daemon {
         }
     }
 
+    /// C201: the facts file a job of `account` lands in, under `dir`:
+    /// the one the daemon's binding names for the username (`Sessions`),
+    /// read under `shared` and released before any store is touched, so
+    /// a job in flight across a rename, or submitted before the rename's
+    /// index write, lands in the account's one file.
+    fn facts_path(&self, dir: &Path, account: &str) -> PathBuf {
+        self.shared.lock().unwrap().auth.facts.path(dir, account)
+    }
+
     /// `account`'s store under `dir`, opened where the one held is
-    /// another account's or none, and `f` run on it under the lock; the
-    /// open's fault in words, its path named, where it cannot be opened.
+    /// another file or none, and `f` run on it under the lock; the open's
+    /// fault in words, its path named, where it cannot be opened.
     fn with_store<R>(
         &self,
         dir: &Path,
         account: &str,
         f: impl FnOnce(&mut Store) -> R,
     ) -> Result<R, String> {
+        let path = self.facts_path(dir, account);
         let mut guard = self.store.lock().unwrap();
-        if guard.as_ref().is_none_or(|(u, _)| u != account) {
-            let path = account_path(dir, account);
+        if guard.as_ref().is_none_or(|(held, _)| *held != path) {
             let store = Store::open(&path)
                 .map_err(|e| format!("could not open {}: {e:#}", path.display()))?;
             self.log(&format!("store: {} opened for {account}", path.display()));
-            *guard = Some((account.to_string(), store));
+            *guard = Some((path, store));
         }
         let Some((_, store)) = guard.as_mut() else {
             unreachable!("the store was opened above")
@@ -373,7 +384,7 @@ impl Daemon {
                 "the stash listing stored for {realm} {quoted} could not be read to judge this tab: {fault}"
             ))
         };
-        let path = account_path(dir, account);
+        let path = self.facts_path(dir, account);
         match path.try_exists() {
             Ok(true) => {}
             Ok(false) => return Ok(()),
@@ -505,6 +516,28 @@ impl Daemon {
                 };
                 let route = route.as_deref().expect("network kind");
                 let (v, rate) = self.api_get(id, route, &url, auth, ready).await?;
+                // C201: a profile carries the account's uuid, so its
+                // landing binds the job's username to the file the
+                // account has (a re-login under a new name lands in the
+                // file it had), read from the index here, before the
+                // record, never under `shared`.
+                if kind == "profile"
+                    && let (Some(dir), Some(account), Some(uuid)) = (
+                        &self.store_dir,
+                        account,
+                        v.get("uuid").and_then(Value::as_str),
+                    )
+                {
+                    match Index::load(dir) {
+                        Ok(index) => {
+                            let file = index.facts_for(uuid, account);
+                            self.shared.lock().unwrap().auth.facts.bind(account, file);
+                        }
+                        Err(e) => self.note_error(&format!(
+                            "accounts index: the profile of {account} could not be bound to its facts file: {e:#}"
+                        )),
+                    }
+                }
                 if let Err(failure) = self.record(account, kind, &params, &v) {
                     return Ok(*failure);
                 }

@@ -15,7 +15,8 @@ use crate::harness;
 use std::path::Path;
 
 use acquisition_plan::RefreshPlan;
-use acquisition_store::{Endpoint, Index, Store, account_path};
+use acquisition_store::index::account_path;
+use acquisition_store::{Endpoint, Index, Store};
 use harness::Mcp;
 use serde_json::{Value, json};
 

@@ -14,9 +14,10 @@ use crate::harness;
 use std::path::{Path, PathBuf};
 
 use acquisition_plan::price::Buyout;
+use acquisition_store::index::account_path;
 use acquisition_store::{
     Annotations, Endpoint, Index, Provenance, SYNC_POLICY_KEY, SYNC_POLICY_KIND, SYNC_POLICY_SCOPE,
-    Store, account_path,
+    Store,
 };
 use harness::seeded::{ALICE, ALICE_UUID, Seeded};
 use harness::{Mcp, acq, assert_spoken_as, no_daemon_appeared, scratch};

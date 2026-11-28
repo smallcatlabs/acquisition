@@ -31,7 +31,7 @@ use acquisition_protocol::realm::Realm;
 use acquisition_store::world::intended_root;
 use acquisition_store::{
     AccountEntry, AnnotationError, AnnotationRow, Annotations, Index, Provenance, Resolve,
-    SYNC_POLICY_KEY, SYNC_POLICY_KIND, SYNC_POLICY_SCOPE, Store, User, account_path,
+    SYNC_POLICY_KEY, SYNC_POLICY_KIND, SYNC_POLICY_SCOPE, Store, User,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -156,7 +156,7 @@ impl AccountRow {
             last_login_age: acquisition_store::age::ago(now, Some(entry.last_login)),
             persisted: entry.persisted,
             uuid: entry.uuid.clone(),
-            store: account_path(dir, &entry.username),
+            store: entry.facts_path(dir),
         }
     }
 }
@@ -410,10 +410,10 @@ pub struct Account {
 }
 
 impl Account {
-    /// C12: the account's facts, read through the store's own API.
+    /// C12: the account's facts, read through the store's own API: the
+    /// file its index entry names, kept across a rename (C201).
     pub fn facts(&self) -> Result<Store, Fault> {
-        Store::open(&account_path(&self.frontend.dir(), &self.entry.username))
-            .map_err(Fault::Unopened)
+        Store::open(&self.entry.facts_path(&self.frontend.dir())).map_err(Fault::Unopened)
     }
 
     /// The account's facts opened read-only, never made nor migrated, or
@@ -421,7 +421,7 @@ impl Account {
     /// counts from them where it can (a price clear's receipt), and says
     /// why where it cannot.
     pub fn facts_read(&self) -> Result<Store, String> {
-        Store::open_read_only(&account_path(&self.frontend.dir(), &self.entry.username))
+        Store::open_read_only(&self.entry.facts_path(&self.frontend.dir()))
             .map_err(|e| format!("{e:#}"))
     }
 

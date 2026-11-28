@@ -261,7 +261,7 @@ fn saved_searches_are_listed_shown_set_and_cleared_at_a_terminal() {
         .unwrap()
         .record_login("Bob#9", "u-bob", false, harness::now(), &[])
         .unwrap();
-    acquisition_store::Store::open(&acquisition_store::account_path(&mock, "Bob#9"))
+    acquisition_store::Store::open(&acquisition_store::index::account_path(&mock, "Bob#9"))
         .unwrap()
         .record(
             &acquisition_store::Endpoint::Stashes {

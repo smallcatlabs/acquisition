@@ -12,10 +12,9 @@ use acquisition_plan::{PolicyWrite, RefreshAction};
 use acquisition_protocol::job::{Children, FailureKind, JobState, Outcome};
 use acquisition_protocol::protocol::{ListCounts, ListState};
 use acquisition_protocol::realm::Realm;
+use acquisition_store::index::account_path;
 use acquisition_store::jobs::PersistedJob;
-use acquisition_store::{
-    AccountEntry, Annotations, Endpoint, Index, SYNC_POLICY_KIND, Store, account_path,
-};
+use acquisition_store::{AccountEntry, Annotations, Endpoint, Index, SYNC_POLICY_KIND, Store};
 use acquisition_verbs::jobs::job_info;
 use acquisition_verbs::refresh::{NOTHING_TO_DO, StoreChanges, compile, quote, spent_phrase};
 use acquisition_verbs::refusal::Way;
@@ -225,6 +224,7 @@ fn c53_an_account_row_says_its_last_login_as_an_age() {
         persisted: true,
         uuid: Some(UUID.into()),
         keyring_names: Vec::new(),
+        facts_file: None,
     };
     let dir = Path::new("/stores");
     let row = acquisition_verbs::AccountRow::of(&entry, dir, 1_000 + 6 * 86_400 + 5);
@@ -313,6 +313,7 @@ fn an_entry_without_a_uuid_asked_for_intent_is_refused() {
             persisted: false,
             uuid: None,
             keyring_names: Vec::new(),
+            facts_file: None,
         },
     };
     let fault = account.intent().err().expect("refused");

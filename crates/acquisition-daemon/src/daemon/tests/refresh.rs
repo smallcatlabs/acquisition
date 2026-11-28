@@ -39,6 +39,7 @@ use super::door::*;
 use super::harness::*;
 use crate::daemon::*;
 use acquisition_protocol::protocol::KeyringOutcome;
+use acquisition_store::index::account_path;
 
 // ---- the token table ----------------------------------------------------
 
@@ -1588,4 +1589,298 @@ fn a_refreshs_landing_saves_the_access_token_beside_the_refresh_token() {
         assert_eq!(entry.refresh_token, "rt-rotated");
         door.finish().await;
     });
+}
+
+/// C201, the double send of a rename (issue: "Jobs queued under an old
+/// username may escape a plan's spent check"): a plan's spent check
+/// (`RefreshPlan::unspent`, the planner's) counts an open job as holding
+/// a request when the job's `account` is the account's username now.
+/// A job queued under the old name, then a refresh that renames the
+/// account: the job list a frontend reads for that check must carry the
+/// job under the name the session follows, or the apply sends it again.
+#[tokio::test]
+async fn a_job_queued_before_a_rename_is_listed_under_the_new_name() {
+    let (transport, requests, ends) = scripted_transport(vec![renamed_answer("New#2")]);
+    let (daemon, log_path) = test_daemon_with(
+        Boundary::Function,
+        Provider::mock(BASE),
+        transport,
+        Arc::new(ParkingClock::new()),
+        RailsConfig::default(),
+    );
+    {
+        let mut s = daemon.shared.lock().unwrap();
+        let session = s.auth.one_mut();
+        session.refresh_token = Some("rt-old".into());
+        session.uuid = Some("u-1".into());
+        s.auth.rename("", "test-user");
+    }
+    // queued, never picked: no dispatcher runs in this daemon
+    let queued = daemon
+        .submit(
+            "stash".into(),
+            json!({ "realm": "pc", "league": "Standard", "id": "t1" }),
+            0,
+            "a".into(),
+            Some("test-user".into()),
+        )
+        .unwrap();
+    let (_, username) = daemon
+        .valid_access_token(Some("test-user"), false, None)
+        .await
+        .unwrap();
+    assert_eq!(username, "New#2", "the refresh renamed the account");
+    let jobs = match daemon
+        .handle_request(
+            Request::List {
+                state: ListState::Open,
+                limit: 10,
+                after: None,
+            },
+            &mut None,
+        )
+        .await
+    {
+        Response::Jobs { jobs, .. } => jobs,
+        other => panic!("the list answered {other:?}"),
+    };
+    let job = jobs
+        .iter()
+        .find(|j| j.id == queued)
+        .expect("the job is listed");
+    assert_eq!(
+        job.account.as_deref(),
+        Some("New#2"),
+        "a waiting job follows the rename as its session does"
+    );
+    assert_whole(&ends);
+    assert_journal_matches_wire(&log_path, &requests.lock().unwrap());
+    finish_harness(None, &log_path);
+}
+
+/// Every item a facts file holds, live and removed, by id: when it was
+/// first seen and when it left.
+fn items_of(file: &std::path::Path) -> std::collections::BTreeMap<String, (i64, Option<i64>)> {
+    use acquisition_store::corpus::{Membership, RealmScope};
+    Store::open_read_only(file)
+        .unwrap()
+        .read_corpus_of(RealmScope::All, Membership::All, |_, items| {
+            Ok(items
+                .map(|i| {
+                    let i = i.unwrap();
+                    (i.id, (i.first_seen, i.removed_at))
+                })
+                .collect())
+        })
+        .unwrap()
+}
+
+/// A client's stash job for the mock's tab `cur1` as `account`, run to
+/// its end, which is a success.
+async fn fetch_cur1(door: &mut Door, account: &str) {
+    let submitted = door
+        .request(Request::Submit {
+            kind: "stash".into(),
+            params: json!({ "realm": "pc", "league": "Standard", "id": "cur1" }),
+            priority: 0,
+            submitted_by: "test".into(),
+            account: Some(account.into()),
+        })
+        .await;
+    let Response::Submitted { id } = submitted else {
+        panic!("the stash job answered {submitted:?}")
+    };
+    let (_, outcome) = door.await_terminal(id).await;
+    assert!(matches!(outcome, Outcome::Success { .. }), "{outcome:?}");
+}
+
+/// C201 — the rehearsal: a renamed account keeps its history. A login as
+/// `Old#1`, its tab fetched over a history the file already held (an
+/// item since gone, which the fetch records as removed); then a refresh
+/// whose answer names the account `New#2`; a restart; the tab fetched
+/// again as `New#2`. One facts file stands for the account, the one it
+/// had: each item from before the rename has the `first_seen` it had,
+/// the removed item is still removed, and its events are read through the
+/// entry the frontends open, under the new name.
+#[test]
+fn c201_a_renamed_account_keeps_its_history() {
+    let clock = Arc::new(ParkingClock::new());
+    let credentials = Arc::new(RecordingCredentialStore::default());
+    let store_dir = TestPath::dir();
+    let dir = store_dir.to_path_buf();
+    let old = account_path(&dir, "Old#1");
+    // the history: the tab held an item the mock no longer answers
+    Store::open(&old)
+        .unwrap()
+        .record(
+            &Endpoint::Stash {
+                realm: "pc".into(),
+                league: "Standard".into(),
+                id: "cur1".into(),
+                sub: None,
+            },
+            &json!({ "realm": "pc", "league": "Standard", "id": "cur1" }),
+            200,
+            &json!({ "stash": { "id": "cur1", "name": "Currency", "type": "CurrencyStash",
+                     "items": [ { "id": "zz-gone", "name": "", "typeLine": "Gone Item",
+                                  "baseType": "Gone Item", "w": 1, "h": 1, "x": 9, "y": 0,
+                                  "inventoryId": "Stash1", "league": "Standard",
+                                  "frameType": 0, "frameTypeId": "Normal", "identified": true } ] } }),
+            acquisition_store::now() - 3600,
+        )
+        .unwrap();
+    let before = Arc::new(Mutex::new(Default::default()));
+    let kept = before.clone();
+    let file = old.clone();
+    Door::open(Server::Mock, clock.clone(), credentials.clone())
+        .sessions(Sessions::default())
+        .store_dir(dir.clone())
+        .run(|mut door| async move {
+            let url = match door.request(Request::AuthStart {}).await {
+                Response::AuthUrl { authorize_url } => authorize_url,
+                other => panic!("the login's start answered {other:?}"),
+            };
+            let approve = format!(
+                "{}&user=Old%231",
+                url.replacen("/authorize?", "/approve?", 1)
+            );
+            let (status, page) = door.browser(&approve).await;
+            assert_eq!(status, 200, "{page}");
+            let landed = door.await_auth(|answer| !answer.pending).await;
+            assert_eq!(landed.login_ok.as_deref(), Some("Old#1"), "{landed:?}");
+            fetch_cur1(&mut door, "Old#1").await;
+            *kept.lock().unwrap() = items_of(&file);
+            // the grant now names New#2, and the access token is spent:
+            // the next check refreshes, and the answer renames
+            {
+                let mut s = door.daemon().shared.lock().unwrap();
+                let session = s.auth.find_mut("Old#1").unwrap();
+                session.refresh_token = Some("rt-renamed.New#2".into());
+                session.access_token = None;
+                session.access_expires_at = None;
+            }
+            assert_eq!(check(&mut door).await, "New#2");
+            door.finish().await;
+        });
+    let before = before.lock().unwrap().clone();
+    assert_eq!(
+        before.get("zz-gone").map(|(_, gone)| gone.is_some()),
+        Some(true),
+        "{before:?}"
+    );
+    assert!(
+        before.len() > 1,
+        "the fetch landed the tab's items: {before:?}"
+    );
+
+    Door::open(Server::Mock, clock, credentials)
+        .store_dir(dir.clone())
+        .restore()
+        .run(|mut door| async move {
+            fetch_cur1(&mut door, "New#2").await;
+            door.finish().await;
+        });
+
+    let index = Index::load(&dir).unwrap();
+    let entry = index.get("New#2").expect("the index follows the new name");
+    assert_eq!(
+        entry.facts_path(&dir),
+        old,
+        "the entry names the file it had"
+    );
+    assert!(
+        !account_path(&dir, "New#2").exists(),
+        "no second facts file"
+    );
+    assert_eq!(
+        items_of(&old),
+        before,
+        "first seen and removed, as they were"
+    );
+    let events = Store::open_read_only(&entry.facts_path(&dir))
+        .unwrap()
+        .events_since(i64::MIN, usize::MAX)
+        .unwrap();
+    assert!(
+        events
+            .iter()
+            .any(|e| e.item_id == "zz-gone" && e.kind == "removed"),
+        "{events:?}"
+    );
+}
+
+/// C201 — two jobs across a rename land in the account's one file. The
+/// account was renamed once already, so its file (`First_0.db`) is not
+/// what any of its names gives. A refresh renames `test-user` to `New#2`
+/// while the index directory refuses the write, so the index still names
+/// `test-user`. Then a body lands for a job sent under the old name (in
+/// flight across the rename), and one for a job submitted under the new
+/// name after it: each lands in the file the restore bound, and no file
+/// is made for either name.
+#[cfg(unix)]
+#[tokio::test]
+async fn c201_landings_across_a_rename_whose_index_write_failed_keep_one_file() {
+    let dir = TestPath::dir();
+    let mut index = Index::load(&dir).unwrap();
+    index.record_login("First#0", "u-1", true, 1, &[]).unwrap();
+    index
+        .record_login("test-user", "u-1", true, 2, &[])
+        .unwrap();
+    let first = account_path(&dir, "First#0");
+    assert_eq!(index.get("test-user").unwrap().facts_path(&dir), first);
+    let (transport, requests, ends) = scripted_transport(vec![renamed_answer("New#2")]);
+    let (mut daemon, log_path) = test_daemon_with(
+        Boundary::Function,
+        Provider::mock(BASE),
+        transport,
+        Arc::new(ParkingClock::new()),
+        RailsConfig::default(),
+    );
+    Arc::get_mut(&mut daemon).unwrap().store_dir = Some(dir.to_path_buf());
+    {
+        let mut s = daemon.shared.lock().unwrap();
+        // as the start's restore binds it
+        s.auth.facts = FactsBinding::of(&Index::load(&dir).unwrap());
+        let session = s.auth.one_mut();
+        session.refresh_token = Some("rt-old".into());
+        session.uuid = Some("u-1".into());
+        s.auth.rename("", "test-user");
+    }
+    let frozen = freeze(&dir);
+    let (_, username) = daemon
+        .valid_access_token(Some("test-user"), false, None)
+        .await
+        .unwrap();
+    drop(frozen);
+    assert_eq!(username, "New#2");
+    assert!(
+        Index::load(&dir).unwrap().get("test-user").is_some(),
+        "the rename's index write failed"
+    );
+    let params = json!({ "realm": "pc", "league": "Standard" });
+    let body =
+        json!({ "stashes": [ { "id": "t1", "name": "T", "type": "PremiumStash", "index": 0 } ] });
+    for account in ["test-user", "New#2"] {
+        daemon
+            .record(Some(account), "stashes", &params, &body)
+            .unwrap_or_else(|_| panic!("the body of {account}'s job was recorded"));
+    }
+    assert_eq!(
+        Store::open_read_only(&first)
+            .unwrap()
+            .status()
+            .unwrap()
+            .responses,
+        2
+    );
+    for name in ["test-user", "New#2"] {
+        assert!(
+            !account_path(&dir, name).exists(),
+            "a file was made for {name}"
+        );
+    }
+    drop(daemon);
+    assert_whole(&ends);
+    assert_journal_matches_wire(&log_path, &requests.lock().unwrap());
+    finish_harness(None, &log_path);
 }

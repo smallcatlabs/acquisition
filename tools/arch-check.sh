@@ -1183,4 +1183,23 @@ PY
 ); then fail=1; fi
 printf '%s\n' "$excluded"
 
+# ---- 17. a facts file is opened by its account's entry ------------------
+# C201 (the history in an account's facts is kept state): a facts file
+# is never moved, so an account renamed at GGG keeps the file it had,
+# and its index entry names it (`AccountEntry::facts_path`). What a
+# username gives (`account_path`) is no longer the file an account has,
+# so no production source and no example outside the store's index
+# module names it: a door that did would open, or create, a second file
+# beside the account's history. A test keeps it, any file under a
+# `tests/` directory, to name the file a username gives.
+facts_named=$(grep -rnE '(^|[^A-Za-z0-9_])account_path([^A-Za-z0-9_]|$)' crates/*/src crates/*/examples --include='*.rs' 2>/dev/null \
+  | grep -vE '^crates/acquisition-store/src/index\.rs:' | grep -vE '^crates/[^/]+/(src|examples)/(.*/)?tests/' || true)
+if [[ -n $facts_named ]]; then
+  echo "FACTS   a facts file is named by its username outside the store's index module — open the file the account's entry names (\`AccountEntry::facts_path\`), which a rename keeps (C201):"
+  printf '%s\n' "$facts_named" | cut -c1-160 | sed 's/^/          /'
+  fail=1
+else
+  printf 'ok      %-13s every production source and example opens an account'"'"'s facts file by its entry, never by its username (C201)\n' 'facts files'
+fi
+
 exit $fail

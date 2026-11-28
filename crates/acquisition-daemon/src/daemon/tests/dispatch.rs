@@ -19,6 +19,7 @@ use super::harness::*;
 use crate::daemon::*;
 use crate::ratelimit::{Clock, REQUEST_TIMEOUT, body_expired, send_expired};
 use crate::transport::{Reply, Scripted, reply};
+use acquisition_store::index::account_path;
 use std::future::Future;
 use std::pin::Pin;
 
@@ -973,7 +974,8 @@ fn a_cancel_of_one_job_on_a_shared_refresh_keeps_it_for_the_other() {
 
 /// A facts file a newer daemon wrote: its schema version past this one's.
 fn schema_too_new(dir: &std::path::Path, account: &str) {
-    let conn = rusqlite::Connection::open(acquisition_store::account_path(dir, account)).unwrap();
+    let conn =
+        rusqlite::Connection::open(acquisition_store::index::account_path(dir, account)).unwrap();
     conn.pragma_update(None, "user_version", 9_999).unwrap();
 }
 
@@ -1019,9 +1021,9 @@ fn c144_a_store_that_cannot_record_fails_the_job_and_keeps_the_body() {
     assert_eq!(payload, &json!({ "params": params, "body": body }));
 
     // Unwritable after the open: the account's store is open read-only.
-    let path = acquisition_store::account_path(&dir, "B#2");
+    let path = acquisition_store::index::account_path(&dir, "B#2");
     drop(Store::open(&path).unwrap());
-    *daemon.store.lock().unwrap() = Some(("B#2".into(), Store::open_read_only(&path).unwrap()));
+    *daemon.store.lock().unwrap() = Some((path.clone(), Store::open_read_only(&path).unwrap()));
     let failed = daemon
         .record(Some("B#2"), "stashes", &params, &body)
         .unwrap_err();
@@ -1070,7 +1072,7 @@ fn c144_a_kind_the_store_cannot_place_fails_the_job_naming_the_kind() {
     );
     assert_eq!(payload, &json!({ "params": params, "body": body }));
     assert!(
-        !acquisition_store::account_path(&dir, "A#1").exists(),
+        !acquisition_store::index::account_path(&dir, "A#1").exists(),
         "no account file for a kind nothing can be recorded under"
     );
     assert!(daemon.store.lock().unwrap().is_none(), "no store opened");

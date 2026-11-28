@@ -15,7 +15,8 @@ use std::process::{Child, Output, Stdio};
 use acquisition_plan::listing::ShowView;
 use acquisition_plan::price::PriceWrite;
 use acquisition_plan::shop::{Cell, ShopRender};
-use acquisition_store::{AnnotationRow, Endpoint, Index, Store, account_path};
+use acquisition_store::index::account_path;
+use acquisition_store::{AnnotationRow, Endpoint, Index, Store};
 use serde_json::{Value, json};
 
 use crate::harness;

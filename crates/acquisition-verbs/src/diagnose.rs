@@ -301,15 +301,21 @@ impl Frontend {
         // Every account name the document can carry: the index's, the
         // journal's route keys (`stash@Alice#1234`) and the rails' marks,
         // so an account the index no longer names is still taken out.
-        let mut accounts: Vec<(String, Option<String>)> = Vec::new();
-        let mut add = |name: &str, uuid: Option<&str>| {
-            if !name.is_empty() && !accounts.iter().any(|(known, _)| known == name) {
-                accounts.push((name.to_string(), uuid.map(str::to_string)));
+        let mut accounts: Vec<(String, Option<String>, Option<String>)> = Vec::new();
+        let mut add = |name: &str, uuid: Option<&str>, file: Option<String>| {
+            if !name.is_empty() && !accounts.iter().any(|(known, _, _)| known == name) {
+                accounts.push((name.to_string(), uuid.map(str::to_string), file));
             }
         };
         if let Ok(known) = &known {
             for row in &known.accounts {
-                add(&row.username, row.uuid.as_deref());
+                // C201: the facts file the entry names, which a rename
+                // left under an older name
+                let file = row
+                    .store
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned());
+                add(&row.username, row.uuid.as_deref(), file);
             }
         }
         if let Ok(tail) = &journal {
@@ -317,7 +323,7 @@ impl Frontend {
                 if let JournalLine::Send(send) = line
                     && let Some((_, name)) = send["route"].as_str().and_then(|r| r.split_once('@'))
                 {
-                    add(name, None);
+                    add(name, None, None);
                 }
             }
         }
@@ -328,7 +334,7 @@ impl Frontend {
             let mut marked: Vec<&String> = state.refresh_failed_by_account.keys().collect();
             marked.sort();
             for name in marked {
-                add(name, None);
+                add(name, None, None);
             }
         }
 
@@ -639,20 +645,22 @@ pub struct Redactor {
 }
 
 impl Redactor {
-    /// Over `accounts` (each name with its uuid when known, in the order
-    /// the placeholders number them) and `paths` (each with its
-    /// placeholder). An account is matched as its name, the name as its
-    /// store file spells it, the name without its `#discriminator` (three
+    /// Over `accounts` (each name with its uuid and its facts file's stem
+    /// when known, in the order the placeholders number them) and `paths`
+    /// (each with its placeholder). An account is matched as its name, its
+    /// facts file's stem (the index entry's, which a rename left under an
+    /// older name, C201), the name without its `#discriminator` (three
     /// characters or more), and its uuid, each a whole word; a path
     /// wherever it stands. The longest needle is tried first, so a path
     /// under another goes to the nearer placeholder.
-    pub fn new(accounts: &[(String, Option<String>)], paths: &[(PathBuf, &str)]) -> Redactor {
+    pub fn new(
+        accounts: &[(String, Option<String>, Option<String>)],
+        paths: &[(PathBuf, &str)],
+    ) -> Redactor {
         let mut needles = Vec::new();
-        for (at, (name, uuid)) in accounts.iter().enumerate() {
+        for (at, (name, uuid, file)) in accounts.iter().enumerate() {
             let placeholder = format!("<account {}>", at + 1);
-            let file = acquisition_store::account_path(Path::new(""), name)
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned());
+            let file = file.clone();
             let bare = name.split_once('#').map(|(bare, _)| bare.to_string());
             for text in [
                 Some(name.clone()),
@@ -852,8 +860,12 @@ mod tests {
     fn redactor() -> Redactor {
         Redactor::new(
             &[
-                ("Alice#1234".into(), Some("u-alice-uuid".into())),
-                ("Bob#5678".into(), None),
+                (
+                    "Alice#1234".into(),
+                    Some("u-alice-uuid".into()),
+                    Some("Alice_1234".into()),
+                ),
+                ("Bob#5678".into(), None, Some("Bob_5678".into())),
             ],
             &[
                 (PathBuf::from(abs("/srv/acq/store")), "<store>"),
@@ -893,7 +905,7 @@ mod tests {
     /// dot, an `@` and a quote do not.
     #[test]
     fn a_hyphenated_word_holding_an_account_name_stays_whole() {
-        let mut r = Redactor::new(&[("seat".into(), None)], &[]);
+        let mut r = Redactor::new(&[("seat".into(), None, None)], &[]);
         assert_eq!(
             r.redact("~/seat-worlds/league stays; seat.db, stash@seat and \"seat\" go"),
             "~/seat-worlds/league stays; <account 1>.db, stash@<account 1> and \"<account 1>\" go"
@@ -904,7 +916,7 @@ mod tests {
     #[test]
     fn a_path_under_another_takes_the_nearer_placeholder() {
         let mut r = Redactor::new(
-            &[("store#1".into(), None)],
+            &[("store#1".into(), None, None)],
             &[
                 (PathBuf::from(abs("/home/al/s")), "<store>"),
                 (PathBuf::from(abs("/home/al")), "~"),

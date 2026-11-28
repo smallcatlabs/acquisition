@@ -1279,8 +1279,8 @@ fn a_response_is_filed_under_the_job_account_not_the_session() {
             &json!({ "stashes": [ { "id": "t1", "name": "T", "type": "PremiumStash" } ] }),
         )
         .unwrap();
-    assert!(acquisition_store::account_path(&dir, "A#1").exists());
-    assert!(!acquisition_store::account_path(&dir, "old-user").exists());
+    assert!(acquisition_store::index::account_path(&dir, "A#1").exists());
+    assert!(!acquisition_store::index::account_path(&dir, "old-user").exists());
     // No account at all: nothing recorded, and the job fails keeping its
     // body (C144), an error noted.
     let failed = daemon

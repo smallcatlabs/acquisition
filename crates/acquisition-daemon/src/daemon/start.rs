@@ -603,7 +603,8 @@ impl Daemon {
     }
 
     /// [`Self::begin_restore`]'s landing. It publishes the sessions, the
-    /// last login and the keyring word, never a login's flow state: no
+    /// last login, the keyring word and the facts binding (C201), never a
+    /// login's flow state: no
     /// request that could start a flow runs before it lands. Then the
     /// restore is marked landed, activity is stamped (the idle hour
     /// counts from here, not from the start a keychain prompt held), the
@@ -628,6 +629,9 @@ impl Daemon {
             s.auth.by_account = restored.by_account;
             s.auth.last_login = restored.last_login;
             s.auth.keyring = restored.keyring;
+            // C201: each account's username names its entry's file; no
+            // landing ran before this one, so no binding is replaced
+            s.auth.facts = restored.facts;
         }
         drop(credentials);
         self.restore.send_replace(true);
@@ -795,6 +799,8 @@ pub(super) fn restore_sessions(
     };
     match Index::load(dir) {
         Ok(index) => {
+            // C201: each account's username names the file its entry does
+            sessions.facts = FactsBinding::of(&index);
             for entry in index.persisted() {
                 match load_reached(store, service, entry, log) {
                     Ok(Some(secret)) => {

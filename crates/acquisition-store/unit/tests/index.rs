@@ -62,6 +62,10 @@ fn record_login_requires_the_uuid_and_follows_renames() {
         "Alicia#9999"
     );
     assert!(idx.get("Alice#1234").is_none());
+    // C201: the renamed entry keeps the facts file it had, and names it.
+    let alicia = idx.get("Alicia#9999").unwrap();
+    assert_eq!(alicia.facts_path(dir), account_path(dir, "Alice#1234"));
+    assert_eq!(alicia.facts_file.as_deref(), Some("Alice_1234.db"));
     // A pre-uuid leftover entry gains its uuid in place.
     idx.upsert("Bob#0001", true, 30, &[]).unwrap();
     assert!(idx.get("Bob#0001").unwrap().uuid.is_none());
@@ -80,6 +84,88 @@ fn record_login_requires_the_uuid_and_follows_renames() {
         .collect();
     assert_eq!(cleos.len(), 1);
     assert_eq!(cleos[0].uuid.as_deref(), Some("u-alice"));
+    assert_eq!(cleos[0].facts_path(dir), account_path(dir, "Alice#1234"));
+}
+
+/// C201: two accounts never share a facts file, and an account that has
+/// one keeps it. A (`Old#1`) and B (`New#2`) log in; B is renamed `Else#3`
+/// and keeps `New_2.db`; A is then renamed `New#2` and keeps `Old_1.db`,
+/// never the file B holds; and C, a new account taking `Old#1`, whose
+/// file A holds, gets a file made from its uuid. Each entry's file, read
+/// back from disk, is its own.
+#[test]
+fn c201_two_accounts_never_share_a_facts_file_and_each_keeps_its_own() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let mut idx = Index::load(dir).unwrap();
+    idx.record_login("Old#1", "u-a", true, 1, &[]).unwrap();
+    idx.record_login("New#2", "u-b", true, 2, &[]).unwrap();
+    idx.record_login("Else#3", "u-b", true, 3, &[]).unwrap();
+    assert_eq!(idx.facts_for("u-a", "New#2"), "Old_1.db");
+    idx.record_login("New#2", "u-a", true, 4, &[]).unwrap();
+    assert_eq!(idx.facts_for("u-c", "Old#1"), "~facts-u-c.db");
+    idx.record_login("Old#1", "u-c", true, 5, &[]).unwrap();
+    let idx = Index::load(dir).unwrap();
+    let file = |uuid: &str| {
+        idx.find(Some(uuid), "")
+            .unwrap()
+            .facts_path(dir)
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    };
+    assert_eq!(
+        [file("u-a"), file("u-b"), file("u-c")],
+        ["Old_1.db", "New_2.db", "~facts-u-c.db"]
+    );
+    assert_eq!(idx.get("New#2").unwrap().uuid.as_deref(), Some("u-a"));
+    assert_eq!(idx.get("Old#1").unwrap().uuid.as_deref(), Some("u-c"));
+}
+
+/// C201: an index holding no renamed account is written byte for byte as
+/// before the entries named their facts files: no entry carries
+/// `facts_file`, since each file is the one its username gives.
+#[test]
+fn c201_an_index_of_accounts_never_renamed_is_written_as_before() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let mut idx = Index::load(dir).unwrap();
+    idx.record_login("Alice#1234", "u-alice", true, 10, &["Alice#1234".into()])
+        .unwrap();
+    idx.upsert("Bob#0001", false, 20, &[]).unwrap();
+    idx.hold_keyring_name(Some("u-carol"), "Carol#3", None, 30)
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(index_path(dir)).unwrap(),
+        r#"{
+  "accounts": [
+    {
+      "username": "Alice#1234",
+      "last_login": 10,
+      "persisted": true,
+      "uuid": "u-alice",
+      "keyring_names": [
+        "Alice#1234"
+      ]
+    },
+    {
+      "username": "Bob#0001",
+      "last_login": 20,
+      "persisted": false
+    },
+    {
+      "username": "Carol#3",
+      "last_login": 30,
+      "persisted": false,
+      "uuid": "u-carol",
+      "keyring_names": [
+        "Carol#3"
+      ]
+    }
+  ]
+}"#
+    );
 }
 
 /// When no entry matches a selector by username or uuid, a name an entry
@@ -215,6 +301,7 @@ fn c144_a_crash_between_write_and_rename_leaves_the_index_whole() {
         persisted: true,
         uuid: None,
         keyring_names: Vec::new(),
+        facts_file: None,
     });
     let orphan = idx.write_temp().unwrap();
     assert!(orphan.exists());

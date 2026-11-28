@@ -15,6 +15,7 @@ use crate::daemon::queue::{
     SUBMITTER_MAX_BYTES, door as kind_door,
 };
 use crate::daemon::*;
+use acquisition_store::index::account_path;
 use acquisition_store::jobs::daemon_db_path;
 
 // ---- admission (C127) ------------------------------------------------

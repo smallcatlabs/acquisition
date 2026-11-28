@@ -58,7 +58,9 @@
 //! token exchange the daemon submits a profile job (visible in `acq jobs`),
 //! and only when the uuid lands is the session registered, the keyring
 //! written, and the index updated — a login whose profile fetch fails
-//! **fails whole**. A rename (same uuid, new username) is a mapping update.
+//! **fails whole**. A rename (same uuid, new username) is a mapping update,
+//! and the account keeps the facts file it had, which its entry names
+//! (`index.rs`, C201).
 //! Facts carry **realm** beside league (PoE2 shares league names with
 //! PoE1): `tabs` is keyed `(realm, league, id)`, characters and items
 //! carry the *request's* realm (never a body's field), and a listing
@@ -1149,7 +1151,7 @@ pub use corpus::{
     RealmScope, Revision, StashListing, release,
 };
 pub use index::{
-    AccountEntry, HoldsAccountFacts, Index, Resolve, account_matches, account_path, index_path,
+    AccountEntry, FactsBinding, HoldsAccountFacts, Index, Resolve, account_matches, index_path,
 };
 pub use snapshot::{
     BUYOUT_KIND, CharacterSnapshot, Fetched, ItemSnapshot, ListingBasis, PricingSnapshot,

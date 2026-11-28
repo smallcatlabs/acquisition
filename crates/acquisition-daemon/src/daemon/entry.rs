@@ -113,6 +113,16 @@ impl Entry {
         self.info.priority = priority;
     }
 
+    /// C201: the account it is listed under follows a rename, as the
+    /// session does, so a plan's spent check, which matches an open job
+    /// by the account's username now, still counts it held. A job already
+    /// sending keeps the name it was given at its start for its landing,
+    /// which the daemon's facts binding still resolves to the account's
+    /// file.
+    pub(super) fn follow_rename(&mut self, to: &str) {
+        self.info.account = Some(to.to_string());
+    }
+
     /// A cancel asked of it while it runs, honoured at its end.
     pub(super) fn request_cancel(&mut self) {
         self.cancel_requested = true;

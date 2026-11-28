@@ -13,7 +13,8 @@ use crate::harness;
 
 use std::path::{Path, PathBuf};
 
-use acquisition_store::{Endpoint, Store, account_path};
+use acquisition_store::index::account_path;
+use acquisition_store::{Endpoint, Store};
 use harness::seeded::{
     ALICE, ALICE_PC_STANDARD_ITEMS, BOB, EARLY, EXPLICIT_LIFE_70, PC, STANDARD, Seeded,
 };

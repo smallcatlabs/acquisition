@@ -60,7 +60,8 @@ cd "$(dirname "$0")/.."
 # and removing it would lose it, so the suite refuses to start.
 owned=(crates/acquisition-helper crates/acquisition-client/src/zz_breaker.rs crates/acquisition-cli/src/zz_breaker.rs
        crates/acquisition-mcp/src/zz_breaker.rs crates/acquisition-search/src/zz_breaker.rs crates/acquisition-cli/tests/zz_breaker.rs
-       crates/acquisition-daemon/src/zz_breaker.rs crates/acquisition-transport/src/zz_breaker.rs)
+       crates/acquisition-daemon/src/zz_breaker.rs crates/acquisition-transport/src/zz_breaker.rs
+       crates/acquisition-store/examples/zz_breaker.rs crates/acquisition-daemon/src/daemon/tests/zz_breaker.rs)
 for p in "${owned[@]}"; do
   if [[ -e $p || -L $p ]]; then
     echo "refusing to start: $p exists, and the suite would delete it on every restore"; exit 2
@@ -498,6 +499,15 @@ run_case 'an exclusion of a whole function'                      refuse 'replace
 run_case 'an exclusion whose escape is a class, not a character' refuse 'replaces or deletes something this check cannot place' drift .cargo/mutants.toml 'replace match guard status' 'replace match guard \status'
 run_case 'an exclusion that names no line'                       refuse 'an exclusion names its line' drift .cargo/mutants.toml 'exclude_re = [' 'exclude_re = [
     '"'"'replace > with >= in Limiter::statuses$'"'"','
+
+echo '== the code: a facts file is opened by its account'"'"'s entry (check 17, C201)'
+FA='a facts file is named by its username outside the store'"'"'s index module'
+run_case 'the facts files as they stand'                         pass   'ok      facts files' none
+run_case 'a frontend opens a facts file by its username'         refuse "$FA" words crates/acquisition-cli/src/zz_breaker.rs 'fn f(dir: &std::path::Path) { let _ = acquisition_store::index::account_path(dir, "Alice#1234"); }\n'
+run_case 'the daemon opens a facts file by its username'         refuse "$FA" words crates/acquisition-daemon/src/zz_breaker.rs 'use acquisition_store::index::account_path;\n'
+run_case 'an example opens a facts file by its username'         refuse "$FA" words crates/acquisition-store/examples/zz_breaker.rs 'fn main() { let _ = acquisition_store::index::account_path; }\n'
+run_case 'a test names the file a username gives'                pass   'ok      facts files' words crates/acquisition-daemon/src/daemon/tests/zz_breaker.rs 'fn f(dir: &std::path::Path) { let _ = acquisition_store::index::account_path(dir, "Alice#1234"); }\n'
+run_case 'a name that only contains it'                          pass   'ok      facts files' words crates/acquisition-cli/src/zz_breaker.rs 'fn my_account_path() {}\n'
 
 echo
 printf '%d ok, %d failed\n' "$pass" "$failed"
