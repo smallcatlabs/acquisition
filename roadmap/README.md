@@ -79,8 +79,9 @@ label: `gh issue list --label trigger:step`.
 His queue is the open issues labelled `trigger:ruling`:
 `gh issue list --label trigger:ruling`. What only he can do:
 
-- His list of what misbehaved in the desktop prototype, the read-only
-  window's first input (`briefs/desktop-design.md`, §7).
+- At his next sitting at a desktop window, what misbehaves, noted
+  then. Of the prototype he recalls only some areas not scrolling
+  correctly, and the window's design does not wait on a list.
 - The league run under the rails, at his word: count the undecided
   classes and the untranslated mods.
 - At the next live login, deny once: whether GGG's authorize page
