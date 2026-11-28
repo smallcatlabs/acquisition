@@ -10,12 +10,11 @@ better Acquisition that is agent-friendly and agent-forward.
 
 ## Now
 
-- **The series approved on 2026-11-28** runs one step at a time. The
-  design of the search's answers shaped for a tree is ruled (C204,
-  #358); `Step: next-b6` and `Step: next-b2` are closed. Left: the
-  tree answers' build (#362, `briefs/tree-answers.md`). The desktop
-  GUI is a frontend of its own (C202), its order of work ruled
-  (`briefs/desktop-design.md`, §4).
+- **The series approved on 2026-11-28** is closed: the design of
+  the search's answers shaped for a tree, ruled (C204, #358), and
+  `Step: next-b6`, `Step: next-b2` and `Step: tree-answers`. The
+  desktop GUI is a frontend of its own (C202), its order of work
+  ruled (`briefs/desktop-design.md`, §4).
 - **The programme after the whole-project review**
   (`audits/whole-review-2026-11/NEXT.md`, run as
   `audits/meta-2026-11/README.md` amends it; its closes are
@@ -47,8 +46,8 @@ when its step closes or the owner strikes it.
    his ruling. Where they stand against the items below is the
    owner's (its decision 1).
 2. The desktop GUI (C202), in the order of `briefs/desktop-design.md`
-   §4: first the search's answers shaped for a tree, whose build is
-   #362; then the read-only window.
+   §4: the search's answers shaped for a tree are built; next the
+   read-only window, a design session for its own rules first.
 3. The rest of the test-shape group's t6 (#142): its world is built
    (`Step: next-a1`); the seeds not yet read from it and the door's
    corpus remain. t7 (#143) only if t6 shows the shape pays.
