@@ -37,6 +37,8 @@
 //!   (C149).
 //! - [`receipt`]: the one receipt shape every write answers, its `undo`
 //!   an offer each surface spells (C78).
+//! - [`ways`]: an answer's ways on, in its document as a refusal's are
+//!   (`offers`, `next`), each surface spelling them.
 //! - [`saved`]: the saved search in the world's user file (C167): its
 //!   list, its show, its one write shape and its clear, and the request
 //!   a `--saved` runs.
@@ -63,6 +65,7 @@ pub mod refresh;
 pub mod refusal;
 pub mod refused;
 pub mod saved;
+pub mod ways;
 pub mod words;
 
 pub use characters::Characters;

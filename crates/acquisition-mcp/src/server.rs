@@ -536,7 +536,7 @@ impl AcqMcp {
             Ok(realm) => realm.unwrap_or(Realm::DEFAULT),
             Err(refusal) => return Ok(*refusal),
         };
-        let (store, intent) = match self.open_search(p.account.as_deref(), "account") {
+        let (store, intent, username) = match self.open_priced(p.account.as_deref(), "account") {
             Ok(opened) => opened,
             Err(refusal) => return Ok(*refusal),
         };
@@ -547,14 +547,12 @@ impl AcqMcp {
         let expand = p.expand.unwrap_or(false);
         priced(
             acquisition_plan::pricing::report(&store, &intent, realm, league).and_then(|r| {
-                Held::read(
-                    r.status(expand, acquisition_store::now()),
-                    &store,
-                    &intent,
-                    realm,
-                    league,
-                    expand,
-                )
+                let r = r.status(expand, acquisition_store::now());
+                // its ways on, as this server's requests
+                let ways = acquisition_verbs::ways::price_status(&r, &username);
+                Held::read(r, &store, &intent, realm, league, expand).map(|held| {
+                    acquisition_verbs::ways::Offered::with(held, ways, &Spoken { named: "account" })
+                })
             }),
         )
     }

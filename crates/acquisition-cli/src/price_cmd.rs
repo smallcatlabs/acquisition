@@ -47,6 +47,7 @@ use acquisition_store::age::ago;
 use acquisition_verbs::Held;
 use acquisition_verbs::receipt;
 use acquisition_verbs::refusal::{Surface as _, Way};
+use acquisition_verbs::ways::Offered;
 use acquisition_verbs::words::realm_prefix;
 
 use acquisition_search::words::plural;
@@ -67,18 +68,23 @@ pub fn status(cx: &Ctx, realm: Realm, league: &str, expand: bool, json: bool) ->
     let r = pricing::report(&store, &annotations, realm, league)?.status(expand, now);
     // what the store holds beyond this league, beside it (#19's comment)
     let held = Held::read(r, &store, &annotations, realm, league, expand)?;
+    // its ways on in the document, as this terminal sends them; the text
+    // reads them there
+    let ways = acquisition_verbs::ways::price_status(&held.answer, &username);
+    let document = Offered::with(held, ways, &Terminal::writing());
     if json {
-        println!("{}", serde_json::to_string_pretty(&held)?);
+        println!("{}", serde_json::to_string_pretty(&document)?);
         return Ok(());
     }
     print!(
         "{}",
         render_status(
-            &held.answer,
+            &document.answer.answer,
             now,
             expand,
             &username,
-            &crate::leagues_cmd::held_line(&held.leagues_held)
+            &crate::leagues_cmd::held_line(&document.answer.leagues_held),
+            &document.offers,
         )
     );
     Ok(())
@@ -328,13 +334,16 @@ pub(crate) fn facts_line(lead: &str, facts: &Facts, h: &ReportHeader, now: i64) 
 }
 
 /// `leagues` is the `leagues:` line ([`crate::leagues_cmd::held_line`]),
-/// printed after the facts line on every path.
+/// printed after the facts line on every path. `offers` are the
+/// document's (`acquisition_verbs::ways::price_status`, as this terminal
+/// sends them): a next step that is one is printed from it.
 fn render_status(
     r: &ListingReport,
     now: i64,
     expand: bool,
     account: &str,
     leagues: &str,
+    offers: &[serde_json::Value],
 ) -> String {
     // Every command the next step prints, as it runs ([`scope_flags`]).
     let scope = scope_flags(&r.header, account);
@@ -380,19 +389,17 @@ fn render_status(
         if expand {
             out.push_str(&rows_detail(r, account));
         }
-        let next = if r.rows.unreadable_total > 0 {
-            format!("`acq price status {scope} --expand` lists the rows that cannot be read")
-        } else {
-            // the answer's league as the account it ran as
-            let plan =
-                crate::terminal::printed_line(&crate::terminal::way_words(&Way::RefreshPlan {
-                    account: account.to_string(),
-                    realm: h.realm,
-                    league: h.league.clone(),
-                }));
-            format!("`{plan}` shows what a refresh would fetch")
-        };
-        out.push_str(&format!("next: {next}\n"));
+        if r.rows.unreadable_total > 0 {
+            out.push_str(&format!(
+                "next: `acq price status {scope} --expand` lists the rows that cannot be read\n"
+            ));
+        } else if let Some(plan) = offers.first().and_then(|o| o["request"].as_str()) {
+            // the document's offer, the refresh plan of the answer's
+            // league as the account it ran as
+            out.push_str(&format!(
+                "next: `{plan}` shows what a refresh would fetch\n"
+            ));
+        }
         return out;
     }
     let game_priced = reading_count(r, "exact") + reading_count(r, "negotiable");
@@ -1277,6 +1284,20 @@ fn covered_line(covered: Option<Covering<'_>>, write: &PriceWrite, account: &str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The status text over `r` as `status` prints it: with the offers
+    /// its document carries, as this terminal sends them.
+    fn render_status(
+        r: &ListingReport,
+        now: i64,
+        expand: bool,
+        account: &str,
+        leagues: &str,
+    ) -> String {
+        let ways = acquisition_verbs::ways::price_status(r, account);
+        let offers = Offered::with((), ways, &Terminal::writing()).offers;
+        super::render_status(r, now, expand, account, leagues, &offers)
+    }
     use crate::real_scale_fixture;
     use acquisition_plan::listing::{GameText, ListFilter, resolve};
     use acquisition_store::{

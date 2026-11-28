@@ -200,6 +200,43 @@ fn price_json_documents_are_the_views_the_text_reads() {
         assert!(!out.status.success(), "{args:?}");
     }
 
+    // An answer carries its way on (C53): a league the policy covers and
+    // the facts hold nothing of offers its refresh plan in the document,
+    // the text's `next:` line is that offer's request, and the offer runs
+    // as printed.
+    let out = acq(
+        &base,
+        &["price", "status", "--league", "Settlers", "--json"],
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    let status = sole_json(&out);
+    let offers = status["offers"]
+        .as_array()
+        .expect("the status offers its way on");
+    assert_eq!(offers.len(), 1, "{status}");
+    let request = offers[0]["request"].as_str().unwrap();
+    let text = acq(&base, &["price", "status", "--league", "Settlers"]);
+    assert!(
+        String::from_utf8_lossy(&text.stdout).contains(&format!(
+            "next: `{request}` shows what a refresh would fetch\n"
+        )),
+        "{}",
+        String::from_utf8_lossy(&text.stdout)
+    );
+    let argv: Vec<&str> = offers[0]["argv"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w.as_str().unwrap())
+        .collect();
+    assert_eq!(argv[0], "acq", "{status}");
+    let planned = acq(&base, &argv[1..]);
+    assert!(
+        planned.status.success(),
+        "the offer is accepted: {}",
+        stderr(&planned)
+    );
+
     // A league with no facts still shows the intent rows (C35).
     t.run(
         &["price", "status", "--league", "Hardcore"],

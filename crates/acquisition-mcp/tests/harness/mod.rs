@@ -465,11 +465,11 @@ const PAYLOAD: [&str; 11] = [
 /// after the shared words — the same shape, and each string of prose the
 /// CLI's whole, or the CLI's followed by ` — here, ` and the spelling.
 /// Payload is the CLI's exactly: every value under a `PAYLOAD` key, a
-/// refusal's `readings` among them — but a refusal's `offers`, each a
-/// request as its surface sends it (an MCP tool's arguments, naming the
-/// tool; a terminal's command line), which hold the same offers saying
-/// the same words (the adapter spells the request). The first string that
-/// differs otherwise, with its path, or `None`.
+/// refusal's `readings` among them — but `offers`, a refusal's or an
+/// answer's alike, each a request as its surface sends it (an MCP tool's
+/// arguments, naming the tool; a terminal's command line), which hold the
+/// same offers saying the same words (the adapter spells the request).
+/// The first string that differs otherwise, with its path, or `None`.
 pub fn spoken_otherwise(server: &Value, cli: &Value, path: &str) -> Option<String> {
     spoken_under(server, cli, path, false)
 }
@@ -497,7 +497,7 @@ fn spoken_under(server: &Value, cli: &Value, path: &str, payload: bool) -> Optio
         {
             s.iter().find_map(|(k, v)| {
                 let here = format!("{path}.{k}");
-                if k == "offers" && s.contains_key("kind") {
+                if k == "offers" {
                     return offered_otherwise(v, &c[k], &here);
                 }
                 let under = payload || PAYLOAD.contains(&k.as_str());
@@ -508,7 +508,7 @@ fn spoken_under(server: &Value, cli: &Value, path: &str, payload: bool) -> Optio
     }
 }
 
-/// A refusal's offers on two surfaces: as many, each saying the same.
+/// Offers on two surfaces: as many, each saying the same.
 fn offered_otherwise(server: &Value, cli: &Value, path: &str) -> Option<String> {
     let says = |v: &Value| -> Vec<Value> {
         v.as_array()

@@ -166,6 +166,14 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
             &["price", "status", "--league", "Hardcore"],
             true,
         ),
+        // a league the policy covers and the facts hold nothing of: its
+        // refresh plan offered on each surface, saying the same
+        (
+            "price_status",
+            json!({ "league": "Settlers" }),
+            &["price", "status", "--league", "Settlers"],
+            true,
+        ),
         ("price_list", json!({}), &["price", "list"], true),
         (
             "price_list",
@@ -311,6 +319,23 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
             &format!("{name} {args} is not what acq {verb:?} --json prints"),
         );
     }
+
+    // An answer's way on is sent back as printed (C143): the status of a
+    // league the facts hold nothing of offers its refresh plan, which
+    // refresh_plan accepts.
+    let (_, status) = tool(&mut mcp, "price_status", json!({ "league": "Settlers" }));
+    let offers = status["offers"]
+        .as_array()
+        .expect("the status offers its way on");
+    assert_eq!(offers.len(), 1, "{status}");
+    assert_eq!(offers[0]["tool"], json!("refresh_plan"), "{status}");
+    let (planned, plan) = tool(
+        &mut mcp,
+        offers[0]["tool"].as_str().unwrap(),
+        offers[0]["request"].clone(),
+    );
+    assert!(planned, "the offer is accepted: {plan}");
+    assert_eq!(plan["plan"]["league"], json!("Settlers"), "{plan}");
 
     // A page's answer is the page's own fields and beside them the
     // render's context, every key the whole render carries but `pages`:
