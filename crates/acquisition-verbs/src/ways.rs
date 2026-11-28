@@ -21,6 +21,7 @@ use acquisition_plan::listing::ListingReport;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::fault::Fault;
 use crate::refusal::{Surface, Way, offer};
 
 /// An answer with its ways on beside its own keys: `offers`, each spelled
@@ -73,4 +74,444 @@ pub fn price_status(report: &ListingReport, account: &str) -> Vec<(Way, String)>
             h.league
         ),
     )]
+}
+
+/// A verb a fault's words name, where its remedy is a way with a hole
+/// the reader fills: its name, or where a surface shows it by example,
+/// that example (never an offer: the value is the reader's to choose).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Verb {
+    /// The verb that writes a sync policy, by its name.
+    PolicySet,
+    /// The verb that writes a first sync policy for `account`, as a
+    /// surface shows it: its example, or its name.
+    FirstPolicy { account: String },
+}
+
+/// A request's field a fault's words name, where the reader fills it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Field {
+    /// The league a request names.
+    League,
+    /// The account a request names.
+    Account,
+    /// A policy written whole over the stored one at `revision`.
+    ReplaceAt { revision: i64 },
+}
+
+/// An act only a person may take, as a fault's words say it: the
+/// document's `next` carries it ([`Fault::fields`]); each surface says it
+/// its own way, with the words that join it to the cause.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Act<'a> {
+    /// No account's store: a first login.
+    FirstLogin,
+    /// An account with no recorded uuid: one login more.
+    LoginAgain,
+    /// No daemon, and one started runs what is asked: `next`, the
+    /// person's line.
+    StartDaemon { next: &'a str },
+    /// No daemon, and this door did not start one, for `because`.
+    DaemonAbsent {
+        because: acquisition_client::client::NotSpawned,
+        next: &'a str,
+    },
+    /// A job recorded unfinished, which a started daemon resumes.
+    ResumeJob { next: &'a str },
+    /// Another daemon in this one's place: `world_matches` where it is
+    /// this world's.
+    ReplaceDaemon { world_matches: bool },
+}
+
+/// The spellings a surface supplies the one maker of a fault's words,
+/// from closed lists and nothing else: a way's request, a verb's name, a
+/// request field's name, how it says a person's act.
+pub trait Spelling {
+    /// `way` as this surface names it in words, the request it sends;
+    /// none where it sends none.
+    fn way(&self, way: &Way) -> Option<String>;
+    /// `verb` as this surface names it.
+    fn verb(&self, verb: &Verb) -> String;
+    /// `field` as this surface names it.
+    fn field(&self, field: &Field) -> String;
+    /// `act` as this surface says it, joined to the cause before it.
+    fn act(&self, act: &Act<'_>) -> String;
+}
+
+/// A layer fault's words (C11, C116): the cause the fault says, and its
+/// remedy made of `spelling`'s words. One arm per fault, so a cause the
+/// layer adds cannot reach a reader without its remedy. A sendable
+/// remedy the words spell is the document's offer
+/// (`refusal::document`); a person's act is its `next`.
+pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
+    match fault {
+        Fault::Environment(_)
+        | Fault::Unopened(_)
+        | Fault::Plan(_)
+        | Fault::Policy(_)
+        | Fault::Door(_)
+        | Fault::Unresponsive(_)
+        | Fault::Transport(_)
+        | Fault::Other(_)
+        | Fault::Spend(_) => fault.to_string(),
+        Fault::NoAccounts { .. } => format!("{fault}{}", spelling.act(&Act::FirstLogin)),
+        // the verbs' refusal and the daemon's of the same kind, one tail
+        Fault::UnknownAccount { .. } | Fault::AmbiguousAccount { .. } | Fault::Daemon(_) => {
+            format!("{fault}{}", account_way(fault.kind(), spelling))
+        }
+        Fault::NoUuid { .. } => format!("{fault}{}", spelling.act(&Act::LoginAgain)),
+        Fault::NoSyncPolicy { username } => format!(
+            "{fault} — declare one first{}",
+            spelling.verb(&Verb::FirstPolicy {
+                account: username.clone()
+            })
+        ),
+        Fault::NotCovered {
+            covered, username, ..
+        } => match covered.len() {
+            0 => format!(
+                "{fault}: {} covers a league",
+                spelling.verb(&Verb::PolicySet)
+            ),
+            n if n <= acquisition_store::bound::LISTED => {
+                format!("{fault}: name one with {}", spelling.field(&Field::League))
+            }
+            _ => format!(
+                "{fault}: name one with {}{}",
+                spelling.field(&Field::League),
+                said(
+                    "; ",
+                    spelling.way(&Way::PolicyShow {
+                        account: username.clone()
+                    }),
+                    " lists them all"
+                )
+            ),
+        },
+        // the plan compiled again as the account and in the scope the
+        // apply ran in, so it runs as printed
+        Fault::Replan {
+            username,
+            realm,
+            league,
+            ..
+        } => format!(
+            "{fault}{}",
+            said(
+                " with ",
+                spelling.way(&Way::RefreshPlan {
+                    account: username.clone(),
+                    realm: *realm,
+                    league: league.clone(),
+                }),
+                ""
+            )
+        ),
+        // A merge reads the stored row to merge into, so the retry is a
+        // whole write naming the revision; the read-back as the account it
+        // was refused for.
+        Fault::UnreadablePolicy {
+            username, revision, ..
+        } => format!(
+            "{fault} — {} writes a whole policy over it deliberately{}",
+            spelling.field(&Field::ReplaceAt {
+                revision: *revision
+            }),
+            said(
+                "; ",
+                spelling.way(&Way::PolicyShow {
+                    account: username.clone()
+                }),
+                " names it"
+            )
+        ),
+        Fault::NoDaemon {
+            because: None,
+            next,
+        }
+        | Fault::NoJobOnDisk { next, .. } => {
+            format!("{fault}{}", spelling.act(&Act::StartDaemon { next }))
+        }
+        Fault::NoDaemon {
+            because: Some(because),
+            next,
+        } => format!(
+            "{}{fault}",
+            spelling.act(&Act::DaemonAbsent {
+                because: *because,
+                next
+            })
+        ),
+        Fault::Unfinished { id, next, .. } => format!(
+            "{fault}: {}{}",
+            spelling.act(&Act::ResumeJob { next }),
+            said(
+                ", and ",
+                spelling.way(&Way::Result {
+                    id: *id,
+                    wait: true
+                }),
+                " then waits for it"
+            )
+        ),
+        Fault::AnotherDaemon(found) => format!(
+            "{fault}; {}",
+            spelling.act(&Act::ReplaceDaemon {
+                world_matches: found.world_matches()
+            })
+        ),
+    }
+}
+
+/// The way on after an account refusal, by its kind: one place for the
+/// verbs' fault and the daemon's refusal of the same kind, so the two
+/// cannot drift (C143: the daemon's sentence names no frontend's flag,
+/// and each surface spells its own).
+fn account_way(kind: &str, spelling: &dyn Spelling) -> String {
+    match kind {
+        "unknown_account" => said(" (see ", spelling.way(&Way::Accounts), ")"),
+        "ambiguous_account" => format!("; name one with {}", spelling.field(&Field::Account)),
+        _ => String::new(),
+    }
+}
+
+/// `way` as a surface spelled it, between `before` and `after`; nothing
+/// where the surface sends none.
+fn said(before: &str, way: Option<String>, after: &str) -> String {
+    way.map(|way| format!("{before}{way}{after}"))
+        .unwrap_or_default()
+}
+
+/// A fault's remedy, by decision 1's kinds: what its document carries.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Remedy {
+    /// Requests the reader sends as printed: `offers`.
+    Offer,
+    /// An act only a person may take: `next`.
+    Next,
+    /// Words that name a verb or a field the reader fills: a way with a
+    /// hole.
+    Words,
+}
+
+/// What `fault`'s remedy is, kind by kind: none for a cause whose words
+/// are the whole of it. One arm per fault, with no wildcard, so a cause
+/// the layer adds is classed before it compiles.
+pub fn remedy(fault: &Fault) -> Vec<Remedy> {
+    use Remedy::{Next, Offer, Words};
+    match fault {
+        Fault::Environment(_)
+        | Fault::Unopened(_)
+        | Fault::Plan(_)
+        | Fault::Policy(_)
+        | Fault::Door(_)
+        | Fault::Unresponsive(_)
+        | Fault::Transport(_)
+        | Fault::Other(_)
+        | Fault::Spend(_) => vec![],
+        Fault::NoAccounts { .. } | Fault::NoUuid { .. } => vec![Next],
+        Fault::UnknownAccount { .. } => vec![Offer],
+        Fault::AmbiguousAccount { .. } => vec![Offer, Words],
+        Fault::Daemon(refused) => match refused.kind.as_str() {
+            "unknown_account" => vec![Offer],
+            "ambiguous_account" => vec![Words],
+            _ => vec![],
+        },
+        Fault::NoSyncPolicy { .. } => vec![Words],
+        Fault::NotCovered { covered, .. } => match covered.len() {
+            0 => vec![Words],
+            n if n <= acquisition_store::bound::LISTED => vec![Offer, Words],
+            _ => vec![Offer, Words],
+        },
+        Fault::Replan { .. } => vec![Offer],
+        Fault::UnreadablePolicy { .. } => vec![Offer, Words],
+        Fault::NoDaemon { .. } | Fault::NoJobOnDisk { .. } => vec![Next],
+        Fault::Unfinished { .. } => vec![Offer, Next],
+        Fault::AnotherDaemon(_) => vec![Next],
+    }
+}
+
+/// What the one maker asked a surface to spell for one fault's words: the
+/// ways it named, and how many verbs, fields and person's acts. A test
+/// reads it against the document: every way named is one the document
+/// carries, and a person's act named stands in its `next`.
+#[derive(Debug, Default)]
+pub struct Asked {
+    pub ways: Vec<Way>,
+    pub verbs: usize,
+    pub fields: usize,
+    pub acts: usize,
+}
+
+/// `fault`'s words as [`fault_words`] makes them with `spelling`, and
+/// what it asked `spelling` for.
+pub fn asked(fault: &Fault, spelling: &dyn Spelling) -> (String, Asked) {
+    struct Recording<'a> {
+        inner: &'a dyn Spelling,
+        asked: std::cell::RefCell<Asked>,
+    }
+    impl Spelling for Recording<'_> {
+        fn way(&self, way: &Way) -> Option<String> {
+            self.asked.borrow_mut().ways.push(way.clone());
+            self.inner.way(way)
+        }
+        fn verb(&self, verb: &Verb) -> String {
+            self.asked.borrow_mut().verbs += 1;
+            self.inner.verb(verb)
+        }
+        fn field(&self, field: &Field) -> String {
+            self.asked.borrow_mut().fields += 1;
+            self.inner.field(field)
+        }
+        fn act(&self, act: &Act<'_>) -> String {
+            self.asked.borrow_mut().acts += 1;
+            self.inner.act(act)
+        }
+    }
+    let recording = Recording {
+        inner: spelling,
+        asked: Default::default(),
+    };
+    let words = fault_words(fault, &recording);
+    (words, recording.asked.into_inner())
+}
+
+/// One fault of each cause the layer names, and of each branch whose
+/// remedy differs (a policy covering no league, ten, more; a daemon absent
+/// with and without a door's reason; another daemon of this world and of
+/// another; the daemon's account refusals): the rows each frontend's tests
+/// run through its real surface, so a remedy is read on every surface
+/// from one list. [`remedy`] classes each, with no wildcard.
+pub fn remedy_rows() -> Vec<Fault> {
+    use acquisition_client::client::{
+        ConnectError, DaemonError, DaemonId, Endpoint, NotSpawned, Reported, Unresponsive,
+    };
+    use acquisition_plan::{PlanError, PutPolicyError, SpendError};
+    use acquisition_protocol::protocol::ErrorKind;
+    use acquisition_protocol::realm::Realm;
+    let account = "Alice#1234".to_string();
+    let next = "a person starts one from a terminal: `acqd`".to_string();
+    let leagues = |n: usize| (1..=n).map(|i| format!("L{i:02}")).collect::<Vec<_>>();
+    let not_covered = |covered: Vec<String>| Fault::NotCovered {
+        username: account.clone(),
+        realm: Realm::Pc,
+        league: "Standard".into(),
+        covered,
+    };
+    let endpoint = || Endpoint {
+        socket: "/run/acq/w.sock".into(),
+    };
+    let another = |world: &str| {
+        Fault::AnotherDaemon(Box::new(DaemonId::judged(
+            Reported {
+                pid: 4242,
+                version: "0.0.1".into(),
+                contract: "ffffffffffff".into(),
+                artifact: None,
+                provider: "mock".into(),
+                world: world.into(),
+            },
+            endpoint(),
+            Ok("/w".into()),
+        )))
+    };
+    let daemon = |kind: ErrorKind| {
+        Fault::Daemon(DaemonError {
+            kind,
+            message: "no account matches \"Alicia\"".into(),
+        })
+    };
+    vec![
+        Fault::Environment("ACQ_PROVIDER names no provider".into()),
+        Fault::NoAccounts {
+            dir: "/w".into(),
+            provider: "mock".into(),
+        },
+        Fault::UnknownAccount {
+            selector: "Alicia".into(),
+            known: vec![account.clone(), "Bob#5678".into()],
+        },
+        Fault::AmbiguousAccount {
+            candidates: vec![account.clone(), "Bob#5678".into()],
+        },
+        Fault::NoUuid {
+            username: account.clone(),
+        },
+        Fault::Unopened(anyhow::anyhow!("the facts file would not open")),
+        Fault::NoSyncPolicy {
+            username: account.clone(),
+        },
+        Fault::Plan(PlanError::MalformedPolicy {
+            detail: "unknown field".into(),
+        }),
+        not_covered(Vec::new()),
+        not_covered(leagues(1)),
+        not_covered(leagues(acquisition_store::bound::LISTED + 1)),
+        Fault::Spend(SpendError::WrongProvider {
+            plan: "ggg".into(),
+            running: "mock".into(),
+        }),
+        Fault::Replan {
+            error: Box::new(SpendError::PolicyGone { plan_revision: 2 }),
+            username: account.clone(),
+            realm: Realm::Pc,
+            league: "Standard".into(),
+        },
+        Fault::Policy(PutPolicyError::Invalid(PlanError::MalformedPolicy {
+            detail: "unknown field".into(),
+        })),
+        Fault::UnreadablePolicy {
+            username: account.clone(),
+            revision: 3,
+            detail: "a newer version".into(),
+        },
+        Fault::NoDaemon {
+            because: None,
+            next: next.clone(),
+        },
+        Fault::NoDaemon {
+            because: Some(NotSpawned::NoSpawnEnv),
+            next: next.clone(),
+        },
+        Fault::NoJobOnDisk {
+            id: 7,
+            next: next.clone(),
+        },
+        Fault::Unfinished {
+            id: 7,
+            state: "waiting".into(),
+            next,
+        },
+        Fault::Door(ConnectError::Absent {
+            because: NotSpawned::Policy,
+        }),
+        another("/w"),
+        another("/elsewhere"),
+        Fault::Unresponsive(Unresponsive {
+            at: endpoint(),
+            within: std::time::Duration::from_secs(2),
+            holder: None,
+        }),
+        daemon(ErrorKind::UnknownAccount),
+        daemon(ErrorKind::AmbiguousAccount),
+        daemon(ErrorKind::NotLoggedIn),
+        Fault::Transport(anyhow::anyhow!("the connection closed")),
+        Fault::Other(anyhow::anyhow!("anything")),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The rows hold a fault of every cause: as many causes as the enum
+    /// has (each match over it, [`remedy`] and [`fault_words`] among
+    /// them, fails to compile on one added; this count, on one left out
+    /// of the rows).
+    #[test]
+    fn the_rows_hold_every_cause() {
+        let causes: std::collections::HashSet<_> =
+            remedy_rows().iter().map(std::mem::discriminant).collect();
+        assert_eq!(causes.len(), 22);
+    }
 }

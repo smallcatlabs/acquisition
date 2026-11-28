@@ -672,7 +672,7 @@ pub fn way_on(
         FailureKind::NotRecorded => (
             "what it fetched is kept with its result",
             vec![(
-                Way::Result { id },
+                Way::Result { id, wait: false },
                 "the result, which keeps what it fetched".into(),
             )],
         ),
@@ -682,7 +682,10 @@ pub fn way_on(
                 .iter()
                 .map(|child| {
                     (
-                        Way::Result { id: child.job_id },
+                        Way::Result {
+                            id: child.job_id,
+                            wait: false,
+                        },
                         format!("failed child {}'s own result", child.job_id),
                     )
                 })

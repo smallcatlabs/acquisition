@@ -4094,9 +4094,14 @@ fn a_plan_of_an_uncovered_league_names_and_offers_the_covered_ones() {
         "{said}"
     );
     let refused = sole_json(&acq(&base, &["refresh", "--plan", "--json"]));
+    // the ten plans, and the policy shown, which the words name
     assert_eq!(
         refused["offers"].as_array().map(Vec::len),
-        Some(10),
+        Some(11),
+        "{refused}"
+    );
+    assert_eq!(
+        refused["offers"][10]["request"], "acq policy show --account 'Alice#1234'",
         "{refused}"
     );
 }

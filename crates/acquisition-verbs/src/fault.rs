@@ -4,12 +4,11 @@
 //! A [`Fault`] says what is wrong and knows the two things a failure
 //! document carries beside its words on every surface: its wire `kind`
 //! (the protocol's word where the protocol has one) and its fields
-//! (`accounts`, `next`). It never says what to do in a frontend's verbs:
-//! each frontend has one function from `Fault` to its failure document,
-//! matching this enum exhaustively and adding, per variant, the remedy in
-//! its own words (the CLI's `--account`, the MCP's `account` argument).
-//! A cause added here later cannot be printed without a kind and a
-//! remedy, because those matches will not compile.
+//! (`accounts`, `next`). Its words with their remedy are made once, by
+//! [`crate::ways::fault_words`], one match over this enum, each surface
+//! supplying only its spellings (the CLI's `--account`, the MCP's
+//! `account` argument). A cause added here later cannot be printed
+//! without a kind and a remedy, because that match will not compile.
 //!
 //! `Display` is the cause in plain words, and the human's command where
 //! the remedy is a human's act alone (a login). No id stands in it
@@ -165,7 +164,9 @@ impl Fault {
     }
 
     /// The fields a failure document carries beside `error`: `kind`, and
-    /// `accounts` or `next` where the variant has them (C11, C121).
+    /// `accounts` or `next` where the variant has them (C11, C121): `next`
+    /// wherever the remedy is a person's act (a daemon started, a login,
+    /// another daemon stopped).
     pub fn fields(&self) -> Map<String, Value> {
         let mut out = Map::new();
         out.insert("kind".into(), json!(self.kind()));
@@ -186,6 +187,13 @@ impl Fault {
             }
             _ => {}
         }
+        // a person's act, which only a person may take: a login
+        if let Fault::NoAccounts { .. } | Fault::NoUuid { .. } = self {
+            out.insert("next".into(), json!(LOG_IN));
+        }
+        if let Fault::AnotherDaemon(_) = self {
+            out.insert("next".into(), json!(STOP_DAEMON));
+        }
         out
     }
 
@@ -198,6 +206,14 @@ impl Fault {
         }
     }
 }
+
+/// `next` where the remedy is a login, a person's act: one sentence on
+/// every surface, each surface's words saying it its own way.
+pub const LOG_IN: &str = "a person logs in from a terminal with `acq auth`";
+
+/// `next` where another daemon stands in this one's place: stopping it is
+/// a person's act, never an observer's (C10).
+pub const STOP_DAEMON: &str = "a person stops it from a terminal with `acq daemon stop`";
 
 /// C10 (the doors): the use door's word for why it did not open, the
 /// vocabulary the MCP's JSON-RPC errors carry as `data.connect`.

@@ -4972,7 +4972,10 @@ fn failure_words(kind: Option<acquisition_protocol::job::FailureKind>) -> &'stat
 /// each a link to its own result, and the offers its page takes.
 fn result_words(result: &acquisition_verbs::jobs::JobResult, spell: Spell) -> String {
     // an offer of this result is the page it stands on
-    let shown = spell(&Way::Result { id: result.job_id });
+    let shown = spell(&Way::Result {
+        id: result.job_id,
+        wait: false,
+    });
     use acquisition_protocol::job::{FailureKind, Outcome};
     let mut out = String::new();
     match &result.outcome {
@@ -5197,7 +5200,7 @@ fn job_row(
 /// A job's words as a link to its result on this page, where the page
 /// spells one; the words alone where it does not.
 fn result_link(spell: Spell, id: u64, words: &str) -> String {
-    match spell(&Way::Result { id }) {
+    match spell(&Way::Result { id, wait: false }) {
         Some(link) => format!("<a href=\"{}\">{}</a>", esc(&link), esc(words)),
         None => esc(words),
     }

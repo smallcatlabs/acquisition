@@ -469,7 +469,10 @@ async fn a_parent_whose_child_failed_carries_its_childrens_tally() {
     assert_eq!(
         landed.result.way_on.as_ref().map(|w| w.ways.clone()),
         Some(vec![(
-            acquisition_verbs::refusal::Way::Result { id: child },
+            acquisition_verbs::refusal::Way::Result {
+                id: child,
+                wait: false
+            },
             format!("failed child {child}'s own result")
         )]),
         "{landed:?}"

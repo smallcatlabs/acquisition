@@ -130,8 +130,17 @@ pub enum Way {
         params: Value,
     },
     /// One job's result read whole: a failed job's way on where what it
-    /// needs is in a result (C165).
-    Result { id: u64 },
+    /// needs is in a result (C165); with `wait`, read once the job has
+    /// ended, the way on of a job recorded unfinished with no daemon to
+    /// run it. A surface that neither waits nor starts a daemon sends
+    /// none for it ([`Surface::request`]).
+    Result { id: u64, wait: bool },
+    /// The accounts this machine has logged into, as the index lists them:
+    /// what a name no login made is checked against.
+    Accounts,
+    /// An account's sync policy shown, with its revision: what lists every
+    /// league a policy covers, and names a value this build cannot read.
+    PolicyShow { account: String },
     /// The currency table this build ships, every word listed.
     Currencies,
     /// The bodies the store refused as malformed, listed with their ids.
@@ -254,6 +263,7 @@ pub fn document(e: &anyhow::Error, surface: &dyn Surface) -> Value {
         }
     } else if let Some(refused) = DaemonError::find(e) {
         doc.insert("kind".into(), json!(refused.kind));
+        offers.extend(account_list(refused.kind.as_str()));
     } else if e.chain().any(|c| c.downcast_ref::<Arguments>().is_some()) {
         doc.insert("kind".into(), json!("arguments"));
     } else {
@@ -411,6 +421,21 @@ fn faulted(
         return;
     }
     doc.extend(fault.fields());
+    offers.extend(fault_ways(fault, repeats_from_its_start));
+}
+
+/// The ways on a layer fault's document carries, before a surface spells
+/// them: the plan of each league a policy covers, the plan compiled again,
+/// the policy shown, a job's result waited on, the refused request as each
+/// name known and the accounts' list. None for a policy write refused for
+/// its revision, whose way on is its `revision` and `current`.
+pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, String)> {
+    let mut offers = Vec::new();
+    if let Fault::Policy(PutPolicyError::Store(AnnotationError::Conflict { .. }))
+    | Fault::Policy(PutPolicyError::Standing(_)) = fault
+    {
+        return offers;
+    }
     // a league the policy does not cover: the plan of each it does
     if let Fault::NotCovered {
         username,
@@ -457,6 +482,33 @@ fn faulted(
             ),
         ));
     }
+    // a policy past the ten a refusal names, or a value this build cannot
+    // read: the policy shown, as the account it was refused for
+    let policy = match fault {
+        Fault::NotCovered {
+            username, covered, ..
+        } if covered.len() > acquisition_store::bound::LISTED => Some(username),
+        Fault::UnreadablePolicy { username, .. } => Some(username),
+        _ => None,
+    };
+    offers.extend(policy.map(|username| {
+        (
+            Way::PolicyShow {
+                account: username.clone(),
+            },
+            format!("the sync policy of {username}, with its revision"),
+        )
+    }));
+    // a job recorded unfinished: its result, once a daemon has resumed it
+    if let Fault::Unfinished { id, .. } = fault {
+        offers.push((
+            Way::Result {
+                id: *id,
+                wait: true,
+            },
+            format!("job {id}'s result, read once a daemon has resumed it and it has ended"),
+        ));
+    }
     let names = match fault {
         Fault::UnknownAccount { known, .. } => known.as_slice(),
         Fault::AmbiguousAccount { candidates } => candidates.as_slice(),
@@ -473,6 +525,20 @@ fn faulted(
             },
         )
     }));
+    // after the request as each name: the list the names come from
+    offers.extend(account_list(fault.kind()));
+    offers
+}
+
+/// A name no login made, the verbs' refusal or the daemon's: the accounts
+/// listed, which the name is checked against.
+fn account_list(kind: &str) -> Option<(Way, String)> {
+    (kind == "unknown_account").then(|| {
+        (
+            Way::Accounts,
+            "the accounts this machine has logged into".to_string(),
+        )
+    })
 }
 
 /// A write refused for its revision, offered again at the revision a

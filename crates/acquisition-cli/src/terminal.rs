@@ -12,7 +12,7 @@ use acquisition_verbs::Fault;
 use serde_json::json;
 
 use crate::cli::Cli;
-use crate::daemon_cmd::mismatch_remedy;
+use crate::daemon_cmd::mismatch_words;
 use crate::{plan_cmd, saved_cmd, search_cmd};
 
 /// The failure was already printed in the command's own output format (a
@@ -64,99 +64,60 @@ pub(crate) fn refuse_usage(e: clap::Error) -> ! {
     std::process::exit(2);
 }
 
-/// A layer fault in this frontend's words (C11, C116): the cause the
-/// fault says, and the remedy in the CLI's own verbs — `--account`, `acq
-/// auth`, `acq policy set`, `acq refresh --plan`. One arm per fault, so
-/// a cause the layer adds cannot reach a person without its remedy.
-pub(crate) fn fault_words(fault: &Fault) -> String {
-    match fault {
-        Fault::Environment(_)
-        | Fault::Unopened(_)
-        | Fault::Plan(_)
-        | Fault::Policy(_)
-        | Fault::Door(_)
-        | Fault::Unresponsive(_)
-        | Fault::Transport(_)
-        | Fault::Other(_) => fault.to_string(),
-        Fault::NoAccounts { .. } => format!("{fault} — log in with `acq auth`"),
-        // the verbs' refusal and the daemon's of the same kind, one tail
-        Fault::UnknownAccount { .. } | Fault::AmbiguousAccount { .. } | Fault::Daemon(_) => {
-            format!("{fault}{}", account_way(fault.kind()))
-        }
-        Fault::NoUuid { .. } => format!("{fault}; log in once with `acq auth` to fix it"),
-        Fault::NoSyncPolicy { username } => format!(
-            "{fault} — declare one first, e.g. `{}`",
-            plan_cmd::policy_set_line(username, plan_cmd::POLICY_EXAMPLE)
-        ),
-        Fault::NotCovered {
-            covered, username, ..
-        } => match covered.len() {
-            0 => format!("{fault}: `acq policy set` covers a league"),
-            n if n <= acquisition_store::bound::LISTED => {
-                format!("{fault}: name one with `--league`")
-            }
-            _ => format!(
-                "{fault}: name one with `--league`; `{}` lists them all",
-                printed_line(&policy_show_words(username))
-            ),
-        },
-        // the plan compiled again as the account and in the scope the
-        // apply ran in, so it runs as printed
-        Fault::Replan {
-            username,
-            realm,
-            league,
-            ..
-        } => format!(
-            "{fault} with `{}`",
-            printed_line(&way_words(&acquisition_verbs::refusal::Way::RefreshPlan {
-                account: username.clone(),
-                realm: *realm,
-                league: league.clone(),
-            }))
-        ),
-        Fault::Spend(_) => fault.to_string(),
-        // A merge reads the stored row to merge into, so the retry is a
-        // whole write naming the revision; the read-back as the account it
-        // was refused for, as every printed command names it.
-        Fault::UnreadablePolicy {
-            username, revision, ..
-        } => format!(
-            "{fault} — `--replace --if-revision {revision}` writes a whole policy over it \
-             deliberately; `{}` names it",
-            printed_line(&policy_show_words(username))
-        ),
-        Fault::NoDaemon { because: None, .. } => {
-            "daemon is not running (a job command or `acq auth` starts one)".into()
-        }
-        Fault::NoDaemon { .. } => fault.to_string(),
-        Fault::NoJobOnDisk { .. } => {
-            format!("{fault} (a job command or `acq auth` starts one)")
-        }
-        Fault::Unfinished { id, .. } => format!(
-            "{fault}: a job command starts one that resumes it, and `acq result {id} --wait` \
-             then waits for it"
-        ),
-        Fault::AnotherDaemon(found) => format!("{fault}; {}", mismatch_remedy(found)),
-    }
-}
+/// This terminal's spellings for the one maker of a fault's words
+/// (`acquisition_verbs::ways::fault_words`, C11, C116): a way
+/// as the command line it prints, quoted for the shell (C156), between
+/// backticks; a verb, a field and a person's act in the CLI's own words.
+pub(crate) struct Spelled;
 
-/// The way on after an account refusal, by its kind, in the CLI's
-/// words: one place for the verbs' fault and the daemon's refusal of the
-/// same kind, so the two cannot drift (C143: the daemon's sentence names
-/// no frontend's flag, and each frontend adds its own way on).
-fn account_way(kind: &str) -> &'static str {
-    match kind {
-        "unknown_account" => " (see `acq accounts`)",
-        "ambiguous_account" => "; name one with --account",
-        _ => "",
+impl acquisition_verbs::ways::Spelling for Spelled {
+    fn way(&self, way: &acquisition_verbs::refusal::Way) -> Option<String> {
+        use acquisition_verbs::refusal::Surface as _;
+        let words = Terminal::writing().argv(way)?;
+        Some(format!("`{}`", printed_line(&words)))
+    }
+
+    fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
+        use acquisition_verbs::ways::Verb;
+        match verb {
+            Verb::PolicySet => "`acq policy set`".into(),
+            // the create-only example, every word quoted for the shell
+            Verb::FirstPolicy { account } => format!(
+                ", e.g. `{}`",
+                plan_cmd::policy_set_line(account, plan_cmd::POLICY_EXAMPLE)
+            ),
+        }
+    }
+
+    fn field(&self, field: &acquisition_verbs::ways::Field) -> String {
+        use acquisition_verbs::ways::Field;
+        match field {
+            Field::League => "`--league`".into(),
+            Field::Account => "--account".into(),
+            Field::ReplaceAt { revision } => format!("`--replace --if-revision {revision}`"),
+        }
+    }
+
+    fn act(&self, act: &acquisition_verbs::ways::Act<'_>) -> String {
+        use acquisition_verbs::ways::Act;
+        match act {
+            Act::FirstLogin => " — log in with `acq auth`".into(),
+            Act::LoginAgain => "; log in once with `acq auth` to fix it".into(),
+            // this terminal's door starts one: no person's line
+            Act::StartDaemon { .. } => " (a job command or `acq auth` starts one)".into(),
+            Act::DaemonAbsent { .. } => String::new(),
+            Act::ResumeJob { .. } => "a job command starts one that resumes it".into(),
+            Act::ReplaceDaemon { world_matches } => mismatch_words(*world_matches).into(),
+        }
     }
 }
 
 /// The failure's words: its chain as anyhow prints it, a layer fault in
 /// the CLI's words where the chain holds one.
 pub(crate) fn failure_words(e: &anyhow::Error) -> String {
-    acquisition_verbs::fault::failure_words_by(e, fault_words)
+    acquisition_verbs::fault::failure_words_by(e, |fault| {
+        acquisition_verbs::ways::fault_words(fault, &Spelled)
+    })
 }
 
 /// Under a text refusal whose JSON offers accounts — an account to pick
@@ -183,10 +144,15 @@ pub(crate) fn ready_accounts(e: &anyhow::Error, surface: &Terminal) -> String {
         return String::new();
     }
     let doc = acquisition_verbs::refusal::document(e, surface);
+    // the accounts' list the words name already, never a line of its own
+    let listed = json!(printed_line(&way_words(
+        &acquisition_verbs::refusal::Way::Accounts
+    )));
     let lines: Vec<String> = doc["offers"]
         .as_array()
         .into_iter()
         .flatten()
+        .filter(|o| o["request"] != listed)
         .filter_map(|o| offered_command(&o["request"]))
         .collect();
     let (shown, left) = acquisition_store::bound::bounded(lines, None, false);
@@ -522,7 +488,10 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                 words(&["submit", kind, "--params", &params.to_string()]),
             ]
             .concat(),
-            Way::Result { id } => words(&["acq", "result", &id.to_string(), "--json"]),
+            Way::Result { id, wait: false } => words(&["acq", "result", &id.to_string(), "--json"]),
+            Way::Result { id, wait: true } => words(&["acq", "result", &id.to_string(), "--wait"]),
+            Way::Accounts => words(&["acq", "accounts"]),
+            Way::PolicyShow { account } => policy_show_words(account),
             Way::Currencies => words(&["acq", "reference", "currency"]),
             Way::RefusedBodies { account } => [
                 words(&["acq", "store", "refused"]),
@@ -689,6 +658,75 @@ fn shell_hint(args: impl Iterator<Item = String>, powershell: bool) -> Option<&'
 mod tests {
     use super::*;
 
+    /// The ways this terminal sends no request for, each with the ruling
+    /// that says so: none. Any other way it sends none for fails the table.
+    const UNSENT: [(&str, &str); 0] = [];
+
+    /// A fault's remedy on this surface, row by row over the verbs' one
+    /// table (`acquisition_verbs::ways::remedy_rows`): the kinds its
+    /// document carries (`remedy`); every way its words spell one the
+    /// document offers, and a person's act they say one its `next` holds;
+    /// every way sent, or in [`UNSENT`] by ruling; each offer a command
+    /// line the CLI's parser accepts as printed.
+    #[test]
+    fn every_faults_remedy_is_in_its_document_and_each_offer_parses() {
+        use acquisition_verbs::refusal::{Surface as _, fault_ways};
+        use acquisition_verbs::ways::{Remedy, asked, remedy, remedy_rows};
+        use clap::Parser as _;
+        let surface = Terminal {
+            repeat: Repeat::Line(["tabs", "--league", "Standard"].map(String::from).to_vec()),
+        };
+        for fault in remedy_rows() {
+            let kinds = remedy(&fault);
+            let (words, said) = asked(&fault, &Spelled);
+            let ways = fault_ways(&fault, false);
+            for way in &said.ways {
+                assert!(
+                    ways.iter().any(|(w, _)| w == way),
+                    "{words}: the words spell {way:?}, which the document does not offer"
+                );
+            }
+            assert_eq!(kinds.contains(&Remedy::Offer), !ways.is_empty(), "{words}");
+            assert_eq!(
+                kinds.contains(&Remedy::Words),
+                said.verbs + said.fields > 0,
+                "{words}"
+            );
+            for (way, _) in &ways {
+                assert!(
+                    surface.request(way).is_some()
+                        || UNSENT.iter().any(|(w, _)| *w == format!("{way:?}")),
+                    "{words}: {way:?} is not sent, and no ruling says so"
+                );
+            }
+            let doc = acquisition_verbs::refusal::document(&anyhow::Error::from(fault), &surface);
+            assert_eq!(doc["error"], json!(words), "{doc}");
+            assert_eq!(
+                kinds.contains(&Remedy::Next),
+                doc.get("next").is_some(),
+                "{doc}"
+            );
+            if said.acts > 0 {
+                assert!(
+                    doc.get("next").is_some(),
+                    "a person's act with no next: {doc}"
+                );
+            }
+            for offer in doc["offers"].as_array().into_iter().flatten() {
+                let argv: Vec<&str> = offer["argv"]
+                    .as_array()
+                    .unwrap_or_else(|| panic!("an offer with no argv: {offer}"))
+                    .iter()
+                    .map(|w| w.as_str().unwrap())
+                    .collect();
+                assert!(
+                    crate::cli::Cli::try_parse_from(&argv).is_ok(),
+                    "{offer} is not a command line the CLI takes"
+                );
+            }
+        }
+    }
+
     /// C156: a refusal under PowerShell 7.3, declared or detected, names
     /// the shell a pasted command met, from what that shell left of its
     /// words, and the declaration for that shell; under any other shell,
@@ -728,11 +766,14 @@ mod tests {
     /// the account it was refused for.
     #[test]
     fn the_unreadable_policy_remedy_names_a_whole_write_at_its_revision() {
-        let words = fault_words(&Fault::UnreadablePolicy {
-            username: "Alice#1234".into(),
-            revision: 3,
-            detail: "newer".into(),
-        });
+        let words = acquisition_verbs::ways::fault_words(
+            &Fault::UnreadablePolicy {
+                username: "Alice#1234".into(),
+                revision: 3,
+                detail: "newer".into(),
+            },
+            &Spelled,
+        );
         assert!(words.contains("`--replace --if-revision 3`"), "{words}");
         assert!(
             words.contains("`acq policy show --account 'Alice#1234'` names it"),

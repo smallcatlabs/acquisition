@@ -12,7 +12,12 @@ use acquisition_verbs::DaemonReport;
 /// command; a daemon on another world (C83) is never replaced — stop it,
 /// or point this shell at its world.
 pub(crate) fn mismatch_remedy(found: &acquisition_client::client::DaemonId) -> &'static str {
-    if found.world_matches() {
+    mismatch_words(found.world_matches())
+}
+
+/// [`mismatch_remedy`] by whether the daemon found is this world's.
+pub(crate) fn mismatch_words(world_matches: bool) -> &'static str {
+    if world_matches {
         "`acq daemon stop` stops it, a job command (`acq profile`, `acq refresh --apply`) replaces it"
     } else {
         "a job command from this shell refuses it too (another world is never replaced) — `acq daemon stop` stops it, or point ACQ_STORE_DIR at its world"

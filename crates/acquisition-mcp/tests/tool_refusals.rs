@@ -156,7 +156,7 @@ fn a_tool_refusal_is_a_result_marked_is_error_with_its_kind() {
     );
     assert!(
         doc["error"].as_str().unwrap().starts_with(
-            "the sync policy covers Standard on realm pc, not Allflame: `league` names one"
+            "the sync policy covers Standard on realm pc, not Allflame: name one with `league`"
         ),
         "{doc}"
     );
@@ -194,12 +194,22 @@ fn a_tool_refusal_is_a_result_marked_is_error_with_its_kind() {
     assert!(
         doc["error"].as_str().unwrap().starts_with(
             "the sync policy covers L01, L02, L03, L04, L05, L06, L07, L08, L09, L10 and 1 more \
-             on realm pc, not Allflame: `league` names one; sync_policy with `account` \
-             Alice#1234 lists them all"
+             on realm pc, not Allflame: name one with `league`; `sync_policy` \
+             {\"account\":\"Alice#1234\"} lists them all"
         ),
         "{doc}"
     );
-    assert_eq!(doc["offers"].as_array().map(Vec::len), Some(10), "{doc}");
+    // the ten plans, and the policy that lists every league
+    assert_eq!(doc["offers"].as_array().map(Vec::len), Some(11), "{doc}");
+    assert_eq!(
+        doc["offers"][10],
+        json!({
+            "request": { "account": USER },
+            "says": "the sync policy of Alice#1234, with its revision",
+            "tool": "sync_policy",
+        }),
+        "{doc}"
+    );
 
     // A parameter the tool cannot read.
     refusal(&mut mcp, "tabs", json!({ "realm": "pcx" }), "arguments");
@@ -252,9 +262,7 @@ fn a_tool_refusal_is_a_result_marked_is_error_with_its_kind() {
         json!({ "kind": "profile", "account": "GERWARIK" }),
     );
     assert_eq!(
-        error["message"],
-        "no account matches \"GERWARIK\": `account` takes a username, with or without its \
-         #discriminator, or a uuid",
+        error["message"], "no account matches \"GERWARIK\" (see `accounts`)",
         "{error}"
     );
 }
@@ -589,7 +597,10 @@ fn every_offer_a_refusal_makes_is_answered_as_sent_back() {
     let doc = refusal(&mut mcp, "tabs", asked.clone(), "unknown_account");
     assert_eq!(doc["accounts"], json!([USER, "Bob#5678"]), "{doc}");
     let offers = doc["offers"].as_array().unwrap();
-    assert_eq!(offers.len(), 2, "{doc}");
+    // the call as each name, then the accounts' list, which is answered
+    assert_eq!(offers.len(), 3, "{doc}");
+    assert_eq!(offers[2]["tool"], json!("accounts"), "{doc}");
+    answered(&mut mcp, "tabs", &offers[2]);
     for (offer, name) in offers.iter().zip([USER, "Bob#5678"]) {
         let mut sent = asked.clone();
         sent["account"] = json!(name);
@@ -771,7 +782,9 @@ fn a_continuation_offered_as_another_account_is_its_request_from_its_start() {
     next["request"]["scope"]["account"] = json!("Alicia");
     let doc = refusal(&mut mcp, "search", next.clone(), "unknown_account");
     let offers = doc["offers"].as_array().unwrap();
-    assert_eq!(offers.len(), 2, "{doc}");
+    // the request as each name, then the accounts' list
+    assert_eq!(offers.len(), 3, "{doc}");
+    assert_eq!(offers[2]["tool"], json!("accounts"), "{doc}");
     for (offer, name) in offers.iter().zip([USER, "Bob#5678"]) {
         assert_eq!(
             offer["says"],

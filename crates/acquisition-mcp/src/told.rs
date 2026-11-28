@@ -26,103 +26,80 @@ fn err(e: anyhow::Error) -> ErrorData {
     ErrorData::internal_error(format!("{e:#}"), None)
 }
 
-/// A layer fault in this adapter's words (C11, C116): the cause the fault
-/// says, and the remedy in the MCP's own verbs — the argument that
+/// This server's spellings for the one maker of a fault's words
+/// (`acquisition_verbs::ways::fault_words`, C11, C116): the argument that
 /// selects an account (`named`: `account`, `scope.account` on search),
-/// `set_sync_policy`, `refresh_plan`, the person's command for a daemon.
-/// One arm per fault, so a cause the layer adds cannot reach an agent
-/// without its remedy.
-fn fault_words(fault: &Fault, named: &str) -> String {
-    match fault {
-        Fault::Environment(_)
-        | Fault::Unopened(_)
-        | Fault::Plan(_)
-        | Fault::Policy(_)
-        | Fault::Door(_)
-        | Fault::Unresponsive(_)
-        | Fault::Transport(_)
-        | Fault::Other(_)
-        | Fault::Spend(_)
-        | Fault::Replan { .. } => fault.to_string(),
-        // No login for the caller to run (without it a server pointed at
-        // the wrong root answered every call with `acq auth`, the one act
-        // an agent cannot perform).
-        Fault::NoAccounts { .. } => format!(
-            "{fault}; ACQ_STORE_DIR sets the root this server looks under, and a store is made \
-             by a login, which is a human's, from a terminal"
-        ),
-        // the verbs' refusal and the daemon's of the same kind, one tail
-        Fault::UnknownAccount { .. } | Fault::AmbiguousAccount { .. } | Fault::Daemon(_) => {
-            format!("{fault}{}", account_way(fault.kind(), named))
-        }
-        Fault::NoUuid { .. } => format!("{fault}; a human can fix it with one `acq auth` login"),
-        Fault::NoSyncPolicy { .. } => {
-            format!("{fault} — declare one with set_sync_policy first")
-        }
-        // a read-back names the account it was refused for
-        Fault::NotCovered {
-            covered, username, ..
-        } => match covered.len() {
-            0 => format!("{fault}: set_sync_policy covers a league"),
-            n if n <= acquisition_store::bound::LISTED => {
-                format!("{fault}: `league` names one")
-            }
-            _ => format!(
-                "{fault}: `league` names one; sync_policy with `{named}` {username} lists them all"
-            ),
-        },
-        // A merge reads the stored row to merge into, so the retry is a
-        // whole write naming the revision.
-        Fault::UnreadablePolicy {
-            username, revision, ..
-        } => format!(
-            "{fault} — `replace: true` with `if_revision: {revision}` writes a whole policy over \
-             it deliberately; sync_policy with `{named}` {username} reads it"
-        ),
-        // Absent by this server's own policy in real mode: the remedy is
-        // the human's, and the words say so rather than promising a spawn.
-        Fault::NoDaemon {
-            because: Some(NotSpawned::Policy),
-            next,
-        } if acquisition_protocol::provider::ggg_mode() => format!(
-            "no daemon running in real-GGG mode, and this server never starts one there — \
-             {next}: {fault}"
-        ),
-        Fault::NoDaemon {
-            because: Some(_),
-            next,
-        } => format!("no daemon running — {next}: {fault}"),
-        Fault::NoDaemon {
-            because: None,
-            next,
-        } => format!("no daemon running — {next}"),
-        Fault::NoJobOnDisk { next, .. } => format!("{fault} — {next}"),
-        Fault::Unfinished { next, .. } => {
-            format!("{fault}: a daemon resumes it — {next}")
-        }
-        Fault::AnotherDaemon(found) => format!(
-            "{found}; this server never replaces a daemon — resolve it with the CLI (`acq daemon stop`{})",
-            if found.world_matches() {
-                ""
-            } else {
-                ", or point ACQ_STORE_DIR at its world"
-            }
-        ),
+/// `set_sync_policy`, a tool's arguments, the person's command for a
+/// daemon.
+impl acquisition_verbs::ways::Spelling for Spoken<'_> {
+    /// A way as the tool it goes to and the arguments it sends, as
+    /// printed: the request an offer carries.
+    fn way(&self, way: &Way) -> Option<String> {
+        use acquisition_verbs::refusal::Surface as _;
+        let (arguments, tool) = self.request(way)?;
+        let tool = match tool {
+            Some(tool) => tool.to_string(),
+            None => CALLED.try_with(|c| c.tool.clone()).ok()?,
+        };
+        Some(match arguments.as_object().is_some_and(|a| a.is_empty()) {
+            true => format!("`{tool}`"),
+            false => format!("`{tool}` {arguments}"),
+        })
     }
-}
 
-/// The way on after an account refusal, by its kind, in this server's
-/// words (`named`, the argument that selects an account): one place for
-/// the verbs' fault and the daemon's refusal of the same kind, so the
-/// two cannot drift (C143: the daemon's sentence names no frontend's
-/// flag, and each frontend adds its own way on).
-fn account_way(kind: &str, named: &str) -> String {
-    match kind {
-        "unknown_account" => {
-            format!(": `{named}` takes a username, with or without its #discriminator, or a uuid")
+    fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
+        use acquisition_verbs::ways::Verb;
+        match verb {
+            Verb::PolicySet => "set_sync_policy".into(),
+            Verb::FirstPolicy { .. } => " with set_sync_policy".into(),
         }
-        "ambiguous_account" => format!("; `{named}` selects one"),
-        _ => String::new(),
+    }
+
+    fn field(&self, field: &acquisition_verbs::ways::Field) -> String {
+        use acquisition_verbs::ways::Field;
+        match field {
+            Field::League => "`league`".into(),
+            Field::Account => format!("`{}`", self.named),
+            Field::ReplaceAt { revision } => {
+                format!("`replace: true` with `if_revision: {revision}`")
+            }
+        }
+    }
+
+    fn act(&self, act: &acquisition_verbs::ways::Act<'_>) -> String {
+        use acquisition_verbs::ways::Act;
+        match act {
+            // No login for the caller to run (without it a server pointed
+            // at the wrong root answered every call with `acq auth`, the
+            // one act an agent cannot perform).
+            Act::FirstLogin => {
+                "; ACQ_STORE_DIR sets the root this server looks under, and a store \
+                                is made by a login, which is a human's, from a terminal"
+                    .into()
+            }
+            Act::LoginAgain => "; a human can fix it with one `acq auth` login".into(),
+            Act::StartDaemon { next } => format!(" — {next}"),
+            // Absent by this server's own policy in real mode: the remedy
+            // is the human's, and the words say so rather than promising
+            // a spawn.
+            Act::DaemonAbsent {
+                because: NotSpawned::Policy,
+                next,
+            } if acquisition_protocol::provider::ggg_mode() => format!(
+                "no daemon running in real-GGG mode, and this server never starts one there — \
+                 {next}: "
+            ),
+            Act::DaemonAbsent { next, .. } => format!("no daemon running — {next}: "),
+            Act::ResumeJob { next } => format!("a daemon resumes it — {next}"),
+            Act::ReplaceDaemon { world_matches } => format!(
+                "this server never replaces a daemon — resolve it with the CLI (`acq daemon stop`{})",
+                if *world_matches {
+                    ""
+                } else {
+                    ", or point ACQ_STORE_DIR at its world"
+                }
+            ),
+        }
     }
 }
 
@@ -132,7 +109,10 @@ fn failure_words(e: &anyhow::Error, named: &str) -> String {
     let mut parts = Vec::new();
     for link in e.chain() {
         if let Some(fault) = link.downcast_ref::<Fault>() {
-            parts.push(fault_words(fault, named));
+            parts.push(acquisition_verbs::ways::fault_words(
+                fault,
+                &Spoken { named },
+            ));
             return parts.join(": ");
         }
         parts.push(link.to_string());
@@ -345,7 +325,14 @@ impl refusal::Surface for Spoken<'_> {
                 }
                 Some((arguments, other("submit_job")))
             }
-            Way::Result { id } => Some((json!({ "id": id }), other("job_result"))),
+            Way::Result { id, wait: false } => Some((json!({ "id": id }), other("job_result"))),
+            // this server neither waits on a job nor starts a daemon: a job
+            // recorded unfinished is resumed by the person's act (`next`)
+            Way::Result { wait: true, .. } => None,
+            Way::Accounts => Some((json!({}), other("accounts"))),
+            Way::PolicyShow { account } => {
+                Some((json!({ "account": account }), other("sync_policy")))
+            }
             Way::Currencies => Some((json!({}), other("reference_currency"))),
             Way::RefusedBodies { account } => {
                 Some((json!({ "account": account }), other("store_refused")))
@@ -531,25 +518,110 @@ pub(crate) type Refused = Box<CallToolResult>;
 mod tests {
     use super::*;
 
+    /// The ways this server sends no request for, each with the ruling
+    /// that says so. Any other way it sends none for fails the table.
+    const UNSENT: [(&str, &str); 1] = [(
+        "Result { id: 7, wait: true }",
+        "this server neither waits on a job nor starts a daemon: a job \
+         recorded unfinished is resumed by the person's act its `next` says",
+    )];
+
+    /// Whether `tool` takes `request` as its arguments: the tool's own
+    /// parameters, which refuse a field they do not know.
+    fn takes(tool: &str, request: &Value) -> bool {
+        use crate::params::{AccountsParams, PlanParams, PolicyShowParams, TabsParams};
+        let request = request.clone();
+        match tool {
+            "accounts" => serde_json::from_value::<AccountsParams>(request).is_ok(),
+            "tabs" => serde_json::from_value::<TabsParams>(request).is_ok(),
+            "sync_policy" => serde_json::from_value::<PolicyShowParams>(request).is_ok(),
+            "refresh_plan" => serde_json::from_value::<PlanParams>(request).is_ok(),
+            other => panic!("an offer to a tool this table does not read: {other}"),
+        }
+    }
+
+    /// A fault's remedy on this surface, row by row over the verbs' one
+    /// table (`acquisition_verbs::ways::remedy_rows`), as a `tabs` call
+    /// refused: the kinds its document carries (`remedy`); every way its
+    /// words spell one the document offers, and a person's act they say
+    /// one its `next` holds; every way sent, or in [`UNSENT`] by ruling;
+    /// each offer arguments the tool it names takes.
+    #[test]
+    fn every_faults_remedy_is_in_its_document_and_each_offer_is_taken() {
+        use acquisition_verbs::refusal::{Surface as _, fault_ways};
+        use acquisition_verbs::ways::{Remedy, asked, remedy, remedy_rows};
+        let called = Called {
+            tool: "tabs".into(),
+            arguments: json!({ "league": "Standard" }).as_object().unwrap().clone(),
+        };
+        let surface = Spoken { named: "account" };
+        CALLED.sync_scope(called, || {
+            for fault in remedy_rows() {
+                let kinds = remedy(&fault);
+                let (words, said) = asked(&fault, &surface);
+                let ways = fault_ways(&fault, false);
+                for way in &said.ways {
+                    assert!(
+                        ways.iter().any(|(w, _)| w == way),
+                        "{words}: the words spell {way:?}, which the document does not offer"
+                    );
+                }
+                assert_eq!(kinds.contains(&Remedy::Offer), !ways.is_empty(), "{words}");
+                assert_eq!(
+                    kinds.contains(&Remedy::Words),
+                    said.verbs + said.fields > 0,
+                    "{words}"
+                );
+                for (way, _) in &ways {
+                    assert!(
+                        surface.request(way).is_some()
+                            || UNSENT.iter().any(|(w, _)| *w == format!("{way:?}")),
+                        "{words}: {way:?} is not sent, and no ruling says so"
+                    );
+                }
+                let doc = refusal::document(&anyhow::Error::from(fault), &surface);
+                assert_eq!(doc["error"], json!(words), "{doc}");
+                assert_eq!(
+                    kinds.contains(&Remedy::Next),
+                    doc.get("next").is_some(),
+                    "{doc}"
+                );
+                if said.acts > 0 {
+                    assert!(
+                        doc.get("next").is_some(),
+                        "a person's act with no next: {doc}"
+                    );
+                }
+                for offer in doc["offers"].as_array().into_iter().flatten() {
+                    let tool = offer["tool"].as_str().unwrap_or("tabs");
+                    assert!(
+                        takes(tool, &offer["request"]),
+                        "{offer} is not arguments {tool} takes"
+                    );
+                }
+            }
+        });
+    }
+
     /// The unreadable policy's remedy names both arguments the retry
     /// needs: the merge would read the row it cannot; and its read-back
     /// names the account it was refused for.
     #[test]
     fn the_unreadable_policy_remedy_names_a_whole_write_at_its_revision() {
-        let words = fault_words(
+        let words = acquisition_verbs::ways::fault_words(
             &Fault::UnreadablePolicy {
                 username: "Alice#1234".into(),
                 revision: 3,
                 detail: "newer".into(),
             },
-            "account",
+            &Spoken { named: "account" },
         );
         assert!(
             words.contains("`replace: true` with `if_revision: 3`"),
             "{words}"
         );
         assert!(
-            words.contains("sync_policy with `account` Alice#1234 reads it"),
+            words.contains(r#"`sync_policy` {"account":"Alice#1234"} names it"#),
             "{words}"
         );
     }

@@ -1726,17 +1726,24 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
         "unknown_account",
     );
     let offers = doc["offers"].as_array().unwrap();
-    assert_eq!(offers.len(), 2, "{doc}");
+    // the command as each name, then the accounts' list the words name
+    assert_eq!(offers.len(), 3, "{doc}");
     assert_eq!(
         offers[0]["request"],
         "acq --account 'Alice#1234' --json tabs --league=Allflame --realm=xbox"
     );
-    for offer in offers {
+    assert_eq!(offers[2]["request"], "acq accounts", "{doc}");
+    for offer in &offers[..2] {
         let line = harness::offered_line(offer);
         let printed = run_offered(&base, &line);
         // C156: the words beside the line answer the same with no shell
         assert_eq!(harness::run_argv(&base, offer, &[]), printed, "{offer}");
     }
+    // the accounts' list, as the words name it: a text answer, run as
+    // printed
+    let listed = acq(&base, &["accounts"]);
+    assert_eq!(harness::offered_line(&offers[2]), "acq accounts");
+    assert!(listed.status.success(), "{}", stderr(&listed));
 
     // a target held nowhere: the search of the realm, a request, and the
     // league's tabs, a command line
@@ -1927,8 +1934,14 @@ fn a_refused_command_is_repeated_from_its_parse_and_one_that_read_stdin_is_not()
     let doc = sole_json(&out);
     assert_eq!(doc["kind"], "unknown_account", "{doc}");
     assert_eq!(doc["accounts"], json!([USER, "Bob#5678"]), "{doc}");
-    assert!(
-        doc.get("offers").is_none(),
+    // no command repeated without its stdin: the accounts' list alone
+    assert_eq!(
+        doc["offers"],
+        json!([{
+            "request": "acq accounts",
+            "argv": ["acq", "accounts"],
+            "says": "the accounts this machine has logged into",
+        }]),
         "an offer without its stdin: {doc}"
     );
 
@@ -1945,7 +1958,8 @@ fn a_refused_command_is_repeated_from_its_parse_and_one_that_read_stdin_is_not()
     );
     let doc = sole_json(&out);
     let offers = doc["offers"].as_array().unwrap();
-    assert_eq!(offers.len(), 2, "{doc}");
+    // the command as each name, then the accounts' list
+    assert_eq!(offers.len(), 3, "{doc}");
     let repeated = offers[0]["request"].as_str().unwrap();
     assert_eq!(
         repeated,
@@ -2008,7 +2022,8 @@ fn a_request_read_whole_is_offered_as_itself_with_its_account_set() {
         let doc = sole_json(&out);
         assert_eq!(doc["kind"], "unknown_account", "{args:?}: {doc}");
         let offers = doc["offers"].as_array().unwrap();
-        assert_eq!(offers.len(), 2, "{args:?}: {doc}");
+        // the request as each name, then the accounts' list
+        assert_eq!(offers.len(), 3, "{args:?}: {doc}");
         let request = &offers[0]["request"];
         assert_eq!(request["scope"]["account"], USER, "{args:?}: {doc}");
         assert!(request["scope"]["realm"].is_string(), "{args:?}: {doc}");
@@ -2093,7 +2108,8 @@ fn a_route_offered_as_another_account_keeps_its_count_at_a_terminal() {
     let doc = sole_json(&out);
     assert_eq!(doc["kind"], "unknown_account", "{doc}");
     let offers = doc["offers"].as_array().unwrap();
-    assert_eq!(offers.len(), 2, "{doc}");
+    // the route as each name, then the accounts' list
+    assert_eq!(offers.len(), 3, "{doc}");
     for (offer, name) in offers.iter().zip([USER, "Bob#5678"]) {
         // the route as the command ran it: its request read (defaults
         // said), its count kept, its account the name
@@ -2150,7 +2166,8 @@ fn a_continuation_offered_as_another_account_restarts_at_a_terminal() {
     let doc = sole_json(&acq(&base, &["--json", "search", "--next", &token]));
     assert_eq!(doc["kind"], "unknown_account", "{doc}");
     let offers = doc["offers"].as_array().unwrap();
-    assert_eq!(offers.len(), 2, "{doc}");
+    // the request from its start as each name, then the accounts' list
+    assert_eq!(offers.len(), 3, "{doc}");
     for (offer, name) in offers.iter().zip([USER, "Bob#5678"]) {
         assert_eq!(
             offer["says"],

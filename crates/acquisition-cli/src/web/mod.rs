@@ -1461,7 +1461,7 @@ impl acquisition_verbs::refusal::Surface for Paged<'_> {
             {
                 fault.to_string()
             }
-            _ => crate::terminal::fault_words(fault),
+            _ => acquisition_verbs::ways::fault_words(fault, &crate::terminal::Spelled),
         })
     }
 
@@ -1506,7 +1506,7 @@ impl acquisition_verbs::refusal::Surface for Paged<'_> {
                 league: named,
             } if self.web.serves(account) => self.web.link("tabs", &league(realm, named)),
             // a job's result, under its row on the jobs page
-            Way::Result { id } => format!(
+            Way::Result { id, wait: false } => format!(
                 "{}#{}",
                 self.web.link("jobs", &[("job", id.to_string())]),
                 page::job_anchor(*id)

@@ -111,7 +111,8 @@ fn listing(store: &mut Store, at: i64, tabs: Value) {
 
 // ---- the faults ---------------------------------------------------------
 
-/// C11, C85, C121: each fault's wire word and the fields beside it.
+/// C11, C85, C121: each fault's wire word and the fields beside it:
+/// `next` wherever the remedy is a person's act, a login among them.
 #[test]
 fn a_faults_kind_and_fields_are_the_protocols_words() {
     let next = "a person starts one from a terminal: `acq auth check`".to_string();
@@ -121,7 +122,7 @@ fn a_faults_kind_and_fields_are_the_protocols_words() {
                 dir: "/x".into(),
                 provider: "mock".into(),
             },
-            json!({ "kind": "not_logged_in", "accounts": [] }),
+            json!({ "kind": "not_logged_in", "accounts": [], "next": acquisition_verbs::fault::LOG_IN }),
         ),
         (
             Fault::UnknownAccount {
@@ -140,7 +141,7 @@ fn a_faults_kind_and_fields_are_the_protocols_words() {
             Fault::NoUuid {
                 username: USER.into(),
             },
-            json!({ "kind": "refused" }),
+            json!({ "kind": "refused", "next": acquisition_verbs::fault::LOG_IN }),
         ),
         (
             Fault::Unopened(anyhow::anyhow!("disk")),
@@ -1201,11 +1202,14 @@ fn c165_a_failures_way_on_follows_its_kind() {
     );
     assert_eq!(
         ways(FailureKind::NotRecorded, ("stash", &tab)),
-        [Way::Result { id: 9 }]
+        [Way::Result { id: 9, wait: false }]
     );
     assert_eq!(
         ways(FailureKind::Children, ("apply", &tab)),
-        [Way::Result { id: 12 }]
+        [Way::Result {
+            id: 12,
+            wait: false
+        }]
     );
     for kind in [
         FailureKind::Blocked,
@@ -2276,6 +2280,8 @@ impl acquisition_verbs::refusal::Surface for Plain {
             Way::PolicySet { .. } => Some("set_sync_policy"),
             Way::Submit { .. } => Some("submit_job"),
             Way::Result { .. } => Some("job_result"),
+            Way::Accounts => Some("accounts"),
+            Way::PolicyShow { .. } => Some("sync_policy"),
             Way::Currencies => Some("reference_currency"),
             Way::RefusedBodies { .. } => Some("store_refused"),
             Way::SavedSearches { .. } | Way::SavedSearchShow { .. } => Some("saved_searches"),
@@ -2553,7 +2559,8 @@ fn a_pricing_refusals_ways_on_are_offers_never_commands_in_its_words() {
 
 /// C121 kept: a name no login made is `unknown_account` with the names
 /// known, its words the two readings, and an offer per name: the request
-/// refused, sent again as that account; several to pick from, the same.
+/// refused, sent again as that account, and after them the accounts'
+/// list the names come from; several to pick from, the request as each.
 #[test]
 fn an_account_that_cannot_be_picked_offers_the_request_as_each_name() {
     use acquisition_verbs::refusal::document;
@@ -2575,6 +2582,7 @@ fn an_account_that_cannot_be_picked_offers_the_request_as_each_name() {
         json!([
             { "request": "Again { account: \"GERWARIC#7694\" }", "says": "the same request as GERWARIC#7694" },
             { "request": "Again { account: \"Bob#9\" }", "says": "the same request as Bob#9" },
+            { "request": "Accounts", "says": "the accounts this machine has logged into", "tool": "accounts" },
         ])
     );
     let doc = document(
