@@ -698,13 +698,28 @@ fn c147_the_printed_start_command_names_the_default_world_too() {
         start.starts_with(&format!("ACQ_PROVIDER=ggg ACQ_STORE_DIR={root} ")),
         "{start}"
     );
-    for act in [
-        acquisition_verbs::frontend::Act::StartDaemon,
-        acquisition_verbs::frontend::Act::LogIn,
-        acquisition_verbs::frontend::Act::StopDaemon,
+    // each act in the shell this environment declares, as it sets the
+    // whole world: PowerShell's `$env:ACQ_PROVIDER = 'ggg'; …` on
+    // Windows, `ACQ_PROVIDER=ggg …` here
+    let shell = Shell::of_environment();
+    let root_text = default_root().display().to_string();
+    for (act, command) in [
+        (
+            acquisition_verbs::frontend::Act::StartDaemon,
+            "acq auth check",
+        ),
+        (acquisition_verbs::frontend::Act::LogIn, "acq auth"),
+        (
+            acquisition_verbs::frontend::Act::StopDaemon,
+            "acq daemon stop",
+        ),
     ] {
         let said = real.act(act);
-        assert!(said.contains("ACQ_PROVIDER=ggg"), "{act:?}: {said}");
+        let line = shell.with_environment(
+            &[("ACQ_PROVIDER", "ggg"), ("ACQ_STORE_DIR", &root_text)],
+            command,
+        );
+        assert!(said.contains(&format!("`{line}`")), "{act:?}: {said}");
     }
 }
 
