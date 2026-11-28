@@ -71,13 +71,13 @@ impl acquisition_verbs::ways::Spelling for Spoken<'_> {
         match act {
             // No login for the caller to run (without it a server pointed
             // at the wrong root answered every call with `acq auth`, the
-            // one act an agent cannot perform).
-            Act::FirstLogin => {
-                "; ACQ_STORE_DIR sets the root this server looks under, and a store \
-                                is made by a login, which is a human's, from a terminal"
-                    .into()
-            }
-            Act::LoginAgain => "; a human can fix it with one `acq auth` login".into(),
+            // one act an agent cannot perform): the words say it is a
+            // human's, and `next` names the command, in this server's world.
+            Act::FirstLogin { .. } => "; ACQ_STORE_DIR sets the root this server looks under, \
+                                       and a store is made by a login, which is a human's, from \
+                                       a terminal"
+                .into(),
+            Act::LoginAgain { .. } => "; a human can fix it with one login, from a terminal".into(),
             Act::StartDaemon { next } => format!(" — {next}"),
             // Absent by this server's own policy in real mode: the remedy
             // is the human's, and the words say so rather than promising
@@ -91,12 +91,12 @@ impl acquisition_verbs::ways::Spelling for Spoken<'_> {
             ),
             Act::DaemonAbsent { next, .. } => format!("no daemon running — {next}: "),
             Act::ResumeJob { next } => format!("a daemon resumes it — {next}"),
-            Act::ReplaceDaemon { world_matches } => format!(
-                "this server never replaces a daemon — resolve it with the CLI (`acq daemon stop`{})",
+            Act::ReplaceDaemon { world_matches, .. } => format!(
+                "this server never replaces a daemon — a person stops it from a terminal{}",
                 if *world_matches {
                     ""
                 } else {
-                    ", or point ACQ_STORE_DIR at its world"
+                    ", or points ACQ_STORE_DIR at its world"
                 }
             ),
         }
@@ -129,16 +129,30 @@ fn failure_words(e: &anyhow::Error, named: &str) -> String {
 /// the request was wrong, or the store or policy cannot serve it, or no
 /// daemon runs — a result marked isError holding the document
 /// [`refusal()`] words: an unknown account and an uncovered league are
-/// results, as the instructions promise, never JSON-RPC errors.
+/// results, as the instructions promise, never JSON-RPC errors. Every
+/// route carries the document's remedy: an error's `data` holds its
+/// `offers` and `next` beside its own key (C143, a way on reaches the
+/// reader however the refusal is answered).
 pub(crate) fn failed(e: anyhow::Error) -> Told {
+    let document = refusal(&e, "account");
     let words = failure_words(&e, "account");
-    match e.chain().find_map(|c| c.downcast_ref::<Fault>()) {
-        Some(Fault::Daemon(refused)) => Err(daemon_error(refused.kind, words)),
-        Some(Fault::Door(door)) => Err(connect_error(door, words)),
-        Some(Fault::AnotherDaemon(_) | Fault::Unresponsive(_) | Fault::Transport(_)) => {
-            Err(ErrorData::internal_error(words, None))
+    // C143: a remedy reaches the reader by every route: an error's
+    // `data` carries the document's `offers` and `next` beside its own key
+    let remedy = |mut data: serde_json::Map<String, Value>| {
+        for key in ["offers", "next"] {
+            if let Some(value) = document.get(key) {
+                data.insert(key.into(), value.clone());
+            }
         }
-        _ => Ok(refusing(refusal(&e, "account"))),
+        (!data.is_empty()).then_some(Value::Object(data))
+    };
+    match e.chain().find_map(|c| c.downcast_ref::<Fault>()) {
+        Some(Fault::Daemon(refused)) => Err(daemon_error(refused.kind, words, remedy)),
+        Some(Fault::Door(door)) => Err(connect_error(door, words, remedy)),
+        Some(Fault::AnotherDaemon { .. } | Fault::Unresponsive(_) | Fault::Transport(_)) => {
+            Err(ErrorData::internal_error(words, remedy(Default::default())))
+        }
+        _ => Ok(refusing(document)),
     }
 }
 
@@ -415,18 +429,33 @@ pub(crate) fn answer<T: serde::Serialize>(body: impl FnOnce() -> Result<T>) -> T
 /// serve the call (`internal_error`), and `data.connect` names which
 /// door failed — `absent`, `incompatible`, `other_world`,
 /// `spawn_failed`, `unresponsive`, `transport` — so an agent can branch
-/// on it the way it branches on a daemon error's kind.
-fn connect_error(door: &ConnectError, message: String) -> ErrorData {
-    ErrorData::internal_error(message, Some(json!({ "connect": door_word(door) })))
+/// on it the way it branches on a daemon error's kind; the refusal
+/// document's `offers` and `next` beside it, where it has them.
+fn connect_error(
+    door: &ConnectError,
+    message: String,
+    remedy: impl FnOnce(serde_json::Map<String, Value>) -> Option<Value>,
+) -> ErrorData {
+    let mut data = serde_json::Map::new();
+    data.insert("connect".into(), json!(door_word(door)));
+    ErrorData::internal_error(message, remedy(data))
 }
 
 /// A daemon refusal as a JSON-RPC error (C85): the code follows the kind
 /// — the request was wrong (`invalid_request`), its parameters were
 /// (`invalid_params`), it named nothing (`resource_not_found`), or the
 /// daemon could not serve it (`internal_error`) — and the kind itself
-/// rides in `data` so an agent can branch on the closed set.
-fn daemon_error(kind: ErrorKind, message: String) -> ErrorData {
-    let data = Some(json!({ "kind": kind }));
+/// rides in `data` so an agent can branch on the closed set, the refusal
+/// document's `offers` and `next` beside it, where it has them (an
+/// account no login made offers the accounts' list).
+fn daemon_error(
+    kind: ErrorKind,
+    message: String,
+    remedy: impl FnOnce(serde_json::Map<String, Value>) -> Option<Value>,
+) -> ErrorData {
+    let mut data = serde_json::Map::new();
+    data.insert("kind".into(), json!(kind));
+    let data = remedy(data);
     match kind {
         ErrorKind::BadRequest => ErrorData::invalid_request(message, data),
         ErrorKind::Refused
@@ -540,9 +569,29 @@ mod tests {
         }
     }
 
+    /// What the reader is answered for a refusal, by whichever route
+    /// [`failed`] takes: a result's document, or a JSON-RPC error's
+    /// message as `error` beside its `data`.
+    fn answered(told: Told) -> Value {
+        match told {
+            Ok(result) => {
+                let result = serde_json::to_value(&result).unwrap();
+                serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap()
+            }
+            Err(error) => {
+                let mut doc = error.data.unwrap_or_else(|| json!({}));
+                doc["error"] = json!(error.message);
+                doc
+            }
+        }
+    }
+
     /// A fault's remedy on this surface, row by row over the verbs' one
     /// table (`acquisition_verbs::ways::remedy_rows`), as a `tabs` call
-    /// refused: the kinds its document carries (`remedy`); every way its
+    /// refused and answered by the routing every tool's refusal passes
+    /// through ([`failed`]), a JSON-RPC error's among them, so a route
+    /// that drops a remedy fails here: the kinds its answer carries
+    /// (`remedy`); every way its
     /// words spell one the document offers, and a person's act they say
     /// one its `next` holds; every way sent, or in [`UNSENT`] by ruling;
     /// each offer arguments the tool it names takes.
@@ -579,7 +628,7 @@ mod tests {
                         "{words}: {way:?} is not sent, and no ruling says so"
                     );
                 }
-                let doc = refusal::document(&anyhow::Error::from(fault), &surface);
+                let doc = answered(failed(anyhow::Error::from(fault)));
                 assert_eq!(doc["error"], json!(words), "{doc}");
                 assert_eq!(
                     kinds.contains(&Remedy::Next),

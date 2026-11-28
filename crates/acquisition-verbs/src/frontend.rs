@@ -212,6 +212,7 @@ impl Frontend {
             return Err(Fault::NoAccounts {
                 dir,
                 provider: self.provider.to_string(),
+                next: self.act(Act::LogIn),
             }
             .into());
         }
@@ -288,6 +289,7 @@ impl Frontend {
             Err(Resolve::Empty) => Err(Fault::NoAccounts {
                 dir: self.dir(),
                 provider: self.provider.to_string(),
+                next: self.act(Act::LogIn),
             }),
             Err(Resolve::NotFound(selector)) => Err(Fault::UnknownAccount {
                 selector,
@@ -326,7 +328,10 @@ impl Frontend {
         {
             Observed::Compatible(client) => Ok(Some(client)),
             Observed::Absent => Ok(None),
-            Observed::Incompatible(found) => Err(Fault::AnotherDaemon(Box::new(found))),
+            Observed::Incompatible(found) => Err(Fault::AnotherDaemon {
+                found: Box::new(found),
+                next: self.act(Act::StopDaemon),
+            }),
             Observed::Unresponsive(found) => Err(Fault::Unresponsive(found)),
         }
     }
@@ -355,29 +360,66 @@ impl Frontend {
 
     /// [`Frontend::start_command`] for `shell`.
     pub fn start_command_in(&self, shell: Shell) -> String {
+        self.command_in(shell, "acq auth check")
+    }
+
+    /// `command` as it runs in this frontend's world from a terminal of
+    /// `shell`: the provider when it is not the default, and the store root
+    /// always, set in the shell's own syntax (C147, C156), whatever that
+    /// terminal's own environment names.
+    fn command_in(&self, shell: Shell, command: &str) -> String {
         let root = self.root.display().to_string();
         let mut env = Vec::new();
         if self.provider != GGG {
             env.push((acquisition_protocol::provider::KNOB, self.provider));
         }
         env.push(("ACQ_STORE_DIR", root.as_str()));
-        shell.with_environment(&env, "acq auth check")
+        shell.with_environment(&env, command)
     }
 
-    /// What a no-daemon refusal's `next` says: a person's act, the
-    /// command that does it, and where the shell keeps what it set.
+    /// What a no-daemon refusal's `next` says ([`Act::StartDaemon`]).
     pub(crate) fn next(&self) -> String {
+        self.act(Act::StartDaemon)
+    }
+
+    /// A person's act as a refusal's `next` says it: the one maker of the
+    /// sentence for every act only a person may take, its command run in
+    /// this frontend's world (the provider and store root it was given, so
+    /// a terminal whose own environment names another world repairs this
+    /// one), and where the shell keeps what it set.
+    pub fn act(&self, act: Act) -> String {
         let shell = Shell::of_environment();
         let kept = if shell.keeps_environment() {
             ", which leaves the variables it sets in that window"
         } else {
             ""
         };
+        let (who, command, after) = match act {
+            Act::StartDaemon => (
+                "starts one",
+                "acq auth check",
+                " (the README, \"Your agent\")",
+            ),
+            Act::LogIn => ("logs in", "acq auth", ""),
+            Act::StopDaemon => ("stops it", "acq daemon stop", ""),
+        };
         format!(
-            "a person starts one from a terminal: `{}`{kept} (the README, \"Your agent\")",
-            self.start_command_in(shell)
+            "a person {who} from a terminal: `{}`{kept}{after}",
+            self.command_in(shell, command)
         )
     }
+}
+
+/// An act only a person may take, which a refusal's `next` says
+/// ([`Frontend::act`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Act {
+    /// A daemon started in this world.
+    StartDaemon,
+    /// A login in this world.
+    LogIn,
+    /// The daemon standing in this world's place stopped.
+    StopDaemon,
 }
 
 /// The one refusal sentence for a word that names no realm (C58, the
@@ -432,6 +474,7 @@ impl Account {
         let Some(uuid) = self.entry.uuid.as_deref() else {
             return Err(Fault::NoUuid {
                 username: self.entry.username.clone(),
+                next: self.frontend.act(Act::LogIn),
             });
         };
         Annotations::open_for(&self.frontend.dir(), uuid).map_err(|e| Fault::Unopened(e.into()))

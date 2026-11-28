@@ -219,6 +219,7 @@ fn refused(kind: &'static str, message: String) -> anyhow::Error {
 fn uuid_of(account: &Account) -> Result<String, Fault> {
     account.entry.uuid.clone().ok_or_else(|| Fault::NoUuid {
         username: account.entry.username.clone(),
+        next: account.frontend.act(crate::frontend::Act::LogIn),
     })
 }
 

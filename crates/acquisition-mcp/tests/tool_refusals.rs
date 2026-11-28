@@ -265,6 +265,17 @@ fn a_tool_refusal_is_a_result_marked_is_error_with_its_kind() {
         error["message"], "no account matches \"GERWARIK\" (see `accounts`)",
         "{error}"
     );
+    // the way the words name reaches the agent by this route too: the
+    // accounts' list, in the error's data beside its kind
+    assert_eq!(
+        error["data"]["offers"],
+        json!([{
+            "request": {},
+            "says": "the accounts this machine has logged into",
+            "tool": "accounts",
+        }]),
+        "{error}"
+    );
 }
 
 /// C127 (one list of the kinds a client may submit): `submit_job`'s

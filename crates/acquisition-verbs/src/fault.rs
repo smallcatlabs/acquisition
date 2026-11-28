@@ -32,8 +32,13 @@ pub enum Fault {
     /// Kind `refused`.
     Environment(String),
     /// The index under `dir` knows no account at all. Kind
-    /// `not_logged_in`, `accounts: []` (C121).
-    NoAccounts { dir: PathBuf, provider: String },
+    /// `not_logged_in`, `accounts: []` (C121), with `next`, a login in
+    /// this frontend's world ([`crate::Frontend::act`]).
+    NoAccounts {
+        dir: PathBuf,
+        provider: String,
+        next: String,
+    },
     /// The selector names no account the index holds: a name no login
     /// made. Kind `unknown_account`, `accounts` the names known (C121).
     UnknownAccount {
@@ -44,8 +49,9 @@ pub enum Fault {
     /// `ambiguous_account`, `accounts` the names to pick from (C121).
     AmbiguousAccount { candidates: Vec<String> },
     /// The index entry predates uuid-at-login, so no intent file can be
-    /// bound to it (C50). Kind `refused`.
-    NoUuid { username: String },
+    /// bound to it (C50). Kind `refused`, with `next`, a login in this
+    /// frontend's world.
+    NoUuid { username: String, next: String },
     /// A facts, intent or index file would not open. Kind `store`.
     Unopened(anyhow::Error),
     /// The account has no sync policy to compile. Kind `refused`.
@@ -114,8 +120,9 @@ pub enum Fault {
     Door(ConnectError),
     /// An observation found a daemon that is not this client's: never
     /// replaced by an observer (C10). Kind `incompatible`, or
-    /// `other_world` for a daemon on another world (C83).
-    AnotherDaemon(Box<DaemonId>),
+    /// `other_world` for a daemon on another world (C83), with `next`, the
+    /// daemon stopped from this frontend's world.
+    AnotherDaemon { found: Box<DaemonId>, next: String },
     /// An observation found a peer that never answered `hello` (C86).
     /// Kind `unresponsive`.
     Unresponsive(Unresponsive),
@@ -155,8 +162,8 @@ impl Fault {
             Fault::NoJobOnDisk { .. } => "unknown_job",
             Fault::Unfinished { .. } => "wrong_state",
             Fault::Door(door) => door_word(door),
-            Fault::AnotherDaemon(found) if !found.world_matches() => "other_world",
-            Fault::AnotherDaemon(_) => "incompatible",
+            Fault::AnotherDaemon { found, .. } if !found.world_matches() => "other_world",
+            Fault::AnotherDaemon { .. } => "incompatible",
             Fault::Unresponsive(_) => "unresponsive",
             Fault::Daemon(refused) => refused.kind.as_str(),
             Fault::Transport(_) => "transport",
@@ -166,7 +173,8 @@ impl Fault {
     /// The fields a failure document carries beside `error`: `kind`, and
     /// `accounts` or `next` where the variant has them (C11, C121): `next`
     /// wherever the remedy is a person's act (a daemon started, a login,
-    /// another daemon stopped).
+    /// another daemon stopped), made in the frontend's world when the
+    /// fault was ([`crate::Frontend::act`]).
     pub fn fields(&self) -> Map<String, Value> {
         let mut out = Map::new();
         out.insert("kind".into(), json!(self.kind()));
@@ -182,17 +190,15 @@ impl Fault {
             }
             Fault::NoDaemon { next, .. }
             | Fault::NoJobOnDisk { next, .. }
-            | Fault::Unfinished { next, .. } => {
+            | Fault::Unfinished { next, .. }
+            | Fault::NoUuid { next, .. }
+            | Fault::AnotherDaemon { next, .. } => {
                 out.insert("next".into(), json!(next));
             }
             _ => {}
         }
-        // a person's act, which only a person may take: a login
-        if let Fault::NoAccounts { .. } | Fault::NoUuid { .. } = self {
-            out.insert("next".into(), json!(LOG_IN));
-        }
-        if let Fault::AnotherDaemon(_) = self {
-            out.insert("next".into(), json!(STOP_DAEMON));
+        if let Fault::NoAccounts { next, .. } = self {
+            out.insert("next".into(), json!(next));
         }
         out
     }
@@ -206,14 +212,6 @@ impl Fault {
         }
     }
 }
-
-/// `next` where the remedy is a login, a person's act: one sentence on
-/// every surface, each surface's words saying it its own way.
-pub const LOG_IN: &str = "a person logs in from a terminal with `acq auth`";
-
-/// `next` where another daemon stands in this one's place: stopping it is
-/// a person's act, never an observer's (C10).
-pub const STOP_DAEMON: &str = "a person stops it from a terminal with `acq daemon stop`";
 
 /// C10 (the doors): the use door's word for why it did not open, the
 /// vocabulary the MCP's JSON-RPC errors carry as `data.connect`.
@@ -243,7 +241,7 @@ impl fmt::Display for Fault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Fault::Environment(why) => f.write_str(why),
-            Fault::NoAccounts { dir, provider } => write!(
+            Fault::NoAccounts { dir, provider, .. } => write!(
                 f,
                 "no account's store in {} (provider {provider})",
                 dir.display()
@@ -264,7 +262,7 @@ impl fmt::Display for Fault {
                 candidates.len(),
                 named(candidates)
             ),
-            Fault::NoUuid { username } => write!(
+            Fault::NoUuid { username, .. } => write!(
                 f,
                 "account {username} has no recorded uuid (a login predating uuid-at-login)"
             ),
@@ -310,7 +308,7 @@ impl fmt::Display for Fault {
                 "job {id} is recorded {state} on disk and the daemon is not running"
             ),
             Fault::Door(door) => write!(f, "{door}"),
-            Fault::AnotherDaemon(found) => write!(f, "{found}"),
+            Fault::AnotherDaemon { found, .. } => write!(f, "{found}"),
             Fault::Unresponsive(found) => write!(f, "{found}"),
             Fault::Daemon(refused) => write!(f, "{refused}"),
         }

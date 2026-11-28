@@ -101,13 +101,15 @@ impl acquisition_verbs::ways::Spelling for Spelled {
     fn act(&self, act: &acquisition_verbs::ways::Act<'_>) -> String {
         use acquisition_verbs::ways::Act;
         match act {
-            Act::FirstLogin => " — log in with `acq auth`".into(),
-            Act::LoginAgain => "; log in once with `acq auth` to fix it".into(),
+            // said bare: the reader is at this terminal, in the world its
+            // own environment names, which is the world this command ran in
+            Act::FirstLogin { .. } => " — log in with `acq auth`".into(),
+            Act::LoginAgain { .. } => "; log in once with `acq auth` to fix it".into(),
             // this terminal's door starts one: no person's line
             Act::StartDaemon { .. } => " (a job command or `acq auth` starts one)".into(),
             Act::DaemonAbsent { .. } => String::new(),
             Act::ResumeJob { .. } => "a job command starts one that resumes it".into(),
-            Act::ReplaceDaemon { world_matches } => mismatch_words(*world_matches).into(),
+            Act::ReplaceDaemon { world_matches, .. } => mismatch_words(*world_matches).into(),
         }
     }
 }

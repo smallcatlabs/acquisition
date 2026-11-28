@@ -121,8 +121,9 @@ fn a_faults_kind_and_fields_are_the_protocols_words() {
             Fault::NoAccounts {
                 dir: "/x".into(),
                 provider: "mock".into(),
+                next: next.clone(),
             },
-            json!({ "kind": "not_logged_in", "accounts": [], "next": acquisition_verbs::fault::LOG_IN }),
+            json!({ "kind": "not_logged_in", "accounts": [], "next": next }),
         ),
         (
             Fault::UnknownAccount {
@@ -140,8 +141,9 @@ fn a_faults_kind_and_fields_are_the_protocols_words() {
         (
             Fault::NoUuid {
                 username: USER.into(),
+                next: next.clone(),
             },
-            json!({ "kind": "refused", "next": acquisition_verbs::fault::LOG_IN }),
+            json!({ "kind": "refused", "next": next }),
         ),
         (
             Fault::Unopened(anyhow::anyhow!("disk")),
@@ -198,6 +200,14 @@ fn no_index_file_is_not_logged_in_with_an_empty_list() {
         fault.to_string().contains(&s.mock.display().to_string()),
         "{fault}"
     );
+    // a person's act names the world it repairs: the login of this
+    // frontend's provider and store root, whatever a terminal's own
+    // environment names
+    let root = s.mock.parent().unwrap().display().to_string();
+    let next = fault.fields()["next"].as_str().unwrap().to_string();
+    for said in [root.as_str(), "ACQ_PROVIDER", "mock", "acq auth`"] {
+        assert!(next.contains(said), "{said:?} is not in: {next}");
+    }
     assert_eq!(frontend(&s.mock).accounts().unwrap().accounts.len(), 0);
 }
 
@@ -319,6 +329,16 @@ fn an_entry_without_a_uuid_asked_for_intent_is_refused() {
     };
     let fault = account.intent().err().expect("refused");
     assert!(matches!(fault, Fault::NoUuid { .. }), "{fault}");
+    // the login of this frontend's world, as every person's act says it;
+    // and the daemon stopped there, by the same one maker
+    let root = s.mock.parent().unwrap().display().to_string();
+    let next = fault.fields()["next"].as_str().unwrap().to_string();
+    let stop = frontend(&s.mock).act(acquisition_verbs::frontend::Act::StopDaemon);
+    for (act, said) in [(&next, "acq auth`"), (&stop, "acq daemon stop`")] {
+        for said in [root.as_str(), "ACQ_PROVIDER", said] {
+            assert!(act.contains(said), "{said:?} is not in: {act}");
+        }
+    }
     assert!(matches!(account.open(), Err(Fault::NoUuid { .. })));
     assert!(matches!(account.policy(), Err(Fault::NoUuid { .. })));
 }

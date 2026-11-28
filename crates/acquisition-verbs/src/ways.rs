@@ -104,10 +104,11 @@ pub enum Field {
 /// its own way, with the words that join it to the cause.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act<'a> {
-    /// No account's store: a first login.
-    FirstLogin,
-    /// An account with no recorded uuid: one login more.
-    LoginAgain,
+    /// No account's store: a first login, `next` the person's line.
+    FirstLogin { next: &'a str },
+    /// An account with no recorded uuid: one login more, `next` the
+    /// person's line.
+    LoginAgain { next: &'a str },
     /// No daemon, and one started runs what is asked: `next`, the
     /// person's line.
     StartDaemon { next: &'a str },
@@ -119,8 +120,8 @@ pub enum Act<'a> {
     /// A job recorded unfinished, which a started daemon resumes.
     ResumeJob { next: &'a str },
     /// Another daemon in this one's place: `world_matches` where it is
-    /// this world's.
-    ReplaceDaemon { world_matches: bool },
+    /// this world's; `next` the person's line that stops it.
+    ReplaceDaemon { world_matches: bool, next: &'a str },
 }
 
 /// The spellings a surface supplies the one maker of a fault's words,
@@ -154,12 +155,16 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
         | Fault::Transport(_)
         | Fault::Other(_)
         | Fault::Spend(_) => fault.to_string(),
-        Fault::NoAccounts { .. } => format!("{fault}{}", spelling.act(&Act::FirstLogin)),
+        Fault::NoAccounts { next, .. } => {
+            format!("{fault}{}", spelling.act(&Act::FirstLogin { next }))
+        }
         // the verbs' refusal and the daemon's of the same kind, one tail
         Fault::UnknownAccount { .. } | Fault::AmbiguousAccount { .. } | Fault::Daemon(_) => {
             format!("{fault}{}", account_way(fault.kind(), spelling))
         }
-        Fault::NoUuid { .. } => format!("{fault}{}", spelling.act(&Act::LoginAgain)),
+        Fault::NoUuid { next, .. } => {
+            format!("{fault}{}", spelling.act(&Act::LoginAgain { next }))
+        }
         Fault::NoSyncPolicy { username } => format!(
             "{fault} — declare one first{}",
             spelling.verb(&Verb::FirstPolicy {
@@ -254,10 +259,11 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
                 " then waits for it"
             )
         ),
-        Fault::AnotherDaemon(found) => format!(
+        Fault::AnotherDaemon { found, next } => format!(
             "{fault}; {}",
             spelling.act(&Act::ReplaceDaemon {
-                world_matches: found.world_matches()
+                world_matches: found.world_matches(),
+                next
             })
         ),
     }
@@ -327,7 +333,7 @@ pub fn remedy(fault: &Fault) -> Vec<Remedy> {
         Fault::UnreadablePolicy { .. } => vec![Offer, Words],
         Fault::NoDaemon { .. } | Fault::NoJobOnDisk { .. } => vec![Next],
         Fault::Unfinished { .. } => vec![Offer, Next],
-        Fault::AnotherDaemon(_) => vec![Next],
+        Fault::AnotherDaemon { .. } => vec![Next],
     }
 }
 
@@ -401,8 +407,8 @@ pub fn remedy_rows() -> Vec<Fault> {
     let endpoint = || Endpoint {
         socket: "/run/acq/w.sock".into(),
     };
-    let another = |world: &str| {
-        Fault::AnotherDaemon(Box::new(DaemonId::judged(
+    let another = |world: &str| Fault::AnotherDaemon {
+        found: Box::new(DaemonId::judged(
             Reported {
                 pid: 4242,
                 version: "0.0.1".into(),
@@ -413,7 +419,8 @@ pub fn remedy_rows() -> Vec<Fault> {
             },
             endpoint(),
             Ok("/w".into()),
-        )))
+        )),
+        next: "a person stops it from a terminal: `acq daemon stop`".into(),
     };
     let daemon = |kind: ErrorKind| {
         Fault::Daemon(DaemonError {
@@ -426,6 +433,7 @@ pub fn remedy_rows() -> Vec<Fault> {
         Fault::NoAccounts {
             dir: "/w".into(),
             provider: "mock".into(),
+            next: "a person logs in from a terminal: `acq auth`".into(),
         },
         Fault::UnknownAccount {
             selector: "Alicia".into(),
@@ -436,6 +444,7 @@ pub fn remedy_rows() -> Vec<Fault> {
         },
         Fault::NoUuid {
             username: account.clone(),
+            next: "a person logs in from a terminal: `acq auth`".into(),
         },
         Fault::Unopened(anyhow::anyhow!("the facts file would not open")),
         Fault::NoSyncPolicy {
