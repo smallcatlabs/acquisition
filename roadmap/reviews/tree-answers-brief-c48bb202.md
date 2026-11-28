@@ -1,0 +1,23 @@
+`roadmap/briefs/tree-answers.md` at `c48bb202`: a builder needs corrections before starting as drawn.
+
+1. **Done when — scope property [changes what gets built].** The all-realms comparison cannot express the requested places using query terms alone without contradicting the unchanged rule that realm is never a term. `counts::place_terms` produces only `id` and league terms: with `pc/Standard/t1` and `poe2/Standard/t1`, those terms select both even when `scope.places` names only one. **Smallest change:** define the reference selection separately within each realm, then combine it in the common order; require this repeated-coordinate fixture.
+
+2. **Decision 7 and its done-when [changes what gets built].** Partitioning rows by their stored location does not reproduce every requested place’s answer when a tab includes pages. The existing `under_a_query_each_place_counts_what_its_request_matches` fixture in `tests/tabs.rs` gives `m1` three matches, one directly in the tab and two in `s1`; partitioning by location gives `m1` only one. **Smallest change:** distinguish physical-location groups from requested-place answers, and define the comparison for a parent tab and its page, including overlapping selections.
+
+3. **Decision 2 [changes what gets built].** The first missing construction recipe is how a caller obtains the held document with a consistently captured basis. Existing unqueried `Places::tabs` and `Places::characters` return `basis: None`, and `read_asked` bypasses `steady` when no query is supplied. **Smallest change:** name the public acquisition path for the new held type and require its listing and basis to be captured through the existing consistency check; state which corpus realm and membership it accepts, since `Basis` contains neither.
+
+4. **Done when — coverage of Decisions 4–6 [changes what gets built].** Every listed check could pass while secondary evaluations read outside the selected places or emitted requests lose them. The tree has independent paths such as `stake`’s corpus-wide evaluation, `Router`’s reconstructed scope, and CLI `Printed for Request`; the proposed row/count property and plain-query benchmark do not exercise them. **Smallest change:** extend the existing explanation, route, continuation and printed-command properties with place-scoped requests and outside-scope distractors, checking the retained scope and returned counts.
+
+5. **Not in scope — saved searches [changes what gets built].** The brief leaves unsettled whether the new scope field extends saved searches or may accompany one. `SavedScope` currently holds only realm and membership, while MCP `saved_into` explicitly rejects those overrides but would overlook `scope.places`; the CLI has its own corresponding restrictions. **Smallest change:** exclude saved-search persistence changes explicitly and require the new place selector to follow the existing refusal of scope overrides beside a saved search.
+
+6. **Find first — scope descriptions [wording].** The final command misses the CLI search flags it is meant to locate. Running it finds general search prose in `cli.rs`, but `SearchArgs`, its realm and membership help, and the request/continuation restrictions live in `crates/acquisition-cli/src/search_cmd.rs`. **Smallest change:** include that file in the command’s path list.
+
+7. **Done when — “grep … finds one pass” [wording].** The textual check neither identifies the intended command unambiguously nor establishes one evaluation. The places-specific grep currently finds `unaged` and two `is_true` calls; replacing them with the newly required maker could yield zero hits, while moving duplicate evaluation behind another name would evade it. **Smallest change:** identify the intended command and make acceptance require inspection of the shared matching path, with the existing boundary tests holding its results.
+
+8. **Done when — measurement [wording].** The benchmark gives sizes, repetitions and a threshold but no invocation command, contrary to the template’s requirement that a measured number name its command. No existing example supplies this generated workload. **Smallest change:** name the new example and its complete release invocation, including any scratch-path or generation arguments.
+
+**Not checked:** builds, tests, gates, timings or daemon behavior, as instructed; current CI and issue conversations were not checked because this review concerns the committed evidence. All five “Find first” commands were run read-only against the matching checkout.
+
+**Brief form:** incorporating D2–D6 while partially restating them required reconciling two specifications.
+
+**Prompt:** nothing in the prompt obstructed the review.
