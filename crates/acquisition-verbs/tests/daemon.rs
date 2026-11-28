@@ -19,7 +19,8 @@
 mod harness;
 
 /// The seeded world (C122, the process tests share one harness), for the
-/// backup tests' worlds.
+/// backup tests' worlds and the places document's counts over an
+/// owner-shaped store.
 #[path = "../../acquisition-client/tests/harness/seeded.rs"]
 mod seeded;
 
@@ -1910,4 +1911,151 @@ mod kept {
         assert!(!account_path(&s.mock, "Alicia#9").exists());
         assert_eq!(held_now(&s.mock), before);
     }
+}
+
+// ---- the places document over the seeded world ---------------------------
+
+/// Over the seeded world, for each query of a table and both documents
+/// of each league it holds: a place's `matched` is its own request's
+/// `total.matched`, a folder's its places' sum; a tab's `own` is the
+/// count of the query's matches lying in the tab itself; `listed` is
+/// whether it holds a match or a listed place (`places.rs`); the
+/// matches the league's places hold and those `elsewhere` make the
+/// query's total. The document held and counted over the corpus
+/// (`HeldPlaces`) is the document asked whole.
+#[test]
+fn over_the_seeded_world_each_place_counts_what_its_request_matches() {
+    use acquisition_search::Holder;
+    use acquisition_search::answer::{Request, Rows, Shape, View};
+    use acquisition_search::places::{Asking, HeldPlaces, Kind, Place, Places, Reading};
+    use acquisition_store::index::account_path;
+    use acquisition_store::{Annotations, Store};
+    use serde_json::Value;
+    let root = tempfile::tempdir().unwrap();
+    let mock = seeded::Seeded::owner().write(root.path(), 1_000_000);
+    let store = Store::open(&account_path(&mock, seeded::ALICE)).unwrap();
+    let intent = Annotations::open_for(&mock, seeded::ALICE_UUID).unwrap();
+    let holder = Holder::new();
+    let at = Reading {
+        store: &store,
+        intent: &intent,
+        holder: &holder,
+    };
+    let now = 1_000_100;
+    let queries = [
+        "rarity=rare",
+        "rarity=unique",
+        "class:rings",
+        "pseudo.total_life>=20",
+        "ilvl>=1",
+        "rarity=normal",
+    ];
+    let leagues = [
+        (seeded::PC, seeded::STANDARD),
+        (seeded::PC, seeded::HARDCORE),
+        (seeded::POE2, seeded::STANDARD),
+    ];
+    // every match of the query's own request, with where it lies
+    let lying = |request: &Request, corpus: &acquisition_search::Corpus| -> Vec<Value> {
+        let mut every = request.clone();
+        every.view = View::from(Shape::Rows(Rows {
+            limit: Some(10_000),
+            ..Rows::default()
+        }));
+        let answered = acquisition_search::answer(corpus, &every).unwrap();
+        serde_json::to_value(&answered.rows)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["place"].clone())
+            .collect()
+    };
+    fn walk(
+        places: &[Place],
+        corpus: &acquisition_search::Corpus,
+        lying: &[Value],
+        checked: &mut usize,
+    ) {
+        for place in places {
+            walk(&place.places, corpus, lying, checked);
+            let matched = place.matched.expect("a count under a query");
+            match &place.request {
+                Some(request) => {
+                    let answered = acquisition_search::answer(corpus, request).unwrap();
+                    assert_eq!(answered.total.matched, matched, "{}", place.id());
+                }
+                None => assert_eq!(
+                    place
+                        .places
+                        .iter()
+                        .map(|p| p.matched.unwrap())
+                        .sum::<usize>(),
+                    matched,
+                    "a folder, its places' sum: {}",
+                    place.id()
+                ),
+            }
+            if let (Kind::Tab, Some(_), acquisition_search::places::Row::Tab(tab)) =
+                (place.place, &place.holds, &place.row)
+            {
+                let own = lying
+                    .iter()
+                    .filter(|at| {
+                        at["kind"] == "stash" && at["id"] == tab.id && at["league"] == tab.league
+                    })
+                    .count();
+                assert_eq!(place.own, Some(own), "{}", place.id());
+            } else {
+                assert_eq!(place.own, None, "{}", place.id());
+            }
+            let listed = matched > 0 || place.places.iter().any(Place::is_listed);
+            assert_eq!(place.listed, Some(listed), "{}", place.id());
+            *checked += 1;
+        }
+    }
+    let mut checked = 0;
+    for (realm, league) in leagues {
+        let held_tabs = HeldPlaces::tabs(at, realm, league, now).unwrap();
+        let held_characters = HeldPlaces::characters(at, realm, league).unwrap();
+        for query in queries {
+            let asking = Asking {
+                query: Some(query.to_string()),
+                ..Asking::default()
+            };
+            for (whole, held) in [
+                (
+                    Places::tabs(at, realm, league, &asking, now).unwrap(),
+                    &held_tabs,
+                ),
+                (
+                    Places::characters(at, realm, league, &asking, now).unwrap(),
+                    &held_characters,
+                ),
+            ] {
+                let queried = whole.query.as_ref().unwrap();
+                let corpus = holder.corpus(&queried.request, &store, &intent).unwrap();
+                let lying = lying(&queried.request, &corpus);
+                assert_eq!(lying.len(), queried.total.matched);
+                walk(&whole.places, &corpus, &lying, &mut checked);
+                let top: usize = whole.places.iter().map(|p| p.matched.unwrap()).sum();
+                let elsewhere: usize = queried.elsewhere.iter().map(|e| e.matched).sum();
+                assert_eq!(queried.matched, top, "{realm} {league} {query}");
+                assert_eq!(
+                    top + elsewhere,
+                    queried.total.matched,
+                    "{realm} {league} {query}"
+                );
+                assert_eq!(
+                    serde_json::to_value(held.asked(&corpus, &asking, now).unwrap()).unwrap(),
+                    serde_json::to_value(&whole).unwrap(),
+                    "{realm} {league} {query}"
+                );
+            }
+        }
+    }
+    assert!(
+        checked > 50,
+        "the table reached the world's places: {checked}"
+    );
 }

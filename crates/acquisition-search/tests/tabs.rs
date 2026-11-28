@@ -738,6 +738,140 @@ fn under_a_query_each_place_counts_what_its_request_matches() {
             "the other spelling's: {doc}"
         );
     }
+
+    // an `id:` holds on an item whose own id it names: an item called
+    // `t2` lying in `t1` is a match of `t2`'s request, and counted there
+    let mut s = store();
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        json!([tab("t1", "Rings"), tab("t2", "Dump")]),
+        10,
+    );
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t1",
+        "Rings",
+        vec![item("t2", "Doom Loop", "Iron Ring", "Rare", json!({}))],
+        20,
+    );
+    fetch_tab(&mut s, "pc", "Standard", "t2", "Dump", vec![], 20);
+    let places = places(
+        &s,
+        Listed::Tabs,
+        "pc",
+        "Standard",
+        &asked("rarity=rare", Rows::default()),
+        NOW,
+    )
+    .unwrap();
+    let corpus = load(&s, Some("pc"));
+    for (id, matched) in [("t1", 1), ("t2", 1)] {
+        let place = places.every().into_iter().find(|p| p.id() == id).unwrap();
+        assert_eq!(place.matched, Some(matched), "{id}");
+        let request = place.request.as_ref().unwrap();
+        assert_eq!(
+            answer(&corpus, request).unwrap().total.matched,
+            matched,
+            "{id}"
+        );
+    }
+    // the one item, counted at both places that select it
+    assert_eq!(places.query.as_ref().unwrap().matched, 2);
+}
+
+/// A held places document ([`HeldPlaces::asked`]) is the document asked
+/// whole, for the tabs and for the characters, unasked, under a filter,
+/// under a query, under both and in a view that sorts, its ages said at
+/// the time it is asked whatever the time it was read; a corpus of
+/// another basis, realm or membership is refused, and so is a type asked
+/// of the characters.
+///
+/// [`HeldPlaces::asked`]: acquisition_search::places::HeldPlaces::asked
+#[test]
+fn a_held_places_document_is_the_document_asked_whole() {
+    use acquisition_search::answer::{Membership, Rows};
+    use acquisition_search::places::Filter;
+    let mut s = stash_tree();
+    list_characters(
+        &mut s,
+        "pc",
+        json!([
+            { "id": "ch1", "name": "Low", "league": "Standard", "level": 10 },
+            { "id": "ch2", "name": "High", "league": "Standard", "level": 90 },
+        ]),
+        10,
+    );
+    fetch_character(
+        &mut s,
+        "pc",
+        json!({ "id": "ch2", "name": "High", "league": "Standard", "level": 90,
+                "inventory": [item("bag", "Doom Loop", "Iron Ring", "Rare", json!({}))], "equipment": [] }),
+        20,
+    );
+    let asked = |name: Option<&str>, query: Option<&str>, view: Rows| Asking {
+        filter: Filter::read(name, None, None).unwrap(),
+        query: query.map(str::to_string),
+        view,
+    };
+    let sorted = Rows {
+        sort: Some("ilvl".to_string()),
+        desc: true,
+        ..Rows::default()
+    };
+    let askings = [
+        Asking::default(),
+        asked(Some("old"), None, Rows::default()),
+        asked(Some("high"), None, Rows::default()),
+        asked(None, Some("rarity=rare"), Rows::default()),
+        asked(Some("old"), Some("rarity=rare"), Rows::default()),
+        asked(None, Some("rarity=normal"), sorted),
+    ];
+    for listed in [Listed::Tabs, Listed::Characters] {
+        let (held, corpus) = held_places(&s, listed, "pc", "Standard", NOW - 86_400);
+        assert_eq!(held.basis(), &corpus.basis);
+        for asking in &askings {
+            let whole = places(&s, listed, "pc", "Standard", asking, NOW).unwrap();
+            let counted = held.asked(&corpus, asking, NOW).unwrap();
+            assert_eq!(
+                serde_json::to_value(&counted).unwrap(),
+                serde_json::to_value(&whole).unwrap(),
+                "{:?}",
+                asking.query
+            );
+        }
+    }
+    let (held, corpus) = held_places(&s, Listed::Characters, "pc", "Standard", NOW);
+    let typed = Asking {
+        filter: Filter::read(None, Some("PremiumStash"), None).unwrap(),
+        ..Asking::default()
+    };
+    assert_eq!(
+        held.asked(&corpus, &typed, NOW).unwrap_err().kind(),
+        "filter"
+    );
+
+    // the corpus refused: another membership, another realm, another basis
+    let (held, _) = held_places(&s, Listed::Tabs, "pc", "Standard", NOW);
+    let refused = |corpus: &acquisition_search::Corpus| {
+        held.asked(corpus, &Asking::default(), NOW)
+            .unwrap_err()
+            .kind()
+    };
+    let all = acquisition_search::Corpus::load_of(
+        &s,
+        &intent(&s),
+        Some(&acquisition_search::corpus::Realm::parse("pc").unwrap()),
+        Membership::All,
+    )
+    .unwrap();
+    assert_eq!(refused(&all), "membership_mismatch");
+    assert_eq!(refused(&load(&s, Some("poe2"))), "realm_mismatch");
+    fetch_tab(&mut s, "pc", "Standard", "e1", "Empty", vec![], 50);
+    assert_eq!(refused(&load(&s, Some("pc"))), "basis_changed");
 }
 
 /// Which places a document lists, in order, and the folds: the top

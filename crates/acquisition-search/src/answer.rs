@@ -2160,21 +2160,22 @@ pub struct Suggestion {
 
 // ---- answering -----------------------------------------------------------------------------------
 
-/// Answer a request from a held corpus. The corpus is the scope: a
-/// request naming another realm or account than it holds is refused.
-/// Every age the text prints is said beside its epoch at the answer's
-/// own time, the clock read now ([`Answer::aged`]): a corpus is held
-/// across answers, so its places are aged by each answer, never by the
-/// load.
 /// Whether `query` is true of `held`, as an answer counts a match: every
-/// term over the item, then the tree at its root (the places document's
-/// one evaluation, `places.rs`).
+/// term over the item, then the tree at its root. The places document
+/// tries a place's own terms by it against a match whose id is the
+/// place's (`places.rs`); a query is evaluated by [`matched_at`].
 pub(crate) fn is_true(query: &Query, held: &Held) -> bool {
     let mut outcomes = Vec::with_capacity(query.terms.len());
     eval::asked(&query.terms, held, &mut outcomes);
     eval::truth(&query.bound, &outcomes) == Truth::True
 }
 
+/// Answer a request from a held corpus. The corpus is the scope: a
+/// request naming another realm or account than it holds is refused.
+/// Every age the text prints is said beside its epoch at the answer's
+/// own time, the clock read now ([`Answer::aged`]): a corpus is held
+/// across answers, so its places are aged by each answer, never by the
+/// load.
 pub fn answer(corpus: &Corpus, request: &Request) -> Result<Answer, SearchError> {
     unaged(corpus, request).map(|answered| answered.aged(acquisition_store::now()))
 }
@@ -2564,6 +2565,17 @@ fn prepare(corpus: &Corpus, request: &Request) -> Result<Prepared, SearchError> 
 }
 
 pub(crate) fn unaged(corpus: &Corpus, request: &Request) -> Result<Answer, SearchError> {
+    matched_at(corpus, request).map(|(answer, _)| answer)
+}
+
+/// The answer to `request` and where its matches lie: each match's index
+/// in the corpus, in the corpus's order, from the one matching the answer
+/// counts its total by. The places document tallies its places from
+/// these (`places.rs`), so it evaluates the query nowhere else.
+pub(crate) fn matched_at(
+    corpus: &Corpus,
+    request: &Request,
+) -> Result<(Answer, Vec<usize>), SearchError> {
     let Prepared {
         asking:
             Asking {
@@ -2978,7 +2990,7 @@ pub(crate) fn unaged(corpus: &Corpus, request: &Request) -> Result<Answer, Searc
     if !request.view.routes {
         answer.shed_routes();
     }
-    Ok(answer)
+    Ok((answer, at))
 }
 
 /// What an ambiguous clause's other reading would change (C119): the

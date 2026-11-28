@@ -387,6 +387,48 @@ pub fn place_request(s: &Store, realm: &str, league: &str, id: &str) -> Value {
     serde_json::to_value(&place.request).unwrap()
 }
 
+/// A league's places held ([`acquisition_search::places::HeldPlaces`]),
+/// read at `now` over a holder of its own and an empty intent file, and
+/// the corpus it was read beside: the holder's.
+pub fn held_places(
+    s: &Store,
+    listed: Listed,
+    realm: &str,
+    league: &str,
+    now: i64,
+) -> (
+    acquisition_search::places::HeldPlaces,
+    std::sync::Arc<Corpus>,
+) {
+    use acquisition_search::places::{HeldPlaces, Reading};
+    let intent = intent(s);
+    let holder = acquisition_search::Holder::new();
+    let at = Reading {
+        store: s,
+        intent: &intent,
+        holder: &holder,
+    };
+    let held = match listed {
+        Listed::Tabs => HeldPlaces::tabs(at, realm, league, now),
+        Listed::Characters => HeldPlaces::characters(at, realm, league),
+    }
+    .unwrap();
+    let corpus = holder.corpus(&request_in(realm), s, &intent).unwrap();
+    (held, corpus)
+}
+
+/// The live items of `realm`, asked nothing: what a holder holds a
+/// realm's corpus for.
+pub fn request_in(realm: &str) -> Request {
+    Request {
+        scope: acquisition_search::answer::Scope {
+            realm: Some(Realm::parse(realm).unwrap()),
+            ..acquisition_search::answer::Scope::default()
+        },
+        ..Request::default()
+    }
+}
+
 /// Which places a places document lists.
 #[derive(Clone, Copy)]
 pub enum Listed {

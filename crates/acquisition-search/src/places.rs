@@ -55,25 +55,40 @@
 //! says the matches in the tab itself apart (`own`). The document
 //! carries the canonical text, the query's own request over the realm
 //! and its `total`, and the basis. `matched` is counted once, not by an
-//! answer per place: the query is evaluated over the corpus once, and
-//! each match is tried against the terms of each place whose id it
-//! carries (its own, its place's, its place's parent's, the ids an
-//! `id:` term compares). The tests hold each count to its request's
-//! answer. The matches in places of the other kind or of another league
-//! stand beside it as `elsewhere`, counted by kind and league in the
-//! same pass's terms (the query over the corpus), so a page that lists
-//! one league's tabs says where the rest of its total are; the tests
-//! hold `matched` and `elsewhere` to the query's `total`.
+//! answer per place: the query's own request is answered once
+//! (`answer::matched_at`), which hands back where each match
+//! lies, and each place's matches are tallied from those by the location
+//! each lies in — a place's own, and a tab's pages' — the terms of its
+//! request select (`counts::place_terms`); an `id:` term also holds on
+//! an item whose own id it names, so such a match is tried against that
+//! place's terms. The tests hold each count to its request's answer. The
+//! matches in places of the other kind or of another league stand beside
+//! it as `elsewhere`, tallied by kind and league from the same matches,
+//! so a page that lists one league's tabs says where the rest of its
+//! total are; the tests hold `matched` and `elsewhere` to the query's
+//! `total`.
 //!
 //! The document stands at the corpus's basis (C98): the corpus is the
 //! holder's, the listing is read, and [`Corpus::is_current`] is asked
 //! after it; where the store moved, both are read again, three times and
 //! then an error, as `Corpus::read` does.
+//!
+//! # Held
+//!
+//! A frontend that holds the corpus holds the listing too
+//! ([`HeldPlaces`]): read once through [`steady`], so the listing and
+//! the basis it keeps are one state, and counted under each filter and
+//! query by [`HeldPlaces::asked`], which takes the corpus and reads no
+//! store, the same document [`Places::tabs`] and [`Places::characters`]
+//! give asked the same. A corpus of another basis, realm or membership is
+//! refused, so no frontend sums a tree over a corpus the listing is not
+//! of (C46).
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use acquisition_store::{Annotations, CharacterRow, Store, TabRow};
+use acquisition_store::coverage::FetchSpan;
+use acquisition_store::{Annotations, CharacterRow, LeagueHeld, Store, TabRow};
 use serde::Serialize;
 
 use crate::answer::{Context, Membership, QueryInput, Request, Rows, Scope, Shape, Total, View};
@@ -430,46 +445,10 @@ impl Places {
         asking: &Asking,
         now: i64,
     ) -> Result<Places, SearchError> {
-        let (asked, (rows, coverage, held)) = read_asked(at, realm, asking, || {
-            at.store
-                .tabs_document(realm, league, now)
-                .map_err(SearchError::store)
+        let (asked, listing) = read_asked(at, realm, asking, || {
+            Listing::tabs(at.store, realm, league, now)
         })?;
-        let mut counts = TabCounts::of(&rows);
-        counts.span = coverage.span;
-        let folded = crate::bind::folded(league);
-        let twinned = held
-            .iter()
-            .filter_map(|h| h.league.as_deref())
-            .any(|other| other != league && crate::bind::folded(other) == folded);
-        let make = |row: &TabRow| crate::counts::place_terms(&row.id, Some(&row.league), twinned);
-        let places = tab_tree(rows, now, &|row| {
-            request(
-                realm,
-                asked.as_ref().map(|a| &a.query),
-                make(row),
-                &asking.view,
-            )
-        });
-        Places {
-            realm: realm.to_string(),
-            league: league.to_string(),
-            counts: Counted::Tabs(Box::new(counts)),
-            filter: asking.filter.clone(),
-            query: None,
-            basis: None,
-            places,
-            folded: None,
-        }
-        .marked(
-            asking,
-            asked,
-            &|row| match row {
-                Row::Tab(row) => make(row),
-                Row::Character(row) => crate::counts::place_terms(&row.id, None, false),
-            },
-            now,
-        )
+        listing.placed(realm, league, asking, asked.as_ref().map(Bound::at), now)
     }
 
     /// The league's characters in the store's order; asked a filter and a
@@ -482,55 +461,11 @@ impl Places {
         asking: &Asking,
         now: i64,
     ) -> Result<Places, SearchError> {
-        if asking.filter.r#type.is_some() {
-            return Err(SearchError::scope(
-                "filter",
-                "a character has no type: the characters are filtered by their name, or by those never fetched",
-            ));
-        }
-        let (asked, rows) = read_asked(at, realm, asking, || {
-            at.store
-                .characters(Some(realm), Some(league))
-                .map_err(SearchError::store)
+        typeless(asking)?;
+        let (asked, listing) = read_asked(at, realm, asking, || {
+            Listing::characters(at.store, realm, league)
         })?;
-        let terms = |id: &str| crate::counts::place_terms(id, None, false);
-        Places {
-            realm: realm.to_string(),
-            league: league.to_string(),
-            counts: Counted::Characters(CharacterCounts::of(&rows)),
-            filter: asking.filter.clone(),
-            query: None,
-            basis: None,
-            places: rows
-                .into_iter()
-                .map(|row| Place {
-                    place: Kind::Character,
-                    holds: None,
-                    request: Some(request(
-                        realm,
-                        asked.as_ref().map(|a| &a.query),
-                        terms(&row.id),
-                        &asking.view,
-                    )),
-                    listed: None,
-                    matched: None,
-                    own: None,
-                    folded: None,
-                    places: Vec::new(),
-                    row: Row::Character(row.aged(now)),
-                })
-                .collect(),
-            folded: None,
-        }
-        .marked(
-            asking,
-            asked,
-            &|row| match row {
-                Row::Tab(row) => crate::counts::place_terms(&row.id, Some(&row.league), false),
-                Row::Character(row) => terms(&row.id),
-            },
-            now,
-        )
+        listing.placed(realm, league, asking, asked.as_ref().map(Bound::at), now)
     }
 
     /// Every place, each before the places it holds, in order.
@@ -566,10 +501,11 @@ impl Places {
     }
 
     /// The places marked as `asking` asks (the module doc): under a
-    /// query, each place's matches counted over the corpus, then, under a
-    /// filter or a query, each place listed or folded and each level's
-    /// fold counted. `terms` gives a place's own terms, its request's
-    /// without the query.
+    /// query, each place's matches tallied from the one answer the
+    /// query's own request is given ([`crate::answer::matched_at`]), then,
+    /// under a filter or a query, each place listed or folded and each
+    /// level's fold counted. `terms` gives a place's own terms, its
+    /// request's without the query.
     fn marked(
         mut self,
         asking: &Asking,
@@ -578,7 +514,6 @@ impl Places {
         now: i64,
     ) -> Result<Places, SearchError> {
         if let Some(asked) = asked {
-            let matched = asked.matched(&mut self.places, terms)?;
             let mut own = asked.request.clone();
             // the total alone: no row and no order
             own.view = View::from(Shape::Rows(Rows {
@@ -586,13 +521,16 @@ impl Places {
                 sort: Some(crate::answer::PLACE_ORDER.to_string()),
                 ..Rows::default()
             }));
-            let answered = crate::answer::unaged(&asked.corpus, &own)?.aged(now);
+            let (answered, at) = crate::answer::matched_at(asked.corpus, &own)?;
+            let answered = answered.aged(now);
+            let matches: Vec<&Held> = at.iter().map(|at| &asked.corpus.items[*at]).collect();
+            let matched = tallied(&matches, &mut self.places, terms)?;
             let kind = match self.counts {
                 Counted::Tabs(_) => "stash",
                 Counted::Characters(_) => "character",
             };
-            let elsewhere = asked.elsewhere(kind, &self.league);
-            let mut request = asked.request;
+            let elsewhere = elsewhere(&matches, kind, &self.league);
+            let mut request = asked.request.clone();
             request.query.text = Some(answered.query.text.clone());
             self.query = Some(Queried {
                 text: answered.query.text,
@@ -611,100 +549,389 @@ impl Places {
     }
 }
 
+/// A league's places as the store lists them, read at a corpus's basis
+/// ([`steady`]) and held, so a holder of the corpus has the places
+/// document asked any filter and query counted with no read of the
+/// store ([`HeldPlaces::asked`]). Of one realm and of live items, as
+/// both documents are; the listing and the basis it was read at are one
+/// state.
+#[derive(Debug, Clone)]
+pub struct HeldPlaces {
+    realm: String,
+    league: String,
+    basis: Basis,
+    listing: Listing,
+}
+
+impl HeldPlaces {
+    /// The league's stash tabs, as [`Places::tabs`] reads them, at the
+    /// basis of the holder's corpus of the realm's live items.
+    pub fn tabs(
+        at: Reading,
+        realm: &str,
+        league: &str,
+        now: i64,
+    ) -> Result<HeldPlaces, SearchError> {
+        HeldPlaces::read(at, realm, league, || {
+            Listing::tabs(at.store, realm, league, now)
+        })
+    }
+
+    /// The league's characters, as [`Places::characters`] reads them, at
+    /// the basis of the holder's corpus of the realm's live items.
+    pub fn characters(at: Reading, realm: &str, league: &str) -> Result<HeldPlaces, SearchError> {
+        HeldPlaces::read(at, realm, league, || {
+            Listing::characters(at.store, realm, league)
+        })
+    }
+
+    fn read(
+        at: Reading,
+        realm: &str,
+        league: &str,
+        mut read: impl FnMut() -> Result<Listing, SearchError>,
+    ) -> Result<HeldPlaces, SearchError> {
+        let live = Request {
+            scope: Scope {
+                realm: Some(Realm::One(realm.to_string())),
+                ..Scope::default()
+            },
+            ..Request::default()
+        };
+        let (corpus, listing) = steady(at, &live, |_| read())?;
+        Ok(HeldPlaces {
+            realm: realm.to_string(),
+            league: league.to_string(),
+            basis: corpus.basis.clone(),
+            listing,
+        })
+    }
+
+    /// The basis the listing was read at: the corpus [`HeldPlaces::asked`]
+    /// takes is of it.
+    pub fn basis(&self) -> &Basis {
+        &self.basis
+    }
+
+    /// The document [`Places::tabs`] or [`Places::characters`] gives
+    /// asked `asking` at `now`, counted over `corpus` with no read of the
+    /// store. A corpus of another basis than the listing's, of another
+    /// realm, or holding more than the live items is refused, as an
+    /// answer refuses a request naming them.
+    pub fn asked(&self, corpus: &Corpus, asking: &Asking, now: i64) -> Result<Places, SearchError> {
+        if corpus.membership != Membership::Live {
+            return Err(SearchError::scope(
+                "membership_mismatch",
+                format!(
+                    "a places document counts the live items, and this corpus holds membership `{}`",
+                    corpus.membership.as_str()
+                ),
+            ));
+        }
+        if corpus.realm != Realm::One(self.realm.clone()) {
+            return Err(SearchError::scope(
+                "realm_mismatch",
+                format!(
+                    "these places are of `{}` and this corpus holds `{}`",
+                    self.realm,
+                    corpus.realm.as_str()
+                ),
+            ));
+        }
+        if corpus.basis != self.basis {
+            return Err(SearchError::scope(
+                "basis_changed",
+                format!(
+                    "these places were read at another basis than this corpus's — {}: read them again",
+                    self.basis.against(&corpus.basis)
+                ),
+            ));
+        }
+        if matches!(self.listing, Listing::Characters(_)) {
+            typeless(asking)?;
+        }
+        let asked = queried(&self.realm, asking)?;
+        self.listing.clone().placed(
+            &self.realm,
+            &self.league,
+            asking,
+            asked.as_ref().map(|(request, query)| Asked {
+                request,
+                query,
+                corpus,
+            }),
+            now,
+        )
+    }
+}
+
+/// What a places document reads of the store: a league's tabs — the
+/// rows, their fetch span unaged, and the realm's leagues held — or its
+/// characters.
+#[derive(Debug, Clone)]
+enum Listing {
+    Tabs {
+        rows: Vec<TabRow>,
+        span: Box<FetchSpan>,
+        held: Vec<LeagueHeld>,
+    },
+    Characters(Vec<CharacterRow>),
+}
+
+impl Listing {
+    /// One read snapshot of the league's tabs (`Store::tabs_document`).
+    fn tabs(store: &Store, realm: &str, league: &str, now: i64) -> Result<Listing, SearchError> {
+        let (rows, coverage, held) = store
+            .tabs_document(realm, league, now)
+            .map_err(SearchError::store)?;
+        Ok(Listing::Tabs {
+            rows,
+            span: Box::new(coverage.span),
+            held,
+        })
+    }
+
+    fn characters(store: &Store, realm: &str, league: &str) -> Result<Listing, SearchError> {
+        store
+            .characters(Some(realm), Some(league))
+            .map(Listing::Characters)
+            .map_err(SearchError::store)
+    }
+
+    /// The document of these places, asked `asking`, each place's request
+    /// made under `asked`'s query, its rows and its ages said at `now`.
+    fn placed(
+        self,
+        realm: &str,
+        league: &str,
+        asking: &Asking,
+        asked: Option<Asked>,
+        now: i64,
+    ) -> Result<Places, SearchError> {
+        let query = asked.as_ref().map(|a| a.query);
+        match self {
+            Listing::Tabs { rows, span, held } => {
+                let mut counts = TabCounts::of(&rows);
+                counts.span = *span;
+                counts.span.aged(now);
+                let folded = crate::bind::folded(league);
+                let twinned = held
+                    .iter()
+                    .filter_map(|h| h.league.as_deref())
+                    .any(|other| other != league && crate::bind::folded(other) == folded);
+                let make =
+                    |row: &TabRow| crate::counts::place_terms(&row.id, Some(&row.league), twinned);
+                let places = tab_tree(rows, now, &|row| {
+                    request(realm, query, make(row), &asking.view)
+                });
+                Places {
+                    realm: realm.to_string(),
+                    league: league.to_string(),
+                    counts: Counted::Tabs(Box::new(counts)),
+                    filter: asking.filter.clone(),
+                    query: None,
+                    basis: None,
+                    places,
+                    folded: None,
+                }
+                .marked(
+                    asking,
+                    asked,
+                    &|row| match row {
+                        Row::Tab(row) => make(row),
+                        Row::Character(row) => crate::counts::place_terms(&row.id, None, false),
+                    },
+                    now,
+                )
+            }
+            Listing::Characters(rows) => {
+                typeless(asking)?;
+                let terms = |id: &str| crate::counts::place_terms(id, None, false);
+                Places {
+                    realm: realm.to_string(),
+                    league: league.to_string(),
+                    counts: Counted::Characters(CharacterCounts::of(&rows)),
+                    filter: asking.filter.clone(),
+                    query: None,
+                    basis: None,
+                    places: rows
+                        .into_iter()
+                        .map(|row| Place {
+                            place: Kind::Character,
+                            holds: None,
+                            request: Some(request(realm, query, terms(&row.id), &asking.view)),
+                            listed: None,
+                            matched: None,
+                            own: None,
+                            folded: None,
+                            places: Vec::new(),
+                            row: Row::Character(row.aged(now)),
+                        })
+                        .collect(),
+                    folded: None,
+                }
+                .marked(
+                    asking,
+                    asked,
+                    &|row| match row {
+                        Row::Tab(row) => {
+                            crate::counts::place_terms(&row.id, Some(&row.league), false)
+                        }
+                        Row::Character(row) => terms(&row.id),
+                    },
+                    now,
+                )
+            }
+        }
+    }
+}
+
+/// A character has no type: a filter that asks one of the characters is
+/// refused.
+fn typeless(asking: &Asking) -> Result<(), SearchError> {
+    match asking.filter.r#type {
+        Some(_) => Err(SearchError::scope(
+            "filter",
+            "a character has no type: the characters are filtered by their name, or by those never fetched",
+        )),
+        None => Ok(()),
+    }
+}
+
 /// A query asked of a places document: its own request, bound, and the
 /// corpus the document stands at.
-struct Asked {
+struct Asked<'a> {
+    request: &'a Request,
+    query: &'a Query,
+    corpus: &'a Corpus,
+}
+
+/// A query read with the listing it was asked beside ([`read_asked`]):
+/// what [`Asked`] borrows.
+struct Bound {
     request: Request,
     query: Query,
     corpus: Arc<Corpus>,
 }
 
-impl Asked {
-    /// The query's matches outside places of `kind` in `league`, counted
-    /// by each place's kind and league: the league's other kind first,
-    /// then each other league in name order, the characters with no
-    /// league last; within a league, stash before character.
-    fn elsewhere(&self, kind: &str, league: &str) -> Vec<Elsewhere> {
-        let mut by: std::collections::BTreeMap<(bool, bool, Option<String>, String), usize> =
-            std::collections::BTreeMap::new();
-        for held in self.corpus.items() {
-            let place = &held.place;
-            let here = place.league.as_deref() == Some(league);
-            if (here && place.kind == kind) || !crate::answer::is_true(&self.query, held) {
-                continue;
-            }
-            *by.entry((
-                !here,
-                place.league.is_none(),
-                place.league.clone(),
-                place.kind.clone(),
-            ))
-            .or_default() += 1;
+impl Bound {
+    fn at(&self) -> Asked<'_> {
+        Asked {
+            request: &self.request,
+            query: &self.query,
+            corpus: &self.corpus,
         }
-        by.into_iter()
-            .map(|((_, _, league, place), matched)| Elsewhere {
-                place,
-                league,
-                matched,
-            })
-            .collect()
     }
+}
 
-    /// Each place's `matched` and a tab's `own` (the module doc), from
-    /// one evaluation of the query: the matches by the ids they carry,
-    /// each tried against the place's terms; a folder's its places' sum.
-    /// The matches the top level holds.
-    fn matched(
-        &self,
+/// The query's matches outside places of `kind` in `league`, counted by
+/// each place's kind and league: the league's other kind first, then
+/// each other league in name order, the characters with no league last;
+/// within a league, stash before character.
+fn elsewhere(matches: &[&Held], kind: &str, league: &str) -> Vec<Elsewhere> {
+    let mut by: std::collections::BTreeMap<(bool, bool, Option<String>, String), usize> =
+        std::collections::BTreeMap::new();
+    for held in matches {
+        let place = &held.place;
+        let here = place.league.as_deref() == Some(league);
+        if here && place.kind == kind {
+            continue;
+        }
+        *by.entry((
+            !here,
+            place.league.is_none(),
+            place.league.clone(),
+            place.kind.clone(),
+        ))
+        .or_default() += 1;
+    }
+    by.into_iter()
+        .map(|((_, _, league, place), matched)| Elsewhere {
+            place,
+            league,
+            matched,
+        })
+        .collect()
+}
+
+/// Each place's `matched` and a tab's `own` (the module doc), tallied
+/// from the query's matches by the location each lies in: a place's
+/// matches are those lying in it and, for a tab, in its pages — what its
+/// terms select (`counts::place_terms`) — and a folder's its places'
+/// sum. An `id:` term also holds on an item whose own id it names, so a
+/// match whose id is a place's is tried against that place's own terms,
+/// where it lies elsewhere. The matches the top level holds.
+fn tallied(
+    matches: &[&Held],
+    places: &mut [Place],
+    terms: &dyn Fn(&Row) -> Vec<Node>,
+) -> Result<usize, SearchError> {
+    // by the location's kind, id and league, and a page's by its tab's
+    type At<'a> = (&'a str, &'a str, Option<&'a str>);
+    let mut lying: HashMap<At, usize> = HashMap::new();
+    let mut paged: HashMap<At, usize> = HashMap::new();
+    let mut named: HashMap<&str, Vec<&Held>> = HashMap::new();
+    for held in matches {
+        let place = &held.place;
+        let league = (place.kind == "stash").then_some(place.league.as_deref().unwrap_or(""));
+        *lying
+            .entry((place.kind.as_str(), place.id.as_str(), league))
+            .or_default() += 1;
+        if let Some(tab) = &place.parent {
+            *paged
+                .entry((place.kind.as_str(), tab.id.as_str(), league))
+                .or_default() += 1;
+        }
+        named
+            .entry(held.item.facts.id.as_str())
+            .or_default()
+            .push(held);
+    }
+    fn walk(
         places: &mut [Place],
+        lying: &HashMap<At, usize>,
+        paged: &HashMap<At, usize>,
+        named: &HashMap<&str, Vec<&Held>>,
         terms: &dyn Fn(&Row) -> Vec<Node>,
     ) -> Result<usize, SearchError> {
-        let mut carrying: HashMap<&str, Vec<&Held>> = HashMap::new();
-        for held in self.corpus.items() {
-            if !crate::answer::is_true(&self.query, held) {
-                continue;
-            }
-            let place = &held.place;
-            let mut ids = vec![held.item.facts.id.as_str(), place.id.as_str()];
-            ids.extend(place.parent.as_ref().map(|p| p.id.as_str()));
-            ids.sort_unstable();
-            ids.dedup();
-            for id in ids {
-                carrying.entry(id).or_default().push(held);
-            }
-        }
-        fn walk(
-            places: &mut [Place],
-            carrying: &HashMap<&str, Vec<&Held>>,
-            terms: &dyn Fn(&Row) -> Vec<Node>,
-        ) -> Result<usize, SearchError> {
-            let mut sum = 0;
-            for place in places {
-                let inner = walk(&mut place.places, carrying, terms)?;
-                let matched = match place.place {
-                    Kind::Folder => inner,
-                    _ => {
-                        let id = place.id();
+        let mut sum = 0;
+        for place in places {
+            let inner = walk(&mut place.places, lying, paged, named, terms)?;
+            let matched = match place.place {
+                Kind::Folder => inner,
+                _ => {
+                    let id = place.id();
+                    let at: At = match &place.row {
+                        Row::Tab(tab) => ("stash", id, Some(tab.league.as_str())),
+                        Row::Character(_) => ("character", id, None),
+                    };
+                    let here = lying.get(&at).copied().unwrap_or(0);
+                    let below = paged.get(&at).copied().unwrap_or(0);
+                    // an item whose own id is the place's, lying elsewhere
+                    let mut by_id = 0;
+                    if let Some(items) = named.get(id) {
                         let bound = crate::bind::bind(&node(terms(&place.row)))?;
-                        let held: Vec<&&Held> = carrying
-                            .get(id)
-                            .into_iter()
-                            .flatten()
+                        by_id = items
+                            .iter()
+                            .filter(|held| {
+                                held.place.id != id
+                                    && held.place.parent.as_ref().is_none_or(|p| p.id != id)
+                            })
                             .filter(|held| crate::answer::is_true(&bound, held))
-                            .collect();
-                        if place.place == Kind::Tab && place.holds.is_some() {
-                            place.own = Some(held.iter().filter(|h| h.place.id == id).count());
-                        }
-                        held.len()
+                            .count();
                     }
-                };
-                place.matched = Some(matched);
-                sum += matched;
-            }
-            Ok(sum)
+                    if place.place == Kind::Tab && place.holds.is_some() {
+                        place.own = Some(here);
+                    }
+                    here + below + by_id
+                }
+            };
+            place.matched = Some(matched);
+            sum += matched;
         }
-        walk(places, &carrying, terms)
+        Ok(sum)
     }
+    walk(places, &lying, &paged, &named, terms)
 }
 
 /// Each place marked listed or folded, deepest first (the module doc),
@@ -721,18 +948,12 @@ fn fold(places: &mut [Place], filter: &Filter, queried: bool) -> Holds {
     Holds::of(places.iter().filter(|p| !p.is_listed()))
 }
 
-/// The listing read under `asking`: where it asks a query, the query's
-/// own request checked (refused as the search refuses it), then the
-/// listing read at the corpus's basis ([`steady`]).
-fn read_asked<T>(
-    at: Reading,
-    realm: &str,
-    asking: &Asking,
-    read: impl FnMut() -> Result<T, SearchError>,
-) -> Result<(Option<Asked>, T), SearchError> {
-    let mut read = read;
+/// The query `asking` asks of a places document over `realm`, where it
+/// asks one: its own request, checked (refused as the search refuses
+/// it), and bound.
+fn queried(realm: &str, asking: &Asking) -> Result<Option<(Request, Query)>, SearchError> {
     let Some(text) = asking.text() else {
-        return Ok((None, read()?));
+        return Ok(None);
     };
     let request = Request {
         scope: Scope {
@@ -751,9 +972,25 @@ fn read_asked<T>(
     };
     request.check()?;
     let query = request.bind()?;
+    Ok(Some((request, query)))
+}
+
+/// The listing read under `asking`: where it asks a query, the query's
+/// own request checked ([`queried`]), then the listing read at the
+/// corpus's basis ([`steady`]).
+fn read_asked<T>(
+    at: Reading,
+    realm: &str,
+    asking: &Asking,
+    read: impl FnMut() -> Result<T, SearchError>,
+) -> Result<(Option<Bound>, T), SearchError> {
+    let mut read = read;
+    let Some((request, query)) = queried(realm, asking)? else {
+        return Ok((None, read()?));
+    };
     let (corpus, listed) = steady(at, &request, |_| read())?;
     Ok((
-        Some(Asked {
+        Some(Bound {
             request,
             query,
             corpus,
