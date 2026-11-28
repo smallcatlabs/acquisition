@@ -1716,11 +1716,16 @@ fn the_scope_line_names_the_never_fetched_by_tab_type_and_the_lists_its_age_is_t
         &[" · no location list seen"],
     );
     golden(file!(), "scope_line_by_tab_type", &t);
+    // what the scope block's ages and counts are over, said for each
+    // scope: a scope's places where it names some (C204), the realm-wide
+    // rule otherwise
     let gloss = stdout(&acq(&base, &["search", "--describe=scope"]));
-    assert!(
-        gloss.contains("`list_seen` when the oldest of the lists the scope reads was last seen: under a query that fixes one league that a list names, that league's tab list and the realm's character list, otherwise every list of the realm"),
-        "{gloss}"
-    );
+    for said in [
+        "`list_seen` when the oldest of the lists the scope reads was last seen: under `places`, the lists naming them; else under a query fixing one league a list names, that league's tab list and the realm's character list, otherwise every list of the realm",
+        "counted as `tabs` counts a type, over the scope's realm in every league, or its `places`, whatever the query asks",
+    ] {
+        assert!(gloss.contains(said), "{said}: {gloss}");
+    }
     assert!(!shown.contains("--view locations"), "{shown}");
     // the pointer, parsed from the line and run as printed, lists the
     // never fetched of the league it names

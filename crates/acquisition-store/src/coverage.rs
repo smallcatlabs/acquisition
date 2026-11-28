@@ -87,9 +87,10 @@ pub struct Coverage {
     /// locations, how many were fetched and how many never were, and the
     /// live items at every location of the type, fetched or not (C118). A tab's
     /// type is GGG's, verbatim, as `tabs` gives it; a character's is
-    /// `character`. Over the scope's realm in every league, never
-    /// narrowed by the query, since what a never-fetched location holds
-    /// is unknown: the words are C146's.
+    /// `character`. Over the set of places the coverage is of: a
+    /// search's realm in every league, or the places a search's scope
+    /// names (C204), never narrowed by the query, since what a
+    /// never-fetched location holds is unknown: the words are C146's.
     pub never_fetched_by_type: Vec<TabType>,
     /// The leagues holding a tab never fetched, the most first: names
     /// alone, so the league a `tabs` pointer names and how many others
@@ -138,7 +139,8 @@ pub struct FetchSpan {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub newest_fetch_location: Option<FetchedLocation>,
     /// When the oldest of the location lists the scope reads was last
-    /// seen: under a query that fixes one league a list names, that
+    /// seen: under a scope that names places (C204), the lists that name
+    /// them; else under a query that fixes one league a list names, that
     /// league's tab list and the realm's character list; otherwise every
     /// list of the realm (read over every list, a `league=Standard` query
     /// would say 41 days where Standard's own list is 3 days old).

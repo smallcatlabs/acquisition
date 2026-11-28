@@ -675,9 +675,10 @@ fn describe_is_as_large_as_its_text_says() {
     // lists `list_seen` is the oldest of, `unmatched_leagues`, a row's
     // `values` and the order the query gives, the totals' source naming
     // the row a patch's rewording carried by its stats, and the tables'
-    // game and the store's, each sentence quoted whole
+    // game and the store's, each sentence quoted whole, and a scope's
+    // places with what each scope-wide count is over under them
     let answer = size(&mut seat, json!(["answer"]));
-    assert!(answer < 9_400, "answer: {answer} bytes");
+    assert!(answer < 9_500, "answer: {answer} bytes");
     assert!(size(&mut seat, json!(["answer"])) > 4_000);
     // some 8 KB, with a show's counts, the shop's substash rule the
     // receipt's `note` and the invalid tab names the status counts
