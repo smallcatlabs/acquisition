@@ -1149,11 +1149,14 @@ impl Web {
     /// (a tree, another account or view: a crossed table, a sum, an explained
     /// node): no page takes it (else a count is dropped).
     fn asked_by_the_form(&self, request: &Request) -> Option<Vec<(&'static str, String)>> {
+        // the form names no places (C204): a request scoped to some is no
+        // search it can ask, and a link without them would widen it
         if !request
             .scope
             .account
             .as_deref()
             .is_none_or(|a| self.serves(a))
+            || !request.scope.places.is_empty()
         {
             return None;
         }
@@ -3082,6 +3085,7 @@ async fn places(
                     account: None,
                     realm: Some(acquisition_search::Realm::One(realm.as_str().to_string())),
                     membership: acquisition_search::answer::Membership::Live,
+                    places: Vec::new(),
                 },
                 ..Request::default()
             };

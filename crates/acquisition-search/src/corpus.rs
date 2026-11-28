@@ -80,7 +80,11 @@
 //!   body — stands after those with one, by id: a worn or socketed
 //!   item's body names a cell of no place it sits in. Made after the
 //!   read, never in the store's SQL, whose order a body's cell is not
-//!   part of.
+//!   part of. So a location's items lie together, and the corpus keeps
+//!   each location's range of them and each tab's pages: a scope that
+//!   names places (C204, `answer.rs`) reads those ranges alone, in this
+//!   order, and its coverage is the one derivation over their live
+//!   locations (`Corpus::coverage_of`).
 //! - **Coverage is stated from the header**: a folder is a row no fetch
 //!   fills and is counted apart; a location never fetched is one no item
 //!   predicate supports a claim about (invariant 6 of the surface). The
@@ -407,6 +411,29 @@ pub struct Corpus {
     /// coordinate: an answer's span breaks a tie by it, as the scope's
     /// does, so where both blocks hold the tied locations they name one.
     pub(crate) order: HashMap<Coordinate, usize>,
+    /// Where each location's items lie in `items`, by its coordinate: the
+    /// order lays a location's items together, so a place named is read
+    /// as a range (C204).
+    pub(crate) ranges: HashMap<Coordinate, std::ops::Range<usize>>,
+    /// Each tab's pages, by the tab's coordinate: the stash locations
+    /// whose parent it is, as an item's place names its tab.
+    pub(crate) pages: HashMap<Coordinate, Vec<Coordinate>>,
+    /// The scope's live locations, each with its live items, in the
+    /// store's order: what the coverage of a set of places is derived
+    /// from (C162), as the scope's is.
+    pub(crate) locations: Vec<(LocationRow, i64)>,
+}
+
+/// What a set of places holds of a corpus (C204): the items lying in
+/// them — each place's own and a tab's pages' — as indexes into the
+/// corpus's items in its order, each once; the live locations they are,
+/// in the store's order; and which of the places the corpus holds no
+/// location or item of.
+#[derive(Debug, Default)]
+pub(crate) struct Within {
+    pub at: Vec<usize>,
+    pub locations: Vec<(LocationRow, i64)>,
+    pub held: Vec<bool>,
 }
 
 impl Corpus {
@@ -720,6 +747,8 @@ impl Corpus {
                     }
                     name_sockets(&mut items);
                     as_they_lie(&mut items);
+                    let ranges = ranges_of(&items);
+                    let pages = pages_of(header, &index);
                     // coverage and the listing states are the live locations':
                     // a retired one is in the header only to name what left
                     let locations: Vec<LocationRow> = header
@@ -785,6 +814,13 @@ impl Corpus {
                     sat_in.sort();
                     sat_in.dedup();
                     let leagues = price::leagues(&locations);
+                    let located: Vec<(LocationRow, i64)> = locations
+                        .iter()
+                        .map(|l| {
+                            let at = coordinate(&l.realm, &l.kind, &l.id, l.league.as_deref());
+                            (l.clone(), items_at.get(&at).copied().unwrap_or(0))
+                        })
+                        .collect();
                     Ok(Ok((
                         Corpus {
                             basis: Basis::of(store, header, intent_revision),
@@ -831,6 +867,9 @@ impl Corpus {
                             gone,
                             items,
                             order,
+                            ranges,
+                            pages,
+                            locations: located,
                         },
                         leagues,
                     )))
@@ -865,6 +904,87 @@ impl Corpus {
 
     pub fn items(&self) -> &[Held] {
         &self.items
+    }
+
+    /// What `places` hold of this corpus ([`Within`]), each place by its
+    /// coordinate.
+    pub(crate) fn within(&self, places: &[Coordinate]) -> Within {
+        let live: HashSet<Coordinate> = self
+            .locations
+            .iter()
+            .map(|(l, _)| coordinate(&l.realm, &l.kind, &l.id, l.league.as_deref()))
+            .collect();
+        let mut named: HashSet<Coordinate> = HashSet::new();
+        let held = places
+            .iter()
+            .map(|place| {
+                named.insert(place.clone());
+                named.extend(self.pages.get(place).into_iter().flatten().cloned());
+                self.ranges.contains_key(place) || live.contains(place)
+            })
+            .collect();
+        let mut ranges: Vec<std::ops::Range<usize>> = named
+            .iter()
+            .filter_map(|at| self.ranges.get(at).cloned())
+            .collect();
+        ranges.sort_by_key(|r| r.start);
+        Within {
+            at: ranges.into_iter().flatten().collect(),
+            locations: self
+                .locations
+                .iter()
+                .filter(|(l, _)| {
+                    named.contains(&coordinate(&l.realm, &l.kind, &l.id, l.league.as_deref()))
+                })
+                .cloned()
+                .collect(),
+            held,
+        }
+    }
+
+    /// The coverage of a set of places (C162, the one derivation): their
+    /// live locations, the listings that name them, the live items there
+    /// and, under a membership beside the live, the removed among `at`,
+    /// the places' items; the realms held are the store's.
+    pub(crate) fn coverage_of(&self, within: &Within) -> Coverage {
+        let located: Vec<(&LocationRow, i64)> =
+            within.locations.iter().map(|(l, n)| (l, *n)).collect();
+        let listings: Vec<ListingSeen> = self
+            .listings
+            .iter()
+            .filter(|seen| {
+                within.locations.iter().any(|(l, _)| {
+                    l.realm == seen.realm
+                        && l.kind == seen.kind
+                        && (l.kind != "stash" || l.league == seen.league)
+                })
+            })
+            .cloned()
+            .collect();
+        let removed: Vec<&Held> = within
+            .at
+            .iter()
+            .map(|at| &self.items[*at])
+            .filter(|h| h.item.facts.removed_at.is_some())
+            .collect();
+        let live: i64 = within.locations.iter().map(|(_, n)| *n).sum();
+        let mut coverage = acquisition_store::coverage::of(
+            match &self.realm {
+                Realm::One(only) => RealmScope::One(only),
+                Realm::All => RealmScope::All,
+            },
+            &located,
+            &listings,
+            &self.coverage.realms_held,
+            usize::try_from(live).unwrap_or_default(),
+        );
+        coverage.removed = (self.membership != Membership::Live).then_some(removed.len());
+        coverage
+            .leagues
+            .extend(removed.iter().filter_map(|h| h.place.league.clone()));
+        coverage.leagues.sort();
+        coverage.leagues.dedup();
+        coverage
     }
 }
 
@@ -997,6 +1117,46 @@ pub(crate) fn tab_type_unread(place: &Place) -> Option<Unread> {
 /// place gives it, row then column, an item with no cell after those
 /// with one, then by id. A total order, so a continuation's offset is a
 /// place in it (C98).
+/// Each location's range of `items`, which lie as [`as_they_lie`] laid
+/// them: a location's items together.
+fn ranges_of(items: &[Held]) -> HashMap<Coordinate, std::ops::Range<usize>> {
+    let mut ranges: HashMap<Coordinate, std::ops::Range<usize>> = HashMap::new();
+    for (at, held) in items.iter().enumerate() {
+        let place = &held.place;
+        ranges
+            .entry(coordinate(
+                &place.realm,
+                &place.kind,
+                &place.id,
+                place.league.as_deref(),
+            ))
+            .and_modify(|range| range.end = at + 1)
+            .or_insert(at..at + 1);
+    }
+    ranges
+}
+
+/// Each tab's pages, from the header's locations, live and retired: a
+/// stash location whose parent is a stash location of its league that
+/// is no folder, as [`placed`] names an item's tab.
+fn pages_of(header: &CorpusHeader, index: &Locations<'_>) -> HashMap<Coordinate, Vec<Coordinate>> {
+    let mut pages: HashMap<Coordinate, Vec<Coordinate>> = HashMap::new();
+    for l in header.locations.iter().filter(|l| l.kind == "stash") {
+        let Some(parent) = l.parent.as_deref().filter(|p| *p != l.id) else {
+            continue;
+        };
+        let tab = coordinate(&l.realm, "stash", parent, l.league.as_deref());
+        if index.get(&tab).is_some_and(|t| !is_folder(t)) {
+            let page = coordinate(&l.realm, &l.kind, &l.id, l.league.as_deref());
+            let of = pages.entry(tab).or_default();
+            if !of.contains(&page) {
+                of.push(page);
+            }
+        }
+    }
+    pages
+}
+
 fn as_they_lie(items: &mut Vec<Held>) {
     // a location's index: where its first row stands in the read, the
     // location by its full coordinate (C54), so a tab's id in two leagues

@@ -960,6 +960,7 @@ fn queried(realm: &str, asking: &Asking) -> Result<Option<(Request, Query)>, Sea
             account: None,
             realm: Some(Realm::One(realm.to_string())),
             membership: Membership::Live,
+            places: Vec::new(),
         },
         query: QueryInput {
             text: Some(text.to_string()),
@@ -1062,6 +1063,7 @@ fn request(realm: &str, query: Option<&Query>, terms: Vec<Node>, view: &Rows) ->
             account: None,
             realm: Some(Realm::One(realm.to_string())),
             membership: Membership::Live,
+            places: Vec::new(),
         },
         query: QueryInput {
             text: Some(crate::print::print(&node)),

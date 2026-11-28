@@ -81,12 +81,12 @@ use acquisition_search::words::{
     line_slots_words, line_template_quoted, link_words, more_of_term_words, more_of_value_words,
     more_parts_words, more_sorted_words, more_words, needs_words, never_fetched_sentence,
     never_fetched_words, node_left_out_words, node_shows_words, none_words, nothing_words,
-    open_words, order_words, other_leagues_words, outcome_words, pattern_said, price_words,
-    query_words, realm_not_held_words, reason_words, reasons_left_out_words, removed_words,
-    row_shows, rows_shown_words, scope_words, shown_place_words, shown_removed_words, shown_title,
-    slots_words, sockets_words, stake_words, suggestion_words, sum_of_text, sum_words,
-    table_head_words, tally_words, terms_words, together_words, total_words, trade_said,
-    undecided_words, unmatched_words,
+    open_words, order_words, other_leagues_words, outcome_words, pattern_said,
+    places_not_held_words, places_words, price_words, query_words, realm_not_held_words,
+    reason_words, reasons_left_out_words, removed_words, row_shows, rows_shown_words, scope_words,
+    shown_place_words, shown_removed_words, shown_title, slots_words, sockets_words, stake_words,
+    suggestion_words, sum_of_text, sum_words, table_head_words, tally_words, terms_words,
+    together_words, total_words, trade_said, undecided_words, unmatched_words,
 };
 
 /// What `acq search` was typed with.
@@ -104,6 +104,14 @@ pub struct SearchArgs {
     /// several it is required, one of them or `all`.
     #[arg(long)]
     pub realm: Option<String>,
+    /// Search only this place, as many times as there are places: a stash
+    /// tab or a page of one, `stash/<league>/<id>`, or a character,
+    /// `character/<id>`, with its realm first under `--realm all`
+    /// (`pc/stash/Standard/<id>`). A tab holds its pages. Only their
+    /// items are read, and every count is of them alone; a row's place
+    /// names its location's league and id.
+    #[arg(long, value_name = "PLACE")]
+    pub place: Vec<String>,
     /// Which items are searched: `live`, the default; `all`, which adds
     /// the removed — each row marked with when it left, at the place it
     /// was last seen; or `removed`, the removed alone. The scope block
@@ -267,7 +275,7 @@ pub struct SearchArgs {
     /// Run a saved search, by its id or its name (`acq saved list`): its
     /// query over its realm and membership, as the account `--account`
     /// names. Its scope and its query are the row's, so no query,
-    /// `--query-file`, `--trade`, `--trade-file`, `--realm` or
+    /// `--query-file`, `--trade`, `--trade-file`, `--realm`, `--place` or
     /// `--membership` stands beside it; every view flag does. A name
     /// several searches share is refused, each offered by its id.
     #[arg(long, value_name = "ID|NAME")]
@@ -380,6 +388,7 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
         ("--trade", args.trade.is_some()),
         ("--trade-file", args.trade_file.is_some()),
         ("--realm", args.realm.is_some()),
+        ("--place", !args.place.is_empty()),
         ("--membership", args.membership.is_some()),
         ("--sort", args.sort.is_some()),
         ("--value", !args.value.is_empty()),
@@ -488,6 +497,7 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
             ("--trade", args.trade.is_some()),
             ("--trade-file", args.trade_file.is_some()),
             ("--realm", args.realm.is_some()),
+            ("--place", !args.place.is_empty()),
             ("--membership", args.membership.is_some()),
         ];
         if let Some((word, _)) = beside.iter().find(|(_, typed)| *typed) {
@@ -623,10 +633,26 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
             }
         },
     };
+    let places = args
+        .place
+        .iter()
+        .map(|word| crate::printed::read_place(word))
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(|message| {
+            fail(
+                SearchError::Scope {
+                    kind: "tree",
+                    message,
+                    offers: Vec::new(),
+                },
+                json,
+            )
+        })?;
     let request = Request {
         scope: Scope {
             realm,
             membership,
+            places,
             ..Scope::default()
         },
         query: acquisition_search::answer::QueryInput {
@@ -879,6 +905,9 @@ fn answer_head(a: &Answer) -> String {
         ));
     }
     line(format!("scope   {}", scope_words(&a.scope)));
+    if let Some(words) = places_words(&a.scope) {
+        line(format!("        {words}"));
+    }
     let mut never = format!("        {}", never_fetched_words(&a.scope, now));
     // the list that exists: `tabs` over a league the query names, or the
     // one holding the most never fetched, the others counted (C118)
@@ -896,6 +925,9 @@ fn answer_head(a: &Answer) -> String {
     }
     line(never);
     if let Some(words) = realm_not_held_words(&a.scope) {
+        line(format!("        {words}"));
+    }
+    if let Some(words) = places_not_held_words(&a.scope) {
         line(format!("        {words}"));
     }
     let mut total = format!("total   {}", total_words(a, now));

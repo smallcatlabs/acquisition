@@ -474,8 +474,9 @@ fn every_command_a_saved_receipt_or_refusal_prints_runs_as_printed() {
 
 /// `acq search --saved` runs the row's request: equal to `acq search`
 /// with its text and its scope typed, view flags and `--account` beside
-/// it; a query, `--query-file`, `--trade`, `--trade-file`, `--realm` or
-/// `--membership` beside it is refused as a continuation refuses them,
+/// it; a query, `--query-file`, `--trade`, `--trade-file`, `--realm`,
+/// `--place` or `--membership` beside it is refused as a continuation
+/// refuses them (a saved search stores no places),
 /// and `--next` and `--request` refuse it as they refuse a query.
 #[test]
 fn search_saved_runs_the_rows_request_and_refuses_each_word_of_scope_or_query_beside_it() {
@@ -531,6 +532,7 @@ fn search_saved_runs_the_rows_request_and_refuses_each_word_of_scope_or_query_be
         ("--trade", &["--trade", "abc"][..]),
         ("--trade-file", &["--trade-file", file.as_str()][..]),
         ("--realm", &["--realm", "pc"][..]),
+        ("--place", &["--place", "stash/Standard/t1"][..]),
         ("--membership", &["--membership", "live"][..]),
     ] {
         let args: Vec<&str> = [&["search", "--saved", id.as_str()][..], words].concat();

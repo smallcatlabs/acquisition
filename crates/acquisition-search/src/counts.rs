@@ -455,22 +455,28 @@ fn tallied(tally: BTreeMap<String, usize>) -> Vec<Tallied> {
 }
 
 /// The folds more than one spelling shares, of the values `of` reads over
-/// the whole held corpus (the module doc).
-fn twins<'a>(corpus: &'a Corpus, of: impl Fn(&'a Held) -> Vec<&'a str>) -> HashSet<String> {
-    spellings(corpus, of)
+/// the items in scope (the module doc).
+fn twins<'a>(matches: &Matches<'a>, of: impl Fn(&'a Held) -> Vec<&'a str>) -> HashSet<String> {
+    spellings(matches, of)
         .into_iter()
         .filter(|(_, spelled)| spelled.len() > 1)
         .map(|(fold, _)| fold)
         .collect()
 }
 
-/// Every spelling of each fold, of the values `of` reads over the whole
-/// held corpus.
+/// Every spelling of each fold, of the values `of` reads over the items
+/// in scope (C204: the places a scope names, or every item).
 fn spellings<'a>(
-    corpus: &'a Corpus,
+    matches: &Matches<'a>,
     of: impl Fn(&'a Held) -> Vec<&'a str>,
 ) -> HashMap<String, Vec<&'a str>> {
-    let spelled: HashSet<&str> = corpus.items.iter().flat_map(of).collect();
+    let corpus: &'a Corpus = matches.corpus;
+    let spelled: HashSet<&str> = matches
+        .scope
+        .iter()
+        .map(|at| &corpus.items[*at])
+        .flat_map(of)
+        .collect();
     let mut folds: HashMap<String, Vec<&str>> = HashMap::new();
     for spelling in spelled {
         folds
@@ -774,16 +780,16 @@ fn spelled(of: &Of, tabs: &Tabs) -> (u8, Exact, String, String) {
 
 /// The folds more than one spelling of a league shares: what a tab's
 /// route tests its league by.
-fn league_twins(corpus: &Corpus) -> HashSet<String> {
-    twins(corpus, |held| {
+fn league_twins(matches: &Matches<'_>) -> HashSet<String> {
+    twins(matches, |held| {
         held.place.league.as_deref().into_iter().collect()
     })
 }
 
-fn field_twins(corpus: &Corpus, def: &'static FieldDef) -> HashSet<String> {
+fn field_twins(matches: &Matches<'_>, def: &'static FieldDef) -> HashSet<String> {
     match def.kind {
         bind::Kind::Text if def.thing != Thing::Tab => {
-            twins(corpus, |held| eval::texts(held, def.thing))
+            twins(matches, |held| eval::texts(held, def.thing))
         }
         _ => HashSet::new(),
     }
@@ -808,6 +814,10 @@ pub(crate) struct Matches<'a> {
     pub corpus: &'a Corpus,
     /// The matching items, by their place in the corpus.
     pub at: &'a [usize],
+    /// The items in scope, by their place in the corpus (C204: the
+    /// places a scope names, or every item): what a value's spellings
+    /// are read over.
+    pub scope: &'a [usize],
     pub router: &'a Router<'a>,
 }
 
@@ -881,8 +891,8 @@ fn field_table(
                 .add(scalars.as_ref().map(|s| s[m]));
         }
     }
-    let twins = field_twins(matches.corpus, def);
-    let leagues = league_twins(matches.corpus);
+    let twins = field_twins(matches, def);
+    let leagues = league_twins(matches);
     let bucket = |of: &Of, pile: &Pile, tally: Vec<Tallied>| {
         let (label, selects) = label_of(def, of, &twins, &leagues, &tabs);
         Bucket {
@@ -985,11 +995,8 @@ pub(crate) fn crossed(bound: &BoundCounts, matches: &Matches<'_>) -> CrossOut {
                 .add(scalars.as_ref().map(|s| s[m]));
         }
     }
-    let twins: Vec<HashSet<String>> = defs
-        .iter()
-        .map(|def| field_twins(matches.corpus, def))
-        .collect();
-    let leagues = league_twins(matches.corpus);
+    let twins: Vec<HashSet<String>> = defs.iter().map(|def| field_twins(matches, def)).collect();
+    let leagues = league_twins(matches);
     let mut ranked_cells: Vec<(Vec<Of>, Pile)> = cells.into_iter().collect();
     // most carried first, then each key's value in turn
     ranked_cells.sort_by(|(a, x), (b, y)| {
@@ -1116,7 +1123,7 @@ fn vocabulary(
     // every spelling of a whole text the corpus holds: a template spelled
     // once is routed by `=`, which names a mod by a row too, and one
     // spelled twice by a pattern, which does not
-    let spelled = spellings(matches.corpus, |held| {
+    let spelled = spellings(matches, |held| {
         held.item
             .lines
             .iter()

@@ -8,7 +8,8 @@
 //! quoted for the declared shell).
 
 use acquisition_search::answer::{
-    Answer, Context, Membership, Next, Request, Route, Shape, TabsPointer, shell_quoted,
+    Answer, Context, Membership, Next, PlaceKind, Request, Route, ScopePlace, Shape, TabsPointer,
+    shell_quoted,
 };
 use acquisition_search::corpus::Realm;
 
@@ -96,6 +97,9 @@ impl Printed for Request {
     fn command(&self) -> String {
         let scope = &self.scope;
         let mut out = String::new();
+        for place in &scope.places {
+            out.push_str(&format!(" --place {}", shell_quoted(&place_word(place))));
+        }
         if scope.membership != Membership::Live {
             out.push_str(" --membership ");
             out.push_str(scope.membership.as_str());
@@ -128,6 +132,64 @@ impl Printed for Request {
             &out,
         )
     }
+}
+
+/// A scope's place as `--place` takes it: `[<realm>/]stash/<league>/<id>`
+/// or `[<realm>/]character/<id>` — the realm where the place names one,
+/// under `--realm all`. [`read_place`] reads it back, so a printed
+/// command runs with the scope it was printed from.
+pub(crate) fn place_word(place: &ScopePlace) -> String {
+    let mut word = String::new();
+    if let Some(realm) = &place.realm {
+        word.push_str(realm);
+        word.push('/');
+    }
+    word.push_str(place.kind.as_str());
+    word.push('/');
+    if let Some(league) = &place.league {
+        word.push_str(league);
+        word.push('/');
+    }
+    word.push_str(&place.id);
+    word
+}
+
+/// A `--place` word as the place it names ([`place_word`]'s spelling): a
+/// realm first where one is named, the kind, then for a stash place its
+/// league — every word up to the last `/`, so a league may hold one —
+/// and its id; refused in words that spell the form.
+pub(crate) fn read_place(word: &str) -> Result<ScopePlace, String> {
+    let refused = || {
+        format!(
+            "`{word}` is no place: a place is `stash/<league>/<id>`, a tab or a page of one, or `character/<id>`, with its realm before it under `--realm all` (`pc/stash/Standard/<id>`)"
+        )
+    };
+    let (realm, rest) = match word.split_once('/') {
+        Some((first, rest)) => match Realm::parse(first) {
+            Ok(Realm::One(realm)) => (Some(realm), rest),
+            _ => (None, word),
+        },
+        None => return Err(refused()),
+    };
+    let (kind, rest) = rest.split_once('/').ok_or_else(refused)?;
+    let kind = PlaceKind::parse(kind).ok_or_else(refused)?;
+    let (league, id) = match kind {
+        PlaceKind::Stash => {
+            let (league, id) = rest.rsplit_once('/').ok_or_else(refused)?;
+            (Some(league.to_string()), id)
+        }
+        PlaceKind::Character if !rest.contains('/') => (None, rest),
+        PlaceKind::Character => return Err(refused()),
+    };
+    if id.is_empty() || league.as_deref() == Some("") {
+        return Err(refused());
+    }
+    Ok(ScopePlace {
+        realm,
+        kind,
+        id: id.to_string(),
+        league,
+    })
 }
 
 fn view_flags(request: &Request, out: &mut String) {
@@ -229,6 +291,33 @@ mod tests {
             .command(),
             "acq search --account A --realm pc '' --limit 3"
         );
+        // a place is printed as `--place` reads it back
+        assert_eq!(
+            request(json!({ "query": { "text": "rarity=rare" },
+                            "scope": { "account": "A", "realm": "all", "places": [
+                                { "realm": "pc", "kind": "stash", "id": "t1", "league": "Old/New" },
+                                { "realm": "poe2", "kind": "character", "id": "c1" } ] } }))
+            .command(),
+            "acq search --account A --realm all rarity=rare --place pc/stash/Old/New/t1 --place poe2/character/c1"
+        );
+        for word in [
+            "stash/Standard/t1",
+            "pc/stash/Old/New/t1",
+            "character/c1",
+            "poe2/character/c1",
+        ] {
+            assert_eq!(place_word(&read_place(word).unwrap()), word);
+        }
+        for word in [
+            "t1",
+            "stash/t1",
+            "tab/Standard/t1",
+            "character/a/b",
+            "stash/Standard/",
+            "pc/character/",
+        ] {
+            assert!(read_place(word).is_err(), "{word}");
+        }
         assert_eq!(
             tabs_command(&TabsPointer {
                 account: "A".into(),

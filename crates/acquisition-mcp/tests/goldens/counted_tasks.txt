@@ -7,19 +7,19 @@ task  door  calls  refused  bytes    polled  answer
 1     mcp   5      2        6100     no      reached over 2 answers
 2     cli   5      1        42000    no      reached
 2     mcp   5      1        42000    no      reached
-3     cli   6      2        37000    no      reached
+3     cli   6      2        38000    no      reached
 3     mcp   5      2        32000    no      reached
 4     cli   4      1        5100     no      reached
 4     mcp   3      1        8100     no      reached
-5     cli   6      1        39000    no      reached
+5     cli   6      1        40000    no      reached
 5     mcp   4      1        30000    no      reached
 6     cli   9      1        4100     no      reached
 6     mcp   12     1        19000    yes     reached
 7     cli   1      0        950      no      missed: Hardcore, 1 item; got: Standard, 1 item
 7     mcp   1      0        2600     no      missed: Hardcore, 1 item; got: Standard, 1 item
-8     cli   6      2        42000    no      reached
+8     cli   6      2        43000    no      reached
 8     mcp   6      2        43000    no      reached
-9     cli   7      1        42000    no      reached
+9     cli   7      1        43000    no      reached
 9     mcp   4      1        29000    no      reached
 10    cli   3      1        6200     no      reached
 10    mcp   2      1        5400     no      reached

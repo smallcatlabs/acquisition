@@ -103,6 +103,94 @@ fn run_printed(base: &Path, command: &str) -> Output {
         .unwrap()
 }
 
+/// C204 at a terminal: `--place` searches those places alone — a tab, and
+/// a map tab whose item lies in its page — with matching items outside
+/// them, and every command the answer prints, each route and the
+/// continuation, runs as printed with the places it was printed from,
+/// its scope theirs alone; a word that is no place is refused before
+/// the store is read.
+#[test]
+fn c204_a_search_of_places_prints_commands_that_keep_them() {
+    let scratch = harness::scratch("search-cli");
+    let base = scratch.0.clone();
+    written(&base);
+    let asked = [
+        "--account",
+        USER,
+        "search",
+        "--realm",
+        "pc",
+        "--place",
+        "stash/Standard/t1",
+        "--place",
+        "stash/Standard/m1",
+        "--routes",
+        "--limit",
+        "1",
+        "ilvl>=1",
+    ];
+    let doc = sole_json(&acq(&base, &[&["--json"][..], &asked[..]].concat()));
+    let places = json!([
+        { "kind": "stash", "id": "t1", "league": STANDARD },
+        { "kind": "stash", "id": "m1", "league": STANDARD },
+    ]);
+    assert_eq!(doc["scope"]["places"], places, "{doc}");
+    let whole = sole_json(&acq(
+        &base,
+        &[
+            "--json",
+            "--account",
+            USER,
+            "search",
+            "--realm",
+            "pc",
+            "ilvl>=1",
+        ],
+    ));
+    let scoped = doc["total"]["matched"].as_u64().unwrap();
+    assert!(scoped > 1, "a continuation: {doc}");
+    assert!(
+        whole["total"]["matched"].as_u64().unwrap() > scoped,
+        "matching items outside the places: {whole}"
+    );
+    let shown = text(&acq(&base, &asked));
+    assert!(
+        shown.contains("searched in 2 places alone: tab t1 of Standard, tab m1 of Standard"),
+        "{shown}"
+    );
+    let commands = printed_commands(&shown);
+    assert!(commands.iter().any(|c| c.contains("--next")), "{shown}");
+    assert!(
+        commands.iter().filter(|c| c.contains("--place")).count() > 1,
+        "{shown}"
+    );
+    for command in commands {
+        let ran = sole_json(&run_printed(&base, &command));
+        assert_eq!(ran["scope"]["places"], places, "`{command}`: {ran}");
+        assert_eq!(ran["scope"]["items"], doc["scope"]["items"], "`{command}`");
+    }
+    let refused = sole_json(&acq(
+        &base,
+        &[
+            "--json",
+            "--account",
+            USER,
+            "search",
+            "--place",
+            "t1",
+            "ilvl>=1",
+        ],
+    ));
+    assert_eq!(refused["kind"], "tree", "{refused}");
+    assert!(
+        refused["error"]
+            .as_str()
+            .unwrap()
+            .contains("stash/<league>/<id>"),
+        "{refused}"
+    );
+}
+
 /// Rule 5 of the build plan, over everything and not only the routes: a
 /// command the search prints — a route, where a cut block sends its
 /// reader, what an error offers — runs as printed. With two accounts

@@ -17,13 +17,6 @@ fn rows_of(answer: &Value) -> Vec<Value> {
     answer["rows"].as_array().unwrap().clone()
 }
 
-fn in_order(answer: &Value) -> Vec<String> {
-    rows_of(answer)
-        .iter()
-        .map(|r| r["id"].as_str().unwrap().to_string())
-        .collect()
-}
-
 fn asked(corpus: &Corpus, asked: &Value) -> Result<Value, Value> {
     let asked: Request = serde_json::from_value(asked.clone()).unwrap();
     answer(corpus, &asked)

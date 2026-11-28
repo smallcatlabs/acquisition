@@ -631,6 +631,11 @@ fn the_mcp_refuses_what_it_does_not_take_naming_it() {
             "scope.membership",
             json!({ "scope": { "membership": "all" } }),
         ),
+        // a saved search stores no places
+        (
+            "scope.places",
+            json!({ "scope": { "places": [{ "kind": "stash", "id": "t1", "league": "Standard" }] } }),
+        ),
         ("request", json!({ "request": {} })),
         ("basis", json!({ "basis": {} })),
         ("count", json!({ "count": 1 })),

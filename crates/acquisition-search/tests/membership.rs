@@ -92,15 +92,6 @@ fn offered(e: &Value) -> Request {
     serde_json::from_value(e["offers"][0]["request"].clone()).unwrap()
 }
 
-fn in_order(answer: &Value) -> Vec<String> {
-    answer["rows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|r| r["id"].as_str().unwrap().to_string())
-        .collect()
-}
-
 /// Live is what it was: the one item in the stash, no row marked, and
 /// the scope saying so.
 #[test]

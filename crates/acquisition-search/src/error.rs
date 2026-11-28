@@ -253,6 +253,11 @@ impl SearchError {
     /// refused.
     pub(crate) fn asked_by(mut self, request: &Request) -> SearchError {
         if let SearchError::Scope { offers, .. } = &mut self {
+            // places that name no realm are of one realm: all realms is
+            // no way on for them (C204)
+            if request.scope.places.iter().any(|p| p.realm.is_none()) {
+                offers.retain(|offer| !matches!(offer.realm, Some((Realm::All, _))));
+            }
             for offer in offers.iter_mut() {
                 if let Some((realm, account)) = &offer.realm {
                     let mut asked = request.clone();

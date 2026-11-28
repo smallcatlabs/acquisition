@@ -12,7 +12,7 @@
 
 use crate::common;
 
-use acquisition_search::answer::Membership;
+use acquisition_search::answer::{Membership, Request};
 use acquisition_search::{Corpus, Realm};
 use acquisition_store::Store;
 use common::answer;
@@ -1711,5 +1711,597 @@ fn c162_the_matches_lists_are_those_that_name_their_places() {
     assert_eq!(
         (&a["total"]["list_seen"], &a["scope"]["list_seen"]),
         (&json!(300), &json!(200))
+    );
+}
+
+// ---- C204: a scope that names places ---------------------------------------
+
+/// The scope's fixture: pc Standard's tabs `t1` (two Two-Stone Rings and
+/// a ring whose base the class table lacks), `t2`, the map tab `m1` with
+/// an item of its own and its pages `s1` and `s2`, the folder `f1`'s
+/// `c1`, and `t3` never fetched; one tab id under two spellings of a
+/// league (`t1` in `standard`) and under two leagues (`t2` in Hardcore);
+/// one coordinate held in two realms (poe2 Standard's `t1`); and the
+/// character `ch1`, all with matching items outside any one place.
+fn scoped_world() -> Store {
+    use acquisition_store::Endpoint;
+    let mut s = store();
+    let at = |ilvl: u64| json!({ "ilvl": ilvl });
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        json!([
+            tab("t1", "Rings"),
+            tab("t2", "Dump"),
+            { "id": "m1", "name": "Maps", "type": "MapStash" },
+            { "id": "f1", "name": "Old", "type": "Folder", "children": [
+                { "id": "c1", "name": "Old 1", "type": "PremiumStash" } ] },
+            tab("t3", "Never"),
+        ]),
+        10,
+    );
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t1",
+        "Rings",
+        vec![
+            item("r1", "Doom Loop", "Two-Stone Ring", "Rare", at(84)),
+            item("r2", "", "Two-Stone Ring", "Magic", at(70)),
+            item("u1", "Odd", "Odd Band", "Rare", at(60)),
+        ],
+        20,
+    );
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t2",
+        "Dump",
+        vec![
+            item("d1", "Grim Knot", "Iron Ring", "Rare", at(50)),
+            item("d2", "Kaom's Heart", "Glorious Plate", "Unique", at(86)),
+        ],
+        20,
+    );
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "c1",
+        "Old 1",
+        vec![item("o1", "Grim Knot", "Iron Ring", "Rare", at(83))],
+        20,
+    );
+    let mut stash = |id: &str, sub: Option<&str>, body: Value| {
+        s.record(
+            &Endpoint::Stash {
+                realm: "pc".into(),
+                league: "Standard".into(),
+                id: id.into(),
+                sub: sub.map(str::to_string),
+            },
+            &json!({ "realm": "pc", "league": "Standard" }),
+            200,
+            &body,
+            30,
+        )
+        .unwrap();
+    };
+    let map = |id: &str, ilvl: u64| item(id, "", "Crimson Temple Map", "Normal", at(ilvl));
+    stash(
+        "m1",
+        None,
+        json!({ "stash": { "id": "m1", "name": "Maps", "type": "MapStash", "items": [map("map0", 75)],
+            "children": [
+            { "id": "s1", "name": "Tier 16", "type": "MapStash", "parent": "m1", "metadata": { "items": 2 } },
+            { "id": "s2", "name": "Tier 15", "type": "MapStash", "parent": "m1", "metadata": { "items": 1 } } ] } }),
+    );
+    stash(
+        "m1",
+        Some("s1"),
+        json!({ "stash": { "id": "s1", "name": "Tier 16", "type": "MapStash", "parent": "m1",
+                           "items": [map("map1", 80), map("map2", 81)] } }),
+    );
+    stash(
+        "m1",
+        Some("s2"),
+        json!({ "stash": { "id": "s2", "name": "Tier 15", "type": "MapStash", "parent": "m1",
+                           "items": [map("map3", 82)] } }),
+    );
+    for (realm, league, id, items) in [
+        (
+            "pc",
+            "standard",
+            "t1",
+            vec![item("x1", "Doom Loop", "Two-Stone Ring", "Rare", at(84))],
+        ),
+        (
+            "pc",
+            "Hardcore",
+            "t2",
+            vec![item("h1", "Grim Knot", "Iron Ring", "Rare", at(85))],
+        ),
+        (
+            "poe2",
+            "Standard",
+            "t1",
+            vec![item("p1", "Grim Knot", "Iron Ring", "Rare", at(77))],
+        ),
+    ] {
+        list_tabs(&mut s, realm, league, json!([tab(id, "Rings")]), 10);
+        fetch_tab(&mut s, realm, league, id, "Rings", items, 20);
+    }
+    list_characters(
+        &mut s,
+        "pc",
+        json!([{ "id": "ch1", "name": "Exile", "league": "Standard", "level": 90 }]),
+        10,
+    );
+    fetch_character(
+        &mut s,
+        "pc",
+        json!({ "id": "ch1", "name": "Exile", "league": "Standard", "level": 90,
+                "inventory": [item("i1", "Grim Knot", "Iron Ring", "Rare", at(79))], "equipment": [] }),
+        20,
+    );
+    s
+}
+
+/// A stash place of a scope, in a realm where one is named.
+fn stash_at(realm: Option<&str>, league: &str, id: &str) -> Value {
+    let mut place = json!({ "kind": "stash", "id": id, "league": league });
+    if let Some(realm) = realm {
+        place["realm"] = json!(realm);
+    }
+    place
+}
+
+/// A character place of a scope.
+fn character_at(realm: Option<&str>, id: &str) -> Value {
+    let mut place = json!({ "kind": "character", "id": id });
+    if let Some(realm) = realm {
+        place["realm"] = json!(realm);
+    }
+    place
+}
+
+/// A request over `realm` scoped to `places`, every row listed, sorted
+/// by `sort` where one is named.
+fn scoped(realm: &str, places: &[Value], query: &str, sort: Option<(&str, bool)>) -> Request {
+    let mut rows = json!({ "limit": 1000 });
+    if let Some((by, desc)) = sort {
+        rows["sort"] = json!(by);
+        rows["desc"] = json!(desc);
+    }
+    serde_json::from_value(json!({
+        "scope": { "realm": realm, "places": places },
+        "query": { "text": query },
+        "view": { "rows": rows },
+    }))
+    .unwrap()
+}
+
+/// A place's terms, as the places document of its realm and league
+/// spells them (`counts::place_terms`, whose twins are the realm's
+/// listings): a tab's or a page's request unasked, a character's `id:`.
+fn terms_of(s: &Store, realm: &str, place: &Value) -> Option<String> {
+    let id = place["id"].as_str().unwrap();
+    match place["kind"].as_str().unwrap() {
+        "character" => Some(format!("id:{id}")),
+        _ => {
+            let league = place["league"].as_str().unwrap();
+            let doc = places(
+                s,
+                Listed::Tabs,
+                realm,
+                league,
+                &acquisition_search::places::Asking::default(),
+                0,
+            )
+            .ok()?;
+            let place = doc.every().into_iter().find(|p| p.id() == id)?;
+            place.request.as_ref()?.query.text.clone()
+        }
+    }
+}
+
+/// Each row's realm and id, in order.
+fn placed_ids(answer: &Value) -> Vec<(String, String)> {
+    answer["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["place"]["realm"].as_str().unwrap().to_string(),
+                r["id"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+/// C204's property: an answer scoped to places holds, within each realm,
+/// the rows — in the order — of the answer whose query puts the places'
+/// terms, joined by `or`, before the same query, and its total and its
+/// undecided are that answer's; under all realms, each realm's so, in
+/// the one order of the answer over every realm. Over sets of places —
+/// a tab, a tab of pages, a tab with one of its pages, a page, a tab in
+/// a folder, one id under two spellings of a league and under two
+/// leagues, a character beside a tab, a place not held, and one
+/// coordinate in two realms — queries, and sorts.
+#[test]
+fn c204_a_scope_of_places_answers_what_their_terms_select_before_the_query() {
+    let s = scoped_world();
+    let pc = load(&s, Some("pc"));
+    let all = load(&s, Some("all"));
+    let st = |league: &str, id: &str| stash_at(None, league, id);
+    let one_realm: Vec<Vec<Value>> = vec![
+        vec![st("Standard", "t1")],
+        vec![st("Standard", "m1")],
+        vec![st("Standard", "m1"), st("Standard", "s1")],
+        vec![st("Standard", "s2")],
+        vec![st("Standard", "c1")],
+        vec![st("standard", "t1")],
+        vec![st("Standard", "t1"), st("standard", "t1")],
+        vec![st("Hardcore", "t2"), st("Standard", "t2")],
+        vec![character_at(None, "ch1"), st("Standard", "t1")],
+        vec![st("Standard", "zz"), st("Standard", "t1")],
+        vec![st("Standard", "t3")],
+    ];
+    let queries = [
+        "",
+        "rarity=rare",
+        "class=rings",
+        "ilvl>=80",
+        "rarity=normal ilvl>=76",
+    ];
+    let sorts = [None, Some(("ilvl", true)), Some(("ilvl", false))];
+    // the reference over one realm: the places' terms or-ed, before the
+    // query
+    let reference = |realm: &str, places: &[Value], query: &str, sort| {
+        let terms: Vec<String> = places
+            .iter()
+            .filter_map(|p| terms_of(&s, realm, p))
+            .map(|t| format!("({t})"))
+            .collect();
+        let text = match (terms.is_empty(), query.is_empty()) {
+            (true, _) => return None,
+            (false, true) => terms.join(" or "),
+            (false, false) => format!("({}) ({query})", terms.join(" or ")),
+        };
+        let corpus = load(&s, Some(realm));
+        Some(as_json(
+            &answer(&corpus, &scoped(realm, &[], &text, sort)).unwrap(),
+        ))
+    };
+    for places in &one_realm {
+        for query in queries {
+            for sort in sorts {
+                let asked = as_json(&answer(&pc, &scoped("pc", places, query, sort)).unwrap());
+                let said = format!("{places:?} {query:?} {sort:?}");
+                match reference("pc", places, query, sort) {
+                    Some(expected) => {
+                        assert_eq!(in_order(&asked), in_order(&expected), "{said}");
+                        assert_eq!(
+                            asked["total"]["matched"], expected["total"]["matched"],
+                            "{said}"
+                        );
+                        assert_eq!(
+                            asked["total"]["undecided"]["count"],
+                            expected["total"]["undecided"]["count"],
+                            "{said}"
+                        );
+                    }
+                    None => assert_eq!(asked["total"]["matched"], 0, "{said}"),
+                }
+            }
+        }
+    }
+    // under all realms: each realm's places so, in the one order
+    let at = |realm: &str, league: &str, id: &str| stash_at(Some(realm), league, id);
+    let all_realms: Vec<Vec<Value>> = vec![
+        vec![at("pc", "Standard", "t1"), at("poe2", "Standard", "t1")],
+        vec![at("poe2", "Standard", "t1")],
+        vec![at("pc", "Standard", "m1"), character_at(Some("pc"), "ch1")],
+        vec![at("pc", "Hardcore", "t2"), at("poe2", "Standard", "t1")],
+    ];
+    for places in &all_realms {
+        for query in queries {
+            for sort in sorts {
+                let asked = as_json(&answer(&all, &scoped("all", places, query, sort)).unwrap());
+                let said = format!("{places:?} {query:?} {sort:?}");
+                let mut wanted = std::collections::HashSet::new();
+                for realm in ["pc", "poe2"] {
+                    let of: Vec<Value> = places
+                        .iter()
+                        .filter(|p| p["realm"] == realm)
+                        .map(|p| {
+                            let mut p = p.clone();
+                            p.as_object_mut().unwrap().shift_remove("realm");
+                            p
+                        })
+                        .collect();
+                    if let Some(expected) = reference(realm, &of, query, sort) {
+                        wanted.extend(placed_ids(&expected));
+                    }
+                }
+                let whole = as_json(&answer(&all, &scoped("all", &[], query, sort)).unwrap());
+                let ordered: Vec<(String, String)> = placed_ids(&whole)
+                    .into_iter()
+                    .filter(|at| wanted.contains(at))
+                    .collect();
+                assert_eq!(placed_ids(&asked), ordered, "{said}");
+                assert_eq!(asked["total"]["matched"], ordered.len(), "{said}");
+            }
+        }
+    }
+}
+
+/// C204, worked by hand over the scope's fixture: the scope block, each
+/// term's four counts, the total and the undecided are of the places
+/// alone. `m1` and `c1`: map0 (normal, 75), map1 (80) and map2 (81) in
+/// `s1`, map3 (82) in `s2`, o1 (rare, 83) in `c1` — five items, four
+/// locations fetched; `rarity=normal` matches four and fails one,
+/// `ilvl>=80` matches four and fails one, and three match both. `t1`
+/// under `class=rings`: two rings and one base the class table lacks,
+/// undecided. A place not held is said and refuses nothing; a tab never
+/// fetched is a location never fetched.
+#[test]
+fn c204_a_scope_of_places_counts_those_places_alone() {
+    let s = scoped_world();
+    let pc = load(&s, Some("pc"));
+    let st = |id: &str| stash_at(None, "Standard", id);
+    let a = as_json(
+        &answer(
+            &pc,
+            &scoped("pc", &[st("m1"), st("c1")], "rarity=normal ilvl>=80", None),
+        )
+        .unwrap(),
+    );
+    assert_eq!(in_order(&a), ["map1", "map2", "map3"], "{a}");
+    assert_eq!(a["total"]["matched"], 3);
+    assert_eq!(a["total"]["undecided"]["count"], 0);
+    assert_eq!(counts(&a["terms"][0]), [4, 1, 0, 0], "{}", a["terms"][0]);
+    assert_eq!(counts(&a["terms"][1]), [4, 1, 0, 0], "{}", a["terms"][1]);
+    let scope = &a["scope"];
+    assert_eq!(
+        (
+            &scope["items"],
+            &scope["fetched"],
+            &scope["never_fetched"],
+            &scope["folders"]
+        ),
+        (&json!(5), &json!(4), &json!(0), &json!(0)),
+        "{scope}"
+    );
+    assert_eq!(scope["places"], json!([st("m1"), st("c1")]), "{scope}");
+    assert!(scope.get("places_not_held").is_none(), "{scope}");
+
+    let a = as_json(&answer(&pc, &scoped("pc", &[st("t1")], "class=rings", None)).unwrap());
+    assert_eq!(in_order(&a), ["r1", "r2"]);
+    assert_eq!(counts(&a["terms"][0]), [2, 0, 0, 1], "{}", a["terms"][0]);
+    assert_eq!(a["total"]["undecided"]["count"], 1);
+    assert_eq!(a["scope"]["items"], 3);
+
+    let a = as_json(&answer(&pc, &scoped("pc", &[st("zz"), st("t3")], "", None)).unwrap());
+    assert_eq!(a["total"]["matched"], 0);
+    assert_eq!(a["scope"]["places_not_held"], json!([st("zz")]), "{a}");
+    assert_eq!(
+        (&a["scope"]["items"], &a["scope"]["never_fetched"]),
+        (&json!(0), &json!(1)),
+        "{}",
+        a["scope"]
+    );
+}
+
+/// Every object of an answer that holds a request and its count: a
+/// route, an offer's request beside none.
+fn requests_in(value: &Value, out: &mut Vec<Value>) {
+    match value {
+        Value::Object(map) => {
+            if map.contains_key("request") {
+                out.push(value.clone());
+            }
+            for v in map.values() {
+                requests_in(v, out);
+            }
+        }
+        Value::Array(items) => {
+            for v in items {
+                requests_in(v, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// C204: everything an answer scoped to places hands on keeps the scope —
+/// every route's request, each run to its count, a counts view's
+/// buckets, an explanation's forced counts, a zero answer's offers, and a
+/// continuation, whose second page is the rows after the first — each of
+/// those places alone where matching items lie outside them.
+#[test]
+fn c204_what_a_scoped_answer_hands_on_keeps_its_places() {
+    let s = scoped_world();
+    let pc = load(&s, Some("pc"));
+    let places = [
+        stash_at(None, "Standard", "m1"),
+        stash_at(None, "Standard", "c1"),
+    ];
+    let with_routes = |mut request: Request| {
+        request.view.routes = true;
+        request
+    };
+    let check = |a: &Value| {
+        let mut found = Vec::new();
+        requests_in(a, &mut found);
+        assert!(!found.is_empty(), "{a}");
+        for held in found {
+            let request: Request = serde_json::from_value(held["request"].clone()).unwrap();
+            assert_eq!(
+                serde_json::to_value(&request.scope.places).unwrap(),
+                json!(places),
+                "{held}"
+            );
+            if let Some(count) = held.get("count") {
+                let routed = as_json(&answer(&pc, &request).unwrap());
+                assert_eq!(&routed["total"]["matched"], count, "{held}");
+            }
+        }
+    };
+    // the routes of a rows answer, and its continuation
+    let mut first = scoped("pc", &places, "ilvl>=76", Some(("ilvl", true)));
+    let every = as_json(&answer(&pc, &first).unwrap());
+    assert_eq!(in_order(&every), ["o1", "map3", "map2", "map1"], "{every}");
+    check(&as_json(&answer(&pc, &with_routes(first.clone())).unwrap()));
+    if let acquisition_search::answer::Shape::Rows(rows) = &mut first.view.shape {
+        rows.limit = Some(2);
+    }
+    let a = answer(&pc, &first).unwrap();
+    let next = match &a.view {
+        acquisition_search::answer::ViewOut::Rows(rows) => rows.next.clone().unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        serde_json::to_value(&next.request.scope.places).unwrap(),
+        json!(places)
+    );
+    let second = as_json(&answer(&pc, &next.request).unwrap());
+    assert_eq!(in_order(&second), ["map2", "map1"]);
+    let token = acquisition_search::Request::from_token(&next.request.token()).unwrap();
+    assert_eq!(token, next.request);
+
+    // a counts view's buckets
+    let counted: Request = serde_json::from_value(json!({
+        "scope": { "realm": "pc", "places": places },
+        "query": { "text": "ilvl>=76" },
+        "view": { "counts": { "keys": ["rarity"] }, "routes": true },
+    }))
+    .unwrap();
+    let a = as_json(&answer(&pc, &counted).unwrap());
+    check(&a);
+
+    // an explanation's forced counts, of the places alone
+    let explained: Request = serde_json::from_value(json!({
+        "scope": { "realm": "pc", "places": places },
+        "query": { "text": "rarity=normal ilvl>=80" },
+        "view": { "explain": { "path": "0" }, "routes": true },
+    }))
+    .unwrap();
+    let a = as_json(&answer(&pc, &explained).unwrap());
+    assert_eq!(
+        a["view"]["explain"]["forced_true"]["matched"]["count"], 4,
+        "{a}"
+    );
+    check(&a);
+
+    // a zero answer's offers
+    let a = as_json(
+        &answer(
+            &pc,
+            &with_routes(scoped("pc", &places, "rarity=unique", None)),
+        )
+        .unwrap(),
+    );
+    assert_eq!(a["total"]["matched"], 0, "{a}");
+    assert!(
+        a["zero"]["offers"]["explain"]
+            .as_array()
+            .is_some_and(|o| !o.is_empty())
+    );
+    check(&a);
+}
+
+/// C204, the design's D4 (no window over several places): parted by the
+/// location each row carries, the rows of an answer over several places
+/// are, for a page, a character or a tab with no pages, that place's own
+/// answer in order, and for a tab of pages the rows of its answer that
+/// lie in the tab itself — under a sort and with none.
+#[test]
+fn c204_rows_parted_by_their_location_are_each_places_answer() {
+    let s = scoped_world();
+    let pc = load(&s, Some("pc"));
+    let st = |id: &str| stash_at(None, "Standard", id);
+    let places = [
+        st("t1"),
+        st("m1"),
+        st("s1"),
+        character_at(None, "ch1"),
+        st("c1"),
+    ];
+    for sort in [None, Some(("ilvl", true))] {
+        let a = as_json(&answer(&pc, &scoped("pc", &places, "", sort)).unwrap());
+        for place in &places {
+            let id = place["id"].as_str().unwrap();
+            let parted: Vec<String> = a["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|r| r["place"]["id"] == id)
+                .map(|r| r["id"].as_str().unwrap().to_string())
+                .collect();
+            let own = as_json(
+                &answer(&pc, &scoped("pc", std::slice::from_ref(place), "", sort)).unwrap(),
+            );
+            let lying: Vec<String> = own["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|r| r["place"]["id"] == id)
+                .map(|r| r["id"].as_str().unwrap().to_string())
+                .collect();
+            assert_eq!(parted, lying, "{id} {sort:?}");
+            if id != "m1" {
+                assert_eq!(parted, in_order(&own), "{id}: its own answer whole");
+            }
+        }
+    }
+}
+
+/// C204: a place's coordinate is whole, or the request is refused before
+/// any item is read — a stash place with no league, a character with
+/// one, a place with no realm under all realms, one of another realm
+/// than the search's — by the check and by an answer asked unchecked
+/// alike; and under a realm the request leaves to the store, a place of
+/// another realm is the corpus's mismatch.
+#[test]
+fn c204_a_place_short_of_its_coordinate_is_refused() {
+    let request = |scope: Value| -> Request {
+        serde_json::from_value(json!({ "scope": scope, "query": { "text": "" } })).unwrap()
+    };
+    for scope in [
+        json!({ "realm": "pc", "places": [{ "kind": "stash", "id": "t1" }] }),
+        json!({ "realm": "pc", "places": [{ "kind": "character", "id": "c", "league": "Standard" }] }),
+        json!({ "realm": "all", "places": [{ "kind": "stash", "id": "t1", "league": "Standard" }] }),
+        json!({ "realm": "pc", "places": [{ "realm": "poe2", "kind": "stash", "id": "t1", "league": "Standard" }] }),
+        json!({ "realm": "pc", "places": [{ "kind": "stash", "id": " ", "league": "Standard" }] }),
+    ] {
+        let refused = request(scope.clone()).check().unwrap_err();
+        assert_eq!(
+            serde_json::to_value(refused.kind).unwrap(),
+            "tree",
+            "{scope}"
+        );
+    }
+    assert!(
+        serde_json::from_value::<Request>(json!({
+            "scope": { "places": [{ "kind": "tab", "id": "t1", "league": "Standard" }] } }))
+        .is_err(),
+        "a kind is stash or character"
+    );
+    let s = scoped_world();
+    let pc = load(&s, Some("pc"));
+    // an answer asked unchecked refuses it the same
+    let leagueless = request(json!({ "realm": "pc", "places": [{ "kind": "stash", "id": "t1" }] }));
+    assert_eq!(answer(&pc, &leagueless).unwrap_err().kind(), "tree");
+    let unresolved = request(
+        json!({ "places": [{ "realm": "poe2", "kind": "stash", "id": "t1", "league": "Standard" }] }),
+    );
+    assert_eq!(
+        answer(&pc, &unresolved).unwrap_err().kind(),
+        "realm_mismatch"
     );
 }

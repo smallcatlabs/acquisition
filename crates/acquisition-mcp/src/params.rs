@@ -129,7 +129,7 @@ impl schemars::JsonSchema for RequestParams {
                 },
                 "scope": {
                     "type": "object",
-                    "description": "What is searched: {\"account\": needed only where several could be meant, \"realm\": pc, xbox, sony, poe2 or all, needed only where the store holds several, \"membership\": \"live\" (the default), \"all\", the removed items too, each marked with when it left, or \"removed\"}."
+                    "description": "What is searched: {\"account\": needed only where several could be meant, \"realm\": pc, xbox, sony, poe2 or all, needed only where the store holds several, \"membership\": \"live\" (the default), \"all\" or \"removed\", \"places\": [a row's `place`, …] to search alone}."
                 },
                 "query": {
                     "type": "object",

@@ -798,6 +798,7 @@ fn not_shown(
                     Some(_) => crate::answer::Membership::All,
                     None => crate::answer::Membership::Live,
                 },
+                places: Vec::new(),
             },
             query: crate::answer::QueryInput {
                 text: Some(format!("id:{id}")),

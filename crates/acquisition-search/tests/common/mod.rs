@@ -241,6 +241,16 @@ pub fn ids(answer: &Value) -> Vec<String> {
     ids
 }
 
+/// An answer's row ids in the order it lists them.
+pub fn in_order(answer: &Value) -> Vec<String> {
+    answer["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap().to_string())
+        .collect()
+}
+
 // ---- the worked example (`answer.rs`) ------------------------------------------------------
 
 pub fn ring(id: &str, rarity: &str, more: Value) -> Value {

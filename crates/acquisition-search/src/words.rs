@@ -366,6 +366,67 @@ pub fn realm_not_held_words(scope: &crate::answer::ScopeOut) -> Option<String> {
     })
 }
 
+/// A place a scope names (C204), in words: a stash location by its id
+/// and league, a character by its id, each in its realm where it names
+/// one.
+pub fn scope_place_words(place: &crate::answer::ScopePlace) -> String {
+    let realm = place
+        .realm
+        .as_deref()
+        .map(|realm| format!(" on {realm}"))
+        .unwrap_or_default();
+    match &place.league {
+        Some(league) => format!("tab {} of {league}{realm}", place.id),
+        None => format!("character {}{realm}", place.id),
+    }
+}
+
+/// The places a scope names (C204), where it names any: the search read
+/// them alone, and the scope line's counts are theirs; the first ten
+/// named and the rest counted (C53).
+pub fn places_words(scope: &crate::answer::ScopeOut) -> Option<String> {
+    if scope.places.is_empty() {
+        return None;
+    }
+    let named: Vec<String> = scope.places.iter().map(scope_place_words).collect();
+    let (shown, left) = acquisition_store::bound::bounded(named, None, false);
+    Some(format!(
+        "searched in {} alone: {}{}",
+        plural(scope.places.len(), "place", "places"),
+        shown.join(", "),
+        match left {
+            0 => String::new(),
+            n => format!(", and {n} more"),
+        }
+    ))
+}
+
+/// The places a scope names that the store holds nothing at (C204), as
+/// a realm not held is said: nothing refused, and nothing found there.
+pub fn places_not_held_words(scope: &crate::answer::ScopeOut) -> Option<String> {
+    if scope.places_not_held.is_empty() {
+        return None;
+    }
+    let named: Vec<String> = scope
+        .places_not_held
+        .iter()
+        .map(scope_place_words)
+        .collect();
+    let (shown, left) = acquisition_store::bound::bounded(named, None, false);
+    Some(format!(
+        "this store holds nothing at {}{}: no listing names {}",
+        shown.join(", "),
+        match left {
+            0 => String::new(),
+            n => format!(", and {n} more"),
+        },
+        match scope.places_not_held.len() {
+            1 => "it",
+            _ => "them",
+        }
+    ))
+}
+
 /// The total and the matches' fetch span, the undecided apart.
 pub fn total_words(a: &Answer, now: i64) -> String {
     let mut total = plural(a.total.matched, "match", "matches");

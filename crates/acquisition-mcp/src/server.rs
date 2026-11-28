@@ -106,6 +106,7 @@ impl AcqMcp {
             ("query", args.contains_key("query")),
             ("scope.realm", in_scope("realm")),
             ("scope.membership", in_scope("membership")),
+            ("scope.places", in_scope("places")),
             ("request", args.contains_key("request")),
             ("basis", args.contains_key("basis")),
             ("count", args.contains_key("count")),

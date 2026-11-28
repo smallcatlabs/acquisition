@@ -729,6 +729,9 @@ fn request(value: &SavedSearch) -> Request {
             account: None,
             realm: corpus::Realm::parse(&value.scope.realm).ok(),
             membership: Membership::parse(&value.scope.membership).unwrap_or_default(),
+            // a saved search stores no places: its scope is a realm and a
+            // membership (C204)
+            places: Vec::new(),
         },
         query: input(&value.query),
         ..Request::default()
