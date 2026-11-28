@@ -7,7 +7,9 @@
 //! ([`Server::own`]), each as its own doc says: the bearer-aware server
 //! answers by the bearer sent and records nothing, the recording server
 //! answers by path and bearer and records every request, the Cloudflare
-//! server answers its first GET with a 401 by arrival; the session the
+//! server answers its first GET with a 401 by arrival, the renaming
+//! server answers every refresh with the account under a new name (C201)
+//! and holds a refresh and two GETs; the session the
 //! provider will reject is seeded through the door's sessions with its
 //! expiry on the clock's wall, as an install writes it; a job is a
 //! client's submit awaited through the protocol; a restart is a second
@@ -21,7 +23,7 @@ use super::door::*;
 use super::harness::*;
 use crate::daemon::*;
 use crate::transport::{Reply, reply};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::sync::{mpsc, oneshot};
 
 /// The bearer a request carried, without `Bearer `; empty for none.
@@ -1165,4 +1167,268 @@ fn a_token_rejected_is_not_restored_after_a_restart() {
             door.finish().await;
         });
     }
+}
+
+/// What a scenario holds of [`renaming_server`]: every GET it received
+/// (its path and bearer), the switch into its held phase, the held GETs'
+/// arrivals and their release, and the refresh's arrival and release.
+struct Renaming {
+    gets: Arc<Mutex<Vec<(String, String)>>>,
+    holding: Arc<AtomicBool>,
+    held: mpsc::UnboundedReceiver<()>,
+    release_get: watch::Sender<bool>,
+    refreshing: mpsc::UnboundedReceiver<()>,
+    release_refresh: watch::Sender<bool>,
+}
+
+/// A server whose token endpoint renames the account: HEAD always 204,
+/// one policy per path, every GET recorded and answered, and every
+/// refresh answered with `at-new` for `New#2`. Until `holding` is set it
+/// holds nothing. Once set, the refresh is announced on `refreshing` and
+/// held until its release, and the first two GETs are each announced on
+/// `held` and held until their release: two of the three fill the gate's
+/// two places at any time.
+fn renaming_server(recording: oneshot::Sender<Renaming>) -> Server {
+    let gets: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
+    let holding = Arc::new(AtomicBool::new(false));
+    let held_gets = Arc::new(AtomicUsize::new(0));
+    let (held_tx, held) = mpsc::unbounded_channel();
+    let (release_get, get_released) = watch::channel(false);
+    let (refreshing_tx, refreshing) = mpsc::unbounded_channel();
+    let (release_refresh, refresh_released) = watch::channel(false);
+    let _ = recording.send(Renaming {
+        gets: gets.clone(),
+        holding: holding.clone(),
+        held,
+        release_get,
+        refreshing,
+        release_refresh,
+    });
+    Server::own(move |request: mockggg::HttpRequest| {
+        let bearer = bearer_of(&request);
+        let api = api_headers(&format!("scenario{}", request.path.replace('/', "-")));
+        let held_phase = holding.load(Ordering::SeqCst);
+        let token = request.path == "/token";
+        let get = request.method == "GET" && !token;
+        if get {
+            gets.lock()
+                .unwrap()
+                .push((request.path.clone(), bearer.clone()));
+        }
+        let release = match () {
+            _ if token && held_phase => {
+                let _ = refreshing_tx.send(());
+                Some(refresh_released.clone())
+            }
+            _ if get && held_phase && held_gets.fetch_add(1, Ordering::SeqCst) < 2 => {
+                let _ = held_tx.send(());
+                Some(get_released.clone())
+            }
+            _ => None,
+        };
+        let head = request.method == "HEAD";
+        async move {
+            if let Some(mut released) = release {
+                while !*released.borrow_and_update() {
+                    if released.changed().await.is_err() {
+                        return Reply::Failed("the held request's release was dropped".into());
+                    }
+                }
+            }
+            let (status, headers, body) = if token {
+                (
+                    "200 OK",
+                    TOKEN_HEADERS.to_string(),
+                    token_body("at-new", "rt-new", "New#2"),
+                )
+            } else if head {
+                ("204 No Content", api, String::new())
+            } else {
+                (
+                    "200 OK",
+                    api,
+                    r#"{"characters":[],"character":{},"stashes":[]}"#.to_string(),
+                )
+            };
+            reply(status, &headers, &body)
+        }
+    })
+}
+
+/// A client's submit of `kind` with `params` for `account`, as a
+/// frontend sends it.
+async fn submit_as(door: &mut Door, kind: &str, params: Value, account: &str) -> JobId {
+    let submit = Request::Submit {
+        kind: kind.into(),
+        params,
+        priority: 0,
+        submitted_by: "test".into(),
+        account: Some(account.into()),
+    };
+    match door.request(submit).await {
+        Response::Submitted { id } => id,
+        other => panic!("a submit of {kind} answered {other:?}"),
+    }
+}
+
+/// C201 with C87 — a rename while jobs wait under the old name, and
+/// the audit's inference (a job queued under an old name may escape an
+/// apply's spent check and be sent twice) as far as it holds. Jobs keep
+/// the name they were submitted under. A forced refresh whose answer
+/// renames `scenario-user` to `New#2` is held on the wire beside a held
+/// GET, the gate's two places; queued at the gate behind them, an
+/// unauthenticated `fetch`, which takes the refresh's place when it ends
+/// and is held too, so the rename lands while the gate stays full. Then,
+/// under the old name:
+/// - a job that took the old bearer before the rename waits at the gate;
+///   admitted after it, it finds no session under its name, and its one
+///   retry finds none either: it fails, nothing of it sent;
+/// - a job on that job's key is picked only after the rename, and fails
+///   at its token, nothing of it sent;
+/// - a job that joined the refresh in flight (the bearer spent, seeded
+///   under `shared` as the stress test seeds it) is sent once, under the
+///   new bearer, listed under the old name and journaled under its old
+///   route key. Its body lands in the account's one file through the
+///   binding, which
+///   `refresh::c201_landings_across_a_rename_whose_index_write_failed_keep_one_file`
+///   holds for both names.
+///
+/// The two that fail say the name the account has now. So an apply for
+/// the new name, whose spent check matches open jobs by that name, sends
+/// a request twice only inside that member's send.
+#[test]
+fn jobs_under_a_name_the_account_was_renamed_from_are_sent_only_from_the_renaming_flight() {
+    const OLD: &str = "scenario-user";
+    let clock = Arc::new(ParkingClock::new());
+    let sessions = stale_session(&clock);
+    let (recording, recorded) = oneshot::channel();
+    let wall = clock.clone();
+    Door::open(
+        renaming_server(recording),
+        clock,
+        Arc::new(NoopCredentialStore),
+    )
+    .sessions(sessions)
+    .run(|mut door| async move {
+        let Renaming {
+            gets,
+            holding,
+            mut held,
+            release_get,
+            mut refreshing,
+            release_refresh,
+        } = recorded
+            .await
+            .expect("the door built the scenario's server");
+        let routes = [
+            ("characters", json!({})),
+            ("character", json!({"name": "x"})),
+            ("stashes", json!({})),
+            ("fetch", json!({"sequence": 0})),
+        ];
+        for (kind, params) in &routes {
+            let id = submit_as(&mut door, kind, params.clone(), OLD).await;
+            let (job, outcome) = door.await_terminal(id).await;
+            assert_eq!(
+                job.state,
+                JobState::Done,
+                "{kind} learns its route: {outcome:?}"
+            );
+        }
+        let paths: Vec<String> = gets.lock().unwrap().drain(..).map(|(p, _)| p).collect();
+        let before = door.journal().len();
+
+        holding.store(true, Ordering::SeqCst);
+        let check = door.spawn_request(Request::AuthCheck { account: None });
+        door.await_behind_own_holds("awaiting the refresh", refreshing.recv())
+            .await
+            .expect("the server announces the refresh");
+        let blocker = submit_as(&mut door, routes[0].0, routes[0].1.clone(), OLD).await;
+        door.await_behind_own_holds("awaiting the first held GET", held.recv())
+            .await
+            .expect("the server announces the held GET");
+        let fetch = submit_as(&mut door, routes[3].0, routes[3].1.clone(), OLD).await;
+        door.quiet().await;
+        let at_gate = submit_as(&mut door, routes[1].0, routes[1].1.clone(), OLD).await;
+        door.quiet().await;
+        door.daemon()
+            .shared
+            .lock()
+            .unwrap()
+            .auth
+            .find_mut(OLD)
+            .expect("the session under its old name")
+            .access_expires_at = Some(wall.wall());
+        let member = submit_as(&mut door, routes[2].0, routes[2].1.clone(), OLD).await;
+        let picked_after = submit_as(&mut door, routes[1].0, routes[1].1.clone(), OLD).await;
+        door.quiet().await;
+        assert_eq!(
+            gets.lock().unwrap().len(),
+            1,
+            "only the held GET is on the wire before the refresh ends: {:?}",
+            gets.lock().unwrap()
+        );
+
+        release_refresh.send(true).unwrap();
+        door.await_behind_own_holds(
+            "awaiting the fetch held in the refresh's place",
+            held.recv(),
+        )
+        .await
+        .expect("the server announces the held fetch");
+        match check.await.expect("the check's task ran to its end") {
+            Response::Auth { username, .. } => {
+                assert_eq!(username.as_deref(), Some("New#2"), "the rename landed")
+            }
+            other => panic!("the check answered {other:?}"),
+        }
+        release_get.send(true).unwrap();
+        for (row, id) in [("at the gate", at_gate), ("picked after", picked_after)] {
+            let (job, outcome) = door.await_terminal(id).await;
+            assert_eq!(job.state, JobState::Failed, "{row}: {outcome:?}");
+            assert_eq!(job.account.as_deref(), Some(OLD));
+            let Outcome::Failure { error, .. } = outcome else {
+                panic!("{row}: a failed job's outcome is {outcome:?}")
+            };
+            assert!(
+                error.contains("the account is now \"New#2\""),
+                "the job {row} the rename names the account's name now: {error}"
+            );
+        }
+        for id in [blocker, fetch, member] {
+            let (job, outcome) = door.await_terminal(id).await;
+            assert_eq!(job.state, JobState::Done, "{outcome:?}");
+        }
+
+        assert_eq!(
+            *gets.lock().unwrap(),
+            [
+                (paths[0].clone(), "at-old".to_string()),
+                (paths[3].clone(), String::new()),
+                (paths[2].clone(), "at-new".to_string())
+            ],
+            "the held GET, the fetch, then the flight's member under the new bearer; \
+                 nothing of the two that failed"
+        );
+        // the journal writes a send at its end, and the held GET and the
+        // fetch end together: their order there is theirs
+        let mut sent: Vec<String> = door
+            .journal()
+            .split_off(before)
+            .iter()
+            .filter(|l| l["method"] == "GET")
+            .map(|l| l["route"].as_str().unwrap().to_string())
+            .collect();
+        sent.sort();
+        assert_eq!(
+            sent,
+            [
+                format!("character-list@{OLD}"),
+                format!("fetch@{OLD}"),
+                format!("stash-list@{OLD}")
+            ],
+            "the flight's member journaled under its old route key"
+        );
+        door.finish().await;
+    });
 }

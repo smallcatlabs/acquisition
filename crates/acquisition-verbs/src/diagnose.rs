@@ -647,10 +647,11 @@ pub struct Redactor {
 impl Redactor {
     /// Over `accounts` (each name with its uuid and its facts file's stem
     /// when known, in the order the placeholders number them) and `paths`
-    /// (each with its placeholder). An account is matched as its name, its
-    /// facts file's stem (the index entry's, which a rename left under an
-    /// older name, C201), the name without its `#discriminator` (three
-    /// characters or more), and its uuid, each a whole word; a path
+    /// (each with its placeholder). An account is matched as its name, the
+    /// name as a file name spells it, its facts file's stem where the
+    /// index names one (a rename leaves it under an older name, C201), the
+    /// name without its `#discriminator` (three characters or more), and
+    /// its uuid, each a whole word; a path
     /// wherever it stands. The longest needle is tried first, so a path
     /// under another goes to the nearer placeholder.
     pub fn new(
@@ -660,10 +661,14 @@ impl Redactor {
         let mut needles = Vec::new();
         for (at, (name, uuid, file)) in accounts.iter().enumerate() {
             let placeholder = format!("<account {}>", at + 1);
-            let file = file.clone();
+            // an account met only in the journal or the rails has no
+            // entry, and its file is still the one its name gives
+            let spelled = acquisition_store::index::facts_stem_of(name);
+            let file = file.clone().filter(|file| *file != spelled);
             let bare = name.split_once('#').map(|(bare, _)| bare.to_string());
             for text in [
                 Some(name.clone()),
+                Some(spelled),
                 file,
                 bare.filter(|b| b.chars().count() >= 3),
             ]
@@ -863,9 +868,10 @@ mod tests {
                 (
                     "Alice#1234".into(),
                     Some("u-alice-uuid".into()),
-                    Some("Alice_1234".into()),
+                    // the file its entry names, kept from an older name
+                    Some("Alicia_9".into()),
                 ),
-                ("Bob#5678".into(), None, Some("Bob_5678".into())),
+                ("Bob#5678".into(), None, None),
             ],
             &[
                 (PathBuf::from(abs("/srv/acq/store")), "<store>"),
@@ -875,7 +881,9 @@ mod tests {
     }
 
     /// An account is a whole word: its name inside another word stays,
-    /// and the store file's spelling of it goes.
+    /// and each file name's spelling of it goes: the one its name gives,
+    /// and the one its index entry names after a rename (C201); an
+    /// account with no entry (Bob) has the first.
     #[test]
     fn an_account_is_replaced_as_a_whole_word_in_each_spelling() {
         let mut r = redactor();
@@ -891,9 +899,13 @@ mod tests {
             "<store>/mock/<account 1>.db opened (<account 1 uuid>)"
         );
         assert_eq!(
+            r.redact("Alicia_9.db and Bob_5678.db"),
+            "<account 1>.db and <account 2>.db"
+        );
+        assert_eq!(
             r.made(),
             Redactions {
-                accounts: 5,
+                accounts: 7,
                 paths: 1,
                 tokens: 0
             }

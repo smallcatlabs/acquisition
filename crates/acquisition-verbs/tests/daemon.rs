@@ -814,7 +814,9 @@ const PLANTED_TABBED_BEARER: &str = "sentinel-bearer-t2";
 /// and the log the last daemon left — and nothing planted survives into
 /// the document: the account's name in the index, the store file and
 /// the log, the journal's route keys (each account its own
-/// placeholder), the store root and the home directory written into the
+/// placeholder), the facts file of the account the journal alone names
+/// (it has no index row, and its file is the one its name gives), the
+/// store root and the home directory written into the
 /// log, and six tokens, four of them quoted, spaced or tabbed. A torn
 /// last journal line is reported, never pasted.
 #[tokio::test]
@@ -855,10 +857,12 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
              [    6s] body {{\"code\": \"{PLANTED_SPACED}\"}}\n\
              [    6s] body {{\"code\":\t\"{PLANTED_TABBED}\"}}\n\
              [    6s] Authorization: Bearer\t{PLANTED_TABBED_BEARER}\n\
-             [    7s] config read from {}\n",
+             [    7s] config read from {}\n\
+             [    8s] store: {} checkpointed on exit\n",
             world.root().display(),
             store_file.display(),
             home.join(".config").display(),
+            acquisition_store::index::account_path(&mock, PLANTED_OTHER).display(),
         ),
     )
     .unwrap();
@@ -889,6 +893,7 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
         "Alice_1234",
         PLANTED_UUID,
         PLANTED_OTHER,
+        "Bob_5678",
         PLANTED_ACCESS,
         PLANTED_BEARER,
         PLANTED_QUOTED,
@@ -940,7 +945,7 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
         "the torn line reported: {document:#}"
     );
     let log_lines = document["log"]["lines"].as_array().unwrap();
-    assert_eq!(log_lines.len(), 10, "{document:#}");
+    assert_eq!(log_lines.len(), 11, "{document:#}");
     // A path is read with forward slashes: the log writes the platform's
     // separator, and Windows' is `\`.
     let shown = |line: &serde_json::Value| line.as_str().unwrap_or("").replace('\\', "/");
@@ -966,6 +971,12 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
         json!("[    6s] Authorization: Bearer\t<token 6>")
     );
     assert_eq!(shown(&log_lines[9]), "[    7s] config read from ~/.config");
+    // an account with no index row (met only in the journal) still has
+    // the file its name gives, and that spelling is taken out too
+    assert_eq!(
+        shown(&log_lines[10]),
+        "[    8s] store: <store>/mock/<account 2>.db checkpointed on exit"
+    );
     assert_eq!(
         document["redactions"]["tokens"],
         json!(6),

@@ -91,8 +91,9 @@ fn record_login_requires_the_uuid_and_follows_renames() {
 /// one keeps it. A (`Old#1`) and B (`New#2`) log in; B is renamed `Else#3`
 /// and keeps `New_2.db`; A is then renamed `New#2` and keeps `Old_1.db`,
 /// never the file B holds; and C, a new account taking `Old#1`, whose
-/// file A holds, gets a file made from its uuid. Each entry's file, read
-/// back from disk, is its own.
+/// file A holds, gets a file made from its uuid; so does D, taking
+/// `old#1`, whose file differs from A's only in case. Each entry's file,
+/// read back from disk, is its own.
 #[test]
 fn c201_two_accounts_never_share_a_facts_file_and_each_keeps_its_own() {
     let temp = tempfile::tempdir().unwrap();
@@ -105,6 +106,11 @@ fn c201_two_accounts_never_share_a_facts_file_and_each_keeps_its_own() {
     idx.record_login("New#2", "u-a", true, 4, &[]).unwrap();
     assert_eq!(idx.facts_for("u-c", "Old#1"), "~facts-u-c.db");
     idx.record_login("Old#1", "u-c", true, 5, &[]).unwrap();
+    // a filesystem that folds case holds `old_1.db` and `Old_1.db` as one
+    // file, so a name that differs from a taken file's only in case is
+    // taken too
+    assert_eq!(idx.facts_for("u-d", "old#1"), "~facts-u-d.db");
+    idx.record_login("old#1", "u-d", true, 6, &[]).unwrap();
     let idx = Index::load(dir).unwrap();
     let file = |uuid: &str| {
         idx.find(Some(uuid), "")
@@ -116,8 +122,8 @@ fn c201_two_accounts_never_share_a_facts_file_and_each_keeps_its_own() {
             .into_owned()
     };
     assert_eq!(
-        [file("u-a"), file("u-b"), file("u-c")],
-        ["Old_1.db", "New_2.db", "~facts-u-c.db"]
+        [file("u-a"), file("u-b"), file("u-c"), file("u-d")],
+        ["Old_1.db", "New_2.db", "~facts-u-c.db", "~facts-u-d.db"]
     );
     assert_eq!(idx.get("New#2").unwrap().uuid.as_deref(), Some("u-a"));
     assert_eq!(idx.get("Old#1").unwrap().uuid.as_deref(), Some("u-c"));

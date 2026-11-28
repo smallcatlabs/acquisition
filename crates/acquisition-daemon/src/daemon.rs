@@ -387,6 +387,7 @@ fn listed_info(row: ListedJob) -> Option<JobInfo> {
 /// | `handle_conn`: a versioned request before `hello`, or after `subscribed` | `the connection has not opened with hello …` / `this connection is a subscription …` | `bad_request` |
 /// | `Sessions::get`, `get_mut`: no session at all | `not logged in — run acq auth` | `not_logged_in` |
 /// | `Sessions::get`, `get_mut`, `canonical_account`: none for the selector | `no session for … — run acq auth` | `not_logged_in` |
+/// | `Sessions::get`, `get_mut`: none for a name a live account was renamed from (C201) | `no session for …: the account is now …; ask again under that name` | `not_logged_in` |
 /// | `resolve_account`, `canonical_account` (submit, quote, auth check): a selector no live session matches that the account index never held (`unmatched`, then `judged` on a counted landing under `credentials`, C148) | `no account matches …` | `unknown_account` |
 /// | `Sessions::get`: several live, none named | `several accounts are logged in (…), and the request names no account` | `ambiguous_account` |
 /// | `Sessions::matching` (submit, quote, auth check, logout): a selector two or more live sessions match | `account … names several live sessions (…)` | `ambiguous_account` |
@@ -617,6 +618,28 @@ impl Sessions {
     /// Invariant: a session's map key is its `username`. Every insert goes
     /// through `replace`, and a refresh that renames goes through
     /// `rename`, so lookups can trust the key.
+    /// No session under `selector`: [`no_session`]'s refusal, or, where
+    /// `selector` is a name a live account was renamed from (C201: both
+    /// names bind one file), the same kind saying the name the account
+    /// has now, since asking again under it is the remedy, not a login.
+    fn no_session(&self, selector: &str) -> Refusal {
+        let now = self
+            .by_account
+            .keys()
+            .find(|name| self.facts.renamed_to(selector, name));
+        match now {
+            Some(now) => Refusal::new(
+                ErrorKind::NotLoggedIn,
+                format!(
+                    "no session for {}: the account is now {}; ask again under that name",
+                    describe_str(selector),
+                    describe_str(now)
+                ),
+            ),
+            None => no_session(selector),
+        }
+    }
+
     fn find(&self, username: &str) -> Option<&AuthSession> {
         self.by_account.get(username)
     }
@@ -678,7 +701,7 @@ impl Sessions {
     /// guess whose stash to spend sends on.
     fn get(&self, account: Option<&str>) -> Result<&AuthSession, Refusal> {
         match account {
-            Some(account) => self.find(account).ok_or_else(|| no_session(account)),
+            Some(account) => self.find(account).ok_or_else(|| self.no_session(account)),
             None => match self.by_account.len() {
                 0 => Err(Refusal::new(
                     ErrorKind::NotLoggedIn,
@@ -698,7 +721,10 @@ impl Sessions {
 
     fn get_mut(&mut self, account: Option<&str>) -> Result<&mut AuthSession, Refusal> {
         match account {
-            Some(account) => self.find_mut(account).ok_or_else(|| no_session(account)),
+            Some(account) => match self.by_account.contains_key(account) {
+                true => Ok(self.by_account.get_mut(account).expect("just found")),
+                false => Err(self.no_session(account)),
+            },
             None => {
                 self.get(None)?;
                 Ok(self.by_account.values_mut().next().expect("one"))

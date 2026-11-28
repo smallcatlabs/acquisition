@@ -220,6 +220,16 @@ fn facts_name_of(username: &str) -> String {
     }
 }
 
+/// The stem of the facts file `username` gives: how the name is spelled
+/// in a file name, for recognising it in text (a diagnosis's redaction).
+/// Never a file to open: an account's file is the one its entry names
+/// ([`AccountEntry::facts_path`]), which a rename leaves under an older
+/// name (C201).
+pub fn facts_stem_of(username: &str) -> String {
+    let name = facts_name_of(username);
+    name.strip_suffix(".db").unwrap_or(&name).to_string()
+}
+
 /// C201: the facts file's name made from an account's uuid, for a
 /// username whose file another account already has. `~`, the escape, is
 /// outside [`filename_safe`]'s alphabet and starts no reserved stem with
@@ -228,9 +238,8 @@ fn uuid_facts_name(uuid: &str) -> String {
     format!("{ESCAPE}facts-{}.db", filename_safe(uuid))
 }
 
-/// C201, decision 3 of the step that built it: which facts file each
-/// username a daemon met names, for the daemon's lifetime. Bound at its
-/// restore (each entry's username to its file, [`FactsBinding::of`]), at
+/// C201: which facts file each username a daemon met names, for the
+/// daemon's lifetime. Bound at its restore (each entry's username to its file, [`FactsBinding::of`]), at
 /// a profile response's landing (the job's username to the file
 /// [`Index::facts_for`] gives) and at a rename (the new name to the old
 /// name's file, the old name kept, [`FactsBinding::rename`]); never
@@ -255,7 +264,7 @@ impl FactsBinding {
         }
     }
 
-    /// `username` bound to `file`, the one decision 2's function gave.
+    /// `username` bound to `file`, the one [`Index::facts_for`] gave.
     pub fn bind(&mut self, username: &str, file: String) {
         self.names.insert(username.to_string(), file);
     }
@@ -283,6 +292,17 @@ impl FactsBinding {
     /// The facts file `username` names under the store directory `dir`.
     pub fn path(&self, dir: &Path, username: &str) -> PathBuf {
         dir.join(self.name(username))
+    }
+
+    /// Whether `name`, bound, names the file `old` names: the account
+    /// known as `old` is known as `name` now, since no two accounts share
+    /// a file ([`Index::facts_for`]).
+    pub fn renamed_to(&self, old: &str, name: &str) -> bool {
+        old != name
+            && self
+                .names
+                .get(name)
+                .is_some_and(|file| *file == self.name(old))
     }
 }
 
@@ -426,10 +446,11 @@ impl Index {
     /// `username` now, has: the one the uuid's entry has; else the one a
     /// uuid-less entry wearing `username` has (the same account, before
     /// uuids, which [`Self::record_login`] adopts); else what the username
-    /// gives, unless another entry's file already has that name (an
-    /// account renamed away from it keeps it), and then one made from the
-    /// uuid. A pure function of the index: an entry that has a file is
-    /// never given another.
+    /// gives, unless another entry's file already has that name, case
+    /// aside (an account renamed away from it keeps it, and a filesystem
+    /// that folds case holds `Old_1.db` and `old_1.db` as one file), and
+    /// then one made from the uuid. A pure function of the index: an
+    /// entry that has a file is never given another.
     pub fn facts_for(&self, uuid: &str, username: &str) -> String {
         if let Some(e) = self
             .entries
@@ -444,7 +465,11 @@ impl Index {
             return e.facts_name();
         }
         let given = facts_name_of(username);
-        match self.entries.iter().any(|e| e.facts_name() == given) {
+        match self
+            .entries
+            .iter()
+            .any(|e| e.facts_name().eq_ignore_ascii_case(&given))
+        {
             true => uuid_facts_name(uuid),
             false => given,
         }
