@@ -15,6 +15,8 @@ better Acquisition that is agent-friendly and agent-forward.
   `Step: next-b6`, `Step: next-b2` and `Step: tree-answers`. The
   desktop GUI is a frontend of its own (C202), its order of work
   ruled (`briefs/desktop-design.md`, §4).
+- **#365** is closed (`Step: network-365`): a run starts one GGG
+  session, not one per send (C205).
 - **The programme after the whole-project review**
   (`audits/whole-review-2026-11/NEXT.md`, run as
   `audits/meta-2026-11/README.md` amends it; its closes are
