@@ -12,6 +12,7 @@
 // tolerance only absorbs float rounding.
 
 use super::*;
+use crate::provider::Provider;
 use crate::testing::{HANG, ParkingClock};
 use crate::transport::{self, BASE, Hold, InProcess, Reply};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -38,7 +39,7 @@ fn parked_over(transport: InProcess) -> ChokePoint {
     ChokePoint::with_transport(
         Arc::new(ParkingClock::new()),
         Arc::new(Rails::disabled()),
-        NO_BEARER_API,
+        &Provider::mock(NO_BEARER_API),
         Box::new(transport),
     )
 }
@@ -2069,7 +2070,7 @@ async fn full_200_with_truncated_body_is_network_after_observing_policy() {
         let choke = ChokePoint::with_clock_and_rails(
             Arc::new(ParkingClock::new()),
             Arc::new(Rails::disabled()),
-            NO_BEARER_API,
+            &Provider::mock(NO_BEARER_API),
         );
 
         let result = choke.get(route, &url, choke.now(), ALWAYS_WANTED).await;
@@ -2106,7 +2107,7 @@ async fn tripwire_halts_the_next_send_before_any_permit() {
     let choke = ChokePoint::with_transport(
         Arc::new(ParkingClock::new()),
         rails.clone(),
-        NO_BEARER_API,
+        &Provider::mock(NO_BEARER_API),
         Box::new(served),
     );
 
@@ -2178,7 +2179,7 @@ async fn a_send_parked_in_the_gate_is_refused_after_a_trip() {
     let choke = Arc::new(ChokePoint::with_transport(
         Arc::new(ParkingClock::new()),
         rails.clone(),
-        NO_BEARER_API,
+        &Provider::mock(NO_BEARER_API),
         Box::new(served),
     ));
 
@@ -2510,7 +2511,7 @@ async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words
     let choke = ChokePoint::with_transport(
         Arc::new(ParkingClock::new()),
         rails,
-        NO_BEARER_API,
+        &Provider::mock(NO_BEARER_API),
         Box::new(recording.clone()),
     );
     let url = format!("{NO_BEARER_API}/profile");
@@ -2758,7 +2759,7 @@ async fn c161_each_send_is_prepared_by_the_choke_point_and_reaches_the_wire_as_p
         let choke = ChokePoint::with_transport(
             Arc::new(ParkingClock::new()),
             Arc::new(Rails::disabled()),
-            NO_BEARER_API,
+            &Provider::mock(NO_BEARER_API),
             Box::new(recording.clone()),
         );
         send_the_seam_table(&choke, NO_BEARER_API).await;
@@ -2819,7 +2820,7 @@ async fn c161_each_send_is_prepared_by_the_choke_point_and_reaches_the_wire_as_p
         let choke = ChokePoint::with_clock_and_rails(
             Arc::new(ParkingClock::new()),
             Arc::new(Rails::disabled()),
-            &base,
+            &Provider::mock(&base),
         );
         send_the_seam_table(&choke, &base).await;
         server.abort();
@@ -2867,7 +2868,7 @@ fn parked_on(clock: &Arc<ParkingClock>, transport: InProcess) -> Arc<ChokePoint>
     Arc::new(ChokePoint::with_transport(
         clock.clone(),
         Arc::new(Rails::disabled()),
-        BASE,
+        &Provider::mock(BASE),
         Box::new(transport),
     ))
 }
@@ -3061,7 +3062,7 @@ async fn c161_the_deadline_closes_the_production_transports_connection() {
         let choke = Arc::new(ChokePoint::with_clock_and_rails(
             clock.clone(),
             Arc::new(Rails::disabled()),
-            NO_BEARER_API,
+            &Provider::mock(NO_BEARER_API),
         ));
         let dispatch = clock.now();
         let send = tokio::spawn({
@@ -3157,7 +3158,7 @@ async fn malformed_200_with_truncated_body_is_network_and_preserves_policy() {
         let choke = ChokePoint::with_clock_and_rails(
             Arc::new(ParkingClock::new()),
             Arc::new(Rails::disabled()),
-            NO_BEARER_API,
+            &Provider::mock(NO_BEARER_API),
         );
         let established_raw = serde_json::json!({ "source": "established" });
         choke
@@ -3301,7 +3302,7 @@ async fn a_3xx_is_one_send_one_journal_line_and_no_second_request() {
                 ..RailsConfig::default()
             }));
             let choke =
-                ChokePoint::with_clock_and_rails(Arc::new(ParkingClock::new()), rails, NO_BEARER_API);
+                ChokePoint::with_clock_and_rails(Arc::new(ParkingClock::new()), rails, &Provider::mock(NO_BEARER_API));
 
             let url = format!("{base}/start");
             let landed = match method {
@@ -3370,7 +3371,7 @@ async fn a_3xx_is_one_send_one_journal_line_and_no_second_request() {
             let choke = ChokePoint::with_clock_and_rails(
                 Arc::new(ParkingClock::new()),
                 Arc::new(Rails::disabled()),
-                &base,
+                &Provider::mock(&base),
             );
             let bearer = CountingBearer(std::sync::atomic::AtomicUsize::new(0));
             let landed = choke
@@ -3481,7 +3482,7 @@ async fn truncated_429_and_500_keep_status_and_record_transfer_evidence() {
             let choke = ChokePoint::with_clock_and_rails(
                 Arc::new(ParkingClock::new()),
                 Arc::new(Rails::disabled()),
-                NO_BEARER_API,
+                &Provider::mock(NO_BEARER_API),
             );
 
             let response = choke
@@ -4284,7 +4285,7 @@ async fn c128_a_bearer_goes_only_to_the_api_origin_and_nothing_reaches_either_se
         let choke = ChokePoint::with_clock_and_rails(
             Arc::new(ParkingClock::new()),
             Arc::new(Rails::disabled()),
-            &format!("http://127.0.0.1:{api_port}"),
+            &Provider::mock(&format!("http://127.0.0.1:{api_port}")),
         );
         let bearer = CountingBearer(std::sync::atomic::AtomicUsize::new(0));
         let off_origin = [
@@ -4376,6 +4377,137 @@ async fn c128_a_bearer_goes_only_to_the_api_origin_and_nothing_reaches_either_se
         );
     })
     .await;
+}
+
+/// A request's URL and the `Cookie` it carried, as [`Issuing`] keeps it.
+type UrlAndCookie = (String, Option<String>);
+
+/// A transport that keeps each request's URL and the `Cookie` it carried,
+/// and answers each a 200 under a policy of its own (so no send waits on
+/// another's window), setting the cookies its script names in turn.
+#[derive(Clone, Default)]
+struct Issuing {
+    seen: Arc<Mutex<Vec<UrlAndCookie>>>,
+    sets: Arc<Mutex<VecDeque<&'static [&'static str]>>>,
+}
+
+impl Transport for Issuing {
+    fn send(&self, request: Prepared) -> Pending<'_, Result<Answer, String>> {
+        let mut seen = self.seen.lock().unwrap();
+        let cookie = request
+            .headers
+            .get(http::header::COOKIE)
+            .map(|value| value.to_str().unwrap().to_string());
+        seen.push((request.url, cookie));
+        let mut headers = header_map(&full_rate_headers(&format!("c205-{}", seen.len()), None));
+        for set in self.sets.lock().unwrap().pop_front().unwrap_or_default() {
+            headers.append(
+                http::header::SET_COOKIE,
+                http::HeaderValue::from_static(set),
+            );
+        }
+        Box::pin(async {
+            Ok(Answer {
+                status: http::StatusCode::OK,
+                headers,
+                body: Box::pin(async { Ok("{}".to_string()) }),
+            })
+        })
+    }
+}
+
+/// C205: the session GGG issued goes to the provider's API origin and its
+/// token endpoint alone, on every send method, and only an answer from
+/// one of those two replaces it. GGG's shape, the token endpoint on
+/// another host than the API: a code exchange carries none and is issued
+/// one; a GET, a probe and a bearer GET to the API carry it; a GET to the
+/// token's host off its endpoint carries none, and the session its answer
+/// sets is not heard; a later answer's session replaces the first, and
+/// the refresh carries that one.
+#[tokio::test]
+async fn c205_the_session_goes_to_the_api_and_the_token_endpoint_alone() {
+    const API: &str = "http://api.c205.test";
+    const TOKEN: &str = "http://www.c205.test/oauth/token";
+    let issuing = Issuing::default();
+    let choke = ChokePoint::with_transport(
+        Arc::new(ParkingClock::new()),
+        Arc::new(Rails::disabled()),
+        &Provider {
+            api_base: API.into(),
+            token_url: TOKEN.into(),
+            ..Provider::mock(API)
+        },
+        Box::new(issuing.clone()),
+    );
+    issuing.sets.lock().unwrap().extend([
+        &[
+            "__cf_bm=c; path=/",
+            "POESESSID=first; path=/; domain=.c205.test",
+        ][..],
+        &[],
+        &["POESESSID=foreign; path=/"],
+        &["POESESSID=second; path=/"],
+        &[],
+        &[],
+    ]);
+    let bearer = CountingBearer(std::sync::atomic::AtomicUsize::new(0));
+    let profile = format!("{API}/profile");
+    let forum = "http://www.c205.test/forum";
+    let now = choke.now();
+    choke
+        .post_form(
+            "c205-exchange",
+            TOKEN,
+            &[("grant_type", "authorization_code")],
+            now,
+            ALWAYS_WANTED,
+        )
+        .await
+        .unwrap();
+    choke
+        .get("c205-get", &profile, now, ALWAYS_WANTED)
+        .await
+        .unwrap();
+    choke
+        .get("c205-forum", forum, now, ALWAYS_WANTED)
+        .await
+        .unwrap();
+    choke
+        .head(
+            "c205-probe",
+            &profile,
+            Some(&bearer as &dyn Bearer),
+            now,
+            ALWAYS_WANTED,
+        )
+        .await
+        .unwrap();
+    choke
+        .get_bearer("c205-bearer", &profile, &bearer, now, ALWAYS_WANTED)
+        .await
+        .unwrap();
+    choke
+        .post_form(
+            "c205-refresh",
+            TOKEN,
+            &[("grant_type", "refresh_token")],
+            now,
+            ALWAYS_WANTED,
+        )
+        .await
+        .unwrap();
+    let cookie = |value: &str| Some(format!("POESESSID={value}"));
+    assert_eq!(
+        *issuing.seen.lock().unwrap(),
+        [
+            (TOKEN.to_string(), None),
+            (profile.clone(), cookie("first")),
+            (forum.to_string(), None),
+            (profile.clone(), cookie("first")),
+            (profile.clone(), cookie("second")),
+            (TOKEN.to_string(), cookie("second")),
+        ]
+    );
 }
 
 // ---- generated header sets ------------------------------------------------

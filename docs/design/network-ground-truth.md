@@ -1109,6 +1109,21 @@ unknown: 90 such answers in 12 minutes restricted nothing, and the 475
 fetches after them were all 200. `RUN-LEDGER.md`, the refresh of
 2026-11-18; the daemon's answer is C190.
 
+**N61. GGG starts a new anonymous session for every request that
+carries no `POESESSID`, the API's and the token endpoint's included,
+and starts none for a request that sends one back.** [OBSERVED — High;
+one sitting, exact `Cookie` headers] On 2026-11-28 a probe from the
+C++ app sent requests with exact `Cookie` headers. A request with no
+`POESESSID`, to `api.pathofexile.com` (`/leagues`) or to `POST
+www.pathofexile.com/oauth/token`, was answered with `Set-Cookie:
+POESESSID=<new>; path=/; domain=.pathofexile.com`. A request that
+sent such a session back was answered with none. These sessions are
+anonymous: with one alone, the stash index answers 403 and the forum
+401 "Login Required"; an OAuth grant brings no website session. With
+two `POESESSID`s, `www.` reads the first. `acquisition-qt` #511
+(the diagnosis, its closing comment) and #512 (the fix); the daemon's
+answer is C205.
+
 ## Open questions
 
 - **Q1. HEAD sanction verbatim. RESOLVED July 18, 2026** — Tom

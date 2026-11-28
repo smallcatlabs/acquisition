@@ -873,7 +873,7 @@ mod tests {
         ChokePoint::with_transport(
             Arc::new(ParkingClock::new()),
             Arc::new(Rails::disabled()),
-            BASE,
+            &Provider::mock(BASE),
             Box::new(transport),
         )
     }

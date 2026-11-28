@@ -1376,7 +1376,7 @@ impl Builder {
         // The one production choke point, and with it the one production
         // transport (`tools/arch-check.sh`, check 15); a test's transport
         // takes the production one's place.
-        let choke = ChokePoint::with_clock_and_rails(self.clock, rails, &self.provider.api_base);
+        let choke = ChokePoint::with_clock_and_rails(self.clock, rails, &self.provider);
         #[cfg(test)]
         let choke = match self.transport {
             Some(transport) => choke.carried_by(transport),

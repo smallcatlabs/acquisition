@@ -1893,3 +1893,86 @@ fn a_login_and_a_refresh_leave_no_token_in_any_file_of_the_world() {
             door.finish().await;
         });
 }
+
+/// C205 through the door, against the mock that issues a session to every
+/// request of the daemon's that sends back none it issued (N61): a login
+/// (the code exchange and the profile), a probe and a GET, a GET sent
+/// unprobed, and a refresh are issued one session between them, so each
+/// send after the first carried it. Its value, like a token's, is in no
+/// file of the world, the daemon's log or its journal.
+#[test]
+fn c205_a_run_against_the_mock_is_issued_one_session_and_keeps_it_out_of_every_file() {
+    let clock = Arc::new(ParkingClock::new());
+    let credentials = Arc::new(RecordingCredentialStore::default());
+    let store_dir = TestPath::dir();
+    let dir = store_dir.to_path_buf();
+    let jobs_db = JobDb::open(&daemon_db_path(&dir)).expect("the world's queue opens");
+    logged_out(Server::Mock, &clock, &credentials, &store_dir)
+        .jobs_db(jobs_db)
+        .rails(RailsConfig {
+            state_path: Some(dir.join("rails-state.json")),
+            ..RailsConfig::default()
+        })
+        .world(dir.display().to_string(), dir.clone())
+        .run(|mut door| async move {
+            let url = authorize(&mut door).await;
+            let approve = url.replacen("/authorize?", "/approve?", 1);
+            let (status, page) = door.browser(&approve).await;
+            assert_eq!(status, 200, "{page}");
+            let landed = door.await_auth(|answer| !answer.pending).await;
+            assert_eq!(landed.login_ok.as_deref(), Some(mockggg::USERNAME));
+            for kind in ["characters", "leagues"] {
+                let id = door.submit(kind, Some(mockggg::USERNAME)).await;
+                let (info, outcome) = door.await_terminal(id).await;
+                assert_eq!(info.state, JobState::Done, "{kind}: {outcome:?}");
+            }
+            // The access token spent: the check refreshes.
+            {
+                let mut shared = door.daemon().shared.lock().unwrap();
+                let session = shared.auth.find_mut(mockggg::USERNAME).unwrap();
+                session.access_token = None;
+                session.access_expires_at = None;
+            }
+            let check = door
+                .request(Request::AuthCheck {
+                    account: Some(mockggg::USERNAME.into()),
+                })
+                .await;
+            assert!(matches!(check, Response::Auth { .. }), "{check:?}");
+            door.settle().await;
+            let sends: Vec<(String, String)> = door
+                .journal()
+                .iter()
+                .map(|send| {
+                    (
+                        send["method"].as_str().unwrap().to_string(),
+                        send["path"].as_str().unwrap().to_string(),
+                    )
+                })
+                .collect();
+            let methods: Vec<&str> = sends.iter().map(|(method, _)| method.as_str()).collect();
+            assert_eq!(
+                (methods.first(), methods.last()),
+                (Some(&"POST"), Some(&"POST")),
+                "a code exchange first and a refresh last: {sends:?}"
+            );
+            assert!(methods.contains(&"HEAD"), "a probe: {sends:?}");
+            assert!(sends.len() >= 5, "{sends:?}");
+            let issued = door.mock().sessions();
+            assert_eq!(issued, ["mock-session-1"], "over {sends:?}");
+
+            let mut read = files_under(&dir);
+            read.push(("the daemon log".into(), door.log_text().into_bytes()));
+            read.push(("the journal".into(), door.journal_text().into_bytes()));
+            for (path, bytes) in &read {
+                assert!(
+                    !bytes
+                        .windows(issued[0].len())
+                        .any(|window| window == issued[0].as_bytes()),
+                    "{} holds the session",
+                    path.display()
+                );
+            }
+            door.finish().await;
+        });
+}

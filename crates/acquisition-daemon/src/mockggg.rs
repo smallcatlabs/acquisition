@@ -692,12 +692,15 @@ async fn handle(mut stream: TcpStream, mock: Mock) {
 }
 
 /// The mock's state, shared by its faces: the codes it issued, its
-/// policies' windows, and the clock they run on.
+/// policies' windows, the clock they run on, and the sessions it issued.
 #[derive(Clone)]
 pub(crate) struct Mock {
     codes: Arc<Mutex<HashMap<String, PendingCode>>>,
     policies: Policies,
     clock: Arc<dyn Clock>,
+    /// N61 (a session per cookieless request): every anonymous session
+    /// the mock issued, in order.
+    sessions: Arc<Mutex<Vec<String>>>,
 }
 
 /// One answer of the mock: its status, its content type (none for the
@@ -749,24 +752,62 @@ impl Mock {
                 live: Mutex::default(),
             }),
             clock,
+            sessions: Arc::default(),
         }
     }
 
+    /// The anonymous sessions the mock issued to the daemon, in order
+    /// (N61): one per request that carried none of them.
+    #[cfg(test)]
+    pub(crate) fn sessions(&self) -> Vec<String> {
+        self.sessions.lock().unwrap().clone()
+    }
+
     /// The mock's answer to `req`, whichever face read it: the TCP face's
-    /// [`handle`], or an in-process transport in the daemon's tests.
+    /// [`handle`], or an in-process transport in the daemon's tests. A
+    /// request of the daemon's (every one but the two pages the browser
+    /// opens, outside the daemon's boundary, invariant 1) that sends back
+    /// no session the mock issued is issued a new one, as GGG issues one
+    /// to every request that carries none (N61).
     pub(crate) fn answer(&self, req: &HttpRequest) -> MockAnswer {
+        let daemons = !matches!(req.path.as_str(), "/authorize" | "/approve");
+        let mut answer = self.reply(req, daemons);
+        if daemons && !self.issued(req) {
+            let mut sessions = self.sessions.lock().unwrap();
+            let session = format!("mock-session-{}", sessions.len() + 1);
+            answer.headers.push_str(&format!(
+                "Set-Cookie: POESESSID={session}; path=/; HttpOnly\r\n"
+            ));
+            sessions.push(session);
+        }
+        answer
+    }
+
+    /// Whether `req` sends back a session the mock issued.
+    fn issued(&self, req: &HttpRequest) -> bool {
+        let sessions = self.sessions.lock().unwrap();
+        req.headers.get("cookie").is_some_and(|cookie| {
+            cookie
+                .split(';')
+                .filter_map(|pair| pair.trim().strip_prefix("POESESSID="))
+                .any(|value| sessions.iter().any(|session| session == value))
+        })
+    }
+
+    /// The answer itself, `daemons` when `req` is the daemon's.
+    fn reply(&self, req: &HttpRequest, daemons: bool) -> MockAnswer {
         let Mock {
             codes,
             policies,
             clock,
+            sessions: _,
         } = self;
         // Invariant 4, held where GGG would see it: every request the daemon
         // sends carries the registration's user-agent, written out here rather
         // than read from `provider::USER_AGENT`, so a change to either side is
         // refused by every test that faces the mock. The two pages the browser
-        // opens are outside the daemon's boundary (invariant 1) and carry the
-        // browser's own.
-        if !matches!(req.path.as_str(), "/authorize" | "/approve")
+        // opens carry the browser's own.
+        if daemons
             && req.headers.get("user-agent").map(String::as_str) != Some(REGISTERED_USER_AGENT)
         {
             return MockAnswer::plain(

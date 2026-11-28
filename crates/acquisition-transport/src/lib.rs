@@ -12,7 +12,10 @@
 //! (the daemon's `provider::USER_AGENT`, invariant 4, given to
 //! [`Prepared::new`]) and the bearer, a header value marked sensitive
 //! that the daemon's `Secret::authorize` writes, so the token's text is
-//! read in the daemon's `auth.rs` alone.
+//! read in the daemon's `auth.rs` alone; to the provider's API origin and
+//! its token endpoint it writes the session GGG issued as `Cookie`, a
+//! value marked sensitive too (the daemon's C205). The client keeps no
+//! cookie of its own.
 //!
 //! An [`Answer`] is the status, the response headers and a body that
 //! completes later. The body is a future on purpose: the limiter observes

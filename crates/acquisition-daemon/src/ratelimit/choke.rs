@@ -1,10 +1,13 @@
 //! The choke point: the one transport (the transport crate's, C161), the
-//! bearer a send carries, the send errors and the classification of a
-//! landed response, and every send through the limiter and the gate.
+//! bearer and the session a send carries (C128, C205), the send errors and
+//! the classification of a landed response, and every send through the
+//! limiter and the gate.
 //!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 
+use super::session::{Destinations, SiteSession};
 use super::*;
+use crate::provider::Provider;
 
 // The seam's neutral types, for the crate and its test transports; the
 // production transport is the transport crate's, built here alone (C161;
@@ -215,10 +218,13 @@ pub struct ChokePoint {
     sends: Mutex<VecDeque<SentAt>>,
     clock: Arc<dyn Clock>,
     rails: Arc<Rails>,
-    /// C128 — The one origin a bearer may be sent to: the provider's API
-    /// origin, given at construction. `None` (no API base, or one that
-    /// does not parse) admits a bearer nowhere.
-    bearer_origin: Option<url::Origin>,
+    /// Where a send goes: the provider's API origin and its token
+    /// endpoint, given at construction, which each credential reads
+    /// (C128, a bearer to the API origin; C205, the session to both).
+    destinations: Destinations,
+    /// C205 — the anonymous session GGG issued, sent back by
+    /// [`Self::carry`] and replaced by what a reply sets.
+    session: SiteSession,
 }
 
 /// C161 — a send's deadline, the choke point's, on its clock: one instant
@@ -257,8 +263,10 @@ const HALT_POLL: Duration = Duration::from_secs(1);
 pub(crate) const PACING_FLOOR: Duration = Duration::from_millis(50);
 
 impl ChokePoint {
-    /// The daemon's choke point: its clock, its rails, and the provider's
-    /// API base, whose origin is the only one a bearer goes to (C128).
+    /// The daemon's choke point: its clock, its rails, and the provider,
+    /// whose API origin is the only one a bearer goes to (C128) and whose
+    /// API origin and token endpoint are the only places its session goes
+    /// (C205).
     /// The one production transport is built here alone, and this is
     /// called once outside the daemon's tests, by the daemon's builder
     /// (`tools/arch-check.sh`, check 15; invariant 1): the
@@ -267,10 +275,10 @@ impl ChokePoint {
     pub(crate) fn with_clock_and_rails(
         clock: Arc<dyn Clock>,
         rails: Arc<Rails>,
-        api_base: &str,
+        provider: &Provider,
     ) -> Self {
         let production = acquisition_transport::Production::new(crate::provider::USER_AGENT);
-        ChokePoint::over(clock, rails, api_base, Box::new(production))
+        ChokePoint::over(clock, rails, provider, Box::new(production))
     }
 
     /// The daemon's choke point over another transport, for a test: a
@@ -279,10 +287,10 @@ impl ChokePoint {
     pub(crate) fn with_transport(
         clock: Arc<dyn Clock>,
         rails: Arc<Rails>,
-        api_base: &str,
+        provider: &Provider,
         transport: Box<dyn Transport>,
     ) -> Self {
-        ChokePoint::over(clock, rails, api_base, transport)
+        ChokePoint::over(clock, rails, provider, transport)
     }
 
     /// This choke point with `transport` in its transport's place, for
@@ -296,7 +304,7 @@ impl ChokePoint {
     fn over(
         clock: Arc<dyn Clock>,
         rails: Arc<Rails>,
-        api_base: &str,
+        provider: &Provider,
         transport: Box<dyn Transport>,
     ) -> Self {
         ChokePoint {
@@ -306,7 +314,8 @@ impl ChokePoint {
             sends: Mutex::new(VecDeque::new()),
             clock,
             rails,
-            bearer_origin: url::Url::parse(api_base).ok().map(|base| base.origin()),
+            destinations: Destinations::of(provider),
+            session: SiteSession::default(),
         }
     }
 
@@ -316,19 +325,14 @@ impl ChokePoint {
     /// property holds whatever URL a caller hands in. A refused send sent
     /// nothing, so it leaves no journal line, as a halted one leaves none.
     fn admit_bearer_url(&self, url: &str) -> Result<(), String> {
-        let origin = url::Url::parse(url).ok().map(|url| url.origin());
-        match (&self.bearer_origin, origin) {
-            (Some(allowed), Some(origin)) if *allowed == origin => Ok(()),
-            (Some(allowed), _) => Err(format!(
-                "refused before sending: a bearer goes only to the provider's API origin ({}), not to {}",
-                allowed.ascii_serialization(),
-                url_origin_words(url)
-            )),
-            (None, _) => Err(format!(
-                "refused before sending: this choke point knows no API origin, so a bearer goes nowhere, not to {}",
-                url_origin_words(url)
-            )),
+        if self.destinations.of_url(url).takes_bearer() {
+            return Ok(());
         }
+        Err(format!(
+            "refused before sending: a bearer goes only to the provider's API origin ({}), not to {}",
+            self.destinations.api_words(),
+            url_origin_words(url)
+        ))
     }
 
     pub fn rails(&self) -> &Arc<Rails> {
@@ -367,15 +371,33 @@ impl ChokePoint {
     /// [`Self::body_by`] does: a send method the seam's table does not walk
     /// still cannot reach the transport, or read a body, holding none
     /// (invariant 1).
+    ///
+    /// C205 — the one place the session is attached and heard: a send to
+    /// the API origin or the token endpoint carries the session held, and
+    /// its answer's headers, as they land and before its body, replace it
+    /// with any GGG set. A send anywhere else neither carries nor hears
+    /// one.
     async fn carry(
         &self,
         _permit: &SendPermit,
-        request: Prepared,
+        mut request: Prepared,
         deadline: Instant,
     ) -> Result<Answer, String> {
-        by_on(&*self.clock, deadline, self.transport.send(request))
+        let session = self
+            .destinations
+            .of_url(&request.url)
+            .takes_session()
+            .then_some(&self.session);
+        if let Some(session) = session {
+            session.stamp(&mut request.headers);
+        }
+        let answer = by_on(&*self.clock, deadline, self.transport.send(request))
             .await
-            .unwrap_or_else(|Expired| Err(send_expired()))
+            .unwrap_or_else(|Expired| Err(send_expired()));
+        if let (Some(session), Ok(answer)) = (session, &answer) {
+            session.hear(&answer.headers);
+        }
+        answer
     }
 
     /// C161 — an answer's body, bounded by the same `deadline` as its

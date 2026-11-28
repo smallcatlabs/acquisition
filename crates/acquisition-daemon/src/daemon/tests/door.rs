@@ -1082,6 +1082,15 @@ impl Door {
             .expect("the park hook woke the quiet");
     }
 
+    /// The mock this door's daemon sends to, as GGG's side of the wire
+    /// reads it.
+    pub(super) fn mock(&self) -> &crate::mockggg::Mock {
+        let (Fixture::Mock(mock) | Fixture::ByPath { mock, .. }) = &self.fixture else {
+            panic!("this door's daemon sends to no mock")
+        };
+        mock
+    }
+
     /// The browser, as the user's: a `GET` of `url`, following one
     /// redirect (the mock's `/approve` answers one, to the daemon's
     /// callback), its last answer read as the user reads the page: the
@@ -1094,11 +1103,8 @@ impl Door {
         let mut url = url.to_string();
         let mut redirects = 1;
         if url.starts_with(transport::BASE) {
-            let (Fixture::Mock(mock) | Fixture::ByPath { mock, .. }) = &self.fixture else {
-                panic!("the browser reads a page of the fixture's base from the mock alone")
-            };
             let (status, headers, page) =
-                transport::mock_page(mock, &url).expect("the mock's page reads");
+                transport::mock_page(self.mock(), &url).expect("the mock's page reads");
             if !status.is_redirection() {
                 return (status, page);
             }
