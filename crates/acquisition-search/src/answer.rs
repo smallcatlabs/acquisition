@@ -126,9 +126,13 @@
 //!   those places alone — a range of the corpus each, a tab's pages
 //!   beside it (`corpus.rs`, "The order") — and every count it holds, the
 //!   scope block's, each term's, the total, the undecided, a count view's,
-//!   an explanation's and a zero answer's suggestions, is of them alone:
-//!   within each realm its rows are those of the query with the places'
-//!   terms, or-ed, before it (`counts::place_terms`). The resolved scope
+//!   an explanation's and a zero answer's suggestions, is of them alone.
+//!   A place covers the items that lie in it and in its pages: within
+//!   each realm the rows are those of the query with the places' terms,
+//!   or-ed, before it (`counts::place_terms`), but for the one item those
+//!   terms select and no range holds, an item whose own id is a place's
+//!   id lying elsewhere, which an `id:` term selects and no GGG id space
+//!   makes. The resolved scope
 //!   is every route's, `next`'s and offer's, so nothing it hands on
 //!   widens it; a count of one realm's under all realms keeps that
 //!   realm's places. A place the store holds nothing at is listed as
@@ -466,12 +470,15 @@ pub struct Scope {
 /// location — a tab, or a page of one — with the league it is listed
 /// under, or a character; and its realm under a scope of all realms,
 /// none under one. Spelled as a row's `place` spells the location it
-/// lies in, so the rows of an answer name the places to ask again. A
-/// place covers what its terms select (`counts::place_terms`): a tab
-/// covers its pages. The league is exact: one id listed under two
-/// spellings of a league is two places.
+/// lies in, and a row's `place` is read back whole as one (`PlaceRead`),
+/// so the rows of an answer name the places to ask again. A place covers
+/// the items that lie in it and in its pages: what its terms select
+/// (`counts::place_terms`), but for an item whose own id is the place's
+/// id, which an `id:` term selects wherever it lies and which no GGG id
+/// space makes. The league is exact: one id listed under two spellings
+/// of a league is two places.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(from = "PlaceRead")]
 pub struct ScopePlace {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub realm: Option<String>,
@@ -479,6 +486,61 @@ pub struct ScopePlace {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub league: Option<String>,
+}
+
+/// A scope's place as a request sends it: the coordinate, and beside it
+/// what a row's `place` carries (`corpus::Place`'s keys, a closed list),
+/// read and set aside, so a row's place is sent back unchanged; any
+/// other key is refused. A character's league is no part of its
+/// coordinate, and is set aside too.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+// the row's own keys are read to be set aside, never used
+#[allow(dead_code)]
+struct PlaceRead {
+    #[serde(default)]
+    realm: Option<String>,
+    kind: PlaceKind,
+    id: String,
+    #[serde(default)]
+    league: Option<String>,
+    #[serde(default)]
+    name: Option<serde::de::IgnoredAny>,
+    #[serde(default)]
+    tab_type: Option<serde::de::IgnoredAny>,
+    #[serde(default)]
+    parent: Option<serde::de::IgnoredAny>,
+    #[serde(default)]
+    container: Option<serde::de::IgnoredAny>,
+    #[serde(default)]
+    socketed_in: Option<serde::de::IgnoredAny>,
+    #[serde(default)]
+    cell: Option<serde::de::IgnoredAny>,
+    #[serde(default)]
+    fetched_at: Option<serde::de::IgnoredAny>,
+    #[serde(default)]
+    fetched_at_age: Option<serde::de::IgnoredAny>,
+}
+
+impl From<PlaceRead> for ScopePlace {
+    fn from(read: PlaceRead) -> ScopePlace {
+        let PlaceRead {
+            realm,
+            kind,
+            id,
+            league,
+            ..
+        } = read;
+        ScopePlace {
+            realm,
+            kind,
+            id,
+            league: match kind {
+                PlaceKind::Stash => league,
+                PlaceKind::Character => None,
+            },
+        }
+    }
 }
 
 /// What a scope's place is: `stash` (a tab or a page) or `character`,
@@ -520,18 +582,10 @@ impl ScopePlace {
         if self.id.trim().is_empty() {
             return Some("a place names its id".to_string());
         }
-        match (self.kind, &self.league) {
-            (PlaceKind::Stash, None) => {
-                return Some(format!(
-                    "{named} is a stash location and names no league: a tab's id is its listing's within a league, so a stash place names its league"
-                ));
-            }
-            (PlaceKind::Character, Some(_)) => {
-                return Some(format!(
-                    "{named} is a character and names a league: a character is one place whatever its league, so a character place names none"
-                ));
-            }
-            _ => {}
+        if (self.kind, &self.league) == (PlaceKind::Stash, &None) {
+            return Some(format!(
+                "{named} is a stash location and names no league: a tab's id is its listing's within a league, so a stash place names its league"
+            ));
         }
         match (realm, &self.realm) {
             (Some(Realm::All), None) => Some(format!(
@@ -3146,13 +3200,18 @@ pub(crate) fn matched_at(
     // else the realm's — the age the scope line says (C118)
     let tree = json::to_json(&query.root);
     let tables = crate::corpus::class_table()?;
-    let mut coverage = match &within {
+    // under places, the places' own coverage and listing age alone: what
+    // the query names reads no list of a place outside them (C204)
+    let coverage = match &within {
         Some(within) => corpus.coverage_of(within),
-        None => corpus.coverage.clone(),
+        None => {
+            let mut coverage = corpus.coverage.clone();
+            if let Some(seen) = fixed_league(&tree).and_then(|league| corpus.list_seen_in(league)) {
+                coverage.span.list_seen = Some(seen);
+            }
+            coverage
+        }
     };
-    if let Some(seen) = fixed_league(&tree).and_then(|league| corpus.list_seen_in(league)) {
-        coverage.span.list_seen = Some(seen);
-    }
     let mut answer = Answer {
         before: None,
         snapshot_at_age: None,

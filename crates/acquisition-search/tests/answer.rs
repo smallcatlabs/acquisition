@@ -1926,7 +1926,10 @@ fn placed_ids(answer: &Value) -> Vec<(String, String)> {
 /// C204's property: an answer scoped to places holds, within each realm,
 /// the rows — in the order — of the answer whose query puts the places'
 /// terms, joined by `or`, before the same query, and its total and its
-/// undecided are that answer's; under all realms, each realm's so, in
+/// undecided are that answer's (a place covers the items lying in it and
+/// its pages; the one exception, an item whose own id is a place's id
+/// lying elsewhere, which an `id:` term selects, no GGG id space makes and
+/// no fixture here holds); under all realms, each realm's so, in
 /// the one order of the answer over every realm. Over sets of places —
 /// a tab, a tab of pages, a tab with one of its pages, a page, a tab in
 /// a folder, one id under two spellings of a league and under two
@@ -2262,8 +2265,8 @@ fn c204_rows_parted_by_their_location_are_each_places_answer() {
 }
 
 /// C204: a place's coordinate is whole, or the request is refused before
-/// any item is read — a stash place with no league, a character with
-/// one, a place with no realm under all realms, one of another realm
+/// any item is read — a stash place with no league, a place with no
+/// realm under all realms, one of another realm
 /// than the search's — by the check and by an answer asked unchecked
 /// alike; and under a realm the request leaves to the store, a place of
 /// another realm is the corpus's mismatch.
@@ -2274,7 +2277,6 @@ fn c204_a_place_short_of_its_coordinate_is_refused() {
     };
     for scope in [
         json!({ "realm": "pc", "places": [{ "kind": "stash", "id": "t1" }] }),
-        json!({ "realm": "pc", "places": [{ "kind": "character", "id": "c", "league": "Standard" }] }),
         json!({ "realm": "all", "places": [{ "kind": "stash", "id": "t1", "league": "Standard" }] }),
         json!({ "realm": "pc", "places": [{ "realm": "poe2", "kind": "stash", "id": "t1", "league": "Standard" }] }),
         json!({ "realm": "pc", "places": [{ "kind": "stash", "id": " ", "league": "Standard" }] }),
@@ -2304,4 +2306,151 @@ fn c204_a_place_short_of_its_coordinate_is_refused() {
         answer(&pc, &unresolved).unwrap_err().kind(),
         "realm_mismatch"
     );
+}
+
+/// C204: a place a row carries reads back as a scope's place. A stash
+/// row's `place` and a character row's, each put into `scope.places`
+/// unchanged — the keys a row's place carries beside its coordinate set
+/// aside, a character's league no part of its coordinate — answer for
+/// that place, as its coordinate alone does; a key no row's place
+/// carries is still refused.
+#[test]
+fn c204_a_rows_place_read_back_is_a_scope_place() {
+    let s = scoped_world();
+    let pc = load(&s, Some("pc"));
+    let every = as_json(&answer(&pc, &scoped("pc", &[], "", None)).unwrap());
+    let row_place = |id: &str| -> Value {
+        every["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["place"]["id"] == id)
+            .map(|r| r["place"].clone())
+            .unwrap_or_else(|| panic!("no row in {id}"))
+    };
+    for (id, coordinate) in [
+        ("s1", stash_at(None, "Standard", "s1")),
+        ("ch1", character_at(None, "ch1")),
+    ] {
+        let carried = row_place(id);
+        assert!(
+            carried.get("name").is_some(),
+            "a row's place whole: {carried}"
+        );
+        let whole =
+            as_json(&answer(&pc, &scoped("pc", std::slice::from_ref(&carried), "", None)).unwrap());
+        let alone = as_json(
+            &answer(
+                &pc,
+                &scoped("pc", std::slice::from_ref(&coordinate), "", None),
+            )
+            .unwrap(),
+        );
+        assert!(!in_order(&whole).is_empty(), "{id}");
+        assert_eq!(in_order(&whole), in_order(&alone), "{id}");
+        assert_eq!(whole["scope"]["places"], json!([coordinate]), "{id}");
+    }
+    assert!(
+        serde_json::from_value::<Request>(json!({ "scope": { "places": [
+            { "kind": "stash", "id": "t1", "league": "Standard", "leauge": "Standard" } ] } }))
+        .is_err(),
+        "a key no row's place carries"
+    );
+}
+
+/// C204: a place is held where the corpus holds it or one of its pages,
+/// whatever the membership: a map tab its listing retired, asked with the
+/// removed items, is held where its pages' items answer, and they are
+/// its rows.
+#[test]
+fn c204_a_retired_tab_is_held_by_its_pages() {
+    use acquisition_store::Endpoint;
+    let mut s = store();
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        json!([{ "id": "m9", "name": "Maps", "type": "MapStash" }]),
+        10,
+    );
+    let mut stash = |sub: Option<&str>, body: Value| {
+        s.record(
+            &Endpoint::Stash {
+                realm: "pc".into(),
+                league: "Standard".into(),
+                id: "m9".into(),
+                sub: sub.map(str::to_string),
+            },
+            &json!({ "realm": "pc", "league": "Standard" }),
+            200,
+            &body,
+            20,
+        )
+        .unwrap();
+    };
+    stash(
+        None,
+        json!({ "stash": { "id": "m9", "name": "Maps", "type": "MapStash", "items": [],
+            "children": [{ "id": "p9", "name": "Tier 1", "type": "MapStash", "parent": "m9",
+                           "metadata": { "items": 1 } }] } }),
+    );
+    stash(
+        Some("p9"),
+        json!({ "stash": { "id": "p9", "name": "Tier 1", "type": "MapStash", "parent": "m9",
+                           "items": [item("old", "", "Crimson Temple Map", "Normal", json!({}))] } }),
+    );
+    // the listing no longer names the map tab: it and its page retire
+    list_tabs(&mut s, "pc", "Standard", json!([tab("t1", "Rings")]), 30);
+    let all = acquisition_search::Corpus::load_of(
+        &s,
+        &intent(&s),
+        Some(&acquisition_search::Realm::parse("pc").unwrap()),
+        Membership::All,
+    )
+    .unwrap();
+    let mut asked = scoped("pc", &[stash_at(None, "Standard", "m9")], "", None);
+    asked.scope.membership = Membership::All;
+    let a = as_json(&answer(&all, &asked).unwrap());
+    assert_eq!(in_order(&a), ["old"], "{a}");
+    assert!(
+        a["scope"].get("places_not_held").is_none(),
+        "{}",
+        a["scope"]
+    );
+}
+
+/// C204: under places every part of the scope block is of the places
+/// asked: its listing age is their listing bases' alone, with or without
+/// a term that names their league — the stash list seen at 100, the
+/// character list at 10, and a scope of one stash tab.
+#[test]
+fn c204_a_scope_of_places_lists_its_own_listing_age() {
+    let mut s = store();
+    list_characters(
+        &mut s,
+        "pc",
+        json!([{ "id": "ch1", "name": "Exile", "league": "Standard", "level": 90 }]),
+        10,
+    );
+    list_tabs(&mut s, "pc", "Standard", json!([tab("t1", "Rings")]), 100);
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t1",
+        "Rings",
+        vec![item("r1", "Doom Loop", "Two-Stone Ring", "Rare", json!({}))],
+        110,
+    );
+    let pc = load(&s, Some("pc"));
+    let places = [stash_at(None, "Standard", "t1")];
+    let seen: Vec<Value> = ["", "league=Standard"]
+        .into_iter()
+        .map(|query| {
+            as_json(&answer(&pc, &scoped("pc", &places, query, None)).unwrap())["scope"]
+                ["list_seen"]
+                .clone()
+        })
+        .collect();
+    assert_eq!(seen, [json!(100), json!(100)]);
 }

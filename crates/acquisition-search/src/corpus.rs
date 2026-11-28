@@ -424,11 +424,15 @@ pub struct Corpus {
     pub(crate) locations: Vec<(LocationRow, i64)>,
 }
 
-/// What a set of places holds of a corpus (C204): the items lying in
-/// them — each place's own and a tab's pages' — as indexes into the
+/// What a set of places holds of a corpus (C204), resolved once and the
+/// one source of everything an answer says of its scope: the items lying
+/// in them — each place's own and a tab's pages' — as indexes into the
 /// corpus's items in its order, each once; the live locations they are,
-/// in the store's order; and which of the places the corpus holds no
-/// location or item of.
+/// in the store's order, whose coverage and listing age the scope block
+/// is ([`Corpus::coverage_of`]); and whether each place is held: the
+/// corpus holds an item at, or a live location of, the place or one of
+/// its pages, whatever the membership (a tab its listing retired is held
+/// where its pages' items answer).
 #[derive(Debug, Default)]
 pub(crate) struct Within {
     pub at: Vec<usize>,
@@ -918,9 +922,14 @@ impl Corpus {
         let held = places
             .iter()
             .map(|place| {
-                named.insert(place.clone());
-                named.extend(self.pages.get(place).into_iter().flatten().cloned());
-                self.ranges.contains_key(place) || live.contains(place)
+                let covers: Vec<Coordinate> = std::iter::once(place.clone())
+                    .chain(self.pages.get(place).into_iter().flatten().cloned())
+                    .collect();
+                let held = covers
+                    .iter()
+                    .any(|at| self.ranges.contains_key(at) || live.contains(at));
+                named.extend(covers);
+                held
             })
             .collect();
         let mut ranges: Vec<std::ops::Range<usize>> = named
@@ -1083,13 +1092,14 @@ pub(crate) fn currency_table() -> Result<(), SearchError> {
 }
 
 fn realm_needed(held: &[String], account: &str) -> SearchError {
+    let offered: Vec<Realm> = held
+        .iter()
+        .map(|realm| Realm::One(realm.clone()))
+        .chain([Realm::All])
+        .collect();
     SearchError::scope(
         "realm_needed",
-        format!(
-            "this store holds {} realms and a search names one in its scope: {}, or all",
-            held.len(),
-            held.join(" | ")
-        ),
+        crate::error::realm_needed_words(held.len(), &offered.iter().collect::<Vec<_>>(), false),
     )
     .offering_realms(held, account)
 }

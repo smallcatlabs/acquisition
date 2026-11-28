@@ -107,7 +107,8 @@ fn run_printed(base: &Path, command: &str) -> Output {
 /// a map tab whose item lies in its page — with matching items outside
 /// them, and every command the answer prints, each route and the
 /// continuation, runs as printed with the places it was printed from,
-/// its scope theirs alone; a word that is no place is refused before
+/// its scope theirs alone, and the sentences that say what a count
+/// counts name the places; a word that is no place is refused before
 /// the store is read.
 #[test]
 fn c204_a_search_of_places_prints_commands_that_keep_them() {
@@ -157,6 +158,32 @@ fn c204_a_search_of_places_prints_commands_that_keep_them() {
     assert!(
         shown.contains("searched in 2 places alone: tab t1 of Standard, tab m1 of Standard"),
         "{shown}"
+    );
+    // a count says what it counts (C146): the terms' denominator is the
+    // places asked, and so is a never-fetched count's
+    assert!(
+        shown.contains(
+            "each term counted alone over all live pc items in the 2 places asked, never over the matches"
+        ),
+        "{shown}"
+    );
+    let never = text(&acq(
+        &base,
+        &[
+            "--account",
+            USER,
+            "search",
+            "--realm",
+            "pc",
+            "--place",
+            "stash/Standard/t3",
+        ],
+    ));
+    assert!(
+        never.contains(
+            "never fetched: PremiumStash 1 of 1 (counted over the places asked and their pages, whatever the query asks"
+        ),
+        "{never}"
     );
     let commands = printed_commands(&shown);
     assert!(commands.iter().any(|c| c.contains("--next")), "{shown}");

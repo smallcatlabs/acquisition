@@ -80,7 +80,9 @@ fn an_id_that_is_a_tab_offers_the_search_of_it() {
 /// Over a store of several realms a request naming none is refused, and
 /// offered again once for each realm held: read in the request's words
 /// (C143, never a terminal's flag), and the request itself with that
-/// realm in its scope, saying its reading.
+/// realm in its scope, saying its reading. Under a scope of places only
+/// the realms its places allow are offered, each passing the request's
+/// own check, and the words name those alone.
 #[test]
 fn a_realm_needed_offers_the_request_in_each_realm() {
     let mut s = worked();
@@ -135,6 +137,39 @@ fn a_realm_needed_offers_the_request_in_each_realm() {
     // the store's own read, asked with no request, has none to offer
     let bare: SearchError = Corpus::load(&s, &intent(&s), None).err().unwrap();
     assert!(bare.to_json().get("offers").is_none());
+
+    // a scope of places (C204): every offer is a request the build
+    // accepts, so no realm a place contradicts is offered, and the words
+    // name the realms offered
+    for (place, realms) in [
+        (
+            json!({ "realm": "pc", "kind": "stash", "id": "t1", "league": "Standard" }),
+            &["pc", "all"][..],
+        ),
+        (
+            json!({ "kind": "stash", "id": "t1", "league": "Standard" }),
+            &["pc", "xbox"][..],
+        ),
+    ] {
+        let mut placed = request.clone();
+        placed.scope.places = vec![serde_json::from_value(place.clone()).unwrap()];
+        let e = placed.corpus(&s, &intent(&s)).err().unwrap().to_json();
+        assert_eq!(e["kind"], "realm_needed", "{e}");
+        let offers = offered(&e);
+        let named: Vec<String> = offers
+            .iter()
+            .map(|o| o.scope.realm.as_ref().unwrap().as_str().to_string())
+            .collect();
+        assert_eq!(named, realms, "{place}: {e}");
+        for offer in &offers {
+            offer.check().unwrap();
+            let corpus = offer.corpus(&s, &intent(&s)).unwrap();
+            acquisition_search::answer(&corpus, offer).unwrap();
+        }
+        let words = e["error"].as_str().unwrap();
+        assert!(words.contains("which its places allow"), "{words}");
+        assert_eq!(words.contains("or all"), realms.contains(&"all"), "{words}");
+    }
 }
 
 /// A refusal with no way on that is a request offers none: the key is

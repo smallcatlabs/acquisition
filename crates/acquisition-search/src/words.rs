@@ -80,9 +80,13 @@ const NEVER_FETCHED_NAMED: usize = 3;
 /// every surface (the MCP's `never_fetched_by_type`, the field's doc).
 const NEVER_FETCHED_SPAN: &str = "counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown";
 
+/// [`NEVER_FETCHED_SPAN`] under a scope that names places (C204): the
+/// count spans those places and their pages, not the realm.
+const NEVER_FETCHED_PLACES_SPAN: &str = "counted over the places asked and their pages, whatever the query asks, since what a never-fetched location holds is unknown";
+
 /// The never fetched, said by type: ` never fetched: MapStash 2489 of
 /// 2582, …`, the largest named and the rest counted.
-fn never_fetched_text(by_type: &[crate::tabs::TabType]) -> String {
+fn never_fetched_text(by_type: &[crate::tabs::TabType], places: bool) -> String {
     if by_type.is_empty() {
         return " never fetched".to_string();
     }
@@ -102,8 +106,12 @@ fn never_fetched_text(by_type: &[crate::tabs::TabType]) -> String {
     // why a ring query lists map tabs: the count ignores the query, and
     // the line says so as the MCP description does (C146)
     format!(
-        " never fetched: {} ({NEVER_FETCHED_SPAN})",
-        named.join(", ")
+        " never fetched: {} ({})",
+        named.join(", "),
+        match places {
+            true => NEVER_FETCHED_PLACES_SPAN,
+            false => NEVER_FETCHED_SPAN,
+        }
     )
 }
 
@@ -332,7 +340,10 @@ pub fn never_fetched_words(scope: &crate::answer::ScopeOut, now: i64) -> String 
     format!(
         "{}{} · {}",
         plural(scope.coverage.never_fetched, "location", "locations"),
-        never_fetched_text(&scope.coverage.never_fetched_by_type),
+        never_fetched_text(
+            &scope.coverage.never_fetched_by_type,
+            !scope.places.is_empty()
+        ),
         match scope.coverage.span.list_seen {
             Some(_) => format!(
                 "location lists seen, the oldest {}",
@@ -972,10 +983,11 @@ pub fn reasons_left_out_words(n: usize, at: &str) -> String {
     )
 }
 
-/// What the terms block counts over.
+/// What the terms block counts over: the scope as resolved, its places
+/// where it names any (C204), else every league of its realm.
 pub fn terms_words(scope: &crate::answer::ScopeOut) -> String {
     format!(
-        "each term counted alone over all {} {} in all leagues, never over the matches",
+        "each term counted alone over all {} {} {}, never over the matches",
         match scope.membership {
             Membership::Live => "live",
             Membership::All => "live and removed",
@@ -984,6 +996,11 @@ pub fn terms_words(scope: &crate::answer::ScopeOut) -> String {
         match &scope.realm {
             Realm::All => "items of every realm".to_string(),
             Realm::One(realm) => format!("{realm} items"),
+        },
+        match scope.places.len() {
+            0 => "in all leagues".to_string(),
+            1 => "in the place asked".to_string(),
+            n => format!("in the {n} places asked"),
         }
     )
 }

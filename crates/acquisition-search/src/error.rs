@@ -205,6 +205,36 @@ impl Offered {
     }
 }
 
+/// What a search over a store of `held` realms that names none is
+/// refused in: the realms it may name, `offered`, each one a request the
+/// build accepts, and where `narrowed`, that the request's places allow
+/// no other (C204).
+pub(crate) fn realm_needed_words(held: usize, offered: &[&Realm], narrowed: bool) -> String {
+    let ones: Vec<&str> = offered
+        .iter()
+        .filter(|r| matches!(r, Realm::One(_)))
+        .map(|r| r.as_str())
+        .collect();
+    let all = offered.iter().any(|r| **r == Realm::All);
+    let named = match (ones.is_empty(), all) {
+        (false, true) => format!("{}, or all", ones.join(" | ")),
+        (false, false) => ones.join(" | "),
+        (true, true) => "all".to_string(),
+        (true, false) => {
+            return format!(
+                "this store holds {held} realms and a search names one in its scope, and no realm takes every place this one names: under all realms each place names its own realm, and under one realm every place is of it"
+            );
+        }
+    };
+    format!(
+        "this store holds {held} realms and a search names one in its scope: {named}{}",
+        match narrowed {
+            true => ", which its places allow",
+            false => "",
+        }
+    )
+}
+
 impl SearchError {
     pub(crate) fn scope(kind: &'static str, message: impl Into<String>) -> SearchError {
         SearchError::Scope {
@@ -250,14 +280,22 @@ impl SearchError {
     /// the request in that realm — named, where it named no account,
     /// for the account whose store was read, as every request an answer
     /// holds is: with a second account known a request naming none is
-    /// refused.
+    /// refused. An offer is a request the build accepts: one that
+    /// [`Request::check`] refuses — a realm a place of the request
+    /// contradicts (C204) — is not offered, and a realm refusal's words
+    /// name the realms offered ([`realm_needed_words`]).
     pub(crate) fn asked_by(mut self, request: &Request) -> SearchError {
-        if let SearchError::Scope { offers, .. } = &mut self {
-            // places that name no realm are of one realm: all realms is
-            // no way on for them (C204)
-            if request.scope.places.iter().any(|p| p.realm.is_none()) {
-                offers.retain(|offer| !matches!(offer.realm, Some((Realm::All, _))));
-            }
+        if let SearchError::Scope {
+            kind,
+            message,
+            offers,
+        } = &mut self
+        {
+            let before = offers.len();
+            let held = offers
+                .iter()
+                .filter(|o| matches!(o.realm, Some((Realm::One(_), _))))
+                .count();
             for offer in offers.iter_mut() {
                 if let Some((realm, account)) = &offer.realm {
                     let mut asked = request.clone();
@@ -265,6 +303,16 @@ impl SearchError {
                     asked.scope.account.get_or_insert_with(|| account.clone());
                     offer.request = Some(asked);
                 }
+            }
+            offers.retain(|offer| {
+                offer.realm.is_none() || offer.request.as_ref().is_some_and(|r| r.check().is_ok())
+            });
+            if *kind == "realm_needed" {
+                let offered: Vec<&Realm> = offers
+                    .iter()
+                    .filter_map(|o| o.realm.as_ref().map(|(realm, _)| realm))
+                    .collect();
+                *message = realm_needed_words(held, &offered, offers.len() < before);
             }
         }
         self
