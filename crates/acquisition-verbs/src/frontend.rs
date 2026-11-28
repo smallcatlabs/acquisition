@@ -347,13 +347,14 @@ impl Frontend {
     }
 
     /// C13 (a real-mode daemon is a human's act): the shell line that
-    /// starts a daemon in this world, as printed — the provider when it
-    /// is not the default, and always this frontend's store root (C147,
-    /// the world it acts on), set in the declared shell's own syntax
-    /// (C156), so it runs as printed beside this frontend whatever the
-    /// shell's own `ACQ_STORE_DIR` names (the README, "Your agent"). The
-    /// default root is named too: left out, the command would start a
-    /// daemon in the world the shell's environment names.
+    /// starts a daemon in this world, as printed — always this frontend's
+    /// provider and store root (C147, the world it acts on), set in the
+    /// declared shell's own syntax (C156), so it runs as printed beside
+    /// this frontend whatever the shell's own `ACQ_PROVIDER` and
+    /// `ACQ_STORE_DIR` name (the README, "Your agent"). The defaults are
+    /// named too: left out, the real provider or the default root, the
+    /// command would start a daemon in the world the shell's environment
+    /// names.
     pub fn start_command(&self) -> String {
         self.start_command_in(Shell::of_environment())
     }
@@ -363,17 +364,17 @@ impl Frontend {
         self.command_in(shell, "acq auth check")
     }
 
-    /// `command` as it runs in this frontend's world from a terminal of
-    /// `shell`: the provider when it is not the default, and the store root
-    /// always, set in the shell's own syntax (C147, C156), whatever that
-    /// terminal's own environment names.
+    /// `command` as it runs in this frontend's whole world from a terminal
+    /// of `shell`: its provider and its store root, each always, the
+    /// defaults included, set in the shell's own syntax (C147, C156),
+    /// whatever that terminal's own environment names (a terminal that
+    /// exports `ACQ_PROVIDER=mock` repairs the real world all the same).
     fn command_in(&self, shell: Shell, command: &str) -> String {
         let root = self.root.display().to_string();
-        let mut env = Vec::new();
-        if self.provider != GGG {
-            env.push((acquisition_protocol::provider::KNOB, self.provider));
-        }
-        env.push(("ACQ_STORE_DIR", root.as_str()));
+        let env = [
+            (acquisition_protocol::provider::KNOB, self.provider),
+            ("ACQ_STORE_DIR", root.as_str()),
+        ];
         shell.with_environment(&env, command)
     }
 

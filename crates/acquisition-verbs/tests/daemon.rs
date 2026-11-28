@@ -655,7 +655,9 @@ async fn a_failed_child_the_daemon_does_not_know_is_no_result_live() {
 /// another world (the session's scratch world), prints a command that
 /// names the default root as `ACQ_STORE_DIR`. Copied into that
 /// environment it starts the daemon in the frontend's world, not the
-/// environment's.
+/// environment's. The default provider is named as the default root is:
+/// a real-mode frontend's person's acts say `ACQ_PROVIDER=ggg` beside an
+/// environment that names the mock.
 #[test]
 fn c147_the_printed_start_command_names_the_default_world_too() {
     let s = session("printed-world");
@@ -681,6 +683,29 @@ fn c147_the_printed_start_command_names_the_default_world_too() {
         command.starts_with(&format!("ACQ_PROVIDER=mock ACQ_STORE_DIR={root} ")),
         "the command does not name the frontend's world: {command}"
     );
+    // the default provider is named too: a real-mode frontend's person's
+    // acts, made while this terminal's environment exports
+    // `ACQ_PROVIDER=mock`, name the real provider, or pasted here they
+    // would act on the mock world under that root. Words only: nothing is
+    // run in real mode.
+    assert_eq!(std::env::var("ACQ_PROVIDER").as_deref(), Ok("mock"));
+    let real = Frontend {
+        provider: acquisition_protocol::provider::GGG,
+        ..frontend
+    };
+    let start = real.start_command_in(Shell::Posix);
+    assert!(
+        start.starts_with(&format!("ACQ_PROVIDER=ggg ACQ_STORE_DIR={root} ")),
+        "{start}"
+    );
+    for act in [
+        acquisition_verbs::frontend::Act::StartDaemon,
+        acquisition_verbs::frontend::Act::LogIn,
+        acquisition_verbs::frontend::Act::StopDaemon,
+    ] {
+        let said = real.act(act);
+        assert!(said.contains("ACQ_PROVIDER=ggg"), "{act:?}: {said}");
+    }
 }
 
 /// C147, a door and a ledger read take the world they act on: a

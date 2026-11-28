@@ -154,10 +154,11 @@ fn a_job_tool_with_no_daemon_names_the_command_that_starts_one() {
 /// A remedy naming `ACQ_IDLE_SHUTDOWN=3600 acq auth check` and nothing
 /// of the world the server runs in, typed as printed beside a mock server
 /// with its store elsewhere, would start a daemon for another provider
-/// and store. The printed command carries the provider when it is not the
-/// default and the store directory when the server has one set, quoted for a
-/// shell — here the harness's mock world, and a real-mode server over the same
-/// directory, which names no provider.
+/// and store. The printed command carries the provider, the default
+/// included, and the store directory, quoted for a shell — here the
+/// harness's mock world, and a real-mode server over the same directory,
+/// which names `ACQ_PROVIDER=ggg`, so a terminal exporting the mock repairs
+/// the real world all the same.
 #[test]
 fn the_no_daemon_remedy_names_the_provider_and_store_the_server_runs_with() {
     let scratch = harness::scratch("mcp-remedy-world");
@@ -169,7 +170,7 @@ fn the_no_daemon_remedy_names_the_provider_and_store_the_server_runs_with() {
     let store = Shell::Posix.quoted(&base.join("store").display().to_string());
     for (provider, prefix) in [
         ("mock", format!("ACQ_PROVIDER=mock ACQ_STORE_DIR={store} ")),
-        ("ggg", format!("ACQ_STORE_DIR={store} ")),
+        ("ggg", format!("ACQ_PROVIDER=ggg ACQ_STORE_DIR={store} ")),
     ] {
         let mut mcp = Mcp::start(
             &base,
