@@ -12,10 +12,10 @@ better Acquisition that is agent-friendly and agent-forward.
 
 - **The series approved on 2026-11-28** runs one step at a time. The
   design of the search's answers shaped for a tree is ruled (C204,
-  #358; `briefs/tree-answers-design.md`) and `Step: next-b6` is
-  closed. Left, in order: `next-b2`, then the tree answers' build
-  (#362). The desktop GUI is a frontend of its own (C202), its order
-  of work ruled (`briefs/desktop-design.md`, §4).
+  #358); `Step: next-b6` and `Step: next-b2` are closed. Left: the
+  tree answers' build (#362, `briefs/tree-answers.md`). The desktop
+  GUI is a frontend of its own (C202), its order of work ruled
+  (`briefs/desktop-design.md`, §4).
 - **The programme after the whole-project review**
   (`audits/whole-review-2026-11/NEXT.md`, run as
   `audits/meta-2026-11/README.md` amends it; its closes are
@@ -42,8 +42,8 @@ names a wait not yet met, without a planning session; an item leaves
 when its step closes or the owner strikes it.
 
 1. The programme's later steps, each a row of `NEXT.md`'s table:
-   A4's 33 drafted issues, filed at his word; B2 (in the series
-   above) and B5's account half, whose waits are met; B1 waits on
+   A4's 33 drafted issues, filed at his word; B5's account half,
+   whose wait is met; B2's rest, verb by verb (#366); B1 waits on
    his ruling. Where they stand against the items below is the
    owner's (its decision 1).
 2. The desktop GUI (C202), in the order of `briefs/desktop-design.md`
