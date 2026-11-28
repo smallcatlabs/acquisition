@@ -55,6 +55,7 @@ pub(crate) use choke::PACING_FLOOR;
 mod limiter;
 mod policy;
 mod session;
+pub(crate) use session::sets_session;
 #[cfg(test)]
 #[path = "ratelimit/tests/spec.rs"]
 mod spec;

@@ -243,6 +243,7 @@ fn close_route(door: &Door, route: &str, url_path: &str) {
             unreachable: false,
             headers: &Value::Null,
             wait: Duration::ZERO,
+            session_set: false,
         });
     }
 }

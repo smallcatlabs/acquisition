@@ -2216,6 +2216,7 @@ async fn a_send_parked_in_the_gate_is_refused_after_a_trip() {
         block: false,
         unreachable: false,
         wait: Duration::ZERO,
+        session_set: false,
     });
     release_tx.send(()).unwrap();
     head.await.unwrap().unwrap();

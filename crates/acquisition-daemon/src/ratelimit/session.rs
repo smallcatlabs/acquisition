@@ -102,6 +102,16 @@ impl SiteSession {
     }
 }
 
+/// Whether a reply's `headers` set a session: what a send's journal line
+/// says, so a run's sessions are counted from the journal (C205). The
+/// value itself is never recorded.
+pub(crate) fn sets_session(headers: &HeaderMap) -> bool {
+    headers
+        .get_all(SET_COOKIE)
+        .iter()
+        .any(|value| issued(value).is_some())
+}
+
 /// The `Cookie` value a `Set-Cookie` that names the session sends back:
 /// its first pair, the name and the value, without the attributes.
 fn issued(set_cookie: &HeaderValue) -> Option<HeaderValue> {

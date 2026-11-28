@@ -100,6 +100,7 @@ fn idle_verdict_follows_the_clock_the_connections_and_the_queue() {
         unreachable: false,
         headers: &ggg,
         wait: Duration::ZERO,
+        session_set: false,
     });
     assert!(daemon.rails().halted().is_some(), "the tripwire tripped");
     assert!(

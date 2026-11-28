@@ -413,6 +413,10 @@ pub struct SendReport<'a> {
     /// refresh entering the choke) to dispatch, on the monotonic clock.
     /// Pacing made observable without recording reasons.
     pub wait: Duration,
+    /// C205: the reply set GGG's anonymous session (`Set-Cookie:
+    /// POESESSID`). The line says so as `"session": "set"`, and never the
+    /// value.
+    pub session_set: bool,
 }
 
 pub struct Rails {
@@ -972,6 +976,9 @@ impl Rails {
         if let Some(shape) = report.shape {
             line["shape"] = Value::String(shape.as_str().to_string());
         }
+        if report.session_set {
+            line["session"] = Value::String("set".into());
+        }
         if !report.headers.is_null() {
             line["headers"] = report.headers.clone();
         }
@@ -1112,6 +1119,7 @@ mod tests {
                 &Value::Null
             },
             wait: Duration::ZERO,
+            session_set: false,
         }
     }
 
@@ -1881,6 +1889,7 @@ mod tests {
             rate: &rate,
             headers: &headers,
             shape: Some(BlockShape::of(&body)),
+            session_set: crate::ratelimit::sets_session(&response),
             ..report(Some(403))
         });
         // A 302 whose `Location` carries a sentinel in its user
@@ -1938,6 +1947,9 @@ mod tests {
             "token-request-limit"
         );
         assert!(lines[3]["headers"]["www-authenticate"].is_string());
+        // C205: the session the reply set is marked, its value nowhere.
+        assert_eq!(lines[3]["session"], "set");
+        assert_eq!(lines[1]["session"], Value::Null);
         assert_eq!(lines[4]["status"], 302);
         assert_eq!(
             lines[4]["headers"]["location"],
@@ -1945,9 +1957,9 @@ mod tests {
         );
 
         // A line's keys are the report's: the writer names nothing else.
-        const KEYS: [&str; 13] = [
+        const KEYS: [&str; 14] = [
             "ts", "pid", "method", "route", "path", "status", "error", "ok", "counted", "rate",
-            "wait_ms", "shape", "headers",
+            "wait_ms", "shape", "headers", "session",
         ];
         for line in &lines[1..] {
             for key in line.as_object().unwrap().keys() {

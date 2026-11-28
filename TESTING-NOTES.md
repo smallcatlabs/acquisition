@@ -72,8 +72,9 @@ suite.
 The send journal records what the product emits: pid, method, route
 (the endpoint key with its account, `stash@Alice#1234`), status,
 `counted`, every rate header, a timestamp on the daemon's clock, and
-`wait_ms` (held from dispatcher-ready to transport dispatch); a non-2xx
-adds the response headers, which for a failed HEAD probe is the whole
+`wait_ms` (held from dispatcher-ready to transport dispatch); a reply
+that set GGG's session adds `"session": "set"` (C205), never the value;
+a non-2xx adds the response headers, which for a failed HEAD probe is the whole
 of the evidence. Every harness daemon journals;
 `assert_journal_matches_wire` holds the journal equal to what the test
 server received, so the journal's own failure is caught by the recorder

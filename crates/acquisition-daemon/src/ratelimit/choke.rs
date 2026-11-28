@@ -668,6 +668,9 @@ impl ChokePoint {
             Ok(()) => self.carry(&permit, request, deadline).await,
             Err(error) => Err(error),
         };
+        let session_set = sent
+            .as_ref()
+            .is_ok_and(|answer| sets_session(&answer.headers));
         let (policy, retry_after, raw, headers) = sent.as_ref().map_or_else(
             |_| {
                 (
@@ -780,6 +783,7 @@ impl ChokePoint {
             verdict,
             false,
             wait,
+            session_set,
         );
         let status = completed.as_ref().ok().map(|(status, _)| status.as_u16());
         if blocked || unreachable {
@@ -919,6 +923,9 @@ impl ChokePoint {
                 .note_lost_send(endpoint, self.now());
         }
         let status = result.as_ref().ok().map(|answer| answer.status.as_u16());
+        let session_set = result
+            .as_ref()
+            .is_ok_and(|answer| sets_session(&answer.headers));
         let rate = result
             .as_ref()
             .map(|answer| rate_limit_snapshot(&answer.headers))
@@ -972,6 +979,7 @@ impl ChokePoint {
             verdict,
             counted,
             wait,
+            session_set,
         );
         match (classification, result) {
             (ResponseClassification::Success, Ok((status, Ok(body))))
@@ -1042,6 +1050,7 @@ impl ChokePoint {
         verdict: Option<Verdict>,
         counted: bool,
         wait: Duration,
+        session_set: bool,
     ) -> Option<acquisition_store::world::RouteClosure> {
         let (outcome, ok) = match (result, protocol_failure) {
             (_, Some(error)) => (format!("protocol failure: {error}"), false),
@@ -1072,6 +1081,7 @@ impl ChokePoint {
             block: verdict.is_some_and(|verdict| verdict.block),
             unreachable: verdict.is_some_and(|verdict| verdict.unreachable),
             wait,
+            session_set,
         });
         let mut sends = self.sends.lock().unwrap();
         if sends.len() >= SEND_HISTORY {

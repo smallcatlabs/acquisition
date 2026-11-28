@@ -1898,8 +1898,9 @@ fn a_login_and_a_refresh_leave_no_token_in_any_file_of_the_world() {
 /// request of the daemon's that sends back none it issued (N61): a login
 /// (the code exchange and the profile), a probe and a GET, a GET sent
 /// unprobed, and a refresh are issued one session between them, so each
-/// send after the first carried it. Its value, like a token's, is in no
-/// file of the world, the daemon's log or its journal.
+/// send after the first carried it, and the journal marks the first
+/// send's line alone. Its value, like a token's, is in no file of the
+/// world, the daemon's log or its journal.
 #[test]
 fn c205_a_run_against_the_mock_is_issued_one_session_and_keeps_it_out_of_every_file() {
     let clock = Arc::new(ParkingClock::new());
@@ -1960,6 +1961,16 @@ fn c205_a_run_against_the_mock_is_issued_one_session_and_keeps_it_out_of_every_f
             assert!(sends.len() >= 5, "{sends:?}");
             let issued = door.mock().sessions();
             assert_eq!(issued, ["mock-session-1"], "over {sends:?}");
+            // The journal counts it: the first send's line alone says
+            // its reply set a session, and none holds the value.
+            let marked: Vec<bool> = door
+                .journal()
+                .iter()
+                .map(|send| send["session"] == "set")
+                .collect();
+            let mut expected = vec![false; marked.len()];
+            expected[0] = true;
+            assert_eq!(marked, expected, "over {sends:?}");
 
             let mut read = files_under(&dir);
             read.push(("the daemon log".into(), door.log_text().into_bytes()));
