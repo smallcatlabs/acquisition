@@ -1278,9 +1278,10 @@ async fn submit_as(door: &mut Door, kind: &str, params: Value, account: &str) ->
     }
 }
 
-/// C201 with C87 — a rename while jobs wait under the old name, and
-/// the audit's inference (a job queued under an old name may escape an
-/// apply's spent check and be sent twice) as far as it holds. Jobs keep
+/// C201 with C87 — a rename while jobs of the account are sent or wait
+/// under the old name, and the audit's inference (a job queued under an
+/// old name may escape an apply's spent check and be sent twice) as far
+/// as it holds. Jobs keep
 /// the name they were submitted under. A forced refresh whose answer
 /// renames `scenario-user` to `New#2` is held on the wire beside a held
 /// GET, the gate's two places; queued at the gate behind them, an
@@ -1300,11 +1301,18 @@ async fn submit_as(door: &mut Door, kind: &str, params: Value, account: &str) ->
 ///   `refresh::c201_landings_across_a_rename_whose_index_write_failed_keep_one_file`
 ///   holds for both names.
 ///
-/// The two that fail say the name the account has now. So an apply for
-/// the new name, whose spent check matches open jobs by that name, sends
-/// a request twice only inside that member's send.
+/// The held GET, on the wire when the rename lands, ends as sent, listed
+/// under the old name too. The two that fail say the name the account
+/// has now.
+///
+/// So the window: an apply for the new name, whose spent check matches
+/// open jobs by that name, counts no request of the account that is
+/// being sent under the old name while it runs: one on the wire across
+/// the rename, as the held GET, or a member of the renaming flight. Such
+/// a request may be sent twice. A job under the old name not yet sent
+/// when the rename lands is never sent.
 #[test]
-fn jobs_under_a_name_the_account_was_renamed_from_are_sent_only_from_the_renaming_flight() {
+fn at_a_rename_only_old_named_jobs_on_the_wire_or_in_its_flight_are_sent() {
     const OLD: &str = "scenario-user";
     let clock = Arc::new(ParkingClock::new());
     let sessions = stale_session(&clock);
@@ -1369,11 +1377,11 @@ fn jobs_under_a_name_the_account_was_renamed_from_are_sent_only_from_the_renamin
         let member = submit_as(&mut door, routes[2].0, routes[2].1.clone(), OLD).await;
         let picked_after = submit_as(&mut door, routes[1].0, routes[1].1.clone(), OLD).await;
         door.quiet().await;
+        let on_the_wire = gets.lock().unwrap().clone();
         assert_eq!(
-            gets.lock().unwrap().len(),
+            on_the_wire.len(),
             1,
-            "only the held GET is on the wire before the refresh ends: {:?}",
-            gets.lock().unwrap()
+            "only the held GET is on the wire before the refresh ends: {on_the_wire:?}"
         );
 
         release_refresh.send(true).unwrap();
@@ -1406,9 +1414,16 @@ fn jobs_under_a_name_the_account_was_renamed_from_are_sent_only_from_the_renamin
             let (job, outcome) = door.await_terminal(id).await;
             assert_eq!(job.state, JobState::Done, "{outcome:?}");
         }
-
+        let (job, _) = door.await_terminal(blocker).await;
         assert_eq!(
-            *gets.lock().unwrap(),
+            job.account.as_deref(),
+            Some(OLD),
+            "the GET on the wire across the rename is listed under its old name"
+        );
+
+        let received = gets.lock().unwrap().clone();
+        assert_eq!(
+            received,
             [
                 (paths[0].clone(), "at-old".to_string()),
                 (paths[3].clone(), String::new()),
