@@ -934,12 +934,20 @@ impl Corpus {
     /// row's, and its basis this corpus's (#395, a resident corpus's
     /// item by id).
     pub fn shown(&self, id: &str, now: i64) -> Result<Option<ShownItem>, SearchError> {
-        let Some(&at) = self.ids.get(id) else {
+        let Some(held) = self.held(id) else {
             return Ok(None);
         };
-        let mut shown = ShownItem::of(self.items[at].clone(), category_tables()?);
+        let mut shown = ShownItem::of(held.clone(), category_tables()?);
         shown.aged(now);
         Ok(Some(shown))
+    }
+
+    /// The item `id` as this corpus holds it, with its place, through
+    /// the index of ids [`Corpus::shown`] reads: none where the corpus
+    /// holds no item `id`. A reader that wants where an item lies reads
+    /// it here, with no scan of the items and no clone.
+    pub fn held(&self, id: &str) -> Option<&Held> {
+        self.ids.get(id).map(|&at| &self.items[at])
     }
 
     /// What `places` hold of this corpus ([`Within`]), each place by its

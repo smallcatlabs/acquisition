@@ -1424,6 +1424,19 @@ fn a_held_corpus_shows_an_item_by_id_as_show_does_with_no_store() {
     );
     drop((s, intent));
     for (id, shown) in ids.iter().zip(&shown) {
+        // the held item by id is the item at its place, as the corpus
+        // lists it
+        let at = corpus.held(id).unwrap();
+        let listed = corpus
+            .items()
+            .iter()
+            .find(|held| held.item.facts.id == *id)
+            .unwrap();
+        assert!(std::ptr::eq(at, listed), "{id}");
+        assert_eq!(
+            serde_json::to_value(&at.place).unwrap(),
+            serde_json::to_value(&listed.place).unwrap()
+        );
         let held = serde_json::to_value(corpus.shown(id, now).unwrap().unwrap()).unwrap();
         for key in [
             "item",
@@ -1439,6 +1452,7 @@ fn a_held_corpus_shows_an_item_by_id_as_show_does_with_no_store() {
     assert!(ids.iter().any(|id| id == "priced"), "{ids:?}");
     for absent in ["gone", "w2", "nope"] {
         assert!(corpus.shown(absent, now).unwrap().is_none(), "{absent}");
+        assert!(corpus.held(absent).is_none(), "{absent}");
     }
 }
 
