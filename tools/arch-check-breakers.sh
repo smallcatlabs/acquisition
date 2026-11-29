@@ -26,7 +26,9 @@
 # second member, by the daemon again, through an alias the workspace
 # declares and the daemon inherits, or through a non-member crate the
 # daemon links, one of them named as the transport crate is; a member but the daemon linking the transport crate; and
-# the transport crate linking a member; any other HTTP client,
+# the transport crate linking a member; the listener's edges (§5, C207)
+# refuse the listener's crate linking a member and the MCP, the daemon or
+# the search linking it; any other HTTP client,
 # a stand-in under a client's name, declared by a member, reached
 # through a non-member crate, or taken by the daemon's tests, and hyper
 # or hyper-util named by a member though axum may bring hyper to serve,
@@ -73,7 +75,7 @@ files=(Cargo.toml Cargo.lock crates/acquisition-plan/Cargo.toml crates/acquisiti
        crates/acquisition-client/tests/harness/mod.rs crates/acquisition-daemon/src/daemon/routes.rs tools/persist-verify.py tools/tracer-verify.py
        crates/acquisition-daemon/src/ratelimit.rs crates/acquisition-daemon/src/auth.rs crates/acquisition-daemon/src/daemon/kinds.rs
        crates/acquisition-transport/Cargo.toml crates/acquisition-daemon/src/ratelimit/choke.rs crates/acquisition-daemon/src/daemon.rs
-       .cargo/mutants.toml crates/acquisition-daemon/src/ratelimit/limiter.rs)
+       .cargo/mutants.toml crates/acquisition-daemon/src/ratelimit/limiter.rs crates/acquisition-loopback/Cargo.toml)
 for f in "${files[@]}"; do mkdir -p "$scratch/keep/$(dirname "$f")"; cp "$f" "$scratch/keep/$f"; done
 restore() {
   local f
@@ -232,6 +234,12 @@ run_case 'the daemon'"'"'s tests take another client'             refuse 'acquis
 run_case 'the CLI names hyper itself'                            refuse 'acquisition-cli        reaches hyper outside the transport crate' adddep crates/acquisition-cli/Cargo.toml 'hyper = "1"'
 run_case 'the HTTP client reader walks no member'               refuse 'the HTTP client reader walked 0 members' tool '| "read\t\($name[$m])",' '| empty,'
 run_case 'the store names hyper-util itself'                     refuse 'acquisition-store      reaches hyper-util outside the transport crate' adddep crates/acquisition-store/Cargo.toml 'hyper-util = "0.1"'
+echo '== the code: the loopback listener'"'"'s crate (C207, C1)'
+LP='acquisition-loopback = { path = "../acquisition-loopback" }'
+run_case 'the listener crate links a member'                     refuse 'acquisition-loopback   links acquisition-protocol' adddep crates/acquisition-loopback/Cargo.toml 'acquisition-protocol = { path = "../acquisition-protocol" }'
+run_case 'the MCP links the listener crate'                      refuse 'acquisition-loopback   is linked by acquisition-mcp' adddep crates/acquisition-mcp/Cargo.toml "$LP"
+run_case 'the daemon links the listener crate'                   refuse 'acquisition-daemon     links acquisition-loopback —' adddep crates/acquisition-daemon/Cargo.toml "$LP"
+run_case 'the search links the listener crate'                   refuse 'acquisition-search     links acquisition-loopback —' adddep crates/acquisition-search/Cargo.toml "$LP"
 # C169: the stack the Rust daemon has presented. Each refusal is matched
 # on the line of the graph that differs, never on the verdict alone, so a
 # case green for another line's reason fails here.

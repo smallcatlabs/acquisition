@@ -7,6 +7,7 @@ name = "acquisition-cli"
 version = "1.0.0-alpha.1"
 dependencies = [
  "acquisition-client",
+ "acquisition-loopback",
  "acquisition-plan",
  "acquisition-protocol",
  "acquisition-search",
@@ -60,6 +61,16 @@ dependencies = [
  "tempfile",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "acquisition-loopback"
+version = "1.0.0-alpha.1"
+dependencies = [
+ "anyhow",
+ "axum",
+ "getrandom 0.4.3",
+ "tokio",
 ]
 
 [[package]]

@@ -24,9 +24,11 @@ acquisition-store = { path = "../acquisition-store" }
 acquisition-plan = { path = "../acquisition-plan" }
 acquisition-search = { path = "../acquisition-search" }
 acquisition-verbs = { path = "../acquisition-verbs" }
+# the listener `acq web` serves on and the opener it and `auth` call (C207)
+acquisition-loopback = { path = "../acquisition-loopback" }
 clap.workspace = true
-# `acq web` (C139): the loopback listener, over the hyper and tower the
-# lock already holds; HTTP/1 alone, no default features.
+# `acq web` (C139): its routes and its server, over the hyper and tower
+# the lock already holds; HTTP/1 alone, no default features.
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "query", "form"] }
 
 # ---- the workspace's feature pins ----------------------------------------
@@ -43,7 +45,7 @@ axum = { version = "0.8", default-features = false, features = ["http1", "tokio"
 # acq-mcp links it through rmcp's chrono.
 num-traits = { version = "0.2", features = ["std"] }
 # getrandom `std`, `sys_rng`: proptest 1.12's rand 0.10; acq-mcp links it
-# through rmcp's uuid, and acq draws its web token from it.
+# through rmcp's uuid, and acq's listener mints its token with it.
 getrandom = { version = "0.4", features = ["std", "sys_rng"] }
 
 [target.'cfg(unix)'.dependencies]

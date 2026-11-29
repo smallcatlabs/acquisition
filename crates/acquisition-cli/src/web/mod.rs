@@ -14,31 +14,22 @@
 //!
 //! # As built
 //!
-//! - **C138, the listener** (verbatim): The web UI's listener binds
-//!   127.0.0.1 on a random port, mints a per-launch token that every
-//!   link and form action carries, refuses a request whose Host or
-//!   Origin is not its own, serves no CORS, and mutates only by POST. Its
-//!   routes are private to its page and unversioned, carrying the verbs'
-//!   own documents, so they are no third surface (C12, two surfaces).
-//!   Here: the token is every route's first path segment, so a request
-//!   without it meets no route; the guard compares the Host header with
-//!   the bound address and an Origin, where one is sent, with the
-//!   server's own, before any route runs; each mutation — apply, the
-//!   league list's fetch, a saved search's write and its clear, the
-//!   listing of a league's stash tabs or characters — is a POST, the
-//!   first four on routes that are POST alone, so a GET on them is refused
-//!   by its method, and the listings on the place pages' own routes, whose
-//!   GET reads and writes nothing (#284); no
-//!   response carries an `Access-Control-*` header. Every response says
-//!   `Referrer-Policy: same-origin`: the browser's fetch of an item's art
-//!   (C140) carries no referrer, so the token never reaches the image
-//!   host, nor does a person's opening of a site search's link back to
-//!   the trade site (C195), the one link of the pages that leaves the
-//!   server, drawn with `target="_blank" rel="noopener"`; while a form posted to the server itself carries its real
-//!   Origin — under `no-referrer` the Fetch standard serialises a POST's
-//!   Origin as `null`, which the guard refuses. A content policy admits
-//!   images from that host alone and scripts and styles from the server
-//!   alone.
+//! - **C138, the listener** (its words, and why each header is what it
+//!   is, stand in the module doc of `acquisition-loopback`): the bind,
+//!   the token, the guard with every header it sets and the opener are
+//!   that crate's (C207, one guard), and this module mounts its routes
+//!   through its builder, which puts each under the token and the guard
+//!   before them. Its routes are private to its pages. Each mutation —
+//!   apply, the league list's fetch, a saved search's write and its
+//!   clear, the listing of a league's stash tabs or characters — is a
+//!   POST, the first four on routes that are POST alone, so a GET on them
+//!   is refused by its method, and the listings on the place pages' own
+//!   routes, whose GET reads and writes nothing (#284). The referrer
+//!   policy is why the token reaches neither the image host, when the
+//!   browser fetches an item's art (C140), nor the trade site, when a
+//!   person opens a site search's link back to it (C195), the one link of
+//!   the pages that leaves the server, drawn with `target="_blank"
+//!   rel="noopener"`.
 //! - **The lifecycle is Ctrl-C**: no lock, no reopen, no idle exit — a
 //!   server launched from a terminal is a dev server. The URL is the first
 //!   line on stdout (`--json`: `{"url": …}`, as `auth` prints its URL);
@@ -492,6 +483,7 @@ mod page;
 
 use std::sync::{Arc, OnceLock};
 
+use acquisition_loopback::refused;
 use acquisition_plan::RefreshPlan;
 use acquisition_plan::pricing::Expect;
 use acquisition_protocol::protocol::ListState;
@@ -508,10 +500,9 @@ use acquisition_verbs::{Account, Apply, Fault, Frontend, Jobs};
 
 use acquisition_search::words::plural;
 use anyhow::Result;
-use axum::Router;
 use axum::extract::{Form, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::middleware::{self, Next};
+use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use serde_json::{Value, json};
@@ -538,11 +529,6 @@ const PICKED: usize = 50;
 /// How often the jobs page reloads itself while a job is not done.
 const JOBS_REFRESH: u32 = 3;
 
-/// The content policy every response carries: the server's own scripts
-/// and styles, images from GGG's CDN alone (C140), no frame, no other
-/// form target.
-const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src https://web.poecdn.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
-
 /// What the server holds for its whole life.
 struct Web {
     cx: Ctx,
@@ -550,8 +536,6 @@ struct Web {
     /// that finds one, and never moved after (the module doc).
     account: OnceLock<Account>,
     token: String,
-    host: String,
-    origin: String,
     form: form::Form,
     held: Holder,
 }
@@ -602,16 +586,12 @@ pub(crate) async fn web(account: Option<String>, no_browser: bool, json: bool) -
         Err(Fault::NoAccounts { .. }) if cx.account.is_none() => OnceLock::new(),
         Err(fault) => return Err(fault.into()),
     };
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
-    let port = listener.local_addr()?.port();
-    let token = mint()?;
-    let url = format!("http://127.0.0.1:{port}/{token}/");
+    let listener = acquisition_loopback::bind().await?;
+    let url = listener.url();
     let web = Arc::new(Web {
         cx,
         account: served,
-        host: format!("127.0.0.1:{port}"),
-        origin: format!("http://127.0.0.1:{port}"),
-        token: token.clone(),
+        token: listener.token().to_string(),
         form: form::Form::load()?,
         held: Holder::new(),
     });
@@ -625,7 +605,7 @@ pub(crate) async fn web(account: Option<String>, no_browser: bool, json: bool) -
     // as `auth` does: `--json` changes what is printed, never whether the
     // browser opens; stdout under `--json` is the one document
     if !no_browser {
-        let opened = crate::auth_cmd::open_browser(&url);
+        let opened = acquisition_loopback::open_browser(&url);
         if !json {
             println!(
                 "({} Ctrl-C stops the server)",
@@ -638,102 +618,36 @@ pub(crate) async fn web(account: Option<String>, no_browser: bool, json: bool) -
             std::io::stdout().flush().ok();
         }
     }
-    let at = |path: &str| format!("/{token}{path}");
-    let app = Router::new()
-        .route(&at("/"), get(home))
-        .route(&at("/search"), get(search))
-        .route(&at("/item/{id}"), get(item))
-        .route(&at("/stats"), get(stats))
-        .route(&at("/describe"), get(describe))
-        .route(&at("/count"), get(count))
-        .route(&at("/rows"), get(rows))
-        .route(&at("/tabs"), get(tabs).post(list_tabs))
-        .route(&at("/characters"), get(characters).post(list_characters))
-        .route(&at("/plan"), get(plan))
-        .route(&at("/apply"), post(apply))
-        .route(&at("/leagues"), post(fetch_leagues))
-        .route(&at("/jobs"), get(jobs))
-        .route(&at("/saved"), get(saved_list).post(saved_set))
-        .route(&at("/saved/open"), get(saved_open))
-        .route(&at("/saved/clear"), get(saved_ask).post(saved_clear))
-        .route_layer(middleware::from_fn_with_state(
-            Arc::clone(&web),
-            with_account,
-        ))
-        .route(&at("/assets/page.css"), get(css))
-        .route(&at("/assets/lists.js"), get(lists_script))
-        .route(&at("/assets/count.js"), get(count_script))
-        .route(&at("/assets/window.js"), get(window_script))
-        .route(&at("/assets/link.js"), get(link_script))
-        .fallback(no_such_page)
-        .layer(middleware::from_fn_with_state(Arc::clone(&web), guard))
-        .with_state(web);
-    axum::serve(listener, app)
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
-        .await?;
+    let app = listener
+        .routes()
+        .route("/", get(home))
+        .route("/search", get(search))
+        .route("/item/{id}", get(item))
+        .route("/stats", get(stats))
+        .route("/describe", get(describe))
+        .route("/count", get(count))
+        .route("/rows", get(rows))
+        .route("/tabs", get(tabs).post(list_tabs))
+        .route("/characters", get(characters).post(list_characters))
+        .route("/plan", get(plan))
+        .route("/apply", post(apply))
+        .route("/leagues", post(fetch_leagues))
+        .route("/jobs", get(jobs))
+        .route("/saved", get(saved_list).post(saved_set))
+        .route("/saved/open", get(saved_open))
+        .route("/saved/clear", get(saved_ask).post(saved_clear))
+        .route_layer(Arc::clone(&web), with_account)
+        .route("/assets/page.css", get(css))
+        .route("/assets/lists.js", get(lists_script))
+        .route("/assets/count.js", get(count_script))
+        .route("/assets/window.js", get(window_script))
+        .route("/assets/link.js", get(link_script))
+        .guarded(web);
+    app.serve(async {
+        let _ = tokio::signal::ctrl_c().await;
+    })
+    .await?;
     Ok(())
-}
-
-/// A per-launch token: 128 random bits, as hex.
-fn mint() -> Result<String> {
-    let mut bytes = [0u8; 16];
-    getrandom::fill(&mut bytes).map_err(|e| anyhow::anyhow!("no randomness for the token: {e}"))?;
-    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
-}
-
-/// C138, before any route: the Host must be the bound address and an
-/// Origin, where one is sent, the server's own. Every response then
-/// carries the referrer and content policies, and no CORS header.
-async fn guard(
-    State(web): State<Arc<Web>>,
-    request: axum::extract::Request,
-    next: Next,
-) -> Response {
-    // read in a block of its own: a borrow of the request (whose body is
-    // not `Sync`) held across the await would make the guard's future
-    // not `Send`
-    let (host, origin) = {
-        let said = |name: header::HeaderName| {
-            request
-                .headers()
-                .get(name)
-                .map(|v| v.to_str().unwrap_or("\u{fffd}").to_string())
-        };
-        (said(header::HOST), said(header::ORIGIN))
-    };
-    let mut response = if host.as_deref() != Some(web.host.as_str()) {
-        refused(
-            StatusCode::FORBIDDEN,
-            &format!(
-                "refused: this server answers only at {}, the address it printed",
-                web.origin
-            ),
-        )
-    } else if origin.is_some_and(|o| o != web.origin) {
-        refused(
-            StatusCode::FORBIDDEN,
-            "refused: a page of another site sent this request",
-        )
-    } else {
-        next.run(request).await
-    };
-    let headers = response.headers_mut();
-    headers.insert(
-        header::REFERRER_POLICY,
-        HeaderValue::from_static("same-origin"),
-    );
-    headers.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(POLICY),
-    );
-    headers.insert(
-        header::X_CONTENT_TYPE_OPTIONS,
-        HeaderValue::from_static("nosniff"),
-    );
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
 }
 
 /// Every page but the assets, after the guard: the account served,
@@ -753,20 +667,6 @@ async fn with_account(
             &Here::none(),
         ),
     }
-}
-
-fn refused(status: StatusCode, words: &str) -> Response {
-    (
-        status,
-        [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
-        format!("{words}\n"),
-    )
-        .into_response()
-}
-
-/// A path no route holds — a request without the token among them.
-async fn no_such_page() -> Response {
-    refused(StatusCode::NOT_FOUND, "no such page")
 }
 
 fn wants_json(headers: &HeaderMap) -> bool {

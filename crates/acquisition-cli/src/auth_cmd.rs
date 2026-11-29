@@ -1,5 +1,4 @@
-//! `auth`: the login flow, `auth status`'s text, and opening the
-//! browser the login needs.
+//! `auth`: the login flow and `auth status`'s text.
 //!
 //! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 
@@ -7,6 +6,7 @@ use std::io::Write as _;
 use std::time::Duration;
 
 use acquisition_client::client::DaemonError;
+use acquisition_loopback::open_browser;
 use acquisition_protocol::protocol::{Request, Response};
 use acquisition_protocol::provider::GGG;
 use anyhow::{Result, bail};
@@ -144,20 +144,6 @@ fn auth_text(status: &Response) -> Result<String> {
     }
     writeln!(out, "keyring: {keyring}")?;
     Ok(out)
-}
-
-pub(crate) fn open_browser(url: &str) -> bool {
-    let opener = if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-    std::process::Command::new(opener)
-        .arg(url)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .is_ok()
 }
 
 #[cfg(test)]
