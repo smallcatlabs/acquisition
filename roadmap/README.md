@@ -30,9 +30,10 @@ when its step closes or the owner strikes it.
 
 1. The desktop GUI (C202), in the order of `briefs/desktop-design.md`
    §4. The search's answers shaped for a tree are built. Next the
-   read-only window: a design session for its own rules, then the
-   owner's ruling on it, then the crate. While that ruling is
-   waited on, item 2's steps are taken.
+   read-only window, designed in `briefs/desktop-window-design.md`
+   (C206): its steps in that brief's order, G1 first, each from a
+   brief of its own. The owner's rulings it names are put to him
+   singly, and G2 waits on the first.
 2. What is left of the programme after the whole-project review,
    each its own step. `audits/whole-review-2026-11/NEXT.md` says what
    each is; its table is as it stood on 2026-11-25.
