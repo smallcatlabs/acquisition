@@ -20,10 +20,10 @@ const NO_FILE_NAMES: [&str; 6] = [
     "cookie",
 ];
 
-/// What one script alone names: the send and the URL's history, both the
+/// What one script alone names: the sends and the URL's history, all the
 /// asker's.
 const ASKER: &str = "assets/ask.js";
-const ASKER_ALONE: [&str; 2] = ["fetch(", "history."];
+const ASKER_ALONE: [&str; 3] = ["fetch(", "sendbeacon", "history."];
 
 /// The words of [`NO_FILE_NAMES`] a text names.
 fn named(text: &str) -> Vec<&'static str> {
@@ -93,7 +93,7 @@ fn each_served_script_owns_one_thing() {
         assert_eq!(named(&file.body), Vec::<&str>::new(), "{path}");
         for word in ASKER_ALONE {
             assert_eq!(
-                file.body.contains(word),
+                file.body.to_lowercase().contains(word),
                 path == ASKER,
                 "{path} and {word:?}: the asker alone sends and writes the URL's history"
             );

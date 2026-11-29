@@ -9,9 +9,13 @@
 //! process does; Ctrl-C ends the browser and the program. The program's
 //! exit is its browser's: a browser that exits failing, as one that
 //! cannot open its window does, is said on stderr, naming it and how it
-//! exited, and the program fails; Ctrl-C is a success. The profile is
-//! removed as the program ends, so no launch leaves one, and none is ever
-//! the person's own. With no browser found it opens the default browser
+//! exited, and the program fails; Ctrl-C is a success. A browser can
+//! outlive its window: Chrome on macOS keeps running once its last window
+//! closes. So where the program started the browser, it ends too when its
+//! page has left and no page has loaded within [`GRACE`], and then ends
+//! the browser it started ([`Presence`]). The profile is removed as the
+//! program ends, so no launch leaves one, and none is ever the person's
+//! own. With no browser found it opens the default browser
 //! (`acquisition_loopback::open_browser`), says so, and serves until
 //! Ctrl-C.
 
@@ -22,6 +26,65 @@ use std::time::Duration;
 
 use acquisition_loopback::Guarded;
 use anyhow::{Context as _, Result, bail};
+use tokio::sync::watch;
+
+/// How long a page that has left has to load again before the program
+/// that opened its window ends: a reload is a leave followed by a load.
+pub const GRACE: Duration = Duration::from_secs(2);
+
+/// Whether a page is there: how many times the page has loaded (`GET
+/// /`), and the count it had when it last said it was leaving (`POST
+/// /bye`). The page reports, and the program rules: a page has gone when
+/// it left and has not loaded since. Only a program that started its
+/// browser reads it; with `--no-window`, or in the default browser, a
+/// leave changes nothing.
+#[derive(Clone)]
+pub struct Presence(watch::Sender<Seen>);
+
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Seen {
+    loads: u64,
+    left: Option<u64>,
+}
+
+impl Presence {
+    pub fn new() -> Presence {
+        Presence(watch::Sender::new(Seen::default()))
+    }
+
+    /// A page has loaded.
+    pub fn loaded(&self) {
+        self.0.send_modify(|seen| seen.loads += 1);
+    }
+
+    /// The page has said it is leaving.
+    pub fn left(&self) {
+        self.0.send_modify(|seen| seen.left = Some(seen.loads));
+    }
+
+    /// Resolves once the page has left and no page has loaded within
+    /// [`GRACE`] of the leave.
+    async fn gone(&self) {
+        let mut seen = self.0.subscribe();
+        loop {
+            let now = *seen.borrow_and_update();
+            if now.left == Some(now.loads) {
+                tokio::select! {
+                    _ = tokio::time::sleep(GRACE) => {
+                        let then = *seen.borrow();
+                        if then.loads == now.loads {
+                            return;
+                        }
+                    }
+                    _ = seen.changed() => {}
+                }
+            } else if seen.changed().await.is_err() {
+                // no sender is left to say the page left
+                std::future::pending::<()>().await;
+            }
+        }
+    }
+}
 
 /// Where the window opens.
 pub enum Opener {
@@ -63,7 +126,7 @@ fn say(line: &str) {
 
 /// Print the URL, open the window as `opener` says, and serve `app` until
 /// the program ends (the module doc).
-pub async fn serve(app: Guarded, url: &str, opener: Opener) -> Result<()> {
+pub async fn serve(app: Guarded, url: &str, opener: Opener, presence: Presence) -> Result<()> {
     say(url);
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;
@@ -102,16 +165,18 @@ pub async fn serve(app: Guarded, url: &str, opener: Opener) -> Result<()> {
                 }
             };
             say("(the window opens in its browser: closing it, or Ctrl-C here, ends the program)");
-            // how the browser ended: `None` where Ctrl-C ended it
+            // how the browser ended: `None` where the program ended it, at
+            // Ctrl-C or once its page had gone
             let (tell, told) = tokio::sync::oneshot::channel();
             let ended = async move {
                 let exited = tokio::select! {
                     exited = child.wait() => Some(exited),
-                    _ = ctrl_c => {
-                        let _ = child.kill().await;
-                        None
-                    }
+                    _ = ctrl_c => None,
+                    _ = presence.gone() => None,
                 };
+                if exited.is_none() {
+                    let _ = child.kill().await;
+                }
                 let _ = tell.send(exited);
             };
             let served = app.serve(ended).await;

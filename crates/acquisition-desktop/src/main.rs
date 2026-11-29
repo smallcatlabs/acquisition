@@ -16,11 +16,12 @@
 //!   and opened by the verbs' read-only door (`Account::open_read_only`).
 //!   A refusal is printed before anything is bound. The program connects
 //!   to no daemon and writes nothing to the store.
-//! - **Three routes under the token** (C138, the listener; C207, its one
+//! - **Four routes under the token** (C138, the listener; C207, its one
 //!   guard): `GET /` the page, `GET /assets/<name>` its files, compiled
-//!   in ([`page`]), and `POST /ask`, an [`Ask`] in and a
-//!   [`acquisition_window::Document`] out. The ask is a POST for its body
-//!   and writes nothing. A body that is no ask, or an ask that fails,
+//!   in ([`page`]), `POST /ask`, an [`Ask`] in and a
+//!   [`acquisition_window::Document`] out, and `POST /bye`, which the
+//!   page sends as it leaves ([`launch::Presence`]). The ask is a POST
+//!   for its body and writes nothing. A body that is no ask, or an ask that fails,
 //!   answers `{"kind", "words"}` with a failing status. The window, the
 //!   facts and the intent stand behind one lock, and an ask runs on a
 //!   blocking thread at `acquisition_store::now()`.
@@ -142,7 +143,14 @@ struct Held {
     opened: Opened,
 }
 
-type Desk = Arc<Mutex<Held>>;
+/// What the routes share: what every ask reads, and whether a page is
+/// there ([`launch::Presence`]).
+struct Shared {
+    held: Mutex<Held>,
+    presence: launch::Presence,
+}
+
+type Desk = Arc<Shared>;
 
 async fn run(args: Args) -> Result<()> {
     let frontend = Frontend::human(VIA)?;
@@ -180,7 +188,11 @@ async fn run(args: Args) -> Result<()> {
         }
         None => String::new(),
     };
-    let desk: Desk = Arc::new(Mutex::new(Held { window, opened }));
+    let desk: Desk = Arc::new(Shared {
+        held: Mutex::new(Held { window, opened }),
+        presence: launch::Presence::new(),
+    });
+    let presence = desk.presence.clone();
     let listener = acquisition_loopback::bind().await?;
     let url = format!("{}{}", listener.url(), fragment(&address));
     let app = listener
@@ -188,8 +200,9 @@ async fn run(args: Args) -> Result<()> {
         .route("/", get(home))
         .route("/assets/{name}", get(asset))
         .route("/ask", post(ask))
+        .route("/bye", post(bye))
         .guarded(desk);
-    launch::serve(app, &url, opener).await
+    launch::serve(app, &url, opener, presence).await
 }
 
 /// The address as a URL's fragment: `#` and every byte but the URL's
@@ -211,7 +224,8 @@ fn fragment(address: &str) -> String {
     out
 }
 
-async fn home() -> Response {
+async fn home(State(desk): State<Desk>) -> Response {
+    desk.presence.loaded();
     (
         [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
         page::PAGE,
@@ -240,7 +254,7 @@ async fn ask(State(desk): State<Desk>, body: Bytes) -> Response {
         }
     };
     let answered = tokio::task::spawn_blocking(move || {
-        let mut held = desk.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = desk.held.lock().unwrap_or_else(PoisonError::into_inner);
         let Held { window, opened } = &mut *held;
         window.ask(
             &opened.facts,
@@ -266,6 +280,13 @@ async fn ask(State(desk): State<Desk>, body: Bytes) -> Response {
             &format!("the window broke answering the ask: {e}"),
         ),
     }
+}
+
+/// `POST /bye`: the page is leaving. It is answered with nothing, and
+/// what it means is the launch's to say ([`launch::Presence`]).
+async fn bye(State(desk): State<Desk>) -> StatusCode {
+    desk.presence.left();
+    StatusCode::NO_CONTENT
 }
 
 /// A failed ask's answer: its kind and its words as JSON.

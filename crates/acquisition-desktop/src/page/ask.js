@@ -7,7 +7,9 @@
 // arrives out of order, none is discarded, and each is drawn. An edit of
 // the input the last act waiting edits takes that act's place: edits of
 // one input waiting side by side are one. A failed ask's acts wait again,
-// before any made since, and ride the next ask the page makes.
+// before any made since, and ride the next ask the page makes. As the
+// page leaves, it says so (`bye`), and decides nothing from it: what a
+// leave means is the program's.
 'use strict';
 
 const Asker = (() => {
@@ -82,6 +84,8 @@ const Asker = (() => {
         failed('The window\'s program is not answering: it may have been stopped.');
       });
   }
+
+  addEventListener('pagehide', () => navigator.sendBeacon('bye'));
 
   return {
     // the first ask, with the rows a page wants as `rows(atPick)` says

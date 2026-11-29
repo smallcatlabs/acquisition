@@ -173,3 +173,112 @@ fn the_window_opens_in_the_browser_named_and_ends_with_it_leaving_no_profile() {
         "{words}"
     );
 }
+
+/// A stand-in that stays, as a browser whose window is open does: it
+/// writes its process id beside `record` and its arguments into it, then
+/// becomes a sleep that only an ending ends. A `sh` script, so unix alone:
+/// a `.cmd` the program starts is `cmd.exe`, whose own child a kill does
+/// not reach, so it could not be ended cleanly, and the exiting stand-in
+/// holds the launch on every platform.
+#[cfg(unix)]
+fn staying(dir: &Path, record: &Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt as _;
+    let path = dir.join("staying");
+    std::fs::write(
+        &path,
+        format!(
+            "#!/bin/sh\necho $$ > '{record}.pid'\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '{record}'; done\n\
+             exec sleep 600\n",
+            record = record.display()
+        ),
+    )
+    .expect("writing the stand-in");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+        .expect("making the stand-in executable");
+    path
+}
+
+/// A browser can outlive its window (Chrome on macOS does), so the program
+/// that started one also ends when its page has gone: once the page has
+/// said it is leaving (`POST /bye`) and no page has loaded within the
+/// program's grace (`launch::GRACE`, 2 s). A reload is a leave followed by
+/// a load, so after `/bye` and `GET /` the program still answers an ask
+/// once the grace has passed (the test waits twice the grace). After a
+/// `/bye` alone, it ends on its own, with success, ending the browser it
+/// started, which is then gone, and removing the profile.
+#[cfg(unix)]
+#[test]
+fn the_window_ends_when_its_page_has_gone_and_not_at_a_reload() {
+    use std::io::BufRead as _;
+    let scratch = harness::world("bye");
+    let record = scratch.0.join("staying.txt");
+    let browser = staying(&scratch.0, &record);
+    let child = harness::command(
+        &scratch.0,
+        &[
+            "--account",
+            harness::ACCOUNT,
+            "--browser",
+            browser.to_str().expect("a UTF-8 path"),
+        ],
+    )
+    .stdout(std::process::Stdio::piped())
+    .spawn()
+    .expect("spawning acq-desktop");
+    let mut proc = harness::Proc(child, harness::exe().to_path_buf());
+    let mut stdout = std::io::BufReader::new(proc.0.stdout.take().expect("piped stdout"));
+    let mut url = String::new();
+    stdout.read_line(&mut url).expect("the URL");
+    let rest = url.trim().strip_prefix("http://").expect("a URL first");
+    let (addr, path) = rest.split_once('/').expect("a path");
+    let token = path.trim_end_matches('/');
+    let origin = format!("http://{addr}");
+    let ask = |method: &str, route: &str, body: &str| {
+        harness::raw_at(
+            addr,
+            method,
+            &format!("/{token}/{route}"),
+            None,
+            &[("Origin", origin.as_str())],
+            body,
+        )
+        .status
+    };
+
+    // a reload: the leave, then a load
+    assert_eq!(ask("POST", "bye", ""), 204);
+    assert_eq!(ask("GET", "", ""), 200);
+    std::thread::sleep(std::time::Duration::from_secs(4));
+    assert_eq!(
+        ask("POST", "ask", "{}"),
+        200,
+        "the program ended at a reload"
+    );
+    assert!(proc.0.try_wait().expect("the program's state").is_none());
+
+    // the page gone
+    assert_eq!(ask("POST", "bye", ""), 204);
+    proc.wait_exit(harness::HANG);
+    assert!(proc.0.wait().expect("the exit").success());
+    let pid = std::fs::read_to_string(format!("{}.pid", record.display())).expect("the pid");
+    let alive = std::process::Command::new("kill")
+        .args(["-0", pid.trim()])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .expect("running kill");
+    assert!(
+        !alive.success(),
+        "the browser {} outlived the program",
+        pid.trim()
+    );
+    let profile = std::fs::read_to_string(&record)
+        .expect("the arguments")
+        .lines()
+        .find_map(|a| a.strip_prefix("--user-data-dir=").map(PathBuf::from))
+        .expect("a profile");
+    assert!(
+        !profile.exists(),
+        "the profile {} was left",
+        profile.display()
+    );
+}

@@ -239,7 +239,9 @@ fn the_rows_in_view_are_those_the_window_answers() {
 
 /// A reload draws the same search and pick, and the rows at the pick:
 /// a name typed, the last item picked by its key, then the page loaded
-/// again from its URL alone.
+/// again from its URL alone. As it goes, the page says it is leaving
+/// (`POST /bye`), which a program serving `--no-window` answers and
+/// otherwise leaves be.
 #[test]
 fn a_reload_draws_the_same_search_and_pick_and_the_rows_at_the_pick() {
     let (_scratch, desk, mut page) = opened("reload", &["--league", "Standard"], 1000, 600);
@@ -255,7 +257,25 @@ fn a_reload_draws_the_same_search_and_pick_and_the_rows_at_the_pick() {
         item("b1199")
     ));
     let before = address(&mut page);
+    // the page's leave, held by the `Fetch` domain: its network events
+    // miss a request a page sends as it unloads
+    page.cdp.call(
+        "Fetch.enable",
+        json!({ "patterns": [{ "urlPattern": "*/bye", "requestStage": "Request" }] }),
+    );
     page.cdp.call("Page.reload", json!({}));
+    let held = page.cdp.event("Fetch.requestPaused");
+    assert_eq!(held["params"]["request"]["method"], json!("POST"), "{held}");
+    assert_eq!(
+        held["params"]["request"]["url"],
+        json!(format!("{}bye", desk.root())),
+        "the page did not say it was leaving"
+    );
+    page.cdp.call("Fetch.disable", json!({}));
+    page.cdp.reply(
+        "Fetch.continueRequest",
+        json!({ "requestId": held["params"]["requestId"] }),
+    );
     page.loaded_again();
     page.cdp.until(&format!(
         "{} !== null && {}.classList.contains('picked')",
