@@ -38,10 +38,10 @@ own steps write no search rule.
 
 Five concerns, each its own commit.
 
-1. **The currency check reads one row (#381).** `Corpus::is_current`
-   compares the store's name, `Store::revision()` and the intent's
-   revision with the basis, and reads no header. The account is not
-   read: it is written only by a response's ingest, which moves the
+1. **The currency check reads no header (#381).** `Corpus::is_current`
+   compares with the basis each component that can differ, each by its
+   own small read: the store's name from its path, the account
+   (`Store::account_uuids`), `Store::revision()` and the intent's
    revision. Every other component is the build's own constant.
 2. **The shown item by id (#395, for a resident corpus).** The corpus
    keeps an index of its items' ids, made at its load after the
@@ -63,45 +63,56 @@ Five concerns, each its own commit.
    and `Places::characters` keep their signatures and their bytes.
    One evaluation is counted by a test-only counter in `matching`, in
    a unit test of `places.rs`.
-4. **`name` orders rows.** `sort: name` orders by the `name` a row
-   prints (`label`: GGG's name and type line, or the one the item
-   has), compared with case aside and then as written; equal names
+4. **`name` orders rows.** `sort: name` orders by the item's name as
+   a person reads it (`label`: GGG's name and type line, or the one
+   the item has), compared with case aside and then as written; equal names
    stand as they lie in their place, ascending and with `desc`; an
    item with no name is last. It is an order, never a value: it joins
    no `values`, and `values`, `sum` and `count` still refuse `name`.
-   `indices` orders as the answer does. Its words in `--describe`
-   are the session's (C170), recorded in the commit.
+   `indices` orders as the answer does. Its words in `--describe`,
+   the CLI's `--sort` help and the MCP's `view` schema are the
+   session's (C170), recorded in the commit.
 5. **A keystroke timed.** An example writes a store of about 400 tabs
    and 44,000 items with characters holding items, through the
    store's ingest, sharing `scoped-cost`'s writer, and times a
-   keystroke over one held corpus: the holder's check, the league
-   asked under a query, the rows of the largest tab in view (a scope
-   of that tab, a page of rows) and the shown item of the first row;
-   the median of twenty of each and their sum.
+   keystroke over one held corpus under `pseudo.total_life>=70`: the
+   holder's check (`Holder::corpus`), the league asked
+   (`HeldPlaces::asked`), the rows of the tab of most items (a scope
+   of that tab, `limit` 50, no sort, no fields) and the shown item of
+   its first row, which must exist; the median of twenty of each and
+   their sum.
 
 ## Find first
 
 - `git grep -n 'HeldPlaces' -- crates` : the held listing's callers.
 - `git grep -n 'matched_at\|matching(' -- crates/acquisition-search/src`
-  : every evaluation of a query.
+  : where an answer evaluates a query over a corpus (`answer.rs`'s
+  `matching`), and its callers.
 - `git grep -n 'is_current' -- crates` : the check's callers and
   tests.
 - `git grep -n 'ShownItem::of\|fn read_one' -- crates/acquisition-search/src`
   : the one maker's callers.
 - `git grep -n 'bind_sort\|sort_joined\|fn ordered' -- crates/acquisition-search/src`
   : where a sort is bound, joined and applied.
-- `git grep -ln '"sort"\|--sort' -- crates/acquisition-cli/src crates/acquisition-mcp/src`
-  : the help that names what a sort takes.
+- `git grep -n -i 'sort' -- crates/acquisition-cli/src/search_cmd.rs crates/acquisition-mcp/src/params.rs`
+  : the help and the schema that name what a sort takes.
+- `git grep -n 'read_corpus\|account_uuids\|fn revision' -- crates/acquisition-search/src crates/acquisition-store/src/corpus.rs crates/acquisition-store/src/lib.rs`
+  : what the check may read, and every header read.
 
 ## Done when
 
-- `git grep -n -A12 'pub fn is_current' -- crates/acquisition-search/src/corpus.rs`
-  shows no `read_corpus`, and the C98 tests of `tests/answer.rs` and
-  `places.rs` pass unchanged. "Closes #381" is in that commit.
-- For every item of the seeded world's live corpus, the method of
-  decision 2 equals `show`'s item, class, category, price, lines and
-  number fields at one time, in JSON, with the store dropped before
-  it is asked; an id not held is none.
+- `is_current` and every function it calls read the store through
+  `Store::revision` and `Store::account_uuids` alone:
+  `git grep -n 'read_corpus' -- crates/acquisition-search/src/corpus.rs`
+  finds the load's read and nothing on the check's path. The C98
+  tests of `tests/answer.rs` and `places.rs` pass unchanged. "Closes
+  #381" is in that commit.
+- Over the fixture of `tests/rows.rs`'s
+  `c100_a_rows_item_is_the_one_show_makes`, every item of the live
+  corpus, by the method of decision 2, equals `show`'s item, class,
+  category, price, lines and number fields at one time, in JSON, with
+  the store dropped before it is asked; an id not held is none, a
+  removed item's among them.
 - For a table of askings (none, a filter, a query, both, a sorting
   view), the held league asked equals the two documents asked apart,
   in JSON; each refusal of decision 3; and the unit test counts one
@@ -114,8 +125,9 @@ Five concerns, each its own commit.
   (`ACQ_UPDATE_FIXTURES=1`); `crates/acquisition-mcp/tests/goldens/counted_tasks.txt`'s
   diff is in the commit or the message says no line moved.
 - `cargo run --release -p acquisition-search --example <its name> --
-  <a scratch directory>` prints each part and the sum, run alone on
-  the machine; the commit's message carries the figures.
+  <a scratch directory>` prints each part and the sum, refusing a
+  tab with no match, run alone on the machine; the commit's message
+  carries the figures.
 - `git diff --quiet <the step's first commit>^ -- crates/acquisition-cli/tests/goldens/web`.
 - `tools/gate.sh` exits 0 on the step's tree.
 
