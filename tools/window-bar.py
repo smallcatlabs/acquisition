@@ -83,10 +83,13 @@ watches it, and no file of the page changes:
   came after the scroll's input; with none, every row in view was there
   before the input, and the scroll was answered from rows the page held,
   with no ask.
-- **The split**: before its ask was sent (zero where the ask was already
-  in flight), the ask (to its response's last byte, from the browser's
-  resource timing), and after its answer (to the frame's end). The three
-  sum to the total.
+- **The split**: before its ask was sent, the ask (to its response's
+  last byte, from the browser's resource timing), and after its answer
+  (to the frame's end), each instant clipped into the act's own interval,
+  so the three are never negative and sum to the total: an ask in flight
+  at the input has no *before*, and one whose answer had come before the
+  input, though drawn after it, has no *ask* either. `judge` fails a run
+  where a split is no such partition.
 
 The probe's own work in a frame callback is timed and reported beside
 the runs (`probe_ms`): it is inside the times it measures.
@@ -898,10 +901,16 @@ def split(acts, asks, entries):
         if last is None:
             a["faults"].append("no resource timing for its ask")
             continue
-        a["in_flight"] = sent < a["t_input"]
-        a["before"] = max(0.0, sent - a["t_input"])
-        a["ask_ms"] = last - max(sent, a["t_input"])
-        a["after"] = a["t_end"] - last
+        # each instant clipped into the act's own interval, so the three
+        # parts are never negative and sum to the total, and how the ask
+        # stood at the input read from the same instants: sent after it,
+        # in flight, or answered and not yet drawn
+        start = min(max(sent, a["t_input"]), a["t_end"])
+        landed = min(max(last, start), a["t_end"])
+        a["before"] = start - a["t_input"]
+        a["ask_ms"] = landed - start
+        a["after"] = a["t_end"] - landed
+        a["asked"] = "after" if sent >= a["t_input"] else "in flight" if last > a["t_input"] else "landed"
 
 
 def rounded(value):
@@ -1070,10 +1079,10 @@ def judge(args):
                f" {sum(bool(a.get('replaced')) for a in keyed)} replaced by a later edit before their ask was sent"
                f" (overtaken, not judged); {sum(a['outcome'] == 'overtaken' and not a.get('replaced') for a in keyed)}"
                f" overtaken by a later answer.")
+    asked = lambda how: sum(a.get("asked") == how for a in scrolled)
     out.append(f"Scrolls of the wheel: {len(scrolled)} answered; {sum(bool(a.get('held')) for a in scrolled)} from rows"
-               f" held; {sum(bool(a.get('in_flight')) for a in scrolled)} on an ask already in flight at their input;"
-               f" {sum(a['ask'] is not None and not a.get('in_flight') and not a.get('held') for a in scrolled)}"
-               f" on an ask sent after it.")
+               f" held; {asked('in flight')} on an ask in flight at their input; {asked('landed')} on an answer"
+               f" come before their input and drawn after it; {asked('after')} on an ask sent after it.")
     bar = []
 
     def line(name, xs, within, all_within, share=0.9, fails_judge=True):
@@ -1125,6 +1134,11 @@ def judge(args):
         for a in xs:
             if a["outcome"] != "answered":
                 fails.append(f"a {NAMES[a['kind']]} of {s} is {a['outcome']}")
+    for a in acts:
+        parts = [a.get(k) for k in ("before", "ask_ms", "after")]
+        if "total" in a and None not in parts and (min(parts) < 0 or abs(sum(parts) - a["total"]) > 0.05):
+            fails.append(f"a {NAMES[a['kind']]} of {a['scenario']} has a split that is no partition of its"
+                         f" {a['total']:.1f} ms: {parts}")
     for a in acts:
         if a["faults"] and a["outcome"] in ("answered", "refused"):
             fails.append(f"a {NAMES[a['kind']]} of {a['scenario']} ({a['outcome']}): {'; '.join(a['faults'][:3])}")
@@ -1195,84 +1209,56 @@ def launch(args):
         answers = ("fetch('ask', {method: 'POST', headers: {'Content-Type': 'application/json'},"
                    " body: JSON.stringify({address: '', acts: [], rows: {at: {row: 0}, count: 1}})})"
                    ".then((r) => r.status)")
-        # the gap the grace must cover: from the old page's leave to the new
-        # page's `POST /here`. Every page is marked, the first now and each
-        # later one before its own scripts, so its `pagehide` writes the
-        # time into the tab's session storage (the launch's own profile,
-        # which the page never reads); the new page reads back the last
-        # leave beside its `here` and its navigation's start, a page of a
-        # pair between included
-        mark = "addEventListener('pagehide', () => sessionStorage.setItem('__left', String(Date.now()))); true"
+        # the gap the grace must cover: from a page's leave to the next
+        # page's `POST /here`. Each page records itself as it leaves, into
+        # the tab's session storage (the launch's own profile, which the
+        # page never reads): when its navigation began, when it said it was
+        # there (none where its script never ran) and when it left. So
+        # every page that came is counted, whichever reload made it, and no
+        # page need be told to belong to one reload.
+        page = ("{origin: performance.timeOrigin, here: ((e) => e ? e.startTime : null)(performance"
+                ".getEntriesByType('resource').find((r) => /\\/here$/.test(r.name)))}")
+        mark = ("addEventListener('pagehide', () => { const log = JSON.parse(sessionStorage.getItem('__pages')"
+                f" || '[]'); log.push(Object.assign({page}, {{left: Date.now()}}));"
+                " sessionStorage.setItem('__pages', JSON.stringify(log)); }); true")
         ws.call("Page.enable")
         ws.call("Page.addScriptToEvaluateOnNewDocument", source=mark)
         ws.js(mark)
-        here = ("(() => { const e = performance.getEntriesByType('resource')"
-                ".find((r) => /\\/here$/.test(r.name)); const left = Number(sessionStorage.getItem('__left'));"
-                " return e && left ? {here: e.startTime, gap: performance.timeOrigin + e.startTime - left,"
-                " left_after_start: left - performance.timeOrigin} : null; })()")
-        result["here"] = []
-        # the eight reloads, by what follows each: the page drawn, a wait
+        # the eight reloads, by what follows each: a new page drawn, a wait
         # over twice the grace and an ask; or at once, after a quarter of a
         # second or after nothing, the next reload, making a pair
         after = ["wait", "wait", 0.25, "wait", 0.0, "wait", "wait", "wait"]
         pairs = {4: " (the second of a pair a quarter of a second apart)",
                  6: " (the second of a pair sent back to back)"}
-        # a page is told by its time origin from every page seen before
-        # it, and trusted once it has stood for half a second with no
-        # navigation after it: a reload of a pair can make a page of its
-        # own, or none, and a page that is not the last can be drawn while
-        # the next reload is still on its way
-        origin = "performance.timeOrigin"
-        seen = [ws.js(origin)]
-        result["middle"] = None
+        origin = ws.js("performance.timeOrigin")
         for k, then in enumerate(after, 1):
-            sent = time.monotonic()
             ws.call("Page.reload")
-            if then == 0.0:
-                continue
             if then != "wait":
-                # the first of the pair a quarter of a second apart: its
-                # page, where it stands drawn inside the quarter second, is
-                # seen, and its gap read
-                while time.monotonic() < sent + then:
-                    try:
-                        got = ws.js(f"[{origin}, document.readyState === 'complete' && {drawn}]")
-                    except RuntimeError:
-                        got = None
-                    if got and got[0] not in seen and got[1]:
-                        seen.append(got[0])
-                        result["middle"] = ws.js(here)
-                        break
-                    time.sleep(0.02)
-                time.sleep(max(0.0, sent + then - time.monotonic()))
+                time.sleep(then)
                 continue
-            while True:
-                ws.until(f"!{json.dumps(seen)}.includes({origin}) && document.readyState === 'complete' && {drawn}",
-                         f"the page drawn after reload {k}")
-                standing = ws.js(origin)
-                time.sleep(0.5)
-                try:
-                    if ws.js(f"{origin} === {json.dumps(standing)} && document.readyState === 'complete'"):
-                        break
-                except RuntimeError:
-                    pass
-            seen.append(standing)
-            result["here"].append(ws.js(here))
+            ws.until(f"performance.timeOrigin !== {json.dumps(origin)} && document.readyState === 'complete'"
+                     f" && {drawn}", f"a new page drawn after reload {k}")
             time.sleep(2 * GRACE + 0.5)
+            origin = ws.js("performance.timeOrigin")
             status = ws.js(answers)
             check(proc.poll() is None and status == 200,
-                  f"reload {k}{pairs.get(k, '')}: the page drew, and {2 * GRACE + 0.5:.1f} s on the program still"
+                  f"reload {k}{pairs.get(k, '')}: a new page drew, and {2 * GRACE + 0.5:.1f} s on the program still"
                   f" answers an ask ({status})")
-        if result["middle"] is None:
-            check(True, "the first page of the pair a quarter of a second apart was not drawn inside it")
-        else:
-            result["here"].append(result["middle"])
-        said = [h for h in result["here"] if h is not None]
-        gaps = [h["gap"] for h in said]
-        check(len(said) == len(result["here"]) and max(gaps, default=GRACE * 1000) < GRACE * 1000,
-              f"each new page said it was there {min(gaps, default=0):.0f} to {max(gaps, default=0):.0f} ms after the"
-              f" old page left, its leave {min((h['left_after_start'] for h in said), default=0):.0f} to"
-              f" {max((h['left_after_start'] for h in said), default=0):.0f} ms after the new navigation began")
+        pages = sorted(json.loads(ws.js("sessionStorage.getItem('__pages') || '[]'")) + [ws.js(f"({page})")],
+                       key=lambda p: p["origin"])
+        result["pages"] = pages
+        gaps, leaves, cut = [], [], 0
+        for before, came in zip(pages, pages[1:]):
+            leaves.append(before["left"] - came["origin"])
+            if came["here"] is None:
+                cut += 1
+            else:
+                gaps.append(came["origin"] + came["here"] - before["left"])
+        check(gaps and max(gaps) < GRACE * 1000,
+              f"{len(pages)} pages came; each of the {len(gaps)} after the first that said it was there did so"
+              f" {min(gaps, default=0):.0f} to {max(gaps, default=0):.0f} ms after the page before it left, each leave"
+              f" {min(leaves, default=0):.0f} to {max(leaves, default=0):.0f} ms after the next page's navigation"
+              f" began; {cut} never said it was there")
         profile = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"acq-desktop-{proc.pid}")
         check(os.path.isdir(profile), f"the program's browser profile is {profile}")
         closed = time.monotonic()
