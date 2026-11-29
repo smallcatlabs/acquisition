@@ -20,10 +20,10 @@ under decision 5.
 
 **The launch holds**, after one fault the step found and fixed (below,
 "The fix"). Over eight reloads, two of them in pairs, the program kept
-answering. Each of the seven pages after the first said it was there
-within 7 ms of the page before it leaving. Then the page was closed and
-the program ended with success in 2.09 s, its browser gone and its
-profile removed.
+answering. Each of the seven pages after the first sent `here` within 7
+ms of the page before it leaving. Then the page was closed and the
+program ended with success in 2.10 s, its browser gone and its profile
+removed.
 
 ## The rulings this record reads by
 
@@ -63,9 +63,9 @@ it first (the program never ended), and holds the fix: `ask.js` sends
 restarts the grace (`b2b80d06`).
 
 The grace must now cover a reload's gap from the old page's leave to
-the new page's `here`. In the launch the gap was 3.2 to 6.8 ms for
+the new page's `here`. In the launch the gap was 3.0 to 7.0 ms for
 each of the seven pages after the first, against a grace of 2 s. Each
-old page left 3.5 to 21.7 ms after the next page's navigation began. `Presence`'s doc names the risk this takes
+old page left 1.7 to 10.5 ms after the next page's navigation began. `Presence`'s doc names the risk this takes
 (`5a4f2a3e`): on a machine stalled past the grace between the two, the
 window closes under a reload, and a relaunch restores it.
 
@@ -83,10 +83,13 @@ The runs before the fix, at `0327a131`, passed the same lines (worsts
   `88f835c370568d03`. `git diff 0327a131 -- crates/acquisition-desktop/src`
   is the fix and its comments: a route, a count and a beacon, none of
   them to time or log the page.
-- **The tool**: `tools/window-bar.py` at `f7dc088e`, the commit every
-  run and the launch name: the tool as its two cold reviews' answers
-  left it (`roadmap/reviews/desktop-window-w2b-0f9bef13.md`,
-  `roadmap/reviews/desktop-window-w2b-fixes-23526a56.md`). Its header says how a run times an act. No
+- **The tool**: `tools/window-bar.py` at `f7dc088e` for the three runs,
+  the tool as its first two cold reviews' answers left it
+  (`roadmap/reviews/desktop-window-w2b-0f9bef13.md`,
+  `roadmap/reviews/desktop-window-w2b-fixes-23526a56.md`), and at
+  `40a5babf` for the launch, which answers the third's finding on it
+  (`roadmap/reviews/desktop-window-w2b-fixes-cbfb30d8.md`). `40a5babf`
+  changes the launch alone; a run plays the same code at both. Its header says how a run times an act. No
   file of the page changed to be measured: the tool gives the page a
   script before its own, and that script waits on frames and reads the
   DOM.
@@ -104,8 +107,10 @@ The runs before the fix, at `0327a131`, passed the same lines (worsts
   14:31 to 14:35 on 2026-11-29. At each run's start and at each
   scenario's end, no `cargo`, `rustc`, `cargo-nextest`, gate, other
   `acq-desktop` or `acqd` was running (the tool looks for each by name;
-  its judge prints the result). The load average stood between 1.68 and
-  2.48, from the owner's other applications.
+  its judge prints the result). The one-minute load average, sampled at
+  each run's start and at each scenario's end, stood between 1.68 and
+  3.46 (the highest at the end of run 3's keystrokes), from the owner's
+  other applications.
 
 ## The runs
 
@@ -216,28 +221,31 @@ make 10 openings and 10 closings.
 ## The launch
 
 `python3 -I tools/window-bar.py launch` exited 0 on this Mac, at
-`f7dc088e`, in Chrome 158.0.8127.88. The program ran with no
-`--no-window` over a clone, its `--browser` a script that runs the Mac's
-Chrome with a debugging port added. There were eight reloads: reloads 3
-and 4 a quarter of a second apart, reloads 5 and 6 sent back to back,
-the rest alone. After each reload or pair a new page drew, the tool
-waited 4.5 s (more than twice the program's two-second grace), and the
-program still answered an ask with 200. Each page records itself as it
-leaves: when its navigation began, when it said it was there, and when
-it left. The tool gives every page a script before its own that writes
-these into the tab's session storage, in the launch's own profile, so
-every page that came is counted, whichever reload made it. Eight pages
-came: the first, one for each reload alone, both of the quarter-second
-pair, and one for the pair sent back to back. Whether that pair's first
-reload reached the program as a `GET /` is not seen from outside it.
-Each of the seven pages after the first said it was there 3.2 to 6.8 ms
-after the page before it left, and each leave came 3.5 to 21.7 ms after
-the next page's navigation began; none failed to say it was there. Then
-the page was closed. The program ended with status 0 in 2.09 s: the
-browser outlives its window on a Mac, and the program ended it once the
-grace had run. The browser's main process was gone, no process of it
-was left, and the profile it was handed was removed. The line is
-`launch.jsonl` beside this record.
+`40a5babf`, in Chrome 158.0.8127.88, after the three runs. The program
+ran with no `--no-window` over a clone, its `--browser` a script that
+runs the Mac's Chrome with a debugging port added. There were eight
+reloads: reloads 3 and 4 a quarter of a second apart, reloads 5 and 6
+sent back to back, the rest alone. After each reload or pair a new page
+drew, the tool waited 4.5 s (more than twice the program's two-second
+grace), and the program still answered an ask with 200. A script the
+tool gives every page before its own notes when the page sends `here`
+(its `sendBeacon` wrapped, so the send is seen whether or not the
+request completes), and as the page leaves records into the tab's
+session storage, in the launch's own profile, when its navigation began,
+whether its own script ran, when it sent `here` and when it left. So
+every page that came is counted, whichever reload made it, and the
+launch fails closed: a page after the first whose script ran and sent no
+`here`, or whose gap reaches the grace, fails it. Eight pages came: the
+first, one for each reload alone, both of the quarter-second pair, and
+one for the pair sent back to back. Whether that pair's first reload
+reached the program as a `GET /` is not seen from outside it. Each of
+the seven pages after the first ran its script and sent `here` 3.0 to
+7.0 ms after the page before it left, and each leave came 1.7 to 10.5 ms
+after the next page's navigation began. Then the page was closed. The
+program ended with status 0 in 2.10 s: the browser outlives its window
+on a Mac, and the program ended it once the grace had run. The browser's
+main process was gone, no process of it was left, and the profile it was
+handed was removed. The line is `launch.jsonl` beside this record.
 
 ## The pristine's hashes
 
