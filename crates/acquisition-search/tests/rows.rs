@@ -1275,19 +1275,11 @@ fn show_gives_a_mod_its_rows() {
     assert_eq!(shown["lines"][1].get("rows"), None);
 }
 
-/// C100 (the caller may name fields) and C103 (one deriver per fact): a
-/// row asked for `item` carries what `show` carries of the same id at the
-/// same basis — the item, its class, its category, its price and its
-/// lines with their slots — made by `show`'s one maker. Over `stash()`'s
-/// mods of several rows, beside an item priced by a price written to the
-/// intent file, an item whose base no class table holds, and, under
-/// membership `all`, an item that left; one intent file and one `now`
-/// for both. A row's `place` is its own (the corpus names a socketed
-/// item's parent), and is not compared.
-#[test]
-fn c100_a_rows_item_is_the_one_show_makes() {
+/// `stash()`'s mods of several rows, beside an item priced by a price
+/// written to the intent file, an item whose base no class table holds,
+/// and an item that left: what a shown item is held to.
+fn shown_items() -> (Store, acquisition_store::Annotations) {
     use acquisition_plan::price::{Buyout, PriceTarget, set_buyout};
-    use acquisition_search::answer::Membership;
     let mut s = stash();
     list_tabs(
         &mut s,
@@ -1327,6 +1319,22 @@ fn c100_a_rows_item_is_the_one_show_makes() {
         &acquisition_store::Provenance::via("test"),
     )
     .unwrap();
+    (s, intent)
+}
+
+/// C100 (the caller may name fields) and C103 (one deriver per fact): a
+/// row asked for `item` carries what `show` carries of the same id at the
+/// same basis — the item, its class, its category, its price and its
+/// lines with their slots — made by `show`'s one maker. Over `stash()`'s
+/// mods of several rows, beside an item priced by a price written to the
+/// intent file, an item whose base no class table holds, and, under
+/// membership `all`, an item that left; one intent file and one `now`
+/// for both. A row's `place` is its own (the corpus names a socketed
+/// item's parent), and is not compared.
+#[test]
+fn c100_a_rows_item_is_the_one_show_makes() {
+    use acquisition_search::answer::Membership;
+    let (s, intent) = shown_items();
     let corpus = acquisition_search::Corpus::load_of(
         &s,
         &intent,
@@ -1375,6 +1383,63 @@ fn c100_a_rows_item_is_the_one_show_makes() {
         Some(2)
     );
     assert!(seen.contains("thread"), "{seen:?}");
+}
+
+/// #395 (an item by id costs a read of every row) and C103 (one deriver
+/// per fact): a held corpus gives each item it holds by id as `show`
+/// carries it — the item, its class, its category, its price, its lines
+/// and its number fields — at one time, from the corpus alone, the store
+/// dropped before it is asked; an id it does not hold is none, an item
+/// that left among them under membership `live`. Over the fixture a
+/// row's item is held to.
+#[test]
+fn a_held_corpus_shows_an_item_by_id_as_show_does_with_no_store() {
+    let (s, intent) = shown_items();
+    let corpus = acquisition_search::Corpus::load(
+        &s,
+        &intent,
+        Some(&acquisition_search::Realm::parse("pc").unwrap()),
+    )
+    .unwrap();
+    let now = acquisition_store::now();
+    let ids: Vec<String> = corpus
+        .items()
+        .iter()
+        .map(|held| held.item.facts.id.clone())
+        .collect();
+    let shown: Vec<Value> = ids
+        .iter()
+        .map(|id| {
+            serde_json::to_value(
+                acquisition_search::show(&s, &intent, id, false)
+                    .unwrap()
+                    .aged(now),
+            )
+            .unwrap()
+        })
+        .collect();
+    assert!(
+        shown.iter().any(|one| one.get("number_fields").is_some()),
+        "a shown item with number fields is among them"
+    );
+    drop((s, intent));
+    for (id, shown) in ids.iter().zip(&shown) {
+        let held = serde_json::to_value(corpus.shown(id, now).unwrap().unwrap()).unwrap();
+        for key in [
+            "item",
+            "class",
+            "category",
+            "price",
+            "lines",
+            "number_fields",
+        ] {
+            assert_eq!(held.get(key), shown.get(key), "{id}: {key}");
+        }
+    }
+    assert!(ids.iter().any(|id| id == "priced"), "{ids:?}");
+    for absent in ["gone", "w2", "nope"] {
+        assert!(corpus.shown(absent, now).unwrap().is_none(), "{absent}");
+    }
 }
 
 /// C53: under `item` a rows answer holds at most the item rows' bound

@@ -115,6 +115,7 @@ use crate::derive::{Facts, Item, Part, Unread, derive};
 use crate::error::SearchError;
 use crate::price::{self, CURRENCY_TABLE_VERSION, NOTE_PARSER_VERSION, Priced};
 use crate::properties::{self, PROPERTY_TABLE_VERSION};
+use crate::show::ShownItem;
 use crate::totals::{self, TOTALS_TABLE_VERSION, TotalsTable};
 
 /// The version of [`derive()`]'s reading of a body: it moves when the same
@@ -418,6 +419,9 @@ pub struct Corpus {
     /// Each tab's pages, by the tab's coordinate: the stash locations
     /// whose parent it is, as an item's place names its tab.
     pub(crate) pages: HashMap<Coordinate, Vec<Coordinate>>,
+    /// Where each item lies in `items`, by its id: the first in the
+    /// order where an id is held twice ([`Corpus::shown`]).
+    ids: HashMap<String, usize>,
     /// The scope's live locations, each with its live items, in the
     /// store's order: what the coverage of a set of places is derived
     /// from (C162), as the scope's is.
@@ -758,6 +762,7 @@ impl Corpus {
                     name_sockets(&mut items);
                     as_they_lie(&mut items);
                     let ranges = ranges_of(&items);
+                    let ids = ids_of(&items);
                     let pages = pages_of(header, &index);
                     // coverage and the listing states are the live locations':
                     // a retired one is in the header only to name what left
@@ -878,6 +883,7 @@ impl Corpus {
                             items,
                             order,
                             ranges,
+                            ids,
                             pages,
                             locations: located,
                         },
@@ -919,6 +925,21 @@ impl Corpus {
 
     pub fn items(&self) -> &[Held] {
         &self.items
+    }
+
+    /// The item `id` as `show` carries it (`show::ShownItem::of`, the one
+    /// maker), from this corpus through its index of ids and reading no
+    /// store, its ages said at `now`; none where the corpus holds no item
+    /// `id` — under `live`, a removed one among them. Its place is the
+    /// row's, and its basis this corpus's (#395, a resident corpus's
+    /// item by id).
+    pub fn shown(&self, id: &str, now: i64) -> Result<Option<ShownItem>, SearchError> {
+        let Some(&at) = self.ids.get(id) else {
+            return Ok(None);
+        };
+        let mut shown = ShownItem::of(self.items[at].clone(), category_tables()?);
+        shown.aged(now);
+        Ok(Some(shown))
     }
 
     /// What `places` hold of this corpus ([`Within`]), each place by its
@@ -1155,6 +1176,16 @@ fn ranges_of(items: &[Held]) -> HashMap<Coordinate, std::ops::Range<usize>> {
             .or_insert(at..at + 1);
     }
     ranges
+}
+
+/// Each item's place in `items` by its id, the first where an id is
+/// held twice.
+fn ids_of(items: &[Held]) -> HashMap<String, usize> {
+    let mut ids: HashMap<String, usize> = HashMap::with_capacity(items.len());
+    for (at, held) in items.iter().enumerate() {
+        ids.entry(held.item.facts.id.clone()).or_insert(at);
+    }
+    ids
 }
 
 /// Each tab's pages, from the header's locations, live and retired: a

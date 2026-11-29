@@ -26,9 +26,11 @@
 //! **One maker of what `show` carries of an item** (`ShownItem::of`):
 //! the item without its lines, the lines with their slots and limits,
 //! the class, the category as `show` says it and the price, made from a
-//! held item (`corpus::Held`) — the one this read holds, and each one a
-//! rows view asking `item` holds (`answer.rs`), so a row's item is
-//! `show`'s for the same id at the same basis and no second maker stands.
+//! held item (`corpus::Held`) — the one this read holds, each one a
+//! rows view asking `item` holds (`answer.rs`), and the one a held
+//! corpus gives by id (`Corpus::shown`), so a row's item and a held
+//! corpus's are `show`'s for the same id at the same basis and no second
+//! maker stands.
 //! [`item_aged`] ages both. It also says the values an item's numbers are
 //! read by, each a text a sort takes: a line's `value`, the value a trade
 //! filter on the stat it displays as compares, asked of the translation
