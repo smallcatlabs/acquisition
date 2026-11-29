@@ -16,11 +16,12 @@
 //!   and opened by the verbs' read-only door (`Account::open_read_only`).
 //!   A refusal is printed before anything is bound. The program connects
 //!   to no daemon and writes nothing to the store.
-//! - **Four routes under the token** (C138, the listener; C207, its one
+//! - **Five routes under the token** (C138, the listener; C207, its one
 //!   guard): `GET /` the page, `GET /assets/<name>` its files, compiled
 //!   in ([`page`]), `POST /ask`, an [`Ask`] in and a
-//!   [`acquisition_window::Document`] out, and `POST /bye`, which the
-//!   page sends as it leaves ([`launch::Presence`]). The ask is a POST
+//!   [`acquisition_window::Document`] out, and `POST /here` and `POST
+//!   /bye`, which the page sends as its script starts and as it leaves
+//!   ([`launch::Presence`]). The ask is a POST
 //!   for its body and writes nothing. A body that is no ask, or an ask that fails,
 //!   answers `{"kind", "words"}` with a failing status. The window, the
 //!   facts and the intent stand behind one lock, and an ask runs on a
@@ -200,6 +201,7 @@ async fn run(args: Args) -> Result<()> {
         .route("/", get(home))
         .route("/assets/{name}", get(asset))
         .route("/ask", post(ask))
+        .route("/here", post(here))
         .route("/bye", post(bye))
         .guarded(desk);
     launch::serve(app, &url, opener, presence).await
@@ -225,7 +227,7 @@ fn fragment(address: &str) -> String {
 }
 
 async fn home(State(desk): State<Desk>) -> Response {
-    desk.presence.loaded();
+    desk.presence.fetched();
     (
         [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
         page::PAGE,
@@ -280,6 +282,14 @@ async fn ask(State(desk): State<Desk>, body: Bytes) -> Response {
             &format!("the window broke answering the ask: {e}"),
         ),
     }
+}
+
+/// `POST /here`: a page's script has started, so the page is there. It
+/// is answered with nothing, and what it means is the launch's to say
+/// ([`launch::Presence`]).
+async fn here(State(desk): State<Desk>) -> StatusCode {
+    desk.presence.loaded();
+    StatusCode::NO_CONTENT
 }
 
 /// `POST /bye`: the page is leaving. It is answered with nothing, and

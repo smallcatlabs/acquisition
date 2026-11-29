@@ -200,14 +200,21 @@ fn staying(dir: &Path, record: &Path) -> PathBuf {
 
 /// A browser can outlive its window (Chrome on macOS does), so the program
 /// that started one also ends when its page has gone: once the page has
-/// said it is leaving (`POST /bye`) and no page has loaded within the
-/// program's grace (`launch::GRACE`, 2 s). A reload is a leave and a load,
-/// which reach the program in either order, so after the window's first
-/// page and a reload each way round (`/bye` then `GET /`, and `GET /`
-/// then `/bye`) the program still answers an ask once the grace has
-/// passed (the test waits twice the grace). After the last page's
-/// `/bye`, it ends on its own, with success, ending the browser it
-/// started, which is then gone, and removing the profile.
+/// said it is leaving (`POST /bye`) and no page has said it is there
+/// (`POST /here`, as its script starts) within the program's grace
+/// (`launch::GRACE`, 2 s). A page is there when its script says so, so a
+/// `GET /` nothing follows (a reload cut short before its script ran)
+/// holds no count: it comes first here, and the program still ends at
+/// the close. A reload is a leave and a coming, which reach the program
+/// in either order, so after the window's first page and a reload each
+/// way round (`/bye` then the new page, and the new page then `/bye`) the
+/// program still answers an ask once the grace has passed (the test waits
+/// twice the grace). A `GET /` starts the grace again, so the new page's
+/// script, which starts after its document is fetched, holds the window:
+/// in the first reload the document is fetched 1.2 s after the leave and
+/// says it is there 1.2 s later, past the grace from the leave. After the last page's `/bye`, it ends on its own,
+/// with success, ending the browser it started, which is then gone, and
+/// removing the profile.
 #[cfg(unix)]
 #[test]
 fn the_window_ends_when_its_page_has_gone_and_not_at_a_reload() {
@@ -247,13 +254,22 @@ fn the_window_ends_when_its_page_has_gone_and_not_at_a_reload() {
         .status
     };
 
-    // the window's first page, then a reload in each order a browser may
-    // send it: the old page's leave before the new page's load, and the
-    // new page's load before the old page's leave
+    // a document whose script never ran; the window's first page; then a
+    // reload in each order a browser may send it: the old page's leave
+    // before the new page comes, and the new page before the old page's
+    // leave
+    let page = |slow: std::time::Duration| {
+        std::thread::sleep(slow);
+        assert_eq!(ask("GET", "", ""), 200);
+        std::thread::sleep(slow);
+        assert_eq!(ask("POST", "here", ""), 204);
+    };
+    let now = std::time::Duration::ZERO;
     assert_eq!(ask("GET", "", ""), 200);
+    page(now);
     assert_eq!(ask("POST", "bye", ""), 204);
-    assert_eq!(ask("GET", "", ""), 200);
-    assert_eq!(ask("GET", "", ""), 200);
+    page(std::time::Duration::from_millis(1200));
+    page(now);
     assert_eq!(ask("POST", "bye", ""), 204);
     std::thread::sleep(std::time::Duration::from_secs(4));
     assert_eq!(

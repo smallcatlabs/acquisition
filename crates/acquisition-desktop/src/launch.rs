@@ -12,7 +12,7 @@
 //! exited, and the program fails; Ctrl-C is a success. A browser can
 //! outlive its window: Chrome on macOS keeps running once its last window
 //! closes. So where the program started the browser, it ends too when
-//! every page that loaded has left and none has loaded within [`GRACE`],
+//! every page that came has left and none has come within [`GRACE`],
 //! and then ends the browser it started ([`Presence`]). The profile is removed as the
 //! program ends, so no launch leaves one, and none is ever the person's
 //! own. With no browser found it opens the default browser
@@ -32,13 +32,19 @@ use tokio::sync::watch;
 /// that opened its window ends: a reload is a leave followed by a load.
 pub const GRACE: Duration = Duration::from_secs(2);
 
-/// Whether a page is there: how many times a page has loaded (`GET /`)
-/// and how many times one has said it is leaving (`POST /bye`). Each page
-/// loads once and leaves once, so the page has gone when every page that
-/// loaded has left, whatever the order the two reached the program in: a
-/// reload's new page may load before its old page leaves, or after. The
-/// page reports, and the program rules. Only a program that started its
-/// browser reads it; with `--no-window`, or in the default browser, a
+/// Whether a page is there: how many pages have said they are there
+/// (`POST /here`, as the page's script starts) and how many have said they
+/// are leaving (`POST /bye`). A page counts as loaded when the script that
+/// will say it leaves says it is there: a document whose script never ran
+/// (a reload cut short, anything else that reads the URL) is in neither
+/// count, so it cannot hold the count of loads above the leaves for good.
+/// Each page that says it is there leaves once, so the page has gone when
+/// every page that came has left, whatever the order the two reached the
+/// program in: a reload's new page may come before its old page leaves,
+/// or after. A `GET /` counts nothing and restarts the grace, so a
+/// reload's new document holds the window open while its script starts.
+/// The page reports, and the program rules. Only a program that started
+/// its browser reads it; with `--no-window`, or in the default browser, a
 /// leave changes nothing.
 #[derive(Clone)]
 pub struct Presence(watch::Sender<Seen>);
@@ -47,10 +53,13 @@ pub struct Presence(watch::Sender<Seen>);
 struct Seen {
     loads: u64,
     leaves: u64,
+    /// The page's document fetched (`GET /`): counted for the grace's
+    /// clock alone.
+    fetches: u64,
 }
 
 impl Seen {
-    /// Every page that loaded has left, and one has.
+    /// Every page that came has left, and one has.
     fn gone(self) -> bool {
         self.leaves > 0 && self.leaves >= self.loads
     }
@@ -61,9 +70,15 @@ impl Presence {
         Presence(watch::Sender::new(Seen::default()))
     }
 
-    /// A page has loaded.
+    /// A page has said it is there.
     pub fn loaded(&self) {
         self.0.send_modify(|seen| seen.loads += 1);
+    }
+
+    /// The page's document was fetched: no page is counted, and the
+    /// grace starts again.
+    pub fn fetched(&self) {
+        self.0.send_modify(|seen| seen.fetches += 1);
     }
 
     /// A page has said it is leaving.
@@ -71,8 +86,8 @@ impl Presence {
         self.0.send_modify(|seen| seen.leaves += 1);
     }
 
-    /// Resolves once every page that loaded has left and nothing has
-    /// loaded or left for [`GRACE`] since.
+    /// Resolves once every page that came has left and nothing has come,
+    /// left or been fetched for [`GRACE`] since.
     async fn gone(&self) {
         let mut seen = self.0.subscribe();
         loop {

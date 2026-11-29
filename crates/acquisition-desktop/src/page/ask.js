@@ -7,9 +7,10 @@
 // arrives out of order, none is discarded, and each is drawn. An edit of
 // the input the last act waiting edits takes that act's place: edits of
 // one input waiting side by side are one. A failed ask's acts wait again,
-// before any made since, and ride the next ask the page makes. As the
-// page leaves, it says so (`bye`), and decides nothing from it: what a
-// leave means is the program's.
+// before any made since, and ride the next ask the page makes. As its
+// script starts, the page says it is there (`here`), and as it leaves,
+// that it leaves (`bye`), and decides nothing from either: what they mean
+// is the program's.
 'use strict';
 
 const Asker = (() => {
@@ -85,6 +86,7 @@ const Asker = (() => {
       });
   }
 
+  navigator.sendBeacon('here');
   addEventListener('pagehide', () => navigator.sendBeacon('bye'));
 
   return {
