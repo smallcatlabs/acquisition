@@ -66,8 +66,8 @@ use crate::bind::{Bound, Query};
 use crate::class::Classed;
 use crate::corpus::Held;
 use crate::corpus::{
-    Basis, Place, REREADS, category_tables, celled, class_table, currency_table, locations, moved,
-    placed, still_at, tab_type_unread,
+    Basis, Place, category_tables, celled, class_table, currency_table, locations, moved, placed,
+    reread, still_at, tab_type_unread,
 };
 use crate::derive::{Facts, Item, Line, derive};
 use crate::error::SearchError;
@@ -616,12 +616,8 @@ fn shown(
     body: bool,
     against: Option<&QueryInput>,
 ) -> Result<Shown, SearchError> {
-    for _ in 0..REREADS {
-        if let Some(shown) = read_one(store, intent, id, body, against)? {
-            return Ok(shown.aged(acquisition_store::now()));
-        }
-    }
-    Err(moved())
+    reread(|| read_one(store, intent, id, body, against)?.ok_or_else(moved))
+        .map(|shown| shown.aged(acquisition_store::now()))
 }
 
 impl Shown {

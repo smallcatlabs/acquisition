@@ -630,7 +630,11 @@ pub const REREADS: usize = 3;
 /// (`basis_moved`), [`REREADS`] times in all, then that failure in the
 /// search's one wording ([`moved`]); any other answer, the first. A read
 /// of several parts at one basis is one `read`, so a store that moves
-/// between them is read again whole and no part is kept of the move.
+/// between them is read again whole and no part is kept of the move. A
+/// `read` that itself reads through `reread` multiplies the reads where
+/// the store never settles, `REREADS` within `REREADS`: bounded, and
+/// met only under a store that moves at every read, so nothing marks or
+/// counts the depth.
 pub fn reread<T>(mut read: impl FnMut() -> Result<T, SearchError>) -> Result<T, SearchError> {
     for _ in 0..REREADS {
         match read() {
@@ -665,12 +669,7 @@ impl Corpus {
         realm: Option<&Realm>,
         membership: Membership,
     ) -> Result<Corpus, SearchError> {
-        for _ in 0..REREADS {
-            if let Some(corpus) = Self::read(store, intent, realm, membership)? {
-                return Ok(corpus);
-            }
-        }
-        Err(moved())
+        reread(|| Self::read(store, intent, realm, membership)?.ok_or_else(moved))
     }
 
     /// One read: the corpus, or nothing where the facts or the intent moved
