@@ -9,10 +9,10 @@ once in a real Chrome on a Mac. The verdict leads.
 ## Verdict
 
 **The window meets the bar in three runs taken alone.** Every line the
-headless runs judge holds in each run: a click to its card (worst 50
-ms), a place opened or closed to its rows (worst 44 ms), a scroll drawn
-at its place (worst 83 ms), and line 1, a keystroke to its list (a
-burst's last within 66 ms, every one within 177 ms). Most of each act's
+headless runs judge holds in each run: a click to its card (worst 42
+ms), a place opened or closed to its rows (worst 43 ms), a scroll drawn
+at its place (worst 99 ms), and line 1, a keystroke to its list (a
+burst's last within 78 ms, every one within 177 ms). Most of each act's
 time is the ask, meaning the program's answer. The page's share is a few
 tenths of a millisecond before the ask and a frame or less after it.
 Line 1 holds, so no issue is filed. No line missed, so no fix was made
@@ -20,8 +20,9 @@ under decision 5.
 
 **The launch holds**, after one fault the step found and fixed (below,
 "The fix"). Over eight reloads, two of them in pairs, the program kept
-answering. Then the page was closed and the program ended with success
-in 2.10 s, its browser gone and its profile removed.
+answering, and each new page said it was there within 18 ms of the old
+page's leave. Then the page was closed and the program ended with
+success in 2.10 s, its browser gone and its profile removed.
 
 ## The rulings this record reads by
 
@@ -61,10 +62,11 @@ it first (the program never ended), and holds the fix: `ask.js` sends
 restarts the grace (`b2b80d06`).
 
 The grace must now cover a reload's gap from the old page's leave to
-the new page's `here`. In Chrome the old page leaves after the new
-navigation has begun, so that gap is at most the time from the new
-navigation's start to its `here`. In the launch that was 4.7 to 11.3
-ms for each reload, against a grace of 2 s.
+the new page's `here`. In the launch the gap was 4.9 to 18.1 ms per
+reload, against a grace of 2 s. Each old page left 1.8 to 4.8 ms after
+the new navigation began. `Presence`'s doc names the risk this takes
+(`5a4f2a3e`): on a machine stalled past the grace between the two, the
+window closes under a reload, and a relaunch restores it.
 
 The runs before the fix, at `0327a131`, passed the same lines (worsts
 52, 44 and 84 ms for lines 2, 3 and 4a); they are
@@ -73,13 +75,14 @@ The runs before the fix, at `0327a131`, passed the same lines (worsts
 
 ## What was measured
 
-- **The product**: `acq-desktop` at `b2b80d06`, the step's last commit
-  that changes the product. It was built with `cargo build --release -p
-  acquisition-desktop`, and its binary's sha256 begins
-  `6dfd6fe913ea3a1f`. `git diff 0327a131 -- crates/acquisition-desktop/src`
-  is the fix alone: a route, a count and a beacon, none of them to time
-  or log the page.
-- **The tool**: `tools/window-bar.py` at `96ea04db`, the commit every
+- **The product**: `acq-desktop` at `5a4f2a3e`, the step's last commit
+  that changes the product (the fix, then `Presence`'s doc, which moves
+  the source lines a binary carries). It was built with `cargo build
+  --release -p acquisition-desktop`, and its binary's sha256 begins
+  `88f835c370568d03`. `git diff 0327a131 -- crates/acquisition-desktop/src`
+  is the fix and its comments: a route, a count and a beacon, none of
+  them to time or log the page.
+- **The tool**: `tools/window-bar.py` at `a624460d`, the commit every
   run and the launch name. Its header says how a run times an act. No
   file of the page changed to be measured: the tool gives the page a
   script before its own, and that script waits on frames and reads the
@@ -94,12 +97,12 @@ The runs before the fix, at `0327a131`, passed the same lines (worsts
   1280 × 720 CSS pixels at a pixel ratio of 1. (The spike's was 1280 ×
   633 inside a 720-high window, so this list shows more rows and its
   asks want more.)
-- **Alone**: the runs were taken one after another from 13:56 to 14:00
-  on 2026-11-29, and the launch after them. At each run's start and at
-  each scenario's end, no `cargo`, `rustc`, `cargo-nextest`, gate, other
+- **Alone**: the launch, then the three runs one after another from
+  14:06 to 14:10 on 2026-11-29. At each run's start and at each
+  scenario's end, no `cargo`, `rustc`, `cargo-nextest`, gate, other
   `acq-desktop` or `acqd` was running (the tool looks for each by name;
-  its judge prints the result). The load average stood between 2.02 and
-  2.65, from the owner's other applications.
+  its judge prints the result). The load average stood between 1.75 and
+  2.66, from the owner's other applications.
 
 ## The runs
 
@@ -116,31 +119,31 @@ refused.
 
 | Act | answered | held | refused | overtaken | unfinished | median | p90 | worst | before | ask | after |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| keystroke | 52 | 0 | 75 | 23 | 0 | 47 | 72 | 177 | 0.1 | 38 | 4.7 |
-| click | 10 | 0 | 0 | 0 | 0 | 41 | 42 | 43 | 0.3 | 34 | 6.5 |
-| opening or closing | 20 | 0 | 0 | 0 | 0 | 28 | 38 | 44 | 0.3 | 16 | 10 |
-| scroll | 433 | 430 | 0 | 56 | 0 | 33 | 40 | 66 | 0.0 | 0.0 | 33 |
-| jump | 10 | 0 | 0 | 0 | 0 | 69 | 79 | 83 | 1.3 | 57 | 9.5 |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 48 | 70 | 177 | 0.2 | 38 | 4.7 |
+| click | 10 | 0 | 0 | 0 | 0 | 39 | 41 | 41 | 0.3 | 32 | 7.3 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 31 | 37 | 42 | 0.3 | 15 | 14 |
+| scroll | 443 | 442 | 0 | 71 | 0 | 31 | 46 | 67 | 0.0 | 0.0 | 31 |
+| jump | 10 | 0 | 0 | 0 | 0 | 68 | 79 | 81 | 1.5 | 59 | 7.7 |
 
 ### Run 2
 
 | Act | answered | held | refused | overtaken | unfinished | median | p90 | worst | before | ask | after |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| keystroke | 52 | 0 | 75 | 23 | 0 | 49 | 70 | 166 | 0.1 | 37 | 5.0 |
-| click | 10 | 0 | 0 | 0 | 0 | 39 | 41 | 42 | 0.3 | 32 | 6.8 |
-| opening or closing | 20 | 0 | 0 | 0 | 0 | 29 | 34 | 41 | 0.3 | 17 | 12 |
-| scroll | 437 | 433 | 0 | 62 | 0 | 32 | 40 | 67 | 0.0 | 0.0 | 32 |
-| jump | 10 | 0 | 0 | 0 | 0 | 69 | 78 | 83 | 1.0 | 57 | 11 |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 48 | 72 | 161 | 0.1 | 39 | 5.3 |
+| click | 10 | 0 | 0 | 0 | 0 | 40 | 40 | 42 | 0.3 | 32 | 6.8 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 31 | 36 | 43 | 0.3 | 15 | 16 |
+| scroll | 463 | 462 | 0 | 69 | 0 | 22 | 39 | 59 | 0.0 | 0.0 | 22 |
+| jump | 10 | 0 | 0 | 0 | 0 | 76 | 89 | 99 | 1.3 | 60 | 7.0 |
 
 ### Run 3
 
 | Act | answered | held | refused | overtaken | unfinished | median | p90 | worst | before | ask | after |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| keystroke | 52 | 0 | 75 | 23 | 0 | 49 | 68 | 171 | 0.2 | 37 | 5.3 |
-| click | 10 | 0 | 0 | 0 | 0 | 40 | 43 | 50 | 0.2 | 32 | 7.4 |
-| opening or closing | 20 | 0 | 0 | 0 | 0 | 28 | 34 | 37 | 0.3 | 17 | 11 |
-| scroll | 412 | 412 | 0 | 65 | 0 | 21 | 40 | 51 | 0.0 | 0.0 | 21 |
-| jump | 10 | 0 | 0 | 0 | 0 | 72 | 78 | 79 | 1.1 | 59 | 10 |
+| keystroke | 52 | 0 | 75 | 23 | 0 | 50 | 70 | 175 | 0.2 | 38 | 5.3 |
+| click | 10 | 0 | 0 | 0 | 0 | 39 | 40 | 41 | 0.3 | 32 | 6.6 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 31 | 34 | 40 | 0.3 | 16 | 16 |
+| scroll | 463 | 463 | 0 | 67 | 0 | 25 | 42 | 52 | 0.0 | 0.0 | 25 |
+| jump | 10 | 0 | 0 | 0 | 0 | 72 | 79 | 80 | 1.2 | 58 | 8.7 |
 
 ### The two counts the rulings ask for
 
@@ -148,15 +151,15 @@ refused.
 | --- | ---: | ---: | ---: |
 | keystrokes answered | 52 | 52 | 52 |
 | replaced before their ask was sent (ruling 2) | 22 | 22 | 22 |
-| overtaken by a later answer | 1 | 1 | 1 |
-| the wheel's scrolls answered | 433 | 437 | 412 |
-| from rows held | 430 | 433 | 412 |
-| on an ask already in flight at their input (ruling 1) | 3 | 3 | 0 |
-| on an ask sent after their input | 0 | 1 | 0 |
+| overtaken by a later answer | 0 | 0 | 1 |
+| the wheel's scrolls answered | 443 | 463 | 463 |
+| from rows held | 442 | 462 | 463 |
+| on an ask already in flight at their input (ruling 1) | 1 | 1 | 0 |
+| on an ask sent after their input | 0 | 0 | 0 |
 
 The keystrokes replaced are those of the clicks scenario's query, typed
 with no gap between keys: no burst of the keystrokes scenario had a
-keystroke replaced. Ruling 1's case carries 3, 3 and 0 of the
+keystroke replaced. Ruling 1's case carries 1, 1 and 0 of the
 scrolls line 4a judges, so the read-ahead of three views stands behind
 almost none of the line; the held rows stand behind nearly all of it.
 
@@ -164,11 +167,11 @@ almost none of the line; the held rows stand behind nearly all of it.
 
 | Line | asked | run 1 | run 2 | run 3 |
 | --- | --- | --- | --- | --- |
-| 1a. a burst's last keystroke | 9 in 10 ≤ 350, all ≤ 700 | 12 of 12, worst 66: holds | 12 of 12, worst 56: holds | 12 of 12, worst 65: holds |
-| 1b. every answered keystroke | all ≤ 700 | 52 of 52, worst 177: holds | 52 of 52, worst 166: holds | 52 of 52, worst 171: holds |
-| 2. a click to its card | 9 in 10 ≤ 100, all ≤ 200 | 10 of 10, worst 43: holds | 10 of 10, worst 42: holds | 10 of 10, worst 50: holds |
-| 3. a place opened or closed | 9 in 10 ≤ 100, all ≤ 200 | 20 of 20, worst 44: holds | 20 of 20, worst 41: holds | 20 of 20, worst 37: holds |
-| 4a. a scroll at its place | 9 in 10 ≤ 100, all ≤ 250 | 443 of 443, worst 83: holds | 447 of 447, worst 83: holds | 422 of 422, worst 79: holds |
+| 1a. a burst's last keystroke | 9 in 10 ≤ 350, all ≤ 700 | 12 of 12, worst 78: holds | 12 of 12, worst 72: holds | 12 of 12, worst 60: holds |
+| 1b. every answered keystroke | all ≤ 700 | 52 of 52, worst 177: holds | 52 of 52, worst 161: holds | 52 of 52, worst 175: holds |
+| 2. a click to its card | 9 in 10 ≤ 100, all ≤ 200 | 10 of 10, worst 41: holds | 10 of 10, worst 42: holds | 10 of 10, worst 41: holds |
+| 3. a place opened or closed | 9 in 10 ≤ 100, all ≤ 200 | 20 of 20, worst 42: holds | 20 of 20, worst 43: holds | 20 of 20, worst 40: holds |
+| 4a. a scroll at its place | 9 in 10 ≤ 100, all ≤ 250 | 453 of 453, worst 81: holds | 473 of 473, worst 99: holds | 473 of 473, worst 80: holds |
 
 `judge` exits 0 on each run: every scenario is there; every click,
 opening, closing and jump played was answered; no burst's last
@@ -176,24 +179,24 @@ keystroke was overtaken or left unfinished; and every judged frame
 showed its document. Line 4b, the frames of a steady wheel, is not
 judged headless.
 
-**Line 1's split.** A keystroke's median is 47 to 49 ms, of which the
-ask is 37 to 38. Before it is sent, a keystroke waits 0.1 to 0.2 ms;
+**Line 1's split.** A keystroke's median is 48 to 50 ms, of which the
+ask is 38 to 39. Before it is sent, a keystroke waits 0.1 to 0.2 ms;
 after its answer lands, its frame ends 4.7 to 5.3 ms later. The worst,
-166 to 177 ms, is in each run the first keystroke, `t` into Name: its
-ask alone took 159 to 169 ms, the first filter by name since the
+161 to 177 ms, is in each run the first keystroke, `t` into Name: its
+ask alone took 154 to 169 ms, the first filter by name since the
 program started. Every other answered keystroke ended within 90 ms.
 
 **What the wheel showed, not judged.** The wheel sent 600 notches of 25
 px in 10.00 to 10.01 s each run, and the list travelled 14,975 to
-15,000 px. 59, 66 and 65 of its scrolls (489, 499 and 477 in the three
+15,000 px. 72, 70 and 67 of its scrolls (514, 532 and 530 in the three
 runs) drew a frame with rows in view not yet drawn, while the ask for
-them was out. The longest such stretch was 89, 87 and 83 ms. Those
+them was out. The longest such stretch was 85, 88 and 68 ms. Those
 scrolls are the overtaken ones: the view moved on before their rows
 came.
 
 **The probe's own cost.** The script's work in a frame callback is
-inside every time it measures: median 0.3 ms, worst 2.2 to 3.3 ms
-across the runs' 705 to 722 frames.
+inside every time it measures: median 0.3 ms, worst 1.8 to 2.7 ms
+across the runs' 727 to 749 frames.
 
 **The expansions scenario** opened five closed heads a round, not six:
 before a sixth click, no closed head was left wholly in view. Two rounds
@@ -202,7 +205,7 @@ make 10 openings and 10 closings.
 ## The launch
 
 `python3 -I tools/window-bar.py launch` exited 0 on this Mac, at
-`96ea04db`, in Chrome 158.0.8127.88. The program ran with no
+`a624460d`, in Chrome 158.0.8127.88. The program ran with no
 `--no-window` over a clone, its `--browser` a script that runs the Mac's
 Chrome with a debugging port added. Each of the eight reloads drew the
 page again: reloads 3 and 4 a quarter of a second apart, reloads 5 and
@@ -211,8 +214,11 @@ new document; whether the first of the two reached the program as a
 `GET /` is not seen from outside it. After each reload or pair, the
 tool waited 4.5 s (more than twice the program's two-second grace), and
 the program still answered an ask with 200. Each new page said it was
-there 4.7 to 11.3 ms after its navigation began. Then the page was
-closed. The program ended with status 0 in 2.10 s: the browser outlives
+there 4.9 to 18.1 ms after the last page before it left, and each leave
+came 1.8 to 4.8 ms after the new navigation began. (The tool marks every
+page so that its `pagehide` writes the time into the tab's session
+storage, in the launch's own profile, and reads it back from the next
+page.) Then the page was closed. The program ended with status 0 in 2.10 s: the browser outlives
 its window on a Mac, and the program ended it once the grace had run.
 The browser's main process was gone, no process of it was left, and the
 profile it was handed was removed. The line is `launch.jsonl` beside
