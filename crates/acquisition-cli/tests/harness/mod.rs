@@ -23,9 +23,13 @@ pub mod seeded;
 /// started, and a page of it driven.
 #[path = "../../../acquisition-client/tests/harness/browser.rs"]
 mod browser;
-pub use browser::{
-    Browser, Cdp, Page, known_browsers, locate_browser, start_browser, start_browser_at,
-};
+pub use browser::{Browser, Cdp, Page, locate_browser, start_browser, start_browser_at};
+
+/// The browsers the harness tries, handed it here: the listener's
+/// crate's list, the one the desktop program launches from.
+pub fn known_browsers() -> Vec<PathBuf> {
+    acquisition_loopback::known_browsers()
+}
 
 /// A form as a browser submits it, shared with the fill's pin.
 pub mod submitted;

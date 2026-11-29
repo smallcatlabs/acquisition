@@ -1,7 +1,8 @@
 //! The loopback listener a page is served on, its guard held once (C207,
 //! one guard in a crate of its own): the bind, the per-launch token, the
 //! guard before every route with every header it sets, the content
-//! policy, the plain refusals and the browser opener. No page and no
+//! policy, the plain refusals, the browser opener and the browsers a
+//! page can be opened in as an app window. No page and no
 //! route is here: the frontend that serves hands in its routes and says
 //! when the serving ends.
 //!
@@ -40,6 +41,7 @@
 //!   alone. What a frontend's routes mutate, and by which method, is that
 //!   frontend's.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -271,4 +273,42 @@ pub fn open_browser(url: &str) -> bool {
         .stderr(std::process::Stdio::null())
         .spawn()
         .is_ok()
+}
+
+/// The Chromium-family browsers known by where they install, in the
+/// order they are tried: macOS's Chrome and Brave; the Linux paths the
+/// hosted Ubuntu image installs (`/usr/bin/google-chrome`, and
+/// `/usr/bin/chromium` linked to its Chromium), then Brave's own binary
+/// where its Linux package puts it; on Windows, Chrome and Edge under
+/// `Program Files` and `Program Files (x86)`, read from the environment's
+/// own names for those folders. The desktop program opens its window in
+/// the first that exists, and the test harness drives the same one
+/// headless.
+///
+/// Brave on Linux is `/opt/brave.com/brave/brave`, never the
+/// `/usr/bin/brave-browser` on the PATH: that one is a script which
+/// starts the binary as a child, so ending the process spawned ends the
+/// script and leaves the browser running (#322), and a program that
+/// waits on its browser would end while the window stands.
+pub fn known_browsers() -> Vec<PathBuf> {
+    let mut known: Vec<PathBuf> = vec![
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome".into(),
+        "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser".into(),
+    ];
+    if let Some(home) = std::env::var_os("HOME") {
+        known.push(
+            PathBuf::from(home).join("Applications/Brave Browser.app/Contents/MacOS/Brave Browser"),
+        );
+    }
+    known.push("/usr/bin/google-chrome".into());
+    known.push("/usr/bin/chromium".into());
+    known.push("/opt/brave.com/brave/brave".into());
+    for folder in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(dir) = std::env::var_os(folder) {
+            let dir = PathBuf::from(dir);
+            known.push(dir.join(r"Google\Chrome\Application\chrome.exe"));
+            known.push(dir.join(r"Microsoft\Edge\Application\msedge.exe"));
+        }
+    }
+    known
 }

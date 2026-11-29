@@ -179,3 +179,12 @@ async fn c138_the_guard_refuses_another_host_origin_or_a_path_without_the_token(
         );
     }
 }
+
+/// Brave on Linux is known as its binary, never as the script on the
+/// PATH, which outlives the process spawned and ended (#322).
+#[test]
+fn brave_on_linux_is_known_as_its_binary_never_its_script() {
+    let known = acquisition_loopback::known_browsers();
+    assert!(known.contains(&"/opt/brave.com/brave/brave".into()));
+    assert!(!known.contains(&"/usr/bin/brave-browser".into()));
+}

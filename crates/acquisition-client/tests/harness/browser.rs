@@ -3,7 +3,8 @@
 //! a page of it driven over its debugging protocol by a loopback
 //! WebSocket client, no crate added. A file under `tests/`, included by
 //! `#[path]` as `seeded.rs` is, by an adapter that re-exports the shared
-//! harness: it takes [`Proc`] and [`isolate_at`] from there. It knows no
+//! harness: it takes [`Proc`] and [`isolate_at`] from there, and the
+//! browsers it knows from the adapter (`known_browsers`). It knows no
 //! page's markup; what a check reads of a frontend's own pages is that
 //! frontend's test.
 //!
@@ -25,7 +26,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::{Proc, isolate_at};
+use super::{Proc, isolate_at, known_browsers};
 
 /// One WebSocket to a debugging target: text frames, masked out, as
 /// RFC 6455 has a client send them, and the events read while waiting
@@ -429,44 +430,11 @@ impl Page {
 
 // ---- the browser (the browser-driven check, C187) ---------------------
 
-/// The Chromium-family browsers the locator knows, in the order it tries
-/// them: macOS's Chrome and Brave; the Linux paths the hosted Ubuntu
-/// image installs (`/usr/bin/google-chrome`, and `/usr/bin/chromium`
-/// linked to its Chromium), then Brave's own binary where its Linux
-/// package puts it; on Windows, Chrome and Edge under `Program Files`
-/// and `Program Files (x86)`, read from the environment's own names for
-/// those folders.
-///
-/// Brave on Linux is `/opt/brave.com/brave/brave`, never the
-/// `/usr/bin/brave-browser` on the PATH: that one is a script which
-/// starts the binary as a child, so ending the process the harness
-/// spawned ends the script and leaves the browser running (#322).
-pub fn known_browsers() -> Vec<PathBuf> {
-    let mut known: Vec<PathBuf> = vec![
-        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome".into(),
-        "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser".into(),
-    ];
-    if let Some(home) = std::env::var_os("HOME") {
-        known.push(
-            PathBuf::from(home).join("Applications/Brave Browser.app/Contents/MacOS/Brave Browser"),
-        );
-    }
-    known.push("/usr/bin/google-chrome".into());
-    known.push("/usr/bin/chromium".into());
-    known.push("/opt/brave.com/brave/brave".into());
-    for folder in ["ProgramFiles", "ProgramFiles(x86)"] {
-        if let Some(dir) = std::env::var_os(folder) {
-            let dir = PathBuf::from(dir);
-            known.push(dir.join(r"Google\Chrome\Application\chrome.exe"));
-            known.push(dir.join(r"Microsoft\Edge\Application\msedge.exe"));
-        }
-    }
-    known
-}
-
 /// The browser the check drives: the executable `named` names (the
 /// tests pass `ACQ_TEST_BROWSER`), or else the first of `known` that
-/// exists. None found is a refusal naming the variable and every path
+/// exists. The adapter hands the harness the known list as
+/// `known_browsers`: the listener's crate's, which the desktop program
+/// launches from too. None found is a refusal naming the variable and every path
 /// tried: a gate machine without a browser fails the check, never skips
 /// it (C187).
 pub fn locate_browser(named: Option<OsString>, known: &[PathBuf]) -> Result<PathBuf, String> {
