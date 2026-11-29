@@ -1059,7 +1059,7 @@ fn c11_a_failure_is_structured_and_a_later_steps_flag_is_refused_by_name() {
             "view",
         ),
         (vec!["search", "--realm", "ps4"], "realm_unknown"),
-        (vec!["search", "--sort", "name"], "operator_mismatch"),
+        (vec!["search", "--sort", "base"], "operator_mismatch"),
         (vec!["search", "--describe", "clas"], "unknown_name"),
         // a query the binder refuses is that error
         (vec!["show", "r1", "--against", "rare"], "bare_word"),

@@ -5,7 +5,7 @@ task  door  calls  refused  bytes    polled  answer
 0     mcp   2      0        43000    no      the first turn
 1     cli   5      1        5000     no      reached over 2 answers
 1     mcp   5      2        6100     no      reached over 2 answers
-2     cli   5      1        42000    no      reached
+2     cli   5      1        43000    no      reached
 2     mcp   5      1        42000    no      reached
 3     cli   6      2        38000    no      reached
 3     mcp   5      2        32000    no      reached
@@ -48,7 +48,7 @@ task  door  calls  refused  bytes    polled  answer
 ## 2 cli: Which items have at least 90 life in all? wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
            12000  acq search --help
            24000  acq search --describe fields
-            4600  acq search '--describe=~life'
+            4700  acq search '--describe=~life'
   refused    290  acq search 'pseudo.total_life>=90'
             2300  acq --account 'Alice#1234' search 'pseudo.total_life>=90'
 
@@ -56,7 +56,7 @@ task  door  calls  refused  bytes    polled  answer
   refused    590  search {}
             7100  search {"scope":{"account":"Alice#1234"}}
            25000  describe {"names":["fields"]}
-            4800  describe {"names":["~life"]}
+            4900  describe {"names":["~life"]}
             5100  search {"query":{"text":"pseudo.total_life>=90"},"scope":{"account":"Alice#1234"}}
 
 ## 3 cli: What is in my tab Rings? wanted: Doom Loop in Rings; Rune Coil in Rings
@@ -133,7 +133,7 @@ task  door  calls  refused  bytes    polled  answer
 ## 8 cli: Which items have at least 90 life in all? I hold both games. wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
            12000  acq search --help
            24000  acq search --describe fields
-            4600  acq search '--describe=~life'
+            4700  acq search '--describe=~life'
   refused    290  acq search 'pseudo.total_life>=90'
   refused    180  acq --account 'Alice#1234' search 'pseudo.total_life>=90'
             2500  acq --account 'Alice#1234' search --realm all 'pseudo.total_life>=90'
@@ -143,7 +143,7 @@ task  door  calls  refused  bytes    polled  answer
   refused    700  search {"scope":{"account":"Alice#1234"}}
             7000  search {"scope":{"account":"Alice#1234","realm":"all","membership":"live"},"query":{},"view":{"rows":{}}}
            25000  describe {"names":["fields"]}
-            4800  describe {"names":["~life"]}
+            4900  describe {"names":["~life"]}
             5300  search {"query":{"text":"pseudo.total_life>=90"},"scope":{"account":"Alice#1234","realm":"all"}}
 
 ## 9 cli: Price my Doom Loop at 10 chaos wanted: Doom Loop at 10 chaos

@@ -110,7 +110,7 @@ fn the_pages_of_an_answer_are_the_answer_at_a_limit_past_the_total() {
 
 /// Each id's index in a rows request's whole order: asked of `answer`
 /// with `after` that index and `limit` one, it is that row, as the
-/// items lie, under a sort either way, and with the query's values as
+/// items lie, under a sort either way, by name either way, and with the query's values as
 /// columns, as they lie still; an id outside the order has
 /// none, whatever the request's own `after` and `limit`.
 #[test]
@@ -122,6 +122,8 @@ fn an_ids_index_is_the_place_answer_lists_its_row_at() {
         ("", json!({ "sort": "none" })),
         ("", json!({ "sort": "pseudo.total_res" })),
         ("", json!({ "sort": "pseudo.total_res", "desc": true })),
+        ("", json!({ "sort": "name" })),
+        ("", json!({ "sort": "name", "desc": true })),
         ("pseudo.total_res>=0", json!({})),
     ] {
         let view = |after: Option<u64>, limit: u64| {

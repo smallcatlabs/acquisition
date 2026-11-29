@@ -137,7 +137,7 @@ impl schemars::JsonSchema for RequestParams {
                 },
                 "view": {
                     "type": "object",
-                    "description": "{\"rows\": {\"limit\": N, \"sort\": a value or \"none\", \"desc\": true, \"values\": [a value, …]}}, the default; {\"counts\": {\"keys\": [a key, …], \"sum\": a value}}; {\"cross\": {\"keys\": [two keys]}}; or {\"explain\": {\"path\": a node's path}}; \"routes\": true beside any. `describe` [\"answer\"] says what each gives."
+                    "description": "{\"rows\": {\"limit\": N, \"sort\": a value or \"name\", \"desc\": true, \"values\": [a value, …]}}, the default; {\"counts\": {\"keys\": [a key, …], \"sum\": a value}}; {\"cross\": {\"keys\": [two keys]}}; or {\"explain\": {\"path\": a node's path}}; \"routes\": true beside any. `describe` [\"answer\"] says what each gives."
                 },
                 "context": {
                     "type": "string",

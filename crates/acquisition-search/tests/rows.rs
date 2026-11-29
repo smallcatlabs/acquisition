@@ -1736,6 +1736,118 @@ fn a_places_items_stand_as_they_lie_with_no_sort_asked() {
     assert_eq!(paged, lie);
 }
 
+/// `sort: name` orders by the name a person reads an item by — GGG's
+/// name and its type line, or the type line alone — with case aside and
+/// then as written; equal names in two places stand as they lie, both
+/// ways; an item with no name is last, both ways. An order and no value:
+/// a row carries no value for it, the answer says the order, and
+/// `values`, `sum` and a count refuse `name`. A continuation goes on in
+/// it. The order below is typed by hand.
+#[test]
+fn rows_sorted_by_name_stand_in_the_order_a_person_reads_them() {
+    let named = |id: &str, name: &str| item(id, name, "Iron Ring", "Rare", json!({}));
+    let unnamed = |id: &str, typeline: Option<&str>| {
+        let mut body = item(id, "", "Iron Ring", "Magic", json!({}));
+        let fields = body.as_object_mut().unwrap();
+        fields.shift_remove("name");
+        match typeline {
+            Some(typeline) => {
+                fields.insert("typeLine".into(), json!(typeline));
+            }
+            None => {
+                fields.shift_remove("typeLine");
+            }
+        }
+        body
+    };
+    let mut s = store();
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        json!([tab("t1", "First"), tab("t2", "Second")]),
+        10,
+    );
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t1",
+        "First",
+        vec![
+            named("u1", "doom loop"),
+            named("u6", "Doom Loop"),
+            unnamed("u2", None),
+            named("u3", "Ash Bane"),
+            unnamed("u4", Some("Coral Ring of the Whale")),
+        ],
+        20,
+    );
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t2",
+        "Second",
+        vec![named("u5", "apex"), named("u0", "Ash Bane")],
+        21,
+    );
+    let corpus = load(&s, Some("pc"));
+    let ask = |rows: Value| {
+        let request: Request =
+            serde_json::from_value(json!({ "query": { "text": "" }, "view": { "rows": rows } }))
+                .unwrap();
+        answer(&corpus, &request).map(|a| as_json(&a))
+    };
+    // apex, Ash Bane twice as they lie (t1 then t2), Coral Ring of the
+    // Whale, Doom Loop before doom loop as written though it lies after,
+    // the nameless last
+    let ascending = ["u5", "u3", "u0", "u4", "u6", "u1", "u2"];
+    let descending = ["u1", "u6", "u4", "u3", "u0", "u5", "u2"];
+    for (rows, order) in [
+        (json!({ "limit": 100, "sort": "name" }), ascending),
+        (json!({ "limit": 100, "sort": "Name" }), ascending),
+        (
+            json!({ "limit": 100, "sort": "name", "desc": true }),
+            descending,
+        ),
+    ] {
+        let a = ask(rows.clone()).unwrap();
+        assert_eq!(ids_in_order(&a), order, "{rows}");
+        assert_eq!(a["view"]["rows"]["sort"], "name", "{rows}");
+        // no value joined: none on the view and none on a row
+        let none = |values: &Value| values.is_null() || *values == json!([]);
+        assert!(none(&a["view"]["rows"]["values"]), "{rows}: {a}");
+        assert!(
+            a["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|r| none(&r["values"])),
+            "{a}"
+        );
+    }
+    // three at a time, each page the continuation the one before named
+    let mut paged = Vec::new();
+    let mut a = ask(json!({ "limit": 3, "sort": "name", "desc": true })).unwrap();
+    loop {
+        paged.extend(ids_in_order(&a));
+        let Some(next) = a["view"]["rows"].get("next") else {
+            break;
+        };
+        let request: Request = serde_json::from_value(next["request"].clone()).unwrap();
+        a = as_json(&answer(&corpus, &request).unwrap());
+    }
+    assert_eq!(paged, descending);
+    // an order, and no value
+    assert!(ask(json!({ "values": ["name"] })).is_err());
+    let counted: Request = serde_json::from_value(
+        json!({ "query": { "text": "" }, "view": { "counts": { "keys": ["rarity"], "sum": "name" } } }),
+    )
+    .unwrap();
+    assert!(answer(&corpus, &counted).is_err());
+}
+
 // ---- values on rows -----------------------------------------------------
 
 /// The values a query compares, in its order, each once (`values.rs`):

@@ -152,11 +152,13 @@ pub struct SearchArgs {
     /// sum spans every source the line has — implicit and crafted with
     /// explicit — as the row's `sorts by` shows; one source's is its
     /// form, `'sum(line("T" source=explicit).arg1)'`, the filter's own.
-    /// None named, the rows stand as they lie in their place, top row
-    /// first and left to right, which `none` names too.
+    /// `name` orders by the item's name, GGG's name and its type line,
+    /// with case aside, equal names as they lie. None named, the rows
+    /// stand as they lie in their place, top row first and left to
+    /// right, which `none` names too.
     #[arg(long, value_name = "VALUE")]
     pub sort: Option<String>,
-    /// Largest first.
+    /// Largest first; of `name`, Z to A.
     #[arg(long, requires = "sort")]
     pub desc: bool,
     /// A value each row carries, as `--sort` takes one; given again, the

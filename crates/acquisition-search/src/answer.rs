@@ -232,7 +232,8 @@
 //! - **Rows** are the matching items in the corpus's order, as they lie
 //!   in their place ([`PLACE_ORDER_WORDS`]; `corpus.rs`, "The order"), or
 //!   by the sort scalar with items that have none last either way, ties
-//!   in the corpus's order; past the limit they are counted, and the way
+//!   in the corpus's order, or by name (`sort: name`, [`NAME_ORDER`]),
+//!   which is no value and joins none; past the limit they are counted, and the way
 //!   on is the answer's `next`. No order comes from the query: where no
 //!   sort is named the rows stand as they lie, and `sort: none`
 //!   ([`PLACE_ORDER`]) names that order too. A counts
@@ -1256,7 +1257,7 @@ impl Asked {
 /// A view with its names bound.
 enum BoundView {
     Rows {
-        sort: Option<(String, bind::SortKey)>,
+        sort: Option<(String, Order)>,
         desc: bool,
         /// `sort: none`: the order items lie in their place, named.
         place_order: bool,
@@ -1281,6 +1282,14 @@ enum BoundView {
     Counts(counts::BoundCounts),
     Cross(counts::BoundCounts),
     Explain(String),
+}
+
+/// What a rows view orders by: a value, or the item's name
+/// ([`NAME_ORDER`]), which is no value and joins none.
+#[derive(Clone)]
+enum Order {
+    Value(Box<bind::SortKey>),
+    Name,
 }
 
 /// What a rows view named of its values and its order.
@@ -1313,6 +1322,17 @@ pub const PLACE_ORDER_WORDS: &str = "as they lie in their place, top row first a
 
 fn is_place_order(text: &str) -> bool {
     text.trim().eq_ignore_ascii_case(PLACE_ORDER)
+}
+
+/// The sort word for the order of the items' names: the name a person
+/// reads an item by — GGG's name and its type line, or the one it has —
+/// compared with case aside, then as written; equal names as they lie
+/// in their place, ascending and descending; an item with no name last.
+/// An order and no value: a row carries its name already.
+pub const NAME_ORDER: &str = "name";
+
+fn is_name_order(text: &str) -> bool {
+    text.trim().eq_ignore_ascii_case(NAME_ORDER)
 }
 
 /// The values a request names, each by its canonical text and once;
@@ -1358,11 +1378,12 @@ impl BoundView {
                 }
                 *values_from_query = !values.is_empty();
             }
-            // the sort among them, at their end where they lack it
-            if let Some((text, key)) = sort.as_ref()
+            // the sort among them, at their end where they lack it: a
+            // value's, never the name's, which is no value
+            if let Some((text, Order::Value(key))) = sort.as_ref()
                 && !values.iter().any(|(seen, _)| seen == text)
             {
-                values.push((text.clone(), key.clone()));
+                values.push((text.clone(), (**key).clone()));
                 *sort_joined = true;
             }
             // the bound, held once, on the list a row carries (held on
@@ -1379,7 +1400,10 @@ impl BoundView {
                         ),
                     ));
                 }
-                let sort_text = sort.as_ref().map(|(text, _)| text.clone());
+                let sort_text = sort
+                    .as_ref()
+                    .filter(|(_, order)| matches!(order, Order::Value(_)))
+                    .map(|(text, _)| text.clone());
                 let mut kept = Vec::with_capacity(VALUES);
                 let mut room = VALUES - usize::from(sort_text.is_some());
                 for (text, key) in values.drain(..) {
@@ -1557,11 +1581,18 @@ impl Shape {
         Ok(match self {
             Shape::Rows(rows) => BoundView::Rows {
                 sort: match &rows.sort {
-                    Some(text) if !is_place_order(text) => {
-                        let value = parse::parse_value(text)?;
-                        Some((print::print_value(&value), bind::bind_sort(&value)?))
+                    Some(text) if is_place_order(text) => None,
+                    Some(text) if is_name_order(text) => {
+                        Some((NAME_ORDER.to_string(), Order::Name))
                     }
-                    _ => None,
+                    Some(text) => {
+                        let value = parse::parse_value(text)?;
+                        Some((
+                            print::print_value(&value),
+                            Order::Value(Box::new(bind::bind_sort(&value)?)),
+                        ))
+                    }
+                    None => None,
                 },
                 desc: match rows.sort.as_deref().is_some_and(is_place_order) && rows.desc {
                     true => {
@@ -2465,18 +2496,35 @@ fn subject(corpus: &Corpus, at: impl Iterator<Item = usize>) -> (usize, Option<F
     (places.len(), Some(coverage::span(&fetched, &bases)))
 }
 
-/// The matches' order, each an index into `matches`: by `sort`, largest
-/// first where `desc`, an item lacking the value after every item that
-/// has it, ties in the corpus's order; with none, the corpus's order, as
-/// items lie in their places (`corpus.rs`, "The order").
+/// The matches' order, each an index into `matches`: by `sort`'s value,
+/// largest first where `desc`, or by name ([`NAME_ORDER`]), last first
+/// where `desc`; an item lacking the value or a name after every item
+/// that has it, ties in the corpus's order; with none, the corpus's
+/// order, as items lie in their places (`corpus.rs`, "The order").
 fn ordered(
     corpus: &Corpus,
     matches: &[(usize, Vec<Outcome>)],
-    sort: Option<&bind::SortKey>,
+    sort: Option<&Order>,
     desc: bool,
 ) -> Vec<usize> {
     let mut order: Vec<usize> = (0..matches.len()).collect();
-    if let Some(key) = sort {
+    if let Some(Order::Name) = sort {
+        // each name once, case aside and as written ([`NAME_ORDER`])
+        let names: Vec<Option<(String, String)>> = matches
+            .iter()
+            .map(|(at, _)| label(&corpus.items[*at]).map(|name| (name.to_lowercase(), name)))
+            .collect();
+        order.sort_by(|a, b| match (&names[*a], &names[*b]) {
+            (Some(x), Some(y)) => {
+                let by = x.cmp(y);
+                if desc { by.reverse() } else { by }
+            }
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => std::cmp::Ordering::Equal,
+        });
+    }
+    if let Some(Order::Value(key)) = sort {
         let scalars: Vec<Scalar> = matches
             .iter()
             .map(|(at, _)| eval::scalar(key, &corpus.items[*at]))

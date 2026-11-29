@@ -784,13 +784,21 @@ pub fn rows_shown_words(a: &Answer, rows: &crate::answer::RowsOut) -> String {
 }
 
 /// The order rows stand in where no value orders them: as they lie in
-/// their place (`answer.rs`, "Rows"), said so a reader does not look for
-/// one. None where a sort was named, which each row says it sorts by.
+/// their place (`answer.rs`, "Rows"), or by name, said so a reader does
+/// not look for one. None where a value was named, which each row says
+/// it sorts by.
 pub fn order_words(rows: &crate::answer::RowsOut) -> Option<String> {
     match rows.sort.as_deref() {
         Some(sort) if sort == crate::answer::PLACE_ORDER => {
             Some(format!("{PLACE_ORDER_WORDS}, as asked"))
         }
+        Some(sort) if sort == crate::answer::NAME_ORDER => Some(
+            match rows.desc {
+                false => "by name, A to Z, case aside",
+                true => "by name, Z to A, case aside",
+            }
+            .to_string(),
+        ),
         Some(_) => None,
         None => Some(format!("{PLACE_ORDER_WORDS} (no sort asked)")),
     }
