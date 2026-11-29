@@ -42,8 +42,8 @@ pristine copy it clones, nor anyone's own store.
   sent back to back, the rest alone. After each reload or pair, a wait
   over twice the program's grace (`launch::GRACE`, two seconds), and the
   program must still answer an ask. Each new page must say it is there
-  (`POST /here`), and the tool notes how long after its navigation began
-  it did. The page is then closed, and the program must end with success
+  (`POST /here`) within the grace of the old page's leave, and the tool
+  notes that gap and when the leave came after the new navigation began. The page is then closed, and the program must end with success
   within five seconds, its browser gone and its profile removed. A Chrome window opens on the screen for under a
   minute. It exits 0 when every check holds, and appends its result as a
   JSON line.
@@ -1132,13 +1132,17 @@ def launch(args):
         answers = ("fetch('ask', {method: 'POST', headers: {'Content-Type': 'application/json'},"
                    " body: JSON.stringify({address: '', acts: [], rows: {at: {row: 0}, count: 1}})})"
                    ".then((r) => r.status)")
-        # how long after its navigation began each page said it was there
-        # (`POST /here`): the old page leaves after that navigation began,
-        # so this bounds the time from a reload's leave to its new page's
-        # coming, which the grace must cover
+        # the gap the grace must cover: from the old page's leave to the new
+        # page's `POST /here`. The tool marks the old page before a reload
+        # so its `pagehide` writes the time into the tab's session storage
+        # (the launch's own profile, which the page never reads), and reads
+        # it from the new page beside its `here` and its navigation's start
+        mark = "addEventListener('pagehide', () => sessionStorage.setItem('__left', String(Date.now()))); true"
         here = ("(() => { const e = performance.getEntriesByType('resource')"
-                ".find((r) => /\\/here$/.test(r.name)); return e ? e.startTime : null; })()")
-        result["here_ms"] = []
+                ".find((r) => /\\/here$/.test(r.name)); const left = Number(sessionStorage.getItem('__left'));"
+                " return e && left ? {here: e.startTime, gap: performance.timeOrigin + e.startTime - left,"
+                " left_after_start: left - performance.timeOrigin} : null; })()")
+        result["here"] = []
         # the eight reloads, by what follows each: the page drawn, a wait
         # over twice the grace and an ask; or at once, after a quarter of a
         # second or after nothing, the next reload, making a pair
@@ -1150,6 +1154,8 @@ def launch(args):
         # document, whose origin can precede the second reload's send
         before = ws.js("performance.timeOrigin")
         for k, then in enumerate(after, 1):
+            if k == 1 or after[k - 2] == "wait":
+                ws.js(mark)
             ws.call("Page.reload")
             if then != "wait":
                 time.sleep(then)
@@ -1157,15 +1163,18 @@ def launch(args):
             ws.until(f"performance.timeOrigin !== {before} && document.readyState === 'complete' && {drawn}",
                      f"the page drawn after reload {k}")
             before = ws.js("performance.timeOrigin")
-            result["here_ms"].append(ws.js(here))
+            result["here"].append(ws.js(here))
             time.sleep(2 * GRACE + 0.5)
             status = ws.js(answers)
             check(proc.poll() is None and status == 200,
                   f"reload {k}{pairs.get(k, '')}: the page drew, and {2 * GRACE + 0.5:.1f} s on the program still"
                   f" answers an ask ({status})")
-        said = [h for h in result["here_ms"] if h is not None]
-        check(len(said) == len(result["here_ms"]),
-              f"each page said it was there, at most {max(said, default=0):.0f} ms after its navigation began")
+        said = [h for h in result["here"] if h is not None]
+        gaps = [h["gap"] for h in said]
+        check(len(said) == len(result["here"]) and max(gaps, default=GRACE * 1000) < GRACE * 1000,
+              f"each new page said it was there {min(gaps, default=0):.0f} to {max(gaps, default=0):.0f} ms after the"
+              f" old page left, its leave {min((h['left_after_start'] for h in said), default=0):.0f} to"
+              f" {max((h['left_after_start'] for h in said), default=0):.0f} ms after the new navigation began")
         profile = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"acq-desktop-{proc.pid}")
         check(os.path.isdir(profile), f"the program's browser profile is {profile}")
         closed = time.monotonic()
