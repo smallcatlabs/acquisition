@@ -1,6 +1,7 @@
 # desktop-window-w2b — The window's bar: its speed over the owner's stash
 
-W2b of `roadmap/briefs/desktop-window-design.md`.
+W2b of `roadmap/briefs/desktop-window-design.md`. Three rulings made
+as it was built amend it; decision 7's record states them.
 
 ## Goal
 
@@ -19,8 +20,7 @@ and the owner has one command to sit at it.
   scenarios", taken as written.
 - The spike's `drive.py` and `judge.py`, in `rig-4.patch` beside it:
   trusted input through the debugging protocol and the judge's
-  arithmetic. They read the rig's page and log, which this page does
-  not have.
+  arithmetic, over the rig's page and log, which this page lacks.
 - The copy of the owner's store: `runs/desktop-window/pristine`,
   gitignored, made on 2026-11-29 by `python3 -I
   .claude/skills/seat/seat.py runs/desktop-window/pristine
@@ -31,8 +31,7 @@ and the owner has one command to sit at it.
   its items.
 - CI on `main` at `7fb48368`, by `TEMPLATE.md`'s two `gh run list`
   commands: Gate (Linux) 46291997186 and Gate (Windows) 46291997126,
-  in progress as this is written. A red run is this step's first
-  concern.
+  green.
 
 ## Decisions
 
