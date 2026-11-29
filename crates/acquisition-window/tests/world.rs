@@ -1,0 +1,150 @@
+//! The seeded world on disk, opened as the desktop program opens an
+//! account: both files through the store's read-only doors.
+
+use acquisition_store::index::account_path;
+use acquisition_store::{Annotations, Endpoint, Store};
+use acquisition_window::document::{Body, Drawn, Row};
+use acquisition_window::{Ask, Document, State, Window};
+
+#[path = "../../acquisition-client/tests/harness/seeded.rs"]
+pub mod seeded;
+
+/// The time every ask of a test is made at.
+pub const NOW: i64 = 1_800_000_000;
+
+pub struct World {
+    _dir: tempfile::TempDir,
+    /// The account's facts file, for a test that moves the store.
+    pub facts: std::path::PathBuf,
+    pub store: Store,
+    pub intent: Annotations,
+    pub window: Window,
+}
+
+/// The item lying in the map tab `m1` itself, beside its page's.
+pub const OWN_ITEM: &str = "i-own";
+
+/// Alice's account of the owner's world, written an hour before
+/// [`NOW`], with one item more: [`OWN_ITEM`], so that a tab's own rows
+/// stand beside its pages' in every list.
+pub fn world() -> World {
+    let dir = tempfile::tempdir().unwrap();
+    let mut owner = seeded::Seeded::owner();
+    owner.accounts[0].responses.push(seeded::Response {
+        endpoint: Endpoint::Stash {
+            realm: seeded::PC.into(),
+            league: seeded::STANDARD.into(),
+            id: "m1".into(),
+            sub: None,
+        },
+        body: serde_json::json!({ "stash": { "id": "m1", "name": "Maps", "type": "MapStash",
+            "items": [seeded::orb(OWN_ITEM, None)],
+            "children": [{ "id": "s1", "name": "1", "type": "MapStash", "metadata": { "items": 1 } }] } }),
+        age: 0,
+    });
+    let mock = owner.write(dir.path(), NOW - 3600);
+    let facts = account_path(&mock, seeded::ALICE);
+    World {
+        store: Store::open_read_only(&facts).unwrap(),
+        facts,
+        intent: Annotations::open_read_only_for(&mock, seeded::ALICE_UUID).unwrap(),
+        window: Window::new(),
+        _dir: dir,
+    }
+}
+
+impl World {
+    /// The document that answers `ask`, a page's JSON.
+    pub fn ask(&mut self, ask: &str) -> Document {
+        let ask: Ask = serde_json::from_str(ask).unwrap_or_else(|e| panic!("{ask}: {e}"));
+        self.window
+            .ask(&self.store, &self.intent, &ask, NOW)
+            .unwrap()
+    }
+
+    /// The document after `acts`, a JSON list, on `address`, with every
+    /// row of the list wanted.
+    pub fn after(&mut self, address: &str, acts: &str) -> Document {
+        let ask = serde_json::json!({
+            "address": address,
+            "acts": serde_json::from_str::<serde_json::Value>(acts).unwrap(),
+            "rows": { "at": { "row": 0 }, "count": 500 },
+        });
+        self.ask(&ask.to_string())
+    }
+}
+
+/// The address of a window standing in Alice's pc Standard.
+pub fn standard() -> String {
+    r#"{"league":{"realm":"pc","name":"Standard"},"searches":[{"name":"Search"}]}"#.to_string()
+}
+
+pub fn state(document: &Document) -> State {
+    State::read(&document.address)
+}
+
+pub fn drawn(document: &Document) -> &Drawn {
+    match &document.body {
+        Body::Drawn(drawn) => drawn,
+        other => panic!("no list is drawn: {other:?}"),
+    }
+}
+
+/// The list as text, a row a line: a head `+` or `-` (open or closed)
+/// with its place and count, an item its id, each indented by its depth.
+pub fn list(document: &Document) -> String {
+    drawn(document)
+        .list
+        .drawn
+        .iter()
+        .map(|row| match row {
+            Row::Head {
+                depth,
+                place,
+                count,
+                open,
+                ..
+            } => format!(
+                "{}{} {place} [{count}]\n",
+                "  ".repeat(*depth),
+                match open {
+                    Some(true) => "-",
+                    Some(false) => "+",
+                    None => "=",
+                }
+            ),
+            Row::Item { depth, id, .. } => format!("{}{id}\n", "  ".repeat(*depth)),
+        })
+        .collect()
+}
+
+#[test]
+fn the_world_holds_an_item_in_a_tab_itself_beside_its_pages() {
+    use acquisition_search::answer::{QueryInput, Request, Scope};
+    use acquisition_search::corpus::{Holder, Realm};
+    let world = world();
+    let lying = |id: &str| {
+        let request = Request {
+            scope: Scope {
+                realm: Some(Realm::One(seeded::PC.to_string())),
+                ..Scope::default()
+            },
+            query: QueryInput {
+                text: Some(format!("id:\"{id}\"")),
+                ..QueryInput::default()
+            },
+            ..Request::default()
+        };
+        let corpus = Holder::new()
+            .corpus(&request, &world.store, &world.intent)
+            .unwrap();
+        let answer = acquisition_search::answer(&corpus, &request).unwrap();
+        let place = &answer.rows[0].place;
+        (
+            place.id.clone(),
+            place.parent.as_ref().map(|p| p.id.clone()),
+        )
+    };
+    assert_eq!(lying(OWN_ITEM), ("m1".to_string(), None));
+    assert_eq!(lying("i-map"), ("s1".to_string(), Some("m1".to_string())));
+}

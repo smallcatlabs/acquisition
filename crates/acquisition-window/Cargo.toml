@@ -1,0 +1,36 @@
+[package]
+name = "acquisition-window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+# One test binary of modules (`tests/main.rs`, C122): named below, never
+# discovered.
+autotests = false
+
+# A resident window's rules (C208): what is asked, what was done, and the
+# document drawn, with no listener and no page. It links the search and
+# the store's read API alone: no runtime, no listener, no client and no
+# verbs, so nothing here can serve, send or open a door
+# (tools/arch-check.sh refuses each edge, and the door and clock greps
+# read this crate's sources). The desktop program links it and gives it
+# the handles it reads through and the time of each ask.
+
+[dependencies]
+acquisition-search = { path = "../acquisition-search" }
+acquisition-store = { path = "../acquisition-store" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# the seeded world is written through the planner's typed puts
+# (`acquisition-client/tests/harness/seeded.rs`); the search links the
+# planner already, so the edge adds no package
+acquisition-plan = { path = "../acquisition-plan" }
+# a test's own folder, removed on drop: never a name built from the pid
+tempfile.workspace = true
+
+[[test]]
+name = "main"
+path = "tests/main.rs"

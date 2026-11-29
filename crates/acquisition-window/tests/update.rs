@@ -1,0 +1,255 @@
+//! What each act leaves: the state, and the document of it.
+
+use acquisition_window::document::{Body, Control};
+
+use crate::world::{drawn, list, standard, state, world};
+
+#[test]
+#[ignore = "the window is not built"]
+fn a_window_in_no_league_lists_the_leagues_and_draws_nothing_until_one_is_chosen() {
+    let mut world = world();
+    let opened = world.ask("{}");
+    assert!(matches!(opened.body, Body::Choose), "{:?}", opened.body);
+    let leagues: Vec<(&str, &str, bool)> = opened
+        .leagues
+        .iter()
+        .map(|l| (l.realm.as_str(), l.name.as_str(), l.shown))
+        .collect();
+    assert_eq!(
+        leagues,
+        [
+            ("pc", "Hardcore", false),
+            ("pc", "Standard", false),
+            ("poe2", "Standard", false)
+        ]
+    );
+    // the form is drawn whole all the same, a line a row of the table
+    assert_eq!(opened.form.len(), acquisition_window::form::LINES.len());
+
+    let chosen = world.after(
+        &opened.address,
+        r#"[{"league":{"realm":"pc","name":"Standard"}}]"#,
+    );
+    assert_eq!(chosen.address, standard());
+    assert_eq!(drawn(&chosen).items, 11);
+    assert!(
+        chosen
+            .leagues
+            .iter()
+            .any(|l| l.shown && l.name == "Standard" && l.realm == "pc")
+    );
+    // a folder stands open, every other place closed
+    assert_eq!(
+        list(&chosen),
+        "- f1 [2]\n  + c1 [2]\n+ m1 [2]\n+ t1 [2]\n+ t2 [4]\n+ t3 [0]\n+ ch1 [1]\n"
+    );
+}
+
+#[test]
+#[ignore = "the window is not built"]
+fn an_edit_lands_as_typed_and_a_form_that_makes_no_query_draws_no_list() {
+    let mut world = world();
+    let typing = world.after(
+        &standard(),
+        r#"[{"edit":{"input":"query","text":"ilvl>="}}]"#,
+    );
+    // the state moved on, and the form says the text as typed
+    assert_eq!(state(&typing).search().texts().get("query"), "ilvl>=");
+    let Body::Refused(refusal) = &typing.body else {
+        panic!("{:?}", typing.body)
+    };
+    assert_eq!(refusal.input, "query");
+    let box_ = typing
+        .form
+        .iter()
+        .flat_map(|line| &line.inputs)
+        .find(|input| input.name == "query")
+        .unwrap();
+    assert_eq!(
+        (box_.control, box_.text.as_str()),
+        (Control::Query, "ilvl>=")
+    );
+
+    // the next text that binds draws
+    let typed = world.after(
+        &typing.address,
+        r#"[{"edit":{"input":"query","text":"ilvl>=84"}}]"#,
+    );
+    assert_eq!(drawn(&typed).query, "ilvl>=84");
+    assert_eq!(drawn(&typed).items, 6);
+
+    // a number that is none is said beside its input and filters nothing
+    let red = world.after(
+        &standard(),
+        r#"[{"edit":{"input":"quality.min","text":"abc"}}]"#,
+    );
+    let input = red
+        .form
+        .iter()
+        .flat_map(|line| &line.inputs)
+        .find(|input| input.name == "quality.min")
+        .unwrap();
+    assert_eq!(input.fault, Some(acquisition_window::form::NO_NUMBER));
+    assert_eq!((drawn(&red).query.as_str(), drawn(&red).items), ("", 11));
+}
+
+#[test]
+#[ignore = "the window is not built"]
+fn a_toggle_flips_a_place_for_good_or_for_the_filter_in_hand() {
+    let mut world = world();
+    // with no filter: t1 opened, the folder closed
+    let opened = world.after(
+        &standard(),
+        r#"[{"toggle":{"place":"t1"}},{"toggle":{"place":"f1"}}]"#,
+    );
+    assert_eq!(
+        list(&opened),
+        "+ f1 [2]\n+ m1 [2]\n- t1 [2]\n  r1\n  r2\n+ t2 [4]\n+ t3 [0]\n+ ch1 [1]\n"
+    );
+    // under a filter the places with a match stand open and the rest are
+    // not listed; the folder closed for good is closed here too
+    let rings = r#"[{"edit":{"input":"query","text":"rarity=rare"}}]"#;
+    let filtered = world.after(&opened.address, rings);
+    assert_eq!(
+        list(&filtered),
+        "- t1 [2]\n  r1\n  r2\n- t2 [3]\n  plain\n  r3\n  str\n"
+    );
+    // a tab closed under the filter is closed for that filter alone
+    let closed = world.after(&filtered.address, r#"[{"toggle":{"place":"t2"}}]"#);
+    assert_eq!(list(&closed), "- t1 [2]\n  r1\n  r2\n+ t2 [3]\n");
+    let cleared = world.after(&closed.address, r#"[{"edit":{"input":"query","text":""}}]"#);
+    assert_eq!(
+        list(&cleared),
+        list(&opened),
+        "the list is as it was before the filter"
+    );
+    assert_eq!(cleared.address, opened.address);
+
+    // a place the league does not list changes nothing, and a toggle
+    // under a form that makes no query is the filter's
+    let none = world.after(&opened.address, r#"[{"toggle":{"place":"no-such-place"}}]"#);
+    assert_eq!(none.address, opened.address);
+}
+
+#[test]
+#[ignore = "the window is not built"]
+fn another_league_keeps_its_own_opens_and_this_ones_wait() {
+    let mut world = world();
+    let opened = world.after(&standard(), r#"[{"toggle":{"place":"t1"}}]"#);
+    let hardcore = world.after(
+        &opened.address,
+        r#"[{"league":{"realm":"pc","name":"Hardcore"}}]"#,
+    );
+    assert_eq!(list(&hardcore), "+ h1 [1]\n");
+    let back = world.after(
+        &hardcore.address,
+        r#"[{"league":{"realm":"pc","name":"Standard"}}]"#,
+    );
+    assert_eq!(list(&back), list(&opened));
+    // a league the store does not list is a league with nothing in it
+    let nowhere = world.after(
+        &standard(),
+        r#"[{"league":{"realm":"pc","name":"Nowhere"}}]"#,
+    );
+    assert_eq!((drawn(&nowhere).items, list(&nowhere).as_str()), (0, ""));
+}
+
+#[test]
+#[ignore = "the window is not built"]
+fn a_pick_draws_its_card_and_a_page_that_opens_at_the_pick_is_shown_its_row() {
+    let mut world = world();
+    let picked = world.after(
+        &standard(),
+        r#"[{"toggle":{"place":"t1"}},{"pick":{"item":"r2"}}]"#,
+    );
+    let card = drawn(&picked).card.as_ref().expect("a card");
+    assert_eq!(
+        (card.id.as_str(), &card.name),
+        (
+            "r2",
+            &vec!["Rune Coil".to_string(), "Two-Stone Ring".to_string()]
+        )
+    );
+    assert!(card.lies.contains("Rings"), "{}", card.lies);
+    assert_eq!(drawn(&picked).pick.as_deref(), Some("r2"));
+    assert_eq!(drawn(&picked).list.reveal, None, "a click moves no scroll");
+
+    // a reload: the address alone, the rows around the pick wanted
+    let ask =
+        serde_json::json!({ "address": picked.address, "rows": { "at": "pick", "count": 4 } });
+    let reloaded = world.ask(&ask.to_string());
+    assert_eq!(drawn(&reloaded).list.reveal, Some(5));
+    assert_eq!(
+        list(&reloaded),
+        "- t1 [2]\n  r1\n  r2\n+ t2 [4]\n",
+        "from two rows above it"
+    );
+    assert_eq!(drawn(&reloaded).card, drawn(&picked).card);
+
+    // an item the corpus does not hold, and one whose place is closed
+    let gone = world.after(&standard(), r#"[{"pick":{"item":"no-such-item"}}]"#);
+    assert_eq!(
+        (drawn(&gone).pick.as_deref(), &drawn(&gone).card),
+        (None, &None)
+    );
+    assert_eq!(
+        state(&gone).search().pick(),
+        Some("no-such-item"),
+        "the state holds what was picked"
+    );
+    let hidden = world.ask(
+        &serde_json::json!({ "address": standard(),
+        "acts": [{ "pick": { "item": "r2" } }], "rows": { "at": "pick", "count": 4 } })
+        .to_string(),
+    );
+    assert_eq!(
+        drawn(&hidden).list.reveal,
+        None,
+        "its row is not in the list"
+    );
+    assert!(drawn(&hidden).card.is_some());
+}
+
+#[test]
+#[ignore = "the window is not built"]
+fn a_key_moves_the_pick_to_the_item_its_row_lands_on_and_reveals_it() {
+    let mut world = world();
+    // t1 and t2 open: rows 0 f1, 1 c1, 2 m1, 3 t1, 4 r1, 5 r2, 6 t2,
+    // 7 kaom, 8 plain, 9 r3, 10 str, 11 t3, 12 ch1
+    let open = world.after(
+        &standard(),
+        r#"[{"toggle":{"place":"t1"}},{"toggle":{"place":"t2"}}]"#,
+    );
+    let mut moved = |from: &str, to: &str| {
+        let document = world.after(from, &format!(r#"[{{"move":{to}}}]"#));
+        let at = drawn(&document);
+        (document.address.clone(), at.pick.clone(), at.list.reveal)
+    };
+    // with nothing picked a move starts above the first row
+    let (first, pick, row) = moved(&open.address, r#"{"by":1}"#);
+    assert_eq!((pick.as_deref(), row), (Some("r1"), Some(4)));
+    let (second, pick, row) = moved(&first, r#"{"by":1}"#);
+    assert_eq!((pick.as_deref(), row), (Some("r2"), Some(5)));
+    // over a head to the next item
+    let (third, pick, row) = moved(&second, r#"{"by":1}"#);
+    assert_eq!((pick.as_deref(), row), (Some("kaom"), Some(7)));
+    let (_, pick, row) = moved(&third, r#"{"by":-1}"#);
+    assert_eq!((pick.as_deref(), row), (Some("r2"), Some(5)));
+    // a page down lands on the nearest item at or past its row, and
+    // stops at the last
+    let (_, pick, row) = moved(&first, r#"{"by":3}"#);
+    assert_eq!((pick.as_deref(), row), (Some("kaom"), Some(7)));
+    let (last, pick, row) = moved(&first, r#"{"by":100}"#);
+    assert_eq!((pick.as_deref(), row), (Some("str"), Some(10)));
+    assert_eq!(moved(&last, r#"{"by":1}"#).1.as_deref(), Some("str"));
+    assert_eq!(moved(&last, r#""first""#).2, Some(4));
+    assert_eq!(moved(&first, r#""last""#).2, Some(10));
+    assert_eq!(
+        moved(&first, r#"{"by":-1}"#).1.as_deref(),
+        Some("r1"),
+        "it stops at the first"
+    );
+    // every place closed: no item's row, and nothing changes
+    let (unmoved, pick, row) = moved(&standard(), r#"{"by":1}"#);
+    assert_eq!((unmoved, pick, row), (standard(), None, None));
+}

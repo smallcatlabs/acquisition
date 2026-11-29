@@ -1,0 +1,230 @@
+//! What a page draws: one document for every ask.
+//!
+//! A page holds no rule (C16, C46): it draws what a document says and
+//! decides nothing from it. So a document says everything a page would
+//! otherwise work out: each input with the text it holds and what is
+//! wrong with it, each column with whether it orders, each row with its
+//! index, its depth and its cells as text, the row to bring into view,
+//! and a key that says whether rows a page already holds are still rows
+//! of this list.
+//!
+//! **A refused form draws no rows, by its type.** [`Body`] is one of
+//! three things, and only [`Body::Drawn`] has rows, a count or a basis.
+//! A form that makes no query answers [`Body::Refused`]: the address
+//! still moves on (every act leaves a state), the form still says each
+//! text as typed, and there is nothing a page could draw in the list's
+//! place, so it keeps what it shows until a text that binds draws.
+//!
+//! Every [`Body::Drawn`] carries its basis (C98, one basis per answer);
+//! the other two are derived from no corpus and carry none.
+
+use acquisition_search::corpus::Basis;
+use acquisition_search::places::Kind;
+use serde::Serialize;
+
+use crate::form::{Group, Refusal};
+use crate::state::By;
+
+/// The answer to one ask.
+#[derive(Debug, Clone, Serialize)]
+pub struct Document {
+    /// The state the acts left, as its address: the page writes it into
+    /// its URL and sends it back with its next ask, unread.
+    pub address: String,
+    /// The leagues the store lists, a realm's after another's, each in
+    /// name order (`Store::leagues_held`): what a person chooses where
+    /// the window stands from.
+    pub leagues: Vec<LeagueChoice>,
+    /// The searches, in order.
+    pub searches: Vec<SearchTab>,
+    /// The form, a line a row, each input with its text as the state
+    /// holds it.
+    pub form: Vec<FormLine>,
+    /// How the list is laid out.
+    pub by: By,
+    /// The columns, in order.
+    pub columns: Vec<ColumnHead>,
+    pub body: Body,
+}
+
+/// What stands in the list's place.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Body {
+    /// The window stands in no league: nothing is listed until one is
+    /// chosen.
+    Choose,
+    /// The form makes no query.
+    Refused(Refusal),
+    /// The list.
+    Drawn(Box<Drawn>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LeagueChoice {
+    pub realm: String,
+    pub name: String,
+    /// The one the window stands in.
+    pub shown: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SearchTab {
+    pub name: String,
+    pub shown: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FormLine {
+    pub group: Group,
+    pub label: &'static str,
+    pub inputs: Vec<FormInput>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FormInput {
+    /// What an edit names it by.
+    pub name: String,
+    /// Its own word beside it, where its line has several: `min`, `r`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<&'static str>,
+    pub control: Control,
+    /// The choices of a [`Control::Choice`], each the value an edit
+    /// carries and the words drawn.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<(&'static str, &'static str)>,
+    /// Its text as the state holds it: for a box, any text is ticked.
+    pub text: String,
+    /// What is wrong with the text, in words: it filters nothing while
+    /// this stands.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fault: Option<&'static str>,
+}
+
+/// How an input is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Control {
+    Text,
+    Number,
+    Box,
+    Choice,
+    Query,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ColumnHead {
+    /// What an order act names it by.
+    pub name: &'static str,
+    pub head: &'static str,
+    /// Whether a click on it orders the list.
+    pub orders: bool,
+    /// The order the list stands in by this column, where it does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ordered: Option<Ordered>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ordered {
+    Asc,
+    Desc,
+}
+
+/// The list, and the item picked.
+#[derive(Debug, Clone, Serialize)]
+pub struct Drawn {
+    /// The basis every row, count and card here was made at.
+    pub basis: Basis,
+    /// The query the form means, as the search prints it: empty where
+    /// nothing filters.
+    pub query: String,
+    /// The items the list holds under the query, in every place of the
+    /// league, open or not.
+    pub items: usize,
+    pub list: List,
+    /// The id of the item picked, where the corpus holds it: the page
+    /// marks the row of that id. A row says nothing of the pick, so rows
+    /// a page keeps stay true when the pick moves.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pick: Option<String>,
+    /// The picked item's card; none where nothing is picked or the
+    /// corpus holds no such item.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<Card>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct List {
+    /// Equal for two documents exactly where a row index means the same
+    /// row in both: the same basis, league, query, order, layout and
+    /// open places, whatever is picked. A page may keep rows it was
+    /// handed under an equal key, and holds none under another.
+    pub key: String,
+    /// How many rows the list has.
+    pub rows: usize,
+    /// The rows drawn: those wanted that the list has, in order.
+    pub drawn: Vec<Row>,
+    /// A row to bring into view: the pick's, where a key moved it or the
+    /// page asked for the rows around it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reveal: Option<usize>,
+}
+
+/// One row of the list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Row {
+    Head {
+        row: usize,
+        depth: usize,
+        /// What a toggle names it by; empty where it cannot be closed.
+        place: String,
+        name: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        kind: Option<Kind>,
+        count: usize,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        open: Option<bool>,
+        never_fetched: bool,
+    },
+    Item {
+        row: usize,
+        depth: usize,
+        /// What a pick names it by.
+        id: String,
+        /// The item's rarity as GGG says it, for the page's colours.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        rarity: Option<String>,
+        /// A text for each column, in the columns' order: blank where
+        /// the item has nothing to show there.
+        cells: Vec<String>,
+    },
+}
+
+/// An item as its panel draws it: sections of lines in the game's order,
+/// each line text and nothing else.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Card {
+    pub id: String,
+    /// The item's name and type line, each where it has one.
+    pub name: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rarity: Option<String>,
+    /// The URL of the item's art, which the browser fetches and the
+    /// program never does (C140, item art is the browser's).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    pub sections: Vec<Section>,
+    /// Where it lies, in words.
+    pub lies: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Section {
+    /// What the lines are, for the page's colours: `property`,
+    /// `requirement`, or a line's source as the search names it
+    /// (`implicit`, `explicit`, `crafted`, …).
+    pub kind: String,
+    pub lines: Vec<String>,
+}

@@ -10,6 +10,7 @@ members = [
     "crates/acquisition-search",
     "crates/acquisition-verbs",
     "crates/acquisition-loopback",
+    "crates/acquisition-window",
     "crates/acquisition-cli",
     "crates/acquisition-mcp",
 ]

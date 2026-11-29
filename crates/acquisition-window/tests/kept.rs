@@ -1,0 +1,100 @@
+//! What a window keeps between asks (C206), seen from outside: the same
+//! ask is the same document, and a store that moved is never answered
+//! from what was kept.
+
+use acquisition_store::{Endpoint, Store};
+use serde_json::json;
+
+use crate::world::{drawn, list, seeded, standard, world};
+
+#[test]
+#[ignore = "the window is not built"]
+fn c206_an_ask_made_again_is_answered_the_same_document() {
+    let mut world = world();
+    for acts in [
+        "[]",
+        r#"[{"edit":{"input":"query","text":"rarity=rare"}}]"#,
+        r#"[{"by":"item"},{"order":{"column":"ilvl"}}]"#,
+    ] {
+        let first = world.after(&standard(), acts);
+        // another search between the two, so the second is not the slot's
+        world.after(&standard(), r#"[{"edit":{"input":"name","text":"orb"}}]"#);
+        let again = world.after(&standard(), acts);
+        assert_eq!(
+            serde_json::to_value(&first).unwrap(),
+            serde_json::to_value(&again).unwrap(),
+            "{acts}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "the window is not built"]
+fn c206_a_store_that_moved_is_answered_at_its_new_basis_with_nothing_kept_from_the_old() {
+    let mut world = world();
+    let open = r#"[{"toggle":{"place":"t3"}}]"#;
+    let before = world.after(&standard(), open);
+    assert!(list(&before).contains("- t3 [0]"), "{}", list(&before));
+
+    // the tab never fetched is fetched, by another handle
+    let endpoint = Endpoint::Stash {
+        realm: seeded::PC.into(),
+        league: seeded::STANDARD.into(),
+        id: seeded::NEVER_FETCHED_TAB.into(),
+        sub: None,
+    };
+    Store::open(&world.facts)
+        .unwrap()
+        .record(
+            &endpoint,
+            &json!({ "realm": seeded::PC, "league": seeded::STANDARD }),
+            200,
+            &json!({ "stash": { "id": seeded::NEVER_FETCHED_TAB, "name": seeded::NEVER_FETCHED_NAME,
+                "type": "PremiumStash", "items": [seeded::orb("i-new", None)] } }),
+            crate::world::NOW - 60,
+        )
+        .unwrap();
+
+    let after = world.after(&standard(), open);
+    assert!(
+        list(&after).contains("- t3 [1]\n  i-new"),
+        "{}",
+        list(&after)
+    );
+    assert_ne!(drawn(&after).basis, drawn(&before).basis);
+    assert_ne!(drawn(&after).list.key, drawn(&before).list.key);
+    assert_eq!(drawn(&after).items, drawn(&before).items + 1);
+}
+
+#[test]
+#[ignore = "the window is not built"]
+fn the_lists_key_is_equal_exactly_where_a_row_means_the_same_row() {
+    let mut world = world();
+    let key = |world: &mut crate::world::World, acts: &str| {
+        drawn(&world.after(&standard(), acts)).list.key.clone()
+    };
+    let plain = key(&mut world, "[]");
+    assert_eq!(key(&mut world, "[]"), plain);
+    assert_eq!(
+        key(&mut world, r#"[{"pick":{"item":"r1"}}]"#),
+        plain,
+        "a pick moves no row"
+    );
+    // a number that is none filters nothing, so it is the same list
+    assert_eq!(
+        key(
+            &mut world,
+            r#"[{"edit":{"input":"quality.min","text":"abc"}}]"#
+        ),
+        plain
+    );
+    for acts in [
+        r#"[{"toggle":{"place":"t1"}}]"#,
+        r#"[{"order":{"column":"ilvl"}}]"#,
+        r#"[{"by":"item"}]"#,
+        r#"[{"edit":{"input":"query","text":"rarity=rare"}}]"#,
+        r#"[{"league":{"realm":"pc","name":"Hardcore"}}]"#,
+    ] {
+        assert_ne!(key(&mut world, acts), plain, "{acts}");
+    }
+}

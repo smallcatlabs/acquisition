@@ -22,7 +22,10 @@
 #      crypto provider named in the transport's or the daemon's source;
 #      and the loopback listener's crate (C207), which links no member,
 #      which no member but the CLI links, and which the daemon's and the
-#      search's lists name.
+#      search's lists name; and the crate of a resident window's rules
+#      (C208), which links the search and the store and no runtime,
+#      listener, client or verbs, which no member links yet, and whose
+#      sources open no door and read no clock.
 #
 #   7. One reader of a group's meaning: outside the search crate's modules
 #      that build, print and validate the query tree, and the one that
@@ -496,6 +499,15 @@ allow acquisition-protocol normal serde serde_json
 # serve a page, never by the shared layer, which acq-mcp links.
 no_member acquisition-loopback 'the listener'"'"'s crate links no workspace crate: a frontend hands it its routes (C1, C207)'
 only_self acquisition-loopback 'no package but acquisition-cli links the listener'"'"'s crate: only a frontend that serves a page takes a web server (C1, C207)' acquisition-cli
+# C208: a resident window's rules are a crate that links the search and
+# the store alone, so its documents are a function of an ask, a store and
+# a time: it can serve nothing (no listener, no HTTP), send nothing (no
+# client, no verbs, which link the client), and wait on nothing (no
+# runtime). The desktop program is named after its why once its package
+# exists, as the frontend that links it; until then no member does.
+forbid acquisition-window 'a window'"'"'s rules link the search and the store alone: never a runtime, a listener, an HTTP crate, the client, the verbs or a frontend (C208)' \
+  acquisition-daemon acquisition-client acquisition-verbs acquisition-cli acquisition-mcp acquisition-loopback acquisition-transport reqwest tokio axum hyper
+only_self acquisition-window 'no package links the crate of a window'"'"'s rules but the desktop program, which names itself here when it is built (C208)'
 # C161, C1: the one HTTP client lives in the transport
 # crate, which links no workspace crate and is linked by the daemon alone,
 # so reqwest enters the production graph through it alone; the daemon's
@@ -558,15 +570,29 @@ fi
 # source, so a frontend that answers for itself is refused here, not
 # found by a review. `Client::observe` is not a door: `auth status`,
 # `daemon stop` and `reset-tripwire` observe with no semantics to move.
-# The grep reads every file under the two source trees, the web UI's
+# The grep reads every file under the source trees it names, the web UI's
 # module (`acquisition-cli/src/web`, C139) among them.
-doors='Index::load|Store::open|Annotations::open_for|User::open_for|plan_refresh|check_spendable|apply_params_of|\.quote\(|Persisted::observe|Client::connect'
-if grep -rqE "$doors" crates/acquisition-cli/src crates/acquisition-mcp/src; then
-  echo 'EDGE    crates/acquisition-{cli,mcp}/src    opens a door only the verbs crate opens — an index, a store, a plan, a quote, the ledger or the use door is the shared layer'"'"'s (C46)'
+# A door is named by its type and `::open`, so every opener of a facts,
+# intent or user file is one, the read-only ones among them (#404: the
+# pattern named `open_for` and missed `open_read_only_for` and
+# `open_read_only_at`). The crate of a window's rules is read with the
+# frontends: it is handed its handles and opens none (C208).
+doors='Index::load|Store::open|Annotations::open|User::open|plan_refresh|check_spendable|apply_params_of|\.quote\(|Persisted::observe|Client::connect'
+if grep -rqE "$doors" crates/acquisition-cli/src crates/acquisition-mcp/src crates/acquisition-window/src; then
+  echo 'EDGE    crates/acquisition-{cli,mcp,window}/src    opens a door only the verbs crate opens — an index, a store, a plan, a quote, the ledger or the use door is the shared layer'"'"'s (C46)'
+  fail=1; edge_bad=1
+fi
+# C208: a window's rules read no clock. The time of an ask is an argument
+# the program gives, so a document is the same for the same ask, store and
+# time, and nothing kept between asks can hold a word of the time it was
+# made at. A spelling grep over the crate's sources, comment lines aside.
+if clock_hits=$(grep -rnE 'store::now|check_now|SystemTime|Instant::now' crates/acquisition-window/src | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'); then
+  echo 'EDGE    crates/acquisition-window/src    reads a clock — a window'"'"'s rules take the time of an ask as an argument (C208)'
+  while IFS= read -r line; do printf '          %s\n' "${line:0:160}"; done <<<"$clock_hits"
   fail=1; edge_bad=1
 fi
 if ((edge_bad == 0)); then
-  echo 'ok      dependencies  daemon ∌ client/planner/search/frontend, nothing ∌ daemon but itself, client ∌ daemon/planner, planner ∌ daemon/client/search, search ∌ daemon/client/frontend/HTTP/async, store ∌ daemon/client/protocol/search/HTTP, daemon/protocol/client ∌ intent API, frontends ∌ the layer'"'"'s doors, protocol = serde only, reqwest only through transport, no HTTP client but through transport, transport ∌ members, nothing ∌ transport but the daemon, the TLS stack as named, loopback ∌ members, nothing ∌ loopback but the CLI, daemon/search ∌ loopback (C1, C34, C39, C41, C46, C89, C161, C169, C207, §2.1)'
+  echo 'ok      dependencies  daemon ∌ client/planner/search/frontend, nothing ∌ daemon but itself, client ∌ daemon/planner, planner ∌ daemon/client/search, search ∌ daemon/client/frontend/HTTP/async, store ∌ daemon/client/protocol/search/HTTP, daemon/protocol/client ∌ intent API, frontends ∌ the layer'"'"'s doors, protocol = serde only, reqwest only through transport, no HTTP client but through transport, transport ∌ members, nothing ∌ transport but the daemon, the TLS stack as named, loopback ∌ members, nothing ∌ loopback but the CLI, daemon/search ∌ loopback, window ∌ runtime/listener/HTTP/client/verbs/frontend, nothing ∌ window, window ∌ doors/clock (C1, C34, C39, C41, C46, C89, C161, C169, C207, C208, §2.1)'
 fi
 
 # ---- 7. a group's meaning has one reader ---------------------------------

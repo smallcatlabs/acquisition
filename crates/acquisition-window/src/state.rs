@@ -1,0 +1,677 @@
+//! What a window asks: the state, the one text it is written as, and
+//! what a person did to it.
+//!
+//! **The state is the page's address** (C16, a page's identity is its
+//! URL). [`State::address`] writes it as one text and [`State::read`]
+//! reads that text back; that pair is the only codec the state has. A
+//! document hands the page the address, the page writes it into its URL
+//! and sends it back whole with its next ask, and never looks inside it:
+//! there is no second spelling of the state for a page and the program
+//! to disagree over.
+//!
+//! **A state names only what its tables hold.** Every field is private
+//! and [`State::read`] is the one way in from outside: a text of an
+//! input [`crate::form::LINES`] has not, an order by a column
+//! [`crate::columns::COLUMNS`] has not or that orders nothing, a realm
+//! that is none, a search shown that is not there, are each dropped
+//! there, once. Whatever reads a state afterwards meets no such case.
+//!
+//! **Every act leaves a state.** An act is never refused: an edit lands
+//! as typed, whatever it reads as, and an act that names what the window
+//! has not changes nothing. What the state then means is the fold's to
+//! say ([`crate::form::fold`]).
+//!
+//! **Which places stand open** is a default and a flip
+//! ([`Search::is_open`]; the user guide's page on searching, at
+//! `acquisition-qt@da7b3cd4`, "Item list", as claims). The flips made
+//! under a filter belong to that filter: `Search::edit` is the one way
+//! a form's text changes, and it lets them go, so no act can change the
+//! form and keep them. A flip names a place by its id and is read only
+//! where the league shown lists that id, so another league's flips wait
+//! there untouched and nothing clears them.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use acquisition_search::corpus::Realm;
+use serde::{Deserialize, Serialize};
+
+use crate::columns::{self, Column};
+use crate::form::Texts;
+use crate::kept::Source;
+
+/// A realm's league: where a window stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct League {
+    pub realm: String,
+    pub name: String,
+}
+
+impl League {
+    /// The league `name` of `realm`, the realm spelled as the search
+    /// spells it; none where the word is no one realm or the name is
+    /// blank.
+    pub fn read(realm: &str, name: &str) -> Option<League> {
+        match Realm::parse(realm) {
+            Ok(Realm::One(realm)) if !name.trim().is_empty() => Some(League {
+                realm,
+                name: name.to_string(),
+            }),
+            _ => None,
+        }
+    }
+}
+
+impl Source for &League {
+    type Key = League;
+
+    fn key(&self) -> League {
+        (*self).clone()
+    }
+}
+
+/// How the list is laid out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum By {
+    /// Under the tab or the character each item lies in.
+    #[default]
+    Tab,
+    /// One list under one head.
+    Item,
+}
+
+/// The order of the items inside each stretch of the list: by a column
+/// that orders, or as they lie in their place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Order {
+    by: Option<&'static Column>,
+    desc: bool,
+}
+
+impl Order {
+    /// The column ordered by, none where the items stand as they lie.
+    pub fn column(&self) -> Option<&'static Column> {
+        self.by
+    }
+
+    /// Largest first, or from Z.
+    pub fn desc(&self) -> bool {
+        self.desc
+    }
+
+    /// The `sort` a rows view takes, where a column orders.
+    pub fn sort(&self) -> Option<&'static str> {
+        self.by.and_then(Column::orders)
+    }
+
+    /// A click on `column`'s head: a first click orders by it, a
+    /// number's largest first; a second turns the order round; a third
+    /// lets the items stand as they lie again. A column that orders
+    /// nothing changes nothing.
+    fn click(&mut self, column: &'static Column) {
+        if column.orders().is_none() {
+            return;
+        }
+        let first = column.largest_first();
+        *self = match self.by {
+            Some(by) if by == column && self.desc == first => Order {
+                by: Some(column),
+                desc: !first,
+            },
+            Some(by) if by == column => Order::default(),
+            _ => Order {
+                by: Some(column),
+                desc: first,
+            },
+        };
+    }
+}
+
+/// One search: a form, how its list is laid out and ordered, which
+/// places a person opened or closed, and the item picked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Search {
+    name: String,
+    texts: Texts,
+    /// The places flipped under the form's texts as they stand.
+    under: BTreeSet<String>,
+    /// The places flipped for good: a folder, always; any other place,
+    /// with no filter in hand.
+    kept: BTreeSet<String>,
+    by: By,
+    order: Order,
+    pick: Option<String>,
+}
+
+impl Default for Search {
+    fn default() -> Search {
+        Search {
+            name: "Search".to_string(),
+            texts: Texts::default(),
+            under: BTreeSet::new(),
+            kept: BTreeSet::new(),
+            by: By::default(),
+            order: Order::default(),
+            pick: None,
+        }
+    }
+}
+
+impl Search {
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn texts(&self) -> &Texts {
+        &self.texts
+    }
+
+    pub fn by(&self) -> By {
+        self.by
+    }
+
+    pub fn order(&self) -> Order {
+        self.order
+    }
+
+    /// The id of the item picked.
+    pub fn pick(&self) -> Option<&str> {
+        self.pick.as_deref()
+    }
+
+    /// Whether `place` stands open: its default, flipped where a person
+    /// flipped it. A folder's default is open, and its flip is kept
+    /// under every filter. Any other place is closed with no filter in
+    /// hand and open under one, each with flips of its own: the ones
+    /// made under a filter are that filter's.
+    pub fn is_open(&self, place: &str, folder: bool, filtered: bool) -> bool {
+        if folder {
+            !self.kept.contains(place)
+        } else if filtered {
+            !self.under.contains(place)
+        } else {
+            self.kept.contains(place)
+        }
+    }
+
+    /// `place` flipped, in the set [`Search::is_open`] reads it from.
+    pub(crate) fn toggle(&mut self, place: &str, folder: bool, filtered: bool) {
+        let flips = if folder || !filtered {
+            &mut self.kept
+        } else {
+            &mut self.under
+        };
+        if !flips.remove(place) {
+            flips.insert(place.to_string());
+        }
+    }
+
+    /// The input `input` holds `text`. The one way a form's text
+    /// changes: the flips made under the texts as they stood go with
+    /// them. An input the form has not changes nothing.
+    pub(crate) fn edit(&mut self, input: &str, text: &str) {
+        if self.texts.set(input, text) {
+            self.under.clear();
+        }
+    }
+
+    pub(crate) fn lay_out(&mut self, by: By) {
+        self.by = by;
+    }
+
+    /// A click on the head of the column `column` ([`Order`]'s three
+    /// clicks); a name that is no column changes nothing.
+    pub(crate) fn order_by(&mut self, column: &str) {
+        if let Some(column) = columns::named(column) {
+            self.order.click(column);
+        }
+    }
+
+    pub(crate) fn pick_item(&mut self, item: Option<String>) {
+        self.pick = item;
+    }
+}
+
+/// What a window asks (the module doc).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct State {
+    league: Option<League>,
+    searches: Vec<Search>,
+    shown: usize,
+}
+
+impl Default for State {
+    fn default() -> State {
+        State {
+            league: None,
+            searches: vec![Search::default()],
+            shown: 0,
+        }
+    }
+}
+
+impl State {
+    /// Where the window stands: none until a league is chosen.
+    pub fn league(&self) -> Option<&League> {
+        self.league.as_ref()
+    }
+
+    /// Every search, at least one.
+    pub fn searches(&self) -> &[Search] {
+        &self.searches
+    }
+
+    /// Which search is shown: an index into [`State::searches`].
+    pub fn shown(&self) -> usize {
+        self.shown
+    }
+
+    /// The search shown.
+    pub fn search(&self) -> &Search {
+        &self.searches[self.shown]
+    }
+
+    pub(crate) fn search_mut(&mut self) -> &mut Search {
+        &mut self.searches[self.shown]
+    }
+
+    /// The window stands in `league`. Nothing else changes: a place's
+    /// flip and the item picked are read only where the league shown
+    /// holds them.
+    pub(crate) fn stand_in(&mut self, league: &League) {
+        if let Some(league) = League::read(&league.realm, &league.name) {
+            self.league = Some(league);
+        }
+    }
+
+    /// The state an address names. Total: a text no build wrote names
+    /// the window as it opens, and whatever a table no longer holds is
+    /// dropped (the module doc).
+    pub fn read(address: &str) -> State {
+        let Wire {
+            league,
+            shown,
+            searches,
+        } = serde_json::from_str(address).unwrap_or_default();
+        let mut searches: Vec<Search> = searches.into_iter().map(Search::from).collect();
+        if searches.is_empty() {
+            searches.push(Search::default());
+        }
+        State {
+            league: league.and_then(|l| League::read(&l.realm, &l.name)),
+            shown: shown.min(searches.len() - 1),
+            searches,
+        }
+    }
+
+    /// The state as its address: [`State::read`] gives it back, equal.
+    pub fn address(&self) -> String {
+        let wire = Wire {
+            league: self.league.clone(),
+            shown: self.shown,
+            searches: self.searches.iter().map(WireSearch::from).collect(),
+        };
+        serde_json::to_string(&wire).unwrap_or_default()
+    }
+}
+
+/// The address's own shape: every key optional, so an address written
+/// before a key existed still reads.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Wire {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    league: Option<League>,
+    #[serde(skip_serializing_if = "is_zero")]
+    shown: usize,
+    searches: Vec<WireSearch>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct WireSearch {
+    name: String,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    form: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    under: BTreeSet<String>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    kept: BTreeSet<String>,
+    #[serde(skip_serializing_if = "is_by_tab")]
+    by: By,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sort: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    desc: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pick: Option<String>,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+fn is_by_tab(by: &By) -> bool {
+    *by == By::Tab
+}
+
+impl From<WireSearch> for Search {
+    fn from(wire: WireSearch) -> Search {
+        let mut texts = Texts::default();
+        for (input, text) in &wire.form {
+            texts.set(input, text);
+        }
+        let by = wire
+            .sort
+            .as_deref()
+            .and_then(columns::named)
+            .filter(|column| column.orders().is_some());
+        Search {
+            name: if wire.name.trim().is_empty() {
+                Search::default().name
+            } else {
+                wire.name
+            },
+            texts,
+            under: wire.under,
+            kept: wire.kept,
+            by: wire.by,
+            order: Order {
+                by,
+                desc: by.is_some() && wire.desc,
+            },
+            pick: wire.pick.filter(|id| !id.is_empty()),
+        }
+    }
+}
+
+impl From<&Search> for WireSearch {
+    fn from(search: &Search) -> WireSearch {
+        WireSearch {
+            name: search.name.clone(),
+            form: search
+                .texts
+                .iter()
+                .map(|(input, text)| (input.to_string(), text.to_string()))
+                .collect(),
+            under: search.under.clone(),
+            kept: search.kept.clone(),
+            by: search.by,
+            sort: search.order.by.map(|column| column.name.to_string()),
+            desc: search.order.desc,
+            pick: search.pick.clone(),
+        }
+    }
+}
+
+/// What a person did.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Act {
+    /// Typed in an input of the form, or ticked or chose one: the
+    /// input's whole text from here on.
+    Edit { input: String, text: String },
+    /// Clicked the head of a place, by the place's id.
+    Toggle { place: String },
+    /// Clicked a column's head, by the column's name.
+    Order { column: String },
+    /// Chose how the list is laid out.
+    By(By),
+    /// Chose where the window stands.
+    League(League),
+    /// Clicked an item's row, by the item's id.
+    Pick { item: String },
+    /// Pressed a key that moves the pick.
+    Move(Move),
+}
+
+/// Where a key moves the pick, over the rows as they are laid out. The
+/// pick is always an item's row: a move lands on the nearest one in its
+/// direction and stops at the list's ends. With nothing picked, a move
+/// starts from above the first row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Move {
+    /// This many rows down, or up where it is less than nothing: an
+    /// arrow is one, a page key the rows the page shows.
+    By(i64),
+    /// To the first item's row.
+    First,
+    /// To the last item's row.
+    Last,
+}
+
+/// Which rows of the list a page wants drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Wanted {
+    #[serde(default)]
+    pub at: At,
+    /// How many rows: at most [`Wanted::MOST`], whatever is asked. None
+    /// is an answer too, for a page that holds the rows it shows.
+    #[serde(default)]
+    pub count: usize,
+}
+
+impl Wanted {
+    /// The most rows one document draws.
+    pub const MOST: usize = 500;
+}
+
+/// Where the rows wanted begin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum At {
+    /// At this row of the list.
+    Row(usize),
+    /// Around the picked item's row, wherever it is: what a page asks as
+    /// it opens, so its address holds no scroll position. With nothing
+    /// picked, or the pick's row not in the list, the first rows.
+    Pick,
+}
+
+impl Default for At {
+    fn default() -> At {
+        At::Row(0)
+    }
+}
+
+/// One ask of a page: the address it holds, what a person did since the
+/// document that gave it, in order, and the rows it wants drawn.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ask {
+    /// The address as a document gave it, or as the page's URL holds it
+    /// when it opens: the empty text for a window not yet anywhere.
+    #[serde(default)]
+    pub address: String,
+    #[serde(default)]
+    pub acts: Vec<Act>,
+    #[serde(default)]
+    pub rows: Wanted,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Act, Ask, At, By, League, Move, Search, State, Wanted};
+    use crate::columns;
+
+    #[test]
+    fn a_place_stands_open_by_its_default_flipped_where_a_person_flipped_it() {
+        let mut search = Search::default();
+        // (place, folder, filtered) → open, with nothing flipped
+        assert!(search.is_open("f", true, false));
+        assert!(search.is_open("f", true, true));
+        assert!(!search.is_open("t", false, false));
+        assert!(search.is_open("t", false, true));
+
+        // with no filter a tab's flip is kept, and a filter's default
+        // stands over it
+        search.toggle("t", false, false);
+        assert!(search.is_open("t", false, false));
+        assert!(search.is_open("t", false, true));
+
+        // under a filter a tab's flip is the filter's, and the kept one
+        // is as it was
+        search.toggle("t", false, true);
+        assert!(!search.is_open("t", false, true));
+        assert!(search.is_open("t", false, false));
+
+        // a folder's flip is kept under a filter and with none
+        search.toggle("f", true, true);
+        assert!(!search.is_open("f", true, true));
+        assert!(!search.is_open("f", true, false));
+        search.toggle("f", true, false);
+        assert!(search.is_open("f", true, true));
+    }
+
+    #[test]
+    fn an_edit_of_the_form_lets_go_the_flips_made_under_it_and_keeps_the_rest() {
+        let mut search = Search::default();
+        search.edit("name", "tab");
+        search.toggle("t", false, true);
+        search.toggle("u", false, false);
+        search.toggle("f", true, true);
+        search.edit("name", "tabu");
+        assert!(
+            search.is_open("t", false, true),
+            "the filter's flip is gone"
+        );
+        assert!(search.is_open("u", false, false), "the kept flip stays");
+        assert!(!search.is_open("f", true, true), "a folder's flip stays");
+        assert_eq!(search.texts().get("name"), "tabu");
+
+        // an input the form has not is no edit
+        search.toggle("t", false, true);
+        search.edit("no_such_input", "x");
+        assert!(!search.is_open("t", false, true));
+    }
+
+    #[test]
+    fn a_head_clicked_orders_then_turns_then_lets_the_items_lie() {
+        let mut search = Search::default();
+        let sorts = |search: &Search| (search.order().sort(), search.order().desc());
+        assert_eq!(sorts(&search), (None, false));
+        search.order_by("q");
+        assert_eq!(
+            sorts(&search),
+            (Some("quality"), true),
+            "a number, largest first"
+        );
+        search.order_by("q");
+        assert_eq!(sorts(&search), (Some("quality"), false));
+        search.order_by("q");
+        assert_eq!(sorts(&search), (None, false));
+        search.order_by("name");
+        assert_eq!(sorts(&search), (Some("name"), false), "a name, from A");
+        search.order_by("q");
+        assert_eq!(
+            sorts(&search),
+            (Some("quality"), true),
+            "another column starts anew"
+        );
+        // a column of marks, and a name that is no column, order nothing
+        assert!(columns::named("corr").is_some());
+        search.order_by("corr");
+        search.order_by("no_such_column");
+        assert_eq!(sorts(&search), (Some("quality"), true));
+    }
+
+    fn busy() -> State {
+        let mut state = State::default();
+        state.stand_in(&League {
+            realm: "PC".to_string(),
+            name: "Standard".to_string(),
+        });
+        let search = state.search_mut();
+        search.edit("quality.min", "1,5");
+        search.edit("query", "rarity=unique il");
+        search.toggle("t1", false, true);
+        search.toggle("f1", true, false);
+        search.lay_out(By::Item);
+        search.order_by("ilvl");
+        search.order_by("ilvl");
+        search.pick_item(Some("r1".to_string()));
+        state
+    }
+
+    #[test]
+    fn c16_a_state_read_from_its_own_address_is_the_state() {
+        for state in [State::default(), busy()] {
+            let address = state.address();
+            assert_eq!(State::read(&address), state, "{address}");
+            assert_eq!(State::read(&address).address(), address);
+        }
+        assert_eq!(
+            busy().league(),
+            Some(&League {
+                realm: "pc".to_string(),
+                name: "Standard".to_string()
+            }),
+            "a realm is spelled as the search spells it"
+        );
+    }
+
+    #[test]
+    fn an_address_no_build_wrote_opens_the_window_as_new() {
+        for address in ["", "not json", "[]", "{\"searches\": 7}", "{\"shown\": -1}"] {
+            assert_eq!(State::read(address), State::default(), "{address:?}");
+        }
+    }
+
+    #[test]
+    fn an_address_names_only_what_the_tables_hold() {
+        let read = State::read(
+            r#"{"league": {"realm": "moon", "name": "Standard"}, "shown": 9, "later_key": 1,
+                "searches": [{"name": " ", "form": {"quality.min": "5", "gone": "x", "name": "  "},
+                              "sort": "corr", "desc": true, "pick": ""}]}"#,
+        );
+        assert_eq!(read.league(), None, "a realm that is none");
+        assert_eq!(read.shown(), 0, "a search that is not there");
+        let search = read.search();
+        assert_eq!(search.name(), "Search");
+        assert_eq!(
+            search.texts().iter().collect::<Vec<_>>(),
+            [("quality.min", "5")],
+            "an input the form has not, and a blank text"
+        );
+        assert_eq!(
+            (search.order().column(), search.order().desc()),
+            (None, false),
+            "a column that orders nothing"
+        );
+        assert_eq!(search.pick(), None);
+    }
+
+    #[test]
+    fn an_ask_reads_from_the_json_a_page_sends() {
+        let ask: Ask = serde_json::from_str(
+            r#"{"address": "{}", "rows": {"at": {"row": 120}, "count": 40}, "acts": [
+                {"edit": {"input": "name", "text": "tabula"}},
+                {"toggle": {"place": "t1"}},
+                {"order": {"column": "q"}},
+                {"by": "item"},
+                {"league": {"realm": "pc", "name": "Standard"}},
+                {"pick": {"item": "r1"}},
+                {"move": {"by": -1}},
+                {"move": "last"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(ask.address, "{}");
+        assert_eq!(
+            ask.rows,
+            Wanted {
+                at: At::Row(120),
+                count: 40
+            }
+        );
+        assert_eq!(ask.acts.len(), 8);
+        assert_eq!(ask.acts[6], Act::Move(Move::By(-1)));
+        assert_eq!(ask.acts[7], Act::Move(Move::Last));
+        let opening: Ask =
+            serde_json::from_str(r#"{"rows": {"at": "pick", "count": 30}}"#).unwrap();
+        assert_eq!((opening.address.as_str(), opening.rows.at), ("", At::Pick));
+        assert!(serde_json::from_str::<Ask>(r#"{"adress": ""}"#).is_err());
+    }
+}

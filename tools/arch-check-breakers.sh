@@ -63,7 +63,8 @@ cd "$(dirname "$0")/.."
 owned=(crates/acquisition-helper crates/acquisition-client/src/zz_breaker.rs crates/acquisition-cli/src/zz_breaker.rs
        crates/acquisition-mcp/src/zz_breaker.rs crates/acquisition-search/src/zz_breaker.rs crates/acquisition-cli/tests/zz_breaker.rs
        crates/acquisition-daemon/src/zz_breaker.rs crates/acquisition-transport/src/zz_breaker.rs
-       crates/acquisition-store/examples/zz_breaker.rs crates/acquisition-daemon/src/daemon/tests/zz_breaker.rs)
+       crates/acquisition-store/examples/zz_breaker.rs crates/acquisition-daemon/src/daemon/tests/zz_breaker.rs
+       crates/acquisition-window/src/zz_breaker.rs)
 for p in "${owned[@]}"; do
   if [[ -e $p || -L $p ]]; then
     echo "refusing to start: $p exists, and the suite would delete it on every restore"; exit 2
@@ -75,7 +76,8 @@ files=(Cargo.toml Cargo.lock crates/acquisition-plan/Cargo.toml crates/acquisiti
        crates/acquisition-client/tests/harness/mod.rs crates/acquisition-daemon/src/daemon/routes.rs tools/persist-verify.py tools/tracer-verify.py
        crates/acquisition-daemon/src/ratelimit.rs crates/acquisition-daemon/src/auth.rs crates/acquisition-daemon/src/daemon/kinds.rs
        crates/acquisition-transport/Cargo.toml crates/acquisition-daemon/src/ratelimit/choke.rs crates/acquisition-daemon/src/daemon.rs
-       .cargo/mutants.toml crates/acquisition-daemon/src/ratelimit/limiter.rs crates/acquisition-loopback/Cargo.toml)
+       .cargo/mutants.toml crates/acquisition-daemon/src/ratelimit/limiter.rs crates/acquisition-loopback/Cargo.toml
+       crates/acquisition-window/Cargo.toml)
 for f in "${files[@]}"; do mkdir -p "$scratch/keep/$(dirname "$f")"; cp "$f" "$scratch/keep/$f"; done
 restore() {
   local f
@@ -240,6 +242,19 @@ run_case 'the listener crate links a member'                     refuse 'acquisi
 run_case 'the MCP links the listener crate'                      refuse 'acquisition-loopback   is linked by acquisition-mcp' adddep crates/acquisition-mcp/Cargo.toml "$LP"
 run_case 'the daemon links the listener crate'                   refuse 'acquisition-daemon     links acquisition-loopback —' adddep crates/acquisition-daemon/Cargo.toml "$LP"
 run_case 'the search links the listener crate'                   refuse 'acquisition-search     links acquisition-loopback —' adddep crates/acquisition-search/Cargo.toml "$LP"
+echo '== the code: the crate of a window'"'"'s rules (C208)'
+WM=crates/acquisition-window/Cargo.toml
+run_case 'the window'"'"'s rules as they stand'                      pass   'nothing ∌ window' none
+run_case 'the window'"'"'s rules link a runtime'                     refuse 'acquisition-window     links tokio —' adddep $WM 'tokio.workspace = true'
+run_case 'the window'"'"'s rules link the listener crate'            refuse 'acquisition-window     links acquisition-loopback —' adddep $WM "$LP"
+run_case 'the window'"'"'s rules link the verbs crate'               refuse 'acquisition-window     links acquisition-verbs —' adddep $WM 'acquisition-verbs = { path = "../acquisition-verbs" }'
+run_case 'the window'"'"'s rules link the client in their tests'     refuse 'acquisition-window     links acquisition-client —' adddep $WM "$CP" '[dev-dependencies]'
+run_case 'the MCP links the window'"'"'s rules'                      refuse 'acquisition-window     is linked by acquisition-mcp' adddep crates/acquisition-mcp/Cargo.toml 'acquisition-window = { path = "../acquisition-window" }'
+window_src() { printf '// breaker\nfn f() { let _ = %s; }\n' "$1" >crates/acquisition-window/src/zz_breaker.rs; }   # <expression>
+run_case 'the window'"'"'s rules open a facts file'                  refuse 'opens a door only the verbs crate opens' window_src 'acquisition_store::Store::open_read_only(path)'
+run_case 'the window'"'"'s rules read the clock'                     refuse 'crates/acquisition-window/src    reads a clock' window_src 'acquisition_store::now()'
+window_note() { printf '%b' "$1" >crates/acquisition-window/src/zz_breaker.rs; }   # <text>
+run_case 'a comment in the window'"'"'s rules names the clock'       pass   'nothing ∌ window' window_note '// acquisition_store::now is the program'"'"'s to read (C208)\n'
 # C169: the stack the Rust daemon has presented. Each refusal is matched
 # on the line of the graph that differs, never on the verdict alone, so a
 # case green for another line's reason fails here.
@@ -334,6 +349,9 @@ door_in() { printf '// breaker: a frontend opening a door itself\nfn f() { let _
 run_case 'the CLI loads the account index'                       refuse "$DR" door_in acquisition-cli 'Index::load(dir)'
 run_case 'the MCP opens a facts file'                            refuse "$DR" door_in acquisition-mcp 'Store::open(path)'
 run_case 'the CLI opens an intent file'                          refuse "$DR" door_in acquisition-cli 'Annotations::open_for(dir, uuid)'
+run_case 'the CLI opens an intent file read-only'                refuse "$DR" door_in acquisition-cli 'Annotations::open_read_only_for(dir, uuid)'
+run_case 'the MCP opens an intent file read-only by its path'    refuse "$DR" door_in acquisition-mcp 'Annotations::open_read_only_at(path)'
+run_case 'the CLI opens the user file read-only'                 refuse "$DR" door_in acquisition-cli 'User::open_read_only_for(dir)'
 run_case 'the MCP compiles a plan'                               refuse "$DR" door_in acquisition-mcp 'plan_refresh(provider, snapshot, now)'
 run_case 'the CLI runs the spend gate'                           refuse "$DR" door_in acquisition-cli 'plan.check_spendable(provider, uuid, intent)'
 run_case 'the MCP builds an apply'"'"'s parameters'                refuse "$DR" door_in acquisition-mcp 'apply_params_of(actions, None)'
