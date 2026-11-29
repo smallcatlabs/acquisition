@@ -118,7 +118,8 @@ is C172's (the models' work). Find first, for the briefs:
   holds, at two sizes, that the document never scrolls and each pane
   does; the seeded world's hostile names are drawn as text; and a
   reload redraws the same search and pick.
-- **W2b, its bar**, over a copy of the owner's store, at his word.
+- **W2b, its bar** (`desktop-window-w2b.md`), over a copy of the
+  owner's store, at his word.
   Done when lines 2, 3 and 4a of the bar
   (`audits/desktop-2026-11/spike/README.md`) hold in three runs
   alone. Line 1 is reported with its split, an engine miss filed.
