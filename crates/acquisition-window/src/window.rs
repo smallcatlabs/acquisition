@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use acquisition_search::SearchError;
 use acquisition_search::answer::{Request, Row as SearchRow, Scope};
-use acquisition_search::corpus::{Basis, Corpus, Held, Holder, REALMS, Realm};
+use acquisition_search::corpus::{Basis, Corpus, Held, Holder, REALMS, Realm, reread};
 use acquisition_search::places::{Kind, Reading};
 use acquisition_search::show::Part;
 use acquisition_store::{Annotations, Store};
@@ -81,9 +81,24 @@ impl Window {
     /// by id from the corpus (`Corpus::shown`), or from the row's own
     /// value where its column is computed; the card from the same.
     ///
-    /// A store that fails, or one that moves faster than it can be read
-    /// (`basis_moved`), is the error, and nothing is kept of it.
+    /// **A moving store.** Where the store moves while an ask
+    /// reads it, the whole answer is made again, as the search reads
+    /// again (`corpus::reread`): an answer is a function of its
+    /// arguments, and nothing is kept of the read that failed. A store
+    /// that fails, or one that moves at every read (`basis_moved`), is
+    /// the error.
     pub fn ask(
+        &mut self,
+        store: &Store,
+        intent: &Annotations,
+        ask: &Ask,
+        now: i64,
+    ) -> Result<Document, SearchError> {
+        reread(|| self.answer(store, intent, ask, now))
+    }
+
+    /// One reading of [`Window::ask`]'s answer.
+    fn answer(
         &mut self,
         store: &Store,
         intent: &Annotations,

@@ -56,7 +56,7 @@ impl Listing {
     /// (`HeldPlaces::read`). The search reads it at the basis of the
     /// corpus it finds current; where that is no longer `stood`'s
     /// corpus's, the store moved between the two reads and this fails as
-    /// a moving store does (`basis_moved`), so a listing is never kept
+    /// a moving store does (`corpus::moved`), so a listing is never kept
     /// under a basis it was not read at. The time the read is handed is
     /// the basis's own (`basis.snapshot.at`): a listing holds no word of
     /// the time it was read.
@@ -64,11 +64,7 @@ impl Listing {
         let basis = &stood.corpus.basis;
         let places = HeldPlaces::read(stood.at, &league.realm, &league.name, basis.snapshot.at)?;
         if places.basis() != basis {
-            return Err(SearchError::Scope {
-                kind: "basis_moved",
-                message: "the facts or your prices and policy changed while the window read a league's places: a refresh or a price write is under way — ask again".to_string(),
-                offers: Vec::new(),
-            });
+            return Err(acquisition_search::corpus::moved());
         }
         Ok(Listing {
             league: league.clone(),

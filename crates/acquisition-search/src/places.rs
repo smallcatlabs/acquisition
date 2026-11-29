@@ -97,7 +97,7 @@ use serde::Serialize;
 
 use crate::answer::{Context, Membership, QueryInput, Request, Rows, Scope, Shape, Total, View};
 use crate::bind::Query;
-use crate::corpus::{Basis, Corpus, Held, Holder, REREADS, Realm, moved};
+use crate::corpus::{Basis, Corpus, Held, Holder, Realm, moved, reread};
 use crate::error::SearchError;
 use crate::tabs::TabCounts;
 use crate::tree::Node;
@@ -1030,8 +1030,8 @@ fn read_asked<T>(
 
 /// The holder's corpus for `request`'s scope and a read made over it at
 /// its basis (C98): the corpus, then `read` given it, then
-/// [`Corpus::is_current`]; where the store moved between, both again,
-/// three times (`corpus::REREADS`), then the error a moving store is.
+/// [`Corpus::is_current`]; where the store moved between, both again
+/// (`corpus::reread`), then the error a moving store is.
 /// The places document stands at its corpus's basis through it, and a
 /// page that answers over the corpus beside the document reads both
 /// inside one `read`, so the page stands at one basis (else a page's
@@ -1041,14 +1041,15 @@ pub fn steady<T>(
     request: &Request,
     mut read: impl FnMut(&Corpus) -> Result<T, SearchError>,
 ) -> Result<(Arc<Corpus>, T), SearchError> {
-    for _ in 0..REREADS {
+    reread(|| {
         let corpus = at.holder.corpus(request, at.store, at.intent)?;
         let listed = read(&corpus)?;
         if corpus.is_current(at.store, at.intent)? {
-            return Ok((corpus, listed));
+            Ok((corpus, listed))
+        } else {
+            Err(moved())
         }
-    }
-    Err(moved())
+    })
 }
 
 /// The spelling a place page names a league by, where a query named it
@@ -1385,6 +1386,6 @@ mod tests {
             Ok(())
         });
         assert_eq!(moving.unwrap_err().kind(), "basis_moved");
-        assert_eq!(usize::try_from(reads).unwrap(), super::REREADS);
+        assert_eq!(usize::try_from(reads).unwrap(), crate::corpus::REREADS);
     }
 }

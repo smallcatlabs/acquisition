@@ -624,7 +624,22 @@ pub(crate) fn property_table() -> Result<&'static properties::PropertyTable, Sea
 
 /// How many times a corpus is read again when the facts or the intent
 /// moved while its prices were being joined, before that is an error.
-pub(crate) const REREADS: usize = 3;
+pub const REREADS: usize = 3;
+
+/// `read` made again while it fails as a moving store does
+/// (`basis_moved`), [`REREADS`] times in all, then that failure in the
+/// search's one wording ([`moved`]); any other answer, the first. A read
+/// of several parts at one basis is one `read`, so a store that moves
+/// between them is read again whole and no part is kept of the move.
+pub fn reread<T>(mut read: impl FnMut() -> Result<T, SearchError>) -> Result<T, SearchError> {
+    for _ in 0..REREADS {
+        match read() {
+            Err(e) if e.kind() == "basis_moved" => continue,
+            answered => return answered,
+        }
+    }
+    Err(moved())
+}
 
 impl Corpus {
     /// Read and derive every live item of `realm` under one snapshot, and
@@ -1115,8 +1130,9 @@ pub(crate) fn still_at(
     Ok(facts == basis.snapshot && price::intent_revision(intent)? == basis.intent)
 }
 
-/// The store or the intent file kept moving while a corpus was read.
-pub(crate) fn moved() -> SearchError {
+/// The store or the intent file kept moving while a corpus was read:
+/// the one wording of `basis_moved`.
+pub fn moved() -> SearchError {
     SearchError::scope(
         "basis_moved",
         format!(
