@@ -26,8 +26,10 @@ draws the document it is handed.
   `Place::is_listed`, `matched`, `own`), `answer.rs` (`Request`,
   `Scope::places`, `Rows`, `indices`), `corpus.rs` (`Holder`,
   `Corpus::shown`), `show.rs` (`ShownItem`, `Displays`).
-- CI on `main` at `7a0266f3`: Gate (Linux) 46217080834 and Gate
-  (Windows) 46217080920, both success.
+- CI on `main` at `7a0266f3`, by `gh run list --branch main
+  --workflow "Gate (Linux)" --limit 1` and the same for `Gate
+  (Windows)`: runs 46217080834 and 46217080920, both success. The
+  builder reads both again for the push that carries this brief.
 
 ## Decisions
 
@@ -41,6 +43,8 @@ draws the document it is handed.
    and the reason and wait for its answer. A test's expectation that
    the search disproves (a count, an order, a canonical spelling) is
    corrected to what the search answers, and the report names each.
+   Where a doc comment and a test disagree, the test governs and the
+   comment is corrected; where two tests do, ask.
 2. **One seam is added to the search**: `Corpus::held(&self, id) ->
    Option<&Held>`, the held item by id through the index `shown`
    already uses, so a pick's place is read without a scan and
@@ -51,7 +55,10 @@ draws the document it is handed.
    and `asked` take a time; a maker has none to give (the time of an
    ask is no `Source`), and passes `corpus.basis.snapshot.at`. What it
    keeps carries no age. The document says no age in W1.
-4. **A move** lands on the item row at the target row, else the
+4. **No list, no toggle and no move.** With no league, or a form that
+   makes no query, a toggle and a move change nothing: a refused
+   document has no list to change. A toggle of a place the list does
+   not hold changes nothing either. **A move** lands on the item row at the target row, else the
    nearest after it in the move's direction, else the nearest before
    it back toward the start; the target is clamped to the list. With
    nothing picked, or a pick whose row is not in the list, it starts
@@ -66,11 +73,14 @@ draws the document it is handed.
    `REALMS`, a league with a name alone. They are read on every ask and
    stand at no basis: a window in no league has no corpus to read them
    from.
-8. **The card** in W1 is sections of lines: the properties, the item
-   level and requirements, then the lines grouped by their source in
-   the item's order (`Displays`, `ShownItem::lines`), and `lies` the
-   place's name with its tab's and its cell where it has them. W5 holds
-   it to goldens; W1's test holds its name, id and place.
+8. **The pick and its card** are drawn where the picked item lies in
+   the league shown (`Corpus::held`'s place), in a place open or not;
+   the address holds the pick wherever it lies. The card is sections,
+   none empty: `property`, `item_level`, `requirement`, then the lines
+   by their source in the item's order (`Displays`,
+   `ShownItem::lines`); `lies` is the place's name with its tab's and
+   its cell where it has them. W5 holds it to goldens; W1's test holds
+   one item's sections whole.
 9. **A cell.** Name: the item's name and type line, each where it has
    one, joined by a space. A number: whole as its digits, else to one
    decimal. A mark: a check mark where the flag stands, else blank.

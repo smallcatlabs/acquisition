@@ -3,9 +3,9 @@
 //! over the seeded world (`acquisition-client/tests/harness/seeded.rs`)
 //! through its one function, an ask in and a document out.
 //!
-//! The tests marked `#[ignore]` state what W1's build must hold
-//! (`roadmap/briefs/desktop-window-w1.md`): each is whole, and fails
-//! today on a body not yet built. The build is done when none is
+//! The tests marked ignored state what the build of the rules must
+//! hold (`roadmap/briefs/desktop-window-w1.md`): each is whole, and
+//! fails today on a body not yet built. The build is done when none is
 //! ignored.
 
 mod world;

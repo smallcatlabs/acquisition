@@ -38,17 +38,21 @@ impl Window {
     ///    state, and none is refused.
     /// 3. The document is of the state the acts left
     ///    ([`Document`], [`crate::document::Body`]): with no league,
-    ///    `Choose`; with a form that makes no query, `Refused`, reading
-    ///    no corpus; else `Drawn` at the basis of the corpus the holder
-    ///    finds current, every part of it from that one corpus.
+    ///    `Choose`; with a form that makes no query, `Refused`; else
+    ///    `Drawn` at the basis of the corpus the holder finds current,
+    ///    every part of it from that one corpus. An ask whose state is
+    ///    refused throughout reads no corpus.
     ///
     /// **An act.** `Edit`, `Order`, `By`, `League` and `Pick` change the
     /// search shown or where the window stands, by the state's own
-    /// mutators. `Toggle` flips a place of the league shown: whether it
-    /// is a folder is the counted places' to say
+    /// mutators. `Toggle` flips a place of the list as the acts before
+    /// it left it: whether it is a folder is the counted places' to say
     /// ([`Counted::spot`]), whether a filter is in hand the fold's
-    /// (`Folded::filters`); a place the league does not list, or a
-    /// league not chosen, changes nothing. `Move` picks the item whose
+    /// (`Folded::filters`). A place that list does not hold changes
+    /// nothing, and with no league or a form that makes no query a
+    /// toggle changes nothing, as a move: there is no list for it to
+    /// change, and the rows a page still shows are another query's.
+    /// `Move` picks the item whose
     /// row the move lands on, over the outline of the state as the acts
     /// before it left it (`Move`'s own doc), and its row is the
     /// document's `reveal`; with no league, a refused form or no item

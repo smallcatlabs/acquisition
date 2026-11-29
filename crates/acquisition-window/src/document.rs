@@ -143,13 +143,13 @@ pub struct Drawn {
     /// league, open or not.
     pub items: usize,
     pub list: List,
-    /// The id of the item picked, where the corpus holds it: the page
-    /// marks the row of that id. A row says nothing of the pick, so rows
-    /// a page keeps stay true when the pick moves.
+    /// The id of the item picked, where it lies in the league shown,
+    /// in a place open or not: the page marks the row of that id. A row
+    /// says nothing of the pick, so rows a page keeps stay true when the
+    /// pick moves. The address holds what was picked wherever it lies.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pick: Option<String>,
-    /// The picked item's card; none where nothing is picked or the
-    /// corpus holds no such item.
+    /// The picked item's card, wherever `pick` stands.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub card: Option<Card>,
 }
@@ -223,8 +223,9 @@ pub struct Card {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Section {
     /// What the lines are, for the page's colours: `property`,
-    /// `requirement`, or a line's source as the search names it
-    /// (`implicit`, `explicit`, `crafted`, …).
+    /// `item_level`, `requirement`, or a line's source as the search
+    /// names it (`implicit`, `explicit`, `crafted`, …). A section holds
+    /// a line at least.
     pub kind: String,
     pub lines: Vec<String>,
 }

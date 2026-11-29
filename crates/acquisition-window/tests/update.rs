@@ -125,10 +125,26 @@ fn a_toggle_flips_a_place_for_good_or_for_the_filter_in_hand() {
     );
     assert_eq!(cleared.address, opened.address);
 
-    // a place the league does not list changes nothing, and a toggle
-    // under a form that makes no query is the filter's
+    // a place the list does not hold changes nothing: one the league
+    // does not list, and one the filter in hand does not match
     let none = world.after(&opened.address, r#"[{"toggle":{"place":"no-such-place"}}]"#);
     assert_eq!(none.address, opened.address);
+    let unmatched = world.after(&filtered.address, r#"[{"toggle":{"place":"m1"}}]"#);
+    assert_eq!(unmatched.address, filtered.address);
+
+    // under a form that makes no query there is no list to change: the
+    // toggle changes nothing, a folder's among them, and the edit stands
+    let typing = r#"[{"edit":{"input":"query","text":"ilvl>="}}]"#;
+    let refused = world.after(&opened.address, typing);
+    let clicked = world.after(
+        &opened.address,
+        r#"[{"edit":{"input":"query","text":"ilvl>="}},{"toggle":{"place":"t2"}},{"toggle":{"place":"f1"}}]"#,
+    );
+    assert_eq!(clicked.address, refused.address);
+    assert!(matches!(
+        clicked.body,
+        acquisition_window::document::Body::Refused(_)
+    ));
 }
 
 #[test]
@@ -146,6 +162,26 @@ fn another_league_keeps_its_own_opens_and_this_ones_wait() {
         r#"[{"league":{"realm":"pc","name":"Standard"}}]"#,
     );
     assert_eq!(list(&back), list(&opened));
+
+    // the pick waits too: an item of another league is no pick of this
+    // one's document, though one corpus holds both, and it is picked
+    // again where the window stands in its league
+    let to = |realm: &str, name: &str| {
+        format!(r#"[{{"league":{{"realm":"{realm}","name":"{name}"}}}}]"#)
+    };
+    let picked = world.after(&standard(), r#"[{"pick":{"item":"r2"}}]"#);
+    let away = world.after(&picked.address, &to("pc", "Hardcore"));
+    assert_eq!(
+        (drawn(&away).pick.as_deref(), &drawn(&away).card),
+        (None, &None)
+    );
+    assert_eq!(state(&away).search().pick(), Some("r2"));
+    let home = world.after(&away.address, &to("pc", "Standard"));
+    assert_eq!(drawn(&home).pick.as_deref(), Some("r2"));
+    assert_eq!(drawn(&home).card, drawn(&picked).card);
+    let other_realm = world.after(&picked.address, &to("poe2", "Standard"));
+    assert_eq!(drawn(&other_realm).pick, None);
+
     // a league the store does not list is a league with nothing in it
     let nowhere = world.after(
         &standard(),
@@ -171,6 +207,28 @@ fn a_pick_draws_its_card_and_a_page_that_opens_at_the_pick_is_shown_its_row() {
         )
     );
     assert!(card.lies.contains("Rings"), "{}", card.lies);
+    // its lines in the game's order, each section of one kind
+    let sections: Vec<(&str, Vec<&str>)> = card
+        .sections
+        .iter()
+        .map(|s| {
+            (
+                s.kind.as_str(),
+                s.lines.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        sections,
+        [
+            ("item_level", vec!["Item Level: 84"]),
+            ("implicit", vec!["+20 to maximum Life"]),
+            (
+                "explicit",
+                vec!["+75 to maximum Life", "+40% to Fire Resistance"]
+            ),
+        ]
+    );
     assert_eq!(drawn(&picked).pick.as_deref(), Some("r2"));
     assert_eq!(drawn(&picked).list.reveal, None, "a click moves no scroll");
 
