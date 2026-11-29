@@ -5,16 +5,20 @@
 //! policy write's blind refusal (C35), the apply arms that need no daemon
 //! (C38, C44, C111), the ledger mapping (C45) and the documents' shapes.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use acquisition_plan::pricing::Expect;
-use acquisition_plan::{PolicyWrite, RefreshAction};
+use acquisition_plan::{PolicyWrite, RefreshAction, put_sync_policy};
 use acquisition_protocol::job::{Children, FailureKind, JobState, Outcome};
 use acquisition_protocol::protocol::{ListCounts, ListState};
 use acquisition_protocol::realm::Realm;
 use acquisition_store::index::account_path;
 use acquisition_store::jobs::PersistedJob;
-use acquisition_store::{AccountEntry, Annotations, Endpoint, Index, SYNC_POLICY_KIND, Store};
+use acquisition_store::{
+    AccountEntry, Annotations, Endpoint, Index, Provenance, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
+    SYNC_POLICY_SCOPE, Store, annotations_path,
+};
 use acquisition_verbs::jobs::job_info;
 use acquisition_verbs::refresh::{NOTHING_TO_DO, StoreChanges, compile, quote, spent_phrase};
 use acquisition_verbs::refusal::Way;
@@ -341,6 +345,97 @@ fn an_entry_without_a_uuid_asked_for_intent_is_refused() {
     }
     assert!(matches!(account.open(), Err(Fault::NoUuid { .. })));
     assert!(matches!(account.policy(), Err(Fault::NoUuid { .. })));
+}
+
+// ---- the read-only door (C124) ------------------------------------------
+
+/// Every file under `dir` with its bytes, but the `-wal` and `-shm` SQLite
+/// may put beside a database it reads, which the store's read-only opener
+/// allows.
+fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            let name = path.to_string_lossy();
+            !name.ends_with("-wal") && !name.ends_with("-shm")
+        })
+        .map(|path| {
+            let bytes = std::fs::read(&path).unwrap();
+            (path, bytes)
+        })
+        .collect()
+}
+
+/// C124 (a read never migrates), the account's read-only door: reads
+/// through it leave every database file as it was and make none, a write
+/// through either handle is refused, and a missing file is refused, never
+/// made, as an empty one is never migrated.
+#[test]
+fn c124_the_read_only_door_reads_and_writes_makes_and_migrates_nothing() {
+    let s = scratch();
+    let account = profiled(&s.mock);
+    account
+        .set_policy(&policy(), Expect::Create, PolicyWrite::Replace)
+        .unwrap();
+    let facts_file = account.entry.facts_path(&s.mock);
+    let intent_file = annotations_path(&s.mock, UUID);
+    let before = files(&s.mock);
+    assert!(before.contains_key(&facts_file), "{:?}", before.keys());
+    assert!(before.contains_key(&intent_file), "{:?}", before.keys());
+
+    let mut opened = account.open_read_only().unwrap();
+    assert!(opened.facts.status().unwrap().responses > 0);
+    let row = opened
+        .intent
+        .get(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND)
+        .unwrap()
+        .expect("the stored policy");
+    assert_eq!(row.revision, 1);
+    assert_eq!(files(&s.mock), before, "a read changed or made a file");
+
+    let refused = opened
+        .facts
+        .record(
+            &Endpoint::Profile,
+            &json!({}),
+            200,
+            &json!({ "uuid": UUID, "name": USER }),
+            2_000,
+        )
+        .expect_err("a write through the facts");
+    assert!(format!("{refused:#}").contains("readonly"), "{refused:#}");
+    let refused = put_sync_policy(
+        &mut opened.intent,
+        &policy(),
+        Some(row.revision),
+        PolicyWrite::Replace,
+        &Provenance::via("test"),
+    )
+    .expect_err("a write through the intent");
+    assert!(refused.to_string().contains("readonly"), "{refused}");
+    drop(opened);
+    assert_eq!(files(&s.mock), before, "a refused write changed a file");
+
+    // each file missing in turn, and a facts file with nothing in it,
+    // which the writing door would build its schema in
+    let refused = |account: &Account| {
+        let before = files(&s.mock);
+        let fault = account.open_read_only().err().expect("refused");
+        assert_eq!(fault.kind(), "store", "{fault}");
+        assert_eq!(
+            files(&s.mock),
+            before,
+            "a refused open changed or made a file"
+        );
+    };
+    std::fs::remove_file(&intent_file).unwrap();
+    refused(&account);
+    drop(account.intent().unwrap());
+    std::fs::remove_file(&facts_file).unwrap();
+    refused(&account);
+    std::fs::write(&facts_file, b"").unwrap();
+    refused(&account);
 }
 
 // ---- the policy write (C52, C35) ----------------------------------------

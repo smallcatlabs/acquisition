@@ -472,13 +472,17 @@ impl Account {
     /// account's intent file, or [`Fault::NoUuid`] for an entry that
     /// predates uuid-at-login.
     pub fn intent(&self) -> Result<Annotations, Fault> {
-        let Some(uuid) = self.entry.uuid.as_deref() else {
-            return Err(Fault::NoUuid {
-                username: self.entry.username.clone(),
-                next: self.frontend.act(Act::LogIn),
-            });
-        };
-        Annotations::open_for(&self.frontend.dir(), uuid).map_err(|e| Fault::Unopened(e.into()))
+        Annotations::open_for(&self.frontend.dir(), self.uuid()?)
+            .map_err(|e| Fault::Unopened(e.into()))
+    }
+
+    /// The uuid the account's intent file is named by, or
+    /// [`Fault::NoUuid`] for an entry that predates uuid-at-login.
+    fn uuid(&self) -> Result<&str, Fault> {
+        self.entry.uuid.as_deref().ok_or_else(|| Fault::NoUuid {
+            username: self.entry.username.clone(),
+            next: self.frontend.act(Act::LogIn),
+        })
     }
 
     /// C12: both, intent first (an entry without a uuid is refused before
@@ -486,6 +490,24 @@ impl Account {
     pub fn open(&self) -> Result<Opened, Fault> {
         let intent = self.intent()?;
         let facts = self.facts()?;
+        Ok(Opened {
+            account: self.clone(),
+            facts,
+            intent,
+        })
+    }
+
+    /// C124 (a read never migrates): both for a frontend that only reads,
+    /// intent first as [`Account::open`] has them, each through the
+    /// store's read-only door ([`Annotations::open_read_only_for`],
+    /// [`Store::open_read_only`]). Neither file is made, migrated or
+    /// written, and a write through either handle is refused: a file this
+    /// build would migrate is refused until a writing door has opened it.
+    pub fn open_read_only(&self) -> Result<Opened, Fault> {
+        let dir = self.frontend.dir();
+        let intent = Annotations::open_read_only_for(&dir, self.uuid()?)
+            .map_err(|e| Fault::Unopened(e.into()))?;
+        let facts = Store::open_read_only(&self.entry.facts_path(&dir)).map_err(Fault::Unopened)?;
         Ok(Opened {
             account: self.clone(),
             facts,
@@ -710,7 +732,8 @@ pub struct PolicyTarget {
 }
 
 /// An account's facts and intent, open together (C12): what the refresh
-/// flow reads.
+/// flow reads. [`Account::open`]'s handles write;
+/// [`Account::open_read_only`]'s refuse every write.
 pub struct Opened {
     pub account: Account,
     pub facts: Store,
