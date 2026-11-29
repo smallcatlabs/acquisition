@@ -62,7 +62,6 @@ const MEANS: &[(&[(&str, &str)], &str)] = &[
 ];
 
 #[test]
-#[ignore = "the fold is not built"]
 fn the_fold_makes_of_each_form_the_query_its_rows_mean() {
     for (texts, query) in MEANS {
         let folded = form(texts);
@@ -75,7 +74,6 @@ fn the_fold_makes_of_each_form_the_query_its_rows_mean() {
 }
 
 #[test]
-#[ignore = "the fold is not built"]
 fn a_number_that_is_none_filters_nothing_and_is_told_what_its_input_takes() {
     let folded = form(&[
         ("quality.min", "abc"),
@@ -92,7 +90,6 @@ fn a_number_that_is_none_filters_nothing_and_is_told_what_its_input_takes() {
 }
 
 #[test]
-#[ignore = "the fold is not built"]
 fn a_query_the_search_refuses_is_a_refusal_of_the_query_box_in_the_searchs_words() {
     for text in [
         "ilvl>=",
@@ -111,7 +108,6 @@ fn a_query_the_search_refuses_is_a_refusal_of_the_query_box_in_the_searchs_words
 }
 
 #[test]
-#[ignore = "the fold is not built"]
 fn every_row_of_the_form_means_a_term_the_search_binds() {
     // each input alone, holding a text its line can read, makes a query
     // that binds and that filters

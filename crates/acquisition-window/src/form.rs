@@ -23,7 +23,7 @@
 
 use std::collections::BTreeMap;
 
-use acquisition_search::{LanguageError, Number};
+use acquisition_search::{LanguageError, Node, Number, Op, Value};
 use serde::Serialize;
 
 /// One line of the form.
@@ -407,7 +407,163 @@ pub struct Refusal {
 /// depth bound). No row of the table can be refused: the table's test
 /// holds every term to bind.
 pub fn fold(texts: &Texts) -> Folded {
-    todo!("not built: roadmap/briefs/desktop-window-w1.md")
+    let mut faults = Vec::new();
+    let mut trees = Vec::new();
+    let mut refused = None;
+    for line in LINES {
+        match terms(line, texts, &mut faults) {
+            Ok(made) => trees.extend(made),
+            Err(refusal) => {
+                refused.get_or_insert(refusal);
+            }
+        }
+    }
+    let meant = match refused {
+        Some(refusal) => Err(refusal),
+        None => joined(trees),
+    };
+    Folded { faults, meant }
+}
+
+/// What a choice that is none of its list's is told.
+const NO_CHOICE: &str = "one of the list's choices";
+
+/// The trees `line` adds of its texts, in its parts' order: each fault
+/// told in `faults`, and the first text the search refuses the line's
+/// refusal.
+fn terms(
+    line: &'static Line,
+    texts: &Texts,
+    faults: &mut Vec<Fault>,
+) -> Result<Vec<Node>, Refusal> {
+    let text = |input: &str| texts.get(input).trim().to_string();
+    match &line.asks {
+        Asks::Words(fields) => {
+            let words = text(line.name);
+            if words.is_empty() {
+                return Ok(Vec::new());
+            }
+            let mut any: Vec<Node> = fields
+                .iter()
+                .map(|field| Node::Test {
+                    field: (*field).to_string(),
+                    op: Op::Contains,
+                    value: Value::Text(words.clone()),
+                })
+                .collect();
+            Ok(vec![match any.len() {
+                1 => any.remove(0),
+                _ => Node::Any(any),
+            }])
+        }
+        Asks::Numbers(parts) => numbered(line, parts, texts, faults)?
+            .into_iter()
+            .map(|(input, term)| term_tree(&input, &term))
+            .collect(),
+        Asks::Together(call, parts) => {
+            let held: Vec<String> = numbered(line, parts, texts, faults)?
+                .into_iter()
+                .map(|(_, term)| term)
+                .collect();
+            if held.is_empty() {
+                return Ok(Vec::new());
+            }
+            Ok(vec![term_tree(
+                line.name,
+                &format!("{call}({})", held.join(" ")),
+            )?])
+        }
+        Asks::Ticked(term) => match text(line.name).is_empty() {
+            true => Ok(Vec::new()),
+            false => Ok(vec![term_tree(line.name, term)?]),
+        },
+        Asks::OneOf(choices) => {
+            let value = text(line.name);
+            match choices.iter().find(|choice| choice.value == value) {
+                Some(choice) if choice.term.is_empty() => Ok(Vec::new()),
+                Some(choice) => Ok(vec![term_tree(line.name, choice.term)?]),
+                None if value.is_empty() => Ok(Vec::new()),
+                None => {
+                    faults.push(Fault {
+                        input: line.name.to_string(),
+                        words: NO_CHOICE,
+                    });
+                    Ok(Vec::new())
+                }
+            }
+        }
+        Asks::Query => {
+            let typed = texts.get(line.name);
+            if typed.trim().is_empty() {
+                return Ok(Vec::new());
+            }
+            match acquisition_search::parse_query(typed) {
+                Ok(query) => Ok(vec![query.tree().clone()]),
+                Err(error) => Err(Refusal {
+                    input: line.name.to_string(),
+                    error,
+                }),
+            }
+        }
+    }
+}
+
+/// Each part of a line of numbers whose text reads a number, with its
+/// input's name and its term, `#` written as [`digits`]; a text that
+/// reads none told in `faults`.
+fn numbered(
+    line: &'static Line,
+    parts: &'static [Part],
+    texts: &Texts,
+    faults: &mut Vec<Fault>,
+) -> Result<Vec<(String, String)>, Refusal> {
+    let mut held = Vec::new();
+    for part in parts {
+        let input = format!("{}.{}", line.name, part.part);
+        match number(texts.get(&input), part.whole) {
+            Ok(None) => {}
+            Ok(Some(n)) => held.push((input, part.term.replace('#', &digits(n)))),
+            Err(words) => faults.push(Fault { input, words }),
+        }
+    }
+    Ok(held)
+}
+
+/// A row's term, as the search parses it: a term no row can be refused
+/// (the table's test), and one that is would be its input's refusal.
+fn term_tree(input: &str, term: &str) -> Result<Node, Refusal> {
+    acquisition_search::parse(term).map_err(|error| Refusal {
+        input: input.to_string(),
+        error,
+    })
+}
+
+/// The lines' trees as one query, bound: none, the empty query; one,
+/// itself; more, an and of them in order. A whole the search does not
+/// bind (the depth bound) is the query box's refusal.
+fn joined(mut trees: Vec<Node>) -> Result<Meant, Refusal> {
+    let root = match trees.len() {
+        1 => trees.remove(0),
+        _ => Node::All(trees),
+    };
+    match acquisition_search::bind(&root) {
+        Ok(_) => Ok(Meant {
+            text: acquisition_search::print(&root),
+        }),
+        Err(error) => Err(Refusal {
+            input: query_box().to_string(),
+            error,
+        }),
+    }
+}
+
+/// The query box's input, which a whole that does not bind is refused
+/// at: the name of the table's [`Asks::Query`] row.
+fn query_box() -> &'static str {
+    LINES
+        .iter()
+        .find(|line| matches!(line.asks, Asks::Query))
+        .map_or("", |line| line.name)
 }
 
 /// What a number input that reads no number is told.
