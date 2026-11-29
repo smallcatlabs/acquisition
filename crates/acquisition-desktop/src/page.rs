@@ -7,8 +7,8 @@
 //! (`tests/served.rs`):
 //!
 //! - `ask.js` asks: the one script that sends (`fetch(`, and
-//!   `sendBeacon` as the page leaves) and writes the address into the URL
-//!   (`history.`). It holds the address, the acts
+//!   `sendBeacon` as its script starts and as the page leaves) and writes
+//!   the address into the URL (`history.`). It holds the address, the acts
 //!   not yet sent and the one ask in flight; acts made meanwhile ride the
 //!   next ask, sent as the answer lands, so no answer arrives out of order
 //!   and none is discarded, and edits of one input waiting side by side

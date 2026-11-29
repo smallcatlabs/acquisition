@@ -212,9 +212,9 @@ fn staying(dir: &Path, record: &Path) -> PathBuf {
 /// twice the grace). A `GET /` starts the grace again, so the new page's
 /// script, which starts after its document is fetched, holds the window:
 /// in the first reload the document is fetched 1.2 s after the leave and
-/// says it is there 1.2 s later, past the grace from the leave. After the last page's `/bye`, it ends on its own,
-/// with success, ending the browser it started, which is then gone, and
-/// removing the profile.
+/// says it is there 1.2 s later, past the grace from the leave. After the
+/// last page's `/bye`, it ends on its own, with success, ending the
+/// browser it started, which is then gone, and removing the profile.
 #[cfg(unix)]
 #[test]
 fn the_window_ends_when_its_page_has_gone_and_not_at_a_reload() {

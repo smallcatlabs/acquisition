@@ -28,8 +28,9 @@ use acquisition_loopback::Guarded;
 use anyhow::{Context as _, Result, bail};
 use tokio::sync::watch;
 
-/// How long a page that has left has to load again before the program
-/// that opened its window ends: a reload is a leave followed by a load.
+/// How long the window may stand with no page in it before the program
+/// that opened it ends: a reload is an old page's leave and a new page's
+/// coming, and the grace covers the gap between them ([`Presence`]).
 pub const GRACE: Duration = Duration::from_secs(2);
 
 /// Whether a page is there: how many pages have said they are there
@@ -46,6 +47,19 @@ pub const GRACE: Duration = Duration::from_secs(2);
 /// The page reports, and the program rules. Only a program that started
 /// its browser reads it; with `--no-window`, or in the default browser, a
 /// leave changes nothing.
+///
+/// The risk this takes: in a reload the old page leaves once the new
+/// page's navigation has begun, and the new page says it is there only
+/// once its script has run. On a machine stalled past [`GRACE`] between
+/// the two, the program ends under the reload and closes its window; a
+/// person meets a window that closed as they reloaded it, and a relaunch
+/// restores it, nothing having been written. A count of pages fetched and
+/// not yet there, expiring, would close that too, at the price of more
+/// state every later reader must hold. It is not taken: the counting it
+/// replaced failed silently and for good, leaving a hidden browser and a
+/// serving program behind, while this fails loudly and is recovered by a
+/// relaunch, for a stall of over two seconds on a page served from this
+/// machine.
 #[derive(Clone)]
 pub struct Presence(watch::Sender<Seen>);
 
