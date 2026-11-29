@@ -11,9 +11,9 @@
 //! cannot open its window does, is said on stderr, naming it and how it
 //! exited, and the program fails; Ctrl-C is a success. A browser can
 //! outlive its window: Chrome on macOS keeps running once its last window
-//! closes. So where the program started the browser, it ends too when its
-//! page has left and no page has loaded within [`GRACE`], and then ends
-//! the browser it started ([`Presence`]). The profile is removed as the
+//! closes. So where the program started the browser, it ends too when
+//! every page that loaded has left and none has loaded within [`GRACE`],
+//! and then ends the browser it started ([`Presence`]). The profile is removed as the
 //! program ends, so no launch leaves one, and none is ever the person's
 //! own. With no browser found it opens the default browser
 //! (`acquisition_loopback::open_browser`), says so, and serves until
@@ -32,10 +32,12 @@ use tokio::sync::watch;
 /// that opened its window ends: a reload is a leave followed by a load.
 pub const GRACE: Duration = Duration::from_secs(2);
 
-/// Whether a page is there: how many times the page has loaded (`GET
-/// /`), and the count it had when it last said it was leaving (`POST
-/// /bye`). The page reports, and the program rules: a page has gone when
-/// it left and has not loaded since. Only a program that started its
+/// Whether a page is there: how many times a page has loaded (`GET /`)
+/// and how many times one has said it is leaving (`POST /bye`). Each page
+/// loads once and leaves once, so the page has gone when every page that
+/// loaded has left, whatever the order the two reached the program in: a
+/// reload's new page may load before its old page leaves, or after. The
+/// page reports, and the program rules. Only a program that started its
 /// browser reads it; with `--no-window`, or in the default browser, a
 /// leave changes nothing.
 #[derive(Clone)]
@@ -44,7 +46,14 @@ pub struct Presence(watch::Sender<Seen>);
 #[derive(Clone, Copy, Default, PartialEq)]
 struct Seen {
     loads: u64,
-    left: Option<u64>,
+    leaves: u64,
+}
+
+impl Seen {
+    /// Every page that loaded has left, and one has.
+    fn gone(self) -> bool {
+        self.leaves > 0 && self.leaves >= self.loads
+    }
 }
 
 impl Presence {
@@ -57,22 +66,21 @@ impl Presence {
         self.0.send_modify(|seen| seen.loads += 1);
     }
 
-    /// The page has said it is leaving.
+    /// A page has said it is leaving.
     pub fn left(&self) {
-        self.0.send_modify(|seen| seen.left = Some(seen.loads));
+        self.0.send_modify(|seen| seen.leaves += 1);
     }
 
-    /// Resolves once the page has left and no page has loaded within
-    /// [`GRACE`] of the leave.
+    /// Resolves once every page that loaded has left and nothing has
+    /// loaded or left for [`GRACE`] since.
     async fn gone(&self) {
         let mut seen = self.0.subscribe();
         loop {
             let now = *seen.borrow_and_update();
-            if now.left == Some(now.loads) {
+            if now.gone() {
                 tokio::select! {
                     _ = tokio::time::sleep(GRACE) => {
-                        let then = *seen.borrow();
-                        if then.loads == now.loads {
+                        if *seen.borrow() == now {
                             return;
                         }
                     }

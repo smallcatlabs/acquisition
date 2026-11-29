@@ -201,10 +201,12 @@ fn staying(dir: &Path, record: &Path) -> PathBuf {
 /// A browser can outlive its window (Chrome on macOS does), so the program
 /// that started one also ends when its page has gone: once the page has
 /// said it is leaving (`POST /bye`) and no page has loaded within the
-/// program's grace (`launch::GRACE`, 2 s). A reload is a leave followed by
-/// a load, so after `/bye` and `GET /` the program still answers an ask
-/// once the grace has passed (the test waits twice the grace). After a
-/// `/bye` alone, it ends on its own, with success, ending the browser it
+/// program's grace (`launch::GRACE`, 2 s). A reload is a leave and a load,
+/// which reach the program in either order, so after the window's first
+/// page and a reload each way round (`/bye` then `GET /`, and `GET /`
+/// then `/bye`) the program still answers an ask once the grace has
+/// passed (the test waits twice the grace). After the last page's
+/// `/bye`, it ends on its own, with success, ending the browser it
 /// started, which is then gone, and removing the profile.
 #[cfg(unix)]
 #[test]
@@ -245,9 +247,14 @@ fn the_window_ends_when_its_page_has_gone_and_not_at_a_reload() {
         .status
     };
 
-    // a reload: the leave, then a load
+    // the window's first page, then a reload in each order a browser may
+    // send it: the old page's leave before the new page's load, and the
+    // new page's load before the old page's leave
+    assert_eq!(ask("GET", "", ""), 200);
     assert_eq!(ask("POST", "bye", ""), 204);
     assert_eq!(ask("GET", "", ""), 200);
+    assert_eq!(ask("GET", "", ""), 200);
+    assert_eq!(ask("POST", "bye", ""), 204);
     std::thread::sleep(std::time::Duration::from_secs(4));
     assert_eq!(
         ask("POST", "ask", "{}"),
