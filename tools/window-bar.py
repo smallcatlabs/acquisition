@@ -41,9 +41,10 @@ pristine copy it clones, nor anyone's own store.
   is reloaded eight times: one pair a quarter of a second apart, one pair
   sent back to back, the rest alone. After each reload or pair, a wait
   over twice the program's grace (`launch::GRACE`, two seconds), and the
-  program must still answer an ask. Each new page must say it is there
-  (`POST /here`) within the grace of the old page's leave, and the tool
-  notes that gap and when the leave came after the new navigation began. The page is then closed, and the program must end with success
+  program must still answer an ask. Every page that comes is logged as it
+  leaves, and the launch fails closed: each page after the first whose
+  script ran must have sent `POST /here` within the grace of the page
+  before it leaving. The page is then closed, and the program must end with success
   within five seconds, its browser gone and its profile removed. A Chrome window opens on the screen for under a
   minute. It exits 0 when every check holds, and appends its result as a
   JSON line.
@@ -1210,17 +1211,24 @@ def launch(args):
                    " body: JSON.stringify({address: '', acts: [], rows: {at: {row: 0}, count: 1}})})"
                    ".then((r) => r.status)")
         # the gap the grace must cover: from a page's leave to the next
-        # page's `POST /here`. Each page records itself as it leaves, into
-        # the tab's session storage (the launch's own profile, which the
-        # page never reads): when its navigation began, when it said it was
-        # there (none where its script never ran) and when it left. So
-        # every page that came is counted, whichever reload made it, and no
-        # page need be told to belong to one reload.
-        page = ("{origin: performance.timeOrigin, here: ((e) => e ? e.startTime : null)(performance"
-                ".getEntriesByType('resource').find((r) => /\\/here$/.test(r.name)))}")
-        mark = ("addEventListener('pagehide', () => { const log = JSON.parse(sessionStorage.getItem('__pages')"
+        # page's `POST /here`. A script given to every page before its own
+        # notes when the page sends `here` (its `sendBeacon` wrapped, so the
+        # send is seen whether or not the request completes), and as the
+        # page leaves records it into the tab's session storage (the
+        # launch's own profile, which the page never reads): when its
+        # navigation began, whether its own script ran, when it sent
+        # `here`, and when it left. So every page that came is counted,
+        # whichever reload made it, and the launch fails closed: a page
+        # after the first whose script ran and sent no `here`, or whose
+        # gap reaches the grace, fails it.
+        page = ("{origin: performance.timeOrigin, ran: typeof Asker !== 'undefined',"
+                " here: window.__here === undefined ? null : window.__here}")
+        mark = ("(() => { const send = navigator.sendBeacon.bind(navigator);"
+                " navigator.sendBeacon = (url, data) => { if (/(^|\\/)here$/.test(String(url)) && window.__here"
+                " === undefined) window.__here = performance.now(); return send(url, data); };"
+                " addEventListener('pagehide', () => { const log = JSON.parse(sessionStorage.getItem('__pages')"
                 f" || '[]'); log.push(Object.assign({page}, {{left: Date.now()}}));"
-                " sessionStorage.setItem('__pages', JSON.stringify(log)); }); true")
+                " sessionStorage.setItem('__pages', JSON.stringify(log)); }); })(); true")
         ws.call("Page.enable")
         ws.call("Page.addScriptToEvaluateOnNewDocument", source=mark)
         ws.js(mark)
@@ -1247,18 +1255,20 @@ def launch(args):
         pages = sorted(json.loads(ws.js("sessionStorage.getItem('__pages') || '[]'")) + [ws.js(f"({page})")],
                        key=lambda p: p["origin"])
         result["pages"] = pages
-        gaps, leaves, cut = [], [], 0
+        gaps, leaves, cut, silent = [], [], 0, 0
         for before, came in zip(pages, pages[1:]):
             leaves.append(before["left"] - came["origin"])
-            if came["here"] is None:
+            if not came["ran"]:
                 cut += 1
+            elif came["here"] is None:
+                silent += 1
             else:
                 gaps.append(came["origin"] + came["here"] - before["left"])
-        check(gaps and max(gaps) < GRACE * 1000,
-              f"{len(pages)} pages came; each of the {len(gaps)} after the first that said it was there did so"
-              f" {min(gaps, default=0):.0f} to {max(gaps, default=0):.0f} ms after the page before it left, each leave"
-              f" {min(leaves, default=0):.0f} to {max(leaves, default=0):.0f} ms after the next page's navigation"
-              f" began; {cut} never said it was there")
+        check(gaps and not silent and max(gaps) < GRACE * 1000,
+              f"{len(pages)} pages came; each of the {len(gaps)} after the first whose script ran sent `here`"
+              f" {min(gaps, default=0):.1f} to {max(gaps, default=0):.1f} ms after the page before it left, each leave"
+              f" {min(leaves, default=0):.1f} to {max(leaves, default=0):.1f} ms after the next page's navigation"
+              f" began; {silent} whose script ran sent none; {cut} cut short before their script ran")
         profile = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"acq-desktop-{proc.pid}")
         check(os.path.isdir(profile), f"the program's browser profile is {profile}")
         closed = time.monotonic()
