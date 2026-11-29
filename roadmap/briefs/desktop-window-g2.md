@@ -22,8 +22,9 @@ verbs. It is step G2 of `roadmap/briefs/desktop-window-design.md`
   functions "Find first" names: what moves. `tools/arch-check.sh`,
   its header and check 5: how an edge is refused, and how a breaker
   case stages one (`tools/arch-check-breakers.sh`).
-- CI on `main` at `5fe10558`: Gate (Linux) 46210584850 and Gate
-  (Windows) 46210584866, both success.
+- CI on `main`: `gh run list --branch main --workflow "Gate (Linux)" --limit 1`
+  and the same for `Gate (Windows)`: at `5fe10558`, runs 46210584850
+  and 46210584866, both success. A red run since is reported first.
 
 ## Decisions
 1. **The crate is `acquisition-loopback`, a library.** It links no
@@ -57,11 +58,14 @@ verbs. It is step G2 of `roadmap/briefs/desktop-window-design.md`
    No crate is added (C187), and no test's body changes but its
    imports.
 5. **The read-only door.** `Account` gains one opener that gives the
-   facts and the intent, both opened read-only (the intent by
+   facts and the intent, both opened read-only (`Store::open_read_only`,
    `Annotations::open_read_only_for`), with a `Fault` for a failure as
-   `Account::open` gives. A test holds that reads through it leave
-   every file of the world byte for byte as it was. `facts_read` stays
-   for its callers.
+   `Account::open` gives. Its test holds three things: reads through
+   it leave each database file byte for byte as it was and make none
+   (SQLite's `-wal` and `-shm` beside a file it reads are allowed, as
+   the store's opener says); a write through either handle is
+   refused; a missing file is refused, never made or migrated.
+   `facts_read` stays for its callers.
 6. **The registry, in the first commit that makes each true.**
    - C1, in `AGENTS.md`: "a frontend links those and the verbs crate
      as it needs them" becomes "a frontend links those, the verbs
@@ -94,8 +98,8 @@ verbs. It is step G2 of `roadmap/briefs/desktop-window-design.md`
   harness file is shared.
 - `git grep -n 'open_read_only\|pub fn facts_read\|pub fn open(' -- crates/acquisition-verbs crates/acquisition-store/src`:
   the openers.
-- `grep -n 'forbid \|only_self \|allow ' tools/arch-check.sh`: the
-  edge rules to copy.
+- `grep -n 'forbid \|only_self \|allow \|no_member ' tools/arch-check.sh`:
+  the edge rules to copy, the transport crate's among them.
 - `git grep -n 'acquisition-cli\b' -- Cargo.toml tools .github about.toml deny.toml`:
   where a new member may need naming.
 
@@ -110,9 +114,11 @@ verbs. It is step G2 of `roadmap/briefs/desktop-window-design.md`
   and paths moved.
 - `tools/arch-check-breakers.sh` exits 0 with decision 2's cases in
   it.
-- Decision 5's test passes.
-- `tools/gate.sh` exits 0 on the step's tree, and after the last push
-  both CI gates on `main` are read.
+- `git grep -n 'struct Cdp\|fn known_browsers\|fn start_browser' -- crates`
+  names one file under `crates/acquisition-client/tests/harness/`
+  alone, and the CLI's tests reach it through their harness.
+- Decision 5's test passes, its three parts each an assertion.
+- `tools/gate.sh` exits 0 on the step's tree.
 
 ## Not in scope
 - The window's crate, its routes, an app-window opener or a Windows
@@ -122,12 +128,15 @@ verbs. It is step G2 of `roadmap/briefs/desktop-window-design.md`
 - A change to the guard's behaviour, however small; a fault found in
   it is filed.
 - The seeded world, `web.rs`'s own seed, or any test's assertions.
+- How the store opens or lays out its files, and the facts door
+  (#212).
 
 ## Rules
 `TEMPLATE.md`. A choice of shape with two defensible answers goes to
 the launching session as one question, and the rest carries on. The
 build is reviewed cold once it is committed (C175: it changes a tool
-and the shared harness).
+and the shared harness). After the last push, read both CI gates on
+`main`; the report gives each run's id, head and conclusion.
 
 ## Report
 `TEMPLATE.md`.
