@@ -1,34 +1,31 @@
 # desktop-window-w2 — The window: a program and the page it serves
 
 W2 of `roadmap/briefs/desktop-window-design.md`. The rules are W1's
-crate and this step adds none. The bar's runs, the launch by hand,
-the seat and the owner's sitting are W2b, briefed when this closes.
+crate, and this step adds none.
 
 ## Goal
 
 `acq-desktop` opens one window over one account: the search form, the
 places as one scrolled list and the picked item's card, laid out as
 the C++ app is, each a drawing of a document `Window::ask` answered.
-Its scripts hold no rule, so W3 to W5 add fields, columns and cards
-as table rows, never as page code.
+Its scripts hold no rule, so W3 to W5 add table rows, never page code.
 
 ## Inputs
 
 - C202 (a program and one page that draws), C208 (the rules' crate),
   C207 and C138 (the listener, one guard), C16 and C46 (the page is
   presentation), C124 (a reader opens read-only), C88 (the real
-  provider is the default), C187 (a browser-driven check), C122 (one
-  test binary), C116 (no id in a person's words).
+  provider is the default), C187 (a browser-driven check).
 - `crates/acquisition-window/src/lib.rs`, `state.rs` (`Ask`, `Act`,
   `Wanted`), `document.rs`: the whole contract with the page.
 - `crates/acquisition-loopback/src/lib.rs`, whole.
 - `crates/acquisition-cli/src/web/mod.rs`, its start alone: an account
-  resolved once, a refusal printed before the bind. Nothing else of
-  `acq web` is a model (C191, it stays the surface it is).
+  resolved once, refused before the bind (C191: no other part of
+  `acq web` is a model).
 - `audits/desktop-2026-11/spike/README.md`, "What the C++ app does,
   which the rig follows": the layout, as claims. `rig-4.patch`'s
   `start.sh`: the browser's flags.
-- #406 (ruled: a head shows its count), #404 (gap 2), #407.
+- #404, #406 and #407, each met as a decision says.
 - CI on `main` at `764c6ba1`, by `TEMPLATE.md`'s `gh run list`: Gate
   (Linux) 46225435839 and Gate (Windows) 46225435801, both success.
 
@@ -41,12 +38,11 @@ as table rows, never as page code.
    `--account`), opens it by `Account::open_read_only`, and prints a
    refusal before any bind. It connects to no daemon.
 2. **Three routes** under the token: `GET /` the page, `GET
-   /assets/<name>` its files, compiled in, and `POST /ask`, an `Ask`
+   /assets/<name>` its files, and `POST /ask`, an `Ask`
    in and a `Document` out, a POST for its body: it writes nothing.
-   The window, the facts and the intent stand behind one lock, an ask
-   runs on a blocking thread, and its time is
-   `acquisition_store::now()`. A body that is no `Ask`, or an ask
-   that fails, answers a kind and words as JSON, its status failing.
+   An ask's time is `acquisition_store::now()`. A body that is no
+   `Ask`, or an ask that fails, answers a kind and words as JSON, its
+   status failing.
 3. **The address is the URL's fragment.** The page reads it as it
    loads, sends it unread, and writes each answer's back with
    `history.replaceState`. `--league` (with `--realm`) makes the
@@ -59,11 +55,9 @@ as table rows, never as page code.
    and removed at exit, and ends when that process does. With none
    found it opens the default browser, says so, and serves until
    Ctrl-C. The list of known browsers moves to the listener's crate
-   beside the opener, and the harness is handed it (`locate_browser`
-   takes a list). A function builds the command and a test reads it;
-   no test opens a window.
-5. **A moving store.** #407 is taken first, as its comment of
-   2026-11-29 rules: the window reads again.
+   beside the opener, and the harness is handed it.
+5. **A moving store.** #407 is met first, as its comment of
+   2026-11-29 says: the window reads again.
 6. **Each script owns one thing**, held by a test that reads the
    served files:
    - One asks: `fetch(` and `history.` stand in it alone. It holds
@@ -91,7 +85,8 @@ as table rows, never as page code.
    layout, the searches) and over a status line (the items counted,
    the query as the search prints it). Each pane scrolls itself and
    the document never does. The card is text: its name, its sections,
-   where it lies.
+   where it lies. `Window::card` gains a last section, `note`: the
+   item's note where it has one, a case of the card's test.
 10. **The edges.** `tools/arch-check.sh` lets `acquisition-desktop`
     too link the window's rules and the listener, reads its sources
     in the door grep, and meets #404's gap 2 as that issue says.
@@ -105,48 +100,52 @@ as table rows, never as page code.
 - `git grep -n 'known_browsers\|locate_browser' -- crates`: decision 4.
 - `git grep -n 'mod browser\|fn offline_web\|c16_no_served_script\|held by the debugging' -- crates/acquisition-cli/tests`:
   how a browser test starts, reads served scripts and holds an ask.
-- `git grep -n 'const HOSTILE_' -- crates`.
+- `git grep -n 'const HOSTILE_' -- crates` and
+  `git grep -n '1,200 items' -- crates/acquisition-cli/tests`: the
+  hostile rows, and how a test records a long tab beside the seed.
 
 ## Done when
 
 - Browser checks in `crates/acquisition-desktop/tests`, the program
-  started `--no-window` over the seeded world, hold that:
+  started `--no-window` over the seeded world with a tab of 1,200
+  items recorded beside it, hold that:
   - at 1280 × 720 and at 800 × 500 the document does not scroll, and
-    each pane does where its content is longer;
+    the list and a form made longer than its pane each do;
   - the hostile tab's name and note are drawn as their own characters;
-  - at the top, the middle and the end of the longest list, the rows
+  - at the top, the middle and the end of the long tab, the rows
     drawn are those `POST /ask` answers for the same rows wanted;
-  - a reload draws the same rows and pick;
+  - a reload draws the same search and pick, and the rows at the pick;
   - text typed while an ask is held is never rewritten, and the list
     settles on the last text typed;
   - a head's click opens and closes it and its count is drawn; the
-    keys move the pick and bring it into view;
+    keys move the pick into rows never drawn and bring it into view;
   - a refused form keeps its rows and says the refusal's words.
-- A test holds decision 6's lists over the served files, one reads
-  the launch's command, and one finds every file of its world as it
-  was before the program ran.
+- A test holds decision 6's lists over the served files, and one
+  finds every file of its world as it was before the program ran.
+- A process test names by `--browser` a stand-in it wrote, which
+  records its arguments and exits: the program ran it with the URL
+  and a profile, ended when it did, and left no profile.
 - The commits that meet #404 and #407 close them.
 - `tools/arch-check-breakers.sh` exits 0.
 - `tools/gate.sh` exits 0 on the step's tree.
 
 ## Not in scope
 
-- The bar, the launch by hand, the seat, the sitting: W2b.
-- A rule in a script: a fact drawing needs and the document lacks
-  is the document's to gain, by a message to the designing session.
-- Rows of `LINES` or `COLUMNS`: W3. Mod rows, a search added or
-  closed: W4. Art, card goldens: W5.
-- A framework, Node, a bundler.
+- The bar, the launch by hand, the seat, the owner's sitting: W2b.
+- A rule in a script: a fact the document lacks is the document's
+  to gain, by a message to the designing session.
+- W3 to W5's work, as the design lists it. A framework or a bundler.
+- The default browser's opener on Windows: #408.
 - A README line, the release's lists: the owner's word on `alpha.2`.
 - A kept profile, a timer before an ask, an answer abandoned: by
   evidence, after the sitting.
 
 ## Rules
 
-`TEMPLATE.md`. What differs: every start of `acq-desktop` is in a mock
-world (the mock-session skill); a public type of
-`acquisition-window` or `acquisition-loopback` changes only by a
-message to the designing session, answered first.
+`TEMPLATE.md`. What differs: `acq-desktop` starts in a mock world
+alone (the mock-session skill); a public type of `acquisition-window`
+or `acquisition-loopback` changes by a message to the designing
+session, answered first.
 
 ## Report
 
