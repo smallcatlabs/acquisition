@@ -1,31 +1,35 @@
 //! The launch (`src/launch.rs`), held with no window opened: a stand-in
 //! browser the test writes, named by `--browser`, records the arguments
 //! it was started with, writes a file into the profile it was handed, as
-//! a browser does, and exits.
+//! a browser does, and exits with the status the test gives it.
 
 use crate::harness;
 use std::path::{Path, PathBuf};
 
-/// The stand-in under `dir`, writing its arguments to `record`, one a
-/// line where the platform's shell hands them over one by one: a `sh`
-/// script, or on Windows a `.cmd`, which records its command tail whole
-/// (cmd splits an argument at `=`).
-fn stand_in(dir: &Path, record: &Path) -> PathBuf {
+/// The stand-in `name` under `dir`, writing its arguments to `record`,
+/// one a line where the platform's shell hands them over one by one, and
+/// exiting with `status`: a `sh` script, or on Windows a `.cmd`, which
+/// records its command tail whole (cmd splits an argument at `=`).
+fn stand_in(dir: &Path, name: &str, record: &Path, status: u8) -> PathBuf {
     if cfg!(windows) {
-        let path = dir.join("browser.cmd");
+        let path = dir.join(format!("{name}.cmd"));
         std::fs::write(
             &path,
-            format!("@echo off\r\n>\"{}\" echo %*\r\n", record.display()),
+            format!(
+                "@echo off\r\n>\"{}\" echo %*\r\nexit /b {status}\r\n",
+                record.display()
+            ),
         )
         .expect("writing the stand-in");
         path
     } else {
-        let path = dir.join("browser");
+        let path = dir.join(name);
         std::fs::write(
             &path,
             format!(
                 "#!/bin/sh\n: > '{record}'\nfor a in \"$@\"; do\n  printf '%s\\n' \"$a\" >> '{record}'\n  \
-                 case $a in --user-data-dir=*) printf x > \"${{a#--user-data-dir=}}/Local State\";; esac\ndone\n",
+                 case $a in --user-data-dir=*) printf x > \"${{a#--user-data-dir=}}/Local State\";; esac\ndone\n\
+                 exit {status}\n",
                 record = record.display()
             ),
         )
@@ -68,19 +72,14 @@ fn recorded(record: &Path) -> Vec<String> {
     args
 }
 
-/// The launch, from its first line to its end: the program prints the URL
-/// first, starts the browser `--browser` names with the URL as an app
-/// window and a profile made under the system's temporary folder (the
-/// harness points it into the test's scratch), ends on its own, with
-/// success, when that browser exits, and leaves no profile, though the
-/// browser wrote into it (no wait but the runner's hang ceiling, C137:
-/// the program ends, or the test is ended). A `--browser` that is no file is refused before
-/// anything is printed or bound.
-#[test]
-fn the_window_opens_in_the_browser_named_and_ends_with_it_leaving_no_profile() {
-    let scratch = harness::world("launch");
-    let record = scratch.0.join("args.txt");
-    let browser = stand_in(&scratch.0, &record);
+/// `acq-desktop` run to its end with the stand-in `name`, exiting with
+/// `status`, as its browser: what it printed, how it exited, and the URL
+/// and the profile the browser was handed, each checked as the launch
+/// gives them (no wait but the runner's hang ceiling, C137: the program
+/// ends, or the test is ended).
+fn launched(scratch: &harness::Scratch, name: &str, status: u8) -> (std::process::Output, PathBuf) {
+    let record = scratch.0.join(format!("{name}.txt"));
+    let browser = stand_in(&scratch.0, name, &record, status);
     let out = harness::command(
         &scratch.0,
         &[
@@ -92,17 +91,12 @@ fn the_window_opens_in_the_browser_named_and_ends_with_it_leaving_no_profile() {
     )
     .output()
     .expect("running acq-desktop");
-    let (stdout, stderr) = (
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr),
-    );
-    assert!(out.status.success(), "acq-desktop failed: {stderr}");
+    let stdout = String::from_utf8_lossy(&out.stdout);
     let url = stdout.lines().next().unwrap_or_default().to_string();
     assert!(
         url.starts_with("http://127.0.0.1:"),
         "the first line: {stdout}"
     );
-
     let args = recorded(&record);
     assert!(
         args.contains(&format!("--app={url}")),
@@ -124,6 +118,35 @@ fn the_window_opens_in_the_browser_named_and_ends_with_it_leaving_no_profile() {
         !profile.exists(),
         "the profile {} was left behind",
         profile.display()
+    );
+    (out, browser)
+}
+
+/// The launch, from its first line to its end: the program prints the URL
+/// first, starts the browser `--browser` names with the URL as an app
+/// window and a profile made under the system's temporary folder (the
+/// harness points it into the test's scratch), ends when that browser
+/// exits, and leaves no profile, though the browser wrote into it. It ends
+/// with success when its browser does; a browser that exits failing, as
+/// one that cannot open its window does, is said on stderr, naming it and
+/// how it exited, and the program fails. A `--browser` that is no file is
+/// refused before anything is printed or bound.
+#[test]
+fn the_window_opens_in_the_browser_named_and_ends_with_it_leaving_no_profile() {
+    let scratch = harness::world("launch");
+    let (out, _) = launched(&scratch, "browser", 0);
+    assert!(
+        out.status.success(),
+        "acq-desktop failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let (out, browser) = launched(&scratch, "failing", 3);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "a browser that failed was a success");
+    assert!(
+        stderr.contains(&browser.display().to_string()) && stderr.contains('3'),
+        "the failure names neither the browser nor how it exited: {stderr}"
     );
 
     let missing = scratch.0.join("no-such-browser");

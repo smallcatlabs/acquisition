@@ -281,41 +281,73 @@ fn a_reload_draws_the_same_search_and_pick_and_the_rows_at_the_pick() {
 }
 
 /// Text typed while an ask is held is never rewritten, and the list
-/// settles on the last text typed: the first letter's ask held by the
-/// debugging protocol's `Fetch` domain, the rest typed meanwhile, then the
-/// ask let go; its answer lands under the text as typed, and the next ask
-/// carries the whole text, which the list then draws.
+/// settles on the last text typed. The first letter's ask is held by the
+/// debugging protocol's `Fetch` domain, the rest typed meanwhile and a
+/// part of it selected. The held ask is let go and the next held in its
+/// turn, which the page sends only once the first answer is drawn: then,
+/// under that answer, the input holds the whole text, its selection and
+/// the focus, and the status line says the first answer's query. Let go
+/// too, the next ask carries the whole text, which the list then draws,
+/// the input still as typed.
 #[test]
 fn text_typed_while_an_ask_is_held_is_never_rewritten() {
     let (_scratch, desk, mut page) = opened("typed", &["--league", "Standard"], 1000, 600);
+    let opened_at = address(&mut page);
     page.cdp.click(NAME);
     page.cdp.call(
         "Fetch.enable",
         json!({ "patterns": [{ "urlPattern": "*/ask", "requestStage": "Request" }] }),
     );
+    let held = |page: &mut Page| -> (Value, Value) {
+        let held = page.cdp.event("Fetch.requestPaused");
+        let sent =
+            serde_json::from_str(held["params"]["request"]["postData"].as_str().unwrap()).unwrap();
+        (held["params"]["requestId"].clone(), sent)
+    };
+    let as_typed = |page: &mut Page, at: &str| {
+        assert_eq!(
+            page.cdp.eval(&format!(
+                "[{NAME}.value, {NAME}.selectionStart, {NAME}.selectionEnd, document.activeElement === {NAME}]"
+            )),
+            json!(["bulk 0007", 2, 5, true]),
+            "{at}: the text, its selection or the focus moved"
+        );
+    };
     page.cdp.keys("b");
-    let held = page.cdp.event("Fetch.requestPaused");
-    let sent: Value =
-        serde_json::from_str(held["params"]["request"]["postData"].as_str().unwrap()).unwrap();
+    let (first, sent) = held(&mut page);
     assert_eq!(
         sent["acts"],
         json!([{ "edit": { "input": "name", "text": "b" } }])
     );
     page.cdp.keys("ulk 0007");
-    assert_eq!(page.cdp.eval(&format!("{NAME}.value")), json!("bulk 0007"));
-    page.cdp.call("Fetch.disable", json!({}));
-    page.cdp.reply(
-        "Fetch.continueRequest",
-        json!({ "requestId": held["params"]["requestId"] }),
+    page.cdp
+        .eval(&format!("{NAME}.setSelectionRange(2, 5); true"));
+    as_typed(&mut page, "while the first ask is held");
+
+    page.cdp
+        .call("Fetch.continueRequest", json!({ "requestId": first }));
+    let (second, sent) = held(&mut page);
+    assert_eq!(
+        sent["acts"],
+        json!([{ "edit": { "input": "name", "text": "bulk 0007" } }]),
+        "the next ask carries the whole text"
     );
+    let drawn = desk.ask(&json!({ "address": opened_at,
+        "acts": [{ "edit": { "input": "name", "text": "b" } }] }));
+    assert_eq!(
+        page.cdp
+            .eval("document.getElementById('query').textContent"),
+        drawn["body"]["drawn"]["query"],
+        "the first answer is drawn"
+    );
+    as_typed(&mut page, "under the first answer");
+
+    page.cdp.call("Fetch.disable", json!({}));
+    page.cdp
+        .reply("Fetch.continueRequest", json!({ "requestId": second }));
     page.cdp
         .until("document.getElementById('query').textContent.includes('bulk 0007')");
-    assert_eq!(page.cdp.eval(&format!("{NAME}.value")), json!("bulk 0007"));
-    assert_eq!(
-        page.cdp.eval(&format!("document.activeElement === {NAME}")),
-        json!(true),
-        "the focus moved"
-    );
+    as_typed(&mut page, "under the last answer");
     page.cdp.until(&format!("{} !== null", item("b0007")));
     shows_the_answer(&mut page, &desk, "the last text typed");
 }

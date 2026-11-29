@@ -6,7 +6,10 @@
 //! crate knows where it installs, `acquisition_loopback::known_browsers`)
 //! as an app window, `--app=<url>`, on a profile made for this launch
 //! under the system's temporary folder, and ends when that browser
-//! process does; Ctrl-C ends the browser and the program. The profile is
+//! process does; Ctrl-C ends the browser and the program. The program's
+//! exit is its browser's: a browser that exits failing, as one that
+//! cannot open its window does, is said on stderr, naming it and how it
+//! exited, and the program fails; Ctrl-C is a success. The profile is
 //! removed as the program ends, so no launch leaves one, and none is ever
 //! the person's own. With no browser found it opens the default browser
 //! (`acquisition_loopback::open_browser`), says so, and serves until
@@ -98,18 +101,38 @@ pub async fn serve(app: Guarded, url: &str, opener: Opener) -> Result<()> {
                     return Err(e);
                 }
             };
-            say("(the window is open: closing it, or Ctrl-C here, ends the program)");
+            say("(the window opens in its browser: closing it, or Ctrl-C here, ends the program)");
+            // how the browser ended: `None` where Ctrl-C ended it
+            let (tell, told) = tokio::sync::oneshot::channel();
             let ended = async move {
-                tokio::select! {
-                    _ = child.wait() => {}
+                let exited = tokio::select! {
+                    exited = child.wait() => Some(exited),
                     _ = ctrl_c => {
                         let _ = child.kill().await;
+                        None
                     }
-                }
+                };
+                let _ = tell.send(exited);
             };
             let served = app.serve(ended).await;
             profile.remove();
             served?;
+            match told.await {
+                Ok(Some(Ok(status))) if !status.success() => bail!(
+                    "the browser {} exited {}, so its window may never have opened: name another \
+                     with --browser, or open the window in a browser of your own with --no-window",
+                    browser.display(),
+                    status
+                        .code()
+                        .map_or_else(|| status.to_string(), |code| format!("with status {code}"))
+                ),
+                Ok(Some(Err(e))) => {
+                    return Err(e).with_context(|| {
+                        format!("waiting for the browser {} to exit", browser.display())
+                    });
+                }
+                _ => {}
+            }
         }
     }
     Ok(())
