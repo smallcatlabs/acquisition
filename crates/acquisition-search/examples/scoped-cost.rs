@@ -11,94 +11,26 @@
 //! machine (C185): `cargo run --release -p acquisition-search --example
 //! scoped-cost -- <a scratch directory>`.
 
+#[path = "generated/mod.rs"]
+mod generated;
+
 use std::time::Instant;
 
 use acquisition_search::{Corpus, Realm, Request};
-use acquisition_store::{Annotations, Endpoint, Store};
+use acquisition_store::Annotations;
 use serde_json::{Value, json};
-
-const TABS: usize = 400;
-const ITEMS: usize = 44_000;
 
 fn median(mut v: Vec<f64>) -> f64 {
     v.sort_by(f64::total_cmp);
     v[v.len() / 2]
 }
 
-/// A rare ring of level 84 with a life line and a resistance.
-fn ring(id: &str, life: u64, res: u64) -> Value {
-    json!({ "id": id, "name": "Doom Loop", "typeLine": "Two-Stone Ring",
-            "baseType": "Two-Stone Ring", "rarity": "Rare", "frameTypeId": "Rare",
-            "identified": true, "ilvl": 84, "x": 0, "y": 0,
-            "explicitMods": [format!("+{life} to maximum Life"),
-                             format!("+{res}% to Fire Resistance")] })
-}
-
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let Some(dir) = std::env::args().nth(1) else {
         return Err("usage: scoped-cost <a scratch directory>".into());
     };
-    let path = std::path::Path::new(&dir).join("facts.db");
-    if path.exists() {
-        return Err(format!("{} already holds a store", path.display()).into());
-    }
-    std::fs::create_dir_all(&dir)?;
-    let mut store = Store::open(&path)?;
-    store.record(
-        &Endpoint::Profile,
-        &json!({}),
-        200,
-        &json!({ "uuid": "u-cost", "name": "Cost" }),
-        1,
-    )?;
-    let tab_id = |n: usize| format!("t{n:03}");
-    let tabs: Vec<Value> = (0..TABS)
-        .map(|n| json!({ "id": tab_id(n), "name": format!("Tab {n}"), "type": "PremiumStash", "index": n }))
-        .collect();
-    store.record(
-        &Endpoint::Stashes {
-            realm: "pc".into(),
-            league: "Standard".into(),
-        },
-        &json!({ "realm": "pc", "league": "Standard" }),
-        200,
-        &json!({ "stashes": tabs }),
-        2,
-    )?;
-    // the items spread unevenly, so one tab holds the most: tab n holds a
-    // share that grows with n, the rest of the 44,000 to the last
-    let mut written = 0usize;
-    for n in 0..TABS {
-        let share = match n + 1 == TABS {
-            true => ITEMS - written,
-            false => (ITEMS * 2 * (n + 1)) / (TABS * (TABS + 1)),
-        };
-        let items: Vec<Value> = (0..share)
-            .map(|i| {
-                let k = written + i;
-                ring(
-                    &format!("i{k:06}"),
-                    (k * 37 % 120) as u64,
-                    (k * 13 % 50) as u64,
-                )
-            })
-            .collect();
-        written += share;
-        store.record(
-            &Endpoint::Stash {
-                realm: "pc".into(),
-                league: "Standard".into(),
-                id: tab_id(n),
-                sub: None,
-            },
-            &json!({ "realm": "pc", "league": "Standard", "id": tab_id(n) }),
-            200,
-            &json!({ "stash": { "id": tab_id(n), "name": format!("Tab {n}"),
-                                "type": "PremiumStash", "items": items } }),
-            10 + n as i64,
-        )?;
-    }
-    let intent = Annotations::open_memory_for("u-cost")?;
+    let store = generated::store(&dir)?;
+    let intent = Annotations::open_memory_for(generated::ACCOUNT)?;
     let corpus = Corpus::load(&store, &intent, Some(&Realm::parse("pc")?))?;
     let held = store.tabs("pc", "Standard")?;
     let most = held.iter().max_by_key(|t| t.item_count).ok_or("no tab")?;
