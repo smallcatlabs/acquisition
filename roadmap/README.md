@@ -31,11 +31,13 @@ when its step closes or the owner strikes it.
 1. The desktop GUI (C202), in the order of `briefs/desktop-design.md`
    §4. The read-only window, designed in
    `briefs/desktop-window-design.md` (C206, C207), runs its steps in
-   that brief's order, each from a brief of its own: G1, G2, W1 and
-   W2 are closed, and `acq-desktop` opens the window over one account.
-   Next W2b (`briefs/desktop-window-w2b.md`): the bar's runs over a
-   copy of the owner's store (his word, 2026-11-29) and the launch,
-   then the seat and his sitting. #410 and #412 before the release. The window ships in `alpha.2` (ruled 2026-11-29).
+   that brief's order, each from a brief of its own: G1, G2, W1, W2
+   and W2b are closed. `acq-desktop` opens the window over one account
+   and meets the spike's bar over a copy of the owner's stash
+   (`audits/desktop-2026-11/window/README.md`). Next the page seat at
+   the desktop window, then his sitting; W3 after the sitting. #410,
+   #412 and #408 before the release step. The window ships in
+   `alpha.2` (ruled 2026-11-29).
 2. What is left of the programme after the whole-project review,
    each its own step. `audits/whole-review-2026-11/NEXT.md` says what
    each is; its table is as it stood on 2026-11-25.
@@ -83,9 +85,11 @@ label: `gh issue list --label trigger:step`.
 His queue is the open issues labelled `trigger:ruling`:
 `gh issue list --label trigger:ruling`. What only he can do:
 
-- At his next sitting at the desktop window, what misbehaves, noted
-  then. Of the prototype he recalls only some areas not scrolling
-  correctly, and the window's design does not wait on a list.
+- After the seat, his sitting at the desktop window, by the command at
+  the foot of `audits/desktop-2026-11/window/README.md`: what
+  misbehaves, noted then. Of the prototype he recalls only some areas
+  not scrolling correctly, and the window's design does not wait on a
+  list.
 - The league run under the rails, at his word: count the undecided
   classes and the untranslated mods.
 - At the next live login, deny once: whether GGG's authorize page
