@@ -1839,8 +1839,33 @@ fn rows_sorted_by_name_stand_in_the_order_a_person_reads_them() {
         a = as_json(&answer(&corpus, &request).unwrap());
     }
     assert_eq!(paged, descending);
-    // an order, and no value
+    // an order, and no value: never said to join the values or to be
+    // among them
     assert!(ask(json!({ "values": ["name"] })).is_err());
+    // thirteen templates, each with a number
+    let template = |n: u8| format!("+# to Line {}", char::from(b'a' + n));
+    let thirteen: Vec<String> = (0..13)
+        .map(|n| format!("sum(\"{}\")", template(n)))
+        .collect();
+    let refused = ask(json!({ "sort": "name", "values": thirteen })).unwrap_err();
+    assert_eq!(
+        refused.to_json()["error"],
+        "`values` come to 13 values, and a row carries at most 12: name fewer"
+    );
+    let compared: Vec<String> = (0..13).map(|n| format!("\"{}\">=0", template(n))).collect();
+    let request: Request = serde_json::from_value(json!({
+        "query": { "text": format!("rarity=rare or {}", compared.join(" or ")) },
+        "view": { "rows": { "sort": "name" } },
+    }))
+    .unwrap();
+    let a = answer(&corpus, &request).unwrap();
+    let acquisition_search::answer::ViewOut::Rows(rows) = &a.view else {
+        panic!("a rows view");
+    };
+    assert_eq!(
+        acquisition_search::words::values_left_out_words(rows).as_deref(),
+        Some("1 more value the query compares is not carried: a row carries at most 12")
+    );
     let counted: Request = serde_json::from_value(
         json!({ "query": { "text": "" }, "view": { "counts": { "keys": ["rarity"], "sum": "name" } } }),
     )

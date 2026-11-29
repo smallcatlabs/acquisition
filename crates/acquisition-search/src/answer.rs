@@ -243,7 +243,7 @@
 //! - **A row carries values**: those the view names, or with none named
 //!   the default list, those the query compares (`values.rs`) with
 //!   [`STACK`] after them where a match carries a stack; at most
-//!   [`VALUES`] with the sort among them, the sort joining them at their
+//!   [`VALUES`] with a value's sort among them, the sort joining them at their
 //!   end where they lack it (a full list of the query's gives it its last
 //!   place, the value displaced counted; a full list named, which a named
 //!   sort would push past the bound, is refused); each in the shape a
@@ -797,7 +797,7 @@ pub struct Rows {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sort: Option<String>,
     /// The values each row carries, by their texts as `sort` takes one,
-    /// in this order: at most [`VALUES`], the sort among them. None
+    /// in this order: at most [`VALUES`], a value's sort among them. None
     /// named: the default list, the values the query compares and `stack`
     /// where a match carries one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1392,13 +1392,19 @@ impl BoundView {
             // sort kept
             if values.len() > VALUES {
                 if named {
-                    return Err(LanguageError::new(
-                        crate::error::ErrorKind::View,
-                        format!(
+                    // the name's order is no value and joins none: the
+                    // values named alone come past the bound
+                    let message = match sort {
+                        Some((_, Order::Name)) => format!(
+                            "`values` come to {} values, and a row carries at most {VALUES}: name fewer",
+                            values.len()
+                        ),
+                        _ => format!(
                             "`values` and the sort come to {} values, and a row carries at most {VALUES}, the sort among them: name fewer, the sort among them, or `sort` `none`",
                             values.len()
                         ),
-                    ));
+                    };
+                    return Err(LanguageError::new(crate::error::ErrorKind::View, message));
                 }
                 let sort_text = sort
                     .as_ref()
@@ -2189,7 +2195,7 @@ pub struct RowsOut {
     pub desc: bool,
     /// The values each row carries, in this order, by text: as named, or
     /// the default list, the ones the query compares and `stack` where a
-    /// match carries one; the sort among them. Absent where none.
+    /// match carries one; a value's sort among them. Absent where none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub values: Vec<String>,
     /// The values are the default list, none having been named: the

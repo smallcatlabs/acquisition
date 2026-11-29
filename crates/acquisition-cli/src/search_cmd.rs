@@ -161,9 +161,10 @@ pub struct SearchArgs {
     /// Largest first; of `name`, Z to A.
     #[arg(long, requires = "sort")]
     pub desc: bool,
-    /// A value each row carries, as `--sort` takes one; given again, the
-    /// next. None given, the rows carry the values the query compares, and
-    /// `stack`, a stack's count, where a match has one: at most 12. A sort
+    /// A value each row carries, as `--sort` takes one, `name` aside,
+    /// which is an order and no value; given again, the next. None given,
+    /// the rows carry the values the query compares, and `stack`, a
+    /// stack's count, where a match has one: at most 12. A sort by a value
     /// the list lacks joins it.
     #[arg(long, value_name = "VALUE")]
     pub value: Vec<String>,

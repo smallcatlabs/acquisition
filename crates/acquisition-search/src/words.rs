@@ -805,15 +805,18 @@ pub fn order_words(rows: &crate::answer::RowsOut) -> Option<String> {
 }
 
 /// The values the query compares past the most a row carries, where
-/// there are any: counted, never dropped unsaid.
+/// there are any: counted, never dropped unsaid. The order by name is
+/// no value, and is never said to be among them.
 pub fn values_left_out_words(rows: &crate::answer::RowsOut) -> Option<String> {
     let n = rows.values_left_out;
+    let by_name = rows.sort.as_deref() == Some(crate::answer::NAME_ORDER);
     (n > 0).then(|| {
         format!(
-            "{n} more value{} the query compares {} carried: a row carries at most {}, the sort among them",
+            "{n} more value{} the query compares {} carried: a row carries at most {}{}",
             if n == 1 { "" } else { "s" },
             if n == 1 { "is not" } else { "are not" },
-            crate::answer::VALUES
+            crate::answer::VALUES,
+            if by_name { "" } else { ", the sort among them" }
         )
     })
 }
