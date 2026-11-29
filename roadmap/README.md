@@ -31,10 +31,11 @@ when its step closes or the owner strikes it.
 1. The desktop GUI (C202), in the order of `briefs/desktop-design.md`
    §4. The read-only window, designed in
    `briefs/desktop-window-design.md` (C206, C207), runs its steps in
-   that brief's order, each from a brief of its own: G1, what it asks
-   of the search, and G2, the plumbing moved, are closed; next W1, the
-   window's rules, with no listener. The two rulings it still names are
-   put to the owner singly, and no step waits on them.
+   that brief's order, each from a brief of its own: G1, G2 and W1,
+   the window's rules, are closed; next W2, the window itself
+   (`acquisition-desktop`), which serves W1's documents and draws them.
+   The two rulings it still names are put to the owner singly, and no
+   step waits on them.
 2. What is left of the programme after the whole-project review,
    each its own step. `audits/whole-review-2026-11/NEXT.md` says what
    each is; its table is as it stood on 2026-11-25.
