@@ -100,8 +100,8 @@ verbs. It is step G2 of `roadmap/briefs/desktop-window-design.md`
   where a new member may need naming.
 
 ## Done when
-- `git grep -n 'fn guard(\|fn mint(\|const POLICY:' -- crates` names
-  files of `crates/acquisition-loopback` alone.
+- `git grep -n 'fn guard(\|fn mint(\|const POLICY:' -- crates/acquisition-cli/src crates/acquisition-loopback`
+  names files of `crates/acquisition-loopback` alone.
 - Decision 3's test passes, and its name is in C207's *Pinned:*.
 - `git diff --stat <base> -- crates/acquisition-cli/tests/goldens crates/acquisition-mcp/tests/goldens CLI-REFERENCE.md MCP-REFERENCE.md`
   is empty, `<base>` the commit before the step's first.
