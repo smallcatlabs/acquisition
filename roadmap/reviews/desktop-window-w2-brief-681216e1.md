@@ -1,0 +1,15 @@
+`roadmap/briefs/desktop-window-w2.md` at `681216e1` — a builder could start, but the brief needs clarification before it can be satisfied literally.
+
+- **Done when / Not in scope — changes what gets built:** The hostile-note check requires information the window’s document maker omits. `seeded.rs` supplies `HOSTILE_NOTE`, and `derive::Item` carries it separately, but `Window::card` copies properties, requirements and mod lines without the note. The first builder guess is where that note belongs. **Smallest change:** settle with the designing session that the card gains a note section, and name that change in the brief.
+
+- **Done when / Decision 4 — changes what gets built:** Every required process run uses `--no-window`, so the acceptance criteria can pass while normal invocation never opens a window. Reading a command-building function does not establish that the program executes it, waits for its child or removes its profile. **Smallest change:** require a process test using a stand-in browser executable to hold invocation, child lifetime and profile cleanup; no real window need open.
+
+- **Done when — changes what gets built:** “The longest list” does not guarantee that the browser checks exercise windowed scrolling. The base seed is small (`git grep -n 'ALICE_PC_STANDARD_ITEMS\|ALICE_PC_STANDARD_CONTAINERS' -- crates/acquisition-client/tests/harness/seeded.rs`), and “each pane does where its content is longer” can pass without overflowing a pane. A renderer can pass these cases while failing when a pick moves into rows never drawn. **Smallest change:** require a seeded variation spanning several viewports, assert overflow, and move the pick into a previously undrawn range.
+
+- **Decision 4 / Not in scope — changes what gets built:** The default-browser fallback has an unresolved Windows path. `known_browsers()` explicitly includes Windows browsers, but `acquisition_loopback::open_browser` selects `xdg-open` on every non-macOS platform. **Smallest change:** include a Windows-capable fallback in the launcher work and require a check of its command selection.
+
+- **Done when — wording:** “A reload draws the same rows and pick” conflicts with the contract when the viewport has scrolled away from the pick. `state.rs` documents `At::Pick` as the opening request and explicitly excludes scroll position from the address; the parent design’s D9 says the same. **Smallest change:** say that reload restores the search and pick and requests rows around that pick.
+
+- **What I did not check and why:** I built or executed no application, test, gate or check script, as instructed. All four “Find first” commands returned relevant matches; I established no definite search defect. I could not verify #404’s second gap, #407’s ruling comment or the cited CI results because GitHub access failed.
+
+- **Form or prompt obstacles:** Decision 5 delegates its retry specification to an issue comment unavailable in the committed tree, which prevented a complete review of that decision.
