@@ -783,16 +783,16 @@ fn under_a_query_each_place_counts_what_its_request_matches() {
     assert_eq!(places.query.as_ref().unwrap().matched, 2);
 }
 
-/// A held places document ([`HeldPlaces::asked`]) is the document asked
-/// whole, for the tabs and for the characters, unasked, under a filter,
-/// under a query, under both and in a view that sorts, its ages said at
-/// the time it is asked whatever the time it was read; a corpus of
-/// another basis, realm or membership is refused, and so is a type asked
-/// of the characters.
+/// A league's places held ([`HeldPlaces::asked`]) are its two documents
+/// asked apart, the tabs and the characters, unasked, under a filter,
+/// under a query, under both and in a view that sorts, their ages said at
+/// the time they are asked whatever the time they were read; a corpus of
+/// another basis, realm or membership is refused, and so is a type, which
+/// the characters have not, and a query the search refuses.
 ///
 /// [`HeldPlaces::asked`]: acquisition_search::places::HeldPlaces::asked
 #[test]
-fn a_held_places_document_is_the_document_asked_whole() {
+fn a_leagues_held_places_are_its_two_documents_asked_apart() {
     use acquisition_search::answer::{Membership, Rows};
     use acquisition_search::places::Filter;
     let mut s = stash_tree();
@@ -830,32 +830,52 @@ fn a_held_places_document_is_the_document_asked_whole() {
         asked(Some("old"), Some("rarity=rare"), Rows::default()),
         asked(None, Some("rarity=normal"), sorted),
     ];
-    for listed in [Listed::Tabs, Listed::Characters] {
-        let (held, corpus) = held_places(&s, listed, "pc", "Standard", NOW - 86_400);
-        assert_eq!(held.basis(), &corpus.basis);
-        for asking in &askings {
+    let (held, corpus) = held_places(&s, "pc", "Standard", NOW - 86_400);
+    assert_eq!(held.basis(), &corpus.basis);
+    for asking in &askings {
+        let league = held.asked(&corpus, asking, NOW).unwrap();
+        for (listed, counted) in [
+            (Listed::Tabs, &league.tabs),
+            (Listed::Characters, &league.characters),
+        ] {
             let whole = places(&s, listed, "pc", "Standard", asking, NOW).unwrap();
-            let counted = held.asked(&corpus, asking, NOW).unwrap();
             assert_eq!(
-                serde_json::to_value(&counted).unwrap(),
+                serde_json::to_value(counted).unwrap(),
                 serde_json::to_value(&whole).unwrap(),
                 "{:?}",
                 asking.query
             );
         }
     }
-    let (held, corpus) = held_places(&s, Listed::Characters, "pc", "Standard", NOW);
+    // what either document refuses: a type, which a character has not,
+    // and a query the search refuses
     let typed = Asking {
         filter: Filter::read(None, Some("PremiumStash"), None).unwrap(),
         ..Asking::default()
     };
     assert_eq!(
+        places(&s, Listed::Characters, "pc", "Standard", &typed, NOW)
+            .unwrap_err()
+            .kind(),
+        "filter"
+    );
+    assert_eq!(
         held.asked(&corpus, &typed, NOW).unwrap_err().kind(),
         "filter"
     );
+    let refused = Asking {
+        query: Some("rarity=".to_string()),
+        ..Asking::default()
+    };
+    assert_eq!(
+        held.asked(&corpus, &refused, NOW).unwrap_err().kind(),
+        places(&s, Listed::Tabs, "pc", "Standard", &refused, NOW)
+            .unwrap_err()
+            .kind()
+    );
 
     // the corpus refused: another membership, another realm, another basis
-    let (held, _) = held_places(&s, Listed::Tabs, "pc", "Standard", NOW);
+    let (held, _) = held_places(&s, "pc", "Standard", NOW);
     let refused = |corpus: &acquisition_search::Corpus| {
         held.asked(corpus, &Asking::default(), NOW)
             .unwrap_err()

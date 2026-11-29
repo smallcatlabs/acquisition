@@ -2546,7 +2546,17 @@ struct Matching {
     part_matched: Vec<usize>,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many times this thread has evaluated a query over a corpus
+    /// ([`matching`]): what a test counts a places document's
+    /// evaluations by (`places.rs`).
+    pub(crate) static EVALUATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn matching(corpus: &Corpus, query: &Query, at: &[usize]) -> Matching {
+    #[cfg(test)]
+    EVALUATIONS.with(|n| n.set(n.get() + 1));
     // every term over every item, then the tree
     let n_terms = query.terms.len();
     let mut tallies = vec![[0usize; 4]; n_terms];

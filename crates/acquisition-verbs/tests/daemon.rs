@@ -1922,7 +1922,8 @@ mod kept {
 /// whether it holds a match or a listed place (`places.rs`); the
 /// matches the league's places hold and those `elsewhere` make the
 /// query's total. The document held and counted over the corpus
-/// (`HeldPlaces`) is the document asked whole.
+/// (`HeldPlaces`, the league's tabs and characters asked once) is each
+/// document asked whole.
 #[test]
 fn over_the_seeded_world_each_place_counts_what_its_request_matches() {
     use acquisition_search::Holder;
@@ -2016,21 +2017,17 @@ fn over_the_seeded_world_each_place_counts_what_its_request_matches() {
     }
     let mut checked = 0;
     for (realm, league) in leagues {
-        let held_tabs = HeldPlaces::tabs(at, realm, league, now).unwrap();
-        let held_characters = HeldPlaces::characters(at, realm, league).unwrap();
+        let held = HeldPlaces::read(at, realm, league, now).unwrap();
         for query in queries {
             let asking = Asking {
                 query: Some(query.to_string()),
                 ..Asking::default()
             };
-            for (whole, held) in [
-                (
-                    Places::tabs(at, realm, league, &asking, now).unwrap(),
-                    &held_tabs,
-                ),
+            for (whole, listed) in [
+                (Places::tabs(at, realm, league, &asking, now).unwrap(), 0),
                 (
                     Places::characters(at, realm, league, &asking, now).unwrap(),
-                    &held_characters,
+                    1,
                 ),
             ] {
                 let queried = whole.query.as_ref().unwrap();
@@ -2046,8 +2043,10 @@ fn over_the_seeded_world_each_place_counts_what_its_request_matches() {
                     queried.total.matched,
                     "{realm} {league} {query}"
                 );
+                let league_held = held.asked(&corpus, &asking, now).unwrap();
+                let counted = [&league_held.tabs, &league_held.characters][listed];
                 assert_eq!(
-                    serde_json::to_value(held.asked(&corpus, &asking, now).unwrap()).unwrap(),
+                    serde_json::to_value(counted).unwrap(),
                     serde_json::to_value(&whole).unwrap(),
                     "{realm} {league} {query}"
                 );

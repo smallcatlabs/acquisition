@@ -398,11 +398,11 @@ pub fn place_request(s: &Store, realm: &str, league: &str, id: &str) -> Value {
 }
 
 /// A league's places held ([`acquisition_search::places::HeldPlaces`]),
-/// read at `now` over a holder of its own and an empty intent file, and
-/// the corpus it was read beside: the holder's.
+/// its tabs and its characters, read at `now` over a holder of its own
+/// and an empty intent file, and the corpus it was read beside: the
+/// holder's.
 pub fn held_places(
     s: &Store,
-    listed: Listed,
     realm: &str,
     league: &str,
     now: i64,
@@ -418,11 +418,7 @@ pub fn held_places(
         intent: &intent,
         holder: &holder,
     };
-    let held = match listed {
-        Listed::Tabs => HeldPlaces::tabs(at, realm, league, now),
-        Listed::Characters => HeldPlaces::characters(at, realm, league),
-    }
-    .unwrap();
+    let held = HeldPlaces::read(at, realm, league, now).unwrap();
     let corpus = holder.corpus(&request_in(realm), s, &intent).unwrap();
     (held, corpus)
 }
