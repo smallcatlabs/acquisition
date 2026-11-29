@@ -118,7 +118,6 @@ fn acts(by: &str, query: &str, order: &[&str]) -> String {
 }
 
 #[test]
-#[ignore = "the window is not built"]
 fn every_row_the_list_counts_is_drawn_at_its_index_and_any_run_of_rows_is_that_run() {
     let mut world = world();
     for by in ["tab", "item"] {
@@ -154,7 +153,6 @@ fn every_row_the_list_counts_is_drawn_at_its_index_and_any_run_of_rows_is_that_r
 }
 
 #[test]
-#[ignore = "the window is not built"]
 fn the_items_under_each_place_are_its_own_scoped_answer_parted_by_where_each_lies() {
     let mut world = world();
     for query in QUERIES {
@@ -212,7 +210,6 @@ fn the_items_under_each_place_are_its_own_scoped_answer_parted_by_where_each_lie
 }
 
 #[test]
-#[ignore = "the window is not built"]
 fn by_item_the_rows_are_the_leagues_answer_in_its_order_under_one_head() {
     let mut world = world();
     let tops = ["c1", "m1", "t1", "t2", "t3", "ch1"].map(place).to_vec();
@@ -247,7 +244,6 @@ fn by_item_the_rows_are_the_leagues_answer_in_its_order_under_one_head() {
 }
 
 #[test]
-#[ignore = "the window is not built"]
 fn a_cell_is_the_text_of_what_its_column_shows_of_the_item() {
     let mut world = world();
     let document = all_open(&mut world, &acts("tab", "", &[]));

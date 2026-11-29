@@ -71,9 +71,6 @@
 // only): an address, an ask and a store's rows are external input, and
 // each is read without a panic.
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
-// The skeleton: bodies not yet built take arguments they do not read.
-// W1's build removes these two lines (its brief's done-when).
-#![allow(unused_variables, dead_code)]
 
 pub mod columns;
 pub mod document;

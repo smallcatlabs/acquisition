@@ -15,9 +15,11 @@
 //! places): rows are never kept.
 
 use acquisition_search::SearchError;
-use acquisition_search::answer::{Row, ScopePlace};
+use acquisition_search::answer::{
+    PlaceKind, QueryInput, Request, Row, Rows, Scope, ScopePlace, Shape, View,
+};
 use acquisition_search::corpus::{Basis, Corpus};
-use acquisition_search::places::{HeldPlaces, Kind, Reading};
+use acquisition_search::places::{Asking, HeldPlaces, Kind, Place, Reading, Row as PlaceRow};
 
 use crate::form::Meant;
 use crate::kept::Source;
@@ -58,7 +60,19 @@ impl Listing {
     /// the basis's own (`basis.snapshot.at`): a listing holds no word of
     /// the time it was read.
     pub(crate) fn read((stood, league): (Stood<'_>, &League)) -> Result<Listing, SearchError> {
-        todo!("not built: roadmap/briefs/desktop-window-w1.md")
+        let basis = &stood.corpus.basis;
+        let places = HeldPlaces::read(stood.at, &league.realm, &league.name, basis.snapshot.at)?;
+        if places.basis() != basis {
+            return Err(SearchError::Scope {
+                kind: "basis_moved",
+                message: "the facts or your prices and policy changed while the window read a league's places: a refresh or a price write is under way — ask again".to_string(),
+                offers: Vec::new(),
+            });
+        }
+        Ok(Listing {
+            league: league.clone(),
+            places,
+        })
     }
 
     pub fn league(&self) -> &League {
@@ -106,6 +120,51 @@ pub struct Spot {
 }
 
 impl Spot {
+    /// The spot of a place the documents list, none where they do not:
+    /// its own the store's count of the items lying in it, or under a
+    /// query (`queried`) the matches lying in it, a tab's beside its
+    /// pages' apart (`Place::own`); its whole its own and its listed
+    /// places' wholes.
+    fn of(place: &Place, queried: bool) -> Option<Spot> {
+        if !place.is_listed() {
+            return None;
+        }
+        let holds: Vec<Spot> = place
+            .places
+            .iter()
+            .filter_map(|held| Spot::of(held, queried))
+            .collect();
+        let own = match place.place {
+            Kind::Folder => 0,
+            _ if queried => place.own.or(place.matched).unwrap_or(0),
+            _ => usize::try_from(place.item_count()).unwrap_or(0),
+        };
+        let at = match &place.row {
+            PlaceRow::Tab(tab) => ScopePlace {
+                realm: None,
+                kind: PlaceKind::Stash,
+                id: tab.id.clone(),
+                league: Some(tab.league.clone()),
+            },
+            PlaceRow::Character(character) => ScopePlace {
+                realm: None,
+                kind: PlaceKind::Character,
+                id: character.id.clone(),
+                league: None,
+            },
+        };
+        Some(Spot {
+            id: place.id().to_string(),
+            name: place.name().to_string(),
+            kind: place.place,
+            place: (place.place != Kind::Folder).then_some(at),
+            own,
+            all: own + holds.iter().map(|spot| spot.all).sum::<usize>(),
+            never_fetched: place.never_fetched(),
+            holds,
+        })
+    }
+
     /// The places a scope names to cover every item under this one: the
     /// place itself, which covers its pages, or a folder's tabs.
     fn scope(&self) -> Vec<ScopePlace> {
@@ -128,7 +187,22 @@ impl Counted {
     pub(crate) fn of(
         (corpus, listing, meant): (&Corpus, &Listing, &Meant),
     ) -> Result<Counted, SearchError> {
-        todo!("not built: roadmap/briefs/desktop-window-w1.md")
+        let asking = Asking {
+            query: meant.filters().then(|| meant.text().to_string()),
+            ..Asking::default()
+        };
+        let league = listing
+            .places
+            .asked(corpus, &asking, corpus.basis.snapshot.at)?;
+        let spots: Vec<Spot> = [league.tabs.places, league.characters.places]
+            .iter()
+            .flatten()
+            .filter_map(|place| Spot::of(place, meant.filters()))
+            .collect();
+        Ok(Counted {
+            items: spots.iter().map(|spot| spot.all).sum(),
+            spots,
+        })
     }
 
     /// The top places, the stash's and then the characters.
@@ -379,7 +453,84 @@ pub(crate) fn rows(
     nth: usize,
     count: usize,
 ) -> Result<Vec<Row>, SearchError> {
-    todo!("not built: roadmap/briefs/desktop-window-w1.md")
+    if count == 0 {
+        return Ok(Vec::new());
+    }
+    match &items.lying {
+        Lying::Anywhere => {
+            let mut asked = request(corpus, meant, order, items, Some(count));
+            if let Shape::Rows(rows) = &mut asked.view.shape
+                && nth > 0
+            {
+                rows.after = Some(nth);
+                asked.basis = Some(corpus.basis.clone());
+            }
+            Ok(acquisition_search::answer(corpus, &asked)?.rows)
+        }
+        Lying::In(place) => Ok(lying_in(corpus, meant, order, items, place)?
+            .into_iter()
+            .skip(nth)
+            .take(count)
+            .collect()),
+    }
+}
+
+/// The rows request for `items` under `meant` in `order`: its scope,
+/// the live items of the corpus's realm, `limit` rows at most (every
+/// row where none), each carrying the values the columns compute.
+fn request(
+    corpus: &Corpus,
+    meant: &Meant,
+    order: Order,
+    items: &Items,
+    limit: Option<usize>,
+) -> Request {
+    Request {
+        scope: Scope {
+            realm: Some(corpus.realm.clone()),
+            places: items.scope.clone(),
+            ..Scope::default()
+        },
+        query: QueryInput {
+            text: Some(meant.text().to_string()),
+            ..QueryInput::default()
+        },
+        view: View::from(Shape::Rows(Rows {
+            limit: Some(limit.unwrap_or(usize::MAX)),
+            sort: order.sort().map(str::to_string),
+            desc: order.desc(),
+            values: crate::columns::computed()
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
+            ..Rows::default()
+        })),
+        ..Request::default()
+    }
+}
+
+/// Every row of `items`' scope that lies in `place` itself, in order:
+/// a tab's own beside its pages'.
+fn lying_in(
+    corpus: &Corpus,
+    meant: &Meant,
+    order: Order,
+    items: &Items,
+    place: &ScopePlace,
+) -> Result<Vec<Row>, SearchError> {
+    let asked = request(corpus, meant, order, items, None);
+    Ok(acquisition_search::answer(corpus, &asked)?
+        .rows
+        .into_iter()
+        .filter(|row| lies_in(&row.place, place))
+        .collect())
+}
+
+/// Whether an item's place is `place` itself, by its coordinate.
+fn lies_in(at: &acquisition_search::corpus::Place, place: &ScopePlace) -> bool {
+    at.kind == place.kind.as_str()
+        && at.id == place.id
+        && (place.kind == PlaceKind::Character || at.league == place.league)
 }
 
 /// Which of `items`' rows the item `id` is, under `meant` in `order`:
@@ -394,7 +545,18 @@ pub(crate) fn nth_of(
     items: &Items,
     id: &str,
 ) -> Result<Option<usize>, SearchError> {
-    todo!("not built: roadmap/briefs/desktop-window-w1.md")
+    match &items.lying {
+        Lying::Anywhere => {
+            let asked = request(corpus, meant, order, items, None);
+            Ok(acquisition_search::indices(corpus, &asked, &[id])?
+                .into_iter()
+                .next()
+                .flatten())
+        }
+        Lying::In(place) => Ok(lying_in(corpus, meant, order, items, place)?
+            .iter()
+            .position(|row| row.id == id)),
+    }
 }
 
 #[cfg(test)]

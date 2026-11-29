@@ -202,8 +202,11 @@ pub enum Row {
     },
 }
 
-/// An item as its panel draws it: sections of lines in the game's order,
-/// each line text and nothing else.
+/// An item as its panel draws it: sections of lines, the properties, the
+/// item level and the requirements first, then the item's lines by their
+/// source in the order the search reads them (`ShownItem::lines`); the
+/// order the game's panel draws them in is not known to this crate. Each
+/// line is text and nothing else.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Card {
     pub id: String,

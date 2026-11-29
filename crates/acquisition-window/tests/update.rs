@@ -5,7 +5,6 @@ use acquisition_window::document::{Body, Control};
 use crate::world::{drawn, list, standard, state, world};
 
 #[test]
-#[ignore = "the window is not built"]
 fn a_window_in_no_league_lists_the_leagues_and_draws_nothing_until_one_is_chosen() {
     let mut world = world();
     let opened = world.ask("{}");
@@ -46,7 +45,6 @@ fn a_window_in_no_league_lists_the_leagues_and_draws_nothing_until_one_is_chosen
 }
 
 #[test]
-#[ignore = "the window is not built"]
 fn an_edit_lands_as_typed_and_a_form_that_makes_no_query_draws_no_list() {
     let mut world = world();
     let typing = world.after(
@@ -94,7 +92,6 @@ fn an_edit_lands_as_typed_and_a_form_that_makes_no_query_draws_no_list() {
 }
 
 #[test]
-#[ignore = "the window is not built"]
 fn a_toggle_flips_a_place_for_good_or_for_the_filter_in_hand() {
     let mut world = world();
     // with no filter: t1 opened, the folder closed
@@ -148,7 +145,6 @@ fn a_toggle_flips_a_place_for_good_or_for_the_filter_in_hand() {
 }
 
 #[test]
-#[ignore = "the window is not built"]
 fn another_league_keeps_its_own_opens_and_this_ones_wait() {
     let mut world = world();
     let opened = world.after(&standard(), r#"[{"toggle":{"place":"t1"}}]"#);
@@ -191,7 +187,6 @@ fn another_league_keeps_its_own_opens_and_this_ones_wait() {
 }
 
 #[test]
-#[ignore = "the window is not built"]
 fn a_pick_draws_its_card_and_a_page_that_opens_at_the_pick_is_shown_its_row() {
     let mut world = world();
     let picked = world.after(
@@ -207,7 +202,8 @@ fn a_pick_draws_its_card_and_a_page_that_opens_at_the_pick_is_shown_its_row() {
         )
     );
     assert!(card.lies.contains("Rings"), "{}", card.lies);
-    // its lines in the game's order, each section of one kind
+    // its lines by source, in the order the search reads them, each
+    // section of one kind
     let sections: Vec<(&str, Vec<&str>)> = card
         .sections
         .iter()
@@ -222,11 +218,11 @@ fn a_pick_draws_its_card_and_a_page_that_opens_at_the_pick_is_shown_its_row() {
         sections,
         [
             ("item_level", vec!["Item Level: 84"]),
-            ("implicit", vec!["+20 to maximum Life"]),
             (
                 "explicit",
                 vec!["+75 to maximum Life", "+40% to Fire Resistance"]
             ),
+            ("implicit", vec!["+20 to maximum Life"]),
         ]
     );
     assert_eq!(drawn(&picked).pick.as_deref(), Some("r2"));
@@ -269,7 +265,6 @@ fn a_pick_draws_its_card_and_a_page_that_opens_at_the_pick_is_shown_its_row() {
 }
 
 #[test]
-#[ignore = "the window is not built"]
 fn a_key_moves_the_pick_to_the_item_its_row_lands_on_and_reveals_it() {
     let mut world = world();
     // t1 and t2 open: rows 0 f1, 1 c1, 2 m1, 3 t1, 4 r1, 5 r2, 6 t2,

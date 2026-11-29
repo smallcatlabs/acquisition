@@ -8,7 +8,6 @@ use serde_json::json;
 use crate::world::{drawn, list, seeded, standard, world};
 
 #[test]
-#[ignore = "the window is not built"]
 fn c206_an_ask_made_again_is_answered_the_same_document() {
     let mut world = world();
     for acts in [
@@ -29,7 +28,6 @@ fn c206_an_ask_made_again_is_answered_the_same_document() {
 }
 
 #[test]
-#[ignore = "the window is not built"]
 fn c206_a_store_that_moved_is_answered_at_its_new_basis_with_nothing_kept_from_the_old() {
     let mut world = world();
     let open = r#"[{"toggle":{"place":"t3"}}]"#;
@@ -67,7 +65,6 @@ fn c206_a_store_that_moved_is_answered_at_its_new_basis_with_nothing_kept_from_t
 }
 
 #[test]
-#[ignore = "the window is not built"]
 fn the_lists_key_is_equal_exactly_where_a_row_means_the_same_row() {
     let mut world = world();
     let key = |world: &mut crate::world::World, acts: &str| {
