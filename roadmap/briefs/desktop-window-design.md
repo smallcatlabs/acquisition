@@ -129,7 +129,9 @@ is C172's (the models' work). Find first, for the briefs:
   read) filters with a range, and a search added, renamed or closed
   survives a reload.
 - **W5.** Done when the card's goldens cover the seeded world's
-  kinds of item, and the page draws whole with the art refused.
+  kinds of item, the card's sections stand in the game's order, read
+  from a registered surface as a reviewed table, and the page draws
+  whole with the art refused.
 
 ## 3. Not in scope
 
