@@ -1,0 +1,196 @@
+//! The desktop program's adapter over the shared process harness (C122):
+//! the harness itself is `acquisition-client/tests/harness/mod.rs`,
+//! included here by `#[path]` and re-exported whole, with the seeded
+//! world and the browser-driven check's client beside it. What stays here
+//! has one consumer: `acq-desktop` started under the harness's one
+//! isolation list over the seeded world, and the world's long tab.
+#![allow(dead_code, unused_imports)] // each test uses the slice it needs
+
+#[path = "../../../acquisition-client/tests/harness/mod.rs"]
+mod shared;
+
+/// The seeded world: one owner-shaped table and its writer.
+#[path = "../../../acquisition-client/tests/harness/seeded.rs"]
+pub mod seeded;
+
+/// The browser-driven check's client (C187).
+#[path = "../../../acquisition-client/tests/harness/browser.rs"]
+mod browser;
+pub use browser::{Cdp, Page};
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use acquisition_store::Endpoint;
+use serde_json::{Value, json};
+
+pub use shared::*;
+
+/// The browsers the harness tries, handed it here: the listener's crate's
+/// list, the one the program launches from.
+pub fn known_browsers() -> Vec<PathBuf> {
+    acquisition_loopback::known_browsers()
+}
+
+/// The program under test.
+pub fn exe() -> &'static Path {
+    Path::new(env!("CARGO_BIN_EXE_acq-desktop"))
+}
+
+/// The account the window opens over: the owner's, of the seeded world's
+/// three.
+pub const ACCOUNT: &str = seeded::ALICE;
+
+/// The long tab recorded beside the seed: its id, its name and how many
+/// items it holds, several times what any view of the list shows.
+pub const BULK_TAB: &str = "b1";
+pub const BULK_NAME: &str = "Bulk";
+pub const BULK: usize = 1200;
+
+/// The seeded owner world under a scratch of its own, its facts written
+/// an hour before [`now`], with the long tab recorded beside it in
+/// Alice's pc Standard: [`BULK`] rare rings, `b0000` to `b1199`, named
+/// `Bulk 0000` to `Bulk 1199`.
+pub fn world(tag: &str) -> Scratch {
+    let scratch = scratch(tag);
+    let mut owner = seeded::Seeded::owner();
+    let alice = &mut owner.accounts[0];
+    let listing = alice
+        .responses
+        .iter_mut()
+        .find(|r| {
+            r.endpoint
+                == Endpoint::Stashes {
+                    realm: seeded::PC.into(),
+                    league: seeded::STANDARD.into(),
+                }
+        })
+        .expect("Alice's pc Standard listing");
+    listing.body["stashes"]
+        .as_array_mut()
+        .expect("the listing's tabs")
+        .push(json!({ "id": BULK_TAB, "name": BULK_NAME, "type": "PremiumStash", "index": 6 }));
+    let items: Vec<Value> = (0..BULK)
+        .map(|n| {
+            json!({ "id": format!("b{n:04}"), "name": format!("Bulk {n:04}"), "typeLine": "Iron Ring",
+                    "baseType": "Iron Ring", "rarity": "Rare", "frameTypeId": 2, "identified": true,
+                    "ilvl": 60 + n % 25, "x": n % 24, "y": n / 24 })
+        })
+        .collect();
+    alice.responses.push(seeded::Response {
+        endpoint: Endpoint::Stash {
+            realm: seeded::PC.into(),
+            league: seeded::STANDARD.into(),
+            id: BULK_TAB.into(),
+            sub: None,
+        },
+        body: json!({ "stash": { "id": BULK_TAB, "name": BULK_NAME, "type": "PremiumStash", "items": items } }),
+        age: 0,
+    });
+    owner.write(&scratch.0, now() - 3600);
+    scratch
+}
+
+/// `acq-desktop` with `args` over the world at `world`, under the one
+/// isolation list, never spawning a daemon.
+pub fn command(world: &Path, args: &[&str]) -> Command {
+    let mut cmd = Command::new(exe());
+    cmd.args(args);
+    isolate_at(&mut cmd, world, world);
+    cmd.env("ACQ_NO_SPAWN", "1");
+    cmd
+}
+
+/// `acq-desktop` running `--no-window`, the test owning its process: the
+/// URL it printed first on stdout, and the address and token read from
+/// it.
+pub struct Desktop {
+    pub proc: Proc,
+    pub url: String,
+    pub addr: String,
+    pub token: String,
+    _stdout: std::io::BufReader<std::process::ChildStdout>,
+}
+
+/// Start `acq-desktop --no-window --account <ACCOUNT>` with `more` over
+/// the world at `world`, and read the URL it prints: no wait but the hang
+/// ceiling (C137).
+pub fn start(world: &Path, more: &[&str]) -> Desktop {
+    use std::io::BufRead as _;
+    let mut args = vec!["--no-window", "--account", ACCOUNT];
+    args.extend(more);
+    let child = command(world, &args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .expect("spawning acq-desktop");
+    let mut proc = Proc(child, exe().to_path_buf());
+    let mut stdout = std::io::BufReader::new(proc.0.stdout.take().expect("piped stdout"));
+    let mut first = String::new();
+    stdout
+        .read_line(&mut first)
+        .expect("acq-desktop's first line");
+    let url = first.trim().to_string();
+    let rest = url
+        .strip_prefix("http://")
+        .unwrap_or_else(|| panic!("acq-desktop printed no URL first: {first:?}"));
+    let (addr, path) = rest.split_once('/').expect("a path after the address");
+    let token = path.split('/').next().expect("the token").to_string();
+    Desktop {
+        proc,
+        addr: addr.to_string(),
+        token,
+        url,
+        _stdout: stdout,
+    }
+}
+
+impl Desktop {
+    /// The page's root under the token, with no address.
+    pub fn root(&self) -> String {
+        format!("http://{}/{}/", self.addr, self.token)
+    }
+
+    /// GET a path under the token (`""` the page, `"assets/ask.js"`).
+    pub fn get(&self, path: &str) -> Reply {
+        raw_at(
+            &self.addr,
+            "GET",
+            &format!("/{}/{path}", self.token),
+            None,
+            &[],
+            "",
+        )
+    }
+
+    /// POST `ask` to `ask`, from the page's own origin, as the page does:
+    /// the reply as it comes.
+    pub fn post_ask(&self, ask: &str) -> Reply {
+        let origin = format!("http://{}", self.addr);
+        raw_at(
+            &self.addr,
+            "POST",
+            &format!("/{}/ask", self.token),
+            None,
+            &[
+                ("Origin", origin.as_str()),
+                ("Content-Type", "application/json"),
+            ],
+            ask,
+        )
+    }
+
+    /// The document that answers `ask`, which must be answered.
+    pub fn ask(&self, ask: &Value) -> Value {
+        let reply = self.post_ask(&ask.to_string());
+        assert_eq!(reply.status, 200, "POST ask {ask}: {}", reply.body);
+        serde_json::from_str(&reply.body).unwrap_or_else(|e| panic!("{e}: {}", reply.body))
+    }
+}
+
+/// A browser profile under the test's scratch.
+pub fn profile_of(scratch: &Scratch) -> PathBuf {
+    let profile = scratch.0.join("browser-profile");
+    std::fs::create_dir_all(&profile).expect("the profile directory");
+    profile
+}

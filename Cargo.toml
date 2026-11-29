@@ -11,6 +11,7 @@ members = [
     "crates/acquisition-verbs",
     "crates/acquisition-loopback",
     "crates/acquisition-window",
+    "crates/acquisition-desktop",
     "crates/acquisition-cli",
     "crates/acquisition-mcp",
 ]

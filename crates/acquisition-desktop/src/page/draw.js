@@ -1,0 +1,317 @@
+// The drawer: a document in, the DOM out (`page.rs`, each script owns
+// one thing). Every text is set as text and every value as an attribute
+// or a property, never as markup. It decides nothing a document does not
+// say: what is drawn is the document's, and how it looks the stylesheet's.
+//
+// An input's text is written only where it differs from the document's
+// and no edit of it waits; focus and selection are never moved. A form
+// that makes no query says its refusal by the form and dims the rows the
+// page keeps. The list's rows are held under one key and let go when an
+// answer carries another; a row the answer reveals is scrolled into view
+// only where it is out of view.
+'use strict';
+
+const Drawer = (() => {
+  const $ = (id) => document.getElementById(id);
+  const make = (tag, className, text) => {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined && text !== null) el.textContent = text;
+    return el;
+  };
+  const leagueWords = (league) => `${league.name} (${league.realm})`;
+
+  // the list's key, and the rows held under it, by their index
+  let key = null;
+  let rows = 0;
+  const held = new Map();
+  // the form as built, by the names of its inputs, and each input
+  let shape = null;
+  const inputs = new Map();
+
+  function rowHeight() {
+    return parseFloat(getComputedStyle($('list')).getPropertyValue('--row')) || 22;
+  }
+
+  // the view of the list: the first row in it, how many rows it shows a
+  // part of, how many it shows whole (a page), and the row's height
+  function view() {
+    const list = $('list');
+    const h = rowHeight();
+    const height = Math.max(h, list.clientHeight - $('heads').offsetHeight);
+    const first = Math.floor(list.scrollTop / h);
+    const shown = Math.ceil((list.scrollTop + height) / h) - first;
+    return { first, shown, page: Math.max(1, Math.floor(height / h)), h, height };
+  }
+
+  function bar(doc) {
+    const select = $('league');
+    const listed = doc.leagues.map(leagueWords).join('\n');
+    if (select.dataset.listed !== listed || select.options.length === 0) {
+      select.replaceChildren();
+      const none = make('option', null, 'Choose a league');
+      none.disabled = true;
+      select.append(none);
+      for (const league of doc.leagues) {
+        const option = make('option', null, leagueWords(league));
+        option.dataset.realm = league.realm;
+        option.dataset.name = league.name;
+        select.append(option);
+      }
+      select.dataset.listed = listed;
+    }
+    const shown = doc.leagues.findIndex((league) => league.shown);
+    select.selectedIndex = shown + 1;
+    $('by').value = doc.by;
+    const drawn = doc.body.drawn;
+    $('searches').replaceChildren(...doc.searches.map((search) => {
+      const tab = make('span', search.shown ? 'search shown' : 'search', search.name);
+      if (search.shown && drawn) tab.append(make('span', 'count', `[${drawn.items}]`));
+      return tab;
+    }));
+  }
+
+  function build(doc) {
+    const form = $('form');
+    form.replaceChildren();
+    inputs.clear();
+    let group = null;
+    for (const line of doc.form) {
+      const row = make('div', line.group === group ? 'line' : 'line group-start');
+      row.dataset.group = line.group;
+      group = line.group;
+      row.append(make('label', null, line.label));
+      const boxes = make('div', 'inputs');
+      for (const input of line.inputs) {
+        let el;
+        if (input.control === 'box') {
+          el = make('input');
+          el.type = 'checkbox';
+        } else if (input.control === 'choice') {
+          el = make('select');
+          for (const [value, words] of input.choices) {
+            const option = make('option', null, words);
+            option.value = value;
+            el.append(option);
+          }
+        } else if (input.control === 'query') {
+          el = make('textarea');
+          el.rows = 3;
+          el.spellcheck = false;
+        } else {
+          el = make('input');
+          el.type = 'text';
+          if (input.control === 'number') {
+            el.inputMode = 'decimal';
+            el.className = 'number';
+          }
+        }
+        if (input.part) el.placeholder = input.part;
+        el.dataset.input = input.name;
+        el.setAttribute('aria-label', input.part ? `${line.label} ${input.part}` : line.label);
+        boxes.append(el);
+        inputs.set(input.name, el);
+      }
+      row.append(boxes);
+      form.append(row);
+    }
+    form.append(make('div', 'refusal'));
+  }
+
+  function form(doc, editing) {
+    const names = doc.form.map((line) => line.inputs.map((input) => input.name).join(',')).join(';');
+    if (names !== shape) {
+      build(doc);
+      shape = names;
+    }
+    for (const line of doc.form) {
+      for (const input of line.inputs) {
+        const el = inputs.get(input.name);
+        if (!editing.has(input.name)) {
+          if (el.type === 'checkbox') {
+            if (el.checked !== (input.text !== '')) el.checked = input.text !== '';
+          } else if (el.value !== input.text) {
+            el.value = input.text;
+          }
+        }
+        el.classList.toggle('fault', input.fault !== undefined);
+        el.title = input.fault || '';
+      }
+    }
+    const refusal = $('form').querySelector('.refusal');
+    const refused = doc.body.refused;
+    refusal.replaceChildren();
+    if (refused) {
+      refusal.append(make('p', null, refused.error.message));
+      for (const reading of refused.error.readings || []) {
+        refusal.append(make('code', null, reading));
+      }
+      const at = inputs.get(refused.input);
+      (at ? at.closest('.line') : $('form').lastElementChild).after(refusal);
+    }
+    refusal.hidden = !refused;
+  }
+
+  function heads(doc) {
+    const list = $('list');
+    list.style.setProperty('--rest', String(Math.max(0, doc.columns.length - 1)));
+    $('heads').replaceChildren(...doc.columns.map((column) => {
+      const mark = column.ordered === 'asc' ? ' ▲' : column.ordered === 'desc' ? ' ▼' : '';
+      const head = make('span', column.orders ? 'head orders' : 'head', column.head + mark);
+      head.dataset.column = column.name;
+      return head;
+    }));
+  }
+
+  function row(drawn) {
+    const el = make('div');
+    el.dataset.row = String(drawn.row);
+    el.style.top = `${drawn.row * rowHeight()}px`;
+    el.style.setProperty('--depth', String(drawn.depth));
+    if (drawn.head) {
+      const head = drawn.head;
+      el.className = 'row place';
+      if (head.place !== '') el.dataset.place = head.place;
+      if (head.kind) el.dataset.kind = head.kind;
+      if (head.never_fetched) el.classList.add('never');
+      const mark = head.open === true ? '▾' : head.open === false ? '▸' : '';
+      el.append(make('span', 'mark', mark), make('span', 'name', head.name),
+        make('span', 'count', String(head.count)));
+    } else {
+      const item = drawn.item;
+      el.className = 'row item';
+      el.dataset.id = item.id;
+      if (item.rarity) el.dataset.rarity = item.rarity;
+      el.append(...item.cells.map((cell) => make('span', 'cell', cell)));
+    }
+    return el;
+  }
+
+  function list(doc) {
+    const pane = $('list-pane');
+    const body = doc.body;
+    $('choose').hidden = body !== 'choose';
+    $('list').hidden = body === 'choose';
+    pane.classList.toggle('refused', body.refused !== undefined);
+    if (body === 'choose') {
+      $('choose').replaceChildren(make('p', null, 'Choose a league:'), ...doc.leagues.map((league) => {
+        const button = make('button', null, leagueWords(league));
+        button.type = 'button';
+        button.dataset.realm = league.realm;
+        button.dataset.name = league.name;
+        return button;
+      }));
+      for (const el of held.values()) el.remove();
+      held.clear();
+      key = null;
+      return;
+    }
+    if (!body.drawn) return;
+    const drawn = body.drawn;
+    const listed = drawn.list;
+    const container = $('body');
+    if (listed.key !== key) {
+      for (const el of held.values()) el.remove();
+      held.clear();
+      key = listed.key;
+    }
+    rows = listed.rows;
+    $('spacer').style.height = `${listed.rows * rowHeight()}px`;
+    for (const one of listed.drawn) {
+      const tagged = one.head ? { row: one.head.row, depth: one.head.depth, head: one.head }
+        : { row: one.item.row, depth: one.item.depth, item: one.item };
+      const el = row(tagged);
+      const before = held.get(tagged.row);
+      if (before) before.replaceWith(el); else container.append(el);
+      held.set(tagged.row, el);
+    }
+    for (const el of held.values()) {
+      el.classList.toggle('picked', drawn.pick !== undefined && el.dataset.id === drawn.pick);
+    }
+    if (listed.reveal !== undefined) reveal(listed.reveal);
+    // the rows held stay near the view, whatever the list's length
+    const { first, shown } = view();
+    for (const [at, el] of held) {
+      if (at < first - 4 * shown - 500 || at > first + 5 * shown + 500) {
+        el.remove();
+        held.delete(at);
+      }
+    }
+  }
+
+  // the row `at` brought wholly into view, where it is not
+  function reveal(at) {
+    const list = $('list');
+    const { h, height } = view();
+    if (at * h < list.scrollTop) {
+      list.scrollTop = at * h;
+    } else if ((at + 1) * h > list.scrollTop + height) {
+      list.scrollTop = (at + 1) * h - height;
+    }
+  }
+
+  function card(doc) {
+    const into = $('card');
+    if (doc.body === 'choose') {
+      into.replaceChildren();
+      return;
+    }
+    if (!doc.body.drawn) return;
+    const card = doc.body.drawn.card;
+    if (!card) {
+      into.replaceChildren();
+      return;
+    }
+    const parts = card.name.map((line) => make('h2', 'name', line));
+    if (card.rarity) into.dataset.rarity = card.rarity; else delete into.dataset.rarity;
+    if (card.icon) {
+      const art = make('img', 'art');
+      art.alt = '';
+      art.src = card.icon;
+      parts.unshift(art);
+    }
+    for (const section of card.sections) {
+      const lines = make('div', 'section');
+      lines.dataset.kind = section.kind;
+      lines.append(...section.lines.map((line) => make('p', null, line)));
+      parts.push(lines);
+    }
+    parts.push(make('p', 'lies', card.lies));
+    into.replaceChildren(...parts);
+  }
+
+  function status(doc) {
+    const drawn = doc.body.drawn;
+    if (doc.body === 'choose') {
+      $('counted').textContent = '';
+      $('query').textContent = '';
+    } else if (drawn) {
+      $('counted').textContent = `${drawn.items} item${drawn.items === 1 ? '' : 's'}`;
+      $('query').textContent = drawn.query;
+    }
+  }
+
+  return {
+    draw(doc, editing) {
+      bar(doc);
+      form(doc, editing);
+      heads(doc);
+      list(doc);
+      card(doc);
+      status(doc);
+    },
+    // what went wrong with the last ask, in its words; none once one lands
+    failed(words) {
+      $('failed').textContent = words || '';
+    },
+    // whether every row from `first` to `last` the list has is held
+    holds(first, last) {
+      if (key === null) return true;
+      for (let at = Math.max(0, first); at <= Math.min(last, rows - 1); at += 1) {
+        if (!held.has(at)) return false;
+      }
+      return true;
+    },
+    view,
+  };
+})();

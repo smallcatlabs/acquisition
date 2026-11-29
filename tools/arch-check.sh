@@ -483,14 +483,14 @@ tls_is() {  # tls_is <why> <line>...: the graph's reqwest and rustls lines are e
 # to the daemon's list when its package exists — the reverse direction,
 # that nothing links the daemon, needs no list.
 forbid acquisition-daemon 'the daemon links protocol and store, never the client crate, the planner, the search, a frontend or the frontends'"'"' listener (C1, C39, C89, C207)' \
-  acquisition-client acquisition-plan acquisition-search acquisition-cli acquisition-mcp acquisition-loopback
+  acquisition-client acquisition-plan acquisition-search acquisition-cli acquisition-mcp acquisition-desktop acquisition-loopback
 only_self acquisition-daemon 'no package but acquisition-daemon names the daemon — a frontend is never in-process with it, and the client never embeds it (C1, C13, C82)'
 forbid acquisition-client 'the client links protocol, store and tokio, never the daemon or the planner (C1, §2.1)' \
   acquisition-daemon acquisition-plan
 forbid acquisition-plan  'the planner links protocol and store, never the daemon, the client or the search (C39, C89, §2.1)' \
   acquisition-daemon acquisition-client acquisition-search
 forbid acquisition-search 'the search links the store, and the planner once a query reads the effective price — never the daemon, the client, a frontend, the frontends'"'"' listener, an HTTP client or an async runtime (C89, C207)' \
-  acquisition-daemon acquisition-client acquisition-cli acquisition-mcp acquisition-loopback reqwest tokio
+  acquisition-daemon acquisition-client acquisition-cli acquisition-mcp acquisition-desktop acquisition-loopback reqwest tokio
 forbid acquisition-store 'the store links no daemon, no client, no protocol, no planner, no search and no HTTP client (C41, C89; the split, §2.1)' \
   acquisition-daemon acquisition-client acquisition-protocol acquisition-plan acquisition-search reqwest tokio
 allow acquisition-protocol normal serde serde_json
@@ -498,16 +498,15 @@ allow acquisition-protocol normal serde serde_json
 # below every crate of this workspace and linked by the frontends that
 # serve a page, never by the shared layer, which acq-mcp links.
 no_member acquisition-loopback 'the listener'"'"'s crate links no workspace crate: a frontend hands it its routes (C1, C207)'
-only_self acquisition-loopback 'no package but acquisition-cli links the listener'"'"'s crate: only a frontend that serves a page takes a web server (C1, C207)' acquisition-cli
+only_self acquisition-loopback 'no package but acquisition-cli and acquisition-desktop links the listener'"'"'s crate: only a frontend that serves a page takes a web server (C1, C207)' acquisition-cli acquisition-desktop
 # C208: a resident window's rules are a crate that links the search and
 # the store alone, so its documents are a function of an ask, a store and
 # a time: it can serve nothing (no listener, no HTTP), send nothing (no
 # client, no verbs, which link the client), and wait on nothing (no
-# runtime). The desktop program is named after its why once its package
-# exists, as the frontend that links it; until then no member does.
+# runtime). The desktop program is the one frontend that links it.
 forbid acquisition-window 'a window'"'"'s rules link the search and the store alone: never a runtime, a listener, an HTTP crate, the client, the verbs or a frontend (C208)' \
-  acquisition-daemon acquisition-client acquisition-verbs acquisition-cli acquisition-mcp acquisition-loopback acquisition-transport reqwest tokio axum hyper
-only_self acquisition-window 'no package links the crate of a window'"'"'s rules but the desktop program, which names itself here when it is built (C208)'
+  acquisition-daemon acquisition-client acquisition-verbs acquisition-cli acquisition-mcp acquisition-desktop acquisition-loopback acquisition-transport reqwest tokio axum hyper
+only_self acquisition-window 'no package links the crate of a window'"'"'s rules but the desktop program (C202, C208)' acquisition-desktop
 # C161, C1: the one HTTP client lives in the transport
 # crate, which links no workspace crate and is linked by the daemon alone,
 # so reqwest enters the production graph through it alone; the daemon's
@@ -578,8 +577,20 @@ fi
 # `open_read_only_at`). The crate of a window's rules is read with the
 # frontends: it is handed its handles and opens none (C208).
 doors='Index::load|Store::open|Annotations::open|User::open|plan_refresh|check_spendable|apply_params_of|\.quote\(|Persisted::observe|Client::connect'
-if grep -rqE "$doors" crates/acquisition-cli/src crates/acquisition-mcp/src crates/acquisition-window/src; then
-  echo 'EDGE    crates/acquisition-{cli,mcp,window}/src    opens a door only the verbs crate opens — an index, a store, a plan, a quote, the ledger or the use door is the shared layer'"'"'s (C46)'
+if grep -rqE "$doors" crates/acquisition-cli/src crates/acquisition-mcp/src crates/acquisition-desktop/src crates/acquisition-window/src; then
+  echo 'EDGE    crates/acquisition-{cli,mcp,desktop,window}/src    opens a door only the verbs crate opens — an index, a store, a plan, a quote, the ledger or the use door is the shared layer'"'"'s (C46)'
+  fail=1; edge_bad=1
+fi
+# C207, one guard: a frontend serves a page only through the listener's
+# crate, whose socket stays its own and whose routes stand behind its
+# guard. So no frontend's source binds a socket that listens or serves
+# one itself (#404): a spelling grep, as the door grep above is, comment
+# lines aside. axum, which a frontend links to write its routes, is let
+# through; its `serve` is not.
+listen_words='TcpListener|UnixListener|UdpSocket|NamedPipeServer|axum::serve|hyper::server|hyper_util::server|into_make_service'
+if listen_hits=$(grep -rnE "$listen_words" crates/acquisition-cli/src crates/acquisition-mcp/src crates/acquisition-desktop/src crates/acquisition-window/src | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'); then
+  echo 'EDGE    crates/acquisition-{cli,mcp,desktop,window}/src    binds or serves a listener of its own — a page is served through the listener'"'"'s crate alone, behind its one guard (C207)'
+  while IFS= read -r line; do printf '          %s\n' "${line:0:160}"; done <<<"$listen_hits"
   fail=1; edge_bad=1
 fi
 # C208: a window's rules read no clock. The time of an ask is an argument
@@ -592,7 +603,7 @@ if clock_hits=$(grep -rnE 'store::now|check_now|SystemTime|Instant::now' crates/
   fail=1; edge_bad=1
 fi
 if ((edge_bad == 0)); then
-  echo 'ok      dependencies  daemon ∌ client/planner/search/frontend, nothing ∌ daemon but itself, client ∌ daemon/planner, planner ∌ daemon/client/search, search ∌ daemon/client/frontend/HTTP/async, store ∌ daemon/client/protocol/search/HTTP, daemon/protocol/client ∌ intent API, frontends ∌ the layer'"'"'s doors, protocol = serde only, reqwest only through transport, no HTTP client but through transport, transport ∌ members, nothing ∌ transport but the daemon, the TLS stack as named, loopback ∌ members, nothing ∌ loopback but the CLI, daemon/search ∌ loopback, window ∌ runtime/listener/HTTP/client/verbs/frontend, nothing ∌ window, window ∌ doors/clock (C1, C34, C39, C41, C46, C89, C161, C169, C207, C208, §2.1)'
+  echo 'ok      dependencies  daemon ∌ client/planner/search/frontend, nothing ∌ daemon but itself, client ∌ daemon/planner, planner ∌ daemon/client/search, search ∌ daemon/client/frontend/HTTP/async, store ∌ daemon/client/protocol/search/HTTP, daemon/protocol/client ∌ intent API, frontends ∌ the layer'"'"'s doors, protocol = serde only, reqwest only through transport, no HTTP client but through transport, transport ∌ members, nothing ∌ transport but the daemon, the TLS stack as named, loopback ∌ members, nothing ∌ loopback but the CLI and the desktop, daemon/search ∌ loopback, window ∌ runtime/listener/HTTP/client/verbs/frontend, nothing ∌ window but the desktop, window ∌ doors/clock, frontends ∌ a listener of their own (C1, C34, C39, C41, C46, C89, C161, C169, C207, C208, §2.1)'
 fi
 
 # ---- 7. a group's meaning has one reader ---------------------------------

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Acquisition</title>
+<link rel="stylesheet" href="assets/page.css">
+<script src="assets/draw.js" defer></script>
+<script src="assets/ask.js" defer></script>
+<script src="assets/listen.js" defer></script>
+</head>
+<body>
+<header id="bar">
+  <select id="league" aria-label="League"></select>
+  <select id="by" aria-label="View">
+    <option value="tab">By Tab</option>
+    <option value="item">By Item</option>
+  </select>
+  <nav id="searches"></nav>
+</header>
+<main>
+  <section id="form-pane" class="pane" aria-label="Search">
+    <form id="form" autocomplete="off"></form>
+  </section>
+  <section id="list-pane" class="pane" aria-label="Items">
+    <div id="list" tabindex="0">
+      <div id="heads"></div>
+      <div id="body"><div id="spacer"></div></div>
+    </div>
+    <div id="choose" hidden></div>
+  </section>
+  <section id="card-pane" class="pane" aria-label="Item">
+    <article id="card"></article>
+  </section>
+</main>
+<footer id="status">
+  <span id="counted"></span>
+  <code id="query"></code>
+  <span id="failed"></span>
+</footer>
+</body>
+</html>

@@ -25,9 +25,9 @@
 # cannot be written costs one line on stderr, never the verdict.
 #
 # The `artifacts` stage (C197, the test run's executables; retired, its
-# reason is this comment) hashes the three executables a frontend spawns
-# or a driver starts (`acq`, `acqd`, `acq-mcp` in cargo's `debug`
-# directory), runs `cargo build --workspace`, and fails if the build
+# reason is this comment) hashes the executables a frontend spawns, a
+# driver starts or a person launches (`acq`, `acqd`, `acq-mcp`,
+# `acq-desktop` in cargo's `debug` directory), runs `cargo build --workspace`, and fails if the build
 # compiled anything or any hash moved. A `--workspace` test run writes
 # them as the plain build does (one feature graph for both, and an
 # integration test in every binary's crate, so cargo writes each binary
@@ -118,7 +118,7 @@ VERDICTS=runs/gate/verdicts.tsv
 # it reports at another path (a configured or cross target) fails the
 # stage by name; a hash command that fails, or a digest that is not 64
 # hex characters, fails it before any comparison.
-ARTIFACTS=(acq acqd acq-mcp)
+ARTIFACTS=(acq acqd acq-mcp acq-desktop)
 
 # The SHA-256 of `$1`, or the stage's failure naming it.
 artifact_hash() {

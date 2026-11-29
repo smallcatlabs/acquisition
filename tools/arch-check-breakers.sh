@@ -64,7 +64,7 @@ owned=(crates/acquisition-helper crates/acquisition-client/src/zz_breaker.rs cra
        crates/acquisition-mcp/src/zz_breaker.rs crates/acquisition-search/src/zz_breaker.rs crates/acquisition-cli/tests/zz_breaker.rs
        crates/acquisition-daemon/src/zz_breaker.rs crates/acquisition-transport/src/zz_breaker.rs
        crates/acquisition-store/examples/zz_breaker.rs crates/acquisition-daemon/src/daemon/tests/zz_breaker.rs
-       crates/acquisition-window/src/zz_breaker.rs)
+       crates/acquisition-window/src/zz_breaker.rs crates/acquisition-desktop/src/zz_breaker.rs)
 for p in "${owned[@]}"; do
   if [[ -e $p || -L $p ]]; then
     echo "refusing to start: $p exists, and the suite would delete it on every restore"; exit 2
@@ -77,7 +77,7 @@ files=(Cargo.toml Cargo.lock crates/acquisition-plan/Cargo.toml crates/acquisiti
        crates/acquisition-daemon/src/ratelimit.rs crates/acquisition-daemon/src/auth.rs crates/acquisition-daemon/src/daemon/kinds.rs
        crates/acquisition-transport/Cargo.toml crates/acquisition-daemon/src/ratelimit/choke.rs crates/acquisition-daemon/src/daemon.rs
        .cargo/mutants.toml crates/acquisition-daemon/src/ratelimit/limiter.rs crates/acquisition-loopback/Cargo.toml
-       crates/acquisition-window/Cargo.toml)
+       crates/acquisition-window/Cargo.toml crates/acquisition-desktop/Cargo.toml)
 for f in "${files[@]}"; do mkdir -p "$scratch/keep/$(dirname "$f")"; cp "$f" "$scratch/keep/$f"; done
 restore() {
   local f
@@ -242,6 +242,7 @@ run_case 'the listener crate links a member'                     refuse 'acquisi
 run_case 'the MCP links the listener crate'                      refuse 'acquisition-loopback   is linked by acquisition-mcp' adddep crates/acquisition-mcp/Cargo.toml "$LP"
 run_case 'the daemon links the listener crate'                   refuse 'acquisition-daemon     links acquisition-loopback —' adddep crates/acquisition-daemon/Cargo.toml "$LP"
 run_case 'the search links the listener crate'                   refuse 'acquisition-search     links acquisition-loopback —' adddep crates/acquisition-search/Cargo.toml "$LP"
+run_case 'the desktop program links the daemon'                  refuse 'acquisition-daemon     is linked by acquisition-desktop' adddep crates/acquisition-desktop/Cargo.toml 'acquisition-daemon = { path = "../acquisition-daemon" }'
 echo '== the code: the crate of a window'"'"'s rules (C208)'
 WM=crates/acquisition-window/Cargo.toml
 run_case 'the window'"'"'s rules as they stand'                      pass   'nothing ∌ window' none
@@ -358,6 +359,17 @@ run_case 'the MCP builds an apply'"'"'s parameters'                refuse "$DR" 
 run_case 'the CLI asks for a quote'                              refuse "$DR" door_in acquisition-cli 'client.quote(jobs, None)'
 run_case 'the MCP reads the ledger'                              refuse "$DR" door_in acquisition-mcp 'Persisted::observe(provider)'
 run_case 'the CLI opens the use door'                            refuse "$DR" door_in acquisition-cli 'Client::connect(options)'
+run_case 'the desktop program opens a facts file read-only'      refuse "$DR" door_in acquisition-desktop 'Store::open_read_only(path)'
+run_case 'the desktop program opens an intent file read-only'    refuse "$DR" door_in acquisition-desktop 'Annotations::open_read_only_for(dir, uuid)'
+
+echo '== the code: a frontend serves a page only through the listener'"'"'s crate (C207, #404)'
+SV='binds or serves a listener of its own'
+run_case 'the desktop program binds a socket of its own'         refuse "$SV" door_in acquisition-desktop 'tokio::net::TcpListener::bind(at)'
+run_case 'the CLI serves its routes with axum itself'            refuse "$SV" door_in acquisition-cli 'axum::serve(socket, app)'
+run_case 'the MCP binds a socket of the standard library'        refuse "$SV" door_in acquisition-mcp 'std::net::TcpListener::bind(at)'
+run_case 'the window'"'"'s rules bind a socket'                       refuse "$SV" window_src 'TcpListener::bind(at)'
+listen_note() { printf '// the listener'"'"'s crate binds the TcpListener a page is served on (C207)\n' >crates/acquisition-desktop/src/zz_breaker.rs; }
+run_case 'a comment in the desktop program names a listener'     pass   'frontends ∌ a listener of their own' listen_note
 
 echo '== the code: a group'"'"'s meaning has one reader (the build plan, step 4b)'
 GR="a group's tree is named outside"

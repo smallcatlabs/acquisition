@@ -1,0 +1,150 @@
+/* The window's layout, as the C++ app's: a bar, then the form, the list
+   and the card side by side, then a status line. The document never
+   scrolls; each pane scrolls itself. Every row of the list is one
+   height, which the drawer reads from --row. */
+:root {
+  --row: 22px;
+  --ink: #1d1d1f;
+  --dim: #7a7a80;
+  --line: #d6d6db;
+  --pane: #ffffff;
+  --ground: #f2f2f5;
+  --pick: #cfe0fb;
+  --fault: #fbe1e1;
+  --fault-line: #c9302c;
+  color-scheme: light;
+}
+
+html, body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--ground);
+}
+
+#bar, #status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+#bar { border-bottom: 1px solid var(--line); }
+#status { border-top: 1px solid var(--line); color: var(--dim); }
+#status #failed { color: var(--fault-line); }
+#searches .search { padding: 2px 8px; }
+#searches .shown { font-weight: 600; }
+#searches .count { margin-left: 4px; color: var(--dim); font-weight: normal; }
+
+main {
+  display: grid;
+  grid-template-columns: minmax(150px, 2fr) minmax(0, 5fr) minmax(14em, 20em);
+  min-height: 0;
+  min-width: 0;
+}
+
+.pane {
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  background: var(--pane);
+  border-right: 1px solid var(--line);
+}
+
+/* the form */
+#form { padding: 4px 0 8px; }
+.line {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+}
+.line.group-start { margin-top: 8px; }
+.line label { color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+.inputs { display: flex; gap: 4px; min-width: 0; }
+.inputs input[type="text"], .inputs select, .inputs textarea {
+  flex: 1 1 0;
+  min-width: 0;
+  box-sizing: border-box;
+  font: inherit;
+}
+.inputs textarea { resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.fault { background: var(--fault); border-color: var(--fault-line); }
+.refusal { margin: 4px 6px; padding: 4px 6px; border-left: 3px solid var(--fault-line); }
+.refusal p { margin: 0 0 2px; }
+.refusal code { display: block; }
+
+/* the list */
+#list-pane { display: flex; flex-direction: column; overflow: hidden; }
+#list { flex: 1; min-height: 0; overflow: auto; outline: none; }
+#list:focus-visible { box-shadow: inset 0 0 0 2px var(--pick); }
+#heads, #body { min-width: calc(14em + var(--rest, 0) * 3.6em); }
+#heads, .row.item {
+  display: grid;
+  grid-template-columns: minmax(14em, 1fr) repeat(var(--rest, 0), 3.6em);
+}
+#heads {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: var(--row);
+  line-height: var(--row);
+  background: var(--ground);
+  border-bottom: 1px solid var(--line);
+}
+#heads .head { padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#heads .head:not(:first-child) { text-align: right; }
+#heads .orders { cursor: pointer; }
+#body { position: relative; }
+.row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--row);
+  line-height: var(--row);
+  white-space: nowrap;
+  overflow: hidden;
+  box-sizing: border-box;
+  cursor: default;
+}
+.row .cell { padding: 0 4px; overflow: hidden; text-overflow: ellipsis; }
+.row .cell:first-child { padding-left: calc(4px + var(--depth, 0) * 1.2em); }
+.row .cell:not(:first-child) { text-align: right; }
+.row.place {
+  display: flex;
+  gap: 4px;
+  padding: 0 8px 0 calc(4px + var(--depth, 0) * 1.2em);
+  font-weight: 600;
+}
+.row.place .mark { width: 1em; }
+.row.place .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.row.place .count { color: var(--dim); font-weight: normal; }
+.row.place.never .name { color: var(--dim); }
+.row.picked { background: var(--pick); }
+.refused #body { opacity: 0.45; }
+.row.item[data-rarity="Magic"] .cell:first-child { color: #3b5bdb; }
+.row.item[data-rarity="Rare"] .cell:first-child { color: #9a7b00; }
+.row.item[data-rarity="Unique"] .cell:first-child { color: #b35400; }
+#choose { padding: 8px; }
+#choose button { display: block; margin: 4px 0; font: inherit; }
+
+/* the card */
+#card { padding: 8px 10px; }
+#card .art { float: right; max-width: 64px; max-height: 128px; }
+#card .name { margin: 0; font-size: 15px; }
+#card[data-rarity="Magic"] .name { color: #3b5bdb; }
+#card[data-rarity="Rare"] .name { color: #9a7b00; }
+#card[data-rarity="Unique"] .name { color: #b35400; }
+#card .section { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+#card .section p { margin: 0; }
+#card .section[data-kind="note"] { font-style: italic; }
+#card .lies { margin-top: 8px; color: var(--dim); }

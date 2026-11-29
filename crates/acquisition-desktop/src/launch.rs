@@ -1,0 +1,170 @@
+//! The launch: where the window opens and when the program ends.
+//!
+//! The URL is the first line on stdout, whatever follows. With
+//! `--no-window` the program serves until Ctrl-C. Otherwise it starts a
+//! Chromium-family browser (`--browser`, else the first the listener's
+//! crate knows where it installs, `acquisition_loopback::known_browsers`)
+//! as an app window, `--app=<url>`, on a profile made for this launch
+//! under the system's temporary folder, and ends when that browser
+//! process does; Ctrl-C ends the browser and the program. The profile is
+//! removed as the program ends, so no launch leaves one, and none is ever
+//! the person's own. With no browser found it opens the default browser
+//! (`acquisition_loopback::open_browser`), says so, and serves until
+//! Ctrl-C.
+
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::Duration;
+
+use acquisition_loopback::Guarded;
+use anyhow::{Context as _, Result, bail};
+
+/// Where the window opens.
+pub enum Opener {
+    /// Nowhere: the address alone.
+    Nowhere,
+    /// An app window of this browser.
+    App(PathBuf),
+    /// The default browser, none of the known ones found.
+    Default,
+}
+
+impl Opener {
+    /// The opener the flags choose; a `--browser` that is no file is a
+    /// refusal, before anything is bound.
+    pub fn chosen(no_window: bool, named: Option<&Path>) -> Result<Opener> {
+        if no_window {
+            return Ok(Opener::Nowhere);
+        }
+        match named {
+            Some(path) if path.is_file() => Ok(Opener::App(path.to_path_buf())),
+            Some(path) => bail!(
+                "--browser names {}, which is no file: name the executable of a \
+                 Chromium-family browser (Chrome, Brave, Edge or Chromium)",
+                path.display()
+            ),
+            None => Ok(acquisition_loopback::known_browsers()
+                .into_iter()
+                .find(|path| path.is_file())
+                .map_or(Opener::Default, Opener::App)),
+        }
+    }
+}
+
+/// Print `line` on stdout at once: a launcher reads the URL as it comes.
+fn say(line: &str) {
+    println!("{line}");
+    std::io::stdout().flush().ok();
+}
+
+/// Print the URL, open the window as `opener` says, and serve `app` until
+/// the program ends (the module doc).
+pub async fn serve(app: Guarded, url: &str, opener: Opener) -> Result<()> {
+    say(url);
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    match opener {
+        Opener::Nowhere => {
+            say("(open that address in your browser; Ctrl-C stops the window's server)");
+            app.serve(ctrl_c).await?;
+        }
+        Opener::Default => {
+            let words = if acquisition_loopback::open_browser(url) {
+                "(no Chrome, Brave, Edge or Chromium was found, so the window opened in your \
+                 default browser; Ctrl-C stops its server)"
+            } else {
+                "(no Chrome, Brave, Edge or Chromium was found and no browser could be opened: \
+                 open that address in your browser; Ctrl-C stops the window's server)"
+            };
+            say(words);
+            app.serve(ctrl_c).await?;
+        }
+        Opener::App(browser) => {
+            let profile = Profile::make()?;
+            let spawned = tokio::process::Command::new(&browser)
+                .args(window_args(url, &profile.0))
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .kill_on_drop(true)
+                .spawn()
+                .with_context(|| format!("starting the browser {}", browser.display()));
+            let mut child = match spawned {
+                Ok(child) => child,
+                Err(e) => {
+                    profile.remove();
+                    return Err(e);
+                }
+            };
+            say("(the window is open: closing it, or Ctrl-C here, ends the program)");
+            let ended = async move {
+                tokio::select! {
+                    _ = child.wait() => {}
+                    _ = ctrl_c => {
+                        let _ = child.kill().await;
+                    }
+                }
+            };
+            let served = app.serve(ended).await;
+            profile.remove();
+            served?;
+        }
+    }
+    Ok(())
+}
+
+/// The browser's arguments: the page as an app window at the C++ app's
+/// size, on `profile`, with what it would do in the background or for an
+/// account of its own off.
+fn window_args(url: &str, profile: &Path) -> Vec<String> {
+    vec![
+        format!("--app={url}"),
+        format!("--user-data-dir={}", profile.display()),
+        "--window-size=1280,760".to_string(),
+        "--no-first-run".to_string(),
+        "--no-default-browser-check".to_string(),
+        "--disable-background-networking".to_string(),
+        "--disable-component-update".to_string(),
+        "--disable-sync".to_string(),
+        "--disable-extensions".to_string(),
+    ]
+}
+
+/// A browser profile made for one launch, under the system's temporary
+/// folder.
+struct Profile(PathBuf);
+
+impl Profile {
+    fn make() -> Result<Profile> {
+        let dir = std::env::temp_dir().join(format!("acq-desktop-{}", std::process::id()));
+        // a folder of a process gone before, under the same id
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir)
+            .with_context(|| format!("making the window's browser profile {}", dir.display()))?;
+        Ok(Profile(dir))
+    }
+
+    /// Remove the profile. A browser's helper processes can hold its
+    /// files a moment after the browser itself has exited (Windows keeps
+    /// a held file), so a failed removal is tried again for a few
+    /// seconds, then said on stderr.
+    fn remove(self) {
+        let mut last = None;
+        for _ in 0..50 {
+            match std::fs::remove_dir_all(&self.0) {
+                Ok(()) => return,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+                Err(e) => last = Some(e),
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        if let Some(e) = last {
+            eprintln!(
+                "acq-desktop: the window's browser profile {} could not be removed: {e}",
+                self.0.display()
+            );
+        }
+    }
+}

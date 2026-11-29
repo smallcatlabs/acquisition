@@ -64,6 +64,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "acquisition-desktop"
+version = "1.0.0-alpha.1"
+dependencies = [
+ "acquisition-client",
+ "acquisition-loopback",
+ "acquisition-plan",
+ "acquisition-protocol",
+ "acquisition-search",
+ "acquisition-store",
+ "acquisition-verbs",
+ "acquisition-window",
+ "anyhow",
+ "axum",
+ "clap",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "acquisition-loopback"
 version = "1.0.0-alpha.1"
 dependencies = [

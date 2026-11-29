@@ -1,0 +1,46 @@
+[package]
+name = "acquisition-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+# One test binary of modules (`tests/main.rs`, C122): named below, never
+# discovered.
+autotests = false
+
+# The desktop window (C202): a program that holds one account's corpus in
+# memory and serves one page that draws it. It opens the account through
+# the verbs' read-only door (C124), answers each ask with the window's
+# rules (C208), and serves on the loopback listener's guard (C207). It
+# connects to no daemon. Its dependencies are ones the CLI declares, at
+# the same features; a feature pin stands in the CLI's one block (C84,
+# the artifact mismatch), never here.
+
+[[bin]]
+name = "acq-desktop"
+path = "src/main.rs"
+
+[dependencies]
+acquisition-verbs = { path = "../acquisition-verbs" }
+acquisition-window = { path = "../acquisition-window" }
+acquisition-loopback = { path = "../acquisition-loopback" }
+acquisition-search = { path = "../acquisition-search" }
+acquisition-store = { path = "../acquisition-store" }
+tokio.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "query", "form"] }
+
+[dev-dependencies]
+# the shared process harness (`acquisition-client/tests/harness`), which
+# reads a daemon's state through the client and the protocol, and the
+# seeded world, written through the planner's typed puts
+acquisition-client = { path = "../acquisition-client" }
+acquisition-protocol = { path = "../acquisition-protocol" }
+acquisition-plan = { path = "../acquisition-plan" }
+
+[[test]]
+name = "main"
+path = "tests/main.rs"

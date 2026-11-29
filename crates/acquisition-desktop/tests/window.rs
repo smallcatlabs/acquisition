@@ -1,0 +1,438 @@
+//! The browser-driven check (C187) of the window's page: `acq-desktop
+//! --no-window` over the seeded world with a tab of 1,200 items recorded
+//! beside it (`harness::world`), its page loaded in the headless browser
+//! the harness starts and driven as a user's keys and pointer would. What
+//! the page draws is compared with what `POST /ask` answers for the same
+//! ask, so each check holds the page to the window's rules and holds no
+//! rule of its own.
+
+use serde_json::{Value, json};
+
+use crate::harness::{self, Desktop, Page, Scratch, seeded};
+
+/// The page's list, the name input, the query box.
+const LIST: &str = "document.getElementById('list')";
+const NAME: &str = "document.querySelector('[data-input=\"name\"]')";
+const QUERY: &str = "document.querySelector('[data-input=\"query\"]')";
+
+/// The program over the world, its page open at `width` × `height`, the
+/// first document drawn.
+fn opened(tag: &str, more: &[&str], width: u32, height: u32) -> (Scratch, Desktop, Page) {
+    let scratch = harness::world(tag);
+    let desk = harness::start(&scratch.0, more);
+    let mut page = Page::blank(&harness::profile_of(&scratch));
+    size(&mut page, width, height);
+    page.navigate(&desk.url);
+    page.cdp
+        .until("document.getElementById('league').options.length > 0");
+    (scratch, desk, page)
+}
+
+fn size(page: &mut Page, width: u32, height: u32) {
+    page.cdp.call(
+        "Emulation.setDeviceMetricsOverride",
+        json!({ "width": width, "height": height, "deviceScaleFactor": 1, "mobile": false }),
+    );
+}
+
+/// The address the page holds in its URL.
+fn address(page: &mut Page) -> String {
+    page.cdp
+        .eval("decodeURIComponent(location.hash.slice(1))")
+        .as_str()
+        .expect("an address")
+        .to_string()
+}
+
+/// The place head of `place` in the list, drawn.
+fn head(place: &str) -> String {
+    format!("document.querySelector('#body .row.place[data-place=\"{place}\"]')")
+}
+
+/// The item row of `id` in the list, drawn.
+fn item(id: &str) -> String {
+    format!("document.querySelector('#body .row.item[data-id=\"{id}\"]')")
+}
+
+/// The long tab opened by a click on its head, once its rows are drawn.
+fn open_bulk(page: &mut Page) {
+    page.cdp
+        .until(&format!("{} !== null", head(harness::BULK_TAB)));
+    page.cdp.click(&head(harness::BULK_TAB));
+    let bulk = head(harness::BULK_TAB);
+    page.cdp.until(&format!(
+        "{bulk} !== null && {bulk}.querySelector('.mark').textContent === '\\u25be'"
+    ));
+}
+
+/// The rows the view shows, read off the page: each row's index, where it
+/// is drawn, and what it shows; once every row in view is held.
+fn in_view(page: &mut Page) -> Value {
+    page.cdp.until(
+        "(() => { const v = Drawer.view(); return Drawer.holds(v.first, v.first + v.shown - 1); })()",
+    );
+    page.cdp.eval(
+        "(() => { const v = Drawer.view(); const rows = []; \
+           for (let at = v.first; at < v.first + v.shown; at += 1) { \
+             const el = document.querySelector(`#body .row[data-row=\"${at}\"]`); \
+             if (!el) continue; \
+             rows.push(el.dataset.id !== undefined \
+               ? { row: at, top: el.offsetTop, id: el.dataset.id, cells: Array.from(el.children, (c) => c.textContent) } \
+               : { row: at, top: el.offsetTop, place: el.dataset.place ?? '', name: el.querySelector('.name').textContent, \
+                   count: el.querySelector('.count').textContent }); } \
+           return { first: v.first, shown: v.shown, h: v.h, rows }; })()",
+    )
+}
+
+/// The rows `POST /ask` answers for `address` and `count` rows from
+/// `first`, as [`in_view`] reads them off the page.
+fn answered(desk: &Desktop, address: &str, first: u64, count: u64) -> Vec<Value> {
+    let document = desk
+        .ask(&json!({ "address": address, "rows": { "at": { "row": first }, "count": count } }));
+    document["body"]["drawn"]["list"]["drawn"]
+        .as_array()
+        .expect("the rows drawn")
+        .iter()
+        .map(|row| match (&row["head"], &row["item"]) {
+            (head, Value::Null) => {
+                json!({ "row": head["row"], "place": head["place"], "name": head["name"],
+                                           "count": head["count"].to_string() })
+            }
+            (_, item) => json!({ "row": item["row"], "id": item["id"], "cells": item["cells"] }),
+        })
+        .collect()
+}
+
+/// [`in_view`] held to [`answered`]: the same rows, in order, each drawn
+/// at its index times the row's height.
+fn shows_the_answer(page: &mut Page, desk: &Desktop, at: &str) -> Value {
+    let view = in_view(page);
+    let (first, shown, h) = (
+        view["first"].as_u64().unwrap(),
+        view["shown"].as_u64().unwrap(),
+        view["h"].as_f64().unwrap(),
+    );
+    let address = address(page);
+    let mut drawn = Vec::new();
+    for row in view["rows"].as_array().unwrap() {
+        let mut row = row.clone();
+        let top = row
+            .as_object_mut()
+            .unwrap()
+            .shift_remove("top")
+            .unwrap()
+            .as_f64()
+            .unwrap();
+        assert_eq!(top, row["row"].as_f64().unwrap() * h, "{at}: {row}");
+        drawn.push(row);
+    }
+    assert!(!drawn.is_empty(), "{at}: no row in view");
+    assert_eq!(drawn, answered(desk, &address, first, shown), "{at}");
+    view
+}
+
+/// The layout at two sizes, the C++ app's and a small one: the document
+/// never scrolls, at its start or after the panes are scrolled; the list,
+/// several views long, scrolls itself; and the form, made longer than its
+/// pane as a person drags its query box taller, scrolls itself.
+#[test]
+fn the_document_never_scrolls_and_each_pane_does() {
+    let (_scratch, _desk, mut page) = opened("layout", &["--league", "Standard"], 1280, 720);
+    open_bulk(&mut page);
+    for (width, height) in [(1280, 720), (800, 500)] {
+        size(&mut page, width, height);
+        page.cdp
+            .eval(&format!("{QUERY}.style.height = '{}px'; true", height * 2));
+        let scrolled = page.cdp.eval(&format!(
+            "new Promise((done) => {{ const form = document.getElementById('form-pane'); \
+               {LIST}.scrollTop = 4000; form.scrollTop = 300; \
+               requestAnimationFrame(() => {{ const doc = document.scrollingElement; done({{ \
+                 doc: [doc.scrollHeight - doc.clientHeight, doc.scrollWidth - doc.clientWidth, doc.scrollTop], \
+                 list: [{LIST}.scrollHeight > {LIST}.clientHeight, {LIST}.scrollTop], \
+                 form: [form.scrollHeight > form.clientHeight, form.scrollTop] }}); }}); }})"
+        ));
+        assert_eq!(
+            scrolled["doc"],
+            json!([0, 0, 0]),
+            "{width}×{height}: {scrolled}"
+        );
+        assert_eq!(scrolled["list"][0], true, "{width}×{height}: {scrolled}");
+        assert!(
+            scrolled["list"][1].as_f64().unwrap() > 0.0,
+            "{width}×{height}: {scrolled}"
+        );
+        assert_eq!(
+            scrolled["form"],
+            json!([true, 300]),
+            "{width}×{height}: {scrolled}"
+        );
+    }
+}
+
+/// The seeded world's hostile tab and its item's note, each drawn as its
+/// own characters: the tab's head, the league chosen in the bar, shows the
+/// name as written and no element of its markup; the item, picked by a
+/// click, shows its note as its card's last section, as written.
+#[test]
+fn the_hostile_names_are_drawn_as_their_own_characters() {
+    let (_scratch, _desk, mut page) = opened("hostile", &[], 1280, 720);
+    // the window opens on the leagues to choose from
+    page.cdp.until("!document.getElementById('choose').hidden");
+    page.cdp.click(
+        "Array.from(document.querySelectorAll('#choose button')).find((b) => b.dataset.name === 'Hardcore' && b.dataset.realm === 'pc')",
+    );
+    page.cdp
+        .until(&format!("{} !== null", head(seeded::HOSTILE_TAB)));
+    let name = page.cdp.eval(&format!(
+        "{}.querySelector('.name').textContent",
+        head(seeded::HOSTILE_TAB)
+    ));
+    assert_eq!(name, json!(seeded::HOSTILE_TAB_NAME));
+    page.cdp.click(&head(seeded::HOSTILE_TAB));
+    page.cdp
+        .until(&format!("{} !== null", item(seeded::HOSTILE_ITEM)));
+    page.cdp.click(&item(seeded::HOSTILE_ITEM));
+    page.cdp
+        .until("document.querySelector('#card [data-kind=\"note\"]') !== null");
+    let note = page
+        .cdp
+        .eval("document.querySelector('#card .section:last-of-type').dataset.kind + '|' + document.querySelector('#card [data-kind=\"note\"]').textContent");
+    assert_eq!(note, json!(format!("note|{}", seeded::HOSTILE_NOTE)));
+    assert_eq!(
+        page.cdp
+            .eval("document.querySelectorAll('main script, main b, main i').length"),
+        json!(0),
+        "markup of a name or a note became elements"
+    );
+}
+
+/// The list's window: at the long tab's top, its middle and its end, the
+/// rows in view are the rows `POST /ask` answers for the same rows wanted,
+/// each drawn at its index times the row's height.
+#[test]
+fn the_rows_in_view_are_those_the_window_answers() {
+    let (_scratch, desk, mut page) = opened("rows", &["--league", "Standard"], 1000, 600);
+    open_bulk(&mut page);
+    let rows = page
+        .cdp
+        .eval("Math.round(document.getElementById('spacer').offsetHeight / Drawer.view().h)")
+        .as_u64()
+        .unwrap();
+    assert!(
+        rows > harness::BULK as u64,
+        "the list holds the long tab: {rows} rows"
+    );
+    for (at, scroll) in [
+        ("the top", "0".to_string()),
+        ("the middle", format!("{LIST}.scrollHeight / 2")),
+        ("the end", format!("{LIST}.scrollHeight")),
+        ("the top again", "0".to_string()),
+    ] {
+        page.cdp.eval(&format!("{LIST}.scrollTop = {scroll}; true"));
+        let view = shows_the_answer(&mut page, &desk, at);
+        if at == "the end" {
+            let last = view["rows"].as_array().unwrap().last().unwrap()["row"].clone();
+            assert_eq!(last, json!(rows - 1), "the end shows the last row");
+        }
+    }
+}
+
+/// A reload draws the same search and pick, and the rows at the pick:
+/// a name typed, the last item picked by its key, then the page loaded
+/// again from its URL alone.
+#[test]
+fn a_reload_draws_the_same_search_and_pick_and_the_rows_at_the_pick() {
+    let (_scratch, desk, mut page) = opened("reload", &["--league", "Standard"], 1000, 600);
+    page.cdp.click(NAME);
+    page.cdp.keys("bulk 11");
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('bulk 11')");
+    page.cdp.click(LIST);
+    page.cdp.press("End");
+    page.cdp.until(&format!(
+        "{} !== null && {}.classList.contains('picked')",
+        item("b1199"),
+        item("b1199")
+    ));
+    let before = address(&mut page);
+    page.cdp.call("Page.reload", json!({}));
+    page.loaded_again();
+    page.cdp.until(&format!(
+        "{} !== null && {}.classList.contains('picked')",
+        item("b1199"),
+        item("b1199")
+    ));
+    assert_eq!(page.cdp.eval(&format!("{NAME}.value")), json!("bulk 11"));
+    assert_eq!(address(&mut page), before);
+    assert_eq!(
+        page.cdp
+            .eval("document.querySelector('#card .name').textContent"),
+        json!("Bulk 1199")
+    );
+    let view = shows_the_answer(&mut page, &desk, "after the reload");
+    assert!(
+        view["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["id"] == "b1199"),
+        "the pick's row is in view: {view}"
+    );
+}
+
+/// Text typed while an ask is held is never rewritten, and the list
+/// settles on the last text typed: the first letter's ask held by the
+/// debugging protocol's `Fetch` domain, the rest typed meanwhile, then the
+/// ask let go; its answer lands under the text as typed, and the next ask
+/// carries the whole text, which the list then draws.
+#[test]
+fn text_typed_while_an_ask_is_held_is_never_rewritten() {
+    let (_scratch, desk, mut page) = opened("typed", &["--league", "Standard"], 1000, 600);
+    page.cdp.click(NAME);
+    page.cdp.call(
+        "Fetch.enable",
+        json!({ "patterns": [{ "urlPattern": "*/ask", "requestStage": "Request" }] }),
+    );
+    page.cdp.keys("b");
+    let held = page.cdp.event("Fetch.requestPaused");
+    let sent: Value =
+        serde_json::from_str(held["params"]["request"]["postData"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        sent["acts"],
+        json!([{ "edit": { "input": "name", "text": "b" } }])
+    );
+    page.cdp.keys("ulk 0007");
+    assert_eq!(page.cdp.eval(&format!("{NAME}.value")), json!("bulk 0007"));
+    page.cdp.call("Fetch.disable", json!({}));
+    page.cdp.reply(
+        "Fetch.continueRequest",
+        json!({ "requestId": held["params"]["requestId"] }),
+    );
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('bulk 0007')");
+    assert_eq!(page.cdp.eval(&format!("{NAME}.value")), json!("bulk 0007"));
+    assert_eq!(
+        page.cdp.eval(&format!("document.activeElement === {NAME}")),
+        json!(true),
+        "the focus moved"
+    );
+    page.cdp.until(&format!("{} !== null", item("b0007")));
+    shows_the_answer(&mut page, &desk, "the last text typed");
+}
+
+/// A head's click opens and closes its place, its count drawn; in the
+/// list the keys move the pick, into rows never drawn, and bring it into
+/// view.
+#[test]
+fn a_heads_click_toggles_it_and_the_keys_move_the_pick_into_view() {
+    let (_scratch, desk, mut page) = opened("keys", &["--league", "Standard"], 1000, 600);
+    let bulk = head(harness::BULK_TAB);
+    page.cdp.until(&format!("{bulk} !== null"));
+    let shut = page
+        .cdp
+        .eval("document.getElementById('spacer').offsetHeight");
+    assert_eq!(
+        page.cdp
+            .eval(&format!("{bulk}.querySelector('.count').textContent")),
+        json!(harness::BULK.to_string())
+    );
+    open_bulk(&mut page);
+    assert_eq!(
+        page.cdp.eval(&format!("{} === null", item("b1199"))),
+        json!(true),
+        "the last row was drawn before the key moved there"
+    );
+    page.cdp.click(LIST);
+    page.cdp.press("End");
+    page.cdp.until(&format!(
+        "{} !== null && {}.classList.contains('picked')",
+        item("b1199"),
+        item("b1199")
+    ));
+    let view = shows_the_answer(&mut page, &desk, "after End");
+    assert!(
+        view["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["id"] == "b1199"),
+        "End's pick is out of view: {view}"
+    );
+    // Home picks the first item's row, under the places' heads, and
+    // scrolls it into view at the top
+    page.cdp.press("Home");
+    page.cdp.until(&format!(
+        "{} !== null && {}.classList.contains('picked')",
+        item("b0000"),
+        item("b0000")
+    ));
+    let home = shows_the_answer(&mut page, &desk, "after Home");
+    assert_eq!(home["rows"][0]["id"], "b0000", "{home}");
+    // a page down and one more: the row a page and one below
+    let page_rows = page.cdp.eval("Drawer.view().page").as_u64().unwrap();
+    let below = format!("b{:04}", page_rows + 1);
+    page.cdp.press("PageDown");
+    page.cdp.press("ArrowDown");
+    page.cdp.until(&format!(
+        "{} !== null && {}.classList.contains('picked')",
+        item(&below),
+        item(&below)
+    ));
+    let moved = shows_the_answer(&mut page, &desk, "after PageDown and ArrowDown");
+    assert!(
+        moved["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["id"] == below.as_str()),
+        "the pick's row is out of view: {moved}"
+    );
+    page.cdp.eval(&format!("{LIST}.scrollTop = 0; true"));
+    page.cdp.until(&format!("{bulk} !== null"));
+    page.cdp.click(&bulk);
+    page.cdp.until(&format!(
+        "{bulk} !== null && {bulk}.querySelector('.mark').textContent === '\\u25b8'"
+    ));
+    assert_eq!(
+        page.cdp
+            .eval("document.getElementById('spacer').offsetHeight"),
+        shut,
+        "closed again, the list is as long as before it opened"
+    );
+}
+
+/// A form that makes no query keeps the rows the page shows, dimmed, and
+/// says the refusal's words by the form: the words `POST /ask` answers for
+/// the same text.
+#[test]
+fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
+    let (_scratch, desk, mut page) = opened("refused", &["--league", "Standard"], 1000, 600);
+    open_bulk(&mut page);
+    let held = page
+        .cdp
+        .eval("document.querySelectorAll('#body .row').length");
+    let before = address(&mut page);
+    page.cdp.click(QUERY);
+    page.cdp.keys("rarity=");
+    page.cdp
+        .until("document.getElementById('list-pane').classList.contains('refused')");
+    let refusal = desk.ask(&json!({ "address": before,
+        "acts": [{ "edit": { "input": "query", "text": "rarity=" } }] }));
+    let words = refusal["body"]["refused"]["error"]["message"].clone();
+    assert!(words.is_string(), "{refusal}");
+    page.cdp.until(&format!(
+        "document.querySelector('#form .refusal p') !== null && document.querySelector('#form .refusal p').textContent === {words}"
+    ));
+    assert_eq!(
+        page.cdp
+            .eval("document.querySelectorAll('#body .row').length"),
+        held,
+        "the rows shown were let go"
+    );
+    assert_eq!(
+        page.cdp
+            .eval("document.querySelector('#form .refusal').previousElementSibling.dataset.group"),
+        json!("query"),
+        "the words stand by the input they refuse"
+    );
+}

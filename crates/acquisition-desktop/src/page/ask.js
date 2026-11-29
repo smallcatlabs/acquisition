@@ -1,0 +1,101 @@
+// The asker: the one script that speaks to the program and writes the
+// address into the URL (`page.rs`, each script owns one thing).
+//
+// It holds the address, the acts not yet sent and the one ask in
+// flight. An act made while an ask is in flight waits, and every act
+// waiting rides the next ask, sent as the answer lands: so no answer
+// arrives out of order, none is discarded, and each is drawn. An edit of
+// the input the last act waiting edits takes that act's place: edits of
+// one input waiting side by side are one. A failed ask's acts wait again,
+// before any made since, and ride the next ask the page makes.
+'use strict';
+
+const Asker = (() => {
+  // the address the URL's fragment holds as the page opens, sent unread
+  let address = '';
+  try {
+    address = decodeURIComponent(location.hash.slice(1));
+  } catch (e) {
+    address = '';
+  }
+  let waiting = [];
+  let flying = false;
+  let rowsAsked = false;
+  // the next ask wants the rows around the pick: the first, and one
+  // carrying a move
+  let atPick = true;
+  let wanted = null;
+
+  function queue(acts) {
+    for (const act of acts) {
+      const last = waiting[waiting.length - 1];
+      if (act.edit && last && last.edit && last.edit.input === act.edit.input) {
+        waiting[waiting.length - 1] = act;
+      } else {
+        waiting.push(act);
+      }
+      if (act.move !== undefined) atPick = true;
+    }
+  }
+
+  // the inputs an act waiting edits, which the drawer leaves as typed
+  function editing() {
+    return new Set(waiting.filter((act) => act.edit).map((act) => act.edit.input));
+  }
+
+  function send() {
+    if (flying || wanted === null) return;
+    const acts = waiting;
+    const pick = atPick;
+    waiting = [];
+    atPick = false;
+    rowsAsked = false;
+    flying = true;
+    const ask = { address, acts, rows: wanted(pick) };
+    const failed = (words) => {
+      const later = waiting;
+      waiting = [];
+      queue(acts);
+      queue(later);
+      atPick = atPick || pick;
+      Drawer.failed(words);
+    };
+    fetch('ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(ask),
+    })
+      .then((reply) => reply.json().then((body) => ({ ok: reply.ok, body })))
+      .then(({ ok, body }) => {
+        flying = false;
+        if (!ok) {
+          failed(body.words);
+          return;
+        }
+        address = body.address;
+        history.replaceState(null, '', '#' + encodeURIComponent(address));
+        Drawer.failed(null);
+        Drawer.draw(body, editing());
+        if (waiting.length > 0 || rowsAsked) send();
+      }, () => {
+        flying = false;
+        failed('The window\'s program is not answering: it may have been stopped.');
+      });
+  }
+
+  return {
+    // the first ask, with the rows a page wants as `rows(atPick)` says
+    start(rows) {
+      wanted = rows;
+      send();
+    },
+    act(act) {
+      queue([act]);
+      send();
+    },
+    rows() {
+      rowsAsked = true;
+      send();
+    },
+  };
+})();
