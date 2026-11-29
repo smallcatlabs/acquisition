@@ -38,11 +38,13 @@ pristine copy it clones, nor anyone's own store.
   The window launched as a person launches it, over a clone: the program
   with no `--no-window`, its `--browser` a script written here that runs
   the Mac's Chrome with a debugging port on a free loopback port. The page
-  is reloaded eight times, two of them close together, each followed by a
-  wait over twice the program's grace (`launch::GRACE`, two seconds), and
-  the program must still answer an ask; the page is then closed, and the
-  program must end with success within five seconds, its browser gone and
-  its profile removed. A Chrome window opens on the screen for under a
+  is reloaded eight times: one pair a quarter of a second apart, one pair
+  sent back to back, the rest alone. After each reload or pair, a wait
+  over twice the program's grace (`launch::GRACE`, two seconds), and the
+  program must still answer an ask. Each new page must say it is there
+  (`POST /here`), and the tool notes how long after its navigation began
+  it did. The page is then closed, and the program must end with success
+  within five seconds, its browser gone and its profile removed. A Chrome window opens on the screen for under a
   minute. It exits 0 when every check holds, and appends its result as a
   JSON line.
 
@@ -833,6 +835,7 @@ def split(acts, asks, entries):
         if last is None:
             a["faults"].append("no resource timing for its ask")
             continue
+        a["in_flight"] = sent < a["t_input"]
         a["before"] = max(0.0, sent - a["t_input"])
         a["ask_ms"] = last - max(sent, a["t_input"])
         a["after"] = a["t_end"] - last
@@ -997,6 +1000,17 @@ def judge(args):
         out.append(f"| {NAMES[kind]} | {len(ans)} | {sum(bool(a.get('held')) for a in ans)} | {count('refused')} |"
                    f" {count('overtaken')} | {count('unfinished')} | {fmt(pct(tot, 50))} | {fmt(pct(tot, 90))} |"
                    f" {fmt(max(tot) if tot else None)} | {fmt(med('before'))} | {fmt(med('ask_ms'))} | {fmt(med('after'))} |")
+    keyed = kinds.get("key", [])
+    scrolled = [a for a in kinds.get("scroll", []) if a["outcome"] == "answered"]
+    out.append("")
+    out.append(f"Keystrokes: {sum(a['outcome'] == 'answered' for a in keyed)} answered;"
+               f" {sum(bool(a.get('replaced')) for a in keyed)} replaced by a later edit before their ask was sent"
+               f" (overtaken, not judged); {sum(a['outcome'] == 'overtaken' and not a.get('replaced') for a in keyed)}"
+               f" overtaken by a later answer.")
+    out.append(f"Scrolls of the wheel: {len(scrolled)} answered; {sum(bool(a.get('held')) for a in scrolled)} from rows"
+               f" held; {sum(bool(a.get('in_flight')) for a in scrolled)} on an ask already in flight at their input;"
+               f" {sum(a['ask'] is not None and not a.get('in_flight') and not a.get('held') for a in scrolled)}"
+               f" on an ask sent after it.")
     bar = []
 
     def line(name, xs, within, all_within, share=0.9, fails_judge=True):
@@ -1118,27 +1132,40 @@ def launch(args):
         answers = ("fetch('ask', {method: 'POST', headers: {'Content-Type': 'application/json'},"
                    " body: JSON.stringify({address: '', acts: [], rows: {at: {row: 0}, count: 1}})})"
                    ".then((r) => r.status)")
-        for k in range(8):
-            if k == 4:
-                # the pair close together: this reload a quarter of a
-                # second after the one before, well inside the grace
-                time.sleep(0.25)
-            else:
-                ws.until(f"document.readyState === 'complete' && {drawn}", f"the page drawn before reload {k + 1}")
-                if k > 0:
-                    time.sleep(2 * GRACE + 0.5)
-                    status = ws.js(answers)
-                    check(proc.poll() is None and status == 200,
-                          f"reload {k}{' (the second of the pair)' if k == 5 else ''}: the page drew, and {2 * GRACE + 0.5:.1f} s on the program still answers"
-                          f" an ask ({status})")
-            since = time.time() * 1000
+        # how long after its navigation began each page said it was there
+        # (`POST /here`): the old page leaves after that navigation began,
+        # so this bounds the time from a reload's leave to its new page's
+        # coming, which the grace must cover
+        here = ("(() => { const e = performance.getEntriesByType('resource')"
+                ".find((r) => /\\/here$/.test(r.name)); return e ? e.startTime : null; })()")
+        result["here_ms"] = []
+        # the eight reloads, by what follows each: the page drawn, a wait
+        # over twice the grace and an ask; or at once, after a quarter of a
+        # second or after nothing, the next reload, making a pair
+        after = ["wait", "wait", 0.25, "wait", 0.0, "wait", "wait", "wait"]
+        pairs = {4: " (the second of a pair a quarter of a second apart)",
+                 6: " (the second of a pair sent back to back)"}
+        # a new document is told from the one before the reload or the
+        # pair by its time origin: a pair sent back to back may make one
+        # document, whose origin can precede the second reload's send
+        before = ws.js("performance.timeOrigin")
+        for k, then in enumerate(after, 1):
             ws.call("Page.reload")
-            ws.until(f"performance.timeOrigin > {since}", f"reload {k + 1} begun")
-        ws.until(f"document.readyState === 'complete' && {drawn}", "the page drawn after the last reload")
-        time.sleep(2 * GRACE + 0.5)
-        status = ws.js(answers)
-        check(proc.poll() is None and status == 200,
-              f"reload 8: the page drew, and {2 * GRACE + 0.5:.1f} s on the program still answers an ask ({status})")
+            if then != "wait":
+                time.sleep(then)
+                continue
+            ws.until(f"performance.timeOrigin !== {before} && document.readyState === 'complete' && {drawn}",
+                     f"the page drawn after reload {k}")
+            before = ws.js("performance.timeOrigin")
+            result["here_ms"].append(ws.js(here))
+            time.sleep(2 * GRACE + 0.5)
+            status = ws.js(answers)
+            check(proc.poll() is None and status == 200,
+                  f"reload {k}{pairs.get(k, '')}: the page drew, and {2 * GRACE + 0.5:.1f} s on the program still"
+                  f" answers an ask ({status})")
+        said = [h for h in result["here_ms"] if h is not None]
+        check(len(said) == len(result["here_ms"]),
+              f"each page said it was there, at most {max(said, default=0):.0f} ms after its navigation began")
         profile = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"acq-desktop-{proc.pid}")
         check(os.path.isdir(profile), f"the program's browser profile is {profile}")
         closed = time.monotonic()
