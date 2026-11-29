@@ -559,12 +559,8 @@ impl Basis {
     /// The basis of what one read of `store` handed over, with the intent
     /// revision the prices were read at.
     pub(crate) fn of(store: &Store, header: &CorpusHeader, intent: i64) -> Basis {
-        use sha2::{Digest as _, Sha256};
-        let path = store.path();
-        let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-        let digest = Sha256::digest(path.as_os_str().as_encoded_bytes());
         Basis {
-            store: digest.iter().take(6).map(|b| format!("{b:02x}")).collect(),
+            store: store_name(store),
             account: header.account_uuid.clone(),
             build: env!("ACQ_SEARCH_BUILD").to_string(),
             snapshot: header.revision,
@@ -580,6 +576,16 @@ impl Basis {
             notes: NOTE_PARSER_VERSION,
         }
     }
+}
+
+/// The store's name in a basis: twelve hex digits of the SHA-256 of its
+/// file's canonical path (the module doc), read from no row.
+fn store_name(store: &Store) -> String {
+    use sha2::{Digest as _, Sha256};
+    let path = store.path();
+    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let digest = Sha256::digest(path.as_os_str().as_encoded_bytes());
+    digest.iter().take(6).map(|b| format!("{b:02x}")).collect()
 }
 
 /// The class table, or the error a build whose table does not load
@@ -896,14 +902,19 @@ impl Corpus {
     /// C98's check before every answer: whether this is the store the
     /// corpus was read from, its facts still stand at that revision, and
     /// the intent file at its.
+    ///
+    /// It compares each component of the basis that can differ — the
+    /// store's name, made from its path; the account the file records;
+    /// the revision's one row (`Store::revision`); the intent's revision
+    /// — and never reads the header a corpus is read with (#381): every
+    /// other component is this build's own constant.
     pub fn is_current(&self, store: &Store, intent: &Annotations) -> Result<bool, SearchError> {
-        let intent_revision = price::intent_revision(intent)?;
-        let now = store
-            .read_corpus(RealmScope::All, |header, _| {
-                Ok(Basis::of(store, header, intent_revision))
-            })
-            .map_err(SearchError::store)?;
-        Ok(now == self.basis)
+        if store_name(store) != self.basis.store
+            || store.account_uuids().map_err(SearchError::store)? != [self.basis.account.as_str()]
+        {
+            return Ok(false);
+        }
+        still_at(store, intent, &self.basis)
     }
 
     pub fn items(&self) -> &[Held] {
