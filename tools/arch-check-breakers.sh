@@ -287,7 +287,7 @@ p.write_text(s.replace(a, a + sys.argv[3], 1))
 PY
 }
 LET='        let production = acquisition_transport::Production::new(crate::provider::USER_AGENT);\n'
-BUILD='        let choke = ChokePoint::with_clock_and_rails(self.clock, rails, &self.provider.api_base);\n'
+BUILD='        let choke = ChokePoint::with_clock_and_rails(self.clock, rails, &self.provider);\n'
 run_case 'the one transport, the one choke point'                pass   'the production transport is named once' none
 run_case 'a second transport built in the daemon'                refuse "zz_breaker.rs:2 names the production transport outside the choke point's constructor: $PT" words crates/acquisition-daemon/src/zz_breaker.rs '// breaker\nfn f() { let _ = acquisition_transport::Production::new("x"); }\n'
 run_case 'the transport imported under another name'             refuse "zz_breaker.rs:1 names the production transport outside" words crates/acquisition-daemon/src/zz_breaker.rs 'use acquisition_transport::Production as Client;\nfn f() { let _ = Client::new("x"); }\n'
