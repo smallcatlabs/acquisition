@@ -1,8 +1,10 @@
 //! What each act leaves: the state, and the document of it.
 
-use acquisition_window::document::{Body, Control};
+use acquisition_store::{Endpoint, Store};
+use acquisition_window::document::{Body, Control, Row};
+use serde_json::json;
 
-use crate::world::{drawn, list, standard, state, world};
+use crate::world::{NOW, drawn, list, seeded, standard, state, world};
 
 #[test]
 fn a_window_in_no_league_lists_the_leagues_and_draws_nothing_until_one_is_chosen() {
@@ -42,6 +44,35 @@ fn a_window_in_no_league_lists_the_leagues_and_draws_nothing_until_one_is_chosen
         list(&chosen),
         "- f1 [2]\n  + c1 [2]\n+ m1 [2]\n+ t1 [2]\n+ t2 [4]\n+ t3 [0]\n+ ch1 [1]\n"
     );
+
+    // a page GGG gives no name, or the remove-only mark alone, is named
+    // by its id, as every answer names it
+    for given in ["", " (Remove-only)"] {
+        Store::open(&world.facts)
+            .unwrap()
+            .record(
+                &Endpoint::Stash {
+                    realm: seeded::PC.into(),
+                    league: seeded::STANDARD.into(),
+                    id: "m1".into(),
+                    sub: None,
+                },
+                &json!({ "realm": seeded::PC, "league": seeded::STANDARD }),
+                200,
+                &json!({ "stash": { "id": "m1", "name": "Maps", "type": "MapStash",
+                    "items": [seeded::orb(crate::world::OWN_ITEM, None)],
+                    "children": [{ "id": "s1", "name": given, "type": "MapStash",
+                        "metadata": { "items": 1 } }] } }),
+                NOW - 60,
+            )
+            .unwrap();
+        let open = world.after(&standard(), r#"[{"toggle":{"place":"m1"}}]"#);
+        let named = drawn(&open).list.drawn.iter().find_map(|row| match row {
+            Row::Head { place, name, .. } if place == "s1" => Some(name.clone()),
+            _ => None,
+        });
+        assert_eq!(named.as_deref(), Some("s1"), "{given:?}: {}", list(&open));
+    }
 }
 
 #[test]
@@ -305,4 +336,10 @@ fn a_key_moves_the_pick_to_the_item_its_row_lands_on_and_reveals_it() {
     // every place closed: no item's row, and nothing changes
     let (unmoved, pick, row) = moved(&standard(), r#"{"by":1}"#);
     assert_eq!((unmoved, pick, row), (standard(), None, None));
+    // an act after the move that changes nothing leaves its reveal
+    let still = world.after(
+        &first,
+        r#"[{"move":"last"},{"toggle":{"place":"no-such-place"}}]"#,
+    );
+    assert_eq!(drawn(&still).list.reveal, Some(10));
 }

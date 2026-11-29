@@ -106,8 +106,9 @@ impl Window {
         };
         let mut state = State::read(&ask.address);
         let mut reveal = None;
+        // a move's row is revealed while no later act changes the state
         for act in &ask.acts {
-            reveal = None;
+            let before = (!matches!(act, Act::Move(_))).then(|| state.clone());
             match act {
                 Act::Edit { input, text } => state.search_mut().edit(input, text),
                 Act::Order { column } => state.search_mut().order_by(column),
@@ -131,6 +132,9 @@ impl Window {
                         reveal = Some(row);
                     }
                 }
+            }
+            if before.is_some_and(|before| before != state) {
+                reveal = None;
             }
         }
         let folded = fold(state.search().texts());

@@ -20,6 +20,7 @@ use acquisition_search::answer::{
 };
 use acquisition_search::corpus::{Basis, Corpus};
 use acquisition_search::places::{Asking, HeldPlaces, Kind, Place, Reading, Row as PlaceRow};
+use acquisition_store::coverage::location_name;
 
 use crate::form::Meant;
 use crate::kept::Source;
@@ -155,7 +156,9 @@ impl Spot {
         };
         Some(Spot {
             id: place.id().to_string(),
-            name: place.name().to_string(),
+            // the store's one rule, so a place has one name on every line
+            // (an unnamed page by its id)
+            name: location_name(place.name()).unwrap_or_else(|| place.id().to_string()),
             kind: place.place,
             place: (place.place != Kind::Folder).then_some(at),
             own,
