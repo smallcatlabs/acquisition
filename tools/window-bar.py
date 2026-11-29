@@ -1133,11 +1133,16 @@ def launch(args):
                    " body: JSON.stringify({address: '', acts: [], rows: {at: {row: 0}, count: 1}})})"
                    ".then((r) => r.status)")
         # the gap the grace must cover: from the old page's leave to the new
-        # page's `POST /here`. The tool marks the old page before a reload
-        # so its `pagehide` writes the time into the tab's session storage
-        # (the launch's own profile, which the page never reads), and reads
-        # it from the new page beside its `here` and its navigation's start
+        # page's `POST /here`. Every page is marked, the first now and each
+        # later one before its own scripts, so its `pagehide` writes the
+        # time into the tab's session storage (the launch's own profile,
+        # which the page never reads); the new page reads back the last
+        # leave beside its `here` and its navigation's start, a page of a
+        # pair between included
         mark = "addEventListener('pagehide', () => sessionStorage.setItem('__left', String(Date.now()))); true"
+        ws.call("Page.enable")
+        ws.call("Page.addScriptToEvaluateOnNewDocument", source=mark)
+        ws.js(mark)
         here = ("(() => { const e = performance.getEntriesByType('resource')"
                 ".find((r) => /\\/here$/.test(r.name)); const left = Number(sessionStorage.getItem('__left'));"
                 " return e && left ? {here: e.startTime, gap: performance.timeOrigin + e.startTime - left,"
@@ -1154,8 +1159,6 @@ def launch(args):
         # document, whose origin can precede the second reload's send
         before = ws.js("performance.timeOrigin")
         for k, then in enumerate(after, 1):
-            if k == 1 or after[k - 2] == "wait":
-                ws.js(mark)
             ws.call("Page.reload")
             if then != "wait":
                 time.sleep(then)
