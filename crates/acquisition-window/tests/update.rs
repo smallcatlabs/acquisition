@@ -293,6 +293,22 @@ fn a_pick_draws_its_card_and_a_page_that_opens_at_the_pick_is_shown_its_row() {
         "its row is not in the list"
     );
     assert!(drawn(&hidden).card.is_some());
+
+    // an item's note is its card's last section, as written
+    let noted = world.after(
+        &standard(),
+        &format!(
+            r#"[{{"league":{{"realm":"pc","name":"Hardcore"}}}},{{"pick":{{"item":"{}"}}}}]"#,
+            seeded::HOSTILE_ITEM
+        ),
+    );
+    let card = drawn(&noted).card.as_ref().expect("a card");
+    assert_eq!(
+        card.sections
+            .last()
+            .map(|s| (s.kind.as_str(), s.lines.clone())),
+        Some(("note", vec![seeded::HOSTILE_NOTE.to_string()]))
+    );
 }
 
 #[test]

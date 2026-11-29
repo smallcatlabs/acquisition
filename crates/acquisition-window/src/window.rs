@@ -477,6 +477,9 @@ impl Listed<'_> {
             section(&line.line.source, line.line.text.clone());
         }
         let item = &shown.item;
+        if let Some(note) = &item.note {
+            section("note", note.clone());
+        }
         Ok(Some(Card {
             id: item.facts.id.clone(),
             name: names(&item.name, &item.typeline),
