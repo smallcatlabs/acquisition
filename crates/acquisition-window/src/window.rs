@@ -581,8 +581,13 @@ fn leagues(store: &Store, shown: Option<&League>) -> Result<Vec<LeagueChoice>, S
 fn form(search: &Search, folded: &Folded) -> Vec<FormLine> {
     LINES
         .iter()
-        .map(|line| FormLine {
+        .enumerate()
+        .map(|(at, line)| FormLine {
             group: line.group,
+            heading: line
+                .group
+                .heading()
+                .filter(|_| at == 0 || LINES[at - 1].group != line.group),
             label: line.label,
             inputs: line
                 .inputs()

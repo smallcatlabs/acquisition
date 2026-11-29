@@ -69,6 +69,12 @@ main {
   padding: 1px 6px;
 }
 .line.group-start { margin-top: 8px; }
+#form .heading {
+  margin: 10px 6px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dim);
+}
 .line label { color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
 .inputs { display: flex; gap: 4px; min-width: 0; }
 .inputs input[type="text"], .inputs select, .inputs textarea {

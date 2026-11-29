@@ -24,8 +24,23 @@ fn a_window_in_no_league_lists_the_leagues_and_draws_nothing_until_one_is_chosen
             ("poe2", "Standard", false)
         ]
     );
-    // the form is drawn whole all the same, a line a row of the table
+    // the form is drawn whole all the same, a line a row of the table,
+    // each group headed once, on its first line, where it has a heading
     assert_eq!(opened.form.len(), acquisition_window::form::LINES.len());
+    let headings: Vec<(&str, &str)> = opened
+        .form
+        .iter()
+        .filter_map(|line| line.heading.map(|h| (h, line.label)))
+        .collect();
+    assert_eq!(
+        headings,
+        [
+            ("Sockets", "Sockets"),
+            ("Requirements", "R. Level"),
+            ("Misc", "Quality"),
+            ("Flags", "Priced")
+        ]
+    );
 
     let chosen = world.after(
         &opened.address,

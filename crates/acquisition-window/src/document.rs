@@ -77,6 +77,10 @@ pub struct SearchTab {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FormLine {
     pub group: Group,
+    /// The words the page heads the line with: its group's heading, on
+    /// the group's first line alone ([`Group::heading`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub heading: Option<&'static str>,
     pub label: &'static str,
     pub inputs: Vec<FormInput>,
 }

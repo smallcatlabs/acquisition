@@ -52,6 +52,24 @@ pub enum Group {
     Query,
 }
 
+impl Group {
+    /// The words the page heads the group with, where it has a heading:
+    /// the names the C++ app's user guide gives its filter groups (its
+    /// page on searching, at `acquisition-qt@da7b3cd4`, "Filters", as
+    /// claims). The top row and the query box stand unheaded.
+    pub fn heading(self) -> Option<&'static str> {
+        match self {
+            Group::Top | Group::Query => None,
+            Group::Offense => Some("Offense"),
+            Group::Defense => Some("Defense"),
+            Group::Sockets => Some("Sockets"),
+            Group::Requirements => Some("Requirements"),
+            Group::Misc => Some("Misc"),
+            Group::Flags => Some("Flags"),
+        }
+    }
+}
+
 /// What a line asks a person for, and what the answer means. The variant
 /// is the control drawn, the reading of its text and the term made, so a
 /// box cannot be read as a number.
@@ -682,5 +700,19 @@ mod tests {
         assert_eq!(texts.iter().count(), 1);
         assert!(texts.set("quality.min", "  "));
         assert_eq!(texts, Texts::default(), "a blank text is no text");
+
+        // each group's lines stand together, so a heading is carried once
+        let mut groups: Vec<super::Group> = Vec::new();
+        for line in LINES {
+            if groups.last() != Some(&line.group) {
+                assert!(
+                    !groups.contains(&line.group),
+                    "{:?}'s lines stand apart at {}",
+                    line.group,
+                    line.name
+                );
+                groups.push(line.group);
+            }
+        }
     }
 }

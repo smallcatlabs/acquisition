@@ -80,6 +80,7 @@ const Drawer = (() => {
       const row = make('div', line.group === group ? 'line' : 'line group-start');
       row.dataset.group = line.group;
       group = line.group;
+      if (line.heading) form.append(make('h3', 'heading', line.heading));
       row.append(make('label', null, line.label));
       const boxes = make('div', 'inputs');
       for (const input of line.inputs) {
@@ -119,7 +120,7 @@ const Drawer = (() => {
   }
 
   function form(doc, editing) {
-    const names = doc.form.map((line) => line.inputs.map((input) => input.name).join(',')).join(';');
+    const names = doc.form.map((line) => `${line.heading || ''}:${line.inputs.map((input) => input.name).join(',')}`).join(';');
     if (names !== shape) {
       build(doc);
       shape = names;
