@@ -7,9 +7,9 @@ it; this fixes the shape they share.
 **The framing.** The window is one function and a page that holds no
 rule: an ask in (an address, what a person did, the rows wanted), a
 document out. **Ruled:** C206 (#398), what a window may keep; C207
-(#399), the listener's crate. **Taken under delegation:** C208, the
-rules' crate. **Still the owner's, each put singly:** whether a head
-shows a count; whether the window ships in `alpha.2`. Where a decision
+(#399), the listener's crate; #406, a head shows its count. **Taken
+under delegation:** C208, the rules' crate. **Still the owner's:**
+whether the window ships in `alpha.2`. Where a decision
 below and `crates/acquisition-window/src/lib.rs` differ, the crate
 governs: it says what each type makes unwritable.
 
@@ -113,11 +113,13 @@ is C172's (the models' work). Find first, for the briefs:
   every row the list counts is drawn and each place's rows are its
   scoped answer parted by location; the acts and the fold are held as
   tables; every form row's term binds.
-- **W2, the window** (`acquisition-desktop`). Routes, page, launch,
-  the gate's and the release's binaries. Done when a browser check holds, at two sizes,
-  that the document never scrolls and each pane does; the seeded
-  world's hostile names are drawn as text; a reload redraws the same
-  rows and pick; and lines 2, 3 and 4a of the bar
+- **W2, the window** (`desktop-window-w2.md`). Routes, page, launch,
+  the gate's binaries, in a mock world. Done when a browser check
+  holds, at two sizes, that the document never scrolls and each pane
+  does; the seeded world's hostile names are drawn as text; and a
+  reload redraws the same rows and pick.
+- **W2b, its bar**, over a copy of the owner's store, at his word.
+  Done when lines 2, 3 and 4a of the bar
   (`audits/desktop-2026-11/spike/README.md`) hold in three runs
   alone. Line 1 is reported with its split, an engine miss filed.
   Then a seat, and the owner's sitting.

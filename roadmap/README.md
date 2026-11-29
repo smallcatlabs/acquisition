@@ -34,8 +34,8 @@ when its step closes or the owner strikes it.
    that brief's order, each from a brief of its own: G1, G2 and W1,
    the window's rules, are closed; next W2, the window itself
    (`acquisition-desktop`), which serves W1's documents and draws them.
-   The two rulings it still names are put to the owner singly, and no
-   step waits on them.
+   The ruling it still names is put to the owner, and no step waits
+   on it.
 2. What is left of the programme after the whole-project review,
    each its own step. `audits/whole-review-2026-11/NEXT.md` says what
    each is; its table is as it stood on 2026-11-25.
