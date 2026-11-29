@@ -7,9 +7,9 @@ it; this fixes the shape they share.
 **The framing.** The window is one function and a page that holds no
 rule: an ask in (an address, what a person did, the rows wanted), a
 document out. **Ruled:** C206 (#398), what a window may keep; C207
-(#399), the listener's crate; #406, a head shows its count. **Taken
-under delegation:** C208, the rules' crate. **Still the owner's:**
-whether the window ships in `alpha.2`. Where a decision
+(#399), the listener's crate; #406, a head shows its count; the
+window ships in `alpha.2`. **Taken under delegation:** C208, the
+rules' crate. Where a decision
 below and `crates/acquisition-window/src/lib.rs` differ, the crate
 governs: it says what each type makes unwritable.
 

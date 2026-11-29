@@ -136,7 +136,7 @@ Its scripts hold no rule, so W3 to W5 add table rows, never page code.
   to gain, by a message to the designing session.
 - W3 to W5's work, as the design lists it. A framework or a bundler.
 - The default browser's opener on Windows: #408.
-- A README line, the release's lists: the owner's word on `alpha.2`.
+- A README line, the release's lists: a step after the sitting.
 - A kept profile, a timer before an ask, an answer abandoned: by
   evidence, after the sitting.
 

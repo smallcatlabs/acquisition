@@ -34,8 +34,7 @@ when its step closes or the owner strikes it.
    that brief's order, each from a brief of its own: G1, G2 and W1,
    the window's rules, are closed; next W2, the window itself
    (`acquisition-desktop`), which serves W1's documents and draws them.
-   The ruling it still names is put to the owner, and no step waits
-   on it.
+   The window ships in `alpha.2` (ruled 2026-11-29).
 2. What is left of the programme after the whole-project review,
    each its own step. `audits/whole-review-2026-11/NEXT.md` says what
    each is; its table is as it stood on 2026-11-25.
@@ -62,6 +61,7 @@ when its step closes or the owner strikes it.
    `docs/design/trade-ground-truth.md`).
 5. `alpha.2` (milestone "League 3.30 and alpha.2"): the release, its
    `keyring-macos` job dispatched once by hand before it. Before it:
+   item 1's window, sat at, and the step that adds it to the release;
    item 4's #316 and #309, #256, #222 and the facts door (#212),
    which the prune verb (#43) waits on. #281 waits on the next pin,
    and #318 is regenerated with it.
