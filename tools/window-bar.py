@@ -69,16 +69,20 @@ watches it, and no file of the page changes:
   task posted from inside that frame's callback runs once its rendering
   is done, which stamps its end. In that callback, before the frame
   renders, the frame is held against the document: a keystroke's list
-  and query, a click's card and pick, a head's mark and rows, each row in
-  view drawn at its index times the row's height with the document's
-  content. Where a later answer is drawn before that frame, the act is
+  and query, a click's whole card (its name, each section, where the item
+  lies) and pick, a head's mark and rows, each row in view drawn at its
+  index times the row's height with the document's content. Where a later answer is drawn before that frame, the act is
   *overtaken*; where the document refuses the form, *refused*; where no
   frame showed it by the scenario's end, *unfinished*.
 - **A scroll** ends at the first frame where the list still stands at
   its place and every row in view is drawn with the content of the
-  document that carried it; overtaken where the view moved on first. A
-  scroll whose rows were drawn in its own frame was answered from rows
-  the page held, and has no ask.
+  document that carried it; overtaken where the view moved on first. Its
+  ask is the document that first put on the page the row in view that
+  came last (the list's rows are watched as they are added and removed,
+  so a row the drawer replaces with itself keeps its arrival), where that
+  came after the scroll's input; with none, every row in view was there
+  before the input, and the scroll was answered from rows the page held,
+  with no ask.
 - **The split**: before its ask was sent (zero where the ask was already
   in flight), the ask (to its response's last byte, from the browser's
   resource timing), and after its answer (to the frame's end). The three
@@ -234,10 +238,12 @@ PROBE = r"""
         }
         ask.doc = doc;
         const drawn = doc.body && doc.body.drawn;
+        B.drawing = ask.i;
         if (drawn) {
           if (drawn.list.key !== B.key) {
             B.rows.clear();
             B.key = drawn.list.key;
+            B.fresh = true;
           }
           B.count = drawn.list.rows;
           for (const one of drawn.list.drawn) {
@@ -248,6 +254,7 @@ PROBE = r"""
           B.rows.clear();
           B.key = null;
           B.count = 0;
+          B.fresh = true;
         }
         B.unframed.push(ask);
         schedule();
@@ -259,6 +266,39 @@ PROBE = r"""
     return read;
   };
 
+  // ---- when each row came: the list's rows as they are added and removed,
+  // so a row's arrival is the document that first put it on the page, and
+  // a row the drawer replaced with itself keeps the arrival it had. The
+  // records are read after a frame's end is stamped, outside the times.
+  B.since = new Map();
+  B.batches = [];
+  B.drawing = null;
+  B.fresh = false;
+  document.addEventListener('DOMContentLoaded', () => {
+    const body = document.getElementById('body');
+    if (!body) return;
+    new MutationObserver((records) => {
+      B.batches.push({ t: now(), ask: B.drawing, fresh: B.fresh, records });
+      B.fresh = false;
+    }).observe(body, { childList: true });
+  });
+  function arrivals() {
+    for (const b of B.batches) {
+      if (b.fresh) B.since.clear();
+      const gone = new Set();
+      const came = new Set();
+      for (const r of b.records) {
+        for (const el of r.removedNodes) if (el.dataset && el.dataset.row !== undefined) gone.add(+el.dataset.row);
+        for (const el of r.addedNodes) if (el.dataset && el.dataset.row !== undefined) came.add(+el.dataset.row);
+      }
+      for (const row of gone) if (!came.has(row)) B.since.delete(row);
+      for (const row of came) {
+        if (b.fresh || !(gone.has(row) && B.since.has(row))) B.since.set(row, { t: b.t, ask: b.ask });
+      }
+    }
+    B.batches = [];
+  }
+
   // ---- the frames
   const channel = new MessageChannel();
   let ending = [];
@@ -267,6 +307,22 @@ PROBE = r"""
     for (const [act, outcome] of ending) {
       act.t_end = t;
       end(act, outcome);
+    }
+    arrivals();
+    for (const [act] of ending) {
+      if (act.kind !== 'scroll') continue;
+      // the rows' supplier: the document whose rows came last among
+      // those in view, where they came after the scroll's input; with
+      // none, every row in view was on the page before it, and it was held
+      let last = null;
+      for (let row = act.view[0]; row <= act.view[1]; row += 1) {
+        const came = B.since.get(row);
+        if (came && (last === null || came.t > last.t)) last = came;
+      }
+      if (last && last.t > act.t_input) act.ask = last.ask;
+      else if (act.first_frame) act.held = true;
+      else act.faults.push('its rows were on the page before its input, though not in its own frame');
+      delete act.view;
     }
     ending = [];
     B.resolving -= 1;
@@ -350,8 +406,16 @@ PROBE = r"""
     act.faults.push(...v.faults);
     if (act.kind === 'click') {
       if (drawn.pick !== act.id) act.faults.push(`the pick is ${drawn.pick}, not ${act.id}`);
-      const names = Array.from($('card').querySelectorAll('.name'), (e) => e.textContent);
-      if (!drawn.card || names.join('\n') !== drawn.card.name.join('\n')) act.faults.push('the card is not the item clicked');
+      // the card drawn whole against the document's: its name, each
+      // section's kind and lines, and where the item lies
+      const card = $('card');
+      const shown = JSON.stringify([
+        Array.from(card.querySelectorAll('.name'), (e) => e.textContent),
+        Array.from(card.querySelectorAll('.section'), (e) => [e.dataset.kind, ...Array.from(e.children, (p) => p.textContent)]),
+        card.querySelector('.lies') ? card.querySelector('.lies').textContent : null]);
+      const meant = drawn.card && JSON.stringify([drawn.card.name,
+        drawn.card.sections.map((section) => [section.kind, ...section.lines]), drawn.card.lies]);
+      if (shown !== meant) act.faults.push('the card drawn is not the card of the item clicked');
       const el = $('body').querySelector(`.row.item[data-id="${CSS.escape(act.id)}"]`);
       if (el && !el.classList.contains('picked')) act.faults.push('the row clicked is not marked picked');
     } else if (act.kind === 'toggle') {
@@ -385,9 +449,8 @@ PROBE = r"""
         if (v.missing) continue;
         act.faults.push(...v.faults);
         act.f_end = B.frames;
-        if (own) act.held = true;
-        else if (last) act.ask = last.i;
-        else act.faults.push('its rows came with no document');
+        act.view = [v.first, v.last];
+        act.first_frame = own;
         ending.push([act, 'answered']);
         B.pending.delete(act);
         continue;
@@ -1154,24 +1217,56 @@ def launch(args):
         after = ["wait", "wait", 0.25, "wait", 0.0, "wait", "wait", "wait"]
         pairs = {4: " (the second of a pair a quarter of a second apart)",
                  6: " (the second of a pair sent back to back)"}
-        # a new document is told from the one before the reload or the
-        # pair by its time origin: a pair sent back to back may make one
-        # document, whose origin can precede the second reload's send
-        before = ws.js("performance.timeOrigin")
+        # a page is told by its time origin from every page seen before
+        # it, and trusted once it has stood for half a second with no
+        # navigation after it: a reload of a pair can make a page of its
+        # own, or none, and a page that is not the last can be drawn while
+        # the next reload is still on its way
+        origin = "performance.timeOrigin"
+        seen = [ws.js(origin)]
+        result["middle"] = None
         for k, then in enumerate(after, 1):
+            sent = time.monotonic()
             ws.call("Page.reload")
-            if then != "wait":
-                time.sleep(then)
+            if then == 0.0:
                 continue
-            ws.until(f"performance.timeOrigin !== {before} && document.readyState === 'complete' && {drawn}",
-                     f"the page drawn after reload {k}")
-            before = ws.js("performance.timeOrigin")
+            if then != "wait":
+                # the first of the pair a quarter of a second apart: its
+                # page, where it stands drawn inside the quarter second, is
+                # seen, and its gap read
+                while time.monotonic() < sent + then:
+                    try:
+                        got = ws.js(f"[{origin}, document.readyState === 'complete' && {drawn}]")
+                    except RuntimeError:
+                        got = None
+                    if got and got[0] not in seen and got[1]:
+                        seen.append(got[0])
+                        result["middle"] = ws.js(here)
+                        break
+                    time.sleep(0.02)
+                time.sleep(max(0.0, sent + then - time.monotonic()))
+                continue
+            while True:
+                ws.until(f"!{json.dumps(seen)}.includes({origin}) && document.readyState === 'complete' && {drawn}",
+                         f"the page drawn after reload {k}")
+                standing = ws.js(origin)
+                time.sleep(0.5)
+                try:
+                    if ws.js(f"{origin} === {json.dumps(standing)} && document.readyState === 'complete'"):
+                        break
+                except RuntimeError:
+                    pass
+            seen.append(standing)
             result["here"].append(ws.js(here))
             time.sleep(2 * GRACE + 0.5)
             status = ws.js(answers)
             check(proc.poll() is None and status == 200,
                   f"reload {k}{pairs.get(k, '')}: the page drew, and {2 * GRACE + 0.5:.1f} s on the program still"
                   f" answers an ask ({status})")
+        if result["middle"] is None:
+            check(True, "the first page of the pair a quarter of a second apart was not drawn inside it")
+        else:
+            result["here"].append(result["middle"])
         said = [h for h in result["here"] if h is not None]
         gaps = [h["gap"] for h in said]
         check(len(said) == len(result["here"]) and max(gaps, default=GRACE * 1000) < GRACE * 1000,
