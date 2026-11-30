@@ -769,15 +769,18 @@ fn an_answer_the_page_cannot_draw_does_not_strand_the_text_typed_meanwhile() {
 
 /// A page that says something went wrong fails its test as the test
 /// ends, whatever the test asserted (the harness's closing check): here
-/// the page throws from a timer, nothing waits on it, and the test's own
-/// lines all pass. So a fault the page survives is a failure, with what
-/// the page said, and never a pass.
+/// the page throws from a timer, and the test's own lines all pass. The
+/// test waits until the timer has run, so the exception is thrown before
+/// the test ends, and it must fail with that exception's own words. So a
+/// fault the page survives is a failure, with what the page said, and
+/// never a pass.
 #[test]
-#[should_panic(expected = "the page said something went wrong")]
+#[should_panic(expected = "the page threw: Error: thrown for the check")]
 fn a_page_that_threw_fails_its_test_as_the_test_ends() {
     let (_scratch, _desk, mut page) = opened("threw", &["--league", "Standard"], 1000, 600);
-    page.cdp
-        .eval("setTimeout(() => { throw new Error('thrown for the check'); }, 0); true");
-    page.cdp
-        .until("document.getElementById('league').options.length > 0");
+    page.cdp.eval(
+        "setTimeout(() => { window.thrownForTheCheck = true; \
+           throw new Error('thrown for the check'); }, 0); true",
+    );
+    page.cdp.until("window.thrownForTheCheck === true");
 }
