@@ -127,8 +127,8 @@ is C172's (the models' work).
   --grep='^Step: desktop-window-'`. The window meets the bar
   (`audits/desktop-2026-11/window/README.md`), re-run after each
   step below with `tools/window-bar.py`.
-- **W4b.** A column a person adds by the finder, and a finder for
-  the name over the account's own items (C97, one read).
+- **W4b** (`desktop-window-w4b.md`). A column a person adds by the
+  finder.
 - **W4c.** A search added, renamed or closed survives a reload.
 - **W5.** Done when the card's goldens cover the seeded world's
   kinds of item, the card's sections stand in the game's order, read
