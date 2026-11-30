@@ -747,6 +747,12 @@ fn an_answer_the_page_cannot_draw_does_not_strand_the_text_typed_meanwhile() {
             .is_some_and(|words| words.contains("no drawing")),
         "the failure is not said: {words}"
     );
+    // and the harness heard it, to say with a wait that stands too long
+    let heard = page.cdp.said_wrong();
+    assert!(
+        heard.iter().any(|line| line.contains("no drawing")),
+        "{heard:?}"
+    );
 
     page.cdp.call("Fetch.disable", json!({}));
     page.cdp

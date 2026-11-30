@@ -11,8 +11,11 @@
 //! No wait has a bound of its own: each waits in the page for what it
 //! expects, and a page that never shows it is a test the runner ends at
 //! its hang ceiling (C137). A wait that has stood for [`SAID_AFTER`] says
-//! on stderr what it is for and waits on, so the test the runner ends
-//! has named the wait it sat in; nothing is asserted of the time.
+//! on stderr what it is for and waits on, and what the page said went
+//! wrong while the socket was read (an exception it threw, an error on
+//! its console or in the browser's log), so the test the runner ends
+//! has named the wait it sat in and what the page met before it;
+//! nothing is asserted of the time.
 #![allow(dead_code)] // each test binary uses the slice it needs
 
 use std::collections::VecDeque;
@@ -38,6 +41,48 @@ pub struct Cdp {
     events: VecDeque<Value>,
     pub requests: Vec<String>,
     waits: Waits,
+    wrong: Wrong,
+}
+
+/// What a page said went wrong, a line each, in the order read
+/// ([`wrong`]).
+type Wrong = Arc<Mutex<Vec<String>>>;
+
+/// What a message of the debugging protocol says went wrong in the page,
+/// where it says so: an exception the page threw and nothing caught, an
+/// error written to its console, or an error in the browser's log (a
+/// request that failed). A page says these only where `Runtime` and `Log`
+/// are enabled, as [`Page::blank`] enables them.
+fn wrong(message: &Value) -> Option<String> {
+    let params = &message["params"];
+    match message["method"].as_str()? {
+        "Runtime.exceptionThrown" => {
+            let details = &params["exceptionDetails"];
+            let what = details["exception"]["description"]
+                .as_str()
+                .or(details["text"].as_str())
+                .unwrap_or("an exception");
+            Some(format!("the page threw: {what}"))
+        }
+        "Runtime.consoleAPICalled" if params["type"] == "error" => {
+            let words: Vec<String> = params["args"]
+                .as_array()?
+                .iter()
+                .map(|arg| match (&arg["description"], &arg["value"]) {
+                    (Value::String(described), _) => described.clone(),
+                    (_, Value::String(text)) => text.clone(),
+                    (_, value) => value.to_string(),
+                })
+                .collect();
+            Some(format!("the page's console: {}", words.join(" ")))
+        }
+        "Log.entryAdded" if params["entry"]["level"] == "error" => Some(format!(
+            "the browser's log: {} {}",
+            params["entry"]["text"].as_str().unwrap_or_default(),
+            params["entry"]["url"].as_str().unwrap_or_default()
+        )),
+        _ => None,
+    }
 }
 
 /// How long a wait stands before its socket's watcher says what it is
@@ -62,11 +107,13 @@ impl Drop for Named {
 
 /// Say on stderr what `waits` holds, innermost first, once its outermost
 /// wait has stood for [`SAID_AFTER`] and at each further one, until the
-/// socket that owns it is dropped. A thread and not a read timeout:
-/// Windows leaves a socket's state undefined after a receive times out.
-fn watch(waits: Weak<Mutex<Vec<(Instant, String)>>>) {
+/// socket that owns it is dropped; and after it each line of `wrong` not
+/// yet said. A thread and not a read timeout: Windows leaves a socket's
+/// state undefined after a receive times out.
+fn watch(waits: Weak<Mutex<Vec<(Instant, String)>>>, wrong: Wrong) {
     std::thread::spawn(move || {
         let mut said: Option<(Instant, u64)> = None;
+        let mut told = 0;
         loop {
             std::thread::sleep(Duration::from_secs(1));
             let Some(waits) = waits.upgrade() else { return };
@@ -92,6 +139,11 @@ fn watch(waits: Weak<Mutex<Vec<(Instant, String)>>>) {
                     periods * SAID_AFTER.as_secs()
                 );
                 said = Some((since, periods));
+                let wrong = wrong.lock().expect("what the page said");
+                for line in &wrong[told.min(wrong.len())..] {
+                    eprintln!("  {line}");
+                }
+                told = wrong.len();
             }
         }
     });
@@ -117,13 +169,15 @@ impl Cdp {
         let head = String::from_utf8_lossy(&head);
         assert!(head.starts_with("HTTP/1.1 101"), "no upgrade: {head}");
         let waits = Waits::default();
-        watch(Arc::downgrade(&waits));
+        let wrong = Wrong::default();
+        watch(Arc::downgrade(&waits), Arc::clone(&wrong));
         Cdp {
             stream,
             next: 0,
             events: VecDeque::new(),
             requests: Vec::new(),
             waits,
+            wrong,
         }
     }
 
@@ -156,9 +210,18 @@ impl Cdp {
         self.stream.write_all(&frame).expect("sending a frame");
     }
 
-    /// The next message, a request the page sends noted by its URL.
+    /// What the page has said went wrong so far, a line each ([`wrong`]).
+    pub fn said_wrong(&self) -> Vec<String> {
+        self.wrong.lock().expect("what the page said").clone()
+    }
+
+    /// The next message, a request the page sends noted by its URL and
+    /// what it says went wrong in the page by its words.
     fn receive(&mut self) -> Value {
         let message = self.frame();
+        if let Some(line) = wrong(&message) {
+            self.wrong.lock().expect("what the page said").push(line);
+        }
         if message["method"] == "Network.requestWillBeSent"
             && let Some(url) = message["params"]["request"]["url"].as_str()
         {
@@ -388,6 +451,10 @@ impl Page {
         let mut cdp = Cdp::connect(&page_ws);
         cdp.call("Page.enable", json!({}));
         cdp.call("Page.setLifecycleEventsEnabled", json!({ "enabled": true }));
+        // what the page throws, and the errors of its console and of the
+        // browser's log, are said to the socket ([`wrong`])
+        cdp.call("Runtime.enable", json!({}));
+        cdp.call("Log.enable", json!({}));
         Page {
             _browser: browser,
             cdp,
