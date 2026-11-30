@@ -300,6 +300,49 @@ fn a_reload_draws_the_same_search_and_pick_and_the_rows_at_the_pick() {
     );
 }
 
+/// The letter `b` typed into the name input, focused, with the page's
+/// asks held by the `Fetch` domain already: the held ask's id and what it
+/// sent. Before it waits for the hold, it reads what the page did with
+/// the letter, a fifth of a second on, and fails with a sentence where no
+/// hold can come: the letter did not reach the input, the page sent no
+/// ask, or the ask was answered unheld (the interception not yet in
+/// effect). What it read is said on standard error, so a wait that
+/// stands after it names what the page had done.
+fn the_first_letters_ask_held(page: &mut Page) -> (Value, Value) {
+    page.cdp.eval(
+        "(() => { const real = window.fetch; window.asksSent = 0; window.asksAnswered = 0; \
+           window.fetch = (...args) => { window.asksSent += 1; \
+             return real(...args).finally(() => { window.asksAnswered += 1; }); }; \
+           return true; })()",
+    );
+    page.cdp.keys("b");
+    let did = page.cdp.eval(&format!(
+        "new Promise((done) => setTimeout(() => done({{ value: {NAME}.value, \
+           focused: document.activeElement === {NAME}, \
+           sent: window.asksSent, answered: window.asksAnswered }}), 200))"
+    ));
+    eprintln!("after the first letter: {did}");
+    assert_eq!(
+        did["value"],
+        json!("b"),
+        "the letter did not reach the input: {did}"
+    );
+    let (sent, answered) = (
+        did["sent"].as_u64().unwrap(),
+        did["answered"].as_u64().unwrap(),
+    );
+    assert!(sent > 0, "the page sent no ask for the letter: {did}");
+    assert!(
+        answered < sent,
+        "the letter's ask was answered and never held, so the interception was not in effect \
+         when it was sent: {did}"
+    );
+    let held = page.cdp.event("Fetch.requestPaused");
+    let sent =
+        serde_json::from_str(held["params"]["request"]["postData"].as_str().unwrap()).unwrap();
+    (held["params"]["requestId"].clone(), sent)
+}
+
 /// Text typed while an ask is held is never rewritten, and the list
 /// settles on the last text typed. The first letter's ask is held by the
 /// debugging protocol's `Fetch` domain, the rest typed meanwhile and a
@@ -333,8 +376,7 @@ fn text_typed_while_an_ask_is_held_is_never_rewritten() {
             "{at}: the text, its selection or the focus moved"
         );
     };
-    page.cdp.keys("b");
-    let (first, sent) = held(&mut page);
+    let (first, sent) = the_first_letters_ask_held(&mut page);
     assert_eq!(
         sent["acts"],
         json!([{ "edit": { "input": "name", "text": "b" } }])
@@ -726,8 +768,7 @@ fn an_answer_the_page_cannot_draw_does_not_strand_the_text_typed_meanwhile() {
         (held["params"]["requestId"].clone(), sent["acts"].clone())
     };
     let said = "document.getElementById('failed').textContent";
-    page.cdp.keys("b");
-    let (first, _) = held(&mut page);
+    let (first, _) = the_first_letters_ask_held(&mut page);
     page.cdp.keys("ulk 0007");
     page.cdp.eval(
         "(() => { const draw = Drawer.draw; \
