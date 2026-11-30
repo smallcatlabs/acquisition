@@ -269,34 +269,38 @@ it, and the C++ app's filters are listed beside the lines that now state
 them.
 
 **The window still meets the bar in three runs taken alone.** A click
-to its card took 54 ms at worst, a place opened or closed 45 ms, a
-scroll drawn at its place 96 ms, a burst's last keystroke 73 ms and any
-answered keystroke 207 ms. Each is inside the bar and close to what the
+to its card took 54 ms at worst, a place opened or closed 44 ms, a
+scroll drawn at its place 81 ms, a burst's last keystroke 77 ms and any
+answered keystroke 175 ms. Each is inside the bar and close to what the
 runs above measured before the form changed (50, 46, 94, 81 and 172
 ms).
 
 ### What was measured
 
-- **The product**: `acq-desktop` at `179b790f`, the step's last commit
+- **The product**: `acq-desktop` at `f9a116d2`, the step's last commit
   that changes the product, built with `cargo build --release -p
-  acquisition-desktop`; its binary's sha256 begins `f03b17a443c0b3b6`.
+  acquisition-desktop`; its binary's sha256 begins `18447d295371ff3d`.
   Each run's own lines name that commit and say the tree was clean.
+  `f9a116d2` answers the build's cold review in the page's drawing of
+  the form. Three runs taken before it, at `179b790f`, passed the same
+  lines (worsts 54, 45 and 96 ms for lines 2, 3 and 4a); they are
+  `w3-run-1.jsonl` and its two siblings at `d4305f2b`, superseded by
+  the runs here.
 - **The tool**: `tools/window-bar.py` at `40a5babf`, unchanged. Its
   texts go into the form's `tab`, `name` and `query` inputs, which are
   the form's top row and kept their names. No scenario fills a filter
   of the site, so these runs do not time the trade translation. Apart
   from them, a fold of a form holding three site lines took about 20
-  µs, the mean of 200 in a test build of this commit, by a scratch
-  test that was not kept.
+  µs, the mean of 200 in a test build of `179b790f`, by a scratch test
+  that was not kept.
 - **The store, the machine and the browser**: as above. A fresh `cp
   -cR` clone of `runs/desktop-window/pristine` for each run; an Apple
   M4, macOS 27.2.1, Chrome 158.0.8127.88, the viewport 1280 × 720.
-- **Alone**: the three runs one after another from 19:07 to 19:10 on
+- **Alone**: the three runs one after another from 19:19 to 19:22 on
   2026-11-29. At each run's start and at each scenario's end no build,
   gate, test, other window or daemon was running (the judge prints it).
-  The one-minute load average at those moments stood between 1.84 and
-  4.04, the highest at the first run's start, a minute after the
-  release build.
+  The one-minute load average at those moments stood between 1.79 and
+  3.00, the highest at the first run's start.
 - **The pristine copy**: `shasum -a 256` of every file under it, before
   the first run and after the last, gave the four lines of "The
   pristine's hashes" above, equal to each other and to that list.
@@ -311,39 +315,39 @@ Run 1:
 
 | Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| keystroke | 52 | 0 | 75 | 23 | 0 | 48 | 70 | 183 | 0.2 | 40 | 4.8 |
-| click | 10 | 0 | 0 | 0 | 0 | 41 | 52 | 52 | 0.3 | 34 | 6.7 |
-| opening or closing | 20 | 0 | 0 | 0 | 0 | 28 | 39 | 44 | 0.3 | 16 | 14 |
-| scroll | 425 | 392 | 0 | 58 | 0 | 33 | 39 | 72 | 0.0 | 0.0 | 32 |
-| jump | 10 | 0 | 0 | 0 | 0 | 73 | 82 | 84 | 7.9 | 61 | 5.0 |
+| keystroke | 52 | 0 | 75 | 23 | 0 | 47 | 77 | 175 | 0.2 | 40 | 4.8 |
+| click | 10 | 0 | 0 | 0 | 0 | 41 | 43 | 51 | 0.3 | 32 | 7.0 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 29 | 33 | 38 | 0.3 | 17 | 14 |
+| scroll | 400 | 374 | 0 | 56 | 0 | 33 | 40 | 56 | 0.0 | 0.0 | 33 |
+| jump | 10 | 0 | 0 | 0 | 0 | 71 | 80 | 80 | 1.5 | 59 | 6.0 |
 
 Run 2:
 
 | Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| keystroke | 52 | 0 | 76 | 22 | 0 | 49 | 70 | 152 | 0.1 | 36 | 5.2 |
-| click | 10 | 0 | 0 | 0 | 0 | 42 | 52 | 54 | 0.3 | 34 | 8.0 |
-| opening or closing | 20 | 0 | 0 | 0 | 0 | 29 | 35 | 37 | 0.3 | 16 | 13 |
-| scroll | 460 | 430 | 0 | 70 | 0 | 26 | 43 | 64 | 0.0 | 0.0 | 26 |
-| jump | 10 | 0 | 0 | 0 | 0 | 66 | 76 | 80 | 1.1 | 50 | 8.1 |
+| keystroke | 52 | 0 | 75 | 23 | 0 | 50 | 70 | 167 | 0.2 | 38 | 5.8 |
+| click | 10 | 0 | 0 | 0 | 0 | 38 | 42 | 52 | 0.3 | 31 | 7.1 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 27 | 30 | 42 | 0.4 | 16 | 9.8 |
+| scroll | 464 | 428 | 0 | 65 | 0 | 32 | 47 | 56 | 0.0 | 0.0 | 32 |
+| jump | 10 | 0 | 0 | 0 | 0 | 70 | 76 | 81 | 1.2 | 58 | 8.9 |
 
 Run 3:
 
 | Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| keystroke | 52 | 0 | 75 | 23 | 0 | 49 | 74 | 207 | 0.1 | 36 | 5.1 |
-| click | 10 | 0 | 0 | 0 | 0 | 40 | 42 | 42 | 0.3 | 32 | 6.4 |
-| opening or closing | 20 | 0 | 0 | 0 | 0 | 28 | 34 | 45 | 0.3 | 18 | 9.0 |
-| scroll | 463 | 430 | 0 | 68 | 0 | 25 | 41 | 62 | 0.0 | 0.0 | 24 |
-| jump | 10 | 0 | 0 | 0 | 0 | 76 | 84 | 96 | 3.2 | 60 | 7.6 |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 47 | 77 | 172 | 0.2 | 40 | 4.6 |
+| click | 10 | 0 | 0 | 0 | 0 | 41 | 51 | 54 | 0.3 | 33 | 7.2 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 29 | 31 | 44 | 0.3 | 16 | 12 |
+| scroll | 462 | 430 | 0 | 68 | 0 | 27 | 44 | 62 | 0.0 | 0.0 | 27 |
+| jump | 10 | 0 | 0 | 0 | 0 | 68 | 77 | 81 | 1.1 | 57 | 8.7 |
 
 | Line | asked | run 1 | run 2 | run 3 |
 | --- | --- | --- | --- | --- |
-| 1a. a burst's last keystroke | 9 in 10 ≤ 350, all ≤ 700 | 12 of 12, worst 57: holds | 12 of 12, worst 64: holds | 12 of 12, worst 73: holds |
-| 1b. every answered keystroke | all ≤ 700 | 52 of 52, worst 183: holds | 52 of 52, worst 152: holds | 52 of 52, worst 207: holds |
-| 2. a click to its card | 9 in 10 ≤ 100, all ≤ 200 | 10 of 10, worst 52: holds | 10 of 10, worst 54: holds | 10 of 10, worst 42: holds |
-| 3. a place opened or closed | 9 in 10 ≤ 100, all ≤ 200 | 20 of 20, worst 44: holds | 20 of 20, worst 37: holds | 20 of 20, worst 45: holds |
-| 4a. a scroll at its place | 9 in 10 ≤ 100, all ≤ 250 | 435 of 435, worst 84: holds | 470 of 470, worst 80: holds | 473 of 473, worst 96: holds |
+| 1a. a burst's last keystroke | 9 in 10 ≤ 350, all ≤ 700 | 12 of 12, worst 65: holds | 12 of 12, worst 64: holds | 12 of 12, worst 77: holds |
+| 1b. every answered keystroke | all ≤ 700 | 52 of 52, worst 175: holds | 52 of 52, worst 167: holds | 52 of 52, worst 172: holds |
+| 2. a click to its card | 9 in 10 ≤ 100, all ≤ 200 | 10 of 10, worst 51: holds | 10 of 10, worst 52: holds | 10 of 10, worst 54: holds |
+| 3. a place opened or closed | 9 in 10 ≤ 100, all ≤ 200 | 20 of 20, worst 38: holds | 20 of 20, worst 42: holds | 20 of 20, worst 44: holds |
+| 4a. a scroll at its place | 9 in 10 ≤ 100, all ≤ 250 | 410 of 410, worst 80: holds | 474 of 474, worst 81: holds | 472 of 472, worst 81: holds |
 
 ### The C++ app's filters, each beside the line that states it
 
