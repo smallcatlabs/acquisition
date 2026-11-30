@@ -702,3 +702,59 @@ fn a_heading_keeps_the_focus_and_an_input_typed_in_outlives_its_groups_closing_a
         json!("true")
     );
 }
+
+/// An answer the page cannot draw stops nothing. The first letter's ask
+/// is held, the rest typed meanwhile, and the drawer made to throw once,
+/// under the first answer. The page still sends the next ask, carrying
+/// the whole text, and says the failure in its status line; under the
+/// next answer the list draws, the failure's words are gone and the
+/// input is as typed.
+#[test]
+fn an_answer_the_page_cannot_draw_does_not_strand_the_text_typed_meanwhile() {
+    let (_scratch, desk, mut page) = opened("undrawn", &["--league", "Standard"], 1000, 600);
+    page.cdp.click(NAME);
+    page.cdp.call(
+        "Fetch.enable",
+        json!({ "patterns": [{ "urlPattern": "*/ask", "requestStage": "Request" }] }),
+    );
+    let held = |page: &mut Page| -> (Value, Value) {
+        let held = page.cdp.event("Fetch.requestPaused");
+        let sent: Value =
+            serde_json::from_str(held["params"]["request"]["postData"].as_str().unwrap()).unwrap();
+        (held["params"]["requestId"].clone(), sent["acts"].clone())
+    };
+    let said = "document.getElementById('failed').textContent";
+    page.cdp.keys("b");
+    let (first, _) = held(&mut page);
+    page.cdp.keys("ulk 0007");
+    page.cdp.eval(
+        "(() => { const draw = Drawer.draw; \
+           Drawer.draw = () => { Drawer.draw = draw; throw new Error('no drawing'); }; \
+           return true; })()",
+    );
+    page.cdp
+        .call("Fetch.continueRequest", json!({ "requestId": first }));
+    let (second, sent) = held(&mut page);
+    assert_eq!(
+        sent,
+        json!([{ "edit": { "input": "name", "text": "bulk 0007" } }]),
+        "the next ask carries the whole text"
+    );
+    let words = page.cdp.eval(said);
+    assert!(
+        words
+            .as_str()
+            .is_some_and(|words| words.contains("no drawing")),
+        "the failure is not said: {words}"
+    );
+
+    page.cdp.call("Fetch.disable", json!({}));
+    page.cdp
+        .reply("Fetch.continueRequest", json!({ "requestId": second }));
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('bulk 0007')");
+    assert_eq!(page.cdp.eval(said), json!(""), "the next answer drew");
+    assert_eq!(page.cdp.eval(&format!("{NAME}.value")), json!("bulk 0007"));
+    page.cdp.until(&format!("{} !== null", item("b0007")));
+    shows_the_answer(&mut page, &desk, "the last text typed");
+}

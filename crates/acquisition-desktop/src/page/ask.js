@@ -7,7 +7,9 @@
 // arrives out of order, none is discarded, and each is drawn. An edit of
 // the input the last act waiting edits takes that act's place: edits of
 // one input waiting side by side are one. A failed ask's acts wait again,
-// before any made since, and ride the next ask the page makes. As its
+// before any made since, and ride the next ask the page makes. An answer
+// that cannot be drawn stops nothing: its address is held, the failure is
+// said, and what waits is sent as after any answer. As its
 // script starts, the page says it is there (`here`), and as it leaves,
 // that it leaves (`bye`), and decides nothing from either: what they mean
 // is the program's.
@@ -76,9 +78,14 @@ const Asker = (() => {
           return;
         }
         address = body.address;
-        history.replaceState(null, '', '#' + encodeURIComponent(address));
-        Drawer.failed(null);
-        Drawer.draw(body, editing());
+        try {
+          history.replaceState(null, '', '#' + encodeURIComponent(address));
+          Drawer.failed(null);
+          Drawer.draw(body, editing());
+        } catch (e) {
+          console.error(e);
+          Drawer.failed(`The page could not draw the last answer (${e.message}).`);
+        }
         if (waiting.length > 0 || rowsAsked) send();
       }, () => {
         flying = false;
