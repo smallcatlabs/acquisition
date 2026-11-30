@@ -102,26 +102,36 @@ both link (`acquisition-loopback`, built in G2).
 markup. Every pane scrolls itself and the
 window never does.
 
+**D13. A line a person adds has a name of its own** (W4). A search
+holds its stat groups in order, each a kind and its stats, and every
+group and stat a key made when it is added and never used again. An
+input of one is `<key>.<part>`, so its text lies in the form's texts
+like any other and an edit can reach no other line, whatever was
+removed meanwhile. The fold writes them as the site's `stats` and
+the trade translation reads them (C209). A kind the catalogue runs
+is offered, and a group's and a stat's inputs are the keys the
+translation takes for that kind: the page has no rule for a kind.
+
+**D14. A finder is words in, entries out.** One exchange beside the
+ask, a function of the words and the build alone
+(`trade::vocabulary`): it reads no state and changes none. A pick is
+an act like any other.
+
 ## 2. The steps
 
 One at a time in one tree (C185, builds one at a time). Who builds
-is C172's (the models' work). Find first, for the briefs:
-`git grep -n 'matched_at' -- crates/acquisition-search/src/places.rs`;
-`git grep -n 'fn bind_value\|pub const VALUES' -- crates`;
-`git grep -n 'fn guard\|fn mint\|const POLICY:\|open_browser\|c138_' -- crates/acquisition-cli`;
-`git grep -n '^struct Cdp\|pub fn known_browsers\|pub fn locate_browser' -- crates`;
-`git grep -n 'open_read_only_for\|pub fn facts_read' -- crates`;
-`git grep -n 'ARTIFACTS=\|acq-mcp' -- tools .github`.
+is C172's (the models' work).
 
 - **G1, G2, W1 to W3 and W3b** are closed: `git log
   --grep='^Step: desktop-window-'`. The window meets the bar
   (`audits/desktop-2026-11/window/README.md`), re-run after each
   step below with `tools/window-bar.py`.
-- **W4, the stat filters.** Done when a stat picked by the finder
-  (C97, one read; `acq web`'s) filters with a range in a group, the
-  name has its finder, a column is added by the same finder, and a
-  search added, renamed or closed survives a reload. A design of its own first: how the address
-  holds lines a person adds.
+- **W4a, the stat filters** (`desktop-window-w4a.md`, D13, D14): a
+  stat picked by the finder filters in a group of any kind the
+  catalogue runs.
+- **W4b.** A column a person adds by the finder, and a finder for
+  the name over the account's own items (C97, one read).
+- **W4c.** A search added, renamed or closed survives a reload.
 - **W5.** Done when the card's goldens cover the seeded world's
   kinds of item, the card's sections stand in the game's order, read
   from a registered surface as a reviewed table, and the page draws

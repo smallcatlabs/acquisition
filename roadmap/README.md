@@ -35,8 +35,8 @@ when its step closes or the owner strikes it.
    closed. `acq-desktop` opens the window over one account, its form
    the trade site's filters and its columns the values the search
    compares, and meets the spike's bar over a copy of the owner's
-   stash (`audits/desktop-2026-11/window/README.md`). Next W4, a design
-   of its own first, then W5; the page seat, #410, #412 and #408
+   stash (`audits/desktop-2026-11/window/README.md`). Next W4a
+   (`briefs/desktop-window-w4a.md`), W4b, W4c, W5; the page seat, #410, #412 and #408
    before the release step. The window ships in `alpha.2` (ruled
    2026-11-29).
 2. What is left of the programme after the whole-project review,
