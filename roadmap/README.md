@@ -35,8 +35,8 @@ when its step closes or the owner strikes it.
    W2b and W3 are closed. `acq-desktop` opens the window over one
    account, its search form the trade site's filters, and meets the
    spike's bar over a copy of the owner's stash
-   (`audits/desktop-2026-11/window/README.md`). Next W3b, the columns
-   from the search, then W4 and W5; the page seat, #410, #412 and
+   (`audits/desktop-2026-11/window/README.md`). Next W3b
+   (`briefs/desktop-window-w3b.md`), then W4 and W5; the page seat, #410, #412 and
    #408 before the release step. The window ships in `alpha.2` (ruled
    2026-11-29).
 2. What is left of the programme after the whole-project review,

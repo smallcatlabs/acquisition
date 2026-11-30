@@ -73,11 +73,13 @@ and the trees are joined, never spliced.
 query. The card is made from it in Rust, in the game's order. Art is
 the browser's (C140, item art).
 
-**D8. Columns are a table**: head, and one word that says what a cell
-shows and what orders the column. A cell is read from the shown item
-(D7), or is one of the view's values where the search computes it;
-those stay within `answer::VALUES`, held by the table's test. Name
-orders by name. A column of marks does not order.
+**D8. The columns follow the search** (the owner, 2026-11-29: as
+`acq web`'s do, never the C++ app's copied). Name and Price stand
+always. After them stands each value the search's rows carry where
+none is named (`values.rs`, the default list: what the query
+compares, then `stack` where a match has one), one list for the
+whole window. A head is the label of the form line that compares
+the value, else the value's text, and a click on it orders by it.
 
 **D9. Keys are acts over the outline.** A key is a move of so many
 rows that lands on the nearest item's row, and the answer says the
@@ -114,9 +116,8 @@ is C172's (the models' work). Find first, for the briefs:
   --grep='^Step: desktop-window-'`. The window meets the bar
   (`audits/desktop-2026-11/window/README.md`), re-run after each
   step below with `tools/window-bar.py`.
-- **W3b, the columns follow the search**, as `acq web`'s values do
-  (`trade::vocabulary::values`): the owner's word, never the C++
-  app's 26 copied.
+- **W3b, the columns** (`desktop-window-w3b.md`, D8). A column a
+  person adds by the finder is W4's.
 - **W4, the stat filters.** Done when a stat picked by the finder
   (C97, one read; `acq web`'s) filters with a range in a group, the
   name has its finder, and a search added, renamed or closed
