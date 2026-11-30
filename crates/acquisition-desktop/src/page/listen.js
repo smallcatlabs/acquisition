@@ -64,7 +64,14 @@
   });
   $('by').addEventListener('change', (event) => Asker.act({ by: event.target.value }));
 
+  // a head's click orders by its column, and its control that removes a
+  // column a person added removes it, ordering nothing
   $('heads').addEventListener('click', (event) => {
+    const remove = event.target.closest('.remove');
+    if (remove) {
+      Asker.act({ remove_column: { id: remove.dataset.column } });
+      return;
+    }
     const head = event.target.closest('.orders');
     if (head) Asker.act({ order: { column: head.dataset.column } });
   });

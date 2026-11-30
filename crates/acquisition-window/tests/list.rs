@@ -2,11 +2,14 @@
 //! at its index, and the items under each place are the search's own
 //! answer scoped to that place, parted by where each lies.
 
+use acquisition_search::answer::VALUES;
 use acquisition_search::answer::{
     PlaceKind, QueryInput, Request, Rows, Scope, ScopePlace, Shape, View,
 };
 use acquisition_search::corpus::{Holder, Realm};
+use acquisition_search::trade::vocabulary::{ValueEntry, value_entry, values};
 use acquisition_window::Document;
+use acquisition_window::columns::ROOM;
 use acquisition_window::document::{Ordered, Row};
 
 use crate::world::{World, drawn, seeded, standard, world};
@@ -429,32 +432,41 @@ fn an_order_by_a_value_keeps_its_column_through_the_address_and_a_cleared_filter
     assert!(keys(&cleared).contains(&"ilvl".to_string()));
 }
 
-#[test]
-fn with_the_list_full_an_order_by_a_value_outside_it_draws_its_column_in_every_stretch() {
-    let mut world = world();
-    let compared = [
-        "ilvl",
-        "reqlevel",
-        "sockets",
-        "links",
-        "pseudo.total_res",
-        r##"line("# to maximum Life").arg1"##,
-        r##"sum("# to maximum Life")"##,
-        r##"sum("#% to Fire Resistance")"##,
-        r##"sum("#% to Cold Resistance")"##,
-        r##"sum("#% to Lightning Resistance")"##,
-        r##"sum("# to Strength")"##,
-        r##"sum("# to Dexterity")"##,
-        r##"sum("# to Intelligence")"##,
-    ];
-    let query = compared
+/// Thirteen values a query compares, one more than a row carries.
+const COMPARED: [&str; 13] = [
+    "ilvl",
+    "reqlevel",
+    "sockets",
+    "links",
+    "pseudo.total_res",
+    r##"line("# to maximum Life").arg1"##,
+    r##"sum("# to maximum Life")"##,
+    r##"sum("#% to Fire Resistance")"##,
+    r##"sum("#% to Cold Resistance")"##,
+    r##"sum("#% to Lightning Resistance")"##,
+    r##"sum("# to Strength")"##,
+    r##"sum("# to Dexterity")"##,
+    r##"sum("# to Intelligence")"##,
+];
+
+/// A query that compares every one of [`COMPARED`].
+fn comparing_all() -> String {
+    COMPARED
         .iter()
         .map(|value| format!("{value}>=0"))
         .collect::<Vec<_>>()
-        .join(" or ");
-    let canonical = |value: &str| {
-        acquisition_search::print_value(&acquisition_search::parse_value(value).unwrap())
-    };
+        .join(" or ")
+}
+
+fn canonical(value: &str) -> String {
+    acquisition_search::print_value(&acquisition_search::parse_value(value).unwrap())
+}
+
+#[test]
+fn with_the_list_full_an_order_by_a_value_outside_it_draws_its_column_in_every_stretch() {
+    let mut world = world();
+    let compared = COMPARED;
+    let query = comparing_all();
     for by in ["tab", "item"] {
         let plain = all_open(&mut world, &acts(by, &query, &[]));
         assert_eq!(
@@ -493,4 +505,275 @@ fn a_league_that_holds_no_place_asks_no_list_and_heads_the_orders_value_alone() 
     // the price orders nothing: a click on its head leaves the order
     let clicked = world.after(&ordered.address, r#"[{"order":{"column":"price"}}]"#);
     assert_eq!(clicked.address, ordered.address);
+}
+
+/// Entries of the value listing, by their ids: `+# to maximum Life`,
+/// explicit, which the seeded rings carry; `+# to Armour` and `+# to
+/// Armour (Local)`, explicit, two ids of one value; the item level's
+/// field.
+const LIFE: &str = "explicit.stat_3299347043";
+const ARMOUR: &str = "explicit.stat_809229260";
+const LOCAL_ARMOUR: &str = "explicit.stat_3484657501";
+const ILVL: &str = "misc_filters.ilvl";
+
+fn entry(id: &str) -> ValueEntry {
+    value_entry(id)
+        .unwrap()
+        .unwrap_or_else(|| panic!("the listing lists {id}"))
+}
+
+fn add(id: &str) -> String {
+    format!(r#"{{"add_column":{{"id":"{id}"}}}}"#)
+}
+
+fn remove(id: &str) -> String {
+    format!(r#"{{"remove_column":{{"id":"{id}"}}}}"#)
+}
+
+/// `acts` with `more` after them.
+fn then(acts: &str, more: &[String]) -> String {
+    let acts = acts.trim().trim_end_matches(']');
+    let joint = if acts.trim_end().ends_with('[') {
+        ""
+    } else {
+        ","
+    };
+    format!("{acts}{joint}{}]", more.join(","))
+}
+
+/// Each column's key, head and the id that removes it.
+fn heads(document: &Document) -> Vec<(String, String, Option<String>)> {
+    drawn(document)
+        .list
+        .columns
+        .iter()
+        .map(|c| (c.name.clone(), c.head.clone(), c.added.clone()))
+        .collect()
+}
+
+/// A value the query neither compares nor orders by, added: its column
+/// stands after the query's, headed by the entry's text and carrying its
+/// id, its cells the rows' values, in every stretch; removed, the window
+/// is as before. Added twice, or by a second id of the same value, it
+/// stands once and the first id removes it. An id the listing lacks, or
+/// gives no value, changes nothing.
+#[test]
+fn a_column_added_stands_after_the_querys_headed_by_its_entry_and_goes_when_removed() {
+    let mut world = world();
+    let life = entry(LIFE);
+    let (armour, local) = (entry(ARMOUR), entry(LOCAL_ARMOUR));
+    assert_eq!(armour.value, local.value, "two ids of one value");
+    assert_ne!(armour.texts, local.texts);
+    // asked of the listing, with no value: a stat with no number
+    let unvalued = "explicit.stat_1145451936";
+    assert!(
+        acquisition_search::trade::vocabulary::entries(&[unvalued]).unwrap()[0].is_some()
+            && value_entry(unvalued).unwrap().is_none()
+    );
+    for by in ["tab", "item"] {
+        let asked = acts(by, "ilvl>=80", &[]);
+        let plain = all_open(&mut world, &asked);
+        let after =
+            |world: &mut World, more: &[String]| world.after(&plain.address, &then("[]", more));
+        let added = after(&mut world, &[add(LIFE)]);
+        let mut expected = heads(&plain);
+        expected.push((
+            life.value.clone(),
+            "+# to maximum Life".to_string(),
+            Some(LIFE.to_string()),
+        ));
+        assert_eq!(heads(&added), expected, "{by}");
+        let rows = cells(&added);
+        assert_eq!(
+            cell(&rows, "r1", 3),
+            seeded::DOOM_LOOP_LIFE.to_string(),
+            "{by}"
+        );
+        assert_eq!(cell(&rows, "r1", 2), "84", "{by}: the query's cells stand");
+        assert_eq!(
+            after(&mut world, &[add(LIFE), remove(LIFE)]).address,
+            plain.address,
+            "{by}"
+        );
+        assert_eq!(
+            after(&mut world, &[add(LIFE), add(LIFE)]).address,
+            added.address,
+            "{by}"
+        );
+
+        // a second id of one value stands not, and removes nothing
+        let first = after(&mut world, &[add(ARMOUR)]);
+        let both = after(&mut world, &[add(ARMOUR), add(LOCAL_ARMOUR)]);
+        assert_eq!(both.address, first.address, "{by}");
+        assert_eq!(heads(&both).last().unwrap().1, "+# to Armour", "{by}");
+        let other = after(&mut world, &[add(ARMOUR), remove(LOCAL_ARMOUR)]);
+        assert_eq!(other.address, first.address, "{by}");
+        let gone = after(&mut world, &[add(ARMOUR), remove(ARMOUR)]);
+        assert_eq!(gone.address, plain.address, "{by}");
+
+        for nothing in ["explicit.stat_0", unvalued, ""] {
+            assert_eq!(
+                after(&mut world, &[add(nothing)]).address,
+                plain.address,
+                "{by}: {nothing:?}"
+            );
+            assert_eq!(
+                after(&mut world, &[remove(nothing)]).address,
+                plain.address,
+                "{by}"
+            );
+        }
+    }
+}
+
+/// A value the query compares, added, keeps its one column and its head
+/// from the form line, and stays when the add is removed. A head is the
+/// form line's, else a stat line's the search holds, else the added
+/// entry's, else the value's own text: each case this build's tables can
+/// make, the first beside the rest in `columns.rs`'s own test.
+#[test]
+fn a_column_added_that_the_query_compares_keeps_its_place_and_its_head() {
+    let mut world = world();
+    let ilvl = entry(ILVL);
+    assert_eq!(ilvl.value, "ilvl");
+    let filled = r#"[{"edit":{"input":"misc_filters.ilvl.min","text":"1"}}]"#;
+    let compared = world.after(&standard(), filled);
+    let added = world.after(&compared.address, &then("[]", &[add(ILVL)]));
+    let label = |document: &Document| {
+        heads(document)
+            .into_iter()
+            .filter(|(name, ..)| name == "ilvl")
+            .collect::<Vec<_>>()
+    };
+    let (_, head, by) = label(&compared).pop().unwrap();
+    assert_ne!(head, "ilvl", "the form line's label");
+    assert_eq!(by, None);
+    assert_eq!(
+        label(&added),
+        [("ilvl".to_string(), head.clone(), Some(ILVL.to_string()))]
+    );
+    assert_eq!(
+        keys(&added),
+        keys(&compared),
+        "its one column, at its place"
+    );
+    let removed = world.after(&added.address, &then("[]", &[remove(ILVL)]));
+    assert_eq!(removed.address, compared.address);
+    assert_eq!(
+        label(&removed),
+        [("ilvl".to_string(), head, None)],
+        "it stays"
+    );
+
+    // a stat line the search holds before the entry added: `+# to Armour`
+    // bounded, `+# to Armour (Local)` added, one value
+    let lined = world.after(
+        &standard(),
+        &then(
+            r#"[{"stat":{"id":"explicit.stat_809229260"}},{"edit":{"input":"2.min","text":"1"}}]"#,
+            &[add(LOCAL_ARMOUR)],
+        ),
+    );
+    let value = entry(ARMOUR).value;
+    let armour: Vec<_> = heads(&lined)
+        .into_iter()
+        .filter(|(name, ..)| *name == value)
+        .collect();
+    assert_eq!(
+        armour,
+        [(
+            value.clone(),
+            "+# to Armour".to_string(),
+            Some(LOCAL_ARMOUR.to_string())
+        )]
+    );
+}
+
+/// A stat line with a bound heads its column with the stat's text.
+#[test]
+fn a_stat_line_with_a_bound_heads_its_column_with_the_stats_text() {
+    let mut world = world();
+    let document = world.after(
+        &standard(),
+        r#"[{"stat":{"id":"explicit.stat_3299347043"}},{"edit":{"input":"2.min","text":"70"}}]"#,
+    );
+    let value = entry(LIFE).value;
+    assert!(
+        heads(&document).contains(&(value, "+# to maximum Life".to_string(), None)),
+        "{:?}",
+        heads(&document)
+    );
+}
+
+/// With the query comparing more values than a row carries and the list
+/// ordered by one it does not compare, a column added is drawn with the
+/// order's value and the query's last are not, in every stretch. With as
+/// many added as a search holds, the query's are all cut, and one more
+/// changes nothing. An order by an added value moves no column.
+#[test]
+fn with_the_list_full_a_column_added_and_the_orders_value_are_drawn_and_the_querys_last_are_not() {
+    let mut world = world();
+    let query = comparing_all();
+    let life = entry(LIFE).value;
+    for by in ["tab", "item"] {
+        let asked = acts(by, &query, &["price.amount"]);
+        let full = all_open(&mut world, &asked);
+        let added = world.after(&full.address, &then("[]", &[add(LIFE)]));
+        let mut expected: Vec<String> = ["name", "price"].map(String::from).to_vec();
+        expected.extend(COMPARED[..VALUES - 2].iter().map(|v| canonical(v)));
+        expected.extend(["price.amount".to_string(), life.clone()]);
+        assert_eq!(keys(&added), expected, "{by}");
+        let rows = cells(&added);
+        assert_eq!(rows.len(), drawn(&added).items, "{by}");
+        assert_eq!(
+            cell(&rows, "r1", VALUES + 1),
+            seeded::DOOM_LOOP_LIFE.to_string(),
+            "{by}"
+        );
+
+        // as many as a search holds, of distinct values the query does not
+        // compare, and one more
+        let listed = values("resistance", 50).unwrap();
+        let compared: Vec<String> = COMPARED.iter().map(|v| canonical(v)).collect();
+        let mut ids: Vec<String> = Vec::new();
+        let mut seen = Vec::new();
+        for e in &listed.entries {
+            if !seen.contains(&e.value) && !compared.contains(&e.value) {
+                seen.push(e.value.clone());
+                ids.push(e.id.clone());
+            }
+        }
+        assert!(ids.len() > ROOM, "{ids:?}");
+        let room: Vec<String> = ids[..ROOM].iter().map(|id| add(id)).collect();
+        let filled = world.after(&full.address, &then("[]", &room));
+        let mut expected: Vec<String> =
+            ["name", "price", "price.amount"].map(String::from).to_vec();
+        expected.extend(seen[..ROOM].iter().cloned());
+        assert_eq!(keys(&filled), expected, "{by}");
+        let past = world.after(&filled.address, &then("[]", &[add(&ids[ROOM])]));
+        assert_eq!(past.address, filled.address, "{by}");
+        cells(&filled);
+
+        // ordered by an added value, each column stands where it stood
+        let (first, second) = (&seen[0], &seen[1]);
+        let two = world.after(
+            &standard(),
+            &then(r#"[{"by":"item"}]"#, &[add(&ids[0]), add(&ids[1])]),
+        );
+        for (column, clicks) in [(first, 1), (second, 1), (second, 2)] {
+            let order: Vec<String> = (0..clicks)
+                .map(|_| format!(r#"{{"order":{{"column":{}}}}}"#, serde_json::json!(column)))
+                .collect();
+            let ordered = world.after(&two.address, &then("[]", &order));
+            assert_eq!(keys(&ordered), keys(&two), "{by}: ordered by {column}");
+            let marked: Vec<String> = drawn(&ordered)
+                .list
+                .columns
+                .iter()
+                .filter(|c| c.ordered.is_some())
+                .map(|c| c.name.clone())
+                .collect();
+            assert_eq!(marked, std::slice::from_ref(column), "{by}");
+        }
+    }
 }

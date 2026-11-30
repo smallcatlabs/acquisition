@@ -23,8 +23,9 @@
 //!    or says why they make none.
 //! 3. [`stats`]: the stat lines a person adds, each with a name of its
 //!    own, and [`find`], the finder a stat is picked from.
-//! 4. [`columns`]: the columns: Name, Price and the values the search
-//!    in hand compares, one list for the whole window.
+//! 4. [`columns`]: the columns: Name, Price, the values the search in
+//!    hand compares and the columns a person added, one list for the
+//!    whole window.
 //! 5. [`kept`]: what may be kept between asks, and why a stale thing
 //!    cannot be found.
 //! 6. [`outline`]: a league's places counted, and the list as one run of
@@ -60,6 +61,10 @@
 //! - **A column that shows one value and orders by another.** A value's
 //!   column is keyed by the value's text, which its cells show and a
 //!   click on its head orders by ([`columns`]).
+//! - **A column a person added that names a value's spelling or a label
+//!   in the address.** It is held by the id of the value listing's entry,
+//!   and what it reads and is headed by is the listing's
+//!   ([`columns::Added`]).
 //! - **Columns that change as the list scrolls.** The list of values is
 //!   asked once, over every place of the league, and every stretch's ask
 //!   names it ([`columns::Values`]).

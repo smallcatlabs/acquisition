@@ -530,9 +530,37 @@ fn the_stat_section_stands_open_where_it_holds_a_stat_or_a_person_opened_it() {
 
 /// The stat finder lists what the search's vocabulary lists for the
 /// same words, in its order, the rest counted; an entry that runs
-/// neither way says why and every other says nothing.
+/// neither way says why and every other says nothing. The value finder
+/// lists what the value listing lists for the same words, in its order,
+/// each entry by its first text and group, none with a why.
 #[test]
 fn the_finder_lists_what_the_vocabulary_lists_in_its_order() {
+    for words in [
+        "life",
+        "item level",
+        "~fire res",
+        "",
+        "no such value anywhere",
+    ] {
+        let found = find(&Find {
+            finder: Finder::Value,
+            words: words.to_string(),
+        })
+        .unwrap();
+        let listed = acquisition_search::trade::vocabulary::values(words, find::MOST).unwrap();
+        assert_eq!(found.more, listed.left_out, "{words:?}");
+        let entries: Vec<(&str, &str, &str, bool)> = found
+            .entries
+            .iter()
+            .map(|e| (e.id.as_str(), e.label.as_str(), e.category, e.why.is_none()))
+            .collect();
+        let expected: Vec<(&str, &str, &str, bool)> = listed
+            .entries
+            .iter()
+            .map(|e| (e.id.as_str(), e.texts[0].as_str(), e.group, true))
+            .collect();
+        assert_eq!(entries, expected, "{words:?}");
+    }
     for words in [
         "life",
         "to maximum life",
@@ -578,6 +606,8 @@ fn the_finder_lists_what_the_vocabulary_lists_in_its_order() {
     // an ask reads from the JSON a page sends, and no other finder is
     let ask: Find = serde_json::from_str(r#"{"finder":"stat","words":"life"}"#).unwrap();
     assert_eq!((ask.finder, ask.words.as_str()), (Finder::Stat, "life"));
+    let ask: Find = serde_json::from_str(r#"{"finder":"value","words":"life"}"#).unwrap();
+    assert_eq!(ask.finder, Finder::Value);
     assert!(serde_json::from_str::<Find>(r#"{"finder":"column","words":""}"#).is_err());
     assert!(serde_json::from_str::<Find>(r#"{"finder":"stat","group":"1"}"#).is_err());
 }

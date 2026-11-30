@@ -5,8 +5,9 @@
 //! otherwise work out: each group of the form with whether it stands
 //! open, each input with the text it holds, each line with what it says
 //! of that text, each stat group a person added with the kinds it may
-//! be and where a finder stands, each column of the list with its head and whether it
-//! orders and is ordered by, each row with its
+//! be and where a finder stands, each column of the list with its head,
+//! whether it orders and is ordered by and whether a person added it,
+//! each row with its
 //! index, its depth and its cells as text, the row to bring into view,
 //! and a key that says whether rows a page already holds are still rows
 //! of this list.
@@ -178,13 +179,19 @@ pub struct ColumnHead {
     /// value's canonical text.
     pub name: String,
     /// What its head says: a value's is the label of the form's line that
-    /// compares it, else its text.
+    /// compares it, else the text of a stat line the search holds that
+    /// reads it, else the text of the entry a person added it by, else
+    /// its text (`crate::columns`).
     pub head: String,
     /// Whether a click on it orders the list.
     pub orders: bool,
     /// The order the list stands in by this column, where it does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ordered: Option<Ordered>,
+    /// Where a person added it, the id of the entry it was added by: what
+    /// its control that removes it sends.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub added: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -220,8 +227,8 @@ pub struct Drawn {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct List {
     /// Equal for two documents exactly where a row index means the same
-    /// row in both: the same basis, league, query, order, layout and
-    /// open places, whatever is picked. A page may keep rows it was
+    /// row in both, drawn with the same cells: the same basis, league,
+    /// query, order, layout, open places and values, whatever is picked. A page may keep rows it was
     /// handed under an equal key, and holds none under another.
     pub key: String,
     /// The columns, in order: Name, Price, then the values every row of

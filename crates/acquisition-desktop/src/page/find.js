@@ -11,8 +11,9 @@
 // adds takes as the drawer builds it.
 //
 // A pick is an act like any other, sent through the asker: what it
-// names is in `PICKS`, by the finder's kind, and where the picked entry
-// goes is read off the finder's own element as the drawer built it.
+// names is in `PICKS`, by the finder's kind (a stat finder's adds a stat
+// line, the value finder's a column), and where the picked entry goes is
+// read off the finder's own element as the drawer built it.
 // Which entries hold the words, their order and which can be picked are
 // the program's.
 'use strict';
@@ -25,6 +26,9 @@
       const stat = { id };
       if (finder.dataset.group !== undefined) stat.group = finder.dataset.group;
       return { stat };
+    },
+    value(finder, id) {
+      return { add_column: { id } };
     },
   };
 
@@ -104,7 +108,7 @@
 
   function pick(finder, option) {
     if (!option || option.getAttribute('aria-disabled') === 'true') return;
-    Drawer.expectPick();
+    Drawer.expectPick(finder);
     Asker.act(PICKS[finder.dataset.finder](finder, option.dataset.id));
     empty(finder);
     // the keys typed until the pick is answered are not this box's

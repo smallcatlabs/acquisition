@@ -240,7 +240,7 @@ fn stands_on_one_line(page: &mut Page, at: &str) -> Value {
             const off = (row, cells) => cells.filter((cell) => top(cell) !== top(row)).length;
             const heads = document.getElementById('heads');
             const rows = Array.from(document.querySelectorAll('#body .row.item'));
-            return { heads: Array.from(heads.children, (h) => h.dataset.column),
+            return { heads: Array.from(heads.querySelectorAll(':scope > .head'), (h) => h.dataset.column),
                 rows: rows.length,
                 off: off(heads, Array.from(heads.children))
                     + rows.reduce((n, row) => n + off(row, Array.from(row.children)), 0) }; })()",
@@ -889,9 +889,9 @@ fn listed(page: &mut Page, finder: &str) -> (Value, Value) {
     (listed[0].clone(), listed[1].clone())
 }
 
-/// The ids `POST /find` answers for the stat finder's `words`.
-fn found(desk: &Desktop, words: &str) -> Vec<Value> {
-    desk.find(&json!({ "finder": "stat", "words": words }))["entries"]
+/// The ids `POST /find` answers for the `kind` of finder's `words`.
+fn found(desk: &Desktop, kind: &str, words: &str) -> Vec<Value> {
+    desk.find(&json!({ "finder": kind, "words": words }))["entries"]
         .as_array()
         .expect("the entries")
         .iter()
@@ -903,9 +903,10 @@ fn found(desk: &Desktop, words: &str) -> Vec<Value> {
 /// first marked; the arrows then move the mark to `id`, and Enter picks
 /// it.
 fn pick(page: &mut Page, desk: &Desktop, finder: &str, words: &str, id: &str) {
+    let kind = page.cdp.eval(&format!("{finder}.dataset.finder"));
     page.cdp.click(&format!("{finder}.querySelector('input')"));
     page.cdp.keys(words);
-    let entries = found(desk, words);
+    let entries = found(desk, kind.as_str().expect("a finder's kind"), words);
     page.cdp.until(&format!(
         "{finder}.querySelectorAll('[role=option]').length === {}",
         entries.len()
@@ -1095,6 +1096,142 @@ fn a_stat_is_picked_by_the_finder_bounded_grouped_and_kept_through_a_reload() {
     shows_the_answer(&mut page, &desk, "the stats removed");
 }
 
+/// The finder a column is added by, after the list's heads.
+const COLUMNS: &str = "document.querySelector('#heads > .finder')";
+
+/// The list's heads as the page draws them: each column's key, its words
+/// and the id its control that removes it sends, where it has one.
+fn heads_drawn(page: &mut Page) -> Value {
+    page.cdp.eval(
+        "Array.from(document.querySelectorAll('#heads > .head'), (h) => [h.dataset.column, \
+           h.querySelector('.words').textContent, h.querySelector('.remove')?.dataset.column ?? null])",
+    )
+}
+
+/// The heads `POST /ask` answers for `address`, as [`heads_drawn`] reads
+/// them off the page.
+fn heads_answered(desk: &Desktop, address: &str) -> Value {
+    let document = desk.ask(&json!({ "address": address }));
+    let columns = document["body"]["drawn"]["list"]["columns"]
+        .as_array()
+        .expect("the columns")
+        .iter()
+        .map(|c| {
+            let mark = match c["ordered"].as_str() {
+                Some("asc") => " \u{25b2}",
+                Some("desc") => " \u{25bc}",
+                _ => "",
+            };
+            json!([
+                c["name"],
+                format!("{}{mark}", c["head"].as_str().unwrap()),
+                c["added"]
+            ])
+        })
+        .collect();
+    Value::Array(columns)
+}
+
+/// A column in a browser. Words typed in the heads' finder list the
+/// entries the program answers; Enter adds the column, headed as the
+/// document heads it and drawn with its cells in the rows in view; the
+/// page reloaded shows it; its control that removes it takes it and no
+/// other column. With two stretches each scrolled into view (the seeded
+/// rings' tab at the top, the long tab in the middle), a column added and
+/// then removed, the first stretch scrolled back to shows the answer's
+/// cells each time.
+#[test]
+fn a_column_is_added_by_the_heads_finder_kept_through_a_reload_and_removed_by_its_control() {
+    let (_scratch, desk, mut page) = opened("columns", &["--league", "Standard"], 1000, 600);
+    // a filter in hand opens every tab: the rings' and the long one
+    page.cdp.click(QUERY);
+    page.cdp.keys("ilvl>=1");
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('ilvl>=1')");
+    let middle = format!("{LIST}.scrollTop = {LIST}.scrollHeight / 2; true");
+    let top = format!("{LIST}.scrollTop = 0; true");
+    let both = |page: &mut Page, at: &str| {
+        page.cdp.eval(&middle);
+        shows_the_answer(page, &desk, &format!("{at}, the long tab"));
+        page.cdp.eval(&top);
+        shows_the_answer(page, &desk, &format!("{at}, the rings' tab"))
+    };
+    let view = both(&mut page, "before");
+    let rings: Vec<&Value> = view["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["id"] == "r1")
+        .collect();
+    assert_eq!(rings.len(), 1, "the ring is in view at the top: {view}");
+    let before = heads_drawn(&mut page);
+    assert_eq!(before, heads_answered(&desk, &address(&mut page)));
+
+    // picked in the middle of the long tab, the first stretch held
+    page.cdp.eval(&middle);
+    shows_the_answer(&mut page, &desk, "the long tab");
+    pick(&mut page, &desk, COLUMNS, "to maximum life", LIFE);
+    page.cdp.until(&format!(
+        "document.querySelector('#heads > .head .remove[data-column=\"{LIFE}\"]') !== null"
+    ));
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "[{COLUMNS}.querySelector('input').value, {COLUMNS}.querySelectorAll('[role=option]').length, \
+              document.activeElement === {COLUMNS}.querySelector('input')]"
+        )),
+        json!(["", 0, false]),
+        "the finder is emptied and lets go of the keys"
+    );
+    let added = heads_drawn(&mut page);
+    assert_eq!(added, heads_answered(&desk, &address(&mut page)));
+    let mut expected = before.as_array().unwrap().clone();
+    expected.push(json!([added[3][0], "+# to maximum Life", LIFE]));
+    assert_eq!(added, Value::Array(expected), "after the query's");
+    assert_eq!(
+        stands_on_one_line(&mut page, "a column added")
+            .as_array()
+            .map(Vec::len),
+        Some(4)
+    );
+    shows_the_answer(&mut page, &desk, "added, the long tab");
+    page.cdp.eval(&top);
+    let view = shows_the_answer(&mut page, &desk, "added, the rings' tab");
+    let ring = view["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == "r1")
+        .unwrap();
+    assert_eq!(
+        ring["cells"][3],
+        seeded::DOOM_LOOP_LIFE.to_string(),
+        "{view}"
+    );
+
+    // the page reloaded shows it
+    let kept = address(&mut page);
+    page.cdp.call("Page.reload", json!({}));
+    page.loaded_again();
+    page.cdp.until(&format!(
+        "document.querySelector('#heads > .head .remove[data-column=\"{LIFE}\"]') !== null"
+    ));
+    assert_eq!(address(&mut page), kept);
+    assert_eq!(heads_drawn(&mut page), added);
+    both(&mut page, "reloaded");
+
+    // its control removes it and no other column, from the middle
+    page.cdp.eval(&middle);
+    shows_the_answer(&mut page, &desk, "the long tab again");
+    page.cdp.click(&format!(
+        "document.querySelector('#heads .remove[data-column=\"{LIFE}\"]')"
+    ));
+    page.cdp.until(&format!(
+        "document.querySelector('#heads .remove[data-column=\"{LIFE}\"]') === null"
+    ));
+    assert_eq!(heads_drawn(&mut page), before);
+    both(&mut page, "removed");
+}
+
 /// A finder with its replies held (`Cdp::hold`). A later ask's entries
 /// stand though the earlier ask is let go last. Escape empties the box
 /// and its list, over an ask in flight too, whose reply then fills
@@ -1145,7 +1282,7 @@ fn a_finders_later_ask_stands_escape_empties_it_and_an_entry_that_cannot_be_pick
     );
     // the later ask answered, then the earlier let go
     page.cdp.let_go(&later);
-    let lif = found(&desk, "lif");
+    let lif = found(&desk, "stat", "lif");
     assert_eq!(listed(&mut page, LONE_FINDER).0, json!(lif));
     page.cdp.let_go(&earlier);
     settled(&mut page);
@@ -1154,7 +1291,11 @@ fn a_finders_later_ask_stands_escape_empties_it_and_an_entry_that_cannot_be_pick
         json!(lif),
         "the earlier ask's entries took the later's place"
     );
-    assert_ne!(lif, found(&desk, "li"), "the two asks list the same");
+    assert_ne!(
+        lif,
+        found(&desk, "stat", "li"),
+        "the two asks list the same"
+    );
 
     // Escape empties the box and its list
     page.cdp.press("Escape");

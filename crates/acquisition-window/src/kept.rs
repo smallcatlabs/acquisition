@@ -4,9 +4,10 @@
 //!
 //! A window keeps four (`crate::Window`): the corpus, in the search's own
 //! holder; the league's listing; the league's places counted under the
-//! query; and the list of values the rows carry under the query and the
-//! order (`crate::columns::Values`), apart from the counts so that a
-//! change of order does not count the places again.
+//! query; and the list of values the rows carry under the query, the
+//! order and the columns a person added (`crate::columns::Values`),
+//! apart from the counts so that a change of order or of the columns
+//! does not count the places again.
 //!
 //! The ruling is held by what cannot be written here, not by a reader's
 //! care:
@@ -14,8 +15,8 @@
 //! - **No maker reads what its key does not hold.** [`Kept::of`] takes
 //!   what the thing is made from, `from`, and a maker that is a plain
 //!   function of it: a `fn`, which a closure that captures anything is
-//!   not. The key is `from`'s own ([`Source::key`]), and a pair's or a
-//!   triple's key is its parts' keys, so an input added to a maker is an
+//!   not. The key is `from`'s own ([`Source::key`]), and a tuple's key is
+//!   its parts' keys, so an input added to a maker is an
 //!   input added to the key, or the call does not compile.
 //! - **No code decides when a kept thing is dropped.** A slot has no
 //!   `clear`: what it holds is replaced when another key asks, and never
@@ -79,6 +80,14 @@ impl<A: Source, B: Source, C: Source> Source for (A, B, C) {
 
     fn key(&self) -> Self::Key {
         (self.0.key(), self.1.key(), self.2.key())
+    }
+}
+
+impl<A: Source, B: Source, C: Source, D: Source> Source for (A, B, C, D) {
+    type Key = (A::Key, B::Key, C::Key, D::Key);
+
+    fn key(&self) -> Self::Key {
+        (self.0.key(), self.1.key(), self.2.key(), self.3.key())
     }
 }
 

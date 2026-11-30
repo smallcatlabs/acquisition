@@ -25,19 +25,23 @@ use crate::stats;
 /// listing's key and the query's text.
 type CountedKey = (Basis, (Basis, League), String);
 
+/// The key of a list's values: the corpus's basis, the counted places'
+/// key, the order's value and the ids of the columns a person added.
+type ValuesKey = (Basis, CountedKey, Option<String>, Vec<String>);
+
 /// A resident window over one account's store. It holds the four things
 /// C206 lets a window keep, and nothing else between asks: the corpus
 /// (the search's own holder, checked current before every answer, C98),
 /// the league's listing, the league's places counted under the query on
-/// screen, and the list of values its rows carry under the query and
-/// the order ([`Values`]). Each of the last three is found only by a key
+/// screen, and the list of values its rows carry under the query, the
+/// order and the columns a person added ([`Values`]). Each of the last three is found only by a key
 /// equal to all it was made from ([`Kept`]); rows are never kept.
 #[derive(Debug, Default)]
 pub struct Window {
     holder: Holder,
     listing: Kept<(Basis, League), Listing>,
     counted: Kept<CountedKey, Counted>,
-    values: Kept<(Basis, CountedKey, Option<String>), Values>,
+    values: Kept<ValuesKey, Values>,
 }
 
 impl Window {
@@ -62,7 +66,8 @@ impl Window {
     ///    refused throughout reads no corpus.
     ///
     /// **An act.** `Edit`, `Heading`, `Group`, `Stat`, `Kind`, `Remove`,
-    /// `Order`, `By`, `League` and `Pick` change the search shown or
+    /// `Order`, `AddColumn`, `RemoveColumn`, `By`, `League` and `Pick`
+    /// change the search shown or
     /// where the window stands, by the state's own mutators. `Toggle` flips a place of the list as the acts before
     /// it left it: whether it is a folder is the counted places' to say
     /// ([`Counted::spot`]), whether a filter is in hand the fold's
@@ -143,6 +148,8 @@ impl Window {
                 Act::Kind { group, kind } => state.search_mut().set_kind(group, kind),
                 Act::Remove { line } => state.search_mut().remove(line),
                 Act::Order { column } => state.search_mut().order_by(column),
+                Act::AddColumn { id } => state.search_mut().add_column(id),
+                Act::RemoveColumn { id } => state.search_mut().remove_column(id),
                 Act::By(by) => state.search_mut().lay_out(*by),
                 Act::League(league) => state.stand_in(league),
                 Act::Pick { item } => state.search_mut().pick_item(Some(item.clone())),
@@ -202,7 +209,7 @@ struct Lists<'w> {
     at: Reading<'w>,
     listing: &'w mut Kept<(Basis, League), Listing>,
     counted: &'w mut Kept<CountedKey, Counted>,
-    values: &'w mut Kept<(Basis, CountedKey, Option<String>), Values>,
+    values: &'w mut Kept<ValuesKey, Values>,
 }
 
 impl Lists<'_> {
@@ -210,7 +217,8 @@ impl Lists<'_> {
     /// that makes no query. The corpus is the holder's for the league's
     /// realm, the listing kept under it and the league, the counted
     /// places under the corpus, the listing and the query, and the list
-    /// of values under the corpus, the counted places and the order.
+    /// of values under the corpus, the counted places, the order and the
+    /// columns a person added.
     fn listed(&mut self, state: &State) -> Result<Option<Listed<'_>>, SearchError> {
         let Some(league) = state.league() else {
             return Ok(None);
@@ -237,8 +245,9 @@ impl Lists<'_> {
         let counted = self
             .counted
             .of((corpus.as_ref(), listing, &meant), Counted::of)?;
+        let search = state.search();
         let values = self.values.of(
-            (corpus.as_ref(), counted, state.search().order()),
+            (corpus.as_ref(), counted, search.order(), search.columns()),
             Values::of,
         )?;
         Ok(Some(Listed {
@@ -417,7 +426,7 @@ impl Listed<'_> {
             items: self.counted.items(),
             list: List {
                 key: self.key(search, &outline),
-                columns: columns::heads(self.values, search.order()),
+                columns: columns::heads(self.values, search),
                 rows: outline.rows(),
                 drawn,
                 reveal,
@@ -431,8 +440,8 @@ impl Listed<'_> {
     }
 
     /// The list's key (`List::key`): a digest of the basis, the league,
-    /// the query, the order, the layout and each head's place and
-    /// whether it stands open.
+    /// the query, the order, the layout, each head's place and whether it
+    /// stands open, and the values the rows carry.
     fn key(&self, search: &Search, outline: &Outline) -> String {
         let mut hasher = DefaultHasher::new();
         serde_json::to_string(&self.corpus.basis)
@@ -441,6 +450,7 @@ impl Listed<'_> {
         (&self.league.realm, &self.league.name, self.meant.text()).hash(&mut hasher);
         let order = search.order();
         (order.sort(), order.desc(), search.by() == By::Item).hash(&mut hasher);
+        self.values.texts().hash(&mut hasher);
         for segment in outline.segments() {
             if let Segment::Head(head) = segment {
                 (&head.place, head.open).hash(&mut hasher);

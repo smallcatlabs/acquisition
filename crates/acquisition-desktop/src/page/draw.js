@@ -21,9 +21,14 @@
 // draws, puts what is new at its place and moves nothing that stays, so
 // a box a person types in, a finder's among them, stands through every
 // answer that still draws its line. The one focus
-// the drawer moves: a stat line built after a finder's pick takes it in
-// its first input (`expectPick`), since the finder that held it may be
+// the drawer moves: a stat line built after a stat finder's pick takes it
+// in its first input (`expectPick`), since the finder that held it may be
 // gone with the answer.
+//
+// The list's heads are drawn again from each document that has a list,
+// each with the control that removes it where a person added it; the
+// finder a column is added by stands after them, built once and never
+// moved, so a box a person types in stands through every answer.
 'use strict';
 
 const Drawer = (() => {
@@ -48,6 +53,8 @@ const Drawer = (() => {
   // the next stat line built is a pick's
   const statGroups = new Map();
   let picked = false;
+  // the finder after the list's heads, once built
+  let columns = null;
 
   function rowHeight() {
     return parseFloat(getComputedStyle($('list')).getPropertyValue('--row')) || 22;
@@ -200,25 +207,27 @@ const Drawer = (() => {
     return off;
   }
 
-  const remover = (line, label) => {
+  // a control that removes what `data` names, by the act's own key
+  const remover = (data, label) => {
     const button = make('button', 'remove', '×');
     button.type = 'button';
-    button.dataset.line = line;
+    Object.assign(button.dataset, data);
     button.title = `Remove ${label}`;
     button.setAttribute('aria-label', `Remove ${label}`);
     return button;
   };
 
-  // a finder as first built: a box and its list, which the finder's own
-  // script fills (`find.js`); its pick names the stat group it stands in
-  function finder(group) {
+  // a finder of `kind` as first built: a box and its list, which the
+  // finder's own script fills (`find.js`); a stat finder's pick names the
+  // stat group it stands in
+  function finder(kind, words, group) {
     const el = make('div', 'finder');
-    el.dataset.finder = 'stat';
+    el.dataset.finder = kind;
     if (group !== undefined) el.dataset.group = group;
     const box = make('input');
     box.type = 'text';
-    box.placeholder = 'Add a stat…';
-    box.setAttribute('aria-label', 'Add a stat');
+    box.placeholder = `${words}…`;
+    box.setAttribute('aria-label', words);
     const list = make('div', 'found');
     list.setAttribute('role', 'listbox');
     el.append(box, list);
@@ -247,8 +256,8 @@ const Drawer = (() => {
     made.el.dataset.key = group.key;
     made.kind.dataset.group = group.key;
     const head = make('div', 'stat-head');
-    head.append(made.kind, made.own, remover(group.key, 'the group'));
-    made.el.append(head, made.told, made.lines, finder(group.key));
+    head.append(made.kind, made.own, remover({ line: group.key }, 'the group'));
+    made.el.append(head, made.told, made.lines, finder('stat', 'Add a stat', group.key));
     return made;
   }
 
@@ -259,7 +268,7 @@ const Drawer = (() => {
     const label = make('label', null, line.label);
     label.title = line.label;
     if (line.category) label.append(make('span', 'category', line.category));
-    row.append(label, make('div', 'inputs'), remover(line.key, line.label), make('p', 'told'));
+    row.append(label, make('div', 'inputs'), remover({ line: line.key }, line.label), make('p', 'told'));
     return row;
   }
 
@@ -273,7 +282,8 @@ const Drawer = (() => {
     if (!built.stats) {
       const adder = kinds('adder', 'Add a stat group', [['', 'Add a group…'], ...section.kinds]);
       built.stats = {
-        el: make('div', 'stats'), list: make('div', 'stat-groups'), finder: finder(), names: new Set(),
+        el: make('div', 'stats'), list: make('div', 'stat-groups'), finder: finder('stat', 'Add a stat'),
+        names: new Set(),
       };
       built.stats.el.append(built.stats.list, adder, built.stats.finder);
       built.lines.after(built.stats.el);
@@ -372,16 +382,28 @@ const Drawer = (() => {
   }
 
   // the list's columns: a document with no list keeps the heads of the
-  // rows the page keeps
+  // rows the page keeps. The heads before the finder are drawn anew; the
+  // finder stays where it was built
   function heads(doc) {
     if (!doc.body.drawn) return;
-    const columns = doc.body.drawn.list.columns;
-    $('list').style.setProperty('--rest', String(Math.max(0, columns.length - 2)));
-    $('heads').replaceChildren(...columns.map((column) => {
+    const drawn = doc.body.drawn.list.columns;
+    const into = $('heads');
+    if (!columns) {
+      columns = finder('value', 'Add a column');
+      into.append(columns);
+    }
+    $('list').style.setProperty('--rest', String(Math.max(0, drawn.length - 2)));
+    for (const old of into.querySelectorAll(':scope > .head')) old.remove();
+    columns.before(...drawn.map((column) => {
       const mark = column.ordered === 'asc' ? ' ▲' : column.ordered === 'desc' ? ' ▼' : '';
-      const head = make('span', column.orders ? 'head orders' : 'head', column.head + mark);
+      const head = make('span', column.orders ? 'head orders' : 'head');
+      head.append(make('span', 'words', column.head + mark));
       head.title = column.head;
       head.dataset.column = column.name;
+      if (column.added !== undefined) {
+        head.classList.add('added');
+        head.append(remover({ column: column.added }, `the column ${column.head}`));
+      }
       return head;
     }));
   }
@@ -527,10 +549,10 @@ const Drawer = (() => {
     failed(words) {
       $('failed').textContent = words || '';
     },
-    // a finder's pick was sent: the stat line it adds takes the focus
-    // as it is built
-    expectPick() {
-      picked = true;
+    // a finder's pick was sent: where it was a stat finder's, the stat
+    // line it adds takes the focus as it is built
+    expectPick(finder) {
+      picked = finder.dataset.finder === 'stat';
     },
     // whether every row from `first` to `last` the list has is held
     holds(first, last) {

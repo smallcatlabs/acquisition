@@ -17,8 +17,9 @@
 //! - `draw.js` draws: a document in, the DOM out, by `textContent` and
 //!   attributes, never markup, a storage or a cookie.
 //! - `find.js` is the finder: the box, its list, the mark and the keys,
-//!   wherever the drawer builds one. It asks through the asker, and its
-//!   pick is an act.
+//!   wherever the drawer builds one (a stat finder in the stat section,
+//!   the column finder after the list's heads). It asks through the
+//!   asker, and its pick is an act.
 //! - `listen.js` listens: an event in, an act or the rows wanted out.
 
 /// The page, at `GET /`. Its files are named relative to it, so each
