@@ -109,3 +109,15 @@ fn not_run(entry: &Entry) -> String {
         format!("Not run here: a filter of this stat is {alone} alone and {bounded} with a bound.")
     }
 }
+
+/// Everything a first ask of a finder or a first fold of a stat line
+/// would load, loaded: the tables the vocabulary and the translation
+/// read are parsed on first use, which a program asks for here as it
+/// starts, off the path of a person's first keystroke.
+pub fn warm() {
+    let _ = find(&Find {
+        finder: Finder::Stat,
+        words: String::new(),
+    });
+    let _ = crate::form::groups();
+}

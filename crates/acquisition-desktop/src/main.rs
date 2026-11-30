@@ -35,6 +35,9 @@
 //!   window itself to stand there; with none it opens on the leagues to
 //!   choose from (no league is remembered: `decisions/frontends.md`, "Not
 //!   doing").
+//! - **The tables are loaded as the program starts**
+//!   (`acquisition_window::find::warm`), on a thread beside the
+//!   opening of the account: the first ask of a finder waits for none.
 //! - **The launch** ([`launch`]): the URL is the first line on stdout.
 
 use std::path::PathBuf;
@@ -158,6 +161,10 @@ struct Shared {
 type Desk = Arc<Shared>;
 
 async fn run(args: Args) -> Result<()> {
+    // what a finder's first ask and a stat line's first fold would load
+    // is loaded now, on a thread of its own: a person's first keystroke
+    // in a finder waits for no table
+    tokio::task::spawn_blocking(acquisition_window::find::warm);
     let frontend = Frontend::human(VIA)?;
     let account = frontend.account(args.account.as_deref())?;
     let opened = account.open_read_only()?;
