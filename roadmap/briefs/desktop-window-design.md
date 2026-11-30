@@ -33,10 +33,11 @@ form and the refusal's words in a document that has no list; the page
 keeps the rows it holds, and the next text that binds draws. An edit
 lets go the flips made under the form as it stood (D5).
 
-**D3. What is kept (C206).** Three things, each one slot found by an
+**D3. What is kept (C206).** Four things, each one slot found by an
 equal key: the corpus (`Holder`), the league's listing
-(`HeldPlaces`), and the league's places counted under the query on
-screen. A maker is a plain function of its sources and its key is
+(`HeldPlaces`), the league's places counted under the query on
+screen, and the values its columns show under that query and the
+order (D8). A maker is a plain function of its sources and its key is
 theirs, so a partial key does not compile; a kept thing holds no word
 of time. Rows are never kept.
 
@@ -112,16 +113,14 @@ is C172's (the models' work). Find first, for the briefs:
 `git grep -n 'open_read_only_for\|pub fn facts_read' -- crates`;
 `git grep -n 'ARTIFACTS=\|acq-mcp' -- tools .github`.
 
-- **G1, G2, W1, W2, W2b and W3** are closed: `git log
+- **G1, G2, W1 to W3 and W3b** are closed: `git log
   --grep='^Step: desktop-window-'`. The window meets the bar
   (`audits/desktop-2026-11/window/README.md`), re-run after each
   step below with `tools/window-bar.py`.
-- **W3b, the columns** (`desktop-window-w3b.md`, D8). A column a
-  person adds by the finder is W4's.
 - **W4, the stat filters.** Done when a stat picked by the finder
   (C97, one read; `acq web`'s) filters with a range in a group, the
-  name has its finder, and a search added, renamed or closed
-  survives a reload. A design of its own first: how the address
+  name has its finder, a column is added by the same finder, and a
+  search added, renamed or closed survives a reload. A design of its own first: how the address
   holds lines a person adds.
 - **W5.** Done when the card's goldens cover the seeded world's
   kinds of item, the card's sections stand in the game's order, read
