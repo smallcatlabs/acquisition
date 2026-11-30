@@ -942,34 +942,26 @@ fn two_stat_groups_one_weighted_are_made_edited_and_run_from_the_page() {
 }
 
 /// A finder's ask in flight fills nothing once the finder is emptied
-/// (`lists.js`): an ask held by the debugging protocol's `Fetch` domain
+/// (`lists.js`): an ask held (`Cdp::hold`)
 /// and released after Escape, and one held and released after a pick
 /// from the list already shown, leave the box and the list empty once
 /// the page's own later ask of the same route is answered.
 #[test]
 fn a_finders_ask_held_past_an_escape_or_a_pick_fills_nothing() {
     let (scratch, web) = offline_web("browserfinder");
-    let mut page = Page::open(&profile_of(&scratch), &web.url);
+    let mut page = Page::open_holding(&profile_of(&scratch), &web.url);
     let first = group(0);
     let finder = format!("{first}.querySelector('[data-finder]')");
     let emptied = format!(
         "[{finder}.querySelector('input').value, {finder}.querySelector('[role=listbox]').children.length]"
     );
-    let hold = |page: &mut Page| {
-        page.cdp.call(
-            "Fetch.enable",
-            json!({ "patterns": [{ "urlPattern": "*/stats?q=*", "requestStage": "Request" }] }),
-        );
-    };
+    let hold = |page: &mut Page| page.cdp.hold("*/stats?q=*");
     // released: the held ask goes on, or is refused as one the page
     // dropped; then the page's own ask of the route, unheld, is answered,
     // the held one's reply before it
     let release = |page: &mut Page, held: &Value| {
-        page.cdp.reply(
-            "Fetch.continueRequest",
-            json!({ "requestId": held["params"]["requestId"] }),
-        );
-        page.cdp.call("Fetch.disable", json!({}));
+        page.cdp.let_go(held);
+        page.cdp.hold_no_more();
         page.cdp
             .eval("fetch('stats?q=life').then((r) => r.text()).then(() => true)");
     };
@@ -978,7 +970,7 @@ fn a_finders_ask_held_past_an_escape_or_a_pick_fills_nothing() {
     hold(&mut page);
     page.cdp.click(&format!("{finder}.querySelector('input')"));
     page.cdp.keys("li");
-    let held = page.cdp.event("Fetch.requestPaused");
+    let held = page.cdp.held();
     assert_eq!(
         page.cdp.eval(&busy(&finder)),
         json!(true),
@@ -1018,7 +1010,7 @@ fn a_finders_ask_held_past_an_escape_or_a_pick_fills_nothing() {
     );
     hold(&mut page);
     page.cdp.keys(" max");
-    let held = page.cdp.event("Fetch.requestPaused");
+    let held = page.cdp.held();
     assert_eq!(
         page.cdp.eval(&busy(&finder)),
         json!(true),
@@ -1298,7 +1290,7 @@ fn the_window_shows_the_servers_rows_in_place_and_follows_a_moved_basis() {
         harness::form_encoded("name:bulk")
     );
 
-    let mut page = Page::blank(&profile_of(&scratch));
+    let mut page = Page::blank_holding(&profile_of(&scratch));
     page.cdp.call("Network.enable", json!({}));
     page.cdp.call(
         "Emulation.setDeviceMetricsOverride",
@@ -1436,17 +1428,11 @@ fn the_window_shows_the_servers_rows_in_place_and_follows_a_moved_basis() {
     // reset connection would fail it, and a scroll of a pixel asks it
     // again
     let failed = format!("*offset={block}&*");
-    page.cdp.call(
-        "Fetch.enable",
-        json!({ "patterns": [{ "urlPattern": failed }] }),
-    );
+    page.cdp.hold(&failed);
     page.cdp.eval(&format!("window.scrollTo(0, {near}); true"));
-    let paused = page.cdp.event("Fetch.requestPaused");
-    page.cdp.call(
-        "Fetch.failRequest",
-        json!({ "requestId": paused["params"]["requestId"], "errorReason": "ConnectionReset" }),
-    );
-    page.cdp.call("Fetch.disable", json!({}));
+    let paused = page.cdp.held();
+    page.cdp.fail(&paused, "ConnectionReset");
+    page.cdp.hold_no_more();
     // the failure seen before the scroll that retries it: the failed
     // block's element gone, its place empty (a scroll read while the
     // block still waited would ask nothing, and the failure, coming after

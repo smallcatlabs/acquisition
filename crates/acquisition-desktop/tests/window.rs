@@ -18,9 +18,24 @@ const QUERY: &str = "document.querySelector('[data-input=\"query\"]')";
 /// The program over the world, its page open at `width` × `height`, the
 /// first document drawn.
 fn opened(tag: &str, more: &[&str], width: u32, height: u32) -> (Scratch, Desktop, Page) {
+    opened_as(tag, more, width, height, Page::blank)
+}
+
+/// [`opened`], for a test that holds the page's requests (`Cdp::hold`).
+fn opened_holding(tag: &str, more: &[&str], width: u32, height: u32) -> (Scratch, Desktop, Page) {
+    opened_as(tag, more, width, height, Page::blank_holding)
+}
+
+fn opened_as(
+    tag: &str,
+    more: &[&str],
+    width: u32,
+    height: u32,
+    blank: fn(&std::path::Path) -> Page,
+) -> (Scratch, Desktop, Page) {
     let scratch = harness::world(tag);
     let desk = harness::start(&scratch.0, more);
-    let mut page = Page::blank(&harness::profile_of(&scratch));
+    let mut page = blank(&harness::profile_of(&scratch));
     size(&mut page, width, height);
     page.navigate(&desk.url);
     page.cdp
@@ -52,6 +67,16 @@ fn head(place: &str) -> String {
 /// The item row of `id` in the list, drawn.
 fn item(id: &str) -> String {
     format!("document.querySelector('#body .row.item[data-id=\"{id}\"]')")
+}
+
+/// The next ask of the page that is held (`Cdp::hold`), and the acts it
+/// carries.
+fn held_ask(page: &mut Page) -> (Value, Value) {
+    let held = page.cdp.held();
+    let sent: Value =
+        serde_json::from_str(held["params"]["request"]["postData"].as_str().unwrap()).unwrap();
+    let acts = sent["acts"].clone();
+    (held, acts)
 }
 
 /// The long tab opened by a click on its head, once its rows are drawn.
@@ -244,7 +269,7 @@ fn the_rows_in_view_are_those_the_window_answers() {
 /// otherwise leaves be.
 #[test]
 fn a_reload_draws_the_same_search_and_pick_and_the_rows_at_the_pick() {
-    let (_scratch, desk, mut page) = opened("reload", &["--league", "Standard"], 1000, 600);
+    let (_scratch, desk, mut page) = opened_holding("reload", &["--league", "Standard"], 1000, 600);
     page.cdp.click(NAME);
     page.cdp.keys("bulk 11");
     page.cdp
@@ -257,25 +282,19 @@ fn a_reload_draws_the_same_search_and_pick_and_the_rows_at_the_pick() {
         item("b1199")
     ));
     let before = address(&mut page);
-    // the page's leave, held by the `Fetch` domain: its network events
-    // miss a request a page sends as it unloads
-    page.cdp.call(
-        "Fetch.enable",
-        json!({ "patterns": [{ "urlPattern": "*/bye", "requestStage": "Request" }] }),
-    );
+    // the page's leave, held: its network events miss a request a page
+    // sends as it unloads
+    page.cdp.hold("*/bye");
     page.cdp.call("Page.reload", json!({}));
-    let held = page.cdp.event("Fetch.requestPaused");
+    let held = page.cdp.held();
     assert_eq!(held["params"]["request"]["method"], json!("POST"), "{held}");
     assert_eq!(
         held["params"]["request"]["url"],
         json!(format!("{}bye", desk.root())),
         "the page did not say it was leaving"
     );
-    page.cdp.call("Fetch.disable", json!({}));
-    page.cdp.reply(
-        "Fetch.continueRequest",
-        json!({ "requestId": held["params"]["requestId"] }),
-    );
+    page.cdp.hold_no_more();
+    page.cdp.let_go(&held);
     page.loaded_again();
     page.cdp.until(&format!(
         "{} !== null && {}.classList.contains('picked')",
@@ -300,53 +319,9 @@ fn a_reload_draws_the_same_search_and_pick_and_the_rows_at_the_pick() {
     );
 }
 
-/// The letter `b` typed into the name input, focused, with the page's
-/// asks held by the `Fetch` domain already: the held ask's id and what it
-/// sent. Before it waits for the hold, it reads what the page did with
-/// the letter, a fifth of a second on, and fails with a sentence where no
-/// hold can come: the letter did not reach the input, the page sent no
-/// ask, or the ask was answered unheld (the interception not yet in
-/// effect). What it read is said on standard error, so a wait that
-/// stands after it names what the page had done.
-fn the_first_letters_ask_held(page: &mut Page) -> (Value, Value) {
-    page.cdp.eval(
-        "(() => { const real = window.fetch; window.asksSent = 0; window.asksAnswered = 0; \
-           window.fetch = (...args) => { window.asksSent += 1; \
-             return real(...args).finally(() => { window.asksAnswered += 1; }); }; \
-           return true; })()",
-    );
-    page.cdp.keys("b");
-    let did = page.cdp.eval(&format!(
-        "new Promise((done) => setTimeout(() => done({{ value: {NAME}.value, \
-           focused: document.activeElement === {NAME}, \
-           sent: window.asksSent, answered: window.asksAnswered }}), 200))"
-    ));
-    eprintln!("after the first letter: {did}");
-    assert_eq!(
-        did["value"],
-        json!("b"),
-        "the letter did not reach the input: {did}"
-    );
-    let (sent, answered) = (
-        did["sent"].as_u64().unwrap(),
-        did["answered"].as_u64().unwrap(),
-    );
-    assert!(sent > 0, "the page sent no ask for the letter: {did}");
-    assert!(
-        answered < sent,
-        "the letter's ask was answered and never held, so the interception was not in effect \
-         when it was sent: {did}"
-    );
-    let held = page.cdp.event("Fetch.requestPaused");
-    let sent =
-        serde_json::from_str(held["params"]["request"]["postData"].as_str().unwrap()).unwrap();
-    (held["params"]["requestId"].clone(), sent)
-}
-
 /// Text typed while an ask is held is never rewritten, and the list
-/// settles on the last text typed. The first letter's ask is held by the
-/// debugging protocol's `Fetch` domain, the rest typed meanwhile and a
-/// part of it selected. The held ask is let go and the next held in its
+/// settles on the last text typed. The first letter's ask is held
+/// (`Cdp::hold`), the rest typed meanwhile and a part of it selected. The held ask is let go and the next held in its
 /// turn, which the page sends only once the first answer is drawn: then,
 /// under that answer, the input holds the whole text, its selection and
 /// the focus, and the status line says the first answer's query. Let go
@@ -354,19 +329,10 @@ fn the_first_letters_ask_held(page: &mut Page) -> (Value, Value) {
 /// the input still as typed.
 #[test]
 fn text_typed_while_an_ask_is_held_is_never_rewritten() {
-    let (_scratch, desk, mut page) = opened("typed", &["--league", "Standard"], 1000, 600);
+    let (_scratch, desk, mut page) = opened_holding("typed", &["--league", "Standard"], 1000, 600);
     let opened_at = address(&mut page);
     page.cdp.click(NAME);
-    page.cdp.call(
-        "Fetch.enable",
-        json!({ "patterns": [{ "urlPattern": "*/ask", "requestStage": "Request" }] }),
-    );
-    let held = |page: &mut Page| -> (Value, Value) {
-        let held = page.cdp.event("Fetch.requestPaused");
-        let sent =
-            serde_json::from_str(held["params"]["request"]["postData"].as_str().unwrap()).unwrap();
-        (held["params"]["requestId"].clone(), sent)
-    };
+    page.cdp.hold("*/ask");
     let as_typed = |page: &mut Page, at: &str| {
         assert_eq!(
             page.cdp.eval(&format!(
@@ -376,27 +342,21 @@ fn text_typed_while_an_ask_is_held_is_never_rewritten() {
             "{at}: the text, its selection or the focus moved"
         );
     };
-    let (first, sent) = the_first_letters_ask_held(&mut page);
-    assert_eq!(
-        sent["acts"],
-        json!([{ "edit": { "input": "name", "text": "b" } }])
-    );
-    // said so that a hang names which of the two holds it waits at
-    eprintln!("the first ask is held");
+    page.cdp.keys("b");
+    let (first, sent) = held_ask(&mut page);
+    assert_eq!(sent, json!([{ "edit": { "input": "name", "text": "b" } }]));
     page.cdp.keys("ulk 0007");
     page.cdp
         .eval(&format!("{NAME}.setSelectionRange(2, 5); true"));
     as_typed(&mut page, "while the first ask is held");
 
-    page.cdp
-        .call("Fetch.continueRequest", json!({ "requestId": first }));
-    let (second, sent) = held(&mut page);
+    page.cdp.let_go(&first);
+    let (second, sent) = held_ask(&mut page);
     assert_eq!(
-        sent["acts"],
+        sent,
         json!([{ "edit": { "input": "name", "text": "bulk 0007" } }]),
         "the next ask carries the whole text"
     );
-    eprintln!("the next ask is held");
     let drawn = desk.ask(&json!({ "address": opened_at,
         "acts": [{ "edit": { "input": "name", "text": "b" } }] }));
     assert_eq!(
@@ -407,9 +367,8 @@ fn text_typed_while_an_ask_is_held_is_never_rewritten() {
     );
     as_typed(&mut page, "under the first answer");
 
-    page.cdp.call("Fetch.disable", json!({}));
-    page.cdp
-        .reply("Fetch.continueRequest", json!({ "requestId": second }));
+    page.cdp.hold_no_more();
+    page.cdp.let_go(&second);
     page.cdp
         .until("document.getElementById('query').textContent.includes('bulk 0007')");
     as_typed(&mut page, "under the last answer");
@@ -661,12 +620,12 @@ fn a_group_opens_at_its_heading_and_a_site_filter_draws_the_rows_the_window_answ
 /// where the answer to a closing click lands after a person has typed in
 /// the group, the input typed in stands, with its text and the focus,
 /// until that edit's answer draws the group open: the closing ask is
-/// held by the debugging protocol's `Fetch` domain, the text typed
-/// meanwhile, and the edit's ask held in its turn, which the page sends
-/// only once the closing answer is drawn.
+/// held (`Cdp::hold`), the text typed meanwhile, and the edit's ask held
+/// in its turn, which the page sends only once the closing answer is
+/// drawn.
 #[test]
 fn a_heading_keeps_the_focus_and_an_input_typed_in_outlives_its_groups_closing_answer() {
-    let (_scratch, desk, mut page) = opened("focus", &["--league", "Standard"], 1000, 600);
+    let (_scratch, desk, mut page) = opened_holding("focus", &["--league", "Standard"], 1000, 600);
     let heading = "document.querySelector('#form .heading[data-group=\"req_filters\"]')";
     let level = "document.querySelector('[data-input=\"req_filters.lvl.min\"]')";
     let focused = |page: &mut Page, element: &str| {
@@ -691,26 +650,16 @@ fn a_heading_keeps_the_focus_and_an_input_typed_in_outlives_its_groups_closing_a
     let open_at = address(&mut page);
 
     // a closing click, its ask held; then a text typed in the group
-    page.cdp.call(
-        "Fetch.enable",
-        json!({ "patterns": [{ "urlPattern": "*/ask", "requestStage": "Request" }] }),
-    );
-    let held = |page: &mut Page| -> (Value, Value) {
-        let held = page.cdp.event("Fetch.requestPaused");
-        let sent: Value =
-            serde_json::from_str(held["params"]["request"]["postData"].as_str().unwrap()).unwrap();
-        (held["params"]["requestId"].clone(), sent["acts"].clone())
-    };
+    page.cdp.hold("*/ask");
     let close = json!({ "heading": { "group": "req_filters" } });
     let edit = json!({ "edit": { "input": "req_filters.lvl.min", "text": "7" } });
     page.cdp.click(heading);
-    let (closing, sent) = held(&mut page);
+    let (closing, sent) = held_ask(&mut page);
     assert_eq!(sent, json!([close]));
     page.cdp.click(level);
     page.cdp.keys("7");
-    page.cdp
-        .call("Fetch.continueRequest", json!({ "requestId": closing }));
-    let (editing, sent) = held(&mut page);
+    page.cdp.let_go(&closing);
+    let (editing, sent) = held_ask(&mut page);
     assert_eq!(sent, json!([edit]), "the next ask carries the text");
     let as_typed = |page: &mut Page, at: &str| {
         assert_eq!(
@@ -724,9 +673,8 @@ fn a_heading_keeps_the_focus_and_an_input_typed_in_outlives_its_groups_closing_a
     };
     as_typed(&mut page, "under the closing answer");
 
-    page.cdp.call("Fetch.disable", json!({}));
-    page.cdp
-        .reply("Fetch.continueRequest", json!({ "requestId": editing }));
+    page.cdp.hold_no_more();
+    page.cdp.let_go(&editing);
     let drawn = desk.ask(&json!({ "address": open_at, "acts": [close, edit] }));
     let query = drawn["body"]["drawn"]["query"].clone();
     assert!(
@@ -746,38 +694,30 @@ fn a_heading_keeps_the_focus_and_an_input_typed_in_outlives_its_groups_closing_a
 }
 
 /// An answer the page cannot draw stops nothing. The first letter's ask
-/// is held, the rest typed meanwhile, and the drawer made to throw once,
+/// is held (`Cdp::hold`), the rest typed meanwhile, and the drawer made to throw once,
 /// under the first answer. The page still sends the next ask, carrying
 /// the whole text, and says the failure in its status line; under the
 /// next answer the list draws, the failure's words are gone and the
 /// input is as typed.
 #[test]
 fn an_answer_the_page_cannot_draw_does_not_strand_the_text_typed_meanwhile() {
-    let (_scratch, desk, mut page) = opened("undrawn", &["--league", "Standard"], 1000, 600);
+    let (_scratch, desk, mut page) =
+        opened_holding("undrawn", &["--league", "Standard"], 1000, 600);
     // the one test whose page is made to fail: said before it does
     page.expects_wrong("no drawing");
     page.cdp.click(NAME);
-    page.cdp.call(
-        "Fetch.enable",
-        json!({ "patterns": [{ "urlPattern": "*/ask", "requestStage": "Request" }] }),
-    );
-    let held = |page: &mut Page| -> (Value, Value) {
-        let held = page.cdp.event("Fetch.requestPaused");
-        let sent: Value =
-            serde_json::from_str(held["params"]["request"]["postData"].as_str().unwrap()).unwrap();
-        (held["params"]["requestId"].clone(), sent["acts"].clone())
-    };
+    page.cdp.hold("*/ask");
     let said = "document.getElementById('failed').textContent";
-    let (first, _) = the_first_letters_ask_held(&mut page);
+    page.cdp.keys("b");
+    let (first, _) = held_ask(&mut page);
     page.cdp.keys("ulk 0007");
     page.cdp.eval(
         "(() => { const draw = Drawer.draw; \
            Drawer.draw = () => { Drawer.draw = draw; throw new Error('no drawing'); }; \
            return true; })()",
     );
-    page.cdp
-        .call("Fetch.continueRequest", json!({ "requestId": first }));
-    let (second, sent) = held(&mut page);
+    page.cdp.let_go(&first);
+    let (second, sent) = held_ask(&mut page);
     assert_eq!(
         sent,
         json!([{ "edit": { "input": "name", "text": "bulk 0007" } }]),
@@ -797,9 +737,8 @@ fn an_answer_the_page_cannot_draw_does_not_strand_the_text_typed_meanwhile() {
         "{heard:?}"
     );
 
-    page.cdp.call("Fetch.disable", json!({}));
-    page.cdp
-        .reply("Fetch.continueRequest", json!({ "requestId": second }));
+    page.cdp.hold_no_more();
+    page.cdp.let_go(&second);
     page.cdp
         .until("document.getElementById('query').textContent.includes('bulk 0007')");
     assert_eq!(page.cdp.eval(said), json!(""), "the next answer drew");
@@ -824,4 +763,58 @@ fn a_page_that_threw_fails_its_test_as_the_test_ends() {
            throw new Error('thrown for the check'); }, 0); true",
     );
     page.cdp.until("window.thrownForTheCheck === true");
+}
+
+/// A hold is in effect when a test is given it (`Cdp::hold`): an ask the
+/// page sends at once after the hold is asked for, with nothing between,
+/// is held and goes nowhere until it is let go. A hold switched on under
+/// a loaded page takes effect a moment after its reply, and an ask sent
+/// in that gap is answered unheld (the harness's module doc). The gap
+/// does not open on every machine, so this test holds the order's
+/// result; that the gap cannot open is the harness's construction, which
+/// the two refusals below pin.
+#[test]
+fn an_ask_sent_at_once_after_a_hold_is_asked_for_is_held() {
+    let (_scratch, _desk, mut page) = opened_holding("held", &["--league", "Standard"], 1000, 600);
+    let answered = "window.answeredUnheld";
+    page.cdp.hold("*/ask");
+    page.cdp.eval(&format!(
+        "{answered} = false; \
+         fetch('ask', {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }}, \
+           body: JSON.stringify({{ address: '', acts: [], rows: {{ at: {{ row: 0 }}, count: 1 }} }}) }}) \
+           .then(() => {{ {answered} = true; }}); true"
+    ));
+    let (held, acts) = held_ask(&mut page);
+    assert_eq!(acts, json!([]));
+    // held, it is not answered, however long the page is left
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "new Promise((done) => setTimeout(() => done({answered}), 150))"
+        )),
+        json!(false)
+    );
+    page.cdp.hold_no_more();
+    page.cdp.let_go(&held);
+    page.cdp.until(&format!("{answered} === true"));
+}
+
+/// A hold cannot be asked of a page that was not opened to hold: it is
+/// refused with what to do, never given unproven.
+#[test]
+#[should_panic(expected = "a hold is asked of a page that was not opened to hold")]
+fn a_hold_asked_of_a_page_not_opened_to_hold_is_refused() {
+    let (_scratch, _desk, mut page) = opened("unheld", &["--league", "Standard"], 1000, 600);
+    page.cdp.hold("*/ask");
+}
+
+/// And there is no second way to hold: the protocol's own `Fetch`
+/// methods are refused of a test.
+#[test]
+#[should_panic(expected = "a test holds a request through `Cdp::hold`")]
+fn a_test_cannot_switch_the_interception_on_itself() {
+    let (_scratch, _desk, mut page) = opened("direct", &["--league", "Standard"], 1000, 600);
+    page.cdp.call(
+        "Fetch.enable",
+        json!({ "patterns": [{ "urlPattern": "*/ask" }] }),
+    );
 }

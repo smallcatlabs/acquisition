@@ -22,6 +22,18 @@
 //! say nothing (`QUIET_PAGES`) and the test did not say beforehand that
 //! it expects it ([`Page::expects_wrong`]). So a fault a page survives is
 //! a failure that carries its stack, never a pass.
+//!
+//! **A hold is in effect before a test is given it.** A test holds a
+//! request of its page (to type while an ask is in flight, to fail a
+//! fetch) through [`Cdp::hold`] alone, on a page opened to hold
+//! ([`Page::blank_holding`]). Such a page's every request has passed
+//! through the protocol's `Fetch` domain since before it loaded, each let
+//! go as it is read unless a hold names it, so no hold is ever switched
+//! on under a page that is already sending: the reply to `Fetch.enable`
+//! comes before the interception covers a loaded page's next request,
+//! and an ask sent in that gap is answered unheld and its hold never
+//! comes. [`Cdp::call`] refuses a `Fetch` method, so there is no second
+//! way to hold.
 #![allow(dead_code)] // each test binary uses the slice it needs
 
 use std::collections::VecDeque;
@@ -48,6 +60,35 @@ pub struct Cdp {
     pub requests: Vec<String>,
     waits: Waits,
     wrong: Wrong,
+    /// Whether every request of the page passes through the `Fetch`
+    /// domain, as it has since before the page loaded.
+    passing: bool,
+    /// How many requests were read paused and let go unheld: the page's
+    /// own, which show the interception in effect.
+    passed: usize,
+    /// The patterns of the requests held for the test ([`Cdp::hold`]).
+    holding: Vec<String>,
+}
+
+/// Whether `url` matches `pattern` as the protocol's `Fetch` patterns
+/// match: `*` any run of characters, `?` any one.
+fn matches(pattern: &str, url: &str) -> bool {
+    let (pattern, url): (Vec<char>, Vec<char>) = (pattern.chars().collect(), url.chars().collect());
+    // `reach[u]`: the pattern read so far matches the first `u` of `url`
+    let mut reach = vec![false; url.len() + 1];
+    reach[0] = true;
+    for p in pattern {
+        let mut next = vec![false; url.len() + 1];
+        for u in 0..=url.len() {
+            next[u] = match p {
+                '*' => reach[u] || (u > 0 && next[u - 1]),
+                '?' => u > 0 && reach[u - 1],
+                c => u > 0 && reach[u - 1] && url[u - 1] == c,
+            };
+        }
+        reach = next;
+    }
+    reach[url.len()]
 }
 
 /// What a page said went wrong, a line each, in the order read
@@ -184,6 +225,9 @@ impl Cdp {
             requests: Vec::new(),
             waits,
             wrong,
+            passing: false,
+            passed: 0,
+            holding: Vec::new(),
         }
     }
 
@@ -233,17 +277,105 @@ impl Cdp {
 
     /// [`Cdp::receive`], or why the socket gave no message: the browser
     /// closed it, or is gone.
+    ///
+    /// A request read paused that no hold names is let go here and is no
+    /// message to the caller; one a hold names is the caller's event, held
+    /// until the test lets it go.
     fn try_receive(&mut self) -> std::io::Result<Value> {
-        let message = self.frame()?;
-        if let Some(line) = wrong(&message) {
-            self.wrong.lock().expect("what the page said").push(line);
+        loop {
+            let message = self.frame()?;
+            if let Some(line) = wrong(&message) {
+                self.wrong.lock().expect("what the page said").push(line);
+            }
+            if message["method"] == "Network.requestWillBeSent"
+                && let Some(url) = message["params"]["request"]["url"].as_str()
+            {
+                self.requests.push(url.to_string());
+            }
+            if message["method"] == "Fetch.requestPaused" {
+                let url = message["params"]["request"]["url"]
+                    .as_str()
+                    .unwrap_or_default();
+                if !self.holding.iter().any(|pattern| matches(pattern, url)) {
+                    self.passed += 1;
+                    self.next += 1;
+                    let go = json!({ "id": self.next, "method": "Fetch.continueRequest",
+                        "params": { "requestId": message["params"]["requestId"] } });
+                    self.try_send(&go.to_string())?;
+                    continue;
+                }
+            }
+            return Ok(message);
         }
-        if message["method"] == "Network.requestWillBeSent"
-            && let Some(url) = message["params"]["request"]["url"].as_str()
-        {
-            self.requests.push(url.to_string());
-        }
-        Ok(message)
+    }
+
+    /// Every request of the page passes through the `Fetch` domain from
+    /// here on: asked before the page loads ([`Page::blank_holding`]).
+    fn pass_every_request(&mut self) {
+        self.asked(
+            "Fetch.enable",
+            json!({ "patterns": [{ "urlPattern": "*" }] }),
+        );
+        self.passing = true;
+    }
+
+    /// From here on, a request of the page whose URL matches `pattern`
+    /// (`*` any run of characters, `?` any one) is held: it goes nowhere
+    /// until the test lets it go ([`Cdp::let_go`]) or fails it
+    /// ([`Cdp::fail`]), and [`Cdp::held`] gives each as it comes. "From
+    /// here on" is exact: every request the browser paused before this
+    /// call is read and let go first.
+    ///
+    /// The hold is in effect as this returns, and that is checked, not
+    /// assumed: the page was opened to hold, so its requests have passed
+    /// through the interception since before it loaded, and one of its
+    /// own has been read paused. A page that was not, or none read, is a
+    /// panic here and never a wait that cannot end (the module doc).
+    pub fn hold(&mut self, pattern: &str) {
+        assert!(
+            self.passing,
+            "a hold is asked of a page that was not opened to hold: open it with \
+             `Page::blank_holding` or `Page::open_holding`, so the hold is in effect before \
+             the page sends anything"
+        );
+        self.read_to_here();
+        assert!(
+            self.passed > 0,
+            "no request of the page was read paused, so the hold is not proven in effect: \
+             load the page before holding"
+        );
+        self.holding.push(pattern.to_string());
+    }
+
+    /// The next request held ([`Cdp::hold`]), waited for: the protocol's
+    /// `Fetch.requestPaused` event, its `params.request` what was sent.
+    pub fn held(&mut self) -> Value {
+        self.event("Fetch.requestPaused")
+    }
+
+    /// No request is held from here on. One held and not yet let go
+    /// stays held.
+    pub fn hold_no_more(&mut self) {
+        self.holding.clear();
+    }
+
+    /// A held request goes on to the server. One the page has dropped
+    /// since has nowhere to go, and that is no failure.
+    pub fn let_go(&mut self, held: &Value) {
+        self.asked(
+            "Fetch.continueRequest",
+            json!({ "requestId": held["params"]["requestId"] }),
+        );
+    }
+
+    /// A held request fails in the page, as the network would fail it:
+    /// `reason` is the protocol's word (`ConnectionReset`).
+    pub fn fail(&mut self, held: &Value, reason: &str) {
+        let failed = self.asked(
+            "Fetch.failRequest",
+            json!({ "requestId": held["params"]["requestId"], "errorReason": reason }),
+        );
+        assert!(failed.get("error").is_none(), "Fetch.failRequest: {failed}");
     }
 
     fn frame(&mut self) -> std::io::Result<Value> {
@@ -305,8 +437,19 @@ impl Cdp {
     }
 
     /// One call, its whole reply, an error among them; events read
-    /// meanwhile are kept.
+    /// meanwhile are kept. A method of the `Fetch` domain is refused: a
+    /// request is held through [`Cdp::hold`] alone (the module doc).
     pub fn reply(&mut self, method: &str, params: Value) -> Value {
+        assert!(
+            !method.starts_with("Fetch."),
+            "{method}: a test holds a request through `Cdp::hold`, `held`, `let_go` and `fail`, \
+             which give a hold only once it is in effect"
+        );
+        self.asked(method, params)
+    }
+
+    /// [`Cdp::reply`], of any method.
+    fn asked(&mut self, method: &str, params: Value) -> Value {
         self.next += 1;
         let id = self.next;
         let _named = self.named(match params["expression"].as_str() {
@@ -509,6 +652,22 @@ impl Page {
     pub fn open(profile: &std::path::Path, url: &str) -> Page {
         let mut page = Page::blank(profile);
         page.navigate(url);
+        page
+    }
+
+    /// [`Page::open`], for a test that holds requests ([`Cdp::hold`]).
+    pub fn open_holding(profile: &std::path::Path, url: &str) -> Page {
+        let mut page = Page::blank_holding(profile);
+        page.navigate(url);
+        page
+    }
+
+    /// [`Page::blank`], for a test that holds requests: every request of
+    /// whatever it loads passes through the harness from the first, so a
+    /// hold asked for later is in effect when it is given ([`Cdp::hold`]).
+    pub fn blank_holding(profile: &std::path::Path) -> Page {
+        let mut page = Page::blank(profile);
+        page.cdp.pass_every_request();
         page
     }
 
