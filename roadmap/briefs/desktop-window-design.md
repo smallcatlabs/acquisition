@@ -57,8 +57,8 @@ filter), one for the filter in hand (`acquisition-qt@da7b3cd4`,
 `docs/user/searching.md`, "Item list"). A flip names a place by id
 and is read only where the league shown lists it; no act clears one.
 
-**D6. The form is the site's filters and lines of its own** (the
-owner, 2026-11-29: one panel in the trade site's shape, not two
+**D6. The form is the site's filters and lines of its own** (C209;
+the owner, 2026-11-29: one panel in the trade site's shape, not two
 modes). A site line is a filter of the capture the search ships
 (`trade::catalogue::FILTERS_JSON`), in its groups and order, and
 means what the trade translation makes of it (C113, a site search
@@ -110,13 +110,10 @@ is C172's (the models' work). Find first, for the briefs:
 `git grep -n 'open_read_only_for\|pub fn facts_read' -- crates`;
 `git grep -n 'ARTIFACTS=\|acq-mcp' -- tools .github`.
 
-- **G1, G2, W1, W2 and W2b** are closed: `git log
+- **G1, G2, W1, W2, W2b and W3** are closed: `git log
   --grep='^Step: desktop-window-'`. The window meets the bar
   (`audits/desktop-2026-11/window/README.md`), re-run after each
   step below with `tools/window-bar.py`.
-- **W3, the form** (`desktop-window-w3.md`). Done when every filter
-  of the capture is a line made from it, none written by hand, and
-  a flag is Any, Yes or No.
 - **W3b, the columns follow the search**, as `acq web`'s values do
   (`trade::vocabulary::values`): the owner's word, never the C++
   app's 26 copied.
