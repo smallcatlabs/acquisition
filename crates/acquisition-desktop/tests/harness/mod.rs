@@ -32,6 +32,12 @@ pub fn known_browsers() -> Vec<PathBuf> {
     acquisition_loopback::known_browsers()
 }
 
+/// The window's page says nothing went wrong in any test: a page that
+/// threw, or wrote an error to its console or the browser's log, fails
+/// its test as it ends, unless the test expected it
+/// (`Page::expects_wrong`).
+pub const QUIET_PAGES: bool = true;
+
 /// The program under test.
 pub fn exe() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_acq-desktop"))

@@ -16,6 +16,12 @@
 //! its console or in the browser's log), so the test the runner ends
 //! has named the wait it sat in and what the page met before it;
 //! nothing is asserted of the time.
+//!
+//! A page that said something went wrong fails its test as the test
+//! ends, with what it said, where the adapter says its frontend's pages
+//! say nothing (`QUIET_PAGES`) and the test did not say beforehand that
+//! it expects it ([`Page::expects_wrong`]). So a fault a page survives is
+//! a failure that carries its stack, never a pass.
 #![allow(dead_code)] // each test binary uses the slice it needs
 
 use std::collections::VecDeque;
@@ -29,7 +35,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::{Proc, isolate_at, known_browsers};
+use super::{Proc, QUIET_PAGES, isolate_at, known_browsers};
 
 /// One WebSocket to a debugging target: text frames, masked out, as
 /// RFC 6455 has a client send them, and the events read while waiting
@@ -191,6 +197,10 @@ impl Cdp {
     }
 
     fn send(&mut self, text: &str) {
+        self.try_send(text).expect("sending a frame");
+    }
+
+    fn try_send(&mut self, text: &str) -> std::io::Result<()> {
         let data = text.as_bytes();
         let mask = [0x12u8, 0x34, 0x56, 0x78];
         let mut frame = vec![0x81u8];
@@ -207,7 +217,7 @@ impl Cdp {
         }
         frame.extend_from_slice(&mask);
         frame.extend(data.iter().enumerate().map(|(i, b)| b ^ mask[i % 4]));
-        self.stream.write_all(&frame).expect("sending a frame");
+        self.stream.write_all(&frame)
     }
 
     /// What the page has said went wrong so far, a line each ([`wrong`]).
@@ -218,7 +228,13 @@ impl Cdp {
     /// The next message, a request the page sends noted by its URL and
     /// what it says went wrong in the page by its words.
     fn receive(&mut self) -> Value {
-        let message = self.frame();
+        self.try_receive().expect("a message from the browser")
+    }
+
+    /// [`Cdp::receive`], or why the socket gave no message: the browser
+    /// closed it, or is gone.
+    fn try_receive(&mut self) -> std::io::Result<Value> {
+        let message = self.frame()?;
         if let Some(line) = wrong(&message) {
             self.wrong.lock().expect("what the page said").push(line);
         }
@@ -227,35 +243,56 @@ impl Cdp {
         {
             self.requests.push(url.to_string());
         }
-        message
+        Ok(message)
     }
 
-    fn frame(&mut self) -> Value {
+    fn frame(&mut self) -> std::io::Result<Value> {
         let mut message = Vec::new();
         loop {
             let mut head = [0u8; 2];
-            self.stream.read_exact(&mut head).expect("a frame's head");
+            self.stream.read_exact(&mut head)?;
             let mut n = u64::from(head[1] & 0x7f);
             if n == 126 {
                 let mut len = [0u8; 2];
-                self.stream.read_exact(&mut len).expect("a frame's length");
+                self.stream.read_exact(&mut len)?;
                 n = u64::from(u16::from_be_bytes(len));
             } else if n == 127 {
                 let mut len = [0u8; 8];
-                self.stream.read_exact(&mut len).expect("a frame's length");
+                self.stream.read_exact(&mut len)?;
                 n = u64::from_be_bytes(len);
             }
             let mut payload = vec![0u8; n as usize];
-            self.stream
-                .read_exact(&mut payload)
-                .expect("a frame's body");
+            self.stream.read_exact(&mut payload)?;
             match head[0] & 0x0f {
                 0x9 | 0xa => continue,
-                0x8 => panic!("the browser closed the socket"),
+                0x8 => return Err(std::io::Error::other("the browser closed the socket")),
                 _ => message.extend(payload),
             }
             if head[0] & 0x80 != 0 {
-                return serde_json::from_slice(&message).expect("a JSON message");
+                return Ok(serde_json::from_slice(&message).expect("a JSON message"));
+            }
+        }
+    }
+
+    /// Everything the browser sent before now, read, so that what the
+    /// page said went wrong is whole: one call is sent and its reply read
+    /// to, the events before it kept. A socket the browser has closed has
+    /// no more to say, and is read no further.
+    fn read_to_here(&mut self) {
+        self.next += 1;
+        let id = self.next;
+        let _named = self.named("what the page said before its test ended".to_string());
+        let call =
+            json!({ "id": id, "method": "Runtime.evaluate", "params": { "expression": "0" } });
+        if self.try_send(&call.to_string()).is_err() {
+            return;
+        }
+        while let Ok(message) = self.try_receive() {
+            if message["id"] == id {
+                return;
+            }
+            if message.get("method").is_some() {
+                self.events.push_back(message);
             }
         }
     }
@@ -423,9 +460,52 @@ pub struct Page {
     pub cdp: Cdp,
     /// The loader of the document the page holds.
     loader: Value,
+    /// A part of each thing the test expects the page to say went wrong.
+    expected: Vec<String>,
+}
+
+/// As a test ends, what its page said went wrong ([`wrong`]). A test that
+/// already failed has it printed beside its failure. A test that did not
+/// fails here with it, where its frontend's pages say nothing
+/// (`QUIET_PAGES`, the adapter's word) and the test did not expect it
+/// ([`Page::expects_wrong`]): the socket is first read to now, so an
+/// error the page said last is among them.
+impl Drop for Page {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            for line in self.cdp.said_wrong() {
+                eprintln!("  {line}");
+            }
+            return;
+        }
+        if !QUIET_PAGES {
+            return;
+        }
+        self.cdp.read_to_here();
+        let unexpected: Vec<String> = self
+            .cdp
+            .said_wrong()
+            .into_iter()
+            .filter(|line| !self.expected.iter().any(|part| line.contains(part)))
+            .collect();
+        assert!(
+            unexpected.is_empty(),
+            "the page said something went wrong, and its test expected none of it \
+             (`Page::expects_wrong` names what a test expects):\n  {}",
+            unexpected.join("\n  ")
+        );
+    }
 }
 
 impl Page {
+    /// The test expects the page to say something went wrong that holds
+    /// `part`: an exception's message, a console error's words. Said
+    /// before the page says it, such a line does not fail the test as it
+    /// ends.
+    pub fn expects_wrong(&mut self, part: &str) {
+        self.expected.push(part.to_string());
+    }
+
     pub fn open(profile: &std::path::Path, url: &str) -> Page {
         let mut page = Page::blank(profile);
         page.navigate(url);
@@ -458,6 +538,7 @@ impl Page {
         Page {
             _browser: browser,
             cdp,
+            expected: Vec::new(),
             loader: Value::Null,
         }
     }

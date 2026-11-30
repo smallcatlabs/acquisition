@@ -712,6 +712,8 @@ fn a_heading_keeps_the_focus_and_an_input_typed_in_outlives_its_groups_closing_a
 #[test]
 fn an_answer_the_page_cannot_draw_does_not_strand_the_text_typed_meanwhile() {
     let (_scratch, desk, mut page) = opened("undrawn", &["--league", "Standard"], 1000, 600);
+    // the one test whose page is made to fail: said before it does
+    page.expects_wrong("no drawing");
     page.cdp.click(NAME);
     page.cdp.call(
         "Fetch.enable",
@@ -763,4 +765,19 @@ fn an_answer_the_page_cannot_draw_does_not_strand_the_text_typed_meanwhile() {
     assert_eq!(page.cdp.eval(&format!("{NAME}.value")), json!("bulk 0007"));
     page.cdp.until(&format!("{} !== null", item("b0007")));
     shows_the_answer(&mut page, &desk, "the last text typed");
+}
+
+/// A page that says something went wrong fails its test as the test
+/// ends, whatever the test asserted (the harness's closing check): here
+/// the page throws from a timer, nothing waits on it, and the test's own
+/// lines all pass. So a fault the page survives is a failure, with what
+/// the page said, and never a pass.
+#[test]
+#[should_panic(expected = "the page said something went wrong")]
+fn a_page_that_threw_fails_its_test_as_the_test_ends() {
+    let (_scratch, _desk, mut page) = opened("threw", &["--league", "Standard"], 1000, 600);
+    page.cdp
+        .eval("setTimeout(() => { throw new Error('thrown for the check'); }, 0); true");
+    page.cdp
+        .until("document.getElementById('league').options.length > 0");
 }

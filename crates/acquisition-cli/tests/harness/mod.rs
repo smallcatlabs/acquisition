@@ -31,6 +31,14 @@ pub fn known_browsers() -> Vec<PathBuf> {
     acquisition_loopback::known_browsers()
 }
 
+/// A page of `acq web` that said something went wrong is no failure of
+/// its test as it ends: one test's page says so by its design
+/// (`the_window_shows_the_servers_rows_in_place_and_follows_a_moved_basis`
+/// fails a block's request and moves the basis, which the browser logs as
+/// a reset and two answers of 409). A test that fails still prints what
+/// its page said.
+pub const QUIET_PAGES: bool = false;
+
 /// A form as a browser submits it, shared with the fill's pin.
 pub mod submitted;
 
