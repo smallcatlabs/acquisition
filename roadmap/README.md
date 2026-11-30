@@ -31,14 +31,14 @@ when its step closes or the owner strikes it.
 1. The desktop GUI (C202), in the order of `briefs/desktop-design.md`
    §4. The read-only window, designed in
    `briefs/desktop-window-design.md` (C206, C207), runs its steps in
-   that order, each from a brief of its own: G1 to W4a are
+   that order, each from a brief of its own: G1 to W4b are
    closed. `acq-desktop` opens the window over one account, its form
-   the trade site's filters and stat groups, its
-   columns the values the search compares, and meets the spike's bar
-   over a copy of the owner's stash
-   (`audits/desktop-2026-11/window/README.md`). Next W4b
-   (`briefs/desktop-window-w4b.md`), W4c, W5; the page seat, #410, #412 and #408 before the release step. The window
-   ships in `alpha.2` (ruled 2026-11-29).
+   the trade site's filters and stat groups, its columns the values
+   the search compares and those a person adds, and meets the spike's
+   bar over a copy of the owner's stash
+   (`audits/desktop-2026-11/window/README.md`). Next W4c, then W5;
+   the page seat, #410, #412 and #408 before the release step. The
+   window ships in `alpha.2` (ruled 2026-11-29).
 2. What is left of the programme after the whole-project review,
    each its own step. `audits/whole-review-2026-11/NEXT.md` says what
    each is; its table is as it stood on 2026-11-25.
