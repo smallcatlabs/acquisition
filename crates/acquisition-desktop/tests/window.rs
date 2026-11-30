@@ -339,6 +339,8 @@ fn text_typed_while_an_ask_is_held_is_never_rewritten() {
         sent["acts"],
         json!([{ "edit": { "input": "name", "text": "b" } }])
     );
+    // said so that a hang names which of the two holds it waits at
+    eprintln!("the first ask is held");
     page.cdp.keys("ulk 0007");
     page.cdp
         .eval(&format!("{NAME}.setSelectionRange(2, 5); true"));
@@ -352,6 +354,7 @@ fn text_typed_while_an_ask_is_held_is_never_rewritten() {
         json!([{ "edit": { "input": "name", "text": "bulk 0007" } }]),
         "the next ask carries the whole text"
     );
+    eprintln!("the next ask is held");
     let drawn = desk.ask(&json!({ "address": opened_at,
         "acts": [{ "edit": { "input": "name", "text": "b" } }] }));
     assert_eq!(
