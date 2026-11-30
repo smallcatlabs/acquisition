@@ -38,16 +38,20 @@ words. A stat line's own column is headed by its stat's text too.
    so the address holds no value's spelling and no label. An id the
    listing lacks is dropped at the read.
 2. **Two acts.** A column added by its entry's id, and a column
-   removed by it. An id the listing gives no value for, one the search
-   already holds, and one more than the list has room for change
-   nothing: the search holds at most `VALUES` less one, the order's
-   place.
+   removed by it. An id the listing gives no value for, one whose
+   value an id the search holds already reads (the same id, or
+   another of the same text), and one more than the list has room
+   for change nothing: the search holds at most `VALUES` less one,
+   the order's place. So an added value has one id and one head, and
+   the read of an address keeps the first of two that read one.
 3. **One list still.** `Values::of` gives the default list as today,
    then each added value it lacks, in the order added. Where that
    passes `VALUES`, the query's own values are cut from their end, the
    order's value and the added kept. What is kept (C206) is keyed by
-   the added ids as well. *Why:* a person's own choice outlasts what
-   the query happens to compare.
+   the added ids as well, and the key of the rows a page holds
+   (`Listed::key`) covers the values they were drawn with, so a
+   page never shows a row's old cells under new heads. *Why:* a
+   person's own choice outlasts what the query happens to compare.
 4. **One rule for a head.** A value is headed by the form line that
    compares it (as today), else by the text of a stat line the search
    holds that reads it, else by the added entry that reads it, else by
@@ -68,15 +72,24 @@ words. A stat line's own column is headed by its stat's text too.
   every place a finder's kind is named.
 - `git grep -n 'pub fn values\|pub fn value_of\|pub const VALUES' -- crates/acquisition-search/src`:
   the calls the decisions name.
-- `git grep -n 'data-column\|#heads\|ColumnHead' -- crates/acquisition-desktop crates/acquisition-window`:
-  where a head is drawn and read.
+- `git grep -n -e finder -e PICKS -e heads -e columns -e dataset.column -e ColumnHead -- crates/acquisition-window crates/acquisition-desktop`:
+  where the page and the tests name a finder's kind, a head or the
+  columns.
+- `git grep -n -A12 'fn key' -- crates/acquisition-window/src/window.rs`:
+  what the key of a list's rows covers today.
 
 ## Done when
 
-- A test at the window's boundary holds: an entry added draws its
-  column after the query's, headed by the entry's text, in every
-  stretch; added twice it stands once; removed it is gone; an id the
+- A test at the window's boundary holds, for a value the query
+  neither compares nor orders by: an entry added draws its column
+  after the query's, headed by the entry's text, in every stretch;
+  removed it is gone. Added twice, or by a second id of the same
+  text, it stands once and the first id removes it. An id the
   listing lacks, or gives no value, changes nothing.
+- A value the query compares, added, keeps its one column and its
+  head from the form line, and stays when the add is removed.
+  Decision 4's order is held case by case: a form line before a
+  stat line before an added entry before the value's own text.
 - With the query comparing `VALUES` values and one column added, the
   added column and the order's value are drawn and the query's last
   are not; a column added past the room the list has changes nothing.
@@ -88,9 +101,13 @@ words. A stat line's own column is headed by its stat's text too.
 - In a browser: words typed in the heads' finder list entries; Enter
   adds the column, drawn with its cells in the rows in view
   (`shows_the_answer`); the page reloaded shows it; its remove control
-  takes it and no other column.
-- The bar, as `desktop-window-w3b.md`'s done-when has it: `judge` 0
-  on three runs of the step's last product commit, recorded under
+  takes it and no other column. With two stretches each scrolled
+  into view, a column added and then removed, the first stretch
+  scrolled back to shows the answer's cells each time.
+- `python3 -I tools/window-bar.py judge` exits 0 on three runs of the
+  step's last commit that changes the product, each a `run` taken
+  alone over a fresh clone of the pristine copy, their lines and
+  tables added to `audits/desktop-2026-11/window/README.md` under
   this step's name.
 - `tools/gate.sh` exits 0 on the step's tree.
 
