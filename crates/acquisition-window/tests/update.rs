@@ -249,6 +249,50 @@ fn a_toggle_flips_a_place_for_good_or_for_the_filter_in_hand() {
         clicked.body,
         acquisition_window::document::Body::Refused(_)
     ));
+
+    // each act that changes the stat lines is a change of the form, as
+    // an edit is: the flip made under the filter in hand goes, and the
+    // ones kept stay. Over a search that holds a group and a stat
+    // (`explicit.stat_3299347043`, `+# to maximum Life`) and stands
+    // under the filter, t2 closed for it:
+    let lined = world.after(
+        &opened.address,
+        r#"[{"stat":{"id":"explicit.stat_3299347043"}},{"edit":{"input":"query","text":"rarity=rare"}},
+            {"toggle":{"place":"t2"}}]"#,
+    );
+    let flips = |document: &acquisition_window::Document| {
+        let state = state(document);
+        let search = state.search();
+        (
+            search.is_open("t2", false, true),
+            search.is_open("t1", false, false),
+            search.is_open("f1", true, true),
+        )
+    };
+    assert!(list(&lined).contains("+ t2 ["), "{}", list(&lined));
+    assert_eq!(flips(&lined), (false, true, false));
+    for (act, changes) in [
+        (r#"{"group":{"kind":"count"}}"#, true),
+        (
+            r#"{"stat":{"id":"explicit.stat_3372524247","group":"1"}}"#,
+            true,
+        ),
+        (r#"{"kind":{"group":"1","kind":"if"}}"#, true),
+        (r#"{"remove":{"line":"2"}}"#, true),
+        // and one that changes nothing lets nothing go
+        (r#"{"kind":{"group":"1","kind":"and"}}"#, false),
+        (r#"{"remove":{"line":"9"}}"#, false),
+    ] {
+        let after = world.after(&lined.address, &format!("[{act}]"));
+        assert_eq!(flips(&after), (changes, true, false), "{act}");
+        // with the filter cleared the list is as it was before it: the
+        // tab opened and the folder closed for good are kept
+        let cleared = world.after(
+            &after.address,
+            r#"[{"edit":{"input":"query","text":""}},{"remove":{"line":"1"}},{"remove":{"line":"3"}}]"#,
+        );
+        assert_eq!(list(&cleared), list(&opened), "{act}");
+    }
 }
 
 #[test]

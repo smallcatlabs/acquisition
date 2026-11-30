@@ -17,7 +17,7 @@ fn form(texts: &[(&str, &str)]) -> Folded {
     for (input, text) in texts {
         assert!(held.set(input, text), "the form has no input {input}");
     }
-    fold(&held)
+    fold(&held, &acquisition_window::stats::Stats::default())
 }
 
 /// What the search's trade translation makes of a site query object:
@@ -231,7 +231,12 @@ fn the_form_is_the_captures_filters_and_each_means_what_the_translation_writes()
             own
         );
     }
-    assert!(headed.next().is_none(), "a group the capture has not");
+    // after the site's groups stands the stat section, closed, and no
+    // other: a group the capture has not
+    let after: Vec<(&str, bool)> = headed
+        .map(|group| (group.group.as_str(), group.open))
+        .collect();
+    assert_eq!(after, [(acquisition_window::stats::SECTION, false)]);
     // the walk met filters that run, ones that do not, and choices
     assert!(filters > running && running > 0 && choices > 0);
 }

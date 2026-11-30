@@ -44,6 +44,8 @@ use acquisition_search::{LanguageError, Node, Number, Op, Value};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json};
 
+use crate::stats::Stats;
+
 /// One group of the form: a heading and the lines under it.
 #[derive(Debug)]
 pub struct Group {
@@ -398,9 +400,12 @@ pub fn input(name: &str) -> Option<(&'static Group, &'static Line, &'static Inpu
 }
 
 /// The form's texts as typed, by input. It holds a text only under the
-/// name of an input of the form, and never a blank one, so two forms
-/// that read the same are equal and an address names no input the form
-/// has dropped.
+/// name of an input of the form or of a line its search holds
+/// ([`crate::stats`]), and never a blank one, so two forms that read the
+/// same are equal and an address names no input the form has dropped.
+/// [`Texts::set`] is the door from outside and takes the form's own
+/// inputs; a line's are the search's to name, which holds the lines
+/// (`Search::edit`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Texts {
     texts: BTreeMap<String, String>,
@@ -420,12 +425,23 @@ impl Texts {
         if input(name).is_none() {
             return false;
         }
+        self.put(name, text);
+        true
+    }
+
+    /// [`Texts::set`], for an input the caller has found: the search's,
+    /// for an input of a line it holds.
+    pub(crate) fn put(&mut self, name: &str, text: &str) {
         if text.trim().is_empty() {
             self.texts.remove(name);
         } else {
             self.texts.insert(name.to_string(), text.to_string());
         }
-        true
+    }
+
+    /// The texts whose input `held` still finds, and no other.
+    pub(crate) fn keep(&mut self, mut held: impl FnMut(&str) -> bool) {
+        self.texts.retain(|name, _| held(name));
     }
 
     /// Every text held, by its input's name, in name order.
@@ -518,21 +534,26 @@ pub struct Refusal {
 /// What a flag whose text is none of its choices is told.
 pub const NO_CHOICE: &str = "Any, Yes or No";
 
-/// What `texts` mean (the module doc).
+/// What `texts` and the stat lines `stats` mean (the module doc).
 ///
 /// Each own line that holds a text adds a tree, in the form's order: an
 /// [`Asks::Words`] line one term, any of its fields holding the text,
 /// trimmed; an [`Asks::Flag`] line its term's tree at [`YES`] and the
 /// not of it at [`NO`], and any other text is [`Told`] and adds nothing.
 ///
-/// The site lines add one tree together. Each that holds a text is
-/// written into the site's query object at its path: a key's text as
-/// typed, trimmed, and where the key takes a number and the text reads
-/// as one ([`number`]), that number. The object is decoded and
-/// translated by the search (`decode_json`, `translate`), whose tree is
-/// the lines' and whose clauses say what each line is told: a clause
-/// that does not run, or has notes, by its line's name. No site line
-/// holding a text, nothing is translated.
+/// The site lines and the stat lines add one tree together. Each site
+/// line that holds a text is written into the site's query object at
+/// its path: a key's text as typed, trimmed, and where the key takes a
+/// number and the text reads as one ([`number`]), that number
+/// (`site_value`). The stat lines are written as the object's `stats`
+/// ([`Stats::site`]). The object is decoded and translated by the
+/// search, once (`decode_json`, `translate`), whose tree is the lines'
+/// and whose clauses say what each line is told: a clause that does not
+/// run, or has notes, by its line's name, a stat line's being its key
+/// (`Site::line_at`: a group that holds no stat is not written, so a
+/// clause's place among the site's `stats` is not a line's among the
+/// search's). No site line holding a text and no group a stat, nothing
+/// is translated.
 ///
 /// The query box adds the tree its text parses to, last. The trees are
 /// joined: none, the empty query; one, itself; more, an and of them in
@@ -549,7 +570,7 @@ pub const NO_CHOICE: &str = "Any, Yes or No";
 /// form can cause: it is a table this build ships that does not load.
 /// No row of [`OWN`] can be refused: the table's test holds every term
 /// to bind.
-pub fn fold(texts: &Texts) -> Folded {
+pub fn fold(texts: &Texts, stats: &Stats) -> Folded {
     let mut told = BTreeMap::new();
     let mut trees = Vec::new();
     let mut site = Map::new();
@@ -620,14 +641,8 @@ pub fn fold(texts: &Texts) -> Folded {
                     .filter_map(|input| {
                         let text = texts.get(&input.name).trim();
                         let key = input.key.filter(|_| !text.is_empty())?;
-                        let read = match input.takes {
-                            Takes::Number => number(text).and_then(json_number),
-                            _ => None,
-                        };
-                        Some((
-                            key.to_string(),
-                            read.unwrap_or_else(|| Json::String(text.to_string())),
-                        ))
+                        let takes_number = matches!(input.takes, Takes::Number);
+                        Some((key.to_string(), site_value(text, takes_number)))
                     })
                     .collect();
                 if !value.is_empty() {
@@ -635,6 +650,10 @@ pub fn fold(texts: &Texts) -> Folded {
                 }
             }
         }
+    }
+    let lines = stats.site(texts);
+    if !lines.groups.is_empty() {
+        site.insert(STATS.to_string(), Json::Array(lines.groups.clone()));
     }
     if !site.is_empty() {
         let envelope = Json::Object(Map::from_iter([("query".to_string(), Json::Object(site))]));
@@ -645,7 +664,10 @@ pub fn fold(texts: &Texts) -> Folded {
                 for clause in translation.clauses {
                     if !clause.status.runs() || !clause.notes.is_empty() {
                         told.insert(
-                            clause.at,
+                            match lines.line_at(&clause.at) {
+                                Some(key) => key.to_string(),
+                                None => clause.at,
+                            },
                             Told {
                                 runs: clause.status.runs(),
                                 words: clause.notes,
@@ -666,6 +688,20 @@ pub fn fold(texts: &Texts) -> Folded {
         None => joined(trees),
     };
     Folded { told, meant }
+}
+
+/// Where the site's query object holds its stat groups.
+const STATS: &str = "stats";
+
+/// A text as the site's query object holds it: trimmed by the caller,
+/// and where its input takes a number and the text reads as one
+/// ([`number`]), that number; else the text, of which the translation
+/// says what its key takes.
+pub(crate) fn site_value(text: &str, takes_number: bool) -> Json {
+    takes_number
+        .then(|| number(text).and_then(json_number))
+        .flatten()
+        .unwrap_or_else(|| Json::String(text.to_string()))
 }
 
 /// `value` put at `path` under `at`, an object made at each step that

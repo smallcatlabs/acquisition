@@ -21,14 +21,16 @@
 //! 2. [`form`]: the form, made of the trade site's filters and the
 //!    window's own lines, and the fold that makes a query of its texts
 //!    or says why they make none.
-//! 3. [`columns`]: the columns: Name, Price and the values the search
+//! 3. [`stats`]: the stat lines a person adds, each with a name of its
+//!    own, and [`find`], the finder a stat is picked from.
+//! 4. [`columns`]: the columns: Name, Price and the values the search
 //!    in hand compares, one list for the whole window.
-//! 4. [`kept`]: what may be kept between asks, and why a stale thing
+//! 5. [`kept`]: what may be kept between asks, and why a stale thing
 //!    cannot be found.
-//! 5. [`outline`]: a league's places counted, and the list as one run of
+//! 6. [`outline`]: a league's places counted, and the list as one run of
 //!    rows.
-//! 6. [`document`]: what a page is handed.
-//! 7. [`window`]: the function.
+//! 7. [`document`]: what a page is handed.
+//! 8. [`window`]: the function.
 //!
 //! # What cannot be written here
 //!
@@ -46,6 +48,15 @@
 //!   under `acq search --trade`.** A site line is made from the capture
 //!   the search ships and means what the search's translation makes of
 //!   it; no filter of the site is written in this crate ([`form::fold`]).
+//! - **An edit that lands on another line than the one typed in.** A
+//!   line a person adds has a key its search makes once and never
+//!   again, and its inputs are named by it ([`stats::Stats`]).
+//! - **A stat group that means one thing here and another on the
+//!   site.** The groups are written as the site's `stats` and the
+//!   search's translation reads them; a kind's inputs are the keys the
+//!   translation takes for it ([`stats`]).
+//! - **A finder that changes what is asked.** It is a function of the
+//!   words and the build, and is handed no state ([`find::find`]).
 //! - **A column that shows one value and orders by another.** A value's
 //!   column is keyed by the value's text, which its cells show and a
 //!   click on its head orders by ([`columns`]).
@@ -84,10 +95,12 @@
 
 pub mod columns;
 pub mod document;
+pub mod find;
 pub mod form;
 pub mod kept;
 pub mod outline;
 pub mod state;
+pub mod stats;
 pub mod window;
 
 pub use document::Document;

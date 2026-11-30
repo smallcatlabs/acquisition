@@ -34,7 +34,15 @@
 //! a person opened ([`Search::shows`]). A group that holds a text is
 //! open whatever was clicked, so a filter in force is never hidden; and
 //! an edit in a group opens it as a click does, so no edit closes the
-//! group it was typed in.
+//! group it was typed in. The stat section is one more such group,
+//! which holds what filters where it holds a stat
+//! ([`Search::shows_stats`]).
+//!
+//! **A search's stat lines** ([`crate::stats`]) are changed by four
+//! acts, and each that changes them is a change of the form as an edit
+//! is: one private step follows every one (`Search::lines_changed`),
+//! which drops the texts no input takes any longer and lets go the
+//! flips made under the filter as it stood.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -45,6 +53,7 @@ use acquisition_search::answer::{NAME_ORDER, PLACE_ORDER, Request, Rows, Shape, 
 
 use crate::form::{self, Group, Texts};
 use crate::kept::Source;
+use crate::stats::{self, Stats, WireGroup};
 
 /// A realm's league: where a window stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -169,8 +178,11 @@ pub fn orderable(text: &str) -> Option<String> {
 pub struct Search {
     name: String,
     texts: Texts,
+    /// The stat lines a person added, whose inputs' texts lie in
+    /// `texts`.
+    stats: Stats,
     /// The groups of the form a person opened, by id: a headed group of
-    /// the form's, and no other.
+    /// the form's or the stat section, and no other.
     groups: BTreeSet<String>,
     /// The places flipped under the form's texts as they stand.
     under: BTreeSet<String>,
@@ -187,6 +199,7 @@ impl Default for Search {
         Search {
             name: "Search".to_string(),
             texts: Texts::default(),
+            stats: Stats::default(),
             groups: BTreeSet::new(),
             under: BTreeSet::new(),
             kept: BTreeSet::new(),
@@ -204,6 +217,17 @@ impl Search {
 
     pub fn texts(&self) -> &Texts {
         &self.texts
+    }
+
+    /// The stat lines a person added.
+    pub fn stats(&self) -> &Stats {
+        &self.stats
+    }
+
+    /// What the form means: its texts and its stat lines, folded
+    /// ([`form::fold`]).
+    pub fn fold(&self) -> form::Folded {
+        form::fold(&self.texts, &self.stats)
     }
 
     pub fn by(&self) -> By {
@@ -252,36 +276,100 @@ impl Search {
         group.title.is_none() || self.texts.held_in(group) || self.groups.contains(&group.id)
     }
 
-    /// A click on the heading of the group `group`: a closed group
-    /// opens, and an open one closes unless it holds a text, which keeps
-    /// it open whatever is clicked. A name that is no headed group of
-    /// the form changes nothing.
-    pub(crate) fn heading(&mut self, group: &str) {
-        let Some(group) = headed(group) else {
-            return;
-        };
-        if self.texts.held_in(group) {
-            return;
+    /// Whether the stat section stands open: it holds a stat, or a
+    /// person opened it.
+    pub fn shows_stats(&self) -> bool {
+        self.stats.holds_a_stat() || self.groups.contains(stats::SECTION)
+    }
+
+    /// Whether the headed group `id` holds what filters, which keeps it
+    /// open: a group of the form's a text, the stat section a stat. None
+    /// for a name that is neither.
+    fn holds(&self, id: &str) -> Option<bool> {
+        if id == stats::SECTION {
+            return Some(self.stats.holds_a_stat());
         }
-        if !self.groups.remove(&group.id) {
-            self.groups.insert(group.id.clone());
+        headed(id).map(|group| self.texts.held_in(group))
+    }
+
+    /// A click on the heading of the group `group`: a closed group
+    /// opens, and an open one closes unless it holds what filters (a
+    /// text; the stat section, a stat), which keeps it open whatever is
+    /// clicked. A name that is no headed group of the form, nor the stat
+    /// section, changes nothing.
+    pub(crate) fn heading(&mut self, group: &str) {
+        if self.holds(group) == Some(false) && !self.groups.remove(group) {
+            self.groups.insert(group.to_string());
         }
     }
 
     /// The input `input` holds `text`. The one way a form's text
     /// changes: the flips made under the texts as they stood go with
     /// them, and the input's group is one a person opened from here on,
-    /// so blanking its last text does not close it. An input the form
-    /// has not changes nothing.
+    /// so blanking its last text does not close it. An input is the
+    /// form's own or a stat line's the search holds, in that order
+    /// (`crate::stats`, a name is never two things); a name that is
+    /// neither changes nothing.
     pub(crate) fn edit(&mut self, input: &str, text: &str) {
-        if self.texts.set(input, text) {
-            self.under.clear();
-            if let Some((group, ..)) = form::input(input)
-                && group.title.is_some()
-            {
-                self.groups.insert(group.id.clone());
-            }
+        let group = if self.texts.set(input, text) {
+            form::input(input)
+                .filter(|(group, ..)| group.title.is_some())
+                .map(|(group, ..)| group.id.as_str())
+        } else if self.stats.takes(input) {
+            self.texts.put(input, text);
+            Some(stats::SECTION)
+        } else {
+            return;
+        };
+        self.under.clear();
+        if let Some(group) = group {
+            self.groups.insert(group.to_string());
         }
+    }
+
+    /// A stat group of `kind` added (`Stats::add_group`).
+    pub(crate) fn add_group(&mut self, kind: &str) {
+        if self.stats.add_group(kind) {
+            self.lines_changed();
+        }
+    }
+
+    /// The stat `id` added to the group whose key is written `group`,
+    /// or with none to a group made to hold it (`Stats::add_stat`).
+    pub(crate) fn add_stat(&mut self, id: &str, group: Option<&str>) {
+        if self.stats.add_stat(id, group) {
+            self.lines_changed();
+        }
+    }
+
+    /// The stat group whose key is written `group` is of `kind`
+    /// (`Stats::set_kind`): the texts its new kind takes no input for
+    /// go.
+    pub(crate) fn set_kind(&mut self, group: &str, kind: &str) {
+        if self.stats.set_kind(group, kind) {
+            self.lines_changed();
+        }
+    }
+
+    /// The stat line whose key is written `line` removed, a group with
+    /// its stats or one stat, and its texts with it (`Stats::remove`).
+    pub(crate) fn remove(&mut self, line: &str) {
+        if self.stats.remove(line) {
+            self.lines_changed();
+        }
+    }
+
+    /// What follows every change of the stat lines, as it follows an
+    /// edit: the texts keep only what an input still takes, the flips
+    /// made under the filter as it stood go, and the stat section is
+    /// one a person opened from here on, so removing its last stat does
+    /// not close it.
+    fn lines_changed(&mut self) {
+        let lines = &self.stats;
+        self.texts
+            .keep(|name| form::input(name).is_some() || lines.takes(name));
+        self.under.clear();
+        self.groups.insert(stats::SECTION.to_string());
     }
 
     pub(crate) fn lay_out(&mut self, by: By) {
@@ -410,6 +498,12 @@ struct WireSearch {
     name: String,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     form: BTreeMap<String, String>,
+    /// The stat groups, in order, and the count of keys made
+    /// (`Stats::wire`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    stats: Vec<WireGroup>,
+    #[serde(skip_serializing_if = "is_zero_keys")]
+    made: u32,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     groups: BTreeSet<String>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
@@ -430,15 +524,24 @@ fn is_zero(n: &usize) -> bool {
     *n == 0
 }
 
+fn is_zero_keys(n: &u32) -> bool {
+    *n == 0
+}
+
 fn is_by_tab(by: &By) -> bool {
     *by == By::Tab
 }
 
 impl From<WireSearch> for Search {
     fn from(wire: WireSearch) -> Search {
+        // the lines first: a text is read under the name of an input
+        // the form has or a line read has, as an edit is
+        let lines = Stats::read(wire.stats, wire.made);
         let mut texts = Texts::default();
         for (input, text) in &wire.form {
-            texts.set(input, text);
+            if !texts.set(input, text) && lines.takes(input) {
+                texts.put(input, text);
+            }
         }
         let sort = wire.sort.as_deref().and_then(orderable);
         Search {
@@ -448,10 +551,11 @@ impl From<WireSearch> for Search {
                 wire.name
             },
             texts,
+            stats: lines,
             groups: wire
                 .groups
                 .into_iter()
-                .filter(|id| headed(id).is_some())
+                .filter(|id| id == stats::SECTION || headed(id).is_some())
                 .collect(),
             under: wire.under,
             kept: wire.kept,
@@ -467,8 +571,11 @@ impl From<WireSearch> for Search {
 
 impl From<&Search> for WireSearch {
     fn from(search: &Search) -> WireSearch {
+        let (stats, made) = search.stats.wire();
         WireSearch {
             name: search.name.clone(),
+            stats,
+            made,
             form: search
                 .texts
                 .iter()
@@ -494,6 +601,20 @@ pub enum Act {
     Edit { input: String, text: String },
     /// Clicked the heading of a group of the form, by the group's id.
     Heading { group: String },
+    /// Added a stat group, of a kind as the site's query spells it.
+    Group { kind: String },
+    /// Picked a stat in a finder, by its id: into the stat group whose
+    /// key is `group`, or with none into an And group made to hold it.
+    Stat {
+        id: String,
+        #[serde(default)]
+        group: Option<String>,
+    },
+    /// Chose the kind of the stat group whose key is `group`.
+    Kind { group: String, kind: String },
+    /// Removed a stat line, a group with its stats or one stat, by its
+    /// key.
+    Remove { line: String },
     /// Clicked the head of a place, by the place's id.
     Toggle { place: String },
     /// Clicked a column's head, by the column's key: the name's order or
@@ -742,6 +863,16 @@ mod tests {
         search.edit("misc_filters.quality.min", "1,5");
         search.edit("query", "rarity=unique il");
         search.heading("req_filters");
+        // two stat groups, the first emptied of the last line made, so
+        // the count of keys made is more than the highest key held
+        search.add_stat(LIFE, None);
+        search.add_group("weight");
+        search.add_stat(FIRE, Some("3"));
+        search.add_stat(LIFE, Some("3"));
+        search.edit("3.min", "100");
+        search.edit("4.weight", "2");
+        search.edit("2.min", " 70");
+        search.remove("5");
         search.toggle("t1", false, true);
         search.toggle("f1", true, false);
         search.lay_out(By::Item);
@@ -751,6 +882,10 @@ mod tests {
         state
     }
 
+    /// Two stats of the site's, by the ids its query names them by.
+    const LIFE: &str = "explicit.stat_3299347043";
+    const FIRE: &str = "explicit.stat_3372524247";
+
     #[test]
     fn c16_a_state_read_from_its_own_address_is_the_state() {
         for state in [State::default(), busy()] {
@@ -758,6 +893,40 @@ mod tests {
             assert_eq!(State::read(&address), state, "{address}");
             assert_eq!(State::read(&address).address(), address);
         }
+        // the state read back holds the lines, their texts and the count
+        // of keys made: the next line takes a key never made, though the
+        // last one made is gone
+        let mut read = State::read(&busy().address());
+        let search = read.search_mut();
+        // each group as its key and kind, then its stats' keys and ids
+        let lines: Vec<String> = search
+            .stats()
+            .groups()
+            .iter()
+            .map(|group| {
+                let stats: Vec<String> = group
+                    .stats()
+                    .iter()
+                    .map(|stat| format!("{} {}", stat.key(), stat.id()))
+                    .collect();
+                format!("{} {}: {}", group.key(), group.kind(), stats.join(", "))
+            })
+            .collect();
+        assert_eq!(
+            lines,
+            [format!("1 and: 2 {LIFE}"), format!("3 weight: 4 {FIRE}")]
+        );
+        let held: Vec<(&str, &str)> = search
+            .texts()
+            .iter()
+            .filter(|(name, _)| search.stats().takes(name))
+            .collect();
+        assert_eq!(
+            held,
+            [("2.min", " 70"), ("3.min", "100"), ("4.weight", "2")]
+        );
+        search.add_group("not");
+        assert_eq!(search.stats().groups()[2].key().to_string(), "6");
         assert_eq!(
             busy().league(),
             Some(&League {
@@ -784,6 +953,35 @@ mod tests {
                               "groups": ["req_filters", "trade_filters", "", "gone"],
                               "sort": "typeline", "desc": true, "pick": ""}]}"#,
         );
+        // a stat the vocabulary lacks, one that runs neither way (`Area
+        // contains The Sacred Grove`), a group of a kind that is not
+        // run, with its stat, and a line whose key is another's before
+        // it or nothing are dropped, each with its texts; a count of
+        // keys under the highest held is raised to it
+        let lined = State::read(
+            r#"{"searches": [{"made": 1, "stats": [
+                {"key": 1, "kind": "and", "stats": [
+                    {"key": 2, "id": "explicit.stat_3299347043"},
+                    {"key": 3, "id": "explicit.stat_0"},
+                    {"key": 4, "id": "explicit.stat_1145451936"},
+                    {"key": 2, "id": "explicit.stat_3372524247"},
+                    {"key": 0, "id": "explicit.stat_3372524247"},
+                    {"key": 9, "id": "explicit.stat_3372524247"}]},
+                {"key": 5, "kind": "crucible", "stats": [{"key": 6, "id": "explicit.stat_3299347043"}]},
+                {"key": 9, "kind": "count"},
+                {"key": 7, "kind": "count"}],
+              "form": {"2.min": "1", "3.min": "1", "4.min": "1", "5.min": "1", "6.min": "1",
+                       "7.min": "2", "7.weight": "1", "9.max": "3", "1.min": "1", "8.min": "1"}}]}"#,
+        );
+        assert_eq!(
+            lined.address(),
+            concat!(
+                r#"{"searches":[{"name":"Search","form":{"2.min":"1","7.min":"2","9.max":"3"},"#,
+                r#""stats":[{"key":1,"kind":"and","stats":[{"key":2,"id":"explicit.stat_3299347043"},"#,
+                r#"{"key":9,"id":"explicit.stat_3372524247"}]},{"key":7,"kind":"count"}],"made":9}]}"#
+            )
+        );
+        assert_eq!(State::read(&lined.address()), lined);
         assert_eq!(read.league(), None, "a realm that is none");
         assert_eq!(read.shown(), 0, "a search that is not there");
         let search = read.search();
@@ -818,6 +1016,11 @@ mod tests {
                 {"edit": {"input": "name", "text": "tabula"}},
                 {"toggle": {"place": "t1"}},
                 {"heading": {"group": "misc_filters"}},
+                {"group": {"kind": "count"}},
+                {"stat": {"id": "explicit.stat_3299347043", "group": "1"}},
+                {"stat": {"id": "explicit.stat_3299347043"}},
+                {"kind": {"group": "1", "kind": "not"}},
+                {"remove": {"line": "2"}},
                 {"order": {"column": "quality"}},
                 {"by": "item"},
                 {"league": {"realm": "pc", "name": "Standard"}},
@@ -834,9 +1037,16 @@ mod tests {
                 count: 40
             }
         );
-        assert_eq!(ask.acts.len(), 9);
-        assert_eq!(ask.acts[7], Act::Move(Move::By(-1)));
-        assert_eq!(ask.acts[8], Act::Move(Move::Last));
+        assert_eq!(ask.acts.len(), 14);
+        assert_eq!(
+            ask.acts[5],
+            Act::Stat {
+                id: "explicit.stat_3299347043".to_string(),
+                group: None
+            }
+        );
+        assert_eq!(ask.acts[12], Act::Move(Move::By(-1)));
+        assert_eq!(ask.acts[13], Act::Move(Move::Last));
         let opening: Ask =
             serde_json::from_str(r#"{"rows": {"at": "pick", "count": 30}}"#).unwrap();
         assert_eq!((opening.address.as_str(), opening.rows.at), ("", At::Pick));

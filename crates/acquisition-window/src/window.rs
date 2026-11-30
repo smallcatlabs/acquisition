@@ -13,12 +13,13 @@ use acquisition_store::{Annotations, Store};
 use crate::columns::{self, Values};
 use crate::document::{
     Body, Card, Control, Document, Drawn, FormGroup, FormInput, FormLine, LeagueChoice, List, Row,
-    SearchTab, Section,
+    SearchTab, Section, StatGroup, StatSection,
 };
-use crate::form::{self, Asks, Folded, Meant, Takes, Told, fold};
+use crate::form::{self, Asks, Folded, Meant, Takes, Told};
 use crate::kept::Kept;
 use crate::outline::{self, Counted, Items, Listing, Outline, Segment, Stood, Stretch, Under};
 use crate::state::{Act, Ask, At, By, League, Move, Search, State, Wanted};
+use crate::stats;
 
 /// The key of the places counted under a query: the corpus's basis, the
 /// listing's key and the query's text.
@@ -60,9 +61,9 @@ impl Window {
     ///    every part of it from that one corpus. An ask whose state is
     ///    refused throughout reads no corpus.
     ///
-    /// **An act.** `Edit`, `Heading`, `Order`, `By`, `League` and `Pick`
-    /// change the search shown or where the window stands, by the
-    /// state's own mutators. `Toggle` flips a place of the list as the acts before
+    /// **An act.** `Edit`, `Heading`, `Group`, `Stat`, `Kind`, `Remove`,
+    /// `Order`, `By`, `League` and `Pick` change the search shown or
+    /// where the window stands, by the state's own mutators. `Toggle` flips a place of the list as the acts before
     /// it left it: whether it is a folder is the counted places' to say
     /// ([`Counted::spot`]), whether a filter is in hand the fold's
     /// (`Folded::filters`). A place that list does not hold changes
@@ -137,6 +138,10 @@ impl Window {
             match act {
                 Act::Edit { input, text } => state.search_mut().edit(input, text),
                 Act::Heading { group } => state.search_mut().heading(group),
+                Act::Group { kind } => state.search_mut().add_group(kind),
+                Act::Stat { id, group } => state.search_mut().add_stat(id, group.as_deref()),
+                Act::Kind { group, kind } => state.search_mut().set_kind(group, kind),
+                Act::Remove { line } => state.search_mut().remove(line),
                 Act::Order { column } => state.search_mut().order_by(column),
                 Act::By(by) => state.search_mut().lay_out(*by),
                 Act::League(league) => state.stand_in(league),
@@ -163,7 +168,7 @@ impl Window {
                 reveal = None;
             }
         }
-        let folded = fold(state.search().texts());
+        let folded = state.search().fold();
         let body = match (state.league(), &folded.meant) {
             (None, _) => Body::Choose,
             (Some(_), Err(refusal)) => Body::Refused(refusal.clone()),
@@ -210,7 +215,7 @@ impl Lists<'_> {
         let Some(league) = state.league() else {
             return Ok(None);
         };
-        let Ok(meant) = fold(state.search().texts()).meant else {
+        let Ok(meant) = state.search().fold().meant else {
             return Ok(None);
         };
         let live = Request {
@@ -537,7 +542,8 @@ fn leagues(store: &Store, shown: Option<&League>) -> Result<Vec<LeagueChoice>, S
 /// The form, group by group ([`form::groups`]): a group's lines where
 /// it stands open (`Search::shows`), each input with its text, each
 /// line with what the fold tells of it, or, for a filter with no input,
-/// with its row's sentence.
+/// with its row's sentence. After them stands the stat section
+/// ([`stat_section`]).
 fn form(search: &Search, folded: &Folded) -> Vec<FormGroup> {
     let line = |line: &form::Line| FormLine {
         label: line.label.clone(),
@@ -570,7 +576,10 @@ fn form(search: &Search, folded: &Folded) -> Vec<FormGroup> {
             }),
             _ => folded.told.get(&line.name).cloned(),
         },
+        key: None,
+        category: None,
     };
+    let stats_open = search.shows_stats();
     form::groups()
         .iter()
         .map(|group| {
@@ -583,7 +592,76 @@ fn form(search: &Search, folded: &Folded) -> Vec<FormGroup> {
                     true => group.lines.iter().map(line).collect(),
                     false => Vec::new(),
                 },
+                stats: None,
             }
         })
+        .chain([FormGroup {
+            group: stats::SECTION.to_string(),
+            title: Some(stats::SECTION_TITLE.to_string()),
+            open: stats_open,
+            lines: Vec::new(),
+            stats: stats_open.then(|| stat_section(search, folded)),
+        }])
         .collect()
+}
+
+/// The stat section of `search` (`crate::stats`): each group with its
+/// kind, its own inputs and what its clause says, and each stat of it
+/// by the vocabulary's text and group, with its inputs and what its
+/// clause says. An input is a part its line's kind takes, a number's
+/// box named by the line's key and the part. A finder with no group
+/// stands where the search holds no group.
+fn stat_section(search: &Search, folded: &Folded) -> StatSection {
+    let inputs = |key: stats::Key, parts: &mut dyn Iterator<Item = &'static str>| {
+        parts
+            .map(|part| {
+                let name = stats::input_name(key, part);
+                FormInput {
+                    text: search.texts().get(&name).to_string(),
+                    name,
+                    part: Some(part),
+                    control: Control::Number,
+                    choices: Vec::new(),
+                }
+            })
+            .collect::<Vec<FormInput>>()
+    };
+    let told = |key: stats::Key| folded.told.get(&key.to_string()).cloned();
+    let held = search.stats().groups();
+    let ids: Vec<&str> = held
+        .iter()
+        .flat_map(|group| group.stats())
+        .map(|stat| stat.id())
+        .collect();
+    let mut entries = stats::offered(&ids).into_iter();
+    let groups = held
+        .iter()
+        .map(|group| StatGroup {
+            key: group.key().to_string(),
+            kind: group.kind(),
+            inputs: inputs(group.key(), &mut stats::group_parts(group.kind())),
+            told: told(group.key()),
+            lines: group
+                .stats()
+                .iter()
+                .map(|stat| {
+                    let entry = entries.next().flatten();
+                    FormLine {
+                        label: entry
+                            .as_ref()
+                            .map_or_else(|| stat.id().to_string(), stats::label),
+                        inputs: inputs(stat.key(), &mut stats::stat_parts(group.kind())),
+                        told: told(stat.key()),
+                        key: Some(stat.key().to_string()),
+                        category: entry.map(|entry| entry.group),
+                    }
+                })
+                .collect(),
+        })
+        .collect();
+    StatSection {
+        groups,
+        kinds: stats::KINDS.to_vec(),
+        finder: held.is_empty(),
+    }
 }

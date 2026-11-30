@@ -4,7 +4,8 @@
 //! decides nothing from it. So a document says everything a page would
 //! otherwise work out: each group of the form with whether it stands
 //! open, each input with the text it holds, each line with what it says
-//! of that text, each column of the list with its head and whether it
+//! of that text, each stat group a person added with the kinds it may
+//! be and where a finder stands, each column of the list with its head and whether it
 //! orders and is ordered by, each row with its
 //! index, its depth and its cells as text, the row to bring into view,
 //! and a key that says whether rows a page already holds are still rows
@@ -85,6 +86,43 @@ pub struct FormGroup {
     pub open: bool,
     /// Its lines, where it stands open: a closed group draws none.
     pub lines: Vec<FormLine>,
+    /// The stat groups a person added, where this is the stat section
+    /// and it stands open.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stats: Option<StatSection>,
+}
+
+/// The stat section's own: its groups in order, and what a person adds
+/// to it by.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StatSection {
+    pub groups: Vec<StatGroup>,
+    /// The kinds a group may be, in the order offered, each the kind an
+    /// act carries and the words drawn: what a group's own choice lists,
+    /// and what the choice after the groups adds a group by.
+    pub kinds: Vec<(&'static str, &'static str)>,
+    /// Whether a finder stands after the groups whose pick names no
+    /// group: where the search holds none. Every group has a finder of
+    /// its own, whose pick names it.
+    pub finder: bool,
+}
+
+/// One stat group.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StatGroup {
+    /// What an act names it by: the choice of its kind, its remove, and
+    /// a pick of its finder.
+    pub key: String,
+    /// Its kind, one of the section's `kinds`.
+    pub kind: &'static str,
+    /// Its own inputs: the bounds a count or a sum takes.
+    pub inputs: Vec<FormInput>,
+    /// What its clause says of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub told: Option<Told>,
+    /// Its stats, in order, each with what a remove names it by and the
+    /// vocabulary's group it is of.
+    pub lines: Vec<FormLine>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -98,6 +136,13 @@ pub struct FormLine {
     /// this stands.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub told: Option<Told>,
+    /// What a remove names it by, where a person added it: a stat's key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// The group the vocabulary lists a stat under (`explicit`,
+    /// `pseudo`), which tells two stats of one text apart.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
