@@ -35,8 +35,9 @@ when its step closes or the owner strikes it.
    and W2b are closed. `acq-desktop` opens the window over one account
    and meets the spike's bar over a copy of the owner's stash
    (`audits/desktop-2026-11/window/README.md`). He sat at it first on
-   2026-11-29. Next W3; the page seat after it. #410, #412 and #408
-   before the release step. The window ships in `alpha.2` (ruled
+   2026-11-29. Next W3 (`briefs/desktop-window-w3.md`), the form from
+   the site's filters, then W3b, W4, W5; the page seat, #410,
+   #412 and #408 before the release step. The window ships in `alpha.2` (ruled
    2026-11-29).
 2. What is left of the programme after the whole-project review,
    each its own step. `audits/whole-review-2026-11/NEXT.md` says what

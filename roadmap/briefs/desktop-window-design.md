@@ -57,12 +57,16 @@ filter), one for the filter in hand (`acquisition-qt@da7b3cd4`,
 `docs/user/searching.md`, "Item list"). A flip names a place by id
 and is read only where the league shown lists it; no act clears one.
 
-**D6. The form is a table.** A row is a line: name, label, group, and
-what it asks, which is its control, how its text is read and the
-terms it means, written in the search's language with `#` for a
-number. The document's form, the address's keys and the fold are made
-from it. Words become a value of the tree, the query box is parsed
-whole, and the trees are joined, never spliced.
+**D6. The form is the site's filters and lines of its own** (the
+owner, 2026-11-29: one panel in the trade site's shape, not two
+modes). A site line is a filter of the capture the search ships
+(`trade::catalogue::FILTERS_JSON`), in its groups and order, and
+means what the trade translation makes of it (C113, a site search
+is a query). An own line is a row of the window's table: name,
+label, heading, and what it asks, written in the search's language
+with `#` for a number. The document's form, the address's keys and
+the fold are made from the lines. The query box is parsed whole,
+and the trees are joined, never spliced.
 
 **D7. One seam for an item.** The held corpus gives the shown item
 (`show::ShownItem`) by id through an index (#395), never by an `id:`
@@ -106,35 +110,26 @@ is C172's (the models' work). Find first, for the briefs:
 `git grep -n 'open_read_only_for\|pub fn facts_read' -- crates`;
 `git grep -n 'ARTIFACTS=\|acq-mcp' -- tools .github`.
 
-- **G1, the search (#401), and G2, plumbing moved (#400).** Closed:
-  `git log --grep='^Step: desktop-window-g'`.
-- **W1, the rules** (`desktop-window-w1.md`), no listener. Done when
-  no test of `acquisition-window` is ignored: over the seeded world,
-  every row the list counts is drawn and each place's rows are its
-  scoped answer parted by location; the acts and the fold are held as
-  tables; every form row's term binds.
-- **W2, the window** (`desktop-window-w2.md`). Routes, page, launch,
-  the gate's binaries, in a mock world. Done when a browser check
-  holds, at two sizes, that the document never scrolls and each pane
-  does; the seeded world's hostile names are drawn as text; and a
-  reload redraws the same search and pick.
-- **W2b, its bar** (`desktop-window-w2b.md`), over a copy of the
-  owner's store, at his word.
-  Done when lines 2, 3 and 4a of the bar
-  (`audits/desktop-2026-11/spike/README.md`) hold in three runs
-  alone. Line 1 is reported with its split, an engine miss filed.
-  Then a seat, and the owner's sitting.
-- **W3, the tables filled.** Done when every field and column of the
-  C++ app (`src/filters/filterspec.cpp`, `src/search.cpp`) is a row
-  that binds, or an exclusion the owner approved. A term the
-  language lacks is added (C101, fields not doors).
-- **W4.** Done when a line picked from the vocabulary (C97, one
-  read) filters with a range, and a search added, renamed or closed
-  survives a reload.
+- **G1, G2, W1, W2 and W2b** are closed: `git log
+  --grep='^Step: desktop-window-'`. The window meets the bar
+  (`audits/desktop-2026-11/window/README.md`), re-run after each
+  step below with `tools/window-bar.py`.
+- **W3, the form** (`desktop-window-w3.md`). Done when every filter
+  of the capture is a line made from it, none written by hand, and
+  a flag is Any, Yes or No.
+- **W3b, the columns follow the search**, as `acq web`'s values do
+  (`trade::vocabulary::values`): the owner's word, never the C++
+  app's 26 copied.
+- **W4, the stat filters.** Done when a stat picked by the finder
+  (C97, one read; `acq web`'s) filters with a range in a group, the
+  name has its finder, and a search added, renamed or closed
+  survives a reload. A design of its own first: how the address
+  holds lines a person adds.
 - **W5.** Done when the card's goldens cover the seeded world's
   kinds of item, the card's sections stand in the game's order, read
   from a registered surface as a reviewed table, and the page draws
   whole with the art refused.
+- **The page seat**, then the release step (#410, #412, #408).
 
 ## 3. Not in scope
 
@@ -142,12 +137,12 @@ is C172's (the models' work). Find first, for the briefs:
 - The prototype's code (`desktop-design.md`, §5).
 - New work on `acq web`'s pages.
 - A field that needs what the store does not hold (a price's age,
-  #272): an exclusion put to the owner, never built in W3.
+  #272), and a second arrangement of the form: put to the owner.
 - An answer that can be abandoned, the corpus's layout (#202), a
   packaged shell, saved searches, a trade URL run.
 
 ## 4. Not checked
 
-- Which C++ fields the language cannot say; W3's table lists them.
+- Which C++ fields no line states; W3's record lists them.
 - Windows, and Edge as the app window.
 - Memory, with the tree's counts kept.
