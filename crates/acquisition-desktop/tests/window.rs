@@ -479,9 +479,10 @@ fn a_heads_click_toggles_it_and_the_keys_move_the_pick_into_view() {
     );
 }
 
-/// A form that makes no query keeps the rows the page shows, dimmed, and
-/// says the refusal's words by the form: the words `POST /ask` answers for
-/// the same text.
+/// A form that makes no query keeps the rows the page shows, dimmed,
+/// with their heads (a refused document has no list, and the columns
+/// are the list's), and says the refusal's words by the form: the words
+/// `POST /ask` answers for the same text.
 #[test]
 fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
     let (_scratch, desk, mut page) = opened("refused", &["--league", "Standard"], 1000, 600);
@@ -489,6 +490,9 @@ fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
     let held = page
         .cdp
         .eval("document.querySelectorAll('#body .row').length");
+    let heads = "Array.from(document.querySelectorAll('#heads .head'), (h) => h.dataset.column)";
+    let headed = page.cdp.eval(heads);
+    assert_eq!(headed, json!(["name", "price", "stack"]));
     let before = address(&mut page);
     page.cdp.click(QUERY);
     page.cdp.keys("rarity=");
@@ -506,6 +510,11 @@ fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
             .eval("document.querySelectorAll('#body .row').length"),
         held,
         "the rows shown were let go"
+    );
+    assert_eq!(
+        page.cdp.eval(heads),
+        headed,
+        "the heads of the rows kept were let go"
     );
     assert_eq!(
         page.cdp.eval(

@@ -475,3 +475,22 @@ fn with_the_list_full_an_order_by_a_value_outside_it_draws_its_column_in_every_s
         assert_eq!(rows.len(), drawn(&document).items, "{by}");
     }
 }
+
+#[test]
+fn a_league_that_holds_no_place_asks_no_list_and_heads_the_orders_value_alone() {
+    let mut world = world();
+    let settlers = r#"{"league":{"realm":"pc","name":"Settlers"},"searches":[{"name":"Search"}]}"#;
+    // a scope that names no place is the realm whole, where the orbs of
+    // another league carry stacks: none heads a column here
+    let empty = world.after(settlers, "[]");
+    assert_eq!(drawn(&empty).list.rows, 0, "no place, no row");
+    assert_eq!(keys(&empty), ["name", "price"]);
+    let ordered = world.after(
+        settlers,
+        r#"[{"edit":{"input":"query","text":"reqlevel>=1"}},{"order":{"column":"ilvl"}}]"#,
+    );
+    assert_eq!(keys(&ordered), ["name", "price", "ilvl"]);
+    // the price orders nothing: a click on its head leaves the order
+    let clicked = world.after(&ordered.address, r#"[{"order":{"column":"price"}}]"#);
+    assert_eq!(clicked.address, ordered.address);
+}

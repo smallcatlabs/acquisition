@@ -2,6 +2,12 @@
 //! search, found again only by a key equal to everything it was derived
 //! from.
 //!
+//! A window keeps four (`crate::Window`): the corpus, in the search's own
+//! holder; the league's listing; the league's places counted under the
+//! query; and the list of values the rows carry under the query and the
+//! order (`crate::columns::Values`), apart from the counts so that a
+//! change of order does not count the places again.
+//!
 //! The ruling is held by what cannot be written here, not by a reader's
 //! care:
 //!
