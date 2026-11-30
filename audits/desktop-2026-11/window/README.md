@@ -5,8 +5,8 @@ window (`acq-desktop`, built in W2) is judged here by the spike's bar
 (`audits/desktop-2026-11/spike/README.md`, "The bar" and "The scenarios",
 taken as written), over a copy of the owner's stash. Then it is launched
 once in a real Chrome on a Mac. The verdict leads. The bar taken again
-after W3 changed the form is its own section, "W3", and after W3b made
-the columns follow the search, "W3b", both before the last.
+after each later step is a section of its own, named for the step
+("W3", "W3b", "W4a", "W4b"), each before the last.
 
 ## Verdict
 
@@ -620,6 +620,122 @@ Run 3:
 | 2. a click to its card | 9 in 10 ≤ 100, all ≤ 200 | 10 of 10, worst 52: holds | 10 of 10, worst 40: holds | 10 of 10, worst 41: holds |
 | 3. a place opened or closed | 9 in 10 ≤ 100, all ≤ 200 | 20 of 20, worst 42: holds | 20 of 20, worst 40: holds | 20 of 20, worst 44: holds |
 | 4a. a scroll at its place | 9 in 10 ≤ 100, all ≤ 250 | 469 of 469, worst 83: holds | 470 of 470, worst 85: holds | 469 of 469, worst 89: holds |
+
+## W4b: a column a person adds
+
+The record of `roadmap/briefs/desktop-window-w4b.md`. A person adds a
+column by typing a few words of a value in a finder after the list's
+heads and picking it, and removes it by the control on its head. The
+added columns stand after the ones the query compares, are kept with
+the search through a reload by the ids of the value listing's entries,
+and are headed in the trade site's words. A stat line's own column is
+headed by its stat's text too. The bar was taken again on it.
+
+**The window still meets the bar in three runs taken alone.** A click
+to its card took 42 ms at worst, a place opened or closed 46 ms, a
+scroll drawn at its place 103 ms (471 of 472 within 100 ms), a burst's
+last keystroke 82 ms and any answered keystroke 180 ms. Each is inside
+the bar. Against W4a's runs (52, 44, 89, 92 and 180 ms) a scroll's worst
+is 14 ms longer, in one scroll of run 2, and the rest are level or
+lower; a keystroke's ask is level at the median (51, 49 and 50 ms
+against 49, 49 and 51).
+
+The bar's four scenarios add no column. They show that what the step
+adds to every ask (the added columns read from the address, a head's
+four sources, the list's key over its values) and to the program's
+start (every value of the listing made on the warm thread, so a first
+ask of the column finder is answered from what is held) does not slow
+the window as it stood. How long an ask takes with columns added is
+not among the bar's lines and was not timed; a first ask of two letters
+of the column finder took 0.45 s over a clone of this store with the
+listing not yet made, and 14 ms with it made, each timed once with
+`curl` against the debug build.
+
+**What a person meets where a rule bends.**
+
+- A column a person added that the query compares too stands once, at
+  the query's place, headed by its form line; its × takes the add, and
+  the column stays, the query's own.
+- A column a person removed while the list is ordered by it stays, as
+  the order's value, headed by the value's own text (for a stat,
+  `sum(line("# to maximum Life" source=explicit).arg1)` and the like)
+  and with no ×: the order holds the column, as an order by a value the
+  query no longer compares holds one. Its head clicked until the items
+  stand as they lie lets the order go, and the column with it.
+- A second entry of the same value adds nothing. In this build 213
+  values are read by two ids of the listing, all of them two stats,
+  and 79 of those pairs have different texts (`+# to Armour` and `+# to
+  Armour (Local)`): whichever is added first heads the column, and a
+  pick of the other changes nothing.
+- Eleven columns are the most a search holds (a row carries twelve
+  values, the order's among them); a twelfth pick changes nothing. With
+  the list full, the query's own values give way from their end.
+
+These are the runs of `556b5a6a`, the step's change of the product.
+
+### What was measured
+
+- **The product**: `acq-desktop` at `556b5a6a`, built with `cargo build
+  --release -p acquisition-desktop`; its binary's sha256 begins
+  `f51d0860b27fb4a8`. Each run's own lines say the tree was clean and
+  name `556b5a6a` as the last commit under `crates`.
+- **The tool**: `tools/window-bar.py` at `40a5babf`, unchanged.
+- **The store, the machine and the browser**: as above. A fresh `cp
+  -cR` clone of `runs/desktop-window/pristine` for each run; an Apple
+  M4, macOS 27.2.1, Chrome 158.0.8127.88, the viewport 1280 × 720.
+- **Alone**: the three runs one after another from 11:27 on
+  2026-11-30. At each run's start and at each scenario's end no build,
+  gate, test, other window or daemon was running (the judge prints it).
+  The one-minute load average at the first run's start stood at 6.35,
+  after the step's tests and the release build, and fell to 1.77 by
+  the third's.
+- **The pristine copy**: `shasum -a 256` of every file under it before
+  the first run and after the last gave the four lines of "The
+  pristine's hashes" above.
+
+### The runs
+
+Each table is `python3 -I tools/window-bar.py judge w4b-run-<n>.jsonl`,
+the run's lines committed beside this record, read as the tables above
+are. `judge` exits 0 on each.
+
+Run 1:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 58 | 85 | 168 | 0.1 | 51 | 4.0 |
+| click | 10 | 0 | 0 | 0 | 0 | 39 | 41 | 42 | 0.3 | 32 | 6.3 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 29 | 34 | 46 | 0.3 | 17 | 13 |
+| scroll | 393 | 371 | 0 | 58 | 0 | 21 | 41 | 56 | 0.0 | 0.0 | 21 |
+| jump | 10 | 0 | 0 | 0 | 0 | 71 | 82 | 89 | 1.4 | 60 | 6.6 |
+
+Run 2:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 58 | 85 | 171 | 0.1 | 49 | 4.1 |
+| click | 10 | 0 | 0 | 0 | 0 | 39 | 40 | 41 | 0.3 | 32 | 6.1 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 28 | 34 | 40 | 0.3 | 17 | 13 |
+| scroll | 462 | 428 | 0 | 71 | 0 | 24 | 42 | 50 | 0.0 | 0.0 | 24 |
+| jump | 10 | 0 | 0 | 0 | 0 | 78 | 98 | 103 | 3.8 | 60 | 17 |
+
+Run 3:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 61 | 85 | 180 | 0.1 | 50 | 4.0 |
+| click | 10 | 0 | 0 | 0 | 0 | 39 | 40 | 40 | 0.2 | 32 | 6.1 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 31 | 36 | 40 | 0.3 | 15 | 14 |
+| scroll | 460 | 426 | 0 | 72 | 0 | 24 | 40 | 62 | 0.0 | 0.0 | 24 |
+| jump | 10 | 0 | 0 | 0 | 0 | 72 | 93 | 96 | 1.5 | 61 | 10 |
+
+| Line | asked | run 1 | run 2 | run 3 |
+| --- | --- | --- | --- | --- |
+| 1a. a burst's last keystroke | 9 in 10 ≤ 350, all ≤ 700 | 12 of 12, worst 82: holds | 12 of 12, worst 82: holds | 12 of 12, worst 78: holds |
+| 1b. every answered keystroke | all ≤ 700 | 52 of 52, worst 168: holds | 52 of 52, worst 171: holds | 52 of 52, worst 180: holds |
+| 2. a click to its card | 9 in 10 ≤ 100, all ≤ 200 | 10 of 10, worst 42: holds | 10 of 10, worst 41: holds | 10 of 10, worst 40: holds |
+| 3. a place opened or closed | 9 in 10 ≤ 100, all ≤ 200 | 20 of 20, worst 46: holds | 20 of 20, worst 40: holds | 20 of 20, worst 40: holds |
+| 4a. a scroll at its place | 9 in 10 ≤ 100, all ≤ 250 | 403 of 403, worst 89: holds | 471 of 472, worst 103: holds | 470 of 470, worst 96: holds |
 
 ## The owner's sitting
 
