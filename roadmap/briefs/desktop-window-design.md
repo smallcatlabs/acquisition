@@ -104,8 +104,9 @@ window never does.
 
 **D13. A line a person adds has a name of its own** (W4). A search
 holds its stat groups in order, each a kind and its stats, and every
-group and stat a key made when it is added and never used again. An
-input of one is `<key>.<part>`, so its text lies in the form's texts
+group and stat a key, a number from a count the search keeps, made
+when it is added and never again. An input of one is
+`<key>.<part>`, so its text lies in the form's texts
 like any other and an edit can reach no other line, whatever was
 removed meanwhile. The fold writes them as the site's `stats` and
 the trade translation reads them (C209). A kind the catalogue runs
@@ -122,13 +123,10 @@ an act like any other.
 One at a time in one tree (C185, builds one at a time). Who builds
 is C172's (the models' work).
 
-- **G1, G2, W1 to W3 and W3b** are closed: `git log
+- **G1, G2, W1 to W3, W3b and W4a** are closed: `git log
   --grep='^Step: desktop-window-'`. The window meets the bar
   (`audits/desktop-2026-11/window/README.md`), re-run after each
   step below with `tools/window-bar.py`.
-- **W4a, the stat filters** (`desktop-window-w4a.md`, D13, D14): a
-  stat picked by the finder filters in a group of any kind the
-  catalogue runs.
 - **W4b.** A column a person adds by the finder, and a finder for
   the name over the account's own items (C97, one read).
 - **W4c.** A search added, renamed or closed survives a reload.
