@@ -16,10 +16,11 @@
 // only where it is out of view.
 //
 // The stat section's groups, stats and inputs are each built once and
-// held by the key or the name the document gives them: an answer removes
-// what it no longer draws, puts what is new at its place and moves
-// nothing that stays, so a box a person types in, a finder's among them,
-// stands through every answer that still draws its line. The one focus
+// held by the key or the name the document gives them, for as long as a
+// document draws that key or name: an answer removes what it no longer
+// draws, puts what is new at its place and moves nothing that stays, so
+// a box a person types in, a finder's among them, stands through every
+// answer that still draws its line. The one focus
 // the drawer moves: a stat line built after a finder's pick takes it in
 // its first input (`expectPick`), since the finder that held it may be
 // gone with the answer.
@@ -169,6 +170,17 @@ const Drawer = (() => {
     });
   }
 
+  // what was built under each key, kept for the keys the document still
+  // draws and no other. It is the document that says what is held: a
+  // node just built stands in no page yet, so where a node stands says
+  // nothing of whether it is still drawn
+  function forget(built, drawn) {
+    const keys = new Set(drawn.map((one) => one.key));
+    for (const key of Array.from(built.keys())) {
+      if (!keys.has(key)) built.delete(key);
+    }
+  }
+
   // a line's inputs settled in `into` and written: each held by its
   // name, its text set where no edit of it waits; a line told it does
   // not run marks them, and is answered so
@@ -292,14 +304,10 @@ const Drawer = (() => {
         row.querySelector('.told').textContent = line.told ? line.told.words.join(' ') : '';
         return row;
       }));
-      for (const [key, row] of made.rows) {
-        if (!row.isConnected) made.rows.delete(key);
-      }
+      forget(made.rows, group.lines);
       return made.el;
     }));
-    for (const [key, made] of statGroups) {
-      if (!made.el.isConnected) statGroups.delete(key);
-    }
+    forget(statGroups, section.groups);
     // an input the section no longer draws is no input of the page
     for (const name of built.stats.names) {
       if (!seen.has(name)) inputs.delete(name);

@@ -175,7 +175,9 @@ pub fn input_name(key: Key, part: &str) -> String {
 /// The count is state, not a reading of the groups held: after the last
 /// line made is removed, only the count says its key was used, and the
 /// next line takes the key after it. So an edit of a removed line that
-/// reaches the window after another line was added names no line.
+/// reaches the window after another line was added names no line. A
+/// count at the end of its number makes no further key
+/// (`Stats::has_room`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Stats {
     groups: Vec<Group>,
@@ -192,16 +194,26 @@ impl Stats {
         self.groups.iter().any(|group| !group.stats.is_empty())
     }
 
-    /// The next key: one this search has never made.
+    /// Whether the count has room for `keys` more. An act asks before
+    /// it changes anything, for every key it will make: a search whose
+    /// count stands at the end of its number makes no more lines, and
+    /// so no key twice.
+    fn has_room(&self, keys: u32) -> bool {
+        self.made.checked_add(keys).is_some()
+    }
+
+    /// The next key: one this search has never made. The caller has
+    /// asked [`Stats::has_room`] for it.
     fn key(&mut self) -> Key {
         self.made = self.made.saturating_add(1);
         Key(self.made)
     }
 
     /// A group of `kind` added, after the others. Whether it was: a
-    /// kind that is none of [`KINDS`] adds nothing.
+    /// kind that is none of [`KINDS`] adds nothing, and nothing is
+    /// added where the count has no room for its key.
     pub(crate) fn add_group(&mut self, kind: &str) -> bool {
-        let Some(kind) = kind_of(kind) else {
+        let Some(kind) = kind_of(kind).filter(|_| self.has_room(1)) else {
             return false;
         };
         let key = self.key();
@@ -217,7 +229,9 @@ impl Stats {
     /// after its others; with no group named, to a group made to hold
     /// it, after the others. Whether it was: a stat the vocabulary does
     /// not offer ([`offered`]) and a key that is no group's add
-    /// nothing, and make no key.
+    /// nothing, and make no key; nor is anything added where the count
+    /// has no room for every key the act makes, the stat's and, with no
+    /// group named, the group's.
     pub(crate) fn add_stat(&mut self, id: &str, group: Option<&str>) -> bool {
         let at = match group {
             Some(key) => match self.groups.iter().position(|g| g.key.to_string() == key) {
@@ -226,13 +240,16 @@ impl Stats {
             },
             None => None,
         };
-        if offered(&[id]).first().is_none_or(Option::is_none) {
+        let keys = if at.is_some() { 1 } else { 2 };
+        if !self.has_room(keys) || offered(&[id]).first().is_none_or(Option::is_none) {
             return false;
         }
         let at = match at {
             Some(at) => at,
             None => {
-                self.add_group(HOLDS_A_PICK);
+                if !self.add_group(HOLDS_A_PICK) {
+                    return false;
+                }
                 self.groups.len() - 1
             }
         };
@@ -522,6 +539,29 @@ mod tests {
         assert!(stats.add_group("count"));
         let key = stats.groups()[0].key().to_string();
         assert!(digits(&key) && digits(&format!("{key}.min")));
+    }
+
+    /// A search whose count stands at the end of its number makes no
+    /// key twice: an act that needs a key the count has no room for
+    /// changes nothing, a stat picked into no group among them, which
+    /// needs two.
+    #[test]
+    fn an_act_the_count_has_no_room_for_changes_nothing() {
+        const LIFE: &str = "explicit.stat_3299347043";
+        let mut stats = Stats::read(Vec::new(), u32::MAX - 1);
+        let before = stats.clone();
+        assert!(!stats.add_stat(LIFE, None), "a group and a stat need two");
+        assert_eq!(stats, before);
+        assert!(stats.add_group("and"));
+        let last = stats.groups()[0].key().to_string();
+        assert_eq!(last, u32::MAX.to_string());
+        let full = stats.clone();
+        assert!(!stats.add_group("not"));
+        assert!(!stats.add_stat(LIFE, Some(&last)));
+        assert!(!stats.add_stat(LIFE, None));
+        assert_eq!(stats, full);
+        // what is held is still changed and removed
+        assert!(stats.set_kind(&last, "count") && stats.remove(&last));
     }
 
     #[test]

@@ -971,10 +971,29 @@ fn a_stat_is_picked_by_the_finder_bounded_grouped_and_kept_through_a_reload() {
         json!(["true", true, "", 0]),
         "the section is open, and the finder that made the group is emptied and gone"
     );
-    page.cdp.keys("70");
-    let bounded = desk.ask(&json!({ "address": opened_at, "acts": [
-        { "heading": { "group": "stats" } }, { "stat": { "id": LIFE } },
-        { "edit": { "input": "2.min", "text": "70" } }] }));
+    // a digit typed and answered, then another: the box typed in is the
+    // one built with its line, through every answer that draws the line
+    let lined = |text: &str| {
+        desk.ask(&json!({ "address": opened_at, "acts": [
+            { "heading": { "group": "stats" } }, { "stat": { "id": LIFE } },
+            { "edit": { "input": "2.min", "text": text } }] }))
+    };
+    let line = "document.querySelector('.line.stat[data-key=\"2\"]')";
+    page.cdp.eval(&format!("window.lineBuilt = {line}; true"));
+    page.cdp.keys("7");
+    page.cdp.until(&format!(
+        "document.getElementById('query').textContent === {}",
+        lined("7")["body"]["drawn"]["query"]
+    ));
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "[window.lineBuilt === {line}, document.activeElement.dataset.input ?? null]"
+        )),
+        json!([true, "2.min"]),
+        "an answer rebuilt the line typed in, or took its focus"
+    );
+    page.cdp.keys("0");
+    let bounded = lined("70");
     let query = bounded["body"]["drawn"]["query"].clone();
     assert!(
         query.as_str().is_some_and(|query| !query.is_empty()),
