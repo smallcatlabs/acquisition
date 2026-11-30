@@ -18,8 +18,9 @@
 //! Read in this order:
 //!
 //! 1. [`state`]: the state, its one codec (the address) and the acts.
-//! 2. [`form`]: the form as a table, and the fold that makes a query of
-//!    its texts or says why they make none.
+//! 2. [`form`]: the form, made of the trade site's filters and the
+//!    window's own lines, and the fold that makes a query of its texts
+//!    or says why they make none.
 //! 3. [`columns`]: the columns as a table.
 //! 4. [`kept`]: what may be kept between asks, and why a stale thing
 //!    cannot be found.
@@ -37,9 +38,13 @@
 //!   and its only codec is the address, a text the page never reads
 //!   ([`State::read`], [`State::address`]).
 //! - **A field in the page that the query does not know, or the
-//!   reverse.** An input exists because a row of [`form::LINES`] says
-//!   so; the texts hold no other key, the document's form is made from
-//!   the rows and so is the fold.
+//!   reverse.** An input exists because a line of [`form::groups`] has
+//!   it; the texts hold no other key, the document's form is made from
+//!   the lines and so is the fold.
+//! - **A filter of the trade site that means one thing here and another
+//!   under `acq search --trade`.** A site line is made from the capture
+//!   the search ships and means what the search's translation makes of
+//!   it; no filter of the site is written in this crate ([`form::fold`]).
 //! - **A column that shows one value and orders by another.** Both are
 //!   read from one word of its row ([`columns::Shows`]).
 //! - **Rows for a query the search refuses.** Only a [`form::Meant`]

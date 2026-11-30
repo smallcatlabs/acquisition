@@ -23,18 +23,18 @@
 
   const typed = (event) => {
     const input = event.target.dataset.input;
-    if (input === undefined) return;
-    const text = event.target.type === 'checkbox'
-      ? (event.target.checked ? event.target.value : '')
-      : event.target.value;
-    Asker.act({ edit: { input, text } });
+    if (input !== undefined) Asker.act({ edit: { input, text: event.target.value } });
   };
-  // a text as it is typed; a box or a choice as it is changed
+  // a text as it is typed; a choice as it is changed
   $('form').addEventListener('input', (event) => {
-    if (event.target.type !== 'checkbox' && event.target.tagName !== 'SELECT') typed(event);
+    if (event.target.tagName !== 'SELECT') typed(event);
   });
   $('form').addEventListener('change', (event) => {
-    if (event.target.type === 'checkbox' || event.target.tagName === 'SELECT') typed(event);
+    if (event.target.tagName === 'SELECT') typed(event);
+  });
+  $('form').addEventListener('click', (event) => {
+    const heading = event.target.closest('.heading');
+    if (heading) Asker.act({ heading: { group: heading.dataset.group } });
   });
   $('form').addEventListener('submit', (event) => event.preventDefault());
 

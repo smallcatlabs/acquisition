@@ -12,10 +12,10 @@ use acquisition_store::{Annotations, Store};
 
 use crate::columns::{self, COLUMNS, Shows};
 use crate::document::{
-    Body, Card, ColumnHead, Control, Document, Drawn, FormInput, FormLine, LeagueChoice, List,
-    Ordered, Row, SearchTab, Section,
+    Body, Card, ColumnHead, Control, Document, Drawn, FormGroup, FormInput, FormLine, LeagueChoice,
+    List, Ordered, Row, SearchTab, Section,
 };
-use crate::form::{Asks, Folded, LINES, Meant, fold};
+use crate::form::{self, Asks, Folded, Meant, Takes, Told, fold};
 use crate::kept::Kept;
 use crate::outline::{self, Counted, Items, Listing, Outline, Segment, Stood, Stretch};
 use crate::state::{Act, Ask, At, By, League, Move, Order, Search, State, Wanted};
@@ -54,9 +54,9 @@ impl Window {
     ///    every part of it from that one corpus. An ask whose state is
     ///    refused throughout reads no corpus.
     ///
-    /// **An act.** `Edit`, `Order`, `By`, `League` and `Pick` change the
-    /// search shown or where the window stands, by the state's own
-    /// mutators. `Toggle` flips a place of the list as the acts before
+    /// **An act.** `Edit`, `Heading`, `Order`, `By`, `League` and `Pick`
+    /// change the search shown or where the window stands, by the
+    /// state's own mutators. `Toggle` flips a place of the list as the acts before
     /// it left it: whether it is a folder is the counted places' to say
     /// ([`Counted::spot`]), whether a filter is in hand the fold's
     /// (`Folded::filters`). A place that list does not hold changes
@@ -126,6 +126,7 @@ impl Window {
             let before = (!matches!(act, Act::Move(_))).then(|| state.clone());
             match act {
                 Act::Edit { input, text } => state.search_mut().edit(input, text),
+                Act::Heading { group } => state.search_mut().heading(group),
                 Act::Order { column } => state.search_mut().order_by(column),
                 Act::By(by) => state.search_mut().lay_out(*by),
                 Act::League(league) => state.stand_in(league),
@@ -576,46 +577,56 @@ fn leagues(store: &Store, shown: Option<&League>) -> Result<Vec<LeagueChoice>, S
     Ok(leagues)
 }
 
-/// The form, a line a row of [`LINES`], each input with its text and
-/// its fault.
-fn form(search: &Search, folded: &Folded) -> Vec<FormLine> {
-    LINES
-        .iter()
-        .enumerate()
-        .map(|(at, line)| FormLine {
-            group: line.group,
-            heading: line
-                .group
-                .heading()
-                .filter(|_| at == 0 || LINES[at - 1].group != line.group),
-            label: line.label,
-            inputs: line
-                .inputs()
-                .into_iter()
-                .map(|input| FormInput {
-                    text: search.texts().get(&input.name).to_string(),
-                    fault: folded
-                        .faults
+/// The form, group by group ([`form::groups`]): a group's lines where
+/// it stands open (`Search::shows`), each input with its text, each
+/// line with what the fold tells of it, or, for a filter with no input,
+/// with its row's sentence.
+fn form(search: &Search, folded: &Folded) -> Vec<FormGroup> {
+    let line = |line: &form::Line| FormLine {
+        label: line.label.clone(),
+        inputs: line
+            .inputs
+            .iter()
+            .map(|input| FormInput {
+                name: input.name.clone(),
+                part: input.key.filter(|_| line.inputs.len() > 1),
+                control: match input.takes {
+                    Takes::Text => Control::Text,
+                    Takes::Number => Control::Number,
+                    Takes::OneOf(_) => Control::Choice,
+                    Takes::Query => Control::Query,
+                },
+                choices: match &input.takes {
+                    Takes::OneOf(choices) => choices
                         .iter()
-                        .find(|fault| fault.input == input.name)
-                        .map(|fault| fault.words),
-                    part: input.part.map(|part| part.part),
-                    control: match &line.asks {
-                        Asks::Words(_) => Control::Text,
-                        Asks::Numbers(_) | Asks::Together(..) => Control::Number,
-                        Asks::Ticked(_) => Control::Box,
-                        Asks::OneOf(_) => Control::Choice,
-                        Asks::Query => Control::Query,
-                    },
-                    choices: match &line.asks {
-                        Asks::OneOf(choices) => {
-                            choices.iter().map(|c| (c.value, c.label)).collect()
-                        }
-                        _ => Vec::new(),
-                    },
-                    name: input.name,
-                })
-                .collect(),
+                        .map(|choice| (choice.value.clone(), choice.label.clone()))
+                        .collect(),
+                    _ => Vec::new(),
+                },
+                text: search.texts().get(&input.name).to_string(),
+            })
+            .collect(),
+        told: match &line.asks {
+            Asks::Site { says, .. } if line.inputs.is_empty() => Some(Told {
+                runs: false,
+                words: says.iter().cloned().collect(),
+            }),
+            _ => folded.told.get(&line.name).cloned(),
+        },
+    };
+    form::groups()
+        .iter()
+        .map(|group| {
+            let open = search.shows(group);
+            FormGroup {
+                group: group.id.clone(),
+                title: group.title.clone(),
+                open,
+                lines: match open {
+                    true => group.lines.iter().map(line).collect(),
+                    false => Vec::new(),
+                },
+            }
         })
         .collect()
 }

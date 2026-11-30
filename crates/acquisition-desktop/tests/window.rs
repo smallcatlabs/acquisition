@@ -482,9 +482,129 @@ fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
         "the rows shown were let go"
     );
     assert_eq!(
-        page.cdp
-            .eval("document.querySelector('#form .refusal').previousElementSibling.dataset.group"),
-        json!("query"),
+        page.cdp.eval(
+            "document.querySelector('#form .refusal').previousElementSibling === \
+             document.querySelector('[data-input=\"query\"]').closest('.line')"
+        ),
+        json!(true),
         "the words stand by the input they refuse"
     );
+}
+
+/// The form's groups in a browser. A headed group is its heading alone
+/// until it is clicked. Open, it draws what the document says of each
+/// line: a filter the search does not run is a label and its row's
+/// sentence, with no control. A number typed in a range filter of the
+/// site draws the rows `POST /ask` answers for the same edit. A group
+/// opened by hand and one holding a text are open after a reload.
+#[test]
+fn a_group_opens_at_its_heading_and_a_site_filter_draws_the_rows_the_window_answers() {
+    let (_scratch, desk, mut page) = opened("groups", &["--league", "Standard"], 1000, 600);
+    let heading =
+        |group: &str| format!("document.querySelector('#form .heading[data-group=\"{group}\"]')");
+    let input = |name: &str| format!("document.querySelector('[data-input=\"{name}\"]')");
+    let (ilvl, level) = (input("misc_filters.ilvl.min"), input("req_filters.lvl.min"));
+    let lines = |page: &mut Page, group: &str| {
+        page.cdp.eval(&format!(
+            "Array.from({}.parentElement.querySelectorAll('.line'), (line) => [ \
+               line.querySelector('label').textContent, \
+               line.querySelectorAll('input, select, textarea').length, \
+               line.querySelector('.told').textContent])",
+            heading(group)
+        ))
+    };
+
+    // closed, a group draws no line
+    assert_eq!(lines(&mut page, "misc_filters"), json!([]));
+    page.cdp.click(&heading("misc_filters"));
+    page.cdp.until(&format!("{ilvl} !== null"));
+    let document = desk.ask(&json!({ "address": address(&mut page) }));
+    let said = |document: &Value, group: &str| -> Vec<Value> {
+        document["form"]
+            .as_array()
+            .expect("the form")
+            .iter()
+            .find(|shown| shown["group"] == group)
+            .expect("the group")["lines"]
+            .as_array()
+            .expect("its lines")
+            .iter()
+            .map(|line| {
+                let words: Vec<&str> = line["told"]["words"]
+                    .as_array()
+                    .map(|words| words.iter().filter_map(Value::as_str).collect())
+                    .unwrap_or_default();
+                json!([
+                    line["label"],
+                    line["inputs"].as_array().unwrap().len(),
+                    words.join(" ")
+                ])
+            })
+            .collect()
+    };
+    let open = said(&document, "misc_filters");
+    assert_eq!(lines(&mut page, "misc_filters"), json!(open));
+    let without_control: Vec<&Value> = open.iter().filter(|line| line[1] == 0).collect();
+    assert!(
+        !without_control.is_empty() && without_control.iter().all(|line| line[2] != ""),
+        "a filter that does not run says why: {open:?}"
+    );
+
+    // a number typed in a range filter
+    let before = address(&mut page);
+    page.cdp.click(&ilvl);
+    page.cdp.keys("84");
+    let typed = desk.ask(&json!({ "address": before,
+        "acts": [{ "edit": { "input": "misc_filters.ilvl.min", "text": "84" } }] }));
+    let query = typed["body"]["drawn"]["query"].clone();
+    assert!(
+        query.as_str().is_some_and(|query| !query.is_empty()),
+        "{typed}"
+    );
+    page.cdp.until(&format!(
+        "document.getElementById('query').textContent === {query}"
+    ));
+    page.cdp
+        .until(&format!("{} !== null", head(harness::BULK_TAB)));
+    assert_eq!(address(&mut page), typed["address"]);
+    shows_the_answer(&mut page, &desk, "a range typed");
+
+    // a second group opened by hand, holding no text; then a reload
+    page.cdp.click(&heading("req_filters"));
+    page.cdp.until(&format!("{level} !== null"));
+    let before = address(&mut page);
+    page.cdp.call("Page.reload", json!({}));
+    page.loaded_again();
+    page.cdp.until(&format!(
+        "{ilvl} !== null && {ilvl}.value === '84' && {level} !== null"
+    ));
+    assert_eq!(address(&mut page), before);
+    for (group, open) in [
+        ("misc_filters", "true"),
+        ("req_filters", "true"),
+        ("socket_filters", "false"),
+    ] {
+        assert_eq!(
+            page.cdp
+                .eval(&format!("{}.getAttribute('aria-expanded')", heading(group))),
+            json!(open),
+            "{group}"
+        );
+    }
+    let reloaded = desk.ask(&json!({ "address": before }));
+    assert_eq!(
+        lines(&mut page, "misc_filters"),
+        json!(said(&reloaded, "misc_filters"))
+    );
+    assert_eq!(lines(&mut page, "socket_filters"), json!([]));
+    shows_the_answer(&mut page, &desk, "after the reload");
+
+    // an open group with no text closes at its heading; one holding a
+    // text stays open
+    page.cdp.click(&heading("req_filters"));
+    page.cdp.until(&format!("{level} === null"));
+    page.cdp.click(&heading("misc_filters"));
+    page.cdp.click(&heading("req_filters"));
+    page.cdp.until(&format!("{level} !== null"));
+    assert_eq!(page.cdp.eval(&format!("{ilvl} !== null")), json!(true));
 }

@@ -59,32 +59,52 @@ main {
   border-right: 1px solid var(--line);
 }
 
-/* the form */
+/* the form: the top row, then a group under each heading; a closed
+   group is its heading alone */
 #form { padding: 4px 0 8px; }
 .line {
   display: grid;
-  grid-template-columns: 6.5em minmax(0, 1fr);
+  grid-template-columns: 7.5em minmax(0, 1fr);
   align-items: center;
-  gap: 4px;
+  gap: 0 4px;
   padding: 1px 6px;
 }
-.line.group-start { margin-top: 8px; }
 #form .heading {
-  margin: 10px 6px 2px;
+  display: flex;
+  gap: 4px;
+  width: 100%;
+  margin: 6px 0 2px;
+  padding: 3px 6px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: var(--ground);
+  font: inherit;
   font-size: 11px;
   font-weight: 600;
   color: var(--dim);
+  text-align: left;
+  cursor: pointer;
 }
+#form .heading .mark { width: 1em; }
 .line label { color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
-.inputs { display: flex; gap: 4px; min-width: 0; }
+.inputs { display: flex; flex-wrap: wrap; gap: 2px 4px; min-width: 0; }
+.inputs:empty { display: none; }
 .inputs input[type="text"], .inputs select, .inputs textarea {
   flex: 1 1 0;
   min-width: 0;
   box-sizing: border-box;
   font: inherit;
 }
+/* a line of many numbers (a socket filter's) wraps where it must */
+.inputs input.number { flex-basis: 2.6em; min-width: 2.6em; }
 .inputs textarea { resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .fault { background: var(--fault); border-color: var(--fault-line); }
+/* what a line says of itself: beside a filter with no control, and
+   under one that holds a text */
+.line .told { grid-column: 2; margin: 0; font-size: 11px; color: var(--dim); }
+.line .told:empty { display: none; }
+.line.off .told { color: var(--fault-line); }
+.line.off .inputs:empty + .told { color: var(--dim); }
 .refusal { margin: 4px 6px; padding: 4px 6px; border-left: 3px solid var(--fault-line); }
 .refusal p { margin: 0 0 2px; }
 .refusal code { display: block; }

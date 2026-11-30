@@ -2,8 +2,9 @@
 //!
 //! A page holds no rule (C16, C46): it draws what a document says and
 //! decides nothing from it. So a document says everything a page would
-//! otherwise work out: each input with the text it holds and what is
-//! wrong with it, each column with whether it orders, each row with its
+//! otherwise work out: each group of the form with whether it stands
+//! open, each input with the text it holds, each line with what it says
+//! of that text, each column with whether it orders, each row with its
 //! index, its depth and its cells as text, the row to bring into view,
 //! and a key that says whether rows a page already holds are still rows
 //! of this list.
@@ -22,7 +23,7 @@ use acquisition_search::corpus::Basis;
 use acquisition_search::places::Kind;
 use serde::Serialize;
 
-use crate::form::{Group, Refusal};
+use crate::form::{Refusal, Told};
 use crate::state::By;
 
 /// The answer to one ask.
@@ -37,9 +38,9 @@ pub struct Document {
     pub leagues: Vec<LeagueChoice>,
     /// The searches, in order.
     pub searches: Vec<SearchTab>,
-    /// The form, a line a row, each input with its text as the state
-    /// holds it.
-    pub form: Vec<FormLine>,
+    /// The form, group by group in the order drawn, each input with its
+    /// text as the state holds it.
+    pub form: Vec<FormGroup>,
     /// How the list is laid out.
     pub by: By,
     /// The columns, in order.
@@ -74,15 +75,30 @@ pub struct SearchTab {
     pub shown: bool,
 }
 
+/// One group of the form.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FormGroup {
+    /// What a click on its heading names it by.
+    pub group: String,
+    /// Its heading. A group with none cannot be closed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub open: bool,
+    /// Its lines, where it stands open: a closed group draws none.
+    pub lines: Vec<FormLine>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FormLine {
-    pub group: Group,
-    /// The words the page heads the line with: its group's heading, on
-    /// the group's first line alone ([`Group::heading`]).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub heading: Option<&'static str>,
-    pub label: &'static str,
+    pub label: String,
+    /// Where a person types. A line with none is a filter the search
+    /// does not run, and `told` says why.
     pub inputs: Vec<FormInput>,
+    /// What the line says of itself: of the text it holds, or of having
+    /// no input. Where it does not run, its texts filter nothing while
+    /// this stands.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub told: Option<Told>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -96,13 +112,9 @@ pub struct FormInput {
     /// The choices of a [`Control::Choice`], each the value an edit
     /// carries and the words drawn.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub choices: Vec<(&'static str, &'static str)>,
-    /// Its text as the state holds it: for a box, any text is ticked.
+    pub choices: Vec<(String, String)>,
+    /// Its text as the state holds it.
     pub text: String,
-    /// What is wrong with the text, in words: it filters nothing while
-    /// this stands.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fault: Option<&'static str>,
 }
 
 /// How an input is drawn.
@@ -111,7 +123,6 @@ pub struct FormInput {
 pub enum Control {
     Text,
     Number,
-    Box,
     Choice,
     Query,
 }

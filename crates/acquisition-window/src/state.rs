@@ -11,10 +11,11 @@
 //!
 //! **A state names only what its tables hold.** Every field is private
 //! and [`State::read`] is the one way in from outside: a text of an
-//! input [`crate::form::LINES`] has not, an order by a column
-//! [`crate::columns::COLUMNS`] has not or that orders nothing, a realm
-//! that is none, a search shown that is not there, are each dropped
-//! there, once. Whatever reads a state afterwards meets no such case.
+//! input the form ([`crate::form::groups`]) has not, a group it has not,
+//! an order by a column [`crate::columns::COLUMNS`] has not or that
+//! orders nothing, a realm that is none, a search shown that is not
+//! there, are each dropped there, once. Whatever reads a state
+//! afterwards meets no such case.
 //!
 //! **Every act leaves a state.** An act is never refused: an edit lands
 //! as typed, whatever it reads as, and an act that names what the window
@@ -29,6 +30,12 @@
 //! form and keep them. A flip names a place by its id and is read only
 //! where the league shown lists that id, so another league's flips wait
 //! there untouched and nothing clears them.
+//!
+//! **Which groups of the form stand open** is what holds a text and what
+//! a person opened ([`Search::shows`]). A group that holds a text is
+//! open whatever was clicked, so a filter in force is never hidden; and
+//! an edit in a group opens it as a click does, so no edit closes the
+//! group it was typed in.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -36,7 +43,7 @@ use acquisition_search::corpus::Realm;
 use serde::{Deserialize, Serialize};
 
 use crate::columns::{self, Column};
-use crate::form::Texts;
+use crate::form::{self, Group, Texts};
 use crate::kept::Source;
 
 /// A realm's league: where a window stands.
@@ -134,6 +141,9 @@ impl Order {
 pub struct Search {
     name: String,
     texts: Texts,
+    /// The groups of the form a person opened, by id: a headed group of
+    /// the form's, and no other.
+    groups: BTreeSet<String>,
     /// The places flipped under the form's texts as they stand.
     under: BTreeSet<String>,
     /// The places flipped for good: a folder, always; any other place,
@@ -149,6 +159,7 @@ impl Default for Search {
         Search {
             name: "Search".to_string(),
             texts: Texts::default(),
+            groups: BTreeSet::new(),
             under: BTreeSet::new(),
             kept: BTreeSet::new(),
             by: By::default(),
@@ -207,12 +218,41 @@ impl Search {
         }
     }
 
+    /// Whether `group` of the form stands open: it has no heading to
+    /// close it by, it holds a text, or a person opened it.
+    pub fn shows(&self, group: &Group) -> bool {
+        group.title.is_none() || self.texts.held_in(group) || self.groups.contains(&group.id)
+    }
+
+    /// A click on the heading of the group `group`: a closed group
+    /// opens, and an open one closes unless it holds a text, which keeps
+    /// it open whatever is clicked. A name that is no headed group of
+    /// the form changes nothing.
+    pub(crate) fn heading(&mut self, group: &str) {
+        let Some(group) = headed(group) else {
+            return;
+        };
+        if self.texts.held_in(group) {
+            return;
+        }
+        if !self.groups.remove(&group.id) {
+            self.groups.insert(group.id.clone());
+        }
+    }
+
     /// The input `input` holds `text`. The one way a form's text
     /// changes: the flips made under the texts as they stood go with
-    /// them. An input the form has not changes nothing.
+    /// them, and the input's group is one a person opened from here on,
+    /// so blanking its last text does not close it. An input the form
+    /// has not changes nothing.
     pub(crate) fn edit(&mut self, input: &str, text: &str) {
         if self.texts.set(input, text) {
             self.under.clear();
+            if let Some((group, ..)) = form::input(input)
+                && group.title.is_some()
+            {
+                self.groups.insert(group.id.clone());
+            }
         }
     }
 
@@ -231,6 +271,13 @@ impl Search {
     pub(crate) fn pick_item(&mut self, item: Option<String>) {
         self.pick = item;
     }
+}
+
+/// The group of the form a heading names: one with a heading.
+fn headed(id: &str) -> Option<&'static Group> {
+    form::groups()
+        .iter()
+        .find(|group| group.title.is_some() && group.id == id)
 }
 
 /// What a window asks (the module doc).
@@ -335,6 +382,8 @@ struct WireSearch {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     form: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    groups: BTreeSet<String>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     under: BTreeSet<String>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     kept: BTreeSet<String>,
@@ -374,6 +423,11 @@ impl From<WireSearch> for Search {
                 wire.name
             },
             texts,
+            groups: wire
+                .groups
+                .into_iter()
+                .filter(|id| headed(id).is_some())
+                .collect(),
             under: wire.under,
             kept: wire.kept,
             by: wire.by,
@@ -395,6 +449,7 @@ impl From<&Search> for WireSearch {
                 .iter()
                 .map(|(input, text)| (input.to_string(), text.to_string()))
                 .collect(),
+            groups: search.groups.clone(),
             under: search.under.clone(),
             kept: search.kept.clone(),
             by: search.by,
@@ -409,9 +464,11 @@ impl From<&Search> for WireSearch {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Act {
-    /// Typed in an input of the form, or ticked or chose one: the
+    /// Typed in an input of the form, or chose one of its list: the
     /// input's whole text from here on.
     Edit { input: String, text: String },
+    /// Clicked the heading of a group of the form, by the group's id.
+    Heading { group: String },
     /// Clicked the head of a place, by the place's id.
     Toggle { place: String },
     /// Clicked a column's head, by the column's name.
@@ -495,7 +552,7 @@ pub struct Ask {
 #[cfg(test)]
 mod tests {
     use super::{Act, Ask, At, By, League, Move, Search, State, Wanted};
-    use crate::columns;
+    use crate::{columns, form};
 
     #[test]
     fn a_place_stands_open_by_its_default_flipped_where_a_person_flipped_it() {
@@ -549,6 +606,64 @@ mod tests {
     }
 
     #[test]
+    fn a_group_stands_open_where_it_holds_a_text_or_a_person_opened_it() {
+        let group = |id: &str| {
+            form::groups()
+                .iter()
+                .find(|group| group.id == id)
+                .unwrap_or_else(|| panic!("the form has no group {id}"))
+        };
+        let (top, misc, req) = (group(""), group("misc_filters"), group("req_filters"));
+        let mut search = Search::default();
+        assert!(search.shows(top), "the top row has no heading to close");
+        assert!(!search.shows(misc) && !search.shows(req));
+
+        // a heading clicked opens its group, and clicked again closes it
+        search.heading("req_filters");
+        assert!(search.shows(req) && !search.shows(misc));
+        search.heading("req_filters");
+        assert_eq!(search, Search::default());
+
+        // a group holding a text is open whatever was clicked: a text
+        // that came with the address, with no click
+        let held = State::read(
+            r#"{"searches": [{"form": {"misc_filters.quality.min": "5", "priced": "true"}}]}"#,
+        );
+        let mut search = held.search().clone();
+        assert!(search.shows(misc), "an own line's text holds its group too");
+        // its heading clicked changes nothing, so no click changes the
+        // state and leaves the form as it was
+        let before = search.clone();
+        search.heading("misc_filters");
+        assert_eq!(search, before);
+        // nor where a person opened it before typing there
+        let mut opened = Search::default();
+        opened.heading("misc_filters");
+        opened.edit("misc_filters.quality.min", "5");
+        let before = opened.clone();
+        opened.heading("misc_filters");
+        assert_eq!(opened, before);
+        // and no edit closes the group it is typed in: blanked, it
+        // stands open until its heading is clicked
+        search.edit("misc_filters.quality.min", "");
+        search.edit("priced", "");
+        assert!(search.texts().iter().next().is_none());
+        assert!(search.shows(misc));
+        search.heading("misc_filters");
+        assert!(!search.shows(misc));
+
+        // the top row's lines open nothing, and a name that is no headed
+        // group changes nothing
+        let mut search = Search::default();
+        search.edit("name", "tabula");
+        search.edit("name", "");
+        for name in ["", "no_such_group", "trade_filters"] {
+            search.heading(name);
+        }
+        assert_eq!(search, Search::default());
+    }
+
+    #[test]
     fn a_head_clicked_orders_then_turns_then_lets_the_items_lie() {
         let mut search = Search::default();
         let sorts = |search: &Search| (search.order().sort(), search.order().desc());
@@ -585,8 +700,9 @@ mod tests {
             name: "Standard".to_string(),
         });
         let search = state.search_mut();
-        search.edit("quality.min", "1,5");
+        search.edit("misc_filters.quality.min", "1,5");
         search.edit("query", "rarity=unique il");
+        search.heading("req_filters");
         search.toggle("t1", false, true);
         search.toggle("f1", true, false);
         search.lay_out(By::Item);
@@ -624,7 +740,9 @@ mod tests {
     fn an_address_names_only_what_the_tables_hold() {
         let read = State::read(
             r#"{"league": {"realm": "moon", "name": "Standard"}, "shown": 9, "later_key": 1,
-                "searches": [{"name": " ", "form": {"quality.min": "5", "gone": "x", "name": "  "},
+                "searches": [{"name": " ", "form": {"misc_filters.quality.min": "5", "gone": "x",
+                              "quality.min": "5", "trade_filters.fee.min": "1", "name": "  "},
+                              "groups": ["req_filters", "trade_filters", "", "gone"],
                               "sort": "corr", "desc": true, "pick": ""}]}"#,
         );
         assert_eq!(read.league(), None, "a realm that is none");
@@ -633,8 +751,18 @@ mod tests {
         assert_eq!(search.name(), "Search");
         assert_eq!(
             search.texts().iter().collect::<Vec<_>>(),
-            [("quality.min", "5")],
-            "an input the form has not, and a blank text"
+            [("misc_filters.quality.min", "5")],
+            "an input the form has not, one of a filter that does not run, and a blank text"
+        );
+        assert_eq!(
+            State::read(&read.address()).address(),
+            read.address(),
+            "what is left reads back"
+        );
+        assert!(
+            read.address().contains(r#""groups":["req_filters"]"#),
+            "a group the form does not draw, the top row and a name that is none: {}",
+            read.address()
         );
         assert_eq!(
             (search.order().column(), search.order().desc()),
@@ -650,6 +778,7 @@ mod tests {
             r#"{"address": "{}", "rows": {"at": {"row": 120}, "count": 40}, "acts": [
                 {"edit": {"input": "name", "text": "tabula"}},
                 {"toggle": {"place": "t1"}},
+                {"heading": {"group": "misc_filters"}},
                 {"order": {"column": "q"}},
                 {"by": "item"},
                 {"league": {"realm": "pc", "name": "Standard"}},
@@ -666,9 +795,9 @@ mod tests {
                 count: 40
             }
         );
-        assert_eq!(ask.acts.len(), 8);
-        assert_eq!(ask.acts[6], Act::Move(Move::By(-1)));
-        assert_eq!(ask.acts[7], Act::Move(Move::Last));
+        assert_eq!(ask.acts.len(), 9);
+        assert_eq!(ask.acts[7], Act::Move(Move::By(-1)));
+        assert_eq!(ask.acts[8], Act::Move(Move::Last));
         let opening: Ask =
             serde_json::from_str(r#"{"rows": {"at": "pick", "count": 30}}"#).unwrap();
         assert_eq!((opening.address.as_str(), opening.rows.at), ("", At::Pick));

@@ -24,23 +24,24 @@ fn a_window_in_no_league_lists_the_leagues_and_draws_nothing_until_one_is_chosen
             ("poe2", "Standard", false)
         ]
     );
-    // the form is drawn whole all the same, a line a row of the table,
-    // each group headed once, on its first line, where it has a heading
-    assert_eq!(opened.form.len(), acquisition_window::form::LINES.len());
-    let headings: Vec<(&str, &str)> = opened
-        .form
+    // the form is drawn all the same: the top row, which has no heading,
+    // open, and every headed group closed and drawing no line
+    let top: Vec<&str> = opened.form[0]
+        .lines
         .iter()
-        .filter_map(|line| line.heading.map(|h| (h, line.label)))
+        .map(|line| line.label.as_str())
         .collect();
     assert_eq!(
-        headings,
-        [
-            ("Sockets", "Sockets"),
-            ("Requirements", "R. Level"),
-            ("Misc", "Quality"),
-            ("Flags", "Priced")
-        ]
+        (opened.form[0].title.as_deref(), opened.form[0].open, top),
+        (None, true, vec!["Tab", "Name", "Query"])
     );
+    assert!(opened.form.len() > 1);
+    for group in &opened.form[1..] {
+        assert!(
+            group.title.is_some() && !group.open && group.lines.is_empty(),
+            "{group:?}"
+        );
+    }
 
     let chosen = world.after(
         &opened.address,
@@ -106,6 +107,7 @@ fn an_edit_lands_as_typed_and_a_form_that_makes_no_query_draws_no_list() {
     let box_ = typing
         .form
         .iter()
+        .flat_map(|group| &group.lines)
         .flat_map(|line| &line.inputs)
         .find(|input| input.name == "query")
         .unwrap();
@@ -122,19 +124,78 @@ fn an_edit_lands_as_typed_and_a_form_that_makes_no_query_draws_no_list() {
     assert_eq!(drawn(&typed).query, "ilvl>=84");
     assert_eq!(drawn(&typed).items, 6);
 
-    // a number that is none is said beside its input and filters nothing
+    // a number that is none is told of its line, in the translation's
+    // words, and filters nothing
     let red = world.after(
         &standard(),
-        r#"[{"edit":{"input":"quality.min","text":"abc"}}]"#,
+        r#"[{"edit":{"input":"misc_filters.quality.min","text":"abc"}}]"#,
     );
-    let input = red
+    let line = red
         .form
         .iter()
-        .flat_map(|line| &line.inputs)
-        .find(|input| input.name == "quality.min")
-        .unwrap();
-    assert_eq!(input.fault, Some(acquisition_window::form::NO_NUMBER));
+        .flat_map(|group| &group.lines)
+        .find(|line| line.label == "Quality")
+        .expect("its group stands open");
+    let told = line.told.as_ref().expect("the line is told");
+    assert!(!told.runs && !told.words.is_empty(), "{told:?}");
+    assert_eq!(line.inputs[0].text, "abc");
     assert_eq!((drawn(&red).query.as_str(), drawn(&red).items), ("", 11));
+
+    // a number typed in a range filter of the site draws the rows the
+    // query it means draws
+    let ranged = world.after(
+        &standard(),
+        r#"[{"edit":{"input":"misc_filters.ilvl.min","text":"84"}}]"#,
+    );
+    assert_eq!(
+        (drawn(&ranged).query.as_str(), drawn(&ranged).items),
+        (drawn(&typed).query.as_str(), drawn(&typed).items)
+    );
+}
+
+/// A group opened by hand, and one holding a text, are open in the
+/// document of the address alone: what a reload asks.
+#[test]
+fn a_group_opened_by_hand_and_one_holding_a_text_are_open_after_a_reload() {
+    let mut world = world();
+    let open = |document: &acquisition_window::Document| -> Vec<String> {
+        document
+            .form
+            .iter()
+            .filter(|group| group.open && group.title.is_some())
+            .map(|group| group.group.clone())
+            .collect()
+    };
+    let clicked = world.after(&standard(), r#"[{"heading":{"group":"req_filters"}}]"#);
+    assert_eq!(open(&clicked), ["req_filters"]);
+    let reloaded = world.after(&clicked.address, "[]");
+    assert_eq!(reloaded.address, clicked.address);
+    assert_eq!(open(&reloaded), ["req_filters"]);
+    assert!(
+        reloaded
+            .form
+            .iter()
+            .any(|group| group.open && group.lines.iter().any(|line| line.label == "Strength")),
+        "an open group draws its lines"
+    );
+
+    // a text an address carries with no click
+    let held = r#"{"league":{"realm":"pc","name":"Standard"},
+        "searches":[{"form":{"socket_filters.sockets.min":"1"}}]}"#;
+    let carried = world.after(held, "[]");
+    assert_eq!(open(&carried), ["socket_filters"]);
+    // its heading clicked closes nothing, and the click changes no state
+    let again = world.after(
+        &carried.address,
+        r#"[{"heading":{"group":"socket_filters"}}]"#,
+    );
+    assert_eq!(again.address, carried.address);
+    assert_eq!(open(&again), ["socket_filters"]);
+
+    // a heading clicked twice is as it was
+    let closed = world.after(&clicked.address, r#"[{"heading":{"group":"req_filters"}}]"#);
+    assert_eq!(closed.address, standard());
+    assert!(open(&closed).is_empty());
 }
 
 #[test]

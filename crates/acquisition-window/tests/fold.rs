@@ -1,6 +1,16 @@
-//! The fold, as a table: a form's texts in, the query they mean out.
+//! The form and its fold: the capture's filters in the document, a
+//! form's texts in, the query they mean out.
 
-use acquisition_window::form::{Folded, LINES, Texts, fold};
+use std::collections::BTreeMap;
+
+use acquisition_search::sockets::SOCKET_WORDS;
+use acquisition_search::trade::catalogue::{self, FILTERS_JSON};
+use acquisition_search::{Node, Translation};
+use acquisition_window::document::{Control, FormGroup};
+use acquisition_window::form::{Asks, Folded, NO, NO_CHOICE, OWN, Texts, Told, YES, fold};
+use serde_json::{Value, json};
+
+use crate::world::world;
 
 fn form(texts: &[(&str, &str)]) -> Folded {
     let mut held = Texts::default();
@@ -10,8 +20,336 @@ fn form(texts: &[(&str, &str)]) -> Folded {
     fold(&held)
 }
 
-/// A form's texts, and the query they mean, written as a person would
-/// type it: the fold's text is what the search prints of that query.
+/// What the search's trade translation makes of a site query object:
+/// the call `acq search --trade` makes of the same JSON.
+fn translated(query: &Value) -> Translation {
+    let decoded = acquisition_search::decode_json(&json!({ "query": query })).unwrap();
+    acquisition_search::translate(&decoded).unwrap()
+}
+
+/// A filter's value where the site's query object holds it.
+fn site(group: &str, filter: &str, value: Value) -> Value {
+    match group {
+        "status_filters" => json!({ filter: value }),
+        _ => json!({ "filters": { group: { "filters": { filter: value } } } }),
+    }
+}
+
+/// The form holding `texts` means what the translation writes of
+/// `query`, and tells of each line what its clause says: nothing of a
+/// clause that runs and has no note.
+fn means_the_site_query(texts: &[(&str, &str)], query: &Value) {
+    let folded = form(texts);
+    let translation = translated(query);
+    let meant = folded
+        .meant
+        .unwrap_or_else(|refusal| panic!("{texts:?}: {refusal:?}"));
+    assert_eq!(meant.text(), translation.text, "{texts:?}");
+    let told: BTreeMap<String, Told> = translation
+        .clauses
+        .into_iter()
+        .filter(|clause| !clause.status.runs() || !clause.notes.is_empty())
+        .map(|clause| {
+            let told = Told {
+                runs: clause.status.runs(),
+                words: clause.notes,
+            };
+            (clause.at, told)
+        })
+        .collect();
+    assert_eq!(folded.told, told, "{texts:?}");
+}
+
+/// The whole form of a window, every group opened.
+fn opened_form() -> Vec<FormGroup> {
+    let capture: Value = serde_json::from_str(FILTERS_JSON).unwrap();
+    let groups: Vec<&str> = capture["result"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|group| group["id"].as_str().unwrap())
+        .collect();
+    let address = json!({ "searches": [{ "groups": groups }] }).to_string();
+    world().ask(&json!({ "address": address }).to_string()).form
+}
+
+/// The walk of the capture, with no list of its own: every group, filter
+/// and choice named below is read from the capture, and whether a filter
+/// runs and which keys its value takes from its catalogue row.
+#[test]
+fn the_form_is_the_captures_filters_and_each_means_what_the_translation_writes() {
+    let capture: Value = serde_json::from_str(FILTERS_JSON).unwrap();
+    let rows = catalogue::catalogue().unwrap();
+    let form = opened_form();
+    let mut headed = form.iter().filter(|group| group.title.is_some());
+    let (mut filters, mut running, mut choices) = (0, 0, 0);
+    for group in capture["result"].as_array().unwrap() {
+        let id = group["id"].as_str().unwrap();
+        let row_of = |filter: &Value| {
+            let filter = filter["id"].as_str().unwrap();
+            let key = match id {
+                "status_filters" => format!("query.{filter}"),
+                _ => format!("{id}.{filter}"),
+            };
+            rows.row(&key).unwrap_or_else(|| panic!("no row for {key}"))
+        };
+        let captured = group["filters"].as_array().unwrap();
+        filters += captured.len();
+        if !captured
+            .iter()
+            .any(|filter| row_of(filter).disposition.runs())
+        {
+            // a group none of whose filters runs is not drawn
+            assert!(form.iter().all(|shown| shown.group != id), "{id}");
+            continue;
+        }
+        let shown = headed.next().unwrap_or_else(|| panic!("no group for {id}"));
+        assert_eq!(
+            (shown.group.as_str(), shown.title.as_deref(), shown.open),
+            (id, group["title"].as_str(), true)
+        );
+        let mut lines = shown.lines.iter();
+        for filter in captured {
+            let filter_id = filter["id"].as_str().unwrap();
+            let line = lines
+                .next()
+                .unwrap_or_else(|| panic!("no line for {id}.{filter_id}"));
+            assert_eq!(
+                line.label,
+                filter["text"].as_str().unwrap_or(filter_id),
+                "{id}.{filter_id}"
+            );
+            let row = row_of(filter);
+            let at = match id {
+                "status_filters" => filter_id.to_string(),
+                _ => format!("{id}.{filter_id}"),
+            };
+            let socket_keys = || SOCKET_WORDS.iter().map(|word| word.key);
+            let keys: Vec<&str> = match row.shape.as_deref() {
+                Some("option" | "input") => vec!["option"],
+                Some("minmax") => vec!["min", "max"],
+                Some("sockets") => socket_keys().chain(["min", "max"]).collect(),
+                Some("minmax_option") => vec!["option", "min", "max"],
+                other => panic!("{at}: a shape the form does not know, {other:?}"),
+            };
+            let names: Vec<String> = keys.iter().map(|key| format!("{at}.{key}")).collect();
+            let name = |key: &str| format!("{at}.{key}");
+            if !row.disposition.runs() {
+                // no input, its row's sentence, and no text held for it
+                assert!(line.inputs.is_empty(), "{at}");
+                assert_eq!(
+                    line.told,
+                    Some(Told {
+                        runs: false,
+                        words: row.says.iter().cloned().collect()
+                    }),
+                    "{at}"
+                );
+                for name in &names {
+                    assert!(!Texts::default().set(name, "1"), "{name}");
+                }
+                continue;
+            }
+            running += 1;
+            assert_eq!(
+                line.inputs
+                    .iter()
+                    .map(|input| input.name.as_str())
+                    .collect::<Vec<_>>(),
+                names,
+                "{at}"
+            );
+            assert_eq!(line.told, None, "{at}: it holds no text");
+            for (input, key) in line.inputs.iter().zip(&keys) {
+                assert_eq!(
+                    input.part,
+                    (keys.len() > 1).then_some(*key),
+                    "{}",
+                    input.name
+                );
+                assert_eq!(
+                    input.control,
+                    match (*key, filter["option"]["options"].is_array()) {
+                        ("option", true) => Control::Choice,
+                        ("option", false) => Control::Text,
+                        _ => Control::Number,
+                    },
+                    "{}",
+                    input.name
+                );
+            }
+            // each choice the capture lists, as it lists it, and in turn
+            if let Some(options) = filter["option"]["options"].as_array() {
+                let listed: Vec<(String, String)> = options
+                    .iter()
+                    .map(|option| {
+                        (
+                            option["id"].as_str().unwrap_or_default().to_string(),
+                            option["text"].as_str().unwrap().to_string(),
+                        )
+                    })
+                    .collect();
+                assert_eq!(line.inputs[0].choices, listed, "{at}");
+                for (value, _) in listed.iter().filter(|(value, _)| !value.is_empty()) {
+                    choices += 1;
+                    means_the_site_query(
+                        &[(&name("option"), value)],
+                        &site(id, filter_id, json!({ "option": value })),
+                    );
+                }
+            }
+            // a sample in each number, alone and all together
+            let numbers: Vec<&str> = keys.iter().copied().filter(|k| *k != "option").collect();
+            for key in &numbers {
+                means_the_site_query(
+                    &[(&name(key), "2")],
+                    &site(id, filter_id, json!({ *key: 2 })),
+                );
+            }
+            if numbers.len() > 1 {
+                let texts: Vec<(String, &str)> =
+                    numbers.iter().map(|key| (name(key), "2,5")).collect();
+                let texts: Vec<(&str, &str)> = texts
+                    .iter()
+                    .map(|(name, text)| (name.as_str(), *text))
+                    .collect();
+                let value: serde_json::Map<String, Value> = numbers
+                    .iter()
+                    .map(|key| (key.to_string(), json!(2.5)))
+                    .collect();
+                means_the_site_query(&texts, &site(id, filter_id, Value::Object(value)));
+            }
+        }
+        // then the window's own lines under that heading, in their order
+        let own: Vec<&str> = OWN
+            .iter()
+            .filter(|row| row.heading.is_some() && row.heading == group["title"].as_str())
+            .map(|row| row.label)
+            .collect();
+        assert_eq!(
+            lines.map(|line| line.label.as_str()).collect::<Vec<_>>(),
+            own
+        );
+    }
+    assert!(headed.next().is_none(), "a group the capture has not");
+    // the walk met filters that run, ones that do not, and choices
+    assert!(filters > running && running > 0 && choices > 0);
+}
+
+#[test]
+fn sockets_by_colour_a_link_group_and_two_filters_mean_what_the_translation_writes() {
+    means_the_site_query(
+        &[
+            ("socket_filters.sockets.r", "2"),
+            ("socket_filters.sockets.b", "1"),
+            ("socket_filters.sockets.min", "3"),
+        ],
+        &site(
+            "socket_filters",
+            "sockets",
+            json!({ "r": 2, "b": 1, "min": 3 }),
+        ),
+    );
+    means_the_site_query(
+        &[
+            ("socket_filters.links.r", "3"),
+            ("socket_filters.links.g", " 1 "),
+            ("socket_filters.links.min", "5"),
+            ("socket_filters.links.max", "6"),
+        ],
+        &site(
+            "socket_filters",
+            "links",
+            json!({ "r": 3, "g": 1, "min": 5, "max": 6 }),
+        ),
+    );
+    // two filters of two groups, and two of one
+    means_the_site_query(
+        &[
+            ("misc_filters.quality.min", "5"),
+            ("type_filters.rarity.option", "unique"),
+            ("misc_filters.corrupted.option", "false"),
+        ],
+        &json!({ "filters": {
+            "type_filters": { "filters": { "rarity": { "option": "unique" } } },
+            "misc_filters": { "filters": {
+                "quality": { "min": 5 }, "corrupted": { "option": "false" } } } } }),
+    );
+    // the site's own reading of a pair is the translation's: a maximum
+    // of 0, and a minimum above its maximum
+    means_the_site_query(
+        &[("socket_filters.sockets.max", "0")],
+        &site("socket_filters", "sockets", json!({ "max": 0 })),
+    );
+    means_the_site_query(
+        &[
+            ("misc_filters.ilvl.min", "9"),
+            ("misc_filters.ilvl.max", "3"),
+        ],
+        &site("misc_filters", "ilvl", json!({ "min": 9, "max": 3 })),
+    );
+}
+
+/// A text no input of a site filter can read never refuses the form: its
+/// line alone is told, in the translation's words, and filters nothing.
+#[test]
+fn a_text_a_site_line_cannot_read_is_told_of_that_line_and_filters_nothing() {
+    for group in acquisition_window::form::groups() {
+        for line in &group.lines {
+            if !matches!(line.asks, Asks::Site { .. }) {
+                continue;
+            }
+            for input in &line.inputs {
+                for junk in ["abc", "-", "1,000", "1e999", "\"", "\\ (", "tr ue"] {
+                    let folded = form(&[(&input.name, junk)]);
+                    let meant = folded
+                        .meant
+                        .unwrap_or_else(|refusal| panic!("{} {junk:?}: {refusal:?}", input.name));
+                    assert_eq!(meant.text(), "", "{} {junk:?}", input.name);
+                    let told: Vec<(&str, bool)> = folded
+                        .told
+                        .iter()
+                        .map(|(line, told)| (line.as_str(), told.runs))
+                        .collect();
+                    assert_eq!(
+                        told,
+                        [(line.name.as_str(), false)],
+                        "{} {junk:?}",
+                        input.name
+                    );
+                    assert!(
+                        !folded.told[&line.name].words.is_empty(),
+                        "{} {junk:?}",
+                        input.name
+                    );
+                }
+            }
+        }
+    }
+    // the rest of the form stands: another line's bound still filters,
+    // and the words name what was typed
+    let folded = form(&[
+        ("misc_filters.quality.min", "abc"),
+        ("misc_filters.ilvl.max", "10"),
+    ]);
+    let alone = translated(&site("misc_filters", "ilvl", json!({ "max": 10 })));
+    assert_eq!(folded.meant.unwrap().text(), alone.text);
+    let told = &folded.told["misc_filters.quality"];
+    assert!(
+        !told.runs && told.words.iter().any(|words| words.contains("abc")),
+        "{told:?}"
+    );
+    // alone, it is no filter at all
+    assert!(!form(&[("misc_filters.quality.min", "1,000")]).filters());
+}
+
+fn printed(query: &str) -> String {
+    acquisition_search::print(acquisition_search::parse_query(query).unwrap().tree())
+}
+
+/// A form's own texts, and the query they mean, written as a person
+/// would type it: the fold's text is what the search prints of that
+/// query, which the search binds.
 const MEANS: &[(&[(&str, &str)], &str)] = &[
     (&[], ""),
     (&[("tab", " dump ")], r#"tab:"dump" or character:"dump""#),
@@ -23,70 +361,141 @@ const MEANS: &[(&[(&str, &str)], &str)] = &[
         &[("name", r#"a "b" \ c"#)],
         r#"name:"a \"b\" \\ c" or typeline:"a \"b\" \\ c""#,
     ),
-    (&[("rarity", "unique")], "rarity=unique"),
-    (&[("rarity", "nonunique")], "-rarity=unique"),
-    (&[("rarity", "")], ""),
-    (
-        &[("quality.min", "5"), ("quality.max", "2,5")],
-        "quality>=5 quality<=2.5",
-    ),
-    (&[("ilvl.max", "-3")], "ilvl<=-3"),
-    (
-        &[("colors.r", "2"), ("colors.b", "1")],
-        "sockets.red>=2 sockets.blue>=1",
-    ),
-    (
-        &[("linked.r", "3"), ("linked.g", "1")],
-        "linked(red>=3 green>=1)",
-    ),
-    (&[("linked.b", "2")], "linked(blue>=2)"),
-    (
-        &[("corrupted", "on"), ("priced", "on")],
-        "has:priced is:corrupted",
-    ),
     (&[("query", "ilvl>=80")], "ilvl>=80"),
     (&[("query", "rarity=rare ilvl>=80")], "rarity=rare ilvl>=80"),
-    // the lines in the table's order, then the query box as one child
+    // the own lines in the form's order, then the query box as one child
     (
         &[
             ("query", "rarity=rare ilvl>=80"),
-            ("quality.min", "5"),
+            ("priced", "true"),
             ("tab", "d"),
         ],
-        r#"(tab:"d" or character:"d") quality>=5 (rarity=rare ilvl>=80)"#,
+        r#"(tab:"d" or character:"d") has:priced (rarity=rare ilvl>=80)"#,
     ),
     (
-        &[("query", "ilvl>=80 or ilvl<=2"), ("corrupted", "on")],
-        "is:corrupted (ilvl>=80 or ilvl<=2)",
+        &[("query", "ilvl>=80 or ilvl<=2"), ("enchanted", "false")],
+        "-line(source=enchant) (ilvl>=80 or ilvl<=2)",
     ),
 ];
 
 #[test]
-fn the_fold_makes_of_each_form_the_query_its_rows_mean() {
+fn the_fold_makes_of_the_own_lines_the_query_their_rows_mean() {
     for (texts, query) in MEANS {
         let folded = form(texts);
-        assert_eq!(folded.faults, [], "{texts:?}");
+        assert!(folded.told.is_empty(), "{texts:?}");
         let meant = folded.meant.unwrap_or_else(|e| panic!("{texts:?}: {e:?}"));
-        let printed = acquisition_search::print(&acquisition_search::parse(query).unwrap());
-        assert_eq!(meant.text(), printed, "{texts:?}");
+        assert_eq!(meant.text(), printed(query), "{texts:?}");
         assert_eq!(meant.filters(), !query.is_empty(), "{texts:?}");
     }
 }
 
+/// No row of the own lines can be refused: each, holding a text it can
+/// read, makes a query the search binds and that filters.
 #[test]
-fn a_number_that_is_none_filters_nothing_and_is_told_what_its_input_takes() {
+fn every_own_line_means_a_query_the_search_binds() {
+    for row in OWN {
+        let text = match row.asks {
+            Asks::Words(_) => "2",
+            Asks::Flag(_) => YES,
+            Asks::Query => "ilvl>=1",
+            Asks::Site { .. } => panic!("{}: an own line is no site filter", row.name),
+        };
+        let folded = form(&[(row.name, text)]);
+        assert!(folded.told.is_empty(), "{}", row.name);
+        let meant = folded
+            .meant
+            .unwrap_or_else(|refusal| panic!("{}: {refusal:?}", row.name));
+        assert!(meant.filters(), "{}", row.name);
+        acquisition_search::parse_query(meant.text())
+            .unwrap_or_else(|e| panic!("{}: {} does not bind: {e}", row.name, meant.text()));
+    }
+}
+
+#[test]
+fn an_own_flag_means_its_term_at_yes_the_not_of_it_at_no_and_nothing_at_any() {
+    let mut flags = 0;
+    for row in OWN {
+        let Asks::Flag(term) = row.asks else {
+            continue;
+        };
+        flags += 1;
+        let means = |text: &str| {
+            let folded = form(&[(row.name, text)]);
+            (folded.meant.unwrap().text().to_string(), folded.told)
+        };
+        let nothing = Default::default();
+        assert_eq!(means(YES), (printed(term), nothing), "{}", row.name);
+        let not = acquisition_search::print(&Node::Not(Box::new(
+            acquisition_search::parse(term).unwrap(),
+        )));
+        assert_eq!(means(NO).0, not, "{}", row.name);
+        assert_eq!(not, printed(&format!("-({term})")), "{}", row.name);
+        assert_eq!(
+            means(""),
+            (String::new(), Default::default()),
+            "{}",
+            row.name
+        );
+        // a text that is none of the three is told, and filters nothing
+        let (text, told) = means("maybe");
+        assert_eq!(text, "", "{}", row.name);
+        assert_eq!(
+            told.get(row.name),
+            Some(&Told {
+                runs: false,
+                words: vec![NO_CHOICE.to_string()]
+            })
+        );
+    }
+    assert!(flags > 0);
+    // its choices are the site's own flags', by value and by label
+    let form = opened_form();
+    let input = |name: &str| {
+        form.iter()
+            .flat_map(|group| &group.lines)
+            .flat_map(|line| &line.inputs)
+            .find(|input| input.name == name)
+            .unwrap_or_else(|| panic!("no input {name}"))
+    };
+    assert_eq!(
+        input("priced").choices,
+        input("misc_filters.corrupted.option").choices
+    );
+    assert_eq!(input("priced").control, Control::Choice);
+}
+
+/// The trees are joined and never spliced: the own lines' in the form's
+/// order, then the site's as one child, then the query box's as one
+/// child.
+#[test]
+fn the_own_lines_the_sites_and_the_query_box_are_joined_in_that_order() {
+    let query = json!({ "filters": { "misc_filters": { "filters": {
+        "ilvl": { "min": 5 }, "corrupted": { "option": "true" } } } } });
+    let site = translated(&query);
     let folded = form(&[
-        ("quality.min", "abc"),
-        ("quality.max", "10"),
-        ("colors.r", "1.5"),
+        ("query", "rarity=rare ilvl>=80"),
+        ("misc_filters.ilvl.min", "5"),
+        ("misc_filters.corrupted.option", "true"),
+        ("priced", "true"),
+        ("tab", "d"),
     ]);
-    let faults: Vec<&str> = folded.faults.iter().map(|f| f.input.as_str()).collect();
-    assert_eq!(faults, ["colors.r", "quality.min"], "in the table's order");
-    assert_eq!(folded.meant.unwrap().text(), "quality<=10");
-    // alone, it is no filter at all
-    let alone = form(&[("quality.min", "1,000")]);
-    assert_eq!(alone.faults.len(), 1);
-    assert!(!alone.filters());
+    let tree = |query: &str| {
+        acquisition_search::parse_query(query)
+            .unwrap()
+            .tree()
+            .clone()
+    };
+    let whole = Node::All(vec![
+        tree(r#"tab:"d" or character:"d""#),
+        tree("has:priced"),
+        site.tree.clone(),
+        tree("rarity=rare ilvl>=80"),
+    ]);
+    assert!(matches!(site.tree, Node::All(_)), "two clauses, one child");
+    assert_eq!(
+        folded.meant.unwrap().text(),
+        acquisition_search::print(&whole)
+    );
 }
 
 #[test]
@@ -98,59 +507,11 @@ fn a_query_the_search_refuses_is_a_refusal_of_the_query_box_in_the_searchs_words
         "nosuchfield=1",
         "\"unclosed",
     ] {
-        let folded = form(&[("query", text), ("quality.min", "5")]);
+        let folded = form(&[("query", text), ("misc_filters.quality.min", "5")]);
         let refusal = folded.meant.clone().expect_err(text);
         assert_eq!(refusal.input, "query", "{text}");
         let asked = acquisition_search::parse_query(text).expect_err(text);
         assert_eq!(refusal.error, asked, "{text}: the search's own error");
         assert!(folded.filters(), "{text}: a text is typed");
-    }
-}
-
-#[test]
-fn every_row_of_the_form_means_a_term_the_search_binds() {
-    // each input alone, holding a text its line can read, makes a query
-    // that binds and that filters
-    for input in LINES.iter().flat_map(|line| line.inputs()) {
-        let text = match &input.line.asks {
-            acquisition_window::form::Asks::OneOf(choices) => choices
-                .iter()
-                .map(|c| c.value)
-                .find(|v| !v.is_empty())
-                .unwrap(),
-            acquisition_window::form::Asks::Query => "ilvl>=1",
-            _ => "2",
-        };
-        let folded = form(&[(&input.name, text)]);
-        assert_eq!(folded.faults, [], "{}", input.name);
-        let meant = folded
-            .meant
-            .unwrap_or_else(|e| panic!("{}: {e:?}", input.name));
-        assert!(meant.filters(), "{}", input.name);
-        acquisition_search::parse_query(meant.text())
-            .unwrap_or_else(|e| panic!("{}: {} does not bind: {e}", input.name, meant.text()));
-    }
-    // and every choice of every list
-    for line in LINES {
-        if let acquisition_window::form::Asks::OneOf(choices) = &line.asks {
-            for choice in *choices {
-                let folded = form(&[(line.name, choice.value)]);
-                assert_eq!(
-                    folded.meant.unwrap().filters(),
-                    !choice.term.is_empty(),
-                    "{} {}",
-                    line.name,
-                    choice.value
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn every_query_the_folds_table_expects_is_one_the_search_binds() {
-    for (texts, query) in MEANS {
-        acquisition_search::parse_query(query)
-            .unwrap_or_else(|e| panic!("{texts:?}: {query}: {e}"));
     }
 }
