@@ -4,7 +4,8 @@ The record of `roadmap/briefs/desktop-window-w2b.md`. The desktop
 window (`acq-desktop`, built in W2) is judged here by the spike's bar
 (`audits/desktop-2026-11/spike/README.md`, "The bar" and "The scenarios",
 taken as written), over a copy of the owner's stash. Then it is launched
-once in a real Chrome on a Mac. The verdict leads.
+once in a real Chrome on a Mac. The verdict leads. The bar taken again
+after W3 changed the form is its own section, "W3", before the last.
 
 ## Verdict
 
@@ -258,6 +259,144 @@ the first run and after the last, equal:
 f5896196e7ff09c35917163bfef6c91a1a65ec051fed3a1fbb49fce79ef0f1a5  ./store/mock/cac319d8-e65f-4afa-92be-1de85d620033.annotations.db
 4255775d2261305f6a34187d7bfb58574704d46aac7b319b8361ab2d7be8f307  ./world.json
 ```
+
+## W3: the form made from the trade site's filters
+
+The record of `roadmap/briefs/desktop-window-w3.md`. The search form
+became the trade site's own filters, made from the capture the search
+ships, beside six lines of the window's own. The bar was taken again on
+it, and the C++ app's filters are listed beside the lines that now state
+them.
+
+**The window still meets the bar in three runs taken alone.** A click
+to its card took 54 ms at worst, a place opened or closed 45 ms, a
+scroll drawn at its place 96 ms, a burst's last keystroke 73 ms and any
+answered keystroke 207 ms. Each is inside the bar and close to what the
+runs above measured before the form changed (50, 46, 94, 81 and 172
+ms).
+
+### What was measured
+
+- **The product**: `acq-desktop` at `179b790f`, the step's last commit
+  that changes the product, built with `cargo build --release -p
+  acquisition-desktop`; its binary's sha256 begins `f03b17a443c0b3b6`.
+  Each run's own lines name that commit and say the tree was clean.
+- **The tool**: `tools/window-bar.py` at `40a5babf`, unchanged. Its
+  texts go into the form's `tab`, `name` and `query` inputs, which are
+  the form's top row and kept their names. No scenario fills a filter
+  of the site, so these runs do not time the trade translation. Apart
+  from them, a fold of a form holding three site lines took about 20
+  µs, the mean of 200 in a test build of this commit, by a scratch
+  test that was not kept.
+- **The store, the machine and the browser**: as above. A fresh `cp
+  -cR` clone of `runs/desktop-window/pristine` for each run; an Apple
+  M4, macOS 27.2.1, Chrome 158.0.8127.88, the viewport 1280 × 720.
+- **Alone**: the three runs one after another from 19:07 to 19:10 on
+  2026-11-29. At each run's start and at each scenario's end no build,
+  gate, test, other window or daemon was running (the judge prints it).
+  The one-minute load average at those moments stood between 1.84 and
+  4.04, the highest at the first run's start, a minute after the
+  release build.
+- **The pristine copy**: `shasum -a 256` of every file under it, before
+  the first run and after the last, gave the four lines of "The
+  pristine's hashes" above, equal to each other and to that list.
+
+### The runs
+
+Each table is `python3 -I tools/window-bar.py judge w3-run-<n>.jsonl`,
+the run's lines committed beside this record, read as the tables above
+are. `judge` exits 0 on each.
+
+Run 1:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 75 | 23 | 0 | 48 | 70 | 183 | 0.2 | 40 | 4.8 |
+| click | 10 | 0 | 0 | 0 | 0 | 41 | 52 | 52 | 0.3 | 34 | 6.7 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 28 | 39 | 44 | 0.3 | 16 | 14 |
+| scroll | 425 | 392 | 0 | 58 | 0 | 33 | 39 | 72 | 0.0 | 0.0 | 32 |
+| jump | 10 | 0 | 0 | 0 | 0 | 73 | 82 | 84 | 7.9 | 61 | 5.0 |
+
+Run 2:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 49 | 70 | 152 | 0.1 | 36 | 5.2 |
+| click | 10 | 0 | 0 | 0 | 0 | 42 | 52 | 54 | 0.3 | 34 | 8.0 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 29 | 35 | 37 | 0.3 | 16 | 13 |
+| scroll | 460 | 430 | 0 | 70 | 0 | 26 | 43 | 64 | 0.0 | 0.0 | 26 |
+| jump | 10 | 0 | 0 | 0 | 0 | 66 | 76 | 80 | 1.1 | 50 | 8.1 |
+
+Run 3:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 75 | 23 | 0 | 49 | 74 | 207 | 0.1 | 36 | 5.1 |
+| click | 10 | 0 | 0 | 0 | 0 | 40 | 42 | 42 | 0.3 | 32 | 6.4 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 28 | 34 | 45 | 0.3 | 18 | 9.0 |
+| scroll | 463 | 430 | 0 | 68 | 0 | 25 | 41 | 62 | 0.0 | 0.0 | 24 |
+| jump | 10 | 0 | 0 | 0 | 0 | 76 | 84 | 96 | 3.2 | 60 | 7.6 |
+
+| Line | asked | run 1 | run 2 | run 3 |
+| --- | --- | --- | --- | --- |
+| 1a. a burst's last keystroke | 9 in 10 ≤ 350, all ≤ 700 | 12 of 12, worst 57: holds | 12 of 12, worst 64: holds | 12 of 12, worst 73: holds |
+| 1b. every answered keystroke | all ≤ 700 | 52 of 52, worst 183: holds | 52 of 52, worst 152: holds | 52 of 52, worst 207: holds |
+| 2. a click to its card | 9 in 10 ≤ 100, all ≤ 200 | 10 of 10, worst 52: holds | 10 of 10, worst 54: holds | 10 of 10, worst 42: holds |
+| 3. a place opened or closed | 9 in 10 ≤ 100, all ≤ 200 | 20 of 20, worst 44: holds | 20 of 20, worst 37: holds | 20 of 20, worst 45: holds |
+| 4a. a scroll at its place | 9 in 10 ≤ 100, all ≤ 250 | 435 of 435, worst 84: holds | 470 of 470, worst 80: holds | 473 of 473, worst 96: holds |
+
+### The C++ app's filters, each beside the line that states it
+
+The C++ app's search form has 38 filters (`acquisition-qt@da7b3cd4`,
+`src/filters/filterspec.cpp`, read as claims). A site line is a filter
+of the capture, named as the form names it; "runs" is its catalogue
+row's word, and a row that is ambiguous runs with its sentence beside
+it.
+
+| C++ filter | The line that states it |
+| --- | --- |
+| Tab | own line `tab` |
+| Name | own line `name` |
+| Category | site line `type_filters.category`, runs |
+| Rarity | site line `type_filters.rarity`, runs |
+| Crit. | site line `weapon_filters.crit`, runs |
+| DPS | site line `weapon_filters.dps`, runs (at 20 % quality, as the site's) |
+| pDPS | site line `weapon_filters.pdps`, runs (at 20 % quality, as the site's) |
+| eDPS | site line `weapon_filters.edps`, runs |
+| cDPS | no line: the language has no chaos damage value (#416) |
+| APS | site line `weapon_filters.aps`, runs |
+| Armour | site line `armour_filters.ar`, runs (at 20 % quality, as the site's) |
+| Evasion | site line `armour_filters.ev`, runs (at 20 % quality, as the site's) |
+| Shield | site line `armour_filters.es`, runs (at 20 % quality, as the site's) |
+| Block | site line `armour_filters.block`, runs |
+| Sockets | site line `socket_filters.sockets`, its `min` and `max`, runs |
+| Links | site line `socket_filters.links`, its `min` and `max`, runs |
+| Colors | site line `socket_filters.sockets`, its `r`, `g`, `b`, `w` and `a`, runs |
+| Linked | site line `socket_filters.links`, its `r`, `g`, `b`, `w` and `a`, runs |
+| R. Level | site line `req_filters.lvl`, runs |
+| R. Str | site line `req_filters.str`, runs |
+| R. Dex | site line `req_filters.dex`, runs |
+| R. Int | site line `req_filters.int`, runs |
+| Quality | site line `misc_filters.quality`, runs |
+| Level | site line `misc_filters.gem_level`, runs |
+| Map Tier | site line `map_filters.map_tier`, runs |
+| ilvl | site line `misc_filters.ilvl`, runs |
+| Alt. art | site line `misc_filters.alternate_art`, does not run (#415) |
+| Priced | own line `priced` |
+| Unidentified | site line `misc_filters.identified` at No, runs |
+| Influenced | own line `influenced` |
+| Crafted | site line `misc_filters.crafted`, runs |
+| Enchanted | own line `enchanted` |
+| Corrupted | site line `misc_filters.corrupted`, runs |
+| Fractured | site line `misc_filters.fractured_item`, runs |
+| Split | site line `misc_filters.split`, runs |
+| Synthesized | site line `misc_filters.synthesised_item`, runs |
+| Mutated | site line `misc_filters.mutated`, runs |
+| Mods | no line of this form: the stat filters are W4's |
+
+Of the 38: 30 are site lines that run, one is a site line that does not,
+five are own lines, one waits on a word of the language, and one is the
+stat filters.
 
 ## The owner's sitting
 
