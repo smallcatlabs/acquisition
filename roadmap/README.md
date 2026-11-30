@@ -34,10 +34,10 @@ when its step closes or the owner strikes it.
    that brief's order, each from a brief of its own: G1, G2, W1, W2
    and W2b are closed. `acq-desktop` opens the window over one account
    and meets the spike's bar over a copy of the owner's stash
-   (`audits/desktop-2026-11/window/README.md`). Next the page seat at
-   the desktop window, then his sitting; W3 after the sitting. #410,
-   #412 and #408 before the release step. The window ships in
-   `alpha.2` (ruled 2026-11-29).
+   (`audits/desktop-2026-11/window/README.md`). He sat at it first on
+   2026-11-29. Next W3; the page seat after it. #410, #412 and #408
+   before the release step. The window ships in `alpha.2` (ruled
+   2026-11-29).
 2. What is left of the programme after the whole-project review,
    each its own step. `audits/whole-review-2026-11/NEXT.md` says what
    each is; its table is as it stood on 2026-11-25.
@@ -85,11 +85,10 @@ label: `gh issue list --label trigger:step`.
 His queue is the open issues labelled `trigger:ruling`:
 `gh issue list --label trigger:ruling`. What only he can do:
 
-- After the seat, his sitting at the desktop window, by the command at
-  the foot of `audits/desktop-2026-11/window/README.md`: what
-  misbehaves, noted then. Of the prototype he recalls only some areas
-  not scrolling correctly, and the window's design does not wait on a
-  list.
+- At a sitting at the desktop window, by the command at the foot of
+  `audits/desktop-2026-11/window/README.md`: what misbehaves, noted
+  then. His first noted nothing, and the window's design does not
+  wait on a list.
 - The league run under the rails, at his word: count the undecided
   classes and the untranslated mods.
 - At the next live login, deny once: whether GGG's authorize page
