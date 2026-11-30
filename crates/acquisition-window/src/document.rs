@@ -4,7 +4,8 @@
 //! decides nothing from it. So a document says everything a page would
 //! otherwise work out: each group of the form with whether it stands
 //! open, each input with the text it holds, each line with what it says
-//! of that text, each column with whether it orders, each row with its
+//! of that text, each column of the list with its head and whether it
+//! orders and is ordered by, each row with its
 //! index, its depth and its cells as text, the row to bring into view,
 //! and a key that says whether rows a page already holds are still rows
 //! of this list.
@@ -43,8 +44,6 @@ pub struct Document {
     pub form: Vec<FormGroup>,
     /// How the list is laid out.
     pub by: By,
-    /// The columns, in order.
-    pub columns: Vec<ColumnHead>,
     pub body: Body,
 }
 
@@ -127,11 +126,15 @@ pub enum Control {
     Query,
 }
 
+/// One column of the list: Name, Price, or a value its rows carry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ColumnHead {
-    /// What an order act names it by.
-    pub name: &'static str,
-    pub head: &'static str,
+    /// What an order act names it by: the name's order, `price`, or the
+    /// value's canonical text.
+    pub name: String,
+    /// What its head says: a value's is the label of the form's line that
+    /// compares it, else its text.
+    pub head: String,
     /// Whether a click on it orders the list.
     pub orders: bool,
     /// The order the list stands in by this column, where it does.
@@ -176,6 +179,10 @@ pub struct List {
     /// open places, whatever is picked. A page may keep rows it was
     /// handed under an equal key, and holds none under another.
     pub key: String,
+    /// The columns, in order: Name, Price, then the values every row of
+    /// the list carries, one list however it is scrolled. A refused form
+    /// draws no list, so a page keeps the heads of the rows it keeps.
+    pub columns: Vec<ColumnHead>,
     /// How many rows the list has.
     pub rows: usize,
     /// The rows drawn: those wanted that the list has, in order.

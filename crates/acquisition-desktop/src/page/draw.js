@@ -187,12 +187,16 @@ const Drawer = (() => {
     refusal.hidden = !refused;
   }
 
+  // the list's columns: a document with no list keeps the heads of the
+  // rows the page keeps
   function heads(doc) {
-    const list = $('list');
-    list.style.setProperty('--rest', String(Math.max(0, doc.columns.length - 1)));
-    $('heads').replaceChildren(...doc.columns.map((column) => {
+    if (!doc.body.drawn) return;
+    const columns = doc.body.drawn.list.columns;
+    $('list').style.setProperty('--rest', String(Math.max(0, columns.length - 2)));
+    $('heads').replaceChildren(...columns.map((column) => {
       const mark = column.ordered === 'asc' ? ' ▲' : column.ordered === 'desc' ? ' ▼' : '';
       const head = make('span', column.orders ? 'head orders' : 'head', column.head + mark);
+      head.title = column.head;
       head.dataset.column = column.name;
       return head;
     }));

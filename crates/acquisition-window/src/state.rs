@@ -12,9 +12,8 @@
 //! **A state names only what its tables hold.** Every field is private
 //! and [`State::read`] is the one way in from outside: a text of an
 //! input the form ([`crate::form::groups`]) has not, a group it has not,
-//! an order by a column [`crate::columns::COLUMNS`] has not or that
-//! orders nothing, a realm that is none, a search shown that is not
-//! there, are each dropped there, once. Whatever reads a state
+//! an order the search cannot take ([`orderable`]), a realm that is
+//! none, a search shown that is not there, are each dropped there, once. Whatever reads a state
 //! afterwards meets no such case.
 //!
 //! **Every act leaves a state.** An act is never refused: an edit lands
@@ -42,7 +41,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use acquisition_search::corpus::Realm;
 use serde::{Deserialize, Serialize};
 
-use crate::columns::{self, Column};
+use acquisition_search::answer::{NAME_ORDER, PLACE_ORDER, Request, Rows, Shape, View};
+
 use crate::form::{self, Group, Texts};
 use crate::kept::Source;
 
@@ -88,18 +88,20 @@ pub enum By {
     Item,
 }
 
-/// The order of the items inside each stretch of the list: by a column
-/// that orders, or as they lie in their place.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// The order of the items inside each stretch of the list: by the name
+/// or a value, or as they lie in their place.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Order {
-    by: Option<&'static Column>,
+    /// The `sort` a rows view takes ([`orderable`]).
+    sort: Option<String>,
     desc: bool,
 }
 
 impl Order {
-    /// The column ordered by, none where the items stand as they lie.
-    pub fn column(&self) -> Option<&'static Column> {
-        self.by
+    /// The `sort` a rows view takes, where the list is ordered: the
+    /// name's order or a value's canonical text.
+    pub fn sort(&self) -> Option<&str> {
+        self.sort.as_deref()
     }
 
     /// Largest first, or from Z.
@@ -107,32 +109,58 @@ impl Order {
         self.desc
     }
 
-    /// The `sort` a rows view takes, where a column orders.
-    pub fn sort(&self) -> Option<&'static str> {
-        self.by.and_then(Column::orders)
-    }
-
-    /// A click on `column`'s head: a first click orders by it, a
-    /// number's largest first; a second turns the order round; a third
-    /// lets the items stand as they lie again. A column that orders
-    /// nothing changes nothing.
-    fn click(&mut self, column: &'static Column) {
-        if column.orders().is_none() {
-            return;
-        }
-        let first = column.largest_first();
-        *self = match self.by {
-            Some(by) if by == column && self.desc == first => Order {
-                by: Some(column),
+    /// A click on the head of the column ordered by `sort`: a first
+    /// click orders by it, a value's largest first and the name's from
+    /// A; a second turns the order round; a third lets the items stand
+    /// as they lie again.
+    fn click(&mut self, sort: String) {
+        let first = sort != NAME_ORDER;
+        *self = match &self.sort {
+            Some(by) if *by == sort && self.desc == first => Order {
+                sort: Some(sort),
                 desc: !first,
             },
-            Some(by) if by == column => Order::default(),
+            Some(by) if *by == sort => Order::default(),
             _ => Order {
-                by: Some(column),
+                sort: Some(sort),
                 desc: first,
             },
         };
     }
+}
+
+/// An order's list of values is its value's ([`crate::columns::Values`]):
+/// which way it runs changes no column.
+impl Source for &Order {
+    type Key = Option<String>;
+
+    fn key(&self) -> Option<String> {
+        self.sort.clone()
+    }
+}
+
+/// What an order keeps of `text`, a column's key or an address's sort:
+/// the name's order, or a value the search takes as a rows view's sort,
+/// by its canonical text (`Request::check`, which binds it: `typeline`
+/// parses as a value and orders nothing). Any other text, the order the
+/// items lie in among them, is none.
+pub fn orderable(text: &str) -> Option<String> {
+    let text = text.trim();
+    if text.eq_ignore_ascii_case(NAME_ORDER) {
+        return Some(NAME_ORDER.to_string());
+    }
+    if text.eq_ignore_ascii_case(PLACE_ORDER) {
+        return None;
+    }
+    let canonical = acquisition_search::print_value(&acquisition_search::parse_value(text).ok()?);
+    let asked = Request {
+        view: View::from(Shape::Rows(Rows {
+            sort: Some(canonical.clone()),
+            ..Rows::default()
+        })),
+        ..Request::default()
+    };
+    asked.check().is_ok().then_some(canonical)
 }
 
 /// One search: a form, how its list is laid out and ordered, which
@@ -182,8 +210,8 @@ impl Search {
         self.by
     }
 
-    pub fn order(&self) -> Order {
-        self.order
+    pub fn order(&self) -> &Order {
+        &self.order
     }
 
     /// The id of the item picked.
@@ -260,11 +288,12 @@ impl Search {
         self.by = by;
     }
 
-    /// A click on the head of the column `column` ([`Order`]'s three
-    /// clicks); a name that is no column changes nothing.
+    /// A click on the head of the column `column`, by its key
+    /// ([`Order`]'s three clicks): a key no order keeps ([`orderable`])
+    /// changes nothing.
     pub(crate) fn order_by(&mut self, column: &str) {
-        if let Some(column) = columns::named(column) {
-            self.order.click(column);
+        if let Some(sort) = orderable(column) {
+            self.order.click(sort);
         }
     }
 
@@ -411,11 +440,7 @@ impl From<WireSearch> for Search {
         for (input, text) in &wire.form {
             texts.set(input, text);
         }
-        let by = wire
-            .sort
-            .as_deref()
-            .and_then(columns::named)
-            .filter(|column| column.orders().is_some());
+        let sort = wire.sort.as_deref().and_then(orderable);
         Search {
             name: if wire.name.trim().is_empty() {
                 Search::default().name
@@ -432,8 +457,8 @@ impl From<WireSearch> for Search {
             kept: wire.kept,
             by: wire.by,
             order: Order {
-                by,
-                desc: by.is_some() && wire.desc,
+                desc: sort.is_some() && wire.desc,
+                sort,
             },
             pick: wire.pick.filter(|id| !id.is_empty()),
         }
@@ -453,7 +478,7 @@ impl From<&Search> for WireSearch {
             under: search.under.clone(),
             kept: search.kept.clone(),
             by: search.by,
-            sort: search.order.by.map(|column| column.name.to_string()),
+            sort: search.order.sort.clone(),
             desc: search.order.desc,
             pick: search.pick.clone(),
         }
@@ -471,7 +496,8 @@ pub enum Act {
     Heading { group: String },
     /// Clicked the head of a place, by the place's id.
     Toggle { place: String },
-    /// Clicked a column's head, by the column's name.
+    /// Clicked a column's head, by the column's key: the name's order or
+    /// a value's text ([`orderable`]).
     Order { column: String },
     /// Chose how the list is laid out.
     By(By),
@@ -552,7 +578,7 @@ pub struct Ask {
 #[cfg(test)]
 mod tests {
     use super::{Act, Ask, At, By, League, Move, Search, State, Wanted};
-    use crate::{columns, form};
+    use crate::form;
 
     #[test]
     fn a_place_stands_open_by_its_default_flipped_where_a_person_flipped_it() {
@@ -666,31 +692,44 @@ mod tests {
     #[test]
     fn a_head_clicked_orders_then_turns_then_lets_the_items_lie() {
         let mut search = Search::default();
-        let sorts = |search: &Search| (search.order().sort(), search.order().desc());
+        let sorts = |search: &Search| {
+            (
+                search.order().sort().map(str::to_string),
+                search.order().desc(),
+            )
+        };
+        let by = |text: &str| Some(text.to_string());
         assert_eq!(sorts(&search), (None, false));
-        search.order_by("q");
+        search.order_by("quality");
         assert_eq!(
             sorts(&search),
-            (Some("quality"), true),
-            "a number, largest first"
+            (by("quality"), true),
+            "a value, largest first"
         );
-        search.order_by("q");
-        assert_eq!(sorts(&search), (Some("quality"), false));
-        search.order_by("q");
+        search.order_by("quality");
+        assert_eq!(sorts(&search), (by("quality"), false));
+        search.order_by("quality");
         assert_eq!(sorts(&search), (None, false));
         search.order_by("name");
-        assert_eq!(sorts(&search), (Some("name"), false), "a name, from A");
-        search.order_by("q");
+        assert_eq!(sorts(&search), (by("name"), false), "a name, from A");
+        search.order_by("  QUALITY ");
         assert_eq!(
             sorts(&search),
-            (Some("quality"), true),
-            "another column starts anew"
+            (by("quality"), true),
+            "another column starts anew, by the value's canonical text"
         );
-        // a column of marks, and a name that is no column, order nothing
-        assert!(columns::named("corr").is_some());
-        search.order_by("corr");
-        search.order_by("no_such_column");
-        assert_eq!(sorts(&search), (Some("quality"), true));
+        search.order_by("quality");
+        assert_eq!(
+            sorts(&search),
+            (by("quality"), false),
+            "a value's two spellings are one column"
+        );
+        // the price, a text field, the order items lie in and a text that
+        // is no value order nothing
+        for nothing in ["price", "typeline", "none", "no_such_column", ""] {
+            search.order_by(nothing);
+            assert_eq!(sorts(&search), (by("quality"), false), "{nothing}");
+        }
     }
 
     fn busy() -> State {
@@ -743,7 +782,7 @@ mod tests {
                 "searches": [{"name": " ", "form": {"misc_filters.quality.min": "5", "gone": "x",
                               "quality.min": "5", "trade_filters.fee.min": "1", "name": "  "},
                               "groups": ["req_filters", "trade_filters", "", "gone"],
-                              "sort": "corr", "desc": true, "pick": ""}]}"#,
+                              "sort": "typeline", "desc": true, "pick": ""}]}"#,
         );
         assert_eq!(read.league(), None, "a realm that is none");
         assert_eq!(read.shown(), 0, "a search that is not there");
@@ -765,9 +804,9 @@ mod tests {
             read.address()
         );
         assert_eq!(
-            (search.order().column(), search.order().desc()),
+            (search.order().sort(), search.order().desc()),
             (None, false),
-            "a column that orders nothing"
+            "a sort the search cannot take"
         );
         assert_eq!(search.pick(), None);
     }
@@ -779,7 +818,7 @@ mod tests {
                 {"edit": {"input": "name", "text": "tabula"}},
                 {"toggle": {"place": "t1"}},
                 {"heading": {"group": "misc_filters"}},
-                {"order": {"column": "q"}},
+                {"order": {"column": "quality"}},
                 {"by": "item"},
                 {"league": {"realm": "pc", "name": "Standard"}},
                 {"pick": {"item": "r1"}},

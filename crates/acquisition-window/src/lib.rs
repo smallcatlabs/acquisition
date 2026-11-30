@@ -21,7 +21,8 @@
 //! 2. [`form`]: the form, made of the trade site's filters and the
 //!    window's own lines, and the fold that makes a query of its texts
 //!    or says why they make none.
-//! 3. [`columns`]: the columns as a table.
+//! 3. [`columns`]: the columns: Name, Price and the values the search
+//!    in hand compares, one list for the whole window.
 //! 4. [`kept`]: what may be kept between asks, and why a stale thing
 //!    cannot be found.
 //! 5. [`outline`]: a league's places counted, and the list as one run of
@@ -45,8 +46,12 @@
 //!   under `acq search --trade`.** A site line is made from the capture
 //!   the search ships and means what the search's translation makes of
 //!   it; no filter of the site is written in this crate ([`form::fold`]).
-//! - **A column that shows one value and orders by another.** Both are
-//!   read from one word of its row ([`columns::Shows`]).
+//! - **A column that shows one value and orders by another.** A value's
+//!   column is keyed by the value's text, which its cells show and a
+//!   click on its head orders by ([`columns`]).
+//! - **Columns that change as the list scrolls.** The list of values is
+//!   asked once, over every place of the league, and every stretch's ask
+//!   names it ([`columns::Values`]).
 //! - **Rows for a query the search refuses.** Only a [`form::Meant`]
 //!   asks for a count or a row, and only the fold makes one, of a query
 //!   the search bound. A refused form's document has no list

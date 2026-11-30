@@ -4,33 +4,39 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use acquisition_search::SearchError;
-use acquisition_search::answer::{Request, Row as SearchRow, Scope};
+use acquisition_search::answer::{Request, Scope};
 use acquisition_search::corpus::{Basis, Corpus, Held, Holder, REALMS, Realm, reread};
 use acquisition_search::places::{Kind, Reading};
 use acquisition_search::show::Part;
 use acquisition_store::{Annotations, Store};
 
-use crate::columns::{self, COLUMNS, Shows};
+use crate::columns::{self, Values};
 use crate::document::{
-    Body, Card, ColumnHead, Control, Document, Drawn, FormGroup, FormInput, FormLine, LeagueChoice,
-    List, Ordered, Row, SearchTab, Section,
+    Body, Card, Control, Document, Drawn, FormGroup, FormInput, FormLine, LeagueChoice, List, Row,
+    SearchTab, Section,
 };
 use crate::form::{self, Asks, Folded, Meant, Takes, Told, fold};
 use crate::kept::Kept;
-use crate::outline::{self, Counted, Items, Listing, Outline, Segment, Stood, Stretch};
-use crate::state::{Act, Ask, At, By, League, Move, Order, Search, State, Wanted};
+use crate::outline::{self, Counted, Items, Listing, Outline, Segment, Stood, Stretch, Under};
+use crate::state::{Act, Ask, At, By, League, Move, Search, State, Wanted};
 
-/// A resident window over one account's store. It holds the three
-/// things C206 lets a window keep, and nothing else between asks: the
-/// corpus (the search's own holder, checked current before every
-/// answer, C98), the league's listing, and the league's places counted
-/// under the query on screen. Each of the last two is found only by a
-/// key equal to all it was made from ([`Kept`]); rows are never kept.
+/// The key of the places counted under a query: the corpus's basis, the
+/// listing's key and the query's text.
+type CountedKey = (Basis, (Basis, League), String);
+
+/// A resident window over one account's store. It holds the four things
+/// C206 lets a window keep, and nothing else between asks: the corpus
+/// (the search's own holder, checked current before every answer, C98),
+/// the league's listing, the league's places counted under the query on
+/// screen, and the list of values its rows carry under the query and
+/// the order ([`Values`]). Each of the last three is found only by a key
+/// equal to all it was made from ([`Kept`]); rows are never kept.
 #[derive(Debug, Default)]
 pub struct Window {
     holder: Holder,
     listing: Kept<(Basis, League), Listing>,
-    counted: Kept<(Basis, (Basis, League), String), Counted>,
+    counted: Kept<CountedKey, Counted>,
+    values: Kept<(Basis, CountedKey, Option<String>), Values>,
 }
 
 impl Window {
@@ -77,9 +83,11 @@ impl Window {
     /// wanted, each item stretch asked of the search
     /// (`outline::rows`), at most [`crate::Wanted::MOST`] rows.
     /// Rows wanted at the pick begin half the count above the pick's row
-    /// and reveal it. A cell is made from the item as `show` gives it,
-    /// by id from the corpus (`Corpus::shown`), or from the row's own
-    /// value where its column is computed; the card from the same.
+    /// and reveal it. The columns are Name, Price and the list's values
+    /// (`columns::Values`, one list for every stretch); a row's cells are
+    /// made from the row and the item as `show` gives it, by id from the
+    /// corpus (`Corpus::shown`; `columns::cells`), and the card from the
+    /// same.
     ///
     /// **A moving store.** Where the store moves while an ask
     /// reads it, the whole answer is made again, as the search reads
@@ -109,6 +117,7 @@ impl Window {
             holder,
             listing,
             counted,
+            values,
         } = self;
         let mut lists = Lists {
             at: Reading {
@@ -118,6 +127,7 @@ impl Window {
             },
             listing,
             counted,
+            values,
         };
         let mut state = State::read(&ask.address);
         let mut reveal = None;
@@ -176,25 +186,26 @@ impl Window {
                 .collect(),
             form: form(state.search(), &folded),
             by: state.search().by(),
-            columns: heads(state.search().order()),
             body,
         })
     }
 }
 
 /// What a window reads a list through: the store's handles and the
-/// holder, and the two slots a list's parts are kept in.
+/// holder, and the three slots a list's parts are kept in.
 struct Lists<'w> {
     at: Reading<'w>,
     listing: &'w mut Kept<(Basis, League), Listing>,
-    counted: &'w mut Kept<(Basis, (Basis, League), String), Counted>,
+    counted: &'w mut Kept<CountedKey, Counted>,
+    values: &'w mut Kept<(Basis, CountedKey, Option<String>), Values>,
 }
 
 impl Lists<'_> {
     /// The list of `state` as it stands: none with no league or a form
     /// that makes no query. The corpus is the holder's for the league's
     /// realm, the listing kept under it and the league, the counted
-    /// places under the corpus, the listing and the query.
+    /// places under the corpus, the listing and the query, and the list
+    /// of values under the corpus, the counted places and the order.
     fn listed(&mut self, state: &State) -> Result<Option<Listed<'_>>, SearchError> {
         let Some(league) = state.league() else {
             return Ok(None);
@@ -221,25 +232,41 @@ impl Lists<'_> {
         let counted = self
             .counted
             .of((corpus.as_ref(), listing, &meant), Counted::of)?;
+        let values = self.values.of(
+            (corpus.as_ref(), counted, state.search().order()),
+            Values::of,
+        )?;
         Ok(Some(Listed {
             corpus: Arc::clone(&corpus),
             league: league.clone(),
             meant,
             counted,
+            values,
         }))
     }
 }
 
-/// One list: the corpus it stands at, the league, the query and the
-/// places counted under it.
+/// One list: the corpus it stands at, the league, the query, the
+/// places counted under it and the values its rows carry.
 struct Listed<'k> {
     corpus: Arc<Corpus>,
     league: League,
     meant: Meant,
     counted: &'k Counted,
+    values: &'k Values,
 }
 
 impl Listed<'_> {
+    /// What each stretch of `search`'s list is asked under.
+    fn under<'a>(&'a self, search: &'a Search) -> Under<'a> {
+        Under {
+            corpus: &self.corpus,
+            meant: &self.meant,
+            order: search.order(),
+            values: self.values,
+        }
+    }
+
     fn outline(&self, search: &Search) -> Outline {
         Outline::of(self.counted, search, self.meant.filters())
     }
@@ -265,13 +292,7 @@ impl Listed<'_> {
             {
                 continue;
             }
-            if let Some(nth) = outline::nth_of(
-                &self.corpus,
-                &self.meant,
-                search.order(),
-                items,
-                &held.item.facts.id,
-            )? {
+            if let Some(nth) = outline::nth_of(self.under(search), items, &held.item.facts.id)? {
                 return Ok(outline.row_of(items, nth));
             }
         }
@@ -334,7 +355,7 @@ impl Listed<'_> {
             return Ok(None);
         };
         let nth = row - range.start;
-        let found = outline::rows(&self.corpus, &self.meant, search.order(), items, nth, 1)?;
+        let found = outline::rows(self.under(search), items, nth, 1)?;
         Ok(found.into_iter().next().map(|item| (row, item.id)))
     }
 
@@ -370,13 +391,13 @@ impl Listed<'_> {
                     never_fetched: head.never_fetched,
                 }),
                 Stretch::Items { of, nth, count } => {
-                    let found =
-                        outline::rows(&self.corpus, &self.meant, search.order(), of, nth, count)?;
-                    for (at, item) in found.into_iter().enumerate() {
+                    let found = outline::rows(self.under(search), of, nth, count)?;
+                    for (at, mut item) in found.into_iter().enumerate() {
+                        item.shown = self.corpus.shown(&item.id, now)?;
                         drawn.push(Row::Item {
                             row: row + at,
                             depth: of.depth,
-                            cells: self.cells(&item, now)?,
+                            cells: columns::cells(&item, now),
                             id: item.id,
                             rarity: item.rarity,
                         });
@@ -391,6 +412,7 @@ impl Listed<'_> {
             items: self.counted.items(),
             list: List {
                 key: self.key(search, &outline),
+                columns: columns::heads(self.values, search.order()),
                 rows: outline.rows(),
                 drawn,
                 reveal,
@@ -420,47 +442,6 @@ impl Listed<'_> {
             }
         }
         format!("{:016x}", hasher.finish())
-    }
-
-    /// A text for each column of `item`'s row (`columns::Shows`).
-    fn cells(&self, item: &SearchRow, now: i64) -> Result<Vec<String>, SearchError> {
-        let computed = columns::computed();
-        let mut shown = None;
-        let mut cells = Vec::with_capacity(COLUMNS.len());
-        for column in COLUMNS {
-            cells.push(match column.shows {
-                Shows::Name => names(&item.name, &item.typeline).join(" "),
-                Shows::Displayed(field) => {
-                    if shown.is_none() {
-                        shown = Some(self.corpus.shown(&item.id, now)?);
-                    }
-                    shown
-                        .as_ref()
-                        .and_then(Option::as_ref)
-                        .and_then(|shown| shown.number_fields.get(field))
-                        .and_then(serde_json::Value::as_f64)
-                        .map(number)
-                        .unwrap_or_default()
-                }
-                Shows::Computed(value) => computed
-                    .iter()
-                    .position(|v| *v == value)
-                    .and_then(|at| item.values.get(at))
-                    .and_then(|valued| valued.value.as_ref())
-                    .and_then(serde_json::Value::as_f64)
-                    .map(number)
-                    .unwrap_or_default(),
-                Shows::Mark(flag) => match self
-                    .corpus
-                    .held(&item.id)
-                    .is_some_and(|held| held.item.flags.iter().any(|f| f == flag))
-                {
-                    true => MARK.to_string(),
-                    false => String::new(),
-                },
-            });
-        }
-        Ok(cells)
     }
 
     /// The picked item's card: its sections, none empty, and where it
@@ -498,36 +479,12 @@ impl Listed<'_> {
         }
         Ok(Some(Card {
             id: item.facts.id.clone(),
-            name: names(&item.name, &item.typeline),
+            name: columns::names(&item.name, &item.typeline),
             rarity: item.rarity.clone(),
             icon: item.icon.clone(),
             sections,
             lies: lies(&held.place),
         }))
-    }
-}
-
-/// An item's name and its type line, each where it has one: a name
-/// cell joins them, a card lists them.
-fn names(name: &Option<String>, typeline: &Option<String>) -> Vec<String> {
-    [name, typeline]
-        .into_iter()
-        .flatten()
-        .filter(|word| !word.is_empty())
-        .cloned()
-        .collect()
-}
-
-/// The mark a cell of a column of marks shows where the flag stands.
-const MARK: &str = "\u{2713}";
-
-/// A number as a cell shows it: whole as its digits, else to one
-/// decimal.
-fn number(n: f64) -> String {
-    if n.fract() == 0.0 && n.abs() < 1e15 {
-        format!("{n:.0}")
-    } else {
-        format!("{n:.1}")
     }
 }
 
@@ -627,23 +584,6 @@ fn form(search: &Search, folded: &Folded) -> Vec<FormGroup> {
                     false => Vec::new(),
                 },
             }
-        })
-        .collect()
-}
-
-/// The columns' heads, the one the list is ordered by saying how.
-fn heads(order: Order) -> Vec<ColumnHead> {
-    COLUMNS
-        .iter()
-        .map(|column| ColumnHead {
-            name: column.name,
-            head: column.head,
-            orders: column.orders().is_some(),
-            ordered: (order.column() == Some(column)).then_some(if order.desc() {
-                Ordered::Desc
-            } else {
-                Ordered::Asc
-            }),
         })
         .collect()
 }

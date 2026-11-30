@@ -260,6 +260,28 @@ fn the_rows_in_view_are_those_the_window_answers() {
             assert_eq!(last, json!(rows - 1), "the end shows the last row");
         }
     }
+    // a value the query compares stands in a column of its own, beside
+    // the name and the price, in every row in view
+    page.cdp.click(QUERY);
+    page.cdp.keys("ilvl>=60");
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('ilvl>=60')");
+    page.cdp
+        .eval(&format!("{LIST}.scrollTop = {LIST}.scrollHeight / 2; true"));
+    let view = shows_the_answer(&mut page, &desk, "a value in view");
+    let heads = page
+        .cdp
+        .eval("Array.from(document.querySelectorAll('#heads .head'), (h) => h.dataset.column)");
+    assert_eq!(heads, json!(["name", "price", "ilvl"]), "{view}");
+    assert!(
+        view["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["id"].is_string())
+            .all(|row| row["cells"][2].as_str().unwrap().parse::<u64>().unwrap() >= 60),
+        "each item row shows its item level: {view}"
+    );
 }
 
 /// A reload draws the same search and pick, and the rows at the pick:

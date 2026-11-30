@@ -1,122 +1,222 @@
-//! The item list's columns: one table.
+//! The item list's columns: Name, Price, and each value the search in
+//! hand compares, as `acq web`'s columns follow its search (the owner's
+//! direction: never the C++ app's columns copied).
 //!
-//! A row of [`COLUMNS`] is a column: its head, what a cell of it shows,
-//! and the order a click on its head asks. The cell and the order are
-//! read from one word of the row ([`Shows`]), so a column cannot show
-//! one value and order by another.
+//! **The values are the search's default list** (`acquisition_search`'s
+//! `values.rs`): what the query compares, in its order, then `stack`
+//! where a match carries one, at most [`VALUES`] with the order's value
+//! among them. The window names no list of its own: a value stands
+//! because the query compares it, or because the list is ordered by it.
+//!
+//! **One list for the whole window.** Each stretch of rows is asked of
+//! the search scoped to its own places, and the default list holds
+//! `stack` only where a match in scope has one, so two stretches left to
+//! the default could answer two lists, and the columns would change as
+//! the list scrolls. So the list is asked once (`Values::of`): of the
+//! query and the order in hand, over every place the league holds,
+//! naming no values, and it is what every stretch's ask names. A rows
+//! view that names its values carries those and no others, and joins
+//! no `stack` to them; the list holds the order's value already, so no
+//! sort joins it either.
+//!
+//! **What a column shows and what it orders by are one word.** A
+//! value's column is keyed by the value's canonical text: its cells are
+//! that value of each row, and a click on its head orders by that text.
+//! The name's column is keyed by the name's order. The price's orders
+//! nothing.
 //!
 //! A cell's text is made here, never on the page (C46, semantics in
-//! Rust). Most cells are read from the item as `show` gives it
-//! (`acquisition_search::show::ShownItem`, by id from the held corpus),
-//! so the table may grow past the values one answer carries
-//! (`acquisition_search::answer::VALUES`); only a [`Shows::Computed`]
-//! column asks the search for a value, and the table's test holds their
-//! count under that bound with room for an order's value beside them.
+//! Rust): the words the CLI's row and `acq web` give the same item
+//! (`words::Line::of`).
 
-use acquisition_search::answer::NAME_ORDER;
+use std::collections::HashMap;
+use std::sync::LazyLock;
 
-/// One column of the item list.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Column {
-    /// Its key in the address and in an order act.
-    pub name: &'static str,
-    /// What its head says.
-    pub head: &'static str,
-    pub shows: Shows,
+use acquisition_search::SearchError;
+use acquisition_search::answer::{
+    NAME_ORDER, QueryInput, Request, Row, Rows, Scope, Shape, VALUES, View, ViewOut,
+};
+use acquisition_search::corpus::Corpus;
+use acquisition_search::trade::vocabulary::{Valued, value_of};
+use acquisition_search::words::Line;
+
+use crate::document::{ColumnHead, Ordered};
+use crate::form::{self, Asks};
+use crate::outline::Counted;
+use crate::state::Order;
+
+/// The key of the name's column: the name's order.
+pub const NAME: &str = NAME_ORDER;
+
+/// The key of the price's column, which orders nothing: no rows view
+/// takes it as a sort.
+pub const PRICE: &str = "price";
+
+/// The values every row of one list carries, in order, by their
+/// canonical texts: the fourth thing a window keeps (C206), found by
+/// the key of the places counted under the query, and the order's
+/// value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Values {
+    texts: Vec<String>,
 }
 
-/// What a column's cells show, and with it what orders the column.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Shows {
-    /// The item's name and its base. Ordered by name.
-    Name,
-    /// A number the item displays, by the text of the field that reads
-    /// it (`ShownItem::number_fields`): blank where the item displays
-    /// none. Ordered by that field.
-    Displayed(&'static str),
-    /// A value the search computes for each row, by its text: one of the
-    /// view's values. Ordered by that value.
-    Computed(&'static str),
-    /// A mark where the item's body says this yes (`is:<flag>`). A
-    /// column of marks orders nothing.
-    Mark(&'static str),
+impl Values {
+    pub fn texts(&self) -> &[String] {
+        &self.texts
+    }
+
+    /// The list of the query `counted` was counted under, in `order`,
+    /// over `corpus`: the values a rows view carries where it names
+    /// none (`RowsOut::values`), asked once over every place of the
+    /// league, for no row (`limit` 0, which orders nothing). A league
+    /// that holds no place has no row and is asked nothing: a scope that
+    /// names no place is the realm whole, whose stacks are other
+    /// leagues'. Its list is the order's value alone.
+    pub(crate) fn of(
+        (corpus, counted, order): (&Corpus, &Counted, &Order),
+    ) -> Result<Values, SearchError> {
+        let sort = order.sort().map(str::to_string);
+        if counted.every().is_empty() {
+            return Ok(Values {
+                texts: sort.into_iter().filter(|sort| sort != NAME).collect(),
+            });
+        }
+        let asked = Request {
+            scope: Scope {
+                realm: Some(corpus.realm.clone()),
+                places: counted.every().to_vec(),
+                ..Scope::default()
+            },
+            query: QueryInput {
+                text: Some(counted.query().to_string()),
+                ..QueryInput::default()
+            },
+            view: View::from(Shape::Rows(Rows {
+                limit: Some(0),
+                sort,
+                ..Rows::default()
+            })),
+            ..Request::default()
+        };
+        let answer = acquisition_search::answer(corpus, &asked)?;
+        let texts = match answer.view {
+            ViewOut::Rows(rows) => rows.values,
+            _ => Vec::new(),
+        };
+        debug_assert!(texts.len() <= VALUES, "{texts:?}");
+        Ok(Values { texts })
+    }
 }
 
-impl Column {
-    /// The `sort` a rows view takes for this column, where a click on
-    /// its head orders the list: a value's text, or the name's order.
-    pub fn orders(&self) -> Option<&'static str> {
-        match self.shows {
-            Shows::Name => Some(NAME_ORDER),
-            Shows::Displayed(value) | Shows::Computed(value) => Some(value),
-            Shows::Mark(_) => None,
+/// What a value's head says: the label of the form's line that compares
+/// it, where one does (`value_of` of the site filter's key is the
+/// value's text), else the value's text as spelled.
+pub fn head(value: &str) -> String {
+    LABELS
+        .get(value)
+        .cloned()
+        .unwrap_or_else(|| value.to_string())
+}
+
+/// Each value a site line of the form compares, with the line's label:
+/// the first line in the form's order where two compare one.
+static LABELS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+    let mut labels = HashMap::new();
+    for group in form::groups() {
+        for line in &group.lines {
+            if !matches!(line.asks, Asks::Site { .. }) || line.inputs.is_empty() {
+                continue;
+            }
+            if let Some(value) = value_of(Valued::Field(&line.name)) {
+                labels.entry(value).or_insert_with(|| line.label.clone());
+            }
         }
     }
+    labels
+});
 
-    /// Whether the first click orders the largest first: a number's
-    /// column does, the name's runs from A.
-    pub fn largest_first(&self) -> bool {
-        !matches!(self.shows, Shows::Name)
-    }
+/// The columns of a list of `values` in `order`, as drawn: Name, Price,
+/// then each value, each with whether a click orders by it and whether
+/// the list stands in its order.
+pub fn heads(values: &Values, order: &Order) -> Vec<ColumnHead> {
+    let ordered = |key: &str| {
+        (order.sort() == Some(key)).then_some(if order.desc() {
+            Ordered::Desc
+        } else {
+            Ordered::Asc
+        })
+    };
+    let mut heads = vec![
+        ColumnHead {
+            name: NAME.to_string(),
+            head: "Name".to_string(),
+            orders: true,
+            ordered: ordered(NAME),
+        },
+        ColumnHead {
+            name: PRICE.to_string(),
+            head: "Price".to_string(),
+            orders: false,
+            ordered: None,
+        },
+    ];
+    heads.extend(values.texts().iter().map(|value| ColumnHead {
+        name: value.clone(),
+        head: head(value),
+        orders: true,
+        ordered: ordered(value),
+    }));
+    heads
 }
 
-const fn column(name: &'static str, head: &'static str, shows: Shows) -> Column {
-    Column { name, head, shows }
+/// A text for each column of `row`'s, in the order [`heads`] gives: its
+/// name and type line; its price in the words the CLI's row gives a row
+/// that carries its item, so an open or absent price says so; and each
+/// value's cell, blank where the item lacks the value. `row.shown` is the
+/// item as `show` gives it, where the corpus holds it.
+pub fn cells(row: &Row, now: i64) -> Vec<String> {
+    let Line { price, values, .. } = Line::of(row, now);
+    let mut cells = vec![
+        names(&row.name, &row.typeline).join(" "),
+        price.unwrap_or_default(),
+    ];
+    cells.extend(values);
+    cells
 }
 
-/// The columns, in the order drawn. One row of each shape stands here;
-/// the rest of the C++ app's columns are rows added to this table
-/// (the user guide's page on searching, at `acquisition-qt@da7b3cd4`, "Item table
-/// columns", read as claims).
-pub static COLUMNS: &[Column] = &[
-    column("name", "Name", Shows::Name),
-    column("q", "Q", Shows::Displayed("quality")),
-    column("stack", "Stack", Shows::Computed("stack")),
-    column("corr", "Corr", Shows::Mark("corrupted")),
-    column("lvl", "Lvl", Shows::Displayed("level")),
-    column("ilvl", "ilvl", Shows::Displayed("ilvl")),
-];
-
-/// The column of that name, where the table has one.
-pub fn named(name: &str) -> Option<&'static Column> {
-    COLUMNS.iter().find(|column| column.name == name)
-}
-
-/// The values every row is asked with: each [`Shows::Computed`]
-/// column's, once, in the table's order.
-pub fn computed() -> Vec<&'static str> {
-    let mut values = Vec::new();
-    for column in COLUMNS {
-        if let Shows::Computed(value) = column.shows
-            && !values.contains(&value)
-        {
-            values.push(value);
-        }
-    }
-    values
+/// An item's name and its type line, each where it has one: a name
+/// cell joins them, a card lists them.
+pub(crate) fn names(name: &Option<String>, typeline: &Option<String>) -> Vec<String> {
+    [name, typeline]
+        .into_iter()
+        .flatten()
+        .filter(|word| !word.is_empty())
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use acquisition_search::answer::VALUES;
-
-    use super::{COLUMNS, Shows, computed, named};
+    use super::{PRICE, head};
+    use crate::state::orderable;
 
     #[test]
-    fn the_columns_ask_fewer_values_than_a_row_carries_with_room_for_an_order() {
-        // an order by a displayed number joins the view's values at
-        // their end, so one place is left for it
-        assert!(computed().len() < VALUES, "{:?}", computed());
+    fn the_name_orders_and_the_price_orders_nothing() {
+        assert_eq!(orderable(super::NAME).as_deref(), Some(super::NAME));
+        assert_eq!(orderable(PRICE), None);
     }
 
     #[test]
-    fn every_column_has_one_name_and_every_value_it_names_is_one_the_search_reads() {
-        for column in COLUMNS {
-            assert_eq!(named(column.name), Some(column), "{}", column.name);
-            if let Shows::Displayed(value) | Shows::Computed(value) = column.shows {
-                acquisition_search::parse_value(value)
-                    .unwrap_or_else(|e| panic!("{}: {value} is no value: {e}", column.name));
-            }
-        }
+    fn a_value_a_site_line_compares_is_headed_by_its_label_and_any_other_by_its_text() {
+        let ilvl = acquisition_search::trade::vocabulary::value_of(
+            acquisition_search::trade::vocabulary::Valued::Field("misc_filters.ilvl"),
+        )
+        .expect("the item level filter compares a value");
+        assert_ne!(head(&ilvl), ilvl, "headed by the line's label");
+        assert_eq!(
+            head("sum(\"# to maximum Life\")"),
+            "sum(\"# to maximum Life\")"
+        );
     }
 }
