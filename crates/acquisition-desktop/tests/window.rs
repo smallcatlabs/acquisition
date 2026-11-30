@@ -231,6 +231,32 @@ fn the_hostile_names_are_drawn_as_their_own_characters() {
     );
 }
 
+/// Every cell of each item row in view, and every head, stands on its
+/// row's one line: the columns lie side by side however many the list
+/// has. The heads' columns are answered, for the caller to hold.
+fn stands_on_one_line(page: &mut Page, at: &str) -> Value {
+    let seen = page.cdp.eval(
+        "(() => { const top = (el) => Math.round(el.getBoundingClientRect().top);
+            const off = (row, cells) => cells.filter((cell) => top(cell) !== top(row)).length;
+            const heads = document.getElementById('heads');
+            const rows = Array.from(document.querySelectorAll('#body .row.item'));
+            return { heads: Array.from(heads.children, (h) => h.dataset.column),
+                rows: rows.length,
+                off: off(heads, Array.from(heads.children))
+                    + rows.reduce((n, row) => n + off(row, Array.from(row.children)), 0) }; })()",
+    );
+    assert!(
+        seen["rows"].as_u64().unwrap() > 0,
+        "{at}: an item row is in view: {seen}"
+    );
+    assert_eq!(
+        seen["off"],
+        json!(0),
+        "{at}: a head or a cell stands off its row's line: {seen}"
+    );
+    seen["heads"].clone()
+}
+
 /// The list's window: at the long tab's top, its middle and its end, the
 /// rows in view are the rows `POST /ask` answers for the same rows wanted,
 /// each drawn at its index times the row's height.
@@ -273,6 +299,7 @@ fn the_rows_in_view_are_those_the_window_answers() {
         .cdp
         .eval("Array.from(document.querySelectorAll('#heads .head'), (h) => h.dataset.column)");
     assert_eq!(heads, json!(["name", "price", "ilvl"]), "{view}");
+    assert_eq!(stands_on_one_line(&mut page, "a value in view"), heads);
     assert!(
         view["rows"]
             .as_array()
@@ -296,6 +323,12 @@ fn a_reload_draws_the_same_search_and_pick_and_the_rows_at_the_pick() {
     page.cdp.keys("bulk 11");
     page.cdp
         .until("document.getElementById('query').textContent.includes('bulk 11')");
+    // a search that compares nothing has the name and the price alone,
+    // and they still lie side by side
+    assert_eq!(
+        stands_on_one_line(&mut page, "a name typed"),
+        json!(["name", "price"])
+    );
     page.cdp.click(LIST);
     page.cdp.press("End");
     page.cdp.until(&format!(
