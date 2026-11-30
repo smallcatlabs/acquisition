@@ -9,7 +9,10 @@
 // one input waiting side by side are one. A failed ask's acts wait again,
 // before any made since, and ride the next ask the page makes. An answer
 // that cannot be drawn stops nothing: its address is held, the failure is
-// said, and what waits is sent as after any answer. As its
+// said, and what waits is sent as after any answer. A finder's ask
+// (`find`) goes beside all this and moves no address: the newest ask of
+// one finder is the only one answered, an older one and one let go
+// (`unfind`) being retired, their replies read by nobody. As its
 // script starts, the page says it is there (`here`), and as it leaves,
 // that it leaves (`bye`), and decides nothing from either: what they mean
 // is the program's.
@@ -93,6 +96,15 @@ const Asker = (() => {
       });
   }
 
+  // each finder's ask in flight, by the finder
+  const finding = new WeakMap();
+
+  function unfind(finder) {
+    const ask = finding.get(finder);
+    if (ask) ask.abort();
+    finding.delete(finder);
+  }
+
   navigator.sendBeacon('here');
   addEventListener('pagehide', () => navigator.sendBeacon('bye'));
 
@@ -110,5 +122,26 @@ const Asker = (() => {
       rowsAsked = true;
       send();
     },
+    // a finder's ask: a promise of its answer, of null where the ask
+    // failed, and of nothing where it was retired meanwhile
+    find(finder, ask) {
+      unfind(finder);
+      const mine = new AbortController();
+      finding.set(finder, mine);
+      return fetch('find', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(ask),
+        signal: mine.signal,
+      })
+        .then((reply) => (reply.ok ? reply.json() : null))
+        .catch(() => null)
+        .then((found) => {
+          if (finding.get(finder) !== mine) return undefined;
+          finding.delete(finder);
+          return found;
+        });
+    },
+    unfind,
   };
 })();

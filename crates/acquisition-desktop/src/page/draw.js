@@ -14,6 +14,15 @@
 // its refusal by the form and dims the rows the page keeps. The list's rows are held under one key and let go when an
 // answer carries another; a row the answer reveals is scrolled into view
 // only where it is out of view.
+//
+// The stat section's groups, stats and inputs are each built once and
+// held by the key or the name the document gives them: an answer removes
+// what it no longer draws, puts what is new at its place and moves
+// nothing that stays, so a box a person types in, a finder's among them,
+// stands through every answer that still draws its line. The one focus
+// the drawer moves: a stat line built after a finder's pick takes it in
+// its first input (`expectPick`), since the finder that held it may be
+// gone with the answer.
 'use strict';
 
 const Drawer = (() => {
@@ -34,6 +43,10 @@ const Drawer = (() => {
   // lines under it and what they drew; and each input drawn, by its name
   const groups = new Map();
   const inputs = new Map();
+  // the stat section as built: each stat group by its key, and whether
+  // the next stat line built is a pick's
+  const statGroups = new Map();
+  let picked = false;
 
   function rowHeight() {
     return parseFloat(getComputedStyle($('list')).getPropertyValue('--row')) || 22;
@@ -97,6 +110,34 @@ const Drawer = (() => {
     return built;
   }
 
+  // an input's control, as the document draws it, labelled for its line
+  function control(input, label) {
+    let el;
+    if (input.control === 'choice') {
+      el = make('select');
+      for (const [value, words] of input.choices) {
+        const option = make('option', null, words);
+        option.value = value;
+        el.append(option);
+      }
+    } else if (input.control === 'query') {
+      el = make('textarea');
+      el.rows = 3;
+      el.spellcheck = false;
+    } else {
+      el = make('input');
+      el.type = 'text';
+      if (input.control === 'number') {
+        el.inputMode = 'decimal';
+        el.className = 'number';
+      }
+    }
+    if (input.part) el.placeholder = input.part;
+    el.dataset.input = input.name;
+    el.setAttribute('aria-label', input.part ? `${label} ${input.part}` : label);
+    return el;
+  }
+
   // a group's lines built again, as the document draws them
   function lines(built, group) {
     for (const name of built.names) inputs.delete(name);
@@ -106,29 +147,7 @@ const Drawer = (() => {
       row.append(make('label', null, line.label));
       const boxes = make('div', 'inputs');
       for (const input of line.inputs) {
-        let el;
-        if (input.control === 'choice') {
-          el = make('select');
-          for (const [value, words] of input.choices) {
-            const option = make('option', null, words);
-            option.value = value;
-            el.append(option);
-          }
-        } else if (input.control === 'query') {
-          el = make('textarea');
-          el.rows = 3;
-          el.spellcheck = false;
-        } else {
-          el = make('input');
-          el.type = 'text';
-          if (input.control === 'number') {
-            el.inputMode = 'decimal';
-            el.className = 'number';
-          }
-        }
-        if (input.part) el.placeholder = input.part;
-        el.dataset.input = input.name;
-        el.setAttribute('aria-label', input.part ? `${line.label} ${input.part}` : line.label);
+        const el = control(input, line.label);
         boxes.append(el);
         inputs.set(input.name, el);
         built.names.push(input.name);
@@ -138,6 +157,162 @@ const Drawer = (() => {
     }));
   }
 
+  // the children of `into` made `nodes`, in order: one that is gone is
+  // removed, a new one put at its place, and one that stays is not moved
+  function settle(into, nodes) {
+    const wanted = new Set(nodes);
+    for (const child of Array.from(into.children)) {
+      if (!wanted.has(child)) child.remove();
+    }
+    nodes.forEach((node, at) => {
+      if (into.children[at] !== node) into.insertBefore(node, into.children[at] || null);
+    });
+  }
+
+  // a line's inputs settled in `into` and written: each held by its
+  // name, its text set where no edit of it waits; a line told it does
+  // not run marks them, and is answered so
+  function settleInputs(into, drawn, label, told, editing, seen) {
+    const off = told !== undefined && !told.runs;
+    settle(into, drawn.map((input) => {
+      let el = inputs.get(input.name);
+      if (!el) {
+        el = control(input, label);
+        inputs.set(input.name, el);
+      }
+      if (!editing.has(input.name) && el.value !== input.text) el.value = input.text;
+      el.classList.toggle('fault', off);
+      seen.add(input.name);
+      return el;
+    }));
+    return off;
+  }
+
+  const remover = (line, label) => {
+    const button = make('button', 'remove', '×');
+    button.type = 'button';
+    button.dataset.line = line;
+    button.title = `Remove ${label}`;
+    button.setAttribute('aria-label', `Remove ${label}`);
+    return button;
+  };
+
+  // a finder as first built: a box and its list, which the finder's own
+  // script fills (`find.js`); its pick names the stat group it stands in
+  function finder(group) {
+    const el = make('div', 'finder');
+    el.dataset.finder = 'stat';
+    if (group !== undefined) el.dataset.group = group;
+    const box = make('input');
+    box.type = 'text';
+    box.placeholder = 'Add a stat…';
+    box.setAttribute('aria-label', 'Add a stat');
+    const list = make('div', 'found');
+    list.setAttribute('role', 'listbox');
+    el.append(box, list);
+    return el;
+  }
+
+  // a choice of the kinds a stat group may be
+  function kinds(className, label, listed) {
+    const select = make('select', className);
+    select.setAttribute('aria-label', label);
+    for (const [kind, words] of listed) {
+      const option = make('option', null, words);
+      option.value = kind;
+      select.append(option);
+    }
+    return select;
+  }
+
+  // a stat group as first built
+  function statGroup(group, section) {
+    const made = {
+      el: make('div', 'stat-group'), kind: kinds('kind', 'Group type', section.kinds),
+      own: make('div', 'inputs'), told: make('p', 'told'), lines: make('div', 'stat-lines'),
+      rows: new Map(),
+    };
+    made.el.dataset.key = group.key;
+    made.kind.dataset.group = group.key;
+    const head = make('div', 'stat-head');
+    head.append(made.kind, made.own, remover(group.key, 'the group'));
+    made.el.append(head, made.told, made.lines, finder(group.key));
+    return made;
+  }
+
+  // a stat's line as first built
+  function statLine(line) {
+    const row = make('div', 'line stat');
+    row.dataset.key = line.key;
+    const label = make('label', null, line.label);
+    label.title = line.label;
+    if (line.category) label.append(make('span', 'category', line.category));
+    row.append(label, make('div', 'inputs'), remover(line.key, line.label), make('p', 'told'));
+    return row;
+  }
+
+  // the stat section, as the document draws it (the header): none where
+  // its group stands closed
+  function stats(built, section, editing) {
+    if (!section) {
+      if (built.stats) built.stats.el.hidden = true;
+      return;
+    }
+    if (!built.stats) {
+      const adder = kinds('adder', 'Add a stat group', [['', 'Add a group…'], ...section.kinds]);
+      built.stats = {
+        el: make('div', 'stats'), list: make('div', 'stat-groups'), finder: finder(), names: new Set(),
+      };
+      built.stats.el.append(built.stats.list, adder, built.stats.finder);
+      built.lines.after(built.stats.el);
+    }
+    built.stats.el.hidden = false;
+    built.stats.finder.hidden = !section.finder;
+    const seen = new Set();
+    const fresh = [];
+    settle(built.stats.list, section.groups.map((group) => {
+      let made = statGroups.get(group.key);
+      if (!made) {
+        made = statGroup(group, section);
+        statGroups.set(group.key, made);
+      }
+      if (made.kind.value !== group.kind) made.kind.value = group.kind;
+      const off = settleInputs(made.own, group.inputs, 'Group', group.told, editing, seen);
+      made.el.classList.toggle('off', off);
+      made.told.textContent = group.told ? group.told.words.join(' ') : '';
+      settle(made.lines, group.lines.map((line) => {
+        let row = made.rows.get(line.key);
+        if (!row) {
+          row = statLine(line);
+          made.rows.set(line.key, row);
+          fresh.push(row);
+        }
+        const into = row.querySelector('.inputs');
+        row.classList.toggle('off', settleInputs(into, line.inputs, line.label, line.told, editing, seen));
+        row.querySelector('.told').textContent = line.told ? line.told.words.join(' ') : '';
+        return row;
+      }));
+      for (const [key, row] of made.rows) {
+        if (!row.isConnected) made.rows.delete(key);
+      }
+      return made.el;
+    }));
+    for (const [key, made] of statGroups) {
+      if (!made.el.isConnected) statGroups.delete(key);
+    }
+    // an input the section no longer draws is no input of the page
+    for (const name of built.stats.names) {
+      if (!seen.has(name)) inputs.delete(name);
+    }
+    built.stats.names = seen;
+    // a line a pick added takes the focus in its first input
+    if (picked && fresh.length > 0) {
+      const first = fresh[0].querySelector('.inputs > *');
+      if (first) first.focus();
+      picked = false;
+    }
+  }
+
   function form(doc, editing) {
     for (const group of doc.form) {
       let built = groups.get(group.group);
@@ -145,6 +320,7 @@ const Drawer = (() => {
         built = build(group);
         groups.set(group.group, built);
       }
+      if (group.stats !== undefined || built.stats) stats(built, group.stats, editing);
       const shape = shapeOf(group);
       if (shape !== built.shape) {
         // an edit of one of its inputs waits: the group stands as it is
@@ -342,6 +518,11 @@ const Drawer = (() => {
     // what went wrong with the last ask, in its words; none once one lands
     failed(words) {
       $('failed').textContent = words || '';
+    },
+    // a finder's pick was sent: the stat line it adds takes the focus
+    // as it is built
+    expectPick() {
+      picked = true;
     },
     // whether every row from `first` to `last` the list has is held
     holds(first, last) {

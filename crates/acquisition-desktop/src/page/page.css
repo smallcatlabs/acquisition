@@ -109,6 +109,48 @@ main {
 .refusal p { margin: 0 0 2px; }
 .refusal code { display: block; }
 
+/* the stat section: each group a block of its kind, its own bounds
+   and its remove, then its stats, each its text over its boxes, then
+   the finder that adds to it; after the groups, the choice that adds a
+   group */
+/* its right edge is kept clear of the pane's scrollbar, which lies over
+   the content where the system draws it so and would take the clicks
+   meant for a line's remove */
+.stats { padding: 2px 16px 2px 6px; }
+.stats[hidden], .finder[hidden] { display: none; }
+.stat-group { margin: 2px 0 6px; padding-left: 4px; border-left: 2px solid var(--line); }
+.stat-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 4px; }
+.stat-head .kind { min-width: 0; font: inherit; }
+.stat-head .remove { grid-row: 1; grid-column: 2; }
+.stat-head .inputs { grid-row: 2; grid-column: 1; }
+.stat-group > .told { margin: 0; font-size: 11px; color: var(--dim); }
+.stat-group > .told:empty { display: none; }
+.stat-group.off > .told { color: var(--fault-line); }
+.line.stat { grid-template-columns: minmax(0, 1fr) auto; padding: 2px 0; }
+.line.stat label { grid-column: 1 / -1; color: var(--ink); white-space: nowrap; }
+.line.stat .told { grid-column: 1 / -1; }
+.category { margin-left: 6px; font-size: 11px; color: var(--dim); }
+.remove {
+  padding: 0 5px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--dim);
+  cursor: pointer;
+}
+.remove:hover { color: var(--fault-line); }
+.stats .adder { margin: 2px 0; font: inherit; max-width: 100%; }
+.finder { margin: 2px 0; }
+.finder input { width: 100%; box-sizing: border-box; font: inherit; }
+.found { max-height: 15em; overflow: auto; border: 1px solid var(--line); }
+.found:empty { display: none; }
+.found[aria-busy="true"] { opacity: 0.6; }
+.found [role="option"] { padding: 1px 4px; cursor: pointer; }
+.found [role="option"][aria-selected="true"] { background: var(--pick); }
+.found [role="option"][aria-disabled="true"] { color: var(--dim); cursor: default; }
+.found .why { display: block; font-size: 11px; }
+.found .more { margin: 0; padding: 1px 4px; font-size: 11px; color: var(--dim); }
+
 /* the list */
 #list-pane { display: flex; flex-direction: column; overflow: hidden; }
 #list { flex: 1; min-height: 0; overflow: auto; outline: none; }

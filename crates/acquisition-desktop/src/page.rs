@@ -12,9 +12,13 @@
 //!   not yet sent and the one ask in flight; acts made meanwhile ride the
 //!   next ask, sent as the answer lands, so no answer arrives out of order
 //!   and none is discarded, and edits of one input waiting side by side
-//!   are one.
+//!   are one. A finder's ask goes beside them, the newest of one finder
+//!   alone answered.
 //! - `draw.js` draws: a document in, the DOM out, by `textContent` and
 //!   attributes, never markup, a storage or a cookie.
+//! - `find.js` is the finder: the box, its list, the mark and the keys,
+//!   wherever the drawer builds one. It asks through the asker, and its
+//!   pick is an act.
 //! - `listen.js` listens: an event in, an act or the rows wanted out.
 
 /// The page, at `GET /`. Its files are named relative to it, so each
@@ -38,6 +42,11 @@ const FILES: &[(&str, &str, &str)] = &[
         "ask.js",
         "text/javascript; charset=utf-8",
         include_str!("page/ask.js"),
+    ),
+    (
+        "find.js",
+        "text/javascript; charset=utf-8",
+        include_str!("page/find.js"),
     ),
     (
         "listen.js",

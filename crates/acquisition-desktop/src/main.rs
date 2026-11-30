@@ -16,16 +16,19 @@
 //!   and opened by the verbs' read-only door (`Account::open_read_only`).
 //!   A refusal is printed before anything is bound. The program connects
 //!   to no daemon and writes nothing to the store.
-//! - **Five routes under the token** (C138, the listener; C207, its one
+//! - **Six routes under the token** (C138, the listener; C207, its one
 //!   guard): `GET /` the page, `GET /assets/<name>` its files, compiled
 //!   in ([`page`]), `POST /ask`, an [`Ask`] in and a
-//!   [`acquisition_window::Document`] out, and `POST /here` and `POST
-//!   /bye`, which the page sends as its script starts and as it leaves
-//!   ([`launch::Presence`]). The ask is a POST
-//!   for its body and writes nothing. A body that is no ask, or an ask that fails,
-//!   answers `{"kind", "words"}` with a failing status. The window, the
-//!   facts and the intent stand behind one lock, and an ask runs on a
-//!   blocking thread at `acquisition_store::now()`.
+//!   [`acquisition_window::Document`] out, `POST /find`, a finder's
+//!   words in and its entries out ([`acquisition_window::find`]), and
+//!   `POST /here` and `POST /bye`, which the page sends as its script
+//!   starts and as it leaves ([`launch::Presence`]). The ask and the
+//!   find are POSTs for their bodies and write nothing. A body that is
+//!   no ask or no find, or one that fails, answers `{"kind", "words"}`
+//!   with a failing status. The window, the facts and the intent stand
+//!   behind one lock, and an ask runs on a blocking thread at
+//!   `acquisition_store::now()`; a find reads none of them and takes no
+//!   lock.
 //! - **The address is the URL's fragment** (C16, a page's identity is its
 //!   URL): the page sends it unread and writes each answer's back.
 //!   `--league` makes the address the window opens at, by asking the
@@ -39,6 +42,7 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use acquisition_verbs::frontend::{Frontend, Opened};
+use acquisition_window::find::Find;
 use acquisition_window::{Act, Ask, League, Wanted, Window};
 use anyhow::{Context as _, Result};
 use axum::body::Bytes;
@@ -201,6 +205,7 @@ async fn run(args: Args) -> Result<()> {
         .route("/", get(home))
         .route("/assets/{name}", get(asset))
         .route("/ask", post(ask))
+        .route("/find", post(find))
         .route("/here", post(here))
         .route("/bye", post(bye))
         .guarded(desk);
@@ -280,6 +285,40 @@ async fn ask(State(desk): State<Desk>, body: Bytes) -> Response {
             StatusCode::INTERNAL_SERVER_ERROR,
             "broken",
             &format!("the window broke answering the ask: {e}"),
+        ),
+    }
+}
+
+/// `POST /find`: the entries that answer the body's ask of a finder, or
+/// what went wrong as a kind and words. It reads no state of the
+/// window's and takes no lock: an answer is of the words and the build
+/// (`acquisition_window::find`).
+async fn find(body: Bytes) -> Response {
+    let ask: Find = match serde_json::from_slice(&body) {
+        Ok(ask) => ask,
+        Err(e) => {
+            return failed(
+                StatusCode::BAD_REQUEST,
+                "not_a_find",
+                &format!("the page sent something that is no ask of a finder: {e}"),
+            );
+        }
+    };
+    let found = tokio::task::spawn_blocking(move || acquisition_window::find::find(&ask)).await;
+    match found {
+        Ok(Ok(found)) => match serde_json::to_vec(&found) {
+            Ok(json) => ([(header::CONTENT_TYPE, "application/json")], json).into_response(),
+            Err(e) => failed(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "unwritten",
+                &e.to_string(),
+            ),
+        },
+        Ok(Err(e)) => failed(StatusCode::INTERNAL_SERVER_ERROR, "broken", &e.to_string()),
+        Err(e) => failed(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "broken",
+            &format!("the window broke answering the finder: {e}"),
         ),
     }
 }

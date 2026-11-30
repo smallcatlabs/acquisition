@@ -811,6 +811,382 @@ fn an_answer_the_page_cannot_draw_does_not_strand_the_text_typed_meanwhile() {
     shows_the_answer(&mut page, &desk, "the last text typed");
 }
 
+/// Two stats of the site's, by the ids its query names them by, which
+/// the seeded rings carry: `+# to maximum Life` and `+#% to Fire
+/// Resistance`, explicit.
+const LIFE: &str = "explicit.stat_3299347043";
+const FIRE: &str = "explicit.stat_3372524247";
+
+/// The stat section's heading, and the finder that stands in no group.
+const STATS: &str = "document.querySelector('#form .heading[data-group=\"stats\"]')";
+const LONE_FINDER: &str = "document.querySelector('.stats > .finder')";
+
+/// The stat section as the page draws it: each group's key, kind and own
+/// inputs, and each stat's key, text and inputs, an input its name and
+/// the text it holds.
+fn section_drawn(page: &mut Page) -> Value {
+    page.cdp.eval(
+        "(() => { const held = (el) => Array.from(el.querySelectorAll(':scope > .inputs > [data-input]'), \
+             (input) => [input.dataset.input, input.value]); \
+           return Array.from(document.querySelectorAll('.stat-group'), (group) => ({ \
+             key: group.dataset.key, kind: group.querySelector('.kind').value, \
+             inputs: held(group.querySelector('.stat-head')), \
+             lines: Array.from(group.querySelectorAll('.line.stat'), (line) => ({ \
+               key: line.dataset.key, label: line.querySelector('label').firstChild.textContent, \
+               inputs: held(line) })) })); })()",
+    )
+}
+
+/// [`section_drawn`], of the document `POST /ask` answers for `address`.
+fn section_answered(desk: &Desktop, address: &str) -> Value {
+    let document = desk.ask(&json!({ "address": address }));
+    let section = document["form"]
+        .as_array()
+        .expect("the form")
+        .iter()
+        .find_map(|group| group.get("stats"))
+        .expect("the stat section stands open")
+        .clone();
+    let held = |inputs: &Value| -> Vec<Value> {
+        inputs
+            .as_array()
+            .expect("inputs")
+            .iter()
+            .map(|input| json!([input["name"], input["text"]]))
+            .collect()
+    };
+    section["groups"]
+        .as_array()
+        .expect("the groups")
+        .iter()
+        .map(|group| {
+            let lines: Vec<Value> = group["lines"]
+                .as_array()
+                .expect("its lines")
+                .iter()
+                .map(|line| {
+                    json!({ "key": line["key"], "label": line["label"],
+                            "inputs": held(&line["inputs"]) })
+                })
+                .collect();
+            json!({ "key": group["key"], "kind": group["kind"],
+                    "inputs": held(&group["inputs"]), "lines": lines })
+        })
+        .collect()
+}
+
+/// The ids a finder lists, in order, once its list is at rest, and the
+/// id of the entry marked.
+fn listed(page: &mut Page, finder: &str) -> (Value, Value) {
+    page.cdp.until(&format!(
+        "{finder}.querySelector('[role=listbox]').getAttribute('aria-busy') === null && \
+         {finder}.querySelector('[role=option]') !== null"
+    ));
+    let listed = page.cdp.eval(&format!(
+        "[Array.from({finder}.querySelectorAll('[role=option]'), (option) => option.dataset.id), \
+          Array.from({finder}.querySelectorAll('[role=option][aria-selected=true]'), (option) => option.dataset.id)]"
+    ));
+    (listed[0].clone(), listed[1].clone())
+}
+
+/// The ids `POST /find` answers for the stat finder's `words`.
+fn found(desk: &Desktop, words: &str) -> Vec<Value> {
+    desk.find(&json!({ "finder": "stat", "words": words }))["entries"]
+        .as_array()
+        .expect("the entries")
+        .iter()
+        .map(|entry| entry["id"].clone())
+        .collect()
+}
+
+/// Words typed in `finder` list what the program answers for them, the
+/// first marked; the arrows then move the mark to `id`, and Enter picks
+/// it.
+fn pick(page: &mut Page, desk: &Desktop, finder: &str, words: &str, id: &str) {
+    page.cdp.click(&format!("{finder}.querySelector('input')"));
+    page.cdp.keys(words);
+    let entries = found(desk, words);
+    page.cdp.until(&format!(
+        "{finder}.querySelectorAll('[role=option]').length === {}",
+        entries.len()
+    ));
+    let (ids, marked) = listed(page, finder);
+    assert_eq!(ids, json!(entries), "{words:?}");
+    assert_eq!(marked, json!([entries[0]]), "the first entry is marked");
+    let at = entries
+        .iter()
+        .position(|entry| entry == id)
+        .unwrap_or_else(|| panic!("{words:?} lists no {id}: {entries:?}"));
+    for _ in 0..at {
+        page.cdp.press("ArrowDown");
+    }
+    assert_eq!(
+        listed(page, finder).1,
+        json!([id]),
+        "the arrows move the mark"
+    );
+    page.cdp.keys("\r");
+}
+
+/// The stat filters in a browser. Words typed in the finder list the
+/// entries the program answers; an arrow and Enter add the stat, its
+/// group drawn in the section, open, and its `min` focused; a number
+/// typed there draws the rows the window answers. A Count group added by
+/// its control takes a stat from its own finder and a `min` of its own.
+/// The page reloaded shows the same groups, stats and texts, and a stat
+/// removed takes its line and no other.
+#[test]
+fn a_stat_is_picked_by_the_finder_bounded_grouped_and_kept_through_a_reload() {
+    let (_scratch, desk, mut page) = opened("stats", &["--league", "Standard"], 1000, 700);
+    let input = |name: &str| format!("document.querySelector('[data-input=\"{name}\"]')");
+    let focused = |page: &mut Page| {
+        page.cdp
+            .eval("document.activeElement.dataset.input ?? null")
+    };
+    let opened_at = address(&mut page);
+
+    // closed, the section is its heading alone
+    assert_eq!(
+        page.cdp.eval(&format!("{LONE_FINDER} === null")),
+        json!(true)
+    );
+    page.cdp.click(STATS);
+    page.cdp
+        .until(&format!("{LONE_FINDER} !== null && !{LONE_FINDER}.hidden"));
+
+    // a stat picked into no group: an And group holds it
+    pick(&mut page, &desk, LONE_FINDER, "maximum life", LIFE);
+    page.cdp.until(&format!("{} !== null", input("2.min")));
+    assert_eq!(
+        focused(&mut page),
+        json!("2.min"),
+        "the picked stat's first input is focused"
+    );
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "[{STATS}.getAttribute('aria-expanded'), {LONE_FINDER}.hidden, \
+              {LONE_FINDER}.querySelector('input').value, \
+              {LONE_FINDER}.querySelectorAll('[role=option]').length]"
+        )),
+        json!(["true", true, "", 0]),
+        "the section is open, and the finder that made the group is emptied and gone"
+    );
+    page.cdp.keys("70");
+    let bounded = desk.ask(&json!({ "address": opened_at, "acts": [
+        { "heading": { "group": "stats" } }, { "stat": { "id": LIFE } },
+        { "edit": { "input": "2.min", "text": "70" } }] }));
+    let query = bounded["body"]["drawn"]["query"].clone();
+    assert!(
+        query.as_str().is_some_and(|query| !query.is_empty()),
+        "{bounded}"
+    );
+    page.cdp.until(&format!(
+        "document.getElementById('query').textContent === {query}"
+    ));
+    assert_eq!(address(&mut page), bounded["address"]);
+    shows_the_answer(&mut page, &desk, "a stat bounded");
+
+    // a Count group, added by the choice after the groups, which shows
+    // its prompt again
+    page.cdp
+        .eval("document.querySelector('.stats .adder').focus(); true");
+    page.cdp.type_ahead('c');
+    let count = "document.querySelector('.stat-group[data-key=\"3\"]')";
+    page.cdp.until(&format!("{count} !== null"));
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "[{count}.querySelector('.kind').value, document.querySelector('.stats .adder').selectedIndex]"
+        )),
+        json!(["count", 0])
+    );
+    // it takes a stat from its own finder, and a `min` of its own
+    pick(
+        &mut page,
+        &desk,
+        &format!("{count}.querySelector('.finder')"),
+        "fire res",
+        FIRE,
+    );
+    page.cdp.until(&format!("{} !== null", input("4.min")));
+    assert_eq!(focused(&mut page), json!("4.min"));
+    page.cdp.keys("30");
+    page.cdp.click(&input("3.min"));
+    page.cdp.keys("1");
+    let counted = desk.ask(&json!({ "address": bounded["address"], "acts": [
+        { "group": { "kind": "count" } }, { "stat": { "id": FIRE, "group": "3" } },
+        { "edit": { "input": "4.min", "text": "30" } },
+        { "edit": { "input": "3.min", "text": "1" } }] }));
+    let query = counted["body"]["drawn"]["query"].clone();
+    assert_ne!(query, bounded["body"]["drawn"]["query"], "{counted}");
+    page.cdp.until(&format!(
+        "document.getElementById('query').textContent === {query}"
+    ));
+    let before = address(&mut page);
+    assert_eq!(json!(before), counted["address"]);
+    let section = section_drawn(&mut page);
+    assert_eq!(section, json!(section_answered(&desk, &before)));
+    assert_eq!(
+        section,
+        json!([
+            { "key": "1", "kind": "and", "inputs": [], "lines": [
+                { "key": "2", "label": "+# to maximum Life", "inputs": [["2.min", "70"], ["2.max", ""]] }] },
+            { "key": "3", "kind": "count", "inputs": [["3.min", "1"], ["3.max", ""]], "lines": [
+                { "key": "4", "label": "+#% to Fire Resistance", "inputs": [["4.min", "30"], ["4.max", ""]] }] },
+        ])
+    );
+    shows_the_answer(&mut page, &desk, "two groups");
+
+    // the page reloaded shows the same groups, stats and texts
+    page.cdp.call("Page.reload", json!({}));
+    page.loaded_again();
+    page.cdp.until(&format!("{} !== null", input("4.min")));
+    assert_eq!(address(&mut page), before);
+    assert_eq!(section_drawn(&mut page), section);
+    assert_eq!(focused(&mut page), Value::Null, "a reload moves no focus");
+
+    // a group's kind chosen: a count's own bounds go with it
+    page.cdp
+        .eval(&format!("{count}.querySelector('.kind').focus(); true"));
+    page.cdp.type_ahead('n');
+    page.cdp.until(&format!("{} === null", input("3.min")));
+    assert_eq!(section_drawn(&mut page)[1]["kind"], "not");
+
+    // a stat removed takes its line and no other
+    page.cdp
+        .click("document.querySelector('.line.stat[data-key=\"2\"] .remove')");
+    page.cdp.until(&format!("{} === null", input("2.min")));
+    let after = address(&mut page);
+    let left = section_drawn(&mut page);
+    assert_eq!(left, json!(section_answered(&desk, &after)));
+    assert_eq!(
+        left,
+        json!([
+            { "key": "1", "kind": "and", "inputs": [], "lines": [] },
+            { "key": "3", "kind": "not", "inputs": [], "lines": [
+                { "key": "4", "label": "+#% to Fire Resistance", "inputs": [["4.min", "30"], ["4.max", ""]] }] },
+        ])
+    );
+    // and a group removed, its stat with it
+    page.cdp
+        .click("document.querySelector('.stat-group[data-key=\"3\"] .stat-head .remove')");
+    page.cdp.until(&format!("{} === null", input("4.min")));
+    assert_eq!(section_drawn(&mut page).as_array().map(Vec::len), Some(1));
+    page.cdp
+        .until("document.getElementById('query').textContent === ''");
+    shows_the_answer(&mut page, &desk, "the stats removed");
+}
+
+/// A finder with its replies held (`Cdp::hold`). A later ask's entries
+/// stand though the earlier ask is let go last. Escape empties the box
+/// and its list, over an ask in flight too, whose reply then fills
+/// nothing. Enter on an entry that cannot be picked adds nothing: the
+/// entry says why, and the next act the page sends is answered an
+/// address that holds no stat.
+#[test]
+fn a_finders_later_ask_stands_escape_empties_it_and_an_entry_that_cannot_be_picked_adds_nothing() {
+    let (_scratch, desk, mut page) = opened_holding("finder", &["--league", "Standard"], 1000, 700);
+    page.cdp.click(STATS);
+    page.cdp
+        .until(&format!("{LONE_FINDER} !== null && !{LONE_FINDER}.hidden"));
+    let state = format!(
+        "[{LONE_FINDER}.querySelector('input').value, \
+          {LONE_FINDER}.querySelectorAll('[role=option]').length, \
+          {LONE_FINDER}.querySelector('[role=listbox]').getAttribute('aria-busy')]"
+    );
+    let words_of = |held: &Value| -> Value {
+        let sent: Value =
+            serde_json::from_str(held["params"]["request"]["postData"].as_str().unwrap()).unwrap();
+        assert_eq!(sent["finder"], "stat", "{sent}");
+        sent["words"].clone()
+    };
+    // every reply of the route answered before now has been read by the
+    // page: one more ask of it, the page's own, answered
+    let settled = |page: &mut Page| {
+        page.cdp.hold_no_more();
+        page.cdp.eval(
+            "fetch('find', { method: 'POST', headers: { 'Content-Type': 'application/json' }, \
+               body: JSON.stringify({ finder: 'stat', words: 'zz' }) }).then((r) => r.text()).then(() => true)",
+        );
+    };
+
+    // one letter asks nothing; two ask, and a third asks again
+    page.cdp
+        .click(&format!("{LONE_FINDER}.querySelector('input')"));
+    page.cdp.hold("*/find");
+    page.cdp.keys("li");
+    let earlier = page.cdp.held();
+    assert_eq!(words_of(&earlier), "li");
+    page.cdp.keys("f");
+    let later = page.cdp.held();
+    assert_eq!(words_of(&later), "lif");
+    assert_eq!(
+        page.cdp.eval(&state),
+        json!(["lif", 0, "true"]),
+        "busy while it asks"
+    );
+    // the later ask answered, then the earlier let go
+    page.cdp.let_go(&later);
+    let lif = found(&desk, "lif");
+    assert_eq!(listed(&mut page, LONE_FINDER).0, json!(lif));
+    page.cdp.let_go(&earlier);
+    settled(&mut page);
+    assert_eq!(
+        listed(&mut page, LONE_FINDER).0,
+        json!(lif),
+        "the earlier ask's entries took the later's place"
+    );
+    assert_ne!(lif, found(&desk, "li"), "the two asks list the same");
+
+    // Escape empties the box and its list
+    page.cdp.press("Escape");
+    assert_eq!(page.cdp.eval(&state), json!(["", 0, null]));
+    // and over an ask in flight, whose reply then fills nothing
+    page.cdp.hold("*/find");
+    page.cdp.keys("li");
+    let flying = page.cdp.held();
+    page.cdp.press("Escape");
+    assert_eq!(page.cdp.eval(&state), json!(["", 0, null]));
+    page.cdp.let_go(&flying);
+    settled(&mut page);
+    assert_eq!(
+        page.cdp.eval(&state),
+        json!(["", 0, null]),
+        "a reply after Escape filled the finder"
+    );
+
+    // an entry that cannot be picked says why, and Enter on it adds
+    // nothing
+    let words = "contain the sacred grove";
+    let unrun = desk.find(&json!({ "finder": "stat", "words": words }));
+    assert!(unrun["entries"][0]["why"].is_string(), "{unrun}");
+    page.cdp.keys(words);
+    let (_, marked) = listed(&mut page, LONE_FINDER);
+    assert_eq!(marked, json!([unrun["entries"][0]["id"]]));
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "(() => {{ const marked = {LONE_FINDER}.querySelector('[aria-selected=true]'); \
+               return [marked.getAttribute('aria-disabled'), marked.querySelector('.why').textContent]; }})()"
+        )),
+        json!(["true", unrun["entries"][0]["why"]])
+    );
+    page.cdp.keys("\r");
+    // the next act's answer carries every act before it: a name typed
+    page.cdp.click(NAME);
+    page.cdp.keys("bulk 0007");
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('bulk 0007')");
+    assert_eq!(
+        page.cdp
+            .eval("document.querySelectorAll('.stat-group').length"),
+        json!(0)
+    );
+    assert!(
+        !address(&mut page).contains("\"stats\":["),
+        "{}",
+        address(&mut page)
+    );
+}
+
 /// A page that says something went wrong fails its test as the test
 /// ends, whatever the test asserted (the harness's closing check): here
 /// the page throws from a timer, and the test's own lines all pass. The
