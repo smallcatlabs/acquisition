@@ -533,6 +533,25 @@ section in every document) does not slow the window as it stood; how
 long an ask takes under a stat group is not among the bar's lines and
 was not timed.
 
+**A line can name another by a place the form does not show** (#421).
+Where a group is not run, its line and its stats can name another line
+by its place in the site's query, which the form does not show and
+which counts only the groups that hold a stat. A weighted sum with a
+bound on one stat is told "its filter `stats.0.1` carries a bound of
+its own, a guard with no representation", and each of its stats "its
+group `stats.0` translates whole or not at all, and is unsupported".
+The words are the search's trade translation's, which the window tells
+as written; #421 asks the search to give the places a note names as
+data a frontend can word.
+
+Checked, by asking the window: whether such a note stands only on a
+line that does not run. It does not, in one case. A Count group or a
+weighted sum whose own minimum is above its maximum matches nothing
+(the query is `false()`), and each stat of it, still read as running,
+is told "its group `stats.0` matches nothing, whatever this filter
+holds". Every other note of `translate.rs` that names a place is given
+to a group refused whole or to a filter of one, neither of which runs.
+
 These are the runs of `17e838c6`, the fix round that answered the
 build's review and the step's last commit that changes the product.
 Three runs of `972ff1b8`, the build before that round, passed the judge
