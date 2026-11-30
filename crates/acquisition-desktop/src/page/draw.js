@@ -5,10 +5,13 @@
 //
 // An input's text is written only where it differs from the document's
 // and no edit of it waits; focus and selection are never moved. A group
-// of the form is built again only where the document draws it otherwise
-// (it opened, or closed), so an input a person types in is never replaced
-// under them. A form that makes no query says its refusal by the form
-// and dims the rows the page keeps. The list's rows are held under one key and let go when an
+// of the form has one heading for as long as the page stands, so a
+// heading keeps the focus through the answer to its own click. Its lines
+// are built again only where the document draws others (it opened, or
+// closed), and never while an edit of one of its inputs waits: the group
+// then stands as it is until that edit's answer, so an input a person
+// types in is never replaced under them. A form that makes no query says
+// its refusal by the form and dims the rows the page keeps. The list's rows are held under one key and let go when an
 // answer carries another; a row the answer reveals is scrolled into view
 // only where it is out of view.
 'use strict';
@@ -27,8 +30,8 @@ const Drawer = (() => {
   let key = null;
   let rows = 0;
   const held = new Map();
-  // the form's groups as built, by their names, each with what it drew;
-  // and each input, by its name
+  // the form's groups as built, by their names: a group's heading, the
+  // lines under it and what they drew; and each input drawn, by its name
   const groups = new Map();
   const inputs = new Map();
 
@@ -74,20 +77,31 @@ const Drawer = (() => {
     }));
   }
 
-  // what a group draws: whether it stands open, and its lines' inputs
-  const shapeOf = (group) => `${group.open}|${group.lines.map((line) => `${line.label}:${line.inputs.map((input) => input.name).join(',')}`).join(';')}`;
+  // what a group's lines draw: each line's label and its inputs' names
+  const shapeOf = (group) => group.lines.map((line) => `${line.label}:${line.inputs.map((input) => input.name).join(',')}`).join(';');
 
+  // a group as first built: its heading, where it has one, and no line
   function build(group) {
     const section = make('section', 'group');
+    const built = { heading: null, mark: null, lines: make('div', 'lines'), shape: '', names: [] };
     if (group.title !== undefined) {
-      const heading = make('button', 'heading');
-      heading.type = 'button';
-      heading.dataset.group = group.group;
-      heading.setAttribute('aria-expanded', String(group.open));
-      heading.append(make('span', 'mark', group.open ? '▾' : '▸'), make('span', null, group.title));
-      section.append(heading);
+      built.heading = make('button', 'heading');
+      built.heading.type = 'button';
+      built.heading.dataset.group = group.group;
+      built.mark = make('span', 'mark');
+      built.heading.append(built.mark, make('span', null, group.title));
+      section.append(built.heading);
     }
-    for (const line of group.lines) {
+    section.append(built.lines);
+    $('form').append(section);
+    return built;
+  }
+
+  // a group's lines built again, as the document draws them
+  function lines(built, group) {
+    for (const name of built.names) inputs.delete(name);
+    built.names = [];
+    built.lines.replaceChildren(...group.lines.map((line) => {
       const row = make('div', 'line');
       row.append(make('label', null, line.label));
       const boxes = make('div', 'inputs');
@@ -117,25 +131,33 @@ const Drawer = (() => {
         el.setAttribute('aria-label', input.part ? `${line.label} ${input.part}` : line.label);
         boxes.append(el);
         inputs.set(input.name, el);
+        built.names.push(input.name);
       }
       row.append(boxes, make('p', 'told'));
-      section.append(row);
-    }
-    return section;
+      return row;
+    }));
   }
 
   function form(doc, editing) {
-    const form = $('form');
     for (const group of doc.form) {
-      const shape = shapeOf(group);
       let built = groups.get(group.group);
-      if (!built || built.shape !== shape) {
-        const section = build(group);
-        if (built) built.section.replaceWith(section); else form.append(section);
-        built = { shape, section };
+      if (!built) {
+        built = build(group);
         groups.set(group.group, built);
       }
-      const rows = built.section.querySelectorAll('.line');
+      const shape = shapeOf(group);
+      if (shape !== built.shape) {
+        // an edit of one of its inputs waits: the group stands as it is
+        // until that edit's answer
+        if (built.names.some((name) => editing.has(name))) continue;
+        lines(built, group);
+        built.shape = shape;
+      }
+      if (built.heading) {
+        built.heading.setAttribute('aria-expanded', String(group.open));
+        built.mark.textContent = group.open ? '▾' : '▸';
+      }
+      const rows = built.lines.querySelectorAll(':scope > .line');
       group.lines.forEach((line, at) => {
         const off = line.told !== undefined && !line.told.runs;
         for (const input of line.inputs) {
@@ -147,10 +169,10 @@ const Drawer = (() => {
         rows[at].querySelector('.told').textContent = line.told ? line.told.words.join(' ') : '';
       });
     }
-    let refusal = form.querySelector('.refusal');
+    let refusal = $('form').querySelector('.refusal');
     if (!refusal) {
       refusal = make('div', 'refusal');
-      form.append(refusal);
+      $('form').append(refusal);
     }
     const refused = doc.body.refused;
     refusal.replaceChildren();
@@ -160,7 +182,7 @@ const Drawer = (() => {
         refusal.append(make('code', null, reading));
       }
       const at = inputs.get(refused.input);
-      if (at && at.isConnected) at.closest('.line').after(refusal);
+      if (at) at.closest('.line').after(refusal);
     }
     refusal.hidden = !refused;
   }

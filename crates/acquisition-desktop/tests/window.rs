@@ -608,3 +608,94 @@ fn a_group_opens_at_its_heading_and_a_site_filter_draws_the_rows_the_window_answ
     page.cdp.until(&format!("{level} !== null"));
     assert_eq!(page.cdp.eval(&format!("{ilvl} !== null")), json!(true));
 }
+
+/// A group's heading is one element for as long as the page stands, and
+/// a group is not drawn again while an edit of one of its inputs waits.
+/// So a heading that has the keyboard's focus keeps it through the
+/// answer that opens its group, and the same key closes it again. And
+/// where the answer to a closing click lands after a person has typed in
+/// the group, the input typed in stands, with its text and the focus,
+/// until that edit's answer draws the group open: the closing ask is
+/// held by the debugging protocol's `Fetch` domain, the text typed
+/// meanwhile, and the edit's ask held in its turn, which the page sends
+/// only once the closing answer is drawn.
+#[test]
+fn a_heading_keeps_the_focus_and_an_input_typed_in_outlives_its_groups_closing_answer() {
+    let (_scratch, desk, mut page) = opened("focus", &["--league", "Standard"], 1000, 600);
+    let heading = "document.querySelector('#form .heading[data-group=\"req_filters\"]')";
+    let level = "document.querySelector('[data-input=\"req_filters.lvl.min\"]')";
+    let focused = |page: &mut Page, element: &str| {
+        page.cdp
+            .eval(&format!("document.activeElement === {element}"))
+    };
+
+    // the keyboard: Enter on the heading opens its group, closes it and
+    // opens it again, the heading focused throughout
+    page.cdp.eval(&format!("{heading}.focus(); true"));
+    for open in [true, false, true] {
+        page.cdp.keys("\r");
+        page.cdp.until(&format!(
+            "{heading}.getAttribute('aria-expanded') === '{open}' && ({level} !== null) === {open}"
+        ));
+        assert_eq!(
+            focused(&mut page, heading),
+            json!(true),
+            "the heading lost the focus as its group drew {open}"
+        );
+    }
+    let open_at = address(&mut page);
+
+    // a closing click, its ask held; then a text typed in the group
+    page.cdp.call(
+        "Fetch.enable",
+        json!({ "patterns": [{ "urlPattern": "*/ask", "requestStage": "Request" }] }),
+    );
+    let held = |page: &mut Page| -> (Value, Value) {
+        let held = page.cdp.event("Fetch.requestPaused");
+        let sent: Value =
+            serde_json::from_str(held["params"]["request"]["postData"].as_str().unwrap()).unwrap();
+        (held["params"]["requestId"].clone(), sent["acts"].clone())
+    };
+    let close = json!({ "heading": { "group": "req_filters" } });
+    let edit = json!({ "edit": { "input": "req_filters.lvl.min", "text": "7" } });
+    page.cdp.click(heading);
+    let (closing, sent) = held(&mut page);
+    assert_eq!(sent, json!([close]));
+    page.cdp.click(level);
+    page.cdp.keys("7");
+    page.cdp
+        .call("Fetch.continueRequest", json!({ "requestId": closing }));
+    let (editing, sent) = held(&mut page);
+    assert_eq!(sent, json!([edit]), "the next ask carries the text");
+    let as_typed = |page: &mut Page, at: &str| {
+        assert_eq!(
+            page.cdp.eval(&format!(
+                "(() => {{ const el = {level}; \
+                   return el === null ? null : [el.value, document.activeElement === el]; }})()"
+            )),
+            json!(["7", true]),
+            "{at}: the input typed in, its text or the focus is gone"
+        );
+    };
+    as_typed(&mut page, "under the closing answer");
+
+    page.cdp.call("Fetch.disable", json!({}));
+    page.cdp
+        .reply("Fetch.continueRequest", json!({ "requestId": editing }));
+    let drawn = desk.ask(&json!({ "address": open_at, "acts": [close, edit] }));
+    let query = drawn["body"]["drawn"]["query"].clone();
+    assert!(
+        query.as_str().is_some_and(|query| !query.is_empty()),
+        "{drawn}"
+    );
+    page.cdp.until(&format!(
+        "document.getElementById('query').textContent === {query}"
+    ));
+    as_typed(&mut page, "under the edit's answer");
+    assert_eq!(address(&mut page), drawn["address"]);
+    assert_eq!(
+        page.cdp
+            .eval(&format!("{heading}.getAttribute('aria-expanded')")),
+        json!("true")
+    );
+}
