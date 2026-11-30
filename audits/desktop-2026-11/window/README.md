@@ -275,6 +275,27 @@ answered keystroke 175 ms. Each is inside the bar and close to what the
 runs above measured before the form changed (50, 46, 94, 81 and 172
 ms).
 
+### Two rulings made as it was built
+
+The brief stays as committed. Two rulings of the designing session,
+2026-11-29, answered what building found in it:
+
+1. **Which groups stand open** (the brief's decision 7). The brief let
+   a click on a heading add or remove its group whatever the group
+   held. A click on the heading of a group holding a text then changed
+   the address and nothing drawn, and blanking the text afterwards
+   closed the group under the fingers typing in it. The rule built: a
+   group is open where it holds a text or is among those a person
+   opened; an edit in a group opens it, as a click on its closed
+   heading does; and a click on the heading of a group holding a text
+   changes nothing.
+2. **One teller of a line's trouble** (the brief's decision 2). A site
+   filter is whole or not: a bound that does not read as a number
+   takes its line out until it reads, and the line says so in the
+   translation's words. The form before W3 kept the line's other bound.
+   So with a maximum set, typing `-` on the way to a minimum of `-5`
+   shows the list without that filter for one keystroke.
+
 ### What was measured
 
 - **The product**: `acq-desktop` at `f9a116d2`, the step's last commit
