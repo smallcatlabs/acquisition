@@ -17,108 +17,118 @@ player meets the panel their hands know.
   not two modes ("Yes, one panel"); a flag is Any, Yes or No; the C++
   app is not copied.
 - C46 (a surface that evaluates for itself is a second semantics),
-  C113 (a site search is a spelling of a query), C208 (the window's
-  rules link the search and the store alone), C16 (the address is the
-  state), C79 (the capture is the owner's, a governed input), C154 (a
-  retirement names what holds its property), C185 (a measurement runs
-  alone).
+  C113 (a site search is a spelling of a query), C16 (a page holds no
+  state its URL cannot rebuild), C208 (the window's rules link the
+  search and the store alone), C79 (the capture is the owner's), C154
+  (a retirement names what holds its property), C185 (a measurement
+  runs alone).
 - `crates/acquisition-search/src/trade/catalogue.rs`: `FILTERS_JSON`,
   the capture; `Disposition`; a row's `says`. The header of
-  `reference/trade-catalogue-v1.toml`: a row's shape and the keys a
-  filter's value takes.
+  `reference/trade-catalogue-v1.toml`: a row's shape and its keys.
 - `trade.rs`, `decode_json`; `trade/translate.rs`, `translate`, whose
-  `Translation` gives the `tree` and a `Clause` per filter: `at`
-  (`<group>.<filter>`), `status`, `notes`.
-- `crates/acquisition-window/src/form.rs`: the table, `Texts`, `fold`.
-- `crates/acquisition-cli/src/web/form.rs`, its module doc: how `acq
-  web` writes a form's fields as the site's query. Read; not linked,
-  moved or changed.
-- The C++ app's filters with no site filter (`acquisition-qt@da7b3cd4`,
-  `src/filters/filterspec.cpp`, as claims): Tab, Priced, Influenced,
-  Enchanted, chaos DPS, Alt. art. Its mods are W4.
+  `Translation` gives the `tree` and a `Clause` per filter with its
+  `at`, `status` and `notes`.
+- `crates/acquisition-window/src/form.rs`: the table, `Texts`, `fold`;
+  `state.rs`, `Search::is_open`: an open place is a default and a flip.
+- `crates/acquisition-cli/src/web/form.rs`, `filter_path` and
+  `emitted`: where `acq web` puts a filter in the site's query and
+  which keys it makes inputs of. Read; no file of `acq web` changes.
 - CI on `main`, by `TEMPLATE.md`'s two commands, at launch.
 
 ## Decisions
 
 1. **A line is a site filter or one of the window's own.** The site's
    lines are made once from `FILTERS_JSON`: a line a filter, in the
-   capture's groups and order, with its label and its choices. `Asks`
-   gains one variant for them, whose inputs are the keys the filter's
-   catalogue row's shape takes. *Why:* the list exists once already.
+   capture's groups and order, with its label and every choice. `Asks`
+   gains one variant for them. Its inputs are the keys a person fills,
+   by the row's shape as `emitted` has them: an option, a `min` and a
+   `max`, the socket words, a text. `disabled` is no input: a blank
+   input is off. *Why:* the list exists once already.
 2. **A site line means what the translation says.** `fold` writes the
-   site inputs' texts as the site's query object (a text that reads
-   as a number is one, any other stands as typed), `decode_json` and
-   `translate` read it, and the translation's tree is joined with the
-   own lines' and the query box's as today. The window reads no row's
-   `lands`. *Why:* C46; the CLI and the MCP tools read the same call.
-3. **What a line says of itself is the same call's.** A clause that
-   does not run, or carries notes, is told beside the line its `at`
-   names, as a `Fault` is today. A filter whose catalogue row does not
-   run is a line with no input and its row's `says`: `Texts` holds no
-   text for it, so the form cannot ask what the search will not run.
-   A group none of whose filters runs is not drawn.
-4. **The state keeps its shape.** `Texts` holds a text by input name;
-   a site input's is `<group>.<filter>.<key>`. An address naming a
-   line that is gone drops it at the read, as `State::read` does now.
-5. **A flag is Any, Yes or No.** `Asks::Ticked` is replaced by a flag
-   that means nothing, its term, or the not of its term, drawn as the
-   site's own Any, Yes, No filters are.
+   site inputs' texts as the site's query object, each filter where
+   `filter_path` puts it (a text that reads as a number is one, any
+   other stands as typed); `decode_json` and `translate` read it; the
+   translation's tree is joined with the own lines' and the query
+   box's as today. The window reads no row's `lands`, and no row or
+   line of the translation changes for the form. *Why:* C46.
+3. **What a line says of itself is the same call's.** A line is named
+   by the `at` its clause carries: `<group>.<filter>`, and `status`
+   for `status_filters.status`. A clause that does not run, or has
+   notes, is told beside its line as a `Fault` is today. A filter
+   whose row does not run (unsupported, listing only) is a line with
+   no input and its row's `says`, so `Texts` cannot hold a text the
+   search will not run. A group none of whose filters runs is not
+   drawn.
+4. **The state keeps its shape.** `Texts` holds a text by input name,
+   a site input's `<at>.<key>`. An address naming a line that is gone
+   drops it at the read, as `State::read` does now.
+5. **An own flag is Any, Yes or No.** `Asks::Ticked` is replaced by a
+   flag that means nothing, its term, or the not of its term, drawn
+   as the site's Any, Yes, No filters are. A site flag means what its
+   option translates to, which is not always a term and its not.
 6. **The own lines** are `tab`, `name`, `priced` (a flag), `query`,
-   and each of Influenced, Enchanted and chaos DPS that `acq search
+   and each C++ filter the capture has no filter for that `acq search
    --describe` can say today. One the language cannot say is not
-   built: its issue's text goes to the notes folder (`area:search`,
-   `trigger:step`). An own line names its heading: a capture group's
-   title puts it at that group's end, none is the top row, any other
-   is a group after the site's. `Group` and its headings go.
-7. **A group opens and closes in the page.** The document says which
-   groups hold a text, and those are drawn open, the rest closed. An
-   answer never closes a group. The address holds none of it.
+   built: send the designing session its issue's text (`area:search`,
+   `trigger:step`), which files it and returns the number. An own
+   line names its heading: a capture group's title puts it at that
+   group's end, none is the top row, any other is a group after the
+   site's. `Group` and its headings go.
+7. **A group is open where it holds a text or a person opened it.**
+   The state holds the groups opened by hand, in the address; a click
+   on a heading is an act that adds or removes one. A group holding a
+   text is always open, so a filter in force is never hidden.
 
 ## Find first
 
 - `git grep -n 'LINES\|Group::\|FormLine\|Asks::\|\.heading' -- crates/acquisition-window crates/acquisition-desktop tools`:
   every reader of the table and of the document's form.
-- `git grep -n 'rarity\|corrupted\|sockets\|reqlevel\|ticked' -- crates/acquisition-window/tests crates/acquisition-desktop/tests crates/acquisition-desktop/src/page tools/window-bar.py`:
-  the tests and the page code that name a line this step removes.
+- `git grep -n -w 'rarity\|sockets\|links\|colors\|linked\|reqlevel\|quality\|level\|map_tier\|ilvl\|priced\|corrupted\|fractured' -- crates/acquisition-window/tests crates/acquisition-desktop/tests crates/acquisition-desktop/src/page tools/window-bar.py`:
+  each hit is an input's name, a word of the query language or an
+  item's drawing; only the first changes.
+- `git grep -n "'input'\|'change'\|checkbox\|select" -- crates/acquisition-desktop/src/page`:
+  where the page reads a control.
 - `sed -n '1,90p' crates/acquisition-search/reference/trade-catalogue-v1.toml`:
   shapes, keys, and how a `max` of 0 and an option's `true` are read.
-- `git grep -n 'fn normal\|"min" | "max"' -- crates/acquisition-cli/src/web/form.rs`:
-  `acq web`'s rule for a number and for what is dropped as empty.
+- The C++ app's filters, as claims:
+  `git -C "$(git rev-parse --path-format=absolute --git-common-dir)/../../acquisition-qt" show da7b3cd4:src/filters/filterspec.cpp`.
+- The capture's filters:
+  `python3 -I -c "import json;[print(g['id'],f['id'],f.get('text')) for g in json.load(open('crates/acquisition-search/reference/trade-filters-2026-11-17.json'))['result'] for f in g['filters']]"`.
 
 ## Done when
 
 - `git grep -n 'reqlevel\|map_tier\|is:corrupted\|sockets\.' -- crates/acquisition-window/src`
-  prints nothing: no site filter's term is written in the window.
-- One test walks every filter of the capture, with no list of its
-  own. A filter whose row runs has inputs, and with a sample in each
-  it folds to a query that binds, the clause at its line running. One
-  whose row does not run has no input, and `Texts::set` refuses its
-  names.
-- For a table of forms (a range, an option, sockets by colour, a link
-  group, two filters together), the fold's text equals the text
-  `translate` writes of the same site query.
-- Every Any, Yes, No filter and every own flag folds Yes to a term,
-  No to its not and Any to nothing.
+  prints nothing.
+- One test walks the capture with no list of its own. The document's
+  groups, their order, each line's label and each choice are the
+  capture's. A filter whose row runs has inputs; with a sample in
+  each, and with each of its choices in turn, the fold's text equals
+  the text `translate` writes of the same site query. One whose row
+  does not run has no input, and `Texts::set` refuses its names.
+- The same equality holds for sockets by colour, a link group and two
+  filters together.
+- Every own flag folds Yes to its term, No to its not, Any to nothing.
 - In a browser: a line that does not run has no control; a number
   typed in a range filter draws the rows the window answers; a group
-  holding a text is open after a reload.
+  opened by hand and one holding a text are open after a reload.
 - `python3 -I tools/window-bar.py judge` exits 0 on three runs of the
   step's last commit that changes the product, each taken alone as
-  `desktop-window-w2b.md` has them, their lines and tables added to
+  `desktop-window-w2b.md` has them, added to
   `audits/desktop-2026-11/window/README.md` under this step's name.
-- That record lists each of the C++ app's filters beside the line
-  that states it, or the issue's file where none does.
-- The commit removing a hand-written line carries `retired X; held
-  by Y` for each test that named it.
+- That record lists each C++ filter beside the line that states it:
+  a site line that runs, one that does not, an own line, or the
+  number of the issue for a word the language lacks.
+- A commit removing a hand-written line carries `retired X; held by
+  Y` for each test that named it.
 - `tools/gate.sh` exits 0 on the step's tree.
 
 ## Not in scope
 
 - Stat filters, the finder, a name's autocomplete: W4. Columns: W3b.
-- A new word of the language: an issue (decision 6).
+- A new word of the language, a catalogue row, the translation.
 - A control for the defences' reading (C142, as displayed): later.
 - A trade URL pasted in, or a link to the site: after W4.
-- Any file of `acq web`. A second arrangement of the form.
+- A second arrangement of the form.
 
 ## Rules
 
