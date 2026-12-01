@@ -746,52 +746,60 @@ a box, and the control on a tab closes its search. Each search has a
 key of its own, made once and never again, and the searches, their
 names and which is shown come back as they were after a reload. A
 page that draws a document for another search lets go of everything
-it held of the one before. Where the tabs are wider than the bar they
-wrap onto lines of their own. The bar was taken again on it.
+it held of the one before. The tabs are a pane of their own, at most
+three lines tall, that scrolls itself. The bar was taken again on it.
 
 **The window still meets the bar in three runs taken alone.** A click
-to its card took 52 ms at worst, a place opened or closed 43 ms, a
-scroll or a jump drawn at its place 97 ms (all within 100 ms), a
-burst's last keystroke 88 ms and any answered keystroke 160 ms. Each
-is inside the bar. Against W4b's runs (42, 46, 103, 82 and 180 ms) the
-line of a scroll at its place is 6 ms shorter at its worst, in one
-jump of run 3, after a climb over the four steps before (81, 96, 89,
-103 ms); its other two runs' worsts were 81 and 79 ms. A click's worst
-is 10 ms longer, in one click of run 3, with its median level (39, 39
-and 40 ms against 39, 39 and 39). A keystroke's ask is level at the
-median (50, 53 and 49 ms against 51, 49 and 50).
+to its card took 55 ms at worst, a place opened or closed 48 ms, a
+burst's last keystroke 98 ms and any answered keystroke 176 ms. A
+scroll or a jump drawn at its place held its line in each run, 9 in
+10 within 100 ms and all within 250: its worsts were 126, 85 and 100
+ms, the 126 one jump of run 1 (468 of its 469 within 100 ms). Each is
+inside the bar.
+
+**The scroll line's worst is the longest yet.** Over the steps before
+it was 81, 96, 89 and 103 ms; here it is 126 ms in run 1 and 100 in
+run 3, each one jump. Run 1 started at a load of 8.67, a minute after
+the step's browser tests, and the load rose during run 3 (4.03 at its
+start, 7.57 at its end), with nothing else running at any run's start
+or scenario's end that the judge looks for. The runs do not say
+whether the longer jumps are that load or the page. Against W4b a
+click's median is 2 to 3 ms longer (42, 40 and 42 ms against 39, 39
+and 39), and a keystroke's ask 3 to 5 ms (56, 51 and 54 ms against
+51, 49 and 50).
+
+Two earlier sets were taken on this step and passed the judge: on the
+build, `42d025b3`, worsts 53, 46, 85, 81 and 171 ms in the order of
+the first paragraph (lines at `ae618d64`), and on the first fix of the
+tabs, `d3349b4e`, worsts 52, 43, 97, 88 and 160 ms (lines at
+`a3bb4025`). The first of those started at a load of 15.28, a minute
+after the full gate.
 
 The bar's four scenarios use one search and never switch. They show
-that what the step adds to every ask (the searches' keys read from the
+what the step adds to every ask (the searches' keys read from the
 address and written back, a tab per search in the document) and to
 every draw (the tabs settled by key, the shown search's key compared)
-does not slow the window as it stood. A switch of search was not timed.
+as it stands beside the window before it. A switch of search was not
+timed.
 
-These are the runs of `d3349b4e`, the step's last change of the
-product: the tabs made to wrap, answering the build's cold review. The
-build itself, `42d025b3`, was taken first, three runs from 07:13 that
-the judge passed (worsts 53, 46, 85, 81 and 171 ms; their lines are at
-`ae618d64`). The first of those started at a load of 15.28, a minute
-after the full gate, and that set's wheel-scroll median (34, 30, 34
-ms) and jump's time before its ask (9.1 and 9.6 ms in two runs) stood
-above this set's (26, 31, 24 ms; 1.1 to 1.3 ms).
+These are the runs of `1f967c3a`, the step's last change of the
+product.
 
 ### What was measured
 
-- **The product**: `acq-desktop` at `d3349b4e`, built with `cargo build
+- **The product**: `acq-desktop` at `1f967c3a`, built with `cargo build
   --release -p acquisition-desktop`; its binary's sha256 begins
-  `9d558428950dc70e`. Each run's own lines say the tree was clean and
-  name `d3349b4e` as the last commit under `crates`.
+  `7fd842bb83c2a7a6`. Each run's own lines say the tree was clean and
+  name `1f967c3a` as the last commit under `crates`.
 - **The tool**: `tools/window-bar.py` at `40a5babf`, unchanged.
 - **The store, the machine and the browser**: as above. A fresh `cp
   -cR` clone of `runs/desktop-window/pristine` for each run; an Apple
   M4, macOS 27.2.1, Chrome 158.0.8127.88, the viewport 1280 × 720.
-- **Alone**: the three runs one after another from 07:35 (CST) on
+- **Alone**: the three runs one after another from 07:44 (CST) on
   2026-12-01. At each run's start and at each scenario's end no build,
   gate, test, other window or daemon was running (the judge prints it).
-  The one-minute load average at the first run's start stood at 3.44,
-  after the step's tests and the release build, and fell to 2.12 by
-  the third's.
+  The one-minute load average at the runs' starts stood at 8.67, 3.99
+  and 4.03.
 - **The pristine copy**: `shasum -a 256` of every file under it before
   the first run of each set and after the last gave the four lines of
   "The pristine's hashes" above.
@@ -806,39 +814,39 @@ Run 1:
 
 | Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| keystroke | 52 | 0 | 76 | 22 | 0 | 58 | 88 | 160 | 0.1 | 50 | 4.0 |
-| click | 10 | 0 | 0 | 0 | 0 | 39 | 40 | 41 | 0.3 | 33 | 5.9 |
-| opening or closing | 20 | 0 | 0 | 0 | 0 | 26 | 34 | 39 | 0.3 | 17 | 8.3 |
-| scroll | 463 | 429 | 0 | 70 | 0 | 26 | 43 | 63 | 0.0 | 0.0 | 26 |
-| jump | 10 | 0 | 0 | 0 | 0 | 73 | 81 | 81 | 1.1 | 59 | 9.8 |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 64 | 98 | 176 | 0.1 | 56 | 4.0 |
+| click | 10 | 0 | 0 | 0 | 0 | 42 | 53 | 54 | 0.2 | 35 | 6.7 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 28 | 34 | 45 | 0.3 | 17 | 13 |
+| scroll | 459 | 430 | 0 | 75 | 0 | 31 | 46 | 68 | 0.0 | 0.0 | 31 |
+| jump | 10 | 0 | 0 | 0 | 0 | 78 | 88 | 126 | 1.1 | 62 | 13 |
 
 Run 2:
 
 | Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| keystroke | 52 | 0 | 76 | 22 | 0 | 62 | 88 | 156 | 0.1 | 53 | 4.1 |
-| click | 10 | 0 | 0 | 0 | 0 | 39 | 40 | 41 | 0.3 | 32 | 6.6 |
-| opening or closing | 20 | 0 | 0 | 0 | 0 | 28 | 33 | 43 | 0.3 | 17 | 10 |
-| scroll | 456 | 421 | 0 | 60 | 0 | 31 | 44 | 64 | 0.0 | 0.0 | 31 |
-| jump | 10 | 0 | 0 | 0 | 0 | 72 | 78 | 79 | 1.3 | 59 | 9.0 |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 62 | 90 | 175 | 0.1 | 51 | 4.4 |
+| click | 10 | 0 | 0 | 0 | 0 | 40 | 42 | 42 | 0.3 | 33 | 6.4 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 30 | 32 | 33 | 0.3 | 15 | 14 |
+| scroll | 454 | 421 | 0 | 73 | 0 | 30 | 46 | 53 | 0.0 | 0.0 | 30 |
+| jump | 10 | 0 | 0 | 0 | 0 | 72 | 84 | 85 | 1.0 | 61 | 7.0 |
 
 Run 3:
 
 | Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| keystroke | 52 | 0 | 76 | 22 | 0 | 56 | 90 | 144 | 0.1 | 49 | 4.1 |
-| click | 10 | 0 | 0 | 0 | 0 | 40 | 41 | 52 | 0.3 | 32 | 6.5 |
-| opening or closing | 20 | 0 | 0 | 0 | 0 | 28 | 32 | 38 | 0.3 | 16 | 11 |
-| scroll | 462 | 427 | 0 | 69 | 0 | 24 | 40 | 61 | 0.0 | 0.0 | 24 |
-| jump | 10 | 0 | 0 | 0 | 0 | 74 | 77 | 97 | 1.2 | 59 | 11 |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 63 | 89 | 170 | 0.1 | 54 | 4.0 |
+| click | 10 | 0 | 0 | 0 | 0 | 42 | 54 | 55 | 0.3 | 36 | 6.4 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 30 | 34 | 48 | 0.4 | 18 | 11 |
+| scroll | 453 | 417 | 0 | 74 | 0 | 32 | 47 | 70 | 0.0 | 0.0 | 32 |
+| jump | 10 | 0 | 0 | 0 | 0 | 80 | 92 | 100 | 7.7 | 64 | 4.9 |
 
 | Line | asked | run 1 | run 2 | run 3 |
 | --- | --- | --- | --- | --- |
-| 1a. a burst's last keystroke | 9 in 10 ≤ 350, all ≤ 700 | 12 of 12, worst 86: holds | 12 of 12, worst 88: holds | 12 of 12, worst 82: holds |
-| 1b. every answered keystroke | all ≤ 700 | 52 of 52, worst 160: holds | 52 of 52, worst 156: holds | 52 of 52, worst 144: holds |
-| 2. a click to its card | 9 in 10 ≤ 100, all ≤ 200 | 10 of 10, worst 41: holds | 10 of 10, worst 41: holds | 10 of 10, worst 52: holds |
-| 3. a place opened or closed | 9 in 10 ≤ 100, all ≤ 200 | 20 of 20, worst 39: holds | 20 of 20, worst 43: holds | 20 of 20, worst 38: holds |
-| 4a. a scroll at its place | 9 in 10 ≤ 100, all ≤ 250 | 473 of 473, worst 81: holds | 466 of 466, worst 79: holds | 472 of 472, worst 97: holds |
+| 1a. a burst's last keystroke | 9 in 10 ≤ 350, all ≤ 700 | 12 of 12, worst 98: holds | 12 of 12, worst 79: holds | 12 of 12, worst 79: holds |
+| 1b. every answered keystroke | all ≤ 700 | 52 of 52, worst 176: holds | 52 of 52, worst 175: holds | 52 of 52, worst 170: holds |
+| 2. a click to its card | 9 in 10 ≤ 100, all ≤ 200 | 10 of 10, worst 54: holds | 10 of 10, worst 42: holds | 10 of 10, worst 55: holds |
+| 3. a place opened or closed | 9 in 10 ≤ 100, all ≤ 200 | 20 of 20, worst 45: holds | 20 of 20, worst 33: holds | 20 of 20, worst 48: holds |
+| 4a. a scroll at its place | 9 in 10 ≤ 100, all ≤ 250 | 468 of 469, worst 126: holds | 464 of 464, worst 85: holds | 462 of 463, worst 100: holds |
 
 ## The owner's sitting
 
