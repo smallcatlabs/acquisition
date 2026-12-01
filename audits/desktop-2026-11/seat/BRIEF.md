@@ -21,8 +21,9 @@ task you could not finish is as good a result as one you could.
 - **Your world is one directory and you stay in it:**
   `/Users/tom/seat-worlds/desktop-2026-12/page-opus` (`W` below). You
   read three files in it and no others: this brief (`W/BRIEF.md`), the
-  program's own help as it prints it (`W/HELP.txt`), and the one line
-  of `W/desktop.out`, the window's address. Open no other file
+  program's own help as it prints it (`W/HELP.txt`), and what the
+  program printed when it started (`W/desktop.out`), whose first line
+  is the window's address. Open no other file
   anywhere: no source, no document, no history, no directory listing
   outside `W`, and search the web for nothing. Everything else you
   learn about the tool you learn from its window.
