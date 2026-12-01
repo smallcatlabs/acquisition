@@ -979,7 +979,7 @@ Run 3:
 ## The seat's fix round: an act names its search, and a list says of itself
 
 The record of `roadmap/briefs/desktop-window-seat1.md`, the fixes the
-owner took from the page seat (`audits/desktop-2026-11/seat/REPORT.md`,
+owner took from the page seat (`audits/desktop-2026-11/seat/REPORT-1.md`,
 faults 1, 3, 4, 6, 9, 11 and 17). An act made on what a search holds
 now names the search it was made on, and the window does it only where
 that search is still the one shown; the rows a page asks for as a
