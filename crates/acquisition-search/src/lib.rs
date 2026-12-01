@@ -188,6 +188,9 @@
 //!   sum beside each count, every bucket a term with its route.
 //! - [`mod@describe`] — the language as this build knows it (C97), and the
 //!   limits it states (C102). [`mod@show`] — one item as the deriver sees it.
+//!   [`panel`] — one item's displayed strings in the blocks and order of
+//!   GGG's item template, held to a committed extract of it: the desktop
+//!   window's card.
 //! - [`properties`] — the property fields (C114): every numeric property
 //!   the trade site's filters read, a field named by its displayed name,
 //!   defined once in the property table and read by one reader; the
@@ -363,6 +366,7 @@ mod eval;
 mod exact;
 mod group;
 pub mod json;
+pub mod panel;
 pub mod parse;
 pub mod places;
 pub mod price;

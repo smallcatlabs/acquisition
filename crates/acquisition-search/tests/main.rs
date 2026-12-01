@@ -27,6 +27,7 @@ mod membership;
 mod moved_world;
 mod next;
 mod offers;
+mod panel;
 mod percentile;
 mod price;
 mod properties;

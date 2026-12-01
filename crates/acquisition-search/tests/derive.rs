@@ -427,10 +427,78 @@ fn properties_and_requirements_are_displayed_strings() {
         [("Level", "67", "Level 67"), ("Str", "159", "159 Str")]
     );
     assert_eq!(ring.requires.as_deref(), Some("Requires Level 67, 159 Str"));
+    // the divider displays nothing, and the property after it says it
+    // stands there: where the panel starts a block
+    let divided: Vec<bool> = ring.properties.iter().map(|p| p.divided).collect();
+    assert_eq!(divided, [false, false, false, true, false]);
     // an item that requires nothing displays no row
     let gem = item(json!({"typeLine": "Portal", "requirements": []}));
     assert_eq!((gem.requires, gem.requirements.len()), (None, 0));
     assert!(ring.unread.is_empty());
+}
+
+/// Kept for the panel and never searched or printed: every top-level
+/// key ending in `Text` that holds a string or strings, by its key, the
+/// strings joined by a row break; the monster level's row; GGG's
+/// `unidentifiedTier`. A `…Text` that is neither is unread under its key,
+/// and `descrText` is read from them.
+#[test]
+fn the_texts_and_the_monster_level_are_kept_for_the_panel() {
+    let map = item(json!({
+        "typeLine": "Map", "identified": false, "monsterLevel": 83, "unidentifiedTier": 3,
+        "flavourText": ["\"Death can be outrun\r", "- Icius\r", ""], "secDescrText": "Supports attack skills.",
+        "descrText": "Travel to a Map. ", "reminderText": ["One", "Two"], "prophecyText": "",
+        "lockedText": 7, "listedText": ["a", 1]
+    }));
+    let texts: Vec<(&str, &str)> = map
+        .texts
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            ("descrText", "Travel to a Map. "),
+            ("flavourText", "\"Death can be outrun\n- Icius\n"),
+            ("reminderText", "One\nTwo"),
+            ("secDescrText", "Supports attack skills."),
+        ]
+    );
+    assert_eq!(map.descr.as_deref(), Some("Travel to a Map. "));
+    assert_eq!(map.monster_level.as_deref(), Some("Monster Level: 83"));
+    assert_eq!(map.unidentified_tier, Some(3));
+    let unread: Vec<(&acquisition_search::Part, &str)> = map
+        .unread
+        .iter()
+        .map(|u| (&u.part, u.problem.as_str()))
+        .collect();
+    assert_eq!(
+        unread,
+        [
+            (
+                &Part::Field("lockedText".into()),
+                "`lockedText` is a number, not a string"
+            ),
+            (
+                &Part::Field("listedText".into()),
+                "`listedText` holds what is not a string"
+            ),
+        ]
+    );
+    // none of them is a field of the item's document, nor a phrase's
+    let document = serde_json::to_value(&map).unwrap();
+    for key in ["texts", "monster_level", "unidentified_tier", "descr"] {
+        assert!(document.get(key).is_none(), "{key}");
+    }
+    assert!(
+        map.displayed()
+            .all(|(_, text)| !text.contains("Death") && !text.contains("Monster"))
+    );
+    // a monster level of 0 is none, as an item level of 0 is
+    assert_eq!(
+        item(json!({"typeLine": "Map", "monsterLevel": 0})).monster_level,
+        None
+    );
 }
 
 /// `derive.rs`: what a phrase is tested against — and the

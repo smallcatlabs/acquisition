@@ -90,6 +90,15 @@
 //!   owner). A phrase is tested against the row.
 //! - **The item level** is a field, `ilvl`, and a displayed string, `Item
 //!   Level: 84`, where the item has one (the owner).
+//! - **Kept for the panel, never searched** (`panel.rs`, the card in the
+//!   order of GGG's item template): every top-level key ending in `Text`
+//!   that holds a string or strings ([`Item::texts`]: a unique's flavour,
+//!   a gem's description, the help line, each under its own key and
+//!   unread there where it is neither); the monster level's row,
+//!   `Monster Level: 83`, made as the item level's is; GGG's
+//!   `unidentifiedTier`; and, on a property, that a divider of its array
+//!   stands before it ([`Property::divided`]). None is printed with the
+//!   item.
 //! - **The level required** is a field, `reqlevel`: the one `Level` row of
 //!   `requirements`, its one value as a whole number. An item with no such
 //!   row lacks it — known absence, so `-has:reqlevel` finds it — and every
@@ -243,9 +252,27 @@ pub struct Item {
     /// GGG's `descrText`, the help line beneath the item, as given: what a
     /// captured beast is known by (`class.rs`, J1). Never a displayed
     /// string a phrase is tested against, and not printed with the item:
-    /// the stored body has it.
+    /// the stored body has it. Read from [`Item::texts`].
     #[serde(skip)]
     pub descr: Option<String>,
+    /// Every top-level key of the body ending in `Text` that holds a
+    /// string or strings, by GGG's key, under the normalisation every
+    /// displayed string gets: strings are one, a row break between two
+    /// (as GGG's page joins `flavourText`). A unique's flavour, a gem's
+    /// description, the help line. None is searched, and none is printed
+    /// with the item; the panel draws them (`panel.rs`). A value that is
+    /// neither is unread under its key.
+    #[serde(skip)]
+    pub texts: std::collections::BTreeMap<String, String>,
+    /// The row GGG's `monsterLevel` is displayed as, `Monster Level: 83`,
+    /// made as [`Item::item_level`] is; its 0 is absent. Not searched,
+    /// and not printed with the item.
+    #[serde(skip)]
+    pub monster_level: Option<String>,
+    /// GGG's `unidentifiedTier` (N56), which the site's word for an
+    /// unidentified item carries. Not searched, and not printed.
+    #[serde(skip)]
+    pub unidentified_tier: Option<i64>,
     /// GGG's `icon`, the URL of the item's art on GGG's CDN, as given: the
     /// one maker of it, which `show` prints, a rows view asked for
     /// `fields: ["icon"]` copies, and one asked for `item` carries inside
@@ -315,6 +342,11 @@ pub struct Property {
     /// reading the text again. Not a key of the document: the text is.
     #[serde(skip)]
     pub pieces: Vec<Piece>,
+    /// A divider of its array (`displayMode` 4, which displays nothing)
+    /// stands before it, after a property that displays: where GGG's
+    /// panel draws a rule. Not a key of the document.
+    #[serde(skip)]
+    pub divided: bool,
 }
 
 /// One piece of a displayed row's words: its text, and where the text is
@@ -346,6 +378,19 @@ pub fn item_level_row(ilvl: i64) -> Vec<Piece> {
         Piece::words("Item Level: "),
         Piece {
             text: ilvl.to_string(),
+            value: Some(0),
+        },
+    ]
+}
+
+/// The monster level's row, `Monster Level: 83`, in its pieces, as
+/// [`item_level_row`] makes the item level's: the one maker of
+/// [`Item::monster_level`].
+pub fn monster_level_row(level: i64) -> Vec<Piece> {
+    vec![
+        Piece::words("Monster Level: "),
+        Piece {
+            text: level.to_string(),
             value: Some(0),
         },
     ]
@@ -592,6 +637,9 @@ pub fn derive(facts: Facts, body: &str) -> Item {
         reqlevel: None,
         note: None,
         descr: None,
+        texts: Default::default(),
+        monster_level: None,
+        unidentified_tier: None,
         icon: None,
         flags: Vec::new(),
         properties: Vec::new(),
@@ -619,11 +667,17 @@ pub fn derive(facts: Facts, body: &str) -> Item {
     item.rarity = item.text(&body, "rarity");
     item.frame = item.text(&body, "frameTypeId");
     item.note = item.text(&body, "note");
-    item.descr = item.text(&body, "descrText");
+    item.read_texts(&body);
+    item.descr = item.texts.get("descrText").cloned();
     item.icon = item.text(&body, "icon");
     // GGG's 0 is an item the game shows no level for: known absence
     item.ilvl = item.int(&body, "ilvl").filter(|ilvl| *ilvl != 0);
     item.item_level = item.ilvl.map(|ilvl| joined(&item_level_row(ilvl)));
+    item.monster_level = item
+        .int(&body, "monsterLevel")
+        .filter(|level| *level != 0)
+        .map(|level| joined(&monster_level_row(level)));
+    item.unidentified_tier = item.int(&body, "unidentifiedTier");
     item.stack = item.int(&body, "stackSize");
     item.cell = match (item.int(&body, "x"), item.int(&body, "y")) {
         (Some(x), Some(y)) => Some(Cell { x, y }),
@@ -834,6 +888,37 @@ impl Item {
         self.sockets = Some(sockets);
     }
 
+    /// [`Item::texts`]: each top-level key ending in `Text`, a string or
+    /// an array of strings, the strings joined by a row break.
+    fn read_texts(&mut self, body: &Map<String, Value>) {
+        for (key, value) in body.iter().filter(|(key, _)| key.ends_with("Text")) {
+            let text = match value {
+                Value::Null => continue,
+                Value::String(text) => shown(text),
+                Value::Array(strings) => {
+                    let Some(strings) = strings
+                        .iter()
+                        .map(Value::as_str)
+                        .collect::<Option<Vec<&str>>>()
+                    else {
+                        let problem = format!("`{key}` holds what is not a string");
+                        self.unread(Part::Field(key.clone()), problem);
+                        continue;
+                    };
+                    shown(&strings.join("\n"))
+                }
+                other => {
+                    let problem = format!("`{key}` is {}, not a string", json_kind(other));
+                    self.unread(Part::Field(key.clone()), problem);
+                    continue;
+                }
+            };
+            if !text.is_empty() {
+                self.texts.insert(key.clone(), text);
+            }
+        }
+    }
+
     /// A text field: absent when the key is missing or the string empty.
     fn text(&mut self, body: &Map<String, Value>, key: &str) -> Option<String> {
         match body.get(key) {
@@ -967,11 +1052,21 @@ impl Item {
                 return;
             }
         };
+        // a divider stands before the next property that displays, where
+        // one that displays stands before it
+        let mut divided = false;
+        let mut displayed = false;
         for (i, element) in elements.iter().enumerate() {
             match property(array, element) {
-                Ok(Some(property)) if array == "requirements" => self.requirements.push(property),
-                Ok(Some(property)) => self.properties.push(property),
-                Ok(None) => {}
+                Ok(Some(mut property)) => {
+                    property.divided = std::mem::take(&mut divided);
+                    displayed = true;
+                    match array {
+                        "requirements" => self.requirements.push(property),
+                        _ => self.properties.push(property),
+                    }
+                }
+                Ok(None) => divided |= displayed && is_divider(element),
                 Err(problem) => {
                     // the element's name, where it could be read: what reads
                     // that property is left open, and nothing else is
@@ -1257,9 +1352,22 @@ impl<'a> Numbers<'a> {
     }
 }
 
+/// Whether an element of a property-shaped array is a divider: its
+/// `displayMode` is 4, or `Divider`, as GGG's item template reads it.
+fn is_divider(element: &Value) -> bool {
+    match element.get("displayMode") {
+        Some(Value::Number(n)) => n.as_i64() == Some(4),
+        Some(Value::String(mode)) => mode == "Divider",
+        _ => false,
+    }
+}
+
 /// One property as displayed; `Ok(None)` for one that shows nothing (a
-/// separator, `displayMode` 4).
+/// divider, `displayMode` 4 or `Divider`).
 fn property(array: &str, element: &Value) -> Result<Option<Property>, String> {
+    if is_divider(element) {
+        return Ok(None);
+    }
     let Value::Object(p) = element else {
         return Err(format!("{}, not a property", json_kind(element)));
     };
@@ -1321,7 +1429,6 @@ fn property(array: &str, element: &Value) -> Result<Option<Property>, String> {
             }
             placed(&name, &values)
         }
-        Some(4) => Vec::new(),
         _ => return Err("a `displayMode` this deriver does not render".to_string()),
     };
     let pieces: Vec<Piece> = pieces.into_iter().filter(|p| !p.text.is_empty()).collect();
@@ -1335,6 +1442,7 @@ fn property(array: &str, element: &Value) -> Result<Option<Property>, String> {
         values,
         text,
         pieces,
+        divided: false,
     }))
 }
 
