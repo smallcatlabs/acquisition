@@ -405,7 +405,8 @@ fn a_pick_draws_its_card_and_a_page_that_opens_at_the_pick_is_shown_its_row() {
     );
     let hidden = world.ask(
         &serde_json::json!({ "address": standard(),
-        "acts": [{ "pick": { "item": "r2" } }], "rows": { "at": "pick", "count": 4 } })
+        "acts": [{ "on": { "search": "1", "act": { "pick": { "item": "r2" } } } }],
+        "rows": { "at": "pick", "count": 4 } })
         .to_string(),
     );
     assert_eq!(
@@ -646,19 +647,97 @@ fn state_shown(address: &str) -> String {
     acquisition_window::State::read(address).shown().to_string()
 }
 
-/// Every act but the four on searches is the search shown's, read as it
-/// is applied: in one ask, a search closed and then an edit, the edit
-/// lands on the search then shown and on no other.
+/// The address `document` writes, as JSON: what a test compares of a
+/// search, field by field.
+fn wire(document: &acquisition_window::Document) -> serde_json::Value {
+    serde_json::from_str(&document.address).unwrap()
+}
+
+/// An act made on a search names it, and is done only where that search
+/// is the one shown as its turn comes (the seat's fault: keys typed into
+/// the query box as a search was added landed in the new search's box).
+/// In one ask, a search added and then an act of every kind made on the
+/// search shown before: the new search is as added and the old one as it
+/// was, and the act after the one not done, a name, is done. So too for
+/// an edit made on a search closed in the same ask before it. An ask
+/// that writes such an act with no key is malformed (the state's own
+/// test, `an_act_on_a_search_with_no_key_is_malformed`).
 #[test]
-fn an_edit_after_a_close_in_one_ask_lands_on_the_search_then_shown() {
+fn an_act_made_on_a_search_not_shown_as_its_turn_comes_is_not_done_and_the_acts_after_it_are() {
+    const LIFE: &str = "explicit.stat_3299347043";
+    const FIRE: &str = "explicit.stat_3372524247";
     let mut world = world();
+    // the first search holds a text, a stat group (1) with a stat (2)
+    // and a column, so that every act below changes it where it is done
+    let first = world.after(
+        &standard(),
+        &json!([{ "edit": { "input": "query", "text": "ilvl>=1" } },
+                { "stat": { "id": LIFE } },
+                { "add_column": { "id": "misc_filters.ilvl" } }])
+        .to_string(),
+    );
+    let acts = [
+        json!({ "edit": { "input": "query", "text": "ilvl>=1 is:duplicated" } }),
+        json!({ "heading": { "group": "misc_filters" } }),
+        json!({ "group": { "kind": "count" } }),
+        json!({ "stat": { "id": FIRE } }),
+        json!({ "kind": { "group": "1", "kind": "not" } }),
+        json!({ "remove": { "line": "2" } }),
+        json!({ "toggle": { "place": "t1" } }),
+        json!({ "order": { "column": "ilvl" } }),
+        json!({ "add_column": { "id": LIFE } }),
+        json!({ "remove_column": { "id": "misc_filters.ilvl" } }),
+        json!({ "by": "item" }),
+        json!({ "pick": { "item": "r2" } }),
+        json!({ "move": "last" }),
+    ];
+    let on =
+        |search: &str, act: &serde_json::Value| json!({ "on": { "search": search, "act": act } });
+    let ask = |world: &mut crate::world::World, address: &str, acts: serde_json::Value| {
+        world.ask(
+            &json!({ "address": address, "acts": acts, "rows": { "at": { "row": 0 }, "count": 50 } })
+                .to_string(),
+        )
+    };
+    for act in &acts {
+        // done on the search shown, it changes that search
+        let done = ask(&mut world, &first.address, json!([on("1", act)]));
+        assert_ne!(
+            wire(&done)["searches"][0],
+            wire(&first)["searches"][0],
+            "{act} done changes the search"
+        );
+        // made on the search shown before one is added, it is not done
+        let added = ask(
+            &mut world,
+            &first.address,
+            json!(["add_search", on("1", act),
+                   { "name_search": { "search": "2", "name": "Named" } }]),
+        );
+        let searches = &wire(&added)["searches"];
+        assert_eq!(
+            searches[0],
+            wire(&first)["searches"][0],
+            "{act}: the old search"
+        );
+        assert_eq!(
+            searches[1],
+            json!({ "key": 2, "name": "Named" }),
+            "{act}: the new search is as added, and named"
+        );
+        assert_eq!(added.search, "2", "{act}");
+    }
+
+    // a search closed, then an edit made on it: the edit lands nowhere
     let three = world.after(
         &standard(),
         r#"["add_search","add_search",{"show_search":{"search":"2"}}]"#,
     );
-    let acted = world.after(
+    let acted = ask(
+        &mut world,
         &three.address,
-        r#"[{"close_search":{"search":"2"}},{"edit":{"input":"name","text":"bulk"}}]"#,
+        json!([{ "close_search": { "search": "2" } },
+               on("2", &json!({ "edit": { "input": "name", "text": "bulk" } }))]),
     );
     let held: Vec<(String, String)> = state(&acted)
         .searches()
@@ -674,7 +753,7 @@ fn an_edit_after_a_close_in_one_ask_lands_on_the_search_then_shown() {
         held,
         [
             ("1".to_string(), String::new()),
-            ("3".to_string(), "bulk".to_string())
+            ("3".to_string(), String::new())
         ]
     );
     assert_eq!(acted.search, "3");

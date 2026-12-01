@@ -31,8 +31,16 @@
 //! shown, named or closed (`State::add_search` and the rest). Named by
 //! its place instead, the search after a closed one would take its
 //! name, and an act sent before the close would land on another
-//! search. Every other act is the search shown's, as the acts before it
-//! left the state.
+//! search.
+//!
+//! **An act on a search names the search** ([`Act::On`]). Every act but
+//! the window's own (the league, and the four above) is made on what one
+//! search holds, and carries the key of the search the page had drawn
+//! as a person made it: the types hold no such act without one. It is
+//! done only where that search is the one shown as its turn comes, and
+//! is otherwise not done, so keys typed as a search is added, or a click
+//! made as one is closed, never land on another search. The acts after
+//! it are done as ever.
 //!
 //! **Which places stand open** is a default and a flip
 //! ([`Search::is_open`]; the user guide's page on searching, at
@@ -785,10 +793,31 @@ impl From<&Search> for WireSearch {
     }
 }
 
-/// What a person did.
+/// What a person did: an act of the window's own, or one made on what a
+/// search holds, which names that search (the module doc).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Act {
+    /// An act made on the search whose key is `search`, the one the page
+    /// had drawn as the person made it: done only where that search is
+    /// the one shown as its turn comes.
+    On { search: String, act: SearchAct },
+    /// Chose where the window stands.
+    League(League),
+    /// Clicked the control that adds a search.
+    AddSearch,
+    /// Clicked a search's tab, by the search's key.
+    ShowSearch { search: String },
+    /// Named a search in its tab, by its key: the name as typed.
+    NameSearch { search: String, name: String },
+    /// Clicked the control that closes a search, by its key.
+    CloseSearch { search: String },
+}
+
+/// What a person did to what one search holds ([`Act::On`]).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum SearchAct {
     /// Typed in an input of the form, or chose one of its list: the
     /// input's whole text from here on.
     Edit { input: String, text: String },
@@ -821,20 +850,10 @@ pub enum Act {
     RemoveColumn { id: String },
     /// Chose how the list is laid out.
     By(By),
-    /// Chose where the window stands.
-    League(League),
     /// Clicked an item's row, by the item's id.
     Pick { item: String },
     /// Pressed a key that moves the pick.
     Move(Move),
-    /// Clicked the control that adds a search.
-    AddSearch,
-    /// Clicked a search's tab, by the search's key.
-    ShowSearch { search: String },
-    /// Named a search in its tab, by its key: the name as typed.
-    NameSearch { search: String, name: String },
-    /// Clicked the control that closes a search, by its key.
-    CloseSearch { search: String },
 }
 
 /// Where a key moves the pick, over the rows as they are laid out. The
@@ -905,7 +924,7 @@ pub struct Ask {
 
 #[cfg(test)]
 mod tests {
-    use super::{Act, Ask, At, By, League, Move, Search, SearchKey, State, Wanted};
+    use super::{Act, Ask, At, By, League, Move, Search, SearchAct, SearchKey, State, Wanted};
     use crate::form;
 
     #[test]
@@ -1323,30 +1342,38 @@ mod tests {
 
     #[test]
     fn an_ask_reads_from_the_json_a_page_sends() {
-        let ask: Ask = serde_json::from_str(
-            r#"{"address": "{}", "rows": {"at": {"row": 120}, "count": 40}, "acts": [
-                {"edit": {"input": "name", "text": "tabula"}},
-                {"toggle": {"place": "t1"}},
-                {"heading": {"group": "misc_filters"}},
-                {"group": {"kind": "count"}},
-                {"stat": {"id": "explicit.stat_3299347043", "group": "1"}},
-                {"stat": {"id": "explicit.stat_3299347043"}},
-                {"kind": {"group": "1", "kind": "not"}},
-                {"remove": {"line": "2"}},
-                {"order": {"column": "quality"}},
-                {"add_column": {"id": "misc_filters.ilvl"}},
-                {"remove_column": {"id": "misc_filters.ilvl"}},
-                {"by": "item"},
-                {"league": {"realm": "pc", "name": "Standard"}},
-                {"pick": {"item": "r1"}},
-                {"move": {"by": -1}},
-                {"move": "last"},
-                "add_search",
-                {"show_search": {"search": "2"}},
-                {"name_search": {"search": "2", "name": "Rings"}},
-                {"close_search": {"search": "2"}}]}"#,
-        )
-        .unwrap();
+        let on = |act: &str| format!(r#"{{"on": {{"search": "1", "act": {act}}}}}"#);
+        let acts = [
+            r#"{"edit": {"input": "name", "text": "tabula"}}"#,
+            r#"{"toggle": {"place": "t1"}}"#,
+            r#"{"heading": {"group": "misc_filters"}}"#,
+            r#"{"group": {"kind": "count"}}"#,
+            r#"{"stat": {"id": "explicit.stat_3299347043", "group": "1"}}"#,
+            r#"{"stat": {"id": "explicit.stat_3299347043"}}"#,
+            r#"{"kind": {"group": "1", "kind": "not"}}"#,
+            r#"{"remove": {"line": "2"}}"#,
+            r#"{"order": {"column": "quality"}}"#,
+            r#"{"add_column": {"id": "misc_filters.ilvl"}}"#,
+            r#"{"remove_column": {"id": "misc_filters.ilvl"}}"#,
+            r#"{"by": "item"}"#,
+            r#"{"pick": {"item": "r1"}}"#,
+            r#"{"move": {"by": -1}}"#,
+            r#"{"move": "last"}"#,
+        ]
+        .map(on);
+        let own = [
+            r#"{"league": {"realm": "pc", "name": "Standard"}}"#,
+            r#""add_search""#,
+            r#"{"show_search": {"search": "2"}}"#,
+            r#"{"name_search": {"search": "2", "name": "Rings"}}"#,
+            r#"{"close_search": {"search": "2"}}"#,
+        ];
+        let text = format!(
+            r#"{{"address": "{{}}", "rows": {{"at": {{"row": 120}}, "count": 40}}, "acts": [{}, {}]}}"#,
+            acts.join(", "),
+            own.join(", ")
+        );
+        let ask: Ask = serde_json::from_str(&text).unwrap();
         assert_eq!(ask.address, "{}");
         assert_eq!(
             ask.rows,
@@ -1356,21 +1383,25 @@ mod tests {
             }
         );
         assert_eq!(ask.acts.len(), 20);
+        let on = |act: SearchAct| Act::On {
+            search: "1".to_string(),
+            act,
+        };
         assert_eq!(
             ask.acts[5],
-            Act::Stat {
+            on(SearchAct::Stat {
                 id: "explicit.stat_3299347043".to_string(),
                 group: None
-            }
+            })
         );
         assert_eq!(
             ask.acts[9],
-            Act::AddColumn {
+            on(SearchAct::AddColumn {
                 id: "misc_filters.ilvl".to_string()
-            }
+            })
         );
-        assert_eq!(ask.acts[14], Act::Move(Move::By(-1)));
-        assert_eq!(ask.acts[15], Act::Move(Move::Last));
+        assert_eq!(ask.acts[13], on(SearchAct::Move(Move::By(-1))));
+        assert_eq!(ask.acts[14], on(SearchAct::Move(Move::Last)));
         assert_eq!(ask.acts[16], Act::AddSearch);
         assert_eq!(
             ask.acts[18],
@@ -1383,5 +1414,28 @@ mod tests {
             serde_json::from_str(r#"{"rows": {"at": "pick", "count": 30}}"#).unwrap();
         assert_eq!((opening.address.as_str(), opening.rows.at), ("", At::Pick));
         assert!(serde_json::from_str::<Ask>(r#"{"adress": ""}"#).is_err());
+    }
+
+    /// An act made on what a search holds names the search, or it is no
+    /// act: written bare, with no key, with a key beside it rather than
+    /// around it, or around an act of the window's own, the ask is
+    /// malformed.
+    #[test]
+    fn an_act_on_a_search_with_no_key_is_malformed() {
+        for acts in [
+            r#"[{"edit": {"input": "name", "text": "b"}}]"#,
+            r#"[{"pick": {"item": "r1"}}]"#,
+            r#"[{"move": "last"}]"#,
+            r#"[{"by": "item"}]"#,
+            r#"[{"on": {"act": {"edit": {"input": "name", "text": "b"}}}}]"#,
+            r#"[{"on": {"search": "1"}}]"#,
+            r#"[{"on": {"search": "1", "act": {"edit": {"input": "name", "text": "b"}}, "more": 1}}]"#,
+            r#"[{"search": "1", "edit": {"input": "name", "text": "b"}}]"#,
+            r#"[{"on": {"search": "1", "act": "add_search"}}]"#,
+            r#"[{"on": {"search": "1", "act": {"league": {"realm": "pc", "name": "Standard"}}}}]"#,
+        ] {
+            let ask = format!(r#"{{"acts": {acts}}}"#);
+            assert!(serde_json::from_str::<Ask>(&ask).is_err(), "{acts}");
+        }
     }
 }

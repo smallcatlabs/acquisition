@@ -4,7 +4,8 @@
 // say: what is drawn is the document's, and how it looks the stylesheet's.
 //
 // An input's text is written only where it differs from the document's
-// and no edit of it waits; focus and selection are never moved. A group
+// and no edit of it made on the search drawn waits (the asker says
+// which, `editing`); focus and selection are never moved. A group
 // of the form has one heading for as long as the page stands, so a
 // heading keeps the focus through the answer to its own click. Its lines
 // are built again only where the document draws others (it opened, or

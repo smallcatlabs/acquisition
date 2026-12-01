@@ -82,6 +82,12 @@ fn held_ask(page: &mut Page) -> (Value, Value) {
     (held, acts)
 }
 
+/// `act` as a page sends it, made on the search the window opens on,
+/// whose key is 1 (`Act::On`).
+fn on(act: Value) -> Value {
+    json!({ "on": { "search": "1", "act": act } })
+}
+
 /// The long tab opened by a click on its head, once its rows are drawn.
 fn open_bulk(page: &mut Page) {
     page.cdp
@@ -624,7 +630,10 @@ fn text_typed_while_an_ask_is_held_is_never_rewritten() {
     };
     page.cdp.keys("b");
     let (first, sent) = held_ask(&mut page);
-    assert_eq!(sent, json!([{ "edit": { "input": "name", "text": "b" } }]));
+    assert_eq!(
+        sent,
+        json!([on(json!({ "edit": { "input": "name", "text": "b" } }))])
+    );
     page.cdp.keys("ulk 0007");
     page.cdp
         .eval(&format!("{NAME}.setSelectionRange(2, 5); true"));
@@ -634,11 +643,13 @@ fn text_typed_while_an_ask_is_held_is_never_rewritten() {
     let (second, sent) = held_ask(&mut page);
     assert_eq!(
         sent,
-        json!([{ "edit": { "input": "name", "text": "bulk 0007" } }]),
+        json!([on(
+            json!({ "edit": { "input": "name", "text": "bulk 0007" } })
+        )]),
         "the next ask carries the whole text"
     );
     let drawn = desk.ask(&json!({ "address": opened_at,
-        "acts": [{ "edit": { "input": "name", "text": "b" } }] }));
+        "acts": [on(json!({ "edit": { "input": "name", "text": "b" } }))] }));
     assert_eq!(
         page.cdp
             .eval("document.getElementById('query').textContent"),
@@ -757,7 +768,7 @@ fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
     page.cdp
         .until("document.getElementById('list-pane').classList.contains('refused')");
     let refusal = desk.ask(&json!({ "address": before,
-        "acts": [{ "edit": { "input": "query", "text": "rarity=" } }] }));
+        "acts": [on(json!({ "edit": { "input": "query", "text": "rarity=" } }))] }));
     let words = refusal["body"]["refused"]["error"]["message"].clone();
     assert!(words.is_string(), "{refusal}");
     page.cdp.until(&format!(
@@ -848,7 +859,7 @@ fn a_group_opens_at_its_heading_and_a_site_filter_draws_the_rows_the_window_answ
     page.cdp.click(&ilvl);
     page.cdp.keys("84");
     let typed = desk.ask(&json!({ "address": before,
-        "acts": [{ "edit": { "input": "misc_filters.ilvl.min", "text": "84" } }] }));
+        "acts": [on(json!({ "edit": { "input": "misc_filters.ilvl.min", "text": "84" } }))] }));
     let query = typed["body"]["drawn"]["query"].clone();
     assert!(
         query.as_str().is_some_and(|query| !query.is_empty()),
@@ -940,8 +951,8 @@ fn a_heading_keeps_the_focus_and_an_input_typed_in_outlives_its_groups_closing_a
 
     // a closing click, its ask held; then a text typed in the group
     page.cdp.hold("*/ask");
-    let close = json!({ "heading": { "group": "req_filters" } });
-    let edit = json!({ "edit": { "input": "req_filters.lvl.min", "text": "7" } });
+    let close = on(json!({ "heading": { "group": "req_filters" } }));
+    let edit = on(json!({ "edit": { "input": "req_filters.lvl.min", "text": "7" } }));
     page.cdp.click(heading);
     let (closing, sent) = held_ask(&mut page);
     assert_eq!(sent, json!([close]));
@@ -1009,7 +1020,9 @@ fn an_answer_the_page_cannot_draw_does_not_strand_the_text_typed_meanwhile() {
     let (second, sent) = held_ask(&mut page);
     assert_eq!(
         sent,
-        json!([{ "edit": { "input": "name", "text": "bulk 0007" } }]),
+        json!([on(
+            json!({ "edit": { "input": "name", "text": "bulk 0007" } })
+        )]),
         "the next ask carries the whole text"
     );
     let words = page.cdp.eval(said);
@@ -1201,8 +1214,8 @@ fn a_stat_is_picked_by_the_finder_bounded_grouped_and_kept_through_a_reload() {
     // one built with its line, through every answer that draws the line
     let lined = |text: &str| {
         desk.ask(&json!({ "address": opened_at, "acts": [
-            { "heading": { "group": "stats" } }, { "stat": { "id": LIFE } },
-            { "edit": { "input": "2.min", "text": text } }] }))
+            on(json!({ "heading": { "group": "stats" } })), on(json!({ "stat": { "id": LIFE } })),
+            on(json!({ "edit": { "input": "2.min", "text": text } }))] }))
     };
     let line = "document.querySelector('.line.stat[data-key=\"2\"]')";
     page.cdp.eval(&format!("window.lineBuilt = {line}; true"));
@@ -1258,9 +1271,9 @@ fn a_stat_is_picked_by_the_finder_bounded_grouped_and_kept_through_a_reload() {
     page.cdp.click(&input("3.min"));
     page.cdp.keys("1");
     let counted = desk.ask(&json!({ "address": bounded["address"], "acts": [
-        { "group": { "kind": "count" } }, { "stat": { "id": FIRE, "group": "3" } },
-        { "edit": { "input": "4.min", "text": "30" } },
-        { "edit": { "input": "3.min", "text": "1" } }] }));
+        on(json!({ "group": { "kind": "count" } })), on(json!({ "stat": { "id": FIRE, "group": "3" } })),
+        on(json!({ "edit": { "input": "4.min", "text": "30" } })),
+        on(json!({ "edit": { "input": "3.min", "text": "1" } }))] }));
     let query = counted["body"]["drawn"]["query"].clone();
     assert_ne!(query, bounded["body"]["drawn"]["query"], "{counted}");
     page.cdp.until(&format!(
@@ -2054,4 +2067,58 @@ fn a_switch_of_search_lets_go_all_the_page_held_of_the_one_before() {
         json!([0, 0, 0, ""]),
         "the refused search shows nothing of the other's"
     );
+}
+
+/// Keys typed as a search is added stay in the search they were typed
+/// in (the seat's fault: the new search's query box held the old one's
+/// text, and the keys merged into it). With a text in the query box, the
+/// control that adds a search is clicked and its ask held; keys typed in
+/// the box meanwhile are an edit made on the first search, which the
+/// window does not do once the new one is shown. The new search's box
+/// is drawn empty and stays so, and the first search's text is as it
+/// was, in the address and in its box once its tab is clicked.
+#[test]
+fn keys_typed_as_a_search_is_added_stay_out_of_the_new_search() {
+    let (_scratch, desk, mut page) = opened_holding("added", &["--league", "Standard"], 1000, 600);
+    shown(&mut page, &desk, "1");
+    page.cdp.click(QUERY);
+    page.cdp.keys("ilvl>=1");
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('ilvl>=1')");
+
+    page.cdp.hold("*/ask");
+    page.cdp.click(ADDS);
+    let (adding, sent) = held_ask(&mut page);
+    assert_eq!(sent, json!(["add_search"]));
+    page.cdp.click(QUERY);
+    page.cdp.keys(" is:duplicated");
+    assert_eq!(
+        page.cdp.eval(&format!("{QUERY}.value")),
+        json!("ilvl>=1 is:duplicated"),
+        "typed while the add is held"
+    );
+    page.cdp.let_go(&adding);
+    let (typed, sent) = held_ask(&mut page);
+    assert_eq!(
+        sent,
+        json!([on(json!({ "edit": { "input": "query", "text": "ilvl>=1 is:duplicated" } }))]),
+        "the keys ride the next ask as an edit made on the first search"
+    );
+    assert_eq!(
+        page.cdp.eval(&format!("{QUERY}.value")),
+        json!(""),
+        "the new search's box, drawn under the add's answer"
+    );
+    page.cdp.hold_no_more();
+    page.cdp.let_go(&typed);
+    shown(&mut page, &desk, "2");
+    page.cdp.until("document.getElementById('query').textContent === ''");
+    assert_eq!(page.cdp.eval(&format!("{QUERY}.value")), json!(""));
+    let held: Value = serde_json::from_str(&address(&mut page)).unwrap();
+    assert_eq!(held["searches"][0]["form"], json!({ "query": "ilvl>=1" }));
+    assert_eq!(held["searches"][1], json!({ "key": 2, "name": "Search 2" }));
+
+    page.cdp.click(&tab("1"));
+    shown(&mut page, &desk, "1");
+    page.cdp.until(&format!("{QUERY}.value === 'ilvl>=1'"));
 }

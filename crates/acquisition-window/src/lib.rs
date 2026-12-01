@@ -112,5 +112,5 @@ pub mod stats;
 pub mod window;
 
 pub use document::Document;
-pub use state::{Act, Ask, At, By, League, Move, SearchKey, State, Wanted};
+pub use state::{Act, Ask, At, By, League, Move, SearchAct, SearchKey, State, Wanted};
 pub use window::Window;

@@ -10,7 +10,7 @@
 // pick empties the finder and gives up the focus, which the line it
 // adds takes as the drawer builds it.
 //
-// A pick is an act like any other, sent through the asker: what it
+// A pick is an act on the search drawn, sent through the asker: what it
 // names is in `PICKS`, by the finder's kind (a stat finder's adds a stat
 // line, the value finder's a column), and where the picked entry goes is
 // read off the finder's own element as the drawer built it.
@@ -110,7 +110,7 @@ const Finder = (() => {
   function pick(finder, option) {
     if (!option || option.getAttribute('aria-disabled') === 'true') return;
     Drawer.expectPick(finder);
-    Asker.act(PICKS[finder.dataset.finder](finder, option.dataset.id));
+    Asker.on(PICKS[finder.dataset.finder](finder, option.dataset.id));
     empty(finder);
     // the keys typed until the pick is answered are not this box's
     boxOf(finder).blur();

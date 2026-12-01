@@ -4,9 +4,15 @@
 // It holds the address, the acts not yet sent and the one ask in
 // flight. An act made while an ask is in flight waits, and every act
 // waiting rides the next ask, sent as the answer lands: so no answer
-// arrives out of order, none is discarded, and each is drawn. An edit of
-// the input the last act waiting edits takes that act's place: edits of
-// one input waiting side by side are one. A failed ask's acts wait again,
+// arrives out of order, none is discarded, and each is drawn. An act on
+// what a search holds (`on`) names the search the last document drawn
+// shows, as the person made it, and the window does it only where that
+// search is still the one shown; one made before any document is drawn
+// is on nothing and is not sent. An edit of the input the last act
+// waiting edits, on the same search, takes that act's place: edits of
+// one input waiting side by side are one. The drawer leaves an input as
+// typed only for a waiting edit made on the search it draws. A failed
+// ask's acts wait again,
 // before any made since, and ride the next ask the page makes. An answer
 // that cannot be drawn stops nothing: its address is held, the failure is
 // said, and what waits is sent as after any answer. A finder's ask
@@ -34,24 +40,35 @@ const Asker = (() => {
   // list is another
   let atPick = true;
   let wanted = null;
+  // the key of the search the last document drawn shows: what an act on
+  // a search is made on
+  let shown = null;
+
+  // an act's edit, where it is an edit made on a search
+  const editOf = (act) => (act.on && act.on.act.edit ? act.on : null);
 
   function queue(acts) {
     for (const act of acts) {
       const last = waiting[waiting.length - 1];
-      if (act.edit && last && last.edit && last.edit.input === act.edit.input) {
+      const edit = editOf(act);
+      const before = last && editOf(last);
+      if (edit && before && before.search === edit.search && before.act.edit.input === edit.act.edit.input) {
         waiting[waiting.length - 1] = act;
       } else {
         waiting.push(act);
       }
-      if (act.move !== undefined || act === 'add_search' || act.show_search || act.close_search) {
+      if ((act.on && act.on.act.move !== undefined) || act === 'add_search' || act.show_search
+        || act.close_search) {
         atPick = true;
       }
     }
   }
 
-  // the inputs an act waiting edits, which the drawer leaves as typed
-  function editing() {
-    return new Set(waiting.filter((act) => act.edit).map((act) => act.edit.input));
+  // the inputs an act waiting edits on the search `search`, which the
+  // drawer leaves as typed where it draws that search
+  function editing(search) {
+    return new Set(waiting.filter((act) => editOf(act) && act.on.search === search)
+      .map((act) => act.on.act.edit.input));
   }
 
   function send() {
@@ -84,10 +101,11 @@ const Asker = (() => {
           return;
         }
         address = body.address;
+        shown = body.search;
         try {
           history.replaceState(null, '', '#' + encodeURIComponent(address));
           Drawer.failed(null);
-          Drawer.draw(body, editing());
+          Drawer.draw(body, editing(shown));
         } catch (e) {
           console.error(e);
           Drawer.failed(`The page could not draw the last answer (${e.message}).`);
@@ -117,8 +135,16 @@ const Asker = (() => {
       wanted = rows;
       send();
     },
+    // an act of the window's own: the league, or adding, showing,
+    // naming or closing a search
     act(act) {
       queue([act]);
+      send();
+    },
+    // an act made on what the search drawn holds
+    on(act) {
+      if (shown === null) return;
+      queue([{ on: { search: shown, act } }]);
       send();
     },
     rows() {

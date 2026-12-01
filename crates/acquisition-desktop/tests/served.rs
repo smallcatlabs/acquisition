@@ -140,13 +140,26 @@ fn the_world_is_as_it_was_before_the_window_read_it() {
     let opened =
         desk.ask(&json!({ "address": address_of(&desk), "rows": { "at": "pick", "count": 40 } }));
     let mut address = opened["address"].as_str().expect("an address").to_string();
+    // an act made on the search the window opens on
+    let on = |act: serde_json::Value| json!({ "on": { "search": "1", "act": act } });
     for acts in [
-        json!([{ "toggle": { "place": harness::BULK_TAB } }]),
-        json!([{ "edit": { "input": "name", "text": "bulk 1" } }, { "move": "last" }]),
-        json!([{ "order": { "column": "ilvl" } }, { "by": "item" }]),
-        json!([{ "pick": { "item": "b0007" } }, { "move": { "by": 3 } }]),
-        json!([{ "edit": { "input": "query", "text": "rarity=" } }]),
-        json!([{ "league": { "realm": "pc", "name": "Hardcore" } }, { "pick": { "item": harness::seeded::HOSTILE_ITEM } }]),
+        json!([on(json!({ "toggle": { "place": harness::BULK_TAB } }))]),
+        json!([
+            on(json!({ "edit": { "input": "name", "text": "bulk 1" } })),
+            on(json!({ "move": "last" }))
+        ]),
+        json!([
+            on(json!({ "order": { "column": "ilvl" } })),
+            on(json!({ "by": "item" }))
+        ]),
+        json!([
+            on(json!({ "pick": { "item": "b0007" } })),
+            on(json!({ "move": { "by": 3 } }))
+        ]),
+        json!([on(
+            json!({ "edit": { "input": "query", "text": "rarity=" } })
+        )]),
+        json!([{ "league": { "realm": "pc", "name": "Hardcore" } }, on(json!({ "pick": { "item": harness::seeded::HOSTILE_ITEM } }))]),
     ] {
         let answered = desk.ask(&json!({ "address": address, "acts": acts, "rows": { "at": { "row": 0 }, "count": 60 } }));
         address = answered["address"]

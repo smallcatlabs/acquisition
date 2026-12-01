@@ -17,7 +17,7 @@ use crate::document::{
 use crate::form::{self, Asks, Folded, Meant, Takes, Told};
 use crate::kept::Kept;
 use crate::outline::{self, Counted, Items, Listing, Outline, Segment, Stood, Stretch, Under};
-use crate::state::{Act, Ask, At, By, League, Move, Search, State, Wanted};
+use crate::state::{Act, Ask, At, By, League, Move, Search, SearchAct, State, Wanted};
 use crate::stats;
 
 /// The key of the places counted under a query: the corpus's basis, the
@@ -64,14 +64,17 @@ impl Window {
     ///    every part of it from that one corpus. An ask whose state is
     ///    refused throughout reads no corpus.
     ///
-    /// **An act.** `Edit`, `Heading`, `Group`, `Stat`, `Kind`, `Remove`,
-    /// `Order`, `AddColumn`, `RemoveColumn`, `By`, `League` and `Pick`
-    /// change the search shown or where the window stands, by the
-    /// state's own mutators: the search shown as the acts before left
-    /// it, so an edit after a search is closed lands on the one then
-    /// shown. `AddSearch`, `ShowSearch`, `NameSearch` and `CloseSearch`
-    /// change the searches, each naming a search by its key but the
-    /// first (`State::add_search` and the rest). `Toggle` flips a place of the list as the acts before
+    /// **An act.** `League` changes where the window stands, and
+    /// `AddSearch`, `ShowSearch`, `NameSearch` and `CloseSearch` change
+    /// the searches, each naming a search by its key but the first
+    /// (`State::add_search` and the rest). Every other act is made on a
+    /// search and names it (`Act::On`): it is done only where the search
+    /// it names is the one shown as the acts before left the state, and
+    /// otherwise changes nothing, so an edit made on a search before it
+    /// was closed, or before another was added, lands on no other
+    /// search. Done, `Edit`, `Heading`, `Group`, `Stat`, `Kind`,
+    /// `Remove`, `Order`, `AddColumn`, `RemoveColumn`, `By` and `Pick`
+    /// change the search shown by the state's own mutators. `Toggle` flips a place of the list as the acts before
     /// it left it: whether it is a folder is the counted places' to say
     /// ([`Counted::spot`]), whether a filter is in hand the fold's
     /// (`Folded::filters`). A place that list does not hold changes
@@ -143,41 +146,27 @@ impl Window {
         let mut reveal = None;
         // a move's row is revealed while no later act changes the state
         for act in &ask.acts {
-            let before = (!matches!(act, Act::Move(_))).then(|| state.clone());
+            let before = (!matches!(
+                act,
+                Act::On {
+                    act: SearchAct::Move(_),
+                    ..
+                }
+            ))
+            .then(|| state.clone());
             match act {
-                Act::Edit { input, text } => state.search_mut().edit(input, text),
-                Act::Heading { group } => state.search_mut().heading(group),
-                Act::Group { kind } => state.search_mut().add_group(kind),
-                Act::Stat { id, group } => state.search_mut().add_stat(id, group.as_deref()),
-                Act::Kind { group, kind } => state.search_mut().set_kind(group, kind),
-                Act::Remove { line } => state.search_mut().remove(line),
-                Act::Order { column } => state.search_mut().order_by(column),
-                Act::AddColumn { id } => state.search_mut().add_column(id),
-                Act::RemoveColumn { id } => state.search_mut().remove_column(id),
-                Act::By(by) => state.search_mut().lay_out(*by),
+                Act::On { search, act } if *search == state.shown().to_string() => {
+                    if let Some(row) = lists.act(&mut state, act)? {
+                        reveal = Some(row);
+                    }
+                }
+                // made on a search not shown as its turn comes: not done
+                Act::On { .. } => {}
                 Act::League(league) => state.stand_in(league),
-                Act::Pick { item } => state.search_mut().pick_item(Some(item.clone())),
                 Act::AddSearch => state.add_search(),
                 Act::ShowSearch { search } => state.show_search(search),
                 Act::NameSearch { search, name } => state.name_search(search, name),
                 Act::CloseSearch { search } => state.close_search(search),
-                Act::Toggle { place } => {
-                    if let Some(listed) = lists.listed(&state)?
-                        && let Some(spot) = listed.counted.spot(place)
-                    {
-                        let (folder, filtered) =
-                            (spot.kind == Kind::Folder, listed.meant.filters());
-                        state.search_mut().toggle(place, folder, filtered);
-                    }
-                }
-                Act::Move(by) => {
-                    if let Some(listed) = lists.listed(&state)?
-                        && let Some((row, id)) = listed.moved(state.search(), *by)?
-                    {
-                        state.search_mut().pick_item(Some(id));
-                        reveal = Some(row);
-                    }
-                }
             }
             if before.is_some_and(|before| before != state) {
                 reveal = None;
@@ -222,6 +211,42 @@ struct Lists<'w> {
 }
 
 impl Lists<'_> {
+    /// `act` done on the search `state` shows (`Window::ask`'s doc, "An
+    /// act"): the row a move lands on, where it is one.
+    fn act(&mut self, state: &mut State, act: &SearchAct) -> Result<Option<usize>, SearchError> {
+        let search = state.search_mut();
+        match act {
+            SearchAct::Edit { input, text } => search.edit(input, text),
+            SearchAct::Heading { group } => search.heading(group),
+            SearchAct::Group { kind } => search.add_group(kind),
+            SearchAct::Stat { id, group } => search.add_stat(id, group.as_deref()),
+            SearchAct::Kind { group, kind } => search.set_kind(group, kind),
+            SearchAct::Remove { line } => search.remove(line),
+            SearchAct::Order { column } => search.order_by(column),
+            SearchAct::AddColumn { id } => search.add_column(id),
+            SearchAct::RemoveColumn { id } => search.remove_column(id),
+            SearchAct::By(by) => search.lay_out(*by),
+            SearchAct::Pick { item } => search.pick_item(Some(item.clone())),
+            SearchAct::Toggle { place } => {
+                if let Some(listed) = self.listed(state)?
+                    && let Some(spot) = listed.counted.spot(place)
+                {
+                    let (folder, filtered) = (spot.kind == Kind::Folder, listed.meant.filters());
+                    state.search_mut().toggle(place, folder, filtered);
+                }
+            }
+            SearchAct::Move(by) => {
+                if let Some(listed) = self.listed(state)?
+                    && let Some((row, id)) = listed.moved(state.search(), *by)?
+                {
+                    state.search_mut().pick_item(Some(id));
+                    return Ok(Some(row));
+                }
+            }
+        }
+        Ok(None)
+    }
+
     /// The list of `state` as it stands: none with no league or a form
     /// that makes no query. The corpus is the holder's for the league's
     /// realm, the listing kept under it and the league, the counted

@@ -183,10 +183,12 @@ PROBE = r"""
   }, true);
 
   // ---- the asks
+  // what an ask carries made on a search, each act as the page made it
+  const made = (ask) => ask.sent.filter((a) => a && a.on).map((a) => a.on.act);
   const carries = (ask, act) => {
-    if (act.kind === 'key') return ask.sent.some((a) => a.edit && a.edit.input === act.input && a.edit.text === act.text);
-    if (act.kind === 'click') return ask.sent.some((a) => a.pick && a.pick.item === act.id);
-    if (act.kind === 'toggle') return ask.sent.some((a) => a.toggle && a.toggle.place === act.place);
+    if (act.kind === 'key') return made(ask).some((a) => a.edit && a.edit.input === act.input && a.edit.text === act.text);
+    if (act.kind === 'click') return made(ask).some((a) => a.pick && a.pick.item === act.id);
+    if (act.kind === 'toggle') return made(ask).some((a) => a.toggle && a.toggle.place === act.place);
     return false;
   };
   const responses = new WeakMap();
@@ -209,7 +211,7 @@ PROBE = r"""
       if (act.kind === 'scroll' || act.ask !== null) continue;
       if (carries(ask, act)) {
         act.ask = ask.i;
-      } else if (act.kind === 'key' && ask.sent.some((a) => a.edit && a.edit.input === act.input)) {
+      } else if (act.kind === 'key' && made(ask).some((a) => a.edit && a.edit.input === act.input)) {
         act.replaced = true;
         end(act, 'overtaken');
       } else {
