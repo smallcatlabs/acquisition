@@ -127,10 +127,10 @@ is C172's (the models' work).
   --grep='^Step: desktop-window-'`. The window meets the bar
   (`audits/desktop-2026-11/window/README.md`), re-run after each
   step below with `tools/window-bar.py`.
-- **W5.** Done when the card's goldens cover the seeded world's
-  kinds of item, the card's sections stand in the game's order, read
-  from a registered surface as a reviewed table, and the page draws
-  whole with the art refused.
+- **W5** (`desktop-window-w5.md`). The card in the order of GGG's
+  own item template, held to a committed extract of it; every string
+  an item displays stands once; the page draws whole with the art
+  refused.
 - **The page seat**, then the release step (#410, #412, #408).
 
 ## 3. Not in scope
