@@ -976,6 +976,111 @@ Run 3:
 | 3. a place opened or closed | 9 in 10 ≤ 100, all ≤ 200 | 20 of 20, worst 45: holds | 20 of 20, worst 44: holds | 20 of 20, worst 39: holds |
 | 4a. a scroll at its place | 9 in 10 ≤ 100, all ≤ 250 | 449 of 449, worst 86: holds | 394 of 394, worst 93: holds | 457 of 457, worst 96: holds |
 
+## The seat's fix round: an act names its search, and a list says of itself
+
+The record of `roadmap/briefs/desktop-window-seat1.md`, the fixes the
+owner took from the page seat (`audits/desktop-2026-11/seat/REPORT.md`,
+faults 1, 3, 4, 6, 9, 11 and 17). An act made on what a search holds
+now names the search it was made on, and the window does it only where
+that search is still the one shown; the rows a page asks for as a
+league is chosen from the opening chooser fill the list's view; a
+drawn list says over itself what the search leaves out and that no
+item matches; a search's tab is a control the keys reach, show and
+name; a row with no price has a blank Price cell, and every cell its
+text as its tooltip. The bar was taken again on it.
+
+**The window still meets the bar in three runs.** A click to its card
+took 53 ms at worst, a place opened or closed 47 ms, a burst's last
+keystroke 78 ms and any answered keystroke 202 ms. Every scroll or
+jump drawn at its place held its line in each run, all within 100 ms:
+its worsts were 86, 82 and 88 ms, each one jump. Each is inside the
+bar.
+
+**The scroll line's worst, beside the load.** Each run started at a
+one-minute load average under 3 (2.70, 2.26 and 2.82), and its worsts
+are 86, 82 and 88 ms, against W5's 86, 93 and 96. A click's median in
+the first run is 27 ms against 40 in the two after it and 39 to 40 in
+W5's; the runs do not say why, and the step changed nothing a click
+waits on but the probe's reading of the acts an ask carries.
+
+**What changed in the tool.** `tools/window-bar.py`'s probe read the
+acts an ask carries bare; it now reads each act made on a search inside
+the `on` that names the search (`{"on": {"search": …, "act": …}}`), as
+the page now sends it. Nothing else in it changed.
+
+These are the runs of `67da5f3a`, the step's last change of the
+product.
+
+### What was measured
+
+- **The product**: `acq-desktop` at `67da5f3a`, built with `cargo build
+  --release -p acquisition-desktop`; its binary's sha256 begins
+  `049fcdf6afd1a02f`. Each run's own lines say the tree was clean and
+  name `67da5f3a` as the last commit under `crates`.
+- **The tool**: `tools/window-bar.py` at `b04d214f`, its probe changed
+  as above.
+- **The store, the machine and the browser**: as above. A fresh `cp
+  -cR` clone of `runs/desktop-window/pristine` for each run; an Apple
+  M4, macOS 27.2.1, the viewport 1280 × 720. Chrome updated itself
+  between the first run and the second: 158.0.8127.88 for run 1,
+  158.0.8127.107 for runs 2 and 3.
+- **Alone, but for one idle program**: the three runs one after another
+  from 14:40 (CST) on 2026-12-01, each started once the one-minute load
+  average stood under 3, a minute after the release build and after the
+  step's gate. No build, gate, test or daemon ran beside them. The
+  judge names one program beside each run, at its start and at its
+  end: another run's `acq-desktop` over a seat's world outside the
+  repository, left running and idle, which these runs did not ask. The
+  one-minute load average at the runs' starts stood at 2.70, 2.26 and
+  2.82, and at their ends at 2.26, 3.74 and 2.02.
+- **The pristine copy**: `shasum -a 256` of every file under it before
+  the first run and after the last gave the four lines of "The
+  pristine's hashes" above.
+
+### The runs
+
+Each table is `python3 -I tools/window-bar.py judge seat1-run-<n>.jsonl`,
+the run's lines committed beside this record, read as the tables above
+are. `judge` exits 0 on each.
+
+Run 1:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 57 | 94 | 166 | 0.1 | 48 | 3.7 |
+| click | 10 | 0 | 0 | 0 | 0 | 27 | 30 | 39 | 0.1 | 13 | 13 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 28 | 36 | 47 | 0.3 | 15 | 13 |
+| scroll | 386 | 358 | 0 | 51 | 0 | 24 | 40 | 63 | 0.0 | 0.0 | 23 |
+| jump | 10 | 0 | 0 | 0 | 0 | 77 | 83 | 86 | 11 | 58 | 6.4 |
+
+Run 2:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 51 | 0 | 76 | 23 | 0 | 60 | 93 | 202 | 0.2 | 53 | 3.9 |
+| click | 10 | 0 | 0 | 0 | 0 | 40 | 52 | 53 | 0.3 | 33 | 6.8 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 30 | 38 | 42 | 0.4 | 16 | 16 |
+| scroll | 386 | 358 | 0 | 56 | 0 | 23 | 41 | 57 | 0.0 | 0.0 | 22 |
+| jump | 10 | 0 | 0 | 0 | 0 | 73 | 79 | 82 | 1.3 | 58 | 8.8 |
+
+Run 3:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 60 | 88 | 165 | 0.1 | 53 | 3.8 |
+| click | 10 | 0 | 0 | 0 | 0 | 40 | 42 | 52 | 0.3 | 33 | 6.3 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 28 | 33 | 39 | 0.3 | 16 | 14 |
+| scroll | 458 | 422 | 0 | 70 | 0 | 29 | 46 | 66 | 0.0 | 0.0 | 29 |
+| jump | 10 | 0 | 0 | 0 | 0 | 76 | 82 | 88 | 2.4 | 59 | 10 |
+
+| Line | asked | run 1 | run 2 | run 3 |
+| --- | --- | --- | --- | --- |
+| 1a. a burst's last keystroke | 9 in 10 ≤ 350, all ≤ 700 | 12 of 12, worst 75: holds | 12 of 12, worst 78: holds | 12 of 12, worst 75: holds |
+| 1b. every answered keystroke | all ≤ 700 | 52 of 52, worst 166: holds | 51 of 51, worst 202: holds | 52 of 52, worst 165: holds |
+| 2. a click to its card | 9 in 10 ≤ 100, all ≤ 200 | 10 of 10, worst 39: holds | 10 of 10, worst 53: holds | 10 of 10, worst 52: holds |
+| 3. a place opened or closed | 9 in 10 ≤ 100, all ≤ 200 | 20 of 20, worst 47: holds | 20 of 20, worst 42: holds | 20 of 20, worst 39: holds |
+| 4a. a scroll at its place | 9 in 10 ≤ 100, all ≤ 250 | 396 of 396, worst 86: holds | 396 of 396, worst 82: holds | 468 of 468, worst 88: holds |
+
 ## The owner's sitting
 
 Over his own store, from a terminal at the tree's root:
