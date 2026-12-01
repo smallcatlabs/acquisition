@@ -69,10 +69,13 @@ with `#` for a number. The document's form, the address's keys and
 the fold are made from the lines. The query box is parsed whole,
 and the trees are joined, never spliced.
 
-**D7. One seam for an item.** The held corpus gives the shown item
-(`show::ShownItem`) by id through an index (#395), never by an `id:`
-query. The card is made from it in Rust, in the game's order. Art is
-the browser's (C140, item art).
+**D7. One seam for an item.** The card is the panel of the picked
+row's item as the held corpus holds it (`panel::panel`), made in Rust
+in the blocks and order of GGG's item template, held to a committed
+extract of it; every string the item displays stands once. A row's
+cells take the shown item (`show::ShownItem`) by id through an index
+(#395), never by an `id:` query. Art is the browser's (C140, item
+art), shown once it has loaded.
 
 **D8. The columns follow the search** (the owner, 2026-11-29: as
 `acq web`'s do, never the C++ app's copied). Name and Price stand
@@ -123,14 +126,10 @@ an act like any other.
 One at a time in one tree (C185, builds one at a time). Who builds
 is C172's (the models' work).
 
-- **G1, G2, W1 to W3, W3b, W4a, W4b and W4c** are closed: `git log
-  --grep='^Step: desktop-window-'`. The window meets the bar
+- **G1, G2, W1 to W3, W3b, W4a, W4b, W4c and W5** are closed: `git
+  log --grep='^Step: desktop-window-'`. The window meets the bar
   (`audits/desktop-2026-11/window/README.md`), re-run after each
   step below with `tools/window-bar.py`.
-- **W5** (`desktop-window-w5.md`). The card in the order of GGG's
-  own item template, held to a committed extract of it; every string
-  an item displays stands once; the page draws whole with the art
-  refused.
 - **The page seat**, then the release step (#410, #412, #408).
 
 ## 3. Not in scope
