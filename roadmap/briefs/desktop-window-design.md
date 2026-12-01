@@ -123,13 +123,12 @@ an act like any other.
 One at a time in one tree (C185, builds one at a time). Who builds
 is C172's (the models' work).
 
-- **G1, G2, W1 to W3, W3b and W4a** are closed: `git log
+- **G1, G2, W1 to W3, W3b, W4a and W4b** are closed: `git log
   --grep='^Step: desktop-window-'`. The window meets the bar
   (`audits/desktop-2026-11/window/README.md`), re-run after each
   step below with `tools/window-bar.py`.
-- **W4b** (`desktop-window-w4b.md`). A column a person adds by the
-  finder.
-- **W4c.** A search added, renamed or closed survives a reload.
+- **W4c** (`desktop-window-w4c.md`). A search added, renamed or
+  closed survives a reload, each search a key of its own (D13).
 - **W5.** Done when the card's goldens cover the seeded world's
   kinds of item, the card's sections stand in the game's order, read
   from a registered surface as a reviewed table, and the page draws
