@@ -1578,9 +1578,9 @@ fn searches_are_added_switched_named_and_closed_by_their_tabs_and_kept_through_a
     shows_the_answer(&mut page, &desk, "the second closed");
 
     // more tabs than the bar is wide, one named with an unbroken name:
-    // the tabs wrap onto lines of their own, and every tab, its close and
-    // the add control after them stand where a pointer reaches them
-    // each added once the last is drawn: the control moves as tabs come
+    // every tab, its close and the add control stand where a pointer
+    // reaches them, at this width and at a narrow one. Each added once
+    // the last is drawn: the control moves as tabs come
     for key in 3..=13 {
         page.cdp.click(ADDS);
         shown(&mut page, &desk, &key.to_string());
@@ -1594,25 +1594,16 @@ fn searches_are_added_switched_named_and_closed_by_their_tabs_and_kept_through_a
         "W".repeat(200)
     ));
     shown(&mut page, &desk, "13");
-    assert_eq!(
-        page.cdp.eval(
-            "(() => { const strip = document.getElementById('searches'); \
-               const targets = [...strip.querySelectorAll('.search, .search .close'), \
-                 document.getElementById('adds')]; \
-               const missed = targets.filter((el) => { \
-                 el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); \
-                 const r = el.getBoundingClientRect(); \
-                 const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); \
-                 return !(hit && (hit === el || el.contains(hit))); }) \
-                 .map((el) => el.className + ':' + (el.closest('.search')?.dataset.search ?? '')); \
-               const bar = document.getElementById('bar'); \
-               const lines = new Set([...strip.querySelectorAll('.search')].map((t) => t.offsetTop)).size; \
-               return { missed, bar: bar.scrollLeft, page: document.scrollingElement.scrollLeft, \
-                 overflows: strip.scrollWidth > strip.clientWidth, wraps: lines > 1 }; })()"
-        ),
-        json!({ "missed": [], "bar": 0, "page": 0, "overflows": false, "wraps": true }),
-        "a tab, a close or the add control out of a pointer's reach"
-    );
+    for (width, height) in [(1000, 600), (400, 500)] {
+        size(&mut page, width, height);
+        let reach = tabs_in_reach(&mut page);
+        assert_eq!(
+            reach["held"],
+            json!({ "missed": [], "bar": [0, 0], "document": [0, 0], "wider": false, "taller": false }),
+            "{width}×{height}: {reach}"
+        );
+    }
+    size(&mut page, 1000, 600);
     // the last tab's close and the add control, reached, work
     page.cdp
         .click(&format!("{}.querySelector('.close')", tab("13")));
@@ -1620,6 +1611,64 @@ fn searches_are_added_switched_named_and_closed_by_their_tabs_and_kept_through_a
     shown(&mut page, &desk, "12");
     page.cdp.click(ADDS);
     shown(&mut page, &desk, "14");
+
+    // sixty searches of long names, in a small window: the strip holds
+    // three lines and scrolls itself, every tab still in reach, and the
+    // panes keep the height the bar leaves them
+    let mut acts = vec![json!("add_search"); 48];
+    acts.extend((1..=64).map(|key| {
+        json!({ "name_search": { "search": key.to_string(), "name": format!("{key} {}", "W".repeat(200)) } })
+    }));
+    let many = desk.ask(&json!({ "address": address(&mut page), "acts": acts }));
+    assert_eq!(many["searches"].as_array().map(Vec::len), Some(60));
+    size(&mut page, 800, 500);
+    page.cdp.eval(&format!(
+        "location.hash = encodeURIComponent({}); true",
+        many["address"]
+    ));
+    page.cdp.call("Page.reload", json!({}));
+    page.loaded_again();
+    page.cdp
+        .until("document.querySelectorAll('#searches .search').length === 60");
+    let reach = tabs_in_reach(&mut page);
+    assert_eq!(
+        reach,
+        json!({ "held": { "missed": [], "bar": [0, 0], "document": [0, 0], "wider": false, "taller": false },
+                "scrolls": true }),
+        "sixty searches"
+    );
+    assert!(
+        page.cdp
+            .eval("document.querySelector('main').offsetHeight >= 500 - 3 * 30 - 60")
+            == json!(true),
+        "the panes gave way to the tabs"
+    );
+}
+
+/// Whether every tab, its close and the add control stand where a
+/// pointer reaches them: for each, the strip scrolled to its line as a
+/// wheel over the strip scrolls it, and nothing else scrolled, the
+/// element under its middle is it or within it. Beside that: whether
+/// the bar or the document scrolled, whether the strip is wider than
+/// its box or taller than three lines of tabs, and whether it scrolls.
+fn tabs_in_reach(page: &mut Page) -> Value {
+    page.cdp.eval(
+        "(() => { const strip = document.getElementById('searches'); \
+           const bar = document.getElementById('bar'); const doc = document.scrollingElement; \
+           const tabs = [...strip.querySelectorAll('.search')]; \
+           const targets = [...tabs, ...strip.querySelectorAll('.search .close'), document.getElementById('adds')]; \
+           const missed = targets.filter((el) => { \
+             const tab = el.closest('.search'); \
+             if (tab) strip.scrollTop = tab.offsetTop; \
+             const r = el.getBoundingClientRect(); \
+             const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); \
+             return !(r.width > 0 && hit && (hit === el || el.contains(hit))); }) \
+             .map((el) => el.className + ':' + (el.closest('.search')?.dataset.search ?? '')); \
+           const line = tabs[0].offsetHeight; \
+           return { held: { missed, bar: [bar.scrollLeft, bar.scrollTop], document: [doc.scrollLeft, doc.scrollTop], \
+             wider: strip.scrollWidth > strip.clientWidth, taller: strip.clientHeight > 3 * line + 2 * 2 + 1 }, \
+             scrolls: strip.scrollHeight > strip.clientHeight }; })()",
+    )
 }
 
 /// The count the shown tab says for `address`, as drawn.

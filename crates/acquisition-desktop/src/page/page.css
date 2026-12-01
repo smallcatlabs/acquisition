@@ -40,22 +40,35 @@ body {
 #bar { border-bottom: 1px solid var(--line); }
 #status { border-top: 1px solid var(--line); color: var(--dim); }
 #status #failed { color: var(--fault-line); }
-/* The searches' tabs wrap onto lines of their own where they are wider
-   than the bar, and the bar grows to hold them: however many tabs and
-   however long a name, each tab, its close and the control after them
-   that adds a search stand in view, and nothing scrolls. A name past
-   its width is cut short, its whole text the tab's tooltip. */
+/* The searches' tabs are a pane, as every pane scrolls itself: the
+   strip is never wider than its share of the bar (which puts it on a
+   line of its own where too little is left beside the choices) nor
+   taller than three lines of tabs, and past that it scrolls. A tab is
+   never wider than the strip: its name gives way first, cut short with
+   its whole text the tab's tooltip, so its close stands in view. The
+   control that adds a search stands after the strip, and the bar and
+   the document never scroll. The strip's right padding is room for its
+   scrollbar, which would otherwise lie over the tabs' closes. */
+#bar { flex-wrap: wrap; }
 #searches {
+  position: relative;
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 12em;
   flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   min-width: 0;
+  max-height: calc(3 * (1.35em + 4px) + 2 * 2px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: 14px;
 }
-#searches .name { max-width: 16em; overflow: hidden; text-overflow: ellipsis; }
+#searches .name { flex: 0 1 auto; min-width: 0; max-width: 16em; overflow: hidden; text-overflow: ellipsis; }
+#searches .count, #searches .close { flex: none; }
 #searches .search {
   display: inline-flex;
+  min-width: 0;
+  box-sizing: border-box;
   align-items: center;
   gap: 4px;
   padding: 2px 4px 2px 8px;
@@ -66,7 +79,7 @@ body {
 #searches .search:hover { background: var(--pane); }
 #searches .shown { font-weight: 600; background: var(--pane); }
 #searches .count { color: var(--dim); font-weight: normal; }
-#searches .naming { width: 10em; font: inherit; }
+#searches .naming { flex: 0 1 10em; min-width: 0; width: 10em; font: inherit; }
 #searches button, #adds { font: inherit; border: none; background: none; color: var(--dim); cursor: pointer; padding: 0 4px; }
 #searches button:hover, #adds:hover { color: inherit; }
 
