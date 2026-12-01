@@ -2092,17 +2092,20 @@ fn keys_typed_as_a_search_is_added_stay_out_of_the_new_search() {
     assert_eq!(sent, json!(["add_search"]));
     page.cdp.click(QUERY);
     page.cdp.keys(" is:duplicated");
-    assert_eq!(
-        page.cdp.eval(&format!("{QUERY}.value")),
-        json!("ilvl>=1 is:duplicated"),
-        "typed while the add is held"
+    // where in the first text the keys land is the click's place in the
+    // box, which a font's width moves; the box's own text is what is held
+    let typed_text = page.cdp.eval(&format!("{QUERY}.value"));
+    let typed_str = typed_text.as_str().expect("the box's text");
+    assert!(
+        typed_str.contains(" is:duplicated") && typed_str.len() == "ilvl>=1 is:duplicated".len(),
+        "typed while the add is held: {typed_str:?}"
     );
     page.cdp.let_go(&adding);
     let (typed, sent) = held_ask(&mut page);
     assert_eq!(
         sent,
         json!([on(
-            json!({ "edit": { "input": "query", "text": "ilvl>=1 is:duplicated" } })
+            json!({ "edit": { "input": "query", "text": typed_text } })
         )]),
         "the keys ride the next ask as an edit made on the first search"
     );
