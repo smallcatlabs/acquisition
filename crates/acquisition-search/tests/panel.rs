@@ -349,11 +349,26 @@ fn what_the_table_does_not_name_stands_at_its_place() {
             vec![line("flavour", "A line\nand its second")],
         ]
     );
+    // where the explicit and the bonded lines both draw, the rule between
+    // them stands, and the unnamed sources stay last in the explicit
+    // lines' block, before it
     let mut bonded = body.clone();
     bonded["bondedMods"] = json!(["+5% to Chaos Resistance"]);
-    let blocks = kinds(&item(&bonded));
-    assert_eq!(blocks[0], [line("explicit", "+75 to maximum Life")]);
-    assert_eq!(blocks[1][0], line("bonded", "+5% to Chaos Resistance"));
+    assert_eq!(
+        kinds(&item(&bonded))[..2],
+        [
+            vec![
+                line("explicit", "+75 to maximum Life"),
+                line("hybrid", "Base skill line"),
+                line("omen", "An omen's line"),
+            ],
+            vec![
+                line("bonded", "+5% to Chaos Resistance"),
+                line("crafted", "+20 to Strength"),
+                line("pseudo", "+75 total maximum Life"),
+            ],
+        ]
+    );
 }
 
 /// Each state draws its word at its place: unidentified in the explicit

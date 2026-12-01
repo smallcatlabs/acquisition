@@ -239,8 +239,8 @@ fn the_document_never_scrolls_and_each_pane_does() {
 /// The art of the items in the tab of cards, on GGG's CDN: a test that
 /// draws one holds its request and answers it or fails it, and no
 /// request reaches the host.
-const ART: &str = "https://web.poecdn.com/gen/image/w5-test/Unique.png";
-const ART_REFUSED: &str = "https://web.poecdn.com/gen/image/w5-test/Rare.png";
+const ART: &str = "https://web.poecdn.com/gen/image/test/Unique.png";
+const ART_REFUSED: &str = "https://web.poecdn.com/gen/image/test/Rare.png";
 
 /// A 2 × 2 PNG, the art a held request is answered with.
 const PNG: &[u8] = &[

@@ -1,7 +1,6 @@
 //! The panel: an item's displayed strings in the blocks and the order
-//! of GGG's own item template, the one the trade site draws an item in
-//! (`roadmap/briefs/desktop-window-w5.md`). The desktop window's card is
-//! the panel of the item picked. A function of the item alone, as
+//! of GGG's own item template, the one the trade site draws an item in.
+//! The desktop window's card is the panel of the item picked. A function of the item alone, as
 //! derived ([`mod@crate::derive`]): no store, no clock, no table read at
 //! run time.
 //!
@@ -28,7 +27,9 @@
 //! - **Nothing an item displays is left off** (C90: every `…Mods` array
 //!   is a source of lines). A line whose source the table lacks stands
 //!   last among the lines of the explicit lines' block, its source its
-//!   kind; a property whose array the table lacks stands after
+//!   kind: after the pseudo lines where the explicit and the bonded
+//!   lines are one block, and after the explicit lines where the rule
+//!   between them stands. A property whose array the table lacks stands after
 //!   `additionalProperties`. A vaal gem's base skill is both (`hybrid`).
 //! - **The state's words** ([`State`]) are the site's English, each read
 //!   from the bundle where its page's function sets it beside the
@@ -136,8 +137,9 @@ pub const TABLE: &[Section] = &[
     section(&[Note]),
 ];
 
-/// The template's keys the panel does not draw, by GGG's key: each a
-/// decline of the brief's (`desktop-window-w5.md`, "Not in scope").
+/// The template's keys the panel does not draw, by GGG's key: each
+/// declined, and a key of a later capture that is neither drawn nor
+/// here fails `tests/panel.rs`.
 pub const NOT_DRAWN: &[&str] = &[
     "gemSockets",
     "hybrid",
@@ -380,10 +382,22 @@ pub fn panel(item: &Item) -> Vec<Block> {
     for section in TABLE {
         let drawn: Vec<Vec<(bool, Drawn)>> = section.parts.iter().map(|p| p.draw(item)).collect();
         let first = drawn.first().is_some_and(|d| !d.is_empty());
-        if !section.joins || (drew && first) {
+        let rule = !section.joins || (drew && first);
+        // the unnamed sources' lines are the explicit lines' block's: where
+        // a rule parts a joining section from it, they stay before the rule
+        let mut drawn: Vec<(Part, Vec<(bool, Drawn)>)> =
+            section.parts.iter().copied().zip(drawn).collect();
+        if section.joins && rule {
+            for (part, lines) in &mut drawn {
+                if *part == OtherLines {
+                    block.extend(std::mem::take(lines).into_iter().map(|(_, line)| line));
+                }
+            }
+        }
+        if rule {
             close(&mut block);
         }
-        for part in drawn {
+        for (_, part) in drawn {
             drew = !part.is_empty();
             for (divided, line) in part {
                 if divided {
