@@ -1613,8 +1613,8 @@ fn searches_are_added_switched_named_and_closed_by_their_tabs_and_kept_through_a
     shown(&mut page, &desk, "14");
 
     // sixty searches of long names, in a small window: the strip holds
-    // three lines and scrolls itself, every tab still in reach, and the
-    // panes keep the height the bar leaves them
+    // three lines and the wheel over it scrolls it, bringing every tab
+    // to the pointer, and the panes keep the height the bar leaves them
     let mut acts = vec![json!("add_search"); 48];
     acts.extend((1..=64).map(|key| {
         json!({ "name_search": { "search": key.to_string(), "name": format!("{key} {}", "W".repeat(200)) } })
@@ -1634,8 +1634,8 @@ fn searches_are_added_switched_named_and_closed_by_their_tabs_and_kept_through_a
     assert_eq!(
         reach,
         json!({ "held": { "missed": [], "bar": [0, 0], "document": [0, 0], "wider": false, "taller": false },
-                "scrolls": true }),
-        "sixty searches"
+                "scrolls": true, "moved": true }),
+        "sixty searches: the wheel over the strip moves it and brings every tab to the pointer"
     );
     assert!(
         page.cdp
@@ -1645,30 +1645,81 @@ fn searches_are_added_switched_named_and_closed_by_their_tabs_and_kept_through_a
     );
 }
 
+/// The strip of tabs.
+const STRIP: &str = "document.getElementById('searches')";
+
 /// Whether every tab, its close and the add control stand where a
-/// pointer reaches them: for each, the strip scrolled to its line as a
-/// wheel over the strip scrolls it, and nothing else scrolled, the
-/// element under its middle is it or within it. Beside that: whether
-/// the bar or the document scrolled, whether the strip is wider than
-/// its box or taller than three lines of tabs, and whether it scrolls.
+/// pointer reaches them, the strip scrolled only as a user scrolls it:
+/// the wheel turned over the strip, up to its top and then down a step
+/// at a time until it moves no more. At each place the strip stands,
+/// a control is reached where its middle lies in the strip's box and
+/// the element under it is it or within it. No scroll is set and
+/// nothing is scrolled into view. Beside that: whether the wheel moved
+/// the strip, whether the bar or the document scrolled, whether the
+/// strip is wider than its box or taller than three lines of tabs, and
+/// whether it is taller inside than its box.
 fn tabs_in_reach(page: &mut Page) -> Value {
-    page.cdp.eval(
-        "(() => { const strip = document.getElementById('searches'); \
-           const bar = document.getElementById('bar'); const doc = document.scrollingElement; \
-           const tabs = [...strip.querySelectorAll('.search')]; \
-           const targets = [...tabs, ...strip.querySelectorAll('.search .close'), document.getElementById('adds')]; \
-           const missed = targets.filter((el) => { \
-             const tab = el.closest('.search'); \
-             if (tab) strip.scrollTop = tab.offsetTop; \
-             const r = el.getBoundingClientRect(); \
-             const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); \
-             return !(r.width > 0 && hit && (hit === el || el.contains(hit))); }) \
-             .map((el) => el.className + ':' + (el.closest('.search')?.dataset.search ?? '')); \
-           const line = tabs[0].offsetHeight; \
-           return { held: { missed, bar: [bar.scrollLeft, bar.scrollTop], document: [doc.scrollLeft, doc.scrollTop], \
-             wider: strip.scrollWidth > strip.clientWidth, taller: strip.clientHeight > 3 * line + 2 * 2 + 1 }, \
-             scrolls: strip.scrollHeight > strip.clientHeight }; })()",
-    )
+    // where the strip stands once the wheel's scroll has come to rest,
+    // and the controls a pointer reaches there
+    let settled = |page: &mut Page| {
+        page.cdp.eval(&format!(
+            "new Promise((done) => {{ const strip = {STRIP}; let last = -1, still = 0; \
+               const look = () => {{ if (strip.scrollTop === last) still += 1; else {{ still = 0; last = strip.scrollTop; }} \
+                 if (still < 4) {{ requestAnimationFrame(look); return; }} \
+                 const box = strip.getBoundingClientRect(); \
+                 const targets = [...strip.querySelectorAll('.search')].flatMap((t) => \
+                   [[t.dataset.search, t], ['close ' + t.dataset.search, t.querySelector('.close')]]) \
+                   .concat([['add', document.getElementById('adds')]]); \
+                 const reached = targets.filter(([, el]) => {{ const r = el.getBoundingClientRect(); \
+                   const x = r.x + r.width / 2, y = r.y + r.height / 2; \
+                   const inside = el.id === 'adds' || (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom); \
+                   const hit = document.elementFromPoint(x, y); \
+                   return r.width > 0 && inside && hit !== null && (hit === el || el.contains(hit)); }}) \
+                   .map(([key]) => key); \
+                 done({{ top: strip.scrollTop, reached, all: targets.map(([key]) => key) }}); }}; \
+               look(); }})"
+        ))
+    };
+    page.cdp.wheel(STRIP, -100_000.0);
+    let mut at = settled(page);
+    let first = at["top"].clone();
+    let mut reached = std::collections::BTreeSet::new();
+    let mut tops = vec![first.clone()];
+    loop {
+        reached.extend(
+            at["reached"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|key| key.as_str().unwrap().to_string()),
+        );
+        page.cdp.wheel(STRIP, 40.0);
+        let next = settled(page);
+        if next["top"] == at["top"] || tops.len() > 200 {
+            break;
+        }
+        tops.push(next["top"].clone());
+        at = next;
+    }
+    let missed: Vec<&Value> = at["all"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|key| !reached.contains(key.as_str().unwrap()))
+        .collect();
+    let held = page.cdp.eval(&format!(
+        "(() => {{ const strip = {STRIP}; const bar = document.getElementById('bar'); \
+           const doc = document.scrollingElement; const line = strip.querySelector('.search').offsetHeight; \
+           return {{ bar: [bar.scrollLeft, bar.scrollTop], document: [doc.scrollLeft, doc.scrollTop], \
+             wider: strip.scrollWidth > strip.clientWidth, taller: strip.clientHeight > 3 * line + 2 * 2 + 1, \
+             scrolls: strip.scrollHeight > strip.clientHeight }}; }})()"
+    ));
+    json!({
+        "held": { "missed": missed, "bar": held["bar"], "document": held["document"],
+                  "wider": held["wider"], "taller": held["taller"] },
+        "scrolls": held["scrolls"],
+        "moved": tops.len() > 1,
+    })
 }
 
 /// The count the shown tab says for `address`, as drawn.

@@ -587,6 +587,27 @@ impl Cdp {
         self.clicks(element, 2);
     }
 
+    /// A turn of the wheel as a user's would: `delta_y` pixels down (up
+    /// where it is less than nothing) with the pointer over the middle of
+    /// the element `element` evaluates to, which is not scrolled into
+    /// view first. The page scrolls whatever stands under the pointer;
+    /// [`Cdp::until`] waits for what it drew.
+    pub fn wheel(&mut self, element: &str, delta_y: f64) {
+        let at = self.eval(&format!(
+            "(() => {{ const r = ({element}).getBoundingClientRect(); \
+             return [r.x + r.width / 2, r.y + r.height / 2]; }})()"
+        ));
+        let (x, y) = (at[0].clone(), at[1].clone());
+        self.call(
+            "Input.dispatchMouseEvent",
+            json!({ "type": "mouseMoved", "x": x, "y": y }),
+        );
+        self.call(
+            "Input.dispatchMouseEvent",
+            json!({ "type": "mouseWheel", "x": x, "y": y, "deltaX": 0, "deltaY": delta_y }),
+        );
+    }
+
     /// `count` clicks on the middle of `element`, each counted in turn.
     fn clicks(&mut self, element: &str, count: u32) {
         let at = self.eval(&format!(
