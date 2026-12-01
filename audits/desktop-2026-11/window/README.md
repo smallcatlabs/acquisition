@@ -854,6 +854,120 @@ Run 3:
 | 3. a place opened or closed | 9 in 10 ≤ 100, all ≤ 200 | 20 of 20, worst 45: holds | 20 of 20, worst 33: holds | 20 of 20, worst 48: holds |
 | 4a. a scroll at its place | 9 in 10 ≤ 100, all ≤ 250 | 468 of 469, worst 126: holds | 464 of 464, worst 85: holds | 462 of 463, worst 100: holds |
 
+## W5: the item card in the game's order
+
+The record of `roadmap/briefs/desktop-window-w5.md`. The card of a
+picked item is its panel: the item's lines in the blocks and order of
+GGG's own item template, the one the trade site draws an item in, held
+to a committed extract of it
+(`search/trade-query/data/item-template-2026-09-12.txt`). A rule
+stands between two blocks, each line is coloured by its kind (a
+property, an explicit line, a crafted one, a flavour text), a line of
+two rows is drawn two rows high, and the head is coloured by the
+item's frame. A unique's flavour, a gem's description and the help
+line are on the card, and so are the words for an item's state
+(Corrupted, Mirrored, Unidentified). The art is shown once it has
+loaded. The card is made from the picked row's item as the window
+already holds it, so the corpus is asked for no shown item to draw it.
+The bar was taken again on it.
+
+**The window still meets the bar in three runs taken alone.** A click
+to its card took 53 ms at worst, a place opened or closed 41 ms, a
+burst's last keystroke 82 ms and any answered keystroke 182 ms. Every
+scroll or jump drawn at its place held its line in each run, all
+within 100 ms: its worsts were 96, 81 and 97 ms, each one jump. Each
+is inside the bar.
+
+**The scroll line's worst, beside the load.** Over the five steps
+before it was 81, 96, 89, 103 and 126 ms, the last on a loaded
+machine. Here each run started at a one-minute load average under 3,
+as this step's brief asks (2.83, 2.75 and 1.73), and its worsts are
+96, 81 and 97 ms. A click's median is 39, 40 and 40 ms against W4c's
+42, 40 and 42: the card is made from the row the window already holds
+rather than asked of the corpus as a shown item, and the page keeps a
+card it has drawn while the documents after it carry the same one.
+The runs do not say which of those, if either, is the difference.
+
+**What changed in the tool.** `tools/window-bar.py` held a click's
+frame against the document's card by its name, each section's kind
+and lines, and where the item lies; it now holds the name, the frame,
+block by block each line's kind and text, and where the item lies.
+Nothing else in it changed.
+
+**The art in a run.** The owner's items carry their art's URL on
+GGG's CDN, and the runs' browser asks for it as the card is drawn, as
+it did at every step since W1; the card's lines are drawn without
+waiting for it, so the time a click is judged by does not include it.
+
+These are the runs of `90746763`, the step's last change of the
+product.
+
+### What was measured
+
+- **The product**: `acq-desktop` at `90746763`, built with `cargo build
+  --release -p acquisition-desktop`; its binary's sha256 begins
+  `b86f071e6083b72b`. Each run's own lines say the tree was clean and
+  name `90746763` as the last commit under `crates`.
+- **The tool**: `tools/window-bar.py` at `90746763`, its card
+  comparison changed as above.
+- **The store, the machine and the browser**: as above. A fresh `cp
+  -cR` clone of `runs/desktop-window/pristine` for each run; an Apple
+  M4, macOS 27.2.1, Chrome 158.0.8127.88, the viewport 1280 × 720.
+- **Alone**: the three runs one after another from 10:36 (CST) on
+  2026-12-01, each started once the one-minute load average stood
+  under 3, some minutes after the step's full gate. At each run's
+  start and at each scenario's end no build, gate, test, other window
+  or daemon was running (the judge prints it). The one-minute load
+  average at the runs' starts stood at 2.83, 2.75 and 1.73, and at
+  their ends at 2.91, 1.79 and 1.39.
+- **The pristine copy**: `shasum -a 256` of every file under it before
+  the first run and after the last gave the four lines of "The
+  pristine's hashes" above.
+
+### The runs
+
+Each table is `python3 -I tools/window-bar.py judge w5-run-<n>.jsonl`,
+the run's lines committed beside this record, read as the tables above
+are. `judge` exits 0 on each.
+
+Run 1:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 65 | 94 | 182 | 0.1 | 56 | 4.0 |
+| click | 10 | 0 | 0 | 0 | 0 | 39 | 44 | 51 | 0.2 | 33 | 6.7 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 29 | 34 | 41 | 0.3 | 16 | 12 |
+| scroll | 442 | 418 | 0 | 76 | 0 | 21 | 40 | 56 | 0.0 | 0.0 | 21 |
+| jump | 10 | 0 | 0 | 0 | 0 | 71 | 91 | 96 | 1.3 | 63 | 9.0 |
+
+Run 2:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 61 | 81 | 175 | 0.1 | 49 | 3.9 |
+| click | 10 | 0 | 0 | 0 | 0 | 40 | 40 | 42 | 0.2 | 33 | 5.9 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 30 | 36 | 38 | 0.3 | 16 | 12 |
+| scroll | 451 | 415 | 0 | 70 | 0 | 30 | 46 | 54 | 0.0 | 0.0 | 30 |
+| jump | 10 | 0 | 0 | 0 | 0 | 72 | 76 | 81 | 2.1 | 60 | 6.7 |
+
+Run 3:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 63 | 82 | 166 | 0.1 | 50 | 4.1 |
+| click | 10 | 0 | 0 | 0 | 0 | 40 | 41 | 53 | 0.2 | 33 | 6.2 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 30 | 35 | 39 | 0.3 | 16 | 14 |
+| scroll | 462 | 427 | 0 | 69 | 0 | 28 | 45 | 52 | 0.0 | 0.0 | 28 |
+| jump | 10 | 0 | 0 | 0 | 0 | 75 | 83 | 97 | 1.3 | 62 | 11 |
+
+| Line | asked | run 1 | run 2 | run 3 |
+| --- | --- | --- | --- | --- |
+| 1a. a burst's last keystroke | 9 in 10 ≤ 350, all ≤ 700 | 12 of 12, worst 82: holds | 12 of 12, worst 76: holds | 12 of 12, worst 80: holds |
+| 1b. every answered keystroke | all ≤ 700 | 52 of 52, worst 182: holds | 52 of 52, worst 175: holds | 52 of 52, worst 166: holds |
+| 2. a click to its card | 9 in 10 ≤ 100, all ≤ 200 | 10 of 10, worst 51: holds | 10 of 10, worst 42: holds | 10 of 10, worst 53: holds |
+| 3. a place opened or closed | 9 in 10 ≤ 100, all ≤ 200 | 20 of 20, worst 41: holds | 20 of 20, worst 38: holds | 20 of 20, worst 39: holds |
+| 4a. a scroll at its place | 9 in 10 ≤ 100, all ≤ 250 | 452 of 452, worst 96: holds | 461 of 461, worst 81: holds | 472 of 472, worst 97: holds |
+
 ## The owner's sitting
 
 Over his own store, from a terminal at the tree's root:
