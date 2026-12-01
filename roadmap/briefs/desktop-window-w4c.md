@@ -30,11 +30,13 @@ name for a search that does not move when another is closed.
 1. **A search has a key of its own**, by D13's rule: a number from a
    count the state keeps, made as the search is added and never again.
    The state shows a search by its key. The address carries each
-   search's key, the key shown and the count. At the read, a search
-   with no key or a key held already takes the next, a key shown that
-   no search has gives the first search, and the count is raised to
-   the highest key held. *Why:* named by its place, the search after
-   a closed one takes its name, and an act sent before the close lands
+   search's key, the key shown and the count. At the read the keys
+   an address gives are kept first, the first search to carry a key
+   keeping it; then each search with no key, or a key another keeps,
+   takes the next above the highest held. A key shown that no search
+   has gives the first search, and the count is raised to the
+   highest key held. *Why:* named by its place, the search after a
+   closed one takes its name, and an act sent before the close lands
    on another search.
 2. **Four acts**, each naming a search by its key but the first. A
    search added: a default one, after the last, shown. A search
@@ -51,10 +53,16 @@ name for a search that does not move when another is closed.
    tab shows it. A double click on a name puts it in a box: Enter or
    leaving the box names the search, Escape leaves the name as it
    was. The count of matches stands on the shown tab alone, as today.
-6. **What a page holds is one search's.** The rows and heads a page
-   keeps are found by the list's key, which two searches share only
-   where their lists are the same; the pick and the form are drawn
-   from each answer.
+6. **What a page holds is one search's.** A document says the key of
+   the search shown, and a page that draws one for another search
+   than it holds lets go all it holds of the one before: its rows,
+   its heads, its card, the stat lines it built (their keys are one
+   search's own) and its finders' asks in flight. So what a refused
+   form keeps on screen (D2) is kept within one search and never
+   across a switch. Within one search, rows are kept by the list's
+   key and the heads are drawn from every answer that has a list.
+   *Why:* one rule, as an answer at another basis already replaces
+   all a page holds (D10).
 
 ## Find first
 
@@ -64,6 +72,9 @@ name for a search that does not move when another is closed.
   a count makes keys and how the read of an address mends one.
 - `git grep -n -A12 'fn key' -- crates/acquisition-window/src/window.rs`:
   what the key of a list's rows covers.
+- `git grep -n 'atPick\|editing\|statGroups\|unfind' -- crates/acquisition-desktop/src/page`:
+  what the page holds between answers: the edits waiting, the rows
+  wanted at the pick, the stat lines built, a finder's ask.
 
 ## Done when
 
@@ -79,15 +90,22 @@ name for a search that does not move when another is closed.
 - The state with three searches, the second shown, is the same read
   back from its address. An address whose searches carry no key, two
   that carry one key, and a key shown that no search has each read as
-  decision 1 says.
+  decision 1 says; `searches` of one with no key then one keyed 1,
+  the key shown 1, shows the second.
 - In a browser: a search added by its control and a name typed in its
   form; the first tab clicked shows the first search's form and rows
   (`shows_the_answer`), the second its own; a name changed by a
   double click and Enter, and left by Escape; the page reloaded shows
   both searches, the same one shown; a tab closed takes its search and
-  no other.
-- `python3 -I tools/window-bar.py judge` exits 0 on three runs of the
-  step's last commit that changes the product, each a `run` taken
+  no other. Across a switch: two searches whose stat lines carry the
+  same keys and other stats each show their own stats' texts; two
+  with one list, one having added a column the query compares, each
+  show their own heads' controls; a search whose form is refused,
+  switched to from one with rows, shows no row and no card of the
+  other.
+- `python3 -I tools/window-bar.py judge <lines>` exits 0 on each of
+  three runs of the step's last commit that changes the product,
+  each a `run` taken
   alone over a fresh clone of the pristine copy, their lines and
   tables added to `audits/desktop-2026-11/window/README.md` under
   this step's name.
