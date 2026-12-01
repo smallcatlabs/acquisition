@@ -1425,7 +1425,7 @@ fn tab(key: &str) -> String {
 }
 
 /// The control after the tabs that adds a search.
-const ADDS: &str = "document.querySelector('#searches .adds')";
+const ADDS: &str = "document.getElementById('adds')";
 
 /// The tabs as the page draws them: each search's key and name, the one
 /// shown marked `*`, and the count it says.
@@ -1576,6 +1576,50 @@ fn searches_are_added_switched_named_and_closed_by_their_tabs_and_kept_through_a
     assert_eq!(tabs_drawn(&mut page).as_array().map(Vec::len), Some(1));
     assert_eq!(page.cdp.eval(&format!("{NAME}.value")), json!("bulk 11"));
     shows_the_answer(&mut page, &desk, "the second closed");
+
+    // more tabs than the bar is wide, one named with an unbroken name:
+    // the tabs wrap onto lines of their own, and every tab, its close and
+    // the add control after them stand where a pointer reaches them
+    // each added once the last is drawn: the control moves as tabs come
+    for key in 3..=13 {
+        page.cdp.click(ADDS);
+        shown(&mut page, &desk, &key.to_string());
+    }
+    page.cdp.double_click(&name_of("13"));
+    page.cdp.until(&format!("{} !== null", box_of("13")));
+    page.cdp.keys(&format!("{}\r", "W".repeat(200)));
+    page.cdp.until(&format!(
+        "{}.textContent === '{}'",
+        name_of("13"),
+        "W".repeat(200)
+    ));
+    shown(&mut page, &desk, "13");
+    assert_eq!(
+        page.cdp.eval(
+            "(() => { const strip = document.getElementById('searches'); \
+               const targets = [...strip.querySelectorAll('.search, .search .close'), \
+                 document.getElementById('adds')]; \
+               const missed = targets.filter((el) => { \
+                 el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); \
+                 const r = el.getBoundingClientRect(); \
+                 const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); \
+                 return !(hit && (hit === el || el.contains(hit))); }) \
+                 .map((el) => el.className + ':' + (el.closest('.search')?.dataset.search ?? '')); \
+               const bar = document.getElementById('bar'); \
+               const lines = new Set([...strip.querySelectorAll('.search')].map((t) => t.offsetTop)).size; \
+               return { missed, bar: bar.scrollLeft, page: document.scrollingElement.scrollLeft, \
+                 overflows: strip.scrollWidth > strip.clientWidth, wraps: lines > 1 }; })()"
+        ),
+        json!({ "missed": [], "bar": 0, "page": 0, "overflows": false, "wraps": true }),
+        "a tab, a close or the add control out of a pointer's reach"
+    );
+    // the last tab's close and the add control, reached, work
+    page.cdp
+        .click(&format!("{}.querySelector('.close')", tab("13")));
+    page.cdp.until(&format!("{} === null", tab("13")));
+    shown(&mut page, &desk, "12");
+    page.cdp.click(ADDS);
+    shown(&mut page, &desk, "14");
 }
 
 /// The count the shown tab says for `address`, as drawn.

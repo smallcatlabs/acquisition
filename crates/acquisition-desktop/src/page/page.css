@@ -40,7 +40,20 @@ body {
 #bar { border-bottom: 1px solid var(--line); }
 #status { border-top: 1px solid var(--line); color: var(--dim); }
 #status #failed { color: var(--fault-line); }
-#searches { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
+/* The searches' tabs wrap onto lines of their own where they are wider
+   than the bar, and the bar grows to hold them: however many tabs and
+   however long a name, each tab, its close and the control after them
+   that adds a search stand in view, and nothing scrolls. A name past
+   its width is cut short, its whole text the tab's tooltip. */
+#searches {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+#searches .name { max-width: 16em; overflow: hidden; text-overflow: ellipsis; }
 #searches .search {
   display: inline-flex;
   align-items: center;
@@ -54,8 +67,8 @@ body {
 #searches .shown { font-weight: 600; background: var(--pane); }
 #searches .count { color: var(--dim); font-weight: normal; }
 #searches .naming { width: 10em; font: inherit; }
-#searches button { font: inherit; border: none; background: none; color: var(--dim); cursor: pointer; padding: 0 4px; }
-#searches button:hover { color: inherit; }
+#searches button, #adds { font: inherit; border: none; background: none; color: var(--dim); cursor: pointer; padding: 0 4px; }
+#searches button:hover, #adds:hover { color: inherit; }
 
 main {
   display: grid;

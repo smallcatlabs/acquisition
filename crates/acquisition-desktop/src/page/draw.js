@@ -65,10 +65,9 @@ const Drawer = (() => {
   // the finder after the list's heads, once built
   let columns = null;
   // the key of the search all the above is of; the searches' tabs as
-  // built, by their keys; the control after them that adds a search
+  // built, by their keys
   let search = null;
   const tabs = new Map();
-  let adds = null;
 
   function rowHeight() {
     return parseFloat(getComputedStyle($('list')).getPropertyValue('--row')) || 22;
@@ -118,18 +117,12 @@ const Drawer = (() => {
     return made;
   }
 
-  // the searches' tabs, as the document draws them, and after them the
-  // control that adds one: the count of matches stands on the shown tab
-  // alone, where its search draws a list
+  // the searches' tabs, as the document draws them (the control that
+  // adds one is the page's own, after them): the count of matches
+  // stands on the shown tab alone, where its search draws a list
   function searches(doc) {
-    if (!adds) {
-      adds = make('button', 'adds', '+');
-      adds.type = 'button';
-      adds.title = 'Add a search';
-      adds.setAttribute('aria-label', 'Add a search');
-    }
     const drawn = doc.body.drawn;
-    settle($('searches'), [...doc.searches.map((one) => {
+    settle($('searches'), doc.searches.map((one) => {
       let made = tabs.get(one.key);
       if (!made) {
         made = tab(one);
@@ -137,12 +130,13 @@ const Drawer = (() => {
       }
       made.el.classList.toggle('shown', one.shown);
       made.name.textContent = one.name;
+      made.name.title = one.name;
       made.close.title = `Close ${one.name}`;
       made.close.setAttribute('aria-label', `Close ${one.name}`);
       made.count.textContent = one.shown && drawn ? `[${drawn.items}]` : '';
       made.count.hidden = made.count.textContent === '';
       return made.el;
-    }), adds]);
+    }));
     forget(tabs, doc.searches);
   }
 

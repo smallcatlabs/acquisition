@@ -68,12 +68,9 @@
   // the control after the tabs adds one; a double click on its name
   // puts the name in a box, where Enter or leaving the box names the
   // search and Escape leaves the name as it was
+  $('adds').addEventListener('click', () => Asker.act('add_search'));
   $('searches').addEventListener('click', (event) => {
     if (event.target.closest('.naming')) return;
-    if (event.target.closest('.adds')) {
-      Asker.act('add_search');
-      return;
-    }
     const tab = event.target.closest('.search');
     if (!tab) return;
     const search = tab.dataset.search;
