@@ -317,8 +317,12 @@ fn the_columns_are_name_price_and_what_the_query_compares_one_list_in_every_stre
     }
 }
 
+/// A row's cells. Its price in the words the CLI's row gives it, where it
+/// has one set or one not established; and blank where it is known to
+/// have none (the seat's fault: every row of a stash said `none (nothing
+/// applies)`, cut short, in a column of one sentence).
 #[test]
-fn a_rows_cells_say_its_name_its_price_and_each_value_as_the_cli_row_does() {
+fn a_rows_cells_say_its_name_its_price_where_it_has_one_and_each_value_as_the_cli_row_does() {
     // an orb whose note is no text in a public tab: its price is open
     let mut world = crate::world::world_with(vec![seeded::Response {
         endpoint: acquisition_store::Endpoint::Stash {
@@ -344,8 +348,8 @@ fn a_rows_cells_say_its_name_its_price_and_each_value_as_the_cli_row_does() {
         ),
     );
     let rows = cells(&document);
-    // a price set, absent and open, in the words of a row that carries
-    // its item (`words::price_words`)
+    // a price set and open, in the words of a row that carries its item
+    // (`words::price_words`), and none, blank
     assert!(
         cell(&rows, seeded::PRICED_ITEM, 1).starts_with(&format!(
             "{} {} ·",
@@ -354,7 +358,7 @@ fn a_rows_cells_say_its_name_its_price_and_each_value_as_the_cli_row_does() {
         )),
         "{rows:?}"
     );
-    assert!(cell(&rows, "r1", 1).starts_with("none ("), "{rows:?}");
+    assert_eq!(cell(&rows, "r1", 1), "", "{rows:?}");
     assert!(
         cell(&rows, "i-open", 1).starts_with("undecided: "),
         "{rows:?}"

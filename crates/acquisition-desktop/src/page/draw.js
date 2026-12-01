@@ -509,7 +509,12 @@ const Drawer = (() => {
       el.className = 'row item';
       el.dataset.id = item.id;
       if (item.rarity) el.dataset.rarity = item.rarity;
-      el.append(...item.cells.map((cell) => make('span', 'cell', cell)));
+      // a cell its column cuts short shows its whole text as its tooltip
+      el.append(...item.cells.map((text) => {
+        const cell = make('span', 'cell', text);
+        if (text !== '') cell.title = text;
+        return cell;
+      }));
     }
     return el;
   }

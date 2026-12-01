@@ -2384,3 +2384,45 @@ fn a_searchs_tab_is_reached_shown_and_named_by_the_keys() {
     shown(&mut page, &desk, "3");
     assert_eq!(address(&mut page), before, "Escape names nothing");
 }
+
+/// A cell its column cuts short shows its whole text as its tooltip,
+/// every column's (the seat's fault: the price read `none (nothing a…`
+/// with no way to read the rest). The long item's name is wider than
+/// its column at 800 x 600, and its tooltip is the whole name; every
+/// cell drawn that holds a text has it as its tooltip, and a blank cell
+/// none.
+#[test]
+fn a_cell_cut_short_shows_its_whole_text_as_its_tooltip() {
+    let (_scratch, _desk, mut page) = opened_as(
+        "cut",
+        &[long_item()],
+        &["--league", "Standard"],
+        800,
+        600,
+        Page::blank,
+    );
+    let cards = head(harness::CARDS_TAB);
+    page.cdp.until(&format!("{cards} !== null"));
+    page.cdp.click(&cards);
+    page.cdp.until(&format!("{} !== null", item("k-long")));
+    let name = format!("{}.querySelector('.cell')", item("k-long"));
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "[{name}.scrollWidth > {name}.clientWidth, {name}.title === {name}.textContent, \
+              {name}.textContent.startsWith('Wailing Hymn')]"
+        )),
+        json!([true, true, true]),
+        "the name is cut short and its tooltip is its whole text"
+    );
+    let cells = page.cdp.eval(
+        "(() => { const cells = Array.from(document.querySelectorAll('#body .row.item .cell')); \
+           return { cells: cells.length, \
+             off: cells.filter((c) => c.textContent === '' ? c.hasAttribute('title') : c.title !== c.textContent).length }; })()",
+    );
+    assert!(cells["cells"].as_u64().unwrap() > 2, "{cells}");
+    assert_eq!(
+        cells["off"],
+        json!(0),
+        "a cell's tooltip is not its text: {cells}"
+    );
+}
