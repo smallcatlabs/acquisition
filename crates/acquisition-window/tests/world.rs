@@ -81,9 +81,11 @@ impl World {
     }
 }
 
-/// The address of a window standing in Alice's pc Standard.
+/// The address of a window standing in Alice's pc Standard, as the
+/// window writes it: one search, as the window opens.
 pub fn standard() -> String {
-    r#"{"league":{"realm":"pc","name":"Standard"},"searches":[{"name":"Search"}]}"#.to_string()
+    r#"{"league":{"realm":"pc","name":"Standard"},"shown":1,"made":1,"searches":[{"key":1,"name":"Search 1"}]}"#
+        .to_string()
 }
 
 pub fn state(document: &Document) -> State {

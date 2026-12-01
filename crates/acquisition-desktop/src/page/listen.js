@@ -64,6 +64,49 @@
   });
   $('by').addEventListener('change', (event) => Asker.act({ by: event.target.value }));
 
+  // the searches' tabs: a click shows a search, its control closes it,
+  // the control after the tabs adds one; a double click on its name
+  // puts the name in a box, where Enter or leaving the box names the
+  // search and Escape leaves the name as it was
+  $('searches').addEventListener('click', (event) => {
+    if (event.target.closest('.naming')) return;
+    if (event.target.closest('.adds')) {
+      Asker.act('add_search');
+      return;
+    }
+    const tab = event.target.closest('.search');
+    if (!tab) return;
+    const search = tab.dataset.search;
+    if (event.target.closest('.close')) Asker.act({ close_search: { search } });
+    else Asker.act({ show_search: { search } });
+  });
+  $('searches').addEventListener('dblclick', (event) => {
+    const name = event.target.closest('.name');
+    if (name) Drawer.naming(name.parentElement.dataset.search);
+  });
+  // a box is done with once: its removal may be heard as leaving it
+  const done = new WeakSet();
+  const named = (box, keep) => {
+    if (done.has(box)) return;
+    done.add(box);
+    if (keep) Asker.act({ name_search: { search: box.dataset.search, name: box.value } });
+    Drawer.named(box);
+  };
+  $('searches').addEventListener('keydown', (event) => {
+    const box = event.target.closest('.naming');
+    if (!box) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      named(box, true);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      named(box, false);
+    }
+  });
+  $('searches').addEventListener('focusout', (event) => {
+    if (event.target.classList.contains('naming')) named(event.target, true);
+  });
+
   // a head's click orders by its column, and its control that removes a
   // column a person added removes it, ordering nothing
   $('heads').addEventListener('click', (event) => {

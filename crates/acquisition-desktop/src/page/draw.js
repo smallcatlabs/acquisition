@@ -29,6 +29,15 @@
 // each with the control that removes it where a person added it; the
 // finder a column is added by stands after them, built once and never
 // moved, so a box a person types in stands through every answer.
+//
+// The searches' tabs are each built once and held by the search's key,
+// as a stat group is, so a box a search's name is typed in stands
+// through every answer that still draws its tab. What the page holds
+// between documents is one search's, the one a document says is shown:
+// a document for another lets go of the rows, the heads, the card, the
+// status, the stat lines built (their keys are their search's own) and
+// every finder's words and ask in flight (`letGo`), so nothing a
+// refused form keeps on screen is another search's.
 'use strict';
 
 const Drawer = (() => {
@@ -55,6 +64,11 @@ const Drawer = (() => {
   let picked = false;
   // the finder after the list's heads, once built
   let columns = null;
+  // the key of the search all the above is of; the searches' tabs as
+  // built, by their keys; the control after them that adds a search
+  let search = null;
+  const tabs = new Map();
+  let adds = null;
 
   function rowHeight() {
     return parseFloat(getComputedStyle($('list')).getPropertyValue('--row')) || 22;
@@ -90,12 +104,71 @@ const Drawer = (() => {
     const shown = doc.leagues.findIndex((league) => league.shown);
     select.selectedIndex = shown + 1;
     $('by').value = doc.by;
+    searches(doc);
+  }
+
+  // a search's tab as first built: its name, its count, and the control
+  // that closes it
+  function tab(drawn) {
+    const made = { el: make('span', 'search'), name: make('span', 'name'), count: make('span', 'count'),
+      close: make('button', 'close', '×'), box: null };
+    made.el.dataset.search = drawn.key;
+    made.close.type = 'button';
+    made.el.append(made.name, made.count, made.close);
+    return made;
+  }
+
+  // the searches' tabs, as the document draws them, and after them the
+  // control that adds one: the count of matches stands on the shown tab
+  // alone, where its search draws a list
+  function searches(doc) {
+    if (!adds) {
+      adds = make('button', 'adds', '+');
+      adds.type = 'button';
+      adds.title = 'Add a search';
+      adds.setAttribute('aria-label', 'Add a search');
+    }
     const drawn = doc.body.drawn;
-    $('searches').replaceChildren(...doc.searches.map((search) => {
-      const tab = make('span', search.shown ? 'search shown' : 'search', search.name);
-      if (search.shown && drawn) tab.append(make('span', 'count', `[${drawn.items}]`));
-      return tab;
-    }));
+    settle($('searches'), [...doc.searches.map((one) => {
+      let made = tabs.get(one.key);
+      if (!made) {
+        made = tab(one);
+        tabs.set(one.key, made);
+      }
+      made.el.classList.toggle('shown', one.shown);
+      made.name.textContent = one.name;
+      made.close.title = `Close ${one.name}`;
+      made.close.setAttribute('aria-label', `Close ${one.name}`);
+      made.count.textContent = one.shown && drawn ? `[${drawn.items}]` : '';
+      made.count.hidden = made.count.textContent === '';
+      return made.el;
+    }), adds]);
+    forget(tabs, doc.searches);
+  }
+
+  // all the page holds of the search it drew let go, as a document for
+  // another is drawn
+  function letGo() {
+    for (const el of held.values()) el.remove();
+    held.clear();
+    key = null;
+    rows = 0;
+    $('spacer').style.height = '0px';
+    $('list').scrollTop = 0;
+    for (const old of $('heads').querySelectorAll(':scope > .head')) old.remove();
+    $('card').replaceChildren();
+    delete $('card').dataset.rarity;
+    $('counted').textContent = '';
+    $('query').textContent = '';
+    for (const finder of document.querySelectorAll('[data-finder]')) Finder.empty(finder);
+    for (const made of statGroups.values()) made.el.remove();
+    statGroups.clear();
+    for (const built of groups.values()) {
+      if (!built.stats) continue;
+      for (const name of built.stats.names) inputs.delete(name);
+      built.stats.names = new Set();
+    }
+    picked = false;
   }
 
   // what a group's lines draw: each line's label and its inputs' names
@@ -538,6 +611,10 @@ const Drawer = (() => {
 
   return {
     draw(doc, editing) {
+      if (doc.search !== search) {
+        letGo();
+        search = doc.search;
+      }
       bar(doc);
       form(doc, editing);
       heads(doc);
@@ -553,6 +630,33 @@ const Drawer = (() => {
     // line it adds takes the focus as it is built
     expectPick(finder) {
       picked = finder.dataset.finder === 'stat';
+    },
+    // a box the name of the search `key` is typed in, put in its tab in
+    // place of its name and focused, its text selected; none where the
+    // tab is not drawn or holds one already
+    naming(key) {
+      const made = tabs.get(key);
+      if (!made || made.box) return null;
+      const box = make('input', 'naming');
+      box.type = 'text';
+      box.value = made.name.textContent;
+      box.dataset.search = key;
+      box.setAttribute('aria-label', 'Search name');
+      made.box = box;
+      made.name.hidden = true;
+      made.name.before(box);
+      box.focus();
+      box.select();
+      return box;
+    },
+    // the box a name was typed in let go, and the tab's name drawn again
+    named(box) {
+      const made = tabs.get(box.dataset.search);
+      if (made && made.box === box) {
+        made.box = null;
+        made.name.hidden = false;
+      }
+      box.remove();
     },
     // whether every row from `first` to `last` the list has is held
     holds(first, last) {

@@ -40,9 +40,22 @@ body {
 #bar { border-bottom: 1px solid var(--line); }
 #status { border-top: 1px solid var(--line); color: var(--dim); }
 #status #failed { color: var(--fault-line); }
-#searches .search { padding: 2px 8px; }
-#searches .shown { font-weight: 600; }
-#searches .count { margin-left: 4px; color: var(--dim); font-weight: normal; }
+#searches { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
+#searches .search {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+  user-select: none;
+}
+#searches .search:hover { background: var(--pane); }
+#searches .shown { font-weight: 600; background: var(--pane); }
+#searches .count { color: var(--dim); font-weight: normal; }
+#searches .naming { width: 10em; font: inherit; }
+#searches button { font: inherit; border: none; background: none; color: var(--dim); cursor: pointer; padding: 0 4px; }
+#searches button:hover { color: inherit; }
 
 main {
   display: grid;

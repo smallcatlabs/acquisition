@@ -1418,3 +1418,271 @@ fn a_test_cannot_switch_the_interception_on_itself() {
         json!({ "patterns": [{ "urlPattern": "*/ask" }] }),
     );
 }
+
+/// The tab of the search `key`, drawn.
+fn tab(key: &str) -> String {
+    format!("document.querySelector('#searches .search[data-search=\"{key}\"]')")
+}
+
+/// The control after the tabs that adds a search.
+const ADDS: &str = "document.querySelector('#searches .adds')";
+
+/// The tabs as the page draws them: each search's key and name, the one
+/// shown marked `*`, and the count it says.
+fn tabs_drawn(page: &mut Page) -> Value {
+    page.cdp.eval(
+        "Array.from(document.querySelectorAll('#searches .search'), (t) => \
+           `${t.dataset.search}${t.classList.contains('shown') ? '*' : ''} \
+${t.querySelector('.name').textContent}${t.querySelector('.count').hidden ? '' : ' ' + t.querySelector('.count').textContent}`)",
+    )
+}
+
+/// The tabs `POST /ask` answers for `address`, as [`tabs_drawn`] reads
+/// them off the page.
+fn tabs_answered(desk: &Desktop, address: &str) -> Value {
+    let document = desk.ask(&json!({ "address": address }));
+    let items = &document["body"]["drawn"]["items"];
+    document["searches"]
+        .as_array()
+        .expect("the searches")
+        .iter()
+        .map(|tab| {
+            let shown = tab["shown"] == json!(true);
+            let count = if shown && items.is_u64() {
+                format!(" [{items}]")
+            } else {
+                String::new()
+            };
+            json!(format!(
+                "{}{} {}{count}",
+                tab["key"].as_str().unwrap(),
+                if shown { "*" } else { "" },
+                tab["name"].as_str().unwrap()
+            ))
+        })
+        .collect()
+}
+
+/// The page once the search `key` is shown and its document drawn: the
+/// address the page holds says it, and so do its tabs.
+fn shown(page: &mut Page, desk: &Desktop, key: &str) {
+    page.cdp.until(&format!(
+        "{} !== null && {}.classList.contains('shown')",
+        tab(key),
+        tab(key)
+    ));
+    let address = address(page);
+    assert_eq!(tabs_drawn(page), tabs_answered(desk, &address), "{key}");
+}
+
+/// The searches in a browser. A search added by its control is shown,
+/// and a name typed in its form draws its own rows; each tab clicked
+/// shows its own search's form and the rows the window answers. A name
+/// is changed by a double click and Enter, or by leaving the box, and
+/// left as it was by Escape; a double click on a tab not shown shows it
+/// as well, its two clicks being clicks. The page reloaded shows the
+/// searches, the same one shown; a tab's control closes its search and
+/// no other.
+#[test]
+fn searches_are_added_switched_named_and_closed_by_their_tabs_and_kept_through_a_reload() {
+    let (_scratch, desk, mut page) = opened("searches", &["--league", "Standard"], 1000, 600);
+    shown(&mut page, &desk, "1");
+    page.cdp.click(NAME);
+    page.cdp.keys("bulk 11");
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('bulk 11')");
+    shows_the_answer(&mut page, &desk, "the first search");
+
+    // added: shown, its form empty, and a name typed draws its rows
+    page.cdp.click(ADDS);
+    shown(&mut page, &desk, "2");
+    page.cdp.until(&format!("{NAME}.value === ''"));
+    page.cdp.click(NAME);
+    page.cdp.keys("rune");
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('rune')");
+    shows_the_answer(&mut page, &desk, "the second search");
+
+    // each tab shows its own search's form and rows
+    page.cdp.click(&tab("1"));
+    shown(&mut page, &desk, "1");
+    page.cdp.until(&format!("{NAME}.value === 'bulk 11'"));
+    shows_the_answer(&mut page, &desk, "the first search again");
+    page.cdp.click(&tab("2"));
+    shown(&mut page, &desk, "2");
+    page.cdp.until(&format!("{NAME}.value === 'rune'"));
+    shows_the_answer(&mut page, &desk, "the second search again");
+
+    // named by a double click and Enter: the name typed replaces it
+    let box_of = |key: &str| format!("{}.querySelector('.naming')", tab(key));
+    let name_of = |key: &str| format!("{}.querySelector('.name')", tab(key));
+    page.cdp.double_click(&name_of("2"));
+    page.cdp.until(&format!(
+        "{} !== null && document.activeElement === {}",
+        box_of("2"),
+        box_of("2")
+    ));
+    page.cdp.keys("Rings\r");
+    page.cdp.until(&format!(
+        "{} === null && {}.textContent === 'Rings'",
+        box_of("2"),
+        name_of("2")
+    ));
+    shown(&mut page, &desk, "2");
+    // left by Escape: the name as it was, and no act that changes the
+    // state sent
+    let before = address(&mut page);
+    page.cdp.double_click(&name_of("2"));
+    page.cdp.until(&format!("{} !== null", box_of("2")));
+    page.cdp.keys("Gone");
+    page.cdp.press("Escape");
+    page.cdp.until(&format!(
+        "{} === null && !{}.hidden",
+        box_of("2"),
+        name_of("2")
+    ));
+    shown(&mut page, &desk, "2");
+    assert_eq!(address(&mut page), before, "Escape names nothing");
+    // a tab not shown named by leaving its box: its clicks show it
+    page.cdp.double_click(&name_of("1"));
+    page.cdp.until(&format!("{} !== null", box_of("1")));
+    page.cdp.keys("Bulk");
+    page.cdp.click(LIST);
+    page.cdp.until(&format!(
+        "{} === null && {}.textContent === 'Bulk'",
+        box_of("1"),
+        name_of("1")
+    ));
+    shown(&mut page, &desk, "1");
+
+    // reloaded: both searches, the same one shown
+    let kept = address(&mut page);
+    page.cdp.call("Page.reload", json!({}));
+    page.loaded_again();
+    shown(&mut page, &desk, "1");
+    assert_eq!(address(&mut page), kept);
+    assert_eq!(
+        tabs_drawn(&mut page),
+        json!([format!("1* Bulk {}", page_count(&desk, &kept)), "2 Rings"])
+    );
+    page.cdp.until(&format!("{NAME}.value === 'bulk 11'"));
+    shows_the_answer(&mut page, &desk, "reloaded");
+
+    // a tab's control closes its search and no other
+    page.cdp
+        .click(&format!("{}.querySelector('.close')", tab("2")));
+    page.cdp.until(&format!("{} === null", tab("2")));
+    shown(&mut page, &desk, "1");
+    assert_eq!(tabs_drawn(&mut page).as_array().map(Vec::len), Some(1));
+    assert_eq!(page.cdp.eval(&format!("{NAME}.value")), json!("bulk 11"));
+    shows_the_answer(&mut page, &desk, "the second closed");
+}
+
+/// The count the shown tab says for `address`, as drawn.
+fn page_count(desk: &Desktop, address: &str) -> String {
+    let document = desk.ask(&json!({ "address": address }));
+    format!("[{}]", document["body"]["drawn"]["items"])
+}
+
+/// What a page holds is one search's. Two searches whose stat lines
+/// carry the same keys and other stats each show their own stats'
+/// texts; two with one list, one having added a column its query
+/// compares, each show their own heads' controls; and a search whose
+/// form is refused, switched to from one with rows and a card, shows no
+/// row and no card of the other.
+#[test]
+fn a_switch_of_search_lets_go_all_the_page_held_of_the_one_before() {
+    let (_scratch, desk, mut page) = opened("switch", &["--league", "Standard"], 1000, 700);
+    let input = |name: &str| format!("document.querySelector('[data-input=\"{name}\"]')");
+    let section = |page: &mut Page, at: &str| {
+        let address = address(page);
+        assert_eq!(
+            section_drawn(page),
+            section_answered(&desk, &address),
+            "{at}"
+        );
+    };
+    let heads = |page: &mut Page, at: &str| {
+        let address = address(page);
+        assert_eq!(heads_drawn(page), heads_answered(&desk, &address), "{at}");
+    };
+
+    // the first search: life at the stat line keyed 2, and its query
+    // compares the item level, a column added for it
+    page.cdp.click(STATS);
+    page.cdp.until(&format!("{LONE_FINDER} !== null"));
+    pick(&mut page, &desk, LONE_FINDER, "maximum life", LIFE);
+    page.cdp.until(&format!("{} !== null", input("2.min")));
+    page.cdp.keys("7");
+    page.cdp.click(QUERY);
+    page.cdp.keys("ilvl>=1");
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('ilvl>=1')");
+    pick(&mut page, &desk, COLUMNS, "item level", "misc_filters.ilvl");
+    page.cdp.until(
+        "document.querySelector('#heads > .head .remove[data-column=\"misc_filters.ilvl\"]') !== null",
+    );
+    section(&mut page, "the first search");
+    heads(&mut page, "the first search");
+
+    // the second: fire at the same keys, the same query, no column added
+    page.cdp.click(ADDS);
+    shown(&mut page, &desk, "2");
+    page.cdp.click(STATS);
+    page.cdp
+        .until(&format!("{LONE_FINDER} !== null && !{LONE_FINDER}.hidden"));
+    pick(&mut page, &desk, LONE_FINDER, "fire resistance", FIRE);
+    page.cdp.until(&format!("{} !== null", input("2.min")));
+    page.cdp.keys("3");
+    page.cdp.click(QUERY);
+    page.cdp.keys("ilvl>=1");
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('ilvl>=1')");
+    section(&mut page, "the second search");
+    heads(&mut page, "the second search");
+    assert_eq!(
+        page.cdp
+            .eval("document.querySelectorAll('#heads .remove').length"),
+        json!(0)
+    );
+
+    // each shown again: its own stats' texts and its own heads
+    for key in ["1", "2", "1"] {
+        page.cdp.click(&tab(key));
+        shown(&mut page, &desk, key);
+        let at = format!("search {key} shown again");
+        section(&mut page, &at);
+        heads(&mut page, &at);
+    }
+
+    // the first, with rows and a card; the second refused
+    page.cdp.click(LIST);
+    page.cdp.press("ArrowDown");
+    page.cdp
+        .until("document.querySelector('#card .name') !== null");
+    page.cdp.click(&tab("2"));
+    shown(&mut page, &desk, "2");
+    page.cdp.click(QUERY);
+    page.cdp.keys(" rarity=");
+    page.cdp
+        .until("document.getElementById('list-pane').classList.contains('refused')");
+    page.cdp.click(&tab("1"));
+    shown(&mut page, &desk, "1");
+    page.cdp
+        .until("document.querySelector('#card .name') !== null");
+    shows_the_answer(&mut page, &desk, "the first search's rows");
+    page.cdp.click(&tab("2"));
+    shown(&mut page, &desk, "2");
+    page.cdp
+        .until("document.getElementById('list-pane').classList.contains('refused')");
+    assert_eq!(
+        page.cdp.eval(
+            "[document.querySelectorAll('#body .row').length, \
+              document.getElementById('card').children.length, \
+              document.querySelectorAll('#heads > .head').length, \
+              document.getElementById('counted').textContent]"
+        ),
+        json!([0, 0, 0, ""]),
+        "the refused search shows nothing of the other's"
+    );
+}

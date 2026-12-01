@@ -666,7 +666,7 @@ mod tests {
     }
 
     fn open(places: &[&str]) -> Search {
-        let mut search = Search::default();
+        let mut search = crate::State::default().search().clone();
         for place in places {
             search.toggle(place, false, false);
         }

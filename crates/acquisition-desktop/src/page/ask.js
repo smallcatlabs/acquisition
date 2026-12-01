@@ -29,8 +29,9 @@ const Asker = (() => {
   let waiting = [];
   let flying = false;
   let rowsAsked = false;
-  // the next ask wants the rows around the pick: the first, and one
-  // carrying a move
+  // the next ask wants the rows around the pick: the first, one
+  // carrying a move, and one that adds, shows or closes a search, whose
+  // list is another
   let atPick = true;
   let wanted = null;
 
@@ -42,7 +43,9 @@ const Asker = (() => {
       } else {
         waiting.push(act);
       }
-      if (act.move !== undefined) atPick = true;
+      if (act.move !== undefined || act === 'add_search' || act.show_search || act.close_search) {
+        atPick = true;
+      }
     }
   }
 

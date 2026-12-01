@@ -67,8 +67,12 @@ impl Window {
     ///
     /// **An act.** `Edit`, `Heading`, `Group`, `Stat`, `Kind`, `Remove`,
     /// `Order`, `AddColumn`, `RemoveColumn`, `By`, `League` and `Pick`
-    /// change the search shown or
-    /// where the window stands, by the state's own mutators. `Toggle` flips a place of the list as the acts before
+    /// change the search shown or where the window stands, by the
+    /// state's own mutators: the search shown as the acts before left
+    /// it, so an edit after a search is closed lands on the one then
+    /// shown. `AddSearch`, `ShowSearch`, `NameSearch` and `CloseSearch`
+    /// change the searches, each naming a search by its key but the
+    /// first (`State::add_search` and the rest). `Toggle` flips a place of the list as the acts before
     /// it left it: whether it is a folder is the counted places' to say
     /// ([`Counted::spot`]), whether a filter is in hand the fold's
     /// (`Folded::filters`). A place that list does not hold changes
@@ -153,6 +157,10 @@ impl Window {
                 Act::By(by) => state.search_mut().lay_out(*by),
                 Act::League(league) => state.stand_in(league),
                 Act::Pick { item } => state.search_mut().pick_item(Some(item.clone())),
+                Act::AddSearch => state.add_search(),
+                Act::ShowSearch { search } => state.show_search(search),
+                Act::NameSearch { search, name } => state.name_search(search, name),
+                Act::CloseSearch { search } => state.close_search(search),
                 Act::Toggle { place } => {
                     if let Some(listed) = lists.listed(&state)?
                         && let Some(spot) = listed.counted.spot(place)
@@ -190,12 +198,13 @@ impl Window {
             searches: state
                 .searches()
                 .iter()
-                .enumerate()
-                .map(|(at, search)| SearchTab {
+                .map(|search| SearchTab {
+                    key: search.key().to_string(),
                     name: search.name().to_string(),
-                    shown: at == state.shown(),
+                    shown: search.key() == state.shown(),
                 })
                 .collect(),
+            search: state.shown().to_string(),
             form: form(state.search(), &folded),
             by: state.search().by(),
             body,

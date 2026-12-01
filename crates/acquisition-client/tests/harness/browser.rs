@@ -578,6 +578,17 @@ impl Cdp {
     /// A click as a user's pointer would: on the middle of the element
     /// `element` evaluates to, scrolled into view first.
     pub fn click(&mut self, element: &str) {
+        self.clicks(element, 1);
+    }
+
+    /// A double click as a user's pointer would: [`Cdp::click`], then a
+    /// second click at the same place, counted as the second.
+    pub fn double_click(&mut self, element: &str) {
+        self.clicks(element, 2);
+    }
+
+    /// `count` clicks on the middle of `element`, each counted in turn.
+    fn clicks(&mut self, element: &str, count: u32) {
         let at = self.eval(&format!(
             "(() => {{ const el = {element}; el.scrollIntoView({{ block: 'center' }}); \
              const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()"
@@ -587,11 +598,13 @@ impl Cdp {
             "Input.dispatchMouseEvent",
             json!({ "type": "mouseMoved", "x": x, "y": y }),
         );
-        for kind in ["mousePressed", "mouseReleased"] {
-            self.call(
-                "Input.dispatchMouseEvent",
-                json!({ "type": kind, "x": x, "y": y, "button": "left", "clickCount": 1 }),
-            );
+        for click in 1..=count {
+            for kind in ["mousePressed", "mouseReleased"] {
+                self.call(
+                    "Input.dispatchMouseEvent",
+                    json!({ "type": kind, "x": x, "y": y, "button": "left", "clickCount": click }),
+                );
+            }
         }
     }
 }

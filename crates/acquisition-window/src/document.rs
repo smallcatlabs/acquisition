@@ -17,7 +17,9 @@
 //! A form that makes no query answers [`Body::Refused`]: the address
 //! still moves on (every act leaves a state), the form still says each
 //! text as typed, and there is nothing a page could draw in the list's
-//! place, so it keeps what it shows until a text that binds draws.
+//! place, so it keeps what it shows until a text that binds draws. It
+//! keeps it within one search: a document for another search than the
+//! one a page holds ([`Document::search`]) lets go all it held.
 //!
 //! Every [`Body::Drawn`] carries its basis (C98, one basis per answer);
 //! the other two are derived from no corpus and carry none.
@@ -41,6 +43,10 @@ pub struct Document {
     pub leagues: Vec<LeagueChoice>,
     /// The searches, in order.
     pub searches: Vec<SearchTab>,
+    /// The key of the search shown. All a page holds between documents
+    /// is that search's: one drawn for another search lets go the rows,
+    /// the heads, the card and the stat lines it held.
+    pub search: String,
     /// The form, group by group in the order drawn, each input with its
     /// text as the state holds it.
     pub form: Vec<FormGroup>,
@@ -70,8 +76,11 @@ pub struct LeagueChoice {
     pub shown: bool,
 }
 
+/// One search's tab.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SearchTab {
+    /// What an act names the search by: its show, its name, its close.
+    pub key: String,
     pub name: String,
     pub shown: bool,
 }

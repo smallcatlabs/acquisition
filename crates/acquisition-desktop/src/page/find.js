@@ -15,10 +15,11 @@
 // line, the value finder's a column), and where the picked entry goes is
 // read off the finder's own element as the drawer built it.
 // Which entries hold the words, their order and which can be picked are
-// the program's.
+// the program's. The drawer empties every finder as the page lets go of
+// a search (`empty`): their words were typed under the search before.
 'use strict';
 
-(() => {
+const Finder = (() => {
   // what a pick of each kind of finder sends: the entry's id, and the
   // stat group the finder stands in, where it stands in one
   const PICKS = {
@@ -141,4 +142,6 @@
       empty(finder);
     }
   });
+
+  return { empty };
 })();

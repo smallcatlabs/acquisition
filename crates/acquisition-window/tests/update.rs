@@ -479,3 +479,200 @@ fn a_key_moves_the_pick_to_the_item_its_row_lands_on_and_reveals_it() {
     );
     assert_eq!(drawn(&still).list.reveal, Some(10));
 }
+
+/// The tabs a document draws: each search's key and name, the shown one
+/// marked `*`.
+fn tabs(document: &acquisition_window::Document) -> Vec<String> {
+    document
+        .searches
+        .iter()
+        .map(|tab| {
+            let mark = if tab.shown { "*" } else { "" };
+            format!("{}{mark} {}", tab.key, tab.name)
+        })
+        .collect()
+}
+
+/// What a document draws of its search shown: the form, the layout and
+/// the list with its pick and card, as a page reads them.
+fn of_its_search(document: &acquisition_window::Document) -> serde_json::Value {
+    let drawn = serde_json::to_value(document).unwrap();
+    json!([drawn["form"], drawn["by"], drawn["body"]])
+}
+
+/// The four acts on searches, each naming a search by its key but the
+/// first. A search added is a new one after the last, shown, empty and
+/// named by its key; each search keeps its own form, order, open
+/// places and pick through a switch; a name is kept as typed, a blank
+/// one giving the default; a closed search hands the shown one to the
+/// search after it, else the one before, and the only search closed
+/// leaves a new one. A key is never made twice over a run of adds and
+/// closes, and an act naming a key no search holds changes nothing.
+#[test]
+fn a_search_is_added_shown_named_and_closed_by_its_own_key() {
+    let mut world = world();
+    let empty = world.after(&standard(), "[]");
+    assert_eq!(tabs(&empty), ["1* Search 1"]);
+    assert_eq!(empty.search, "1");
+
+    // the first search: a text, an order, a place flipped and a pick
+    let first = world.after(
+        &standard(),
+        r#"[{"edit":{"input":"query","text":"rarity=rare"}},{"order":{"column":"ilvl"}},
+            {"toggle":{"place":"t1"}},{"pick":{"item":"r2"}}]"#,
+    );
+    assert_eq!(drawn(&first).pick.as_deref(), Some("r2"));
+
+    // added: after the last, shown, empty and named by its key
+    let added = world.after(&first.address, r#"["add_search"]"#);
+    assert_eq!(tabs(&added), ["1 Search 1", "2* Search 2"]);
+    assert_eq!(added.search, "2");
+    assert_eq!(
+        of_its_search(&added),
+        of_its_search(&world.after(&empty.address, "[]")),
+        "a search added is as a window opens"
+    );
+
+    // the second search's own: another text, a layout and a pick
+    let second = world.after(
+        &added.address,
+        r#"[{"edit":{"input":"query","text":"rarity=unique"}},{"by":"item"},{"pick":{"item":"kaom"}}]"#,
+    );
+    assert_eq!(drawn(&second).pick.as_deref(), Some("kaom"));
+    assert_ne!(list(&second), list(&first));
+    // each shown again draws its own, whatever the other holds
+    let back = world.after(&second.address, r#"[{"show_search":{"search":"1"}}]"#);
+    assert_eq!(tabs(&back), ["1* Search 1", "2 Search 2"]);
+    assert_eq!(of_its_search(&back), of_its_search(&first));
+    let forth = world.after(&back.address, r#"[{"show_search":{"search":"2"}}]"#);
+    assert_eq!(of_its_search(&forth), of_its_search(&second));
+    assert_eq!(forth.address, second.address);
+
+    // named as typed, and named blank
+    let named = world.after(
+        &forth.address,
+        r#"[{"name_search":{"search":"1","name":" Rings  "}}]"#,
+    );
+    assert_eq!(tabs(&named), ["1  Rings  ", "2* Search 2"]);
+    let blank = world.after(
+        &named.address,
+        r#"[{"name_search":{"search":"1","name":" \t"}}]"#,
+    );
+    assert_eq!(tabs(&blank), ["1 Search 1", "2* Search 2"]);
+
+    // closed where shown with one after: the one after is shown
+    let three = world.after(
+        &named.address,
+        r#"["add_search",{"show_search":{"search":"2"}}]"#,
+    );
+    assert_eq!(tabs(&three), ["1  Rings  ", "2* Search 2", "3 Search 3"]);
+    let after = world.after(&three.address, r#"[{"close_search":{"search":"2"}}]"#);
+    assert_eq!(tabs(&after), ["1  Rings  ", "3* Search 3"]);
+    // closed where not shown: the one shown stays
+    let other = world.after(&three.address, r#"[{"close_search":{"search":"1"}}]"#);
+    assert_eq!(tabs(&other), ["2* Search 2", "3 Search 3"]);
+    // closed where shown with only one before: the one before is shown
+    let before = world.after(&after.address, r#"[{"close_search":{"search":"3"}}]"#);
+    assert_eq!(tabs(&before), ["1*  Rings  "]);
+    assert_eq!(of_its_search(&before), of_its_search(&first));
+    // the only search closed leaves a new one, under a key never made
+    let only = world.after(&before.address, r#"[{"close_search":{"search":"1"}}]"#);
+    assert_eq!(tabs(&only), ["4* Search 4"]);
+    assert_eq!(
+        of_its_search(&only),
+        of_its_search(&world.after(&empty.address, "[]")),
+        "the search left is as a window opens"
+    );
+    assert_eq!(
+        only.leagues, empty.leagues,
+        "the window stands where it stood"
+    );
+
+    // an act naming a key no search holds changes nothing: a closed
+    // search's, and texts that are no key's as it is written
+    for gone in ["2", "1", "0", "04", " 4", "", "x"] {
+        for act in [
+            json!({ "show_search": { "search": gone } }),
+            json!({ "name_search": { "search": gone, "name": "x" } }),
+            json!({ "close_search": { "search": gone } }),
+        ] {
+            let acted = world.after(&only.address, &json!([act]).to_string());
+            assert_eq!(acted.address, only.address, "{act}");
+        }
+    }
+
+    // a run of adds and closes makes each key once
+    let mut made = std::collections::BTreeSet::new();
+    let mut address = standard();
+    for round in 0..6 {
+        let acts = match round % 3 {
+            0 => json!(["add_search", "add_search"]),
+            1 => json!([{ "close_search": { "search": state_shown(&address) } }]),
+            _ => json!(
+                state_keys(&address)
+                    .iter()
+                    .map(|key| json!({ "close_search": { "search": key } }))
+                    .collect::<Vec<_>>()
+            ),
+        };
+        let document = world.after(&address, &acts.to_string());
+        for tab in &document.searches {
+            made.insert(tab.key.clone());
+        }
+        address = document.address;
+    }
+    let keys: Vec<u32> = made.iter().map(|key| key.parse().unwrap()).collect();
+    assert_eq!(
+        keys.len() as u32,
+        *keys.iter().max().unwrap(),
+        "every key from 1 made once and none again: {keys:?}"
+    );
+}
+
+/// The keys of the searches `address` holds, in order.
+fn state_keys(address: &str) -> Vec<String> {
+    acquisition_window::State::read(address)
+        .searches()
+        .iter()
+        .map(|search| search.key().to_string())
+        .collect()
+}
+
+/// The key of the search `address` shows.
+fn state_shown(address: &str) -> String {
+    acquisition_window::State::read(address).shown().to_string()
+}
+
+/// Every act but the four on searches is the search shown's, read as it
+/// is applied: in one ask, a search closed and then an edit, the edit
+/// lands on the search then shown and on no other.
+#[test]
+fn an_edit_after_a_close_in_one_ask_lands_on_the_search_then_shown() {
+    let mut world = world();
+    let three = world.after(
+        &standard(),
+        r#"["add_search","add_search",{"show_search":{"search":"2"}}]"#,
+    );
+    let acted = world.after(
+        &three.address,
+        r#"[{"close_search":{"search":"2"}},{"edit":{"input":"name","text":"bulk"}}]"#,
+    );
+    let held: Vec<(String, String)> = state(&acted)
+        .searches()
+        .iter()
+        .map(|search| {
+            (
+                search.key().to_string(),
+                search.texts().get("name").to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        held,
+        [
+            ("1".to_string(), String::new()),
+            ("3".to_string(), "bulk".to_string())
+        ]
+    );
+    assert_eq!(acted.search, "3");
+}

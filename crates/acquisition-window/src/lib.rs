@@ -52,6 +52,9 @@
 //! - **An edit that lands on another line than the one typed in.** A
 //!   line a person adds has a key its search makes once and never
 //!   again, and its inputs are named by it ([`stats::Stats`]).
+//! - **An act that lands on another search than the one it names.** A
+//!   search has a key the state makes once and never again, and shows
+//!   a search by it ([`state::SearchKey`]).
 //! - **A stat group that means one thing here and another on the
 //!   site.** The groups are written as the site's `stats` and the
 //!   search's translation reads them; a kind's inputs are the keys the
@@ -109,5 +112,5 @@ pub mod stats;
 pub mod window;
 
 pub use document::Document;
-pub use state::{Act, Ask, At, By, League, Move, State, Wanted};
+pub use state::{Act, Ask, At, By, League, Move, SearchKey, State, Wanted};
 pub use window::Window;
