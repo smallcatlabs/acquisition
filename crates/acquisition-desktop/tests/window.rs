@@ -2070,8 +2070,8 @@ fn a_switch_of_search_lets_go_all_the_page_held_of_the_one_before() {
 }
 
 /// Keys typed as a search is added stay in the search they were typed
-/// in (the seat's fault: the new search's query box held the old one's
-/// text, and the keys merged into it). With a text in the query box, the
+/// in: the new search's query box never holds the old one's text, nor
+/// the keys merged into it. With a text in the query box, the
 /// control that adds a search is clicked and its ask held; keys typed in
 /// the box meanwhile are an edit made on the first search, which the
 /// window does not do once the new one is shown. The new search's box
@@ -2127,8 +2127,8 @@ fn keys_typed_as_a_search_is_added_stay_out_of_the_new_search() {
 }
 
 /// A league chosen from the opening chooser draws the rows that fill the
-/// list's view, with no scroll made (the seat's fault: the list drew five
-/// rows and blank space until the wheel moved it). The window opens on
+/// list's view, with no scroll made, never a few rows and blank space
+/// until the wheel moves it. The window opens on
 /// the leagues to choose from, laid out By Item so the list is longer
 /// than any view; the ask a click on a league sends is held: it asks for
 /// more rows than the view then shows, and once it is answered every row
@@ -2207,10 +2207,10 @@ fn a_league_chosen_from_the_chooser_draws_the_rows_that_fill_the_view() {
     }
 }
 
-/// What the list says of itself stands over it, out of what scrolls (the
-/// seat's faults: a filter the search did not run dropped out of the list
-/// with nothing beside the list to say so, and a search that matched
-/// nothing drew a blank list). A stat's bound typed as a word: the notice
+/// What the list says of itself stands over it, out of what scrolls: a
+/// filter the search does not run, and a search that matches nothing,
+/// are said beside the list, never left to a list drawn without them or
+/// a blank one. A stat's bound typed as a word: the notice
 /// says what `POST /ask` says, in a told's colour, and stands whole in
 /// the list's pane with the long tab's list scrolled to its end; at
 /// 800 x 600 every pane still ends in the window and the list keeps rows
@@ -2313,9 +2313,8 @@ fn what_the_list_leaves_out_is_said_over_it_and_gone_with_the_line() {
     );
 }
 
-/// A search's tab is a control (the seat's faults: the tabs could not be
-/// reached by the keyboard, and nothing said a search is renamed by a
-/// double click). With three searches and the focus nowhere, the Tab key
+/// A search's tab is a control the keyboard reaches, and it says how a
+/// search is renamed. With three searches and the focus nowhere, the Tab key
 /// alone reaches the second search's tab, Enter shows it; Tab twice more
 /// reaches the third's (past the second's close), and Space shows it.
 /// F2 puts its name in a box with the focus, typed text and Enter name
@@ -2386,8 +2385,7 @@ fn a_searchs_tab_is_reached_shown_and_named_by_the_keys() {
 }
 
 /// A cell its column cuts short shows its whole text as its tooltip,
-/// every column's (the seat's fault: the price read `none (nothing a…`
-/// with no way to read the rest). The long item's name is wider than
+/// every column's, so no cut text is beyond reading. The long item's name is wider than
 /// its column at 800 x 600, and its tooltip is the whole name; every
 /// cell drawn that holds a text has it as its tooltip, and a blank cell
 /// none.

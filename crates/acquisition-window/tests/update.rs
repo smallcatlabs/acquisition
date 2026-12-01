@@ -654,8 +654,8 @@ fn wire(document: &acquisition_window::Document) -> serde_json::Value {
 }
 
 /// An act made on a search names it, and is done only where that search
-/// is the one shown as its turn comes (the seat's fault: keys typed into
-/// the query box as a search was added landed in the new search's box).
+/// is the one shown as its turn comes, so keys typed into the query box
+/// as a search is added never land in the new search's box.
 /// In one ask, a search added and then an act of every kind made on the
 /// search shown before: the new search is as added and the old one as it
 /// was, and the act after the one not done, a name, is done. So too for

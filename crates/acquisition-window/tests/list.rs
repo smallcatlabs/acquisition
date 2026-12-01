@@ -319,8 +319,8 @@ fn the_columns_are_name_price_and_what_the_query_compares_one_list_in_every_stre
 
 /// A row's cells. Its price in the words the CLI's row gives it, where it
 /// has one set or one not established; and blank where it is known to
-/// have none (the seat's fault: every row of a stash said `none (nothing
-/// applies)`, cut short, in a column of one sentence).
+/// have none, so the column is not one sentence on nearly every row,
+/// cut short.
 #[test]
 fn a_rows_cells_say_its_name_its_price_where_it_has_one_and_each_value_as_the_cli_row_does() {
     // an orb whose note is no text in a public tab: its price is open
@@ -782,10 +782,10 @@ fn with_the_list_full_a_column_added_and_the_orders_value_are_drawn_and_the_quer
     }
 }
 
-/// A list says of itself what it leaves out and that nothing matches
-/// (the seat's faults: a weighted sum the search could not run dropped
-/// out of the list with nothing beside the list to say so, and a search
-/// that matched nothing drew a blank list). Each sentence is a line or a
+/// A list says of itself what it leaves out and that nothing matches,
+/// so a filter the search does not run never drops out of the list
+/// unsaid, and a search that matches nothing never draws a blank list.
+/// Each sentence is a line or a
 /// stat group of the form that holds a text and is not run, by the label
 /// the form draws it under, with what it is told; then, where the list
 /// holds no item, that none matches.

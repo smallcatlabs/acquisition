@@ -1000,8 +1000,7 @@ bar.
 one-minute load average under 3 (2.70, 2.26 and 2.82), and its worsts
 are 86, 82 and 88 ms, against W5's 86, 93 and 96. A click's median in
 the first run is 27 ms against 40 in the two after it and 39 to 40 in
-W5's; the runs do not say why, and the step changed nothing a click
-waits on but the probe's reading of the acts an ask carries.
+W5's; the runs do not say why.
 
 **What changed in the tool.** `tools/window-bar.py`'s probe read the
 acts an ask carries bare; it now reads each act made on a search inside
