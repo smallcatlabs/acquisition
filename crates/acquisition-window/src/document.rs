@@ -25,6 +25,7 @@
 //! the other two are derived from no corpus and carry none.
 
 use acquisition_search::corpus::Basis;
+pub use acquisition_search::panel::{Block, Drawn as CardLine};
 use acquisition_search::places::Kind;
 use serde::Serialize;
 
@@ -285,33 +286,25 @@ pub enum Row {
     },
 }
 
-/// An item as its panel draws it: sections of lines, the properties, the
-/// item level and the requirements first, then the item's lines by their
-/// source in the order the search reads them (`ShownItem::lines`), and
-/// last its note where it has one; the order the game's panel draws them
-/// in is not known to this crate. Each line is text and nothing else.
+/// An item as the game's panel draws it: its name, its frame, its art,
+/// and its panel (`acquisition_search::panel`), the blocks of lines in
+/// the order and blocks of GGG's own item template, every string the
+/// item displays once. Each line is a kind and a text and nothing else.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Card {
     pub id: String,
     /// The item's name and type line, each where it has one.
     pub name: Vec<String>,
+    /// GGG's `frameTypeId`, for the head's colour: a gem, a currency and
+    /// a card have no rarity, and every item has a frame.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub rarity: Option<String>,
+    pub frame: Option<String>,
     /// The URL of the item's art, which the browser fetches and the
     /// program never does (C140, item art is the browser's).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
-    pub sections: Vec<Section>,
+    /// The panel's blocks, none empty: a page draws a rule between two.
+    pub blocks: Vec<Block>,
     /// Where it lies, in words.
     pub lies: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Section {
-    /// What the lines are, for the page's colours: `property`,
-    /// `item_level`, `requirement`, a line's source as the search names
-    /// it (`implicit`, `explicit`, `crafted`, …), or `note`. A section
-    /// holds a line at least.
-    pub kind: String,
-    pub lines: Vec<String>,
 }

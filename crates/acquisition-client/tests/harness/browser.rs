@@ -70,6 +70,27 @@ pub struct Cdp {
     holding: Vec<String>,
 }
 
+/// `bytes` in base64, as the protocol takes a body: the standard
+/// alphabet, padded.
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (i, b)| n | (u32::from(*b) << (16 - 8 * i)));
+        for i in 0..4 {
+            out.push(if i <= chunk.len() {
+                char::from(ALPHABET[((n >> (18 - 6 * i)) & 63) as usize])
+            } else {
+                '='
+            });
+        }
+    }
+    out
+}
+
 /// Whether `url` matches `pattern` as the protocol's `Fetch` patterns
 /// match: `*` any run of characters, `?` any one.
 fn matches(pattern: &str, url: &str) -> bool {
@@ -365,6 +386,23 @@ impl Cdp {
         self.asked(
             "Fetch.continueRequest",
             json!({ "requestId": held["params"]["requestId"] }),
+        );
+    }
+
+    /// A held request is answered here, as a server would answer it:
+    /// status 200, `content_type` and `body`, and nothing is sent on. So a
+    /// test that holds a request to a host off the loopback (an item's art
+    /// on GGG's CDN) asks that host nothing.
+    pub fn fulfil(&mut self, held: &Value, content_type: &str, body: &[u8]) {
+        let answered = self.asked(
+            "Fetch.fulfillRequest",
+            json!({ "requestId": held["params"]["requestId"], "responseCode": 200,
+                    "responseHeaders": [{ "name": "Content-Type", "value": content_type }],
+                    "body": base64(body) }),
+        );
+        assert!(
+            answered.get("error").is_none(),
+            "Fetch.fulfillRequest: {answered}"
         );
     }
 

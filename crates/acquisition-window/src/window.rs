@@ -7,13 +7,12 @@ use acquisition_search::SearchError;
 use acquisition_search::answer::{Request, Scope};
 use acquisition_search::corpus::{Basis, Corpus, Held, Holder, REALMS, Realm, reread};
 use acquisition_search::places::{Kind, Reading};
-use acquisition_search::show::Part;
 use acquisition_store::{Annotations, Store};
 
 use crate::columns::{self, Values};
 use crate::document::{
     Body, Card, Control, Document, Drawn, FormGroup, FormInput, FormLine, LeagueChoice, List, Row,
-    SearchTab, Section, StatGroup, StatSection,
+    SearchTab, StatGroup, StatSection,
 };
 use crate::form::{self, Asks, Folded, Meant, Takes, Told};
 use crate::kept::Kept;
@@ -96,8 +95,9 @@ impl Window {
     /// and reveal it. The columns are Name, Price and the list's values
     /// (`columns::Values`, one list for every stretch); a row's cells are
     /// made from the row and the item as `show` gives it, by id from the
-    /// corpus (`Corpus::shown`; `columns::cells`), and the card from the
-    /// same.
+    /// corpus (`Corpus::shown`; `columns::cells`). The card is the
+    /// picked row's item whole, drawn as GGG's item template draws it
+    /// (`acquisition_search::panel`): no shown item is asked for it.
     ///
     /// **A moving store.** Where the store moves while an ask
     /// reads it, the whole answer is made again, as the search reads
@@ -441,10 +441,7 @@ impl Listed<'_> {
                 reveal,
             },
             pick: picked.map(|held| held.item.facts.id.clone()),
-            card: picked
-                .map(|held| self.card(held, now))
-                .transpose()?
-                .flatten(),
+            card: picked.map(card),
         })
     }
 
@@ -467,48 +464,20 @@ impl Listed<'_> {
         }
         format!("{:016x}", hasher.finish())
     }
+}
 
-    /// The picked item's card: its sections, none empty, and where it
-    /// lies (`Card`).
-    fn card(&self, held: &Held, now: i64) -> Result<Option<Card>, SearchError> {
-        let Some(shown) = self.corpus.shown(&held.item.facts.id, now)? else {
-            return Ok(None);
-        };
-        let displays = shown.displays();
-        let joined = |parts: Vec<Part>| parts.into_iter().map(|p| p.text).collect::<String>();
-        let mut sections = Vec::new();
-        let mut section = |kind: &str, line: String| {
-            if line.is_empty() {
-                return;
-            }
-            match sections.last_mut() {
-                Some(Section { kind: last, lines }) if last == kind => lines.push(line),
-                _ => sections.push(Section {
-                    kind: kind.to_string(),
-                    lines: vec![line],
-                }),
-            }
-        };
-        for at in 0..shown.item.properties.len() {
-            section("property", joined(displays.property_row(at)));
-        }
-        section("item_level", joined(displays.item_level_row()));
-        section("requirement", joined(displays.requires_row()));
-        for line in &shown.lines {
-            section(&line.line.source, line.line.text.clone());
-        }
-        let item = &shown.item;
-        if let Some(note) = &item.note {
-            section("note", note.clone());
-        }
-        Ok(Some(Card {
-            id: item.facts.id.clone(),
-            name: columns::names(&item.name, &item.typeline),
-            rarity: item.rarity.clone(),
-            icon: item.icon.clone(),
-            sections,
-            lies: lies(&held.place),
-        }))
+/// The picked item's card: its panel, of the corpus's row whole
+/// (`held.item`), so no shown item is asked of the corpus; its name, its
+/// frame and its art; and where it lies.
+fn card(held: &Held) -> Card {
+    let item = &held.item;
+    Card {
+        id: item.facts.id.clone(),
+        name: columns::names(&item.name, &item.typeline),
+        frame: item.frame.clone(),
+        icon: item.icon.clone(),
+        blocks: acquisition_search::panel::panel(item),
+        lies: lies(&held.place),
     }
 }
 

@@ -18,22 +18,25 @@ const QUERY: &str = "document.querySelector('[data-input=\"query\"]')";
 /// The program over the world, its page open at `width` × `height`, the
 /// first document drawn.
 fn opened(tag: &str, more: &[&str], width: u32, height: u32) -> (Scratch, Desktop, Page) {
-    opened_as(tag, more, width, height, Page::blank)
+    opened_as(tag, &[], more, width, height, Page::blank)
 }
 
 /// [`opened`], for a test that holds the page's requests (`Cdp::hold`).
 fn opened_holding(tag: &str, more: &[&str], width: u32, height: u32) -> (Scratch, Desktop, Page) {
-    opened_as(tag, more, width, height, Page::blank_holding)
+    opened_as(tag, &[], more, width, height, Page::blank_holding)
 }
 
+/// [`opened`] or [`opened_holding`], over the world with `cards` in its
+/// tab of cards (`harness::world_with`).
 fn opened_as(
     tag: &str,
+    cards: &[Value],
     more: &[&str],
     width: u32,
     height: u32,
     blank: fn(&std::path::Path) -> Page,
 ) -> (Scratch, Desktop, Page) {
-    let scratch = harness::world(tag);
+    let scratch = harness::world_with(tag, cards);
     let desk = harness::start(&scratch.0, more);
     let mut page = blank(&harness::profile_of(&scratch));
     size(&mut page, width, height);
@@ -160,11 +163,24 @@ fn shows_the_answer(page: &mut Page, desk: &Desktop, at: &str) -> Value {
 /// never scrolls, at its start or after the panes are scrolled; the list,
 /// several views long, scrolls itself; and the form, made longer than its
 /// pane as a person drags its query box taller, scrolls itself.
+///
+/// The card of a long item (a long name, many lines, a tall flavour
+/// text) scrolls itself: at each size its pane is taller than it shows,
+/// nothing in it is wider than the pane, and scrolled to its end, the
+/// line that says where the item lies stands in view.
 #[test]
 fn the_document_never_scrolls_and_each_pane_does() {
-    let (_scratch, _desk, mut page) = opened("layout", &["--league", "Standard"], 1280, 720);
+    let (_scratch, _desk, mut page) = opened_as(
+        "layout",
+        &[long_item()],
+        &["--league", "Standard"],
+        1280,
+        720,
+        Page::blank,
+    );
+    pick_card(&mut page, "k-long");
     open_bulk(&mut page);
-    for (width, height) in [(1280, 720), (800, 500)] {
+    for (width, height) in [(1280, 720), (800, 500), (640, 400)] {
         size(&mut page, width, height);
         page.cdp
             .eval(&format!("{QUERY}.style.height = '{}px'; true", height * 2));
@@ -191,13 +207,222 @@ fn the_document_never_scrolls_and_each_pane_does() {
             json!([true, 300]),
             "{width}×{height}: {scrolled}"
         );
+        // the card's pane, at its start, turned by the wheel to its end as a
+        // person turns it: the line of where the item lies comes into view
+        const PANE: &str = "document.getElementById('card-pane')";
+        const LIES: &str = "(() => { const lies = document.querySelector('#card .lies').getBoundingClientRect(); \
+             const shown = document.getElementById('card-pane').getBoundingClientRect(); \
+             return lies.top >= shown.top && lies.bottom <= shown.bottom; })()";
+        page.cdp.eval(&format!("{PANE}.scrollTop = 0; true"));
+        let tall = page.cdp.eval(&format!(
+            "[{PANE}.scrollHeight > {PANE}.clientHeight, {PANE}.scrollWidth - {PANE}.clientWidth, {LIES}]"
+        ));
+        assert_eq!(
+            tall,
+            json!([true, 0, false]),
+            "{width}×{height}: the long item's card is taller than its pane and no wider"
+        );
+        page.cdp.wheel(PANE, 100_000.0);
+        page.cdp.until(LIES);
+        let card = page.cdp.eval(
+            "(() => { const doc = document.scrollingElement; \
+               return [doc.scrollHeight - doc.clientHeight, doc.scrollWidth - doc.clientWidth, doc.scrollTop]; })()",
+        );
+        assert_eq!(
+            card,
+            json!([0, 0, 0]),
+            "{width}×{height}: the long item's card"
+        );
     }
+}
+
+/// The art of the items in the tab of cards, on GGG's CDN: a test that
+/// draws one holds its request and answers it or fails it, and no
+/// request reaches the host.
+const ART: &str = "https://web.poecdn.com/gen/image/w5-test/Unique.png";
+const ART_REFUSED: &str = "https://web.poecdn.com/gen/image/w5-test/Rare.png";
+
+/// A 2 × 2 PNG, the art a held request is answered with.
+const PNG: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x08, 0x02, 0x00, 0x00, 0x00, 0xfd, 0xd4, 0x9a,
+    0x73, 0x00, 0x00, 0x00, 0x10, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xd8, 0x1c, 0xc2, 0x00,
+    0x44, 0x0c, 0x10, 0x0a, 0x00, 0x1f, 0x9e, 0x04, 0x1d, 0xf0, 0xd5, 0x1d, 0x13, 0x00, 0x00, 0x00,
+    0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+];
+
+/// A unique with its art, properties, a requirement, a line of two rows
+/// and a flavour text; a rare with its art, an implicit and an explicit
+/// line, and a line of a source no stylesheet names a colour for.
+fn card_items() -> Vec<Value> {
+    vec![
+        json!({ "id": "k-unique", "name": "Alpha's Howl", "typeLine": "Sinner Tricorne",
+            "baseType": "Sinner Tricorne", "rarity": "Unique", "frameTypeId": "Unique",
+            "identified": true, "ilvl": 85, "x": 0, "y": 0, "icon": ART,
+            "properties": [{ "name": "Evasion Rating", "values": [["690", 1]], "displayMode": 0 }],
+            "requirements": [{ "name": "Level", "values": [["70", 0]], "displayMode": 0 }],
+            "explicitMods": ["+16 to Strength", "Adds 1 to 2 Fire Damage\nto Attacks"],
+            "flavourText": ["Nature respects the strong\r", "And paints the snow red"] }),
+        json!({ "id": "k-rare", "name": "Empyrean Knot", "typeLine": "Coral Ring",
+            "baseType": "Coral Ring", "rarity": "Rare", "frameTypeId": "Rare", "identified": true,
+            "ilvl": 83, "x": 1, "y": 0, "icon": ART_REFUSED,
+            "implicitMods": ["+22 to maximum Life"], "explicitMods": ["+16 to Strength"],
+            "omenMods": ["A line no stylesheet colours"] }),
+    ]
+}
+
+/// An item whose card is longer than any pane shows: a long name, many
+/// lines and a tall flavour text, and no art.
+fn long_item() -> Value {
+    let lines: Vec<String> = (1..=40)
+        .map(|n| format!("+{n}% increased Damage with Attacks against Enemies"))
+        .collect();
+    let flavour: Vec<String> = (1..=15)
+        .map(|n| format!("Verse {n} of a lament that runs longer than any card\r"))
+        .collect();
+    json!({ "id": "k-long", "name": "Wailing Hymn of the Thousandfold Drowned Kings Beneath",
+        "typeLine": "Vaal Regalia", "baseType": "Vaal Regalia", "rarity": "Unique",
+        "frameTypeId": "Unique", "identified": true, "ilvl": 86, "x": 2, "y": 0,
+        "properties": [{ "name": "Energy Shield", "values": [["412", 1]], "displayMode": 0 }],
+        "explicitMods": lines, "flavourText": flavour })
+}
+
+/// The tab of cards opened and `id` clicked in it, once its card is
+/// drawn.
+fn pick_card(page: &mut Page, id: &str) {
+    let cards = head(harness::CARDS_TAB);
+    page.cdp.until(&format!("{cards} !== null"));
+    if page.cdp.eval(&format!("{} === null", item(id))) == json!(true) {
+        page.cdp.click(&cards);
+        page.cdp.until(&format!("{} !== null", item(id)));
+    }
+    page.cdp.click(&item(id));
+    page.cdp.until(&format!(
+        "document.getElementById('card').dataset.frame !== undefined && \
+         Array.from(document.querySelectorAll('#body .row.picked'), (r) => r.dataset.id).join() === '{id}' && \
+         document.querySelectorAll('#card .block').length > 0"
+    ));
+}
+
+/// The card drawn, block by block, each line its kind and its text.
+fn card_drawn(page: &mut Page) -> Value {
+    page.cdp.eval(
+        "Array.from(document.querySelectorAll('#card .block'), (b) => \
+           Array.from(b.children, (p) => [p.dataset.kind, p.textContent]))",
+    )
+}
+
+/// The card `POST /ask` answers for the page's address, as
+/// [`card_drawn`] reads one.
+fn card_answered(desk: &Desktop, page: &mut Page) -> Value {
+    let document =
+        desk.ask(&json!({ "address": address(page), "rows": { "at": "pick", "count": 4 } }));
+    let blocks = document["body"]["drawn"]["card"]["blocks"]
+        .as_array()
+        .expect("a card's blocks")
+        .iter()
+        .map(|b| {
+            b["lines"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|l| json!([l["kind"], l["text"]]))
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+    json!(blocks)
+}
+
+/// The computed colour of the first element `selector` names.
+fn colour(page: &mut Page, selector: &str) -> Value {
+    page.cdp.eval(&format!(
+        "getComputedStyle(document.querySelector('{selector}')).color"
+    ))
+}
+
+/// A picked item's card, drawn: its blocks in the document's order with a
+/// rule between two, a line of two rows two rows high, a line coloured
+/// by its kind and a kind the stylesheet does not name in the text's
+/// own, the head by the item's frame. Its art, held, stands only once
+/// answered, after the lines; refused, the card shows every line and no
+/// image. No request reaches GGG's CDN: each is held and answered here.
+#[test]
+fn a_picked_items_card_draws_its_blocks_by_kind_and_its_art_once_loaded() {
+    let (_scratch, desk, mut page) = opened_as(
+        "card",
+        &card_items(),
+        &["--league", "Standard"],
+        1280,
+        720,
+        Page::blank_holding,
+    );
+    page.cdp.hold("https://web.poecdn.com/*");
+
+    // the unique: its lines stand while its art is held, and the art after
+    pick_card(&mut page, "k-unique");
+    let held = page.cdp.held();
+    assert_eq!(held["params"]["request"]["url"], ART);
+    assert_eq!(card_drawn(&mut page), card_answered(&desk, &mut page));
+    assert_eq!(
+        page.cdp.eval("Array.from(document.querySelectorAll('#card img'), (i) => i.hidden || i.getBoundingClientRect().width === 0)"),
+        json!([true]),
+        "the art stands before it is answered"
+    );
+    page.cdp.fulfil(&held, "image/png", PNG);
+    page.cdp.until(
+        "(() => { const art = document.querySelector('#card img'); \
+           return art !== null && !art.hidden && art.naturalWidth === 2 && art.getBoundingClientRect().width > 0; })()",
+    );
+    // a rule between two blocks and none before the first
+    let rules = page.cdp.eval(
+        "Array.from(document.querySelectorAll('#card .block'), (b) => getComputedStyle(b).borderTopStyle !== 'none' && getComputedStyle(b).borderTopWidth !== '0px')",
+    );
+    let blocks = card_drawn(&mut page).as_array().unwrap().len();
+    let mut expected = vec![false];
+    expected.resize(blocks, true);
+    assert_eq!(rules, json!(expected));
+    // a line of two rows is drawn two rows high
+    let heights = page.cdp.eval(
+        "Array.from(document.querySelectorAll('#card [data-kind=\"explicit\"]'), (p) => p.getBoundingClientRect().height)",
+    );
+    let (one, two) = (heights[0].as_f64().unwrap(), heights[1].as_f64().unwrap());
+    assert!(
+        (two / one - 2.0).abs() < 0.05,
+        "one row {one}, two rows {two}"
+    );
+    // an explicit line is coloured apart from a property's
+    let explicit = colour(&mut page, "#card [data-kind=\"explicit\"]");
+    assert_ne!(
+        explicit,
+        colour(&mut page, "#card [data-kind=\"property\"]")
+    );
+    let unique = colour(&mut page, "#card .name");
+
+    // the rare: its art refused, the card shows every line and no image
+    page.expects_wrong("ERR_CONNECTION_REFUSED");
+    pick_card(&mut page, "k-rare");
+    let held = page.cdp.held();
+    assert_eq!(held["params"]["request"]["url"], ART_REFUSED);
+    page.cdp.fail(&held, "ConnectionRefused");
+    page.cdp
+        .until("document.querySelector('#card img') === null");
+    assert_eq!(card_drawn(&mut page), card_answered(&desk, &mut page));
+    assert_ne!(
+        colour(&mut page, "#card .name"),
+        unique,
+        "a unique's head and a rare's"
+    );
+    assert_eq!(
+        colour(&mut page, "#card [data-kind=\"omen\"]"),
+        colour(&mut page, "#card"),
+        "a kind the stylesheet does not name draws in the text's own"
+    );
 }
 
 /// The seeded world's hostile tab and its item's note, each drawn as its
 /// own characters: the tab's head, the league chosen in the bar, shows the
 /// name as written and no element of its markup; the item, picked by a
-/// click, shows its note as its card's last section, as written.
+/// click, shows its note as its card's last line, as written.
 #[test]
 fn the_hostile_names_are_drawn_as_their_own_characters() {
     let (_scratch, _desk, mut page) = opened("hostile", &[], 1280, 720);
@@ -221,7 +446,7 @@ fn the_hostile_names_are_drawn_as_their_own_characters() {
         .until("document.querySelector('#card [data-kind=\"note\"]') !== null");
     let note = page
         .cdp
-        .eval("document.querySelector('#card .section:last-of-type').dataset.kind + '|' + document.querySelector('#card [data-kind=\"note\"]').textContent");
+        .eval("document.querySelector('#card .block:last-of-type > :last-child').dataset.kind + '|' + document.querySelector('#card [data-kind=\"note\"]').textContent");
     assert_eq!(note, json!(format!("note|{}", seeded::HOSTILE_NOTE)));
     assert_eq!(
         page.cdp

@@ -353,27 +353,28 @@ fn a_pick_draws_its_card_and_a_page_that_opens_at_the_pick_is_shown_its_row() {
         )
     );
     assert!(card.lies.contains("Rings"), "{}", card.lies);
-    // its lines by source, in the order the search reads them, each
-    // section of one kind
-    let sections: Vec<(&str, Vec<&str>)> = card
-        .sections
+    // its frame, and its panel: the blocks of GGG's item template, the
+    // implicit line's before the explicit lines'
+    assert_eq!(card.frame.as_deref(), Some("Rare"));
+    let blocks: Vec<Vec<(&str, &str)>> = card
+        .blocks
         .iter()
-        .map(|s| {
-            (
-                s.kind.as_str(),
-                s.lines.iter().map(String::as_str).collect(),
-            )
+        .map(|b| {
+            b.lines
+                .iter()
+                .map(|l| (l.kind.as_str(), l.text.as_str()))
+                .collect()
         })
         .collect();
     assert_eq!(
-        sections,
+        blocks,
         [
-            ("item_level", vec!["Item Level: 84"]),
-            (
-                "explicit",
-                vec!["+75 to maximum Life", "+40% to Fire Resistance"]
-            ),
-            ("implicit", vec!["+20 to maximum Life"]),
+            vec![("item_level", "Item Level: 84")],
+            vec![("implicit", "+20 to maximum Life")],
+            vec![
+                ("explicit", "+75 to maximum Life"),
+                ("explicit", "+40% to Fire Resistance")
+            ],
         ]
     );
     assert_eq!(drawn(&picked).pick.as_deref(), Some("r2"));
@@ -414,7 +415,7 @@ fn a_pick_draws_its_card_and_a_page_that_opens_at_the_pick_is_shown_its_row() {
     );
     assert!(drawn(&hidden).card.is_some());
 
-    // an item's note is its card's last section, as written
+    // an item's note is its card's last block, as written
     let noted = world.after(
         &standard(),
         &format!(
@@ -424,10 +425,12 @@ fn a_pick_draws_its_card_and_a_page_that_opens_at_the_pick_is_shown_its_row() {
     );
     let card = drawn(&noted).card.as_ref().expect("a card");
     assert_eq!(
-        card.sections
-            .last()
-            .map(|s| (s.kind.as_str(), s.lines.clone())),
-        Some(("note", vec![seeded::HOSTILE_NOTE.to_string()]))
+        card.blocks.last().map(|b| b
+            .lines
+            .iter()
+            .map(|l| (l.kind.as_str(), l.text.as_str()))
+            .collect::<Vec<_>>()),
+        Some(vec![("note", seeded::HOSTILE_NOTE)])
     );
 }
 

@@ -50,6 +50,8 @@ const Drawer = (() => {
   };
   const leagueWords = (league) => `${league.name} (${league.realm})`;
 
+  // the card drawn, as its document gave it
+  let cardDrawn = null;
   // the list's key, and the rows held under it, by their index
   let key = null;
   let rows = 0;
@@ -151,7 +153,8 @@ const Drawer = (() => {
     $('list').scrollTop = 0;
     for (const old of $('heads').querySelectorAll(':scope > .head')) old.remove();
     $('card').replaceChildren();
-    delete $('card').dataset.rarity;
+    delete $('card').dataset.frame;
+    cardDrawn = null;
     $('counted').textContent = '';
     $('query').textContent = '';
     for (const finder of document.querySelectorAll('[data-finder]')) Finder.empty(finder);
@@ -562,31 +565,48 @@ const Drawer = (() => {
     }
   }
 
+  // the card: the head coloured by the item's frame, its art once it has
+  // loaded, then the panel's blocks in the document's order, each line
+  // by its kind. A card the page holds drawn is kept, so its art is not
+  // asked for again with each answer.
   function card(doc) {
     const into = $('card');
     if (doc.body === 'choose') {
       into.replaceChildren();
+      cardDrawn = null;
       return;
     }
     if (!doc.body.drawn) return;
     const card = doc.body.drawn.card;
     if (!card) {
       into.replaceChildren();
+      cardDrawn = null;
       return;
     }
+    const drawn = JSON.stringify(card);
+    if (drawn === cardDrawn) return;
+    cardDrawn = drawn;
     const parts = card.name.map((line) => make('h2', 'name', line));
-    if (card.rarity) into.dataset.rarity = card.rarity; else delete into.dataset.rarity;
+    if (card.frame) into.dataset.frame = card.frame; else delete into.dataset.frame;
     if (card.icon) {
+      // shown once it has loaded: refused or slow, the card holds every
+      // line and no mark of a missing image
       const art = make('img', 'art');
       art.alt = '';
+      art.hidden = true;
+      art.addEventListener('load', () => { art.hidden = false; });
+      art.addEventListener('error', () => art.remove());
       art.src = card.icon;
       parts.unshift(art);
     }
-    for (const section of card.sections) {
-      const lines = make('div', 'section');
-      lines.dataset.kind = section.kind;
-      lines.append(...section.lines.map((line) => make('p', null, line)));
-      parts.push(lines);
+    for (const block of card.blocks) {
+      const el = make('div', 'block');
+      el.append(...block.lines.map((line) => {
+        const p = make('p', null, line.text);
+        p.dataset.kind = line.kind;
+        return p;
+      }));
+      parts.push(el);
     }
     parts.push(make('p', 'lies', card.lies));
     into.replaceChildren(...parts);
