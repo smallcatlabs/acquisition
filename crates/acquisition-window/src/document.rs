@@ -222,6 +222,13 @@ pub struct Drawn {
     /// The items the list holds under the query, in every place of the
     /// league, open or not.
     pub items: usize,
+    /// What the list says of itself, in order, which a page draws as one
+    /// notice beside the list: each line or stat group of the form that
+    /// holds a text or a stat and is not run, by the label the form draws
+    /// it under and with what it is told, so a list drawn without it says
+    /// so; then, where the list holds no item, that no item matches.
+    /// Empty for a list that is the whole answer and holds an item.
+    pub says: Vec<String>,
     pub list: List,
     /// The id of the item picked, where it lies in the league shown,
     /// in a place open or not: the page marks the row of that id. A row

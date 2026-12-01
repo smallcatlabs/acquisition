@@ -172,12 +172,19 @@ impl Window {
                 reveal = None;
             }
         }
+        // the one fold of the form: the query the list is asked under, the
+        // form drawn and what the list says of itself are all made of it
         let folded = state.search().fold();
+        let drawn_form = form(state.search(), &folded);
         let body = match (state.league(), &folded.meant) {
             (None, _) => Body::Choose,
             (Some(_), Err(refusal)) => Body::Refused(refusal.clone()),
-            (Some(_), Ok(_)) => match lists.listed(&state)? {
-                Some(listed) => Body::Drawn(Box::new(listed.drawn(&state, ask.rows, reveal, now)?)),
+            (Some(_), Ok(_)) => match lists.listed(&state, &folded)? {
+                Some(listed) => {
+                    let mut drawn = listed.drawn(&state, ask.rows, reveal, now)?;
+                    drawn.says = says(&drawn_form, drawn.items);
+                    Body::Drawn(Box::new(drawn))
+                }
                 None => Body::Choose,
             },
         };
@@ -194,7 +201,7 @@ impl Window {
                 })
                 .collect(),
             search: state.shown().to_string(),
-            form: form(state.search(), &folded),
+            form: drawn_form,
             by: state.search().by(),
             body,
         })
@@ -228,7 +235,7 @@ impl Lists<'_> {
             SearchAct::By(by) => search.lay_out(*by),
             SearchAct::Pick { item } => search.pick_item(Some(item.clone())),
             SearchAct::Toggle { place } => {
-                if let Some(listed) = self.listed(state)?
+                if let Some(listed) = self.listed(state, &state.search().fold())?
                     && let Some(spot) = listed.counted.spot(place)
                 {
                     let (folder, filtered) = (spot.kind == Kind::Folder, listed.meant.filters());
@@ -236,7 +243,7 @@ impl Lists<'_> {
                 }
             }
             SearchAct::Move(by) => {
-                if let Some(listed) = self.listed(state)?
+                if let Some(listed) = self.listed(state, &state.search().fold())?
                     && let Some((row, id)) = listed.moved(state.search(), *by)?
                 {
                     state.search_mut().pick_item(Some(id));
@@ -247,17 +254,21 @@ impl Lists<'_> {
         Ok(None)
     }
 
-    /// The list of `state` as it stands: none with no league or a form
-    /// that makes no query. The corpus is the holder's for the league's
+    /// The list of `state` as it stands, whose form folds to `folded`:
+    /// none with no league or a form that makes no query. The corpus is the holder's for the league's
     /// realm, the listing kept under it and the league, the counted
     /// places under the corpus, the listing and the query, and the list
     /// of values under the corpus, the counted places, the order and the
     /// columns a person added.
-    fn listed(&mut self, state: &State) -> Result<Option<Listed<'_>>, SearchError> {
+    fn listed(
+        &mut self,
+        state: &State,
+        folded: &Folded,
+    ) -> Result<Option<Listed<'_>>, SearchError> {
         let Some(league) = state.league() else {
             return Ok(None);
         };
-        let Ok(meant) = state.search().fold().meant else {
+        let Ok(meant) = folded.meant.clone() else {
             return Ok(None);
         };
         let live = Request {
@@ -458,6 +469,7 @@ impl Listed<'_> {
             basis: self.corpus.basis.clone(),
             query: self.meant.text().to_string(),
             items: self.counted.items(),
+            says: Vec::new(),
             list: List {
                 key: self.key(search, &outline),
                 columns: columns::heads(self.values, search),
@@ -551,6 +563,65 @@ fn leagues(store: &Store, shown: Option<&League>) -> Result<Vec<LeagueChoice>, S
     }
     Ok(leagues)
 }
+
+/// What a drawn list says of itself (`Drawn::says`), in order, read off
+/// the form as drawn (`drawn`, made of the fold the list's query is): for
+/// each line that holds a text, and each stat group a person added or a
+/// stat of one whose group runs, that the search does not run it, by the
+/// label the form draws it under and with what it is told; then, where
+/// the list holds no item (`items`), that no item matches.
+fn says(drawn: &[FormGroup], items: usize) -> Vec<String> {
+    let not_run = |label: &str, told: &Told| {
+        let words = told.words.join(" ");
+        match words.is_empty() {
+            true => format!("{label} is not run, so this list leaves it out."),
+            false => format!("{label} is not run, so this list leaves it out: {words}"),
+        }
+    };
+    fn off(told: &Option<Told>) -> Option<&Told> {
+        told.as_ref().filter(|told| !told.runs)
+    }
+    let mut says = Vec::new();
+    for group in drawn {
+        for line in &group.lines {
+            let holds = line
+                .inputs
+                .iter()
+                .any(|input| !input.text.trim().is_empty());
+            if let Some(told) = off(&line.told).filter(|_| holds) {
+                says.push(not_run(&line.label, told));
+            }
+        }
+        let Some(section) = &group.stats else {
+            continue;
+        };
+        for held in &section.groups {
+            // a group not run says it for its stats, whose own words say
+            // only that their group is not run
+            if let Some(told) = off(&held.told) {
+                let kind = section
+                    .kinds
+                    .iter()
+                    .find(|(kind, _)| *kind == held.kind)
+                    .map_or(held.kind, |(_, words)| *words);
+                says.push(not_run(kind, told));
+                continue;
+            }
+            for line in &held.lines {
+                if let Some(told) = off(&line.told) {
+                    says.push(not_run(&line.label, told));
+                }
+            }
+        }
+    }
+    if items == 0 {
+        says.push(NO_MATCH.to_string());
+    }
+    says
+}
+
+/// What a list that holds no item says.
+pub const NO_MATCH: &str = "No item matches this search.";
 
 /// The form, group by group ([`form::groups`]): a group's lines where
 /// it stands open (`Search::shows`), each input with its text, each

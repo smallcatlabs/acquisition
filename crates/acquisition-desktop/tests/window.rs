@@ -2206,3 +2206,109 @@ fn a_league_chosen_from_the_chooser_draws_the_rows_that_fill_the_view() {
         );
     }
 }
+
+/// What the list says of itself stands over it, out of what scrolls (the
+/// seat's faults: a filter the search did not run dropped out of the list
+/// with nothing beside the list to say so, and a search that matched
+/// nothing drew a blank list). A stat's bound typed as a word: the notice
+/// says what `POST /ask` says, in a told's colour, and stands whole in
+/// the list's pane with the long tab's list scrolled to its end; at
+/// 800 x 600 every pane still ends in the window and the list keeps rows
+/// to show. The line removed, the notice is gone; a name nothing holds
+/// says no item matches.
+#[test]
+fn what_the_list_leaves_out_is_said_over_it_and_gone_with_the_line() {
+    let (_scratch, desk, mut page) = opened("says", &["--league", "Standard"], 1000, 600);
+    const SAYS: &str = "document.getElementById('says')";
+    open_bulk(&mut page);
+    page.cdp.click(STATS);
+    page.cdp
+        .until(&format!("{LONE_FINDER} !== null && !{LONE_FINDER}.hidden"));
+    pick(&mut page, &desk, LONE_FINDER, "maximum life", LIFE);
+    let min = "document.querySelector('[data-input=\"2.min\"]')";
+    page.cdp.until(&format!("document.activeElement === {min}"));
+    page.cdp.keys("abc");
+    page.cdp.until(&format!(
+        "!{SAYS}.hidden && {SAYS}.textContent.includes('is not run')"
+    ));
+    let answered = desk.ask(&json!({ "address": address(&mut page) }));
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "Array.from({SAYS}.children, (p) => p.textContent)"
+        )),
+        answered["body"]["drawn"]["says"],
+        "the notice says what the window says"
+    );
+    let told = "document.querySelector('.line.stat[data-key=\"2\"] .told')";
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "[getComputedStyle({SAYS}).color === getComputedStyle({told}).color, \
+              {told}.closest('.line').classList.contains('off')]"
+        )),
+        json!([true, true]),
+        "the notice is in the colour of the line's told, which does not run"
+    );
+
+    let stands = |page: &mut Page, at: &str| {
+        page.cdp
+            .eval(&format!("{LIST}.scrollTop = {LIST}.scrollHeight; true"));
+        let seen = page.cdp.eval(&format!(
+            "(() => {{ const box = (el) => el.getBoundingClientRect(); \
+               const says = box({SAYS}), list = box({LIST}), pane = box(document.getElementById('list-pane')); \
+               const hit = document.elementFromPoint(says.left + 4, says.top + 4); \
+               return {{ inPane: says.top >= pane.top && says.bottom <= pane.bottom, \
+                 overList: says.bottom <= list.top, seen: says.height > 0 && {SAYS}.contains(hit), \
+                 atEnd: {LIST}.scrollTop > 0 && {LIST}.scrollTop + {LIST}.clientHeight >= {LIST}.scrollHeight - 1, \
+                 panes: Array.from(document.querySelectorAll('main > .pane'), (p) => box(p).bottom <= innerHeight && box(p).right <= innerWidth), \
+                 rows: Math.floor({LIST}.clientHeight / Drawer.view().h) }}; }})()"
+        ));
+        assert_eq!(
+            [
+                &seen["inPane"],
+                &seen["overList"],
+                &seen["seen"],
+                &seen["atEnd"]
+            ],
+            [&json!(true); 4],
+            "{at}: the notice stands whole in the pane, over the list scrolled to its end: {seen}"
+        );
+        assert!(
+            seen["panes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|p| p == &json!(true)),
+            "{at}: a pane ends past the window: {seen}"
+        );
+        assert!(
+            seen["rows"].as_u64().unwrap() >= 5,
+            "{at}: the list keeps rows to show: {seen}"
+        );
+    };
+    stands(&mut page, "1000 x 600");
+    size(&mut page, 800, 600);
+    stands(&mut page, "800 x 600");
+    size(&mut page, 1000, 600);
+
+    page.cdp
+        .click("document.querySelector('.line.stat[data-key=\"2\"] .remove')");
+    page.cdp.until(&format!(
+        "{SAYS}.hidden && {SAYS}.children.length === 0 \
+           && document.querySelector('.line.stat[data-key=\"2\"]') === null"
+    ));
+
+    page.cdp.click(NAME);
+    page.cdp.keys("no such item at all");
+    page.cdp.until(&format!(
+        "!{SAYS}.hidden && document.getElementById('counted').textContent === '0 items'"
+    ));
+    let answered = desk.ask(&json!({ "address": address(&mut page) }));
+    assert_eq!(answered["body"]["drawn"]["items"], json!(0));
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "Array.from({SAYS}.children, (p) => p.textContent)"
+        )),
+        answered["body"]["drawn"]["says"],
+        "a search that matches nothing says so"
+    );
+}

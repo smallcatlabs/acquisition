@@ -192,6 +192,21 @@ main {
 
 /* the list */
 #list-pane { display: flex; flex-direction: column; overflow: hidden; }
+/* what the list says of itself, over it and outside what scrolls, in a
+   told's colour: never more than a third of the pane, past which it
+   scrolls itself */
+#says {
+  flex: none;
+  max-height: 33%;
+  overflow: auto;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--fault-line);
+  overflow-wrap: anywhere;
+}
+#says[hidden] { display: none; }
+#says p { margin: 0; }
 #list { flex: 1; min-height: 0; overflow: auto; outline: none; }
 #list:focus-visible { box-shadow: inset 0 0 0 2px var(--pick); }
 /* Name, Price, then each value the search compares or a person added,

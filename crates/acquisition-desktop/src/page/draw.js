@@ -12,7 +12,9 @@
 // closed), and never while an edit of one of its inputs waits: the group
 // then stands as it is until that edit's answer, so an input a person
 // types in is never replaced under them. A form that makes no query says
-// its refusal by the form and dims the rows the page keeps. The list's rows are held under one key and let go when an
+// its refusal by the form and dims the rows the page keeps, and what the
+// kept list said of itself stands as it was. What a drawn list says of
+// itself is one notice over it, out of what scrolls. The list's rows are held under one key and let go when an
 // answer carries another; a row the answer reveals is scrolled into view
 // only where it is out of view.
 //
@@ -163,6 +165,7 @@ const Drawer = (() => {
     cardDrawn = null;
     $('counted').textContent = '';
     $('query').textContent = '';
+    says([]);
     for (const finder of document.querySelectorAll('[data-finder]')) Finder.empty(finder);
     for (const made of statGroups.values()) made.el.remove();
     statGroups.clear();
@@ -508,12 +511,20 @@ const Drawer = (() => {
     return el;
   }
 
+  // what the list says of itself, a sentence a paragraph: none hides it
+  function says(sentences) {
+    $('says').replaceChildren(...sentences.map((sentence) => make('p', null, sentence)));
+    $('says').hidden = sentences.length === 0;
+  }
+
   function list(doc) {
     const pane = $('list-pane');
     const body = doc.body;
     $('choose').hidden = body !== 'choose';
     $('list').hidden = body === 'choose';
     pane.classList.toggle('refused', body.refused !== undefined);
+    if (body === 'choose') says([]);
+    if (body.drawn) says(body.drawn.says);
     if (body === 'choose') {
       $('choose').replaceChildren(make('p', null, 'Choose a league:'), ...doc.leagues.map((league) => {
         const button = make('button', null, leagueWords(league));
