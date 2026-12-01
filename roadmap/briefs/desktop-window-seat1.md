@@ -50,14 +50,16 @@ in one place, what a reader would otherwise have to guess.
    has. The window says: for each line or group of the form that
    holds a text and does not run, that it is not run, by the label
    the form draws it under, with its told's words; and where the list
-   has no rows, that no item matches. A list that is the whole
-   answer and has rows says nothing. The sentences are made from the
+   holds no item (its count of items, in either layout, whatever
+   rows were asked for), that no item matches. A list that is the
+   whole answer and holds an item says nothing. The sentences are made from the
    same form value that made the query.
 4. **A search's tab is a control.** The Tab key reaches each search's
    tab; Enter or Space shows it; F2 starts naming it, as a
-   double-click does; its tooltip says how it is renamed.
-5. **A row with no price has a blank Price cell**, and a priced one
-   keeps its words. A cell its column cuts shows its whole text as
+   double-click does; its tooltip says both ways to rename it.
+5. **A row with no price has a blank Price cell** (`Priced::None`);
+   a priced one and one whose price is undecided (`Priced::Open`)
+   keep their words. A cell its column cuts shows its whole text as
    its tooltip, every column's. Find first the ruling the price's
    words cite: if one says a row with no price says why wherever a
    row is drawn, change nothing of the cell's text, keep the tooltip,
@@ -66,7 +68,8 @@ in one place, what a reader would otherwise have to guess.
 ## Find first
 
 - `git grep -n 'Act::\|"edit"\|"pick"\|"toggle"\|"move"\|"order"' -- crates/acquisition-window crates/acquisition-desktop tools/window-bar.py`:
-  every maker, reader and test of an act, the bar's tool among them.
+  the acts' readers and tests, the bar's tool among them; their
+  makers in the page by `git grep -n 'Asker.act\|PICKS' -- crates/acquisition-desktop/src/page`.
 - `git grep -n 'editing\|atPick\|wanted' -- crates/acquisition-desktop/src/page`:
   what waits and what is asked for.
 - `git grep -n 'runs\b\|told' -- crates/acquisition-window/src crates/acquisition-desktop/src/page`:
@@ -86,7 +89,8 @@ joins a test already there says so in its commit.
 - **Fault 6.** At the window's boundary: after an ask whose acts are
   an added search and then an edit made on the search shown before,
   the new search holds no text and the old one its text unchanged;
-  the same for a pick, a toggle, an order, a column and a stat. An
+  the same for a pick, a toggle, an order, a column and a stat; and
+  an act after the one not done is done (the new search named). An
   ask written with a search's act and no key is refused as malformed.
   In a browser: with a text in the query box, a click on the control
   that adds a search and keys typed before the answer lands leave
@@ -99,17 +103,19 @@ joins a test already there says so in its commit.
   weighted sum over a total, beside a line that runs, draws a list
   whose sentences name the group by its label and no other line; a
   number box holding a text that is no number names that line; a
-  form whose every line runs and whose list has rows says nothing; a
-  search that matches nothing says no item matches. In a browser:
+  form whose every line runs and whose list holds an item says
+  nothing; a search that matches nothing says no item matches, By
+  Tab and By Item, and with no rows asked for. In a browser:
   the notice stands in the list's pane with the list scrolled to its
   end, its computed colour the told's, and is gone when the line is
   removed.
 - **Faults 3 and 17.** In a browser, by trusted keys alone: Tab
-  reaches a second search's tab, Enter shows that search, F2 opens
-  its name's box, typed text and Enter name it, Escape leaves it;
-  the tab's tooltip is not empty.
+  reaches a second search's tab, Enter shows that search and Space
+  another, F2 opens its name's box, typed text and Enter name it,
+  Escape leaves it; the tab's tooltip names the double-click and F2.
 - **Fault 9.** At the window's boundary: a row with no price has an
-  empty Price cell and a priced row's is unchanged. In a browser: a
+  empty Price cell; a priced row's and an undecided one's are
+  unchanged. In a browser: a
   cell whose text is wider than its column has its text as its
   tooltip.
 - The rows' and `show`'s goldens of the CLI are unchanged; the commit
@@ -135,9 +141,10 @@ joins a test already there says so in its commit.
 ## Rules
 
 `TEMPLATE.md`, and `desktop-window-w2b.md`'s for a timed run. Before
-the first review, try each browser check at a narrow window and with
-a long text (a long search name, a long sentence in the notice): the
-notice and the tabs' strip must not push a pane off the window.
+the first review, try each browser check at 800 x 600 and with a
+long text (a long search name, a long sentence in the notice): the
+notice and the tabs' strip push no pane off the window. A narrower
+window's layout (the seat's fault 5) is not this round's to mend.
 
 ## Report
 
