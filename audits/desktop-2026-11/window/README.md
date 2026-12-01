@@ -768,12 +768,16 @@ click's median is 2 to 3 ms longer (42, 40 and 42 ms against 39, 39
 and 39), and a keystroke's ask 3 to 5 ms (56, 51 and 54 ms against
 51, 49 and 50).
 
-Two earlier sets were taken on this step and passed the judge: on the
-build, `42d025b3`, worsts 53, 46, 85, 81 and 171 ms in the order of
-the first paragraph (lines at `ae618d64`), and on the first fix of the
-tabs, `d3349b4e`, worsts 52, 43, 97, 88 and 160 ms (lines at
-`a3bb4025`). The first of those started at a load of 15.28, a minute
-after the full gate.
+Two earlier sets were taken on this step and passed the judge, each
+named here by its worsts:
+
+| Set | a click to its card | a place opened or closed | a scroll at its place | a burst's last keystroke | any answered keystroke | lines at |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| the build, `42d025b3` | 53 | 46 | 85 | 81 | 171 | `ae618d64` |
+| the first fix of the tabs, `d3349b4e` | 52 | 43 | 97 | 88 | 160 | `a3bb4025` |
+
+The first of those started at a load of 15.28, a minute after the full
+gate.
 
 The bar's four scenarios use one search and never switch. They show
 what the step adds to every ask (the searches' keys read from the
@@ -783,7 +787,9 @@ as it stands beside the window before it. A switch of search was not
 timed.
 
 These are the runs of `1f967c3a`, the step's last change of the
-product.
+product. The commit after it that pins the strip's reach by the wheel
+(`414fd3bc`) changes a test and the test harness alone, so these runs
+stand for the step and were not taken again.
 
 ### What was measured
 
