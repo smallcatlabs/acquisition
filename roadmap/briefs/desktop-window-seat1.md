@@ -1,7 +1,7 @@
 # desktop-window-seat1 — The page seat's fix round
 
 The fixes the owner took from the page seat at the desktop window
-(`audits/desktop-2026-11/seat/REPORT.md`, faults 1, 3, 4, 6, 9, 11 and
+(`audits/desktop-2026-11/seat/REPORT-1.md`, faults 1, 3, 4, 6, 9, 11 and
 17; the seat skill, "After the run", step 8).
 
 ## Goal
