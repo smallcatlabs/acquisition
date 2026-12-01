@@ -78,6 +78,7 @@ body {
 }
 #searches .search:hover { background: var(--pane); }
 #searches .shown { font-weight: 600; background: var(--pane); }
+#searches .search:focus-visible { outline: 2px solid var(--pick); outline-offset: -2px; }
 #searches .count { color: var(--dim); font-weight: normal; }
 #searches .naming { flex: 0 1 10em; min-width: 0; width: 10em; font: inherit; }
 #searches button, #adds { font: inherit; border: none; background: none; color: var(--dim); cursor: pointer; padding: 0 4px; }

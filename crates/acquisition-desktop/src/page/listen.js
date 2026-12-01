@@ -69,7 +69,9 @@
   // the searches' tabs: a click shows a search, its control closes it,
   // the control after the tabs adds one; a double click on its name
   // puts the name in a box, where Enter or leaving the box names the
-  // search and Escape leaves the name as it was
+  // search and Escape leaves the name as it was. A tab is a control the
+  // Tab key reaches: Enter or Space shows its search, and F2 puts its
+  // name in the box as a double click does
   $('adds').addEventListener('click', () => Asker.act('add_search'));
   $('searches').addEventListener('click', (event) => {
     if (event.target.closest('.naming')) return;
@@ -93,7 +95,18 @@
   };
   $('searches').addEventListener('keydown', (event) => {
     const box = event.target.closest('.naming');
-    if (!box) return;
+    if (!box) {
+      const tab = event.target;
+      if (!tab.classList.contains('search') || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        Asker.act({ show_search: { search: tab.dataset.search } });
+      } else if (event.key === 'F2') {
+        event.preventDefault();
+        Drawer.naming(tab.dataset.search);
+      }
+      return;
+    }
     if (event.key === 'Enter') {
       event.preventDefault();
       named(box, true);

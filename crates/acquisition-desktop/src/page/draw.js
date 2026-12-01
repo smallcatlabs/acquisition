@@ -117,11 +117,13 @@ const Drawer = (() => {
   }
 
   // a search's tab as first built: its name, its count, and the control
-  // that closes it
+  // that closes it. The tab is a control the Tab key reaches
   function tab(drawn) {
     const made = { el: make('span', 'search'), name: make('span', 'name'), count: make('span', 'count'),
       close: make('button', 'close', '×'), box: null };
     made.el.dataset.search = drawn.key;
+    made.el.tabIndex = 0;
+    made.el.setAttribute('role', 'tab');
     made.close.type = 'button';
     made.el.append(made.name, made.count, made.close);
     return made;
@@ -139,8 +141,9 @@ const Drawer = (() => {
         tabs.set(one.key, made);
       }
       made.el.classList.toggle('shown', one.shown);
+      made.el.setAttribute('aria-selected', String(one.shown));
       made.name.textContent = one.name;
-      made.name.title = one.name;
+      made.el.title = `${one.name}\nDouble-click the name, or press F2, to rename this search.`;
       made.close.title = `Close ${one.name}`;
       made.close.setAttribute('aria-label', `Close ${one.name}`);
       made.count.textContent = one.shown && drawn ? `[${drawn.items}]` : '';
@@ -680,12 +683,14 @@ const Drawer = (() => {
       box.select();
       return box;
     },
-    // the box a name was typed in let go, and the tab's name drawn again
+    // the box a name was typed in let go, and the tab's name drawn again;
+    // where the box held the focus (Enter or Escape), its tab takes it
     named(box) {
       const made = tabs.get(box.dataset.search);
       if (made && made.box === box) {
         made.box = null;
         made.name.hidden = false;
+        if (document.activeElement === box) made.el.focus();
       }
       box.remove();
     },

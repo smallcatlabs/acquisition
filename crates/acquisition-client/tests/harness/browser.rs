@@ -571,7 +571,8 @@ impl Cdp {
     }
 
     /// A key that writes no text, as a user's would: `ArrowDown`,
-    /// `ArrowUp`, `PageDown`, `PageUp`, `Home`, `End`, `Escape` or `Tab`.
+    /// `ArrowUp`, `PageDown`, `PageUp`, `Home`, `End`, `Escape`, `Tab` or
+    /// `F2`.
     pub fn press(&mut self, key: &str) {
         let code = match key {
             "ArrowDown" => 40,
@@ -582,6 +583,7 @@ impl Cdp {
             "End" => 35,
             "Escape" => 27,
             "Tab" => 9,
+            "F2" => 113,
             other => panic!("no key {other}"),
         };
         for kind in ["rawKeyDown", "keyUp"] {

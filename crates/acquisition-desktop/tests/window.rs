@@ -2312,3 +2312,75 @@ fn what_the_list_leaves_out_is_said_over_it_and_gone_with_the_line() {
         "a search that matches nothing says so"
     );
 }
+
+/// A search's tab is a control (the seat's faults: the tabs could not be
+/// reached by the keyboard, and nothing said a search is renamed by a
+/// double click). With three searches and the focus nowhere, the Tab key
+/// alone reaches the second search's tab, Enter shows it; Tab twice more
+/// reaches the third's (past the second's close), and Space shows it.
+/// F2 puts its name in a box with the focus, typed text and Enter name
+/// it and give the focus back to the tab; F2 again and Escape leave the
+/// name as it was. The tab's tooltip says its name and both ways to
+/// rename it.
+#[test]
+fn a_searchs_tab_is_reached_shown_and_named_by_the_keys() {
+    let (_scratch, desk, mut page) = opened("tabkeys", &["--league", "Standard"], 1000, 600);
+    page.cdp.click(ADDS);
+    shown(&mut page, &desk, "2");
+    page.cdp.click(ADDS);
+    shown(&mut page, &desk, "3");
+    page.cdp.click(&tab("1"));
+    shown(&mut page, &desk, "1");
+    page.cdp.eval("document.activeElement.blur(); true");
+    let on = |page: &mut Page, key: &str| {
+        page.cdp
+            .eval(&format!("document.activeElement === {}", tab(key)))
+            == json!(true)
+    };
+
+    let mut presses = 0;
+    while !on(&mut page, "2") {
+        assert!(presses < 8, "the Tab key never reaches the second tab");
+        page.cdp.press("Tab");
+        presses += 1;
+    }
+    page.cdp.keys("\r");
+    shown(&mut page, &desk, "2");
+    assert!(on(&mut page, "2"), "the tab keeps the focus");
+    page.cdp.press("Tab");
+    page.cdp.press("Tab");
+    assert!(on(&mut page, "3"), "past the second tab's close, the third");
+    page.cdp.keys(" ");
+    shown(&mut page, &desk, "3");
+
+    let title = page.cdp.eval(&format!("{}.title", tab("3")));
+    let title = title.as_str().expect("a tooltip");
+    assert!(
+        title.starts_with("Search 3") && title.contains("Double-click") && title.contains("F2"),
+        "{title}"
+    );
+
+    let box_of = format!("{}.querySelector('.naming')", tab("3"));
+    let name_of = format!("{}.querySelector('.name')", tab("3"));
+    page.cdp.press("F2");
+    page.cdp.until(&format!(
+        "{box_of} !== null && document.activeElement === {box_of}"
+    ));
+    page.cdp.keys("Keyed\r");
+    page.cdp.until(&format!(
+        "{box_of} === null && {name_of}.textContent === 'Keyed'"
+    ));
+    assert!(on(&mut page, "3"), "Enter gives the focus back to the tab");
+    shown(&mut page, &desk, "3");
+    let before = address(&mut page);
+    page.cdp.press("F2");
+    page.cdp.until(&format!("{box_of} !== null"));
+    page.cdp.keys("Gone");
+    page.cdp.press("Escape");
+    page.cdp.until(&format!(
+        "{box_of} === null && {name_of}.textContent === 'Keyed'"
+    ));
+    assert!(on(&mut page, "3"), "Escape gives the focus back to the tab");
+    shown(&mut page, &desk, "3");
+    assert_eq!(address(&mut page), before, "Escape names nothing");
+}
