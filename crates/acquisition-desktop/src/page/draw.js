@@ -77,11 +77,16 @@ const Drawer = (() => {
   }
 
   // the view of the list: the first row in it, how many rows it shows a
-  // part of, how many it shows whole (a page), and the row's height
+  // part of, how many it shows whole (a page), and the row's height. A
+  // list not laid out (the league's chooser stands in its place) has no
+  // height of its own: its view is the height its pane will give it, less
+  // a row for the heads, so the rows wanted as a league is chosen fill it
   function view() {
     const list = $('list');
     const h = rowHeight();
-    const height = Math.max(h, list.clientHeight - $('heads').offsetHeight);
+    const height = list.hidden
+      ? Math.max(h, $('list-pane').clientHeight - h)
+      : Math.max(h, list.clientHeight - $('heads').offsetHeight);
     const first = Math.floor(list.scrollTop / h);
     const shown = Math.ceil((list.scrollTop + height) / h) - first;
     return { first, shown, page: Math.max(1, Math.floor(height / h)), h, height };

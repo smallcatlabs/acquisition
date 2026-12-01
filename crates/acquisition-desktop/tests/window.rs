@@ -2101,7 +2101,9 @@ fn keys_typed_as_a_search_is_added_stay_out_of_the_new_search() {
     let (typed, sent) = held_ask(&mut page);
     assert_eq!(
         sent,
-        json!([on(json!({ "edit": { "input": "query", "text": "ilvl>=1 is:duplicated" } }))]),
+        json!([on(
+            json!({ "edit": { "input": "query", "text": "ilvl>=1 is:duplicated" } })
+        )]),
         "the keys ride the next ask as an edit made on the first search"
     );
     assert_eq!(
@@ -2112,7 +2114,8 @@ fn keys_typed_as_a_search_is_added_stay_out_of_the_new_search() {
     page.cdp.hold_no_more();
     page.cdp.let_go(&typed);
     shown(&mut page, &desk, "2");
-    page.cdp.until("document.getElementById('query').textContent === ''");
+    page.cdp
+        .until("document.getElementById('query').textContent === ''");
     assert_eq!(page.cdp.eval(&format!("{QUERY}.value")), json!(""));
     let held: Value = serde_json::from_str(&address(&mut page)).unwrap();
     assert_eq!(held["searches"][0]["form"], json!({ "query": "ilvl>=1" }));
@@ -2121,4 +2124,85 @@ fn keys_typed_as_a_search_is_added_stay_out_of_the_new_search() {
     page.cdp.click(&tab("1"));
     shown(&mut page, &desk, "1");
     page.cdp.until(&format!("{QUERY}.value === 'ilvl>=1'"));
+}
+
+/// A league chosen from the opening chooser draws the rows that fill the
+/// list's view, with no scroll made (the seat's fault: the list drew five
+/// rows and blank space until the wheel moved it). The window opens on
+/// the leagues to choose from, laid out By Item so the list is longer
+/// than any view; the ask a click on a league sends is held: it asks for
+/// more rows than the view then shows, and once it is answered every row
+/// in view is drawn, with no other ask sent. At two sizes.
+#[test]
+fn a_league_chosen_from_the_chooser_draws_the_rows_that_fill_the_view() {
+    for (width, height) in [(1280, 720), (1024, 768)] {
+        let (_scratch, desk, mut page) =
+            opened_as("chosen", &[], &[], width, height, Page::blank_holding);
+        let by_item =
+            r#"{"shown":1,"made":1,"searches":[{"key":1,"name":"Search 1","by":"item"}]}"#;
+        let url = format!(
+            "{}#{}",
+            desk.url,
+            by_item
+                .bytes()
+                .map(|b| format!("%{b:02X}"))
+                .collect::<String>()
+        );
+        page.navigate("about:blank");
+        page.navigate(&url);
+        page.cdp.until(
+            "!document.getElementById('choose').hidden \
+               && document.querySelectorAll('#choose button').length > 0 \
+               && document.getElementById('by').value === 'item'",
+        );
+        // each ask the page sends from here on, counted
+        page.cdp.eval(
+            "(() => { const fetched = window.fetch; window.asks = 0; \
+               window.fetch = function (url) { if (url === 'ask') window.asks += 1; \
+                 return fetched.apply(this, arguments); }; return true; })()",
+        );
+        page.cdp.hold("*/ask");
+        page.cdp.click(
+            "Array.from(document.querySelectorAll('#choose button')).find((b) => b.dataset.name === 'Standard' && b.dataset.realm === 'pc')",
+        );
+        let (chosen, sent) = held_ask(&mut page);
+        assert_eq!(
+            sent,
+            json!([{ "league": { "realm": "pc", "name": "Standard" } }])
+        );
+        let asked: Value =
+            serde_json::from_str(chosen["params"]["request"]["postData"].as_str().unwrap())
+                .unwrap();
+        page.cdp.let_go(&chosen);
+        page.cdp.until(
+            "!document.getElementById('list').hidden \
+               && document.querySelectorAll('#body .row').length > 0",
+        );
+        let seen = page.cdp.eval(
+            "(() => { const v = Drawer.view(); return { first: v.first, shown: v.shown, \
+               held: Drawer.holds(v.first, v.first + v.shown - 1), \
+               rows: Math.round(document.getElementById('spacer').offsetHeight / v.h), \
+               top: document.getElementById('list').scrollTop }; })()",
+        );
+        let shown = seen["shown"].as_u64().unwrap();
+        assert!(
+            seen["rows"].as_u64().unwrap() > shown,
+            "{width} x {height}: the list is longer than its view: {seen}"
+        );
+        assert_eq!(seen["top"], json!(0), "{width} x {height}: no scroll made");
+        assert!(
+            asked["rows"]["count"].as_u64().unwrap() > shown,
+            "{width} x {height}: the league's ask wants more rows than the view shows: {asked} {seen}"
+        );
+        assert_eq!(
+            seen["held"],
+            json!(true),
+            "{width} x {height}: every row in view is drawn: {seen}"
+        );
+        assert_eq!(
+            page.cdp.eval("window.asks"),
+            json!(1),
+            "{width} x {height}: no other ask is sent"
+        );
+    }
 }
