@@ -177,8 +177,10 @@ fn the_window_opens_in_the_browser_named_and_ends_with_it_leaving_no_profile() {
 /// A stand-in that stays, as a browser whose window is open does: it
 /// writes its process id beside `record` and its arguments into it, then
 /// waits on a sleep that only an ending ends. Asked to end by a hangup,
-/// one that `heeds` writes `<record>.asked` and ends by itself, as a
-/// browser asked so does, and one that does not ignores the ask, as a
+/// one that `heeds` ends by itself as a browser asked so does: it takes a
+/// second over it, as a browser does over removing what it made, and
+/// only then writes `<record>.ended`, so the file is there only where it
+/// was left the time to end. One that does not heed ignores the ask, as a
 /// browser that has stopped answering would. A `sh` script, so unix
 /// alone: a `.cmd` the program starts is `cmd.exe`, whose own child a
 /// kill does not reach, so it could not be ended cleanly, and the exiting
@@ -189,7 +191,7 @@ fn staying(dir: &Path, name: &str, record: &Path, heeds: bool) -> PathBuf {
     let path = dir.join(name);
     let stays = if heeds {
         format!(
-            "sleep 600 &\ns=$!\ntrap \"echo asked > '{record}.asked'; kill $s; exit 0\" HUP\nwait $s\n",
+            "sleep 600 &\ns=$!\ntrap \"kill $s; sleep 1; echo ended > '{record}.ended'; exit 0\" HUP\nwait $s\n",
             record = record.display()
         )
     } else {
@@ -311,9 +313,10 @@ impl Opened {
 /// says it is there 1.2 s later, past the grace from the leave. After the
 /// last page's `/bye`, it ends on its own, with success, ending the
 /// browser it started, which is then gone, and removing the profile. It
-/// ends that browser by asking: the stand-in, which ends by itself when
-/// asked as a browser does, was asked and not killed first, so a browser
-/// removes what it made for its run.
+/// ends that browser by asking and leaving it the time to end: the
+/// stand-in, which takes a second to end by itself once asked, has ended
+/// so and was not killed first, so a browser removes what it made for
+/// its run.
 #[cfg(unix)]
 #[test]
 fn the_window_ends_when_its_page_has_gone_and_not_at_a_reload() {
@@ -358,8 +361,8 @@ fn the_window_ends_when_its_page_has_gone_and_not_at_a_reload() {
     assert_eq!(window.ask("POST", "bye", ""), 204);
     window.ends_with_its_browser(&record);
     assert!(
-        Path::new(&format!("{}.asked", record.display())).exists(),
-        "the browser was ended without first being asked to end"
+        Path::new(&format!("{}.ended", record.display())).exists(),
+        "the browser was not asked to end and left the time to, before it was ended"
     );
 }
 
