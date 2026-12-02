@@ -585,9 +585,8 @@ impl Account {
     /// read, the prior absent whatever stands. That one row is the merge's
     /// ([`put_sync_policy_over`]) and the receipt's `prior`. A write refused
     /// for its revision is every write's conflict, offering the same write
-    /// at the revision that stands, or as a create where none does; a merge
-    /// into a stored policy this build cannot read is offered nothing, since
-    /// it would fail as this one would.
+    /// at the revision that stands, or as a create where none does; over a
+    /// stored policy this build cannot merge into, the write whole.
     pub fn set_policy(
         &self,
         value: &Value,
@@ -597,12 +596,31 @@ impl Account {
         let account = &self.entry.username;
         let replace = write == PolicyWrite::Replace;
         let refused = |e| {
-            policy_refused(e, |current| {
-                let merges = current.is_some_and(|row| SyncPolicy::from_value(&row.value).is_ok());
-                if !writable(value) || !(replace || current.is_none() || merges) {
+            policy_refused(e, |revision, current| {
+                if !writable(value) {
                     return Vec::new();
                 }
-                let revision = current.map(|row| row.revision);
+                let merges = current.is_some_and(|row| SyncPolicy::from_value(&row.value).is_ok());
+                let (replace, says) = match (revision, current) {
+                    (None, _) => (
+                        replace,
+                        "the same write as a create, which lands only where no policy stands"
+                            .to_string(),
+                    ),
+                    (Some(r), Some(_)) if replace || merges => (
+                        replace,
+                        format!("the same write over revision {r}, the row as it stands"),
+                    ),
+                    (Some(r), Some(_)) => (
+                        true,
+                        format!(
+                            "the write whole over revision {r}: the policy that stands is one \
+                             this build cannot merge into, so only a whole write replaces it"
+                        ),
+                    ),
+                    // a row this build cannot read: the refusal names its clear
+                    (Some(_), None) => return Vec::new(),
+                };
                 vec![(
                     Way::PolicySet {
                         account: account.clone(),
@@ -610,14 +628,7 @@ impl Account {
                         if_revision: revision.unwrap_or(0),
                         replace,
                     },
-                    match revision {
-                        Some(r) => {
-                            format!("the same write over revision {r}, the row as it stands")
-                        }
-                        None => "the same write as a create, which lands only where no policy \
-                                 stands"
-                            .to_string(),
-                    },
+                    says,
                 )]
             })
         };
@@ -679,10 +690,9 @@ impl Account {
     pub fn clear_policy(&self, expect: Expect) -> anyhow::Result<PolicyCleared> {
         let account = &self.entry.username;
         let refused = |e| {
-            policy_refused(e, |current| {
-                current
-                    .map(|row| {
-                        let r = row.revision;
+            policy_refused(e, |revision, _| {
+                revision
+                    .map(|r| {
                         (
                             Way::PolicyClear {
                                 account: account.clone(),
@@ -712,7 +722,7 @@ impl Account {
         ) {
             Ok(row) => (Some(row), None),
             // at the revision named: the store's delete takes it unread
-            Err(AnnotationError::Unreadable(row)) => (None, Some(row)),
+            Err(AnnotationError::Unreadable(row)) if row.revision == revision => (None, Some(row)),
             Err(e) => return Err(refused(PutPolicyError::Store(e))),
         };
         let revision = intent
@@ -782,22 +792,25 @@ fn nothing_to_clear(intent: &Annotations, account: &str) -> anyhow::Error {
 }
 
 /// A policy write or clear refused for its revision, as every write's
-/// conflict ([`refusal::conflict`]) in the planner's words, the row as it
-/// stands with its times in words at the answer's (C163), and `ways` over
-/// that row (none where no row stands); any other refusal the layer's
-/// fault.
+/// conflict ([`refusal::conflict`]) in the planner's words: the revision
+/// that stands, the row as it stands with its times in words at the
+/// answer's (C163), none where it is one this build cannot read (C151),
+/// and `ways` over the two (none where no row stands); any other refusal
+/// the layer's fault.
 fn policy_refused(
     e: PutPolicyError,
-    ways: impl Fn(Option<&AnnotationRow>) -> Vec<(Way, String)>,
+    ways: impl Fn(Option<i64>, Option<&AnnotationRow>) -> Vec<(Way, String)>,
 ) -> anyhow::Error {
-    let current = match &e {
-        PutPolicyError::Store(AnnotationError::Conflict { current }) => current.as_deref(),
-        PutPolicyError::Standing(row) => Some(&**row),
+    let (revision, current) = match &e {
+        PutPolicyError::Store(AnnotationError::Conflict { current }) => {
+            (current.as_ref().map(|row| row.revision), current.as_deref())
+        }
+        PutPolicyError::Standing(row) => (Some(row.revision), Some(&**row)),
+        PutPolicyError::Store(AnnotationError::Unreadable(row)) => (Some(row.revision), None),
         _ => return Fault::Policy(e).into(),
     };
-    let revision = current.map(|row| row.revision);
     let shown = current.map(|row| json!(row.clone().aged(acquisition_store::now())));
-    refusal::conflict(e.to_string(), revision, shown, ways(current))
+    refusal::conflict(e.to_string(), revision, shown, ways(revision, current))
 }
 
 /// Whether `value` is a policy this build would write: what an offer or

@@ -864,6 +864,12 @@ impl std::fmt::Display for PutPolicyError {
                     "no sync policy is stored at that revision (re-read and retry)"
                 )
             }
+            PutPolicyError::Store(AnnotationError::Unreadable(row)) => write!(
+                f,
+                "the stored sync policy holds a value this build cannot read (revision {0}: \
+                 {1}); a clear naming revision {0} clears it deliberately",
+                row.revision, row.fault
+            ),
             PutPolicyError::Store(AnnotationError::RevisionExhausted { revision, .. }) => write!(
                 f,
                 "the sync policy is at revision {revision}, the last a row can take: nothing was written"

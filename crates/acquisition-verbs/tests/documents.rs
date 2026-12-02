@@ -2983,16 +2983,27 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
             [SYNC_POLICY_KIND],
         )
         .unwrap();
-    // A conflict over it offers a whole write, never a merge, which would
+    // A conflict over it offers the write whole, never a merge, which would
     // fail as the one refused would.
-    for (write, offers) in [(PolicyWrite::Merge, 0), (PolicyWrite::Replace, 1)] {
+    for write in [PolicyWrite::Merge, PolicyWrite::Replace] {
         let refused = account
             .set_policy(&poe2, Expect::Exactly(5), write)
             .unwrap_err();
         let ways = refused
             .downcast_ref::<acquisition_verbs::refusal::Pointed>()
-            .map(|p| p.ways.len());
-        assert_eq!(ways, Some(offers), "{write:?}: {refused}");
+            .map(|p| {
+                p.ways
+                    .iter()
+                    .map(|(way, _)| way.clone())
+                    .collect::<Vec<_>>()
+            });
+        let whole = Way::PolicySet {
+            account: USER.into(),
+            value: poe2.clone(),
+            if_revision: 6,
+            replace: true,
+        };
+        assert_eq!(ways, Some(vec![whole]), "{write:?}: {refused}");
     }
     let over = account
         .set_policy(&policy(), Expect::Exactly(6), PolicyWrite::Replace)
@@ -3077,6 +3088,27 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
         )
         .unwrap();
     assert!(account.clear_policy(Expect::Current).is_err());
+    // A stale clear over it is the conflict at its revision, offering the
+    // clear that names it.
+    let stale = account.clear_policy(Expect::Exactly(8)).unwrap_err();
+    let refused = acquisition_verbs::refusal::document(&stale, &surface);
+    assert_eq!(
+        (
+            &refused["kind"],
+            &refused["revision"],
+            refused.get("current")
+        ),
+        (&json!("conflict"), &json!(9), None),
+        "{refused}"
+    );
+    let offered = stale
+        .downcast_ref::<acquisition_verbs::refusal::Pointed>()
+        .map(|p| p.ways[0].0.clone());
+    let clear_at_9 = Way::PolicyClear {
+        account: USER.into(),
+        if_revision: 9,
+    };
+    assert_eq!(offered, Some(clear_at_9), "{stale}");
     let cleared = account.clear_policy(Expect::Exactly(9)).unwrap();
     assert_eq!(
         (
