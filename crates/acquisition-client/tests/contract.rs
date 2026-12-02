@@ -204,7 +204,7 @@ async fn c85_the_daemon_identifies_itself_and_stops_across_a_contract_mismatch()
     );
     assert_eq!(
         sha,
-        acquisition_client::artifact::sha256_of(&acqd_built()).unwrap(),
+        acquisition_store::world::sha256_of(&acqd_built()).unwrap(),
         "the reported hash is the file's"
     );
     assert!(

@@ -1,8 +1,9 @@
 //! The world (C83; C1: "the store holds … the world (root, locks, socket
-//! name)"): pure path functions and the two lock files, no IPC. A world
-//! is a canonical, provider-neutral store root — `ACQ_STORE_DIR` or the
-//! platform data directory, canonicalised — above the `<provider>/`
-//! directories the store keeps facts, intent and `daemon.db` in. Every
+//! name)"): pure path functions, the two lock files and a file's id and
+//! digest (C84), no IPC. A world is a canonical, provider-neutral store
+//! root — `ACQ_STORE_DIR` or the platform data directory, canonicalised
+//! — above the `<provider>/` directories the store keeps facts, intent
+//! and `daemon.db` in. Every
 //! side of the socket computes the same paths from the same environment:
 //! the daemon (`acquisition-daemon`) to create, lock and write, the
 //! client (`acquisition-client`) to compare the world a daemon reports
@@ -510,6 +511,34 @@ pub fn file_id(file: &File) -> std::io::Result<(u64, u64)> {
     {
         crate::world_windows::file_id(file)
     }
+}
+
+/// The SHA-256 of the file at `path`, lower-case hex: the digest
+/// `Artifact` (the protocol crate) carries (C84), which the daemon takes
+/// of its own executable and a client of the sibling it would spawn.
+pub fn sha256_of(path: &Path) -> std::io::Result<String> {
+    sha256_of_open(&mut File::open(path)?)
+}
+
+/// [`sha256_of`] of an open file, read in chunks from its start, so the
+/// bytes hashed are the handle's whose identity was taken.
+pub fn sha256_of_open(file: &mut File) -> std::io::Result<String> {
+    use std::io::Seek as _;
+    file.seek(std::io::SeekFrom::Start(0))?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 1 << 16];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
 }
 
 /// This application's private per-user runtime directory
