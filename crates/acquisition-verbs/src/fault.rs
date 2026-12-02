@@ -23,6 +23,8 @@ use acquisition_client::client::{ConnectError, DaemonError, DaemonId, NotSpawned
 use acquisition_plan::{PlanError, PutPolicyError, SpendError};
 use serde_json::{Map, Value, json};
 
+use crate::frontend::AccountRow;
+
 /// Why a verb did not answer. One variant per cause the layer knows;
 /// `Other` is the escape hatch for what it does not name yet.
 #[derive(Debug)]
@@ -40,14 +42,16 @@ pub enum Fault {
         next: String,
     },
     /// The selector names no account the index holds: a name no login
-    /// made. Kind `unknown_account`, `accounts` the names known (C121).
+    /// made. Kind `unknown_account`, `accounts` the accounts known, each
+    /// the row the accounts listing answers (C121).
     UnknownAccount {
         selector: String,
-        known: Vec<String>,
+        known: Vec<AccountRow>,
     },
     /// No selector among several accounts, or one naming several. Kind
-    /// `ambiguous_account`, `accounts` the names to pick from (C121).
-    AmbiguousAccount { candidates: Vec<String> },
+    /// `ambiguous_account`, `accounts` the accounts to pick from, each the
+    /// row the accounts listing answers (C121).
+    AmbiguousAccount { candidates: Vec<AccountRow> },
     /// The index entry predates uuid-at-login, so no intent file can be
     /// bound to it (C50). Kind `refused`, with `next`, a login in this
     /// frontend's world.
@@ -226,11 +230,12 @@ pub fn door_word(door: &ConnectError) -> &'static str {
     }
 }
 
-/// Account names as a refusal's sentence says them: the first of the
+/// Accounts as a refusal's sentence names them: the first of the
 /// store's bound (`acquisition_store::bound::LISTED`), the rest
 /// counted; the document's `accounts` lists them all.
-fn named(names: &[String]) -> String {
-    let (shown, left) = acquisition_store::bound::bounded(names.to_vec(), None, false);
+fn named(rows: &[AccountRow]) -> String {
+    let names = rows.iter().map(|row| row.username.clone()).collect();
+    let (shown, left) = acquisition_store::bound::bounded(names, None, false);
     match left {
         0 => shown.join(", "),
         n => format!("{}, and {n} more", shown.join(", ")),

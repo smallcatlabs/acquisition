@@ -911,6 +911,28 @@ pub fn sole_json(out: &Output) -> Value {
         .unwrap_or_else(|e| panic!("stdout is not exactly one JSON document ({e}):\n{stdout}"))
 }
 
+/// An account the mock world under `base` knows, with no login and no
+/// daemon: its index entry alone, which a job passes the door on (C51).
+pub fn known(base: &Path, username: &str) {
+    let dir = base.join("store").join("mock");
+    std::fs::create_dir_all(&dir).unwrap();
+    acquisition_store::Index::load(&dir)
+        .unwrap()
+        .record_login(username, &format!("u-{username}"), false, now(), &[])
+        .unwrap();
+}
+
+/// The usernames of a refusal's `accounts`, the rows the accounts
+/// listing answers (C121), in their order.
+pub fn usernames(accounts: &Value) -> Vec<String> {
+    accounts
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|row| row["username"].as_str().unwrap_or_default().to_string())
+        .collect()
+}
+
 /// Both streams as one string, for assertions on prose.
 pub fn text(out: &Output) -> String {
     format!(

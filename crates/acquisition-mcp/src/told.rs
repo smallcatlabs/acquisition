@@ -446,8 +446,10 @@ fn connect_error(
 /// (`invalid_params`), it named nothing (`resource_not_found`), or the
 /// daemon could not serve it (`internal_error`) — and the kind itself
 /// rides in `data` so an agent can branch on the closed set, the refusal
-/// document's `offers` and `next` beside it, where it has them (an
-/// account no login made offers the accounts' list).
+/// document's `offers` and `next` beside it, where it has them. An
+/// account that cannot be picked is the door's refusal before any daemon
+/// is asked (C121), so the daemon's account kinds reach here only as a
+/// session it does not hold.
 fn daemon_error(
     kind: ErrorKind,
     message: String,

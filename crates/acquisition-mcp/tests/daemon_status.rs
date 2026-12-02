@@ -88,7 +88,7 @@ fn a_job_tool_with_no_daemon_names_the_command_that_starts_one() {
     // The tools that act refuse for want of a daemon; the observers
     // answer from the ledger (C45), below.
     for (tool, args) in [
-        ("submit_job", json!({ "kind": "leagues" })),
+        ("submit_job", json!({ "kind": "sleep" })),
         ("cancel_job", json!({ "id": 1 })),
     ] {
         // The approved form: a result marked isError, `kind: "no_daemon"`,

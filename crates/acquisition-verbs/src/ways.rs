@@ -154,13 +154,17 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
         | Fault::Unresponsive(_)
         | Fault::Transport(_)
         | Fault::Other(_)
-        | Fault::Spend(_) => fault.to_string(),
+        | Fault::Spend(_)
+        | Fault::Daemon(_) => fault.to_string(),
         Fault::NoAccounts { next, .. } => {
             format!("{fault}{}", spelling.act(&Act::FirstLogin { next }))
         }
-        // the verbs' refusal and the daemon's of the same kind, one tail
-        Fault::UnknownAccount { .. } | Fault::AmbiguousAccount { .. } | Fault::Daemon(_) => {
-            format!("{fault}{}", account_way(fault.kind(), spelling))
+        Fault::UnknownAccount { .. } => format!(
+            "{fault}{}",
+            said(" (see ", spelling.way(&Way::Accounts), ")")
+        ),
+        Fault::AmbiguousAccount { .. } => {
+            format!("{fault}; name one with {}", spelling.field(&Field::Account))
         }
         Fault::NoUuid { next, .. } => {
             format!("{fault}{}", spelling.act(&Act::LoginAgain { next }))
@@ -269,18 +273,6 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
     }
 }
 
-/// The way on after an account refusal, by its kind: one place for the
-/// verbs' fault and the daemon's refusal of the same kind, so the two
-/// cannot drift (C143: the daemon's sentence names no frontend's flag,
-/// and each surface spells its own).
-fn account_way(kind: &str, spelling: &dyn Spelling) -> String {
-    match kind {
-        "unknown_account" => said(" (see ", spelling.way(&Way::Accounts), ")"),
-        "ambiguous_account" => format!("; name one with {}", spelling.field(&Field::Account)),
-        _ => String::new(),
-    }
-}
-
 /// `way` as a surface spelled it, between `before` and `after`; nothing
 /// where the surface sends none.
 fn said(before: &str, way: Option<String>, after: &str) -> String {
@@ -315,15 +307,11 @@ pub fn remedy(fault: &Fault) -> Vec<Remedy> {
         | Fault::Unresponsive(_)
         | Fault::Transport(_)
         | Fault::Other(_)
-        | Fault::Spend(_) => vec![],
+        | Fault::Spend(_)
+        | Fault::Daemon(_) => vec![],
         Fault::NoAccounts { .. } | Fault::NoUuid { .. } => vec![Next],
         Fault::UnknownAccount { .. } => vec![Offer],
         Fault::AmbiguousAccount { .. } => vec![Offer, Words],
-        Fault::Daemon(refused) => match refused.kind.as_str() {
-            "unknown_account" => vec![Offer],
-            "ambiguous_account" => vec![Words],
-            _ => vec![],
-        },
         Fault::NoSyncPolicy { .. } => vec![Words],
         Fault::NotCovered { covered, .. } => match covered.len() {
             0 => vec![Words],
@@ -399,6 +387,16 @@ pub fn remedy_rows() -> Vec<Fault> {
     let account = "Alice#1234".to_string();
     let next = "a person starts one from a terminal: `acqd`".to_string();
     let leagues = |n: usize| (1..=n).map(|i| format!("L{i:02}")).collect::<Vec<_>>();
+    let rows = || {
+        [account.as_str(), "Bob#5678"].map(|username| crate::AccountRow {
+            username: username.into(),
+            last_login: 1,
+            last_login_age: "6d ago".into(),
+            persisted: true,
+            uuid: None,
+            store: format!("/w/{username}.db").into(),
+        })
+    };
     let not_covered = |covered: Vec<String>| Fault::NotCovered {
         username: account.clone(),
         realm: Realm::Pc,
@@ -423,12 +421,6 @@ pub fn remedy_rows() -> Vec<Fault> {
         )),
         next: "a person stops it from a terminal: `acq daemon stop`".into(),
     };
-    let daemon = |kind: ErrorKind| {
-        Fault::Daemon(DaemonError {
-            kind,
-            message: "no account matches \"Alicia\"".into(),
-        })
-    };
     vec![
         Fault::Environment("ACQ_PROVIDER names no provider".into()),
         Fault::NoAccounts {
@@ -438,10 +430,10 @@ pub fn remedy_rows() -> Vec<Fault> {
         },
         Fault::UnknownAccount {
             selector: "Alicia".into(),
-            known: vec![account.clone(), "Bob#5678".into()],
+            known: rows().into(),
         },
         Fault::AmbiguousAccount {
-            candidates: vec![account.clone(), "Bob#5678".into()],
+            candidates: rows().into(),
         },
         Fault::NoUuid {
             username: account.clone(),
@@ -502,9 +494,10 @@ pub fn remedy_rows() -> Vec<Fault> {
             within: std::time::Duration::from_secs(2),
             holder: None,
         }),
-        daemon(ErrorKind::UnknownAccount),
-        daemon(ErrorKind::AmbiguousAccount),
-        daemon(ErrorKind::NotLoggedIn),
+        Fault::Daemon(DaemonError {
+            kind: ErrorKind::NotLoggedIn,
+            message: "no session for \"Alicia#1234\" — run `acq auth`".into(),
+        }),
         Fault::Transport(anyhow::anyhow!("the connection closed")),
         Fault::Other(anyhow::anyhow!("anything")),
     ]

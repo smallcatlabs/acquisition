@@ -459,15 +459,10 @@ fn c83_a_shell_on_another_world_has_its_own_rendezvous_and_never_replaces_this_d
     );
 
     // A job command from there starts that world's daemon — on its own
-    // socket, beside this one, which it never touches. (`profile` fails
-    // on the login, not on the door; the daemon it spawned stays up.)
-    let out = acq(base, "elsewhere", &["profile", "--json"]);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    let msg = sole_json(&out)["error"].as_str().unwrap().to_string();
-    assert!(
-        !msg.contains("not running") && !msg.contains("another world"),
-        "the job command did not reach a daemon of its own: {msg}"
-    );
+    // socket, beside this one, which it never touches.
+    let sleep = ["submit", "sleep", "--params", r#"{"seconds":0}"#, "--json"];
+    let out = acq(base, "elsewhere", &sleep);
+    assert!(out.status.success(), "{out:?}");
     let out = acq(base, "elsewhere", &["daemon", "status", "--json"]);
     let other = sole_json(&out);
     let other_pid = other["pid"].as_u64().expect("a daemon for the other world");

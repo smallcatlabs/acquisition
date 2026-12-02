@@ -97,8 +97,9 @@
 //! (C121): `not_logged_in` when no account's store is found (naming the
 //! directory looked in), `unknown_account` when the selector names none
 //! the index ever held, `ambiguous_account` when it names several or
-//! none among several, each with `accounts`, the names known or to pick
-//! from. Arguments a tool does not take are this adapter's own refusal
+//! none among several, each with `accounts`, the accounts known or to
+//! pick from as `accounts` lists them; a job's tool is refused so before
+//! any daemon is asked. Arguments a tool does not take are this adapter's own refusal
 //! (`arguments`).
 //!
 //! Pinned by `tests/search_tools.rs`: AQ1–AQ5 through the tools over a

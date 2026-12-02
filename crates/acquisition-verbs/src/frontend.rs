@@ -276,11 +276,16 @@ impl Frontend {
     /// keyring, whole ([`Index::resolve`]) — or the sole one known.
     /// Refused as `not_logged_in` (none known), `unknown_account` (a
     /// name the index never held) or `ambiguous_account`, each with the
-    /// accounts.
+    /// accounts as [`Frontend::accounts`] lists them.
     pub fn account(&self, selector: Option<&str>) -> Result<Account, Fault> {
         let index = self.index()?;
-        let known =
-            || -> Vec<String> { index.entries().iter().map(|e| e.username.clone()).collect() };
+        let now = acquisition_store::now();
+        let rows = |entries: Vec<&AccountEntry>| -> Vec<AccountRow> {
+            entries
+                .into_iter()
+                .map(|e| AccountRow::of(e, &self.dir(), now))
+                .collect()
+        };
         match index.resolve(selector) {
             Ok(entry) => Ok(Account {
                 frontend: self.clone(),
@@ -293,9 +298,11 @@ impl Frontend {
             }),
             Err(Resolve::NotFound(selector)) => Err(Fault::UnknownAccount {
                 selector,
-                known: known(),
+                known: rows(index.entries().iter().collect()),
             }),
-            Err(Resolve::Ambiguous(candidates)) => Err(Fault::AmbiguousAccount { candidates }),
+            Err(Resolve::Ambiguous(names)) => Err(Fault::AmbiguousAccount {
+                candidates: rows(names.iter().filter_map(|n| index.get(n)).collect()),
+            }),
         }
     }
 

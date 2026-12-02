@@ -37,9 +37,9 @@ use crate::{
 /// `run`, after the environment is checked, and handed to every verb.
 pub(crate) struct Ctx {
     pub frontend: Frontend,
-    /// `--account` as typed: a job verb names it to the daemon as typed,
-    /// or the sole account known (C51); a verb that opens a store
-    /// resolves it.
+    /// `--account` as typed, resolved at the frontend's door by every
+    /// verb that names an account (C51, C121); a session verb (`auth
+    /// check`, `auth logout`) sends it to the daemon as typed.
     pub account: Option<String>,
 }
 
@@ -59,10 +59,10 @@ pub(crate) async fn connect(cx: &Ctx) -> Result<Client> {
     Ok(client)
 }
 
-/// A job verb's connect (C51): the account
-/// the job names, chosen through the frontend's door before any daemon is
-/// reached — so several accounts known and none named is refused as
-/// `ambiguous_account` with no daemon spawned for it — then [`connect`].
+/// A job verb's connect (C51): the account the job names, picked at the
+/// frontend's door before any daemon is reached, so an account that
+/// cannot be picked is refused with no daemon spawned for it (C3), then
+/// [`connect`].
 pub(crate) async fn connect_as(cx: &Ctx, kind: &str) -> Result<(Client, Option<String>)> {
     let account = acquisition_verbs::jobs::job_account(&cx.frontend, kind, cx.account.as_deref())?;
     Ok((connect(cx).await?, account))

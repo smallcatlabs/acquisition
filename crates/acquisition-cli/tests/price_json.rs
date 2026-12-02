@@ -1933,7 +1933,11 @@ fn a_refused_command_is_repeated_from_its_parse_and_one_that_read_stdin_is_not()
     let out = child.wait_with_output().unwrap();
     let doc = sole_json(&out);
     assert_eq!(doc["kind"], "unknown_account", "{doc}");
-    assert_eq!(doc["accounts"], json!([USER, "Bob#5678"]), "{doc}");
+    assert_eq!(
+        harness::usernames(&doc["accounts"]),
+        [USER, "Bob#5678"],
+        "{doc}"
+    );
     // no command repeated without its stdin: the accounts' list alone
     assert_eq!(
         doc["offers"],

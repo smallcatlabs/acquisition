@@ -509,12 +509,13 @@ pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, Stri
             format!("job {id}'s result, read once a daemon has resumed it and it has ended"),
         ));
     }
-    let names = match fault {
+    let rows = match fault {
         Fault::UnknownAccount { known, .. } => known.as_slice(),
         Fault::AmbiguousAccount { candidates } => candidates.as_slice(),
         _ => &[],
     };
-    offers.extend(names.iter().map(|name| {
+    offers.extend(rows.iter().map(|row| {
+        let name = &row.username;
         (
             Way::Again {
                 account: name.clone(),
@@ -526,12 +527,15 @@ pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, Stri
         )
     }));
     // after the request as each name: the list the names come from
-    offers.extend(account_list(fault.kind()));
+    if let Fault::UnknownAccount { .. } = fault {
+        offers.extend(account_list(fault.kind()));
+    }
     offers
 }
 
-/// A name no login made, the verbs' refusal or the daemon's: the accounts
-/// listed, which the name is checked against.
+/// A name no login made, the door's refusal or the daemon's to a session
+/// verb that names one: the accounts listed, which the name is checked
+/// against.
 fn account_list(kind: &str) -> Option<(Way, String)> {
     (kind == "unknown_account").then(|| {
         (

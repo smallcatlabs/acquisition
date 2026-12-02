@@ -216,9 +216,13 @@ fn c10_a_partial_install_refuses_and_leaves_no_daemon_bound() {
     .unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-    let out = command_of(&acq, &base, &["profile", "--json"])
-        .output()
-        .unwrap();
+    let out = command_of(
+        &acq,
+        &base,
+        &["submit", "sleep", "--params", r#"{"seconds":0}"#, "--json"],
+    )
+    .output()
+    .unwrap();
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let msg = sole_json(&out)["error"].as_str().unwrap().to_string();
     assert_eq!(

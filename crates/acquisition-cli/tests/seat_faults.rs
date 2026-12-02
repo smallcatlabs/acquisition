@@ -258,8 +258,8 @@ fn an_account_that_cannot_be_picked_says_which_failure_and_lists_the_accounts() 
     let report = sole_json(&out);
     assert_eq!(report["kind"], "ambiguous_account", "{report}");
     assert_eq!(
-        report["accounts"],
-        json!(["Alice#1234", "Bob#5678"]),
+        harness::usernames(&report["accounts"]),
+        ["Alice#1234", "Bob#5678"],
         "{report}"
     );
     assert!(report["error"].is_string(), "{report}");
@@ -282,7 +282,10 @@ fn an_account_that_cannot_be_picked_says_which_failure_and_lists_the_accounts() 
     assert_eq!(job.status.code(), Some(1), "{job:?}");
     let refused = sole_json(&job);
     assert_eq!(refused["kind"], "ambiguous_account", "{refused}");
-    assert_eq!(refused["accounts"], json!(["Alice#1234", "Bob#5678"]));
+    assert_eq!(
+        harness::usernames(&refused["accounts"]),
+        ["Alice#1234", "Bob#5678"]
+    );
     let status = sole_json(&acq(&base, &["daemon", "status", "--json"]));
     assert_eq!(
         status["running"],
@@ -426,9 +429,9 @@ fn an_account_that_cannot_be_picked_says_which_failure_and_lists_the_accounts() 
     golden(file!(), "account_to_pick_every_path", &t);
 
     // the three kinds told apart (C121): a name no login made is
-    // `unknown_account`, on a store verb and on a job verb with a daemon
-    // up; an account the index holds with no session is the daemon's
-    // `not_logged_in`; and so is no account known at all
+    // `unknown_account`, on a store verb and on a job verb alike, the
+    // door's with a daemon up; an account the index holds with no session
+    // is the daemon's `not_logged_in`; and so is no account known at all
     let (_daemon, _pid) = start_daemon(&base);
     for (args, kind) in [
         (
@@ -448,14 +451,6 @@ fn an_account_that_cannot_be_picked_says_which_failure_and_lists_the_accounts() 
         assert_eq!(out.status.code(), Some(1), "{args:?}: {out:?}");
         assert_eq!(sole_json(&out)["kind"], kind, "{args:?}: {}", text(&out));
     }
-    // the daemon's own refusal says the account in the request's words,
-    // and the CLI adds its way on by the kind, as for its own
-    let mut t = Transcript::new(&base);
-    t.run(
-        &["--account", "Missing", "profile"],
-        &["no account matches \"Missing\"", "(see `acq accounts`)"],
-    );
-    golden(file!(), "a_daemons_unknown_account", &t);
     let none = harness::scratch("seat-account-none");
     let out = sole_json(&acq(&none.0, &["--json", "tabs"]));
     assert_eq!(out["kind"], "not_logged_in", "{out}");
@@ -3624,13 +3619,21 @@ fn the_version_line_names_the_provider() {
     );
 }
 
-/// A job verb with no login started a daemon, was refused "not logged
-/// in" and said nothing of the daemon it left running. The spawn is the
-/// ruling's; the refusal says a daemon started and how to see or end it.
+/// C3, the owner's ruling on #300: a job verb with no account known is
+/// refused at the door as a reading verb is, and spawns none; one whose
+/// account holds no session still spawns, the daemon the judge of a
+/// session, and its refusal says a daemon started and how to see or end
+/// it.
 #[test]
-fn a_job_verb_refused_for_want_of_a_login_says_a_daemon_started() {
+fn a_job_verb_with_no_account_known_spawns_none_and_one_with_no_session_says_a_daemon_started() {
     let dir = harness::scratch("spawned-unsaid");
     let base = &dir.0;
+    let running = || sole_json(&acq(base, &["daemon", "status", "--json"]))["running"].clone();
+    let out = acq(base, &["profile", "--json"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert_eq!(sole_json(&out)["kind"], "not_logged_in");
+    assert_eq!(running(), json!(false), "a daemon was spawned");
+    harness::known(base, "Alice#1234");
     let out = acq(base, &["profile"]);
     assert!(!out.status.success());
     // Stays a literal: one refusal line, which a golden holds no better.
@@ -3639,8 +3642,7 @@ fn a_job_verb_refused_for_want_of_a_login_says_a_daemon_started() {
         said.contains("not logged in") && said.contains("a daemon was started"),
         "{said}"
     );
-    let status = sole_json(&acq(base, &["daemon", "status", "--json"]));
-    assert_eq!(status["running"], json!(true), "{status}");
+    assert_eq!(running(), json!(true));
     let stopped = sole_json(&acq(base, &["daemon", "stop", "--json"]));
     assert_eq!(stopped["stopped"], json!(true), "{stopped}");
 }

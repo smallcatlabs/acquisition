@@ -1,10 +1,9 @@
 //! The job verbs (C4, API requests are jobs): submit, wait, and the
 //! queue's reads, live or from the ledger on disk when no daemon answers
 //! (C45, the ledger answers). An observer never spawns (C10); a job verb
-//! that submits picks its account before any daemon is reached
-//! ([`job_account`]): a named selector goes to the daemon as typed, and
-//! with no account known it names none, so a job verb with no login
-//! still spawns and is refused by the daemon (C3).
+//! that submits picks its account at the frontend's door before any
+//! daemon is reached ([`job_account`]), so an account that cannot be
+//! picked is refused with none spawned (C3, C121).
 
 use std::time::Duration;
 
@@ -53,32 +52,23 @@ pub struct Progress {
     pub closed: Vec<ClosedRoute>,
 }
 
-/// C51: the account a job of `kind` names to the daemon, chosen
-/// before any daemon is reached, so a refusal spawns none. A named
-/// selector is passed as typed, for the daemon to match against its
-/// sessions; a kind that needs no account ([`needs_no_account`]) names
-/// none; otherwise the frontend's door picks: the one account known is
-/// named, and among several, none named is `ambiguous_account` with the
-/// accounts to name. With no account known (no index yet) the job names
-/// none and the daemon answers (its own `not_logged_in`); an index that
-/// cannot be read is the store's refusal, as every reading verb gives it,
-/// never a job let through to whichever session the daemon holds.
+/// C51: the account a job of `kind` names to the daemon, chosen at the
+/// frontend's door ([`Frontend::account`]) before any daemon is reached,
+/// so a refusal spawns none: the selector or the sole account known,
+/// named by its whole username; none known, a name the index never held
+/// and several unpicked are the door's refusals, with the accounts
+/// (C121). A kind that needs no account ([`needs_no_account`]) is judged
+/// by no index. The door asks no daemon, so the daemon judges only the
+/// session (C3).
 pub fn job_account(
     frontend: &Frontend,
     kind: &str,
     selector: Option<&str>,
 ) -> Result<Option<String>, Fault> {
-    if let Some(named) = selector {
-        return Ok(Some(named.to_string()));
-    }
     if needs_no_account(kind, frontend.provider) {
-        return Ok(None);
+        return Ok(selector.map(str::to_string));
     }
-    match frontend.account(None) {
-        Ok(account) => Ok(Some(account.entry.username)),
-        Err(Fault::NoAccounts { .. }) => Ok(None),
-        Err(fault) => Err(fault),
-    }
+    Ok(Some(frontend.account(selector)?.entry.username))
 }
 
 /// The kinds the daemon runs with no account (its `kind_needs_account`,
@@ -92,9 +82,9 @@ pub fn needs_no_account(kind: &str, provider: &str) -> bool {
     }
 }
 
-/// C4 and C3: submit one job and return its id. `account` is the
-/// selector as the caller gave it, passed through unresolved; the
-/// submitter is this frontend's channel and process (C65).
+/// C4 and C3: submit one job and return its id. `account` is the one
+/// the door picked ([`job_account`]); the submitter is this frontend's
+/// channel and process (C65).
 pub async fn submit(
     frontend: &Frontend,
     client: &mut Client,

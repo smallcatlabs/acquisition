@@ -67,6 +67,20 @@ fn login(dir: &Path, username: &str, uuid: &str) {
         .unwrap();
 }
 
+/// An account's row as the accounts listing answers it, for a fault
+/// made by hand.
+fn row(username: &str) -> acquisition_verbs::AccountRow {
+    let entry = AccountEntry {
+        username: username.into(),
+        last_login: 1_000,
+        persisted: false,
+        uuid: None,
+        keyring_names: Vec::new(),
+        facts_file: None,
+    };
+    acquisition_verbs::AccountRow::of(&entry, Path::new("/stores"), 1_000)
+}
+
 fn policy() -> Value {
     json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
         { "tabs": "all", "max_age_seconds": 3600 } } } } })
@@ -116,7 +130,8 @@ fn listing(store: &mut Store, at: i64, tabs: Value) {
 // ---- the faults ---------------------------------------------------------
 
 /// C11, C85, C121: each fault's wire word and the fields beside it:
-/// `next` wherever the remedy is a person's act, a login among them.
+/// `next` wherever the remedy is a person's act, a login among them (an
+/// account that cannot be picked, by the account's tests below).
 #[test]
 fn a_faults_kind_and_fields_are_the_protocols_words() {
     let next = "a person starts one from a terminal: `acq auth check`".to_string();
@@ -128,19 +143,6 @@ fn a_faults_kind_and_fields_are_the_protocols_words() {
                 next: next.clone(),
             },
             json!({ "kind": "not_logged_in", "accounts": [], "next": next }),
-        ),
-        (
-            Fault::UnknownAccount {
-                selector: "carol".into(),
-                known: vec![USER.into()],
-            },
-            json!({ "kind": "unknown_account", "accounts": [USER] }),
-        ),
-        (
-            Fault::AmbiguousAccount {
-                candidates: vec![USER.into(), "Bob#9".into()],
-            },
-            json!({ "kind": "ambiguous_account", "accounts": [USER, "Bob#9"] }),
         ),
         (
             Fault::NoUuid {
@@ -215,17 +217,27 @@ fn no_index_file_is_not_logged_in_with_an_empty_list() {
     assert_eq!(frontend(&s.mock).accounts().unwrap().accounts.len(), 0);
 }
 
+/// C121 with #374: several to pick from, none named or a bare name two
+/// discriminators share, is `ambiguous_account` with each account's row
+/// as the accounts listing answers it; the full name picks one.
 #[test]
-fn two_accounts_and_no_selector_is_ambiguous_with_both() {
+fn several_to_pick_from_is_ambiguous_with_each_accounts_row() {
     let s = scratch();
-    login(&s.mock, USER, UUID);
-    login(&s.mock, "Bob#9", "u-bob");
-    let fault = frontend(&s.mock).account(None).unwrap_err();
-    assert_eq!(fault.kind(), "ambiguous_account", "{fault}");
-    assert_eq!(fault.fields()["accounts"], json!([USER, "Bob#9"]));
-    // and the listing names each with its store
-    let accounts = frontend(&s.mock).accounts().unwrap();
-    assert_eq!(accounts.accounts[1].store, account_path(&s.mock, "Bob#9"));
+    login(&s.mock, "Alice#1", "u-1");
+    login(&s.mock, "Alice#2", "u-2");
+    let f = frontend(&s.mock);
+    let listed = serde_json::to_value(f.accounts().unwrap().accounts).unwrap();
+    assert_eq!(listed[1]["store"], json!(account_path(&s.mock, "Alice#2")));
+    for selector in [None, Some("alice")] {
+        let fault = f.account(selector).unwrap_err();
+        assert_eq!(
+            Value::Object(fault.fields()),
+            json!({ "kind": "ambiguous_account", "accounts": listed }),
+            "{selector:?}"
+        );
+    }
+    let picked = f.account(Some("Alice#2")).unwrap();
+    assert_eq!(picked.entry.uuid.as_deref(), Some("u-2"));
 }
 
 /// C53 (an age the text prints stands in words beside its epoch, made
@@ -249,72 +261,54 @@ fn c53_an_account_row_says_its_last_login_as_an_age() {
     assert_eq!(row.store, account_path(dir, USER));
 }
 
+/// C121: a name the index never held is `unknown_account` with every
+/// account known, each its listing's row.
 #[test]
 fn a_selector_matching_none_is_unknown_account_with_the_known() {
     let s = scratch();
     login(&s.mock, USER, UUID);
-    let fault = frontend(&s.mock).account(Some("carol")).unwrap_err();
+    let f = frontend(&s.mock);
+    let fault = f.account(Some("carol")).unwrap_err();
     assert!(matches!(fault, Fault::UnknownAccount { .. }), "{fault}");
     assert_eq!(
         Value::Object(fault.fields()),
-        json!({ "kind": "unknown_account", "accounts": [USER] })
+        json!({ "kind": "unknown_account",
+            "accounts": serde_json::to_value(f.accounts().unwrap().accounts).unwrap() })
     );
 }
 
+/// C51 with C3: a job names its account, picked at the frontend's door
+/// before any daemon is reached, so a job's refusal spawns none: none
+/// known, a name the index never held and several unpicked are the
+/// door's faults, as a reading verb gives them; a selector is sent as the
+/// whole name it picks; a kind that needs no account is judged by no
+/// index; an index that cannot be read is the store's refusal. The door
+/// reads the index alone (`job_account` holds no client), so a session
+/// live in a daemon whose index was removed is refused as none known,
+/// and one whose index was replaced is the daemon's to judge as a
+/// session, never the account another index names (#300).
 #[test]
-fn a_bare_name_shared_by_two_discriminators_is_ambiguous_with_both() {
-    let s = scratch();
-    login(&s.mock, "Alice#1", "u-1");
-    login(&s.mock, "Alice#2", "u-2");
-    let fault = frontend(&s.mock).account(Some("alice")).unwrap_err();
-    assert_eq!(
-        Value::Object(fault.fields()),
-        json!({ "kind": "ambiguous_account", "accounts": ["Alice#1", "Alice#2"] })
-    );
-    let picked = frontend(&s.mock).account(Some("Alice#2")).unwrap();
-    assert_eq!(picked.entry.uuid.as_deref(), Some("u-2"));
-}
-
-/// C51 (#246): a job names its account, chosen at the frontend's door
-/// before any daemon is reached. A named selector passes as typed; the
-/// one account known is named; among several, none named is
-/// `ambiguous_account` with the accounts to name, never run as the
-/// daemon's one live session; a kind that needs no account names none;
-/// and with no account known the job names none, for the daemon to
-/// refuse.
-#[test]
-fn c51_a_job_names_its_account_and_among_several_none_named_is_refused() {
+fn c51_a_job_names_its_account_picked_at_the_door() {
     use acquisition_verbs::jobs::job_account;
     let s = scratch();
     let f = frontend(&s.mock);
-    assert_eq!(
-        job_account(&f, "stashes", None).unwrap(),
-        None,
-        "none known"
-    );
-    login(&s.mock, USER, UUID);
-    assert_eq!(
-        job_account(&f, "stashes", None).unwrap().as_deref(),
-        Some(USER),
-        "the one known is named"
-    );
-    login(&s.mock, "Bob#9", "u-bob");
-    let fault = job_account(&f, "stashes", None).unwrap_err();
-    assert_eq!(
-        Value::Object(fault.fields()),
-        json!({ "kind": "ambiguous_account", "accounts": [USER, "Bob#9"] })
-    );
-    assert_eq!(
-        job_account(&f, "stashes", Some("bob")).unwrap().as_deref(),
-        Some("bob"),
-        "a named selector passes as typed, for the daemon to match"
-    );
+    let refused = |selector| job_account(&f, "stashes", selector).unwrap_err().kind();
+    assert_eq!(refused(None), "not_logged_in", "none known");
     assert_eq!(job_account(&f, "sleep", None).unwrap(), None);
     assert_eq!(job_account(&f, "fetch", None).unwrap(), None, "mock");
-    // an index that cannot be read is refused, never taken for none known
+    login(&s.mock, USER, UUID);
+    for selector in [None, Some("alice")] {
+        assert_eq!(
+            job_account(&f, "stashes", selector).unwrap().as_deref(),
+            Some(USER),
+            "{selector:?}"
+        );
+    }
+    assert_eq!(refused(Some("bob")), "unknown_account");
+    login(&s.mock, "Bob#9", "u-bob");
+    assert_eq!(refused(None), "ambiguous_account");
     std::fs::write(s.mock.join("accounts.json"), "not json").unwrap();
-    let fault = job_account(&f, "stashes", None).unwrap_err();
-    assert_eq!(fault.kind(), "store", "{fault}");
+    assert_eq!(refused(None), "store");
 }
 
 #[test]
@@ -2448,14 +2442,14 @@ fn every_refusal_is_one_shape_from_one_function() {
         (
             Fault::UnknownAccount {
                 selector: "GERWARIK#7694".into(),
-                known: vec!["GERWARIC#7694".into()],
+                known: vec![row("GERWARIC#7694")],
             }
             .into(),
             "unknown_account",
         ),
         (
             Fault::AmbiguousAccount {
-                candidates: vec![USER.into(), "Bob#9".into()],
+                candidates: vec![row(USER), row("Bob#9")],
             }
             .into(),
             "ambiguous_account",
@@ -2672,7 +2666,7 @@ fn a_pricing_refusals_ways_on_are_offers_never_commands_in_its_words() {
     );
 }
 
-/// C121 kept: a name no login made is `unknown_account` with the names
+/// C121 kept: a name no login made is `unknown_account` with the accounts
 /// known, its words the two readings, and an offer per name: the request
 /// refused, sent again as that account, and after them the accounts'
 /// list the names come from; several to pick from, the request as each.
@@ -2682,7 +2676,7 @@ fn an_account_that_cannot_be_picked_offers_the_request_as_each_name() {
     let doc = document(
         &Fault::UnknownAccount {
             selector: "GERWARIK#7694".into(),
-            known: vec!["GERWARIC#7694".into(), "Bob#9".into()],
+            known: vec![row("GERWARIC#7694"), row("Bob#9")],
         }
         .into(),
         &Plain,
@@ -2691,7 +2685,6 @@ fn an_account_that_cannot_be_picked_offers_the_request_as_each_name() {
         doc["error"],
         "no login made a store for `GERWARIK#7694`; the names known: GERWARIC#7694, Bob#9"
     );
-    assert_eq!(doc["accounts"], json!(["GERWARIC#7694", "Bob#9"]));
     assert_eq!(
         doc["offers"],
         json!([
@@ -2702,7 +2695,7 @@ fn an_account_that_cannot_be_picked_offers_the_request_as_each_name() {
     );
     let doc = document(
         &Fault::AmbiguousAccount {
-            candidates: vec![USER.into(), "Bob#9".into()],
+            candidates: vec![row(USER), row("Bob#9")],
         }
         .into(),
         &Plain,
