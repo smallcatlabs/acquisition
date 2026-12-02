@@ -1024,15 +1024,18 @@ fn row_text(a: &Answer, row: &acquisition_search::answer::Row, first: bool, now:
             icon.as_deref().unwrap_or("none")
         ));
     }
-    // the item as `show` prints it, from its base to what is unread; its
-    // title, id, removal and place are the row's head, and the basis the
-    // answer's foot
+    // the item as `show` prints it, from its base to what is unread, under
+    // the row as the row's own lines are; its title, id, removal and place
+    // are the row's head, and the basis the answer's foot
     if let Some(shown) = &row.shown {
-        out.push_str(&item_text(
+        let item = item_text(
             ItemParts::of_row(shown),
             &row.place.realm,
             &a.account_named(),
-        ));
+        );
+        for l in item.lines() {
+            line(format!("            {l}"));
+        }
         out.push('\n');
     }
     out

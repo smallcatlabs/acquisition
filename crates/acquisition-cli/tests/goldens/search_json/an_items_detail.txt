@@ -71,32 +71,32 @@ rows    Doom Loop Two-Stone Ring · rare · frame rare · Standard / Rings · x 
             line("# to maximum Life").arg1 95 · +95 to maximum Life (explicit)
             id r1
             icon none
-base    Two-Stone Ring
-class   Rings
-category accessory.ring
-price   none (nothing applies) · why: acq price show --account 'Alice#1234' --realm pc item/r1
-is      identified
-shown   Item Level: 84
-lines   explicit              +95 to maximum Life
-                              "# to maximum Life"   arg1 95
-        explicit              +65% to Fire Resistance
-                              "#% to Fire Resistance"   arg1 65
-unread  nothing
+            base    Two-Stone Ring
+            class   Rings
+            category accessory.ring
+            price   none (nothing applies) · why: acq price show --account 'Alice#1234' --realm pc item/r1
+            is      identified
+            shown   Item Level: 84
+            lines   explicit              +95 to maximum Life
+                                          "# to maximum Life"   arg1 95
+                    explicit              +65% to Fire Resistance
+                                          "#% to Fire Resistance"   arg1 65
+            unread  nothing
 
         Kaom's Heart Glorious Plate · unique · frame unique · Standard / Dump · x 0, y 0 · fetched <age> ago
             line("# to maximum Life").arg1 500 · +500 to maximum Life (explicit)
             id kaom
             icon none
-base    Glorious Plate
-class   Body Armours
-category armour.chest
-price   none (nothing applies) · why: acq price show --account 'Alice#1234' --realm pc item/kaom
-is      identified
-sockets R-R-G B · links 3
-shown   Item Level: 84
-lines   explicit              +500 to maximum Life
-                              "# to maximum Life"   arg1 500
-unread  nothing
+            base    Glorious Plate
+            class   Body Armours
+            category armour.chest
+            price   none (nothing applies) · why: acq price show --account 'Alice#1234' --realm pc item/kaom
+            is      identified
+            sockets R-R-G B · links 3
+            shown   Item Level: 84
+            lines   explicit              +500 to maximum Life
+                                          "# to maximum Life"   arg1 500
+            unread  nothing
 
 order   rows 1–2 of 2 shown, as they lie in their place, top row first and left to right (no sort asked)
 undecided implicit lines unread — e.g. Hex Band Two-Stone Ring · id r3
