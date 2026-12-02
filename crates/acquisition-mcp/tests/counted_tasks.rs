@@ -34,7 +34,7 @@
 //!   a tool's answer as its line is received, without the line's
 //!   terminator. A value the machine or the clock decides counts as a
 //!   fixed placeholder: a path under the test's scratch directory, whole
-//!   and however the answer escapes it, as [`SCRATCH`], and in a
+//!   and however the answer and its line escape it, as [`SCRATCH`], and in a
 //!   row over the live daemon each age or duration as [`TIME`]. Counts
 //!   are rounded up to two significant figures. A job's polls are
 //!   neither calls nor bytes: the golden says only whether there were
@@ -88,6 +88,14 @@ fn pathless(text: &str, base: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// The bytes `text` takes in an MCP answer's line, which carries it as a
+/// JSON string: a placeholder is exchanged for what the line spent on the
+/// value, so a Windows path's separators, which the line escapes once more
+/// than the text does, count nothing.
+fn on_the_line(text: &str) -> usize {
+    serde_json::to_string(text).map_or(text.len(), |line| line.len())
 }
 
 /// `text` as a terminal leaves it: a job's progress line that a later line
@@ -320,15 +328,20 @@ impl<'a> Reader<'a> {
         reader
     }
 
-    /// The bytes of `text` a reader was sent, each value the machine or
-    /// the clock decides counted as its placeholder.
-    fn counted(&self, text: &str) -> usize {
+    /// `text` as a reader's bytes count it, each value the machine or the
+    /// clock decides as its placeholder.
+    fn as_counted(&self, text: &str) -> String {
         let text = pathless(text, self.base.to_str().unwrap_or_default());
         if self.live {
-            timeless(&as_drawn(&text)).len()
+            timeless(&as_drawn(&text))
         } else {
-            text.len()
+            text
         }
+    }
+
+    /// The bytes of `text` a reader was sent, counted so.
+    fn counted(&self, text: &str) -> usize {
+        self.as_counted(text).len()
     }
 
     fn learn(&mut self, text: &str) {
@@ -499,7 +512,7 @@ impl<'a> Reader<'a> {
             ),
         };
         harness::c143_a_text_speaks_no_frontend(name, &text);
-        let bytes = bytes + self.counted(&text) - text.len();
+        let bytes = bytes + on_the_line(&self.as_counted(&text)) - on_the_line(&text);
         let doc = serde_json::from_str(&text).unwrap_or(Value::Null);
         self.sent(shown, refused, bytes, Answer { text, doc });
         &self.last().doc
@@ -1618,6 +1631,14 @@ fn a_scratch_path_counts_the_same_bytes_on_every_platform() {
         pathless(&text(unix, "/"), unix),
         pathless(&text(windows, r"\"), windows)
     );
+    // An MCP answer's line carries the document as a JSON string, so the
+    // line escapes a Windows separator once more than the document does:
+    // a line's bytes less what it spent on the path are the same.
+    let spent = |doc: &str, base: &str| {
+        let line = json!({ "text": doc }).to_string();
+        line.len() + on_the_line(&pathless(doc, base)) - on_the_line(doc)
+    };
+    assert_eq!(spent(&one, unix), spent(&other, windows));
 }
 
 /// A job's progress lines a later one supersedes count nothing: an apply
