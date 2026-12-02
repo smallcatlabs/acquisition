@@ -1,12 +1,11 @@
-//! The item search over MCP (the rulings H1–H5 of `search/LEDGER.md`,
-//! "11 · the opening"): `search`, `describe` and `show` are adapters of
-//! `acquisition-search` as `acq search` and `acq show` are, so what a
-//! tool returns is the document the CLI's `--json` prints — the answer
-//! whole on success, `{"error", "kind", "readings", "offers"}` in a
-//! result marked `isError` on a refusal — and every request an answer or
-//! a refusal holds is sent back as it was printed. The acceptance set's
-//! agent questions, AQ1–AQ5, are asked through the tool over a fixture
-//! whose every count is worked by hand below. Facts are seeded through
+//! The item search over MCP: `search`, `describe` and `show` are
+//! adapters of `acquisition-search` as `acq search` and `acq show` are,
+//! so what a tool returns is the document the CLI's `--json` prints —
+//! the answer whole on success, `{"error", "kind", "readings",
+//! "offers"}` in a result marked `isError` on a refusal — and every
+//! request an answer or a refusal holds is sent back as it was printed.
+//! The acceptance set's agent questions, AQ1–AQ5, are asked through the
+//! tool over a fixture whose every count is worked by hand below. Facts are seeded through
 //! the store crate; no daemon runs.
 
 use crate::harness;
@@ -138,7 +137,7 @@ impl Seat {
     }
 
     /// One tool call: the document, and whether the result was marked an
-    /// error. H4: the JSON whole and no text — the result's one content
+    /// error: the JSON whole and no text — the result's one content
     /// block is the document, and nothing else stands beside it.
     fn call(&mut self, tool: &str, args: &Value) -> (Value, bool) {
         let result = self.mcp.result(tool, args.clone());
@@ -500,7 +499,7 @@ fn a_missing_store_names_the_directory_it_looked_in() {
     assert!(!error.contains("acq auth"), "{e}");
 }
 
-/// H2: the account selector's mapping. `scope.account` selects the store
+/// The account selector's mapping. `scope.account` selects the store
 /// a search reads, a continuation carries it, and `show`'s `account`
 /// selects by name or uuid. What an account that cannot be picked is
 /// refused as is the verbs crate's (C121; `tool_refusals.rs` for this
@@ -745,7 +744,7 @@ fn describe_is_as_large_as_its_text_says() {
 pub(crate) const TRADE_ID: &str = "H4sIAAAAAAAA_5XM0QrCMAyF4XfJdZFhB2N7FRlSuwiB2JYtFUfJu5speO9t_pyvwSZB6gZTg1yEcoIJcmJKCOo-0dqlgewFLYW0gIM7seD6DbTYGV-FKZKcjsHVn8fR90PXe_t9Bq548A8ye-hUZ3U_L6410o3xL9SEWd8TZHM0ugAAAA";
 
 /// C113: `show`'s `against` takes a site search as a query, its report
-/// beside the text, its link in the report (C195), and only in the item's realm (K6: else an xbox URL
+/// beside the text, its link in the report (C195), and only in the item's realm (C113: else an xbox URL
 /// would show a pc item a match). The request-level rules (a continuation keeps
 /// the site search, an edited text, a realm beside a URL, a trade that is none)
 /// are the search crate's (`next.rs`).

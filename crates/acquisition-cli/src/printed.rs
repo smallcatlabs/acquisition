@@ -3,9 +3,10 @@
 //! continuation, a route, the tabs an answer never fetched and an item
 //! to show are values the search crate makes; the command lines here are
 //! the CLI's alone, as the MCP's tools and a page's links are theirs.
-//! Every line is the one way the CLI prints a command (the build plan's
-//! rule 5, a command printed is a command that runs; C156, each word
-//! quoted for the declared shell).
+//! Every line is the one way the CLI prints a command, and every command
+//! printed runs as printed: the `*_runs_as_printed` tests run each one
+//! (`price_json.rs`, `saved_json.rs`, `plan_json.rs`, `seat_faults.rs`),
+//! each word quoted for the declared shell (C156).
 
 use acquisition_search::answer::{
     Answer, Context, Membership, Next, PlaceKind, Request, Route, ScopePlace, Shape, TabsPointer,
@@ -19,14 +20,13 @@ pub(crate) trait Printed {
     fn command(&self) -> String;
 }
 
-/// A command a terminal takes: the one way the search prints one (the
-/// build plan's rule 5 — a command printed is a command that runs). It
-/// names the account it was answered for, since a second account makes a
-/// command without one an error, and a last word that starts with `-` —
-/// the language's not, a terminal's flag — is printed after a space
-/// inside its quotes, or `-has:note` is read as `-h`: the query reads the
-/// space as nothing, and the word reads the same in every shell C156
-/// names, with no `--` to carry.
+/// A command a terminal takes: the one way the search prints one, which
+/// runs as printed. It names the account it was answered for, since a
+/// second account makes a command without one an error, and a last word
+/// that starts with `-` — the language's not, a terminal's flag — is
+/// printed after a space inside its quotes, or `-has:note` is read as `-h`:
+/// the query reads the space as nothing, and the word reads the same in
+/// every shell C156 names, with no `--` to carry.
 pub(crate) fn command(
     verb: &str,
     account: Option<&str>,
@@ -93,7 +93,7 @@ impl Printed for Request {
     /// is not the matches. A request that carries a tree and no text has
     /// none of its own: an answer returns the text. One that carries a
     /// site search is `--trade` and that search, and no realm where its
-    /// URL names one: `--realm` beside a URL is a conflict (K6).
+    /// URL names one: `--realm` beside a URL is a conflict (C113).
     fn command(&self) -> String {
         let scope = &self.scope;
         let mut out = String::new();
@@ -247,7 +247,7 @@ pub(crate) fn tabs_command(pointer: &TabsPointer) -> String {
 }
 
 /// The command that shows one of this answer's items whole: where a
-/// bounded block of a row sends its reader (invariant 5).
+/// bounded block of a row sends its reader.
 pub(crate) fn show_command(answer: &Answer, id: &str) -> String {
     command("show", Some(&answer.account_named()), None, id)
 }

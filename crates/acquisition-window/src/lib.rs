@@ -3,7 +3,7 @@
 //! no page are here; the desktop program (C202) links this crate, serves
 //! its documents and draws them.
 //!
-//! Rulings: `decisions/frontends.md` (C16, C202, C206, C208),
+//! Rulings: `decisions/frontends.md` (C16, C202, C206, C208, C209),
 //! `decisions/search.md` (C98, C204); the cross-cutting ones are
 //! `AGENTS.md`'s.
 //!
@@ -92,13 +92,6 @@
 //!   clock: the program hands it the handles and the time
 //!   (`tools/arch-check.sh`, the edges and the two greps of this
 //!   crate's sources).
-//!
-//! # C208 (verbatim)
-//!
-//! A resident window's rules are a crate of their own, which links the
-//! search and the store alone. It serves nothing, sends nothing, opens
-//! no file and reads no clock: the frontend that links it gives it the
-//! handles it reads through and the time of each ask.
 
 // The lint ratchet (C47, panics are for broken internal invariants
 // only): an address, an ask and a store's rows are external input, and

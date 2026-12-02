@@ -1,6 +1,6 @@
-//! The fill (`roadmap/briefs/4-full-1-form-design.md` §2): the fold's
-//! inverse, the search form rendered from the site's query JSON it folds
-//! into, so a search's page is its source's editor, filled.
+//! The fill: the fold's inverse, the search form rendered from the site's
+//! query JSON it folds into, so a search's page is its source's editor,
+//! filled.
 //!
 //! # As built
 //!
@@ -13,10 +13,11 @@
 //!   read by the fold's own typing ([`form::typed`]): a select's own
 //!   option, a number box's JSON number as serde writes it, a text box's
 //!   string equal to its trim, a box's `true` (or the quality box's
-//!   `displayed`, which leaves it unticked). The taking marks the path held. A listing control shows
-//!   no value and holds nothing: a browser sends nothing of a disabled
-//!   control, and a value it showed read as one the form would send
-//!   (#317), so its value is named above the form as the rest are.
+//!   `displayed`, which leaves it unticked). The taking marks the path
+//!   held. A listing control shows no value and holds nothing: a browser
+//!   sends nothing of a disabled control, and a value it showed read as one
+//!   the form would send, so its value is named above the form as the rest
+//!   are.
 //! - **What no control holds is named.** Every leaf of the normal envelope
 //!   left unheld once the form is rendered ([`Fill::left`]) is listed above
 //!   the form by the site's path, so the fill never drops silently. The
@@ -466,11 +467,11 @@ mod tests {
         assert_eq!(rendered, form.names().clone());
     }
 
-    /// The one row maker (`4-full-1-form-rows.md`, Decision 1): the row
-    /// each option of a finder's listing carries is, byte for byte, the row
-    /// the form renders from an envelope holding that id alone; and copied
-    /// into an `and` group as the page's own template renders one, it is
-    /// sent as a browser sends it and folds to that envelope.
+    /// The one row maker: the row each option of a finder's listing carries
+    /// is, byte for byte, the row the form renders from an envelope holding
+    /// that id alone; and copied into an `and` group as the page's own
+    /// template renders one, it is sent as a browser sends it and folds to
+    /// that envelope.
     #[test]
     fn a_finders_row_is_the_forms_row_of_that_id_alone_and_folds_to_it() {
         let form = Form::load().unwrap();

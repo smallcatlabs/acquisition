@@ -19,9 +19,8 @@
 //!
 //! - **C53** (three levels of output): text groups actions by kind and by
 //!   parent and counts by reason, substashes by parent; the envelope and
-//!   every `--json` output keep every action explicit
-//!   (`REFRESH_PLAN_SCHEMA` stays 6 — no field is added to the envelope
-//!   for this). `--expand` lists every entity on the surfaces that group
+//!   every `--json` output keep every action explicit (no field is added
+//!   to the envelope for presentation). `--expand` lists every entity on the surfaces that group
 //!   (`refresh --plan`, `store events`, the driver's summary). `acq
 //!   refresh --plan=FILE` renders a reviewed envelope through the same
 //!   renderer as a fresh compile (re-validated by the planner's parse), so
@@ -1166,8 +1165,7 @@ struct Entity<'a> {
     parent: Option<&'a str>,
 }
 
-/// Actions grouped by kind and parent, counted by reason (the ruling's
-/// rule 2): listings stay single lines; fetches of the same kind form a
+/// Actions grouped by kind and parent, counted by reason (C53): listings stay single lines; fetches of the same kind form a
 /// group, listed one per line up to [`LIST_UP_TO`] and counted beyond,
 /// substashes broken down by parent. The order is the planner's: the tab
 /// facet's block, then the character facet's.

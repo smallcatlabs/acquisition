@@ -1,6 +1,6 @@
 ---
 name: seat
-description: Sit a blind agent at the tool as its user — a headless session that reads only a committed brief and the tool's own words, drives the release `acq` or `acq-mcp` through one logging door in a mock world, and reports where the tool stopped it — then fix what it found and sit it again. Use before a release, after any change to the surface an agent meets, and after each GUI step before the owner sits at the pages.
+description: Sit a blind agent at the tool as its user — a headless session that reads only a committed brief and the tool's own words, drives the release `acq` or `acq-mcp` through one logging door in a mock world, and reports where the tool stopped it — then fix what it found and sit it again. Use before a release, after any change to the surface an agent meets, and after each step of the desktop window before the owner sits at it.
 ---
 
 # Seat
@@ -48,7 +48,7 @@ so it is a skill (P6).
    (never while the gate runs, C84):
 
    ```sh
-   cargo build --release -p acquisition-cli -p acquisition-mcp   # -p acquisition-daemon for a world with a login
+   cargo build --release -p acquisition-cli -p acquisition-mcp   # -p acquisition-daemon for a world with a login, -p acquisition-desktop for the window
    cargo build --release -p acquisition-search --example copy-as-store
    python3 -I .claude/skills/seat/seat.py <PRISTINE> <BIN> setup --facts <ACCOUNT>.db   # once, never run in
    python3 -I .claude/skills/seat/seat.py <WORLD> <BIN> setup --store <PRISTINE>/store   # or bare: an empty world
@@ -56,7 +56,9 @@ so it is a skill (P6).
 
    Every door command takes the world's root and the directory of the
    binaries it runs; copy the binaries into the world's `bin/` and the
-   door beside them, so the runner reaches nothing of the repository.
+   door beside them, so the runner reaches nothing of the repository
+   (or `setup --archive <release archive>`, which unpacks a release's
+   binaries into the world's `bin/`).
    `--facts` copies one facts file of the owner's store, and the intent
    file paired with it, through sqlite's online backup: the owner's
    files are read once and never written (C35). It refuses while a
@@ -87,8 +89,11 @@ so it is a skill (P6).
    mock world (the mock-session skill). A fault can be false as
    stated, or not shown by the calls it cites. Say in the record how
    many calls you read.
-8. The fix round. One commit per fault; each fix is held by a test in
-   `crates/acquisition-cli/tests/seat_faults.rs` named for the fault. A
+8. The fix round. One commit per fault; each fix is held where C122
+   puts it: a row of an existing table or golden first (C153), at the
+   lowest crate that holds the behaviour; a fault in the CLI's adapter
+   alone, a test in `crates/acquisition-cli/tests/seat_faults.rs` named
+   for the fault. A
    fault that is a ruling's consequence is kept and made visible, or
    the ruling is brought to the owner; one that waits is an issue
    labelled with its trigger (`AGENTS.md`, "Where things live"). Regenerate the references after help
@@ -113,9 +118,10 @@ so it is a skill (P6).
    fate table holds them that day (a draft's fates as proposed). A
    fate decided later is a new row, never an edit.
 
-## The page door (`acq web` through the browser pane)
+## The page door (a page through the browser pane)
 
-A seat at the pages (its record, `audits/web-2026-11/seat/`). The
+A seat at `acq web`'s pages (its record, `audits/web-2026-11/seat/`)
+or at the desktop window (`audits/desktop-2026-11/seat/`). The
 runner is a started session, not a headless one: the browser pane is
 the desktop app's, and its tools (`mcp__Claude_Browser__*`) come with
 a session the app starts. What differs from the CLI and MCP doors:
@@ -136,6 +142,13 @@ a session the app starts. What differs from the CLI and MCP doors:
    in `W/web.json`. The brief names each `.out` file as the address's
    home. The servers are the maker's to stop (`pkill -f "W/bin/acq
    web"`), before `teardown`.
+
+   **The desktop window** differs in these two: the world is made with
+   no `--daemon` and no login, with the release `acq-desktop` in
+   `W/bin`, and one `acq-desktop --no-window` (with `--account` where
+   the store holds several) is started by the maker with the door's
+   environment, its address the first line of its stdout. It connects
+   to no daemon; the maker stops it before `teardown`.
 3. **The runner** is start_session (fresh, Opus, `cwd` the world,
    `use_worktree: false`) from a turn typed in the desktop app: the app
    refuses it over Remote Control, so keep the prompt in the world as PROMPT.md

@@ -1,9 +1,10 @@
 //! The job verbs (C4, API requests are jobs): submit, wait, and the
 //! queue's reads, live or from the ledger on disk when no daemon answers
 //! (C45, the ledger answers). An observer never spawns (C10); a job verb
-//! that submits passes its account selector through to the daemon
-//! unresolved, so a job verb with no login still spawns and is refused by
-//! the daemon (C3).
+//! that submits picks its account before any daemon is reached
+//! ([`job_account`]): a named selector goes to the daemon as typed, and
+//! with no account known it names none, so a job verb with no login
+//! still spawns and is refused by the daemon (C3).
 
 use std::time::Duration;
 
@@ -52,7 +53,7 @@ pub struct Progress {
     pub closed: Vec<ClosedRoute>,
 }
 
-/// C51 (#246): the account a job of `kind` names to the daemon, chosen
+/// C51: the account a job of `kind` names to the daemon, chosen
 /// before any daemon is reached, so a refusal spawns none. A named
 /// selector is passed as typed, for the daemon to match against its
 /// sessions; a kind that needs no account ([`needs_no_account`]) names
@@ -933,7 +934,7 @@ async fn answer_live(client: &mut Client, id: u64) -> Result<(Outcome, JobTimes)
 
 /// A cancel the daemon took (C4, jobs not calls): the job, and that its
 /// cancel is asked; a running job stops at its next check, which its
-/// result says. The one document both frontends answer a cancel with.
+/// result says. The one document every frontend answers a cancel with.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct CancelRequested {
     pub job_id: u64,

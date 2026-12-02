@@ -323,7 +323,7 @@ fn children_line(id: &str, t: &ChildTally) -> String {
     line
 }
 
-/// A finished job in text (rule 4 of the legibility ruling), the one
+/// A finished job in text (C53), the one
 /// renderer every text path calls: an apply's success as one line with
 /// its child range; a failure in the daemon's own words, then one row
 /// per failed child the layer detailed (C23) — its id, kind and target,

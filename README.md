@@ -102,8 +102,7 @@ daemon against GGG without one. GGG is the provider unless
 made-up stashes and a login page that takes any name, for trying the
 tool or an agent with no account. Without a keyring, a login lasts as
 long as the daemon that holds it. A second login makes every verb
-need `--account`, but `acq saved`: the saved searches are the world's,
-not an account's, and need no login.
+that reads an account's store or submits a job need `--account`.
 
 ## Your agent
 
@@ -139,12 +138,10 @@ price items and render the shop (`price_status`, `price_list`,
 
 The store, saved-search and pricing tools need no daemon. The tools that fetch do,
 and against GGG `acq-mcp` never starts one (under `ACQ_PROVIDER=mock`
-it does, for the stand-in): it uses the daemon you started, which exits an hour after its last connection, job
-submitted or job's end, or as long as the idle knob under "Knobs" sets (`acq daemon
-status` says which), once no login is under way, no job is sending or
-waiting to send, and the limiter's recent history is gone; a rails halt
-or a failed queue write parks the queue on disk, and nothing waiting
-then holds it. When none is running, start one:
+it does, for the stand-in): it uses the daemon you started, which
+exits an hour after it goes idle, or as long as the idle knob under
+"Knobs" sets (`acq daemon status` says which). When none is running,
+start one:
 
 ```sh
 acq auth check   # a daemon with your login back from the keyring

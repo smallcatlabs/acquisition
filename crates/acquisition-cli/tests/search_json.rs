@@ -1,10 +1,10 @@
-//! Process-level pin of `acq search` and `acq show` (the search plan's rule 3,
-//! `acquisition-search/src/lib.rs`: the crate's boundary, and the CLI's
-//! `--json`): the document `--json` prints is the search crate's answer whole,
-//! the text is a function of it (C53), a failure is structured on both paths
-//! (C11), a flag not built is refused by its name, and every command an answer
-//! prints is one this build runs (rule 5). Facts are seeded through the store
-//! crate; no daemon runs — `ACQ_NO_SPAWN=1` makes any contact an error.
+//! Process-level pin of `acq search` and `acq show` (the crate's boundary,
+//! `acquisition-search/src/lib.rs`, and the CLI's `--json`): the document
+//! `--json` prints is the search crate's answer whole, the text is a function
+//! of it (C53), a failure is structured on both paths (C11), a flag not built
+//! is refused by its name, and every command an answer prints is one this
+//! build runs. Facts are seeded through the store crate; no daemon runs —
+//! `ACQ_NO_SPAWN=1` makes any contact an error.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -826,7 +826,7 @@ fn c53_search_json_is_the_answer_whole_and_the_text_is_a_function_of_it() {
     );
     golden(file!(), "answer_with_routes", &t);
 
-    // rule 5, the route property at a terminal: every command the answer
+    // the route property at a terminal: every command the answer
     // prints runs, and returns as many as it counted
     let mut routed = 0;
     let lines: Vec<&str> = shown.lines().collect();
@@ -943,7 +943,7 @@ fn first_seat_the_text_says_what_sorted_what_an_id_is_and_of_every_realm() {
         "{shown}"
     );
     // a sort that shows one of the two identical lines hides neither from a
-    // later total, and the terms' order changes no count (rule 9)
+    // later total, and the terms' order changes no count
     let counts = |query: &str, sort: &str| -> (usize, usize) {
         let shown = text(&acq(
             &base,
@@ -1285,7 +1285,7 @@ fn step_10_explain_context_and_against_at_a_terminal() {
     }
 }
 
-/// The plan's gap 2: a name with an apostrophe, from stdin, and the route
+/// A name with an apostrophe, from stdin, and the route
 /// that carries it printed so that a shell reads it back.
 #[test]
 fn a_query_with_an_apostrophe_is_read_from_stdin_and_routed_shell_quoted() {
@@ -1951,13 +1951,13 @@ fn step_9d_category_at_a_terminal_oq5_a_beast_the_count_and_the_help() {
     assert_eq!(sole_json(&out)["kind"], "unknown_value");
 }
 
-/// A block cut with no route to the rest (invariant 5 of the surface: every
-/// pick of a category term is printed). Cut at five, as the text cuts what a
-/// selector resolved to, a category term, which has no count that lists the
-/// rest, hides a pick (`map.breachstone` behind "· 1 more"). Here the pattern
-/// picks every id and the store's items carry eleven of them, the currency
-/// stacks' among them: each is printed,
-/// with its count, and nothing is left behind a "more".
+/// A block cut with no route to the rest (every pick of a category term is
+/// printed). Cut at five, as the text cuts what a selector resolved to, a
+/// category term, which has no count that lists the rest, hides a pick
+/// (`map.breachstone` behind "· 1 more"). Here the pattern picks every id
+/// and the store's items carry eleven of them, the currency stacks' among
+/// them: each is printed, with its count, and nothing is left behind a
+/// "more".
 #[test]
 fn every_pick_of_a_category_term_is_printed_at_a_terminal() {
     let scratch = harness::scratch("search-cli");
@@ -2541,7 +2541,7 @@ fn membership_removed_at_a_terminal() {
 }
 
 /// A command printed for a count view is the view it was printed for
-/// (rule 5, and more than that it runs): a request may name a field
+/// (it runs as printed): a request may name a field
 /// after a narrowed vocabulary, which one `--count` list cannot say —
 /// after `line:` the rest of a list are texts — so the printer opens a
 /// second list. Printed as `--count 'line:life,rarity'`, `["line:life",
@@ -2840,14 +2840,14 @@ fn c113_a_site_search_url_runs_labelled_and_its_printed_request_reads_back() {
     assert_eq!(own["total"]["matched"], 2);
 }
 
-/// K6: a URL's realm is the scope, so `--realm` beside one is a conflict
+/// C113: a URL's realm is the scope, so `--realm` beside one is a conflict
 /// — the same realm included, the flag having nothing to say — and a
 /// request whose scope names another realm than its URL is refused; an id
 /// names none, takes `--realm` as a query does and lands no league term.
 /// `--trade` stands in place of a query, never beside one, and a request
 /// read whole takes none beside it.
 #[test]
-fn k6_a_realm_beside_a_url_conflicts_and_an_id_takes_one() {
+fn c113_a_realm_beside_a_url_conflicts_and_an_id_takes_one() {
     let scratch = harness::scratch("search-cli");
     let base = scratch.0.clone();
     written(&base);

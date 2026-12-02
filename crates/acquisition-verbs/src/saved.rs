@@ -1,7 +1,6 @@
 //! The saved search (C167, user-scoped intent in a file of its own): the
 //! verbs every frontend asks of the world's `user.db`, stated once here so
-//! the CLI now and the MCP and the pages after it inherit one semantics
-//! (C46).
+//! every frontend inherits one semantics (C46).
 //!
 //! - **The row.** Keyed on an id these verbs mint, twelve hex characters
 //!   ([`mint`]); the value a name, the query as it was asked (C194, the

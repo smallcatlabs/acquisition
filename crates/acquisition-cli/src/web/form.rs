@@ -37,35 +37,33 @@
 //!   `disabled=false`. Every field is read in the order sent and the last
 //!   stands, so a box ticked is on, and a `disabled` of false is dropped
 //!   as the normal form drops it.
-//! - **Other names are no path** and go elsewhere: `realm` and `membership` to the request's scope (the
-//!   membership as the word typed, which the request's reader reads or
-//!   refuses in the search's words), `league` and
+//! - **Other names are no path** and go elsewhere: `realm` and `membership`
+//!   to the request's scope (the membership as the word typed, which the
+//!   request's reader reads or refuses in the search's words), `league` and
 //!   `defences` beside the query (C141, the league beside the trade JSON;
-//!   C142, the defences' reading beside it), and `view.limit`,
-//!   `view.sort`, `view.desc` and `view.value` to the rows view — the
-//!   last one value each, in order, given again for the next as the CLI's
-//!   `--value` is, since a value's text may hold a comma; no control of
-//!   the form writes the three, which the URL names and a page's links and
-//!   the query box carry — or `view.count`, a key, to the counts view in
-//!   its place, whose tables the answer page prints as the CLI does; and
-//!   `view.fields`, the row's fields as the CLI's `--fields` names them
-//!   (`icon`, or `icon,item`), read by the search's one reader, which
-//!   refuses a list naming no field: sent empty or not at all, the page's
-//!   default, the art alone, so the answer page renders the table;
-//!   `icon,item`, the item with its art, the
-//!   cards; `icon`, the table named. A count asks no row's fields, and one sent
-//!   beside it is the view selection's refusal. A search sent with a
-//!   count lets go of `view.sort`, `view.desc` and `view.value`, which a
-//!   page carries hidden from the answer it stands under and a count shows
-//!   none of (#304): no refusal comes of what a reader could not see. And
-//!   `text`, the query box:
-//!   a query in the language, run as the user's own in place of the trade
-//!   input. And `trade`, the trade site box: a site search as the CLI's
-//!   `--trade` takes it — its URL, its bare id or its query JSON — run in
-//!   place of the form's trade input by the same rule (#188, its first
-//!   half). A URL's realm is the search's scope, so where the box names one the
-//!   page's carried `realm` is not read; the two boxes together, or the
-//!   site box sent empty, are a usage error.
+//!   C142, the defences' reading beside it), and `view.limit`, `view.sort`,
+//!   `view.desc` and `view.value` to the rows view — the last one value
+//!   each, in order, given again for the next as the CLI's `--value` is,
+//!   since a value's text may hold a comma; no control of the form writes
+//!   the three, which the URL names and a page's links and the query box
+//!   carry — or `view.count`, a key, to the counts view in its place, whose
+//!   tables the answer page prints as the CLI does; and `view.fields`, the
+//!   row's fields as the CLI's `--fields` names them (`icon`, or
+//!   `icon,item`), read by the search's one reader, which refuses a list
+//!   naming no field: sent empty or not at all, the page's default, the art
+//!   alone, so the answer page renders the table; `icon,item`, the item
+//!   with its art, the cards; `icon`, the table named. A count asks no
+//!   row's fields, and one sent beside it is the view selection's refusal.
+//!   A search sent with a count lets go of `view.sort`, `view.desc` and
+//!   `view.value`, which a page carries hidden from the answer it stands
+//!   under and a count shows none of: no refusal comes of what a reader
+//!   could not see. And `text`, the query box: a query in the language, run
+//!   as the user's own in place of the trade input. And `trade`, the trade
+//!   site box: a site search as the CLI's `--trade` takes it — its URL, its
+//!   bare id or its query JSON — run in place of the form's trade input by
+//!   the same rule. A URL's realm is the search's scope, so where the box
+//!   names one the page's carried `realm` is not read; the two boxes
+//!   together, or the site box sent empty, are a usage error.
 //! - **A name is one the form emitted**: the fold refuses any other as
 //!   a usage error before it builds anything (C47, malformed external
 //!   input is a structured error), so no path it never wrote can shape
@@ -128,15 +126,14 @@ impl Fate {
         .find(|d| d.word() == self.status)
     }
 
-    /// Whether the control runs as the site's: an exact one says nothing
-    /// (`4-full-1-form-rides.md`, Decision 2).
+    /// Whether the control runs as the site's: an exact one says nothing.
     pub(crate) fn exact(&self) -> bool {
         self.disposition() == Some(Disposition::Exact)
     }
 
     /// Whether a clause of this status runs (`Disposition::runs`, exact or
     /// ambiguous): a control whose fate does not is marked, and the switch
-    /// hides it (`4-full-1-form-rides.md`, Decision 4).
+    /// hides it.
     pub(crate) fn runs(&self) -> bool {
         self.disposition().is_some_and(Disposition::runs)
     }
@@ -391,9 +388,8 @@ impl Folded {
     /// builds its own, so the page inherits its refusals — a sort beside a
     /// count among them — and builds no view itself (C46). A site search
     /// whose URL names a realm runs there: the realm the page carried
-    /// beside it is not read (the owner's words in #188, "the URL's realm
-    /// is the search's scope"), and the answer page says so where they
-    /// differ.
+    /// beside it is not read (C113, the URL's realm is the scope), and the
+    /// answer page says so where they differ.
     pub(crate) fn request(&self) -> Result<Value, LanguageError> {
         let mut scope = Map::new();
         let named = self
@@ -575,10 +571,10 @@ pub(crate) fn fold(form: &Form, fields: &[(String, String)]) -> Result<Folded, S
             }
         }
     }
-    // a count shows no rows: a search a page sends that asks one lets go
-    // of the order, its direction and the values the page carried, which
-    // the reader may not see (#304, the owner's rule); the shared refusal
-    // of a sort beside a count stands at every other door
+    // a count shows no rows: a search a page sends that asks one lets go of
+    // the order, its direction and the values the page carried, which the
+    // reader may not see; the shared refusal of a sort beside a count
+    // stands at every other door
     if folded.count.is_some() {
         folded.sort = None;
         folded.desc = false;
@@ -698,9 +694,9 @@ fn put_keys(at: &mut Value, keys: &[&str], value: &str) {
 }
 
 /// The fold's normal form of an envelope, what the fill reads and its pin
-/// compares (`4-full-1-form-design.md` §2): what [`dropped`] names dropped
-/// at every depth, then what is left empty,
-/// then a stat group with no filter. What the fold writes is in it.
+/// compares: what [`dropped`] names dropped at every depth, then what is
+/// left empty, then a stat group with no filter. What the fold writes is in
+/// it.
 pub(crate) fn normal(envelope: &Value) -> Value {
     let mut out = strip(envelope);
     prune(&mut out);

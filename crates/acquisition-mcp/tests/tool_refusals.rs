@@ -296,8 +296,8 @@ fn every_tool_refuses_an_argument_it_does_not_take() {
     assert!(tools.len() >= 27, "tools/list returned {}", tools.len());
     for tool in tools {
         let name = tool["name"].as_str().unwrap().to_string();
-        // `search` reads its request with the search crate's own reader
-        // (H1), which refuses a key it does not know as a tree
+        // `search` reads its request with the search crate's own reader,
+        // which refuses a key it does not know as a tree
         let kind = if name == "search" {
             "tree"
         } else {

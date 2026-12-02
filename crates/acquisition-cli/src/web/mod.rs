@@ -24,7 +24,7 @@
 //!   clear, the listing of a league's stash tabs or characters — is a
 //!   POST, the first four on routes that are POST alone, so a GET on them
 //!   is refused by its method, and the listings on the place pages' own
-//!   routes, whose GET reads and writes nothing (#284). The referrer
+//!   routes, whose GET reads and writes nothing. The referrer
 //!   policy is why the token reaches neither the image host, when the
 //!   browser fetches an item's art (C140), nor the trade site, when a
 //!   person opens a site search's link back to it (C195), the one link of
@@ -145,21 +145,20 @@
 //!   ways from a search to the place pages carry it. A step hands on the
 //!   place it left, as the landing rule has it, so a page a step lands on
 //!   carries the search no more.
-//! - **The language** (`roadmap/briefs/4-full-1-form-index.md`): `GET
-//!   describe` renders the search crate's `describe` document
-//!   ([`page::describe`]) for `names`, each field one list as one
+//! - **The language**: `GET describe` renders the search crate's `describe`
+//!   document ([`page::describe`]) for `names`, each field one list as one
 //!   `--describe` is, read by the CLI's one reader (`describe_list`): none
 //!   the index, entries and blocks by name, `all`, a pattern; its JSON is
 //!   the document. A name the search crate refuses is the page's refusal in
 //!   its words. The blocks' heads and their order are the CLI's one table
-//!   (`words::BLOCKS`), which the terminal's text reads too. It is a
-//!   step: its every link — an entry, a block, the index — and its names
-//!   box, the one GET form, hand on the `from` it was given, which each of
-//!   its pages draws as its way back. It is a way a page takes: the query
-//!   box links the index beside its summary, carrying the page's `from`,
-//!   and a way on to the language (`Way::Describe`) is a link to its
-//!   names ([`Paged`]), whose one producer is `describe`'s own refusal of
-//!   a pattern that matches nothing, offering the index.
+//!   (`words::BLOCKS`), which the terminal's text reads too. It is a step:
+//!   its every link — an entry, a block, the index — and its names box, the
+//!   one GET form, hand on the `from` it was given, which each of its pages
+//!   draws as its way back. It is a way a page takes: the query box links
+//!   the index beside its summary, carrying the page's `from`, and a way on
+//!   to the language (`Way::Describe`) is a link to its names ([`Paged`]),
+//!   whose one producer is `describe`'s own refusal of a pattern that
+//!   matches nothing, offering the index.
 //! - **The filter**: `name` (words the name holds), `type` (a tab's type)
 //!   and `fetched` (`never`) are the places document's filter, read by it
 //!   and refused in its words. Its controls stand under the column heads in
@@ -261,71 +260,68 @@
 //!   between is refused as stale and offered again over the row as it
 //!   stands.
 //! - **The count**: every form that submits to `search` carries
-//!   `data-count` and, beside its button, the words "Matches as it
-//!   stands:" (the form's count, not the answer's: #317) and an
-//!   `<output>`, then a hidden undecided part with its own, found among
-//!   the form's elements, so the site box's, owned by its form through
-//!   `form=`, stand in the search form's bar. `count.js` hears the page's
-//!   `input` and `change` on the document, each for its target's form, or,
-//!   for a target with none (the stat pane's notice), the form it stands
-//!   in, and asks `GET count` with the fields the form would send, 300 ms
-//!   after the last such event that leaves those fields other than the
-//!   ones it last asked (the page's own, at its load), a new ask
-//!   aborting the one in flight, and writes the answer's two numbers alone,
-//!   a dash before and between; a refusal's words are the output's title.
-//!   A form whose search is the site's (the search form and the site box)
-//!   has a third part, hidden as the undecided's is: the clauses of the
-//!   search as it stands that would not run, the answer's
-//!   `query.trade.remainder` counted, the server's words around it saying
-//!   the number is then not the site's search; the query box, a query in
-//!   the language, has none. A
-//!   control no form sends, a finder's box, changes no field and asks
-//!   nothing. `count` folds as `search` does and answers the answer
-//!   document with no row and no order ([`count`]), so its number is the
-//!   one Search would give now. The stat pane's script announces an add or
-//!   a remove with a bubbling `change`; neither script names the other.
-//! - **Rows and groups** (`roadmap/briefs/4-full-1-form-rows.md`): the stat
-//!   pane is lists of items the server rendered, each row by one maker
-//!   ([`page::stat_row`]), and `assets/lists.js` copies and removes them
-//!   with one click listener on the pane: an add control (`data-add`)
-//!   copies the `<template>` it holds, or the one its attribute names, into
-//!   the item list (`data-items`) of its nearest list (`data-list`); a
-//!   remove control (`data-remove`) removes its nearest item
-//!   (`data-item`). The item list that changed announces it with a bubbling
-//!   `change`, and an add's copy gives the focus to its element marked
-//!   `data-focus`. A group is an item of the pane's list and a list of its
-//!   own, ended by its finder (`data-finder`): a box no form sends, which
-//!   asks the route its attribute names (`stats?q=`, written by the
-//!   server; the script appends the words) and puts the answer, HTML, in
-//!   its listbox, its first option marked (`aria-selected`). The listbox
-//!   is busy (`aria-busy`) from an ask until it is answered, fails or is
-//!   retired, so no answer is on its way to one not busy. A finder is
-//!   heard wherever it stands: its listeners are the document's. Arrows move the
-//!   mark; Enter clicks the marked option and never submits; Escape, and a
-//!   click on an option after its add, empty the finder, its box and its
-//!   list, and abort its ask in flight. `stats` answers the vocabulary
-//!   document as JSON and otherwise the finder's options
-//!   ([`page::stat_options`]), each an add control holding its row's
-//!   template. What a group's type shows of its bound and its rows'
-//!   weights is the stylesheet's, over the type's checked option, which
-//!   lists the fields the type takes ([`page::type_takes`]). The script
-//!   names no field and writes no word or value a form sends (C46).
-//! - **The value finder** (`roadmap/briefs/4-full-1-form-values.md`):
-//!   "Add a column" ([`page::value_finder`]) stands inside a form that
-//!   carries the page's view, after that form's own button, and asks
-//!   `stats?values=true&q=`, the value listing
+//!   `data-count` and, beside its button, the words "Matches as it stands:"
+//!   (the form's count, not the answer's) and an `<output>`, then a hidden
+//!   undecided part with its own, found among the form's elements, so the
+//!   site box's, owned by its form through `form=`, stand in the search
+//!   form's bar. `count.js` hears the page's `input` and `change` on the
+//!   document, each for its target's form, or, for a target with none (the
+//!   stat pane's notice), the form it stands in, and asks `GET count` with
+//!   the fields the form would send, 300 ms after the last such event that
+//!   leaves those fields other than the ones it last asked (the page's own,
+//!   at its load), a new ask aborting the one in flight, and writes the
+//!   answer's two numbers alone, a dash before and between; a refusal's
+//!   words are the output's title. A form whose search is the site's (the
+//!   search form and the site box) has a third part, hidden as the
+//!   undecided's is: the clauses of the search as it stands that would not
+//!   run, the answer's `query.trade.remainder` counted, the server's words
+//!   around it saying the number is then not the site's search; the query
+//!   box, a query in the language, has none. A control no form sends, a
+//!   finder's box, changes no field and asks nothing. `count` folds as
+//!   `search` does and answers the answer document with no row and no order
+//!   ([`count`]), so its number is the one Search would give now. The stat
+//!   pane's script announces an add or a remove with a bubbling `change`;
+//!   neither script names the other.
+//! - **Rows and groups**: the stat pane is lists of items the server
+//!   rendered, each row by one maker ([`page::stat_row`]), and
+//!   `assets/lists.js` copies and removes them with one click listener on
+//!   the pane: an add control (`data-add`) copies the `<template>` it
+//!   holds, or the one its attribute names, into the item list
+//!   (`data-items`) of its nearest list (`data-list`); a remove control
+//!   (`data-remove`) removes its nearest item (`data-item`). The item list
+//!   that changed announces it with a bubbling `change`, and an add's copy
+//!   gives the focus to its element marked `data-focus`. A group is an item
+//!   of the pane's list and a list of its own, ended by its finder
+//!   (`data-finder`): a box no form sends, which asks the route its
+//!   attribute names (`stats?q=`, written by the server; the script appends
+//!   the words) and puts the answer, HTML, in its listbox, its first option
+//!   marked (`aria-selected`). The listbox is busy (`aria-busy`) from an
+//!   ask until it is answered, fails or is retired, so no answer is on its
+//!   way to one not busy. A finder is heard wherever it stands: its
+//!   listeners are the document's. Arrows move the mark; Enter clicks the
+//!   marked option and never submits; Escape, and a click on an option
+//!   after its add, empty the finder, its box and its list, and abort its
+//!   ask in flight. `stats` answers the vocabulary document as JSON and
+//!   otherwise the finder's options ([`page::stat_options`]), each an add
+//!   control holding its row's template. What a group's type shows of its
+//!   bound and its rows' weights is the stylesheet's, over the type's
+//!   checked option, which lists the fields the type takes
+//!   ([`page::type_takes`]). The script names no field and writes no word
+//!   or value a form sends (C46).
+//! - **The value finder**: "Add a column" ([`page::value_finder`]) stands
+//!   inside a form that carries the page's view, after that form's own
+//!   button, and asks `stats?values=true&q=`, the value listing
 //!   (`acquisition_search::trade::vocabulary::values`): every number field
 //!   the form renders as a box and every stat of the vocabulary that the
 //!   translation compares a value for, by the site's words, JSON where
-//!   asked. A search page draws one (#319), in the editor that holds the
-//!   search it shows ([`page::Holder`], read from the source in
-//!   [`Web::editors`]): the query box where the source is a text in the
-//!   language, the search form where it is the site's — a form search, a
-//!   site search, a saved one of either kind — and on a page with no
-//!   search; so a pick keeps the search shown, never sending an editor
-//!   that holds none of it. A place page draws its own in its list form,
-//!   beside its item heads, where they stand. Each option is a submit
-//!   button of the finder's form
+//!   asked. A search page draws one, in the editor that holds the search it
+//!   shows ([`page::Holder`], read from the source in [`Web::editors`]):
+//!   the query box where the source is a text in the language, the search
+//!   form where it is the site's — a form search, a site search, a saved
+//!   one of either kind — and on a page with no search; so a pick keeps the
+//!   search shown, never sending an editor that holds none of it. A place
+//!   page draws its own in its list form, beside its item heads, where they
+//!   stand. Each option is a submit button of the finder's form
 //!   ([`page::value_options`]) sending `view.by` with the value's text, so
 //!   a pick sends that form as it stands with one field more. `view.by` is
 //!   the page's: [`search`] and [`places`] take it out of their fields
@@ -368,21 +364,21 @@
 //!   named of them hidden, the query box a count's keys too
 //!   (`page::view_hidden`, the one renderer), so an edited search keeps
 //!   them; a search sent with a count lets go of them, a count showing no
-//!   rows (`form.rs`, the fold; #304). One
-//!   maker gives a change to the view ([`view_link`]): the same page
-//!   ordered by one value, largest first or the other way where the rows
-//!   are ordered by it, the value joining the answer's list where the list
-//!   lacks it and no link where the list is full; a value picked by name
-//!   (the value finder, below) lands on that same link. Each value's head of the
-//!   table is that link, the ordered one marked by an arrow and by words a
-//!   screen reader gets. So is each number of an answer's card that a value
-//!   reads (`page::card`): a line whole by its `value`, the value a trade
-//!   filter on its stat compares, so a stat the form filtered lands on its
-//!   own column; a displayed row's number by the field it shows, the row in
-//!   the search crate's pieces (`acquisition_search::show::Displays`),
-//!   never read again from its text. A number whose value the view holds is
-//!   marked `valued`, the sort's as its head is; the item page has no view,
-//!   and its numbers are words.
+//!   rows (`form.rs`, the fold). One maker gives a change to the view
+//!   ([`view_link`]): the same page ordered by one value, largest first or
+//!   the other way where the rows are ordered by it, the value joining the
+//!   answer's list where the list lacks it and no link where the list is
+//!   full; a value picked by name (the value finder, below) lands on that
+//!   same link. Each value's head of the table is that link, the ordered
+//!   one marked by an arrow and by words a screen reader gets. So is each
+//!   number of an answer's card that a value reads (`page::card`): a line
+//!   whole by its `value`, the value a trade filter on its stat compares,
+//!   so a stat the form filtered lands on its own column; a displayed row's
+//!   number by the field it shows, the row in the search crate's pieces
+//!   (`acquisition_search::show::Displays`), never read again from its
+//!   text. A number whose value the view holds is marked `valued`, the
+//!   sort's as its head is; the item page has no view, and its numbers are
+//!   words.
 //! - **An item under its row**: `item` names an opened row by its item's
 //!   id, each once, as `open` names a place. `search`, `tabs` and
 //!   `characters` take it off before the fold ([`opening`]), with `at` and
@@ -424,11 +420,10 @@
 //!   has one; [`item`] takes `against` as `acq show --against` does,
 //!   through `show::against`, and its JSON is that document. The way back
 //!   is the row the card stands under.
-//! - **One page** (`roadmap/briefs/4-full-1-form-design.md` §2): `.` and
-//!   `search` render the editors ([`page::editor`]) — what the form's
-//!   envelope holds and no control sends, named; the search form, the site
-//!   box in its bar after the item search, its own form's by `form=`
-//!   (`4-full-1-form-rides.md`, Decision 5); the query box — then the answer or the refusal at the anchor
+//! - **One page**: `.` and `search` render the editors ([`page::editor`]) —
+//!   what the form's envelope holds and no control sends, named; the search
+//!   form, the site box in its bar after the item search, its own form's by
+//!   `form=`; the query box — then the answer or the refusal at the anchor
 //!   `answer`, which every form that submits to `search` names in its
 //!   action. The source says which editor is filled ([`Web::editors`]): a
 //!   site search, the form's own envelope among them, is decoded and fills
@@ -436,17 +431,17 @@
 //!   text, closed; a text fills the query box, open, over an empty form; a
 //!   continuation is read by its token's request, a site search first where
 //!   a text stands beside it. Both editors carry one `page::BoxView` — the
-//!   order and values the URL named, hidden, the table, a count's keys,
-//!   the rows' or the count's number — made from an answer's rows or a
-//!   request's count, and the saved search the page was opened from; a line by the
-//!   save form names each part of the view a save leaves behind, a saved
-//!   search being its query and its scope (C167). So a saved form search
-//!   and a saved site search open with the form filled. A refused search
-//!   (#190) is the same page, its status and its JSON the refusal's, its
+//!   order and values the URL named, hidden, the table, a count's keys, the
+//!   rows' or the count's number — made from an answer's rows or a
+//!   request's count, and the saved search the page was opened from; a line
+//!   by the save form names each part of the view a save leaves behind, a
+//!   saved search being its query and its scope (C167). So a saved form
+//!   search and a saved site search open with the form filled. A refused
+//!   search is the same page, its status and its JSON the refusal's, its
 //!   editors filled from the nearest thing read: the envelope the fold or
-//!   the decode gave, the site box holding a search the decode refused,
-//!   the query box a text and the view as sent, the form empty where the
-//!   fold refused.
+//!   the decode gave, the site box holding a search the decode refused, the
+//!   query box a text and the view as sent, the form empty where the fold
+//!   refused.
 //! - **The site link's league** (C195, a link may carry a league a
 //!   person names for it alone): an answer to a site search draws its link
 //!   back to the site with a select beside it of the leagues the form's
@@ -457,24 +452,23 @@
 //!   a search over every league, at the one a fresh form selects. Where
 //!   the composer refuses the realm or the query, the answer says why, as
 //!   its document does; the document's own link stays the search's.
-//! - **What rides on the form** (`roadmap/briefs/4-full-1-form-rides.md`):
-//!   the armour panel's quality box, "assume 20% quality", ticked by
-//!   default (C142, the defences' reading beside the query); a fate said
-//!   only where it is not exact; the site box in the bar; Clear beside
-//!   Search, a link to `.` with the scope alone, which [`home`] reads; and
-//!   at the page's foot, after the answer, the switch ([`page::switch`]),
-//!   tied to the search form by `form=`, with the line that says what a
-//!   mark means. The server marks `data-unrun` a control, a select's
-//!   option, a group type's option, its "Add Stat Group" control and a
-//!   panel all of whose controls do not run (a fate neither exact nor
-//!   ambiguous); the stylesheet hides a marked one while the switch is
-//!   unticked, unless among its controls a text or number box is not
-//!   showing its placeholder or a select stands off its first option, and
-//!   a marked option unless it is chosen. No script hides anything. The
-//!   switch is the page's, marked `data-page`: [`home`], [`search`] and
-//!   [`count`] take `all_fields` out of the fields first, so no fold,
-//!   link or hidden field meets it, and `count.js` leaves it out of what
-//!   it asks. Nothing remembers it (#181).
+//! - **What rides on the form**: the armour panel's quality box, "assume
+//!   20% quality", ticked by default (C142, the defences' reading beside
+//!   the query); a fate said only where it is not exact; the site box in
+//!   the bar; Clear beside Search, a link to `.` with the scope alone,
+//!   which [`home`] reads; and at the page's foot, after the answer, the
+//!   switch ([`page::switch`]), tied to the search form by `form=`, with
+//!   the line that says what a mark means. The server marks `data-unrun` a
+//!   control, a select's option, a group type's option, its "Add Stat
+//!   Group" control and a panel all of whose controls do not run (a fate
+//!   neither exact nor ambiguous); the stylesheet hides a marked one while
+//!   the switch is unticked, unless among its controls a text or number box
+//!   is not showing its placeholder or a select stands off its first
+//!   option, and a marked option unless it is chosen. No script hides
+//!   anything. The switch is the page's, marked `data-page`: [`home`],
+//!   [`search`] and [`count`] take `all_fields` out of the fields first, so
+//!   no fold, link or hidden field meets it, and `count.js` leaves it out
+//!   of what it asks. Nothing remembers it.
 
 mod fill;
 mod form;
@@ -868,16 +862,16 @@ impl Web {
     }
 
     /// The editors a search page renders above its answer or its refusal,
-    /// filled from its source (the one page, `4-full-1-form-design.md` §2):
-    /// a site search, the form's envelope among them, decoded, fills the
-    /// form, the query box holding the answer's canonical text, closed; one
-    /// whose decode refused stands in the site box as sent; a text, or a
-    /// tree, fills the query box, open, over an empty form — the answer's
-    /// canonical text, or the text as sent where it was refused; and where
-    /// nothing was read, the fold having refused, the form is empty and the
-    /// query box holds a text the URL names. The scope is the answer's, else
-    /// the reading's, else the URL's; the view is the answer's rows', else
-    /// the URL's (`page::BoxView`); the saved search is the URL's.
+    /// filled from its source (the one page): a site search, the form's
+    /// envelope among them, decoded, fills the form, the query box holding
+    /// the answer's canonical text, closed; one whose decode refused stands
+    /// in the site box as sent; a text, or a tree, fills the query box,
+    /// open, over an empty form — the answer's canonical text, or the text
+    /// as sent where it was refused; and where nothing was read, the fold
+    /// having refused, the form is empty and the query box holds a text the
+    /// URL names. The scope is the answer's, else the reading's, else the
+    /// URL's; the view is the answer's rows', else the URL's
+    /// (`page::BoxView`); the saved search is the URL's.
     fn editors(
         &self,
         sent: &Fields,
@@ -922,7 +916,7 @@ impl Web {
                 };
                 match decoded {
                     Ok(decoded) => {
-                        // a URL's realm is the search's (#188)
+                        // a URL's realm is the search's
                         realm = decoded.realm.clone().or(realm);
                         filled.fill = fill::Fill::decoded(&decoded);
                         filled.league_named = true;
@@ -1034,20 +1028,20 @@ impl Web {
 
     /// A search request as a page's fields — its realm, its query's one
     /// editor, and every view field the form asks: its rows' limit, order
-    /// and values named, or its count's keys and limit — kept only where the
-    /// fold reads them back to that request, as the account this server
-    /// serves: what a page can ask. The query is its site search as one word
-    /// (`trade`), which the page fills the form from (the one page,
-    /// `4-full-1-form-design.md` §2), a text beside it being the translation
-    /// the read verified; else its text. A URL's realm is the search's, so
-    /// none is carried beside one that names it. Its rows' fields are
-    /// `view.fields=icon,item` where they are the art and the item, the
-    /// cards, and no field where they are the art alone or none, the
-    /// page's default, the table; any other list is no form's. Its membership is a
-    /// field only where it is not `live`, the form's default, so every link
-    /// made before the form carried one stands as it was. None for any other
-    /// (a tree, another account or view: a crossed table, a sum, an explained
-    /// node): no page takes it (else a count is dropped).
+    /// and values named, or its count's keys and limit — kept only where
+    /// the fold reads them back to that request, as the account this server
+    /// serves: what a page can ask. The query is its site search as one
+    /// word (`trade`), which the page fills the form from (the one page), a
+    /// text beside it being the translation the read verified; else its
+    /// text. A URL's realm is the search's, so none is carried beside one
+    /// that names it. Its rows' fields are `view.fields=icon,item` where
+    /// they are the art and the item, the cards, and no field where they
+    /// are the art alone or none, the page's default, the table; any other
+    /// list is no form's. Its membership is a field only where it is not
+    /// `live`, the form's default, so every link made before the form
+    /// carried one stands as it was. None for any other (a tree, another
+    /// account or view: a crossed table, a sum, an explained node): no page
+    /// takes it (else a count is dropped).
     fn asked_by_the_form(&self, request: &Request) -> Option<Vec<(&'static str, String)>> {
         // the form names no places (C204): a request scoped to some is no
         // search it can ask, and a link without them would widen it
@@ -1521,7 +1515,7 @@ fn window_request(
 
 /// `request` with its site search as the page reads one: no text beside
 /// it, a JSON string as its object, and no realm beside a URL that names
-/// the realm the scope holds, which is where the URL is searched (K6). Two
+/// the realm the scope holds, which is where the URL is searched (C113). Two
 /// spellings of one site search compare equal.
 fn as_asked(mut request: Request) -> Request {
     // the text beside a site search is its translation, verified by the
@@ -1654,13 +1648,12 @@ async fn home(
     )
 }
 
-/// The answer: a form submission folded into the trade JSON, the
-/// query box's text or the trade box's site search (#188), or a
-/// continuation's `next`, answered over the held corpus. A site search
-/// whose URL names another realm than the one the page carried runs in
-/// the URL's, and the page says so above the answer. With `saved` and
-/// `saved_revision`, read apart from the
-/// fold, the page says which saved search it was opened from and saves
+/// The answer: a form submission folded into the trade JSON, the query
+/// box's text or the trade box's site search, or a continuation's `next`,
+/// answered over the held corpus. A site search whose URL names another
+/// realm than the one the page carried runs in the URL's, and the page says
+/// so above the answer. With `saved` and `saved_revision`, read apart from
+/// the fold, the page says which saved search it was opened from and saves
 /// over it at that revision; the JSON is the answer alone.
 async fn search(
     State(web): State<Arc<Web>>,
@@ -1707,7 +1700,7 @@ async fn search(
         let asked = (|| -> Result<_, Failure> {
             let (fields, from) = opened_from(fields)?;
             // the realm the page carried beside a site search whose URL names
-            // another: not read, and said above the answer (#188)
+            // another: not read, and said above the answer
             let mut carried = None;
             let mut continued = None;
             let request = match pick(&fields, "next") {
@@ -1823,7 +1816,7 @@ async fn search(
     // ordered by it as a head's link writes it, through the one maker of
     // a change to the view, over the rows the search as sent answers; past
     // a full list, to the search's own refusal of the longer one. Beside a
-    // count it is let go as the carried order is (#304): the page less it.
+    // count it is let go as the carried order is: the page less it.
     // A search refused as sent is that refusal, the pick let go.
     if let (Some(by), Ok((answer, _, _, _, continued, _, _, kept, _))) = (&by, &asked) {
         let sent: Fields = sent
@@ -1957,7 +1950,7 @@ async fn search(
             )
         }
         // a refused search is the same page, its editors filled from what
-        // was sent (#190): its status and its JSON the refusal's
+        // was sent: its status and its JSON the refusal's
         Err(failure) => web.failed_under(
             "Answer",
             &failure,
@@ -2029,10 +2022,9 @@ fn site_links(
 /// A request's fields as a page sends them, in order.
 type Fields = Vec<(String, String)>;
 
-/// What a search page's editors are filled from (the one page,
-/// `4-full-1-form-design.md` §2): the query as read — the form's fields
-/// folded, or a request read from them or from a continuation's token — and
-/// the words of its scope and its count.
+/// What a search page's editors are filled from (the one page): the query
+/// as read — the form's fields folded, or a request read from them or from
+/// a continuation's token — and the words of its scope and its count.
 struct Source {
     query: acquisition_search::answer::QueryInput,
     realm: Option<String>,
@@ -2792,15 +2784,15 @@ fn names_sent(fields: Fields) -> Vec<String> {
     acquisition_search::describe::describe_list(&sent)
 }
 
-/// The language's index on a page (`4-full-1-form-index.md`): `names`,
-/// each field one list as one `--describe` is read (`describe_list`, the
-/// one reader, which the CLI calls too), described by the search crate —
-/// none the index, `all` the whole, an entry, a block, a pattern — its
-/// document where JSON is asked, else [`page::describe`]; a field sent
-/// empty, the names box left as it is, names nothing. A name the search
-/// crate refuses is the page's refusal in its words, its offer of the index
-/// a link. A step (the landing rule): it hands on the `from` it was given,
-/// in its every link and its names box, and draws it as its way back.
+/// The language's index on a page: `names`, each field one list as one
+/// `--describe` is read (`describe_list`, the one reader, which the CLI
+/// calls too), described by the search crate — none the index, `all` the
+/// whole, an entry, a block, a pattern — its document where JSON is asked,
+/// else [`page::describe`]; a field sent empty, the names box left as it
+/// is, names nothing. A name the search crate refuses is the page's refusal
+/// in its words, its offer of the index a link. A step (the landing rule):
+/// it hands on the `from` it was given, in its every link and its names
+/// box, and draws it as its way back.
 async fn describe(
     State(web): State<Arc<Web>>,
     headers: HeaderMap,
@@ -3365,13 +3357,13 @@ fn named_places(fields: &[(String, String)], name: &str, among: &[&str]) -> Vec<
 
 /// Each open place the page draws that shows items, as segments of the
 /// page's one window over `corpus`, every place asked under one list of
-/// values, the union of what their answers carry (#296: the default
-/// list depends on a place's matches, and the heads stand once above
-/// the places): the token of its request's first
-/// window, its count that window's own `total.matched`, cut after each
-/// row `opening` opens there, the blocks the server's; none where
-/// it holds none. Beside them, the opened rows some drawn place's order
-/// holds, in the URL's order: the rest are dropped.
+/// values, the union of what their answers carry (the default list depends
+/// on a place's matches, and the heads stand once above the places): the
+/// token of its request's first window, its count that window's own
+/// `total.matched`, cut after each row `opening` opens there, the blocks
+/// the server's; none where it holds none. Beside them, the opened rows
+/// some drawn place's order holds, in the URL's order: the rest are
+/// dropped.
 #[allow(clippy::type_complexity)]
 fn windows_over(
     corpus: &acquisition_search::Corpus,
@@ -3599,7 +3591,7 @@ async fn list_characters(
     list(web, headers, fields, Listed::Characters).await
 }
 
-/// "List this league's stash tabs" and "List characters" (#284):
+/// "List this league's stash tabs" and "List characters":
 /// the `stashes` job for the form's realm and league, or the `characters`
 /// job for its realm, as `acq stashes` and `acq characters` submit them,
 /// through the human door as the served account, landing on the jobs

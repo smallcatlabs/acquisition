@@ -136,8 +136,6 @@ pub fn accounts(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
     Ok(())
 }
 
-/// A league with no tab known, and what lists its tabs: what `tabs` says
-/// and the web UI's tabs page with it.
 /// No tabs on record for a league, and the two jobs that would list
 /// them, each as `account` in the realm and league asked, so each runs
 /// as printed.

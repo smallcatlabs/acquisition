@@ -24,8 +24,7 @@
 //! refusal, never an empty selection; `--expand` lists every item with
 //! its texts. `show` is one target: both sides with their causes and
 //! revisions, the raw note beside the parse and the tab name beside its
-//! reading (the slice's done criterion), and for a container both item
-//! sets. The text renderers read [`ListView`] and [`ShowView`] — the
+//! reading, and for a container both item sets. The text renderers read [`ListView`] and [`ShowView`] — the
 //! `--json` documents — and nothing else, so text is a function of JSON
 //! by construction; `tests/price_json.rs` pins the documents from a
 //! spawned binary. Escapes are not used; ages are text, epochs JSON.
@@ -1896,7 +1895,7 @@ mod tests {
         );
     }
 
-    /// The done criterion: `show` puts the raw note beside its parse and
+    /// `show` puts the raw note beside its parse and
     /// the tab name beside its reading, names the row and its revision,
     /// and summarizes a container's items under it.
     #[test]

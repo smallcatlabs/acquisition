@@ -8,8 +8,8 @@ repository.workspace = true
 
 # The loopback listener a page is served on, its guard held once (C207):
 # the bind, the token, the guard and the browser opener, and no page or
-# route. C1: it links no workspace crate, and only the CLI links it
-# (tools/arch-check.sh refuses both). Its dependencies are ones the CLI
+# route. C1: it links no workspace crate, and only a frontend that
+# serves a page links it (tools/arch-check.sh refuses both). Its dependencies are ones the CLI
 # declares, at the same features; a feature pin stands in the CLI's one
 # block (C84, the artifact mismatch), never here.
 

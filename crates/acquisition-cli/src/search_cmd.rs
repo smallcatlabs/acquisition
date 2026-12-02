@@ -14,11 +14,11 @@
 //!   under `offers` — a search a request, as `--request` reads one,
 //!   saying its command — and exits 1; the text prints the message and
 //!   each reading or way on on a line of its own, ready to paste.
-//! - **An answer never prints a command this build refuses** (the build
-//!   plan, rule 5): a block invariant 5 bounds with a route to the whole
-//!   prints the count left out and the unbuilt construct's name. The flags
-//!   of later steps exist, so that typing one is refused by that name
-//!   (`acquisition_search::not_built`) and never as an unknown flag.
+//! - **An answer never prints a command this build refuses**: a bounded
+//!   block with a route to the whole prints the count left out and the
+//!   unbuilt construct's name. The flags of later steps exist, so that
+//!   typing one is refused by that name (`acquisition_search::not_built`)
+//!   and never as an unknown flag.
 //! - **`--next`, `--request` and `--print-request` exchange the
 //!   request** (`answer.rs`; C104, C100): a token is a
 //!   continuation's request and `--next` runs it, `--request` runs one
@@ -35,18 +35,19 @@
 //!   zero answer offers is printed as the commands the crate makes of its
 //!   requests (`printed.rs`), each run by the test that runs every
 //!   command printed.
-//! - **The query may come from a file or stdin** (`--query-file`, the
-//!   plan's gap 2): a template with an apostrophe cannot be typed plainly
+//! - **The query may come from a file or stdin** (`--query-file`): a
+//!   template with an apostrophe cannot be typed plainly
 //!   inside a shell's single quotes. A route is printed shell-quoted.
-//! - **`--trade` and `--trade-file` are a query's third spelling**
-//!   (C113): the site search is the request's `query.trade`, translated by
-//!   the crate at every read (`answer.rs`), and `--print-request` writes
-//!   the text it translates to beside it. `--realm` beside a URL is K6's
-//!   conflict: naming the URL's own realm, a terminal's alone, it is said
-//!   here before anything is read; naming another, it is the request's
-//!   conflict, a scope beside a URL being the URL's, and the crate refuses
-//!   it in the words every surface gets (C143). The text opens with the
-//!   translation, its remainder loud (`trade_text`).
+//! - **`--trade` and `--trade-file` are a query's third spelling** (C113):
+//!   the site search is the request's `query.trade`, translated by the
+//!   crate at every read (`answer.rs`), and `--print-request` writes the
+//!   text it translates to beside it. `--realm` beside a URL is a conflict
+//!   (C113, the URL's realm is the scope): naming the URL's own realm, a
+//!   terminal's alone, it is said here before anything is read; naming
+//!   another, it is the request's conflict, a scope beside a URL being the
+//!   URL's, and the crate refuses it in the words every surface gets
+//!   (C143). The text opens with the translation, its remainder loud
+//!   (`trade_text`).
 //! - **The intent file is opened beside the store** (the layer's `Account::open`,
 //!   as `acq price` opens it): the effective price a query reads is the
 //!   listing state's (C81, C100), and every basis names the intent
@@ -546,7 +547,7 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
         (None, Some(path)) => Some(read(path, "site search")?),
         (None, None) => None,
     };
-    // a URL's realm is the scope (K6): the flag beside one naming the same
+    // a URL's realm is the scope (C113): the flag beside one naming the same
     // realm says it twice, which only a terminal can, so this refusal is
     // the terminal's; one naming another realm is the request's conflict,
     // refused in the search's words on every surface (C143, the request's

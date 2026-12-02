@@ -288,7 +288,8 @@ fn said(before: &str, way: Option<String>, after: &str) -> String {
         .unwrap_or_default()
 }
 
-/// A fault's remedy, by decision 1's kinds: what its document carries.
+/// A fault's remedy, by the module's three kinds of way on: what its
+/// document carries.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Remedy {
     /// Requests the reader sends as printed: `offers`.

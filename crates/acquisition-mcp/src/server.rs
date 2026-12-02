@@ -859,7 +859,7 @@ impl AcqMcp {
         };
         settled(
             async {
-                // C51 (#246): the job's account chosen
+                // C51: the job's account chosen
                 // before the daemon is reached, so several known and none
                 // named is refused with none spawned
                 let account = acquisition_verbs::jobs::job_account(

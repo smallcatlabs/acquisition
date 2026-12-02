@@ -37,8 +37,9 @@ use crate::{
 /// `run`, after the environment is checked, and handed to every verb.
 pub(crate) struct Ctx {
     pub frontend: Frontend,
-    /// `--account` as typed: a job verb passes it to the
-    /// daemon unresolved (C3), a verb that opens a store resolves it.
+    /// `--account` as typed: a job verb names it to the daemon as typed,
+    /// or the sole account known (C51); a verb that opens a store
+    /// resolves it.
     pub account: Option<String>,
 }
 

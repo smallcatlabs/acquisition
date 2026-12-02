@@ -1,7 +1,7 @@
 //! The item events summarised by location (C53: what changed where, the
 //! decision view): a derivation over the store's event rows (C34, facts
-//! through the store), moved here from the CLI so a second frontend that
-//! asks for it reads the same counts.
+//! through the store), held here so every frontend that asks for it
+//! reads the same counts.
 //!
 //! Both forms are one document each (C149, every answer one object, its
 //! lists counted beside their rows): [`Events`], the rows as the store
@@ -17,7 +17,7 @@ use serde::Serialize;
 use crate::refusal::Arguments;
 
 /// How far back a window reaches when the request names none: a day,
-/// the one default both frontends read.
+/// the one default every frontend reads.
 pub const DEFAULT_HOURS: f64 = 24.0;
 
 /// C149 and C53: the item events of a window as one document — the

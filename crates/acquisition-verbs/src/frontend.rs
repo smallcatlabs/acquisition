@@ -1,9 +1,9 @@
 //! Who is asking, in what world, and for which account: the values every
-//! verb takes in place of process statics (C46; the design's "values, not
-//! globals"). A frontend builds one [`Frontend`] per process or server,
-//! resolves an [`Account`] from it per verb (C121), and opens the facts
-//! and intent through the account, so a long-lived server holding several
-//! accounts fits the same shape as a one-shot CLI.
+//! verb takes in place of process statics (C46). A frontend builds one
+//! [`Frontend`] per process or server, resolves an [`Account`] from it
+//! per verb (C121), and opens the facts and intent through the account,
+//! so a long-lived server holding several accounts fits the same shape
+//! as a one-shot CLI.
 //!
 //! Every field is public: a test builds a `Frontend` or an `Account` by
 //! hand over a fixture store with no environment; the environment-reading
@@ -56,8 +56,8 @@ pub enum Door {
 /// server, after the environment is final.
 #[derive(Clone, Debug)]
 pub struct Frontend {
-    /// The provenance channel every intent write is stamped with (C65):
-    /// `cli`, `mcp`, later `web`.
+    /// The provenance channel every intent write is stamped with (C65),
+    /// one per frontend (`cli`, `mcp`, …).
     pub via: &'static str,
     /// The connect policy (C10, C13).
     pub door: Door,
