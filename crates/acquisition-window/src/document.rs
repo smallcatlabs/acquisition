@@ -17,9 +17,10 @@
 //! A form that makes no query answers [`Body::Refused`]: the address
 //! still moves on (every act leaves a state), the form still says each
 //! text as typed, and there is nothing a page could draw in the list's
-//! place, so it keeps what it shows until a text that binds draws. It
-//! keeps it within one search: a document for another search than the
-//! one a page holds ([`Document::search`]) lets go all it held.
+//! place, so it keeps what it shows until a text that binds draws, and
+//! says over it the one sentence the refusal carries ([`Refused::says`]).
+//! It keeps it within one search: a document for another search than
+//! the one a page holds ([`Document::search`]) lets go all it held.
 //!
 //! Every [`Body::Drawn`] carries its basis (C98, one basis per answer);
 //! the other two are derived from no corpus and carry none.
@@ -64,9 +65,25 @@ pub enum Body {
     /// chosen.
     Choose,
     /// The form makes no query.
-    Refused(Refusal),
+    Refused(Refused),
     /// The list.
     Drawn(Box<Drawn>),
+}
+
+/// A form that makes no query: why, and what the list says of itself
+/// while it stands.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Refused {
+    /// The input whose text cannot be read, and why: a page draws the
+    /// words under that input's line.
+    #[serde(flatten)]
+    pub refusal: Refusal,
+    /// The one sentence a page draws in the list's notice, as it draws a
+    /// drawn list's (`Drawn::says`): that this search is not run until
+    /// the input can be read, by the label the form draws the input's
+    /// line under and the input's part where it has one (a stat group's
+    /// own bound by the group's kind's words), then the refusal's words.
+    pub says: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

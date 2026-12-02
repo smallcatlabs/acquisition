@@ -750,12 +750,16 @@ fn a_heads_click_toggles_it_and_the_keys_move_the_pick_into_view() {
 
 /// A form that makes no query keeps the rows the page shows, dimmed,
 /// with their heads (a refused document has no list, and the columns
-/// are the list's), and says the refusal's words by the form: the words
-/// `POST /ask` answers for the same text. So does a text a number box
-/// cannot read: `seventy` in a stat's min keeps the rows, dimmed, with
-/// the refusal under that line and the text in the address, and `70`
-/// typed over it draws the list it narrows to and hides the refusal; a
-/// weighted sum's own min stands its refusal under the group's head.
+/// are the list's), says the refusal's words by the form, and says in
+/// the list's notice that the search is not run until the input can be
+/// read: the words `POST /ask` answers for the same text. So does a text
+/// a number box cannot read: `seventy` in a stat's min keeps the rows,
+/// dimmed, with the refusal under that line, the sentence over the list
+/// and the text in the address, and `70` typed over it draws the list it
+/// narrows to and clears both; a weighted sum's own min stands its
+/// refusal under the group's head. At 800 x 600, a stat with a long
+/// label refused, the notice stands in the list's pane and every pane in
+/// the window.
 #[test]
 fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
     let (_scratch, desk, mut page) = opened("refused", &["--league", "Standard"], 1000, 600);
@@ -778,6 +782,19 @@ fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
     page.cdp.until(&format!(
         "document.querySelector('#form .refusal p') !== null && document.querySelector('#form .refusal p').textContent === {words}"
     ));
+    // the list's notice: the one sentence the refusal carries, naming
+    // the query box
+    const SAYS: &str = "document.getElementById('says')";
+    let notice = format!("Array.from({SAYS}.children, (p) => p.textContent)");
+    let said = refusal["body"]["refused"]["says"].clone();
+    assert!(
+        said.as_str()
+            .is_some_and(|said| said.starts_with("This search is not run until Query can be read")),
+        "{refusal}"
+    );
+    page.cdp
+        .until(&format!("!{SAYS}.hidden && {notice}[0] === {said}"));
+    assert_eq!(page.cdp.eval(&notice), json!([said]));
     assert_eq!(
         page.cdp
             .eval("document.querySelectorAll('#body .row').length"),
@@ -809,6 +826,31 @@ fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
         page.cdp.until(&format!(
             "document.getElementById('query').textContent === {query}"
         ));
+        assert_eq!(
+            answered["body"]["drawn"]["says"],
+            json!([]),
+            "the list drawn says nothing of itself"
+        );
+        assert_eq!(
+            page.cdp
+                .eval(&format!("[{SAYS}.hidden, {SAYS}.children.length]")),
+            json!([true, 0]),
+            "the notice is cleared"
+        );
+        answered
+    };
+    // what the page draws when the window refuses: the refusal's words
+    // under the input, the one sentence over the list
+    let refused_as_answered = |page: &mut Page, desk: &Desktop| {
+        let answered = desk.ask(&json!({ "address": address(page) }));
+        let body = &answered["body"]["refused"];
+        assert_eq!(
+            page.cdp.eval(&format!(
+                "[document.querySelector('#form .refusal p').textContent, {notice}]"
+            )),
+            json!([body["error"]["message"], [body["says"]]]),
+            "{answered}"
+        );
         answered
     };
     // `text` typed in `input`, once the address the page holds has it:
@@ -845,8 +887,14 @@ fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
         "{refused} && !document.querySelector('#form .refusal').hidden"
     ));
     let at = address(&mut page);
-    let refusal = desk.ask(&json!({ "address": at }));
+    let refusal = refused_as_answered(&mut page, &desk);
     assert_eq!(refusal["body"]["refused"]["input"], "2.min", "{refusal}");
+    assert!(
+        refusal["body"]["refused"]["says"]
+            .as_str()
+            .is_some_and(|said| said.contains("+# to maximum Life min can be read")),
+        "{refusal}"
+    );
     assert!(
         at.contains(r#""2.min":"seventy""#),
         "the address holds the text: {at}"
@@ -866,13 +914,24 @@ fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
         "{narrowed}"
     );
 
-    // a weighted sum's own min, under the group's head
+    // a weighted sum's own min, under the group's head; the stat's own
+    // bound blanked first and the stat weighted, as a weighted sum that
+    // runs has them
+    page.cdp.click(min);
+    page.cdp.eval(&format!("{min}.select(); true"));
+    page.cdp.keys("\u{8}");
+    page.cdp
+        .until("!decodeURIComponent(location.hash.slice(1)).includes('\"2.min\"')");
+    drawn(&mut page, &desk);
     let kind = "document.querySelector('.stat-group[data-key=\"1\"] .kind')";
     page.cdp.eval(&format!("{kind}.focus(); true"));
     page.cdp.type_ahead('w');
     let bound = "document.querySelector('[data-input=\"1.min\"]')";
     page.cdp
         .until(&format!("{kind}.value === 'weight' && {bound} !== null"));
+    let weight = "document.querySelector('[data-input=\"2.weight\"]')";
+    page.cdp.click(weight);
+    typed(&mut page, weight, "1");
     page.cdp.click(bound);
     typed(&mut page, bound, "seventy");
     page.cdp.until(&format!(
@@ -885,8 +944,43 @@ fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
         json!(true),
         "a group's bound is refused under the group's head"
     );
+    let refusal = refused_as_answered(&mut page, &desk);
+    assert!(
+        refusal["body"]["refused"]["says"]
+            .as_str()
+            .is_some_and(|said| said.contains("Weighted Sum min can be read")),
+        "{refusal}"
+    );
     over(&mut page, bound, "70");
     drawn(&mut page, &desk);
+
+    // a stat with a long label refused at 800 x 600: the notice stands
+    // whole in the list's pane, and every pane ends in the window
+    size(&mut page, 800, 600);
+    let finder = "document.querySelector('.stat-group[data-key=\"1\"] .finder')";
+    pick(
+        &mut page,
+        &desk,
+        finder,
+        "instead gain up to your maximum number",
+        LONG,
+    );
+    let long = "document.querySelector('[data-input=\"3.min\"]')";
+    page.cdp
+        .until(&format!("document.activeElement === {long}"));
+    typed(&mut page, long, "seventy");
+    page.cdp.until(&format!("{refused} && !{SAYS}.hidden"));
+    refused_as_answered(&mut page, &desk);
+    let seen = page.cdp.eval(&format!(
+        "(() => {{ const box = (el) => el.getBoundingClientRect();            const says = box({SAYS}), pane = box(document.getElementById('list-pane'));            return {{ inPane: says.top >= pane.top && says.bottom <= pane.bottom && says.height > 0,              panes: Array.from(document.querySelectorAll('main > .pane'), (p) => box(p).bottom <= innerHeight && box(p).right <= innerWidth) }}; }})()"
+    ));
+    assert_eq!(seen["inPane"], json!(true), "{seen}");
+    assert!(
+        seen["panes"]
+            .as_array()
+            .is_some_and(|panes| !panes.is_empty() && panes.iter().all(|p| p == &json!(true))),
+        "a pane ends past the window: {seen}"
+    );
 }
 
 /// The form's groups in a browser. A headed group is its heading alone
@@ -1150,6 +1244,8 @@ const LIFE: &str = "explicit.stat_3299347043";
 const FIRE: &str = "explicit.stat_3372524247";
 /// A total, which a weighted sum reads and does not run.
 const FIRE_TOTAL: &str = "pseudo.pseudo_total_fire_resistance";
+/// A stat of the longest texts the site has.
+const LONG: &str = "explicit.stat_2119664154";
 
 /// The stat section's heading, and the finder that stands in no group.
 const STATS: &str = "document.querySelector('#form .heading[data-group=\"stats\"]')";

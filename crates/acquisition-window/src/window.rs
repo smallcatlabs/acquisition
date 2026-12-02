@@ -11,10 +11,10 @@ use acquisition_store::{Annotations, Store};
 
 use crate::columns::{self, Values};
 use crate::document::{
-    Body, Card, Control, Document, Drawn, FormGroup, FormInput, FormLine, LeagueChoice, List, Row,
-    SearchTab, StatGroup, StatSection,
+    Body, Card, Control, Document, Drawn, FormGroup, FormInput, FormLine, LeagueChoice, List,
+    Refused, Row, SearchTab, StatGroup, StatSection,
 };
-use crate::form::{self, Asks, Folded, Meant, Takes, Told};
+use crate::form::{self, Asks, Folded, Meant, Refusal, Takes, Told};
 use crate::kept::Kept;
 use crate::outline::{self, Counted, Items, Listing, Outline, Segment, Stood, Stretch, Under};
 use crate::state::{Act, Ask, At, By, League, Move, Search, SearchAct, State, Wanted};
@@ -178,7 +178,10 @@ impl Window {
         let drawn_form = form(state.search(), &folded);
         let body = match (state.league(), &folded.meant) {
             (None, _) => Body::Choose,
-            (Some(_), Err(refusal)) => Body::Refused(refusal.clone()),
+            (Some(_), Err(refusal)) => Body::Refused(Refused {
+                says: refused_says(&drawn_form, refusal),
+                refusal: refusal.clone(),
+            }),
             (Some(_), Ok(_)) => match lists.listed(&state, &folded)? {
                 Some(listed) => {
                     let mut drawn = listed.drawn(&state, ask.rows, reveal, now)?;
@@ -599,12 +602,7 @@ fn says(drawn: &[FormGroup], items: usize) -> Vec<String> {
             // a group not run says it for its stats, whose own words say
             // only that their group is not run
             if let Some(told) = off(&held.told) {
-                let kind = section
-                    .kinds
-                    .iter()
-                    .find(|(kind, _)| *kind == held.kind)
-                    .map_or(held.kind, |(_, words)| *words);
-                says.push(not_run(kind, told));
+                says.push(not_run(kind_words(section, held.kind), told));
                 continue;
             }
             for line in &held.lines {
@@ -622,6 +620,53 @@ fn says(drawn: &[FormGroup], items: usize) -> Vec<String> {
 
 /// What a list that holds no item says.
 pub const NO_MATCH: &str = "No item matches this search.";
+
+/// The words a stat group of `kind` is drawn by: the kind's words the
+/// section offers it under, else the kind as the site spells it.
+fn kind_words(section: &StatSection, kind: &'static str) -> &'static str {
+    section
+        .kinds
+        .iter()
+        .find(|(offered, _)| *offered == kind)
+        .map_or(kind, |(_, words)| *words)
+}
+
+/// What a refused search says over its list (`Refused::says`), read off
+/// the form as drawn (`drawn`, made of the fold that refused): that it
+/// is not run until the input refused can be read, by the label the form
+/// draws that input's line under and the input's part where it has one,
+/// a stat group's own bound by the group's kind's words; then the
+/// refusal's words. A refused input always stands drawn, since a group
+/// that holds a text stands open (`Search::shows`, `Search::shows_stats`)
+/// and the query box's has no heading; one that did not would be named
+/// as the form.
+fn refused_says(drawn: &[FormGroup], refusal: &Refusal) -> String {
+    let named = |inputs: &[FormInput], label: &str| {
+        let input = inputs.iter().find(|input| input.name == refusal.input)?;
+        Some(match input.part {
+            Some(part) => format!("{label} {part}"),
+            None => label.to_string(),
+        })
+    };
+    let label = drawn.iter().find_map(|group| {
+        let lines = |lines: &[FormLine]| {
+            lines
+                .iter()
+                .find_map(|line| named(&line.inputs, &line.label))
+        };
+        lines(&group.lines).or_else(|| {
+            let section = group.stats.as_ref()?;
+            section.groups.iter().find_map(|held| {
+                named(&held.inputs, kind_words(section, held.kind)).or_else(|| lines(&held.lines))
+            })
+        })
+    });
+    format!(
+        "This search is not run until {} can be read: {}",
+        label.as_deref().unwrap_or("the form"),
+        refusal.error.message
+    )
+}
 
 /// The form, group by group ([`form::groups`]): a group's lines where
 /// it stands open (`Search::shows`), each input with its text, each

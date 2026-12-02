@@ -12,9 +12,9 @@
 // closed), and never while an edit of one of its inputs waits: the group
 // then stands as it is until that edit's answer, so an input a person
 // types in is never replaced under them. A form that makes no query says
-// its refusal by the form and dims the rows the page keeps, and what the
-// kept list said of itself stands as it was. What a drawn list says of
-// itself is one notice over it, out of what scrolls. The list's rows are held under one key and let go when an
+// its refusal under the line of the input it names and dims the rows the
+// page keeps. What a list says of itself is one notice over it, out of
+// what scrolls: a drawn list's sentences, or the one a refusal carries. The list's rows are held under one key and let go when an
 // answer carries another; a row the answer reveals is scrolled into view
 // only where it is out of view.
 //
@@ -534,6 +534,7 @@ const Drawer = (() => {
     $('list').hidden = body === 'choose';
     pane.classList.toggle('refused', body.refused !== undefined);
     if (body === 'choose') says([]);
+    if (body.refused) says([body.refused.says]);
     if (body.drawn) says(body.drawn.says);
     if (body === 'choose') {
       $('choose').replaceChildren(make('p', null, 'Choose a league:'), ...doc.leagues.map((league) => {

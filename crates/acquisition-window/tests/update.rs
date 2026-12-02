@@ -1,7 +1,7 @@
 //! What each act leaves: the state, and the document of it.
 
 use acquisition_store::{Endpoint, Store};
-use acquisition_window::document::{Body, Control, Row};
+use acquisition_window::document::{Body, Control, Refused, Row};
 use serde_json::json;
 
 use crate::world::{NOW, drawn, list, seeded, standard, state, world};
@@ -100,10 +100,10 @@ fn an_edit_lands_as_typed_and_a_form_that_makes_no_query_draws_no_list() {
     );
     // the state moved on, and the form says the text as typed
     assert_eq!(state(&typing).search().texts().get("query"), "ilvl>=");
-    let Body::Refused(refusal) = &typing.body else {
+    let Body::Refused(refused) = &typing.body else {
         panic!("{:?}", typing.body)
     };
-    assert_eq!(refusal.input, "query");
+    assert_eq!(refused.refusal.input, "query");
     let box_ = typing
         .form
         .iter()
@@ -130,10 +130,10 @@ fn an_edit_lands_as_typed_and_a_form_that_makes_no_query_draws_no_list() {
         &standard(),
         r#"[{"edit":{"input":"misc_filters.quality.min","text":"abc"}}]"#,
     );
-    let Body::Refused(refusal) = &red.body else {
+    let Body::Refused(refused) = &red.body else {
         panic!("{:?}", red.body)
     };
-    assert_eq!(refusal.input, "misc_filters.quality.min");
+    assert_eq!(refused.refusal.input, "misc_filters.quality.min");
     let line = red
         .form
         .iter()
@@ -157,22 +157,78 @@ fn an_edit_lands_as_typed_and_a_form_that_makes_no_query_draws_no_list() {
 /// A text an input cannot read as its kind stops the search, whichever
 /// input holds it: a number box's text that is no number the search
 /// reads, half typed or too long, and a choice's that is none of its
-/// choices, each a refusal naming that input, with no list and no query;
-/// no line is told anything of it. A text that reads, and an empty box,
-/// draw, and no line is told of a number. Of two slips the first in the form's order is named, the stat
-/// lines after the site's; a slip beside half a query names the slip.
+/// choices, each a refusal naming that input, with no list and no query,
+/// its line told nothing it is not told blank. Over the list the refused
+/// search says it is not run until that input can be read, by its line's
+/// label and its part (a group's own bound by the group's kind), with the
+/// refusal's words and no key of the site's query; the query box's the
+/// same. A text that reads, and an empty box, draw, and no line is told
+/// of a number. Of two slips the first in the form's order is named, the
+/// stat lines after the site's; a slip beside half a query names the
+/// slip.
 #[test]
 fn a_text_an_input_cannot_read_as_its_kind_stops_the_search_naming_that_input() {
     const LIFE: &str = "explicit.stat_3299347043";
     let stat = |kind: &str| json!([{ "group": { "kind": kind } }, { "stat": { "id": LIFE, "group": "1" } }]);
+    // each input, and the label and part the refused search names it by
     let inputs = [
-        ("a filter's number box", json!([]), "misc_filters.ilvl.min"),
-        ("a stat's min", stat("and"), "2.min"),
-        ("a stat's max", stat("and"), "2.max"),
-        ("a stat's weight", stat("weight"), "2.weight"),
-        ("a count's bound", stat("count"), "1.min"),
-        ("a weighted sum's bound", stat("weight"), "1.max"),
+        (
+            "a filter's number box",
+            json!([]),
+            "misc_filters.ilvl.min",
+            "Item Level min",
+        ),
+        (
+            "a stat's min",
+            stat("and"),
+            "2.min",
+            "+# to maximum Life min",
+        ),
+        (
+            "a stat's max",
+            stat("and"),
+            "2.max",
+            "+# to maximum Life max",
+        ),
+        (
+            "a stat's weight",
+            stat("weight"),
+            "2.weight",
+            "+# to maximum Life weight",
+        ),
+        ("a count's bound", stat("count"), "1.min", "Count min"),
+        (
+            "a weighted sum's bound",
+            stat("weight"),
+            "1.max",
+            "Weighted Sum max",
+        ),
     ];
+    // what a refused search says over its list, which names `label` and
+    // no key of the site's query
+    let says = |refused: &Refused, label: &str| {
+        let says = &refused.says;
+        assert_eq!(
+            says,
+            &format!(
+                "This search is not run until {label} can be read: {}",
+                refused.refusal.error.message
+            )
+        );
+        for key in [
+            "misc_filters",
+            "ilvl",
+            "filters.",
+            "stats.",
+            "`value`",
+            "`min`",
+            "`max`",
+            "`weight`",
+            &refused.refusal.input,
+        ] {
+            assert!(!says.contains(key), "{says}");
+        }
+    };
     let slips = ["seventy", "-", "1e", "1,234", "12345678901", "1.23456"];
     let reads = ["70", "7,5", " 70 ", ""];
     let mut world = world();
@@ -213,14 +269,15 @@ fn a_text_an_input_cannot_read_as_its_kind_stops_the_search_naming_that_input() 
             .find(|(names, _)| names.iter().any(|name| name == input))
             .and_then(|(_, told)| told)
     };
-    for (what, setup, input) in &inputs {
+    for (what, setup, input, label) in &inputs {
         let blank = its(&ask(setup, &[]), input);
         for text in slips {
             let document = ask(setup, &[(input, text)]);
-            let Body::Refused(refusal) = &document.body else {
+            let Body::Refused(refused) = &document.body else {
                 panic!("{what} {text:?}: {:?}", document.body)
             };
-            assert_eq!(&refusal.input, input, "{what} {text:?}");
+            assert_eq!(&refused.refusal.input, input, "{what} {text:?}");
+            says(refused, label);
             assert_eq!(
                 its(&document, input),
                 blank,
@@ -246,7 +303,7 @@ fn a_text_an_input_cannot_read_as_its_kind_stops_the_search_naming_that_input() 
     }
     let mut named =
         |setup: &serde_json::Value, edits: &[(&str, &str)]| match &ask(setup, edits).body {
-            Body::Refused(refusal) => refusal.input.clone(),
+            Body::Refused(refused) => refused.refusal.input.clone(),
             other => panic!("{edits:?}: {other:?}"),
         };
     // a choice, the site's and an own line's, holding none of its choices
@@ -273,6 +330,11 @@ fn a_text_an_input_cannot_read_as_its_kind_stops_the_search_naming_that_input() 
         named(&and, &[("query", "ilvl>="), ("2.min", "seventy")]),
         "2.min"
     );
+    // half a query alone: the query box, by its label
+    let Body::Refused(refused) = &ask(&json!([]), &[("query", "ilvl>=")]).body else {
+        panic!("half a query draws")
+    };
+    says(refused, "Query");
 }
 
 /// A group opened by hand, and one holding a text, are open in the
