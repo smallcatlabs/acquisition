@@ -63,9 +63,8 @@ when its step closes or the owner strikes it.
    from T25 and T26, no sitting first), and #309 (a filter's bound
    of 0), from the captures of rounds zf and zg (T43 to T48 of
    `docs/design/trade-ground-truth.md`).
-5. `alpha.2` (milestone "League 3.30 and alpha.2"): the release, its
-   `keyring-macos` job dispatched once by hand before it. Before it:
-   item 1's window, sat at, and the step that adds it to the release;
+5. `alpha.2` (milestone "League 3.30 and alpha.2"): the release.
+   Before it: item 1's window, sat at, and the step that adds it to the release;
    item 4's #316 and #309, #256, #222 and the facts door (#212),
    which the prune verb (#43) waits on. #281 waits on the next pin,
    and #318 is regenerated with it.
@@ -95,9 +94,10 @@ His queue is the open issues labelled `trigger:ruling`:
 - At the next live login, deny once: whether GGG's authorize page
   echoes `state` on a denial is a fact for
   `docs/design/network-ground-truth.md`.
-- At the next live run, `tools/persist-check.sh` (#259, #287) and
-  `tools/tracer-rung.sh`: the first not run since it was last edited,
-  the second rewritten (C189) and run against the mock alone.
+- At the next live run, `tools/tracer-rung.sh`: rewritten (C189) and
+  run against the mock alone. `tools/persist-check.sh` is not his to
+  run until #287 says whether it is fixed or retired: its mock
+  rehearsal aborts (#259).
 - Whether to tell the RePoE fork that its 3.30 export joins no trade
   id for a string with markup (#281).
 - After about 2026-12-18, his read of whether the plain question
@@ -105,13 +105,7 @@ His queue is the open issues labelled `trigger:ruling`:
 
 ## Starting a session
 
-1. A session that orders work reads this file, then
-   `decisions/process.md`, then the step's brief or issue and what it
-   names. A builder launched with a brief reads what `AGENTS.md`,
-   "The workspace", says, and this file only to close a step.
-2. `STATE-2026-10-19.md`, `STATE-2026-10-26.md`, `GUI-NOTES.md`,
-   `TIME-SEAM.md`, `TEST-SHAPE.md` and
-   `LANGUAGE-RETROSPECTIVE-2026-11-09.md` are dated evidence: read when
-   a brief points into them, never rewritten. `LEDGER.md` is the
-   closed steps to 2026-11-09 and stands as written; a later close is
-   its commit, `git log --grep='^Step: '`.
+A session that orders work reads this file, then
+`decisions/process.md`, then the step's brief or issue and what it
+names. A builder launched with a brief reads what `AGENTS.md`, "The
+workspace", says, and this file only to close a step.
