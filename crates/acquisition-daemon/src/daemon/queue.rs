@@ -412,7 +412,8 @@ impl Daemon {
             .and_then(|e| e.info().params.get("route").and_then(Value::as_str))
             .map(str::to_string);
         if let Some(route) = &closed_route {
-            self.choke.degrade(route, PROBE_FAULT_WORDS);
+            self.choke
+                .degrade(route, PROBE_FAULT_WORDS, FailureKind::Upstream);
             self.log(&format!(
                 "FAULT: a probe on route {route} broke the daemon the last time it ran; the route is closed for its cooldown, and the jobs open on it fail"
             ));

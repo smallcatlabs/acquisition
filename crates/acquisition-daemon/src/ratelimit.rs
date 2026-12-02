@@ -41,6 +41,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
+use acquisition_protocol::job::FailureKind;
 use acquisition_protocol::status::{
     DegradedEndpoint, PolicyStatus, RuleStatus, SendRecord, WindowStatus,
 };

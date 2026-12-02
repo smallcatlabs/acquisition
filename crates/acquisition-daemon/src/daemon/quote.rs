@@ -122,7 +122,7 @@ impl Daemon {
                     };
                     (None, None, vec![note])
                 }
-                EndpointState::Degraded { until, reason } => {
+                EndpointState::Degraded { until, reason, .. } => {
                     // The cooldown expires into `Unknown`, so the eventual
                     // replacement probe is a future send too.
                     let route = split_endpoint_key(&sample).0.to_string();

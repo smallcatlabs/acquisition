@@ -80,8 +80,14 @@ pub enum EndpointState {
     /// Strict observation never creates it for any other route.
     Policyless,
     /// The probe failed or came back without a policy (N20); closed until
-    /// `until`, then probed again.
-    Degraded { until: Instant, reason: String },
+    /// `until`, then probed again. C165: `kind` is the failure a job that
+    /// meets the closure takes: the one the daemon named for it, or
+    /// upstream for a closure no probe of the daemon's classified.
+    Degraded {
+        until: Instant,
+        reason: String,
+        kind: FailureKind,
+    },
 }
 
 /// The limiter's endpoint key: the route, plus the account the send is for
@@ -398,13 +404,16 @@ impl Limiter {
             },
             Err(e) => format!("probe failed: {e}"),
         };
-        self.endpoints.insert(
-            endpoint.to_string(),
-            EndpointState::Degraded {
-                until: now.checked_add(PROBE_COOLDOWN).unwrap_or(now),
-                reason,
-            },
-        );
+        self.degrade_for(endpoint, reason, PROBE_COOLDOWN, now);
+    }
+
+    /// C165: the closure `endpoint` is under fails the jobs that meet it
+    /// as `kind`. Nothing where the endpoint is not closed.
+    pub fn name_closure(&mut self, endpoint: &str, kind: FailureKind) {
+        if let Some(EndpointState::Degraded { kind: named, .. }) = self.endpoints.get_mut(endpoint)
+        {
+            *named = kind;
+        }
     }
 
     /// Frozen D4 behavior for a setup probe that lands as 429. Only a Full
@@ -487,6 +496,7 @@ impl Limiter {
             EndpointState::Degraded {
                 until: now.checked_add(cooldown).unwrap_or(now),
                 reason,
+                kind: FailureKind::Upstream,
             },
         );
     }
@@ -849,7 +859,7 @@ impl Limiter {
             .endpoints
             .iter()
             .filter_map(|(k, st)| match st {
-                EndpointState::Degraded { until, reason } if *until > now => {
+                EndpointState::Degraded { until, reason, .. } if *until > now => {
                     Some(DegradedEndpoint {
                         endpoint: k.clone(),
                         seconds_left: until.saturating_duration_since(now).as_secs_f64(),

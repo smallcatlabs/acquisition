@@ -824,8 +824,7 @@ impl Daemon {
                                 // would just ask for another probe; login
                                 // reopens it. The job meets the closure
                                 // with this kind (C165).
-                                self.choke.degrade(&route, &message);
-                                self.record_closure(&route, kind);
+                                self.choke.degrade(&route, &message, kind);
                                 Ok(Outcome::failure(kind, message))
                             });
                         }
@@ -873,8 +872,7 @@ impl Daemon {
                                 Err(error) => {
                                     let kind = token_failure(&error);
                                     return turned_away(error, |message| {
-                                        self.choke.degrade(&route, &message);
-                                        self.record_closure(&route, kind);
+                                        self.choke.degrade(&route, &message, kind);
                                         Ok(Outcome::failure(kind, message))
                                     });
                                 }
@@ -941,10 +939,11 @@ impl Daemon {
                             // HEAD status as its reason; the job waiting
                             // on this probe reports that reason, so it
                             // is re-closed with the whole story.
-                            self.choke.degrade(&route, &message);
+                            self.choke.degrade(&route, &message, kind);
+                        } else {
+                            // the closure its route's jobs meet, with its kind
+                            self.choke.name_closure(&route, kind);
                         }
-                        // the closure its route's jobs meet, with its kind
-                        self.record_closure(&route, kind);
                         Outcome::failure(kind, message)
                     }
                 }

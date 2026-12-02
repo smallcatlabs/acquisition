@@ -604,14 +604,23 @@ impl ChokePoint {
     }
 
     /// Close an endpoint without a probe round-trip (e.g. no session to
-    /// probe with). Same cooldown as a failed probe.
-    pub fn degrade(&self, route: &str, reason: &str) {
-        self.limiter.lock().unwrap().observe_probe(
+    /// probe with), its jobs failing as `kind` (C165). Same cooldown as a
+    /// failed probe.
+    pub fn degrade(&self, route: &str, reason: &str, kind: FailureKind) {
+        let mut limiter = self.limiter.lock().unwrap();
+        limiter.observe_probe(
             route,
             Err(reason.to_string()),
             serde_json::Value::Null,
             self.now(),
         );
+        limiter.name_closure(route, kind);
+    }
+
+    /// C165: the closure a probe left `route` under fails its jobs as
+    /// `kind`, the probe's own failure.
+    pub fn name_closure(&self, route: &str, kind: FailureKind) {
+        self.limiter.lock().unwrap().name_closure(route, kind);
     }
 
     /// The HEAD probe (N16). Not counted by the server (N24); teaches the
@@ -636,7 +645,7 @@ impl ChokePoint {
         {
             // Closed like a probe with no session to probe with, so the
             // job waiting on this route does not queue another at once.
-            self.degrade(route, &reason);
+            self.degrade(route, &reason, FailureKind::Upstream);
             return Err(ProbeError::OffOrigin(reason));
         }
         let permit = self

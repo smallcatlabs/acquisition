@@ -166,12 +166,14 @@ impl Daemon {
                     self.ensure_probe(route, url, account);
                     return; // scheduling key released; the probe outranks us
                 }
-                EndpointState::Degraded { until, reason } => {
+                EndpointState::Degraded {
+                    until,
+                    reason,
+                    kind,
+                } => {
                     let left = until.saturating_duration_since(self.choke.now()).as_secs();
                     let error = format!("route {route} is degraded for another {left}s: {reason}");
                     self.note_error(&format!("job {id}: {error}"));
-                    // C165: the probe's own kind, where it closed this route
-                    let kind = self.closure_kind(route, until);
                     self.start_and_finish(id, Outcome::failure(kind, error));
                     return;
                 }
