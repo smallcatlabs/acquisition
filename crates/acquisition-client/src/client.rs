@@ -199,7 +199,8 @@ use crate::locator;
 use acquisition_protocol::artifact::{Artifact, FileIdentity};
 use acquisition_protocol::job::JobInfo;
 use acquisition_protocol::protocol::{
-    Bootstrap, BootstrapReply, ErrorKind, MAX_FRAME_BYTES, Request, Response, error_message,
+    Bootstrap, BootstrapReply, EXIT_BOUND, ErrorKind, MAX_FRAME_BYTES, Request, Response,
+    error_message,
 };
 use acquisition_protocol::{CONTRACT_REVISION, VERSION};
 use acquisition_store::world::{Lock, World, WorldError, intended_root};
@@ -354,12 +355,12 @@ fn parse_within(value: &str, default: Duration) -> Duration {
 }
 
 /// How long `daemon stop` waits, after the daemon's `stopping`, for the
-/// daemon to be gone (C133): its exit waits up to 15 s for what it has
-/// in flight to land and be recorded, checkpoints the store and the
-/// queue, then removes the endpoint (`leave`), and the stop's connection
-/// stays open until the process ends. This is that bound plus five
-/// seconds. Past it the stop is still the daemon's acknowledged one.
-pub const STOPPED_WITHIN: Duration = Duration::from_secs(20);
+/// daemon to be gone (C133): its exit waits up to [`EXIT_BOUND`] for what
+/// it has in flight to land and be recorded, checkpoints the store and
+/// the queue, then removes the endpoint (`leave`), and the stop's
+/// connection stays open until the process ends. This is that bound plus
+/// five seconds. Past it the stop is still the daemon's acknowledged one.
+pub const STOPPED_WITHIN: Duration = Duration::from_secs(EXIT_BOUND.as_secs() + 5);
 
 /// How often a stop whose connection has ended looks again for the
 /// daemon's endpoint, within [`STOPPED_WITHIN`]: on Windows a pipe's

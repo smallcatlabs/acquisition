@@ -136,8 +136,8 @@ use acquisition_protocol::job::{
     MOCK_ONLY_KINDS, Outcome, Priority, client_kinds, target_of,
 };
 use acquisition_protocol::protocol::{
-    Bootstrap, BootstrapReply, ErrorKind, ErrorRecord, LIST_LIMIT_MAX, ListCounts, ListState,
-    MAX_FRAME_BYTES, Quote, QuoteJob, QuoteScope, Request, Response, SessionStatus,
+    Bootstrap, BootstrapReply, EXIT_BOUND, ErrorKind, ErrorRecord, LIST_LIMIT_MAX, ListCounts,
+    ListState, MAX_FRAME_BYTES, Quote, QuoteJob, QuoteScope, Request, Response, SessionStatus,
 };
 use acquisition_protocol::provider::ggg_mode;
 use acquisition_protocol::realm::{Family, Realm};
@@ -193,13 +193,6 @@ const IDLE_REJUDGE: Duration = Duration::from_secs(5);
 /// takes any whole number of seconds, which no instant can carry; a
 /// remainder past this re-judges at it.
 const IDLE_CAP: Duration = Duration::from_secs(24 * 60 * 60);
-
-/// C133: how long the exit waits, on the daemon's clock, for the jobs
-/// past admission, the token refreshes and a login's code exchange to
-/// land and be recorded; the bound's own thread, which ends the process
-/// if the exit has not left by this and its grace, sleeps on the wall's
-/// (the OS's). The client's `STOPPED_WITHIN` is this plus five seconds.
-const EXIT_BOUND: Duration = Duration::from_secs(15);
 
 /// The pause between two of the drain's looks at what is still in flight.
 const DRAIN_POLL: Duration = Duration::from_millis(10);

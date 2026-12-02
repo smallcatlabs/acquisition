@@ -62,6 +62,8 @@
 //! kind or field is a protocol change: the `error_kinds` fixture and the
 //! exhaustive matches in `tests/wire.rs` refuse it silently landing.
 
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -76,6 +78,13 @@ use crate::status::{DegradedEndpoint, PolicyStatus, RailsStatus, RuleStatus, Sen
 /// and each side stops reading it there, discards through its newline,
 /// and keeps the connection.
 pub const MAX_FRAME_BYTES: usize = 64 << 20;
+
+/// How long a daemon that has answered `stopping` waits for the jobs past
+/// admission, the token refreshes and a login's code exchange to land and
+/// be recorded before its drain ends (C133). Both sides know it: the
+/// daemon drains to it, and a client's stop waits it and five seconds
+/// more for the process to be gone.
+pub const EXIT_BOUND: Duration = Duration::from_secs(15);
 
 // ---- the bootstrap plane ------------------------------------------------
 
