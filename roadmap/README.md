@@ -93,13 +93,14 @@ His queue is the open issues labelled `trigger:ruling`:
   wait on a list.
 - The league run under the rails, at his word: count the undecided
   classes and the untranslated mods.
+- A live refresh under the rails: every send is now paced under its
+  account's id (C211).
 - At the next live login, deny once: whether GGG's authorize page
   echoes `state` on a denial is a fact for
   `docs/design/network-ground-truth.md`.
 - At the next live run, `tools/tracer-rung.sh`: rewritten (C189) and
   run against the mock alone. `tools/persist-check.sh` is not his to
-  run until #287 says whether it is fixed or retired: its mock
-  rehearsal aborts.
+  run until #287 is settled: its mock rehearsal aborts.
 - A sitting at the trade site (the site-sitting skill), for what #33
   lists: it settles #316's reading of a weighted sum and #309's last
   two bounds of 0.
