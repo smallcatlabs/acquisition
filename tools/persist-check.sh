@@ -23,7 +23,7 @@
 #                            rest of the children; the parent finishes done
 # Mock mode is meant to prove the script itself on the in-process
 # provider first, and does not yet: a fresh mock world fetches no named
-# tab, so `--mock` aborts before its halt (#259). Its design:
+# tab, so `--mock` aborts before its halt (#287). Its design:
 # isolated socket + store, a throwaway mock login (the mock's keyring
 # service is separate from the real one; NOT ACQ_NO_KEYRING — the session
 # must survive the kill), logout at the end. One mock-mode caveat: the mock

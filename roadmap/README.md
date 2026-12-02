@@ -17,7 +17,7 @@ end (`git log --grep='^Step: '`). Standing while "Next" runs:
   `acquisition-mcp/tests/goldens/counted_tasks.txt`.
 - New work on `acq web`'s pages is parked (the frontends' "Not
   doing"); a fault in what a page does today is still fixed. Parked
-  with it: #285, #302, #327, #372, #323 to #326, #182's and #194's rest,
+  with it: #285, #302, #372, #323 to #326, #182's and #194's rest,
   the pages' goldens held another way, and 4-full's parts 2 and 3.
 - The reading rule of `AGENTS.md`, "The workspace", is a trial until
   the sitting of `audits/reading-2026-11/README.md` is run again.
@@ -57,8 +57,11 @@ when its step closes or the owner strikes it.
    read from the seeded world, and the door's corpus. t7 (#143) only
    if t6 shows the shape pays.
 4. The queued search and trade issues. First #316 (a weighted sum of
-   pseudo totals, ruled to be built), designed with #46, since both
-   ask what values the language has and how they combine. Then #283
+   pseudo totals, ruled to be built), designed with #46 and #327 (an
+   order by a price in one currency, which the window's Price column
+   needs), since all ask what values the language has and how they
+   combine; what #316 asks the site is on #33, and its design says
+   what it builds before the answers. Then #283
    (two answers of the sitting of 2026-11-17), #47 and #37 (built
    from T25 and T26, no sitting first), and #309 (a filter's bound
    of 0), from the captures of rounds zf and zg (T43 to T48 of
@@ -94,7 +97,10 @@ His queue is the open issues labelled `trigger:ruling`:
 - At the next live run, `tools/tracer-rung.sh`: rewritten (C189) and
   run against the mock alone. `tools/persist-check.sh` is not his to
   run until #287 says whether it is fixed or retired: its mock
-  rehearsal aborts (#259).
+  rehearsal aborts.
+- A sitting at the trade site (the site-sitting skill), for what #33
+  lists: it settles #316's reading of a weighted sum and #309's last
+  two bounds of 0.
 - Whether to tell the RePoE fork that its 3.30 export joins no trade
   id for a string with markup (#281).
 - After about 2026-12-18, his read of whether the plain question

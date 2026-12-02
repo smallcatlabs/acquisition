@@ -68,7 +68,7 @@ uses, exact ceilings included, in a scratch world of its own under
 `runs/mock/` (the driver refuses any isolation knob left set and names
 it: unset this session's first). `tools/persist-check.sh --mock` is
 meant to do the same and aborts before its halt on a fresh mock world
-(#259). The tracer driver logs a mock account in and stores a
+(#287). The tracer driver logs a mock account in and stores a
 policy covering every tab and character of the league itself. After
 touching it, run `tools/tracer-rung-breakers.sh` too: it stages what a
 run must leave behind (the stored policy untouched, a failed apply's

@@ -144,7 +144,7 @@ a person can feel.
 | Slice | What a C++ user gets | Needs |
 | --- | --- | --- |
 | A. The read-only window | The whole search form, search tabs, every column, sort, keys, item art, the tooltip as the game draws it | The tree-shaped answers; a Windows sitting; item art under C140 |
-| B. Refresh from the window | "Update" with progress, and a list that changes under you | A design: the live feed, designed once, here |
+| B. Refresh from the window | "Update" with progress, and a list that changes under you | A design: the live feed, designed once, here. It reads #1, #2, #3, #14, #15, #17, #100 and #177 (the subscriber and the wire) and #13, #25, #32 and #95 (the resident), the reading lists of the parked parts 2 and 3 of `4-full-design-prompt.md`, and builds, confirms or closes each |
 | C. Pricing | Buyouts set from the item panel | The write door (C168), designed for the panel |
 | D. The shop | The forum pages | `shop render` as it is (C120: a person pastes) |
 
