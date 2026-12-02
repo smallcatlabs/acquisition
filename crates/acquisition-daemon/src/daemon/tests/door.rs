@@ -197,7 +197,6 @@ pub(super) enum Token {
 
 /// The fixture as constructed: what the scenario reads from it or drives
 /// it with ([`Door::fixture`]).
-#[allow(dead_code)] // the fields the later rounds' scenarios read
 pub(super) enum Fixture {
     Script {
         /// The methods the transport received, in order.
@@ -505,7 +504,6 @@ pub(super) struct DoorBuilder {
     /// endpoint is bound inside the runtime.
     world: Option<(String, PathBuf)>,
     store_dir: Option<PathBuf>,
-    events_capacity: Option<usize>,
     /// The lifecycle's driver's idle knob, when the scenario asks for
     /// the driver.
     life: Option<Duration>,
@@ -553,7 +551,6 @@ pub(super) struct Door {
 /// `AuthStatus`'s answer, its fields as the protocol's `Response::Auth`
 /// carries them, for [`Door::await_auth`]'s predicate.
 #[derive(Debug, Clone)]
-#[allow(dead_code)] // `provider`: read by no scenario yet
 pub(super) struct AuthAnswer {
     pub(super) logged_in: bool,
     pub(super) pending: bool,
@@ -562,7 +559,6 @@ pub(super) struct AuthAnswer {
     pub(super) username: Option<String>,
     pub(super) access_expires_in_seconds: Option<u64>,
     pub(super) keyring: String,
-    pub(super) provider: String,
     pub(super) accounts: Vec<acquisition_protocol::protocol::SessionStatus>,
 }
 
@@ -591,14 +587,12 @@ impl Door {
             real_named: false,
             world: None,
             store_dir: None,
-            events_capacity: None,
             life: None,
             exit_bound: None,
         }
     }
 }
 
-#[allow(dead_code)] // the options the later rounds' scenarios vary
 impl DoorBuilder {
     /// The rails' config; the door sets its `journal_path` to its own
     /// scratch journal whatever this names.
@@ -688,12 +682,6 @@ impl DoorBuilder {
     /// enters through [`Door::request`], and it closes with the door.
     pub(super) fn world(mut self, world: String, store_dir: PathBuf) -> Self {
         self.world = Some((world, store_dir));
-        self
-    }
-
-    /// How many events a subscriber may fall behind (C85).
-    pub(super) fn events_capacity(mut self, capacity: usize) -> Self {
-        self.events_capacity = Some(capacity);
         self
     }
 
@@ -885,9 +873,6 @@ impl DoorBuilder {
         }
         if let Some(store_dir) = self.store_dir {
             builder = builder.store_dir(store_dir);
-        }
-        if let Some(capacity) = self.events_capacity {
-            builder = builder.events_capacity(capacity);
         }
         if let Some(bound) = self.exit_bound {
             builder = builder.exit(Exit::with_bound(bound));
@@ -1317,7 +1302,7 @@ impl Door {
                             username,
                             access_expires_in_seconds,
                             keyring,
-                            provider,
+                            provider: _,
                             accounts,
                         } => AuthAnswer {
                             logged_in,
@@ -1327,7 +1312,6 @@ impl Door {
                             username,
                             access_expires_in_seconds,
                             keyring,
-                            provider,
                             accounts,
                         },
                         other => panic!("auth status reads {other:?}"),
