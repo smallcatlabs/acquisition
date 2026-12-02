@@ -21,9 +21,8 @@
 //! # As built
 //!
 //! **The target** is the row's `(scope, key)`, rendered and parsed by one
-//! type so the realm-bearing keys were defined before the first
-//! tab-scoped row landed (2b constraint (6)): `item/<id>`,
-//! `character/<id>`, `tab/<realm>/<id>`, `substash/<realm>/<parent>/<id>`.
+//! type: `item/<id>`, `character/<id>`, `tab/<realm>/<id>`,
+//! `substash/<realm>/<parent>/<id>`.
 //! Ids are GGG's, opaque; a component is never empty and never holds a
 //! `/`; the realm is [`Realm`]'s own word (`pc`, `xbox`, `sony`, `poe2`),
 //! spelled out even for pc — the wire's pc-by-omission (C58) is a URL

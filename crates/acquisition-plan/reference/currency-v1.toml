@@ -25,8 +25,8 @@
 # - `display` is the name the in-game price dialog shows for the word, as
 #   the owner read it (the fixture's third section); the
 #   three retired rows keep the C++ display name.
-# - `realms` is realm applicability (decisions/pricing.md, Parked: PoE2
-#   currencies land as rows, not as a shape change). Every v1 row is a
+# - `realms` is realm applicability (issue #27: PoE2 currencies land as
+#   rows, not as a shape change). Every v1 row is a
 #   PoE1 item; `pc` is the observed realm, `xbox` and `sony` follow the
 #   C++ table's assumption that the PoE1 realms share one currency set.
 # - `evidence` entries are `game:<date> note <note>` (the dialog wrote this

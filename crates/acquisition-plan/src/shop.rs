@@ -1,10 +1,10 @@
 //! `shop render` (C74, C72): the forum shop page as a pure function of
 //! the listing state ([`ListingReport`], C69/C81), the shipped currency
 //! table (C68), a template and the policy table below. Nothing
-//! here reads a store, contacts a daemon or sends anything: the CLI
-//! (`acq shop render`, `shop_cmd.rs`) writes the pages to stdout and a
-//! person pastes them by hand; Acquisition never posts (C120;
-//! `SURFACES.md`, the forum row).
+//! here reads a store, contacts a daemon or sends anything: every
+//! frontend renders it through `pricing.rs` (C46), the CLI writes the
+//! pages to stdout, and a person pastes them by hand; Acquisition never
+//! posts (C120; `SURFACES.md`, the forum row).
 //!
 //! # Rulings held here
 //!
@@ -94,10 +94,10 @@
 //! *Positions:* a posted stash item whose fetch predates the stash
 //! listing the page's `Stash<n>` comes from — the two halves of its link
 //! were observed at different times, and a tab reindexed between them
-//! would move the link (the "moved or reindexed" C72 names; without a
-//! stored render basis, parked under "what did I last post", this is the
-//! basis the render has). Each line names its remedy: the policy edit,
-//! or the refresh — the caller passes the plan's request count, or why
+//! would move the link (the "moved or reindexed" C72 names; a stored
+//! render basis is not kept, `decisions/pricing.md`, "Not doing", so this
+//! is the basis the render has). Each line names its remedy: the policy
+//! edit, or the refresh — the caller passes the plan's request count, or why
 //! it could not compile one ([`PolicySource::Set`]), so the text can say
 //! what `acq refresh --plan` would send without this module compiling
 //! one, and a plan that fails to compile is said, never swallowed.

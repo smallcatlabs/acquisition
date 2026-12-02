@@ -349,7 +349,7 @@ fn a_never_listed_league_plans_the_listing_alone() {
     // A tab on record from a direct fetch, stale by any window — and
     // still not fetched: with no listing basis the plan has no
     // membership authority, so the listing goes alone and the tab is
-    // reported as waiting (D5a's eventual reconciliation).
+    // reported as waiting (C38).
     fetch(
         &mut s,
         json!({ "id": "x1", "name": "Fetched", "type": "PremiumStash", "items": [item("i1")] }),
@@ -913,7 +913,7 @@ fn ids_the_facts_do_not_know_are_reported_never_invented() {
     });
     let plan = plan(&s, &p, 1100);
     // The known tab gets its action; the vanished (or mistyped) id is
-    // reported, and no action names it (D5a: reported skipped).
+    // reported, and no action names it (C38: reported skipped).
     assert_eq!(plan.actions.len(), 1);
     assert!(matches!(
         &plan.actions[0],
@@ -962,7 +962,7 @@ fn actions_decode_through_the_stores_job_vocabulary_decoder() {
         })
     );
     // `deep` is not part of the endpoint; assert it separately — a
-    // plan's fetch must never fan out (D5a).
+    // plan's fetch must never fan out (C38).
     assert_eq!(params["deep"], json!(false));
     let substash = RefreshAction::FetchSubstash {
         realm: Realm::Pc,
@@ -1195,7 +1195,7 @@ fn a_tampered_or_newer_plan_does_not_parse_into_a_trusted_envelope() {
     );
     assert!(serde_json::from_value::<RefreshPlan>(newer).is_err());
     // Derived counts recompute or the envelope is refused: a forged
-    // logical bound is exactly what admission-time budgeting (D8)
+    // logical bound is exactly what admission-time budgeting (C42)
     // must not be able to trust away.
     let mut forged = good.clone();
     forged["logical_requests"] = json!(1);

@@ -17,7 +17,10 @@
 //! snapshot is live by the latest listing's say, `fetched_at` is `None`
 //! for a never-fetched *or revived* location, and the listed entry is the
 //! listing's verbatim. The planner reads those three facts and adds no
-//! liveness logic of its own.
+//! liveness logic of its own, but for one: a substash whose parent a
+//! listing retired is in the snapshot without its parent, and the planner
+//! skips it (`OrphanedParent`) rather than render a path under a retired
+//! parent.
 
 use anyhow::{Context, Result, bail};
 use rusqlite::OptionalExtension;
@@ -93,7 +96,7 @@ pub struct CharacterSnapshot {
     pub fetched_at: Option<i64>,
     /// The listing entry, verbatim (`experience`, `deleted`, `expired`,
     /// the entry's own `league`…); `Null` when never listed or recorded
-    /// before the entry was kept (facts v4).
+    /// before the entry was kept.
     pub listed: Value,
     /// The fetched character's envelope (the body minus its item arrays),
     /// verbatim, only while `fetched_at` is set; `Null` otherwise — a
@@ -192,7 +195,7 @@ pub struct ItemSnapshot {
     pub location_kind: String,
     /// The tab, substash or character id.
     pub location_id: String,
-    /// The array the item came from; `None` before facts v4.
+    /// The array the item came from; `None` on a row older than the column.
     pub container: Option<String>,
     /// The parent item, for a socketed gem: it has no position of its own.
     pub socketed_in: Option<String>,

@@ -2,8 +2,8 @@
 //! character in one (realm, league) is listed as — the manual side, the
 //! game side, and their relation — resolved by one pure function,
 //! [`resolve`], over a [`PricingSnapshot`]. Nothing here reads a
-//! store or writes anything; the CLI (`acq price status | show | list`,
-//! `price_cmd.rs`) renders the report under C53.
+//! store or writes anything; every frontend renders the report through
+//! `pricing.rs` (C46), under C53.
 //!
 //! # Rulings held here
 //!
@@ -71,8 +71,8 @@
 //! or `skip` is marked `residue`, so a remove-only tab's old price is
 //! shown but never a side. Both texts ride verbatim with their parser
 //! readings beside the statement. `public` is the listing's
-//! `metadata.public` being exactly `true` (absent means not public,
-//! census 2c); it is `None` where there is no stash to publish. A note
+//! `metadata.public` being exactly `true` (absent means not public); it
+//! is `None` where there is no stash to publish. A note
 //! the store could not read — the body carries one that is no string
 //! (`ItemSnapshot::note_unread`) — is a statement of unknown content at
 //! the most specific level there is, so where the game side can speak —
@@ -117,7 +117,7 @@
 //! `league_unknown` and counted, in every league's report: the report is
 //! not evidence they belong to its league, and a render blocks them by
 //! name rather than placing them on a page. None of the owner's
-//! characters is one (census 2c); the flag exists for the store's rule,
+//! characters is one; the flag exists for the store's rule,
 //! not for a case in hand.
 //!
 //! **Two item sets per container, and the views.** Every listing carries
@@ -1775,7 +1775,7 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
         };
         let game = tab_game_side(info, table);
         // A name that reads as a price, public or not: the owner's
-        // remove-only tabs are the case (census 2c), and the public
+        // remove-only tabs are the case, and the public
         // count beside it says how many the index can see.
         if info.kind != TabKind::Folder
             && info.kind != TabKind::Substash

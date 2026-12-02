@@ -17,7 +17,8 @@
 //! username gives ([`account_path`]), and every door opens the file its
 //! entry names ([`AccountEntry::facts_path`]). One function says which
 //! file an account has ([`Index::facts_for`]): the one the uuid's entry
-//! has; else what the username gives; else, where another entry's file
+//! has; else a uuid-less entry's under that username; else what the
+//! username gives; else, where another entry's file
 //! already has that name, one made from the uuid. The daemon binds each
 //! username it meets to its file for its lifetime ([`FactsBinding`]), so
 //! a job in flight across a rename lands in the one file.

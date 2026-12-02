@@ -6,32 +6,25 @@
 //!
 //! Rulings: `decisions/plans.md`, `decisions/pricing.md`; the cross-cutting ones are `AGENTS.md`'s.
 //!
-//! Boundaries this crate holds (each a registry decision, cited by id):
-//! - C39: it is linked by **frontends only**, never the daemon — the
-//!   daemon crate never links this one (`tools/arch-check.sh` refuses the
-//!   edge), so policy execution cannot reach the daemon by construction.
-//! - C38: plans are **binding**: applying one executes exactly the listed
-//!   actions or a strict subset, never an unreviewed addition. v1 plans
-//!   therefore act only on facts already on record — a league that was
-//!   never listed plans the listing alone, and newly discovered tabs wait
-//!   for the next plan (honest eventual reconciliation). Dynamic `--deep`
-//!   fan-out is excluded: substashes get actions only once their stubs are
-//!   in the store.
-//! - C37 (retired, its rule and reason at `unit/tests/lib.rs`): a policy
-//!   id covers the tab **and its children**: a map/unique tab's
-//!   substashes are planned once their stubs are on record — the cycle
-//!   after the parent's first fetch — and a folder's children at once,
-//!   since the listing carries them. One rule, no per-type logic; binding is untouched (every action
-//!   is still an explicit tuple). A substash stub reporting 0 items with
-//!   nothing held is skipped as `empty_stub` (GGG appears to list only
-//!   non-empty substashes; a guard, not a saving).
-//! - C36: `metadata.items` counts are heuristic evidence: they can prove a tab
-//!   changed (a disagreeing count on a listing newer than our fetch forces
-//!   a fetch), never that it didn't (an agreeing count never skips one —
-//!   only the policy's own freshness window does that).
-//! - Work has two dimensions: `logical_requests` is exact for a refresh;
-//!   `wire_sends` is a coarse range plus named prerequisites, never a
-//!   precise accounting (the wire-budget feature is deferred).
+//! C39: the daemon never links this crate (`tools/arch-check.sh` refuses
+//! the edge), so policy execution cannot reach the daemon by
+//! construction.
+//!
+//! # Modules
+//!
+//! The refresh planner is this file. Pricing is the modules, each one's
+//! doc the one place its text is kept:
+//!
+//! - [`mod@currency`]: the currency reference table (C68),
+//!   `reference/currency-v1.toml` compiled into the binary.
+//! - [`mod@price`]: the typed `buyout` value and its target (C67), and the
+//!   one write path ([`price::set_buyout`], [`price::clear_buyout`]; C78),
+//!   built once for every frontend as [`put_sync_policy`] is.
+//! - [`mod@game_side`]: what a note or a tab name says (C69).
+//! - [`mod@listing`]: the listing state, [`listing::resolve`] over the
+//!   store's [`acquisition_store::PricingSnapshot`] (C69, C70, C80).
+//! - [`mod@pricing`]: the pricing verbs as every frontend asks them (C46).
+//! - [`mod@shop`]: `shop render` (C74, C72).
 //!
 //! # As built
 //!
@@ -80,7 +73,7 @@
 //! is in-envelope for any league of its realm), or derived quantities
 //! that do not recompute (the wire projection, prerequisites included)
 //! are refused whole — so apply can trust what it reads back. Plans are
-//! binding and act only on facts on record: a never-listed league (or
+//! binding and act only on facts on record (C38): a never-listed league (or
 //! realm, for characters) plans the listing alone (covered tabs and
 //! characters are reported as awaiting the listing — without a basis the
 //! plan has no membership authority), substash
@@ -89,7 +82,9 @@
 //! its reason, never fetched by a guessed path), and newly discovered
 //! tabs and characters wait for the next plan. A listed
 //! `metadata.items` count forces a fetch when a listing newer than our
-//! fetch disagrees with what the store holds; it never skips one. A
+//! fetch disagrees with what the store holds; it never skips one (C36:
+//! a count is heuristic evidence, and only the policy's own window skips
+//! a fetch). A
 //! character fetch is addressed by the *listed* name (identity is the
 //! id; the name is the address, and a moved name fails its child
 //! honestly or lands the id the server answers with). Each
@@ -97,42 +92,10 @@
 //! (`RefreshAction::job`), pinned by decoding through
 //! `Endpoint::from_job` — the store's production decoder of the job
 //! vocabulary — and by a plan→record→replan loop that proves applied
-//! actions satisfy the plan. A plan may carry the daemon's **quote** as
-//! optional enrichment (C40): `quote` is its
-//! own protocol request — a read-only, non-reserving projection of the
-//! work's `(kind, params)` tuples over current limiter state, per
-//! scheduling scope with per-window headroom (stamped with its own
-//! observation age, read under one limiter lock with the ETA), the queue
-//! counted ahead, and a forward-simulated ETA that is an estimate, never
-//! a promise — seeded (as a count, safe against absurd headers) with
-//! server-reported hits the local history never saw, so it over-waits
-//! rather than floods; unlearned routes, probes, OAuth refresh, 429
-//! re-sends, and a rails halt are named rather than silently omitted.
-//! The quote echoes the job tuples it priced (`work`), and attaching one
-//! (`with_quote`) validates it speaks about the plan's own provider,
-//! exactly its account, and exactly its actions in order — never just a
-//! matching count; carrying it bumped the plan schema (v3; the `empty_stub`
-//! skip kind made v4; realm beside league on the envelope and on every
-//! action made v5 — every tuple names its realm explicitly, pc included;
-//! characters made **v6**:
-//! `list_characters` / `fetch_character` actions, `basis.stash_listing` +
-//! `basis.character_listing`, `skipped_tabs` / `unknown_tabs` beside
-//! `skipped_characters` / `unknown_characters`). Same
-//! no-panic clippy ratchet as the store crate.
-//!
-//! The pricing module begins with reference data: the currency table
-//! (C68) is `reference/currency-v1.toml`, compiled into the binary and
-//! read through [`currency::table`] — see `currency.rs`, "As built". The
-//! typed `buyout` value and its target are `price.rs` (C67); the game
-//! side of a listing — what a note or a tab name says — is one pure
-//! function, [`game_side::read`] (C69); the listing state — every
-//! subject's manual side by specificity (C70), game side through the tab
-//! C80 names, and their relation — is [`listing::resolve`] over the
-//! store's [`acquisition_store::PricingSnapshot`], see `listing.rs`,
-//! "As built". The one write path — a single-row compare-and-swap that
-//! returns the row it replaced (C78) and refuses a retired tag for a new
-//! price (C67) — is [`price::set_buyout`] / [`price::clear_buyout`],
-//! built once for every frontend the way [`put_sync_policy`] is.
+//! actions satisfy the plan. A plan may carry the daemon's **quote**
+//! (C40); [`RefreshPlan::with_quote`] checks it speaks of this plan's
+//! provider, account and actions, in order, never just a matching count.
+//! Same no-panic clippy ratchet as the store crate.
 //!
 //! # Rulings held here
 //!
@@ -154,10 +117,10 @@
 //!   (`REFRESH_PLAN_SCHEMA`).
 //! - **C38** (plans are binding): [`RefreshPlan`] is the operation-specific
 //!   type; a universal grammar waits for the second plan-bearing consumer.
-//!   Work has two dimensions: `logical_requests` (exact or bounded) and
-//!   `wire_sends` (a coarse range plus named prerequisites — probe, token
-//!   refresh, possible 429 retries — never a precise accounting). v1
-//!   excludes dynamic `--deep` fan-out (a vanished tab fails or is
+//!   Work has two dimensions: `logical_requests` (exact: one per action)
+//!   and `wire_sends` (a coarse range plus named prerequisites — probe,
+//!   token refresh, possible 429 retries — never a precise accounting).
+//!   Dynamic `--deep` fan-out is excluded (a vanished tab fails or is
 //!   reported skipped; newly discovered tabs wait for the next plan).
 //! - **C44** (a moved policy revokes a plan): the check is
 //!   [`RefreshPlan::check_spendable`], run frontend-side immediately
@@ -175,7 +138,8 @@
 //! - **C58** (realm above league): the policy's v3 shape is
 //!   `realms.<R>.leagues.<L>.{tabs?, characters?, max_age_seconds}`, each
 //!   facet `"all"` or an id list, and absent means no coverage of that
-//!   facet (an empty list is the same, explicitly); an entry naming
+//!   facet (an empty list or `null` is refused at the store's door as
+//!   non-canonical, C66); an entry naming
 //!   neither facet is malformed ("names no work"), never a silent no-op,
 //!   judged after normalization for every version. Validation is per facet
 //!   against `Family::accepts`: `tabs` is refused under a realm the stash
@@ -185,8 +149,9 @@
 //!   at `unit/tests/lib.rs`): the planner is
 //!   facet-symmetric. `Selection` (`all` | ids) serves both facets;
 //!   [`LeaguePolicy`] `{ tabs?, characters?, max_age_seconds }` with `None`
-//!   meaning no coverage of that facet (an empty list normalizes to
-//!   `None`); each facet compiles on its own — its listing verdict, its
+//!   meaning no coverage of that facet (the parse reads an empty list as
+//!   `None` only to refuse an entry that names no work); each facet
+//!   compiles on its own — its listing verdict, its
 //!   covered entities, its skips, its unknowns — and the actions are the
 //!   tab facet's then the character facet's. The freshness rules are one
 //!   function for both (`window_verdict`: never fetched, older than the
@@ -410,8 +375,9 @@ pub struct RealmPolicy {
 /// One league's coverage: per facet — tabs, characters — plus the
 /// freshness window they share. `None` is exactly "no coverage of that
 /// facet": no listing, no fetches, nothing skipped or reported for it.
-/// (An empty id list normalizes to `None` on parse.) At least one facet
-/// is `Some`; the parse refuses an entry that names no work.
+/// At least one facet is `Some`: the parse reads an empty id list as
+/// `None` only to refuse an entry that names no work, and the store's
+/// door refuses the empty list itself as non-canonical (C66).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LeaguePolicy {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1077,7 +1043,8 @@ pub enum SkipReason {
     Folder,
     /// The league has never been listed, so the plan is the listing
     /// alone: membership is unconfirmed, and every fetch waits for the
-    /// facts the listing lands (D5a's eventual reconciliation).
+    /// facts the listing lands (C38: what is not on record waits for the
+    /// next plan).
     AwaitingListing,
     /// The tab's recorded parent is no longer on record (the store keeps
     /// substash rows when a listing retires their parent), so the fetch
@@ -1149,7 +1116,7 @@ pub enum RefreshAction {
         reason: FetchReason,
     },
     /// A map/unique substash, fetched under its parent tab. Its stub is
-    /// already on record — v1 plans never fan out dynamically.
+    /// already on record — a plan never fans out dynamically (C38).
     FetchSubstash {
         realm: Realm,
         league: String,
@@ -1864,7 +1831,7 @@ impl TryFrom<RefreshPlanWire> for RefreshPlan {
             ));
         }
         // The derived quantities are recomputed, never taken on faith:
-        // admission-time budgeting (D8) trusts `logical_requests`, and a
+        // admission-time budgeting (C42) trusts `logical_requests`, and a
         // forged range or prerequisite list would mislead the review the
         // plan exists for. `wire_estimate` is the same function the
         // compiler used, so nothing here can drift from it.
@@ -2208,9 +2175,8 @@ impl<S> Facet<S> {
 
 /// Whether a facet's listing is wanted, and whether the facet is the
 /// listing **alone**: with no basis on record the plan has no membership
-/// authority, so every fetch defers to the next plan (D5a's eventual
-/// reconciliation) — even entities on record from direct fetches. Ages
-/// saturate: a corrupt store timestamp must misread as "very stale",
+/// authority, so every fetch defers to the next plan (C38, binding plans)
+/// — even entities on record from direct fetches. Ages saturate: a corrupt store timestamp must misread as "very stale",
 /// never wrap into "fresh" (and never panic — the no-panic-on-store-rows
 /// rule).
 fn listing_verdict(basis: Option<&ListingBasis>, max_age: i64, now: i64) -> Option<ListingReason> {
@@ -2349,8 +2315,10 @@ fn is_empty_substash(snapshot: &RefreshSnapshot, tab: &TabSnapshot) -> bool {
         && tab.item_count == 0
 }
 
-/// The facet-blind half of the freshness rules, the one place they live:
-/// never fetched → fetch; older than the window → fetch. `Err(age)` is a
+/// The facet-blind half of the freshness rules for a fetch: never
+/// fetched → fetch; older than the window → fetch. The listing's
+/// (`listing_verdict`) and the shop's (`shop.rs`) repeat the window's
+/// arithmetic (issue #213). `Err(age)` is a
 /// fetch inside the window, handed to the facet's own disagreement check
 /// — the only thing that can still force a fetch. `fetched_at` is the
 /// store's word: `None` covers a location a listing revived, whose old
