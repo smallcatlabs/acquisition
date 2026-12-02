@@ -2760,10 +2760,10 @@ fn order_way(rows: &RowsOut, shape: Presented) -> Option<String> {
 }
 
 /// The table's fixed heads, each with why it does not order the rows
-/// (#327): the page sorts nothing itself, and
-/// the language's sort takes a number alone, which none of them is. Said
-/// on hover, as the head's title; the values that would order them wait
-/// on the language.
+/// (#327): the page sorts nothing itself, and the language's sort takes
+/// a number or an item's name. Said on hover, as the head's title; the
+/// item's name waits on the page asking for it, the rest on the
+/// language.
 const FIXED_HEADS: [(&str, &str); 5] = [
     (
         "Item",
@@ -2771,7 +2771,7 @@ const FIXED_HEADS: [(&str, &str); 5] = [
     ),
     (
         "Base",
-        "Not sortable yet: the search orders rows by a number, and a base is text",
+        "Not sortable yet: the search orders rows by a number or by name, and a base is neither",
     ),
     (
         "Price",
@@ -2779,7 +2779,7 @@ const FIXED_HEADS: [(&str, &str); 5] = [
     ),
     (
         "Location",
-        "Not sortable yet: the search orders rows by a number, and a location is text",
+        "Not sortable yet: the search orders rows by a number or by name, and a location is neither",
     ),
     (
         "Fetched",
