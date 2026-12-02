@@ -986,7 +986,7 @@ impl ServerHandler for AcqMcp {
              - submit_job, apply_plan and cancel_job talk to the daemon; in real mode only a \
              human starts one.\n\
              - list_jobs, job_status, job_result and daemon_status observe, and with no daemon \
-             answer from the ledger on disk.\n\
+             answer from disk.\n\
              - Every other tool reads locally; refresh_plan adds a running daemon's quote.\n\
              - Begin with search and no arguments; with several realms, name scope.realm \
              (the refusal offers each).\n\
