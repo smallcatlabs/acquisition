@@ -234,7 +234,7 @@ fi
 # schema; invariant 5: the one keeper of the tokens). A row is
 # tab-separated: the dependency, by name at any version; the one package
 # whose normal or build edge may link it (a member, known by its id, or a
-# crate outside the workspace, by its name: SQLite's own crate is
+# crate outside the workspace, by its name: libsqlite3-sys is
 # rusqlite's, which a row above holds to the store); whose dev edge may
 # name it (a member, `any`, or `none`); and why. `linked_by_one` below holds each
 # row against every package's edges, member or not, so a crate outside
@@ -244,7 +244,7 @@ fi
 sole_links=(
   "reqwest	acquisition-transport	acquisition-daemon	reqwest is linked in a normal or build edge by acquisition-transport alone, the one production transport, and as a dev-dependency by the daemon's tests alone; send through the choke point, which owns that transport (C161, C1)"
   "rusqlite	acquisition-store	any	rusqlite is linked in a normal or build edge by acquisition-store alone, the one reader and writer of the SQLite schema, which is no surface; a crate's tests may link it to build a store (C48)"
-  "libsqlite3-sys	rusqlite	none	SQLite is linked by rusqlite alone, which only the store links: a second road to the database is a second reader of its schema (C48)"
+  "libsqlite3-sys	rusqlite	none	libsqlite3-sys, the SQLite library most bindings build on, is linked by rusqlite alone, which only the store links: a second binding over it is a second reader of the schema (C48)"
   "keyring	acquisition-daemon	none	keyring is linked by acquisition-daemon alone, the one keeper of the refresh tokens, which never rest anywhere else (invariant 5)"
 )
 sole_names=''
@@ -631,7 +631,7 @@ if clock_hits=$(grep -rnE 'store::now|check_now|SystemTime|Instant::now' crates/
   fail=1; edge_bad=1
 fi
 if ((edge_bad == 0)); then
-  echo 'ok      dependencies  daemon ∌ client/planner/search/frontend, nothing ∌ daemon but itself, client ∌ daemon/planner, planner ∌ daemon/client/search/HTTP/async, search ∌ daemon/client/frontend/HTTP/async, store ∌ daemon/client/protocol/search/HTTP, daemon/protocol/client ∌ intent API, frontends ∌ the layer'"'"'s doors, protocol = serde only, reqwest only through transport, rusqlite only through the store, SQLite only through rusqlite, keyring only through the daemon, no HTTP client but through transport, transport ∌ members, nothing ∌ transport but the daemon, the TLS stack as named, loopback ∌ members, nothing ∌ loopback but the CLI and the desktop, daemon/search ∌ loopback, window ∌ runtime/listener/HTTP/client/verbs/frontend, nothing ∌ window but the desktop, window ∌ doors/clock, frontends ∌ a listener of their own (C1, C34, C39, C41, C46, C48, C89, C161, C169, C207, C208, §2.1, invariant 5)'
+  echo 'ok      dependencies  daemon ∌ client/planner/search/frontend, nothing ∌ daemon but itself, client ∌ daemon/planner, planner ∌ daemon/client/search/HTTP/async, search ∌ daemon/client/frontend/HTTP/async, store ∌ daemon/client/protocol/search/HTTP, daemon/protocol/client ∌ intent API, frontends ∌ the layer'"'"'s doors, protocol = serde only, reqwest only through transport, rusqlite only through the store, libsqlite3-sys only through rusqlite, keyring only through the daemon, no HTTP client but through transport, transport ∌ members, nothing ∌ transport but the daemon, the TLS stack as named, loopback ∌ members, nothing ∌ loopback but the CLI and the desktop, daemon/search ∌ loopback, window ∌ runtime/listener/HTTP/client/verbs/frontend, nothing ∌ window but the desktop, window ∌ doors/clock, frontends ∌ a listener of their own (C1, C34, C39, C41, C46, C48, C89, C161, C169, C207, C208, §2.1, invariant 5)'
 fi
 
 # ---- 7. a group's meaning has one reader ---------------------------------

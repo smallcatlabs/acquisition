@@ -20,8 +20,8 @@
 #      document that no source file contains, comments included, is a
 #      parallel description that has rotted. Checked: `Type::path` items
 #      by their last segment, CamelCase types, snake_case names with an
-#      underscore, ACQ_* knobs, and *.rs / *.sh / *.py / *.sql file
-#      names, a path by its file name alone.
+#      underscore, ACQ_* knobs, and *.rs / *.sh / *.py / *.sql paths,
+#      each matched whole, as the tail of a source file's path.
 #   4. The README's form: one line per verb in the tour, a row per knob.
 #   5. The clone's hooks: `core.hooksPath` names `.githooks`, whose
 #      hooks write Claude's trailer as `Assisted-by:` and refuse an
