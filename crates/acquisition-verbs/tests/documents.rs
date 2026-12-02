@@ -184,6 +184,15 @@ fn a_faults_kind_and_fields_are_the_protocols_words() {
             }),
             json!({ "kind": "not_logged_in" }),
         ),
+        // #339: a daemon's account refusal, to a session verb that names
+        // one, is its kind and its own words, with no `accounts` (C121)
+        (
+            Fault::Daemon(acquisition_client::client::DaemonError {
+                kind: acquisition_protocol::protocol::ErrorKind::UnknownAccount,
+                message: "no account matches \"Missing\"".into(),
+            }),
+            json!({ "kind": "unknown_account" }),
+        ),
         (
             Fault::Other(anyhow::anyhow!("anything")),
             json!({ "kind": "refused" }),
