@@ -1217,22 +1217,20 @@ fn freshness(report: &ListingReport, entries: &[Entry], opts: &RenderOptions<'_>
                 .is_some_and(|sel| sel.covers_tab(id, e.parent.as_deref())),
             _ => false,
         };
-        // A corrupt timestamp saturates (C47), as the planner's does.
-        let age = e.seen_at.map(|at| opts.now.saturating_sub(at).max(0));
-        let past_window = age.is_some_and(|a| a > window);
+        let stale_age = e
+            .seen_at
+            .and_then(|at| crate::past_window(at, window, opts.now).ok());
         if !covered {
             uncovered.insert(e.location.clone());
-            if past_window {
+            if stale_age.is_some() {
                 out.stale_uncovered += 1;
             }
-        } else if past_window {
+        } else if let Some(age) = stale_age {
             out.stale.push(e.target.clone());
             // The oldest of the stale set, so the CLI's "oldest" belongs
             // to the items its remedy fetches.
-            if let Some(a) = age
-                && out.oldest_stale_seconds.is_none_or(|o| a > o)
-            {
-                out.oldest_stale_seconds = Some(a);
+            if out.oldest_stale_seconds.is_none_or(|o| age > o) {
+                out.oldest_stale_seconds = Some(age);
             }
         }
     }

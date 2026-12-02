@@ -2176,16 +2176,13 @@ impl<S> Facet<S> {
 /// Whether a facet's listing is wanted, and whether the facet is the
 /// listing **alone**: with no basis on record the plan has no membership
 /// authority, so every fetch defers to the next plan (C38, binding plans)
-/// — even entities on record from direct fetches. Ages saturate: a corrupt store timestamp must misread as "very stale",
-/// never wrap into "fresh" (and never panic — the no-panic-on-store-rows
-/// rule).
+/// — even entities on record from direct fetches.
 fn listing_verdict(basis: Option<&ListingBasis>, max_age: i64, now: i64) -> Option<ListingReason> {
     match basis {
         None => Some(ListingReason::NeverListed),
-        Some(basis) => {
-            let age = now.saturating_sub(basis.fetched_at).max(0);
-            (age > max_age).then_some(ListingReason::Stale { age_seconds: age })
-        }
+        Some(basis) => past_window(basis.fetched_at, max_age, now)
+            .ok()
+            .map(|age| ListingReason::Stale { age_seconds: age }),
     }
 }
 
@@ -2315,23 +2312,27 @@ fn is_empty_substash(snapshot: &RefreshSnapshot, tab: &TabSnapshot) -> bool {
         && tab.item_count == 0
 }
 
+/// The window, read once for the planner's fetches and listings and the
+/// shop's freshness: `Ok(age)` past it, `Err(age)` inside it, where an
+/// age equal to the window is inside. The age saturates: a corrupt store
+/// timestamp reads as very stale, never wraps into fresh, never panics
+/// (C47).
+pub(crate) fn past_window(at: i64, window: i64, now: i64) -> Result<i64, i64> {
+    let age = now.saturating_sub(at).max(0);
+    if age > window { Ok(age) } else { Err(age) }
+}
+
 /// The facet-blind half of the freshness rules for a fetch: never
-/// fetched → fetch; older than the window → fetch. The listing's
-/// (`listing_verdict`) and the shop's (`shop.rs`) repeat the window's
-/// arithmetic (issue #213). `Err(age)` is a
-/// fetch inside the window, handed to the facet's own disagreement check
-/// — the only thing that can still force a fetch. `fetched_at` is the
+/// fetched → fetch; past the window → fetch. `Err(age)` is a fetch
+/// inside the window, handed to the facet's own disagreement check —
+/// the only thing that can still force a fetch. `fetched_at` is the
 /// store's word: `None` covers a location a listing revived, whose old
 /// facts went with the retirement.
 fn window_verdict(fetched_at: Option<i64>, max_age: i64, now: i64) -> Result<FetchReason, i64> {
     let Some(fetched_at) = fetched_at else {
         return Ok(FetchReason::NeverFetched);
     };
-    let age = now.saturating_sub(fetched_at).max(0);
-    if age > max_age {
-        return Ok(FetchReason::Stale { age_seconds: age });
-    }
-    Err(age)
+    past_window(fetched_at, max_age, now).map(|age| FetchReason::Stale { age_seconds: age })
 }
 
 /// Whether a listing is *newer* than the fetch it is being read against.

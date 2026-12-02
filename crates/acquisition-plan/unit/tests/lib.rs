@@ -464,6 +464,7 @@ fn staleness_forces_fetches_and_a_stale_listing_relists() {
     );
     // At t=5000 with a 3600s window: the listing (age 4000) is stale,
     // t1 (age 3990) is stale, t2 was never fetched.
+    let edge = plan(&s, &all_policy_value(4000), 5000);
     let plan = plan(&s, &all_policy_value(3600), 5000);
     assert_eq!(
         plan.actions,
@@ -493,6 +494,9 @@ fn staleness_forces_fetches_and_a_stale_listing_relists() {
     );
     assert_eq!(plan.logical_requests, 3);
     assert_eq!((plan.wire_sends.min, plan.wire_sends.max), (3, 9));
+    // An age equal to the window is inside it: under a 4000s window the
+    // listing (age 4000) and t1 (age 3990) are fresh, and only t2 is due.
+    assert_eq!(edge.actions, plan.actions[2..]);
 }
 
 /// C36 — `metadata.items` counts are heuristic evidence: they prove a tab changed, never that it didn't.
