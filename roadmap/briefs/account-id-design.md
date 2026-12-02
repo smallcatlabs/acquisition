@@ -23,6 +23,8 @@ The owner's rulings of 2026-12-02, in his words:
 - `stash@<id>` in the journal and `daemon status`: "we can accept
   that for now and make a change later if we want to see the username
   instead of the id."
+- What an earlier build filed under an account's name, forgotten or
+  carried over: "Forget it".
 
 Read #360, #443 and #438. CI at `7268dbf2`, by `gh run
 list --branch main --workflow "Gate (Linux)" --limit 1` and the same
@@ -64,16 +66,13 @@ user text), invariants 1 and 2.
 4. **A plan names its account by its `account_uuid`** in its quote,
    that quote's check (`check_quote_matches`), its unspent work and
    its submits. The plan's shape does not change.
-5. **What an earlier build filed under a name is not read.** The
-   owner rules this, and the build waits on him: it excepts one start
-   from what C24 and C190 keep across a restart, so the entries'
-   commit records his words. In `rails.json` the dead-grant marks and
-   the closures take new field names; the old ride with the unknown
-   fields, honoured by none. A job restored from `daemon.db` under no
-   session's id fails at restore and says to submit it again. The
-   cost, in his store alone: at most one refresh sent on a dead login,
-   or one more run of invalid answers before a route closes again.
-   #438's answer translates each through the index once.
+5. **What an earlier build filed under a name is not read**, by the
+   owner's ruling: one start is excepted from what C24 and C190 keep
+   across a restart, and the entries' commit records his words. In
+   `rails.json` the dead-grant marks and the closures take new field
+   names; the old ride with the unknown fields, honoured by none. A
+   job restored from `daemon.db` under no session's id fails at
+   restore and says to submit it again.
 6. **Refusals.** At the door a name the index no longer holds, a
    renamed account's old one among them, is `unknown_account`, listing
    the accounts by name; a name two entries match is
@@ -127,8 +126,9 @@ user text), invariants 1 and 2.
   (`acquisition-cli/tests/apply_loop.rs`).
 - An index replaced under a running daemon, its one name under
   another id: the job is `not_logged_in`, the journal empty.
-- A `rails.json` and a queue filed under names end as decision 5 is
-  ruled.
+- A `rails.json` filed under names closes no route and marks no
+  login dead, and a queued job under a name fails at restore, saying
+  to submit it again.
 - The gate is green on the step's tree.
 
 ## Not in scope
