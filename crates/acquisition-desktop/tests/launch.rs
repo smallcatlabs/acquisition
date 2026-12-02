@@ -176,19 +176,30 @@ fn the_window_opens_in_the_browser_named_and_ends_with_it_leaving_no_profile() {
 
 /// A stand-in that stays, as a browser whose window is open does: it
 /// writes its process id beside `record` and its arguments into it, then
-/// becomes a sleep that only an ending ends. A `sh` script, so unix alone:
-/// a `.cmd` the program starts is `cmd.exe`, whose own child a kill does
-/// not reach, so it could not be ended cleanly, and the exiting stand-in
-/// holds the launch on every platform.
+/// waits on a sleep that only an ending ends. Asked to end by a hangup,
+/// one that `heeds` writes `<record>.asked` and ends by itself, as a
+/// browser asked so does, and one that does not ignores the ask, as a
+/// browser that has stopped answering would. A `sh` script, so unix
+/// alone: a `.cmd` the program starts is `cmd.exe`, whose own child a
+/// kill does not reach, so it could not be ended cleanly, and the exiting
+/// stand-in holds the launch on every platform.
 #[cfg(unix)]
-fn staying(dir: &Path, record: &Path) -> PathBuf {
+fn staying(dir: &Path, name: &str, record: &Path, heeds: bool) -> PathBuf {
     use std::os::unix::fs::PermissionsExt as _;
-    let path = dir.join("staying");
+    let path = dir.join(name);
+    let stays = if heeds {
+        format!(
+            "sleep 600 &\ns=$!\ntrap \"echo asked > '{record}.asked'; kill $s; exit 0\" HUP\nwait $s\n",
+            record = record.display()
+        )
+    } else {
+        "trap '' HUP\nexec sleep 600\n".to_string()
+    };
     std::fs::write(
         &path,
         format!(
             "#!/bin/sh\necho $$ > '{record}.pid'\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '{record}'; done\n\
-             exec sleep 600\n",
+             {stays}",
             record = record.display()
         ),
     )
@@ -196,6 +207,91 @@ fn staying(dir: &Path, record: &Path) -> PathBuf {
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
         .expect("making the stand-in executable");
     path
+}
+
+/// `acq-desktop` started with `browser` as its browser, its window's
+/// address read from the first line it prints. Its standard output is
+/// held open to the end, since the program writes more to it.
+#[cfg(unix)]
+struct Opened {
+    proc: harness::Proc,
+    addr: String,
+    token: String,
+    _stdout: std::io::BufReader<std::process::ChildStdout>,
+}
+
+#[cfg(unix)]
+impl Opened {
+    fn start(scratch: &harness::Scratch, browser: &Path) -> Opened {
+        use std::io::BufRead as _;
+        let child = harness::command(
+            &scratch.0,
+            &[
+                "--account",
+                harness::ACCOUNT,
+                "--browser",
+                browser.to_str().expect("a UTF-8 path"),
+            ],
+        )
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawning acq-desktop");
+        let mut proc = harness::Proc(child, harness::exe().to_path_buf());
+        let mut stdout = std::io::BufReader::new(proc.0.stdout.take().expect("piped stdout"));
+        let mut url = String::new();
+        stdout.read_line(&mut url).expect("the URL");
+        let rest = url.trim().strip_prefix("http://").expect("a URL first");
+        let (addr, path) = rest.split_once('/').expect("a path");
+        Opened {
+            proc,
+            addr: addr.to_string(),
+            token: path.trim_end_matches('/').to_string(),
+            _stdout: stdout,
+        }
+    }
+
+    /// The status of one request to the window, from its own origin.
+    fn ask(&self, method: &str, route: &str, body: &str) -> u16 {
+        let origin = format!("http://{}", self.addr);
+        harness::raw_at(
+            &self.addr,
+            method,
+            &format!("/{}/{route}", self.token),
+            None,
+            &[("Origin", origin.as_str())],
+            body,
+        )
+        .status
+    }
+
+    /// The program ends on its own, with success; the browser it started,
+    /// whose stand-in wrote `record`, is then gone, and the profile it was
+    /// handed removed (no wait but the runner's hang ceiling, C137).
+    fn ends_with_its_browser(mut self, record: &Path) {
+        self.proc.wait_exit(harness::HANG);
+        assert!(self.proc.0.wait().expect("the exit").success());
+        let pid = std::fs::read_to_string(format!("{}.pid", record.display())).expect("the pid");
+        let alive = std::process::Command::new("kill")
+            .args(["-0", pid.trim()])
+            .stderr(std::process::Stdio::null())
+            .status()
+            .expect("running kill");
+        assert!(
+            !alive.success(),
+            "the browser {} outlived the program",
+            pid.trim()
+        );
+        let profile = std::fs::read_to_string(record)
+            .expect("the arguments")
+            .lines()
+            .find_map(|a| a.strip_prefix("--user-data-dir=").map(PathBuf::from))
+            .expect("a profile");
+        assert!(
+            !profile.exists(),
+            "the profile {} was left",
+            profile.display()
+        );
+    }
 }
 
 /// A browser can outlive its window (Chrome on macOS does), so the program
@@ -214,94 +310,74 @@ fn staying(dir: &Path, record: &Path) -> PathBuf {
 /// in the first reload the document is fetched 1.2 s after the leave and
 /// says it is there 1.2 s later, past the grace from the leave. After the
 /// last page's `/bye`, it ends on its own, with success, ending the
-/// browser it started, which is then gone, and removing the profile.
+/// browser it started, which is then gone, and removing the profile. It
+/// ends that browser by asking: the stand-in, which ends by itself when
+/// asked as a browser does, was asked and not killed first, so a browser
+/// removes what it made for its run.
 #[cfg(unix)]
 #[test]
 fn the_window_ends_when_its_page_has_gone_and_not_at_a_reload() {
-    use std::io::BufRead as _;
     let scratch = harness::world("bye");
     let record = scratch.0.join("staying.txt");
-    let browser = staying(&scratch.0, &record);
-    let child = harness::command(
-        &scratch.0,
-        &[
-            "--account",
-            harness::ACCOUNT,
-            "--browser",
-            browser.to_str().expect("a UTF-8 path"),
-        ],
-    )
-    .stdout(std::process::Stdio::piped())
-    .spawn()
-    .expect("spawning acq-desktop");
-    let mut proc = harness::Proc(child, harness::exe().to_path_buf());
-    let mut stdout = std::io::BufReader::new(proc.0.stdout.take().expect("piped stdout"));
-    let mut url = String::new();
-    stdout.read_line(&mut url).expect("the URL");
-    let rest = url.trim().strip_prefix("http://").expect("a URL first");
-    let (addr, path) = rest.split_once('/').expect("a path");
-    let token = path.trim_end_matches('/');
-    let origin = format!("http://{addr}");
-    let ask = |method: &str, route: &str, body: &str| {
-        harness::raw_at(
-            addr,
-            method,
-            &format!("/{token}/{route}"),
-            None,
-            &[("Origin", origin.as_str())],
-            body,
-        )
-        .status
-    };
+    let browser = staying(&scratch.0, "staying", &record, true);
+    let mut window = Opened::start(&scratch, &browser);
 
     // a document whose script never ran; the window's first page; then a
     // reload in each order a browser may send it: the old page's leave
     // before the new page comes, and the new page before the old page's
     // leave
-    let page = |slow: std::time::Duration| {
+    let page = |window: &Opened, slow: std::time::Duration| {
         std::thread::sleep(slow);
-        assert_eq!(ask("GET", "", ""), 200);
+        assert_eq!(window.ask("GET", "", ""), 200);
         std::thread::sleep(slow);
-        assert_eq!(ask("POST", "here", ""), 204);
+        assert_eq!(window.ask("POST", "here", ""), 204);
     };
     let now = std::time::Duration::ZERO;
-    assert_eq!(ask("GET", "", ""), 200);
-    page(now);
-    assert_eq!(ask("POST", "bye", ""), 204);
-    page(std::time::Duration::from_millis(1200));
-    page(now);
-    assert_eq!(ask("POST", "bye", ""), 204);
+    assert_eq!(window.ask("GET", "", ""), 200);
+    page(&window, now);
+    assert_eq!(window.ask("POST", "bye", ""), 204);
+    page(&window, std::time::Duration::from_millis(1200));
+    page(&window, now);
+    assert_eq!(window.ask("POST", "bye", ""), 204);
     std::thread::sleep(std::time::Duration::from_secs(4));
     assert_eq!(
-        ask("POST", "ask", "{}"),
+        window.ask("POST", "ask", "{}"),
         200,
         "the program ended at a reload"
     );
-    assert!(proc.0.try_wait().expect("the program's state").is_none());
+    assert!(
+        window
+            .proc
+            .0
+            .try_wait()
+            .expect("the program's state")
+            .is_none()
+    );
 
     // the page gone
-    assert_eq!(ask("POST", "bye", ""), 204);
-    proc.wait_exit(harness::HANG);
-    assert!(proc.0.wait().expect("the exit").success());
-    let pid = std::fs::read_to_string(format!("{}.pid", record.display())).expect("the pid");
-    let alive = std::process::Command::new("kill")
-        .args(["-0", pid.trim()])
-        .stderr(std::process::Stdio::null())
-        .status()
-        .expect("running kill");
+    assert_eq!(window.ask("POST", "bye", ""), 204);
+    window.ends_with_its_browser(&record);
     assert!(
-        !alive.success(),
-        "the browser {} outlived the program",
-        pid.trim()
+        Path::new(&format!("{}.asked", record.display())).exists(),
+        "the browser was ended without first being asked to end"
     );
-    let profile = std::fs::read_to_string(&record)
-        .expect("the arguments")
-        .lines()
-        .find_map(|a| a.strip_prefix("--user-data-dir=").map(PathBuf::from))
-        .expect("a profile");
-    assert!(
-        !profile.exists(),
-        "the profile {} was left",
-        profile.display()
-    );
+}
+
+/// A browser that does not end when the program asks it to is ended all
+/// the same: the stand-in ignores the ask, as a browser that has stopped
+/// answering would, and once the page has gone the program still ends on
+/// its own, with success, the browser gone and the profile removed. The
+/// program gives a browser a time to end by itself (`launch::ASKED`),
+/// which this test waits out.
+#[cfg(unix)]
+#[test]
+fn a_browser_that_does_not_end_when_asked_is_ended_all_the_same() {
+    let scratch = harness::world("unheeding");
+    let record = scratch.0.join("unheeding.txt");
+    let browser = staying(&scratch.0, "unheeding", &record, false);
+    let window = Opened::start(&scratch, &browser);
+    assert_eq!(window.ask("GET", "", ""), 200);
+    assert_eq!(window.ask("POST", "here", ""), 204);
+    assert_eq!(window.ask("POST", "bye", ""), 204);
+    window.ends_with_its_browser(&record);
 }
