@@ -1130,13 +1130,6 @@ fn a_token_rejected_is_not_restored_after_a_restart() {
             }
             let (info, _) = characters_job(&mut door).await;
             assert_eq!(info.state, JobState::Failed, "{name}: the job met the 401");
-            // On the probe the 401 is the probe job's, and so is the
-            // entry's rewrite, a landing on a blocking thread. The job
-            // awaited here fails on the route the probe closed, and a
-            // dispatcher wake (the restore's, late) can pick it before that
-            // landing has written: the entry is read once nothing is in
-            // flight, as the exit's drain waits for it.
-            door.settle().await;
             let entry = auth::KeyringEntry::from_secret(
                 &read.entries.lock().unwrap()["scenario-user"]
                     .as_str()

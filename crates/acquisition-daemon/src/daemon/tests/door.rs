@@ -1326,11 +1326,16 @@ impl Door {
         .await
     }
 
-    /// [`DoorBuilder::restore`]'s landing awaited: the keyring word
-    /// `AuthStatus` answers is no longer `restoring`.
+    /// [`DoorBuilder::restore`]'s landing awaited to its end: the keyring
+    /// word `AuthStatus` answers is no longer `restoring`, and then the
+    /// runtime settled. The landing publishes that word before it wakes
+    /// the dispatcher, so a scenario that began at the word alone could
+    /// meet that wake late, inside another landing of its own, and read
+    /// what that landing writes too early (#363).
     async fn await_restored(&mut self) {
         self.await_auth(|answer| answer.keyring != "restoring")
             .await;
+        self.settle().await;
     }
 
     /// The journal's sends so far, header dropped, as the oracles read
