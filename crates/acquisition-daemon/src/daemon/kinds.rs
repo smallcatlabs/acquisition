@@ -637,7 +637,11 @@ impl Daemon {
                     .unwrap_or_default();
                 let mut submitted = Vec::new();
                 if deep {
-                    let realm = Realm::from_params(&params).unwrap_or(Realm::DEFAULT);
+                    // `route_for` rendered this job's URL from the same realm.
+                    let Ok(realm) = Realm::from_params(&params) else {
+                        let words = why_no_url(kind, &params);
+                        return Ok(Outcome::failure(FailureKind::Internal, words));
+                    };
                     let league = params.get("league").cloned().unwrap_or(json!("Standard"));
                     let tab = params.get("id").cloned().unwrap_or(Value::Null);
                     for child in &children {
