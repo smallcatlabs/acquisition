@@ -3182,7 +3182,12 @@ fn describe_trade_is_the_catalogue() {
         .and_then(|rest| rest.split(" KB)").next())
         .and_then(|n| n.parse().ok())
         .unwrap_or_else(|| panic!("no index size in {help}"));
-    assert_eq!((index.len() + 500) / 1_000, stated, "the index: {} bytes", index.len());
+    assert_eq!(
+        (index.len() + 500) / 1_000,
+        stated,
+        "the index: {} bytes",
+        index.len()
+    );
     let all = text(&acq(&base, &["search", "--describe", "all"]));
     assert!(all.len() > 150_000, "{}", all.len());
     // `--json` pretty-prints, about a fifth larger than the compact JSON
