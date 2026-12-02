@@ -494,12 +494,12 @@ pub fn oauth_error_words(code: &str) -> &'static str {
 // `tools/sign-acqd.sh` gives it a stable identity after the build.
 /// C135 — what one keyring entry holds: the refresh token, and beside it
 /// the access token and its expiry as unix seconds, so a restored session
-/// sends no token POST until within the refresh margin of that access
-/// token's expiry. The entry is one
-/// JSON object the daemon alone writes ([`Self::to_secret`]) and reads
-/// ([`Self::from_secret`]); a secret that is no such object is the bare
-/// refresh token an earlier daemon saved, which restores with no access
-/// token and is rewritten in this form at the first save. No version
+/// sends no token POST until within the refresh margin
+/// (`daemon::refresh::REFRESH_MARGIN`) of that access token's expiry. The
+/// entry is one JSON object the daemon alone writes ([`Self::to_secret`])
+/// and reads ([`Self::from_secret`]); a secret that is no such object is
+/// the bare refresh token an earlier daemon saved, which restores with no
+/// access token and is rewritten in this form at the first save. No version
 /// number: the object's shape is the version, a later field is optional,
 /// and the bare string is the form before it. Holds both tokens, so its
 /// `Debug` names neither (C144).

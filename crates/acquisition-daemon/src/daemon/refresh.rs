@@ -5,12 +5,17 @@
 //! `credentials` alone, its keyring mark written under `shared` after.
 //! C135: what a landing saves is one keyring entry, the access token and
 //! its expiry beside the refresh token (`auth::KeyringEntry`), so a start
-//! restores a session that refreshes only within the refresh margin of
+//! restores a session that refreshes only within [`REFRESH_MARGIN`] of
 //! that token's expiry.
 //!
 //! Rulings: `decisions/daemon.md`, `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 
 use super::*;
+
+/// C135: the refresh margin. An access token with no more than this
+/// left of its life is refreshed before its use, so a send never carries
+/// a bearer that expires on its way.
+pub(super) const REFRESH_MARGIN: Duration = Duration::from_secs(5);
 
 pub(super) type AccessTokenResult = Result<(auth::Secret, String), Refusal>;
 
@@ -396,7 +401,7 @@ impl Daemon {
                     (&session.access_token, session.access_expires_at)
                 && expires
                     .duration_since(wall)
-                    .is_ok_and(|left| left > Duration::from_secs(5))
+                    .is_ok_and(|left| left > REFRESH_MARGIN)
             {
                 return Ok((token.clone(), username));
             }
