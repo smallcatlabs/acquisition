@@ -23,7 +23,6 @@ use crate::daemon_cmd::daemon_text;
 use crate::jobs_cmd::{
     block_on_job, jobs_text, persisted_queue_text, print_outcome, print_persisted_job,
     print_result, print_table, submit, times_said, wait_for_job, watch_jobs,
-    watch_table_until_done,
 };
 use crate::note_spawn;
 use crate::terminal::AlreadyReported;
@@ -542,25 +541,6 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             } else {
                 block_on_job(&mut client, id, cli.json).await
             }
-        }
-        Cmd::Demo { count } => {
-            let (mut client, account) = connect_as(cx, "fetch").await?;
-            let mut ids = Vec::new();
-            for i in 0..count {
-                let id = submit(
-                    cx,
-                    &mut client,
-                    account.as_deref(),
-                    "fetch".into(),
-                    json!({ "what": format!("demo stash tab {i}") }),
-                    0,
-                )
-                .await?;
-                ids.push(id);
-            }
-            println!("submitted {count} fetch jobs: {ids:?}");
-            println!("(mock policy: 5 per 10s, then 30 per 300s — watch the ETAs)\n");
-            watch_table_until_done(&mut client, &ids).await
         }
         Cmd::Dash => dash::run(cx, cli.json).await,
         Cmd::Diagnose { lines } => diagnose_cmd::run(cx, lines, cli.json).await,

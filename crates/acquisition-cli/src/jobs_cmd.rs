@@ -688,38 +688,6 @@ fn summary_text(counts: &JobCounts, counted: Counted) -> String {
     )
 }
 
-/// Re-render the job table once a second until every listed job is
-/// terminal. The list is read as pages, newest first, until one reaches
-/// below the earliest of `ids` (C166).
-pub(crate) async fn watch_table_until_done(client: &mut Client, ids: &[u64]) -> Result<()> {
-    let mut printed_lines = 0usize;
-    let earliest = ids.iter().copied().min().unwrap_or(0);
-    loop {
-        let below = |jobs: &[JobInfo]| jobs.last().is_some_and(|job| job.id < earliest);
-        let (mut jobs, _) = acquisition_verbs::jobs::pages(client, ListState::All, below).await?;
-        jobs.reverse();
-        // Move the cursor up over the previous render and redraw in place.
-        if printed_lines > 0 {
-            print!("\x1b[{printed_lines}A");
-        }
-        let mine: Vec<JobInfo> = jobs.into_iter().filter(|j| ids.contains(&j.id)).collect();
-        for _ in 0..printed_lines {
-            println!("\x1b[2K");
-        }
-        if printed_lines > 0 {
-            print!("\x1b[{printed_lines}A");
-        }
-        print_table(&mine);
-        printed_lines = mine.len() + 1;
-        if mine.iter().all(|j| j.state.is_terminal()) {
-            let done = mine.iter().filter(|j| j.state == JobState::Done).count();
-            println!("\nall jobs finished ({done}/{} done)", mine.len());
-            return Ok(());
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -206,7 +206,7 @@ pub async fn page(
 /// until the last page or until `enough` says the jobs read so far
 /// suffice; with the counts of the last page read. Every reader that
 /// needs more than one first page reads through here.
-pub async fn pages(
+async fn pages(
     client: &mut Client,
     state: ListState,
     mut enough: impl FnMut(&[JobInfo]) -> bool,
@@ -223,7 +223,7 @@ pub async fn pages(
     }
 }
 
-/// C166: every job of `state`, newest first ([`pages`] to the last).
+/// C166: every job of `state`, newest first (`pages` to the last).
 pub async fn every(client: &mut Client, state: ListState) -> Result<Vec<JobInfo>, Fault> {
     Ok(pages(client, state, |_| false).await?.0)
 }

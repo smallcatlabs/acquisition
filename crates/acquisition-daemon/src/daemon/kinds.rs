@@ -716,8 +716,8 @@ impl Daemon {
             "sleep" => {
                 // C160: seconds on the daemon's clock, in 200 ms slices so a
                 // cancel is seen within one: real seconds under the system
-                // clock (the mock's demo and the watch tests want a job that
-                // visibly takes time), parked and advanced under the door's
+                // clock (the watch tests want a job that visibly takes
+                // time), parked and advanced under the door's
                 // clock like any other wait. The door's check of `seconds` (C127), again: a row that
                 // never passed the door fails in its words rather than
                 // panic in the timer or run a default it would refuse.

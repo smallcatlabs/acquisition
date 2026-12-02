@@ -26,7 +26,6 @@ Commands:
   refresh       Refresh tabs and characters. `--tabs`, `--all` and `--characters` name a selection, compiled into a plan, printed and applied at once: each named tab or character fetched however fresh, under `--deep` a map or unique tab's pages on record with it. Selection is explicit — there is no default. Keeping a league up to date is the plan path: `acq policy set` once, then `--plan` and `--apply` until the plan says nothing to do — the listings first, then the tabs, then the pages of the map and unique tabs those revealed (known only once their tab is fetched); each apply ends by saying what is left
   policy        The per-account sync policy: the declared coverage and freshness that `acq refresh --plan` compiles into requests
   submit        Submit any job kind by hand
-  demo          Submit a burst of fetch jobs against the mock's 5-per-10 s policy and watch the rate limiter queue them (the ETAs are the limiter's prediction, corrected by headers)
   dash          One snapshot of the daemon as JSON, with --json alone: the rate limiter's policies and windows, the jobs, the recent HTTP sends and errors, the rails. Observes only, never spawning a daemon. In words: `acq daemon status`, `acq jobs --watch`, `acq web`'s jobs page
   version       What this build is: the package version, the shared-contract revision the daemon handshake compares — a digest over the protocol and store crates' manifests and `src` trees, the root manifest and the lock, never a git commit — and the sibling `acqd` a job command would start, as found on disk (path, length, modification time; no hash — the run record hashes it). This reports the candidate; `acq daemon status` reports the daemon running. `--json`: {"version", "contract", "provider", "acqd": {path, len, mtime_ns} | null}, plus "acqd_absent" (why) when acqd is null; `--version` is the human form of the first two
   diagnose      Everything a bug report needs, in one document to paste into the issue: the build and its platform, the daemon as `daemon status` reports it (with none running, what the queue on disk holds), each account's store counts as `store status` prints them, the rails, then the last lines of the send journal and of the daemon log. Account names and uuids, the store and log directories, the home directory and anything shaped like a token are replaced by placeholders that still tell two accounts apart (`<account 1>`, `<store>`, `~`, `<token 1>`); character, league and tab names are kept. Observes only: never starts a daemon or changes the store. Exits 0 whatever it finds; a part it could not read says why in its place. `--json` is the whole document, with `redactions` counting what was replaced
@@ -539,18 +538,6 @@ Options:
       --priority <PRIORITY>  Higher runs sooner. Default 0 [default: 0]
       --detach               Return the job id immediately instead of blocking with progress
   -h, --help                 Print help
-```
-
-## `acq demo`
-
-```text
-Submit a burst of fetch jobs against the mock's 5-per-10 s policy and watch the rate limiter queue them (the ETAs are the limiter's prediction, corrected by headers)
-
-Usage: acq demo [OPTIONS]
-
-Options:
-      --count <COUNT>      [default: 8]
-  -h, --help               Print help
 ```
 
 ## `acq dash`

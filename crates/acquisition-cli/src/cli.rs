@@ -332,13 +332,6 @@ summary.")]
         #[arg(long)]
         detach: bool,
     },
-    /// Submit a burst of fetch jobs against the mock's 5-per-10 s policy
-    /// and watch the rate limiter queue them (the ETAs are the limiter's
-    /// prediction, corrected by headers).
-    Demo {
-        #[arg(long, default_value_t = 8)]
-        count: u32,
-    },
     /// One snapshot of the daemon as JSON, with --json alone: the rate
     /// limiter's policies and windows, the jobs, the recent HTTP sends and
     /// errors, the rails. Observes only, never spawning a daemon. In words:
