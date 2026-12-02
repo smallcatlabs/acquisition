@@ -80,7 +80,7 @@ come from are whole at the commit `HISTORY.md` names for each slice.
 | Shape | Where it came back | Held by |
 | --- | --- | --- |
 | **A meaning read off the syntax.** Which sources a group admits, its selector, its bound, a slot, the zero block: each answered at one level and wrong one level down, so parentheses changed the answer | step 4's four audits, five times; 9c4, four times | `group.rs`, the one reader of a group's meaning (the rule in `tools/arch-check.sh`); the equivalence property; `tests/generated_rows.rs` |
-| **One thing counted under two names, two taken for one.** A number read by two alternatives added twice to a sum | 9c4 | `derive::Place`; `eval::Read`; `tests/rows.rs` |
+| **One thing counted under two names, two taken for one.** A number read by two alternatives added twice to a sum | 9c4 | `derive::NumberAt`; `eval::Read`; `tests/rows.rs` |
 | **Unknown said at the wrong grain.** A whole object unread for one flag that is no boolean; too wide leaves terms open, too narrow reads as absence | steps 4 to 9d-B | `derive::Slot`, `Line::flags_unknown`, `Unread::line`; the completion property |
 | **Two statuses for one thing.** A number kept beside the unread that may replace it; a total exact on the item and rounded in the bucket | steps 5, 6, 9d-B | one status per value; `exact::Exact`, units carried to the print |
 | **A second maker.** A route, a command, a reason, a resolved list made in two places that then disagreed | steps 4 to 11b; the trade import's step 7 | `answer::command`, `answer::Router`, `eval::why`; the CLI test that runs every printed command; `tools/trade_query.py`'s `asking()` |
