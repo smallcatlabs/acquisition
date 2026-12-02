@@ -657,22 +657,23 @@ fn describe_is_as_large_as_its_text_says() {
         doc.to_string().len()
     };
     // each phrase the text states a size in, and what it is the size of:
-    // the index (no names), or a section; a stated `N KB` holds while the
-    // measure is within a quarter of it
+    // the index (no names), or a section; the stated `N KB` is the
+    // measure to the nearest KB
     let stated = [
         (
             None,
-            "the index, each entry's name and one line, some 38 KB",
+            "the index, each entry's name and one line, some 39 KB",
         ),
-        (Some("computed"), "computed some 80 KB"),
-        (Some("trade"), "trade 25 KB"),
-        (Some("fields"), "fields 20 KB"),
-        (Some("categories"), "categories 10 KB"),
-        (Some("pricing"), "pricing 8 KB"),
-        (Some("answer"), "answer 9 KB"),
+        (Some("computed"), "computed some 84 KB"),
+        (Some("trade"), "trade 26 KB"),
+        (Some("fields"), "fields 22 KB"),
+        (Some("categories"), "categories 12 KB"),
+        (Some("pricing"), "pricing 9 KB"),
+        (Some("answer"), "answer 10 KB"),
         (Some("store"), "store 6 KB"),
         (Some("daemon"), "daemon 5 KB"),
     ];
+    let mut off = Vec::new();
     for (section, phrase) in stated {
         assert!(text.contains(phrase), "{phrase}: {text}");
         let kb: usize = phrase
@@ -683,11 +684,11 @@ fn describe_is_as_large_as_its_text_says() {
             .unwrap_or_else(|| panic!("no size in {phrase}"));
         let args = section.map_or(json!({}), |s| json!({ "names": [s] }));
         let bytes = size(args);
-        assert!(
-            (kb * 750..=kb * 1_250).contains(&bytes),
-            "{phrase}: {bytes} bytes"
-        );
+        if (bytes + 500) / 1_000 != kb {
+            off.push(format!("{phrase}: {bytes} bytes"));
+        }
     }
+    assert!(off.is_empty(), "the text states: {off:#?}");
     assert!(text.contains("or all: over 150 KB"), "{text}");
     assert!(size(json!({ "names": ["all"] })) > 150_000);
     assert!(text.contains("the rest under 4 KB"), "{text}");
