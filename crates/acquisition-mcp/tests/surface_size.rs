@@ -258,7 +258,7 @@ fn a_group_sentence_names_only_the_tools_it_is_true_of() {
     for tool in ["list_jobs", "job_status", "job_result", "daemon_status"] {
         assert!(observe.contains(tool), "{observe}");
     }
-    assert!(observe.contains("without one"), "{observe}");
+    assert!(observe.contains("with no daemon"), "{observe}");
     let _ = mcp.child.kill();
 }
 

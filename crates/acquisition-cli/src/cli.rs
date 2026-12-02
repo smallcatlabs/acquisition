@@ -20,7 +20,7 @@ use crate::search_cmd;
     // handshake identity (C10, C84); `acq version --json` is the
     // structured form, with the sibling `acqd` beside it.
     version = acquisition_protocol::VERSION_WITH_CONTRACT,
-    about = "Acquisition CLI: the real GGG API by default; ACQ_PROVIDER=mock talks to the in-process mock"
+    about = "Acquisition CLI: the real GGG API by default; ACQ_PROVIDER=mock talks to the daemon's built-in mock"
 )]
 pub(crate) struct Cli {
     /// Emit structured JSON instead of human-readable output: one
@@ -208,7 +208,10 @@ pub(crate) enum Cmd {
     },
     /// Fetch one stash tab (or one substash of a map/unique tab).
     Stash {
+        /// The tab's id, as `acq tabs` lists it (its last column).
         id: String,
+        /// One substash of this map or unique tab, by its id, fetched in
+        /// place of the tab.
         #[arg(long)]
         sub: Option<String>,
         /// Follow a map/unique tab's substashes as child jobs. Opt-in per
@@ -228,9 +231,10 @@ pub(crate) enum Cmd {
     /// `--deep` a map or unique tab's pages on record with it.
     /// Selection is explicit — there is no default. Keeping a league up to date is the
     /// plan path: `acq policy set` once, then `--plan` and `--apply` until
-    /// the plan says nothing to do — a map or unique tab's substashes are
-    /// known only once the tab is fetched, so a first sync takes two
-    /// rounds, and each apply ends by saying what is left.
+    /// the plan says nothing to do — the listings first, then the tabs,
+    /// then the pages of the map and unique tabs those revealed (known
+    /// only once their tab is fetched); each apply ends by saying what is
+    /// left.
     #[command(after_long_help = "\
 Reading a plan as an agent: the text is a function of the envelope, so count \
 with `jq` over `acq refresh --plan --json` rather than parsing prose —
@@ -422,7 +426,10 @@ summary.")]
     /// is answered from disk while retention keeps it, whichever daemon
     /// ran it. With no daemon running, the job as the ledger on disk
     /// records it (never spawns).
-    Status { id: u64 },
+    Status {
+        /// The job's id, as its submit printed it (`acq jobs` lists them).
+        id: u64,
+    },
     /// A finished job's payload or error, and on stderr when it was
     /// submitted, started and finished (`--json`: `submitted_at`,
     /// `started_at`, `finished_at`, each with its `_age`). A failure
@@ -442,6 +449,7 @@ summary.")]
     /// or cancelled job exits 1. A failed fetch's refused body is in
     /// `acq store refused <id>`, not here.
     Result {
+        /// The job's id, as its submit printed it (`acq jobs` lists them).
         id: u64,
         /// Block until the job finishes, printing progress on stderr, its
         /// last line the job's times, then print the result: how a
@@ -452,7 +460,10 @@ summary.")]
     },
     /// Cancel a waiting or running job; cascades to every descendant
     /// still waiting. Needs the running daemon and never starts one.
-    Cancel { id: u64 },
+    Cancel {
+        /// The job's id, as its submit printed it (`acq jobs` lists them).
+        id: u64,
+    },
     /// Change a waiting job's priority; higher runs sooner and the queue
     /// reorders live. Needs the running daemon and never starts one.
     SetPriority { id: u64, priority: u8 },
@@ -490,8 +501,8 @@ summary.")]
     },
     /// Inspect, stop or reset the daemon. A job command or `acq auth`
     /// starts one on demand; `stop` is for a login not in the keyring,
-    /// which ends with the daemon, and for the README's longer-lived
-    /// daemon recipe, which starts a new one while none runs.
+    /// which ends with the daemon, and for a knob the daemon reads when it
+    /// starts (the README's "Knobs"): the next daemon started reads it.
     Daemon {
         #[command(subcommand)]
         cmd: DaemonCmd,
@@ -507,8 +518,11 @@ pub(crate) enum PriceCmd {
     Status {
         #[arg(long, default_value = acquisition_plan::DEFAULT_LEAGUE)]
         league: String,
+        /// pc (default), xbox, sony or poe2.
         #[arg(long, value_parser = acquisition_verbs::realm)]
         realm: Option<Realm>,
+        /// The game side, the rows and the basis beside the line;
+        /// `--json`, every row past the first ten.
         #[arg(long)]
         expand: bool,
     },
@@ -769,10 +783,9 @@ pub(crate) enum StoreCmd {
     /// Path, size, and row counts.
     Status,
     /// Characters on record (no daemon): id, address, league, freshness,
-    /// live item count. The counts over every character first (the
-    /// footer), then ten of them in the store's order, the highest level
-    /// first in each league; --limit lists more or fewer, --expand every
-    /// one. `--json` is the same document: the counts, and `rows`, the
+    /// live item count. The counts over every character first, then ten
+    /// of them in the store's order, the highest level first in each
+    /// league; --limit lists more or fewer, --expand every one. `--json` is the same document: the counts, and `rows`, the
     /// characters listed, with `left_out` counting the rest. `acq
     /// characters` (the job) fetches the list anew.
     Characters {
@@ -797,6 +810,7 @@ pub(crate) enum StoreCmd {
     /// what it lists: the events `returned` and whether the limit was
     /// reached; the summary the events, the locations and each kind.
     Events {
+        /// How far back from now the events are read, in hours.
         #[arg(long, default_value_t = acquisition_verbs::events::DEFAULT_HOURS)]
         hours: f64,
         /// The most events read, the newest first (ten when not given).
@@ -813,12 +827,14 @@ pub(crate) enum StoreCmd {
     },
     /// Bodies the store refused as malformed, kept verbatim as evidence:
     /// the list (newest first), or one body in full by its row id.
-    /// `--json` lists them under `rows`, beside `returned` and `limit`.
+    /// `--json` lists them under `rows`, beside `returned`, `limit` and
+    /// `total`, every body on record.
     Refused {
         /// Row id from the list (or from the failed job's error).
         id: Option<i64>,
-        #[arg(long, default_value_t = 50)]
-        limit: usize,
+        /// The most bodies listed, the newest first (ten when not given).
+        #[arg(long)]
+        limit: Option<usize>,
     },
     /// Re-extract derived columns from each item's own JSON.
     Rebuild,
@@ -884,7 +900,7 @@ The policy, version 3:
   realms            pc, xbox, sony or poe2, each with its leagues by name
   tabs              \"all\", or a list of tab ids (`acq stashes` or `acq tabs` print them); an id covers
                     the tab, a folder's children and a map or unique tab's substashes; not under poe2
-  characters        \"all\", or a list of character ids (`acq characters`)
+  characters        \"all\", or a list of character ids (`acq store characters`)
   max_age_seconds   required: what is older than this is fetched again; a plan made sooner says nothing to do
 A league entry names tabs, characters or both. Nothing is fetched by setting a policy: \
 `acq refresh --plan` shows what it asks for, `acq refresh --apply` fetches it.")]
@@ -968,7 +984,8 @@ pub(crate) enum DaemonCmd {
     /// another contract, artifact, provider or
     /// world is reported by its identity alone — no vitals — and left
     /// running; something that accepts the connection and does not answer
-    /// hello within 5s is reported unresponsive — `--json`: running,
+    /// hello within its deadline (5 s, `ACQ_HELLO_WITHIN`) is reported
+    /// unresponsive — `--json`: running,
     /// `responsive: false`, `socket`, `lock_holder` (the pid the world's
     /// lock records) — for a human to stop by hand.
     /// `--json`, in the two identified cases: running, compatible, `socket` (the

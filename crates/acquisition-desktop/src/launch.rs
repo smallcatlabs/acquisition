@@ -176,10 +176,10 @@ pub async fn serve(app: Guarded, url: &str, opener: Opener, presence: Presence) 
         }
         Opener::Default => {
             let words = if acquisition_loopback::open_browser(url) {
-                "(no Chrome, Brave, Edge or Chromium was found, so the window opened in your \
+                "(no browser was found where this program looks, so the window opened in your \
                  default browser; Ctrl-C stops its server)"
             } else {
-                "(no Chrome, Brave, Edge or Chromium was found and no browser could be opened: \
+                "(no browser was found where this program looks and none could be opened: \
                  open that address in your browser; Ctrl-C stops the window's server)"
             };
             say(words);

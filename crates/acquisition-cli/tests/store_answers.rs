@@ -453,7 +453,7 @@ fn c149_every_json_answer_the_step_wrapped_is_one_object() {
     let refused = answer(&["store", "refused"]);
     assert_eq!(
         refused,
-        json!({ "limit": 50, "returned": 0, "total": 0, "rows": [] }),
+        json!({ "limit": 10, "returned": 0, "total": 0, "rows": [] }),
         "{refused}"
     );
 }

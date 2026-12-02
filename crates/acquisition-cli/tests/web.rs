@@ -2154,7 +2154,7 @@ fn every_search_page_is_a_wording_golden() {
             "<div class=\"window\" data-row-height=\"24\" data-block-rows=\"50\">",
             // every column sorts by its head through the language or says
             // on hover why not (stop 8 of the owner's sitting)
-            "<span class=\"unsorted\" title=\"Not sortable yet: the search orders rows by a number, and an item&#39;s name is text\">Item</span>",
+            "<span class=\"unsorted\" title=\"Not sortable here yet: the search orders rows by name, and this page does not ask it to\">Item</span>",
             "<span class=\"unsorted\" title=\"Not sortable yet: each price is in its own currency, so an order by its amount would put 5 divines below 10 chaos, and the search holds no price in one currency\">Price</span>",
             "Fetched</span><a class=\"head\" href=\"search?realm=pc&amp;league=Standard&amp;",
             "/rows?next=acq1.",

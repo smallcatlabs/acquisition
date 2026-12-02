@@ -80,7 +80,7 @@ struct Args {
     realm: String,
     /// The browser to open the window in, by its executable, one of the
     /// Chromium family (Chrome, Brave, Edge or Chromium). With none, the
-    /// first of those found where it installs.
+    /// first this program finds where it looks on this system.
     #[arg(long, value_name = "PATH")]
     browser: Option<PathBuf>,
     /// Open no window: print the window's address, serve it until

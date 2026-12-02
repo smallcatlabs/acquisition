@@ -1580,7 +1580,8 @@ fn c53_the_events_the_refused_bodies_and_the_policy_shown_say_their_ages() {
     assert_eq!(doc["rows"][0]["at"], AT, "{doc}");
     assert_eq!(doc["rows"][0]["at_age"], "2m ago", "{doc}");
 
-    let refused = acquisition_verbs::RefusedBodies::read(&store, 50, AT + 60 + 3 * 3_600).unwrap();
+    let refused =
+        acquisition_verbs::RefusedBodies::read(&store, Some(50), AT + 60 + 3 * 3_600).unwrap();
     let doc = serde_json::to_value(&refused).unwrap();
     assert_eq!(doc["rows"][0]["fetched_at"], AT + 60, "{doc}");
     assert_eq!(doc["rows"][0]["fetched_at_age"], "3h ago", "{doc}");
@@ -1901,8 +1902,10 @@ fn c149_every_document_a_verb_returns_is_one_json_object() {
         ),
         (
             "refused bodies",
-            serde_json::to_value(acquisition_verbs::RefusedBodies::read(&store, 50, 0).unwrap())
-                .unwrap(),
+            serde_json::to_value(
+                acquisition_verbs::RefusedBodies::read(&store, Some(50), 0).unwrap(),
+            )
+            .unwrap(),
         ),
         (
             "daemon, absent",
@@ -3598,8 +3601,10 @@ async fn populated() -> Vec<(&'static str, Value)> {
     ));
     docs.push((
         "refused bodies",
-        serde_json::to_value(acquisition_verbs::RefusedBodies::read(&store, 50, now).unwrap())
-            .unwrap(),
+        serde_json::to_value(
+            acquisition_verbs::RefusedBodies::read(&store, Some(50), now).unwrap(),
+        )
+        .unwrap(),
     ));
     docs.push((
         "store status",

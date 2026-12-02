@@ -422,9 +422,7 @@ impl AcqMcp {
                     now,
                     &account.entry.username,
                 )?)?,
-                None => {
-                    serde_json::to_value(RefusedBodies::read(&store, p.limit.unwrap_or(10), now)?)?
-                }
+                None => serde_json::to_value(RefusedBodies::read(&store, p.limit, now)?)?,
             })
         })
     }
@@ -984,20 +982,20 @@ impl ServerHandler for AcqMcp {
         info.instructions = Some(format!(
             "Acquisition (provider: {}).\n\
              - price_set, price_clear, set_sync_policy, policy_clear, saved_search_set and \
-             saved_search_clear write locally, send nothing.\n\
-             - submit_job, apply_plan and cancel_job talk to the daemon; in real mode a human \
-             starts it and this server never spawns one.\n\
-             - list_jobs, job_status, job_result and daemon_status observe, and answer without \
-             one: the jobs from the ledger on disk.\n\
-             - Every other tool reads locally, no daemon; refresh_plan adds a running daemon's \
-             quote, never starting one.\n\
+             saved_search_clear write locally and send nothing.\n\
+             - submit_job, apply_plan and cancel_job talk to the daemon; in real mode only a \
+             human starts one.\n\
+             - list_jobs, job_status, job_result and daemon_status observe, and with no daemon \
+             answer from the ledger on disk.\n\
+             - Every other tool reads locally; refresh_plan adds a running daemon's quote.\n\
              - Begin with search and no arguments; where the store holds several realms, name \
              scope.realm (the refusal offers each).\n\
              - describe with no names is the index; names read entries whole, fields first; all \
              is over 150 KB.\n\
              - A refusal is marked isError: error, kind, and readings, next and offers where \
-             it has them; any request an offer or an answer holds is sent back as printed, to \
-             the tool it names or the same one.\n\
+             it has them; a daemon's own, or a daemon not reached, is a JSON-RPC error with \
+             them in data. An offer's or an answer's request is sent back as printed, to the \
+             tool it names or the same one.\n\
              - No tool says what an item is worth: a price is the owner's own listing.",
             self.frontend.provider,
         ));

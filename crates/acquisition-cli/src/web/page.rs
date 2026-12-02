@@ -2767,7 +2767,7 @@ fn order_way(rows: &RowsOut, shape: Presented) -> Option<String> {
 const FIXED_HEADS: [(&str, &str); 5] = [
     (
         "Item",
-        "Not sortable yet: the search orders rows by a number, and an item's name is text",
+        "Not sortable here yet: the search orders rows by name, and this page does not ask it to",
     ),
     (
         "Base",
