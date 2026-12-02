@@ -73,9 +73,6 @@ when its step closes or the owner strikes it.
    contacts and the merge are the owner's, if GGG documents the
    endpoints.
 
-#220 can be taken: the re-measure of what the governance rebuild
-changed.
-
 Issues labelled `trigger:step` are taken by the next step in their
 area, and an issue the owner names is its own step whatever its
 label: `gh issue list --label trigger:step`.
