@@ -32,8 +32,10 @@ search the sheet asks that no file holds was never captured.
 
     tools/sources.py --self-test         # refusals made here, nothing read
 
-The clones sit beside this repository (`ACQ_CLONES` names another
-directory); the raw directories are gitignored and local (each track's
+The clones sit beside the main checkout (`ACQ_CLONES` names another
+directory), so a git worktree of it, a second lane's under
+`.claude/worktrees/`, reads the same clones the main checkout does, and its
+gate runs the checks that read them; the raw directories are gitignored and local (each track's
 MANIFEST.md lists what was saved).
 """
 
@@ -46,7 +48,23 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SEARCH = ROOT / "search"
-CLONES = Path(os.environ.get("ACQ_CLONES") or ROOT.parent)
+
+
+def _beside_the_checkout():
+    """The directory the main checkout sits in: the parent of the directory
+    that holds git's common directory, which every worktree of the clone
+    shares; where git cannot say (no git, or a tree that is no checkout),
+    the directory this tree sits in."""
+    try:
+        common = subprocess.run(
+            ["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ROOT.parent
+    return Path(common).parent.parent if common else ROOT.parent
+
+
+CLONES = Path(os.environ.get("ACQ_CLONES") or _beside_the_checkout())
 
 # Each sibling clone at the commit its manifest pins (search/repoe/MANIFEST.md,
 # the clone table; awakened-poe-trade's first row is search/prior-art/MANIFEST.md
