@@ -77,9 +77,11 @@
 # tools, and could not execute a shell script as a compiler.
 # It builds into its own target directory, `target/winclippy`, so the
 # host's executables, which `artifacts` hashes, are never touched, and a
-# later run is warm (42 s cold, 2 s warm, measured on a 10-core M4). Where
-# the target's standard library is not installed the stage fails and
-# names `rustup target add`, never passing as a stage that did not run.
+# later run is warm (42 s cold, 2 s warm, measured on a 10-core M4).
+# `rust-toolchain.toml` names the target, so rustup installs it with the
+# toolchain; where a toolchain installed before that line lacks it, the
+# stage fails and names `rustup target add`, never passing as a stage
+# that did not run.
 # CI does not run it: the Windows gate runs clippy natively, which sees
 # the same lints and links.
 #

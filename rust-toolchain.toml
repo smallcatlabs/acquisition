@@ -1,6 +1,10 @@
 # The toolchain the gate runs on, here and in CI (the Linux workflow
 # installs what this file names). A bump is a deliberate commit that runs
-# the whole gate (`AGENTS.md`, "Quality gate"); nothing floats.
+# the whole gate (`AGENTS.md`, "Quality gate"); nothing floats. The
+# Windows target is the gate's `winclippy` stage's, which lints the
+# `cfg(windows)` code on any host: rustup installs it with the toolchain,
+# so a fresh clone's first gate needs no step of its own.
 [toolchain]
 channel = "1.99.0"
 components = ["clippy", "rustfmt"]
+targets = ["x86_64-pc-windows-msvc"]
