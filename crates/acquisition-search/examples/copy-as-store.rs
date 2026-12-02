@@ -24,7 +24,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut index = Index::load(&mock)?;
     index.record_login(&name, &uuid, false, acquisition_store::now(), &[])?;
     let to = index
-        .find(Some(&uuid), &name)
+        .find(&uuid, &name)
         .ok_or("the index just written names no entry for the copy's account")?
         .facts_path(&mock);
     std::fs::rename(&copy, &to)?;

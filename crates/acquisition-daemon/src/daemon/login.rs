@@ -321,12 +321,12 @@ impl Daemon {
                     staging.refresh_token.clone(),
                     Some((staging.access_token.clone(), staging.access_expires_at)),
                 )
-                .held_for(Some(uuid));
+                .held_for(uuid);
                 let persisted = self.persist_credentials(
                     &credentials,
                     username,
                     &entry,
-                    Some(uuid),
+                    uuid,
                     None,
                     acquisition_store::now(),
                 );
@@ -362,9 +362,8 @@ impl Daemon {
                         // changed replaces the account's one session.
                         let session = s.auth.replace(AuthSession {
                             username: Some(username.to_string()),
-                            uuid: Some(uuid.to_string()),
                             keyring,
-                            ..AuthSession::default()
+                            ..AuthSession::of(uuid)
                         });
                         session.access_token = Some(staging.access_token);
                         session.access_expires_at = Some(staging.access_expires_at);
@@ -544,7 +543,7 @@ impl Daemon {
                 let entry = self
                     .store_dir
                     .as_ref()
-                    .and_then(|dir| Index::load(dir).ok()?.find(Some(&id), &username).cloned());
+                    .and_then(|dir| Index::load(dir).ok()?.find(&id, &username).cloned());
                 (id, username, true, entry)
             }
             (Err(_), Some(id)) => {
@@ -561,7 +560,7 @@ impl Daemon {
         }
         let (cleared, released, failed) = self.clear_account_entries(&names);
         let indexed = self.index_apply(&credentials, |index| {
-            index.settle_keyring_names(Some(&id), &username, &failed, &released, Some(false))
+            index.settle_keyring_names(&id, &username, &failed, &released, Some(false))
         });
         drop(credentials);
         if dropped {

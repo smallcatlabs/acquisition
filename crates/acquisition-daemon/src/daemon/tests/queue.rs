@@ -151,7 +151,7 @@ enum Session {
 impl Session {
     fn on(self, clock: &ParkingClock) -> Sessions {
         match self {
-            Session::None => Sessions::with(AuthSession::default()),
+            Session::None => Sessions::with(AuthSession::of(HARNESS_ID)),
             Session::Live => live_sessions(clock),
             Session::RefreshDue => logged_in_sessions(),
         }

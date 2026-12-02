@@ -384,9 +384,7 @@ async fn c148_a_stop_waits_for_a_logout_whose_clear_is_held() {
         "nothing was cut"
     );
     assert!(
-        !Index::load(&dir)
-            .unwrap()
-            .get("test-user")
+        !entry_named(&Index::load(&dir).unwrap(), "test-user")
             .unwrap()
             .persisted,
         "the not-persisted mark landed before the exit"
@@ -521,7 +519,7 @@ fn landing_panic_child(dir: &std::path::Path) -> ! {
             clock,
             RailsConfig::default(),
             TestPath::file_in(dir, "daemon.log"),
-            Sessions::with(AuthSession::default()),
+            Sessions::with(AuthSession::of(HARNESS_ID)),
         );
         logged_in(&mut daemon);
         let store = RecordingCredentialStore::default();

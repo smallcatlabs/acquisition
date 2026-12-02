@@ -566,8 +566,8 @@ impl KeyringEntry {
     }
 
     /// The entry, saying whose tokens it holds: the account `id`.
-    pub fn held_for(mut self, id: Option<&str>) -> Self {
-        self.account = id.map(str::to_string);
+    pub fn held_for(mut self, id: &str) -> Self {
+        self.account = Some(id.to_string());
         self
     }
 
@@ -805,7 +805,7 @@ mod tests {
             (read.account.as_deref(), read.is_anothers("u-a")),
             (None, false)
         );
-        let entry = unnamed.held_for(Some("u-a"));
+        let entry = unnamed.held_for("u-a");
         let secret = entry.to_secret();
         assert!(secret.expose().starts_with('{'), "{secret}");
         let read = KeyringEntry::from_secret(&secret, now);

@@ -579,7 +579,7 @@ impl Door {
             credentials,
             rails: RailsConfig::default(),
             jobs_db: None,
-            sessions: Sessions::with(AuthSession::default()),
+            sessions: Sessions::with(AuthSession::of(HARNESS_ID)),
             restore_landed: true,
             restore: false,
             restore_jobs: None,

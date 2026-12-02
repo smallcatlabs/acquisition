@@ -162,11 +162,10 @@ fn scenario_session(
 ) -> Sessions {
     Sessions::with(AuthSession {
         username: Some("scenario-user".into()),
-        uuid: Some("uuid-scenario-user".into()),
         access_token: Some(access.into()),
         access_expires_at: Some(clock.wall() + Duration::from_secs(expires_in)),
         refresh_token: Some(refresh.into()),
-        ..AuthSession::default()
+        ..AuthSession::of("uuid-scenario-user")
     })
 }
 

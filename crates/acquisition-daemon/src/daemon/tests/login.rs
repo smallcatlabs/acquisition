@@ -217,7 +217,7 @@ fn login_registers_the_session_only_when_the_profile_uuid_lands() {
         );
         assert_eq!(store.saves.lock().unwrap().len(), 1);
         let index = Index::load(&dir).unwrap();
-        let entry = index.get("Alice#1234").expect("indexed at login");
+        let entry = entry_named(&index, "Alice#1234").expect("indexed at login");
         assert_eq!(entry.uuid.as_deref(), Some("uuid-Alice#1234"));
         assert!(entry.persisted);
 
@@ -228,7 +228,7 @@ fn login_registers_the_session_only_when_the_profile_uuid_lands() {
         let index = Index::load(&dir).unwrap();
         assert_eq!(index.entries().len(), 1);
         assert_eq!(
-            index.get("Alice#1234").unwrap().uuid.as_deref(),
+            entry_named(&index, "Alice#1234").unwrap().uuid.as_deref(),
             Some("uuid-Alice#1234")
         );
         let wire = door.sent();
@@ -353,12 +353,11 @@ fn an_aborted_relogin_keeps_the_old_session_and_reports_the_failure() {
     logged_out(Server::Script(script), &clock, &credentials, &store_dir)
         .sessions(Sessions::with(AuthSession {
             username: Some("Alice#1234".into()),
-            uuid: Some("uuid-Alice#1234".into()),
             access_token: Some("at-x".into()),
             access_expires_at: Some(expires),
             refresh_token: Some("rt-x".into()),
             keyring: "ok".into(),
-            ..AuthSession::default()
+            ..AuthSession::of("uuid-Alice#1234")
         }))
         .run(|mut door| async move {
             let clock = parking;
@@ -411,12 +410,11 @@ fn a_completed_login_clears_the_dead_grant_mark() {
     logged_out(Server::Script(script), &clock, &credentials, &store_dir)
         .sessions(Sessions::with(AuthSession {
             username: Some("Alice#1234".into()),
-            uuid: Some(ALICE_ID.into()),
             access_token: Some("at-old".into()),
             access_expires_at: Some(expired),
             refresh_token: Some("rt-old".into()),
             keyring: "ok".into(),
-            ..AuthSession::default()
+            ..AuthSession::of(ALICE_ID)
         }))
         .run(|mut door| async move {
             let check = door
@@ -1290,9 +1288,7 @@ async fn logout(door: &mut Door, account: Option<&str>) -> Response {
 
 /// Whether the index on disk marks `account` persisted.
 fn persisted(store_dir: &std::path::Path, account: &str) -> bool {
-    Index::load(store_dir)
-        .unwrap()
-        .get(account)
+    entry_named(&Index::load(store_dir).unwrap(), account)
         .expect("the account is indexed")
         .persisted
 }
@@ -1397,7 +1393,7 @@ fn c144_forget_clears_an_unmarked_entry_and_reports_a_failed_clear() {
     let door = keyring_door(Server::None, &store, &store_dir, false);
     Index::load(&store_dir)
         .unwrap()
-        .set_persisted("test-user", false)
+        .settle_keyring_names(TEST_ID, "test-user", &[], &[], Some(false))
         .unwrap();
     door.run(|mut door| async move {
         let answer = logout(&mut door, Some(TEST_ID)).await;
@@ -1754,8 +1750,8 @@ fn c144_a_re_login_under_a_renamed_username_clears_the_old_names_entry() {
         );
         assert_eq!(store.cleared.lock().unwrap().as_slice(), ["Old#1"]);
         let index = Index::load(&dir).unwrap();
-        assert!(index.get("Old#1").is_none());
-        let entry = index.get("New#1").unwrap();
+        assert!(entry_named(&index, "Old#1").is_none());
+        let entry = entry_named(&index, "New#1").unwrap();
         assert_eq!(entry.uuid.as_deref(), Some("uuid-New#1"));
         assert!(entry.persisted);
         assert_eq!(
@@ -1940,9 +1936,7 @@ async fn c144_a_login_cannot_land_between_a_forgets_clear_and_its_mark() {
     );
     let live = daemon.shared.lock().unwrap().auth.find("u-a").is_some();
     assert!(live, "the login landed");
-    let entry = Index::load(&store_dir)
-        .unwrap()
-        .get("Alice#1")
+    let entry = entry_named(&Index::load(&store_dir).unwrap(), "Alice#1")
         .cloned()
         .unwrap();
     assert!(
@@ -2161,9 +2155,7 @@ fn c205_a_run_against_the_mock_is_issued_one_session_and_keeps_it_out_of_every_f
             let landed = door.await_auth(|answer| !answer.pending).await;
             assert_eq!(landed.login_ok.as_deref(), Some(mockggg::USERNAME));
             // the id the login recorded, as a frontend's door reads it
-            let account = Index::load(&dir)
-                .unwrap()
-                .get(mockggg::USERNAME)
+            let account = entry_named(&Index::load(&dir).unwrap(), mockggg::USERNAME)
                 .and_then(|entry| entry.uuid.clone())
                 .expect("the login recorded the account's id");
             for kind in ["characters", "leagues"] {

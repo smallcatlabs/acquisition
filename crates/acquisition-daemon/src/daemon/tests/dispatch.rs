@@ -86,7 +86,7 @@ fn received_methods(door: &Door) -> Vec<String> {
 fn dispatcher_auth_waits_do_not_cap_independent_job_progress() {
     let mut sessions = Sessions::with(AuthSession {
         refresh_token: Some("rt-old".into()),
-        ..AuthSession::default()
+        ..AuthSession::of(HARNESS_ID)
     });
     sessions.identify("uuid-old-user", "old-user");
     Door::open(
@@ -2767,9 +2767,8 @@ fn c165_a_job_behind_a_probe_whose_grant_was_rejected_fails_not_logged_in() {
         access_expires_at: Some(clock.wall()),
         refresh_token: Some("rt-old".into()),
         username: Some("test-user".into()),
-        uuid: Some(TEST_ID.into()),
         keyring: "ok".into(),
-        ..AuthSession::default()
+        ..AuthSession::of(TEST_ID)
     });
     Door::open(
         Server::Script(vec![token_answer(
@@ -2804,9 +2803,8 @@ fn c165_a_refresh_answered_503_fails_its_job_not_retried() {
         access_expires_at: Some(clock.wall()),
         refresh_token: Some("rt-old".into()),
         username: Some("test-user".into()),
-        uuid: Some(TEST_ID.into()),
         keyring: "ok".into(),
-        ..AuthSession::default()
+        ..AuthSession::of(TEST_ID)
     });
     Door::open(
         Server::Script(vec![token_answer(
@@ -2843,9 +2841,8 @@ fn c165_a_refresh_ended_by_gggs_429_fails_its_job_rate_limited() {
         access_expires_at: Some(clock.wall()),
         refresh_token: Some("rt-old".into()),
         username: Some("test-user".into()),
-        uuid: Some(TEST_ID.into()),
         keyring: "ok".into(),
-        ..AuthSession::default()
+        ..AuthSession::of(TEST_ID)
     });
     let headers = format!("{}Retry-After: 0\r\n", TOKEN_HEADERS);
     Door::open(

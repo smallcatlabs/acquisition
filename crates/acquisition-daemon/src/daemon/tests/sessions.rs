@@ -151,7 +151,6 @@ fn session_daemon(
             access_expires_at: Some(expired),
             refresh_token: Some("rt-old".into()),
             username: Some("old-user".into()),
-            uuid: Some(OLD_ID.into()),
             keyring: "ok".into(),
             generations: AuthGenerations {
                 session: 7,
@@ -159,7 +158,7 @@ fn session_daemon(
                 refresh_token: 13,
             },
             next_refresh_flight: 1,
-            ..AuthSession::default()
+            ..AuthSession::of(OLD_ID)
         }));
     if let Some(store_dir) = store_dir {
         builder = builder.store_dir(store_dir.to_path_buf());
@@ -176,9 +175,8 @@ fn expired_session(clock: &ParkingClock, uuid: Option<&str>) -> Sessions {
         access_expires_at: Some(clock.wall()),
         refresh_token: Some("rt-old".into()),
         username: Some("test-user".into()),
-        uuid: Some(uuid.unwrap_or(TEST_ID).to_string()),
         keyring: "ok".into(),
-        ..AuthSession::default()
+        ..AuthSession::of(uuid.unwrap_or(TEST_ID))
     })
 }
 
@@ -920,8 +918,8 @@ async fn reauthentication_during_refresh_keeps_new_session_and_rejects_old_compl
         SESSION_CHANGED_DURING_REFRESH
     );
     assert_eq!(
-        daemon.shared.lock().unwrap().auth.one().uuid.as_deref(),
-        Some(OLD_ID),
+        daemon.shared.lock().unwrap().auth.one().uuid,
+        OLD_ID,
         "the registered session carries its uuid"
     );
     {
@@ -997,7 +995,7 @@ fn a_refresh_rename_updates_the_index_mapping_in_place() {
         );
         let index = Index::load(&dir).unwrap();
         assert_eq!(index.entries().len(), 1, "one entry, moved — no twin");
-        let entry = index.get("NewName#2").expect("the entry follows the name");
+        let entry = entry_named(&index, "NewName#2").expect("the entry follows the name");
         assert_eq!(entry.uuid.as_deref(), Some("u-1"));
         door.finish().await;
     });
@@ -1035,8 +1033,7 @@ fn submit_resolves_the_account_against_the_live_session() {
     // Two sessions live: no selector is ambiguous for a token kind.
     daemon.shared.lock().unwrap().auth.replace(AuthSession {
         username: Some("Other#1".into()),
-        uuid: Some("uuid-Other#1".into()),
-        ..AuthSession::default()
+        ..AuthSession::of("uuid-Other#1")
     });
     let err = daemon.resolve_account("characters", None).unwrap_err();
     assert!(err.message.contains("several accounts"), "{err}");
@@ -1214,10 +1211,9 @@ async fn a_token_is_refused_once_the_session_no_longer_matches_the_job() {
     // Another account logging in changes nothing for old-user's jobs.
     daemon.shared.lock().unwrap().auth.replace(AuthSession {
         username: Some("new-user".into()),
-        uuid: Some("uuid-new-user".into()),
         access_token: Some("at-new".into()),
         access_expires_at: Some(daemon.choke.wall() + Duration::from_secs(3600)),
-        ..AuthSession::default()
+        ..AuthSession::of("uuid-new-user")
     });
     let (token, _) = daemon
         .valid_access_token(Some(OLD_ID), false, None)
@@ -1260,9 +1256,8 @@ async fn a_token_is_refused_once_the_session_no_longer_matches_the_job() {
 fn a_session_is_keyed_by_its_id_so_a_login_under_a_new_name_replaces_it() {
     let mut sessions = Sessions::with(AuthSession {
         username: Some("A#1".into()),
-        uuid: Some("u-a".into()),
         refresh_token: Some("rt-a".into()),
-        ..AuthSession::default()
+        ..AuthSession::of("u-a")
     });
     let before = sessions.find("u-a").unwrap().generations;
     assert!(sessions.find("A#1").is_none(), "no session is under a name");
@@ -1270,9 +1265,8 @@ fn a_session_is_keyed_by_its_id_so_a_login_under_a_new_name_replaces_it() {
     // (generations advance), never left beside a stale twin.
     sessions.replace(AuthSession {
         username: Some("B#2".into()),
-        uuid: Some("u-a".into()),
         refresh_token: Some("rt-b".into()),
-        ..AuthSession::default()
+        ..AuthSession::of("u-a")
     });
     assert_eq!(sessions.by_id.len(), 1);
     assert_eq!(sessions.usernames(), vec!["B#2".to_string()]);
@@ -1288,9 +1282,8 @@ fn a_session_is_keyed_by_its_id_so_a_login_under_a_new_name_replaces_it() {
     // Another account under the same name is another session.
     sessions.replace(AuthSession {
         username: Some("B#2".into()),
-        uuid: Some("u-c".into()),
         refresh_token: Some("rt-c".into()),
-        ..AuthSession::default()
+        ..AuthSession::of("u-c")
     });
     assert_eq!(sessions.by_id.len(), 2);
     assert_eq!(

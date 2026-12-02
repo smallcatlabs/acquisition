@@ -142,6 +142,17 @@ impl CredentialStore for RecordingCredentialStore {
     }
 }
 
+/// The index's entry now named `username`, for a test whose question is
+/// what name an account's row carries (a rename followed, an old name
+/// gone). A test reads it; nothing the daemon does finds a row by its
+/// name (C210, an account is its id on the socket).
+pub(super) fn entry_named<'a>(
+    index: &'a Index,
+    username: &str,
+) -> Option<&'a acquisition_store::AccountEntry> {
+    index.entries().iter().find(|e| e.username == username)
+}
+
 /// C135: the saves a store recorded, each secret read as the restore
 /// reads it and shown as the refresh token it holds.
 pub(super) fn saved_refresh_tokens(
@@ -492,7 +503,7 @@ pub(super) fn test_daemon_with(
         clock,
         config,
         test_log_path(),
-        Sessions::with(AuthSession::default()),
+        Sessions::with(AuthSession::of(HARNESS_ID)),
     )
 }
 
@@ -1095,6 +1106,9 @@ pub(super) fn tripwire_config() -> RailsConfig {
 /// to the daemon by one; the name is what a keyring entry, a token
 /// answer and the wire's record carry.
 pub(super) const TEST_ID: &str = "uuid-test-user";
+/// The id of a harness daemon's default session, which a test gives no
+/// name and no token: every session has its account's id.
+pub(super) const HARNESS_ID: &str = "uuid-harness";
 /// `other`'s id ([`two_accounts`]).
 pub(super) const OTHER_ID: &str = "uuid-other";
 /// `Alice#1234`'s id ([`live_sessions`]).
@@ -1117,7 +1131,7 @@ pub(super) fn logged_in(daemon: &mut Arc<Daemon>) {
 pub(super) fn logged_in_sessions() -> Sessions {
     let mut sessions = Sessions::with(AuthSession {
         refresh_token: Some("rt-old".into()),
-        ..AuthSession::default()
+        ..AuthSession::of(HARNESS_ID)
     });
     sessions.identify(TEST_ID, "test-user");
     sessions.keyring = "ok".into();
@@ -1143,10 +1157,9 @@ pub(super) fn on_disk(
 pub(super) fn live_sessions(clock: &ParkingClock) -> Sessions {
     Sessions::with(AuthSession {
         username: Some("Alice#1234".into()),
-        uuid: Some(ALICE_ID.into()),
         access_token: Some("at-test.Alice#1234".into()),
         access_expires_at: Some(clock.wall() + Duration::from_secs(3600)),
-        ..AuthSession::default()
+        ..AuthSession::of(ALICE_ID)
     })
 }
 
@@ -1158,9 +1171,8 @@ pub(super) fn two_accounts() -> Sessions {
     let mut sessions = logged_in_sessions();
     sessions.replace(AuthSession {
         username: Some("other".into()),
-        uuid: Some(OTHER_ID.into()),
         refresh_token: Some("rt-other".into()),
-        ..AuthSession::default()
+        ..AuthSession::of(OTHER_ID)
     });
     sessions
 }

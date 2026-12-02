@@ -1,14 +1,35 @@
 use super::*;
 
+/// A row an index file written before ids holds: a name and no id. No
+/// function writes one (a session has its account's id, C210), so a test
+/// puts it where such a file would have.
+fn leftover(idx: &mut Index, username: &str, persisted: bool, at: i64) {
+    idx.entries.push(AccountEntry {
+        username: username.into(),
+        last_login: at,
+        persisted,
+        uuid: None,
+        keyring_names: Vec::new(),
+        facts_file: None,
+    });
+    idx.save().unwrap();
+}
+
+/// The entry now named `username`, for a test whose question is the name
+/// a row carries; the index itself finds no row by its name alone.
+fn named<'a>(idx: &'a Index, username: &str) -> Option<&'a AccountEntry> {
+    idx.entries.iter().find(|e| e.username == username)
+}
+
 #[test]
 fn round_trip_and_resolution() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path();
     let mut idx = Index::load(dir).unwrap();
     assert_eq!(idx.resolve(None), Err(Resolve::Empty));
-    idx.upsert("Alice#1234", true, 10, &[]).unwrap();
+    leftover(&mut idx, "Alice#1234", true, 10);
     assert_eq!(idx.resolve(None).unwrap().username, "Alice#1234");
-    idx.upsert("Bob#0001", false, 20, &[]).unwrap();
+    leftover(&mut idx, "Bob#0001", false, 20);
     assert!(matches!(idx.resolve(None), Err(Resolve::Ambiguous(ref v)) if v.len() == 2));
     assert_eq!(idx.resolve(Some("alice")).unwrap().username, "Alice#1234");
     assert_eq!(
@@ -33,9 +54,11 @@ fn round_trip_and_resolution() {
         vec!["Alice#1234"]
     );
     let mut idx = idx;
-    idx.upsert("Bob#0001", true, 30, &[]).unwrap();
+    idx.record_login("Bob#0001", "u-bob", true, 30, &[])
+        .unwrap();
     assert_eq!(idx.persisted()[0].username, "Bob#0001");
-    idx.set_persisted("Bob#0001", false).unwrap();
+    idx.settle_keyring_names("u-bob", "Bob#0001", &[], &[], Some(false))
+        .unwrap();
     assert_eq!(idx.persisted().len(), 1);
     assert_eq!(
         account_path(dir, "Alice#1234").file_name().unwrap(),
@@ -50,7 +73,7 @@ fn record_login_requires_the_uuid_and_follows_renames() {
     let mut idx = Index::load(dir).unwrap();
     idx.record_login("Alice#1234", "u-alice", true, 10, &[])
         .unwrap();
-    let e = idx.get("Alice#1234").unwrap();
+    let e = named(&idx, "Alice#1234").unwrap();
     assert_eq!((e.uuid.as_deref(), e.persisted), (Some("u-alice"), true));
     assert_eq!(idx.resolve(Some("u-alice")).unwrap().username, "Alice#1234");
     // A later login with the same uuid under a new name is a rename:
@@ -62,20 +85,23 @@ fn record_login_requires_the_uuid_and_follows_renames() {
         idx.resolve(Some("u-alice")).unwrap().username,
         "Alicia#9999"
     );
-    assert!(idx.get("Alice#1234").is_none());
+    assert!(named(&idx, "Alice#1234").is_none());
     // C201: the renamed entry keeps the facts file it had, and names it.
-    let alicia = idx.get("Alicia#9999").unwrap();
+    let alicia = named(&idx, "Alicia#9999").unwrap();
     assert_eq!(alicia.facts_path(dir), account_path(dir, "Alice#1234"));
     assert_eq!(alicia.facts_file.as_deref(), Some("Alice_1234.db"));
     // A pre-uuid leftover entry gains its uuid in place.
-    idx.upsert("Bob#0001", true, 30, &[]).unwrap();
-    assert!(idx.get("Bob#0001").unwrap().uuid.is_none());
+    leftover(&mut idx, "Bob#0001", true, 30);
+    assert!(named(&idx, "Bob#0001").unwrap().uuid.is_none());
     idx.record_login("Bob#0001", "u-bob", true, 40, &[])
         .unwrap();
     assert_eq!(idx.entries().len(), 2);
-    assert_eq!(idx.get("Bob#0001").unwrap().uuid.as_deref(), Some("u-bob"));
+    assert_eq!(
+        named(&idx, "Bob#0001").unwrap().uuid.as_deref(),
+        Some("u-bob")
+    );
     // A rename onto a name a uuid-less leftover holds drops the twin.
-    idx.upsert("Cleo#0002", false, 50, &[]).unwrap();
+    leftover(&mut idx, "Cleo#0002", false, 50);
     idx.record_login("Cleo#0002", "u-alice", true, 60, &[])
         .unwrap();
     let cleos: Vec<_> = idx
@@ -114,7 +140,7 @@ fn c201_two_accounts_never_share_a_facts_file_and_each_keeps_its_own() {
     idx.record_login("old#1", "u-d", true, 6, &[]).unwrap();
     let idx = Index::load(dir).unwrap();
     let file = |uuid: &str| {
-        idx.find(Some(uuid), "")
+        idx.by_id(uuid)
             .unwrap()
             .facts_path(dir)
             .file_name()
@@ -126,8 +152,8 @@ fn c201_two_accounts_never_share_a_facts_file_and_each_keeps_its_own() {
         [file("u-a"), file("u-b"), file("u-c"), file("u-d")],
         ["Old_1.db", "New_2.db", "~facts-u-c.db", "~facts-u-d.db"]
     );
-    assert_eq!(idx.get("New#2").unwrap().uuid.as_deref(), Some("u-a"));
-    assert_eq!(idx.get("Old#1").unwrap().uuid.as_deref(), Some("u-c"));
+    assert_eq!(named(&idx, "New#2").unwrap().uuid.as_deref(), Some("u-a"));
+    assert_eq!(named(&idx, "Old#1").unwrap().uuid.as_deref(), Some("u-c"));
 }
 
 /// C201: an index holding no renamed account is written byte for byte as
@@ -140,9 +166,8 @@ fn c201_an_index_of_accounts_never_renamed_is_written_as_before() {
     let mut idx = Index::load(dir).unwrap();
     idx.record_login("Alice#1234", "u-alice", true, 10, &["Alice#1234".into()])
         .unwrap();
-    idx.upsert("Bob#0001", false, 20, &[]).unwrap();
-    idx.hold_keyring_name(Some("u-carol"), "Carol#3", None, 30)
-        .unwrap();
+    leftover(&mut idx, "Bob#0001", false, 20);
+    idx.hold_keyring_name("u-carol", "Carol#3", 30).unwrap();
     assert_eq!(
         std::fs::read_to_string(index_path(dir)).unwrap(),
         r#"{
@@ -172,6 +197,47 @@ fn c201_an_index_of_accounts_never_renamed_is_written_as_before() {
     }
   ]
 }"#
+    );
+}
+
+/// C210 (an account is its id on the socket): a session's index writes
+/// find its account's entry by the id. A name another account wears is
+/// never the entry: holding a keyring name for `u-b` as `Twin#1`, which
+/// `u-a` is named too, gives `u-b` an entry of its own and leaves
+/// `u-a`'s as it was, and a pass of clears for `u-b` settles `u-b`'s
+/// alone. An entry with no id, which an index file written before ids
+/// holds, is the same account's and is the one found.
+#[test]
+fn c210_a_sessions_index_writes_find_the_entry_by_its_id_never_by_a_shared_name() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut idx = Index::load(temp.path()).unwrap();
+    idx.record_login("Twin#1", "u-a", true, 1, &["Twin#1".into()])
+        .unwrap();
+    assert!(idx.find("u-b", "Twin#1").is_none());
+    idx.hold_keyring_name("u-b", "Twin#1", 2).unwrap();
+    idx.settle_keyring_names("u-b", "Twin#1", &[], &["Twin#1".into()], Some(false))
+        .unwrap();
+    let read = Index::load(temp.path()).unwrap();
+    let (a, b) = (read.by_id("u-a").unwrap(), read.by_id("u-b").unwrap());
+    assert_eq!(
+        (a.persisted, a.keyring_names.as_slice(), a.last_login),
+        (true, ["Twin#1".to_string()].as_slice(), 1),
+        "{a:?}"
+    );
+    assert_eq!(
+        (b.username.as_str(), b.persisted, b.keyring_names.is_empty()),
+        ("Twin#1", false, true),
+        "{b:?}"
+    );
+    assert_ne!(a.facts_name(), b.facts_name(), "each its own facts file");
+
+    leftover(&mut idx, "Old#9", true, 3);
+    idx.hold_keyring_name("u-c", "Old#9", 4).unwrap();
+    let entry = idx.find("u-c", "Old#9").unwrap();
+    assert_eq!(
+        (entry.uuid.as_deref(), entry.last_login, idx.entries().len()),
+        (None, 3, 3),
+        "the entry with no id is the account's, and no second one is made: {entry:?}"
     );
 }
 
@@ -242,7 +308,7 @@ fn c144_a_stop_after_the_renames_write_leaves_the_old_name_in_reach() {
         &["Alice#1".into(), "Alicia#2".into()],
     );
     let read = Index::load(dir).unwrap();
-    let entry = read.find(Some("u-a"), "Alicia#2").unwrap();
+    let entry = read.find("u-a", "Alicia#2").unwrap();
     assert_eq!(entry.username, "Alicia#2");
     for name in ["Alice#1", "Alicia#2"] {
         assert!(
@@ -266,9 +332,9 @@ fn c144_a_name_leaves_only_on_its_successful_clear() {
         )
         .unwrap();
     let mut idx = Index::load(dir).unwrap();
-    assert_eq!(idx.find(Some("u-a"), "x").unwrap().keyring_names, ["A#1"]);
+    assert_eq!(idx.find("u-a", "x").unwrap().keyring_names, ["A#1"]);
     idx.settle_keyring_names(
-        Some("u-a"),
+        "u-a",
         "x",
         &["B#2".into()],
         &["A#1".into(), "C#3".into()],
@@ -278,7 +344,7 @@ fn c144_a_name_leaves_only_on_its_successful_clear() {
     let text = std::fs::read_to_string(index_path(dir)).unwrap();
     assert!(!text.contains("\"keyring_name\""), "{text}");
     let read = Index::load(dir).unwrap();
-    let entry = read.get("C#3").unwrap();
+    let entry = named(&read, "C#3").unwrap();
     assert_eq!(entry.keyring_names, ["B#2"]);
     assert!(!entry.persisted);
 }
@@ -300,7 +366,8 @@ fn c144_a_crash_between_write_and_rename_leaves_the_index_whole() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path();
     let mut idx = Index::load(dir).unwrap();
-    idx.upsert("Alice#1234", true, 10, &[]).unwrap();
+    idx.record_login("Alice#1234", "u-alice", true, 10, &[])
+        .unwrap();
     let before = std::fs::read_to_string(index_path(dir)).unwrap();
 
     idx.entries.push(AccountEntry {
@@ -333,7 +400,7 @@ fn c144_two_accounts_saving_at_once_never_tear_the_index() {
     let dir = temp.path().to_path_buf();
     Index::load(&dir)
         .unwrap()
-        .upsert("seed", false, 0, &[])
+        .record_login("seed", "u-seed", false, 0, &[])
         .unwrap();
     // Scoped: every thread has finished before the folder goes, a
     // panicking one included.
@@ -343,7 +410,8 @@ fn c144_two_accounts_saving_at_once_never_tear_the_index() {
             s.spawn(move || {
                 for at in 0..50 {
                     let mut idx = Index::load(dir).unwrap();
-                    idx.upsert(name, at % 2 == 0, at, &[]).unwrap();
+                    idx.record_login(name, &format!("u-{name}"), at % 2 == 0, at, &[])
+                        .unwrap();
                 }
             });
         }

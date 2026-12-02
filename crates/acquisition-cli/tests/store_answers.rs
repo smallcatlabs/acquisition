@@ -367,7 +367,7 @@ fn accounts_json_is_the_layers_document_and_the_text_counts_what_it_left_out() {
     let refreshed = harness::now() - 19 * 86_400;
     Index::load(&mock)
         .unwrap()
-        .upsert("Exile00", false, refreshed, &[])
+        .record_login("Exile00", "u-0", false, refreshed, &[])
         .unwrap();
     let text = String::from_utf8_lossy(&acq(&base, &["accounts", "--expand"]).stdout).to_string();
     let row = text
@@ -391,7 +391,7 @@ fn two_runs_in_one_test_say_one_age_and_their_documents_are_equal_whole() {
     let mock = world(&base, |_, _| {});
     Index::load(&mock)
         .unwrap()
-        .upsert(USER, false, harness::now() - 89, &[])
+        .record_login(USER, UUID, false, harness::now() - 89, &[])
         .unwrap();
     let first = sole_json(&acq(&base, &["accounts", "--json"]));
     let second = sole_json(&acq(&base, &["accounts", "--json"]));

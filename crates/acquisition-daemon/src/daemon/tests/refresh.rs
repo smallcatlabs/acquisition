@@ -672,7 +672,7 @@ async fn a_bare_harness_daemon_saves_a_rotated_token_into_the_test_store() {
 fn indexed_sessions() -> Sessions {
     let mut sessions = Sessions::with(AuthSession {
         refresh_token: Some("rt-old".into()),
-        ..AuthSession::default()
+        ..AuthSession::of(HARNESS_ID)
     });
     sessions.identify("u-1", "test-user");
     sessions.keyring = "ok".into();
@@ -1073,10 +1073,10 @@ fn c144_a_rename_whose_old_clear_fails_stays_in_the_logouts_reach() {
             {
                 let index = Index::load(&dir).unwrap();
                 assert!(
-                    index.get("test-user").is_none(),
+                    entry_named(&index, "test-user").is_none(),
                     "the entry follows the uuid"
                 );
-                let entry = index.get("NewName#2").unwrap();
+                let entry = entry_named(&index, "NewName#2").unwrap();
                 assert!(entry.persisted);
                 assert!(
                     entry.keyring_names.iter().any(|n| n == "test-user"),
@@ -1102,7 +1102,7 @@ fn c144_a_rename_whose_old_clear_fails_stays_in_the_logouts_reach() {
                 "no entry is left behind"
             );
             let index = Index::load(&dir).unwrap();
-            let entry = index.get("NewName#2").unwrap();
+            let entry = entry_named(&index, "NewName#2").unwrap();
             assert!(!entry.persisted);
             assert!(
                 entry.keyring_names.is_empty(),
@@ -1139,7 +1139,7 @@ fn c144_two_renames_whose_clears_fail_keep_every_name_in_reach() {
         assert_eq!(read.entries.lock().unwrap().len(), 3);
         {
             let index = Index::load(&dir).unwrap();
-            let entry = index.get("C#3").unwrap();
+            let entry = entry_named(&index, "C#3").unwrap();
             for name in ["test-user", "B#2", "C#3"] {
                 assert!(
                     entry.keyring_reach().iter().any(|n| n == name),
@@ -1165,7 +1165,7 @@ fn c144_two_renames_whose_clears_fail_keep_every_name_in_reach() {
             read.entries.lock().unwrap()
         );
         let index = Index::load(&dir).unwrap();
-        let entry = index.get("C#3").unwrap();
+        let entry = entry_named(&index, "C#3").unwrap();
         assert!(!entry.persisted);
         assert!(entry.keyring_names.is_empty(), "{entry:?}");
         door.finish().await;
@@ -1193,10 +1193,7 @@ fn c144_a_logout_after_an_unindexed_rename_finds_the_account_by_its_uuid() {
         assert_eq!(check(&mut door).await, "B#2");
         drop(frozen);
         assert_eq!(
-            Index::load(&dir)
-                .unwrap()
-                .get("test-user")
-                .map(|e| e.persisted),
+            entry_named(&Index::load(&dir).unwrap(), "test-user").map(|e| e.persisted),
             Some(true),
             "the rename's index write failed"
         );
@@ -1312,9 +1309,7 @@ fn the_printed_retry_runs_after_a_rename_whose_index_write_failed() {
         drop(frozen);
         {
             let index = Index::load(&dir).unwrap();
-            let entry = index
-                .get("test-user")
-                .expect("the index still names test-user");
+            let entry = entry_named(&index, "test-user").expect("the index still names test-user");
             assert_eq!(entry.keyring_reach(), ["test-user"], "{entry:?}");
         }
 
@@ -1326,7 +1321,7 @@ fn the_printed_retry_runs_after_a_rename_whose_index_write_failed() {
         assert_eq!(*kind, ErrorKind::Internal, "{message}");
         {
             let index = Index::load(&dir).unwrap();
-            let entry = index.get("test-user").unwrap();
+            let entry = entry_named(&index, "test-user").unwrap();
             assert!(
                 entry.keyring_names.iter().any(|n| n == "B#2"),
                 "the failed clear holds B: {entry:?}"
@@ -1369,7 +1364,7 @@ fn the_printed_retry_runs_after_a_rename_whose_index_write_failed() {
             read.entries.lock().unwrap()
         );
         let index = Index::load(&dir).unwrap();
-        let entry = index.get("test-user").unwrap();
+        let entry = entry_named(&index, "test-user").unwrap();
         assert!(!entry.persisted);
         assert!(entry.keyring_names.is_empty(), "B is released: {entry:?}");
         door.finish().await;
@@ -1450,7 +1445,7 @@ async fn c144_a_logout_where_a_refresh_releases_the_lock_keeps_its_mark() {
     );
     assert!(daemon.shared.lock().unwrap().auth.find("u-1").is_none());
     let index = Index::load(&dir).unwrap();
-    let entry = index.get("test-user").unwrap();
+    let entry = entry_named(&index, "test-user").unwrap();
     assert!(
         !entry.persisted,
         "the logout's mark stands: no start restores the account"
@@ -1815,9 +1810,7 @@ fn items_of(file: &std::path::Path) -> std::collections::BTreeMap<String, (i64, 
 /// The id the index under `dir` holds for the account named `name`, as
 /// a frontend's door reads it.
 fn indexed_id(dir: &std::path::Path, name: &str) -> String {
-    Index::load(dir)
-        .unwrap()
-        .get(name)
+    entry_named(&Index::load(dir).unwrap(), name)
         .and_then(|entry| entry.uuid.clone())
         .unwrap_or_else(|| panic!("the index holds {name} with its id"))
 }
@@ -1939,7 +1932,7 @@ fn c201_a_renamed_account_keeps_its_history() {
         });
 
     let index = Index::load(&dir).unwrap();
-    let entry = index.get("New#2").expect("the index follows the new name");
+    let entry = entry_named(&index, "New#2").expect("the index follows the new name");
     assert_eq!(
         entry.facts_path(&dir),
         old,
@@ -1984,7 +1977,10 @@ async fn c201_landings_across_a_rename_whose_index_write_failed_keep_one_file() 
         .record_login("test-user", "u-1", true, 2, &[])
         .unwrap();
     let first = account_path(&dir, "First#0");
-    assert_eq!(index.get("test-user").unwrap().facts_path(&dir), first);
+    assert_eq!(
+        entry_named(&index, "test-user").unwrap().facts_path(&dir),
+        first
+    );
     let (transport, requests, ends) = scripted_transport(vec![renamed_answer("New#2")]);
     let (mut daemon, log_path) = test_daemon_with(
         Boundary::Function,
@@ -2010,7 +2006,7 @@ async fn c201_landings_across_a_rename_whose_index_write_failed_keep_one_file() 
     drop(frozen);
     assert_eq!(username, "New#2");
     assert!(
-        Index::load(&dir).unwrap().get("test-user").is_some(),
+        entry_named(&Index::load(&dir).unwrap(), "test-user").is_some(),
         "the rename's index write failed"
     );
     let params = json!({ "realm": "pc", "league": "Standard" });

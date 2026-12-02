@@ -35,8 +35,8 @@ pub struct AccountEntry {
     /// GGG username as the token response reports it: `name#discriminator`.
     pub username: String,
     /// Unix seconds of the most recent sign-in or token refresh: a login
-    /// ([`Index::record_login`]) and a refresh's persist ([`Index::upsert`])
-    /// both write it.
+    /// and a refresh's persist both write it, through
+    /// [`Index::record_login`].
     pub last_login: i64,
     /// A refresh token for this account is in the keyring. False for
     /// one-off sessions (`ACQ_NO_KEYRING`, a failed keyring save) and after
@@ -424,37 +424,32 @@ impl Index {
         &self.entries
     }
 
-    pub fn get(&self, username: &str) -> Option<&AccountEntry> {
-        self.entries.iter().find(|e| e.username == username)
-    }
-
     /// The entry of the account `id` (C50, the stable account key): the
     /// one carrying it as its uuid, compared whole.
     pub fn by_id(&self, id: &str) -> Option<&AccountEntry> {
         self.entries.iter().find(|e| e.uuid.as_deref() == Some(id))
     }
 
-    /// The account's entry by its stable key (C50): the entry carrying
-    /// `uuid` when there is one, otherwise the one named `username`. A
-    /// session's username can run ahead of the index (a rename whose
-    /// index write failed), its uuid cannot. An entry named `username`
-    /// under another uuid is another account's (C210, an account is its
-    /// id on the socket) and is never the answer for `uuid`.
-    pub fn find(&self, uuid: Option<&str>, username: &str) -> Option<&AccountEntry> {
+    /// The entry of the account `uuid`, known as `username` now (C50,
+    /// the stable account key): the one carrying the uuid; else one
+    /// named `username` that carries none, which an index file written
+    /// before ids holds for the same account and [`Self::record_login`]
+    /// adopts. An entry named `username` under another uuid is another
+    /// account's (C210, an account is its id on the socket) and is never
+    /// the answer, and no entry is found by its name alone.
+    pub fn find(&self, uuid: &str, username: &str) -> Option<&AccountEntry> {
         self.position(uuid, username).map(|i| &self.entries[i])
     }
 
-    fn position(&self, uuid: Option<&str>, username: &str) -> Option<usize> {
-        uuid.and_then(|uuid| {
-            self.entries
-                .iter()
-                .position(|e| e.uuid.as_deref() == Some(uuid))
-        })
-        .or_else(|| {
-            self.entries
-                .iter()
-                .position(|e| e.username == username && (uuid.is_none() || e.uuid.is_none()))
-        })
+    fn position(&self, uuid: &str, username: &str) -> Option<usize> {
+        self.entries
+            .iter()
+            .position(|e| e.uuid.as_deref() == Some(uuid))
+            .or_else(|| {
+                self.entries
+                    .iter()
+                    .position(|e| e.username == username && e.uuid.is_none())
+            })
     }
 
     /// C201: the name of the facts file the account `uuid`, known as
@@ -563,26 +558,15 @@ impl Index {
     }
 
     /// C144 — the index knows a name before the keyring does: `username`,
-    /// about to hold a credential for the account, joins the held names of
-    /// the account's entry (found by `uuid`, else by `username`, else by
-    /// `old_name`, the name a rename leaves) in one write, made before the
-    /// save; an account the index does not list yet gets a not-persisted
-    /// entry holding it. A name already in the entry's reach needs no
-    /// write. A failed write is the caller's cue not to save.
-    pub fn hold_keyring_name(
-        &mut self,
-        uuid: Option<&str>,
-        username: &str,
-        old_name: Option<&str>,
-        at: i64,
-    ) -> Result<()> {
+    /// about to hold a credential for the account `uuid`, joins the held
+    /// names of the account's entry ([`Self::find`]) in one write, made
+    /// before the save; an account the index does not list yet gets a
+    /// not-persisted entry holding it. A name already in the entry's
+    /// reach needs no write. A failed write is the caller's cue not to
+    /// save.
+    pub fn hold_keyring_name(&mut self, uuid: &str, username: &str, at: i64) -> Result<()> {
         let name = [username.to_string()];
-        // C201: a new entry for a known uuid takes the file it would have
-        let file = uuid.map(|uuid| self.facts_for(uuid, username));
-        let found = self.position(uuid, username).or_else(|| {
-            old_name.and_then(|old| self.entries.iter().position(|e| e.username == old))
-        });
-        match found {
+        match self.position(uuid, username) {
             Some(i) => {
                 let e = &mut self.entries[i];
                 if e.keyring_reach().iter().any(|n| n == username) {
@@ -591,63 +575,22 @@ impl Index {
                 e.hold(&name);
             }
             None => {
+                // C201: a new entry takes the file the account would have
+                let file = self.facts_for(uuid, username);
                 let mut e = AccountEntry {
                     username: username.to_string(),
                     last_login: at,
                     persisted: false,
-                    uuid: uuid.map(str::to_string),
+                    uuid: Some(uuid.to_string()),
                     keyring_names: Vec::new(),
                     facts_file: None,
                 };
                 e.hold(&name);
-                if let Some(file) = file {
-                    e.keep_facts(file);
-                }
+                e.keep_facts(file);
                 self.entries.push(e);
             }
         }
         self.save()
-    }
-
-    /// Refresh-path bookkeeping (last login / keyring state) for an entry a
-    /// completed login already created. Never invents a uuid. `hold` as
-    /// [`Self::record_login`] takes it, in the same write.
-    pub fn upsert(
-        &mut self,
-        username: &str,
-        persisted: bool,
-        at: i64,
-        hold: &[String],
-    ) -> Result<()> {
-        match self.entries.iter_mut().find(|e| e.username == username) {
-            Some(e) => {
-                e.last_login = at;
-                e.persisted = persisted;
-                e.hold(hold);
-            }
-            None => {
-                let mut e = AccountEntry {
-                    username: username.to_string(),
-                    last_login: at,
-                    persisted,
-                    uuid: None,
-                    keyring_names: Vec::new(),
-                    facts_file: None,
-                };
-                e.hold(hold);
-                self.entries.push(e);
-            }
-        }
-        self.save()
-    }
-
-    /// Logout or a dead grant: the keyring no longer holds this account.
-    pub fn set_persisted(&mut self, username: &str, persisted: bool) -> Result<()> {
-        if let Some(e) = self.entries.iter_mut().find(|e| e.username == username) {
-            e.persisted = persisted;
-            self.save()?;
-        }
-        Ok(())
     }
 
     /// C144 — what a pass of keyring clears did, for the account's entry
@@ -657,7 +600,7 @@ impl Index {
     /// never leaves on a failed clear. No entry, nothing to write.
     pub fn settle_keyring_names(
         &mut self,
-        uuid: Option<&str>,
+        uuid: &str,
         username: &str,
         failed: &[String],
         cleared: &[String],

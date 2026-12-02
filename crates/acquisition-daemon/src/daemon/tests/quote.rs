@@ -97,7 +97,9 @@ fn quote_projects_per_scope_reserves_nothing_and_names_what_it_cannot_see() {
         assert!(learned.observed_seconds_ago.is_some());
         assert!(learned.notes.is_empty(), "{:?}", learned.notes);
         // The unlearned route is unquotable and says so, never guessed.
-        assert_eq!(unknown.key, "character-list");
+        // the key is the route and the account the quote is for, the
+        // harness's one session
+        assert_eq!(unknown.key, format!("character-list@{HARNESS_ID}"));
         assert_eq!(unknown.policy, None);
         assert_eq!(unknown.eta_seconds, None);
         assert_eq!(unknown.observed_seconds_ago, None);
@@ -370,8 +372,7 @@ async fn quote_counts_queued_jobs_ahead_and_keys_scopes_per_account() {
     // empty quote never guesses its headline account.
     daemon.shared.lock().unwrap().auth.replace(AuthSession {
         username: Some("Bob#9".into()),
-        uuid: Some("uuid-Bob#9".into()),
-        ..Default::default()
+        ..AuthSession::of("uuid-Bob#9")
     });
     match daemon
         .handle_request(

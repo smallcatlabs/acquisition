@@ -124,7 +124,7 @@ impl Daemon {
     /// renames follow. The token is saved under `username`; a failed save clears the entry it
     /// would have replaced, which holds a token the grant rotated away or
     /// the previous login's. The account index then records the login at
-    /// `at` (by the uuid when there is one, so a rename moves the entry)
+    /// `at` (by the account's uuid, so a rename moves the entry)
     /// and, in that same write, every name a keyring entry for the
     /// account may now be under (`AccountEntry::keyring_names`): the name
     /// just saved, the session's old name (`old_name`, a refresh that
@@ -140,7 +140,7 @@ impl Daemon {
         credentials: &held::CredentialsHeld<'_>,
         username: &str,
         entry: &auth::KeyringEntry,
-        uuid: Option<&str>,
+        uuid: &str,
         old_name: Option<&str>,
         at: i64,
     ) -> Persisted {
@@ -150,11 +150,9 @@ impl Daemon {
         if let Some(dir) = &self.store_dir
             && let Ok(index) = Index::load(dir)
         {
-            let known = index.entries().iter().filter(|e| match uuid {
-                Some(uuid) => e.uuid.as_deref() == Some(uuid),
-                None => e.username == username || Some(e.username.as_str()) == old_name,
-            });
-            for entry in known {
+            // The account's entry is the one carrying its id (C210): a
+            // name another account wears is never this account's reach.
+            if let Some(entry) = index.by_id(uuid) {
                 for name in entry.keyring_reach() {
                     if !old_names.contains(&name) {
                         old_names.push(name);
@@ -167,7 +165,7 @@ impl Daemon {
         // cannot hold it means no save, so no credential lands where no
         // verb can find it. The session keeps its tokens in memory.
         if let Err(e) = self.index_apply(credentials, |index| {
-            index.hold_keyring_name(uuid, username, old_name, at)
+            index.hold_keyring_name(uuid, username, at)
         }) {
             return Persisted {
                 keyring: format!("unavailable: not saved, the account index could not hold its name: {e}"),
@@ -209,9 +207,8 @@ impl Daemon {
         if persisted {
             hold.push(username.to_string());
         }
-        let indexed = self.index_apply(credentials, |index| match uuid {
-            Some(uuid) => index.record_login(username, uuid, persisted, at, &hold),
-            None => index.upsert(username, persisted, at, &hold),
+        let indexed = self.index_apply(credentials, |index| {
+            index.record_login(username, uuid, persisted, at, &hold)
         });
         if indexed.is_ok() {
             for old in &old_names {
@@ -633,7 +630,7 @@ impl Daemon {
                 credentials,
                 &landing.username,
                 &landing.entry,
-                landing.uuid.as_deref(),
+                &landing.uuid,
                 landing.old_name.as_deref(),
                 self.unix_now(),
             );
@@ -690,7 +687,7 @@ impl Daemon {
 struct Landing {
     username: String,
     entry: auth::KeyringEntry,
-    uuid: Option<String>,
+    uuid: String,
     old_name: Option<String>,
 }
 

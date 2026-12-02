@@ -845,13 +845,13 @@ pub(super) fn restore_sessions(
             // C201: each account's id names the file its entry does
             sessions.facts = FactsBinding::of(&index);
             for entry in index.persisted() {
-                if entry.uuid.is_none() {
+                let Some(id) = entry.uuid.as_deref() else {
                     log.push(format!(
                         "ACCOUNTS: {} has no id on record, so its session is not restored: log in again (`acq auth`)",
                         entry.username
                     ));
                     continue;
-                }
+                };
                 match load_reached(store, service, &index, entry, wall, log) {
                     Ok(Some(secret)) => {
                         let kept = auth::KeyringEntry::from_secret(&secret, wall);
@@ -861,9 +861,8 @@ pub(super) fn restore_sessions(
                             access_expires_at: expires,
                             refresh_token: Some(kept.refresh_token),
                             username: Some(entry.username.clone()),
-                            uuid: entry.uuid.clone(),
                             keyring: "ok".into(),
-                            ..AuthSession::default()
+                            ..AuthSession::of(id)
                         });
                     }
                     Ok(None) => {

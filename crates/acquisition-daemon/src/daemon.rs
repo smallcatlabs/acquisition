@@ -525,7 +525,6 @@ struct Staging {
     refresh_token: auth::Secret,
 }
 
-#[derive(Default)]
 struct AuthSession {
     access_token: Option<auth::Secret>,
     /// Wall-clock, not `Instant`: on macOS a monotonic clock does not advance
@@ -542,10 +541,11 @@ struct AuthSession {
     /// login's profile fetch delivered, or the one a restored session's
     /// index entry carries; the session's key, the `account` of its jobs
     /// and what its routes, its closures and its dead-grant mark are
-    /// filed under (C210, C211). `None` only for a test's anonymous
-    /// session: a login registers no session without it, and an index
-    /// entry that has none restores none.
-    uuid: Option<String>,
+    /// filed under (C210, C211). Every session has one
+    /// ([`AuthSession::of`]): a login registers no session before its
+    /// profile delivers it, and an index entry that has none restores
+    /// none.
+    uuid: String,
     /// "ok" or an error description shown in `auth status`.
     keyring: String,
     generations: AuthGenerations,
@@ -604,9 +604,8 @@ fn no_session(id: &str) -> Refusal {
 }
 
 impl Sessions {
-    /// Invariant: a session's map key is its account's id, its `uuid`
-    /// (a test's anonymous session, which has none, is under the empty
-    /// key). Every insert goes through `replace`, and nothing moves a
+    /// Invariant: a session's map key is its account's id, its `uuid`.
+    /// Every insert goes through `replace`, and nothing moves a
     /// session: a refresh that reports a new username changes the
     /// session's `username` alone (C210), so lookups can trust the key.
     fn find(&self, id: &str) -> Option<&AuthSession> {
@@ -707,8 +706,8 @@ impl Sessions {
             };
             session.next_refresh_flight = old.next_refresh_flight;
         }
-        if let (Some(id), Some(username)) = (&session.uuid, &session.username) {
-            self.facts.bind_unbound(id, username);
+        if let Some(username) = &session.username {
+            self.facts.bind_unbound(&session.uuid, username);
         }
         self.last_login = Some(key.clone());
         self.by_id.entry(key).or_insert(session)
@@ -737,14 +736,14 @@ impl Sessions {
         self.by_id.values_mut().next().expect("one")
     }
 
-    /// Test helper: the sole session, a harness daemon's anonymous one,
+    /// Test helper: the sole session, a harness daemon's default one,
     /// made the account `id` known as `username`, under its id as a
     /// login would have registered it.
     #[cfg(test)]
     fn identify(&mut self, id: &str, username: &str) {
         assert_eq!(self.by_id.len(), 1, "exactly one session expected");
         let (_, mut session) = self.by_id.drain().next().expect("one");
-        session.uuid = Some(id.to_string());
+        session.uuid = id.to_string();
         session.username = Some(username.to_string());
         self.facts.bind_unbound(id, username);
         self.last_login = Some(id.to_string());
@@ -753,10 +752,27 @@ impl Sessions {
 }
 
 impl AuthSession {
-    /// The session's key in [`Sessions`]: its account's id; empty for a
-    /// test's anonymous session, which has none.
+    /// A session of the account `id` that holds nothing yet: no token,
+    /// no name, no keyring word. The one way a session is made, so none
+    /// exists without its account's id (C210, an account is its id on
+    /// the socket); a caller fills in what it holds.
+    fn of(id: &str) -> AuthSession {
+        AuthSession {
+            access_token: None,
+            access_expires_at: None,
+            refresh_token: None,
+            username: None,
+            uuid: id.to_string(),
+            keyring: String::new(),
+            generations: AuthGenerations::default(),
+            refresh_flight: None,
+            next_refresh_flight: 0,
+        }
+    }
+
+    /// The session's key in [`Sessions`]: its account's id.
     fn key(&self) -> String {
-        self.uuid.clone().unwrap_or_default()
+        self.uuid.clone()
     }
 
     /// C135: the keyring entry for the tokens this session holds, the
@@ -765,7 +781,7 @@ impl AuthSession {
     fn keyring_entry(&self) -> Option<auth::KeyringEntry> {
         let refresh_token = self.refresh_token.clone()?;
         let access = self.access_token.clone().zip(self.access_expires_at);
-        Some(auth::KeyringEntry::new(refresh_token, access).held_for(self.uuid.as_deref()))
+        Some(auth::KeyringEntry::new(refresh_token, access).held_for(&self.uuid))
     }
 
     fn advance_access_token(&mut self) {
@@ -1688,7 +1704,7 @@ impl Daemon {
             // account: it would slip past the token-time check. With
             // several sessions live, nothing is guessed.
             None if !self.kind_needs_account(kind) => Ok(None),
-            None => s.auth.get(None).map(|session| session.uuid.clone()),
+            None => s.auth.get(None).map(|session| Some(session.uuid.clone())),
         }
     }
 

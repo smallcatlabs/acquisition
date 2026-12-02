@@ -94,7 +94,7 @@ fn stale_session(clock: &ParkingClock) -> Sessions {
         access_expires_at: Some(clock.wall() + Duration::from_secs(3600)),
         refresh_token: Some("rt-old".into()),
         keyring: "ok".into(),
-        ..AuthSession::default()
+        ..AuthSession::of(HARNESS_ID)
     });
     sessions.identify("uuid-scenario-user", "scenario-user");
     sessions
