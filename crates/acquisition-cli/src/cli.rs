@@ -905,6 +905,15 @@ A league entry names tabs, characters or both. Nothing is fetched by setting a p
         #[arg(long)]
         replace: bool,
     },
+    /// Remove the policy: the account is then as one that never wrote
+    /// one. Prints what it removed and the command that puts it back. A
+    /// clear takes a revision too, so the next write's revision continues
+    /// from it.
+    Clear {
+        /// Only clear exactly this revision; see `set`.
+        #[arg(long)]
+        if_revision: Option<i64>,
+    },
 }
 
 /// `acq submit`'s kind: the protocol's list, the words the daemon's

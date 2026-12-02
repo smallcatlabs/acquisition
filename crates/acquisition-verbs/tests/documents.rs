@@ -492,7 +492,7 @@ fn a_blind_policy_write_over_a_stored_row_this_build_cannot_read_is_refused() {
             .set_policy(&policy(), Expect::Current, write)
             .unwrap_err();
         assert!(
-            matches!(&fault, Fault::UnreadablePolicy { username, revision: 1, .. } if username == USER),
+            matches!(fault.downcast_ref(), Some(Fault::UnreadablePolicy { username, revision: 1, .. }) if username == USER),
             "{fault}"
         );
     }
@@ -505,7 +505,8 @@ fn a_blind_policy_write_over_a_stored_row_this_build_cannot_read_is_refused() {
     let fault = account
         .set_policy(&policy(), Expect::Create, PolicyWrite::Replace)
         .unwrap_err();
-    assert!(matches!(fault, Fault::Policy(_)), "{fault}");
+    let doc = acquisition_verbs::refusal::document(&fault, &Plain);
+    assert_eq!(doc["kind"], "conflict", "{doc}");
     assert_eq!(
         Annotations::open_for(&s.mock, UUID)
             .unwrap()
@@ -529,7 +530,10 @@ fn a_policy_write_is_validated_and_compares_its_revision() {
     let fault = account
         .set_policy(&typo, Expect::Current, PolicyWrite::Merge)
         .unwrap_err();
-    assert!(matches!(fault, Fault::Policy(_)), "{fault}");
+    assert!(
+        matches!(fault.downcast_ref(), Some(Fault::Policy(_))),
+        "{fault}"
+    );
     assert!(account.policy().unwrap().is_none());
     let first = account
         .set_policy(&policy(), Expect::Current, PolicyWrite::Merge)
@@ -2421,6 +2425,7 @@ impl acquisition_verbs::refusal::Surface for Plain {
             Way::PriceSet { .. } => Some("price_set"),
             Way::PriceClear { .. } => Some("price_clear"),
             Way::PolicySet { .. } => Some("set_sync_policy"),
+            Way::PolicyClear { .. } => Some("policy_clear"),
             Way::Submit { .. } => Some("submit_job"),
             Way::Result { .. } => Some("job_result"),
             Way::Accounts => Some("accounts"),
@@ -2780,7 +2785,9 @@ fn a_not_found_offers_what_would_find_it_in_the_scope_it_carries() {
 }
 
 /// C11: a policy write refused for its revision is `conflict`, with the
-/// stored row's revision and the row itself as `policy` prints it.
+/// stored row's revision and the row itself as `policy` prints it, and
+/// offers the same write, whole as it was asked, over that revision: the
+/// offer a price's and a saved search's conflict make, which lands.
 #[test]
 fn a_policy_write_refused_for_its_revision_is_a_conflict_with_the_row() {
     let s = scratch();
@@ -2792,7 +2799,7 @@ fn a_policy_write_refused_for_its_revision_is_a_conflict_with_the_row() {
     let fault = account
         .set_policy(&policy(), Expect::Exactly(7), PolicyWrite::Replace)
         .unwrap_err();
-    let doc = acquisition_verbs::refusal::document(&fault.into(), &Plain);
+    let doc = acquisition_verbs::refusal::document(&fault, &Plain);
     assert_eq!(doc["kind"], "conflict", "{doc}");
     assert_eq!(doc["revision"], 1, "{doc}");
     // the row as it stands, its times in words at the refusal's (C163)
@@ -2806,6 +2813,22 @@ fn a_policy_write_refused_for_its_revision_is_a_conflict_with_the_row() {
         doc["error"],
         "the sync policy is at revision 1 (re-read and retry)"
     );
+    let offered = fault
+        .downcast_ref::<acquisition_verbs::refusal::Pointed>()
+        .map(|p| p.ways[0].0.clone());
+    let Some(Way::PolicySet {
+        value,
+        if_revision: 1,
+        replace: true,
+        ..
+    }) = offered
+    else {
+        panic!("no write offered: {doc}");
+    };
+    let row = account
+        .set_policy(&value, Expect::Exactly(1), PolicyWrite::Replace)
+        .unwrap();
+    assert_eq!(row.row.revision, 2);
 }
 
 /// The one rule both surfaces repeat a request read whole by: the
@@ -2841,11 +2864,14 @@ fn a_request_read_whole_is_repeated_as_another_account_by_one_rule() {
 /// policy at 2; a second writer lands 3; a write naming 2 is the conflict
 /// carrying 3, and one naming 3 reports 3 as its prior — never the row the
 /// agent read. A first write's prior is absent whatever stands, so its
-/// receipt names no undo and says why (`no_undo`); a later write's `undo`
+/// undo is the clear at the revision it wrote; a later write's `undo`
 /// writes the prior back whole over the revision it left, and lands. The
 /// `target` is the account and the realms the write replaced; `written`
 /// the row now standing, beside the flattened row whose `revision` is the
-/// next write's. A prior this build cannot read has no undo either.
+/// next write's. A prior this build cannot read has no undo. The clear
+/// takes the same shape: a stale revision is the conflict offering the
+/// same clear at the one that stands; the account cleared compiles as one
+/// with no policy; and the clear's undo, a create, puts the policy back.
 #[test]
 fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_undo() {
     use acquisition_verbs::receipt;
@@ -2859,6 +2885,7 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
                 account: who,
                 value,
                 if_revision,
+                replace: true,
             },
             _,
         )) = receipt::policy_undo(written)
@@ -2883,12 +2910,12 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
     assert_eq!(doc["revision"], json!(1));
     assert_eq!(doc["written"]["revision"], json!(1));
     assert_eq!(doc["target"], json!({ "account": USER, "realms": ["pc"] }));
-    assert_eq!(doc.get("undo"), None, "{doc}");
-    assert!(
-        doc["no_undo"]
-            .as_str()
-            .is_some_and(|s| s.contains("no verb clears a policy")),
-        "{doc}"
+    assert_eq!(
+        receipt::policy_undo(&first).map(|(way, _)| way),
+        Ok(Way::PolicyClear {
+            account: USER.into(),
+            if_revision: 1
+        })
     );
 
     // An agent reads 2 ...
@@ -2921,7 +2948,7 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
     let stale = account
         .set_policy(&poe2, Expect::Exactly(2), PolicyWrite::Merge)
         .unwrap_err();
-    let refused = acquisition_verbs::refusal::document(&stale.into(), &surface);
+    let refused = acquisition_verbs::refusal::document(&stale, &surface);
     assert_eq!(
         (
             &refused["kind"],
@@ -2965,6 +2992,60 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
         doc["no_undo"],
         json!("the prior policy cannot be put back: this build cannot read it")
     );
+
+    // A clear naming a revision that moved is the conflict, offering the
+    // same clear at the one that stands, which lands.
+    let stale = account.clear_policy(Expect::Exactly(6)).unwrap_err();
+    let offered = stale
+        .downcast_ref::<acquisition_verbs::refusal::Pointed>()
+        .map(|p| p.ways.clone());
+    let clear_at_7 = Way::PolicyClear {
+        account: USER.into(),
+        if_revision: 7,
+    };
+    assert_eq!(
+        offered.as_ref().map(|ways| &ways[0].0),
+        Some(&clear_at_7),
+        "{stale}"
+    );
+    let refused = acquisition_verbs::refusal::document(&stale, &surface);
+    assert_eq!(
+        (&refused["kind"], &refused["revision"]),
+        (&json!("conflict"), &json!(7))
+    );
+    let cleared = account.clear_policy(Expect::Exactly(7)).unwrap();
+    let doc = serde_json::to_value(receipt::policy_cleared(&cleared, &surface)).unwrap();
+    assert_eq!(
+        (&doc["written"], &doc["revision"], &doc["target"]["realms"]),
+        (&Value::Null, &json!(8), &json!(["pc"])),
+        "{doc}"
+    );
+    assert_eq!(unaged(&cleared.prior), unaged(&over.row));
+    // The account is as one that never wrote a policy.
+    assert!(account.policy().unwrap().is_none());
+    let fault = account
+        .open()
+        .unwrap()
+        .compile(Realm::Pc, "Standard", 2_000)
+        .unwrap_err();
+    assert!(matches!(fault, Fault::NoSyncPolicy { .. }), "{fault}");
+    // Its undo, a create of the policy cleared, puts it back.
+    let Ok((
+        Way::PolicySet {
+            value,
+            if_revision: 0,
+            replace: true,
+            ..
+        },
+        _,
+    )) = receipt::policy_cleared_undo(&cleared)
+    else {
+        panic!("no undo: {doc}");
+    };
+    let back = account
+        .set_policy(&value, Expect::Create, PolicyWrite::Replace)
+        .unwrap();
+    assert_eq!((back.row.revision, &back.row.value), (9, &policy()));
 }
 
 /// A row's facts, its words set aside (C163: each receipt's are made at
@@ -2995,7 +3076,7 @@ fn a_receipt_keeps_its_documents_key_order_and_its_undo_after_it() {
         text.find(&format!("\"{key}\":"))
             .unwrap_or_else(|| panic!("no {key}: {text}"))
     };
-    let order = ["scope", "revision", "target", "written", "prior", "no_undo"].map(at);
+    let order = ["scope", "revision", "target", "written", "prior", "undo"].map(at);
     assert!(order.is_sorted(), "{order:?}: {text}");
     assert!(text.starts_with("{\"scope\":"), "{text}");
 }
@@ -3351,7 +3432,7 @@ async fn populated() -> Vec<(&'static str, Value)> {
     let fault = account
         .set_policy(&policy(), Expect::Exactly(9), PolicyWrite::Replace)
         .unwrap_err();
-    docs.push(("policy conflict", refusal::document(&fault.into(), &Plain)));
+    docs.push(("policy conflict", refusal::document(&fault, &Plain)));
     docs.push((
         "policy shown",
         serde_json::to_value(account.policy_shown(false).unwrap()).unwrap(),

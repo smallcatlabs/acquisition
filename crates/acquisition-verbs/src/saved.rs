@@ -71,7 +71,7 @@ use serde_json::{Map, Value, json};
 
 use crate::fault::Fault;
 use crate::frontend::Frontend;
-use crate::refusal::{Arguments, Pointed, Way};
+use crate::refusal::{self, Arguments, Pointed, Way};
 
 /// The characters of an id: twelve lowercase hex digits.
 pub const ID_LEN: usize = 12;
@@ -1065,14 +1065,8 @@ fn conflicted(
         AnnotationError::Unreadable(row) => (Some(row.revision), None),
         other => return Fault::Other(other.into()).into(),
     };
-    let mut fields = Map::new();
-    fields.insert("revision".into(), json!(revision));
-    if let Some(row) = current {
-        fields.insert(
-            "current".into(),
-            serde_json::to_value(row_of_any(row, now)).unwrap_or(Value::Null),
-        );
-    }
+    let current =
+        current.map(|row| serde_json::to_value(row_of_any(row, now)).unwrap_or(Value::Null));
     let (message, ways) = match revision {
         Some(revision) => (
             format!(
@@ -1086,13 +1080,7 @@ fn conflicted(
             vec![list_way(false)],
         ),
     };
-    Pointed {
-        kind: "conflict",
-        message,
-        ways,
-        fields,
-    }
-    .into()
+    refusal::conflict(message, revision, current, ways)
 }
 
 /// The realm a create names none of, settled as a search settles one

@@ -460,9 +460,10 @@ The per-account sync policy: the declared coverage and freshness that `acq refre
 Usage: acq policy [OPTIONS] [COMMAND]
 
 Commands:
-  show  Print the stored policy value and its revision (the default), and each realm's leagues on disk with whether the policy names them, ten a realm
-  set   Write the policy: inline JSON, `-` to read stdin, or `@<path>` to read a file. Validated before it is stored — a typo'd field or an unknown version is refused, never half-honored. Each realm the value names replaces that realm's policy, every league of it; a realm it does not name stays as stored, and a realm named with no leagues (`"poe2":{"leagues":{}}`) is removed. To add a league, read the policy with `acq policy show` and write its realm back with the league added; `--replace` writes the whole policy instead
-  help  Print this message or the help of the given subcommand(s)
+  show   Print the stored policy value and its revision (the default), and each realm's leagues on disk with whether the policy names them, ten a realm
+  set    Write the policy: inline JSON, `-` to read stdin, or `@<path>` to read a file. Validated before it is stored — a typo'd field or an unknown version is refused, never half-honored. Each realm the value names replaces that realm's policy, every league of it; a realm it does not name stays as stored, and a realm named with no leagues (`"poe2":{"leagues":{}}`) is removed. To add a league, read the policy with `acq policy show` and write its realm back with the league added; `--replace` writes the whole policy instead
+  clear  Remove the policy: the account is then as one that never wrote one. Prints what it removed and the command that puts it back. A clear takes a revision too, so the next write's revision continues from it
+  help   Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help               Print help
@@ -509,6 +510,18 @@ The policy, version 3:
   characters        "all", or a list of character ids (`acq characters`)
   max_age_seconds   required: what is older than this is fetched again; a plan made sooner says nothing to do
 A league entry names tabs, characters or both. Nothing is fetched by setting a policy: `acq refresh --plan` shows what it asks for, `acq refresh --apply` fetches it.
+```
+
+## `acq policy clear`
+
+```text
+Remove the policy: the account is then as one that never wrote one. Prints what it removed and the command that puts it back. A clear takes a revision too, so the next write's revision continues from it
+
+Usage: acq policy clear [OPTIONS]
+
+Options:
+      --if-revision <IF_REVISION>  Only clear exactly this revision; see `set`
+  -h, --help                       Print help
 ```
 
 ## `acq submit`

@@ -1317,8 +1317,9 @@ fn a_price_conflict_offers_the_write_at_the_revision_it_names() {
 /// The receipt shape: `set_sync_policy` answers the shape every write
 /// answers, its `undo` a request to the same tool — the prior written
 /// back whole (`replace`) over the revision this write left — which, sent
-/// back as printed, lands; a first policy has none, and `no_undo` says
-/// why.
+/// back as printed, lands; a first policy's is `policy_clear` at the
+/// revision it wrote, and a clear's undo, `set_sync_policy` as a create,
+/// sent back as printed, puts the policy back.
 #[test]
 fn a_policy_receipts_undo_sent_back_as_printed_puts_the_prior_back() {
     let dir = scratch("mcp-policy-undo");
@@ -1343,8 +1344,12 @@ fn a_policy_receipts_undo_sent_back_as_printed_puts_the_prior_back() {
         first["target"],
         json!({ "account": USER, "realms": ["pc"] })
     );
-    assert_eq!(first.get("undo"), None, "{first}");
-    assert!(first["no_undo"].is_string(), "{first}");
+    assert_eq!(
+        first["undo"],
+        json!({ "request": { "if_revision": 1, "account": USER }, "says": "undoes it",
+                "tool": "policy_clear" }),
+        "{first}"
+    );
     let (ok, merged) = tool(
         &mut mcp,
         "set_sync_policy",
@@ -1368,6 +1373,24 @@ fn a_policy_receipts_undo_sent_back_as_printed_puts_the_prior_back() {
     assert!(ok, "{back}");
     assert_eq!((&back["revision"], &back["value"]), (&json!(3), &pc));
     assert_eq!(back["prior"].clone(), merged["written"].clone());
+    let (ok, cleared) = tool(&mut mcp, "policy_clear", json!({ "if_revision": 3 }));
+    assert!(ok, "{cleared}");
+    assert_eq!(
+        (
+            &cleared["written"],
+            &cleared["revision"],
+            &cleared["undo"]["tool"]
+        ),
+        (&Value::Null, &json!(4), &json!("set_sync_policy")),
+        "{cleared}"
+    );
+    let (ok, again) = tool(
+        &mut mcp,
+        "set_sync_policy",
+        cleared["undo"]["request"].clone(),
+    );
+    assert!(ok, "{again}");
+    assert_eq!((&again["revision"], &again["value"]), (&json!(5), &pc));
 }
 
 /// A price write and a policy write over an annotation file another

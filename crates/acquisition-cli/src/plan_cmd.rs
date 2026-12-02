@@ -196,6 +196,36 @@ pub fn policy_set(
     Ok(())
 }
 
+/// `acq policy clear`: the clear through the layer's compare-and-swap,
+/// `if_revision` as `policy set` takes it; `--json` the verbs' receipt,
+/// the text the revision it left, the one it cleared and the command that
+/// puts it back.
+pub fn policy_clear(cx: &Ctx, if_revision: Option<i64>, json: bool) -> Result<()> {
+    let cleared = cx
+        .account()?
+        .clear_policy(Expect::or(if_revision, Expect::Current))?;
+    if json {
+        let receipt = acquisition_verbs::receipt::policy_cleared(
+            &cleared,
+            &crate::terminal::Terminal::writing(),
+        );
+        println!("{}", serde_json::to_string_pretty(&receipt)?);
+        return Ok(());
+    }
+    let undo = match acquisition_verbs::receipt::policy_cleared_undo(&cleared) {
+        Ok((way, says)) => format!(
+            "`{}` {says}",
+            crate::terminal::printed_line(&crate::terminal::way_words(&way))
+        ),
+        Err(why) => why,
+    };
+    println!(
+        "sync policy cleared at revision {}, was revision {}\nnext: {undo}",
+        cleared.revision, cleared.prior.revision
+    );
+    Ok(())
+}
+
 /// The policy write's next step: the plan of each league the realms it
 /// wrote cover, as the account it ran as, so each runs as printed with a
 /// second account known and plans the league written, never Standard

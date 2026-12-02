@@ -464,15 +464,25 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                 account,
                 value,
                 if_revision,
+                replace,
             } => [
                 words(&["acq", "policy", "set"]),
                 option_words("--account", account),
+                words(if *replace { &["--replace"][..] } else { &[] }),
                 words(&[
-                    "--replace",
                     "--if-revision",
                     &if_revision.to_string(),
                     &value.to_string(),
                 ]),
+            ]
+            .concat(),
+            Way::PolicyClear {
+                account,
+                if_revision,
+            } => [
+                words(&["acq", "policy", "clear"]),
+                option_words("--account", account),
+                words(&["--if-revision", &if_revision.to_string()]),
             ]
             .concat(),
             // a failed job's way on (C165): the job as `acq submit` takes

@@ -39,13 +39,11 @@
 //!   and `left_out` (C53).
 
 use acquisition_client::client::DaemonError;
-use acquisition_plan::PutPolicyError;
 use acquisition_plan::pricing::{Missing, Refused, RefusedKind, Retry};
 use acquisition_protocol::realm::Realm;
 use acquisition_search::answer::{Request, Scope};
 use acquisition_search::error::Offered;
 use acquisition_search::{SearchError, corpus};
-use acquisition_store::AnnotationError;
 use serde_json::{Map, Value, json};
 
 use crate::fault::Fault;
@@ -115,13 +113,18 @@ pub enum Way {
         account: String,
         if_revision: i64,
     },
-    /// The account's sync policy written whole as `value` over
-    /// `if_revision`. A receipt's undo.
+    /// The account's sync policy written as `value` over `if_revision`
+    /// (0: a create), whole where `replace`, else the realms it names. A
+    /// receipt's undo, and a conflict's write again.
     PolicySet {
         account: String,
         value: Value,
         if_revision: i64,
+        replace: bool,
     },
+    /// The account's sync policy cleared at `if_revision`. A receipt's
+    /// undo, and a conflict's clear again.
+    PolicyClear { account: String, if_revision: i64 },
     /// A job submitted as a client submits one: its kind and its params,
     /// as `account` where one is named. A failed job's way on (C165).
     Submit {
@@ -338,6 +341,32 @@ impl std::fmt::Display for Pointed {
 
 impl std::error::Error for Pointed {}
 
+/// A write refused for its revision (C11), one shape for every write the
+/// verbs make (a saved search's, the sync policy's; a price's is the
+/// planner's, [`Retry`]): `conflict`, its `message`, `revision` (null
+/// where no row stands) and `current`, the row as it stands where this
+/// build reads one, and `ways`, the same write re-aimed at the revision
+/// that stands.
+pub(crate) fn conflict(
+    message: String,
+    revision: Option<i64>,
+    current: Option<Value>,
+    ways: Vec<(Way, String)>,
+) -> anyhow::Error {
+    let mut fields = Map::new();
+    fields.insert("revision".into(), json!(revision));
+    if let Some(current) = current {
+        fields.insert("current".into(), current);
+    }
+    Pointed {
+        kind: "conflict",
+        message,
+        ways,
+        fields,
+    }
+    .into()
+}
+
 /// Arguments a tool cannot read: refused as `arguments`, the MCP's word
 /// for a parameter it does not take (the CLI's parser refuses a command
 /// line as `usage` before any verb runs).
@@ -389,37 +418,16 @@ fn searched(
     }
 }
 
-/// A layer fault's kind and fields (C121, C45), the offers an account
-/// that cannot be picked has — the refused request as each name known —
-/// a league the policy does not cover and a plan whose policy moved have,
-/// and a policy write refused for its revision as `conflict` (C11).
+/// A layer fault's kind and fields (C121, C45), and the offers an
+/// account that cannot be picked has — the refused request as each name
+/// known — and a league the policy does not cover and a plan whose policy
+/// moved have.
 fn faulted(
     fault: &Fault,
     repeats_from_its_start: bool,
     doc: &mut Map<String, Value>,
     offers: &mut Vec<(Way, String)>,
 ) {
-    // the compare-and-swap's conflict and the create-only refusal over a
-    // standing policy alike: `revision`, and `current` where a row stands
-    let current = match fault {
-        Fault::Policy(PutPolicyError::Store(AnnotationError::Conflict { current })) => {
-            Some(current.as_deref())
-        }
-        Fault::Policy(PutPolicyError::Standing(row)) => Some(Some(&**row)),
-        _ => None,
-    };
-    if let Some(current) = current {
-        doc.insert("kind".into(), json!("conflict"));
-        doc.insert("revision".into(), json!(current.map(|row| row.revision)));
-        // the row as it stands, its times in words at the answer's (C163)
-        if let Some(row) = current {
-            doc.insert(
-                "current".into(),
-                json!(row.clone().aged(acquisition_store::now())),
-            );
-        }
-        return;
-    }
     doc.extend(fault.fields());
     offers.extend(fault_ways(fault, repeats_from_its_start));
 }
@@ -427,15 +435,9 @@ fn faulted(
 /// The ways on a layer fault's document carries, before a surface spells
 /// them: the plan of each league a policy covers, the plan compiled again,
 /// the policy shown, a job's result waited on, the refused request as each
-/// name known and the accounts' list. None for a policy write refused for
-/// its revision, whose way on is its `revision` and `current`.
+/// name known and the accounts' list.
 pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, String)> {
     let mut offers = Vec::new();
-    if let Fault::Policy(PutPolicyError::Store(AnnotationError::Conflict { .. }))
-    | Fault::Policy(PutPolicyError::Standing(_)) = fault
-    {
-        return offers;
-    }
     // a league the policy does not cover: the plan of each it does
     if let Fault::NotCovered {
         username,

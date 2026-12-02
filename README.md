@@ -124,7 +124,7 @@ made-up stashes instead, after `ACQ_PROVIDER=mock acq auth`, and
 directory whose `mock/` or `ggg/` holds the databases (`store` under
 the platform data dir when neither side sets it).
 
-It shares the store and the daemon with `acq`, and its 30 tools do
+It shares the store and the daemon with `acq`, and its 31 tools do
 what the CLI does: read the store (`search`, `describe`, `show`,
 `tabs`, `characters`, `item_events`, `store_status`, `store_refused`, `accounts`,
 `leagues`), keep searches (`saved_searches`, `saved_search_set`,
@@ -132,7 +132,7 @@ what the CLI does: read the store (`search`, `describe`, `show`,
 price items and render the shop (`price_status`, `price_list`,
 `price_show`, `price_set`, `price_clear`, `shop_render`,
 `reference_currency`), keep a league fresh (`sync_policy`,
-`set_sync_policy`, `refresh_plan`, `apply_plan`), and run jobs
+`set_sync_policy`, `policy_clear`, `refresh_plan`, `apply_plan`), and run jobs
 (`submit_job`, `list_jobs`, `job_status`, `job_result`, `cancel_job`,
 `daemon_status`).
 
@@ -254,9 +254,8 @@ else every known account's.
   store holds of it; `acq leagues` fetches the list anew, a new league
   among it the day it opens. The first
   policy is written with `--if-revision 0` (the MCP's `if_revision: 0`
-  the same), which lands only where none is stored and is the one write
-  with no undo (no verb clears a policy; a later write replaces it by
-  its revision); add the league to a
+  the same), which lands only where none is stored, and `acq policy
+  clear` undoes it; add the league to a
   policy by writing the realm back with every league it keeps (a
   policy naming only the new league drops Standard); then `acq refresh
   --plan --league <name>` and `--apply --league <name>` until the plan

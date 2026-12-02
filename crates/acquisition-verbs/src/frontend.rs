@@ -30,15 +30,15 @@ use acquisition_protocol::provider::GGG;
 use acquisition_protocol::realm::Realm;
 use acquisition_store::world::intended_root;
 use acquisition_store::{
-    AccountEntry, AnnotationError, AnnotationRow, Annotations, Index, Provenance, Resolve,
-    SYNC_POLICY_KEY, SYNC_POLICY_KIND, SYNC_POLICY_SCOPE, Store, User,
+    AccountEntry, AnnotationError, AnnotationRow, Annotations, Index, IntentValue as _, Provenance,
+    Resolve, SYNC_POLICY_KEY, SYNC_POLICY_KIND, SYNC_POLICY_SCOPE, Store, User, check_value,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::fault::Fault;
 use crate::leagues::{LeagueListShown, LeaguesHeld, PolicyRead};
-use crate::refusal::Pointed;
+use crate::refusal::{self, Pointed, Way};
 
 /// The connect policy a frontend's verbs use (C10, the doors; C13, the
 /// MCP never spawns in real mode).
@@ -582,13 +582,37 @@ impl Account {
     /// writer's 5 and a write naming 5 report 5 as the prior, never 4;
     /// under [`Expect::Current`] the row read; under [`Expect::Create`] no
     /// read, the prior absent whatever stands. That one row is the merge's
-    /// ([`put_sync_policy_over`]) and the receipt's `prior`.
+    /// ([`put_sync_policy_over`]) and the receipt's `prior`. A write refused
+    /// for its revision is every write's conflict, offering the same write
+    /// at the revision that stands, or as a create where none does.
     pub fn set_policy(
         &self,
         value: &Value,
         expect: Expect,
         write: PolicyWrite,
-    ) -> Result<PolicyWritten, Fault> {
+    ) -> anyhow::Result<PolicyWritten> {
+        let account = &self.entry.username;
+        let refused = |e| {
+            policy_refused(e, |revision| match writable(value) {
+                false => Vec::new(),
+                true => vec![(
+                    Way::PolicySet {
+                        account: account.clone(),
+                        value: value.clone(),
+                        if_revision: revision.unwrap_or(0),
+                        replace: write == PolicyWrite::Replace,
+                    },
+                    match revision {
+                        Some(r) => {
+                            format!("the same write over revision {r}, the row as it stands")
+                        }
+                        None => "the same write as a create, which lands only where no policy \
+                                 stands"
+                            .to_string(),
+                    },
+                )],
+            })
+        };
         let mut intent = self.intent()?;
         let prior = match expect {
             Expect::Exactly(revision) => Some(
@@ -599,27 +623,10 @@ impl Account {
                         SYNC_POLICY_KIND,
                         revision,
                     )
-                    .map_err(PutPolicyError::Store)?,
+                    .map_err(|e| refused(PutPolicyError::Store(e)))?,
             ),
             Expect::Create => None,
-            Expect::Current => {
-                match intent
-                    .get(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND)
-                    .map_err(|e| Fault::Other(e.into()))?
-                {
-                    None => None,
-                    Some(row) => match SyncPolicy::from_value(&row.value) {
-                        Ok(_) => Some(row),
-                        Err(e) => {
-                            return Err(Fault::UnreadablePolicy {
-                                username: self.entry.username.clone(),
-                                revision: row.revision,
-                                detail: e.to_string(),
-                            });
-                        }
-                    },
-                }
-            }
+            Expect::Current => self.current_policy(&intent)?,
         };
         let row = put_sync_policy_over(
             &mut intent,
@@ -627,7 +634,8 @@ impl Account {
             prior.as_ref(),
             write,
             &Provenance::via(self.frontend.via),
-        )?;
+        )
+        .map_err(refused)?;
         let target = PolicyTarget {
             account: self.entry.username.clone(),
             realms: replaced_realms(value, prior.as_ref(), write),
@@ -650,6 +658,116 @@ impl Account {
             league_notes: notes,
         })
     }
+
+    /// C52 and C35: clear the sync policy under the same compare-and-swap
+    /// as its write, `expect` as [`Account::set_policy`] takes it (a create
+    /// names no row to clear, so it is refused as the conflict over the one
+    /// that stands). The account is then as one that never wrote a policy;
+    /// the receipt names the row cleared and the write that puts it back.
+    pub fn clear_policy(&self, expect: Expect) -> anyhow::Result<PolicyCleared> {
+        let account = &self.entry.username;
+        let refused = |e| {
+            policy_refused(e, |revision| {
+                revision
+                    .map(|r| {
+                        (
+                            Way::PolicyClear {
+                                account: account.clone(),
+                                if_revision: r,
+                            },
+                            format!("the same clear at revision {r}, the row as it stands"),
+                        )
+                    })
+                    .into_iter()
+                    .collect()
+            })
+        };
+        let mut intent = self.intent()?;
+        let revision = match expect {
+            Expect::Exactly(revision) => revision,
+            Expect::Create => 0,
+            Expect::Current => match self.current_policy(&intent)? {
+                Some(row) => row.revision,
+                None => {
+                    return Err(Fault::NoSyncPolicy {
+                        username: account.clone(),
+                    }
+                    .into());
+                }
+            },
+        };
+        let prior = intent
+            .at_revision(
+                SYNC_POLICY_SCOPE,
+                SYNC_POLICY_KEY,
+                SYNC_POLICY_KIND,
+                revision,
+            )
+            .map_err(|e| refused(PutPolicyError::Store(e)))?;
+        let revision = intent
+            .delete(
+                SYNC_POLICY_SCOPE,
+                SYNC_POLICY_KEY,
+                SYNC_POLICY_KIND,
+                revision,
+                &Provenance::via(self.frontend.via),
+            )
+            .map_err(|e| refused(PutPolicyError::Store(e)))?;
+        Ok(PolicyCleared {
+            target: PolicyTarget {
+                account: account.clone(),
+                realms: replaced_realms(&Value::Null, Some(&prior), PolicyWrite::Replace),
+            },
+            written: (),
+            prior: prior.aged(acquisition_store::now()),
+            revision,
+        })
+    }
+
+    /// The stored policy where no revision is named: the row read now, none
+    /// where none stands, and a value this build cannot read refused rather
+    /// than replaced or cleared blind (C151).
+    fn current_policy(&self, intent: &Annotations) -> Result<Option<AnnotationRow>, Fault> {
+        let row = intent
+            .get(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND)
+            .map_err(|e| Fault::Other(e.into()))?;
+        match row {
+            Some(row) => match SyncPolicy::from_value(&row.value) {
+                Ok(_) => Ok(Some(row)),
+                Err(e) => Err(Fault::UnreadablePolicy {
+                    username: self.entry.username.clone(),
+                    revision: row.revision,
+                    detail: e.to_string(),
+                }),
+            },
+            None => Ok(None),
+        }
+    }
+}
+
+/// A policy write or clear refused for its revision, as every write's
+/// conflict ([`refusal::conflict`]) in the planner's words, the row as it
+/// stands with its times in words at the answer's (C163), and `ways` at
+/// the revision that stands (none where no row does); any other refusal
+/// the layer's fault.
+fn policy_refused(
+    e: PutPolicyError,
+    ways: impl Fn(Option<i64>) -> Vec<(Way, String)>,
+) -> anyhow::Error {
+    let current = match &e {
+        PutPolicyError::Store(AnnotationError::Conflict { current }) => current.as_deref(),
+        PutPolicyError::Standing(row) => Some(&**row),
+        _ => return Fault::Policy(e).into(),
+    };
+    let revision = current.map(|row| row.revision);
+    let shown = current.map(|row| json!(row.clone().aged(acquisition_store::now())));
+    refusal::conflict(e.to_string(), revision, shown, ways(revision))
+}
+
+/// Whether `value` is a policy this build would write: what an offer or
+/// an undo that writes it is held to.
+pub(crate) fn writable(value: &Value) -> bool {
+    check_value::<SyncPolicy>(value).is_ok_and(|policy| policy.check_write().is_ok())
 }
 
 /// The realms a policy write replaced: those the value names, and under
@@ -727,6 +845,19 @@ pub struct PolicyWritten {
     pub prior: Option<AnnotationRow>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub league_notes: Vec<LeagueNote>,
+}
+
+/// A sync-policy clear as both doors report it, in the one receipt shape
+/// ([`crate::receipt::policy_cleared`]): `target`, the account and every
+/// realm the cleared policy held; `written`, null, since a clear leaves no
+/// row; `prior`, the row cleared, its times in words (C163); `revision`,
+/// the one the clear left, which the next write's continues from.
+#[derive(Clone, Debug, Serialize)]
+pub struct PolicyCleared {
+    pub target: PolicyTarget,
+    pub written: (),
+    pub prior: AnnotationRow,
+    pub revision: i64,
 }
 
 /// What a sync-policy write wrote: the account's one policy (one per

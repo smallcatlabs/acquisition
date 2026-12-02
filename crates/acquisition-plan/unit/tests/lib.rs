@@ -104,8 +104,9 @@ fn plan(s: &Store, policy: &Value, now: i64) -> RefreshPlan {
 /// the daemon runs no schedule). A `metadata.items` count can prove a tab
 /// changed, never that it did not. A `policy set` replaces only the
 /// realms it names, and a realm named with no leagues is dropped;
-/// `--replace` (MCP `replace`) replaces the whole; the MCP names the
-/// revision it replaces (C52, no blind replace). The
+/// `--replace` (MCP `replace`) replaces the whole; `policy clear` (MCP
+/// `policy_clear`) leaves none, as before the first write; the MCP names
+/// the revision it replaces or clears (C52, no blind replace). The
 /// C++ app's tracked set and its clean refresh describe this one object.
 /// This file holds the strict parse (this test: a value that half-parses
 /// never lands), minimal requests under the window

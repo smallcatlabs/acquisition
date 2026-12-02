@@ -4404,5 +4404,24 @@ fn the_first_policy_a_show_offers_is_the_create_as_its_account() {
         );
         assert!(!out.status.success(), "{}", text(&out));
     }
+    // a clear's refusal offers the clear at the revision that stands, and
+    // the clear prints the revision it left and the write that undoes it
+    let out = t.run(
+        &[
+            "policy",
+            "clear",
+            "--if-revision",
+            "7",
+            "--account",
+            "Alice#1234",
+        ],
+        &["acq policy clear --account 'Alice#1234' --if-revision 1"],
+    );
+    assert!(!out.status.success(), "{}", text(&out));
+    let out = t.run(
+        &["policy", "clear", "--account", "Alice#1234"],
+        &["sync policy cleared at revision 2", "--if-revision 0"],
+    );
+    assert!(out.status.success(), "{}", text(&out));
     golden(file!(), "a_policy_write_refused_for_its_revision", &t);
 }

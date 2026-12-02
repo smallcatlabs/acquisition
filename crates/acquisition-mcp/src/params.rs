@@ -556,6 +556,16 @@ fn string_or_object(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct PolicyClearParams {
+    /// The revision it clears: the policy's `revision` (sync_policy reads
+    /// it), or the one a refusal names.
+    pub(crate) if_revision: i64,
+    #[schemars(description = ACCOUNT)]
+    pub(crate) account: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct SavedSearchClearParams {
     /// The saved search's id, as listed.
     pub(crate) id: String,

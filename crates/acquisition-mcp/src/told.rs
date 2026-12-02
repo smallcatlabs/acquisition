@@ -321,11 +321,19 @@ impl refusal::Surface for Spoken<'_> {
                 account,
                 value,
                 if_revision,
+                replace,
             } => Some((
                 json!({
-                    "value": value, "if_revision": if_revision, "replace": true, "account": account,
+                    "value": value, "if_revision": if_revision, "replace": replace, "account": account,
                 }),
                 other("set_sync_policy"),
+            )),
+            Way::PolicyClear {
+                account,
+                if_revision,
+            } => Some((
+                json!({ "if_revision": if_revision, "account": account }),
+                other("policy_clear"),
             )),
             // a failed job's way on (C165): submit_job's own arguments
             Way::Submit {

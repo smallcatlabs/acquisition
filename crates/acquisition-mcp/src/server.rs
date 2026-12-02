@@ -487,6 +487,22 @@ impl AcqMcp {
     }
 
     #[tool(
+        description = "Clear the account's sync policy at the revision named, as if none was ever written; local, it sends nothing. Returns the receipt — `target`, `written` null, `prior`, the row cleared, `revision`, the one the clear left, and `undo`, the set_sync_policy that puts it back, sent as printed (or `no_undo`, why none). A revision that moved is refused as conflict, offering the same clear at the one that stands."
+    )]
+    fn policy_clear(&self, Parameters(p): Parameters<Args<PolicyClearParams>>) -> Told {
+        let cleared = (|| -> Result<_> {
+            let p = p.parse()?;
+            // a clear is no create: the revision named, exactly
+            self.account(p.account.as_deref())?
+                .clear_policy(Expect::Exactly(p.if_revision))
+        })();
+        match cleared {
+            Ok(c) => told(&receipt::policy_cleared(&c, &Spoken { named: "account" })),
+            Err(e) => failed(e),
+        }
+    }
+
+    #[tool(
         description = "Compile a refresh plan for one realm and league offline, sending nothing: from the stored sync policy, or from an explicit `selection`, which needs none. The plan is the bounded action set applying would execute, with reasons, skips, unknown ids and a wire estimate; a running daemon adds its read-only quote, never spawned for it (`quote_note` says why none). A policy plan's `notes` names a league the fetched list lacks or a covered league with no character listed; `uncovered_tabs`, the league's tabs outside the policy. Review it, then hand `plan` to apply_plan. Its ages: `describe` [\"ages\"]."
     )]
     async fn refresh_plan(&self, Parameters(p): Parameters<Args<PlanParams>>) -> Told {
@@ -967,8 +983,8 @@ impl ServerHandler for AcqMcp {
         info.capabilities = ServerCapabilities::builder().enable_tools().build();
         info.instructions = Some(format!(
             "Acquisition (provider: {}).\n\
-             - price_set, price_clear, set_sync_policy, saved_search_set and saved_search_clear \
-             write locally and send nothing.\n\
+             - price_set, price_clear, set_sync_policy, policy_clear, saved_search_set and \
+             saved_search_clear write locally, send nothing.\n\
              - submit_job, apply_plan and cancel_job talk to the daemon; in real mode a human \
              starts it and this server never spawns one.\n\
              - list_jobs, job_status, job_result and daemon_status observe, and answer without \
