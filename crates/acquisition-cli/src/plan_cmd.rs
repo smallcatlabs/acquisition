@@ -219,9 +219,15 @@ pub fn policy_clear(cx: &Ctx, if_revision: Option<i64>, json: bool) -> Result<()
         ),
         Err(why) => why,
     };
+    // the row cleared, read or not (C151): its revision either way
+    let was = match (&cleared.prior, &cleared.prior_unreadable) {
+        (Some(row), _) => format!(", was revision {}", row.revision),
+        (None, Some(row)) => format!(", was revision {}, unreadable: {}", row.revision, row.fault),
+        (None, None) => String::new(),
+    };
     println!(
-        "sync policy cleared at revision {}, was revision {}\nnext: {undo}",
-        cleared.revision, cleared.prior.revision
+        "sync policy cleared at revision {}{was}\nnext: {undo}",
+        cleared.revision
     );
     Ok(())
 }

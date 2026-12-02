@@ -4423,5 +4423,11 @@ fn the_first_policy_a_show_offers_is_the_create_as_its_account() {
         &["sync policy cleared at revision 2", "--if-revision 0"],
     );
     assert!(out.status.success(), "{}", text(&out));
+    // a clear with none stored says so, and when one was cleared
+    let out = t.run(
+        &["policy", "clear", "--account", "Alice#1234"],
+        &["no sync policy is set", "cleared at revision 2"],
+    );
+    assert!(!out.status.success(), "{}", text(&out));
     golden(file!(), "a_policy_write_refused_for_its_revision", &t);
 }

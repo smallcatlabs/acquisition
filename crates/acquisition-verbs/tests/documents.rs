@@ -2983,6 +2983,17 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
             [SYNC_POLICY_KIND],
         )
         .unwrap();
+    // A conflict over it offers a whole write, never a merge, which would
+    // fail as the one refused would.
+    for (write, offers) in [(PolicyWrite::Merge, 0), (PolicyWrite::Replace, 1)] {
+        let refused = account
+            .set_policy(&poe2, Expect::Exactly(5), write)
+            .unwrap_err();
+        let ways = refused
+            .downcast_ref::<acquisition_verbs::refusal::Pointed>()
+            .map(|p| p.ways.len());
+        assert_eq!(ways, Some(offers), "{write:?}: {refused}");
+    }
     let over = account
         .set_policy(&policy(), Expect::Exactly(6), PolicyWrite::Replace)
         .unwrap();
@@ -3020,7 +3031,7 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
         (&Value::Null, &json!(8), &json!(["pc"])),
         "{doc}"
     );
-    assert_eq!(unaged(&cleared.prior), unaged(&over.row));
+    assert_eq!(cleared.prior.as_ref().map(unaged), Some(unaged(&over.row)));
     // The account is as one that never wrote a policy.
     assert!(account.policy().unwrap().is_none());
     let fault = account
@@ -3029,6 +3040,14 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
         .compile(Realm::Pc, "Standard", 2_000)
         .unwrap_err();
     assert!(matches!(fault, Fault::NoSyncPolicy { .. }), "{fault}");
+    // A clear naming no revision now clears nothing and offers no write.
+    let none = account.clear_policy(Expect::Current).unwrap_err();
+    let doc = acquisition_verbs::refusal::document(&none, &surface);
+    assert_eq!(
+        (&doc["kind"], doc.get("offers")),
+        (&json!("refused"), None),
+        "{doc}"
+    );
     // Its undo, a create of the policy cleared, puts it back.
     let Ok((
         Way::PolicySet {
@@ -3046,6 +3065,28 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
         .set_policy(&value, Expect::Create, PolicyWrite::Replace)
         .unwrap();
     assert_eq!((back.row.revision, &back.row.value), (9, &policy()));
+
+    // C151: a stored text that is not JSON is cleared by naming its
+    // revision, never blind, and named by its revision with nothing to
+    // put back.
+    rusqlite::Connection::open(acquisition_store::annotations_path(&s.mock, UUID))
+        .unwrap()
+        .execute(
+            "UPDATE annotations SET value = '{' WHERE kind = ?1",
+            [SYNC_POLICY_KIND],
+        )
+        .unwrap();
+    assert!(account.clear_policy(Expect::Current).is_err());
+    let cleared = account.clear_policy(Expect::Exactly(9)).unwrap();
+    assert_eq!(
+        (
+            cleared.prior.is_none(),
+            cleared.prior_unreadable.as_ref().map(|row| row.revision)
+        ),
+        (true, Some(9))
+    );
+    assert!(receipt::policy_cleared_undo(&cleared).is_err());
+    assert!(account.policy().unwrap().is_none());
 }
 
 /// A row's facts, its words set aside (C163: each receipt's are made at

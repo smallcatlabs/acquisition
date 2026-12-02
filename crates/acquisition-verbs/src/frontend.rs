@@ -31,7 +31,8 @@ use acquisition_protocol::realm::Realm;
 use acquisition_store::world::intended_root;
 use acquisition_store::{
     AccountEntry, AnnotationError, AnnotationRow, Annotations, Index, IntentValue as _, Provenance,
-    Resolve, SYNC_POLICY_KEY, SYNC_POLICY_KIND, SYNC_POLICY_SCOPE, Store, User, check_value,
+    Resolve, SYNC_POLICY_KEY, SYNC_POLICY_KIND, SYNC_POLICY_SCOPE, Store, UnreadableRow, User,
+    check_value,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -584,7 +585,9 @@ impl Account {
     /// read, the prior absent whatever stands. That one row is the merge's
     /// ([`put_sync_policy_over`]) and the receipt's `prior`. A write refused
     /// for its revision is every write's conflict, offering the same write
-    /// at the revision that stands, or as a create where none does.
+    /// at the revision that stands, or as a create where none does; a merge
+    /// into a stored policy this build cannot read is offered nothing, since
+    /// it would fail as this one would.
     pub fn set_policy(
         &self,
         value: &Value,
@@ -592,15 +595,20 @@ impl Account {
         write: PolicyWrite,
     ) -> anyhow::Result<PolicyWritten> {
         let account = &self.entry.username;
+        let replace = write == PolicyWrite::Replace;
         let refused = |e| {
-            policy_refused(e, |revision| match writable(value) {
-                false => Vec::new(),
-                true => vec![(
+            policy_refused(e, |current| {
+                let merges = current.is_some_and(|row| SyncPolicy::from_value(&row.value).is_ok());
+                if !writable(value) || !(replace || current.is_none() || merges) {
+                    return Vec::new();
+                }
+                let revision = current.map(|row| row.revision);
+                vec![(
                     Way::PolicySet {
                         account: account.clone(),
                         value: value.clone(),
                         if_revision: revision.unwrap_or(0),
-                        replace: write == PolicyWrite::Replace,
+                        replace,
                     },
                     match revision {
                         Some(r) => {
@@ -610,7 +618,7 @@ impl Account {
                                  stands"
                             .to_string(),
                     },
-                )],
+                )]
             })
         };
         let mut intent = self.intent()?;
@@ -664,12 +672,17 @@ impl Account {
     /// names no row to clear, so it is refused as the conflict over the one
     /// that stands). The account is then as one that never wrote a policy;
     /// the receipt names the row cleared and the write that puts it back.
+    /// A row whose stored text this build cannot read is cleared by naming
+    /// its revision, named in the receipt by its revision and fault, with
+    /// nothing to put back (C151); naming none clears nothing blind. With
+    /// no policy stored, the refusal says so, and when it was cleared.
     pub fn clear_policy(&self, expect: Expect) -> anyhow::Result<PolicyCleared> {
         let account = &self.entry.username;
         let refused = |e| {
-            policy_refused(e, |revision| {
-                revision
-                    .map(|r| {
+            policy_refused(e, |current| {
+                current
+                    .map(|row| {
+                        let r = row.revision;
                         (
                             Way::PolicyClear {
                                 account: account.clone(),
@@ -688,22 +701,20 @@ impl Account {
             Expect::Create => 0,
             Expect::Current => match self.current_policy(&intent)? {
                 Some(row) => row.revision,
-                None => {
-                    return Err(Fault::NoSyncPolicy {
-                        username: account.clone(),
-                    }
-                    .into());
-                }
+                None => return Err(nothing_to_clear(&intent, account)),
             },
         };
-        let prior = intent
-            .at_revision(
-                SYNC_POLICY_SCOPE,
-                SYNC_POLICY_KEY,
-                SYNC_POLICY_KIND,
-                revision,
-            )
-            .map_err(|e| refused(PutPolicyError::Store(e)))?;
+        let (prior, prior_unreadable) = match intent.at_revision(
+            SYNC_POLICY_SCOPE,
+            SYNC_POLICY_KEY,
+            SYNC_POLICY_KIND,
+            revision,
+        ) {
+            Ok(row) => (Some(row), None),
+            // at the revision named: the store's delete takes it unread
+            Err(AnnotationError::Unreadable(row)) => (None, Some(row)),
+            Err(e) => return Err(refused(PutPolicyError::Store(e))),
+        };
         let revision = intent
             .delete(
                 SYNC_POLICY_SCOPE,
@@ -713,13 +724,15 @@ impl Account {
                 &Provenance::via(self.frontend.via),
             )
             .map_err(|e| refused(PutPolicyError::Store(e)))?;
+        let now = acquisition_store::now();
         Ok(PolicyCleared {
             target: PolicyTarget {
                 account: account.clone(),
-                realms: replaced_realms(&Value::Null, Some(&prior), PolicyWrite::Replace),
+                realms: replaced_realms(&Value::Null, prior.as_ref(), PolicyWrite::Replace),
             },
             written: (),
-            prior: prior.aged(acquisition_store::now()),
+            prior: prior.map(|row| row.aged(now)),
+            prior_unreadable,
             revision,
         })
     }
@@ -745,14 +758,37 @@ impl Account {
     }
 }
 
+/// A clear naming no revision where no policy is stored: every nothing
+/// says which nothing, so the refusal says when one was cleared, where one
+/// was, and asks for no write.
+fn nothing_to_clear(intent: &Annotations, account: &str) -> anyhow::Error {
+    let cleared = intent
+        .cleared(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND)
+        .ok()
+        .flatten();
+    Pointed {
+        kind: "refused",
+        message: match cleared {
+            Some(r) => format!(
+                "no sync policy is set for {account}: it was cleared at revision {r}, and nothing \
+                 was cleared now"
+            ),
+            None => format!("no sync policy is set for {account}: nothing was cleared"),
+        },
+        ways: Vec::new(),
+        fields: serde_json::Map::new(),
+    }
+    .into()
+}
+
 /// A policy write or clear refused for its revision, as every write's
 /// conflict ([`refusal::conflict`]) in the planner's words, the row as it
-/// stands with its times in words at the answer's (C163), and `ways` at
-/// the revision that stands (none where no row does); any other refusal
-/// the layer's fault.
+/// stands with its times in words at the answer's (C163), and `ways` over
+/// that row (none where no row stands); any other refusal the layer's
+/// fault.
 fn policy_refused(
     e: PutPolicyError,
-    ways: impl Fn(Option<i64>) -> Vec<(Way, String)>,
+    ways: impl Fn(Option<&AnnotationRow>) -> Vec<(Way, String)>,
 ) -> anyhow::Error {
     let current = match &e {
         PutPolicyError::Store(AnnotationError::Conflict { current }) => current.as_deref(),
@@ -761,7 +797,7 @@ fn policy_refused(
     };
     let revision = current.map(|row| row.revision);
     let shown = current.map(|row| json!(row.clone().aged(acquisition_store::now())));
-    refusal::conflict(e.to_string(), revision, shown, ways(revision))
+    refusal::conflict(e.to_string(), revision, shown, ways(current))
 }
 
 /// Whether `value` is a policy this build would write: what an offer or
@@ -850,13 +886,17 @@ pub struct PolicyWritten {
 /// A sync-policy clear as both doors report it, in the one receipt shape
 /// ([`crate::receipt::policy_cleared`]): `target`, the account and every
 /// realm the cleared policy held; `written`, null, since a clear leaves no
-/// row; `prior`, the row cleared, its times in words (C163); `revision`,
-/// the one the clear left, which the next write's continues from.
+/// row; `prior`, the row cleared, its times in words (C163), or null
+/// beside `prior_unreadable`, its revision and fault, where this build
+/// could not read its stored text (C151); `revision`, the one the clear
+/// left, which the next write's continues from.
 #[derive(Clone, Debug, Serialize)]
 pub struct PolicyCleared {
     pub target: PolicyTarget,
     pub written: (),
-    pub prior: AnnotationRow,
+    pub prior: Option<AnnotationRow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prior_unreadable: Option<UnreadableRow>,
     pub revision: i64,
 }
 

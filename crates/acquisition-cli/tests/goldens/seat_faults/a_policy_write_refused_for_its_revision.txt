@@ -27,3 +27,10 @@ $ acq policy clear --account 'Alice#1234'
 --- stdout
 sync policy cleared at revision 2, was revision 1
 next: `acq policy set --account 'Alice#1234' --replace --if-revision 0 '{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}'` puts it back (a create, which lands only where no policy stands; the row's count continues past the clear)
+
+$ acq policy clear --account 'Alice#1234'
+# holds "no sync policy is set"
+# holds "cleared at revision 2"
+--- stderr
+Error: no sync policy is set for Alice#1234: it was cleared at revision 2, and nothing was cleared now
+--- exit 1

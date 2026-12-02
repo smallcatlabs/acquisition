@@ -223,13 +223,13 @@ pub fn policy_cleared<'a>(
 /// create; or, where this build cannot read it, why nothing does. The
 /// CLI's text receipt prints the same line.
 pub fn policy_cleared_undo(cleared: &PolicyCleared) -> Result<(Way, String), String> {
-    if !writable(&cleared.prior.value) {
+    let Some(prior) = cleared.prior.as_ref().filter(|row| writable(&row.value)) else {
         return Err("the cleared policy cannot be put back: this build cannot read it".to_string());
-    }
+    };
     Ok((
         Way::PolicySet {
             account: cleared.target.account.clone(),
-            value: cleared.prior.value.clone(),
+            value: prior.value.clone(),
             if_revision: 0,
             replace: true,
         },
