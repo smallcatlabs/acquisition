@@ -27,7 +27,8 @@
 # declares and the daemon inherits, or through a non-member crate the
 # daemon links, one of them named as the transport crate is; a member but the daemon linking the transport crate; and
 # the transport crate linking a member; the table's other rows refuse
-# rusqlite declared by a member but the store and keyring by a member but
+# rusqlite declared by a member but the store, SQLite's own crate by a
+# member, and keyring by a member but
 # the daemon, in its tests too; the listener's edges (§5, C207)
 # refuse the listener's crate linking a member and the MCP, the daemon or
 # the search linking it; any other HTTP client,
@@ -228,6 +229,7 @@ run_case 'the daemon links a non-member named acquisition-transport' refuse 'req
 # store's alone, any member's tests may link it; keyring is the daemon's
 # alone, its tests' included.
 run_case 'a second member declares rusqlite'                     refuse 'rusqlite               is linked by acquisition-plan (normal, ' adddep crates/acquisition-plan/Cargo.toml 'rusqlite = "0.43"'
+run_case 'a member declares SQLite'"'"'s own crate'                   refuse 'libsqlite3-sys         is linked by acquisition-plan (normal, ' adddep crates/acquisition-plan/Cargo.toml 'libsqlite3-sys = "0.40"'
 run_case 'a second member declares keyring'                      refuse 'keyring                is linked by acquisition-cli (normal, ' adddep crates/acquisition-cli/Cargo.toml 'keyring = "3"'
 run_case 'a member'"'"'s tests declare keyring'                      refuse 'keyring                is linked by acquisition-cli (dev, ' adddep crates/acquisition-cli/Cargo.toml 'keyring = "3"' '[dev-dependencies]'
 run_case 'a frontend links the transport crate'                  refuse 'acquisition-transport  is linked by acquisition-cli' adddep crates/acquisition-cli/Cargo.toml "$TP"
