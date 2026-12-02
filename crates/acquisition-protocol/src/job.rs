@@ -93,7 +93,8 @@ pub struct JobInfo {
     pub retries: u32,
     /// The GGG account this job runs as (`name#discriminator`), fixed at
     /// submit: it selects the token it sends with and the store file its
-    /// response lands in. `None` only for jobs that need no account
+    /// response lands in. A name, which GGG can change (C201), not the
+    /// stable account key (the profile uuid, C50). `None` only for jobs that need no account
     /// (`sleep`, the mock's `fetch`).
     #[serde(default)]
     pub account: Option<String>,

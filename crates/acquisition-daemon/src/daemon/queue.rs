@@ -1885,7 +1885,9 @@ a client cannot submit one"
 /// and a `stash` job for the parent, since a `stashes` job keeps them.
 /// Judged in `admit_listed` (`kinds.rs`), after
 /// the account resolves and before an id exists; the daemon's own
-/// submissions never pass it.
+/// submissions never pass it. This and the account index are what the
+/// daemon reads of the store at its door, so a change to the store's
+/// `StashListing` reaches here.
 pub(super) fn judge_listed(
     listing: &acquisition_store::StashListing,
     realm: &str,

@@ -16,7 +16,7 @@ use crate::daemon::*;
 use acquisition_protocol::status::RailsStatus;
 use acquisition_store::jobs::daemon_db_path;
 
-// ---- L0 live-test rails (`rails.rs`) ------------------------------------
+// ---- The rails (`rails.rs`) ---------------------------------------------
 
 /// `DaemonStatus`'s rails, as a frontend reads them: `halted` is the
 /// halt's bare cause.

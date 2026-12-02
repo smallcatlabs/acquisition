@@ -2193,7 +2193,7 @@ fn wire_rows() -> Vec<Row> {
             "unclassified body, possibly a Cloudflare block",
         ),
         (
-            "rung 10's origin 503",
+            "an origin 503 (N35)",
             "503 Service Unavailable",
             503,
             ORIGIN_503,

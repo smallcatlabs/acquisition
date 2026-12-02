@@ -21,8 +21,7 @@
 //! completes later. The body is a future on purpose: the limiter observes
 //! the headers before the body is read, and the gate's permit spans the
 //! body's completion (C21), so the choke point awaits it under the same
-//! permit, after the observation, as it awaited reqwest's body before the
-//! seam.
+//! permit, after the observation.
 //!
 //! The production transport, [`Production`], owns the one reqwest client
 //! privately. What holds the one client: the graph holds that no other

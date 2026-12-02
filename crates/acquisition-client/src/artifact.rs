@@ -14,8 +14,7 @@
 //! the same path — is settled by hashing the sibling (tens of
 //! milliseconds, the rare path) and comparing digests, so a copy is
 //! still the same artifact and a rebuild is a named mismatch. The
-//! hashing is one copy here and one in the daemon, because the protocol
-//! crate, which defines the identity, links serde alone.
+//! hashing is one copy here and one in the daemon's `artifact.rs`.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};

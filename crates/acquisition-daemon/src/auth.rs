@@ -117,7 +117,8 @@ impl PartialEq<&str> for Secret {
 }
 
 /// A failed token request, keeping the HTTP status (when one landed) so
-/// the daemon can tell a rejected grant from a network blip (L0 rail 2),
+/// the daemon can tell a rejected grant from a network blip (the
+/// dead-token stop, C24),
 /// and the choke point's verdict that Cloudflare answered in GGG's place
 /// (C129), which no status alone can tell.
 #[derive(Debug, Clone)]
@@ -457,7 +458,7 @@ pub fn oauth_error_words(code: &str) -> &'static str {
 // degrades to in-memory-only sessions (still never plaintext on disk), and
 // so does a keyring the daemon cannot reach: cron, ssh and headless shells
 // have no macOS keychain and no Linux session bus (README, `ACQ_NO_SPAWN`),
-// and the failure is surfaced as `keyring: unavailable` (rail 7). The
+// and the failure is surfaced as `keyring: unavailable`. The
 // service name comes from the provider, so mock and real sessions can
 // never cross.
 //

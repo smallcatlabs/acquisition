@@ -31,7 +31,7 @@
 //! `tracer-rung.sh`) start the `acqd` beside the `acq` they drive: tests
 //! and drivers locate it the same way. `current_exe()` is documented as platform-specific
 //! around symlinks and renames, so the layout is a contract the packaging
-//! must meet, checked by the packaging smoke tests the packet names (§5).
+//! must meet, checked by `tools/release-smoke.sh` (C82).
 
 use std::fmt;
 use std::path::{Path, PathBuf};

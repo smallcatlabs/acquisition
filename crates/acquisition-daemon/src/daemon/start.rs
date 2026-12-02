@@ -11,8 +11,8 @@
 
 use super::*;
 
-/// `ACQ_IDLE_SHUTDOWN=<secs>` overrides the idle exit (L0 rail 8) so a
-/// live-test rung or soak runs on one daemon instead of a respawn cycle;
+/// `ACQ_IDLE_SHUTDOWN=<secs>` overrides the idle exit so a
+/// live run or a soak runs on one daemon instead of a respawn cycle;
 /// a test forces its expiry at zero (C137, the deadline's contract is its
 /// expiry behaviour): nothing holding it, the daemon exits at once. A
 /// value that is not a whole number of seconds keeps the default.

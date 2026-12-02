@@ -55,12 +55,10 @@
 //! ## Errors on the wire
 //!
 //! `Response::Error` carries a closed [`ErrorKind`] beside its message
-//! (C47: stable kinds, structured; C53: the addition is additive). The
-//! message stays useful on its own — a kind is what a frontend branches
-//! on, never what it prints instead. Every daemon error site is
-//! classified in `daemon.rs` at the point the error is made
-//! (`Refusal`), so a site cannot reach the wire unclassified; the audit
-//! that fixed the vocabulary is the commit that introduced it. A new
+//! (C47: stable kinds, structured). The message stays useful on its own —
+//! a kind is what a frontend branches on, never what it prints instead.
+//! Every daemon error is a `Refusal`, which cannot be made without its
+//! kind (`acquisition-daemon/src/daemon.rs`). A new
 //! kind or field is a protocol change: the `error_kinds` fixture and the
 //! exhaustive matches in `tests/wire.rs` refuse it silently landing.
 
@@ -238,8 +236,8 @@ pub fn error_message(frame: &[u8]) -> Option<String> {
 /// the `message` beside it says what happened and stays useful alone.
 /// Coarse on purpose: subcategories and structured context wait for the
 /// first typed consumer (the GUI slice). Every variant is produced by at
-/// least one daemon site; the mapping from sites to kinds is the doc of
-/// `daemon.rs`'s `Refusal`. Adding a variant is a protocol change, pinned
+/// least one daemon site, each naming it where it makes its `Refusal`.
+/// Adding a variant is a protocol change, pinned
 /// by the `error_kinds` fixture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

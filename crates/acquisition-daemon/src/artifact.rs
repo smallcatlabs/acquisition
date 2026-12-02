@@ -5,8 +5,7 @@
 //! The identity's definition is the protocol crate's
 //! (`acquisition_protocol::artifact::FileIdentity`), so the client
 //! computes the same thing of the sibling it would spawn; the hashing is
-//! one copy here and one in the client crate, because the protocol crate
-//! links serde alone. A daemon that cannot read its own executable does
+//! one copy here and one in the client crate's `artifact.rs`. A daemon that cannot read its own executable does
 //! not start: without an artifact no client can use it, and the failure
 //! is named in the log rather than discovered as a mismatch.
 

@@ -18,7 +18,7 @@ pub const USER_AGENT: &str = concat!(
 );
 
 /// The C++ app's scope set plus `account:profile`, which the registration
-/// offers but the shipped app never requested (2026-08-29). A user
+/// offers but the shipped app never requested. A user
 /// consents to the four together at `acq auth`.
 pub const SCOPES: &[&str] = &[
     "account:profile",

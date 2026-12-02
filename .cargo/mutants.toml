@@ -75,9 +75,9 @@ exclude_re = [
     # A HEAD's body that fails to transfer: both arms fail the probe and
     # differ only in the degraded reason's words, and a HEAD response
     # carries no body for the client to fail on.
-    'choke\.rs:715:41: replace match guard status\.is_success\(\) with (true|false) in ChokePoint::head$',
+    'choke\.rs:718:41: replace match guard status\.is_success\(\) with (true|false) in ChokePoint::head$',
     # A send that carries a token a refresh installed while it waited:
     # the comparison decides only whether a log line says so, and the log
     # is diagnostic, read by no frontend.
-    'kinds\.rs:148:20: replace != with == in <impl Bearer for SessionBearer<._>>::token$',
+    'kinds\.rs:149:20: replace != with == in <impl Bearer for SessionBearer<._>>::token$',
 ]

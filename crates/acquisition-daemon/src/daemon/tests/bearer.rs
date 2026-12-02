@@ -894,7 +894,8 @@ fn a_probe_whose_bearer_is_cleared_twice_retries_once_and_gives_up() {
     });
 }
 
-/// R8 as a scenario (TESTING-NOTES, "the experiment"). The token was
+/// A laptop asleep past expiry, as a scenario (TESTING-NOTES, the
+/// journal's table). The token was
 /// issued for 3600 s; the lid closed for 1800 s and then 2000 s passed
 /// normally. On the wall it is 3800 s later and the token is dead; on a
 /// stopwatch only 2000 s have passed and it looks fine. The invariant is

@@ -91,8 +91,9 @@
 //!   (`daemon/routes.rs`, C32) and taught by their first GET; pacing was
 //!   never wrong (headers are post-increment and trusted), a probe there
 //!   is just a wasted hit.
-//! - **Store and keyring:** `store/<provider>/<account>.db`, opened lazily
-//!   on first record; `tabs`/`items`/`store` take the selector and never
+//! - **Store and keyring:** under `store/<provider>/`, the facts file the
+//!   account's index entry names (`AccountEntry::facts_path`, C201),
+//!   opened lazily on first record; `tabs`/`items`/`store` take the selector and never
 //!   span accounts. Keyring: one entry per account; the index file is how
 //!   the daemon knows which entries to restore (the keyring crate cannot
 //!   enumerate). Restore continues past a dead grant — the terminal-grant
@@ -176,7 +177,9 @@ use start::idle_shutdown_from_env;
 
 /// C3: the idle exit, an hour, so an
 /// agent's session and a person's sitting meet the daemon they started a
-/// while ago. A live job holds the daemon however long it waits.
+/// while ago. A live job holds the daemon however long it waits, and so
+/// does limiter history still inside a policy window, which a daemon
+/// respawned would have to assume the worst about (`Daemon::judge`).
 const IDLE_SHUTDOWN: Duration = Duration::from_secs(3600);
 
 /// C157: how soon the idle verdict is judged again while a clause other
@@ -219,9 +222,8 @@ pub(super) type EndAtOnce = Arc<dyn Fn(&str, i32) + Send + Sync>;
 /// daemon's `Clock`, set from the `now` the arming cause read, so the
 /// lifecycle's driver reads one clock (C158: a test's parking clock parks
 /// it; the system clock runs it as tokio's). The bound is hard on a plain
-/// OS thread of its own, on the OS's time: a worker blocked on a lock (a
-/// keyring prompt under `shared`, before C148) can block every tokio
-/// worker, and then no timer on the runtime runs.
+/// OS thread of its own, on the OS's time: a worker blocked on a lock
+/// can block every tokio worker, and then no timer on the runtime runs.
 /// C157: the causes' events reach the lifecycle's driver through the
 /// exit's own channel, made with it, so an event a cause hands before the
 /// driver starts waits for it; a send takes no lock. The receiver is
@@ -372,44 +374,10 @@ fn listed_info(row: ListedJob) -> Option<JobInfo> {
 /// request's own words and names no frontend's flag or command, a
 /// person's own act apart (`acq auth`): each frontend adds its way on by
 /// the kind, as it does for its own refusal of that kind (C143).
-/// Every site that makes one names its kind here, site by site, so
-/// nothing reaches the wire unclassified:
-///
-/// | Site | Message | Kind |
-/// | --- | --- | --- |
-/// | `handle_conn`: a frame that is not JSON/UTF-8, or not a request of this version | `bad request: …` | `bad_request` |
-/// | `handle_conn`: a frame over `MAX_FRAME_BYTES` | `frame exceeds …` | `bad_request` |
-/// | `handle_conn`: a request naming a field it does not know (C85) | `bad request: unknown field …` | `bad_request` |
-/// | `job_page`: a `list` limit outside 1 to `LIST_LIMIT_MAX` (C166) | `a list page holds 1 to … jobs; … were asked for` | `bad_request` |
-/// | `job_page`, `job_list`: the queue unreadable | `could not read the persisted queue: …` | `queue_failed` |
-/// | `quote`: more jobs than `APPLY_MAX_ACTIONS` (C166, `admit_work_count`, an apply's words) | `a quote of N jobs exceeds the bound of … jobs — nothing was quoted; …` | `refused` |
-/// | `write_line`: an answer that would not serialize, or whose line passes `MAX_FRAME_BYTES` (C166), written in its place | `the daemon could not serialize its answer …` / `the daemon's answer to this request was too large to send …` | `internal` |
-/// | `handle_conn`: a versioned request before `hello`, or after `subscribed` | `the connection has not opened with hello …` / `this connection is a subscription …` | `bad_request` |
-/// | `Sessions::get`, `get_mut`: no session at all | `not logged in — run acq auth` | `not_logged_in` |
-/// | `Sessions::get`, `get_mut`, `canonical_account`: none for the selector | `no session for … — run acq auth` | `not_logged_in` |
-/// | `Sessions::get`, `get_mut`: none for a name a live account was renamed from (C201) | `no session for …: the account is now …; ask again under that name` | `not_logged_in` |
-/// | `resolve_account`, `canonical_account` (submit, quote, auth check): a selector no live session matches that the account index never held (`unmatched`, then `judged` on a counted landing under `credentials`, C148) | `no account matches …` | `unknown_account` |
-/// | `Sessions::get`: several live, none named | `several accounts are logged in (…), and the request names no account` | `ambiguous_account` |
-/// | `Sessions::matching` (submit, quote, auth check, logout): a selector two or more live sessions match | `account … names several live sessions (…)` | `ambiguous_account` |
-/// | `resolve_account`: a selector with no session that the index holds, or with no index to tell by | `account …: not logged in` / `… is not logged in (live: …)` | `not_logged_in` |
-/// | `refuse_while_stopping` (submit, once the exit has begun, C133; and, through `restored`, auth, auth check, logout and quote, before and after their wait for the start's restore, C148) | `the daemon is stopping; try again in a moment` | `refused` |
-/// | `validate_apply` (with `admit_work_count`), `admit_realm`, `admit_params_size`, `admit_submitter` (submit; `admit_realm` at the client's door too, before the account resolves) | `apply needs a jobs array …`, `an apply of N actions exceeds …`, `action i: …`, `max_requests must be …`, `plan exceeds the budget …`, a realm refusal, `params of N bytes as JSON exceed …`, `submitted_by must be at most …` | `refused` |
-/// | `admit_client_submitter` (a client's submit, C136) | `this submitted_by is reserved for the daemon's own work …` | `refused` |
-/// | `submit_with_parent`: parent gone or cancelled (children only; becomes the parent's outcome) | `parent job N is gone` / `was cancelled` | `refused` |
-/// | `submit_with_parent`: the sticky queue failure, or the insert failing | `the persisted queue failed (…)` | `queue_failed` |
-/// | `Status`, `Result`, `cancel`, `set_priority`: no such id | `no job N` | `unknown_job` |
-/// | `Result` before terminal; `cancel` after; `set_priority` off waiting | `job N is still …` / `already …` / `is …, not waiting` | `wrong_state` |
-/// | `stored_outcome`: the queue unreadable | `could not read the persisted queue: …` | `queue_failed` |
-/// | `cancel`, `set_priority`: the queue write failed | `… the queue write failed …` | `queue_failed` |
-/// | `auth_start`: the loopback listener or the authorize URL | `could not bind loopback listener: …` | `internal` |
-/// | `valid_access_token`: no refresh token; a grant the provider rejected, now or before | `no refresh token for … — run acq auth`, `token refresh disabled for …`, `token refresh failed: …` (4xx) | `not_logged_in` |
-/// | `valid_access_token`: the refresh failed on transport, a 5xx, exhausted 429s, or the rails halt | `token refresh failed: …` | `upstream` |
-/// | `valid_access_token`: the session changed under the refresh | `authentication session changed …` | `not_logged_in` |
-/// | `valid_access_token`: the refresh owner was dropped | `token refresh owner was abandoned …` | `internal` |
-/// | `logout`, forgetting a known account that is not live: no index (harness daemons), an unreadable index | `no account index …`, `accounts index: …` | `internal` |
-/// | `logout`, forgetting (C144): a keyring clear failed, or the index could not mark the account not persisted — each said, never an `ack` (a keyring turned off with the mark written is the `ack` whose `keyring` is `off`) | `forgot account … (not restored at start), but its keyring entry could not be cleared: …; … tries again`, `… but the keyring is off (…), so no keyring entry was cleared; …`, `… but the account index could not mark it not persisted (…), so a start may still try to restore it` | `internal` |
-/// | `logout`, forgetting: the index knows no such account / no account at all / several | `no account matches …` / the index's message | `unknown_account` / `not_logged_in` / `ambiguous_account` |
-/// | `logout` (C144): after the session was dropped, a keyring clear failed, or the index could not mark the account not persisted — the answer, never an `ack` (as the forget's row) | `logged out … (session dropped, not restored at start), but …`, in the forget's words | `internal` |
+/// A `Refusal` cannot be made without its kind, so nothing reaches the
+/// wire unclassified; `git grep 'ErrorKind::<Kind>'` lists a kind's
+/// sites. Its words are a surface a person reads, held by one golden at
+/// the frontend that shows them (C153).
 ///
 /// Not a kind of its own: a rails halt never refuses a submit — a halted
 /// send waits, and `quote` names the halt in its body. The one request it
@@ -650,7 +618,10 @@ impl Sessions {
 
     /// Move a session to a new name (a refresh reported a different
     /// username). The session keeps its state; only the key changes. A
-    /// session already under the new name is replaced.
+    /// session already under the new name is replaced. What does not
+    /// follow the name today, each left under the old one: the limiter's
+    /// state for the account's routes (`route@name`), the rails' closures
+    /// on them (C190) and the account's dead-token mark (C24); #360.
     fn rename(&mut self, from: &str, to: &str) {
         if from == to {
             return;

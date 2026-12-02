@@ -45,8 +45,8 @@ pub(super) fn may_requeue_429(retries: u32, cancel_requested: bool) -> bool {
 impl Daemon {
     // ---- dispatcher -----------------------------------------------------
 
-    /// Starts at most one task per scheduling key. N4's gate, not this
-    /// dispatcher, owns actual-send capacity. Woken by submits, completions,
+    /// Starts at most one task per scheduling key. The send gate (C21,
+    /// P-B's bound), not this dispatcher, owns actual-send capacity. Woken by submits, completions,
     /// and reprioritization.
     pub(super) async fn dispatcher(self: Arc<Self>) {
         loop {
@@ -149,7 +149,7 @@ impl Daemon {
             }
         };
 
-        // L0 rail 1: a halted daemon sends nothing — no probe, no pacing
+        // A halted daemon (C25) sends nothing — no probe, no pacing
         // wait, no permit. The job stays waiting (the dispatcher will not
         // pick it again until the reset); its key is given back. A probe
         // and `whoami` (`sends_unrouted`) are held the same way.

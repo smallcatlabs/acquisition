@@ -1,20 +1,21 @@
 //! What each job kind does and what it records: the kinds' one match, the
 //! API send and its bearers, and apply's admission.
 //!
-//! Rulings: `decisions/daemon.md`, `decisions/plans.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`, `decisions/plans.md`, `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 //!
 //! # Rulings held here
 //!
 //! - **C43** (apply, a pure fan-out parent): the daemon stays plan-blind
 //!   (it cannot link the plan crate, and it reads no intent — C34; the
-//!   store it links only to write facts and keep its queue), so what it
+//!   store it links to write facts, keep its queue and read what its door
+//!   judges: the account index and C164's stored listing), so what it
 //!   admits is vocabulary — only single-request kinds, each of which
 //!   submits no children; the vocabulary is `validate_apply`'s.
 //!   Admission is at submit, before a job id exists: a malformed tuple
 //!   list, an empty one, one longer than `APPLY_MAX_ACTIONS`, or a logical
 //!   bound over the caller's `max_requests` refuses the submit whole — the
 //!   mid-fan-out terminalization path is never the budget's normal
-//!   mechanism (D8). Plan validation, the staleness check, and rendering
+//!   mechanism. Plan validation, the staleness check, and rendering
 //!   actions to tuples are the frontend's (`acq refresh --apply`, through
 //!   the planner's validating parse).
 
@@ -756,7 +757,7 @@ impl Daemon {
             "whoami" => {
                 // The mock-only auth-exercising kind: access-token expiry and
                 // silent refresh through the daemon-owned session. Fake data,
-                // so in real mode it must not cost a token POST (L0 rail 6).
+                // so in real mode it must not cost a token POST.
                 if self.provider.is_real() {
                     return Ok(Outcome::failure(
                         FailureKind::Internal,
@@ -1279,7 +1280,7 @@ pub(super) fn classify_api_body(
     verdict: Option<Verdict>,
 ) -> Result<(Value, Value), ApiError> {
     // Status owns non-2xx outcomes even if reading the error body also failed
-    // (D8). The body error remains in the evidence rather than becoming fake
+    // (C22, the C++ design's D8). The body error remains in the evidence rather than becoming fake
     // empty content.
     if !status.is_success() {
         if let Some(verdict) = verdict.filter(|verdict| verdict.block || verdict.unreachable) {
@@ -1297,6 +1298,10 @@ pub(super) fn classify_api_body(
             "GET {path} returned {status}; {}; {body}",
             crate::ratelimit::rate_words(&rate)
         );
+        // A 429 that reaches here is GGG's own (Cloudflare's, a block,
+        // failed above and halts every later send): an acceptable
+        // `Retry-After` re-queues its job (C26); any other fails it at
+        // once, its route keeping C19's hold all the same.
         // C165: the failure's kind from the status, the way on it leaves
         return Err(match status.as_u16() {
             429 if retry_after.is_acceptable() => ApiError::RateLimited(evidence),

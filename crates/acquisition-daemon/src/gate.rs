@@ -108,7 +108,9 @@ impl SendGate {
     }
 
     /// Atomically replace a pre-discovery route key with its learned policy
-    /// name for both live permits and queued waiters.
+    /// name for both live permits and queued waiters. A re-keyed waiter's
+    /// grant is stale to `ChokePoint::acquire_send`, which queues it again
+    /// (#373).
     pub(crate) fn rekey_policy(&self, route: &str, policy: &str) {
         if route == policy {
             return;

@@ -1,6 +1,6 @@
-//! Live-test safety rails (package L0, `LIVE-TESTING.md` at `b6197a82`; the rule
-//! they serve is the live-run skill's), and the Cloudflare block mark that
-//! holds every daemon (C129).
+//! The rails: the stops and the record around every send. The tripwire
+//! and the send ceiling are armed for a live run (the live-run skill's
+//! rule); the rest hold every daemon.
 //!
 //! The rails never add a send and never delay a halt; they only refuse or
 //! record. `ChokePoint` consults them immediately before acquiring any gate
@@ -54,23 +54,9 @@
 //!   disables; the directory is created on demand, and a journal that
 //!   cannot be opened is reported in `daemon status`, never silently
 //!   dropped: its path in the status's `journal_path`, and the words of
-//!   why in `journal`, which name no path (C152). Each daemon lifetime opens with
-//!   `{"event":"open","pid","contract","daemon","clock"}` — the two
-//!   values that identify which code sent (C84): the shared-contract
-//!   revision the daemon was compiled against and the SHA-256 of the
-//!   `acqd` file it ran from (`null` from the in-process harness, which
-//!   runs from no executable of its own), and whether time was the system's or a test's
-//!   manual clock. A send line carries method, `route`, status, `counted`,
-//!   `wait_ms` and every `X-Rate-Limit-*` header. `route` is the
-//!   limiter's endpoint key — `stash@Alice#1234` for a send on an account,
-//!   `oauth-token` for the account-blind token endpoint — so the journal
-//!   names the account of every send; a realm other than pc suffixes it
-//!   (`stash-list/xbox@Alice#1234`). A non-2xx line adds a `headers`
-//!   object (the `X-Rate-Limit-*`, `Retry-After`, `cf-*`, `content-type`,
-//!   `server`, `date` headers — for a failed HEAD probe, the whole of the
-//!   evidence), and `shape`, what the body looked like: `cloudflare` (N3/N28
-//!   page markers), `origin` (an openresty/nginx error page that passed
-//!   through Cloudflare, N35), or `unclassified`.
+//!   why in `journal`, which name no path (C152). Each daemon lifetime
+//!   opens with a header line (`Rails::journal_header`), and each send
+//!   is one line whose fields `Rails::journal_line` lists.
 //! - Misunderstood values (`ACQ_TRIPWIRE=maybe`, `ACQ_MAX_SENDS=ten`) are
 //!   logged at startup as `RAILS CONFIG` errors and the rail stays off; a
 //!   persisted trip is honored only by a daemon started with the tripwire.
@@ -82,10 +68,11 @@
 //! - **C25** (a halt leaves jobs waiting): the dispatcher does not pick a
 //!   network job while halted, a job that finds the halt after being
 //!   picked gives its key back, and `reset-tripwire` wakes the queue. A
-//!   halted daemon's successor holds the queue only when started with the
-//!   tripwire, which honors the persisted trip. Because the ceiling is per
-//!   lifetime, a queue halted by `ACQ_MAX_SENDS` resumes under the next
-//!   daemon's fresh ceiling — `acq jobs` and `acq cancel` before
+//!   halted daemon's successor holds the queue only under a persisted
+//!   halt: the block mark, which every daemon honours, or a trip, which
+//!   only a daemon started with the tripwire honours. The ceiling and the
+//!   unreachable origin are per lifetime, so a queue they halted resumes
+//!   under the next daemon — `acq jobs` and `acq cancel` before
 //!   respawning.
 
 use std::collections::HashMap;
@@ -270,11 +257,11 @@ struct State {
     unwritten: Vec<String>,
 }
 
-/// What a 403/503 body looked like. Both shapes are treated the same way
-/// today — never retried (invariant 3) and a tripwire trip on the ladder —
-/// but the evidence is recorded separately so a future retry decision has
-/// data to cite. An origin 503 (openresty page, no rate headers — ground
-/// truth N35) is its own shape, not "possibly a Cloudflare block".
+/// What a non-2xx body looked like: evidence [`Verdict::of`] weighs, and
+/// the journal's `shape`. A `Cloudflare` page in an answer with no GGG
+/// policy header is a block or an unreachable origin (C129); an `Origin`
+/// page (openresty, no rate headers, N35) is GGG's own failure, and its
+/// shape makes it neither.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BlockShape {
     /// Cloudflare's own error page: ground truth N3 (error 1015) and N28
@@ -492,11 +479,11 @@ impl Rails {
         rails
     }
 
-    /// One line per daemon lifetime, before any send: which process, which
-    /// code (the contract it was compiled against and the executable it
-    /// ran from, C84), and which clock. The per-send lines are unchanged.
-    /// A reader that finds `"clock":"manual"` is looking at a scenario,
-    /// not at GGG; one that finds a `daemon` that is not the `acqd` its
+    /// One line per daemon lifetime, before any send:
+    /// `{"event":"open","ts","pid","contract","daemon","clock"}`, which
+    /// process, which code (the contract it was compiled against and the
+    /// executable it ran from, C84), and which clock. A reader that finds
+    /// `"clock":"manual"` is looking at a scenario, not at GGG; one that finds a `daemon` that is not the `acqd` its
     /// run record hashed is looking at a daemon the run did not start.
     fn journal_header(&self) {
         let mut guard = self.journal.lock().unwrap();
@@ -954,8 +941,25 @@ impl Rails {
         })
     }
 
-    /// Write and flush one line. The daemon exits via `process::exit`, so
-    /// nothing may be left in a buffer.
+    /// Write and flush one send's line. The daemon exits via
+    /// `process::exit`, so nothing may be left in a buffer. Its fields:
+    ///
+    /// - `ts` (the clock's wall face, UTC to the millisecond), `pid`,
+    ///   `method`, `path`, `status` (`null` for a send that never landed),
+    ///   `error` (a transport failure's words), `ok` and `counted`;
+    /// - `route`, the limiter's endpoint key, so the journal names the
+    ///   account of every send: `stash@Alice#1234`, `oauth-token` for the
+    ///   account-blind token endpoint, a realm other than pc as a suffix
+    ///   (`stash-list/xbox@Alice#1234`);
+    /// - `rate`, the `X-Rate-Limit-*` and `Retry-After` headers;
+    /// - `wait_ms`, how long the send was held from ready to dispatch;
+    /// - for a landed non-2xx, `shape` ([`BlockShape::as_str`]) and
+    ///   `headers`, those `response_headers_snapshot` keeps: for a failed
+    ///   HEAD probe, the whole of the evidence;
+    /// - `"session": "set"` where the reply set GGG's session, never its
+    ///   value (C205).
+    ///
+    /// No token and no body is ever written.
     fn journal_line(&self, report: &SendReport<'_>) {
         let mut guard = self.journal.lock().unwrap();
         let Some(file) = guard.as_mut() else { return };

@@ -229,9 +229,9 @@ pub struct ChokePoint {
 
 /// C161 — a send's deadline, the choke point's, on its clock: one instant
 /// per send, this long after the prepared request is handed to the
-/// transport, over the answer and then the body (L0 rail 3's bound: a hung
-/// send fails as a transport error instead of holding its permit and
-/// scheduling key forever). The one client keeps no timeout of its own.
+/// transport, over the answer and then the body, so that a hung send
+/// fails as a transport error instead of holding its permit and
+/// scheduling key forever. The one client keeps no timeout of its own.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// A send the deadline cut before any answer: its transport failure.
@@ -481,7 +481,10 @@ impl ChokePoint {
     /// permit-free. Rechecking both the route mapping and limiter state after
     /// admission closes races with landed responses, including N33's
     /// `oauth-token` -> `token-request-limit` discovery transition. A send
-    /// no longer `wanted` (C25) is turned away at the same two points.
+    /// no longer `wanted` (C25) is turned away at the same two points. A
+    /// waiter the gate re-keys while it waits (`SendGate::rekey_policy`)
+    /// is granted under the new key, found stale here, and queues again
+    /// behind later waiters (#373).
     async fn acquire_send(&self, route: &str, wanted: Wanted<'_>) -> Result<SendPermit, SendError> {
         // Rails are consulted before any waiting or permit: a halted daemon
         // neither sleeps toward a send nor occupies gate capacity.
@@ -724,7 +727,7 @@ impl ChokePoint {
         // C129: a HEAD has no body, so no page marker counts here; only
         // `cf-mitigated`, or a 429 with no policy header, makes a block,
         // and only a status of Cloudflare's own 5xx set halts the lifetime;
-        // neither is a probe failure. A 403 without `cf-mitigated` (`/profile`'s HEAD, N38) is no
+        // neither is a probe failure. A 403 without `cf-mitigated` is no
         // block and degrades the route as any failed probe does.
         let verdict = completed.as_ref().ok().and_then(|(status, _)| {
             (!status.is_success()).then(|| Verdict::of(status.as_u16(), &headers, None))
@@ -913,10 +916,10 @@ impl ChokePoint {
         });
         let observation = self.observe(endpoint, &result, &retry_after, counted);
         if counted && result.is_err() {
-            // L0 rail 3: a request that failed in transport may still have
-            // been counted server-side (the deadline's cut after the server
-            // answered is the obvious case, C161). Pace the next send as if
-            // it was (C19).
+            // A request that failed in transport may still have been
+            // counted server-side (the deadline's cut after the server
+            // answered is the obvious case, C161). Pace the next send as
+            // if it was (C19).
             self.limiter
                 .lock()
                 .unwrap()
@@ -1036,7 +1039,8 @@ impl ChokePoint {
     }
 
     /// Every completed exchange — landed or not — passes through here: the
-    /// dashboard ring and the rails (journal, ceiling, tripwire).
+    /// dashboard ring and the rails (journal, ceiling, tripwire, block
+    /// mark, unreachable origin, C190's closures).
     #[allow(clippy::too_many_arguments)]
     fn record_completed(
         &self,

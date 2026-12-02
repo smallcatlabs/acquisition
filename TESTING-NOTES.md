@@ -53,8 +53,8 @@ suite.
 - **The rails verify behaviour, not which code.** A soak can run a
   binary predating the fix it was restarted for, every rail correct and
   blind to it. Provenance is its own category (C84).
-- **A clean run proves less than it feels like it does.** R8, the
-  sleep-frozen expiry clock, is a fault no clean run shows: reading the
+- **A clean run proves less than it feels like it does.** The
+  sleep-frozen expiry clock is a fault no clean run shows: reading the
   code finds it, and a live run confirms it only where the fix is
   missing.
 - **A fix that is resolved only while a rail is armed.** With the
@@ -69,13 +69,10 @@ suite.
 
 ## The journal is the contract surface
 
-The send journal records what the product emits: pid, method, route
-(the endpoint key with its account, `stash@Alice#1234`), status,
-`counted`, every rate header, a timestamp on the daemon's clock, and
-`wait_ms` (held from dispatcher-ready to transport dispatch); a reply
-that set GGG's session adds `"session": "set"` (C205), never the value;
-a non-2xx adds the response headers, which for a failed HEAD probe is the whole
-of the evidence. Every harness daemon journals;
+The send journal records what the product emits, one line per send on
+the daemon's clock, never a token or a body; its fields are listed once,
+on `Rails::journal_line` (`crates/acquisition-daemon/src/rails.rs`).
+Every harness daemon journals;
 `assert_journal_matches_wire` holds the journal equal to what the test
 server received, so the journal's own failure is caught by the recorder
 and the recorder's coupling by the journal.
@@ -98,7 +95,7 @@ send. The rest are scenario pins:
 | journal send methods == wire, in order, header as line 0 | R4 | the oracle itself |
 | per `(pid, route)` the first send is `HEAD`, except `oauth-token` and the two routes the daemon never probes, `profile` and `league` | N16/N24 | probe before send |
 | `counted == (method != HEAD)` | N24 | the product's accounting |
-| a send is held only if the previous landed response on its route was a 429, then for `[Retry-After, Retry-After + RETRY_BUCKET_PAD + BUFFER]`; otherwise `wait_ms == 0` | N19, N33 | safety floor and performance ceiling at once (scripted servers only; against a counting mock the limiter holds before a violation and the last row applies) |
+| a send is held only after its route's last landed answer was a 429 (C19's hold: `Retry-After` clamped to the cap, plus `RETRY_BUCKET_PAD + BUFFER`), after a counted send that carried no rate headers or never landed (at most the longest window plus that pad), or by a C190 closure (the trial no sooner than its end); otherwise `wait_ms == 0` | N19, C19, C190 | safety floor and performance ceiling at once (scripted servers only; against a counting mock the limiter holds before a violation and the last row applies) |
 | after a 401 the account's next send is `POST oauth-token` (sequential, over the journal); no HEAD or GET carrying the rejected bearer reaches the server after a 401 was answered (concurrent, at the server) | N34, C87 | refresh on rejection |
 | after a laptop sleep past expiry, no 401, a refresh reaches the wire, all sends within 60 virtual s | R8 | wall-clock expiry |
 | a restored session with an unexpired access token sends no `POST oauth-token` in ordinary reuse (a 401 or `auth check` refreshes sooner) until within the refresh margin of expiry, and one there | C135 | the access token kept beside the refresh token |
@@ -131,20 +128,13 @@ About half the register's entries have a journal invariant. The rest:
 
 ## The suite's shape
 
-The suite is read by contract surface. Each surface's target is one
-oracle and one corpus; today some keep corpora beside it (the fixture
-worlds, `apply_loop.rs`'s counts written apart from the journey's
-table), which the test-shape group consolidates. A finding becomes a
-row in a surface's corpus, a case in an existing test or a line of an
-existing transcript before it becomes a file of its own (C153, the
-stopping rule). The four surfaces, each as the tree holds it and where
-the test-shape group (`roadmap/TEST-SHAPE.md`, #142, #143) moves it:
+The suite is read by contract surface, each with its oracle and its
+corpus:
 
 - **The GGG side.** The oracle is the journal ("The journal is the
-  contract surface" below), the corpus the scripted-server scenarios.
-  Today the daemon's harness drives internals beside them; the group
-  moves the scenarios to the five-call door of "What a rewrite keeps"
-  and the permutation families to tables.
+  contract surface" above), the corpus the scripted-server scenarios;
+  the daemon's harness also drives internals beside them ("What a
+  rewrite keeps").
 - **Facts and plans.** The oracles are the store's public API, the C35
   annotation tests, the migrations, the C38 envelope and the committed
   JSON schemas. A test naming the store's SQL internals is mechanism
@@ -152,12 +142,10 @@ the test-shape group (`roadmap/TEST-SHAPE.md`, #142, #143) moves it:
 - **The search.** The oracle is the answer: query text in, answer JSON
   out, over items entered through the store's ingest, with the
   metamorphic properties and the trade oracle over captured searches.
-  The per-feature examples move to one case table.
 - **The doors.** The oracle is the CLI's golden transcript and the
   MCP's field-for-field comparison over one facts table ("The
-  journey"); the protocol's wire fixtures stay as they are. The group
-  moves the fixture worlds to one canonical world and the short
-  goldens into a few long transcripts.
+  journey"), beside the protocol's wire fixtures and the fixture
+  worlds.
 
 The store's and the plan's unit tests live in `crates/<crate>/unit/tests/`,
 each declared from `src/` by `#[cfg(test)]` and a `#[path]`, outside
@@ -165,28 +153,13 @@ the `src/` the contract revision and the search's build name digest,
 so a test edit rebuilds only its crate's test unit; a new
 test module follows its neighbours there.
 
-A behaviour is pinned once, at the lowest crate that holds it, and a
-frontend's tests pin what its adapter adds (C122). A surface's wording
-is held by one golden; a sentence literal elsewhere asserts only what
-no golden holds. A test or a check is retired by a commit line,
-`retired X; held by Y`, where Y runs in the gate or in CI at that
-commit; a worker that cannot name Y keeps X and files it (C154, the
-retirement rule).
-
-Every process test takes one harness,
-`crates/acquisition-client/tests/harness/mod.rs`, whose one isolation
-list scrubs every `ACQ_*` by prefix; the CLI's and the MCP's
-`tests/harness/mod.rs` bind it to their binary. The CLI's wording is
-held by goldens under `crates/acquisition-cli/tests/goldens/`, each
-command naming the facts a reader must find, checked before the update
-switch, so a blind regeneration fails; `tools/docs-check.sh` refuses a
-golden no test names. A crate's integration tests are one binary,
-`tests/main.rs` of modules; a test that sets the process environment
-(one that calls `session(`) is its own binary, because a process-wide
-write leaks into every test beside it under `cargo test`.
-`tools/arch-check.sh` holds that layout, and the gate runs the suite
-under nextest (`.config/nextest.toml`), a process per test, never
-retried.
+Every process test takes the one harness (C122),
+`crates/acquisition-client/tests/harness/mod.rs`, which the CLI's and
+the MCP's `tests/harness/mod.rs` bind to their binary. The CLI's
+goldens are under `crates/acquisition-cli/tests/goldens/`, and
+`tools/docs-check.sh` refuses a golden no test names. A test that sets
+the process environment (one that calls `session(`) is a binary of its
+own.
 
 ## The journey
 
@@ -230,7 +203,7 @@ pins nothing.
 
 - Component unit tests (the limiter's are its spec) survive with the
   component and vanish with it.
-- The journal invariants and the R8 scenario need only a driving
+- The journal invariants and the laptop-sleep scenario need only a driving
   surface of about five calls: construct a daemon with a base URL, a
   clock and a credential store; submit a job; await it terminal; read
   the journal. `wait_ms` is a requirement on any design.

@@ -8,7 +8,7 @@
 //! restores a session that refreshes only within the refresh margin of
 //! that token's expiry.
 //!
-//! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/daemon.md`, `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 
 use super::*;
 
@@ -461,11 +461,11 @@ impl Daemon {
                 let refresh =
                     auth::refresh(&self.choke, &self.provider, &refresh_token, &wanted).await;
                 self.announce_trip();
-                // L0 rail 2: mark a rejected grant before the flight is
-                // closed, so no caller can pass the fast path and re-send the
-                // dead token in between; and only while this flight is still
-                // the current one, so a stale flight cannot disable a session
-                // that re-authenticated meanwhile. The persisted cause is the
+                // The dead-token stop (C24): mark a rejected grant before
+                // the flight is closed, so no caller can pass the fast path
+                // and re-send the dead token in between; and only while
+                // this flight is still the current one, so a stale flight
+                // cannot disable a session that re-authenticated meanwhile. The persisted cause is the
                 // status plus a fixed reason, never the response body.
                 if let Some(error) = refresh.as_ref().err().filter(|e| e.is_rejected_grant()) {
                     let current = {
