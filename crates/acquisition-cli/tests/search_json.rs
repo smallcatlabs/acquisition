@@ -3172,10 +3172,17 @@ fn describe_trade_is_the_catalogue() {
     let league_only = sole_json(&acq(&base, &["--json", "search", "--describe", "league"]));
     assert!(league_only.get("trade").is_none(), "{league_only}");
 
-    // the sizes `--describe`'s help states are the ones measured here: a
-    // help that says other numbers fails, and is checked again (the help
-    // said 36 KB of an index of 47 before the catalogue joined it)
-    assert!((30_000..36_000).contains(&index.len()), "{}", index.len());
+    // the sizes `--describe`'s help states are the ones measured here:
+    // the index's is the measure to the nearest KB, read from the help, so
+    // a help that says another number fails
+    let help = text(&acq(&base, &["search", "--help"]));
+    let stated: usize = help
+        .split("(about ")
+        .nth(1)
+        .and_then(|rest| rest.split(" KB)").next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("no index size in {help}"));
+    assert_eq!((index.len() + 500) / 1_000, stated, "the index: {} bytes", index.len());
     let all = text(&acq(&base, &["search", "--describe", "all"]));
     assert!(all.len() > 150_000, "{}", all.len());
     // `--json` pretty-prints, about a fifth larger than the compact JSON
@@ -3186,8 +3193,6 @@ fn describe_trade_is_the_catalogue() {
         .len();
     let ratio = pretty.len() as f64 / compact as f64;
     assert!((1.1..1.3).contains(&ratio), "{ratio}");
-    let help = text(&acq(&base, &["search", "--help"]));
-    assert!(help.contains("(about 35 KB)"), "{help}");
     assert!(help.contains("over 150 KB"), "{help}");
 }
 
