@@ -13,8 +13,10 @@
 use super::*;
 
 /// C135: the refresh margin. An access token with no more than this
-/// left of its life is refreshed before its use, so a send never carries
-/// a bearer that expires on its way.
+/// left of its life when it is looked up is refreshed rather than used.
+/// Nothing rechecks it after: a send that waits past the rest of its life
+/// still carries it, and a 401 it meets fails that job and makes the
+/// account's next send the refresh (C87).
 pub(super) const REFRESH_MARGIN: Duration = Duration::from_secs(5);
 
 pub(super) type AccessTokenResult = Result<(auth::Secret, String), Refusal>;
