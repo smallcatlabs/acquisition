@@ -249,6 +249,30 @@ fn every_string_an_item_displays_stands_once() {
     assert!(never.is_empty(), "parts no item drew: {never:?}");
 }
 
+/// A corpse's level is drawn as the trade site words it by the frame,
+/// `Monster Level`, and any other item's `Item Level`: one row, which
+/// `show` prints and a phrase is tested against too (#422).
+#[test]
+fn a_corpse_draws_its_level_as_the_site_words_it() {
+    for (frame, said) in [
+        ("Necropolis", "Monster Level: 76"),
+        ("Rare", "Item Level: 76"),
+    ] {
+        let item = item(&json!({
+            "id": "c", "typeLine": "Perfect Hound", "baseType": "Perfect Hound",
+            "frameTypeId": frame, "identified": true, "ilvl": 76
+        }));
+        let drawn: Vec<String> = panel::panel(&item)
+            .iter()
+            .flat_map(|b| &b.lines)
+            .filter(|l| l.kind == "item_level")
+            .map(|l| l.text.clone())
+            .collect();
+        assert_eq!(drawn, [said], "{frame}");
+        assert_eq!(item.item_level.as_deref(), Some(said), "{frame}");
+    }
+}
+
 /// The mock items' panels, one golden; a unique's flavour follows its
 /// explicit lines, and a gem's description its requirements.
 #[test]

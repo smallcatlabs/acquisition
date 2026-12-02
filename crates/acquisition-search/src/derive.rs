@@ -216,7 +216,8 @@ pub struct Item {
     pub frame: Option<String>,
     /// GGG's `ilvl`; its 0 is absent.
     pub ilvl: Option<i64>,
-    /// The row it is displayed as: `Item Level: 84`.
+    /// The row it is displayed as: `Item Level: 84`, a corpse's
+    /// `Monster Level: 84` ([`item_level_row`]).
     pub item_level: Option<String>,
     /// GGG's `stackSize`.
     pub stack: Option<i64>,
@@ -346,10 +347,18 @@ pub fn joined(pieces: &[Piece]) -> String {
 }
 
 /// The item level's row, `Item Level: 84`, in its pieces: the words, then
-/// the number as its one value. The one maker of [`Item::item_level`].
-pub fn item_level_row(ilvl: i64) -> Vec<Piece> {
+/// the number as its one value. The one maker of [`Item::item_level`]. A
+/// corpse's, whose frame is `Necropolis`, is `Monster Level: 84`, as the
+/// trade site words it by the frame (#422): what its card draws, `show`
+/// prints and a phrase is tested against, one row.
+pub fn item_level_row(ilvl: i64, frame: Option<&str>) -> Vec<Piece> {
+    let words = if frame.is_some_and(|f| f.eq_ignore_ascii_case("necropolis")) {
+        "Monster Level: "
+    } else {
+        "Item Level: "
+    };
     vec![
-        Piece::words("Item Level: "),
+        Piece::words(words),
         Piece {
             text: ilvl.to_string(),
             value: Some(0),
@@ -646,7 +655,9 @@ pub fn derive(facts: Facts, body: &str) -> Item {
     item.icon = item.text(&body, "icon");
     // GGG's 0 is an item the game shows no level for: known absence
     item.ilvl = item.int(&body, "ilvl").filter(|ilvl| *ilvl != 0);
-    item.item_level = item.ilvl.map(|ilvl| joined(&item_level_row(ilvl)));
+    item.item_level = item
+        .ilvl
+        .map(|ilvl| joined(&item_level_row(ilvl, item.frame.as_deref())));
     item.monster_level = item
         .int(&body, "monsterLevel")
         .filter(|level| *level != 0)
