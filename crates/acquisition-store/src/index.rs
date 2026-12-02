@@ -170,8 +170,9 @@ pub enum Resolve {
     Empty,
     /// The selector matched nothing.
     NotFound(String),
-    /// No selector, and more than one account is known.
-    Ambiguous(Vec<String>),
+    /// No selector and more than one account known, or a selector more
+    /// than one entry matches: the entries it could mean, each whole.
+    Ambiguous(Vec<AccountEntry>),
 }
 
 /// A selector's failure in the request's words (C143): the field that
@@ -183,11 +184,14 @@ impl std::fmt::Display for Resolve {
         match self {
             Resolve::Empty => write!(f, "no accounts known (run `acq auth`)"),
             Resolve::NotFound(s) => write!(f, "no account matches {s:?}"),
-            Resolve::Ambiguous(names) => write!(
-                f,
-                "several accounts are known; `account` names one: {}",
-                names.join(", ")
-            ),
+            Resolve::Ambiguous(entries) => {
+                let names: Vec<&str> = entries.iter().map(|e| e.username.as_str()).collect();
+                write!(
+                    f,
+                    "several accounts are known; `account` names one: {}",
+                    names.join(", ")
+                )
+            }
         }
     }
 }
@@ -691,9 +695,7 @@ impl Index {
         match selector {
             None => match self.entries.as_slice() {
                 [only] => Ok(only),
-                _ => Err(Resolve::Ambiguous(
-                    self.entries.iter().map(|e| e.username.clone()).collect(),
-                )),
+                _ => Err(Resolve::Ambiguous(self.entries.clone())),
             },
             Some(sel) => {
                 let mut hits: Vec<&AccountEntry> = self
@@ -717,7 +719,7 @@ impl Index {
                     [one] => Ok(one),
                     [] => Err(Resolve::NotFound(sel.to_string())),
                     many => Err(Resolve::Ambiguous(
-                        many.iter().map(|e| e.username.clone()).collect(),
+                        many.iter().map(|e| (*e).clone()).collect(),
                     )),
                 }
             }

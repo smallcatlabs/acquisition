@@ -212,7 +212,8 @@ fn a_selector_matches_a_held_keyring_name() {
         .unwrap();
     assert!(matches!(
         idx.resolve(Some("B#2")),
-        Err(Resolve::Ambiguous(ref v)) if *v == ["test-user", "Dave#4"]
+        Err(Resolve::Ambiguous(ref v))
+            if v.iter().map(|e| e.username.as_str()).eq(["test-user", "Dave#4"])
     ));
 }
 

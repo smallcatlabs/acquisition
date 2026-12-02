@@ -300,16 +300,8 @@ impl Frontend {
                 selector,
                 known: rows(index.entries().iter().collect()),
             }),
-            // each entry a name names, two of one name (a rename the
-            // index has not caught up with) each its own row
-            Err(Resolve::Ambiguous(names)) => Err(Fault::AmbiguousAccount {
-                candidates: rows(
-                    index
-                        .entries()
-                        .iter()
-                        .filter(|e| names.contains(&e.username))
-                        .collect(),
-                ),
+            Err(Resolve::Ambiguous(entries)) => Err(Fault::AmbiguousAccount {
+                candidates: rows(entries.iter().collect()),
             }),
         }
     }

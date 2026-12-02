@@ -220,8 +220,8 @@ fn no_index_file_is_not_logged_in_with_an_empty_list() {
 /// C121 with #374: several to pick from, none named or a bare name two
 /// discriminators share, is `ambiguous_account` with each account's row
 /// as the accounts listing answers it, two entries of one name (a rename
-/// the index has not caught up with) each its own; the full name picks
-/// one.
+/// the index has not caught up with) each its own, offered by its uuid;
+/// the full name picks one.
 #[test]
 fn several_to_pick_from_is_ambiguous_with_each_accounts_row() {
     let s = scratch();
@@ -245,6 +245,19 @@ fn several_to_pick_from_is_ambiguous_with_each_accounts_row() {
     let rows = &fault.fields()["accounts"];
     assert_eq!(rows[0]["uuid"], "u-1", "{rows}");
     assert_eq!(rows[1]["uuid"], "u-2", "{rows}");
+    // and each is offered by the key that picks it, which then does
+    let ways = acquisition_verbs::refusal::fault_ways(&fault, false);
+    for (way, uuid) in ways.iter().zip(["u-1", "u-2"]) {
+        assert_eq!(
+            way.0,
+            Way::Again {
+                account: uuid.into()
+            },
+            "{ways:?}"
+        );
+        let picked = f.account(Some(uuid)).unwrap();
+        assert_eq!(picked.entry.uuid.as_deref(), Some(uuid));
+    }
 }
 
 /// C53 (an age the text prints stands in words beside its epoch, made

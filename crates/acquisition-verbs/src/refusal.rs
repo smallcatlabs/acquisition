@@ -515,7 +515,12 @@ pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, Stri
         _ => &[],
     };
     offers.extend(rows.iter().map(|row| {
-        let name = &row.username;
+        // a name two rows share picks neither: such a row by its uuid
+        let shared = rows.iter().filter(|r| r.username == row.username).count() > 1;
+        let name = match (&row.uuid, shared) {
+            (Some(uuid), true) => uuid,
+            _ => &row.username,
+        };
         (
             Way::Again {
                 account: name.clone(),
