@@ -534,15 +534,17 @@ run_case 'cargo metadata misspelled, both calls'                 refuse 'cargo m
 echo '== the config: an excluded mutant stands where its pattern says (check 16, C200)'
 LIMITER_RS=crates/acquisition-daemon/src/ratelimit/limiter.rs
 MOVED='no longer holds'
-# The widened operator's line is read from the config, never typed here:
-# a typed line would fail this suite on the day the line moves.
-HOLD_LINE=$(sed -nE 's/.*limiter\\\.rs:([0-9]+):26: replace > with >= in Limiter::install_retry_hold.*/\1/p' .cargo/mutants.toml)
-hold_widened() { [[ -n $HOLD_LINE ]] && drift $LIMITER_RS "$(sed -n "${HOLD_LINE}p" $LIMITER_RS)" "$(sed -n "${HOLD_LINE}p" $LIMITER_RS | sed 's/ > / >= /')"; }
+# The widened operator's place is read from the config, never typed here:
+# a typed line would fail this suite on the day the line moves. It is the
+# first ` > ` of its line, which the sed below widens.
+WIDE=$(sed -nE 's/.*limiter\\\.rs:([0-9]+:[0-9]+): replace > with >= in Limiter::statuses.*/\1/p' .cargo/mutants.toml)
+WIDE_LINE=${WIDE%%:*}
+operator_widened() { [[ -n $WIDE_LINE ]] && drift $LIMITER_RS "$(sed -n "${WIDE_LINE}p" $LIMITER_RS)" "$(sed -n "${WIDE_LINE}p" $LIMITER_RS | sed 's/ > / >= /')"; }
 run_case 'the exclusions as they stand'                          pass   'ok      excluded mutants' none
 run_case 'a line added above an excluded guard'                  refuse "$MOVED \`status.is_success()\`" inside $CHOKE_RS '    pub fn check(&self, route: &str) -> Result<(), Duration> {'$'\n' '        // breaker: one line more'$'\n'
 run_case 'an excluded guard renamed where it stands'             refuse "$MOVED \`status.is_success()\`" drift $CHOKE_RS 'Ok((status, Err(error))) if status.is_success() => {' 'Ok((status, Err(error))) if status.is_redirection() => {'
 run_case 'an excluded guard lengthened where it stands'          refuse "$MOVED \`status.is_success()\`" drift $CHOKE_RS 'Ok((status, Err(error))) if status.is_success() => {' 'Ok((status, Err(error))) if status.is_success() && status.as_u16() != 204 => {'
-run_case 'an excluded operator widened where it stands'          refuse "$LIMITER_RS:$HOLD_LINE:26 $MOVED \`>\`" hold_widened
+run_case 'an excluded operator widened where it stands'          refuse "$LIMITER_RS:$WIDE $MOVED \`>\`" operator_widened
 run_case 'an exclusion of a whole function'                      refuse 'replaces or deletes something this check cannot place' drift .cargo/mutants.toml 'exclude_re = [' 'exclude_re = [
     '"'"'choke\.rs:354:9: replace ChokePoint::sleep with \(\)$'"'"','
 run_case 'an exclusion whose escape is a class, not a character' refuse 'replaces or deletes something this check cannot place' drift .cargo/mutants.toml 'replace match guard status' 'replace match guard \status'
