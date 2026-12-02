@@ -124,22 +124,23 @@ fn an_edit_lands_as_typed_and_a_form_that_makes_no_query_draws_no_list() {
     assert_eq!(drawn(&typed).query, "ilvl>=84");
     assert_eq!(drawn(&typed).items, 6);
 
-    // a number that is none is told of its line, in the translation's
-    // words, and filters nothing
+    // a number box's text that is no number makes no query either: the
+    // refusal names the box, and the form says the text as typed
     let red = world.after(
         &standard(),
         r#"[{"edit":{"input":"misc_filters.quality.min","text":"abc"}}]"#,
     );
+    let Body::Refused(refusal) = &red.body else {
+        panic!("{:?}", red.body)
+    };
+    assert_eq!(refusal.input, "misc_filters.quality.min");
     let line = red
         .form
         .iter()
         .flat_map(|group| &group.lines)
         .find(|line| line.label == "Quality")
         .expect("its group stands open");
-    let told = line.told.as_ref().expect("the line is told");
-    assert!(!told.runs && !told.words.is_empty(), "{told:?}");
-    assert_eq!(line.inputs[0].text, "abc");
-    assert_eq!((drawn(&red).query.as_str(), drawn(&red).items), ("", 11));
+    assert_eq!((line.inputs[0].text.as_str(), &line.told), ("abc", &None));
 
     // a number typed in a range filter of the site draws the rows the
     // query it means draws
@@ -150,6 +151,127 @@ fn an_edit_lands_as_typed_and_a_form_that_makes_no_query_draws_no_list() {
     assert_eq!(
         (drawn(&ranged).query.as_str(), drawn(&ranged).items),
         (drawn(&typed).query.as_str(), drawn(&typed).items)
+    );
+}
+
+/// A text an input cannot read as its kind stops the search, whichever
+/// input holds it: a number box's text that is no number the search
+/// reads, half typed or too long, and a choice's that is none of its
+/// choices, each a refusal naming that input, with no list and no query;
+/// no line is told anything of it. A text that reads, and an empty box,
+/// draw, and no line is told of a number. Of two slips the first in the form's order is named, the stat
+/// lines after the site's; a slip beside half a query names the slip.
+#[test]
+fn a_text_an_input_cannot_read_as_its_kind_stops_the_search_naming_that_input() {
+    const LIFE: &str = "explicit.stat_3299347043";
+    let stat = |kind: &str| json!([{ "group": { "kind": kind } }, { "stat": { "id": LIFE, "group": "1" } }]);
+    let inputs = [
+        ("a filter's number box", json!([]), "misc_filters.ilvl.min"),
+        ("a stat's min", stat("and"), "2.min"),
+        ("a stat's max", stat("and"), "2.max"),
+        ("a stat's weight", stat("weight"), "2.weight"),
+        ("a count's bound", stat("count"), "1.min"),
+        ("a weighted sum's bound", stat("weight"), "1.max"),
+    ];
+    let slips = ["seventy", "-", "1e", "1,234", "12345678901", "1.23456"];
+    let reads = ["70", "7,5", " 70 ", ""];
+    let mut world = world();
+    let mut ask = |setup: &serde_json::Value, edits: &[(&str, &str)]| {
+        let mut acts = setup.as_array().unwrap().clone();
+        acts.extend(
+            edits
+                .iter()
+                .map(|(input, text)| json!({ "edit": { "input": input, "text": text } })),
+        );
+        world.after(&standard(), &serde_json::Value::Array(acts).to_string())
+    };
+    // what the form tells of each line and stat group, by the inputs it
+    // holds
+    let told = |document: &acquisition_window::Document| {
+        let mut told = Vec::new();
+        for group in &document.form {
+            for line in &group.lines {
+                told.push((&line.inputs, &line.told));
+            }
+            for held in group.stats.iter().flat_map(|section| &section.groups) {
+                told.push((&held.inputs, &held.told));
+                for line in &held.lines {
+                    told.push((&line.inputs, &line.told));
+                }
+            }
+        }
+        told.into_iter()
+            .map(|(inputs, told)| {
+                let names = inputs.iter().map(|input| input.name.clone()).collect();
+                (names, told.clone())
+            })
+            .collect::<Vec<(Vec<String>, Option<acquisition_window::form::Told>)>>()
+    };
+    let its = |document: &acquisition_window::Document, input: &str| {
+        told(document)
+            .into_iter()
+            .find(|(names, _)| names.iter().any(|name| name == input))
+            .and_then(|(_, told)| told)
+    };
+    for (what, setup, input) in &inputs {
+        let blank = its(&ask(setup, &[]), input);
+        for text in slips {
+            let document = ask(setup, &[(input, text)]);
+            let Body::Refused(refusal) = &document.body else {
+                panic!("{what} {text:?}: {:?}", document.body)
+            };
+            assert_eq!(&refusal.input, input, "{what} {text:?}");
+            assert_eq!(
+                its(&document, input),
+                blank,
+                "{what} {text:?}: a slip tells its line nothing it is not told blank"
+            );
+        }
+        for text in reads {
+            let document = ask(setup, &[(input, text)]);
+            assert!(
+                matches!(document.body, Body::Drawn(_)),
+                "{what} {text:?}: {:?}",
+                document.body
+            );
+            for (names, told) in told(&document) {
+                assert!(
+                    told.iter()
+                        .flat_map(|told| &told.words)
+                        .all(|words| !words.contains("number")),
+                    "{what} {text:?}: {names:?} {told:?}"
+                );
+            }
+        }
+    }
+    let mut named =
+        |setup: &serde_json::Value, edits: &[(&str, &str)]| match &ask(setup, edits).body {
+            Body::Refused(refusal) => refusal.input.clone(),
+            other => panic!("{edits:?}: {other:?}"),
+        };
+    // a choice, the site's and an own line's, holding none of its choices
+    for input in ["misc_filters.corrupted.option", "priced"] {
+        assert_eq!(named(&json!([]), &[(input, "maybe")]), input);
+    }
+    // two slips: the first in the form's order
+    let and = stat("and");
+    assert_eq!(
+        named(
+            &and,
+            &[("2.min", "seventy"), ("misc_filters.ilvl.max", "-")]
+        ),
+        "misc_filters.ilvl.max"
+    );
+    assert_eq!(named(&and, &[("2.max", "1e"), ("2.min", "-")]), "2.min");
+    assert_eq!(
+        named(&stat("count"), &[("2.min", "1e"), ("1.max", "-")]),
+        "1.max",
+        "a group's own bound before its stats'"
+    );
+    // beside half a query, the slip
+    assert_eq!(
+        named(&and, &[("query", "ilvl>="), ("2.min", "seventy")]),
+        "2.min"
     );
 }
 

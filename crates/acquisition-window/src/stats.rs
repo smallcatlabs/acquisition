@@ -19,9 +19,10 @@
 //! a key whose own catalogue row does not run. The fold writes the
 //! groups as the site's `stats` ([`Stats::site`]) and the translation
 //! says what they mean and what each line is told
-//! ([`crate::form::fold`]). Each part is drawn as a number: what the
-//! translation takes for it is the translation's to say, beside the
-//! line.
+//! ([`crate::form::fold`]). Each part is drawn as a number's box and
+//! read as one, as a site line's number box is (`form::read`): a text
+//! that is no number the search reads is a slip, which stops the
+//! search.
 //!
 //! **Every act leaves the lines true to their tables.** A group is of a
 //! kind of [`KINDS`] and a stat is one the vocabulary offers
@@ -34,7 +35,7 @@ use acquisition_search::trade::vocabulary::{self, Entry};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json, json};
 
-use crate::form::{Texts, site_value};
+use crate::form::{Refusal, Takes, Texts, read};
 
 /// What the address and a click on its heading name the stat section
 /// by: no group of the form's own has this id (the form's test).
@@ -314,27 +315,42 @@ impl Stats {
     }
 
     /// The groups as the site's query writes its `stats`, with the keys
-    /// of what was written ([`Site`]).
+    /// of what was written and the first slip ([`Site`]).
     ///
-    /// The groups stand in order, and a group that holds no stat is
-    /// left out: it asks nothing. A group is its `type`, its `filters`
-    /// and, where a part of its own holds a text, its `value`; a stat is
-    /// its `id` and, likewise, its `value`. A text is read as a site
-    /// line's is (`site_value`, every part a number's box). No stat of
-    /// a written group is left out, so only whole groups move the place
-    /// a clause stands at.
+    /// Every part of every line that holds a text is read as a number
+    /// (`form::read`), in the order drawn: a group's own parts, then each
+    /// of its stats'. A text that slips is written nowhere, and the
+    /// first is the site's `slip`. The groups stand in order, and a
+    /// group that holds no stat is left out: it asks nothing, though its
+    /// texts are read. A group is its `type`, its `filters` and, where a
+    /// part of its own holds a text that reads, its `value`; a stat is
+    /// its `id` and, likewise, its `value`. No stat of a written group
+    /// is left out, so only whole groups move the place a clause stands
+    /// at.
     pub fn site(&self, texts: &Texts) -> Site {
-        let value = |key: Key, parts: &mut dyn Iterator<Item = &'static str>| {
+        let mut slip = None;
+        let mut value = |key: Key, parts: &mut dyn Iterator<Item = &'static str>| {
             let held: Map<String, Json> = parts
                 .filter_map(|part| {
-                    let text = texts.get(&input_name(key, part)).trim();
-                    (!text.is_empty()).then(|| (part.to_string(), site_value(text, true)))
+                    let name = input_name(key, part);
+                    let text = texts.get(&name).trim();
+                    if text.is_empty() {
+                        return None;
+                    }
+                    match read(&name, &Takes::Number, text) {
+                        Ok(value) => Some((part.to_string(), value)),
+                        Err(slipped) => {
+                            slip.get_or_insert(slipped);
+                            None
+                        }
+                    }
                 })
                 .collect();
             (!held.is_empty()).then_some(Json::Object(held))
         };
         let mut site = Site::default();
-        for group in self.groups.iter().filter(|g| !g.stats.is_empty()) {
+        for group in &self.groups {
+            let own = value(group.key, &mut group_parts(group.kind));
             let filters: Vec<Json> = group
                 .stats
                 .iter()
@@ -346,14 +362,18 @@ impl Stats {
                     filter
                 })
                 .collect();
+            if group.stats.is_empty() {
+                continue;
+            }
             let mut written = json!({ "type": group.kind, "filters": filters });
-            if let Some(value) = value(group.key, &mut group_parts(group.kind)) {
-                written["value"] = value;
+            if let Some(own) = own {
+                written["value"] = own;
             }
             site.groups.push(written);
             site.keys
                 .push((group.key, group.stats.iter().map(|stat| stat.key).collect()));
         }
+        site.slip = slip;
         site
     }
 
@@ -427,14 +447,17 @@ impl Stats {
     }
 }
 
-/// A search's stat groups as the site's query holds them, and the key
-/// of each line written, by its place.
+/// A search's stat groups as the site's query holds them, the key of
+/// each line written, by its place, and the first text that slipped.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Site {
     /// The site's `stats`: empty where no group holds a stat.
     pub groups: Vec<Json>,
     /// Each group written, with its stats, in the order written.
     keys: Vec<(Key, Vec<Key>)>,
+    /// The first input of a line, in the order drawn, whose text is no
+    /// number the search reads: a slip, which stops the search.
+    pub slip: Option<Refusal>,
 }
 
 impl Site {

@@ -791,21 +791,12 @@ fn with_the_list_full_a_column_added_and_the_orders_value_are_drawn_and_the_quer
 /// holds no item, that none matches.
 #[test]
 fn a_list_says_what_the_search_leaves_out_and_that_no_item_matches() {
-    use acquisition_window::document::{Body, FormLine};
+    use acquisition_window::document::Body;
     use acquisition_window::window::NO_MATCH;
     const FIRE_TOTAL: &str = "pseudo.pseudo_total_fire_resistance";
     const COLD_TOTAL: &str = "pseudo.pseudo_total_cold_resistance";
     let mut world = world();
     let says = |document: &Document| drawn(document).says.clone();
-    let line = |document: &Document, label: &str| -> FormLine {
-        document
-            .form
-            .iter()
-            .flat_map(|group| &group.lines)
-            .find(|line| line.label == label)
-            .unwrap_or_else(|| panic!("the form draws no line {label}"))
-            .clone()
-    };
     let not_run = |label: &str, words: &[String]| {
         format!(
             "{label} is not run, so this list leaves it out: {}",
@@ -823,15 +814,13 @@ fn a_list_says_what_the_search_leaves_out_and_that_no_item_matches() {
 
     // a weighted sum over two totals, bounded, beside a line that runs:
     // the group alone, by its kind's words and its own told
-    let weighted = world.after(
-        &standard(),
-        &format!(
-            r#"[{runs},{{"group":{{"kind":"weight"}}}},
-                {{"stat":{{"id":"{FIRE_TOTAL}","group":"1"}}}},
-                {{"stat":{{"id":"{COLD_TOTAL}","group":"1"}}}},
-                {{"edit":{{"input":"1.min","text":"60"}}}}]"#
-        ),
+    let totals = format!(
+        r#"{{"group":{{"kind":"weight"}}}},
+            {{"stat":{{"id":"{FIRE_TOTAL}","group":"1"}}}},
+            {{"stat":{{"id":"{COLD_TOTAL}","group":"1"}}}},
+            {{"edit":{{"input":"1.min","text":"60"}}}}"#
     );
+    let weighted = world.after(&standard(), &format!("[{runs},{totals}]"));
     let section = weighted
         .form
         .iter()
@@ -849,29 +838,6 @@ fn a_list_says_what_the_search_leaves_out_and_that_no_item_matches() {
     );
     assert!(drawn(&weighted).items > 0);
     assert_eq!(says(&weighted), [not_run("Weighted Sum", &told.words)]);
-
-    // a number box holding a text that is no number: its line
-    let typed = world.after(
-        &standard(),
-        r#"[{"edit":{"input":"misc_filters.ilvl.min","text":"abc"}}]"#,
-    );
-    let level = line(&typed, "Item Level");
-    let told = level.told.as_ref().expect("the line is told");
-    assert!(!told.runs);
-    assert_eq!(says(&typed), [not_run("Item Level", &told.words)]);
-    // and a stat of a group that runs, by the stat's text
-    let stat = world.after(
-        &standard(),
-        r#"[{"stat":{"id":"explicit.stat_3299347043"}},{"edit":{"input":"2.min","text":"abc"}}]"#,
-    );
-    let section = stat
-        .form
-        .iter()
-        .find_map(|group| group.stats.as_ref())
-        .expect("the stat section");
-    let life = &section.groups[0].lines[0];
-    let told = life.told.as_ref().expect("the stat is told");
-    assert_eq!(says(&stat), [not_run(&life.label, &told.words)]);
 
     // a search that matches nothing, By Tab and By Item, and with no row
     // asked for
@@ -892,13 +858,9 @@ fn a_list_says_what_the_search_leaves_out_and_that_no_item_matches() {
         assert_eq!(unrowed.says, [NO_MATCH], "{acts}, no row asked for");
     }
     // and after what it leaves out
-    let both = world.after(
-        &standard(),
-        &format!(r#"[{none},{{"edit":{{"input":"misc_filters.ilvl.min","text":"abc"}}}}]"#),
-    );
-    let told = line(&both, "Item Level").told.expect("told");
+    let both = world.after(&standard(), &format!("[{none},{totals}]"));
     assert_eq!(
         says(&both),
-        [not_run("Item Level", &told.words), NO_MATCH.to_string()]
+        [not_run("Weighted Sum", &told.words), NO_MATCH.to_string()]
     );
 }

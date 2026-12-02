@@ -75,6 +75,10 @@
 //!   asks for a count or a row, and only the fold makes one, of a query
 //!   the search bound. A refused form's document has no list
 //!   ([`document::Body`]).
+//! - **A list run wider than was asked for.** A text an input cannot read
+//!   as its kind is no value to leave out: every text is read as its
+//!   input's kind, in one place, before the fold writes anything, and one
+//!   that is not is a refusal naming the input (`form::read`).
 //! - **A row count that disagrees with the rows.** Both come from one
 //!   walk of the [`outline::Outline`].
 //! - **A kept thing found under a partial key, or dropped by hand.** A

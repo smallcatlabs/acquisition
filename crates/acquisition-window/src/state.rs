@@ -56,8 +56,8 @@
 //! open whatever was clicked, so a filter in force is never hidden; and
 //! an edit in a group opens it as a click does, so no edit closes the
 //! group it was typed in. The stat section is one more such group,
-//! which holds what filters where it holds a stat
-//! ([`Search::shows_stats`]).
+//! which holds what keeps it open where it holds a stat or a text in
+//! one of its lines ([`Search::shows_stats`]).
 //!
 //! **The columns a person added** ([`crate::columns::Added`]) are held
 //! by the ids of the value listing's entries, in the order added, and
@@ -330,25 +330,33 @@ impl Search {
         group.title.is_none() || self.texts.held_in(group) || self.groups.contains(&group.id)
     }
 
-    /// Whether the stat section stands open: it holds a stat, or a
-    /// person opened it.
+    /// Whether the stat section stands open: it holds what keeps it
+    /// open (`Search::stats_held`), or a person opened it.
     pub fn shows_stats(&self) -> bool {
-        self.stats.holds_a_stat() || self.groups.contains(stats::SECTION)
+        self.stats_held() || self.groups.contains(stats::SECTION)
     }
 
-    /// Whether the headed group `id` holds what filters, which keeps it
-    /// open: a group of the form's a text, the stat section a stat. None
-    /// for a name that is neither.
+    /// Whether the stat section holds what keeps it open: a stat, or a
+    /// text in an input of one of its lines, as a text keeps a group of
+    /// the form's open. So every input that holds a text is drawn, and a
+    /// slip's refusal stands by its input wherever it is.
+    fn stats_held(&self) -> bool {
+        self.stats.holds_a_stat() || self.texts.iter().any(|(name, _)| self.stats.takes(name))
+    }
+
+    /// Whether the headed group `id` holds what keeps it open: a group
+    /// of the form's a text, the stat section a stat or a text. None for
+    /// a name that is neither.
     fn holds(&self, id: &str) -> Option<bool> {
         if id == stats::SECTION {
-            return Some(self.stats.holds_a_stat());
+            return Some(self.stats_held());
         }
         headed(id).map(|group| self.texts.held_in(group))
     }
 
     /// A click on the heading of the group `group`: a closed group
-    /// opens, and an open one closes unless it holds what filters (a
-    /// text; the stat section, a stat), which keeps it open whatever is
+    /// opens, and an open one closes unless it holds what keeps it open
+    /// (a text; the stat section, a stat or a text), whatever is
     /// clicked. A name that is no headed group of the form, nor the stat
     /// section, changes nothing.
     pub(crate) fn heading(&mut self, group: &str) {

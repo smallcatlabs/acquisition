@@ -457,8 +457,10 @@ const Drawer = (() => {
       for (const reading of refused.error.readings || []) {
         refusal.append(make('code', null, reading));
       }
+      // under the line that holds the input refused, or the head of the
+      // stat group whose own bound it is
       const at = inputs.get(refused.input);
-      if (at) at.closest('.line').after(refusal);
+      if (at) at.closest('.line, .stat-head').after(refusal);
     }
     refusal.hidden = !refused;
   }
