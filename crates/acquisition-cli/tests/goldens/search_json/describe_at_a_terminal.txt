@@ -81,6 +81,7 @@ fields
   level                      number      a gem's displayed `Level`, `(Max)` beside it read and dropped; the level an item requires is `reqlevel` (properties v1)
   experience                 number      a gem's experience as the percent of its level's
   stored_experience          number      the displayed `Stored Experience` (properties v1)
+  pseudo.<total>             number      a total the trade site names as a pseudo stat, counted over the item's lines
   sockets.<word>             number      how many sockets of one kind the item has, over every link group; GGG's letter for the word (red R, green G, blue B, white W, abyssal A), so a resonator's socket (DV) counts in `sockets` and under no word
   is                         flag        every yes the item's body says, as GGG spells it; `-is:` is no, silence is any
   has                        flag        presence; absence only when all that could hold the thing was readable

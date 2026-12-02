@@ -727,6 +727,25 @@ fn c97_describe_lists_every_computed_value_with_its_definition() {
     );
     let block = serde_json::to_value(describe(&["pseudo".to_string()]).unwrap()).unwrap();
     assert_eq!(block["computed"].as_array().unwrap().len(), 92);
+    // the fields, where a reader starts, name the totals asked for most,
+    // each one of the computed values (#382)
+    let fields = serde_json::to_value(describe(&["fields".to_string()]).unwrap()).unwrap();
+    let asked = fields["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["name"] == "pseudo.<total>")
+        .expect("the fields name the totals");
+    for name in asked["values"].as_array().unwrap() {
+        assert!(computed.iter().any(|c| c["name"] == *name), "{name}");
+    }
+    assert!(
+        asked["values"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == "pseudo.total_life")
+    );
     // the percentile is one of them (`tests/percentile.rs` holds its
     // definition)
     let one = serde_json::to_value(describe(&["defence_pct".to_string()]).unwrap()).unwrap();

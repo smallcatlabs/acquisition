@@ -956,10 +956,8 @@ fn tasks() -> Vec<Task> {
             cli: |r| {
                 // a query the first turn does not give: the verb's help
                 r.acq(&["search", "--help"]);
-                // which names the place to start
+                // which names the place to start, and the totals there
                 r.acq(&["search", "--describe", "fields"]);
-                // no total there: the help's pattern example, with her word
-                r.acq(&["search", "--describe=~life"]);
                 r.acq(&["search", "pseudo.total_life>=90"]);
                 r.acq(&["--account", ALICE, "search", "pseudo.total_life>=90"]);
             },
@@ -969,9 +967,8 @@ fn tasks() -> Vec<Task> {
                 let alice = r.offer("the same request as Alice#1234");
                 r.tool("search", alice);
                 // the instructions: names read entries whole, fields first
+                // the totals there
                 r.tool("describe", json!({ "names": ["fields"] }));
-                // no total there: describe's pattern example, with her word
-                r.tool("describe", json!({ "names": ["~life"] }));
                 r.tool(
                     "search",
                     json!({ "query": { "text": "pseudo.total_life>=90" },
@@ -1208,7 +1205,6 @@ fn tasks() -> Vec<Task> {
             cli: |r| {
                 r.acq(&["search", "--help"]);
                 r.acq(&["search", "--describe", "fields"]);
-                r.acq(&["search", "--describe=~life"]);
                 r.acq(&["search", "pseudo.total_life>=90"]);
                 r.acq(&["--account", ALICE, "search", "pseudo.total_life>=90"]);
                 // both games: everything
@@ -1229,7 +1225,6 @@ fn tasks() -> Vec<Task> {
                 let all = r.offer("realm all");
                 r.tool("search", all);
                 r.tool("describe", json!({ "names": ["fields"] }));
-                r.tool("describe", json!({ "names": ["~life"] }));
                 // the scope she has learnt, as she keeps her account
                 r.tool(
                     "search",

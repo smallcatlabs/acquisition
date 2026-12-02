@@ -343,6 +343,22 @@ fn named(name: &str, kind: &'static str, what: &str) -> Named {
     }
 }
 
+/// The totals a player asks for most, by their names under `computed`:
+/// what the fields' `pseudo.<total>` lists.
+const ASKED_MOST: [&str; 11] = [
+    "pseudo.total_life",
+    "pseudo.total_energy_shield",
+    "pseudo.total_mana",
+    "pseudo.total_res",
+    "pseudo.total_ele_res",
+    "pseudo.total_fire_res",
+    "pseudo.total_cold_res",
+    "pseudo.total_lightning_res",
+    "pseudo.total_chaos_res",
+    "pseudo.total_all_attributes",
+    "pseudo.increased_movement_speed",
+];
+
 /// The description for the list as typed, every frontend's one reader of
 /// it (C46): nothing named is the index (`index`, C53 as amended), `all`
 /// the whole, and otherwise the entries named, whole — a field, `line`, a
@@ -453,6 +469,18 @@ pub fn describe(names: &[String]) -> Result<Describe, SearchError> {
             }
         })
         .collect();
+    // the totals are computed values, listed whole under `computed`; the
+    // fields name the ones a player asks for most, so the description a
+    // reader starts from reaches them (#382)
+    fields.push(Named {
+        values: ASKED_MOST.to_vec(),
+        examples: vec!["pseudo.total_life>=90", "pseudo.total_res>=80"],
+        ..named(
+            "pseudo.<total>",
+            "number",
+            "a total the trade site names as a pseudo stat, counted over the item's lines: the ones asked for most are listed here, and describe `computed` lists every one with what it counts",
+        )
+    });
     let letters = crate::sockets::SOCKET_WORDS
         .iter()
         .map(|s| format!("{} {}", s.word, s.letter))

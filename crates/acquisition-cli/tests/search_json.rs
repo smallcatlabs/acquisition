@@ -1627,6 +1627,7 @@ fn describe_and_show_print_json_whole_and_text_from_it() {
             "level",
             "experience",
             "stored_experience",
+            "pseudo.<total>",
             "sockets.<word>",
             "is",
             "has"
@@ -3186,7 +3187,7 @@ fn describe_trade_is_the_catalogue() {
     let ratio = pretty.len() as f64 / compact as f64;
     assert!((1.1..1.3).contains(&ratio), "{ratio}");
     let help = text(&acq(&base, &["search", "--help"]));
-    assert!(help.contains("(about 33 KB)"), "{help}");
+    assert!(help.contains("(about 35 KB)"), "{help}");
     assert!(help.contains("over 150 KB"), "{help}");
 }
 

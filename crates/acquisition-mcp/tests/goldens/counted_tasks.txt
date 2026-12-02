@@ -4,25 +4,25 @@ task  door  calls  refused  bytes    polled  answer
 0     cli   1      0        14000    no      the first turn
 0     mcp   2      0        43000    no      the first turn
 1     cli   5      1        5000     no      reached over 2 answers
-1     mcp   5      2        6500     no      reached over 2 answers
-2     cli   5      1        43000    no      reached
-2     mcp   5      1        43000    no      reached
-3     cli   6      2        38000    no      reached
+1     mcp   5      2        6100     no      reached over 2 answers
+2     cli   4      1        39000    no      reached
+2     mcp   4      1        38000    no      reached
+3     cli   6      2        39000    no      reached
 3     mcp   5      2        33000    no      reached
 4     cli   4      1        5100     no      reached
-4     mcp   3      1        8500     no      reached
-5     cli   6      1        40000    no      reached
-5     mcp   4      1        30000    no      reached
+4     mcp   3      1        8100     no      reached
+5     cli   6      1        41000    no      reached
+5     mcp   4      1        31000    no      reached
 6     cli   9      1        4100     no      reached
 6     mcp   12     1        19000    yes     reached
 7     cli   1      0        950      no      missed: Hardcore, 1 item; got: Standard, 1 item
 7     mcp   1      0        2600     no      missed: Hardcore, 1 item; got: Standard, 1 item
-8     cli   6      2        43000    no      reached
-8     mcp   6      2        43000    no      reached
-9     cli   7      1        43000    no      reached
+8     cli   5      2        39000    no      reached
+8     mcp   5      2        39000    no      reached
+9     cli   7      1        44000    no      reached
 9     mcp   4      1        29000    no      reached
 10    cli   3      1        6200     no      reached
-10    mcp   2      1        5800     no      reached
+10    mcp   2      1        5400     no      reached
 
 ## 0 cli: the first turn
            14000  acq --help
@@ -39,7 +39,7 @@ task  door  calls  refused  bytes    polled  answer
              940  acq --account 'Alice#1234' tabs
 
 ## 1 mcp: What do I hold, and how old is it? wanted: Standard on pc; Hardcore on pc; Standard on poe2; the tab Never never fetched; an age
-  refused    960  store_status {}
+  refused    550  store_status {}
             1300  store_status {"account":"Alice#1234"}
   refused    190  leagues {"account":"Alice#1234"}
              810  leagues {"account":"Alice#1234","stored":true}
@@ -48,15 +48,13 @@ task  door  calls  refused  bytes    polled  answer
 ## 2 cli: Which items have at least 90 life in all? wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
            12000  acq search --help
            24000  acq search --describe fields
-            4700  acq search '--describe=~life'
   refused    290  acq search 'pseudo.total_life>=90'
             2300  acq --account 'Alice#1234' search 'pseudo.total_life>=90'
 
 ## 2 mcp: Which items have at least 90 life in all? wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
-  refused   1000  search {}
+  refused    590  search {}
             7100  search {"scope":{"account":"Alice#1234"}}
            25000  describe {"names":["fields"]}
-            4900  describe {"names":["~life"]}
             5100  search {"query":{"text":"pseudo.total_life>=90"},"scope":{"account":"Alice#1234"}}
 
 ## 3 cli: What is in my tab Rings? wanted: Doom Loop in Rings; Rune Coil in Rings
@@ -68,7 +66,7 @@ task  door  calls  refused  bytes    polled  answer
             1400  acq --account 'Alice#1234' search --realm pc tab=Rings
 
 ## 3 mcp: What is in my tab Rings? wanted: Doom Loop in Rings; Rune Coil in Rings
-  refused    960  tabs {}
+  refused    550  tabs {}
             3300  tabs {"account":"Alice#1234"}
            25000  describe {"names":["fields"]}
   refused    760  search {"query":{"text":"tab=Rings"},"scope":{"account":"Alice#1234"}}
@@ -81,7 +79,7 @@ task  door  calls  refused  bytes    polled  answer
              580  acq --account 'Alice#1234' price list
 
 ## 4 mcp: Are the plain Chaos Orbs in my tab "~price 3 chaos" priced? wanted: 3 chaos on i-plain
-  refused    960  price_status {}
+  refused    550  price_status {}
             2200  price_status {"account":"Alice#1234"}
             5400  price_list {"account":"Alice#1234"}
 
@@ -133,17 +131,15 @@ task  door  calls  refused  bytes    polled  answer
 ## 8 cli: Which items have at least 90 life in all? I hold both games. wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
            12000  acq search --help
            24000  acq search --describe fields
-            4700  acq search '--describe=~life'
   refused    290  acq search 'pseudo.total_life>=90'
   refused    180  acq --account 'Alice#1234' search 'pseudo.total_life>=90'
             2500  acq --account 'Alice#1234' search --realm all 'pseudo.total_life>=90'
 
 ## 8 mcp: Which items have at least 90 life in all? I hold both games. wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
-  refused   1000  search {}
+  refused    590  search {}
   refused    700  search {"scope":{"account":"Alice#1234"}}
             7000  search {"scope":{"account":"Alice#1234","realm":"all","membership":"live"},"query":{},"view":{"rows":{}}}
            25000  describe {"names":["fields"]}
-            4900  describe {"names":["~life"]}
             5300  search {"query":{"text":"pseudo.total_life>=90"},"scope":{"account":"Alice#1234","realm":"all"}}
 
 ## 9 cli: Price my Doom Loop at 10 chaos wanted: Doom Loop at 10 chaos
@@ -167,5 +163,5 @@ task  door  calls  refused  bytes    polled  answer
             2400  acq --account 'Alice#1234' search '--saved=Life rings'
 
 ## 10 mcp: Run my saved search Life rings wanted: Doom Loop, +95 to maximum Life; Kaom's Heart, +500 to maximum Life
-  refused   1100  search {"saved":"Life rings"}
+  refused    670  search {"saved":"Life rings"}
             4700  search {"saved":"Life rings","scope":{"account":"Alice#1234"}}

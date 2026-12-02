@@ -185,7 +185,7 @@ pub struct SearchArgs {
     /// slots, computed values, what a count takes, an answer's keys, the
     /// categories, what is not built and the limits stated — by its name
     /// and one line, and the trade catalogue by its count of rows (about
-    /// 33 KB). Named, those entries whole, with their definitions, values
+    /// 35 KB). Named, those entries whole, with their definitions, values
     /// and examples (`--describe league,line,pseudo.total_res`; a block's
     /// name is one: `--describe computed`, and `--describe trade` what
     /// `--trade` makes of each clause of a site search; a category's id

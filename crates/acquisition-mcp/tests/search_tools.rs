@@ -662,11 +662,11 @@ fn describe_is_as_large_as_its_text_says() {
     let stated = [
         (
             None,
-            "the index, each entry's name and one line, some 39 KB",
+            "the index, each entry's name and one line, some 40 KB",
         ),
         (Some("computed"), "computed some 84 KB"),
         (Some("trade"), "trade 26 KB"),
-        (Some("fields"), "fields 22 KB"),
+        (Some("fields"), "fields 23 KB"),
         (Some("categories"), "categories 12 KB"),
         (Some("pricing"), "pricing 9 KB"),
         (Some("answer"), "answer 10 KB"),
