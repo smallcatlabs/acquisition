@@ -509,8 +509,10 @@ pub fn oauth_error_words(code: &str) -> &'static str {
 /// which two accounts can share and which a keyring may fold the case
 /// of, so the name an entry is found under does not say whose it is;
 /// a restore gives an entry to the account it names alone
-/// ([`Self::is_anothers`]). An entry an earlier daemon saved names none
-/// and restores as the name it is under says.
+/// ([`Self::is_anothers`]). An entry an earlier daemon saved names none,
+/// and a restore gives it to the account whose name it is under only
+/// where no other account holds that name (`daemon/start.rs`,
+/// `load_reached`).
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 pub struct KeyringEntry {
     /// The id of the account whose tokens these are; absent from an
@@ -572,7 +574,8 @@ impl KeyringEntry {
     /// Whether the entry names an account other than `id`: another
     /// account saved under the name this entry was read from, and its
     /// tokens are not `id`'s to send with. An entry that names none (an
-    /// earlier daemon's) is nobody else's.
+    /// earlier daemon's) is not known to be another's; the restore asks
+    /// who else holds its name.
     pub fn is_anothers(&self, id: &str) -> bool {
         self.account.as_deref().is_some_and(|held| held != id)
     }

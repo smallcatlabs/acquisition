@@ -736,29 +736,45 @@ impl AcceptErrors {
 /// every load result still reaches the words: the username's own failure
 /// is the answer, else the first held name's failure, as `(name, error)`,
 /// and only a username and held names that all read empty answer none.
-/// C210: an entry that says it is another account's (two accounts under
-/// one name, the other's save the later) is not this account's to send
-/// with: it is logged and read as no entry under that name, so the
-/// account restores no session and logs in again.
+/// C210: a name does not say which account, so an entry found under one
+/// is this account's to send with only when it is known to be. An entry
+/// that says it is another account's (two accounts under one name, the
+/// other's save the later) is not; nor is one that names no account (an
+/// earlier daemon's) under a name another account of `index` holds too,
+/// exactly or case aside, as a keyring may fold it. Either is logged and
+/// read as no entry under that name, so the account restores no session
+/// and logs in again, and the entry its login saves names it.
 fn load_reached(
     store: &dyn CredentialStore,
     service: &str,
+    index: &Index,
     entry: &acquisition_store::AccountEntry,
     wall: SystemTime,
     log: &mut Vec<String>,
 ) -> Result<Option<auth::Secret>, (String, String)> {
     let mut own = |name: &str, token: auth::Secret| {
-        let anothers = entry
-            .uuid
-            .as_deref()
-            .is_some_and(|id| auth::KeyringEntry::from_secret(&token, wall).is_anothers(id));
-        if anothers {
-            log.push(format!(
-                "ACCOUNTS: the keyring entry under {name} is another account's, which saved under that name since; {} is not restored from it: log in again (`acq auth`)",
-                entry.username
-            ));
-        }
-        (!anothers).then_some(token)
+        let kept = auth::KeyringEntry::from_secret(&token, wall);
+        let id = entry.uuid.as_deref();
+        let shared = || {
+            index.entries().iter().any(|other| {
+                other.uuid.as_deref() != id
+                    && std::iter::once(&other.username)
+                        .chain(&other.keyring_names)
+                        .any(|held| acquisition_store::same_name(held, name))
+            })
+        };
+        let why = if id.is_some_and(|id| kept.is_anothers(id)) {
+            "is another account's, which saved under that name since"
+        } else if kept.account.is_none() && shared() {
+            "does not say whose it is, and another account holds that name too"
+        } else {
+            return Some(token);
+        };
+        log.push(format!(
+            "ACCOUNTS: the keyring entry under {name} {why}; {} is not restored from it: log in again (`acq auth`)",
+            entry.username
+        ));
+        None
     };
     let first = store
         .load(service, &entry.username)
@@ -836,7 +852,7 @@ pub(super) fn restore_sessions(
                     ));
                     continue;
                 }
-                match load_reached(store, service, entry, wall, log) {
+                match load_reached(store, service, &index, entry, wall, log) {
                     Ok(Some(secret)) => {
                         let kept = auth::KeyringEntry::from_secret(&secret, wall);
                         let expires = kept.expires_at();

@@ -1467,6 +1467,63 @@ async fn c144_a_forget_logs_only_the_clear_that_worked_as_cleared() {
     );
 }
 
+/// C210: an entry that names no account (an earlier daemon's: the bare
+/// refresh token, or the object with no `account`) does not say whose
+/// it is, and the name it is filed under says so only where one account
+/// holds that name. Where another account of the index holds it too,
+/// exactly or case aside (a keyring may fold case), the entry restores
+/// neither: a session sending with the other account's tokens would
+/// land that account's stash in this one's facts file. Each logs in
+/// again, and the log says so; an account alone under its name restores
+/// from its unnamed entry as before (C135). A component test:
+/// `restore_sessions` as a function, over a directory and a store.
+#[test]
+fn c210_an_entry_naming_no_account_restores_only_where_one_account_holds_its_name() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().to_path_buf();
+    {
+        let mut index = Index::load(&dir).unwrap();
+        index.record_login("Twin#1", "u-a", true, 4, &[]).unwrap();
+        index.record_login("Twin#1", "u-b", true, 3, &[]).unwrap();
+        index.record_login("twin#1", "u-e", true, 2, &[]).unwrap();
+        index.record_login("Solo#2", "u-c", true, 1, &[]).unwrap();
+    }
+    let store = RecordingCredentialStore::default();
+    {
+        let mut entries = store.entries.lock().unwrap();
+        entries.insert("Twin#1".into(), "rt-b".into());
+        entries.insert(
+            "twin#1".into(),
+            json!({ "refresh_token": "rt-e" }).to_string(),
+        );
+        entries.insert("Solo#2".into(), "rt-c".into());
+    }
+    let mut log = Vec::new();
+    let sessions =
+        start::restore_sessions(&store, "acq-mock", &dir, None, SystemTime::now(), &mut log);
+    let log = log.join("\n");
+    assert_eq!(
+        ["u-a", "u-b", "u-e", "u-c"].map(|id| sessions.find(id).is_some()),
+        [false, false, false, true],
+        "{log}"
+    );
+    assert_eq!(
+        sessions
+            .find("u-c")
+            .unwrap()
+            .refresh_token
+            .as_ref()
+            .map(auth::Secret::exposed_for_test),
+        Some("rt-c")
+    );
+    assert_eq!(
+        log.matches("does not say whose it is").count(),
+        3,
+        "each of the three is told: {log}"
+    );
+    assert!(log.contains("log in again (`acq auth`)"), "{log}");
+}
+
 /// C144: restore reads through the credential store, so a load
 /// that fails reaches the keyring status `auth status` reports and the
 /// log, and the account is not restored; an entry the store holds comes
