@@ -827,17 +827,19 @@ fn placeholders(text: &str) -> Vec<&str> {
     out
 }
 
-/// A number the site sent, as the search reads one (`exact::reads`): none
-/// for a value absent or null, an error naming it for one outside the rule.
+/// A number the site sent, as the search reads one written
+/// (`exact::read_number`, over the literal the JSON holds): none for a
+/// value absent or null, an error naming it for one outside the rule.
 fn number(value: Option<&Map<String, Json>>, key: &str) -> Result<Option<Number>, String> {
     match value.and_then(|v| v.get(key)) {
         None | Some(Json::Null) => Ok(None),
         Some(Json::Number(n)) => {
             let literal = n.to_string();
-            match n.as_f64() {
-                Some(f) if exact::reads(&literal) => Ok(Some(Number::from_f64(f))),
-                _ => Err(format!(
-                    "`{key}` is {literal}, no number the search reads: digits, at most ten whole and four decimal"
+            match exact::read_number(&literal) {
+                Some(read) => Ok(Some(read)),
+                None => Err(format!(
+                    "`{key}` is {literal}, no number the search reads: {}",
+                    exact::NUMBER_RULE
                 )),
             }
         }
