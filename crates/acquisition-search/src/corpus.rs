@@ -321,7 +321,8 @@ impl Basis {
 
 /// Where an item sits, by name and id. A key added here is added to
 /// `answer::PlaceRead` too, which reads a row's place back and refuses
-/// any key it does not list; no test ties the two (#367).
+/// any key it does not list; `c204_a_rows_place_read_back_is_a_scope_place`
+/// builds one with every key set.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Place {
     pub realm: String,
