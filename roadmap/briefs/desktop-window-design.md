@@ -27,10 +27,13 @@ in flight, and the next carries every act since. An answer never
 writes a field a person is typing in.
 
 **D2. A refused edit.** No act is refused: the state holds a field's
-text as typed. A number that is none sets no bound and is named
-beside its input. A form the search refuses answers the address, the
-form and the refusal's words in a document that has no list; the page
-keeps the rows it holds, and the next text that binds draws. An edit
+text as typed. A text an input cannot read as its kind (a number
+box's that is no number the search reads, a choice's that is none of
+its choices) refuses the form, naming its input, as a query the
+search refuses does. A refused form answers the address, the form,
+the refusal's words and one sentence for the list's notice in a
+document that has no list; the page keeps the rows it holds, dimmed,
+and the next text that binds draws. An edit
 lets go the flips made under the form as it stood (D5).
 
 **D3. What is kept (C206).** Four things, each one slot found by an
