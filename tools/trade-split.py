@@ -36,7 +36,7 @@ behaviour and not by the site's word.
 **A HAR file can hold the session's cookie.** This script reads response
 bodies and the site's rate-limit headers and nothing else, copies no request
 and no other header, and says whether the file holds a cookie at all. Export
-the recording sanitized where the browser offers it, keep it under raw/ (never
+it with content (a sanitized export holds no body), keep it under raw/ (never
 committed), and delete it once the captures are written.
 
 **A capture is one unit.** A search and every fetch of it are written

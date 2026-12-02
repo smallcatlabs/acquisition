@@ -1,45 +1,33 @@
-//! The forms table (C113, C106, `decisions/trade.md`; the brief, `search/TRADE-PLAN.md` at
-//! `77666ea4`): the other ways the game displays a stat the trade site
-//! files under one id — the opposite word below nothing, a number the
-//! display leaves out, a plural, another wording — read by the translation alone
-//! ([`super::translate`]), for a stat's presence over every form and to
-//! say where a bound cannot be exact.
-//!
-//! # Rulings held here
-//!
-//! - **The forms are data, once** (C106): the translation alone ships,
-//!   and the forms knowledge is data, once — a forms table beside the
-//!   catalogue — which texts have an opposite word, which elide to a
-//!   numberless display, the exceptions — reference data read by the
-//!   translation alone, so a named stat value, the language naming a
-//!   stat however displayed (#46), lifts it rather than finds it again.
-//! - **The game's forms first, the brief's rules beside**: the brief's
-//!   blanket rules named forms the game never shows — `#% chance to X`
-//!   elides at 100 % for 212 of the 372 texts the PoE1 export joins and
-//!   not for 160 (`Suppress Spell Damage`), and 316 of 2,235 joined texts
-//!   with a sign word have no opposite display — so a text the export
-//!   joins takes the game's own forms, and the rules stand for a text it
-//!   joins nowhere.
+//! The forms table (C113, C106, `decisions/trade.md`): the other ways the
+//! game displays a stat the trade site files under one id — the opposite
+//! word below nothing, a number the display leaves out, a plural, another
+//! wording — read by the translation alone ([`super::translate`]), for a
+//! stat's presence over every form and to say where a bound cannot be
+//! exact. The forms are data, once, so a named stat value, the language
+//! naming a stat however displayed (#46), lifts them rather than finds
+//! them again.
 //!
 //! # As built
 //!
-//! - **Two files, one table.** `reference/trade-game-forms-v1.toml` is
-//!   generated (`tools/trade-forms-table.py`, the export at its pin): each
-//!   joined text's forms, of a kind. `reference/trade-forms-v1.toml` is by
-//!   hand: the rules, the forms the captures show and neither gives, and
-//!   the refusals. Both are compiled in and parsed once, on first use
-//!   ([`table`]), and the loader holds them to their headers: the version
-//!   this build expects ([`FORMS_VERSION`]) and the stat table's date, a
-//!   source, two words to a pair and no word in two, every elision's key
-//!   once and its `drop` holding a `#`, every text a text the stat table
-//!   lists, a form that is not its own text, a kind of the four and a
-//!   number only on a `numberless` form, a `plural` form writing its
-//!   numbers where its text does (a digit standing for a `#`), no form twice, no row the game's forms already give, every
-//!   refusal a listed text under a rule the table has. The generated
-//!   file's header names the export it was drawn from, read from the
-//!   clone and never typed, and the gate refuses a clone moved past the
-//!   pin (C125, the tables name their export: `tools/game-diff.py
-//!   --check`).
+//! - **Two files, one table, the game's forms first.**
+//!   `reference/trade-game-forms-v1.toml` is generated
+//!   (`tools/trade-forms-table.py`, the export at its pin): each joined
+//!   text's forms, of a kind. `reference/trade-forms-v1.toml` is by hand:
+//!   the rules, the forms the captures show and neither gives, and the
+//!   refusals. A text the export joins takes the game's own forms, and the
+//!   hand rules stand for a text it joins nowhere, since blanket rules
+//!   name forms the game never shows (`#% chance to X` does not elide at
+//!   100 % for `Suppress Spell Damage`; many texts with a sign word have no
+//!   opposite display). Both are reference tables as the crate's doc
+//!   states one ([`table`]), and the loader holds them to their headers:
+//!   the version ([`FORMS_VERSION`]) and the stat table's date, a source,
+//!   two words to a pair and no word in two, every elision's key once and
+//!   its `drop` holding a `#`, every text a text the stat table lists, a
+//!   form that is not its own text, a kind of the four and a number only
+//!   on a `numberless` form, a `plural` form writing its numbers where its
+//!   text does (a digit standing for a `#`), no form twice, no row the
+//!   game's forms already give, every refusal a listed text under a rule
+//!   the table has.
 //! - **A rule is applied to the text the translation writes** — the site's,
 //!   its ` (Local)` dropped — where the export joins it nowhere; the forms
 //!   no rule makes are looked up by that text too. The opposite words
@@ -60,7 +48,7 @@
 //!   translation calls either ambiguous, since an item's line may be filed
 //!   under the other.
 //! - **The version is the report's** (C98), beside the catalogue's and the
-//!   stat table's; the build its basis names digests both files.
+//!   stat table's.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;

@@ -5,11 +5,13 @@ the companion to `network-ground-truth.md` for a different subject: not
 how the Path of Exile API limits requests, but how items get *listed for
 sale* — the trade site's two channels, the forum shop mechanism, the
 in-game price dialog, and what the sanctioned API does and does not
-report about any of it. The Rust spike's pricing rulings
-(`decisions/pricing.md`: C67 the price value, C68
-the currency table, C69 the listing state, C74 the shop render, C81 the
-effective price) rest on these claims. When a claim here falls, every ruling that cites it falls
-with it; that is the point.
+report about any of it — and how the trade site's item search reads a
+query (T35 onward). The pricing rulings (`decisions/pricing.md`: C67 the
+price value, C68 the currency table, C69 the listing state, C74 the shop
+render, C81 the effective price) and the trade boundary's
+(`decisions/trade.md`: C99, C113, C195) rest on these claims. When a
+claim here falls, every ruling that cites it falls with it; that is the
+point.
 
 Rules of this document (the same as `network-ground-truth.md`):
 
@@ -57,6 +59,8 @@ step 7, item 5): the owner's saved seller-account searches and exchange
 pages of September 8 and 9, 2026, joined by item id against the
 account's facts of the same days, and four in-game experiments run
 between the two captures; T17 is rewritten from the same evidence.
+T35 onward are the owner's sittings at the trade site's search, each
+dated on its claim.
 
 ---
 
@@ -202,6 +206,8 @@ Beasts, Cards, Shaper/Elder maps, Unique maps, Legacy). Vials are not
 on it. The list is `crates/acquisition-plan/reference/exchange-items-2026-09-08.json`
 in the spike, a proposal under its C68. Answers Q10 for those groups.
 
+#### The item search
+
 **T35. A search bound whose minimum is above its maximum returns no
 results.** [SITE — Confirmed; November 17, 2026, the owner's sitting,
 captured; first his word, November 10, 2026]
@@ -256,7 +262,7 @@ such a maximum before reading the bounds (the trade catalogue's
 `max_zero`). A range's `max` of 0 (zc03, `misc_filters.quality` under
 body armour: each of the ten fetched shows no quality, which says
 little, since nine of zc02's ten had none either) and Link Groups' are
-not settled (#309).
+read their own ways (T43).
 
 **T39. The site takes a search id another encoder wrote: the query
 object's text, gzipped, base64url-encoded, whatever the kind of its

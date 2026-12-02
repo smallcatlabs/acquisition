@@ -769,7 +769,7 @@ fn c95_a_crossed_table_and_a_cells_route_carries_both_keys() {
     );
 }
 
-/// Invariant 5, and the build plan's rule 9: a table is cut by the data —
+/// Invariant 5, and the crate's rule 9: a table is cut by the data —
 /// most carried, then the value — and says how many values it left out.
 #[test]
 fn a_table_is_bounded_and_counts_what_it_left_out() {

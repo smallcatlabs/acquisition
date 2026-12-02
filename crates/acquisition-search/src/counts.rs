@@ -35,8 +35,8 @@
 //!   `<key>=<value>`, `none` is `-has:<key>` and `undecided` is
 //!   `undecided(<key>)` (C105). Which of the three an item falls in is the
 //!   evaluator's own outcome of `has:<key>` on it, and what the value is
-//!   comes from the accessor its term reads, so a bucket and its route have
-//!   one maker (the build plan, rule 10) and cannot disagree. Counted are
+//!   comes from the same read its term makes, so a bucket and its route
+//!   have one maker (rule 10 of the crate) and cannot disagree. Counted are
 //!   the matches: an item undecided at the root is no match, and is in no
 //!   table.
 //! - **A key is a field `has:` can be asked of, or `line`.** Every field
@@ -48,9 +48,9 @@
 //!   most specific id that holds on it (J11) — under each of two leaves
 //!   not nested (J16) — and a bucket's term says exactly that: the id,
 //!   and none beneath it known to hold (`category::Tables::listed_under`).
-//! - **A place value is one realm's under an all-realms scope** (F3:
-//!   keyed by value alone, pc's Standard and poe2's were one `Standard`,
-//!   and its route returned both): a league, a character, a container, a
+//! - **A place value is one realm's under an all-realms scope** (else
+//!   pc's Standard and poe2's are one `Standard`, and its route returns
+//!   both): a league, a character, a container, a
 //!   tab's type is keyed by realm as a tab and a vocabulary row are,
 //!   labelled with it, and its route is scoped to it (C96, C97). Under
 //!   one realm the value alone is the key.
@@ -80,12 +80,12 @@
 //! - **A value outside a closed list has a count and no route**, and says
 //!   what it needs: a rarity, a source or a flag GGG adds is derived and
 //!   counted the day it appears and cannot be asked for until the list
-//!   gains it (the build plan, rule 5; `bind.rs`).
+//!   gains it (rule 5 of the crate; `bind.rs`).
 //! - **A table is bounded** (invariant 5): its values ranked by how many
 //!   items carry each, then by the value, the first `limit` listed and the
 //!   rest counted — in values, the unit cut. `none` and `undecided` are
-//!   never cut. The order follows the data and never the query (the build
-//!   plan, rule 9); a larger limit returns the rest.
+//!   never cut. The order follows the data and never the query (rule 9 of
+//!   the crate); a larger limit returns the rest.
 //! - **The vocabulary** is the key `line`: a row for each template the
 //!   matching items carry — by realm under an all-realms scope, where the
 //!   row's route is scoped to its realm (C96, C97) — with the term that
@@ -492,7 +492,7 @@ fn spellings<'a>(
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum Of {
     Text(String),
-    /// A place value under an all-realms scope, keyed by its realm (F3).
+    /// A place value under an all-realms scope, keyed by its realm.
     Placed {
         realm: String,
         value: String,
@@ -525,7 +525,7 @@ struct Selects {
 }
 
 /// Whether a field is the item's place, which under an all-realms scope
-/// is keyed by realm (F3): a league is one realm's, a character too.
+/// is keyed by realm: a league is one realm's, a character too.
 fn is_place(thing: Thing) -> bool {
     matches!(
         thing,
@@ -657,7 +657,7 @@ fn label_of(
     };
     // a tab is its coordinate: the id, and the league the tab is listed
     // under, over its realm; a place value under every realm is one
-    // realm's, and routes over it (F3)
+    // realm's, and routes over it
     let (tab, realm, selects) = match (of, term) {
         (Of::Tab(at), Some(_)) => {
             let league = at.league.as_deref();
@@ -755,7 +755,7 @@ pub(crate) fn place_terms(id: &str, league: Option<&str>, twinned: bool) -> Vec<
 /// How a bucket is ordered among those that hold as many items: a value
 /// before `none` before `undecided`; a number by its size, a text by its
 /// spelling, a tab by its name, then its league, realm and id. The order
-/// follows the data, never the query (the build plan, rule 9).
+/// follows the data, never the query (rule 9 of the crate).
 fn spelled(of: &Of, tabs: &Tabs) -> (u8, Exact, String, String) {
     let none = Exact::default();
     match of {

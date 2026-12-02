@@ -4,8 +4,7 @@ every text of the stat table, the other ways the game displays the stat the
 site files under that id — the opposite word below nothing, a number left
 out, a plural, another wording — as the game's own stat descriptions state
 them: the owner's "Game data, rules beside", over blanket rules, which name
-forms the game never displays (160 of the 372 `#% chance to` texts it
-joins).
+forms the game never displays.
 
     python3 -I tools/trade-forms-table.py            # writes crates/acquisition-search/reference/trade-game-forms-v1.toml
     python3 -I tools/trade-forms-table.py --check    # exits 1 when the file on disk differs from what the sources give

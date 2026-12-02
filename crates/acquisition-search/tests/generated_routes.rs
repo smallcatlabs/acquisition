@@ -1,4 +1,4 @@
-//! C92, C93, C100; surface invariant 4 and build-plan rule 5.
+//! C92, C93, C100; surface invariant 4 and rule 5 of the crate.
 //! Generated count/route checks.
 //! Only Request -> answer -> JSON is inspected; fixture bodies enter by
 //! Store::record. No binder, evaluator, selector or route builder is an oracle.

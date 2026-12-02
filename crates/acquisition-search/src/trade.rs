@@ -1,16 +1,9 @@
-//! The trade boundary (C99, C113; the contract detail K6 in
-//! `decisions/trade.md`, its id's form taken here): a site search URL, its
-//! id or its query JSON, decoded with no network. The brief is
-//! `search/TRADE-PLAN.md` at `77666ea4`.
-//!
-//! # Rulings held here
-//!
-//! - **C113** (a search id decodes offline): The id is the query object,
-//!   gzipped and base64url-encoded (S56).
+//! The trade boundary (C99, C113, `decisions/trade.md`): a site search
+//! URL, its id or its query JSON, decoded with no network.
 //!
 //! # As built: decode
 //!
-//! - **A URL is a request** (K6). `/trade/search/<league>/<id>` names the
+//! - **A URL is a request** (C113). `/trade/search/<league>/<id>` names the
 //!   pc realm; `/trade/search/(xbox|sony)/<league>/<id>` that console. The
 //!   realm is the scope and the league a term — both leave here as words,
 //!   for the translation to place. The path is what stands between the
@@ -23,7 +16,7 @@
 //!   rather than altered — a league is a term, and a changed one would
 //!   answer nothing with no word why. A `/trade2/` URL, or the `poe2`
 //!   realm, is refused by name before anything decodes: inbound is PoE1
-//!   only (note 36 at `b6197a82`, ruling 5).
+//!   only (C113).
 //! - **The id is the query object**, gzipped and base64url-encoded without
 //!   padding (S56; the eight captured ids, `tests/trade_decode.rs`). A
 //!   bare id decodes the same way. The id's text is bounded before it is
@@ -33,9 +26,9 @@
 //!   second member or trailing junk is refused, never dropped. A
 //!   malformed id — not base64, not gzip, not one member, not JSON, not an
 //!   object — is a structured error of kind `trade` (C47).
-//! - **The JSON is what the site posts**: the `{query, sort}` envelope, or
-//!   the query object alone. A sort is carried out for the report and
-//!   never applied (K6), and any other key of the envelope carried out
+//! - **The JSON is what the site posts**: the envelope — `query`, with
+//!   `sort`, `league` and `defences` beside it — or the query object alone. A sort is carried out for the report and
+//!   never applied (C113), and any other key of the envelope carried out
 //!   beside it, for the report to name. Neither an id nor JSON fills a
 //!   scope: a [`Decoded`] from either carries no realm. The JSON text is
 //!   the caller's and is not bounded here.
@@ -102,7 +95,7 @@ pub enum Source {
 pub struct Decoded {
     pub source: Source,
     /// The realm the URL names — `pc`, `xbox` or `sony` — and none for an
-    /// id or JSON, which fill no scope (K6).
+    /// id or JSON, which fill no scope (C113).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub realm: Option<String>,
     /// The league the URL names, percent-decoded, or the JSON envelope
@@ -118,8 +111,8 @@ pub struct Decoded {
     /// The envelope's sort, when the JSON carried one; a URL carries none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sort: Option<Json>,
-    /// The envelope's keys beside `query` and `sort`, which the
-    /// translation reports unsupported by name (K6).
+    /// The envelope's keys beside `query`, `league`, `defences` and
+    /// `sort`, which the translation reports unsupported by name (C113).
     #[serde(skip_serializing_if = "Map::is_empty")]
     pub beside: Map<String, Json>,
 }
@@ -143,8 +136,8 @@ impl Defences {
 }
 
 /// The longest id decoded: 64 KiB of text, where the longest captured id
-/// is 368 characters and the site refuses a query of 220 ids as too
-/// complex (the site-sitting skill's traps).
+/// is 368 characters and the site refuses a weighted group of 220 ids as
+/// too complex (the site-sitting skill's traps).
 pub const MAX_ID: usize = 64 << 10;
 
 /// The most an id may inflate to: a megabyte, where the longest captured

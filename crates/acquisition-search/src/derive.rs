@@ -59,7 +59,7 @@
 //!   a name of the mod ([`Line::rows`], [`Line::names`]), read on its own
 //!   as a line is — its template, its numbers — so that a number of one row
 //!   is named without the rows before it, and what is unread of one row is
-//!   unread of that row (rule 8 of the plan). A row knows where its first
+//!   unread of that row (rule 8 of the crate). A row knows where its first
 //!   number sits among its mod's ([`Place`]), so a number read by the row
 //!   and by the mod in order is known for one number — but a row whose
 //!   template another displays, which sits in no one place. A row that
@@ -103,7 +103,7 @@
 //!   `requirements`, its one value as a whole number. An item with no such
 //!   row lacks it — known absence, so `-has:reqlevel` finds it — and every
 //!   other shape is unread under `reqlevel`, said here and nowhere else
-//!   (rule 8 of the plan): a `Level` row with no value, several, or a
+//!   (rule 8 of the crate): a `Level` row with no value, several, or a
 //!   value that is no whole number; two `Level` rows; an element of
 //!   `requirements` that could not be read and might be the `Level` row —
 //!   its name unreadable or `Level` — and the array itself not being one.
@@ -140,7 +140,7 @@
 //!   neither `sColour` nor `attr` — a poe2 socket, `{group, type}` — has no
 //!   colour, known. The words a query names the letters by, and what is
 //!   counted, is `sockets.rs`. Unread at the socket's grain (rule 8 of the
-//!   plan): a `group` that is no whole number is that socket's group unread
+//!   crate): a `group` that is no whole number is that socket's group unread
 //!   ([`Part::SocketGroup`]: only what places sockets in groups is left
 //!   open); a `sColour` that is no string, or an `attr` given with no
 //!   `sColour` — a shape this deriver does not decode — is that socket's
@@ -155,34 +155,8 @@
 //!
 //! Not read yet: the other property-shaped arrays —
 //! `nextLevelRequirements`, `weaponRequirements`,
-//! `supportGemRequirements`, and poe2's `gemTabs` and `grantedSkills` (the
-//! plan's holes table, D4).
-//!
-//! # The owner's words (verbatim but for spelling)
-//!
-//! - A mod displayed over several rows: "the two-line mods should
-//!   contribute to relevant pseudo-lines, but it makes sense they are a
-//!   single occurrence." On the header, asking for the third field: "should we
-//!   add something like type line to the search in addition to name and
-//!   base?" — the C++ app's pretty name, the two joined, is a rendering,
-//!   never a field.
-//! - Rarity and the frame: "Rarity is now a first-class field in Item
-//!   objects, and it can be Normal, Magic, Rare, or Unique. However, there
-//!   is also a frameType (deprecated enum int, but still present) and a
-//!   frameTypeId string … I think this means we need to support both
-//!   'rarity' and 'frame' or 'frameType' as a search." On an ilvl of 0 as
-//!   absent, and on a vaal gem's base skill as lines and displayed strings
-//!   of their own: "Agreed", each. On the requirements, each its own
-//!   string: "In the trade site, item level is
-//!   rendered as "Item Level: \<N>" and the required level is "Requires
-//!   Level \<N>"", then "I agree on the display row for requirements with
-//!   each requirement kept separately." The C++ app builds the same row
-//!   (`src/ui/itemtooltiptext.cpp`, name before value throughout); here
-//!   GGG's `displayMode` orders each, `159 Str`. On the item level: "Let's
-//!   make the item level a displayed string."
-//!   Measured over the census's store copy
-//!   (22,721 live items): 8,297 carry no rarity, 7,903 an ilvl of 0, 457 a
-//!   base skill of 2,251 lines.
+//! `supportGemRequirements`, and poe2's `gemTabs` and `grantedSkills`
+//! (`search/LEDGER.md`, D4).
 
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value};
@@ -490,7 +464,7 @@ pub struct Unread {
     /// The property's displayed name, when it is one element of a
     /// property-shaped array whose name could be read: what reads that
     /// property is left open by it, and nothing else is (rule 8 of the
-    /// plan, at the element's grain). An element with no readable name may
+    /// crate, at the element's grain). An element with no readable name may
     /// be any property.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,

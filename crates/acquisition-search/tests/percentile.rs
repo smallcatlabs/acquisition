@@ -8,7 +8,7 @@
 //! and holds the build to every row. The others are fixtures worked by
 //! hand before running: the table's four worked cases asked every way a
 //! computed value is asked, an undecided field under `not` and `or`
-//! (C93), what does not open the field (rule 8 of the plan), and the
+//! (C93), what does not open the field (rule 8 of the crate), and the
 //! refusal of `has:` with a slot word.
 
 use crate::common;
@@ -825,7 +825,7 @@ fn c93_an_undecided_percentile_under_not_and_or() {
 
 // ---- what does not open it --------------------------------------------------------------------
 
-/// Rule 8 of the plan, unknown of no more than was lost: what the field
+/// Rule 8 of the crate, unknown of no more than was lost: what the field
 /// does not ask leaves it a value. Each is a Plate Vest, whose Armour the
 /// base ranges 19–27, so Armour 23 is the roll 23 and 100 × 4 / 8 = 50;
 /// under `+17 to Armour`, Armour 40 is the same roll.
@@ -967,7 +967,7 @@ fn rule_8_what_the_percentile_does_not_ask_does_not_open_it() {
 // ---- the twin ---------------------------------------------------------------------------------
 
 /// What the field asks opens it, and of no more than was lost (rule 8 of
-/// the plan; C93), each a rule no row of the table reaches: an array of
+/// the crate; C93), each a rule no row of the table reaches: an array of
 /// lines that is no array, a crucible node's among them (J29 is the
 /// totals' rule), and `hybrid` unread, may hold a line it reads; a
 /// defence displayed twice, an unread element named for a defence, and

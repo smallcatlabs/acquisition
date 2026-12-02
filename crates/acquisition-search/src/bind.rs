@@ -29,14 +29,13 @@
 //!   word that picks none is an authoring error with the near ones
 //!   offered — a plural the game spells otherwise among them — and, with
 //!   none near, the list inline where it is short and behind `--describe
-//!   <field>` where it is not (F5: a refusal right in kind, wrong in
-//!   size). A flag or a source GGG adds is derived and shown the day it
-//!   appears and cannot be asked for until its list gains it. A name the
-//!   language knows is known in any case, a computed value's too (F10),
-//!   and a computed value is near a misspelt one, behind `has:` as
-//!   anywhere. A slot word behind a ranged total under `has:` is a slot
-//!   word where none is taken (`ErrorKind::SlotUnknown`) and offers
-//!   `has:` of the total (`pseudo.rs`).
+//!   <field>` where it is not. A flag or a source GGG adds is derived and
+//!   shown the day it appears and cannot be asked for until its list
+//!   gains it. A name the language knows is known in any case, a computed
+//!   value's too, and a computed value is near a misspelt one, behind
+//!   `has:` as anywhere. A slot word behind a ranged total under `has:`
+//!   is a slot word where none is taken (`ErrorKind::SlotUnknown`) and
+//!   offers `has:` of the total (`pseudo.rs`).
 //! - **`category` is a closed set too** (`category.rs`, C106): its list
 //!   the trade site's ids, in the site's order. An id with a dot is a
 //!   value of more than a word and is quoted, as the grammar has every
@@ -103,8 +102,7 @@
 //!   total (the all-elemental line counts once there, three times in
 //!   `pseudo.total_res`). It has no trade equivalent, so it is the
 //!   translation's remainder (C99). Its cost over all displayed text was
-//!   measured at the first surface: 9 ms an ask over 22,623 items (the build
-//!   plan's M4).
+//!   measured at the first surface: 9 ms an ask over 22,623 items (M4).
 //! - On the case of `=`: "i agree with any-case everywhere after this
 //!   investigation." Six pairs of the census's 6,549 templates differ only
 //!   by capitals, each a line GGG has spelled two ways; an exact `=` would
@@ -122,8 +120,8 @@ use crate::tree::{self, Collection, Node, Number, Op, Probe, Value, ValueRef};
 
 // ---- what is not built -------------------------------------------------------
 
-/// A construct of the language this build refuses, and the step of the
-/// plan that builds it — none, where it waits for a consumer that asks.
+/// A construct of the language this build refuses, and what it waits
+/// for: every entry's `step` is `None`, a consumer that asks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct NotBuilt {
     pub construct: &'static str,
@@ -131,7 +129,7 @@ pub struct NotBuilt {
     pub what: &'static str,
 }
 
-/// The one list (the build plan, rule 1). An entry leaves in the commit
+/// The one list (rule 1 of the crate). An entry leaves in the commit
 /// that builds its construct.
 pub const NOT_BUILT: &[NotBuilt] = &[
     NotBuilt {
@@ -524,7 +522,7 @@ fn distance(a: &str, b: &str) -> usize {
 
 /// The known names a typed one may have meant, nearest first: an edit or
 /// two away — from the word or from a plural it may take, since the
-/// game's names are plural (G1) and `staff` means `Staves` (F5) — or one
+/// game's names are plural (G1) and `staff` means `Staves` — or one
 /// the start of the other, or, last, a name that holds the word whole
 /// (`Warstaves`). A suggestion, never a binding.
 pub(crate) fn near<'a>(word: &str, known: &[&'a str]) -> Vec<&'a str> {
@@ -573,7 +571,7 @@ fn plural_forms(word: &str) -> Vec<String> {
 }
 
 /// How many values of a closed list a refusal prints inline; a longer
-/// list is `--describe <field>`'s (F5).
+/// list is `--describe <field>`'s.
 const LISTED_INLINE: usize = 12;
 
 /// A field's name, by the thing it names.
@@ -1224,7 +1222,7 @@ fn known_field(
         ));
     }
     let names: Vec<&'static str> = fields().map(|f| f.name).collect();
-    // a computed value is a name the language knows too (F10): near it,
+    // a computed value is a name the language knows too: near it,
     // offered as `pseudo.<name>`, and never listed among the fields
     let computed: Vec<String> = crate::pseudo::names()
         .iter()
@@ -1258,7 +1256,7 @@ pub(crate) fn unknown(
 /// near; `among` is what a near name is looked for in. Where near names
 /// are offered from a list longer than a refusal prints inline, the
 /// message names the entry of `--describe` that lists them all (`listed`),
-/// so a reading that does not fit leaves a way on (F5's rule for a closed
+/// so a reading that does not fit leaves a way on (the rule for a closed
 /// set; the key `kind`, say, is offered `int`, `line` and `links`).
 pub(crate) fn unknown_among(
     what: &str,
@@ -1495,8 +1493,8 @@ pub(crate) fn closed(
     if !picked.is_empty() {
         return Ok(picked);
     }
-    // the near names first, and a long list behind `--describe` (F5:
-    // listed inline, `class:staff` answered with all 82 names)
+    // the near names first, and a long list behind `--describe`, never
+    // all of them inline (`class:staff` once answered with 82 names)
     let near = near(word, list);
     let (message, offered) = if !near.is_empty() {
         (format!("`{word}` is no `{name}`; near it:"), near)

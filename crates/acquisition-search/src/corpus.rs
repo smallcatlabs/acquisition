@@ -168,7 +168,10 @@ impl Realm {
     }
 }
 
-/// What an answer is labelled with (C98).
+/// What an answer is labelled with (C98). Its parts are listed by hand
+/// in three more places — [`Basis::against`], the basis line
+/// (`words::basis_text`) and the module doc above — so a new part is
+/// added to each; `properties` is in neither of the first two (#376).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Basis {
     /// The facts file, by a short hash of its canonical path.
@@ -305,7 +308,9 @@ impl Basis {
     }
 }
 
-/// Where an item sits, by name and id.
+/// Where an item sits, by name and id. A key added here is added to
+/// `answer::PlaceRead` too, which reads a row's place back and refuses
+/// any key it does not list; no test ties the two (#367).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Place {
     pub realm: String,
@@ -1057,7 +1062,7 @@ impl Corpus {
 ///
 /// One slot, keyed on what [`Request::corpus`] loads by — the realm the
 /// request resolves to, a site search's URL's where the scope names none
-/// (K6), and the membership — and checked by [`Corpus::is_current`]
+/// (C113), and the membership — and checked by [`Corpus::is_current`]
 /// before it is handed out, so the store and the account (the basis's
 /// digest and uuid), the facts revision and the intent's are each
 /// compared on every ask; time is never a component. Another scope,
@@ -1160,7 +1165,7 @@ fn realm_needed(held: &[String], account: &str) -> SearchError {
 }
 
 /// What the store's read could not give of a stash tab's type, said once
-/// where the place is read (rule 8 of the plan): GGG's `type` that was no
+/// where the place is read (rule 8 of the crate): GGG's `type` that was no
 /// string is stored as none, and every stash tab has one, so none on a
 /// stash tab is unread — never the known absence a character's item has.
 pub(crate) fn tab_type_unread(place: &Place) -> Option<Unread> {

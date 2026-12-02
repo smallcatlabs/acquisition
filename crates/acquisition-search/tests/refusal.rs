@@ -1,10 +1,9 @@
-//! The refusal walk (the crate's `lib.rs`, "The plan's rules",
-//! rule 1) and invariant 3 of the surface: every construct of the
-//! language either evaluates or is refused by its name on the one list
-//! `--describe` prints — never the unknown-name error, never undecided,
-//! never an empty answer — and a query's validity never depends on the
-//! corpus, so the whole language corpus is asked of a store holding
-//! nothing.
+//! The refusal walk (rule 1 of the crate, `lib.rs`) and invariant 3 of
+//! the surface: every construct of the language either evaluates or is
+//! refused by its name on the one list `--describe` prints — never the
+//! unknown-name error, never undecided, never an empty answer — and a
+//! query's validity never depends on the corpus, so the whole language
+//! corpus is asked of a store holding nothing.
 
 use crate::common;
 

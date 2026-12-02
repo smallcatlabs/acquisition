@@ -7,9 +7,9 @@ description: Ask the trade site what one of its computed values counts — write
 
 The trade site publishes a pseudo's name and never its definition: the
 definition is what the site answers when asked (C106's admission test,
-clause (a); V6). A sitting asks it. It has run more than twice and
-met every trap below, so it is a skill (P6). What the sittings found is
-`search/pseudo-stats/README.md`; the rounds' story is the commits'.
+clause (a); V6). A sitting asks it. What the sittings found about a
+pseudo is `search/pseudo-stats/README.md`; the rounds' story is the
+commits'.
 
 The boundary is `SURFACES.md`, the trade site's rows (C79): the access
 method is `browser`. A script composes a link and lays links out on a
@@ -102,6 +102,13 @@ at a time, and the export is every twenty-five links.
 10. `tools/trade-changes.py`: `data/table-changes.csv`, the totals
     table's changes as rows, none applied. They go to the owner.
     `tools/totals-table.py` applies what he rules.
+11. A round that asks the site's filters, forms or sockets rather than a
+    pseudo lands its findings where the translation reads them: a fact
+    of the site is a claim of `docs/design/trade-ground-truth.md`, "The
+    item search"; an item the translation misses is a row of
+    `crates/acquisition-search/tests/trade-oracle.toml`; what a clause
+    becomes is its row of `trade-catalogue-v1.toml`, its `note` and
+    `says`.
 
 ## Traps
 

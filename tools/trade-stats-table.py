@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The stat table (C113, C106; K6, src/trade/translate.rs): every stat id of the
+"""The stat table (C113, C106; src/trade/translate.rs): every stat id of the
 trade site's six hash categories, the categories that carry it and the text
 the site displays for it — regenerated from the dated capture of the site's
 stat vocabulary into the reviewed file the search crate ships.
@@ -126,7 +126,7 @@ def main():
 
     pairs = sum(len(texts[r]) for r in first)
     out = [
-        f"# The stat table — the capture of {VERSION} (C113, C106; K6 in",
+        f"# The stat table — the capture of {VERSION} (C113, C106;",
         "# src/trade/translate.rs).",
         "#",
         "# Reference data: generated, committed, shipped inside the binary",

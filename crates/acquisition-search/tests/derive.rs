@@ -265,7 +265,7 @@ fn c90_a_mod_of_several_rows_keeps_each_row_as_a_name() {
     );
 }
 
-/// Rule 8 of the plan, at the row's grain: a row's number is its own —
+/// Rule 8 of the crate, at the row's grain: a row's number is its own —
 /// the second row's first number is `arg1` of that row and `arg2` of the
 /// mod — and a number unread in one row is unread of that row alone. A
 /// row that displays nothing is no name.

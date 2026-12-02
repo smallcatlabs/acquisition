@@ -962,7 +962,7 @@ fn c95_a_number_two_alternatives_read_is_added_once() {
     );
 }
 
-/// C93, rule 8 of the plan: a row whose template another row of its mod
+/// C93, rule 8 of the crate: a row whose template another row of its mod
 /// displays has no one place among the mod's numbers — its number is
 /// either's — so nothing read elsewhere is known to be it, and what it
 /// leaves open stays open beside a number that is added. twice's two rows
@@ -1044,7 +1044,7 @@ fn a_not_inside_a_not_costs_its_size() {
     );
 }
 
-/// Rule 8 of the plan, C93: what is unread of one row is unread of that
+/// Rule 8 of the crate, C93: what is unread of one row is unread of that
 /// row. A number the search does not read in the first row leaves the
 /// second row's comparison decided and the first's open, with its reason;
 /// the text is a witness of the line all the same. Two rows displaying

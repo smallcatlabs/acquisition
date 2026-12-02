@@ -33,7 +33,7 @@
 //! undecided is the same under every completion tried. A sampler cannot
 //! show that no completion differs, and a rule may be careful on purpose.
 //! `cargo test -p acquisition-search --test main generated_completion -- --ignored --nocapture`
-//! prints the tally the build plan's record explains.
+//! prints the tally.
 //!
 //! No query here holds `undecided( … )`: it says something of the evidence
 //! and not of the item, so no completion is owed the same answer.

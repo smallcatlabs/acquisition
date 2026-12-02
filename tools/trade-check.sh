@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # trade-check.sh — the sitting's tools, run as their own self-tests:
 #
-#   9. The sitting's tools: the sheet is what its script composes — a sat
+#   The sitting's tools: the sheet is what its script composes — a sat
 #      search is never composed otherwise, and the sheet is appended to
 #      and never edited (`tools/trade-sheet.py --verify`) — and a fetch is
 #      split to the search it follows, in that search's league
@@ -55,7 +55,7 @@ cd "$(dirname "$0")/.."
 
 fail=0
 
-# ---- 9. the sitting's tools ------------------------------------------------
+# ---- the sitting's tools ---------------------------------------------------
 for check in "sheet tools/trade-sheet.py --verify" "split tools/trade-split.py --self-test" \
              "category tools/category-table.py --check" "totals tools/totals-table.py --check" \
              "stats tools/trade-stats-table.py --check" "sitejoin tools/site-join.py --self-test" \

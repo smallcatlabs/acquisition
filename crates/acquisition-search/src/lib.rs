@@ -1,14 +1,15 @@
 //! `acquisition-search` — item search over the store's read API (C89).
 //!
-//! Rulings: `decisions/search.md`, C89–C107 but C99, and C109; `decisions/trade.md`, C99, C113, C114. The language as this build
-//! knows it, an example per construct, is `--describe` ([`mod@describe`]);
-//! the rules that decide an answer are the module docs below, each under
-//! its decision's id; the plan's rules, cited here as "rule N of the
-//! plan", are below; what the build met — the shapes of fault its reviews
-//! taught: `REVIEW-CHECKLIST.md`, "Search"; the measurements' verdicts:
-//! `SEARCH-SLICE.md` at `b6197a82`, the closed record (the plan itself is `spikes/rust-playground/search/BUILD-PLAN.md`
-//! at `453a4429`); its steps and the holes ruled:
-//! `search/LEDGER.md`; the measurements' tables: `search/MEASUREMENTS.md`.
+//! Rulings: `decisions/search.md` and `decisions/trade.md`. The language,
+//! an example per construct, is `--describe` ([`mod@describe`]); the rules
+//! that decide an answer are the module docs below, each under its
+//! ruling's id. The shapes of fault reviews taught are
+//! `REVIEW-CHECKLIST.md`, "Search"; the holes the owner ruled are
+//! `search/LEDGER.md`; the measurements, `search/MEASUREMENTS.md`. A short
+//! id is looked up by its letter: S, AQ and OQ in `search/DIGEST.md`; N in
+//! `docs/design/network-ground-truth.md`; a T in [`trade`] or beside
+//! `docs/design/trade-ground-truth.md` is a claim there; every other
+//! letter is a row of `search/LEDGER.md`.
 //!
 //! # The words
 //!
@@ -24,7 +25,7 @@
 //!
 //! The owner's words on the query (verbatim but for spelling)
 //! are quoted in the module doc each bears on — `parse.rs`, `template.rs`,
-//! `bind.rs`, `derive.rs`, `group.rs`, `pseudo.rs`, `tree.rs`; whole, with
+//! `bind.rs`, `group.rs`, `pseudo.rs`, `tree.rs`; whole, with
 //! the reasoning, in `search/search-forms/11-owner-amendments.md`.
 //!
 //! # Invariants of the surface
@@ -47,60 +48,30 @@
 //!    meaning changes no match, no count, no error and no route — only the
 //!    canonical text and the paths (invariant 1).
 //!
-//! # The plan's rules
+//! # The crate's rules
 //!
-//! How a partial build stayed honest: the brief's rules, cited by number
-//! from the crate's docs and tests ("rule 8 of the plan"), each in the
-//! build's tense — "the reference" is the page the module docs and
-//! `--describe` are now (`spikes/rust-playground/search/DESIGN.md` at `0d71054f`). They bind a
-//! change to the crate as they bound a step.
+//! Rules a change to the crate keeps, cited by number across the crate
+//! and its tests ("rule 8 of the crate"). A missing number is retired and
+//! never reused.
 //!
 //! 1. **The parser knows the whole language; the evaluator may know part of
-//!    it.** What is not built lives in one closed list in the crate, each
-//!    entry a construct of the reference and the step that builds it. A
+//!    it.** What is not built lives in one closed list in the crate
+//!    ([`NOT_BUILT`]), each entry a construct and what it waits for. A
 //!    request that uses one is refused before anything is evaluated — `not
 //!    built: rebind` — an error of its own kind, never the unknown-name
 //!    error, never undecided, never an empty answer. `--describe` prints
-//!    the same list. One test walks it: every construct of the reference
+//!    the same list. One test walks it: every construct of the language
 //!    either evaluates or refuses by that name, and the list the test walks
 //!    is the list `--describe` prints.
-//! 2. **Scope, basis and undecided are in the first answer or there is no
-//!    answer.** The first surface prints the scope block, the basis, the
-//!    four counts per term and the undecided items with their reasons. A
-//!    reason whose source is not built yet (a base the class table lacks, a
-//!    price unresolved) cannot occur, because the construct that needs it
-//!    is refused.
-//! 3. **Tests pin the crate's boundary** — a request in, an answer out, as
-//!    JSON — and the CLI's `--json`; text is a function of JSON (C53).
-//!    Every count in a fixture answer is worked by hand first, as the
-//!    reference's worked example is.
-//! 4. **A rule the reference does not state stops the step** and comes to
-//!    the owner if it changes what a user types; otherwise it is a park
-//!    with its trigger (`decisions/search.md`). A name the reference hands to the
-//!    builder — a flag, a key, a field's spelling — is not a gap: the
-//!    builder picks it and `--describe` or the help prints it. What a name
-//!    *means* — which items it matches — is. A ruled one is a line in
-//!    `search/LEDGER.md`, "Holes ruled", its evidence the ruling commit's
-//!    message; none was unruled at the close.
 //! 5. **An answer never prints a command the same build refuses.** A
-//!    block the reference bounds with a route to the whole (invariant 5)
-//!    prints that route only when it runs; until then it prints the count
-//!    left out and names the unbuilt construct. The route property's test
-//!    covers it: every command an answer prints parses and is not refused.
-//! 6. **Spent.** The language reference is the module docs, the clap
-//!    help and `--describe`; the rule as it stood is
-//!    `spikes/rust-playground/search/BUILD-PLAN.md` at `0d71054f`.
-//! 7. **Whose store.** The agent tests on fixtures built through the
-//!    store's own ingest, and measures on a sqlite `.backup` copy under a
-//!    track's `raw/`, always with `ACQ_STORE_DIR` set. The owner's store is
-//!    opened only by the owner, at a terminal. No GGG traffic anywhere in
-//!    this plan; the one daemon is M5's, a mock session.
+//!    block bounded with a route to the whole (invariant 5) prints that
+//!    route only when it runs; until then it prints the count left out
+//!    and names the unbuilt construct. The route property's test covers
+//!    it: every command an answer prints parses and is not refused.
 //!
-//! Rules 8 to 10 each name a fault that comes back until it is named
-//! (`SEARCH-SLICE.md` at `b6197a82`, "Findings"); their meaning is the
-//! owner's and their wording the builder's ("the words that get written
-//! down are for you"). Each names what already holds it: the rule is for
-//! the moment before the code is written.
+//! Rules 8 to 10 each name a fault that comes back until it is named; their
+//! meaning is the owner's and their wording the builder's. Each names what
+//! already holds it: the rule is for the moment before the code is written.
 //!
 //! 8. **Unknown is said once, where the evidence is read, and of no more
 //!    than was lost.** What the deriver cannot read — a flag that is no yes
@@ -125,16 +96,7 @@
 //!     first before writing one. *Held by:* §7; the CLI test that runs
 //!     every command printed; the cross-checks.
 //!
-//! # As built
-//!
-//! The language, the derivation, the first surface, the counts view, the
-//! class table, the computed values, the sockets, the categories, the base
-//! defence percentile and the why-not and the continuation (`--explain`,
-//! `--context corpus`, `show --against`; a `next`, a route read back): a
-//! request in, an answer out. The trade brief (`search/TRADE-PLAN.md` at
-//! `77666ea4`) adds the decoder, the stat table and the catalogue, the
-//! property fields, the translation and the surface (a request's
-//! `query.trade`, `answer.rs`).
+//! # The modules
 //!
 //! - [`tree`] — the query tree (C91): one typed value, and [`check`], what
 //!   a tree must satisfy to be one the language can say.
@@ -146,7 +108,11 @@
 //!   canonicalisation lowers shorthand and normalises spelling, and never
 //!   reorders, flattens, merges, deduplicates or simplifies.
 //! - [`json`] — the tree's JSON form, read strictly (C104: the text is
-//!   carried on every seat; the tree is accepted and always returned).
+//!   carried on every surface; the tree is accepted and always returned).
+//! - `template` — what a quoted template says about its own numbers
+//!   (C92): the words that name a number.
+//! - `exact` — a displayed number, and the arithmetic done on it: exact,
+//!   and the same in any order.
 //! - [`error`] — authoring errors with stable kinds (C47, C11), and what a
 //!   search can fail with beside them: a refusal's way on, a request
 //!   beside its reading.
@@ -176,6 +142,8 @@
 //!   was read; `linked( … )` is bound in `group` beside a line's group.
 //! - [`corpus`] — every live item of a scope, derived and classed from one
 //!   snapshot of the store's read (C108) and held with its basis (C98).
+//! - `values` — the values a query compares: what a rows view carries on
+//!   each row where it names none.
 //! - `eval` — a term asked of an item: matched, failed, lacked or
 //!   undecided, witnesses, sums, the sort scalar, the together count
 //!   (C92, C93).
@@ -183,6 +151,12 @@
 //!   every term's counts with a route each, the total, the rows, the zero
 //!   block and its offers, a node explained, the corpus context; and the
 //!   one maker of a route.
+//! - [`mod@price`] — the effective price, joined read-only (C81, C100).
+//! - [`mod@tabs`] — a league's tabs as `tabs` gives them, counted first,
+//!   then listed under the read economy's rule (C53).
+//! - [`mod@places`] — a league's places as a page lists them, its stash
+//!   tabs or its characters, and, asked a filter or a query, which of them
+//!   are listed and how many matches each holds.
 //! - [`counts`] — the counts view (C95, C105) and the vocabulary read
 //!   (C97): the matches by a key, one table each or one crossed table, a
 //!   sum beside each count, every bucket a term with its route.
@@ -191,6 +165,8 @@
 //!   [`panel`] — one item's displayed strings in the blocks and order of
 //!   GGG's item template, held to a committed extract of it: the desktop
 //!   window's card.
+//! - [`mod@words`] — the words a frontend says this crate's documents in,
+//!   each a function of the document it reads (C53), made once here.
 //! - [`properties`] — the property fields (C114): every numeric property
 //!   the trade site's filters read, a field named by its displayed name,
 //!   defined once in the property table and read by one reader; the
@@ -204,149 +180,62 @@
 //! The parser knows the grammar and no field, class or computed value by
 //! name: a name is the binder's to know, so validity never depends on a
 //! corpus (invariant 3). What the evaluator does not yet build is refused
-//! by name (the build plan, "How a partial build stays honest").
+//! by name (rule 1, above).
 //!
-//! # Rulings held here
+//! Which test pins a ruling is the test's citation of its id: `python3 -I
+//! tools/bothy.py show C<n>` lists them. C89's edges are refused by
+//! `tools/arch-check.sh` §5, and `tools/arch-check-breakers.sh` proves it
+//! refuses.
 //!
-//! - **C89** (its own crate, its edges): `tools/arch-check.sh` §5
-//!   refuses each edge, and `tools/arch-check-breakers.sh` proves it
-//!   refuses.
-//! - **C103, C90** (one deriver; a line's identity): The deriver is
-//!   [`mod@derive`]'s module doc; pinned by `tests/derive.rs`, and set
-//!   against the census over a real corpus by
-//!   `search/item-facts/scripts/m2-differential.py` (never in the gate). The
-//!   read that hands the deriver its facts is the store's, C108
-//!   (`acquisition-store/src/corpus.rs`). A mod displayed over several rows,
-//!   named by its whole text or by a row, is the deriver's doc and `group`'s;
-//!   pinned by `tests/rows.rs` (a line's term, its slots, what is unread of
-//!   one row, the vocabulary, what a quoted template resolved to),
-//!   `tests/generated_rows.rs` (a row named answers as the row alone) and
-//!   `tests/pseudo.rs` (a total's row, on the trade site's captures).
-//! - **C91, C92, C93, C96, C98, C100, C102** (the query to its answer): The
-//!   binder, evaluation, the held corpus and the answer are their modules'
-//!   docs; pinned at the crate's boundary — a request in, an answer out, as
-//!   JSON — by `tests/answer.rs` (the worked example reduced to what is
-//!   built, the route property, invariants 2 and 6), `tests/acceptance.rs`
-//!   (the acceptance set's rows, the limits' wording) and
-//!   `tests/refusal.rs` (the refusal walk, invariant 3). The why-not — what a
-//!   path names, the literal substitution, the corpus context, the zero
-//!   block's offers, `show --against` — is [`tree`]'s, [`mod@answer`]'s and
-//!   [`mod@show`]'s docs; pinned by `tests/explain.rs` (every cell of the
-//!   piece's expected answers, a node under a not, an or and a `holds`, the
-//!   refusals, the offers followed as requests), `tests/against.rs` (the
-//!   seven items of the worked example), `tests/generated_explain.rs` (each
-//!   forced answer is the transformed query's, asked alone, at every path,
-//!   and a term's is the same in every spelling) and `tests/acceptance.rs`
-//!   (AQ3 whole). The continuation and a route read back are [`mod@answer`]'s
-//!   doc; pinned by `tests/next.rs` (the pages in order are the answer at a
-//!   limit past the total, fixed and generated; the refusal across a changed
-//!   basis, another build's and a refetched file's among them; both counts of
-//!   a route read back, with its basis sent or without) and
-//!   `tests/build_name.rs` (which files the build's name is a digest of).
-//!   What a refusal offers is [`error`]'s doc; pinned by `tests/offers.rs`
-//!   (each offer the request its reading is, and one that runs). Membership
-//!   is [`corpus`]'s doc and the store's (`acquisition-store/src/corpus.rs`,
-//!   C108); pinned by `tests/membership.rs` (the removed beside the live,
-//!   each marked at the place it was last seen; a removed item's price; every
-//!   route under `all`; AQ4 across a refresh that removed the item; the
-//!   removed alone, the rows `all` marks).
-//! - **C95, C97, C105** (counts and the vocabulary): The counts view and the
-//!   vocabulary are [`counts`]'s doc; pinned by `tests/counts.rs`: AQ1,
-//!   C105's two invariants on a one-value key, C95's sum over the three
-//!   kinds, the vocabulary's pasted term selecting its row, every bucket's
-//!   route followed by id.
-//! - **C113** (the trade boundary, inbound): The decoder is [`trade`]'s doc;
-//!   pinned by `tests/trade_decode.rs` (the eight captured ids decode to
-//!   exactly their requests, S56; the URL forms of K6; every malformed input
-//!   a structured error; a PoE2 URL refused by name). The stat table and the
-//!   catalogue are [`trade::stats`]'s and [`trade::catalogue`]'s docs; pinned
-//!   by `tests/trade_stats.rs` and `tests/trade_catalogue.rs` (every filter,
-//!   stat category and group type of the captures a row; every field named
-//!   one the build binds; each defect refused). The translation is
-//!   [`trade::translate`]'s doc; pinned by `tests/trade_translate.rs` (every
-//!   fixture of `trade-translate.toml`, its text worked by hand and asked of
-//!   items that tell it from a weaker reading; every catalogue row a fixture;
-//!   every stat id of the table; K6's guard, apart from the module's own; a
-//!   generated site query read back). The surface — a site search as a
-//!   request's query, its report in the answer, its realm the scope, its
-//!   printed request read back, every command printed run, `--describe trade`
-//!   — is [`mod@answer`]'s doc; pinned at the CLI by
-//!   `acquisition-cli/tests/search_json.rs` and at the MCP by
-//!   `acquisition-mcp/tests/search_tools.rs`. Against the site, by
-//!   `tests/trade_oracle.rs`: every item the site returned for a search that
-//!   translates whole, entered as the site sent it, is matched or a row of
-//!   `trade-oracle.toml`, its finding a fact of the captures, the owner's
-//!   ruling or a question for a sitting.
-//! - **C114** (the property fields): The property fields are [`properties`]'s
-//!   doc and `reference/properties-v1.toml`'s header; pinned by
-//!   `tests/properties.rs` (the shipped table; what its loader refuses; every
-//!   field asked every way a number is, on an item that has it, one that
-//!   lacks it and one that leaves it open; the q20 rule's arithmetic and
-//!   every captured figure of the site's within one of it; the tier;
-//!   `pseudo.edps`).
-//! - **C104** (text and tree, one value): Pinned by `tests/language.rs`: the
-//!   round trip over generated trees and over the corpus
-//!   (`tests/language.toml`), where every construct of the language has a
-//!   case.
-//! - **C106** (what reference data admits, and the test): C79 never required
-//!   a surface to be GGG's: it requires registration, no runtime fetch, and a
-//!   human's commit (C68). A convention behaves as a named total does (C94):
-//!   defined once, printing its definition and source on request, naming one
-//!   authority with the rest as corroboration and any disagreement noted on
-//!   the row — order of authority: GGG-authored surfaces (the API, the trade
-//!   site's own categories, the item-filter documentation), then game-file
-//!   exports (RePoE, Path of Building), then community prose (the wiki,
-//!   poedb). A word that is the trade site's says so. **The admission test:**
-//!   (a) a definition at a registered surface: published there, or, where the
-//!   surface publishes the word and not its definition, evidenced by dated
-//!   observations of what the surface answers, each row citing its capture
-//!   (the trade site's pseudo stats; V6); (b) reviewable — generated by a
-//!   committed script from a pinned source and reviewed as a diff at each
-//!   pull, read first with `tools/game-diff.py` (a "small enough to read
-//!   every row" test would have refused the 476-row base-defence extract);
-//!   (c) the word prints its definition and its source version, which the
-//!   basis cites (C98); (d) every question can still be asked without it. A
-//!   table enters one at a time — "may back a field", never "the app carries
-//!   game data" — and a surface's row changes only when the first definition
-//!   needs it, its licence read then (the wiki is CC BY-NC 3.0; poedb states
-//!   no terms and is unregistered). "A roll outside the base's current range"
-//!   is data; calling it legacy is history the export does not carry — legacy
-//!   is never a field (C107); a unique's variant, a label its source prints,
-//!   is the parked candidate (`decisions/search.md`, "Parked"). The three
-//!   class readings ruled (V1, V2) are `class.rs`'s doc.
-//! - **C106** (the class and category tables): The class table is [`class`]'s
-//!   doc and `reference/classes-v1.toml`'s header; pinned by `tests/class.rs`
-//!   (the shipped file, every reason the table gives, `undecided(class)`, the
-//!   count's tally, `show`) and `tests/acceptance.rs` (OQ1 and OQ4 as worded,
-//!   OQ5 askable). Category is [`category`]'s doc — the rulings J1–J4, J9–J22
-//!   — and the headers of `reference/categories-v1.toml` and
-//!   `reference/beast-colours-v1.toml`; pinned by `tests/category.rs` (every
-//!   row of the track's expected answers, a beast found by its category, a
-//!   category under not and or, `show`, the help) and `tests/acceptance.rs`
-//!   (OQ5 by category).
-//! - **C94, C101** (totals and computed values): The totals table is
-//!   [`totals`]'s doc and `reference/totals-v6.toml`'s header — the ranged
-//!   family and what no total reads (J29) among them; the computed values,
-//!   their three statuses, the readings of other totals and the derived
-//!   fields are `pseudo`'s doc; pinned by `tests/pseudo.rs` (the shipped
-//!   table through the boundary, a total's three statuses, a count and a
-//!   least on the trade site's captures and where a total they read is open,
-//!   `dps` and `pdps`, the sort and the sum over one), `tests/ranged.rs`
-//!   (every row of the ranged family's expected answers, the plan's closing
-//!   row, J29 on the totals shipped before it and on round n's captures, a
-//!   row that reads the category under not and or, the help),
-//!   `tests/answer.rs` (the worked example whole) and `tests/acceptance.rs`
-//!   (AQ2 as worded). The base defence percentile — the rulings J5, J6, J8
-//!   and J33–J35 — is `pseudo`'s doc, its reference data [`defences`]'s and
-//!   `reference/defences-v1.toml`'s header; pinned by `tests/percentile.rs`
-//!   (every row of the track's expected answers, the worked cases asked every
-//!   way a computed value is, the field under not and or, what does not open
-//!   it, the refusal of `has:` with a slot word, the help). The sockets are
-//!   [`sockets`]'s doc, the link group `group`'s; pinned by
-//!   `tests/sockets.rs` (the counts two ways, S59, what each unread socket
-//!   leaves open, the buckets, the sort, `show`, every authoring error),
-//!   `tests/derive.rs` (the collection at the socket's grain) and
-//!   `tests/acceptance.rs` (OQ3's socket colours).
+//! # A reference table
+//!
+//! Every table under `reference/` — the class, category, beast colour,
+//! totals, defence and property tables, and the trade boundary's
+//! catalogue, stat and forms tables — is one file beside the crate,
+//! compiled in by `include_str!` and parsed once, on first use. One written
+//! by hand is reviewed as a diff; one generated names its script and its
+//! pinned input, and is reviewed as a diff at each regeneration (what moved
+//! and the order: `tools/game-diff.py`). The file's header and the script's
+//! docstring carry the rules a reviewer reads, and the counts measured at
+//! generation: a module doc points at them and copies none. A table drawn
+//! from the game's export names the export, read from the clone and never
+//! typed, and the gate refuses a clone moved past the pin (C125). The
+//! loader checks what a reviewer would, the version this build expects
+//! first; a table that fails is a build defect surfaced as the module's
+//! error to whoever asks, never a partial table, and no corpus is loaded
+//! over it. Each module doc names its loader's own checks. The version is
+//! cited where the table was read (C98; C106's clause (c)): on the basis
+//! for a table the corpus reads, in a site search's report for the trade
+//! boundary's; and the build a basis names digests every file (`build.rs`),
+//! so two builds shipping different tables never label one answer alike.
+//!
+//! # What reference data admits (C106)
+//!
+//! C79 never required a surface to be GGG's: it requires registration, no
+//! runtime fetch, and a human's commit (C68). A convention behaves as a named total does (C94):
+//! defined once, printing its definition and source on request, naming one
+//! authority with the rest as corroboration and any disagreement noted on
+//! the row — order of authority: GGG-authored surfaces (the API, the trade
+//! site's own categories, the item-filter documentation), then game-file
+//! exports (RePoE, Path of Building), then community prose (the wiki,
+//! poedb). A word that is the trade site's says so. **The admission test:**
+//! (a) a definition at a registered surface: published there, or, where the
+//! surface publishes the word and not its definition, evidenced by dated
+//! observations of what the surface answers, each row citing its capture
+//! (the trade site's pseudo stats; V6); (b) reviewable — generated by a
+//! committed script from a pinned source and reviewed as a diff at each
+//! pull, read first with `tools/game-diff.py` (a "small enough to read
+//! every row" test would have refused the 476-row base-defence extract);
+//! (c) the word prints its definition and its source version, which the
+//! basis cites (C98); (d) every question can still be asked without it. A
+//! table enters one at a time — "may back a field", never "the app carries
+//! game data" — and a surface's row changes only when the first definition
+//! needs it, its licence read then (the wiki is CC BY-NC 3.0; poedb states
+//! no terms and is unregistered). "A roll outside the base's current range"
+//! is data; calling it legacy is history the export does not carry — legacy
+//! is never a field (C107); a unique's variant, a label its source prints,
+//! waits on issue #31. The three class readings ruled (V1, V2) are
+//! `class.rs`'s doc.
 
 // The lint ratchet (C47): malformed input — a text, a tree — is a
 // structured error, never a panic. Tests may unwrap.

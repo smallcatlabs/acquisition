@@ -56,7 +56,7 @@
 //!   a row's, where a quoted template names a row of a mod displayed over
 //!   several, so a sum, a largest and the together count add and compare
 //!   the number the comparison read, and a number unread in another row
-//!   leaves none of them open (rule 8 of the plan). An occurrence has a
+//!   leaves none of them open (rule 8 of the crate). An occurrence has a
 //!   number for each place an alternative that holds reads — two, where
 //!   two templates under an or name two rows of one mod; one, where a
 //!   row's number is read by the row and by the mod in order — and a sum
@@ -69,7 +69,7 @@
 //!   deriver's unread parts — shown, tallied and hinted as they are, its
 //!   hint the table's. A base the table lists under several classes keeps
 //!   them, and `class:X` on it is undecided only where a candidate
-//!   satisfies `X`, failed otherwise (F2): the class is
+//!   satisfies `X`, failed otherwise: the class is
 //!   not established, but the term's truth is. `reqlevel` is the
 //!   deriver's number.
 //! - **A category term asks the ids it picked** (`category.rs`): matched
@@ -348,7 +348,7 @@ fn unread_for(held: &Held, thing: Thing) -> Vec<Cow<'_, Unread>> {
             .collect(),
         // the collection, or an element that may be any socket, leaves
         // every count open; a socket's colour only the colour counts, its
-        // group only what places sockets in groups (rule 8 of the plan)
+        // group only what places sockets in groups (rule 8 of the crate)
         (Thing::Sockets | Thing::Links | Thing::SocketColour(_), _) => held
             .item
             .unread
@@ -755,8 +755,8 @@ pub(crate) fn outcome(atom: &Atom, held: &Held, earlier: &[Outcome]) -> Outcome 
                     Holds::No => Outcome::Failed,
                 };
             }
-            // a base under several classes keeps its candidates (`class.rs`,
-            // F2), whether the table, an unread frame or an unread bestiary
+            // a base under several classes keeps its candidates (`class.rs`),
+            // whether the table, an unread frame or an unread bestiary
             // line left it there: the term is open only where one of them
             // satisfies it
             let candidates = held.class.candidates();
@@ -1111,7 +1111,7 @@ const SHOWN: usize = 6;
 /// another by what it says, after the item's and ordered by what it
 /// says — its part, then its problem — never by the term that met it
 /// first, which a rewrite that changes no meaning may reorder (rule 9
-/// of the plan) — every term's pair with each kept, how many terms a
+/// of the crate) — every term's pair with each kept, how many terms a
 /// query has being its author's, and the parts past the bound are
 /// counted.
 pub(crate) fn why<'a>(
@@ -1480,7 +1480,7 @@ fn reason(unread: &Unread) -> Reason {
     }
 }
 
-/// What a row shows of its sort (F6): the field by its name with its
+/// What a row shows of its sort: the field by its name with its
 /// number, the occurrence whose slot is the largest — the first of them
 /// where several tie — a sum's contributors, a computed value's inputs;
 /// bounded as a term's evidence is, the rest counted.

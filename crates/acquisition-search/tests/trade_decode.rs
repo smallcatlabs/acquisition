@@ -1,9 +1,9 @@
-//! The trade boundary's decoder (C113, K6; `trade.rs`): a site search
+//! The trade boundary's decoder (C113; `trade.rs`): a site search
 //! URL, its id or its query JSON to one decoded query, with no network.
 //! The eight searches the owner ran on the site are the fixture
 //! (`trade-decode.toml`): each id the site returned decodes to exactly
 //! the query object the owner posted (S56), which is everything offline
-//! rests on. Around them, the URL forms K6 names, each malformed input as
+//! rests on. Around them, the URL forms C113 names, each malformed input as
 //! a structured error of its own kind (C47), and a PoE2 URL refused by
 //! name.
 
@@ -63,7 +63,7 @@ fn c113_every_captured_id_decodes_to_exactly_its_request() {
     }
 }
 
-/// K6's two URL forms, the site's `/live` view, a query string, a
+/// C113's two URL forms, the site's `/live` view, a query string, a
 /// percent-encoded league, a bare path.
 #[test]
 fn c113_a_url_is_a_request_with_its_realm_and_league() {

@@ -336,7 +336,7 @@ fn v8_the_undecided_block_is_one_line_per_distinct_reason_with_an_example() {
     );
     assert!(reasons[0].get("path").is_none() && reasons[0].get("term").is_none());
     assert!(a["total"].get("reasons_left_out").is_none());
-    // the same two whichever term is written first (rule 9 of the plan)
+    // the same two whichever term is written first (rule 9 of the crate)
     let b = asked(&s, "pc", "class:staves or class:gem or class:sword");
     assert_eq!(
         b["total"]["undecided_reasons"],

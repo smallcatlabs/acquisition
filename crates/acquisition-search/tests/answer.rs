@@ -1,8 +1,8 @@
-//! The crate's boundary (rule 3 of the plan, the crate's `lib.rs`): a request in, an
-//! answer out, as JSON. The worked example whole (`answer.rs`), every count
-//! as printed there and worked by hand; the route property; invariants 2
-//! and 6 of the surface; C93's composition; C92's sort scalar; C96's
-//! scope; C98's basis at the answer's boundary.
+//! The crate's boundary (C122): a request in, an answer out, as JSON. The
+//! worked example whole (`answer.rs`), every count as printed there and
+//! worked by hand; the route property; invariants 2 and 6 of the surface;
+//! C93's composition; C92's sort scalar; C96's scope; C98's basis at the
+//! answer's boundary.
 //!
 //! C91 (one typed tree; retired, its rule and reason at `language.rs`):
 //! this file holds the tree as evaluated — and, or, not and
@@ -177,7 +177,7 @@ fn c100_the_worked_example_whole_counts_as_printed_there() {
     assert!(terms[3]["failed"].get("counted_at").is_none());
 }
 
-/// Invariant 4, and rule 5 of the plan: every count an answer shows has a
+/// Invariant 4, and rule 5 of the crate: every count an answer shows has a
 /// route, the route is a request this build runs, and it returns exactly
 /// the members counted — per term the four routes are disjoint and cover
 /// the scope.

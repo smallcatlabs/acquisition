@@ -24,7 +24,7 @@ Inputs (read-only, committed):
                                              wrong the row says `not mimicked` and the line stays counted
 
 Rules, each a reading of the source and never a judgment (C106):
-  1. A table becomes one total; its name is the builder's (the plan, rule 4):
+  1. A table becomes one total; its name is the builder's (C170):
      `total_res` as the worked example writes it, and the rest in that style, in
      NAMES below — a name is never derived from the site's id, which is
      carried on the row as `site` for the translation to read (C99).
@@ -53,18 +53,6 @@ Rules, each a reading of the source and never a judgment (C106):
      the owner ruled counted stays as the source lists it, or is counted by
      its text as every line is. A change `rule` is `totals.rs`'s, or a row
      of every total it names (rule 4).
-  8. A change `no sum` becomes a reading, written apart from the totals: a
-     pseudo that is a reading of other totals is no total and no row of one
-     (C101). It carries the name the change names, the site's id and text,
-     `kind` — the reading the change's `template` states, `count` (how many
-     of the totals the item shows) or `least` (the smallest of them, where
-     it shows every one) — and `of`, the totals read, each one this table
-     writes. What a reading is from there is `src/pseudo.rs` (C101), said
-     once. A total with a change `limit` the owner has not ruled on waits,
-     counted in the header; one he has ruled on is written with its
-     `limit`, which its definition prints: how far under the site's a
-     line's text may be (the owner: "yes, let's go with what we can observe
-     directly from the text we have.").
   7. A change `new total` that reads the average of a ranged line becomes a
      ranged total (`ranged = true`): the ranged family, the 21 named
      `adds_…`. Its rows name no slot — a ranged
@@ -78,6 +66,18 @@ Rules, each a reading of the source and never a judgment (C106):
      file's; any other twin stops the run. Every ranged total carries the
      limit its definition prints, RANGED_LIMIT below: a line under the other
      stat on a weapon is read as the weapon's own, with what the site showed.
+  8. A change `no sum` becomes a reading, written apart from the totals: a
+     pseudo that is a reading of other totals is no total and no row of one
+     (C101). It carries the name the change names, the site's id and text,
+     `kind` — the reading the change's `template` states, `count` (how many
+     of the totals the item shows) or `least` (the smallest of them, where
+     it shows every one) — and `of`, the totals read, each one this table
+     writes. What a reading is from there is `src/pseudo.rs` (C101), said
+     once. A total with a change `limit` the owner has not ruled on waits,
+     counted in the header; one he has ruled on is written with its
+     `limit`, which its definition prints: how far under the site's a
+     line's text may be (the owner: "yes, let's go with what we can observe
+     directly from the text we have.").
   9. The change `rule` that a total leaves out arrays (J29; the owner:
      "Leave both out.") is written once, in the table's header
      and on no row: `leaves_out`, the arrays the rule names, and

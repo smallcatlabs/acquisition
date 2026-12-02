@@ -1,4 +1,4 @@
-//! The trade catalogue (C113, K6): the shipped file loads, holds a row for
+//! The trade catalogue (C113): the shipped file loads, holds a row for
 //! every filter, stat category and group type the site's captures list, and
 //! names only fields this build knows — the property fields among them, on
 //! the build that writes them (C114) — and the loader refuses each defect a
@@ -134,7 +134,7 @@ fn c113_the_shipped_catalogue_loads_and_is_its_headers_count() {
     );
 }
 
-/// C113, K6: every filter of the filters capture, every stat category of
+/// C113: every filter of the filters capture, every stat category of
 /// the stats capture and every stat group type of the site's grammar has
 /// its row — the status filter as the query's `status`.
 #[test]

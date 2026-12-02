@@ -1,10 +1,10 @@
-//! Make a facts-file copy a store `acq` can open, for the build plan's M3
-//! and M4 (`search/MEASUREMENTS.md`): given a
-//! sqlite `.backup` copy and an empty directory, record the copy's own
+//! Make a facts-file copy a store `acq` can open, for M3 and M4
+//! (`search/MEASUREMENTS.md`): given a sqlite `.backup` copy and an empty
+//! directory, record the copy's own
 //! account in an index there and move the copy to the path that index
 //! names, under the mock provider's directory — so that
 //! `ACQ_PROVIDER=mock ACQ_STORE_DIR=<dir> acq search …` reads the copy and
-//! can never reach the owner's store (the plan's rule 7). Never in the
+//! can never reach the owner's store (`AGENTS.md`, "Hard rules"). Never in the
 //! gate: the input is a track's `raw/`.
 
 use acquisition_store::corpus::RealmScope;

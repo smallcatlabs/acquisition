@@ -2,7 +2,7 @@
 """Write the sheet of trade searches the owner runs: search/pseudo-stats/data/search-sheet.csv.
 
 A search is a query object; the site's search id is that object, serialized
-compactly, gzipped and base64url-encoded without padding (trade-query F9), so
+compactly, gzipped and base64url-encoded without padding (S56), so
 a link is composed here and opened by a human in a browser. Nothing in this
 script touches the network (C79; SURFACES.md, the trade site's rows: access
 method `browser`).
@@ -1675,7 +1675,7 @@ def round_t():
         "t57, the id with no bound, must find items",
         ask([stats("and", [stat(pierce, {"min": 1, "max": 1})])]))
 
-    # 2. An explicit id on a crafted or fractured line (K6), and a stat's lines summed (the oracle's q6).
+    # 2. An explicit id on a crafted or fractured line (C113), and a stat's lines summed (the oracle's q6).
     life = "3299347043"  # `+# to maximum Life`
     for domain in ("crafted", "fractured"):
         m = f"t{len(rows) + 2:02d}"
@@ -1722,7 +1722,7 @@ def round_t():
         "the control",
         ask([stats("and", [stat(f"scourge.stat_{fire}", {"min": 1})])]))
 
-    # 4. A `not` with a value (K6).
+    # 4. A `not` with a value (C113).
     m = "t25"
     add(f"a `not` with a value: rings under `explicit.stat_{life}` and a `not` of the same id with `min` 100. Found, "
         "the ten carrying Life under 100: the `not` excludes the bound's meeting, never the presence. None found, "
@@ -1738,7 +1738,7 @@ def round_t():
         "the control",
         ask([stats("and", [stat(f"explicit.stat_{life}")])], category("accessory.ring")))
 
-    # 5. Which number a text compares: its `#` of several, or a digit it writes (K6; `stat.text.many`, `stat.text.numbers`).
+    # 5. Which number a text compares: its `#` of several, or a digit it writes (C113; `stat.text.many`, `stat.text.numbers`).
     ground = "explicit.stat_3595254837"  # `Drops Burning Ground while moving, dealing # Fire Damage per second for # second`
     add(f"which `#` is compared: {ground}, `Drops Burning Ground while moving, dealing # Fire Damage per second for # "
         "second`, with `min` 1000. Found, t28 none: the first `#`, the damage (the captures' Titan Greaves: 2500 "
@@ -2027,12 +2027,12 @@ def round_u(earlier):
     return composed.done()
 
 
-# Round v (the park "what no sitting has asked the site",
-# decisions/search.md): the questions the search's tracks left to the next
-# sitting, each where its track wrote it — the ranged family's and the
-# percentile's in their copy files' `a_sitting_would_ask`, the four
-# readings' and the name rules' in the README entries the park names
-# (search/OBSERVATIONS.md at 453a4429). Each is read by its track's own
+# Round v (what no sitting had asked the site): the questions the search's
+# tracks left to the next sitting, each where its track wrote it — the
+# ranged family's and the percentile's in their copy files'
+# `a_sitting_would_ask`, the four readings' and the name rules' in the
+# README entries `spikes/rust-playground/search/OBSERVATIONS.md` at
+# 453a4429 names. Each is read by its track's own
 # script over the captures; a search here composes the question and names
 # what the fetched items show.
 #

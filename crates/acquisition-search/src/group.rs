@@ -732,7 +732,7 @@ impl Group {
             }),
             _ => None,
         };
-        // a route is a query this build runs (the plan's rule 5): the together
+        // a route is a query this build runs (the crate's rule 5): the together
         // route sums the selector's slot, and a selector folding has reshaped
         // may name a template that slot is not one of. Where the checker would
         // refuse that sum the count is not applicable, never a refused route.

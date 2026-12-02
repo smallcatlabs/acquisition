@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """site-listings.py — one table from the trade site's saved result pages.
 
-The site as the oracle (note 15 at `decda84e`): the owner runs the
-seller-account search for one account and league in a browser and saves
-the rendered DOM
+The site as the oracle
+(`spikes/rust-playground/brainstorming-notes/15-site-as-the-oracle.md` at
+`decda84e`): the owner runs the seller-account search for one account and
+league in a browser and saves the rendered DOM
 (`copy(document.documentElement.outerHTML)`) in parts, since one search
 shows at most 100 rows. This tool reads those saved files — never the
 site (C79, `SURFACES.md`: access method `browser`; a tool only reads
@@ -52,9 +53,8 @@ the item groups of its "Items I Want" / "Items I Have" panels — the
 bulk-eligible list T2's About text calls "listed below" (Q10). Each
 group the owner expanded before saving yields its ids and display
 names; a group left collapsed is reported as unexpanded, not empty.
-This is a proposal for a reference table under C68 (`decisions/
-pricing.md`, Parked): a human reads and commits it; no code reads it
-until its trigger fires.
+This is a proposal for a reference table under C68: a human reads and
+commits it, and no code reads it.
 """
 
 import argparse

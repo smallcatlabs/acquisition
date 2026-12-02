@@ -32,7 +32,7 @@
 //!   condition binds to one occurrence and a total has none (C92) — so
 //!   the reuse is at the value, where the same `.<slot>` reads a line and
 //!   a ranged computed value.
-//! - **`has:` on a derived field** (T2), and on a total since a total of
+//! - **`has:` on a derived field** (`search/LEDGER.md`, T2), and on a total since a total of
 //!   nothing is lacked (above).
 //! - **C101** (the derived fields): listed with its definition under
 //!   `pseudo.` by `--describe` (C97). Built here: `pseudo.dps`,
@@ -132,7 +132,7 @@
 //!   without it, and lacked where one of them is nothing. What the
 //!   captures hold of each is `search/pseudo-stats/README.md`.
 //! - **C93, C94** (a reading where a total it reads is open; rule 8 of
-//!   the plan: unknown of no more than was lost): A count of totals is a
+//!   the crate: unknown of no more than was lost): A count of totals is a
 //!   count of three-valued things, which C93 rules for at-least-N-of: the
 //!   totals established are its floor and each open one widens its
 //!   ceiling by one, a comparison is decided where the whole interval
@@ -194,14 +194,14 @@
 //!   What a comparison and `has:` make of a value is said here once
 //!   ([`compared`], [`present`]), a count left open among it.
 //! - **A reading's totals are the table's own** ([`total_of`]): one maker
-//!   of a total (rule 10 of the plan), so a reading and the totals it
+//!   of a total (rule 10 of the crate), so a reading and the totals it
 //!   reads cannot disagree. It costs the rows of every total it reads —
-//!   a least stops at the first that is nothing — which is the totals
-//!   batch park's to lower (`decisions/search.md`).
+//!   a least stops at the first that is nothing — which a totals batch
+//!   would lower (`decisions/search.md`, "Not doing").
 //! - **A total's arithmetic is the evaluator's sum** (`eval::sum`, and
 //!   `eval::count` for a row without a slot), weighted in halves
 //!   (`exact::Exact::halved`), so a total and a `sum( … )` over the same
-//!   lines cannot disagree (rule 10 of the plan); a ranged total's `avg` is
+//!   lines cannot disagree (rule 10 of the crate); a ranged total's `avg` is
 //!   the mean of its two totals, exact.
 //! - **What a row shows** of a computed value: its value, then the lines
 //!   the total's rows named on the item, the totals a reading read, each
@@ -233,7 +233,7 @@
 //!   each line, the rolls — each answered before the next is read, so a
 //!   reason is of the first thing that could not be established, and its
 //!   value, its reasons and what a row shows of it cannot disagree (rule
-//!   10 of the plan). What the deriver said unread is the deriver's
+//!   10 of the crate). What the deriver said unread is the deriver's
 //!   reason, borrowed: `properties`, an array of lines, a line's number,
 //!   the base, a mark under its own key. What only this field can say is
 //!   one kind each (`defences::PercentileGap`): the realm has no table;
@@ -245,7 +245,7 @@
 //!   base's minimum is its maximum; several rolls give different values.
 //!   A reason of a line whose side is open says what each reading would
 //!   give, where both can be worked.
-//! - **Unknown of no more than was lost** (rule 8 of the plan). A line of
+//! - **Unknown of no more than was lost** (rule 8 of the crate). A line of
 //!   a type no roll of the base reads opens nothing, whatever stat it is,
 //!   whatever its array and whether or not its number was read. A mark
 //!   is asked only of an implicit twin text a roll reads, so a mark that
@@ -557,7 +557,7 @@ pub(crate) fn printed(named: Named, slot: Option<&str>, held: &Held) -> serde_js
 }
 
 /// What leaves a computed value open on this item, each contributor's own
-/// reason (rule 8 of the plan).
+/// reason (rule 8 of the crate).
 pub(crate) fn unread_of(named: Named, held: &Held) -> Vec<Cow<'_, Unread>> {
     match named {
         Named::Total { table, total } => {
@@ -598,7 +598,7 @@ pub(crate) fn unread_of(named: Named, held: &Held) -> Vec<Cow<'_, Unread>> {
 /// that counts on the item could not read, and — under a row that reads
 /// the item's category, where that is not established and the row names
 /// a line of the item — the category's own reasons, made where a
-/// category term's are (`category::unread`; rule 10 of the plan), and
+/// category term's are (`category::unread`; rule 10 of the crate), and
 /// those alone: such a row is not summed, so a number or an array it
 /// would have read is no second reason for the one contribution lost
 /// (rule 8). A row that does not count on the item reads nothing of it.
@@ -698,7 +698,7 @@ fn shown_evidence(property: &Property) -> Evidence {
     }
 }
 
-/// What a row shows of a computed value it is sorted by (F6): what
+/// What a row shows of a computed value it is sorted by: what
 /// [`evidence`] gives — and a reading first by its own name with its
 /// value, as a field is, since what it read is named values too and the
 /// first of a sort's is taken for the sort's own. One that has nothing

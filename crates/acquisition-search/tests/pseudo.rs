@@ -1687,7 +1687,7 @@ fn c101_a_least_is_the_smallest_of_its_totals_where_the_item_shows_all() {
     );
 }
 
-/// C93, C94, rule 8 of the plan: what a reading says where a total it
+/// C93, C94, rule 8 of the crate: what a reading says where a total it
 /// reads is open. A count is an interval, as a count of three-valued
 /// terms is (C93's at-least-N-of): a comparison is decided where the
 /// whole interval agrees, the count is had where one total is, and its

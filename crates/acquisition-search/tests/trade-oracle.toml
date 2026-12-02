@@ -1,4 +1,4 @@
-# The oracle's expected disagreements (C113, K6), read by
+# The oracle's expected disagreements (C113), read by
 # tests/trade_oracle.rs: every item the site returned for a search whose
 # translation has no remainder, that the translated text does not match.
 # The set is exact — a new disagreement and a vanished one each fail the
