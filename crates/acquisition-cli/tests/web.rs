@@ -4952,7 +4952,7 @@ fn the_jobs_page_opens_with_the_halt() {
     std::fs::write(
         &rails,
         format!(
-            r#"{{"tripped":"429 on GET /stash/Standard (staged trip)","closed_routes":{{"stash@A#1":{{"invalid":13,"status":400,"closed_at":{now},"cooldown_secs":3600,"until":{}}}}}}}"#,
+            r#"{{"tripped":"429 on GET /stash/Standard (staged trip)","closed_routes_by_id":{{"stash@u-a":{{"invalid":13,"status":400,"closed_at":{now},"cooldown_secs":3600,"until":{}}}}}}}"#,
             now + 3600
         ),
     )
@@ -4971,7 +4971,7 @@ fn the_jobs_page_opens_with_the_halt() {
         &[
             "The daemon is sending nothing: 429 on GET /stash/Standard (staged trip)",
             "A person clears this stop",
-            "Fetching tabs for A#1 is paused",
+            "Fetching tabs for u-a is paused",
             "13 requests in a row",
             "tries again in ~60m",
             "an hour between tries",
@@ -4988,7 +4988,7 @@ fn the_jobs_page_opens_with_the_halt() {
         "rails:  tripwire ON",
         "HALTED: 429 on GET /stash/Standard (staged trip)",
         "clear with `acq daemon reset-tripwire` after the post-violation wait",
-        "ROUTE CLOSED: stash@A#1 for 3600s",
+        "ROUTE CLOSED: stash@u-a for 3600s",
         "one waiting job goes as the trial in ~60m",
         "at the cap: one trial an hour while jobs wait",
     ] {
@@ -5117,6 +5117,8 @@ fn the_jobs_page_opens_a_job_the_list_leaves_out_by_its_url() {
     let scratch = harness::scratch("webjob");
     let base = scratch.0.clone();
     drop(harness::login(&base, "Alice"));
+    // a job holds its account's id
+    let alice = harness::indexed_id(&base, "Alice");
     let now = harness::now();
     let row = |id: u64, kind: &str, state: &str, parent: Option<u64>, params: Value| JobRow {
         id,
@@ -5126,7 +5128,7 @@ fn the_jobs_page_opens_a_job_the_list_leaves_out_by_its_url() {
         submitted_by: format!("web:{id}"),
         parent,
         retries: 0,
-        account: Some("Alice".into()),
+        account: Some(alice.clone()),
         params,
         outcome: None,
         deferred: None,
@@ -5178,7 +5180,7 @@ fn the_jobs_page_opens_a_job_the_list_leaves_out_by_its_url() {
         row(22, "stash", "waiting", Some(21), tab("uniq")),
         // another account's job, which the list holds beside Alice's
         JobRow {
-            account: Some("Bob".into()),
+            account: Some("u-bob".into()),
             ..row(23, "stash", "waiting", None, tab("gems"))
         },
         // what was fetched and could not be recorded, kept with the result
@@ -5218,10 +5220,14 @@ fn the_jobs_page_opens_a_job_the_list_leaves_out_by_its_url() {
             "<td>\u{21b3} Tab uniq in Standard</td><td>waiting</td>",
             // a job of an account the page does not serve says whose it
             // is
-            "<td>Tab gems in Standard, for Bob</td><td>waiting</td>",
+            "<td>Tab gems in Standard, for u-bob</td><td>waiting</td>",
         ],
     );
-    assert!(!queue.body.contains("for Alice"), "{}", queue.body);
+    assert!(
+        !queue.body.contains(&format!("for {alice}")),
+        "{}",
+        queue.body
+    );
     assert!(!queue.body.contains("j-10"), "{}", queue.body);
     let parent = web.get("jobs?job=10");
     pages.page(
@@ -5342,7 +5348,12 @@ fn a_selection_submits_as_the_served_account_whatever_the_daemon_holds() {
     assert_eq!(submitted.status, 303, "{}", submitted.body);
     let applies = jobs(&base);
     assert_eq!(applies.len(), 1, "{applies:?}");
-    assert_eq!(applies[0]["account"], "Alice", "{}", applies[0]);
+    assert_eq!(
+        applies[0]["account"],
+        harness::indexed_id(&base, "Alice").as_str(),
+        "{}",
+        applies[0]
+    );
     drop(web);
     assert!(harness::acq(&base, &["daemon", "stop"]).status.success());
 }
@@ -5410,7 +5421,7 @@ fn a_plan_says_not_signed_in_only_where_the_daemon_refused_the_session() {
         .lines()
         .find_map(|l| l.strip_prefix("quote: unavailable — "))
         .unwrap_or_else(|| panic!("{text}"));
-    assert!(said.contains("session"), "{text}");
+    assert!(said.contains("not logged in"), "{text}");
     assert_eq!(
         web.get_json(path)["quote_note"],
         format!("no quote: {said} — plan compiled offline")
@@ -5440,10 +5451,11 @@ fn a_plan_says_not_signed_in_only_where_the_daemon_refused_the_session() {
     // it before the next daemon starts: its request has no time, said
     // paused and not unlearned
     let now = harness::now();
+    let id = harness::indexed_id(&base, "Alice");
     std::fs::write(
         base.join("store").join("mock").join("rails.json"),
         format!(
-            r#"{{"closed_routes":{{"stash-list@Alice":{{"invalid":5,"status":400,"closed_at":{now},"cooldown_secs":60,"until":{}}}}}}}"#,
+            r#"{{"closed_routes_by_id":{{"stash-list@{id}":{{"invalid":5,"status":400,"closed_at":{now},"cooldown_secs":60,"until":{}}}}}}}"#,
             now + 60
         ),
     )

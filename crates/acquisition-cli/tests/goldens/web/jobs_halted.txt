@@ -3,7 +3,7 @@
 GET jobs <the daemon halted>
 # holds "The daemon is sending nothing: 429 on GET /stash/Standard (staged trip)"
 # holds "A person clears this stop"
-# holds "Fetching tabs for A#1 is paused"
+# holds "Fetching tabs for u-a is paused"
 # holds "13 requests in a row"
 # holds "tries again in ~60m"
 # holds "an hour between tries"
@@ -13,7 +13,7 @@ GET jobs <the daemon halted>
 <main>
 <h1>Jobs</h1>
 <p class="halt">The daemon is sending nothing: 429 on GET /stash/Standard (staged trip). A person clears this stop; until then no job here starts.</p>
-<p class="halt">Fetching tabs for A#1 is paused: GGG answered 13 requests in a row as invalid, the last with 400. One waiting job tries again in ~60m; until then every such request waits, whatever its league. Once it reopens, list the league again: what was fetched just before may be older than GGG's. It waits its longest now, an hour between tries; one that keeps failing may mean GGG's API changed, and a newer Acquisition may know it.</p>
+<p class="halt">Fetching tabs for u-a is paused: GGG answered 13 requests in a row as invalid, the last with 400. One waiting job tries again in ~60m; until then every such request waits, whatever its league. Once it reopens, list the league again: what was fetched just before may be older than GGG's. It waits its longest now, an hour between tries; one that keeps failing may mean GGG's API changed, and a newer Acquisition may know it.</p>
 <p class="counts">1 job: 0 running, 1 waiting, 0 done.</p>
 <table class="jobs">
 <tr><th>What</th><th>State</th><th>When</th></tr>

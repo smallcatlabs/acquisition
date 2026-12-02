@@ -20,8 +20,9 @@
 //! has; else a uuid-less entry's under that username; else what the
 //! username gives; else, where another entry's file
 //! already has that name, one made from the uuid. The daemon binds each
-//! username it meets to its file for its lifetime ([`FactsBinding`]), so
-//! a job in flight across a rename lands in the one file.
+//! account it meets, by its id, to its file for its lifetime
+//! ([`FactsBinding`]), so a job in flight across a rename lands in the
+//! one file.
 
 use std::path::{Path, PathBuf};
 
@@ -243,71 +244,58 @@ fn uuid_facts_name(uuid: &str) -> String {
     format!("{ESCAPE}facts-{}.db", filename_safe(uuid))
 }
 
-/// C201: which facts file each username a daemon met names, for the
-/// daemon's lifetime. Bound at its restore (each entry's username to its file, [`FactsBinding::of`]), at
-/// a profile response's landing (the job's username to the file
-/// [`Index::facts_for`] gives) and at a rename (the new name to the old
-/// name's file, the old name kept, [`FactsBinding::rename`]); never
-/// unbound. A name never bound names what its username gives, as before
-/// any rename. A landing asks this, never the index, so a job in flight
-/// across a rename, or submitted before the rename's index write, lands
-/// in the one file.
+/// C201: which facts file each account a daemon met has, by the account's
+/// id (C211, what a daemon remembers is filed under the id), for the
+/// daemon's lifetime. Bound at its restore (each entry that has an id to
+/// its file, [`FactsBinding::of`]), at a login's profile landing (the id
+/// its answer carries to the file [`Index::facts_for`] gives) and, for an
+/// id neither bound, where its session is registered
+/// ([`FactsBinding::bind_unbound`]); never unbound. A landing asks this,
+/// never the index, and the id is the one a job was submitted under, so a
+/// job in flight across a rename lands in the account's one file with
+/// nothing moved.
 #[derive(Debug, Default, Clone)]
 pub struct FactsBinding {
-    names: std::collections::HashMap<String, String>,
+    files: std::collections::HashMap<String, String>,
 }
 
 impl FactsBinding {
-    /// Each of the index's entries' usernames bound to its file.
+    /// Each of the index's entries that has an id, bound to its file.
     pub fn of(index: &Index) -> FactsBinding {
         FactsBinding {
-            names: index
+            files: index
                 .entries
                 .iter()
-                .map(|e| (e.username.clone(), e.facts_name()))
+                .filter_map(|e| Some((e.uuid.clone()?, e.facts_name())))
                 .collect(),
         }
     }
 
-    /// `username` bound to `file`, the one [`Index::facts_for`] gave.
-    pub fn bind(&mut self, username: &str, file: String) {
-        self.names.insert(username.to_string(), file);
+    /// The account `id` bound to `file`, the one [`Index::facts_for`]
+    /// gave.
+    pub fn bind(&mut self, id: &str, file: String) {
+        self.files.insert(id.to_string(), file);
     }
 
-    /// A rename: `to` bound to the file `from` names, and `from` kept.
-    /// The empty name a session holds before its login lands names no
-    /// file and binds nothing.
-    pub fn rename(&mut self, from: &str, to: &str) {
-        if from.is_empty() || from == to {
-            return;
-        }
-        let file = self.name(from);
-        self.names.insert(from.to_string(), file.clone());
-        self.names.insert(to.to_string(), file);
+    /// The account `id`, where nothing bound it (no index was read for
+    /// it), bound to what `username` gives, as an account never renamed
+    /// has. A bound id keeps its file.
+    pub fn bind_unbound(&mut self, id: &str, username: &str) {
+        self.files
+            .entry(id.to_string())
+            .or_insert_with(|| facts_name_of(username));
     }
 
-    /// The name of the facts file `username` names.
-    pub fn name(&self, username: &str) -> String {
-        self.names
-            .get(username)
-            .cloned()
-            .unwrap_or_else(|| facts_name_of(username))
+    /// The name of the facts file the account `id` has; `None` for an id
+    /// this daemon never bound.
+    pub fn name(&self, id: &str) -> Option<&str> {
+        self.files.get(id).map(String::as_str)
     }
 
-    /// The facts file `username` names under the store directory `dir`.
-    pub fn path(&self, dir: &Path, username: &str) -> PathBuf {
-        dir.join(self.name(username))
-    }
-
-    /// Whether `name`, bound, names the file `old` names: the account
-    /// known as `old` is known as `name` now, since no two accounts share
-    /// a file ([`Index::facts_for`]).
-    pub fn renamed_to(&self, old: &str, name: &str) -> bool {
-        old != name
-            && self
-                .names
-                .get(name)
-                .is_some_and(|file| *file == self.name(old))
+    /// The facts file the account `id` has under the store directory
+    /// `dir`; `None` for an id this daemon never bound.
+    pub fn path(&self, dir: &Path, id: &str) -> Option<PathBuf> {
+        self.name(id).map(|name| dir.join(name))
     }
 }
 
@@ -398,7 +386,17 @@ pub fn index_path(dir: &Path) -> PathBuf {
 pub fn account_matches(selector: &str, username: &str, uuid: Option<&str>) -> bool {
     let sel = selector.to_lowercase();
     let u = username.to_lowercase();
-    u == sel || u.split_once('#').is_some_and(|(name, _)| name == sel) || uuid == Some(selector)
+    same_name(selector, username)
+        || u.split_once('#').is_some_and(|(name, _)| name == sel)
+        || uuid == Some(selector)
+}
+
+/// Whether two usernames are one name to a selector: equal, case aside.
+/// The comparison [`account_matches`] makes of a whole name, so two
+/// entries it finds equal are told apart by their ids alone (C210, an
+/// account is its id on the socket).
+pub fn same_name(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
 }
 
 impl Index {
@@ -430,10 +428,18 @@ impl Index {
         self.entries.iter().find(|e| e.username == username)
     }
 
+    /// The entry of the account `id` (C50, the stable account key): the
+    /// one carrying it as its uuid, compared whole.
+    pub fn by_id(&self, id: &str) -> Option<&AccountEntry> {
+        self.entries.iter().find(|e| e.uuid.as_deref() == Some(id))
+    }
+
     /// The account's entry by its stable key (C50): the entry carrying
     /// `uuid` when there is one, otherwise the one named `username`. A
     /// session's username can run ahead of the index (a rename whose
-    /// index write failed), its uuid cannot.
+    /// index write failed), its uuid cannot. An entry named `username`
+    /// under another uuid is another account's (C210, an account is its
+    /// id on the socket) and is never the answer for `uuid`.
     pub fn find(&self, uuid: Option<&str>, username: &str) -> Option<&AccountEntry> {
         self.position(uuid, username).map(|i| &self.entries[i])
     }
@@ -444,7 +450,11 @@ impl Index {
                 .iter()
                 .position(|e| e.uuid.as_deref() == Some(uuid))
         })
-        .or_else(|| self.entries.iter().position(|e| e.username == username))
+        .or_else(|| {
+            self.entries
+                .iter()
+                .position(|e| e.username == username && (uuid.is_none() || e.uuid.is_none()))
+        })
     }
 
     /// C201: the name of the facts file the account `uuid`, known as
@@ -520,7 +530,14 @@ impl Index {
                 .retain(|e| e.username != username || e.uuid.is_some());
             return self.save();
         }
-        match self.entries.iter_mut().find(|e| e.username == username) {
+        // C210: only an entry with no uuid is adopted. One wearing this
+        // name under another uuid is another account's, kept beside this
+        // one: the two are told apart by their ids.
+        match self
+            .entries
+            .iter_mut()
+            .find(|e| e.username == username && e.uuid.is_none())
+        {
             Some(e) => {
                 e.last_login = at;
                 e.persisted = persisted;
@@ -657,14 +674,6 @@ impl Index {
             e.persisted = persisted;
         }
         if *e != before {
-            self.save()?;
-        }
-        Ok(())
-    }
-
-    pub fn set_uuid(&mut self, username: &str, uuid: &str) -> Result<()> {
-        if let Some(e) = self.entries.iter_mut().find(|e| e.username == username) {
-            e.uuid = Some(uuid.to_string());
             self.save()?;
         }
         Ok(())

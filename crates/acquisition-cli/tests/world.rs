@@ -621,7 +621,7 @@ fn c24_the_offline_reset_clears_the_halt_and_keeps_the_dead_grant_marks() {
     std::fs::create_dir_all(current.parent().unwrap()).unwrap();
     std::fs::write(
         &current,
-        r#"{"tripped":"429 on GET /stash/Standard","blocked":"Cloudflare answered in GGG's place: 403 on GET stash@A#1 at 2026-10-22T00:00:00.000Z","refresh_failed_by_account":{"A#1":"400 invalid_grant"},"closed_routes":{"stash@A#1":{"invalid":12,"status":400,"closed_at":1800000000,"cooldown_secs":3600,"until":1800003600}}}"#,
+        r#"{"tripped":"429 on GET /stash/Standard","blocked":"Cloudflare answered in GGG's place: 403 on GET stash@A#1 at 2026-10-22T00:00:00.000Z","refresh_failed_by_id":{"u-a":"400 invalid_grant"},"closed_routes_by_id":{"stash@u-a":{"invalid":12,"status":400,"closed_at":1800000000,"cooldown_secs":3600,"until":1800003600}}}"#,
     )
     .unwrap();
     let out = acq_in(base, "store", &["daemon", "reset-tripwire", "--json"], &[]);
@@ -631,11 +631,11 @@ fn c24_the_offline_reset_clears_the_halt_and_keeps_the_dead_grant_marks() {
     assert!(held.get("blocked").is_none_or(|b| b.is_null()), "{held}");
     assert!(held.get("tripped").is_none_or(|t| t.is_null()), "{held}");
     assert!(
-        held.get("closed_routes").is_none(),
+        held.get("closed_routes_by_id").is_none(),
         "the closed route stands: {held}"
     );
     assert_eq!(
-        held["refresh_failed_by_account"]["A#1"], "400 invalid_grant",
+        held["refresh_failed_by_id"]["u-a"], "400 invalid_grant",
         "the dead-grant mark was lost: {held}"
     );
     // Nothing left to clear: the marks stay, and the verb says so.

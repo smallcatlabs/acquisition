@@ -76,5 +76,5 @@ exclude_re = [
     # A send that carries a token a refresh installed while it waited:
     # the comparison decides only whether a log line says so, and the log
     # is diagnostic, read by no frontend.
-    'kinds\.rs:149:20: replace != with == in <impl Bearer for SessionBearer<._>>::token$',
+    'kinds\.rs:168:20: replace != with == in <impl Bearer for SessionBearer<._>>::token$',
 ]

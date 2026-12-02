@@ -78,6 +78,14 @@ still wanted";
 const LOST_LOGIN_WORDS: &str = "this profile fetch was a login's, and the login was lost when \
 the daemon that ran it ended, so nothing is sent for it; log in again (`acq auth`)";
 
+/// C210: what an open job concludes with at the restore where its
+/// `account` is no id the account index holds, which is every job an
+/// earlier build queued under its account's name: nothing an earlier
+/// build filed under a name is read, and the way on is the same job
+/// submitted again, which a frontend's door names by the id.
+const NO_SUCH_ACCOUNT_WORDS: &str = "not run: its account is no id the account index holds, as \
+a job an earlier build queued under its account's name is not; submit it again";
+
 /// C6: the finished rows the job list reads from the table under one
 /// take of its lock. A persist (every state change's) waits on the lock,
 /// so the page bounds that wait to one page's read, however long the
@@ -299,7 +307,13 @@ impl Daemon {
     /// profile fetch (kind `profile` under the daemon's own submitter,
     /// C136), waiting or running and not cancelling, fails: its login was
     /// lost with the lifetime that ran it, and nothing is sent for it
-    /// (C50). Of the other running jobs, one asked to cancel ends
+    /// (C50). An open job whose `account` is no id the account index
+    /// holds, an earlier build's job under its account's name among
+    /// them, fails saying to submit it again, and nothing is sent for it
+    /// (C210: the daemon matches no name; judged against the index, the
+    /// sessions being restored after the queue); with no index to read,
+    /// none is judged, and such a job fails at its token. Of the other
+    /// running jobs, one asked to cancel ends
     /// cancelled; a parent whose held result was written keeps holding
     /// it; a parent whose children exist is mid-fan-out (its held result
     /// was not yet written) — re-running it would submit a duplicate child
@@ -420,6 +434,20 @@ impl Daemon {
         }
         let (mut requeued, mut held, mut not_replayed, mut dropped, mut fault, mut lost_login) =
             (0, 0, 0, 0, 0, 0);
+        // C210: the ids the account index holds, which an open job's
+        // account is judged against; `None` where this daemon keeps no
+        // index or cannot read it, and then no job is judged here.
+        let known_ids: Option<HashSet<String>> = self.store_dir.as_deref().and_then(|dir| {
+            let index = Index::load(dir).ok()?;
+            Some(
+                index
+                    .entries()
+                    .iter()
+                    .filter_map(|e| e.uuid.clone())
+                    .collect(),
+            )
+        });
+        let mut no_account = 0;
         let mut unreadable_tree = 0;
         // C134 with the one ending: every write this restore makes under
         // the lock, each ending's, each re-queue's and each probe row's
@@ -554,6 +582,26 @@ impl Daemon {
                         // session with no one waiting for the uuid.
                         lost_login += 1;
                         Some(Outcome::failure(FailureKind::NotLoggedIn, LOST_LOGIN_WORDS))
+                    } else if open
+                        && let (Some(known), Some(account)) = (&known_ids, &entry.info().account)
+                        && !known.contains(account)
+                    {
+                        // C210: its account is no known account's id. A
+                        // leaf ends where it stands; a parent holds the
+                        // failure for the children it has, each of which
+                        // fails here too (a child has its parent's
+                        // account).
+                        no_account += 1;
+                        let failure =
+                            Outcome::failure(FailureKind::Interrupted, NO_SUCH_ACCOUNT_WORDS);
+                        if has_children.contains(&id) || entry.deferred().is_some() {
+                            entry.hold(Some(failure));
+                            finish_parents.push(id);
+                            every_write_landed &= self.persist(entry);
+                            None
+                        } else {
+                            Some(failure)
+                        }
                     } else if state == JobState::Running {
                         let no_probe_route = self
                             .keyed_route_for(
@@ -660,7 +708,7 @@ resubmit if still wanted",
         }
         if !restored.is_empty() || dropped > 0 {
             self.log(&format!(
-                "JOBS: restored {} from {} ({requeued} re-queued from running, {held} parents held mid-fan-out, {not_replayed} not replayed on no-probe routes, {fault} failed by a fault, {lost_login} lost logins' profile fetches failed, {unreadable_tree} failed in trees holding an unreadable row, {dropped} probes dropped, {pruned} old rows pruned); next id {next_id}",
+                "JOBS: restored {} from {} ({requeued} re-queued from running, {held} parents held mid-fan-out, {not_replayed} not replayed on no-probe routes, {fault} failed by a fault, {lost_login} lost logins' profile fetches failed, {no_account} failed under an account that is no known id, {unreadable_tree} failed in trees holding an unreadable row, {dropped} probes dropped, {pruned} old rows pruned); next id {next_id}",
                 restored.len(),
                 db.lock().unwrap().path().display()
             ));

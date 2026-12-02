@@ -96,11 +96,11 @@ fn no_token_reaches_the_log_on_the_login_send_and_refresh_paths() {
         door.await_auth(|answer| answer.login_ok.is_some()).await;
 
         // A send under the login's bearer, rejected.
-        let first = door.submit("characters", Some("log-user")).await;
+        let first = door.submit("characters", Some("uuid-log-user")).await;
         let (info, _) = door.await_terminal(first).await;
         assert_eq!(info.state, JobState::Failed, "the 401 fails the job");
         // The next send refreshes first.
-        let second = door.submit("characters", Some("log-user")).await;
+        let second = door.submit("characters", Some("uuid-log-user")).await;
         let (info, outcome) = door.await_terminal(second).await;
         assert_eq!(info.state, JobState::Done, "{outcome:?}");
 
@@ -162,6 +162,7 @@ fn scenario_session(
 ) -> Sessions {
     Sessions::with(AuthSession {
         username: Some("scenario-user".into()),
+        uuid: Some("uuid-scenario-user".into()),
         access_token: Some(access.into()),
         access_expires_at: Some(clock.wall() + Duration::from_secs(expires_in)),
         refresh_token: Some(refresh.into()),
@@ -224,7 +225,7 @@ async fn refresh_answered_by_headers(
             json!({}),
             0,
             "test".into(),
-            Some("scenario-user".into()),
+            Some("uuid-scenario-user".into()),
         )
         .unwrap();
     let (info, _) = wait_terminal(&daemon, job).await;
@@ -349,7 +350,7 @@ async fn api_answered_by(
             json!({}),
             0,
             "test".into(),
-            Some("scenario-user".into()),
+            Some("uuid-scenario-user".into()),
         )
         .unwrap();
     let (info, _) = wait_terminal(&daemon, job).await;

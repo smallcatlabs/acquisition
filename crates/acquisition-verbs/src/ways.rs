@@ -166,7 +166,7 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
         Fault::AmbiguousAccount { .. } => {
             format!("{fault}; name one with {}", spelling.field(&Field::Account))
         }
-        Fault::NoUuid { next, .. } => {
+        Fault::NoUuid { next, .. } | Fault::NoSession { next, .. } => {
             format!("{fault}{}", spelling.act(&Act::LoginAgain { next }))
         }
         Fault::NoSyncPolicy { username } => format!(
@@ -309,7 +309,7 @@ pub fn remedy(fault: &Fault) -> Vec<Remedy> {
         | Fault::Other(_)
         | Fault::Spend(_)
         | Fault::Daemon(_) => vec![],
-        Fault::NoAccounts { .. } | Fault::NoUuid { .. } => vec![Next],
+        Fault::NoAccounts { .. } | Fault::NoUuid { .. } | Fault::NoSession { .. } => vec![Next],
         Fault::UnknownAccount { .. } => vec![Offer],
         Fault::AmbiguousAccount { .. } => vec![Offer, Words],
         Fault::NoSyncPolicy { .. } => vec![Words],
@@ -439,6 +439,10 @@ pub fn remedy_rows() -> Vec<Fault> {
             username: account.clone(),
             next: "a person logs in from a terminal: `acq auth`".into(),
         },
+        Fault::NoSession {
+            username: account.clone(),
+            next: "a person logs in from a terminal: `acq auth`".into(),
+        },
         Fault::Unopened(anyhow::anyhow!("the facts file would not open")),
         Fault::NoSyncPolicy {
             username: account.clone(),
@@ -515,6 +519,6 @@ mod tests {
     fn the_rows_hold_every_cause() {
         let causes: std::collections::HashSet<_> =
             remedy_rows().iter().map(std::mem::discriminant).collect();
-        assert_eq!(causes.len(), 22);
+        assert_eq!(causes.len(), 23);
     }
 }

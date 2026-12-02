@@ -56,6 +56,12 @@ pub enum Fault {
     /// bound to it (C50). Kind `refused`, with `next`, a login in this
     /// frontend's world.
     NoUuid { username: String, next: String },
+    /// The account's index entry has no id, so no daemon holds a session
+    /// for it and no request can name it (C210, an account is its id on
+    /// the socket): the entry predates uuid-at-login. Kind
+    /// `not_logged_in`, with `next`, a login in this frontend's world,
+    /// which gives the entry its id.
+    NoSession { username: String, next: String },
     /// A facts, intent or index file would not open. Kind `store`.
     Unopened(anyhow::Error),
     /// The account has no sync policy to compile. Kind `refused`.
@@ -158,7 +164,7 @@ impl Fault {
             | Fault::Policy(_)
             | Fault::UnreadablePolicy { .. }
             | Fault::Other(_) => "refused",
-            Fault::NoAccounts { .. } => "not_logged_in",
+            Fault::NoAccounts { .. } | Fault::NoSession { .. } => "not_logged_in",
             Fault::UnknownAccount { .. } => "unknown_account",
             Fault::AmbiguousAccount { .. } => "ambiguous_account",
             Fault::Unopened(_) => "store",
@@ -196,6 +202,7 @@ impl Fault {
             | Fault::NoJobOnDisk { next, .. }
             | Fault::Unfinished { next, .. }
             | Fault::NoUuid { next, .. }
+            | Fault::NoSession { next, .. }
             | Fault::AnotherDaemon { next, .. } => {
                 out.insert("next".into(), json!(next));
             }
@@ -270,6 +277,10 @@ impl fmt::Display for Fault {
             Fault::NoUuid { username, .. } => write!(
                 f,
                 "account {username} has no recorded uuid (a login predating uuid-at-login)"
+            ),
+            Fault::NoSession { username, .. } => write!(
+                f,
+                "account {username} is not logged in: it has no recorded uuid (a login predating uuid-at-login), and a session is held by one"
             ),
             Fault::Unopened(e) | Fault::Transport(e) | Fault::Other(e) => write!(f, "{e:#}"),
             Fault::NoSyncPolicy { username } => {

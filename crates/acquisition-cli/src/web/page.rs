@@ -4603,9 +4603,6 @@ fn quote_words(planned: &acquisition_verbs::Planned, now: i64) -> String {
             Some(QuoteNote::NoDaemon) => {
                 "No daemon is running, so nothing says when these requests could go; Apply starts one.".to_string()
             }
-            Some(QuoteNote::NoAccountName) => {
-                "The facts record no account name, so the daemon was not asked when these requests could go.".to_string()
-            }
             Some(QuoteNote::Timeout(_)) => {
                 "The daemon did not answer in time, so nothing says when these requests could go.".to_string()
             }
@@ -4765,7 +4762,9 @@ pub(crate) struct JobsPage<'a> {
     pub rails: Option<&'a acquisition_protocol::status::RailsStatus>,
     /// The job the URL names (`job`), where it does.
     pub opened: Option<&'a OpenedJob>,
-    /// The account the page serves: a job of another says whose it is.
+    /// The id of the account the page serves, as a job names its own
+    /// (C210, an account is its id on the socket): a job of another says
+    /// whose it is.
     pub account: &'a str,
     pub spell: Spell<'a>,
     pub now: i64,

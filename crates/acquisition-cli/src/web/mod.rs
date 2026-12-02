@@ -3629,7 +3629,7 @@ async fn list(
             kind,
             params,
             0,
-            Some(web.served()?.entry.username.as_str()),
+            Some(web.served()?.id()?),
         )
         .await?;
         anyhow::Ok(id)
@@ -3669,7 +3669,7 @@ async fn fetch_leagues(
             "leagues",
             json!({}),
             0,
-            Some(web.served()?.entry.username.as_str()),
+            Some(web.served()?.id()?),
         )
         .await?;
         anyhow::Ok(id)
@@ -3917,7 +3917,7 @@ async fn jobs(
     // with none served yet, every job's account is named
     let served = web
         .served()
-        .map(|account| account.entry.username.clone())
+        .map(|account| account.entry.uuid.clone().unwrap_or_default())
         .unwrap_or_default();
     let spell = |way: &acquisition_verbs::refusal::Way| {
         use acquisition_verbs::refusal::Surface as _;

@@ -258,16 +258,19 @@ pub enum ErrorKind {
     /// has subscribed. The connection stays; nothing was done.
     BadRequest,
     /// No live session can serve the request: none at all, none for the
-    /// named account the account index holds, or the account's grant is
-    /// dead (no refresh token, or one the provider rejected). The remedy
-    /// is `acq auth`.
+    /// account the request names by an id the account index holds, or
+    /// the account's grant is dead (no refresh token, or one the provider
+    /// rejected). The remedy is `acq auth`.
     NotLoggedIn,
-    /// Several sessions are live and the request named none, or its
-    /// selector matched more than one. The remedy is `--account`.
+    /// Several sessions are live and the request named none; at a
+    /// frontend's door, a name more than one account matches. The remedy
+    /// is `--account`.
     AmbiguousAccount,
-    /// The selector names an account the account index never held: a
-    /// name no login made, a typo rather than a login to make (C121).
-    /// The remedy is a known name (`acq accounts`).
+    /// The request names no account the account index holds: at a
+    /// frontend's door, a name no login made, a typo rather than a login
+    /// to make (C121); at the daemon, a string that is no known account's
+    /// id, a name among them (C210: the daemon matches no name). The
+    /// remedy is a known account (`acq accounts`).
     UnknownAccount,
     /// The id names no job this daemon holds or remembers.
     UnknownJob,
@@ -362,8 +365,8 @@ pub struct Quote {
     /// Unix seconds when the daemon took this projection.
     pub observed_at: i64,
     pub provider: String,
-    /// The canonical account the work was keyed under, when any of it
-    /// resolved to one (the same selector rules as `Submit`).
+    /// The account the work was keyed under, by its id (C210), when any
+    /// of it resolved to one (the same rules as `Submit`'s `account`).
     pub account: Option<String>,
     /// The halt in force, if any: a Cloudflare block's mark (C129, kept
     /// whatever the tripwire says) or the live-test rails' trip or
@@ -385,7 +388,7 @@ pub struct Quote {
 }
 
 /// The quoted work on one scheduling scope — the dispatcher's key: a
-/// learned policy's state key (`stash-request-limit@Alice#1234`), or the
+/// learned policy's state key (`stash-request-limit@<account id>`), or the
 /// bare endpoint key while the route's policy is unknown.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -517,9 +520,13 @@ pub enum Request {
         params: Value,
         priority: Priority,
         submitted_by: String,
-        /// Which account to run as: a username (with or without its
-        /// `#discriminator`) or uuid. Omitted means the live session's
-        /// account. Refused if it does not name the live session.
+        /// Which account to run as, by its id (C210, an account is its
+        /// id on the socket): the profile uuid, compared whole. A
+        /// frontend's door turns the name a person types into it; the
+        /// daemon matches no name. Omitted means the one live session's
+        /// account. A string that is no id the account index holds is
+        /// refused `unknown_account`, and an id with no live session
+        /// `not_logged_in`.
         #[serde(default)]
         account: Option<String>,
     },
@@ -568,13 +575,15 @@ pub enum Request {
     /// access token (refreshing through the provider if needed), unlike
     /// `auth_status` which only reports local belief.
     AuthCheck {
-        /// Which session to prove; required when several are live.
+        /// Which session to prove, by its account's id as `Submit`'s
+        /// `account` names one; required when several are live.
         #[serde(default)]
         account: Option<String>,
     },
-    /// Drop a session and its keyring entry. Omitted or the live session's
-    /// account: the live session. Another known account: only its keyring
-    /// entry (the index marks it not persisted); the live session stays.
+    /// Drop a session and its keyring entry. `account` is an account's id,
+    /// as `Submit`'s names one. Omitted or a live session's account: that
+    /// session. Another known account: only its keyring entry (the index
+    /// marks it not persisted); the live sessions stay.
     AuthLogout {
         #[serde(default)]
         account: Option<String>,
@@ -586,9 +595,10 @@ pub enum Request {
     /// not inherit.
     Quote {
         jobs: Vec<QuoteJob>,
-        /// The same selector rules as `Submit`: resolved before anything
-        /// is projected, refused when ambiguous — a quote must key the
-        /// same limiter state a submit would.
+        /// An account's id, by the same rules as `Submit`'s `account`:
+        /// resolved before anything is projected, refused when
+        /// ambiguous — a quote must key the same limiter state a submit
+        /// would.
         #[serde(default)]
         account: Option<String>,
     },

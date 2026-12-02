@@ -88,7 +88,7 @@ fn dispatcher_auth_waits_do_not_cap_independent_job_progress() {
         refresh_token: Some("rt-old".into()),
         ..AuthSession::default()
     });
-    sessions.rename("", "old-user");
+    sessions.identify("uuid-old-user", "old-user");
     Door::open(
         Server::Token(Token::Delayed(
             "200 OK",
@@ -267,14 +267,14 @@ fn malformed_listings_fail_the_job_not_just_the_store() {
     .store_dir(dir.clone())
     .sessions(sessions)
     .run(|mut door| async move {
-        let first = door.submit("stashes", Some("Alice#1234")).await;
+        let first = door.submit("stashes", Some(ALICE_ID)).await;
         let (info, outcome) = door.await_terminal(first).await;
         assert_eq!(info.state, JobState::Failed);
         let Outcome::Failure { error, .. } = outcome else {
             panic!("missing array did not fail the job")
         };
         assert!(error.contains("stashes"), "{error}");
-        let second = door.submit("stashes", Some("Alice#1234")).await;
+        let second = door.submit("stashes", Some(ALICE_ID)).await;
         let (info, outcome) = door.await_terminal(second).await;
         assert_eq!(info.state, JobState::Failed);
         let Outcome::Failure { error, .. } = outcome else {
@@ -285,53 +285,6 @@ fn malformed_listings_fail_the_job_not_just_the_store() {
         let store = Store::open(&account_path(&dir, "Alice#1234")).unwrap();
         assert_eq!(store.status().unwrap().responses, 0);
         drop(store);
-        door.finish().await;
-    });
-}
-
-/// A later profile keeps the account index's uuid fresh: the entry it was
-/// asked as, written before uuids were required and so holding none (as
-/// the file holds such an entry), is backfilled with the uuid the profile
-/// reports, and the session learns it too. Killed mutants:
-/// `Daemon::with_index` replaced with `()`, or `kind == "profile"` turned
-/// to `!=`, and the entry stays without one.
-#[test]
-fn a_later_profile_backfills_the_index_entrys_uuid() {
-    let clock = Arc::new(ParkingClock::new());
-    let sessions = live_sessions(&clock);
-    let store_dir = TestPath::dir();
-    let dir = store_dir.to_path_buf();
-    std::fs::write(
-        acquisition_store::index_path(&dir),
-        r#"{"accounts":[{"username":"Alice#1234","last_login":1,"persisted":false}]}"#,
-    )
-    .unwrap();
-    assert_eq!(Index::load(&dir).unwrap().entries()[0].uuid, None);
-    Door::open(
-        Server::Mock,
-        clock,
-        Arc::new(RecordingCredentialStore::default()),
-    )
-    .sessions(sessions)
-    .store_dir(dir.clone())
-    .run(|mut door| async move {
-        let id = door.submit("profile", Some("Alice#1234")).await;
-        let (info, outcome) = door.await_terminal(id).await;
-        assert_eq!(info.state, JobState::Done, "{outcome:?}");
-        let Outcome::Success { payload } = outcome else {
-            panic!("the profile succeeded")
-        };
-        let reported = payload["body"]["uuid"]
-            .as_str()
-            .expect("the profile reports a uuid")
-            .to_string();
-        let index = Index::load(&dir).unwrap();
-        let entry = index
-            .entries()
-            .iter()
-            .find(|e| e.username == "Alice#1234")
-            .expect("the entry stays");
-        assert_eq!(entry.uuid.as_deref(), Some(reported.as_str()));
         door.finish().await;
     });
 }
@@ -356,7 +309,7 @@ fn declared_route_knowledge_holds_against_the_mock() {
     .sessions(sessions)
     .run(|mut door| async move {
         for kind in ["profile", "leagues"] {
-            let id = door.submit(kind, Some("Alice#1234")).await;
+            let id = door.submit(kind, Some(ALICE_ID)).await;
             let (info, outcome) = door.await_terminal(id).await;
             assert_eq!(info.state, JobState::Done, "{kind}: {outcome:?}");
         }
@@ -386,13 +339,13 @@ fn declared_route_knowledge_holds_against_the_mock() {
             "{sends:?}"
         );
         assert!(
-            policyless_endpoints.contains(&"profile@Alice#1234".to_string()),
+            policyless_endpoints.contains(&format!("profile@{ALICE_ID}")),
             "{policyless_endpoints:?}"
         );
         assert!(
             policies.iter().any(|status| {
                 status.policy.starts_with("league-request-limit")
-                    && status.endpoints.contains(&"league@Alice#1234".to_string())
+                    && status.endpoints.contains(&format!("league@{ALICE_ID}"))
             }),
             "{policies:?}"
         );
@@ -776,19 +729,19 @@ async fn outcome_of(door: &mut Door, id: JobId) -> Outcome {
 fn a_cancel_reaches_a_job_waiting_on_the_token_route() {
     cancel_door(("POST", "/token", 1)).run(|mut door| async move {
         let (arrived, release) = door.held();
-        let warm = door.submit("profile", Some("other")).await;
+        let warm = door.submit("profile", Some(OTHER_ID)).await;
         assert!(matches!(
             outcome_of(&mut door, warm).await,
             Outcome::Success { .. }
         ));
         // Past the hour the account server's grant installs.
         door.advance(Duration::from_secs(3600));
-        let first = door.submit("profile", Some("other")).await;
+        let first = door.submit("profile", Some(OTHER_ID)).await;
         tokio::time::timeout(HANG, arrived)
             .await
             .expect("other's second refresh reached the server")
             .unwrap();
-        let parked = door.submit("profile", Some("test-user")).await;
+        let parked = door.submit("profile", Some(TEST_ID)).await;
         door.await_job(parked, |job| job.state == JobState::Running)
             .await;
         door.quiet().await;
@@ -814,7 +767,7 @@ fn a_cancel_reaches_a_job_waiting_on_the_token_route() {
             expected,
             "nothing was sent for the cancelled job"
         );
-        let next = door.submit("profile", Some("test-user")).await;
+        let next = door.submit("profile", Some(TEST_ID)).await;
         assert!(matches!(
             outcome_of(&mut door, next).await,
             Outcome::Success { .. }
@@ -835,7 +788,7 @@ fn a_cancel_reaches_a_job_waiting_on_the_token_route() {
 fn a_cancel_during_the_refresh_turns_the_jobs_send_away() {
     cancel_door(("POST", "/token", 0)).run(|mut door| async move {
         let (arrived, release) = door.held();
-        let id = door.submit("profile", Some("test-user")).await;
+        let id = door.submit("profile", Some(TEST_ID)).await;
         tokio::time::timeout(HANG, arrived)
             .await
             .expect("the refresh reached the server")
@@ -850,7 +803,7 @@ fn a_cancel_during_the_refresh_turns_the_jobs_send_away() {
             [sent("test-user", "POST")],
             "the admitted refresh landed; the job's own GET was never sent"
         );
-        let next = door.submit("profile", Some("test-user")).await;
+        let next = door.submit("profile", Some(TEST_ID)).await;
         assert!(matches!(
             outcome_of(&mut door, next).await,
             Outcome::Success { .. }
@@ -869,7 +822,7 @@ fn a_cancel_during_the_refresh_turns_the_jobs_send_away() {
 fn a_cancel_after_admission_leaves_the_send_landed() {
     cancel_door(("GET", "/profile", 0)).run(|mut door| async move {
         let (arrived, release) = door.held();
-        let id = door.submit("profile", Some("test-user")).await;
+        let id = door.submit("profile", Some(TEST_ID)).await;
         tokio::time::timeout(HANG, arrived)
             .await
             .expect("the GET reached the server")
@@ -908,16 +861,16 @@ fn a_cancel_of_one_job_on_a_shared_refresh_keeps_it_for_the_other() {
         let case = format!("owner cancelled {cancel_owner}, waiter cancelled {cancel_waiter}");
         cancel_door(("POST", "/token", 0)).run(move |mut door| async move {
             let (arrived, release) = door.held();
-            let first = door.submit("profile", Some("other")).await;
+            let first = door.submit("profile", Some(OTHER_ID)).await;
             tokio::time::timeout(HANG, arrived)
                 .await
                 .expect("other's refresh reached the server")
                 .unwrap();
-            let owner = door.submit("profile", Some("test-user")).await;
+            let owner = door.submit("profile", Some(TEST_ID)).await;
             door.await_job(owner, |job| job.state == JobState::Running)
                 .await;
             door.quiet().await;
-            let waiter = door.submit("whoami", Some("test-user")).await;
+            let waiter = door.submit("whoami", Some(TEST_ID)).await;
             door.await_job(waiter, |job| job.state == JobState::Running)
                 .await;
             door.quiet().await;
@@ -1007,10 +960,17 @@ fn c144_a_store_that_cannot_record_fails_the_job_and_keeps_the_body() {
     let params = json!({ "league": "Standard" });
     let body = json!({ "stashes": [ { "id": "t1", "name": "T", "type": "PremiumStash" } ] });
 
+    // the accounts' ids, bound to the files their names give (C201)
+    {
+        let mut s = daemon.shared.lock().unwrap();
+        s.auth.facts.bind_unbound("u-a", "A#1");
+        s.auth.facts.bind_unbound("u-b", "B#2");
+    }
+
     // Unopenable: a schema newer than this daemon's.
     schema_too_new(&dir, "A#1");
     let failed = daemon
-        .record(Some("A#1"), "stashes", &params, &body)
+        .record(Some("u-a"), "stashes", &params, &body)
         .unwrap_err();
     let (error, payload) = kept_failure(&failed);
     assert!(
@@ -1025,7 +985,7 @@ fn c144_a_store_that_cannot_record_fails_the_job_and_keeps_the_body() {
     drop(Store::open(&path).unwrap());
     *daemon.store.lock().unwrap() = Some((path.clone(), Store::open_read_only(&path).unwrap()));
     let failed = daemon
-        .record(Some("B#2"), "stashes", &params, &body)
+        .record(Some("u-b"), "stashes", &params, &body)
         .unwrap_err();
     let (error, payload) = kept_failure(&failed);
     assert!(error.contains("recording failed"), "{error}");
@@ -1034,7 +994,7 @@ fn c144_a_store_that_cannot_record_fails_the_job_and_keeps_the_body() {
     // A malformed body stays the store's refusal, its evidence in `refused`.
     *daemon.store.lock().unwrap() = None;
     let refused = daemon
-        .record(Some("B#2"), "stashes", &params, &json!({ "stashes": {} }))
+        .record(Some("u-b"), "stashes", &params, &json!({ "stashes": {} }))
         .unwrap_err();
     assert!(
         matches!(&*refused, Outcome::Failure { payload: None, error, .. } if error.contains("malformed")),
@@ -1061,8 +1021,15 @@ fn c144_a_kind_the_store_cannot_place_fails_the_job_naming_the_kind() {
     let params = json!({ "league": "Standard", "id": "t1" });
     let body = json!({ "items": [] });
 
+    daemon
+        .shared
+        .lock()
+        .unwrap()
+        .auth
+        .facts
+        .bind_unbound("u-a", "A#1");
     let failed = daemon
-        .record(Some("A#1"), "test-only-kind", &params, &body)
+        .record(Some("u-a"), "test-only-kind", &params, &body)
         .unwrap_err();
     let (error, payload) = kept_failure(&failed);
     assert!(
@@ -1094,7 +1061,7 @@ fn c144_a_job_whose_store_cannot_open_ends_failed_with_its_body() {
     .sessions(logged_in_sessions())
     .store_dir(store_dir.to_path_buf())
     .run(|mut door| async move {
-        let id = door.submit("profile", Some("test-user")).await;
+        let id = door.submit("profile", Some(TEST_ID)).await;
         let (info, outcome) = door.await_terminal(id).await;
         assert_eq!(info.state, JobState::Failed, "{outcome:?}");
         let (_, payload) = kept_failure(&outcome);
@@ -1138,7 +1105,7 @@ fn c144_a_restart_after_a_failed_record_keeps_the_failure_and_replays_nothing() 
     .restore_jobs(Retention::default())
     .run(|mut door| async move {
         // Lifetime 1: the job fails after its send, its row written failed.
-        let id = door.submit("profile", Some("test-user")).await;
+        let id = door.submit("profile", Some(TEST_ID)).await;
         let (info, outcome) = door.await_terminal(id).await;
         assert_eq!(info.state, JobState::Failed, "{outcome:?}");
 
@@ -1738,7 +1705,7 @@ fn wire_rows() -> Vec<Row> {
                 Step::Send(vec![submit_as(
                     "stashes",
                     json!({ "league": "Standard" }),
-                    "test-user",
+                    TEST_ID,
                 )]),
                 Step::Await(vec![(1, Waiting)]),
                 Step::DaemonStatus {
@@ -2800,6 +2767,7 @@ fn c165_a_job_behind_a_probe_whose_grant_was_rejected_fails_not_logged_in() {
         access_expires_at: Some(clock.wall()),
         refresh_token: Some("rt-old".into()),
         username: Some("test-user".into()),
+        uuid: Some(TEST_ID.into()),
         keyring: "ok".into(),
         ..AuthSession::default()
     });
@@ -2814,7 +2782,7 @@ fn c165_a_job_behind_a_probe_whose_grant_was_rejected_fails_not_logged_in() {
     )
     .sessions(sessions)
     .run(|mut door| async move {
-        let id = door.submit("characters", Some("test-user")).await;
+        let id = door.submit("characters", Some(TEST_ID)).await;
         let (job, outcome) = door.await_terminal(id).await;
         assert_eq!(job.state, JobState::Failed, "{outcome:?}");
         let Outcome::Failure { kind, error, .. } = &outcome else {
@@ -2836,6 +2804,7 @@ fn c165_a_refresh_answered_503_fails_its_job_not_retried() {
         access_expires_at: Some(clock.wall()),
         refresh_token: Some("rt-old".into()),
         username: Some("test-user".into()),
+        uuid: Some(TEST_ID.into()),
         keyring: "ok".into(),
         ..AuthSession::default()
     });
@@ -2850,7 +2819,7 @@ fn c165_a_refresh_answered_503_fails_its_job_not_retried() {
     )
     .sessions(sessions)
     .run(|mut door| async move {
-        let id = door.submit("whoami", Some("test-user")).await;
+        let id = door.submit("whoami", Some(TEST_ID)).await;
         let (job, outcome) = door.await_terminal(id).await;
         assert_eq!(job.state, JobState::Failed, "{outcome:?}");
         let Outcome::Failure { kind, error, .. } = &outcome else {
@@ -2874,6 +2843,7 @@ fn c165_a_refresh_ended_by_gggs_429_fails_its_job_rate_limited() {
         access_expires_at: Some(clock.wall()),
         refresh_token: Some("rt-old".into()),
         username: Some("test-user".into()),
+        uuid: Some(TEST_ID.into()),
         keyring: "ok".into(),
         ..AuthSession::default()
     });
@@ -2889,7 +2859,7 @@ fn c165_a_refresh_ended_by_gggs_429_fails_its_job_rate_limited() {
     )
     .sessions(sessions)
     .run(|mut door| async move {
-        let id = door.submit("whoami", Some("test-user")).await;
+        let id = door.submit("whoami", Some(TEST_ID)).await;
         let (job, outcome) = door.await_terminal(id).await;
         assert_eq!(job.state, JobState::Failed, "{outcome:?}");
         let Outcome::Failure { kind, error, .. } = &outcome else {
@@ -3362,7 +3332,7 @@ fn c160_the_hooks_count_is_zero_at_rest_and_one_under_a_held_send() {
         let at_rest = daemon.choke.actual_send_occupancy();
         assert_eq!(at_rest, (0, MAX_ACTUAL_SENDS), "the daemon's gate at rest");
         let (arrived, release) = door.held();
-        let id = door.submit("profile", Some("test-user")).await;
+        let id = door.submit("profile", Some(TEST_ID)).await;
         tokio::time::timeout(HANG, arrived)
             .await
             .expect("the GET reached the server")

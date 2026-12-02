@@ -1358,9 +1358,10 @@ pub struct RefreshPlan {
 
 /// What a carried quote must have in common with its envelope. The quote
 /// is an observation and cannot be recomputed, but it must be *about*
-/// this plan: the same provider; exactly the plan's account (`None`
-/// matches only a plan bound to no account — an accountless quote on an
-/// account-bound plan is a quote for someone else's limiter state); the
+/// this plan: the same provider; exactly the plan's account, by its id
+/// (C210: a quote's `account` is the id it was asked under, as the
+/// plan's `account_uuid` is; an accountless quote, or one under a name,
+/// is a quote for someone else's limiter state); the
 /// quote's echoed `work` must be exactly the plan's actions rendered as
 /// job tuples, in order — the verifiable work basis, where matching
 /// totals alone would let a quote for other work of the same size stand
@@ -1371,7 +1372,7 @@ pub struct RefreshPlan {
 fn check_quote_matches(
     quote: &Quote,
     provider: &str,
-    account_name: Option<&str>,
+    account_uuid: &str,
     actions: &[RefreshAction],
 ) -> Result<(), String> {
     if quote.provider != provider {
@@ -1380,10 +1381,10 @@ fn check_quote_matches(
             quote.provider
         ));
     }
-    if quote.account.as_deref() != account_name {
+    if quote.account.as_deref() != Some(account_uuid) {
         return Err(format!(
-            "the quote projects account {:?}, but the plan is for {:?}",
-            quote.account, account_name
+            "the quote projects account {:?}, but the plan is for the account with the id {:?}",
+            quote.account, account_uuid
         ));
     }
     if quote.work.len() != actions.len() {
@@ -1422,13 +1423,8 @@ impl RefreshPlan {
     /// on purpose — the enriched plan is a new value, not an edit of a
     /// reviewed one.
     pub fn with_quote(mut self, quote: Quote) -> Result<RefreshPlan, PlanError> {
-        check_quote_matches(
-            &quote,
-            &self.provider,
-            self.account_name.as_deref(),
-            &self.actions,
-        )
-        .map_err(|detail| PlanError::MalformedPlan { detail })?;
+        check_quote_matches(&quote, &self.provider, &self.account_uuid, &self.actions)
+            .map_err(|detail| PlanError::MalformedPlan { detail })?;
         self.quote = Some(quote);
         Ok(self)
     }
@@ -1551,10 +1547,11 @@ impl RefreshPlan {
     /// response, never the clock, so a fetch in the snapshot's own second
     /// but before it leaves the action unspent, and a replay within one
     /// second sends nothing; or when `live` holds a waiting or running job
-    /// of `account` for the same request: the same `Endpoint`, as the
+    /// of the plan's account (a job's `account` is its id, C210, as the
+    /// plan's `account_uuid` is) for the same request: the same `Endpoint`, as the
     /// store decodes a job, so a door that spells the request differently
     /// (`acq stash` sends `"sub": null`, a deep fetch `"deep": true`)
-    /// still spends it. A waiting or running apply of `account` holds the
+    /// still spends it. A waiting or running apply of the account holds the
     /// requests its `params.jobs` lists, before its fan-out has submitted
     /// them: a retry after an apply was accepted sends nothing it holds. A
     /// child is named before an apply that lists the same request — the
@@ -1566,8 +1563,8 @@ impl RefreshPlan {
         &self,
         snapshot: &RefreshSnapshot,
         live: &[JobInfo],
-        account: &str,
     ) -> (Vec<RefreshAction>, Vec<Spent>) {
+        let account = self.account_uuid.as_str();
         // C111: spent by a fetch that landed in a response after the one
         // the plan's snapshot was read under — by response, never the
         // clock; the fetch's time is kept for the words alone
@@ -1865,12 +1862,7 @@ impl TryFrom<RefreshPlanWire> for RefreshPlan {
         // must be *about* this plan — provider, account, and the plan's
         // own actions as its work basis.
         if let Some(quote) = &wire.quote {
-            check_quote_matches(
-                quote,
-                &wire.provider,
-                wire.account_name.as_deref(),
-                &wire.actions,
-            )?;
+            check_quote_matches(quote, &wire.provider, &wire.account_uuid, &wire.actions)?;
         }
         Ok(RefreshPlan {
             plan_schema: wire.plan_schema,

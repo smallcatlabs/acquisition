@@ -161,7 +161,7 @@ fn exit_waits_for_a_landed_body_to_persist() {
         };
         let (wire, arrived, release) = (wire.clone(), arrived.take(), release.take());
         let id = submitted(
-            door.request(submit_request("profile", json!({}), Some("test-user")))
+            door.request(submit_request("profile", json!({}), Some(TEST_ID)))
                 .await,
         );
         tokio::time::timeout(HANG, arrived.unwrap())
@@ -301,7 +301,7 @@ struct Parked {
 async fn park_a_job_at_the_token_route(door: &mut Door) -> Parked {
     let (arrived, release) = door.held();
     let warm = submitted(
-        door.request(submit_request("profile", json!({}), Some("other")))
+        door.request(submit_request("profile", json!({}), Some(OTHER_ID)))
             .await,
     );
     door.await_job(warm, |job| job.state == JobState::Done)
@@ -311,18 +311,18 @@ async fn park_a_job_at_the_token_route(door: &mut Door) -> Parked {
         .lock()
         .unwrap()
         .auth
-        .find_mut("other")
+        .find_mut(OTHER_ID)
         .unwrap()
         .access_token = None;
     let first = submitted(
-        door.request(submit_request("profile", json!({}), Some("other")))
+        door.request(submit_request("profile", json!({}), Some(OTHER_ID)))
             .await,
     );
     door.await_behind_own_holds("awaiting other's second refresh at the server", arrived)
         .await
         .unwrap();
     let parked = submitted(
-        door.request(submit_request("profile", json!({}), Some("test-user")))
+        door.request(submit_request("profile", json!({}), Some(TEST_ID)))
             .await,
     );
     door.await_job(parked, |job| job.state == JobState::Running)
@@ -876,7 +876,7 @@ async fn c133_a_stop_between_the_profile_and_the_login_waits_for_the_login() {
             .lock()
             .unwrap()
             .auth
-            .find("newcomer")
+            .find("uuid-newcomer")
             .is_some(),
         "the login registered"
     );

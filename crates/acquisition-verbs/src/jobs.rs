@@ -55,12 +55,15 @@ pub struct Progress {
 /// C51: the account a job of `kind` names to the daemon, chosen at the
 /// frontend's door ([`Frontend::account`]) before any daemon is reached,
 /// so a refusal spawns none: none known, a name the index never held and
-/// several unpicked are the door's refusals, with the accounts (C121). A
-/// selector the door admits is sent as typed, so the daemon matches the
-/// identity it names (a uuid stays a uuid); none, the sole account's
-/// username. A kind that needs no account ([`needs_no_account`]) and
-/// names none is judged by no index. The door asks no daemon, so the
-/// daemon judges only the session (C3).
+/// several unpicked are the door's refusals, with the accounts (C121).
+/// C210: what is sent is the picked account's id
+/// ([`crate::frontend::Account::id`]),
+/// whatever the selector was (a full name, a name without its
+/// discriminator, an id, or none among one account), so the daemon
+/// matches no name; an entry with no id is refused here, `not_logged_in`.
+/// A kind that needs no account ([`needs_no_account`]) and names none is
+/// judged by no index. The door asks no daemon, so the daemon judges
+/// only the session (C3).
 pub fn job_account(
     frontend: &Frontend,
     kind: &str,
@@ -69,10 +72,14 @@ pub fn job_account(
     if selector.is_none() && needs_no_account(kind, frontend.provider) {
         return Ok(None);
     }
-    let account = frontend.account(selector)?;
-    Ok(Some(
-        selector.map_or(account.entry.username, str::to_string),
-    ))
+    session_account(frontend, selector).map(Some)
+}
+
+/// C210: the id a session verb (`auth check`, `auth logout`) or a job
+/// names the account `selector` picks by: the door's pick
+/// ([`Frontend::account`]), as its id.
+pub fn session_account(frontend: &Frontend, selector: Option<&str>) -> Result<String, Fault> {
+    Ok(frontend.account(selector)?.id()?.to_string())
 }
 
 /// The kinds the daemon runs with no account (its `kind_needs_account`,
@@ -86,9 +93,9 @@ pub fn needs_no_account(kind: &str, provider: &str) -> bool {
     }
 }
 
-/// C4 and C3: submit one job and return its id. `account` is the one
-/// the door picked ([`job_account`]); the submitter is this frontend's
-/// channel and process (C65).
+/// C4 and C3: submit one job and return its id. `account` is the id of
+/// the one the door picked ([`job_account`]); the submitter is this
+/// frontend's channel and process (C65).
 pub async fn submit(
     frontend: &Frontend,
     client: &mut Client,
@@ -147,7 +154,7 @@ pub async fn wait(
 }
 
 /// C190: the routes the daemon's status lists closed that can hold a job
-/// of `account` ([`of_account`]): one more request for each progress line
+/// of `account`, a job's own, so an id ([`of_account`]): one more request for each progress line
 /// drawn, since neither the job's status nor the list carries the rails. None when the status cannot be read:
 /// a progress line is a hint, never the wait's answer.
 async fn closed_routes(client: &mut Client, account: Option<&str>) -> Vec<ClosedRoute> {
@@ -159,8 +166,8 @@ async fn closed_routes(client: &mut Client, account: Option<&str>) -> Vec<Closed
 }
 
 /// The closures among `closed` that can hold a job of `account`: its own
-/// routes (`route@account`) and every route no account owns (the token
-/// endpoint, whose refresh an account's job may wait on).
+/// routes (`route@<account id>`, C211) and every route no account owns
+/// (the token endpoint, whose refresh an account's job may wait on).
 fn of_account(closed: Vec<ClosedRoute>, account: Option<&str>) -> Vec<ClosedRoute> {
     closed
         .into_iter()

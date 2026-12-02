@@ -70,12 +70,14 @@
 //!   `accounts.json` updated only when the uuid lands. A retry repeats the
 //!   token exchange, paced by the `Ip`-scoped token policy, so a retry
 //!   loop is already bounded. The token response's `username`
-//!   (`name#discriminator`) stays the display name and selector. Entries
-//!   without a uuid: one re-auth, no migration. The mock serves
-//!   deterministic per-username uuids.
+//!   (`name#discriminator`) stays the display name, and what a person
+//!   types at a frontend's door. An index entry without a uuid restores
+//!   no session: one re-auth, no migration. The mock serves deterministic
+//!   per-username uuids.
 //! - **C51** (no default account): the index file is
 //!   `store/<provider>/accounts.json` (username, uuid when known, last
-//!   login); matching is by name with or without discriminator, or uuid.
+//!   login); a frontend's door matches a name, with or without its
+//!   discriminator, or a uuid there, and sends the account's id.
 //!   GUI/MCP hold their own selection and pass it. One-off (non-persisted)
 //!   sessions are accounts: listed, selectable, marked "not persisted".
 //!   `account` is a protocol field on `Submit`/`JobInfo`, not a params
@@ -84,7 +86,20 @@
 //!   is taken (a mismatch fails the job with no send), and it selects the
 //!   store file — never the session at landing time. Shown in `jobs`,
 //!   `dash`, the daemon log, and the journal (the `route` field is the
-//!   endpoint key, `stash@Alice#1234`).
+//!   endpoint key, `stash@<account id>`).
+//! - **C210** (an account is its id on the socket): `account` on a
+//!   request and on a job is the account's profile uuid, compared whole;
+//!   the sessions are held by it (`Sessions`), and no request's string is
+//!   matched against a name. A string that is no id the index holds is
+//!   `unknown_account`, and an id with no session `not_logged_in`
+//!   (`resolve_account`, `index_judged`). A login's own profile fetch,
+//!   made before an id exists, names no account (`login.rs`).
+//! - **C211** (what the daemon remembers is filed under the id): the
+//!   endpoint key is built from the job's account (`keyed_route_for`),
+//!   so the limiter's state, a held wait, a probe and a closed route are
+//!   under `route@<account id>`, and the dead-grant mark's calls take the
+//!   id; a refresh that reports a new username changes the session's
+//!   `username` and the index alone.
 //! - **Per-endpoint probes** (N24, N38, N39): the free HEAD probe is per
 //!   endpoint, not an API property — `HEAD /account/leagues` is counted
 //!   and `HEAD /profile` is 403, so both routes are in `NO_PROBE_ROUTES`
@@ -113,7 +128,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use acquisition_store::jobs::{JobDb, JobRow, ListedJob, Retention};
 use acquisition_store::world::{Lock, World, app_runtime_dir};
-use acquisition_store::{Endpoint, FactsBinding, Index, Store, account_matches};
+use acquisition_store::{Endpoint, FactsBinding, Index, Store};
 use anyhow::Result;
 use serde_json::{Value, json};
 use tokio::io::{AsyncWrite, AsyncWriteExt, BufReader};
@@ -518,11 +533,18 @@ struct AuthSession {
     /// an expired token still has hours left and send 401s until it caught up.
     access_expires_at: Option<SystemTime>,
     refresh_token: Option<auth::Secret>,
+    /// The account's name as GGG last reported it: a login's, a restored
+    /// entry's, or a refresh's answer, which changes this and the index
+    /// alone when it differs (C210: nothing the daemon remembers is filed
+    /// under it).
     username: Option<String>,
-    /// The account uuid the login's profile fetch delivered (restored
-    /// sessions read it from the index). A refresh that renames the account
-    /// uses it to update the index mapping in place rather than minting a
-    /// uuid-less twin entry.
+    /// The account's id (C50, the stable account key): the uuid the
+    /// login's profile fetch delivered, or the one a restored session's
+    /// index entry carries; the session's key, the `account` of its jobs
+    /// and what its routes, its closures and its dead-grant mark are
+    /// filed under (C210, C211). `None` only for a test's anonymous
+    /// session: a login registers no session without it, and an index
+    /// entry that has none restores none.
     uuid: Option<String>,
     /// "ok" or an error description shown in `auth status`.
     keyring: String,
@@ -531,12 +553,13 @@ struct AuthSession {
     next_refresh_flight: u64,
 }
 
-/// Every live session, by account. One daemon, many sessions (C31): the
-/// daemon holds no default (C51) — a caller names the account, or there
-/// is exactly one.
+/// Every live session, by its account's id (C210, an account is its id
+/// on the socket). One daemon, many sessions (C31): the daemon holds no
+/// default (C51) — a caller names the account by its id, or there is
+/// exactly one.
 #[derive(Default)]
 struct Sessions {
-    by_account: HashMap<String, AuthSession>,
+    by_id: HashMap<String, AuthSession>,
     /// A login flow waiting on the browser (its flow generation).
     pending: Option<u64>,
     /// Login code exchanges on the wire or landing: a spawned task's,
@@ -555,88 +578,50 @@ struct Sessions {
     /// what `acq auth` reports, so a failed login is never mistaken for a
     /// different account's live session.
     flow_result: Option<Result<String, String>>,
-    /// The account of the most recent login — reported, never used to pick.
+    /// The id of the account of the most recent login — reported, never
+    /// used to pick.
     last_login: Option<String>,
     /// Keyring health from restore, shown when there is no session to ask.
     keyring: String,
-    /// C201: the facts file each username this daemon met names, bound at
-    /// the restore, a profile's landing and a rename, never unbound; what
-    /// a landing writes to and a stash job is judged against
-    /// (`with_store`, `admit_listed`), so a job in flight across a rename
-    /// lands in the account's one file.
+    /// C201: the facts file each account this daemon met has, by its id
+    /// (C211, what a daemon remembers is filed under the id), bound at
+    /// the restore, a login's profile landing and a session's
+    /// registration, never unbound; what a landing writes to and a stash
+    /// job is judged against (`with_store`, `admit_listed`), so a job in
+    /// flight across a rename lands in the account's one file.
     facts: FactsBinding,
 }
 
-/// The selector names no live session: `not_logged_in`, remedy `acq auth`.
-fn no_session(selector: &str) -> Refusal {
+/// The id names no live session: `not_logged_in`, remedy `acq auth`.
+fn no_session(id: &str) -> Refusal {
     Refusal::new(
         ErrorKind::NotLoggedIn,
-        format!("no session for {} — run `acq auth`", describe_str(selector)),
+        format!(
+            "no session for account {} — run `acq auth`",
+            describe_str(id)
+        ),
     )
 }
 
 impl Sessions {
-    /// Invariant: a session's map key is its `username`. Every insert goes
-    /// through `replace`, and a refresh that renames goes through
-    /// `rename`, so lookups can trust the key.
-    /// No session under `selector`: [`no_session`]'s refusal, or, where
-    /// `selector` is a name a live account was renamed from (C201: both
-    /// names bind one file), the same kind saying the name the account
-    /// has now, since asking again under it is the remedy, not a login.
-    fn no_session(&self, selector: &str) -> Refusal {
-        let now = self
-            .by_account
-            .keys()
-            .find(|name| self.facts.renamed_to(selector, name));
-        match now {
-            Some(now) => Refusal::new(
-                ErrorKind::NotLoggedIn,
-                format!(
-                    "no session for {}: the account is now {}; ask again under that name",
-                    describe_str(selector),
-                    describe_str(now)
-                ),
-            ),
-            None => no_session(selector),
-        }
+    /// Invariant: a session's map key is its account's id, its `uuid`
+    /// (a test's anonymous session, which has none, is under the empty
+    /// key). Every insert goes through `replace`, and nothing moves a
+    /// session: a refresh that reports a new username changes the
+    /// session's `username` alone (C210), so lookups can trust the key.
+    fn find(&self, id: &str) -> Option<&AuthSession> {
+        self.by_id.get(id)
     }
 
-    fn find(&self, username: &str) -> Option<&AuthSession> {
-        self.by_account.get(username)
+    fn find_mut(&mut self, id: &str) -> Option<&mut AuthSession> {
+        self.by_id.get_mut(id)
     }
 
-    fn find_mut(&mut self, username: &str) -> Option<&mut AuthSession> {
-        self.by_account.get_mut(username)
-    }
-
-    /// Move a session to a new name (a refresh reported a different
-    /// username). The session keeps its state; only the key changes. A
-    /// session already under the new name is replaced. What does not
-    /// follow the name today, each left under the old one: the limiter's
-    /// state for the account's routes (`route@name`), the rails' closures
-    /// on them (C190) and the account's dead-token mark (C24); #360.
-    fn rename(&mut self, from: &str, to: &str) {
-        if from == to {
-            return;
-        }
-        // C201: the new name names the old name's file, the old kept for
-        // a job already sending under it.
-        self.facts.rename(from, to);
-        if let Some(mut session) = self.by_account.remove(from) {
-            session.username = Some(to.to_string());
-            self.by_account.insert(to.to_string(), session);
-            if self.last_login.as_deref() == Some(from) {
-                self.last_login = Some(to.to_string());
-            }
-        }
-    }
-
-    /// Drop the live session under `username`, and the most recent
-    /// login's name with it when it is that session's.
-    fn drop_session(&mut self, username: &str) {
-        self.by_account
-            .retain(|_, x| x.username.as_deref() != Some(username));
-        if self.last_login.as_deref() == Some(username) {
+    /// Drop the live session of the account `id`, and the most recent
+    /// login's with it when it is that session's.
+    fn drop_session(&mut self, id: &str) {
+        self.by_id.remove(id);
+        if self.last_login.as_deref() == Some(id) {
             self.last_login = None;
         }
     }
@@ -649,29 +634,29 @@ impl Sessions {
     /// (`None`), and no code outside the session layer names an account
     /// (C49). The refresh token and the generations are untouched — a
     /// refresh already in flight installs over the cleared slot as it
-    /// would have. Returns the username whose token was cleared.
+    /// would have. Returns the key of the session whose token was cleared.
     fn reject_access_token(&mut self, token: &auth::Secret) -> Option<String> {
-        let session = self
-            .by_account
-            .values_mut()
-            .find(|session| session.access_token.as_ref() == Some(token))?;
+        let (id, session) = self
+            .by_id
+            .iter_mut()
+            .find(|(_, session)| session.access_token.as_ref() == Some(token))?;
         session.access_token = None;
         session.access_expires_at = None;
-        session.username.clone()
+        Some(id.clone())
     }
 
-    /// The session an operation is for: the named account's, or the sole
-    /// one. No selector with several live is refused — the daemon does not
-    /// guess whose stash to spend sends on.
+    /// The session an operation is for: the account's whose id is named,
+    /// or the sole one. No id with several live is refused — the daemon
+    /// does not guess whose stash to spend sends on.
     fn get(&self, account: Option<&str>) -> Result<&AuthSession, Refusal> {
         match account {
-            Some(account) => self.find(account).ok_or_else(|| self.no_session(account)),
-            None => match self.by_account.len() {
+            Some(id) => self.find(id).ok_or_else(|| no_session(id)),
+            None => match self.by_id.len() {
                 0 => Err(Refusal::new(
                     ErrorKind::NotLoggedIn,
                     "not logged in — run `acq auth`",
                 )),
-                1 => Ok(self.by_account.values().next().expect("one")),
+                1 => Ok(self.by_id.values().next().expect("one")),
                 _ => Err(Refusal::new(
                     ErrorKind::AmbiguousAccount,
                     format!(
@@ -685,62 +670,36 @@ impl Sessions {
 
     fn get_mut(&mut self, account: Option<&str>) -> Result<&mut AuthSession, Refusal> {
         match account {
-            Some(account) => match self.by_account.contains_key(account) {
-                true => Ok(self.by_account.get_mut(account).expect("just found")),
-                false => Err(self.no_session(account)),
+            Some(id) => match self.by_id.contains_key(id) {
+                true => Ok(self.by_id.get_mut(id).expect("just found")),
+                false => Err(no_session(id)),
             },
             None => {
                 self.get(None)?;
-                Ok(self.by_account.values_mut().next().expect("one"))
+                Ok(self.by_id.values_mut().next().expect("one"))
             }
         }
     }
 
-    /// Live usernames, sorted.
+    /// The live sessions' usernames, sorted: how a refusal and the log
+    /// name the accounts logged in.
     fn usernames(&self) -> Vec<String> {
-        let mut v: Vec<String> = self.by_account.keys().cloned().collect();
+        let mut v: Vec<String> = self
+            .by_id
+            .values()
+            .map(|session| session.username.clone().unwrap_or_default())
+            .collect();
         v.sort();
         v
     }
 
-    /// The live session a selector names (username, name without
-    /// discriminator, or uuid), if any. A name without its discriminator
-    /// that two live sessions share is refused as `ambiguous_account`
-    /// (C51: matching is exact, and the daemon never guesses; a `find` over
-    /// the map would pick one). A staged login is not a session and cannot
-    /// match: it lives outside this map.
-    fn matching(&self, selector: &str) -> Result<Option<&AuthSession>, Refusal> {
-        let mut hits = self.by_account.values().filter(|s| {
-            s.username
-                .as_deref()
-                .is_some_and(|u| account_matches(selector, u, s.uuid.as_deref()))
-        });
-        let first = hits.next();
-        let mut rest = hits.peekable();
-        if first.is_some() && rest.peek().is_some() {
-            let mut names: Vec<String> = first
-                .into_iter()
-                .chain(rest)
-                .filter_map(|s| s.username.clone())
-                .collect();
-            names.sort();
-            return Err(Refusal::new(
-                ErrorKind::AmbiguousAccount,
-                format!(
-                    "account {} names several live sessions ({}); use the full name",
-                    describe_str(selector),
-                    names.join(", ")
-                ),
-            ));
-        }
-        Ok(first)
-    }
-
-    /// Insert or replace an account's session. Replacing advances the old
-    /// session's generations so an in-flight refresh for it lands stale.
+    /// Insert or replace an account's session, under its id. Replacing
+    /// advances the old session's generations so an in-flight refresh for
+    /// it lands stale. C201: an id nothing bound to a facts file yet takes
+    /// what the session's username gives.
     fn replace(&mut self, mut session: AuthSession) -> &mut AuthSession {
-        let key = session.username.clone().unwrap_or_default();
-        if let Some(old) = self.by_account.remove(&key) {
+        let key = session.key();
+        if let Some(old) = self.by_id.remove(&key) {
             session.generations = AuthGenerations {
                 session: old.generations.session.wrapping_add(1),
                 access_token: old.generations.access_token.wrapping_add(1),
@@ -748,8 +707,11 @@ impl Sessions {
             };
             session.next_refresh_flight = old.next_refresh_flight;
         }
+        if let (Some(id), Some(username)) = (&session.uuid, &session.username) {
+            self.facts.bind_unbound(id, username);
+        }
         self.last_login = Some(key.clone());
-        self.by_account.entry(key).or_insert(session)
+        self.by_id.entry(key).or_insert(session)
     }
 
     #[cfg(test)]
@@ -765,18 +727,38 @@ impl Sessions {
     /// Test helper: the sole session.
     #[cfg(test)]
     fn one(&self) -> &AuthSession {
-        assert_eq!(self.by_account.len(), 1, "exactly one session expected");
-        self.by_account.values().next().expect("one")
+        assert_eq!(self.by_id.len(), 1, "exactly one session expected");
+        self.by_id.values().next().expect("one")
     }
 
     #[cfg(test)]
     fn one_mut(&mut self) -> &mut AuthSession {
-        assert_eq!(self.by_account.len(), 1, "exactly one session expected");
-        self.by_account.values_mut().next().expect("one")
+        assert_eq!(self.by_id.len(), 1, "exactly one session expected");
+        self.by_id.values_mut().next().expect("one")
+    }
+
+    /// Test helper: the sole session, a harness daemon's anonymous one,
+    /// made the account `id` known as `username`, under its id as a
+    /// login would have registered it.
+    #[cfg(test)]
+    fn identify(&mut self, id: &str, username: &str) {
+        assert_eq!(self.by_id.len(), 1, "exactly one session expected");
+        let (_, mut session) = self.by_id.drain().next().expect("one");
+        session.uuid = Some(id.to_string());
+        session.username = Some(username.to_string());
+        self.facts.bind_unbound(id, username);
+        self.last_login = Some(id.to_string());
+        self.by_id.insert(id.to_string(), session);
     }
 }
 
 impl AuthSession {
+    /// The session's key in [`Sessions`]: its account's id; empty for a
+    /// test's anonymous session, which has none.
+    fn key(&self) -> String {
+        self.uuid.clone().unwrap_or_default()
+    }
+
     /// C135: the keyring entry for the tokens this session holds, the
     /// access token beside the refresh token; `None` with no refresh
     /// token.
@@ -1686,73 +1668,79 @@ impl Daemon {
         }
     }
 
-    /// Turn a client's account selector into the account a job runs as:
-    /// the selector must name a live session, or be absent with exactly
-    /// one live; anything else is refused at submit, before a job exists.
+    /// C210 — the account a job runs as, from the `account` a request
+    /// names: the id of a live session, compared whole, or, absent, the
+    /// sole session's; anything else is refused at submit, before a job
+    /// exists. No name is matched: a string that is no live session's id
+    /// is judged against the account index ([`Self::judged`]).
     fn resolve_account(
         &self,
         kind: &str,
         requested: Option<&str>,
     ) -> Result<Option<String>, Refusal> {
-        let held = {
-            let s = self.shared.lock().unwrap();
-            match requested {
-                Some(req) => match s.auth.matching(req)? {
-                    Some(session) => return Ok(session.username.clone()),
-                    None if s.auth.by_account.is_empty() => Refusal::new(
-                        ErrorKind::NotLoggedIn,
-                        format!(
-                            "account {}: not logged in — run `acq auth`",
-                            describe_str(req)
-                        ),
-                    ),
-                    None => Refusal::new(
-                        ErrorKind::NotLoggedIn,
-                        format!(
-                            "account {} is not logged in (live: {}); log in as it first",
-                            describe_str(req),
-                            s.auth.usernames().join(", ")
-                        ),
-                    ),
-                },
-                // A job that will need a token must not exist without an
-                // account: it would slip past the token-time check. With
-                // several sessions live, nothing is guessed.
-                None if !self.kind_needs_account(kind) => return Ok(None),
-                None => return s.auth.get(None).map(|session| session.username.clone()),
-            }
-        };
-        Err(Self::unmatched(requested.unwrap_or_default(), held))
+        let s = self.shared.lock().unwrap();
+        match requested {
+            Some(id) => match s.auth.find(id) {
+                Some(_) => Ok(Some(id.to_string())),
+                None => Err(Self::unmatched(id, Self::not_live(&s.auth, id))),
+            },
+            // A job that will need a token must not exist without an
+            // account: it would slip past the token-time check. With
+            // several sessions live, nothing is guessed.
+            None if !self.kind_needs_account(kind) => Ok(None),
+            None => s.auth.get(None).map(|session| session.uuid.clone()),
+        }
     }
 
-    /// A client's selector (username, name without discriminator, or uuid)
-    /// as the live session's canonical username; `None` stays `None` (the
-    /// sole session, or a refusal downstream when several are live).
-    fn canonical_account(&self, selector: Option<&str>) -> Result<Option<String>, Refusal> {
-        let Some(sel) = selector else { return Ok(None) };
-        let found = {
-            let s = self.shared.lock().unwrap();
-            s.auth.matching(sel)?.and_then(|x| x.username.clone())
-        };
-        found
-            .map(Some)
-            .ok_or_else(|| Self::unmatched(sel, no_session(sel)))
+    /// The `account` a session verb names (`auth check`, a quote), as
+    /// the live session's id; `None` stays `None` (the sole session, or
+    /// a refusal downstream when several are live).
+    fn live_account(&self, account: Option<&str>) -> Result<Option<String>, Refusal> {
+        let Some(id) = account else { return Ok(None) };
+        let s = self.shared.lock().unwrap();
+        match s.auth.find(id) {
+            Some(_) => Ok(Some(id.to_string())),
+            None => Err(Self::unmatched(id, Self::not_live(&s.auth, id))),
+        }
     }
 
-    /// C121, the daemon alike: the refusal of a selector no live
-    /// session matches, the site's own `not_logged_in`, marked with the
-    /// selector so the request's path judges it against the account
+    /// The refusal of an id no live session has: `not_logged_in`, saying
+    /// the id and the live accounts by name (a frontend whose index names
+    /// an account this daemon has no session for).
+    fn not_live(sessions: &Sessions, id: &str) -> Refusal {
+        match sessions.by_id.is_empty() {
+            true => Refusal::new(
+                ErrorKind::NotLoggedIn,
+                format!(
+                    "account {}: not logged in — run `acq auth`",
+                    describe_str(id)
+                ),
+            ),
+            false => Refusal::new(
+                ErrorKind::NotLoggedIn,
+                format!(
+                    "account {} is not logged in (live: {}); log in as it first",
+                    describe_str(id),
+                    sessions.usernames().join(", ")
+                ),
+            ),
+        }
+    }
+
+    /// C121, the daemon alike: the refusal of an `account` no live
+    /// session has, the site's own `not_logged_in`, marked with the
+    /// string so the request's path judges it against the account
     /// index ([`Self::judged`]). No I/O here: the lookups run on a
     /// request's task, under `shared`'s brief holds.
-    fn unmatched(selector: &str, held: Refusal) -> Refusal {
+    fn unmatched(account: &str, held: Refusal) -> Refusal {
         Refusal {
-            unmatched: Some(selector.to_string()),
+            unmatched: Some(account.to_string()),
             ..held
         }
     }
 
-    /// C121 with C148: a refusal of a
-    /// selector no live session matched, judged against the account index
+    /// C121 with C148: a refusal of an
+    /// `account` no live session has, judged against the account index
     /// where C148 reads credentials — a counted landing on a blocking
     /// thread, under `credentials` ([`Self::index_judged`]) — never by a
     /// file read on the request's task. Any other refusal as it is.
@@ -1768,38 +1756,43 @@ impl Daemon {
 
     /// [`Self::judged`]'s landing, under `credentials`, which orders it
     /// with the logins and forgets that write the index: the sessions
-    /// looked at again first (a login that landed since makes the
-    /// selector a live one's, and the refusal stands as made, to be asked
-    /// again); then a name the index never held is `unknown_account`, a
-    /// typo rather than a login to make, in the forget's words; otherwise
-    /// the refusal as made, `not_logged_in`: the index holds the account
-    /// with no session live, holds none (no account known), cannot be
-    /// read, or this daemon keeps none.
+    /// looked at again first (a login that landed since makes the id a
+    /// live one's, and the refusal stands as made, to be asked again);
+    /// then a string that is no id the index holds, an account's name
+    /// among them (C210: the daemon matches no name), is
+    /// `unknown_account`, no login to make; otherwise the refusal as
+    /// made, `not_logged_in`: the index holds the id with no session
+    /// live, holds no account at all, cannot be read, or this daemon
+    /// keeps none.
     fn index_judged(&self, held: Refusal) -> Refusal {
-        let Some(selector) = held.unmatched.clone() else {
+        let Some(account) = held.unmatched.clone() else {
             return held;
         };
         let _credentials = self.hold_credentials();
-        let live = matches!(
-            self.shared.lock().unwrap().auth.matching(&selector),
-            Ok(Some(_))
-        );
+        let live = self.shared.lock().unwrap().auth.find(&account).is_some();
         let never_held = !live
             && self.store_dir.as_deref().is_some_and(|dir| {
                 Index::load(dir).is_ok_and(|index| {
-                    matches!(
-                        index.resolve(Some(&selector)),
-                        Err(acquisition_store::Resolve::NotFound(_))
-                    )
+                    !index.entries().is_empty() && index.by_id(&account).is_none()
                 })
             });
         match never_held {
-            true => Refusal::new(
-                ErrorKind::UnknownAccount,
-                format!("no account matches {}", describe_str(&selector)),
-            ),
+            true => Self::no_such_id(&account),
             false => held,
         }
+    }
+
+    /// `unknown_account`, of a string that is no known account's id: an
+    /// account is named by its id on the socket, and a name, which a
+    /// person types at a frontend's door, is matched by no daemon (C210).
+    fn no_such_id(account: &str) -> Refusal {
+        Refusal::new(
+            ErrorKind::UnknownAccount,
+            format!(
+                "no account has the id {}: a request names an account by its id, never by its name",
+                describe_str(account)
+            ),
+        )
     }
 
     /// Every kind that sends with a token. `sleep` never sends; the mock's

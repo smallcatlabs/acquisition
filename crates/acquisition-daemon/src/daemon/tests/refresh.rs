@@ -646,7 +646,7 @@ async fn a_bare_harness_daemon_saves_a_rotated_token_into_the_test_store() {
     {
         let mut s = daemon.shared.lock().unwrap();
         s.auth.one_mut().refresh_token = Some("rt-old".into());
-        s.auth.rename("", "test-user");
+        s.auth.identify("u-1", "test-user");
     }
 
     let (token, _) = daemon.valid_access_token(None, false, None).await.unwrap();
@@ -672,10 +672,9 @@ async fn a_bare_harness_daemon_saves_a_rotated_token_into_the_test_store() {
 fn indexed_sessions() -> Sessions {
     let mut sessions = Sessions::with(AuthSession {
         refresh_token: Some("rt-old".into()),
-        uuid: Some("u-1".into()),
         ..AuthSession::default()
     });
-    sessions.rename("", "test-user");
+    sessions.identify("u-1", "test-user");
     sessions.keyring = "ok".into();
     sessions
 }
@@ -781,6 +780,210 @@ fn c144_a_refresh_that_renames_clears_the_old_names_entry() {
     );
 }
 
+/// C211 (a send is paced under its account's id): the wait GGG asked
+/// for on the league route outlives a rename. A
+/// leagues job is answered 429 with a wait; while the route is held, a
+/// refresh's answer renames the account, and a second leagues job is
+/// submitted, as every job of the account is, under its id. The league
+/// route asks nothing before its first send, so a key that followed the
+/// name would send the second job at once, into the wait. The journal is
+/// the oracle: the rename's `POST` stands at the 429's own instant (the
+/// scenario holds the clock through it), no `GET` follows the 429 before
+/// the clock has passed the wait, and the 429's line and each later
+/// `GET`'s carry one route key, the account's id in it.
+#[test]
+fn c211_a_wait_on_the_league_route_outlives_a_rename() {
+    const WAIT: u64 = 30;
+    let store = Arc::new(RecordingCredentialStore::default());
+    let store_dir = TestPath::dir();
+    let leagues = r#"{"leagues":[{"id":"Standard","realm":"pc"}]}"#;
+    let script = vec![
+        token_answer("200 OK", TOKEN_HEADERS, None),
+        ScriptedResponse::full_at(
+            "GET",
+            "/account/leagues",
+            "429 Too Many Requests",
+            Some(WAIT),
+            "{}",
+        ),
+        renamed_answer("New#2"),
+        ScriptedResponse::full_at("GET", "/account/leagues", "200 OK", None, leagues),
+        ScriptedResponse::full_at("GET", "/account/leagues", "200 OK", None, leagues),
+    ];
+    landing_door(script, &store, &store_dir).run(|mut door| async move {
+        let hold = door.hold_clock();
+        let first = door.submit("leagues", Some("u-1")).await;
+        // the 429 landed: the job waits again behind the route's hold
+        door.await_job(first, |job| job.retries == 1).await;
+        // the access token is spent: the check refreshes, and the answer
+        // renames the account
+        {
+            let mut s = door.daemon().shared.lock().unwrap();
+            let session = s.auth.find_mut("u-1").unwrap();
+            session.access_token = None;
+            session.access_expires_at = None;
+        }
+        assert_eq!(check(&mut door).await, "New#2");
+        let second = door.submit("leagues", Some("u-1")).await;
+        // the clock moves: the hold ends, and both jobs go
+        drop(hold);
+        for id in [first, second] {
+            let (job, outcome) = door.await_terminal(id).await;
+            assert!(matches!(outcome, Outcome::Success { .. }), "{outcome:?}");
+            assert_eq!(job.account.as_deref(), Some("u-1"));
+        }
+
+        let journal = door.journal();
+        let at = |line: &Value| journal_ms(line["ts"].as_str().expect("a journaled ts"));
+        let methods: Vec<&str> = journal
+            .iter()
+            .map(|line| line["method"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            methods,
+            ["POST", "GET", "POST", "GET", "GET"],
+            "{journal:?}"
+        );
+        let (limited, rename) = (&journal[1], &journal[2]);
+        assert_eq!(limited["status"], 429, "{limited}");
+        assert_eq!(
+            at(rename),
+            at(limited),
+            "the rename landed inside the wait: {journal:?}"
+        );
+        let key = limited["route"].as_str().expect("a journaled route");
+        let (_, account) = crate::ratelimit::split_endpoint_key(key);
+        assert_eq!(account, Some("u-1"), "the key names the account by its id");
+        for later in &journal[3..] {
+            assert_eq!(
+                later["route"], key,
+                "one key across the rename: {journal:?}"
+            );
+            assert_eq!(later["status"], 200, "{later}");
+            assert!(
+                at(later) >= at(limited) + WAIT * 1000,
+                "no GET before the clock passed the wait: {journal:?}"
+            );
+        }
+        door.finish().await;
+    });
+}
+
+/// `DaemonStatus`'s `rails.closed_routes`, each by its key.
+async fn closed_routes(door: &mut Door) -> Vec<String> {
+    match door.request(Request::DaemonStatus {}).await {
+        Response::DaemonStatus { rails, .. } => rails
+            .closed_routes
+            .into_iter()
+            .map(|closed| closed.route)
+            .collect(),
+        other => panic!("the daemon's status reads {other:?}"),
+    }
+}
+
+/// C211 with C190 (a run of invalid answers closes a route): a route
+/// closed before a rename is closed after it, and after a restart. Five
+/// leagues jobs of the account are each answered invalid, which closes
+/// its league route under the key that names it by id; a sixth waits.
+/// A refresh's answer then renames the account: the closure stands under
+/// the same key, and a job submitted after the rename waits behind it as
+/// the sixth does, no `GET` sent for either. The next lifetime, restored
+/// from the same world under the new name, reads the same closure, and
+/// a job submitted there waits with nothing sent: its script is empty,
+/// so a send would have no answer.
+#[test]
+fn c211_a_route_closed_before_a_rename_is_closed_after_it_and_after_a_restart() {
+    const KEY: &str = "league@u-1";
+    let store = Arc::new(RecordingCredentialStore::default());
+    let store_dir = TestPath::dir();
+    let rails = || RailsConfig {
+        state_path: Some(store_dir.join("rails.json")),
+        ..RailsConfig::default()
+    };
+    let mut script = vec![token_answer("200 OK", TOKEN_HEADERS, None)];
+    script.extend((0..5).map(|_| {
+        ScriptedResponse::full_at(
+            "GET",
+            "/account/leagues",
+            "400 Bad Request",
+            None,
+            r#"{"error":{"code":2,"message":"Invalid query"}}"#,
+        )
+    }));
+    script.push(renamed_answer("New#2"));
+    landing_door(script, &store, &store_dir)
+        .rails(rails())
+        .run(|mut door| async move {
+            let mut jobs = Vec::new();
+            for _ in 0..6 {
+                jobs.push(door.submit("leagues", Some("u-1")).await);
+            }
+            for id in &jobs[..5] {
+                let (job, outcome) = door.await_terminal(*id).await;
+                assert_eq!(job.state, JobState::Failed, "{outcome:?}");
+            }
+            door.settle().await;
+            assert_eq!(closed_routes(&mut door).await, [KEY]);
+
+            // the rename, and a job after it, while the clock stands
+            let hold = door.hold_clock();
+            {
+                let mut s = door.daemon().shared.lock().unwrap();
+                let session = s.auth.find_mut("u-1").unwrap();
+                session.access_token = None;
+                session.access_expires_at = None;
+            }
+            assert_eq!(check(&mut door).await, "New#2");
+            jobs.push(door.submit("leagues", Some("u-1")).await);
+            drop(hold);
+            door.settle().await;
+            assert_eq!(closed_routes(&mut door).await, [KEY]);
+            for id in &jobs[5..] {
+                let job = door.await_job(*id, |_| true).await;
+                assert_eq!(job.state, JobState::Waiting, "job {id} waits");
+            }
+            let gets: Vec<Value> = door
+                .journal()
+                .into_iter()
+                .filter(|line| line["method"] == "GET")
+                .collect();
+            assert_eq!(
+                gets.len(),
+                5,
+                "the five that closed it, and no more: {gets:?}"
+            );
+            assert!(gets.iter().all(|line| line["route"] == KEY), "{gets:?}");
+            door.finish().await;
+        });
+
+    Door::open(
+        Server::Script(Vec::new()),
+        Arc::new(ParkingClock::new()),
+        store.clone(),
+    )
+    .store_dir(store_dir.to_path_buf())
+    .rails(rails())
+    .restore()
+    .run(|mut door| async move {
+        assert_eq!(check_name(&mut door).await, "New#2");
+        assert_eq!(closed_routes(&mut door).await, [KEY]);
+        let id = door.submit("leagues", Some("u-1")).await;
+        door.settle().await;
+        let job = door.await_job(id, |_| true).await;
+        assert_eq!(job.state, JobState::Waiting, "the job waits");
+        assert!(door.journal().is_empty(), "{:?}", door.journal());
+        door.finish().await;
+    });
+}
+
+/// The sole live session's name, as `AuthStatus` reads it: no send.
+async fn check_name(door: &mut Door) -> String {
+    match door.request(Request::AuthStatus {}).await {
+        Response::Auth { username, .. } => username.expect("a live session"),
+        other => panic!("the status answered {other:?}"),
+    }
+}
+
 /// C144 (a failed save clears the entry it would have replaced): the
 /// grant rotated the refresh token, so the entry the save would have
 /// overwritten holds a token GGG no longer honours; it is cleared, the
@@ -884,7 +1087,7 @@ fn c144_a_rename_whose_old_clear_fails_stays_in_the_logouts_reach() {
 
             // The keyring works again: the logout reaches both names.
             *read.fail_clear.lock().unwrap() = None;
-            let answer = logout(&mut door, "NewName#2").await;
+            let answer = logout(&mut door, "u-1").await;
             assert!(
                 matches!(
                     answer,
@@ -946,7 +1149,7 @@ fn c144_two_renames_whose_clears_fail_keep_every_name_in_reach() {
         }
 
         *read.fail_clear.lock().unwrap() = None;
-        let answer = logout(&mut door, "C#3").await;
+        let answer = logout(&mut door, "u-1").await;
         assert!(
             matches!(
                 answer,
@@ -1003,7 +1206,7 @@ fn c144_a_logout_after_an_unindexed_rename_finds_the_account_by_its_uuid() {
             "the index could not hold B, so nothing was saved under it"
         );
 
-        let answer = logout(&mut door, "B#2").await;
+        let answer = logout(&mut door, "u-1").await;
         assert!(matches!(answer, Response::Ack { .. }), "{answer:?}");
         assert!(
             read.entries.lock().unwrap().is_empty(),
@@ -1066,7 +1269,7 @@ fn c144_renames_under_an_unwritable_index_leave_no_credential_behind() {
             "{errors:?}"
         );
 
-        let answer = logout(&mut door, "C#3").await;
+        let answer = logout(&mut door, "u-1").await;
         let left = read.entries.lock().unwrap().clone();
         assert!(left.is_empty(), "no credential under any name: {left:?}");
         assert!(
@@ -1082,16 +1285,17 @@ fn c144_renames_under_an_unwritable_index_leave_no_credential_behind() {
     });
 }
 
-/// C144 (no keyring entry out of the index's reach) with C51 (a
-/// selector names one account): a refresh renames test-user to B while
-/// the index cannot be written, so the index still names the account
-/// test-user. A logout of B, with the index writable again and the
-/// keyring's clears failing, holds B among the entry's names and prints
-/// `acq auth logout --account 'B#2'`. That command, run as printed once
-/// the session is gone and the keyring works, reaches the account by the
-/// held name, clears it and the index releases it. Without the held
-/// name, the retry would match neither the username test-user nor the
-/// uuid and be refused as "no account matches".
+/// C144 (no keyring entry out of the index's reach) with C210 (an
+/// account is its id on the socket): a refresh renames test-user to B
+/// while the index cannot be written, so the index still names the
+/// account test-user. A logout of the account, with the index writable
+/// again and the keyring's clears failing, holds B among the entry's
+/// names and prints `acq auth logout --account u-1`, the account's id,
+/// which a rename moves under no name. That command's request, as a
+/// door sends it once the session is gone and the keyring works, reaches
+/// the account by its id, clears every name it holds and the index
+/// releases them. A retry printed under either name would name what the
+/// index, or the account, no longer goes by.
 #[cfg(unix)]
 #[test]
 fn the_printed_retry_runs_after_a_rename_whose_index_write_failed() {
@@ -1115,7 +1319,7 @@ fn the_printed_retry_runs_after_a_rename_whose_index_write_failed() {
         }
 
         *read.fail_clear.lock().unwrap() = Some("keychain locked".into());
-        let answer = logout(&mut door, "B#2").await;
+        let answer = logout(&mut door, "u-1").await;
         let Response::Error { kind, message } = &answer else {
             panic!("a failed clear is the logout's answer: {answer:?}")
         };
@@ -1138,7 +1342,10 @@ fn the_printed_retry_runs_after_a_rename_whose_index_write_failed() {
             .strip_prefix('\'')
             .and_then(|w| w.strip_suffix('\''))
             .unwrap_or(printed);
-        assert!(!account.contains('\''), "{printed}");
+        assert_eq!(
+            account, "u-1",
+            "the retry names the account's id: {printed}"
+        );
         let status = door.await_auth(|_| true).await;
         assert!(
             status.accounts.iter().all(|a| a.username != "B#2"),
@@ -1212,14 +1419,19 @@ async fn c144_a_logout_where_a_refresh_releases_the_lock_keeps_its_mark() {
         daemon.credential_store = store.clone();
         daemon.store_dir = Some(dir.to_path_buf());
     }
-    daemon.shared.lock().unwrap().auth.one_mut().uuid = Some("u-1".into());
+    daemon
+        .shared
+        .lock()
+        .unwrap()
+        .auth
+        .identify("u-1", "test-user");
     let logout = Arc::new(Mutex::new(None));
     {
         let weak = Arc::downgrade(&daemon);
         let logout = logout.clone();
         *daemon.refresh_landed_hook.lock().unwrap() = Some(Box::new(move || {
             let daemon = weak.upgrade().expect("the daemon outlives its refresh");
-            *logout.lock().unwrap() = Some(daemon.logout(Some("test-user")));
+            *logout.lock().unwrap() = Some(daemon.logout(Some("u-1")));
         }));
     }
 
@@ -1236,15 +1448,7 @@ async fn c144_a_logout_where_a_refresh_releases_the_lock_keeps_its_mark() {
             .contains("its keyring entry could not be cleared: keychain locked"),
         "{refusal}"
     );
-    assert!(
-        daemon
-            .shared
-            .lock()
-            .unwrap()
-            .auth
-            .find("test-user")
-            .is_none()
-    );
+    assert!(daemon.shared.lock().unwrap().auth.find("u-1").is_none());
     let index = Index::load(&dir).unwrap();
     let entry = index.get("test-user").unwrap();
     assert!(
@@ -1286,7 +1490,7 @@ fn c144_restore_reaches_a_token_under_a_held_name() {
         start::restore_sessions(&store, "acq-mock", &dir, None, SystemTime::now(), &mut log);
     assert_eq!(
         sessions
-            .find("New#2")
+            .find("u-1")
             .unwrap()
             .refresh_token
             .as_ref()
@@ -1324,7 +1528,7 @@ fn c144_restore_reports_a_held_names_failed_load() {
     let mut log = Vec::new();
     let sessions =
         start::restore_sessions(&store, "acq-mock", &dir, None, SystemTime::now(), &mut log);
-    assert!(sessions.by_account.is_empty());
+    assert!(sessions.by_id.is_empty());
     assert_eq!(sessions.keyring, "unavailable: access denied");
     let log = log.join("\n");
     assert!(
@@ -1608,8 +1812,18 @@ fn items_of(file: &std::path::Path) -> std::collections::BTreeMap<String, (i64, 
         .unwrap()
 }
 
-/// A client's stash job for the mock's tab `cur1` as `account`, run to
-/// its end, which is a success.
+/// The id the index under `dir` holds for the account named `name`, as
+/// a frontend's door reads it.
+fn indexed_id(dir: &std::path::Path, name: &str) -> String {
+    Index::load(dir)
+        .unwrap()
+        .get(name)
+        .and_then(|entry| entry.uuid.clone())
+        .unwrap_or_else(|| panic!("the index holds {name} with its id"))
+}
+
+/// A client's stash job for the mock's tab `cur1` as `account`, an id,
+/// run to its end, which is a success.
 async fn fetch_cur1(door: &mut Door, account: &str) {
     let submitted = door
         .request(Request::Submit {
@@ -1665,6 +1879,7 @@ fn c201_a_renamed_account_keeps_its_history() {
     let before = Arc::new(Mutex::new(Default::default()));
     let kept = before.clone();
     let file = old.clone();
+    let world = dir.clone();
     Door::open(Server::Mock, clock.clone(), credentials.clone())
         .sessions(Sessions::default())
         .store_dir(dir.clone())
@@ -1681,18 +1896,24 @@ fn c201_a_renamed_account_keeps_its_history() {
             assert_eq!(status, 200, "{page}");
             let landed = door.await_auth(|answer| !answer.pending).await;
             assert_eq!(landed.login_ok.as_deref(), Some("Old#1"), "{landed:?}");
-            fetch_cur1(&mut door, "Old#1").await;
+            let id = indexed_id(&world, "Old#1");
+            fetch_cur1(&mut door, &id).await;
             *kept.lock().unwrap() = items_of(&file);
             // the grant now names New#2, and the access token is spent:
             // the next check refreshes, and the answer renames
             {
                 let mut s = door.daemon().shared.lock().unwrap();
-                let session = s.auth.find_mut("Old#1").unwrap();
+                let session = s.auth.find_mut(&id).unwrap();
                 session.refresh_token = Some("rt-renamed.New#2".into());
                 session.access_token = None;
                 session.access_expires_at = None;
             }
             assert_eq!(check(&mut door).await, "New#2");
+            assert_eq!(
+                indexed_id(&world, "New#2"),
+                id,
+                "the account's id is the one it had"
+            );
             door.finish().await;
         });
     let before = before.lock().unwrap().clone();
@@ -1709,9 +1930,12 @@ fn c201_a_renamed_account_keeps_its_history() {
     Door::open(Server::Mock, clock, credentials)
         .store_dir(dir.clone())
         .restore()
-        .run(|mut door| async move {
-            fetch_cur1(&mut door, "New#2").await;
-            door.finish().await;
+        .run({
+            let id = indexed_id(&dir, "New#2");
+            |mut door| async move {
+                fetch_cur1(&mut door, &id).await;
+                door.finish().await;
+            }
         });
 
     let index = Index::load(&dir).unwrap();
@@ -1746,10 +1970,10 @@ fn c201_a_renamed_account_keeps_its_history() {
 /// account was renamed once already, so its file (`First_0.db`) is not
 /// what any of its names gives. A refresh renames `test-user` to `New#2`
 /// while the index directory refuses the write, so the index still names
-/// `test-user`. Then a body lands for a job sent under the old name (in
-/// flight across the rename), and one for a job submitted under the new
-/// name after it: each lands in the file the restore bound, and no file
-/// is made for either name.
+/// `test-user`. Then a body lands for a job in flight across the rename,
+/// and one for a job submitted after it, each under the account's id as
+/// every job of it is: each lands in the file the restore bound to that
+/// id, and no file is made for either name.
 #[cfg(unix)]
 #[tokio::test]
 async fn c201_landings_across_a_rename_whose_index_write_failed_keep_one_file() {
@@ -1776,12 +2000,11 @@ async fn c201_landings_across_a_rename_whose_index_write_failed_keep_one_file() 
         s.auth.facts = FactsBinding::of(&Index::load(&dir).unwrap());
         let session = s.auth.one_mut();
         session.refresh_token = Some("rt-old".into());
-        session.uuid = Some("u-1".into());
-        s.auth.rename("", "test-user");
+        s.auth.identify("u-1", "test-user");
     }
     let frozen = freeze(&dir);
     let (_, username) = daemon
-        .valid_access_token(Some("test-user"), false, None)
+        .valid_access_token(Some("u-1"), false, None)
         .await
         .unwrap();
     drop(frozen);
@@ -1793,10 +2016,10 @@ async fn c201_landings_across_a_rename_whose_index_write_failed_keep_one_file() 
     let params = json!({ "realm": "pc", "league": "Standard" });
     let body =
         json!({ "stashes": [ { "id": "t1", "name": "T", "type": "PremiumStash", "index": 0 } ] });
-    for account in ["test-user", "New#2"] {
+    for job in ["in flight across the rename", "submitted after it"] {
         daemon
-            .record(Some(account), "stashes", &params, &body)
-            .unwrap_or_else(|_| panic!("the body of {account}'s job was recorded"));
+            .record(Some("u-1"), "stashes", &params, &body)
+            .unwrap_or_else(|_| panic!("the body of the job {job} was recorded"));
     }
     assert_eq!(
         Store::open_read_only(&first)

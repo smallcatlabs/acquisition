@@ -922,6 +922,19 @@ pub fn known(base: &Path, username: &str) {
         .unwrap();
 }
 
+/// The id the mock world under `base` holds for `username`, read from
+/// its account index as a frontend's door reads it: what a request names
+/// the account by (C210).
+pub fn indexed_id(base: &Path, username: &str) -> String {
+    let index = acquisition_store::Index::load(&base.join("store").join("mock")).unwrap();
+    let entry = index
+        .entries()
+        .iter()
+        .find(|entry| entry.username == username)
+        .unwrap_or_else(|| panic!("no entry for {username}"));
+    entry.uuid.clone().expect("the entry's id")
+}
+
 /// The usernames of a refusal's `accounts`, the rows the accounts
 /// listing answers (C121), in their order.
 pub fn usernames(accounts: &Value) -> Vec<String> {

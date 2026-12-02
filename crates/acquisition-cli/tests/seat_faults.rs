@@ -472,8 +472,8 @@ fn stderr(out: &std::process::Output) -> String {
 /// one stream, and nothing it printed said which account the job ran as:
 /// with a store known beside the login, the job verbs took the login
 /// silently while every offline verb refused. Stdout is the payload
-/// alone; progress is stderr's and names the account; the JSON outcome
-/// carries the job's id and account.
+/// alone; progress is stderr's and names the account as the job holds
+/// it, by its id; the JSON outcome carries the job's id and account.
 #[test]
 fn a_job_verb_prints_its_answer_alone_and_says_whose_job_it_was() {
     let scratch = harness::scratch("seat-job");
@@ -483,22 +483,21 @@ fn a_job_verb_prints_its_answer_alone_and_says_whose_job_it_was() {
 
     // C165: the waited job's last line says when it was submitted,
     // started and finished
+    let id = harness::indexed_id(&base, "alice");
     let mut t = Transcript::new(&base);
-    let out = t.run(
-        &["profile"],
-        &["(alice): done; submitted ", ", started ", ", finished "],
-    );
+    let done = format!("({id}): done; submitted ");
+    let out = t.run(&["profile"], &[&done, ", started ", ", finished "]);
     assert!(out.status.success(), "{}", text(&out));
     let payload: Value = serde_json::from_str(&stdout(&out))
         .unwrap_or_else(|e| panic!("stdout is not the payload alone ({e}):\n{}", stdout(&out)));
     assert_eq!(payload["body"]["name"], "alice", "{payload}");
     let progress = stderr(&out);
-    assert!(progress.contains("(alice): done"), "{progress}");
+    assert!(progress.contains(&format!("({id}): done")), "{progress}");
     golden(file!(), "a_job_verbs_progress_names_the_account", &t);
 
     let outcome = sole_json(&acq(&base, &["profile", "--json"]));
     assert_eq!(outcome["outcome"], "success", "{outcome}");
-    assert_eq!(outcome["account"], "alice", "{outcome}");
+    assert_eq!(outcome["account"], id.as_str(), "{outcome}");
     assert!(outcome["job_id"].is_u64(), "{outcome}");
 }
 
@@ -515,6 +514,7 @@ fn c165_a_failed_fetch_offers_the_listing_that_names_its_target() {
     let (_daemon, _pid) = start_daemon(&base);
     let _login = login(&base, "alice");
 
+    let id = harness::indexed_id(&base, "alice");
     let out = acq(&base, &["stash", "no-such-tab", "--json"]);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let doc = sole_json(&out);
@@ -530,7 +530,7 @@ fn c165_a_failed_fetch_offers_the_listing_that_names_its_target() {
         json!([
             "acq",
             "--account",
-            "alice",
+            id.as_str(),
             "submit",
             "stashes",
             "--params",
@@ -544,7 +544,9 @@ fn c165_a_failed_fetch_offers_the_listing_that_names_its_target() {
         &["stash", "no-such-tab"],
         &[
             "returned 404",
-            "GGG has nothing there now; fetch what lists it again: `acq --account alice submit stashes",
+            &format!(
+                "GGG has nothing there now; fetch what lists it again: `acq --account {id} submit stashes"
+            ),
         ],
     );
     assert_eq!(out.status.code(), Some(1), "{out:?}");

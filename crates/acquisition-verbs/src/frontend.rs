@@ -274,7 +274,9 @@ impl Frontend {
     /// C121 (an account that cannot be picked): the one account a
     /// selector names — an exact username, a name without its
     /// discriminator, or a uuid, else a name the account holds for its
-    /// keyring, whole ([`Index::resolve`]) — or the sole one known.
+    /// keyring, whole ([`Index::resolve`]) — or the sole one known. This
+    /// is the one place a name a person types is matched (C210): what
+    /// goes to the daemon is the account's id ([`Account::id`]).
     /// Refused as `not_logged_in` (none known), `unknown_account` (a
     /// name the index never held) or `ambiguous_account`, each with the
     /// accounts as [`Frontend::accounts`] lists them.
@@ -488,6 +490,17 @@ impl Account {
     /// [`Fault::NoUuid`] for an entry that predates uuid-at-login.
     fn uuid(&self) -> Result<&str, Fault> {
         self.entry.uuid.as_deref().ok_or_else(|| Fault::NoUuid {
+            username: self.entry.username.clone(),
+            next: self.frontend.act(Act::LogIn),
+        })
+    }
+
+    /// C210 (an account is its id on the socket): the id a request names
+    /// this account to the daemon by, its profile uuid, or
+    /// [`Fault::NoSession`] for an entry that has none: no daemon holds a
+    /// session for it, and a login gives it one.
+    pub fn id(&self) -> Result<&str, Fault> {
+        self.entry.uuid.as_deref().ok_or_else(|| Fault::NoSession {
             username: self.entry.username.clone(),
             next: self.frontend.act(Act::LogIn),
         })

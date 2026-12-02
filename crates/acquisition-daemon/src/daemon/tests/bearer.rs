@@ -96,7 +96,7 @@ fn stale_session(clock: &ParkingClock) -> Sessions {
         keyring: "ok".into(),
         ..AuthSession::default()
     });
-    sessions.rename("", "scenario-user");
+    sessions.identify("uuid-scenario-user", "scenario-user");
     sessions
 }
 
@@ -1272,42 +1272,31 @@ async fn submit_as(door: &mut Door, kind: &str, params: Value, account: &str) ->
     }
 }
 
-/// C201 with C87 — a rename while jobs of the account are sent or wait
-/// under the old name, and the audit's inference (a job queued under an
-/// old name may escape an apply's spent check and be sent twice) as far
-/// as it holds. Jobs keep
-/// the name they were submitted under. A forced refresh whose answer
-/// renames `scenario-user` to `New#2` is held on the wire beside a held
-/// GET, the gate's two places; queued at the gate behind them, an
-/// unauthenticated `fetch`, which takes the refresh's place when it ends
-/// and is held too, so the rename lands while the gate stays full. Then,
-/// under the old name:
+/// C210 and C211 with C87 — a rename while jobs of the account are sent
+/// or wait: each is sent once, under the key its route had before, since
+/// a job names its account by its id and a rename moves nothing the
+/// daemon holds. A forced refresh whose answer renames `scenario-user`
+/// to `New#2` is held on the wire beside a held GET, the gate's two
+/// places; queued at the gate behind them, an unauthenticated `fetch`,
+/// which takes the refresh's place when it ends and is held too, so the
+/// rename lands while the gate stays full. Then:
 /// - a job that took the old bearer before the rename waits at the gate;
-///   admitted after it, it finds no session under its name, and its one
-///   retry finds none either: it fails, nothing of it sent;
-/// - a job on that job's key is picked only after the rename, and fails
-///   at its token, nothing of it sent;
+///   admitted after it, it finds its session by its id and is sent once,
+///   under the new bearer;
+/// - a job on that job's key is picked only after the rename, and is
+///   sent once under the new bearer;
 /// - a job that joined the refresh in flight (the bearer spent, seeded
 ///   under `shared` as the stress test seeds it) is sent once, under the
-///   new bearer, listed under the old name and journaled under its old
-///   route key. Its body lands in the account's one file through the
-///   binding, which
-///   `refresh::c201_landings_across_a_rename_whose_index_write_failed_keep_one_file`
-///   holds for both names.
+///   new bearer.
 ///
-/// The held GET, on the wire when the rename lands, ends as sent, listed
-/// under the old name too. The two that fail say the name the account
-/// has now.
-///
-/// So the window: an apply for the new name, whose spent check matches
-/// open jobs by that name, counts no request of the account that is
-/// being sent under the old name while it runs: one on the wire across
-/// the rename, as the held GET, or a member of the renaming flight. Such
-/// a request may be sent twice. A job under the old name not yet sent
-/// when the rename lands is never sent.
+/// The held GET, on the wire when the rename lands, ends as sent. Every
+/// job is listed under the account's id, and every send after the rename
+/// is journaled under a key a send before it had: an apply's spent check,
+/// which matches open jobs by that id, counts each of them, so the
+/// rename opens no window in which a request is sent twice.
 #[test]
-fn at_a_rename_only_old_named_jobs_on_the_wire_or_in_its_flight_are_sent() {
-    const OLD: &str = "scenario-user";
+fn at_a_rename_every_job_of_the_account_is_sent_once_under_its_one_key() {
+    const ID: &str = "uuid-scenario-user";
     let clock = Arc::new(ParkingClock::new());
     let sessions = stale_session(&clock);
     let (recording, recorded) = oneshot::channel();
@@ -1336,7 +1325,7 @@ fn at_a_rename_only_old_named_jobs_on_the_wire_or_in_its_flight_are_sent() {
             ("fetch", json!({"sequence": 0})),
         ];
         for (kind, params) in &routes {
-            let id = submit_as(&mut door, kind, params.clone(), OLD).await;
+            let id = submit_as(&mut door, kind, params.clone(), ID).await;
             let (job, outcome) = door.await_terminal(id).await;
             assert_eq!(
                 job.state,
@@ -1352,24 +1341,24 @@ fn at_a_rename_only_old_named_jobs_on_the_wire_or_in_its_flight_are_sent() {
         door.await_behind_own_holds("awaiting the refresh", refreshing.recv())
             .await
             .expect("the server announces the refresh");
-        let blocker = submit_as(&mut door, routes[0].0, routes[0].1.clone(), OLD).await;
+        let blocker = submit_as(&mut door, routes[0].0, routes[0].1.clone(), ID).await;
         door.await_behind_own_holds("awaiting the first held GET", held.recv())
             .await
             .expect("the server announces the held GET");
-        let fetch = submit_as(&mut door, routes[3].0, routes[3].1.clone(), OLD).await;
+        let fetch = submit_as(&mut door, routes[3].0, routes[3].1.clone(), ID).await;
         door.quiet().await;
-        let at_gate = submit_as(&mut door, routes[1].0, routes[1].1.clone(), OLD).await;
+        let at_gate = submit_as(&mut door, routes[1].0, routes[1].1.clone(), ID).await;
         door.quiet().await;
         door.daemon()
             .shared
             .lock()
             .unwrap()
             .auth
-            .find_mut(OLD)
-            .expect("the session under its old name")
+            .find_mut(ID)
+            .expect("the session under its id")
             .access_expires_at = Some(wall.wall());
-        let member = submit_as(&mut door, routes[2].0, routes[2].1.clone(), OLD).await;
-        let picked_after = submit_as(&mut door, routes[1].0, routes[1].1.clone(), OLD).await;
+        let member = submit_as(&mut door, routes[2].0, routes[2].1.clone(), ID).await;
+        let picked_after = submit_as(&mut door, routes[1].0, routes[1].1.clone(), ID).await;
         door.quiet().await;
         let on_the_wire = gets.lock().unwrap().clone();
         assert_eq!(
@@ -1392,58 +1381,60 @@ fn at_a_rename_only_old_named_jobs_on_the_wire_or_in_its_flight_are_sent() {
             other => panic!("the check answered {other:?}"),
         }
         release_get.send(true).unwrap();
-        for (row, id) in [("at the gate", at_gate), ("picked after", picked_after)] {
+        for (row, id) in [
+            ("on the wire", blocker),
+            ("the fetch", fetch),
+            ("in the flight", member),
+            ("at the gate", at_gate),
+            ("picked after", picked_after),
+        ] {
             let (job, outcome) = door.await_terminal(id).await;
-            assert_eq!(job.state, JobState::Failed, "{row}: {outcome:?}");
-            assert_eq!(job.account.as_deref(), Some(OLD));
-            let Outcome::Failure { error, .. } = outcome else {
-                panic!("{row}: a failed job's outcome is {outcome:?}")
-            };
-            assert!(
-                error.contains("the account is now \"New#2\""),
-                "the job {row} the rename names the account's name now: {error}"
-            );
+            assert_eq!(job.state, JobState::Done, "{row}: {outcome:?}");
+            assert_eq!(job.account.as_deref(), Some(ID), "{row}");
         }
-        for id in [blocker, fetch, member] {
-            let (job, outcome) = door.await_terminal(id).await;
-            assert_eq!(job.state, JobState::Done, "{outcome:?}");
-        }
-        let (job, _) = door.await_terminal(blocker).await;
-        assert_eq!(
-            job.account.as_deref(),
-            Some(OLD),
-            "the GET on the wire across the rename is listed under its old name"
-        );
 
-        let received = gets.lock().unwrap().clone();
+        let mut received = gets.lock().unwrap().clone();
+        // the three sent after the rename leave the gate in its order
+        received[2..].sort();
         assert_eq!(
             received,
             [
                 (paths[0].clone(), "at-old".to_string()),
                 (paths[3].clone(), String::new()),
-                (paths[2].clone(), "at-new".to_string())
+                (paths[1].clone(), "at-new".to_string()),
+                (paths[1].clone(), "at-new".to_string()),
+                (paths[2].clone(), "at-new".to_string()),
             ],
-            "the held GET, the fetch, then the flight's member under the new bearer; \
-                 nothing of the two that failed"
+            "the held GET, the fetch, then each job once under the new bearer"
         );
         // the journal writes a send at its end, and the held GET and the
         // fetch end together: their order there is theirs
-        let mut sent: Vec<String> = door
-            .journal()
-            .split_off(before)
-            .iter()
-            .filter(|l| l["method"] == "GET")
-            .map(|l| l["route"].as_str().unwrap().to_string())
-            .collect();
-        sent.sort();
+        let journal = door.journal();
+        let gets_of = |lines: &[Value]| -> Vec<String> {
+            let mut routes: Vec<String> = lines
+                .iter()
+                .filter(|l| l["method"] == "GET")
+                .map(|l| l["route"].as_str().unwrap().to_string())
+                .collect();
+            routes.sort();
+            routes
+        };
+        let learned = gets_of(&journal[..before]);
+        let sent = gets_of(&journal[before..]);
         assert_eq!(
             sent,
             [
-                format!("character-list@{OLD}"),
-                format!("fetch@{OLD}"),
-                format!("stash-list@{OLD}")
+                format!("character-list@{ID}"),
+                format!("character@{ID}"),
+                format!("character@{ID}"),
+                format!("fetch@{ID}"),
+                format!("stash-list@{ID}")
             ],
-            "the flight's member journaled under its old route key"
+            "each send under the account's id"
+        );
+        assert!(
+            sent.iter().all(|key| learned.contains(key)),
+            "a send after the rename is under a key a send before it had: {learned:?}"
         );
         door.finish().await;
     });

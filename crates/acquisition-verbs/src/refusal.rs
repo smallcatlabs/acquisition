@@ -517,8 +517,14 @@ pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, Stri
         _ => &[],
     };
     offers.extend(rows.iter().map(|row| {
-        // a name two rows share picks neither: such a row by its uuid
-        let shared = rows.iter().filter(|r| r.username == row.username).count() > 1;
+        // a name two rows share picks neither: such a row by its id,
+        // where the resolver's own comparison finds the names equal
+        // (case aside), so the offer picks one (C210)
+        let shared = rows
+            .iter()
+            .filter(|r| acquisition_store::same_name(&r.username, &row.username))
+            .count()
+            > 1;
         let name = match (&row.uuid, shared) {
             (Some(uuid), true) => uuid,
             _ => &row.username,

@@ -91,7 +91,7 @@ pub enum EndpointState {
 }
 
 /// The limiter's endpoint key: the route, plus the account the send is for
-/// when there is one — `stash@Alice#1234`. The limiter never interprets the
+/// when there is one, by its id (C211) — `stash@<account id>`. It never reads the
 /// account; it only decides whether a policy's *state* is per account, and
 /// that comes from the policy's own `X-Rate-Limit-Rules` (N37: `Account`
 /// rules count per account on GGG's side; `Ip` rules per IP).
@@ -122,7 +122,7 @@ fn policy_state_key(policy: &Policy, account: Option<&str>) -> String {
     }
 }
 
-/// The policy name in a state key (`stash-request-limit@Alice#1234` →
+/// The policy name in a state key (`stash-request-limit@<account id>` →
 /// `stash-request-limit`).
 fn policy_name_of(state_key: &str) -> &str {
     split_endpoint_key(state_key).0

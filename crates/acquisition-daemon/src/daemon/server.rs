@@ -22,7 +22,7 @@ impl Daemon {
         let wall = self.choke.wall();
         let mut v: Vec<SessionStatus> = s
             .auth
-            .by_account
+            .by_id
             .values()
             .map(|session| SessionStatus {
                 username: session.username.clone().unwrap_or_default(),
@@ -42,7 +42,7 @@ impl Daemon {
         s.auth
             .last_login
             .as_ref()
-            .and_then(|u| s.auth.find(u))
+            .and_then(|id| s.auth.find(id))
             .or_else(|| s.auth.get(None).ok())
     }
 
@@ -63,7 +63,7 @@ impl Daemon {
         let s = self.shared.lock().unwrap();
         let head = self.headline_session(&s);
         Response::Auth {
-            logged_in: !s.auth.by_account.is_empty(),
+            logged_in: !s.auth.by_id.is_empty(),
             pending: s.auth.pending.is_some(),
             login_ok: s
                 .auth
@@ -384,7 +384,7 @@ impl Daemon {
                 match self
                     .restored()
                     .await
-                    .and_then(|daemon| daemon.canonical_account(account.as_deref()))
+                    .and_then(|daemon| daemon.live_account(account.as_deref()))
                 {
                     Err(refusal) => self.judged(refusal).await.into(),
                     Ok(account) => match self
@@ -399,8 +399,9 @@ impl Daemon {
                     },
                 }
             }
-            // A live session (named, or the sole one) logs out; a known
-            // but not live account only loses its keyring entries. C144:
+            // A live session (its account named by id, or the sole one)
+            // logs out; a known but not live account only loses its
+            // keyring entries. C144:
             // the decision is the logout's own, ordered with the other
             // landings, and a clear that failed is the answer. C148: its
             // keyring and index I/O runs on a blocking thread.
@@ -474,7 +475,7 @@ impl Daemon {
                     provider: self.provider.name.to_string(),
                     uptime_seconds: self.uptime_seconds(),
                     connections: self.connections.open(),
-                    logged_in: !s.auth.by_account.is_empty(),
+                    logged_in: !s.auth.by_id.is_empty(),
                     username: self.headline_session(&s).and_then(|h| h.username.clone()),
                     access_expires_in_seconds: self
                         .headline_session(&s)
@@ -1091,10 +1092,10 @@ impl InFlight {
         held.sort_unstable();
         let mut refreshes: Vec<String> = s
             .auth
-            .by_account
+            .by_id
             .iter()
             .filter(|(_, session)| session.refresh_flight.is_some())
-            .map(|(account, _)| account.clone())
+            .map(|(_, session)| session.username.clone().unwrap_or_default())
             .collect();
         refreshes.sort();
         // C133: the exchange's count drops before the login's

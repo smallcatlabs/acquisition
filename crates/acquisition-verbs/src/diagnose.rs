@@ -298,12 +298,17 @@ impl Frontend {
             })
         });
 
-        // Every account name the document can carry: the index's, the
-        // journal's route keys (`stash@Alice#1234`) and the rails' marks,
-        // so an account the index no longer names is still taken out.
+        // Every account the document can carry: the index's, by name and
+        // id, and the owner of each of the journal's route keys
+        // (`stash@<account id>`, C211; a name in a line an earlier build
+        // wrote) and of each of the rails' marks, so an account the index
+        // no longer holds is still taken out.
         let mut accounts: Vec<(String, Option<String>, Option<String>)> = Vec::new();
         let mut add = |name: &str, uuid: Option<&str>, file: Option<String>| {
-            if !name.is_empty() && !accounts.iter().any(|(known, _, _)| known == name) {
+            let held = |(known, id, _): &(String, Option<String>, Option<String>)| {
+                known == name || id.as_deref() == Some(name)
+            };
+            if !name.is_empty() && !accounts.iter().any(held) {
                 accounts.push((name.to_string(), uuid.map(str::to_string), file));
             }
         };
@@ -331,7 +336,7 @@ impl Frontend {
             state: Some(state), ..
         }) = &rails
         {
-            let mut marked: Vec<&String> = state.refresh_failed_by_account.keys().collect();
+            let mut marked: Vec<&String> = state.refresh_failed_by_id.keys().collect();
             marked.sort();
             for name in marked {
                 add(name, None, None);

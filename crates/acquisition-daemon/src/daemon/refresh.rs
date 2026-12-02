@@ -30,6 +30,7 @@ pub(super) const REFRESH_CALLED_OFF: &str =
 
 struct RefreshOwnerGuard<'a> {
     daemon: &'a Arc<Daemon>,
+    /// The session's key: its account's id (C210).
     account: String,
     id: u64,
     generations: AuthGenerations,
@@ -243,7 +244,8 @@ impl Daemon {
     /// so every send admitted after it reads the cleared session. The job
     /// that met the 401 fails as it did; the next send for that account is
     /// the refresh (`TESTING-NOTES.md`, the C87 scenarios). Returns the
-    /// account whose token was cleared and the session's generations then,
+    /// key of the session whose token was cleared (its account's id,
+    /// C210) and the session's generations then,
     /// for the job to land the clear in the keyring entry
     /// ([`Self::land_rejection`]), or `None` when no session held it any
     /// more.
@@ -251,18 +253,19 @@ impl Daemon {
         &self,
         token: &auth::Secret,
     ) -> Option<(String, AuthGenerations)> {
-        let (username, generations) = {
+        let (key, username, generations) = {
             let mut s = self.shared.lock().unwrap();
-            let username = s.auth.reject_access_token(token)?;
-            let generations = s.auth.find(&username)?.generations;
-            (username, generations)
+            let key = s.auth.reject_access_token(token)?;
+            let session = s.auth.find(&key)?;
+            let username = session.username.clone().unwrap_or_default();
+            (key, username, session.generations)
         };
         // C158: the session's expiry cleared.
         self.auth_changed.notify_one();
         self.log(&format!(
             "access token for {username} rejected (401); forgotten — the next send refreshes first"
         ));
-        Some((username, generations))
+        Some((key, generations))
     }
 
     /// C135 with C87 — the keyring entry holds what the session holds,
@@ -279,18 +282,20 @@ impl Daemon {
     /// token.
     pub(super) async fn land_rejection(
         self: &Arc<Self>,
-        username: &str,
+        account: &str,
         generations: AuthGenerations,
     ) {
-        let username = username.to_string();
+        let account = account.to_string();
         // A landing that panics aborts the daemon (C134); there is no
         // other way for it to end without returning.
         let _ = self
-            .spawn_landing(move |daemon| daemon.persist_rejection(&username, generations))
+            .spawn_landing(move |daemon| daemon.persist_rejection(&account, generations))
             .await;
     }
 
-    /// [`Self::land_rejection`]'s body, on the landing's thread.
+    /// [`Self::land_rejection`]'s body, on the landing's thread. `account`
+    /// is the session's key (its account's id, C210); the keyring entry
+    /// is the one under the session's username.
     ///
     /// C135 with C87: the write is a narrowing, saved without the account index.
     /// The index-first hold of [`Self::persist_credentials`] guards a
@@ -302,11 +307,11 @@ impl Daemon {
     /// that fails leaves the entry and warns: its refresh token is still
     /// the live grant, and clearing it would trade one 401 after a
     /// restart for a login.
-    fn persist_rejection(&self, username: &str, generations: AuthGenerations) {
+    fn persist_rejection(&self, account: &str, generations: AuthGenerations) {
         let credentials = self.hold_credentials();
-        let entry = {
+        let (entry, username) = {
             let s = self.shared.lock().unwrap();
-            let Some(session) = s.auth.find(username) else {
+            let Some(session) = s.auth.find(account) else {
                 return;
             };
             if session.generations != generations
@@ -318,14 +323,15 @@ impl Daemon {
             let Some(entry) = session.keyring_entry() else {
                 return;
             };
-            entry
+            (entry, session.username.clone().unwrap_or_default())
         };
+        let username = username.as_str();
         let saved =
             self.credential_store
                 .save(self.provider.keyring_service, &entry.to_secret(), username);
         if let Err(e) = &saved {
             let mut s = self.shared.lock().unwrap();
-            if let Some(session) = s.auth.find_mut(username)
+            if let Some(session) = s.auth.find_mut(account)
                 && session.generations == generations
             {
                 session.keyring = format!("unavailable: {e}");
@@ -345,8 +351,9 @@ impl Daemon {
     /// expired (or about to be). Jobs call this; clients never see tokens.
     /// `force_refresh` skips the cached token so the provider round-trip is
     /// guaranteed — that's what makes `auth check` an actual proof.
-    /// `account` is the job's account (fixed at submit): the token handed
-    /// back is that account's session's, looked up at the moment the token
+    /// `account` is the job's account (fixed at submit), an id (C210): the
+    /// token handed back is that account's session's, with the username
+    /// the session has then, looked up at the moment the token
     /// is taken — a logout of A after A's job was submitted fails A's job
     /// here, before any send ("no session for A"). `None` is the sole
     /// session (auth verbs), refused when several are live.
@@ -393,10 +400,11 @@ impl Daemon {
             Waiter(watch::Receiver<Option<AccessTokenResult>>),
         }
 
-        let (username, decision) = {
+        let (key, username, decision) = {
             let mut s = self.shared.lock().unwrap();
             let wall = self.choke.wall();
             let session = s.auth.get_mut(account)?;
+            let key = session.key();
             let username = session.username.clone().unwrap_or_default();
             if !force_refresh
                 && let (Some(token), Some(expires)) =
@@ -417,8 +425,9 @@ impl Daemon {
                 }
             };
             // A grant the provider already rejected is terminal (C24):
-            // it is not sent again until login or logout replaces it.
-            if let Some(cause) = self.rails().refresh_failed(&username) {
+            // it is not sent again until login or logout replaces it. The
+            // mark is filed under the account's id (C211).
+            if let Some(cause) = self.rails().refresh_failed(&key) {
                 return Err(Refusal::new(
                     ErrorKind::NotLoggedIn,
                     format!("token refresh disabled for {username}: {cause}; run `acq auth`"),
@@ -445,7 +454,7 @@ impl Daemon {
                     result,
                 }
             };
-            (username, decision)
+            (key, username, decision)
         };
         match decision {
             Decision::Waiter(result) => wait_for_refresh(result).await,
@@ -457,7 +466,7 @@ impl Daemon {
             } => {
                 let owner = RefreshOwnerGuard {
                     daemon: self,
-                    account: username.clone(),
+                    account: key.clone(),
                     id,
                     generations,
                     result: Some(result),
@@ -477,7 +486,7 @@ impl Daemon {
                 if let Some(error) = refresh.as_ref().err().filter(|e| e.is_rejected_grant()) {
                     let current = {
                         let s = self.shared.lock().unwrap();
-                        s.auth.find(&username).is_some_and(|session| {
+                        s.auth.find(&key).is_some_and(|session| {
                             session.generations == generations
                                 && session.refresh_flight.as_ref().is_some_and(|f| f.id == id)
                         })
@@ -486,7 +495,7 @@ impl Daemon {
                         "refresh token rejected with HTTP {}",
                         error.status.unwrap_or_default()
                     );
-                    if current && self.rails().mark_refresh_failed(&username, &cause) {
+                    if current && self.rails().mark_refresh_failed(&key, &cause) {
                         self.note_error(&format!(
                             "AUTH: {username}: {cause}; further refreshes disabled until `acq auth` ({error})"
                         ));
@@ -525,11 +534,13 @@ impl Daemon {
         }
     }
 
-    /// The refresh's landing (C144, C148). A refresh that failed only
+    /// The refresh's landing (C144, C148), `account` the session's key
+    /// (its account's id, C210). A refresh that failed only
     /// closes its flight. One that brought tokens holds `credentials`
     /// throughout, which orders it with logout, forget and login, and
     /// takes `shared` twice, never across the I/O: first it checks its
-    /// flight is current, installs the tokens, follows a rename and marks
+    /// flight is current, installs the tokens (a new username with them,
+    /// C210: the session stays under its id) and marks
     /// the session's keyring `saving`, closes its flight and publishes the
     /// token to the flight's waiters, so a waiter and a bearer read are
     /// served at the install; then the keyring and the index
@@ -568,21 +579,19 @@ impl Daemon {
                 match refresh {
                     Ok(tokens) => {
                         // GGG returns the same account on a refresh; if the
-                        // name ever differs (a rename), the session follows
-                        // it — lookups go by the session's username — and
-                        // the index follows the session's uuid
-                        // (`record_login`) instead of minting a uuid-less
-                        // twin entry; a pre-uuid session falls back to
-                        // plain bookkeeping.
-                        if tokens.username != account {
-                            renamed = Some(tokens.username.clone());
+                        // name ever differs (a rename), the session's
+                        // `username` takes it and nothing else moves
+                        // (C210: the session, its routes and its marks are
+                        // the id's), and the index follows the session's
+                        // uuid (`record_login`).
+                        let was = session.username.clone().unwrap_or_default();
+                        if tokens.username != was {
+                            renamed = Some((was.clone(), tokens.username.clone()));
                         }
                         let result = (tokens.access_token.clone(), tokens.username.clone());
                         let username = tokens.username.clone();
-                        let old_name = session
-                            .username
-                            .clone()
-                            .filter(|old| !old.is_empty() && *old != tokens.username);
+                        let old_name =
+                            Some(was).filter(|old| !old.is_empty() && *old != tokens.username);
                         self.install_tokens_locked(session, tokens);
                         // C135: what is saved is what the session holds,
                         // the access token and its expiry beside the
@@ -603,9 +612,6 @@ impl Daemon {
                         // is the drain's through `landings`.
                         session.refresh_flight = None;
                         installed = Some(session.generations);
-                        if let Some(new_name) = &renamed {
-                            s.auth.rename(account, new_name);
-                        }
                         Ok(result)
                     }
                     Err(error) => {
@@ -641,7 +647,7 @@ impl Daemon {
             // no other landing ran meanwhile (`credentials`), so it is
             // still there, and a refresh that began in the gap installs
             // only after this landing releases.
-            if let Some(session) = s.auth.find_mut(&landing.username)
+            if let Some(session) = s.auth.find_mut(account)
                 && Some(session.generations) == installed
             {
                 session.keyring = persisted.keyring;
@@ -653,12 +659,13 @@ impl Daemon {
         drop(credentials);
         #[cfg(test)]
         self.refresh_landed();
-        if outcome.is_ok() {
-            self.log(&format!("access token refreshed for {account}"));
+        if let Ok((_, username)) = &outcome {
+            let was = renamed.as_ref().map_or(username, |(was, _)| was);
+            self.log(&format!("access token refreshed for {was}"));
         }
-        if let Some(new_name) = renamed {
+        if let Some((was, new_name)) = renamed {
             self.note_error(&format!(
-                "AUTH: refresh for {account} returned username {new_name}; session follows the new name"
+                "AUTH: refresh for {was} returned username {new_name}; session follows the new name"
             ));
         }
         if let Some(warning) = warning {

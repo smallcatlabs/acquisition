@@ -1129,6 +1129,7 @@ pub use corpus::{
 };
 pub use index::{
     AccountEntry, FactsBinding, HoldsAccountFacts, Index, Resolve, account_matches, index_path,
+    same_name,
 };
 pub use snapshot::{
     BUYOUT_KIND, CharacterSnapshot, Fetched, ItemSnapshot, ListingBasis, PricingSnapshot,

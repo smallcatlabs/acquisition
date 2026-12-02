@@ -1,7 +1,7 @@
 # golden seat_faults/a_job_verbs_progress_names_the_account: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
 
 $ acq profile
-# holds "(alice): done; submitted "
+# holds "(00000000-0000-4000-8000-000005899680): done; submitted "
 # holds ", started "
 # holds ", finished "
 --- stdout
@@ -23,4 +23,4 @@ $ acq profile
   "rate_limit": {}
 }
 --- stderr
-job <j1> (alice): done; submitted <age> ago, started <age> ago, finished <age> ago
+job <j1> (00000000-0000-4000-8000-000005899680): done; submitted <age> ago, started <age> ago, finished <age> ago

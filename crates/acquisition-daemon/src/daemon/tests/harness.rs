@@ -1010,7 +1010,7 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool) {
 
 /// A journal line's `ts` (`2000-01-01T00:01:00.000Z`) as milliseconds
 /// since the epoch, for C190's gaps: the rails' own format, read here.
-fn journal_ms(ts: &str) -> u64 {
+pub(super) fn journal_ms(ts: &str) -> u64 {
     let num = |range: std::ops::Range<usize>| -> u64 {
         ts.get(range)
             .and_then(|n| n.parse().ok())
@@ -1089,6 +1089,17 @@ pub(super) fn tripwire_config() -> RailsConfig {
     }
 }
 
+/// C210 (an account is its id on the socket): the ids of the harness's
+/// accounts, each `uuid-<name>` as the account transport's profile
+/// answers it ([`crate::transport::account`]). A test names an account
+/// to the daemon by one; the name is what a keyring entry, a token
+/// answer and the wire's record carry.
+pub(super) const TEST_ID: &str = "uuid-test-user";
+/// `other`'s id ([`two_accounts`]).
+pub(super) const OTHER_ID: &str = "uuid-other";
+/// `Alice#1234`'s id ([`live_sessions`]).
+pub(super) const ALICE_ID: &str = "uuid-Alice#1234";
+
 /// Session in memory, and a fresh recording store in place of whatever
 /// the test's daemon held: these tests must never touch the real keychain
 /// (slow, and may prompt).
@@ -1096,18 +1107,19 @@ pub(super) fn logged_in(daemon: &mut Arc<Daemon>) {
     Arc::get_mut(daemon).unwrap().credential_store = Arc::new(RecordingCredentialStore::default());
     let mut s = daemon.shared.lock().unwrap();
     s.auth.one_mut().refresh_token = Some("rt-old".into());
-    s.auth.rename("", "test-user");
+    s.auth.identify(TEST_ID, "test-user");
     s.auth.keyring = "ok".into();
 }
 
 /// The sessions [`logged_in`] leaves a harness daemon with, for a door:
-/// `test-user`, its refresh token `rt-old`, the keyring `ok`.
+/// `test-user` under [`TEST_ID`], its refresh token `rt-old`, the
+/// keyring `ok`.
 pub(super) fn logged_in_sessions() -> Sessions {
     let mut sessions = Sessions::with(AuthSession {
         refresh_token: Some("rt-old".into()),
         ..AuthSession::default()
     });
-    sessions.rename("", "test-user");
+    sessions.identify(TEST_ID, "test-user");
     sessions.keyring = "ok".into();
     sessions
 }
@@ -1131,6 +1143,7 @@ pub(super) fn on_disk(
 pub(super) fn live_sessions(clock: &ParkingClock) -> Sessions {
     Sessions::with(AuthSession {
         username: Some("Alice#1234".into()),
+        uuid: Some(ALICE_ID.into()),
         access_token: Some("at-test.Alice#1234".into()),
         access_expires_at: Some(clock.wall() + Duration::from_secs(3600)),
         ..AuthSession::default()
@@ -1145,6 +1158,7 @@ pub(super) fn two_accounts() -> Sessions {
     let mut sessions = logged_in_sessions();
     sessions.replace(AuthSession {
         username: Some("other".into()),
+        uuid: Some(OTHER_ID.into()),
         refresh_token: Some("rt-other".into()),
         ..AuthSession::default()
     });

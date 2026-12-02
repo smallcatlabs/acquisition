@@ -363,17 +363,9 @@ pub async fn quote(world: &Path, plan: RefreshPlan) -> Planned {
 /// C10 (an observation never spawns): [`quote`] under another bound,
 /// for a test that stages a wedged peer.
 pub async fn quote_within(world: &Path, plan: RefreshPlan, limit: Duration) -> Planned {
-    let Some(account) = plan.account_name.clone() else {
-        // `with_quote` requires the quote to name exactly the plan's
-        // account; with no name on record there is nothing to quote as.
-        return Planned {
-            plan,
-            ages: PlanAges::default(),
-            quote_note: Some(QuoteNote::NoAccountName),
-            notes: PlanNotes::default(),
-            uncovered_tabs: None,
-        };
-    };
+    // C210 (an account is its id on the socket): the quote is asked for
+    // under the plan's account id, which `with_quote` requires it to name
+    let account = plan.account_uuid.clone();
     let jobs: Vec<QuoteJob> = plan
         .actions
         .iter()
@@ -438,9 +430,6 @@ pub async fn quote_within(world: &Path, plan: RefreshPlan, limit: Duration) -> P
 /// and the JSON `quote_note` is that sentence on every surface.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum QuoteNote {
-    /// The facts record no account name, and a quote names exactly the
-    /// plan's account.
-    NoAccountName,
     /// No daemon runs: the common case, without an OS error — a plan
     /// never spawns a daemon, so whether spawning is allowed is beside
     /// the point.
@@ -462,9 +451,6 @@ pub enum QuoteNote {
 impl std::fmt::Display for QuoteNote {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            QuoteNote::NoAccountName => {
-                f.write_str("no quote: the facts record no account name to quote as")
-            }
             QuoteNote::NoDaemon => f.write_str(
                 "no quote: no daemon running (the plan needs none; a running daemon adds its ETA)",
             ),
@@ -709,7 +695,7 @@ impl Opened {
             ));
         }
         let facts = self.snapshot(plan.realm, &plan.league)?;
-        let (mut unspent, mut spent) = plan.unspent(&facts, &[], &username);
+        let (mut unspent, mut spent) = plan.unspent(&facts, &[]);
         if !unspent.is_empty() {
             if client.is_none() {
                 *client = Some(frontend.connect().await?);
@@ -717,7 +703,7 @@ impl Opened {
             if let Some(connected) = client.as_mut() {
                 let jobs = crate::jobs::every(connected, ListState::Open).await?;
                 let facts = self.snapshot(plan.realm, &plan.league)?;
-                (unspent, spent) = plan.unspent(&facts, &jobs, &username);
+                (unspent, spent) = plan.unspent(&facts, &jobs);
             }
         }
         // C53: each fetch that spent a request said as an age at the
@@ -760,13 +746,15 @@ impl Opened {
             "apply",
             apply_params_of(&unspent, max_requests),
             0,
-            Some(&username),
+            // C210: the job is submitted under the plan's account id,
+            // which `check_spendable` found to be this door's account
+            Some(&plan.account_uuid),
         )
         .await?;
         Ok((
             Apply::Submitted(Submitted {
                 job_id,
-                account: username,
+                account: plan.account_uuid.clone(),
                 requests: unspent.len(),
                 spent,
                 skipped,

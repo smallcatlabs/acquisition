@@ -1012,15 +1012,20 @@ impl Lock {
 ///   without it;
 /// - `blocked`, the Cloudflare block mark (C129), honoured by every
 ///   daemon;
-/// - `refresh_failed_by_account`, the dead-grant marks (C24), which
-///   persist across restarts and clear on login or logout, never on a
-///   reset;
-/// - `closed_routes`, the routes a run of invalid answers closed (C190),
-///   honoured by every daemon and cleared by a reset.
+/// - `refresh_failed_by_id`, the dead-grant marks (C24), which persist
+///   across restarts and clear on login or logout, never on a reset;
+/// - `closed_routes_by_id`, the routes a run of invalid answers closed
+///   (C190), honoured by every daemon and cleared by a reset.
 ///
-/// A field this build does not know is a later build's owner: it is
-/// carried in [`RailsState::unknown`] and written back unchanged, so an
-/// older daemon or reset never erases it.
+/// Both are filed under the account's id (C211, what a daemon remembers
+/// is filed under the id). An earlier build filed them under the
+/// account's name, as `refresh_failed_by_account` and `closed_routes`:
+/// those are read by no daemon and cleared by no reset, and ride with
+/// the unknown fields.
+///
+/// A field this build does not know is a later build's owner, or an
+/// earlier build's: it is carried in [`RailsState::unknown`] and written
+/// back unchanged, so an older daemon or reset never erases it.
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RailsState {
     #[serde(default)]
@@ -1028,14 +1033,21 @@ pub struct RailsState {
     /// C129: the block mark's cause (status, method, route and time).
     #[serde(default)]
     pub blocked: Option<String>,
-    /// Per account (username → cause). The pre-multi-account file had one
-    /// `refresh_failed` string; it is honoured by no daemon (one re-login)
-    /// and carried with the unknown fields.
+    /// Per account (id → cause). The file of an earlier build had
+    /// `refresh_failed_by_account` (username → cause), and before it one
+    /// `refresh_failed` string; each is honoured by no daemon (one
+    /// re-login) and carried with the unknown fields.
     #[serde(default)]
-    pub refresh_failed_by_account: std::collections::HashMap<String, String>,
-    /// C190: by endpoint key (`stash@Alice#1234`), each route a run of
-    /// invalid answers closed. Absent from the file when none is.
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub refresh_failed_by_id: std::collections::HashMap<String, String>,
+    /// C190: by endpoint key (`stash@<account id>`), each route a run of
+    /// invalid answers closed. Absent from the file when none is. An
+    /// earlier build's `closed_routes`, keyed by the account's name, is
+    /// carried with the unknown fields.
+    #[serde(
+        default,
+        rename = "closed_routes_by_id",
+        skip_serializing_if = "std::collections::BTreeMap::is_empty"
+    )]
     pub closed_routes: std::collections::BTreeMap<String, RouteClosure>,
     /// Every field this build does not know, kept for the build that does.
     #[serde(flatten)]
@@ -1068,7 +1080,7 @@ impl RailsState {
     pub fn holds_nothing(&self) -> bool {
         self.tripped.is_none()
             && self.blocked.is_none()
-            && self.refresh_failed_by_account.is_empty()
+            && self.refresh_failed_by_id.is_empty()
             && self.closed_routes.is_empty()
             && self.unknown.is_empty()
     }

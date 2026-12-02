@@ -1776,7 +1776,6 @@ fn summarize_skipped_tabs(plan: &RefreshPlan, audit: bool) -> String {
 fn render_decision_quote_note(note: &QuoteNote) -> String {
     let cause = match note {
         QuoteNote::NoDaemon => "no daemon running".to_string(),
-        QuoteNote::NoAccountName => "the facts record no account name to quote as".into(),
         QuoteNote::Timeout(limit) => format!("the daemon did not answer within {limit:?}"),
         QuoteNote::Rejected(e) => format!("daemon quote rejected: {e}"),
         QuoteNote::NotLoggedIn(why) | QuoteNote::Other(why) => why.clone(),

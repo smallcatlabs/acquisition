@@ -167,7 +167,7 @@ async fn c148_hello_is_answered_while_a_refresh_saves() {
     );
     let (token, _) = refresh.await.unwrap().expect("the refresh lands");
     assert_eq!(token, "at-test-user");
-    assert_eq!(keyring_of(&daemon, "test-user"), "ok");
+    assert_eq!(keyring_of(&daemon, TEST_ID), "ok");
     serving.abort();
     bound.remove_if_still_ours();
     assert_journal_matches_wire(&log_path, &wire_methods(&sent_log));
@@ -190,7 +190,7 @@ async fn c148_a_permit_holder_reads_the_installed_token_while_the_save_blocks() 
         let url = format!("{base}/profile");
         answered(async move {
             let expected = "at-old".into();
-            let bearer = SessionBearer::new(&daemon, "test-user", &expected);
+            let bearer = SessionBearer::new(&daemon, Some(TEST_ID), "test-user", &expected);
             let ready = daemon.choke.now();
             daemon
                 .choke
@@ -207,7 +207,7 @@ async fn c148_a_permit_holder_reads_the_installed_token_while_the_save_blocks() 
         .shared
         .try_lock()
         .ok()
-        .and_then(|s| s.auth.find("test-user").map(|x| x.keyring.clone()));
+        .and_then(|s| s.auth.find(TEST_ID).map(|x| x.keyring.clone()));
     held.release.send(()).unwrap();
 
     let refused = carried.expect("the bearer is read while the save is held");
@@ -223,7 +223,7 @@ async fn c148_a_permit_holder_reads_the_installed_token_while_the_save_blocks() 
     assert_eq!(mark_under_the_read.as_deref(), Some("saving"));
     let (token, _) = refresh.await.unwrap().expect("the refresh lands");
     assert_eq!(token, "at-test-user");
-    assert_eq!(keyring_of(&daemon, "test-user"), "ok");
+    assert_eq!(keyring_of(&daemon, TEST_ID), "ok");
     assert_journal_matches_wire(&log_path, &wire_methods(&sent_log));
     finish_harness(None, &log_path);
 }
@@ -247,7 +247,7 @@ async fn c148_status_answers_and_a_second_login_is_refused_while_a_login_lands()
         d.credential_store = store.clone();
         d.store_dir = Some(store_dir.to_path_buf());
     }
-    daemon.shared.lock().unwrap().auth.by_account.clear();
+    daemon.shared.lock().unwrap().auth.by_id.clear();
     let generation = daemon.begin_auth_flow();
     daemon
         .stage_auth_flow(
@@ -310,7 +310,7 @@ async fn c148_status_answers_and_a_second_login_is_refused_while_a_login_lands()
     }
     assert!(landing.await.unwrap(), "the first login registered");
     let s = daemon.shared.lock().unwrap();
-    assert_eq!(s.auth.find("Alice#1").unwrap().keyring, "ok");
+    assert_eq!(s.auth.find("u-a").unwrap().keyring, "ok");
     assert_eq!(s.auth.flow_result, Some(Ok("Alice#1".to_string())));
     assert!(s.auth.pending.is_none());
     drop(s);
@@ -343,7 +343,7 @@ async fn c148_a_stop_waits_for_a_logout_whose_clear_is_held() {
     let dir = TestPath::dir();
     Index::load(&dir)
         .unwrap()
-        .record_login("test-user", "u-1", true, 1, &[])
+        .record_login("test-user", TEST_ID, true, 1, &[])
         .unwrap();
     {
         let d = Arc::get_mut(&mut daemon).unwrap();
@@ -357,7 +357,7 @@ async fn c148_a_stop_waits_for_a_logout_whose_clear_is_held() {
             daemon
                 .handle_request(
                     Request::AuthLogout {
-                        account: Some("test-user".into()),
+                        account: Some(TEST_ID.into()),
                     },
                     &mut None,
                 )
@@ -421,7 +421,7 @@ async fn c148_a_token_rejected_while_its_save_is_held_is_not_handed_out_again() 
             .reject_access_token(&"at-test-user".into())
             .map(|(username, _)| username)
             .as_deref(),
-        Some("test-user"),
+        Some(TEST_ID),
         "the installed token is rejected while its save is held"
     );
 
@@ -726,7 +726,7 @@ async fn c148_hello_and_the_status_documents_answer_while_the_restore_reads() {
     .expect("the restore lands once released");
     {
         let s = daemon.shared.lock().unwrap();
-        let session = s.auth.find("test-user").expect("restored");
+        let session = s.auth.find("u-1").expect("restored");
         assert_eq!(
             session
                 .access_token
@@ -779,7 +779,7 @@ async fn c148_a_submit_that_needs_a_session_waits_for_the_restore() {
         panic!("submitted, not refused: {response:?}")
     };
     let (info, _) = held_job(&daemon, id);
-    assert_eq!(info.account.as_deref(), Some("test-user"));
+    assert_eq!(info.account.as_deref(), Some("u-1"));
     finish_harness(None, &log_path);
 }
 
@@ -809,7 +809,7 @@ async fn c148_the_dispatcher_the_idle_verdict_and_the_drain_hold_for_the_restore
             json!({}),
             0,
             "client".into(),
-            Some("test-user".into()),
+            Some("u-1".into()),
         )
         .unwrap();
     let picked_while_reading = daemon.pick_runnable();

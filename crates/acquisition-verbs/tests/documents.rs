@@ -20,7 +20,7 @@ use acquisition_store::{
     SYNC_POLICY_SCOPE, Store, annotations_path,
 };
 use acquisition_verbs::jobs::job_info;
-use acquisition_verbs::refresh::{NOTHING_TO_DO, StoreChanges, compile, quote, spent_phrase};
+use acquisition_verbs::refresh::{NOTHING_TO_DO, StoreChanges, spent_phrase};
 use acquisition_verbs::refusal::Way;
 use acquisition_verbs::{
     Account, Apply, DaemonReport, Door, Fault, Frontend, Job, JobResult, Jobs, Opened,
@@ -229,8 +229,8 @@ fn no_index_file_is_not_logged_in_with_an_empty_list() {
 /// C121 with #374: several to pick from, none named or a bare name two
 /// discriminators share, is `ambiguous_account` with each account's row
 /// as the accounts listing answers it, two entries of one name (a rename
-/// the index has not caught up with) each its own, offered by its uuid;
-/// the full name picks one.
+/// the index has not caught up with), exactly or case aside, each its
+/// own, offered by its uuid; the full name picks one.
 #[test]
 fn several_to_pick_from_is_ambiguous_with_each_accounts_row() {
     let s = scratch();
@@ -266,6 +266,19 @@ fn several_to_pick_from_is_ambiguous_with_each_accounts_row() {
         );
         let picked = f.account(Some(uuid)).unwrap();
         assert_eq!(picked.entry.uuid.as_deref(), Some(uuid));
+    }
+    // two names differing only in case are one name to a selector
+    // (C210): each is still its own entry, offered by its id
+    login(&s.mock, "alice#2", "u-1");
+    for typed in ["Alice#2", "alice#2", "alice"] {
+        let fault = f.account(Some(typed)).unwrap_err();
+        assert_eq!(fault.kind(), "ambiguous_account", "{typed}");
+        let ways = acquisition_verbs::refusal::fault_ways(&fault, false);
+        let offered: Vec<&Way> = ways.iter().map(|way| &way.0).collect();
+        let by_id = |uuid: &str| Way::Again {
+            account: uuid.into(),
+        };
+        assert_eq!(offered, [&by_id("u-1"), &by_id("u-2")], "{typed}");
     }
 }
 
@@ -306,21 +319,24 @@ fn a_selector_matching_none_is_unknown_account_with_the_known() {
     );
 }
 
-/// C51 with C3: a job names its account, picked at the frontend's door
-/// before any daemon is reached, so a job's refusal spawns none: none
-/// known, a name the index never held and several unpicked are the
-/// door's faults, as a reading verb gives them, a kind that needs no
-/// account included once it names one; a selector the door admits is
-/// sent as typed, the identity it names; a kind that needs no account and
-/// names none is judged by no index; an index that cannot be read is the
-/// store's refusal. The door
-/// reads the index alone (`job_account` holds no client), so a session
-/// live in a daemon whose index was removed is refused as none known,
-/// and one whose index was replaced is the daemon's to judge as a
-/// session, never the account another index names (#300).
+/// C51 with C3 and C210: a job names its account by its id, picked at
+/// the frontend's door before any daemon is reached, so a job's refusal
+/// spawns none: none known, a name the index never held and several
+/// unpicked are the door's faults, as a reading verb gives them, a kind
+/// that needs no account included once it names one; whatever selector
+/// the door admits (none among one account, the name without its
+/// discriminator, the full name, the id), the id of the account it picks
+/// is what is sent, never what was typed; an entry holding no id is
+/// refused `not_logged_in` with the login that records one, as nothing
+/// names its account to a daemon; a kind that needs no account and names
+/// none is judged by no index; an index that cannot be read is the
+/// store's refusal. The door reads the index alone (`job_account` holds
+/// no client), so a session live in a daemon whose index was removed is
+/// refused as none known, and one whose index was replaced is the
+/// daemon's to judge by the id the new index sends (#300).
 #[test]
 fn c51_a_job_names_its_account_picked_at_the_door() {
-    use acquisition_verbs::jobs::job_account;
+    use acquisition_verbs::jobs::{job_account, session_account};
     let s = scratch();
     let f = frontend(&s.mock);
     let refused = |selector| job_account(&f, "stashes", selector).unwrap_err().kind();
@@ -328,20 +344,31 @@ fn c51_a_job_names_its_account_picked_at_the_door() {
     assert_eq!(job_account(&f, "sleep", None).unwrap(), None);
     assert_eq!(job_account(&f, "fetch", None).unwrap(), None, "mock");
     login(&s.mock, USER, UUID);
-    assert_eq!(
-        job_account(&f, "stashes", None).unwrap().as_deref(),
-        Some(USER)
-    );
-    for typed in ["alice", UUID] {
-        let named = job_account(&f, "stashes", Some(typed)).unwrap();
-        assert_eq!(named.as_deref(), Some(typed));
+    for typed in [None, Some("alice"), Some(USER), Some(UUID)] {
+        let named = job_account(&f, "stashes", typed).unwrap();
+        assert_eq!(named.as_deref(), Some(UUID), "{typed:?}");
+        assert_eq!(session_account(&f, typed).unwrap(), UUID, "{typed:?}");
     }
     assert_eq!(refused(Some("bob")), "unknown_account");
     let sleep = job_account(&f, "sleep", Some("bob")).unwrap_err();
     assert_eq!(sleep.kind(), "unknown_account");
     login(&s.mock, "Bob#9", "u-bob");
     assert_eq!(refused(None), "ambiguous_account");
-    std::fs::write(s.mock.join("accounts.json"), "not json").unwrap();
+    // an entry an earlier build wrote with no id: picked by its name,
+    // and refused with the login that records its id
+    let path = s.mock.join("accounts.json");
+    let mut index: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    for entry in index["accounts"].as_array_mut().unwrap() {
+        if entry["username"] == "Bob#9" {
+            entry.as_object_mut().unwrap().shift_remove("uuid");
+        }
+    }
+    std::fs::write(&path, index.to_string()).unwrap();
+    let fault = job_account(&f, "stashes", Some("bob")).unwrap_err();
+    assert_eq!(fault.kind(), "not_logged_in", "{fault}");
+    let next = fault.fields()["next"].as_str().unwrap().to_string();
+    assert!(next.contains("acq auth`"), "{next}");
+    std::fs::write(&path, "not json").unwrap();
     assert_eq!(refused(None), "store");
 }
 
@@ -786,7 +813,7 @@ fn c53_a_plans_ages_stand_beside_an_envelope_that_round_trips_unchanged() {
         .with_quote(Quote {
             observed_at: 2_010,
             provider: bare.provider.clone(),
-            account: bare.account_name.clone(),
+            account: Some(bare.account_uuid.clone()),
             halted: None,
             work,
             scopes: vec![acquisition_protocol::protocol::QuoteScope {
@@ -972,28 +999,6 @@ fn the_spent_phrase_names_the_jobs_holding_a_request() {
     assert_eq!(
         spent_phrase(&spent, 130),
         "1 fetched after it was compiled, the latest 30s ago, 1 waiting or running in job 4"
-    );
-}
-
-/// The quote's one sentence for a plan with no account name to quote
-/// as: no daemon is asked.
-#[tokio::test]
-async fn a_plan_with_no_account_name_is_quoted_with_its_note() {
-    let s = scratch();
-    let opened = opened(&s.mock);
-    let mut snapshot = opened
-        .facts
-        .refresh_snapshot("pc", "Standard", &opened.intent)
-        .unwrap();
-    snapshot.account_name = None;
-    let plan = compile("mock", &snapshot, USER, 2_000).unwrap();
-    assert_eq!(plan.account_name, None);
-    let planned = quote(&opened.account.frontend.root, plan).await;
-    assert_eq!(planned.quote_note, Some(QuoteNote::NoAccountName));
-    // The JSON note is the sentence, on every surface.
-    assert_eq!(
-        serde_json::to_value(&planned).unwrap()["quote_note"],
-        json!("no quote: the facts record no account name to quote as")
     );
 }
 
@@ -3742,7 +3747,7 @@ async fn populated() -> Vec<(&'static str, Value)> {
         .with_quote(acquisition_protocol::protocol::Quote {
             observed_at: now,
             provider: bare.provider.clone(),
-            account: bare.account_name.clone(),
+            account: Some(bare.account_uuid.clone()),
             halted: None,
             work,
             scopes: vec![acquisition_protocol::protocol::QuoteScope {

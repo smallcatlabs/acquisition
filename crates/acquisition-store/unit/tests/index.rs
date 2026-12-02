@@ -19,7 +19,8 @@ fn round_trip_and_resolution() {
         idx.resolve(Some("Ali")),
         Err(Resolve::NotFound("Ali".into()))
     );
-    idx.set_uuid("Bob#0001", "u-bob").unwrap();
+    idx.record_login("Bob#0001", "u-bob", false, 20, &[])
+        .unwrap();
     assert_eq!(idx.resolve(Some("u-bob")).unwrap().username, "Bob#0001");
     // Reload from disk: same content; persisted order is by recency.
     let idx = Index::load(dir).unwrap();

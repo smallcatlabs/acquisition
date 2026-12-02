@@ -67,6 +67,20 @@ pub(crate) async fn connect_as(cx: &Ctx, kind: &str) -> Result<(Client, Option<S
     Ok((connect(cx).await?, account))
 }
 
+/// C210 (an account is its id on the socket): the account a session
+/// verb (`auth check`, `auth logout`) names to the daemon: the id of the
+/// one `--account` picks at the door, or none where none is typed, which
+/// the daemon reads as it reads a job's.
+fn session_account(cx: &Ctx) -> Result<Option<String>> {
+    let Some(selector) = cx.account.as_deref() else {
+        return Ok(None);
+    };
+    Ok(Some(acquisition_verbs::jobs::session_account(
+        &cx.frontend,
+        Some(selector),
+    )?))
+}
+
 /// The running daemon, for a verb that observes it or acts on it (C10):
 /// never spawns or replaces. Absence and a mismatch are faults the CLI
 /// words; `daemon status` renders the same observation as states, and
@@ -106,8 +120,10 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 Ok(())
             }
             Some(AuthCmd::Check) => {
+                // C210: a named account goes to the daemon as its id,
+                // picked at the door before a daemon is reached
+                let account = session_account(cx)?;
                 let mut client = connect(cx).await?;
-                let account = cx.account.clone();
                 match client.request(&Request::AuthCheck { account }).await? {
                     Response::Error { kind, message } => {
                         Err(anyhow::Error::from(DaemonError { kind, message })
@@ -122,13 +138,11 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 }
             }
             Some(AuthCmd::Logout) => {
+                let id = session_account(cx)?;
                 let mut client = attach(cx).await?;
+                // the JSON echoes the selector as it was typed
                 let account = cx.account.clone();
-                let answer = client
-                    .request(&Request::AuthLogout {
-                        account: account.clone(),
-                    })
-                    .await?;
+                let answer = client.request(&Request::AuthLogout { account: id }).await?;
                 match answer {
                     // C144: what the keyring did is the answer's field,
                     // never read from a sentence. An older daemon's bare

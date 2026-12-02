@@ -21,7 +21,7 @@ applying 2 requests as job <j1>
 job <j1> done: 2 requests, 2 done (jobs <j2>–<j3>)
 changed: no items — 2 responses recorded, nothing added, changed, moved, or removed
 --- stderr
-job <j1> (alice): 2/2 done; submitted <age> ago, started <age> ago, finished <age> ago
+job <j1> (00000000-0000-4000-8000-000005899680): 2/2 done; submitted <age> ago, started <age> ago, finished <age> ago
 
 $ acq refresh --tabs mape --deep
 # holds "pages of \"Maps (empty)\": none to fetch on record — its fetch lists any it has, and one that lists none means it has none"
@@ -44,4 +44,4 @@ applying 2 requests as job <j4>
 job <j4> done: 2 requests, 2 done (jobs <j5>–<j6>)
 changed: no items — 2 responses recorded, nothing added, changed, moved, or removed
 --- stderr
-job <j4> (alice): 2/2 done; submitted <age> ago, started <age> ago, finished <age> ago
+job <j4> (00000000-0000-4000-8000-000005899680): 2/2 done; submitted <age> ago, started <age> ago, finished <age> ago

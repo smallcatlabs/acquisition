@@ -173,30 +173,30 @@ impl Daemon {
 
     /// C144 — the staged login's access token, handed out to the login's
     /// own profile job alone: the job `Staging::profile_job` names, which
-    /// the daemon submitted and marked where it was inserted. That job
-    /// must use the *new* tokens (the account may have no registered
-    /// session yet, or a dead one being replaced). Any other job, a
-    /// client's `profile` for the same account included, gets `None` and
-    /// runs on the account's session, or fails `not_logged_in` when there
-    /// is none.
-    pub(super) fn staged_profile_token(
-        &self,
-        job: JobId,
-        account: Option<&str>,
-    ) -> Option<(auth::Secret, String)> {
+    /// the daemon submitted and marked where it was inserted, found by
+    /// the job alone (C210: it names no account, no id existing yet).
+    /// That job must use the *new* tokens (the account may have no
+    /// registered session yet, or a dead one being replaced). Any other
+    /// job, a client's `profile` for the same account included, gets
+    /// `None` and runs on the account's session, or fails `not_logged_in`
+    /// when there is none.
+    pub(super) fn staged_profile_token(&self, job: JobId) -> Option<(auth::Secret, String)> {
         let s = self.shared.lock().unwrap();
         s.auth
             .staging
             .as_ref()
-            .filter(|st| st.profile_job == Some(job) && Some(st.username.as_str()) == account)
+            .filter(|st| st.profile_job == Some(job))
             .map(|st| (st.access_token.clone(), st.username.clone()))
     }
 
     /// Submit the login's profile job as the daemon (C136, the daemon's own
     /// submitter) and mark it on the staging slot of `generation` in the
-    /// same critical section that inserts it (C144). A slot a newer flow
-    /// replaced is not marked: its job then runs on the session like any
-    /// other, and the stale flow's completion is ignored.
+    /// same critical section that inserts it (C144). C210: the job names
+    /// no account, the one send made before the account's id is known,
+    /// so its route's key is `profile` alone (C211). A slot a newer flow
+    /// replaced is not marked: its job then finds no staged token and
+    /// fails unsent (`render_then_authenticate`), and the stale flow's
+    /// completion is ignored.
     pub(super) fn submit_login_profile(
         &self,
         generation: u64,
@@ -207,7 +207,7 @@ impl Daemon {
             json!({}),
             LOGIN_PRIORITY,
             DAEMON_SUBMITTER.into(),
-            Some(username.to_string()),
+            None,
             false,
             |s, id| {
                 if let Some(staging) = s
@@ -356,7 +356,9 @@ impl Daemon {
                     Ok(()) => {
                         // A re-login replaces the account's old session here
                         // — not before — so generations advance and an
-                        // in-flight refresh for it lands stale.
+                        // in-flight refresh for it lands stale. The session
+                        // is the id's (C210): a login under a name GGG
+                        // changed replaces the account's one session.
                         let session = s.auth.replace(AuthSession {
                             username: Some(username.to_string()),
                             uuid: Some(uuid.to_string()),
@@ -390,8 +392,10 @@ impl Daemon {
             }
             Done::Registered { warning } => {
                 // Only a completed login clears the dead-grant mark: until
-                // here the keyring still held the rejected token.
-                self.rails().clear_refresh_failed(username);
+                // here the keyring still held the rejected token. The
+                // mark is the id's (C211), so the login that brings the
+                // account back under another name clears it.
+                self.rails().clear_refresh_failed(uuid);
                 self.announce_trip();
                 // A probe that failed for lack of a session would succeed
                 // now; don't make the user sit out the cooldown.
@@ -500,11 +504,13 @@ impl Daemon {
         }
     }
 
-    /// `acq auth logout`: drop a live session (the named account's, or the
-    /// sole one), its keyring entries and its dead-grant mark; a selector
-    /// that names no live session but a known account forgets it — its
-    /// keyring entries cleared, its index entry marked not persisted, the
-    /// live sessions untouched. C144, one landing: the live-or-known
+    /// `acq auth logout`: drop a live session (the account's whose id is
+    /// named, or the sole one), its keyring entries and its dead-grant
+    /// mark; an id that names no live session but a known account
+    /// forgets it — its keyring entries cleared, its index entry marked
+    /// not persisted, the live sessions untouched. C210: the account is
+    /// named by its id, compared whole; a string that is no id the index
+    /// holds is `unknown_account`. C144, one landing: the live-or-known
     /// decision, the index read, every clear and the index write happen
     /// under one hold of `credentials`, the lock a login persists under,
     /// so no login lands between the decision and the mark. C148: the
@@ -513,67 +519,36 @@ impl Daemon {
     /// sessions; the clears and the write run under `credentials` alone.
     /// It blocks: the request handler runs it on a blocking thread
     /// ([`Self::logout_blocking`]). The account's index entry is found by
-    /// its uuid (the session's, or the one the selector resolves to
-    /// through the index), never by a username a rename may have moved,
-    /// and every name a keyring entry may be under is cleared: the
-    /// entry's username and held names, and the session's own name. The
-    /// index then holds each name whose clear failed, releases each that
-    /// succeeded and marks the account not persisted, in one write. Every
-    /// result reaches the caller (`settle`).
+    /// its id, never by a username a rename may have moved, and every
+    /// name a keyring entry may be under is cleared: the entry's username
+    /// and held names, and the session's own name. The index then holds
+    /// each name whose clear failed, releases each that succeeded and
+    /// marks the account not persisted, in one write. Every result
+    /// reaches the caller (`settle`).
     pub(super) fn logout(&self, account: Option<&str>) -> Result<KeyringOutcome, Refusal> {
         let credentials = self.hold_credentials();
-        let named = |x: &AuthSession| (x.username.clone().unwrap_or_default(), x.uuid.clone());
         let live = {
             let mut s = self.shared.lock().unwrap();
-            let live = match account {
-                None => s.auth.get(None).map(named),
-                Some(req) => s
-                    .auth
-                    .matching(req)
-                    .and_then(|found| found.map(named).ok_or_else(|| no_session(req))),
-            };
-            if let Ok((username, _)) = &live {
-                s.auth.drop_session(username);
+            let live = s
+                .auth
+                .get(account)
+                .map(|session| (session.key(), session.username.clone().unwrap_or_default()));
+            if let Ok((key, _)) = &live {
+                s.auth.drop_session(key);
             }
             live
         };
-        let (username, uuid, dropped, entry) = match (live, account) {
-            (Ok((username, uuid)), _) => {
-                let entry = self.store_dir.as_ref().and_then(|dir| {
-                    Index::load(dir)
-                        .ok()?
-                        .find(uuid.as_deref(), &username)
-                        .cloned()
-                });
-                (username, uuid, true, entry)
+        let (id, username, dropped, entry) = match (live, account) {
+            (Ok((id, username)), _) => {
+                let entry = self
+                    .store_dir
+                    .as_ref()
+                    .and_then(|dir| Index::load(dir).ok()?.find(Some(&id), &username).cloned());
+                (id, username, true, entry)
             }
-            (Err(_), Some(selector)) => {
-                let entry = self.known_account(selector)?;
-                // A known account whose uuid a live session carries
-                // under a newer name is that session's logout.
-                let live = {
-                    let mut s = self.shared.lock().unwrap();
-                    let live = entry.uuid.as_ref().and_then(|uuid| {
-                        s.auth
-                            .by_account
-                            .values()
-                            .find(|x| x.uuid.as_ref() == Some(uuid))
-                            .map(named)
-                    });
-                    if let Some((username, _)) = &live {
-                        s.auth.drop_session(username);
-                    }
-                    live
-                };
-                match live {
-                    Some((username, uuid)) => (username, uuid, true, Some(entry)),
-                    None => (
-                        entry.username.clone(),
-                        entry.uuid.clone(),
-                        false,
-                        Some(entry),
-                    ),
-                }
+            (Err(_), Some(id)) => {
+                let entry = self.known_account(id)?;
+                (id.to_string(), entry.username.clone(), false, Some(entry))
             }
             (Err(refusal), None) => return Err(refusal),
         };
@@ -585,18 +560,18 @@ impl Daemon {
         }
         let (cleared, released, failed) = self.clear_account_entries(&names);
         let indexed = self.index_apply(&credentials, |index| {
-            index.settle_keyring_names(uuid.as_deref(), &username, &failed, &released, Some(false))
+            index.settle_keyring_names(Some(&id), &username, &failed, &released, Some(false))
         });
         drop(credentials);
         if dropped {
             // C158: the live session dropped (a forget changes no session).
             self.auth_changed.notify_one();
-            self.rails().clear_refresh_failed(&username);
+            self.rails().clear_refresh_failed(&id);
             self.announce_trip();
         }
         self.settle(Settled {
             username: &username,
-            uuid: uuid.as_deref(),
+            id: &id,
             session_dropped: dropped,
             cleared,
             indexed,
@@ -619,9 +594,10 @@ impl Daemon {
             })
     }
 
-    /// The index entry a selector names, for a forget: the account known
-    /// to the index, or the refusal that says why there is none.
-    fn known_account(&self, selector: &str) -> Result<AccountEntry, Refusal> {
+    /// The index entry of the account `id`, for a forget: the account
+    /// known to the index by that id (C210), or the refusal that says why
+    /// there is none.
+    fn known_account(&self, id: &str) -> Result<AccountEntry, Refusal> {
         let Some(dir) = &self.store_dir else {
             return Err(Refusal::new(
                 ErrorKind::Internal,
@@ -639,23 +615,14 @@ impl Daemon {
                 ),
             )
         })?;
-        index
-            .resolve(Some(selector))
-            .map_err(|e| match e {
-                acquisition_store::Resolve::Ambiguous(_) => {
-                    Refusal::new(ErrorKind::AmbiguousAccount, e.to_string())
-                }
-                // The index's own words quote the selector whole (C127);
-                // a name it never held is no login to make (C121).
-                acquisition_store::Resolve::NotFound(selector) => Refusal::new(
-                    ErrorKind::UnknownAccount,
-                    format!("no account matches {}", describe_str(&selector)),
-                ),
-                acquisition_store::Resolve::Empty => {
-                    Refusal::new(ErrorKind::NotLoggedIn, e.to_string())
-                }
-            })
-            .cloned()
+        if index.entries().is_empty() {
+            return Err(Refusal::new(
+                ErrorKind::NotLoggedIn,
+                acquisition_store::Resolve::Empty.to_string(),
+            ));
+        }
+        // a string that is no id the index holds is no login to make (C121)
+        index.by_id(id).cloned().ok_or_else(|| Self::no_such_id(id))
     }
 
     /// C144 — the answer of a logout (`session_dropped`) or a forget, from
@@ -672,7 +639,7 @@ impl Daemon {
     fn settle(&self, done: Settled<'_>) -> Result<KeyringOutcome, Refusal> {
         let Settled {
             username,
-            uuid,
+            id,
             session_dropped,
             cleared,
             indexed,
@@ -709,12 +676,11 @@ impl Daemon {
                 "the account index could not mark it not persisted ({e}), so a start may still try to restore it"
             ));
         }
-        // The retry names the account by its uuid, a word no shell reads
-        // specially, so it runs as printed whichever shell it is pasted
-        // into, not only the one this daemon was started from (C156); the
-        // username, quoted, only for an entry the index holds no uuid for.
-        let selector = uuid.map_or_else(|| shell_word(username), str::to_string);
-        let retry = format!("`acq auth logout --account {selector}`");
+        // The retry names the account by its id, the one string that
+        // picks it whatever its name is now (C210), written as a word of
+        // the shell it is pasted into (C156): a uuid is one bare, and an
+        // id of any other alphabet is quoted.
+        let retry = format!("`acq auth logout --account {}`", shell_word(id));
         match &cleared {
             Ok(()) => {}
             Err(auth::NotCleared::Off(why)) => but.push(format!(
@@ -738,8 +704,8 @@ impl Daemon {
 /// What a logout or a forget did, for [`Daemon::settle`]'s words.
 struct Settled<'a> {
     username: &'a str,
-    /// The account's uuid, which the retry names where there is one.
-    uuid: Option<&'a str>,
+    /// The account's id, which the retry names.
+    id: &'a str,
     session_dropped: bool,
     cleared: Result<(), auth::NotCleared>,
     indexed: Result<(), String>,

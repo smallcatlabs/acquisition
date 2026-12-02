@@ -48,8 +48,8 @@ use acquisition_protocol::protocol::{ErrorKind, MAX_FRAME_BYTES, Request, Respon
 use acquisition_protocol::{CONTRACT_REVISION, VERSION};
 use acquisition_store::world::{Lock, World};
 use harness::{
-    HANG, acqd_built, compatible_client, every_job, login_in_process, open_list, session,
-    start_daemon_in_process, wait_all_terminal,
+    HANG, acqd_built, compatible_client, every_job, indexed_id, login_in_process, open_list,
+    session, start_daemon_in_process, wait_all_terminal,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncWriteExt, BufReader, ReadHalf, WriteHalf};
@@ -1212,7 +1212,7 @@ async fn c127_a_refusal_quoting_a_huge_client_value_fits_the_response_frame() {
             "a logout of an account nobody knows",
             json!({ "req": "auth_logout", "account": huge }),
             ErrorKind::UnknownAccount,
-            vec!["no account matches", "(a string of", &huge_len],
+            vec!["no account has the id", "(a string of", &huge_len],
         ),
     ];
     for (what, request, kind, said) in cases {
@@ -1516,9 +1516,7 @@ async fn c85_error_kinds_classify_the_domain_failures_a_client_can_stage() {
     assert_eq!(kind, ErrorKind::Refused);
     assert!(message.contains("ps5"), "{message}");
 
-    // Several sessions and no selector: ambiguous, never guessed. A bare
-    // name two of them share is ambiguous too (C51); the full name
-    // selects.
+    // Several sessions and no selector: ambiguous, never guessed.
     login_in_process(&mut client, Some("Alice#1234")).await;
     login_in_process(&mut client, Some("Alice#5678")).await;
     let (kind, message) = kind_of(
@@ -1544,38 +1542,66 @@ async fn c85_error_kinds_classify_the_domain_failures_a_client_can_stage() {
             .unwrap(),
     );
     assert_eq!(kind, ErrorKind::AmbiguousAccount);
-    for request in [
-        Request::Submit {
-            kind: "stashes".into(),
-            params: json!({ "league": "Standard" }),
-            priority: 0,
-            submitted_by: "contract".into(),
-            account: Some("alice".into()),
-        },
-        Request::Quote {
-            jobs: vec![],
-            account: Some("alice".into()),
-        },
-        Request::AuthCheck {
-            account: Some("alice".into()),
-        },
-        Request::AuthLogout {
-            account: Some("alice".into()),
-        },
-    ] {
-        let (kind, message) = kind_of(client.request(&request).await.unwrap());
-        assert_eq!(kind, ErrorKind::AmbiguousAccount, "{request:?}");
-        assert!(message.contains("Alice#1234, Alice#5678"), "{message}");
+    // C210: a request names its account by its id. A live session's
+    // username, whole or without its discriminator, is no id, so each of
+    // the four requests that take an account answers `unknown_account`,
+    // whichever of the two sessions the name would have picked.
+    let four = |account: &str| {
+        [
+            Request::Submit {
+                kind: "stashes".into(),
+                params: json!({ "league": "Standard" }),
+                priority: 0,
+                submitted_by: "contract".into(),
+                account: Some(account.into()),
+            },
+            Request::Quote {
+                jobs: vec![],
+                account: Some(account.into()),
+            },
+            Request::AuthCheck {
+                account: Some(account.into()),
+            },
+            Request::AuthLogout {
+                account: Some(account.into()),
+            },
+        ]
+    };
+    for name in ["alice", "Alice#5678"] {
+        for request in four(name) {
+            let (kind, message) = kind_of(client.request(&request).await.unwrap());
+            assert_eq!(kind, ErrorKind::UnknownAccount, "{request:?}");
+            assert!(
+                message.contains("by its id, never by its name") && !message.contains("--"),
+                "{message}"
+            );
+        }
     }
-    submitted(
-        submit(
-            &mut client,
-            "stashes",
-            json!({ "league": "Standard" }),
-            Some("Alice#5678"),
-        )
-        .await,
-    );
+    // By its id each is served, and the job reads the id as its account.
+    // The id is the index's: a session's status carries none.
+    let id = indexed_id(&s.base, "Alice#5678");
+    let [submit_it, quote, check, logout] = four(&id);
+    let job = submitted(client.request(&submit_it).await.unwrap());
+    match client.request(&Request::Status { id: job }).await.unwrap() {
+        Response::Status { job } => assert_eq!(job.account.as_deref(), Some(id.as_str())),
+        other => panic!("{other:?}"),
+    }
+    match client.request(&quote).await.unwrap() {
+        Response::Quote { quote } => assert_eq!(quote.account.as_deref(), Some(id.as_str())),
+        other => panic!("{other:?}"),
+    }
+    let answer = client.request(&check).await.unwrap();
+    assert!(matches!(answer, Response::Auth { .. }), "{answer:?}");
+    let answer = client.request(&logout).await.unwrap();
+    assert!(matches!(answer, Response::Ack { .. }), "{answer:?}");
+    // the session it named is gone, an id the index still holds, and the
+    // one beside it under the same bare name stands
+    let (kind, _) = kind_of(client.request(&check).await.unwrap());
+    assert_eq!(kind, ErrorKind::NotLoggedIn);
+    let other = indexed_id(&s.base, "Alice#1234");
+    let [_, _, check, _] = four(&other);
+    let answer = client.request(&check).await.unwrap();
+    assert!(matches!(answer, Response::Auth { .. }), "{answer:?}");
 }
 
 /// C83: a daemon exiting removes the socket file it bound and never a

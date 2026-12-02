@@ -64,7 +64,7 @@ fn n6_integration_stress_mixes_policies_refresh_rotation_and_cancellation_under_
         {
             let mut shared = daemon.shared.lock().unwrap();
             shared.auth.one_mut().refresh_token = Some("rt-old".into());
-            shared.auth.rename("", "old-user");
+            shared.auth.identify("uuid-old-user", "old-user");
             shared.auth.one_mut().access_token = Some("at-established".into());
             shared.auth.one_mut().access_expires_at =
                 Some(clock.wall() + Duration::from_secs(3600));

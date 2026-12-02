@@ -1064,7 +1064,7 @@ fn a_quote_enriches_a_plan_optionally_and_must_speak_about_it() {
     let bare = plan(&s, &all_policy_value(60), 5000);
     assert_eq!(bare.quote, None, "compiling never fills the quote");
     assert_eq!(bare.logical_requests, 2, "{:?}", bare.actions);
-    assert!(bare.account_name.is_some(), "the plan is account-bound");
+    assert_eq!(bare.account_uuid, "u-1", "the plan is account-bound");
     // The quote's verifiable work basis: exactly the plan's actions
     // rendered as job tuples, in order.
     let work: Vec<QuoteJob> = bare
@@ -1081,7 +1081,8 @@ fn a_quote_enriches_a_plan_optionally_and_must_speak_about_it() {
     let quote = Quote {
         observed_at: 5000,
         provider: bare.provider.clone(),
-        account: bare.account_name.clone(),
+        // C210: a quote names its account by its id, as the plan does
+        account: Some(bare.account_uuid.clone()),
         halted: None,
         work: work.clone(),
         scopes: vec![QuoteScope {
@@ -1121,8 +1122,15 @@ fn a_quote_enriches_a_plan_optionally_and_must_speak_about_it() {
     tampered["quote"]["provider"] = json!("ggg");
     assert!(RefreshPlan::from_value(&tampered).is_err());
     let mut other_account = quote.clone();
-    other_account.account = Some("mallory#9999".into());
+    other_account.account = Some("u-mallory".into());
     assert!(bare.clone().with_quote(other_account).is_err());
+    // The plan's own account by its name is no quote for its id: an
+    // earlier build's quote, and what no daemon answers now.
+    let mut by_name = quote.clone();
+    by_name.account = bare.account_name.clone();
+    assert!(by_name.account.is_some());
+    let err = bare.clone().with_quote(by_name).unwrap_err();
+    assert!(err.to_string().contains("the account with the id"), "{err}");
     // An accountless quote on an account-bound plan refuses too: it
     // projects someone else's limiter state (`null` is not a wildcard).
     let mut accountless = quote.clone();
@@ -1834,7 +1842,7 @@ fn c111_a_selection_sends_what_was_fetched_in_its_own_second_and_once() {
     };
     let plan = plan_selection("mock", &in_its_second(&s), &selection, SECOND).unwrap();
     assert_eq!(plan.basis.snapshot_taken_at, SECOND);
-    let (unspent, spent) = plan.unspent(&in_its_second(&s), &[], "tom");
+    let (unspent, spent) = plan.unspent(&in_its_second(&s), &[]);
     assert_eq!((unspent.len(), spent.len()), (2, 0), "{spent:?}");
     // the apply's fetches land, in later responses, in the same second
     list(
@@ -1847,7 +1855,7 @@ fn c111_a_selection_sends_what_was_fetched_in_its_own_second_and_once() {
         json!({ "id": "t1", "name": "One", "type": "PremiumStash", "items": [] }),
         SECOND,
     );
-    let (unspent, spent) = plan.unspent(&in_its_second(&s), &[], "tom");
+    let (unspent, spent) = plan.unspent(&in_its_second(&s), &[]);
     assert_eq!((unspent.len(), spent.len()), (0, 2));
 }
 
@@ -1980,7 +1988,7 @@ fn an_open_apply_spends_the_requests_it_lists_and_a_child_is_named_first() {
         job(
             20,
             "apply",
-            "tom",
+            "u-1",
             JobState::Waiting,
             None,
             listed(&[&t1, &t2]),
@@ -1988,22 +1996,17 @@ fn an_open_apply_spends_the_requests_it_lists_and_a_child_is_named_first() {
         job(
             21,
             "stash",
-            "tom",
+            "u-1",
             JobState::Waiting,
             Some(20),
             plan.actions[1].job().1,
         ),
-        job(22, "apply", "tom", JobState::Done, None, listed(&[&t3])),
-        job(
-            23,
-            "apply",
-            "someone-else",
-            JobState::Running,
-            None,
-            listed(&[&t3]),
-        ),
+        job(22, "apply", "u-1", JobState::Done, None, listed(&[&t3])),
+        // C210: a job is its account's by the id; one under the account's
+        // name, as no door sends, is another account's to the plan
+        job(23, "apply", "tom", JobState::Running, None, listed(&[&t3])),
     ];
-    let (unspent, spent) = plan.unspent(&facts, &live, "tom");
+    let (unspent, spent) = plan.unspent(&facts, &live);
     assert_eq!(unspent, plan.actions[2..].to_vec());
     assert_eq!(
         spent,
@@ -2050,7 +2053,7 @@ fn an_action_is_spent_by_a_later_fetch_or_an_open_job_and_by_nothing_else() {
     let taken = plan.basis.snapshot_taken_at;
 
     let facts = snapshot_with(&s, &policy);
-    let (unspent, spent) = plan.unspent(&facts, &[], "tom");
+    let (unspent, spent) = plan.unspent(&facts, &[]);
     assert_eq!((unspent.len(), spent.len()), (3, 0));
 
     // C111, by response and never the clock: t1's fetch
@@ -2079,10 +2082,10 @@ fn an_action_is_spent_by_a_later_fetch_or_an_open_job_and_by_nothing_else() {
         times: Default::default(),
     };
     let live = [
-        job(8, "tom", JobState::Done),
-        job(9, "someone-else", JobState::Waiting),
+        job(8, "u-1", JobState::Done),
+        job(9, "tom", JobState::Waiting),
     ];
-    let (unspent, spent) = plan.unspent(&facts, &live, "tom");
+    let (unspent, spent) = plan.unspent(&facts, &live);
     assert_eq!(unspent, plan.actions[1..].to_vec());
     assert_eq!(
         spent,
@@ -2095,8 +2098,8 @@ fn an_action_is_spent_by_a_later_fetch_or_an_open_job_and_by_nothing_else() {
         }]
     );
 
-    let live = [job(10, "tom", JobState::Waiting)];
-    let (unspent, spent) = plan.unspent(&facts, &live, "tom");
+    let live = [job(10, "u-1", JobState::Waiting)];
+    let (unspent, spent) = plan.unspent(&facts, &live);
     assert_eq!(unspent, plan.actions[1..2].to_vec());
     assert_eq!(
         spent[1].by,
@@ -2135,7 +2138,7 @@ fn a_retired_tab_is_spent_at_its_real_fetch_time() {
     let facts = snapshot_with(&s, &policy);
     // the case staged: the retired tab is in no location to read
     assert!(facts.tabs.iter().all(|t| t.id != "t1"), "{:?}", facts.tabs);
-    let (unspent, spent) = plan.unspent(&facts, &[], "tom");
+    let (unspent, spent) = plan.unspent(&facts, &[]);
     assert!(unspent.is_empty(), "{unspent:?}");
     assert_eq!(
         spent,
@@ -2180,12 +2183,12 @@ fn an_open_job_spelling_no_sub_as_null_spends_the_action_naming_none() {
         eta_seconds: None,
         parent: None,
         retries: 0,
-        account: Some("tom".into()),
+        account: Some("u-1".into()),
         params,
         times: Default::default(),
     }];
     let facts = snapshot_with(&s, &policy);
-    let (unspent, spent) = plan.unspent(&facts, &live, "tom");
+    let (unspent, spent) = plan.unspent(&facts, &live);
     assert_eq!(unspent, plan.actions[1..].to_vec());
     assert_eq!(
         spent,

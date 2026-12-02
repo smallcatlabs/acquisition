@@ -24,7 +24,7 @@
 //!   route and time, never a body or another header, and persists in the
 //!   same file, loaded whatever the tripwire says.
 //! - **Closed routes** (C190, every daemon, tripwire on or off): a run of
-//!   five invalid answers on one route (an endpoint key, `stash@Alice#1234`)
+//!   five invalid answers on one route (an endpoint key, `stash@<account id>`)
 //!   closes it for a cooldown. An invalid answer is a landed GET's or
 //!   POST's 4xx other than 401, 403 and 429 that is not a block; a HEAD
 //!   counts for nothing (a failed probe closes its route already), and so
@@ -235,7 +235,9 @@ struct State {
     /// C133: the daemon is on its way out (this lifetime only, never
     /// persisted, and no reset clears it).
     stopping: bool,
-    /// Accounts whose refresh grant the provider rejected (persisted).
+    /// Accounts whose refresh grant the provider rejected, by the
+    /// account's id (C211, what a daemon remembers is filed under the
+    /// id), each with its cause (persisted).
     refresh_failed: HashMap<String, String>,
     /// C190: per endpoint key, the invalid answers in a row since its last
     /// 2xx, this lifetime's alone.
@@ -449,7 +451,7 @@ impl Rails {
             // The block mark is product behaviour (C129): every daemon
             // honours it.
             state.blocked = persisted.blocked;
-            state.refresh_failed = persisted.refresh_failed_by_account;
+            state.refresh_failed = persisted.refresh_failed_by_id;
             // C190: a closed route holds every daemon, as the block mark does.
             state.closed = persisted.closed_routes;
             state.unknown = persisted.unknown;
@@ -923,7 +925,7 @@ impl Rails {
         Persisted {
             tripped: s.tripped.clone().or_else(|| s.dormant_trip.clone()),
             blocked: s.blocked.clone(),
-            refresh_failed_by_account: s.refresh_failed.clone(),
+            refresh_failed_by_id: s.refresh_failed.clone(),
             closed_routes: s.closed.clone(),
             unknown: s.unknown.clone(),
         }
@@ -948,9 +950,9 @@ impl Rails {
     ///   `method`, `path`, `status` (`null` for a send that never landed),
     ///   `error` (a transport failure's words), `ok` and `counted`;
     /// - `route`, the limiter's endpoint key, so the journal names the
-    ///   account of every send: `stash@Alice#1234`, `oauth-token` for the
-    ///   account-blind token endpoint, a realm other than pc as a suffix
-    ///   (`stash-list/xbox@Alice#1234`);
+    ///   account of every send by its id (C211): `stash@<account id>`,
+    ///   `oauth-token` for the account-blind token endpoint, a realm other
+    ///   than pc as a suffix (`stash-list/xbox@<account id>`);
     /// - `rate`, the `X-Rate-Limit-*` and `Retry-After` headers;
     /// - `wait_ms`, how long the send was held from ready to dispatch;
     /// - for a landed non-2xx, `shape` ([`BlockShape::as_str`]) and
@@ -1135,7 +1137,7 @@ mod tests {
     #[test]
     fn c190_a_run_of_invalid_answers_closes_a_route_until_a_trial_reopens_it() {
         use crate::testing::ParkingClock;
-        const ROUTE: &str = "stash@A#1";
+        const ROUTE: &str = "stash@u-a";
         let clock = Arc::new(ParkingClock::new());
         let rails = Rails::with_config_and_clock(RailsConfig::default(), clock.clone());
         let on = |method: &'static str, status: Option<u16>| SendReport {
@@ -1224,7 +1226,7 @@ mod tests {
         // and the trial's reopen.
         let news = rails.take_route_news();
         assert_eq!(news.len(), 12, "{news:#?}");
-        assert!(news[0].starts_with("ROUTE CLOSED at 2000-01-01T00:00:00.000Z: stash@A#1 closed after 5 invalid answers in a row, the last 404: for 60 s, and one waiting job goes as the trial at 2000-01-01T00:01:00.000Z"), "{}", news[0]);
+        assert!(news[0].starts_with("ROUTE CLOSED at 2000-01-01T00:00:00.000Z: stash@u-a closed after 5 invalid answers in a row, the last 404: for 60 s, and one waiting job goes as the trial at 2000-01-01T00:01:00.000Z"), "{}", news[0]);
         assert!(
             news[1].contains(
                 "the trial after its closure was answered 400 too, 6 invalid answers in a row"
@@ -1238,13 +1240,13 @@ mod tests {
             news[8]
         );
         assert!(
-            news[9].contains("stash@A#1 by `reset-tripwire`, after 13 invalid answers"),
+            news[9].contains("stash@u-a by `reset-tripwire`, after 13 invalid answers"),
             "{}",
             news[9]
         );
         assert!(
             news[11]
-                .contains("stash@A#1 answered 200 to the trial after 5 invalid answers in a row"),
+                .contains("stash@u-a answered 200 to the trial after 5 invalid answers in a row"),
             "{}",
             news[11]
         );
@@ -1266,7 +1268,7 @@ mod tests {
         }
         assert!(rails.record_send(&token(400)).closed.is_some());
         assert_eq!(
-            rails.refresh_failed("A#1"),
+            rails.refresh_failed("u-a"),
             None,
             "no grant is marked dead here"
         );
@@ -1292,19 +1294,19 @@ mod tests {
         clock.advance(Duration::from_millis(250));
         for _ in 0..5 {
             first.record(&SendReport {
-                route: "stash@A#1",
+                route: "stash@u-a",
                 ..report(Some(400))
             });
         }
         assert_eq!(
-            first.closed_for("stash@A#1"),
+            first.closed_for("stash@u-a"),
             Some(Duration::from_millis(60_750)),
             "the minute, and the rest of the second it was made in"
         );
         clock.advance(Duration::from_secs(20));
         let second = Rails::with_config_and_clock(config.clone(), clock.clone());
         assert_eq!(
-            second.closed_for("stash@A#1"),
+            second.closed_for("stash@u-a"),
             Some(Duration::from_millis(40_750))
         );
         let status = second.status().closed_routes;
@@ -1312,7 +1314,7 @@ mod tests {
         assert_eq!((status[0].invalid, status[0].status), (5, 400));
         second.reset_tripwire().unwrap();
         let third = Rails::with_config_and_clock(config, clock.clone());
-        assert_eq!(third.closed_for("stash@A#1"), None, "the reset was written");
+        assert_eq!(third.closed_for("stash@u-a"), None, "the reset was written");
         assert!(third.status().closed_routes.is_empty());
     }
 
@@ -1543,10 +1545,10 @@ mod tests {
         let headers = json!({ "cf-mitigated": "challenge", "retry-after": "30" });
         {
             let rails = Rails::with_config(config.clone());
-            assert!(rails.mark_refresh_failed("A#1", "400"));
+            assert!(rails.mark_refresh_failed("u-a", "400"));
             let cause = rails
                 .record(&SendReport {
-                    route: "stash@A#1",
+                    route: "stash@u-a",
                     url_path: "/stash/Standard",
                     status: Some(403),
                     headers: &headers,
@@ -1557,7 +1559,7 @@ mod tests {
                 })
                 .expect("a block halts with the tripwire off");
             assert!(
-                cause.starts_with("Cloudflare answered in GGG's place: 403 on GET stash@A#1 at "),
+                cause.starts_with("Cloudflare answered in GGG's place: 403 on GET stash@u-a at "),
                 "{cause}"
             );
             assert!(rails.halted().unwrap().contains(&cause));
@@ -1569,7 +1571,7 @@ mod tests {
         {
             let rails = Rails::with_config(config.clone());
             let halted = rails.halted().expect("the mark survives the lifetime");
-            assert!(halted.contains("403 on GET stash@A#1"), "{halted}");
+            assert!(halted.contains("403 on GET stash@u-a"), "{halted}");
             assert!(halted.contains("reset-tripwire"), "{halted}");
             assert!(!halted.contains("live-test rails"), "{halted}");
             rails.reset_tripwire().unwrap();
@@ -1580,8 +1582,8 @@ mod tests {
         assert_eq!(persisted.blocked, None, "the reset rewrote the file");
         assert_eq!(
             persisted
-                .refresh_failed_by_account
-                .get("A#1")
+                .refresh_failed_by_id
+                .get("u-a")
                 .map(String::as_str),
             Some("400")
         );
@@ -1607,7 +1609,7 @@ mod tests {
         assert!(stale.contains("on GET oauth-token"), "{stale}");
         rails.reset_tripwire().unwrap();
         assert_eq!(rails.take_unannounced_trip(), None, "the reset forgot it");
-        let next = rails.record(&block("stash@A#1")).expect("a block halts");
+        let next = rails.record(&block("stash@u-a")).expect("a block halts");
         assert_eq!(rails.take_unannounced_trip(), Some(next));
     }
 
@@ -1684,10 +1686,10 @@ mod tests {
         assert!(rails.record(&report(Some(503))).is_none());
         assert_eq!(rails.halted(), None);
         // The dead-grant mark is not a rail: it holds with the tripwire off.
-        assert!(rails.mark_refresh_failed("A#1", "400"));
-        assert_eq!(rails.refresh_failed("A#1").as_deref(), Some("400"));
-        assert!(!rails.mark_refresh_failed("A#1", "400 again"), "set once");
-        assert_eq!(rails.refresh_failed("A#1").as_deref(), Some("400"));
+        assert!(rails.mark_refresh_failed("u-a", "400"));
+        assert_eq!(rails.refresh_failed("u-a").as_deref(), Some("400"));
+        assert!(!rails.mark_refresh_failed("u-a", "400 again"), "set once");
+        assert_eq!(rails.refresh_failed("u-a").as_deref(), Some("400"));
         assert_eq!(rails.refresh_failed("B#2"), None, "per account");
     }
 
@@ -1755,7 +1757,7 @@ mod tests {
         };
         {
             let rails = Rails::with_config(config.clone());
-            assert!(rails.mark_refresh_failed("A#1", "400 invalid_grant"));
+            assert!(rails.mark_refresh_failed("u-a", "400 invalid_grant"));
             rails.record(&report(Some(429)));
             assert!(rails.halted().is_some());
         }
@@ -1763,17 +1765,17 @@ mod tests {
             let rails = Rails::with_config(config.clone());
             assert!(rails.halted().unwrap().contains("429"));
             assert_eq!(
-                rails.refresh_failed("A#1").as_deref(),
+                rails.refresh_failed("u-a").as_deref(),
                 Some("400 invalid_grant")
             );
             assert_eq!(rails.status().sends, 0);
             rails.reset_tripwire().unwrap();
-            rails.clear_refresh_failed("A#1");
+            rails.clear_refresh_failed("u-a");
         }
         {
             let rails = Rails::with_config(config.clone());
             assert_eq!(rails.halted(), None);
-            assert_eq!(rails.refresh_failed("A#1"), None);
+            assert_eq!(rails.refresh_failed("u-a"), None);
             assert!(!path.exists(), "an all-clear state removes the file");
             rails.record(&report(Some(200)));
             assert!(rails.halted().unwrap().contains("ceiling"));
@@ -1794,7 +1796,7 @@ mod tests {
         assert_eq!(verify_state(&current), Ok(None), "no file is a clean start");
         std::fs::write(
             &current,
-            r#"{"tripped":"429 on GET /stash","refresh_failed_by_account":{"A#1":"400"}}"#,
+            r#"{"tripped":"429 on GET /stash","refresh_failed_by_id":{"u-a":"400"}}"#,
         )
         .unwrap();
         assert_eq!(verify_state(&current), Ok(Some(())));
@@ -1805,7 +1807,7 @@ mod tests {
         };
         let rails = Rails::with_config(config);
         assert!(rails.halted().unwrap().contains("429 on GET /stash"));
-        assert_eq!(rails.refresh_failed("A#1").as_deref(), Some("400"));
+        assert_eq!(rails.refresh_failed("u-a").as_deref(), Some("400"));
         drop(rails);
         std::fs::write(&current, "{corrupt").unwrap();
         let err = verify_state(&current).unwrap_err();
@@ -2009,16 +2011,59 @@ mod tests {
             state_path: Some(path.clone()),
             ..RailsConfig::default()
         });
-        assert!(rails.mark_refresh_failed("A#1", "400"));
+        assert!(rails.mark_refresh_failed("u-a", "400"));
         assert_eq!(later(&path), json!({ "cause": "a later halt" }));
         rails.reset_tripwire().unwrap();
         assert_eq!(later(&path), json!({ "cause": "a later halt" }));
-        rails.clear_refresh_failed("A#1");
+        rails.clear_refresh_failed("u-a");
         assert_eq!(
             later(&path),
             json!({ "cause": "a later halt" }),
             "the file holds the later field alone, and is kept"
         );
+    }
+
+    /// C211 (what a daemon remembers is filed under the id), with the
+    /// owner's word on what an earlier build filed under a name: a
+    /// `rails.json` whose dead-grant marks and closed routes are under
+    /// account names marks no login dead and closes no route, under the
+    /// name or anything else, and its fields are written back as they
+    /// were found, beside what this build files.
+    #[test]
+    fn c211_a_rails_file_filed_under_names_closes_no_route_and_marks_no_login_dead() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("rails.json");
+        let far = 4_000_000_000_i64;
+        std::fs::write(
+            &path,
+            format!(
+                r#"{{"refresh_failed_by_account":{{"Alice#1":"400"}},"closed_routes":{{"stash@Alice#1":{{"invalid":5,"status":400,"closed_at":1,"cooldown_secs":60,"until":{far}}}}}}}"#
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            verify_state(&path),
+            Ok(Some(())),
+            "the file starts a daemon"
+        );
+        let rails = Rails::with_config(RailsConfig {
+            state_path: Some(path.clone()),
+            ..RailsConfig::default()
+        });
+        assert_eq!(rails.refresh_failed("Alice#1"), None);
+        assert_eq!(rails.closed_for("stash@Alice#1"), None);
+        let status = rails.status();
+        assert!(status.closed_routes.is_empty(), "{status:?}");
+        assert_eq!(rails.halted(), None);
+        // this build's mark, under the id, joins the file; the earlier
+        // build's fields ride as they were
+        assert!(rails.mark_refresh_failed("u-a", "400 invalid_grant"));
+        let written: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(written["refresh_failed_by_id"]["u-a"], "400 invalid_grant");
+        assert_eq!(written["refresh_failed_by_account"]["Alice#1"], "400");
+        assert_eq!(written["closed_routes"]["stash@Alice#1"]["until"], far);
+        assert!(written.get("closed_routes_by_id").is_none(), "{written}");
     }
 
     #[test]
@@ -2027,7 +2072,7 @@ mod tests {
         let path = temp.path().join("rails-off.json");
         std::fs::write(
             &path,
-            r#"{"tripped":"429 on GET /x","refresh_failed_by_account":{"A#1":"400"}}"#,
+            r#"{"tripped":"429 on GET /x","refresh_failed_by_id":{"u-a":"400"}}"#,
         )
         .unwrap();
         let rails = Rails::with_config(RailsConfig {
@@ -2036,7 +2081,7 @@ mod tests {
         });
         assert_eq!(rails.halted(), None);
         assert_eq!(
-            rails.refresh_failed("A#1").as_deref(),
+            rails.refresh_failed("u-a").as_deref(),
             Some("400"),
             "the dead-grant mark is product behavior and survives rails-off"
         );
@@ -2070,13 +2115,13 @@ mod tests {
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap()
         };
         let rails = Rails::with_config(config.clone());
-        assert!(rails.mark_refresh_failed("A#1", "400"));
+        assert!(rails.mark_refresh_failed("u-a", "400"));
         assert_eq!(rails.halted(), None, "an unarmed daemon honours no trip");
         assert_eq!(
             read().tripped.as_deref(),
             Some("429 on GET /x (the ladder's)")
         );
-        rails.clear_refresh_failed("A#1");
+        rails.clear_refresh_failed("u-a");
         assert!(path.exists(), "the ladder's trip keeps the file");
         assert_eq!(
             read().tripped.as_deref(),
