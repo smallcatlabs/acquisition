@@ -24,11 +24,12 @@
 #      line and source of ring and webpki-roots, and no TLS option or
 #      crypto provider named in the transport's or the daemon's source;
 #      and the loopback listener's crate (C207), which links no member,
-#      which no member but the CLI links, and which the daemon's and the
-#      search's lists name; and the crate of a resident window's rules
-#      (C208), which links the search and the store and no runtime,
-#      listener, client or verbs, which no member links yet, and whose
-#      sources open no door and read no clock.
+#      which no member but the CLI and the desktop program links, and
+#      which the daemon's, the search's and the window's lists name; and
+#      the crate of a resident window's rules (C208), which links the
+#      search and the store and no runtime, listener, client or verbs,
+#      which no member but the desktop program links, and whose sources
+#      open no door and read no clock.
 #
 #   7. One reader of a group's meaning: outside the search crate's modules
 #      that build, print and validate the query tree, and the one that
@@ -499,16 +500,16 @@ tls_is() {  # tls_is <why> <line>...: the graph's reqwest and rustls lines are e
     fail=1; edge_bad=1
   fi
 }
-# The frontends are named here; a new one (the GUI, a queue TUI) is added
-# to the daemon's list when its package exists — the reverse direction,
-# that nothing links the daemon, needs no list.
+# The frontends are named here; a new one is added to the daemon's list
+# when its package exists — the reverse direction, that nothing links the
+# daemon, needs no list.
 forbid acquisition-daemon 'the daemon links protocol and store, never the client crate, the planner, the search, a frontend or the frontends'"'"' listener (C1, C39, C89, C207)' \
   acquisition-client acquisition-plan acquisition-search acquisition-cli acquisition-mcp acquisition-desktop acquisition-loopback
 only_self acquisition-daemon 'no package but acquisition-daemon names the daemon — a frontend is never in-process with it, and the client never embeds it (C1, C13, C82)'
 forbid acquisition-client 'the client links protocol, store and tokio, never the daemon or the planner (C1, §2.1)' \
   acquisition-daemon acquisition-plan
-forbid acquisition-plan  'the planner links protocol and store, never the daemon, the client or the search (C39, C89, §2.1)' \
-  acquisition-daemon acquisition-client acquisition-search
+forbid acquisition-plan  'the planner links protocol and store, never the daemon, the client, the search, an HTTP client or an async runtime (C15, C39, C89, §2.1)' \
+  acquisition-daemon acquisition-client acquisition-search reqwest tokio
 forbid acquisition-search 'the search links the store, and the planner once a query reads the effective price — never the daemon, the client, a frontend, the frontends'"'"' listener, an HTTP client or an async runtime (C89, C207)' \
   acquisition-daemon acquisition-client acquisition-cli acquisition-mcp acquisition-desktop acquisition-loopback reqwest tokio
 forbid acquisition-store 'the store links no daemon, no client, no protocol, no planner, no search and no HTTP client (C41, C89; the split, §2.1)' \
@@ -627,7 +628,7 @@ if clock_hits=$(grep -rnE 'store::now|check_now|SystemTime|Instant::now' crates/
   fail=1; edge_bad=1
 fi
 if ((edge_bad == 0)); then
-  echo 'ok      dependencies  daemon ∌ client/planner/search/frontend, nothing ∌ daemon but itself, client ∌ daemon/planner, planner ∌ daemon/client/search, search ∌ daemon/client/frontend/HTTP/async, store ∌ daemon/client/protocol/search/HTTP, daemon/protocol/client ∌ intent API, frontends ∌ the layer'"'"'s doors, protocol = serde only, reqwest only through transport, rusqlite only through the store, keyring only through the daemon, no HTTP client but through transport, transport ∌ members, nothing ∌ transport but the daemon, the TLS stack as named, loopback ∌ members, nothing ∌ loopback but the CLI and the desktop, daemon/search ∌ loopback, window ∌ runtime/listener/HTTP/client/verbs/frontend, nothing ∌ window but the desktop, window ∌ doors/clock, frontends ∌ a listener of their own (C1, C34, C39, C41, C46, C48, C89, C161, C169, C207, C208, §2.1, invariant 5)'
+  echo 'ok      dependencies  daemon ∌ client/planner/search/frontend, nothing ∌ daemon but itself, client ∌ daemon/planner, planner ∌ daemon/client/search/HTTP/async, search ∌ daemon/client/frontend/HTTP/async, store ∌ daemon/client/protocol/search/HTTP, daemon/protocol/client ∌ intent API, frontends ∌ the layer'"'"'s doors, protocol = serde only, reqwest only through transport, rusqlite only through the store, keyring only through the daemon, no HTTP client but through transport, transport ∌ members, nothing ∌ transport but the daemon, the TLS stack as named, loopback ∌ members, nothing ∌ loopback but the CLI and the desktop, daemon/search ∌ loopback, window ∌ runtime/listener/HTTP/client/verbs/frontend, nothing ∌ window but the desktop, window ∌ doors/clock, frontends ∌ a listener of their own (C1, C34, C39, C41, C46, C48, C89, C161, C169, C207, C208, §2.1, invariant 5)'
 fi
 
 # ---- 7. a group's meaning has one reader ---------------------------------

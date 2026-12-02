@@ -169,11 +169,12 @@ run_case() {  # run_case <name> <refuse|pass> <pattern the output must contain> 
 }
 none() { :; }
 P='acquisition-plan → acquisition-helper → acquisition-daemon'
-TR='links acquisition-daemon transitively'
+TR='links acquisition-daemon reqwest tokio transitively'   # the daemon brings the two the planner refuses with it
 
 echo '== the code: edges the planner must not have'
 run_case 'clean tree'                                            pass   'ok      dependencies' none
 run_case 'plan links core directly'                              refuse 'links acquisition-daemon —' adddep crates/acquisition-plan/Cargo.toml 'acquisition-daemon = { path = "../acquisition-daemon" }'
+run_case 'plan links an async runtime'                           refuse 'acquisition-plan       links tokio —' adddep crates/acquisition-plan/Cargo.toml 'tokio = { workspace = true }'
 run_case 'plan → helper → core'                                  refuse "$P" plan_links_helper '[dependencies]\nacquisition-daemon = { path = "../acquisition-daemon" }\n'
 run_case "helper → core under cfg(windows)"                      refuse "$P" plan_links_helper "[target.'cfg(windows)'.dependencies]\nacquisition-daemon = { path = \"../acquisition-daemon\" }\n"
 run_case 'helper → core optional behind a feature'               refuse "$P" plan_links_helper '[dependencies]\nacquisition-daemon = { path = "../acquisition-daemon", optional = true }\n\n[features]\ndaemon = ["dep:acquisition-daemon"]\n'
@@ -379,7 +380,7 @@ run_case 'the window'"'"'s rules bind a socket'                       refuse "$S
 listen_note() { printf '// the listener'"'"'s crate binds the TcpListener a page is served on (C207)\n' >crates/acquisition-desktop/src/zz_breaker.rs; }
 run_case 'a comment in the desktop program names a listener'     pass   'frontends ∌ a listener of their own' listen_note
 
-echo '== the code: a group'"'"'s meaning has one reader (the build plan, step 4b)'
+echo '== the code: a group'"'"'s meaning has one reader (check 7)'
 GR="a group's tree is named outside"
 tree_in_cli()    { printf '// breaker: a frontend reading a selector off the syntax\nfn f(m: &Member) -> bool { matches!(m, Member::Is(_)) }\n' >crates/acquisition-cli/src/zz_breaker.rs; }
 bound_in_search() { printf '// breaker: a second reader of the bound form\nfn f(m: &BMember) -> bool { matches!(m, BMember::Const(true)) }\n' >crates/acquisition-search/src/zz_breaker.rs; }
