@@ -219,7 +219,9 @@ fn no_index_file_is_not_logged_in_with_an_empty_list() {
 
 /// C121 with #374: several to pick from, none named or a bare name two
 /// discriminators share, is `ambiguous_account` with each account's row
-/// as the accounts listing answers it; the full name picks one.
+/// as the accounts listing answers it, two entries of one name (a rename
+/// the index has not caught up with) each its own; the full name picks
+/// one.
 #[test]
 fn several_to_pick_from_is_ambiguous_with_each_accounts_row() {
     let s = scratch();
@@ -238,6 +240,11 @@ fn several_to_pick_from_is_ambiguous_with_each_accounts_row() {
     }
     let picked = f.account(Some("Alice#2")).unwrap();
     assert_eq!(picked.entry.uuid.as_deref(), Some("u-2"));
+    login(&s.mock, "Alice#2", "u-1");
+    let fault = f.account(Some("Alice#2")).unwrap_err();
+    let rows = &fault.fields()["accounts"];
+    assert_eq!(rows[0]["uuid"], "u-1", "{rows}");
+    assert_eq!(rows[1]["uuid"], "u-2", "{rows}");
 }
 
 /// C53 (an age the text prints stands in words beside its epoch, made
@@ -280,9 +287,11 @@ fn a_selector_matching_none_is_unknown_account_with_the_known() {
 /// C51 with C3: a job names its account, picked at the frontend's door
 /// before any daemon is reached, so a job's refusal spawns none: none
 /// known, a name the index never held and several unpicked are the
-/// door's faults, as a reading verb gives them; a selector is sent as the
-/// whole name it picks; a kind that needs no account is judged by no
-/// index; an index that cannot be read is the store's refusal. The door
+/// door's faults, as a reading verb gives them, a kind that needs no
+/// account included once it names one; a selector the door admits is
+/// sent as typed, the identity it names; a kind that needs no account and
+/// names none is judged by no index; an index that cannot be read is the
+/// store's refusal. The door
 /// reads the index alone (`job_account` holds no client), so a session
 /// live in a daemon whose index was removed is refused as none known,
 /// and one whose index was replaced is the daemon's to judge as a
@@ -297,14 +306,17 @@ fn c51_a_job_names_its_account_picked_at_the_door() {
     assert_eq!(job_account(&f, "sleep", None).unwrap(), None);
     assert_eq!(job_account(&f, "fetch", None).unwrap(), None, "mock");
     login(&s.mock, USER, UUID);
-    for selector in [None, Some("alice")] {
-        assert_eq!(
-            job_account(&f, "stashes", selector).unwrap().as_deref(),
-            Some(USER),
-            "{selector:?}"
-        );
+    assert_eq!(
+        job_account(&f, "stashes", None).unwrap().as_deref(),
+        Some(USER)
+    );
+    for typed in ["alice", UUID] {
+        let named = job_account(&f, "stashes", Some(typed)).unwrap();
+        assert_eq!(named.as_deref(), Some(typed));
     }
     assert_eq!(refused(Some("bob")), "unknown_account");
+    let sleep = job_account(&f, "sleep", Some("bob")).unwrap_err();
+    assert_eq!(sleep.kind(), "unknown_account");
     login(&s.mock, "Bob#9", "u-bob");
     assert_eq!(refused(None), "ambiguous_account");
     std::fs::write(s.mock.join("accounts.json"), "not json").unwrap();

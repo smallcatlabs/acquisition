@@ -54,21 +54,25 @@ pub struct Progress {
 
 /// C51: the account a job of `kind` names to the daemon, chosen at the
 /// frontend's door ([`Frontend::account`]) before any daemon is reached,
-/// so a refusal spawns none: the selector or the sole account known,
-/// named by its whole username; none known, a name the index never held
-/// and several unpicked are the door's refusals, with the accounts
-/// (C121). A kind that needs no account ([`needs_no_account`]) is judged
-/// by no index. The door asks no daemon, so the daemon judges only the
-/// session (C3).
+/// so a refusal spawns none: none known, a name the index never held and
+/// several unpicked are the door's refusals, with the accounts (C121). A
+/// selector the door admits is sent as typed, so the daemon matches the
+/// identity it names (a uuid stays a uuid); none, the sole account's
+/// username. A kind that needs no account ([`needs_no_account`]) and
+/// names none is judged by no index. The door asks no daemon, so the
+/// daemon judges only the session (C3).
 pub fn job_account(
     frontend: &Frontend,
     kind: &str,
     selector: Option<&str>,
 ) -> Result<Option<String>, Fault> {
-    if needs_no_account(kind, frontend.provider) {
-        return Ok(selector.map(str::to_string));
+    if selector.is_none() && needs_no_account(kind, frontend.provider) {
+        return Ok(None);
     }
-    Ok(Some(frontend.account(selector)?.entry.username))
+    let account = frontend.account(selector)?;
+    Ok(Some(
+        selector.map_or(account.entry.username, str::to_string),
+    ))
 }
 
 /// The kinds the daemon runs with no account (its `kind_needs_account`,
