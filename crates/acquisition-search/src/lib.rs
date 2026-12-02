@@ -279,7 +279,7 @@ pub use class::{CLASS_TABLE_VERSION, ClassGap, ClassTable, ClassTableError, Clas
 pub use corpus::{Basis, Corpus, Holder, Realm};
 pub use defences::{DEFENCE_TABLE_VERSION, DefenceTable, DefenceTableError, PercentileGap};
 pub use derive::{
-    Facts, Item, Line, Numbers, Part, Place, Property, Row, Shown, Slot, Socket, Unread, derive,
+    Facts, Item, Line, NumberAt, Numbers, Part, Property, Row, Shown, Slot, Socket, Unread, derive,
 };
 pub use describe::{Describe, describe};
 pub use error::{ErrorKind, LanguageError, SearchError};

@@ -60,7 +60,7 @@
 //!   as a line is — its template, its numbers — so that a number of one row
 //!   is named without the rows before it, and what is unread of one row is
 //!   unread of that row (rule 8 of the crate). A row knows where its first
-//!   number sits among its mod's ([`Place`]), so a number read by the row
+//!   number sits among its mod's ([`NumberAt`]), so a number read by the row
 //!   and by the mod in order is known for one number — but a row whose
 //!   template another displays, which sits in no one place. A row that
 //!   displays nothing is no name. Two rows of one mod displaying one
@@ -448,7 +448,7 @@ pub struct Numbers<'a> {
 /// of two. A number that may be either of two rows' has none: nothing
 /// is known to be the same number as it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Place(usize, Option<usize>);
+pub struct NumberAt(usize, Option<usize>);
 
 /// Something the deriver met and could not read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1291,7 +1291,7 @@ impl<'a> Numbers<'a> {
     /// Where the number a slot word names sits among the mod's; none
     /// where [`Numbers::slot`] is absent, and none where the number is
     /// either of two rows'.
-    pub fn place(&self, word: &str) -> Option<Place> {
+    pub fn place(&self, word: &str) -> Option<NumberAt> {
         let slots = template::slots(self.template);
         if slots.count != self.numbers.len() {
             return None;
@@ -1302,11 +1302,11 @@ impl<'a> Numbers<'a> {
             Some(first + at)
         };
         match (word, slots.ranged, slots.mean) {
-            ("low", Some((low, _)), _) => Some(Place(at(low)?, None)),
-            ("high", Some((_, high)), _) => Some(Place(at(high)?, None)),
-            ("avg", _, Some((low, high))) => Some(Place(at(low)?, Some(at(high)?))),
+            ("low", Some((low, _)), _) => Some(NumberAt(at(low)?, None)),
+            ("high", Some((_, high)), _) => Some(NumberAt(at(high)?, None)),
+            ("avg", _, Some((low, high))) => Some(NumberAt(at(low)?, Some(at(high)?))),
             ("low" | "high", None, _) | ("avg", _, None) => None,
-            (other, _, _) => Some(Place(at(crate::tree::arg_index(other)?)?, None)),
+            (other, _, _) => Some(NumberAt(at(crate::tree::arg_index(other)?)?, None)),
         }
     }
 

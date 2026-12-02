@@ -87,7 +87,7 @@
 //!   the occurrence. A doubled not is neither, taken out when the group
 //!   is bound, as the slot check reads through one.
 //! - **An occurrence has a number for each place an alternative that
-//!   holds reads** ([`Asked::parts`], `derive::Place`): a sum adds each,
+//!   holds reads** ([`Asked::parts`], `derive::NumberAt`): a sum adds each,
 //!   a largest is the largest of them. The mod's first number and its
 //!   first row's first are one place, read twice and added once; two
 //!   rows' numbers are two, equal or not; and a row whose template

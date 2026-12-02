@@ -139,7 +139,7 @@ use serde::Serialize;
 use crate::bind::{Atom, BProbe, Bound, NumTest, SortKey, Term, Thing};
 use crate::category::Holds;
 use crate::corpus::Held;
-use crate::derive::{Line, Part, Place, Shown, Slot, Unread};
+use crate::derive::{Line, NumberAt, Part, Shown, Slot, Unread};
 use crate::exact::{self, Exact};
 pub(crate) use crate::group::Truth;
 use crate::group::{Asked, Group};
@@ -627,7 +627,7 @@ impl Read {
                 .map(|(_, numbers)| (numbers.slot(slot), numbers.place(slot)))
                 .filter(|(named, _)| *named != Slot::Absent)
         };
-        let mut holds: Vec<Place> = Vec::new();
+        let mut holds: Vec<NumberAt> = Vec::new();
         for (named, place) in read(Truth::True) {
             if place.is_some_and(|place| holds.contains(&place)) {
                 continue;
@@ -638,7 +638,7 @@ impl Read {
                 Slot::Unread | Slot::Absent => self.open.push(named),
             }
         }
-        let mut may: Vec<Place> = Vec::new();
+        let mut may: Vec<NumberAt> = Vec::new();
         for (named, place) in read(Truth::Undecided) {
             if place.is_some_and(|place| holds.contains(&place) || may.contains(&place)) {
                 continue;
