@@ -60,14 +60,13 @@ what fails if it breaks, and says where nothing does yet.
    `acquisition-client/tests/contract.rs`,
    `the_built_daemon_carries_the_registrations_user_agent`.
 5. **Refresh tokens are never stored in plaintext on disk.** The OS
-   keyring is their default home. *Pinned:*
+   keyring is their default home. *Pinned:* `tools/arch-check.sh`
+   (check 5: keyring linked by the daemon alone);
    `acquisition-daemon/src/auth.rs`,
    `a_secret_and_a_keyring_entry_have_no_serialize` and
    `a_secret_and_a_token_responses_debug_name_no_token`;
    `acquisition-daemon/src/daemon/tests/login.rs`,
-   `a_login_and_a_refresh_leave_no_token_in_any_file_of_the_world`;
-   `acquisition-daemon/src/daemon/tests/log.rs`,
-   `a_token_refusal_whose_body_echoes_a_token_logs_none_of_its_text`.
+   `a_login_and_a_refresh_leave_no_token_in_any_file_of_the_world`.
 
 ## Hard rules
 
@@ -152,7 +151,7 @@ file.
 - **C38 — A plan is a serializable, immutable authorization envelope, and plans are binding.** Applying executes exactly the listed actions or a subset, never an addition; new facts spend an action, never refuse the plan. *Why:* reviewed work stays exact. *Pinned:* `acquisition-cli/tests/apply_loop.rs`, `acquisition-cli/tests/plan_json.rs`.
 - **C46 — Shared semantics live in Rust, and every frontend is a Rust adapter** (clap, `rmcp`, a webview whose Rust backend is the adapter). A surface that evaluates for itself is a second semantics, ruled first. *Why:* this is what makes "built once, inherited by every frontend" true. *Pinned:* `tools/arch-check.sh` (the frontend door grep: no frontend opens a store, picks an account or compiles a plan itself), `acquisition-verbs/tests/`, `acquisition-mcp/tests/pricing_tools.rs` (the tools call the functions the CLI calls).
 - **C47 — Panics are for broken internal invariants only; malformed external input is a structured error with a stable kind.** The store, plan and protocol crates deny `unwrap` and `expect` in production code. *Why:* a persisted queue turns a reproducible panic on bad input into a crash loop. *Pinned:* the `unwrap_used` lints in the store, plan, protocol and search crates' `lib.rs`.
-- **C48 — The SQLite schema is internal; raw SQL is not a surface, and there is no cached search service.** *Why:* a stale result taken for current truth is the failure a cache reintroduces. *Pinned:* nothing yet.
+- **C48 — The SQLite schema is internal; raw SQL is not a surface, and there is no cached search service.** *Why:* a stale result taken for current truth is the failure a cache reintroduces. *Pinned:* `tools/arch-check.sh` (check 5: rusqlite linked by the store alone, a crate's tests aside); the cache is a stance.
 - **C79 — Surfaces GGG does not sanction (the trade site, the forums, third-party feeds) are governed inputs, never runtime dependencies, and permission attaches to the access method.** The daemon never touches them; nothing at runtime depends on one; `SURFACES.md` registers each; a human may read one, and tooling fetches one only with the permission its row records. *Why:* the relationship is protected by keeping such surfaces deliberate. *Pinned:* nothing yet.
 - **C110 — The Rust workspace is MIT OR Apache-2.0, and nothing in it derives from the expression in a C++ file whose copyright header names anyone but the owner.** The C++ app's behaviour and GGG's facts may be read and distilled, cited by claim or `acquisition-qt@<hash>`, never transcribed; no lint compares the trees until the next Rust table is drafted from a C++ one. *Why:* the C++ tree has many authors and the Rust tree must stay relicensable by one. *Pinned:* nothing yet.
 - **C120 — Acquisition never posts to the forum or the shop.** `shop render` writes pages to stdout and a human pastes them; outward credentialed traffic (POESESSID) is refused, not deferred. *Why:* a user's agent can drive the user's own browser. *Pinned:* nothing yet.

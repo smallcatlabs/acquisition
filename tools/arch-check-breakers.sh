@@ -26,7 +26,9 @@
 # second member, by the daemon again, through an alias the workspace
 # declares and the daemon inherits, or through a non-member crate the
 # daemon links, one of them named as the transport crate is; a member but the daemon linking the transport crate; and
-# the transport crate linking a member; the listener's edges (§5, C207)
+# the transport crate linking a member; the table's other rows refuse
+# rusqlite declared by a member but the store and keyring by a member but
+# the daemon, in its tests too; the listener's edges (§5, C207)
 # refuse the listener's crate linking a member and the MCP, the daemon or
 # the search linking it; any other HTTP client,
 # a stand-in under a client's name, declared by a member, reached
@@ -221,6 +223,12 @@ run_case 'a workspace reqwest alias beside the dev name (Cargo refuses it first)
 run_case 'a workspace reqwest alias, the dev name aliased alike' refuse 'reqwest                is linked by acquisition-daemon (normal, ' inherited_alike
 run_case 'the daemon links a non-member crate that links reqwest' refuse 'reqwest                is linked by http-bridge (normal, ' adddep crates/acquisition-daemon/Cargo.toml "http-bridge = { path = \"$scratch/x/httpbridge\" }"
 run_case 'the daemon links a non-member named acquisition-transport' refuse 'reqwest                is linked by acquisition-transport (normal, path+file://' adddep crates/acquisition-daemon/Cargo.toml "transport_bridge = { package = \"acquisition-transport\", path = \"$scratch/x/impostor\" }"
+# The table's other rows (C48, invariant 5): rusqlite's normal edge is the
+# store's alone, any member's tests may link it; keyring is the daemon's
+# alone, its tests' included.
+run_case 'a second member declares rusqlite'                     refuse 'rusqlite               is linked by acquisition-plan (normal, ' adddep crates/acquisition-plan/Cargo.toml 'rusqlite = "0.43"'
+run_case 'a second member declares keyring'                      refuse 'keyring                is linked by acquisition-cli (normal, ' adddep crates/acquisition-cli/Cargo.toml 'keyring = "3"'
+run_case 'a member'"'"'s tests declare keyring'                      refuse 'keyring                is linked by acquisition-cli (dev, ' adddep crates/acquisition-cli/Cargo.toml 'keyring = "3"' '[dev-dependencies]'
 run_case 'a frontend links the transport crate'                  refuse 'acquisition-transport  is linked by acquisition-cli' adddep crates/acquisition-cli/Cargo.toml "$TP"
 run_case 'the client links the transport crate'                  refuse 'acquisition-transport  is linked by acquisition-cli acquisition-client' adddep crates/acquisition-client/Cargo.toml "$TP"
 run_case 'the transport crate links a member'                    refuse 'acquisition-transport  links acquisition-protocol' adddep crates/acquisition-transport/Cargo.toml 'acquisition-protocol = { path = "../acquisition-protocol" }'

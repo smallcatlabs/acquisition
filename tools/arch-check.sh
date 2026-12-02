@@ -10,9 +10,12 @@
 #      blindness to everything above it, the planner's and the client's
 #      independence from the daemon, the daemon's from the client, the
 #      planner and any frontend, and the daemon named by no package but
-#      itself — each forbidden edge refused at any depth; and the one HTTP
-#      client's crate (C161): reqwest linked in a normal or build edge by
-#      the transport crate alone, which links no member and which no
+#      itself — each forbidden edge refused at any depth; the
+#      dependencies one crate alone links, one table of rows: reqwest by
+#      the transport crate (C161), rusqlite by the store (C48), keyring
+#      by the daemon (invariant 5), each in a normal or build edge, with
+#      the dev edges its row allows; and the one HTTP client's crate
+#      (C161): the transport crate, which links no member and which no
 #      member but the daemon links, and no member reaching any HTTP
 #      client by another road; and the TLS stack that client
 #      presents (C169), as far as a manifest, the graph and the source
@@ -224,20 +227,37 @@ if ! table=$(jq -r '
   echo 'EDGE    jq failed reading the dependency graph'
   rm -f "$meta"; exit 1
 fi
-# Who links an HTTP client, read whole from the resolve (C161, C1):
-# every package in the graph, member or not, with an edge to a
-# package named reqwest (any version), one line per edge kind, `<kind>
-# <name> <id>`, sorted. The dependent is its package id, never its name
-# alone: a package outside the workspace may share a member's name. The
-# member table above holds closures, never a third-party
-# package's own edges, so this is the one reader of reverse edges;
-# `entered_by` below refuses an empty answer, since reqwest has a
-# dependent in every build that sends.
-if ! http_dependents=$(jq -r '
+# The dependencies one crate alone links: each row is the one
+# property "D enters the graph through M", which a boundary of its own
+# holds (C161: the one HTTP client; C48: the one reader of the SQLite
+# schema; invariant 5: the one keeper of the tokens). A row is
+# tab-separated: the dependency, by name at any version; the one member
+# whose normal or build edge may link it; whose dev edge may name it (a
+# member, `any`, or `none`); and why. `linked_by_one` below holds each
+# row against every package's edges, member or not, so a crate outside
+# the workspace that links D, linked by a member, is refused by its own
+# edge; and an empty answer is refused, since each row's one member
+# links D in every build.
+sole_links=(
+  "reqwest	acquisition-transport	acquisition-daemon	reqwest is linked in a normal or build edge by acquisition-transport alone, the one production transport, and as a dev-dependency by the daemon's tests alone; send through the choke point, which owns that transport (C161, C1)"
+  "rusqlite	acquisition-store	any	rusqlite is linked in a normal or build edge by acquisition-store alone, the one reader and writer of the SQLite schema, which is no surface; a crate's tests may link it to build a store (C48)"
+  "keyring	acquisition-daemon	none	keyring is linked by acquisition-daemon alone, the one keeper of the refresh tokens, which never rest anywhere else (invariant 5)"
+)
+sole_names=''
+for row in "${sole_links[@]}"; do sole_names+="${row%%	*} "; done
+# Who links each of those, read whole from the resolve: every package in
+# the graph, member or not, with an edge to a package of that name (any
+# version), one line per edge kind, `<dependency> <kind> <name> <id>`,
+# sorted. The dependent is its package id, never its name alone: a
+# package outside the workspace may share a member's name. The member
+# table above holds closures, never a third-party package's own edges,
+# so this is the one reader of reverse edges.
+if ! sole_dependents=$(jq -r --arg names "$sole_names" '
     ([.packages[] | {key: .id, value: .name}] | from_entries) as $name
-    | [.resolve.nodes[] as $n | $n.deps[] | select($name[.pkg] == "reqwest") | .dep_kinds[] | "\(.kind // "normal")\t\($name[$n.id])\t\($n.id)"]
+    | ($names | split(" ") | map(select(. != ""))) as $names
+    | [.resolve.nodes[] as $n | $n.deps[] | $name[.pkg] as $d | select($d | IN($names[])) | .dep_kinds[] | "\($d)\t\(.kind // "normal")\t\($name[$n.id])\t\($n.id)"]
     | unique | .[]' "$meta"); then
-  echo 'EDGE    jq failed reading the dependents of reqwest'
+  echo 'EDGE    jq failed reading who links the dependencies one crate alone links'
   rm -f "$meta"; exit 1
 fi
 # Who reaches an HTTP client other than through the transport crate
@@ -245,7 +265,7 @@ fi
 # packages it reaches — its direct edges of every kind, then normal and
 # build edges at any depth, as the closure above walks — with the
 # transport crate's node never entered, and the daemon's one dev edge to
-# reqwest (its tests' socket client, which `entered_by` below holds) not
+# reqwest (its tests' socket client, which `linked_by_one` below holds) not
 # taken. One `read <member>` line per member walked, then one `reach
 # <member> <name> <path by names>` line per package it reaches whose name
 # is in `$clients` (a crate that is an HTTP client, or a client's
@@ -417,7 +437,7 @@ member_id() {  # member_id <member>: its package id, from its own closure row
   done <<<"$table"
 }
 # The transport edges' helpers (`only_self`'s allow-list, `no_member`,
-# `entered_by`) identify a package by its id, never its name alone.
+# `linked_by_one`) identify a package by its id, never its name alone.
 only_self() {  # only_self <package> <why> [<member>...]: no other member reaches it, at any depth, but those named
   local pkg=$1 why=$2 k m n mi di path bad='' seen=' ' id allowed=' ' a
   shift 2
@@ -447,20 +467,20 @@ no_member() {  # no_member <package> <why>: it reaches no other workspace member
     fail=1; edge_bad=1
   fi
 }
-entered_by() {  # entered_by <name> <package> <dev package> <why>: every normal or build edge to it is the package's, every dev edge the dev package's
-  local name=$1 pkg=$2 dev=$3 why=$4 kind who wid bad='' linked=0 pid did
-  named "$pkg"; named "$dev"
-  pid=$(member_id "$pkg"); did=$(member_id "$dev")
-  while IFS=$'\t' read -r kind who wid; do
-    [[ -z $kind ]] && continue
+linked_by_one() {  # linked_by_one <name> <package> <dev: a member, any or none> <why>: every normal or build edge to it is the package's, every dev edge the dev member's
+  local name=$1 pkg=$2 dev=$3 why=$4 dep kind who wid bad='' linked=0 pid did=''
+  named "$pkg"; pid=$(member_id "$pkg")
+  case $dev in any | none) ;; *) named "$dev"; did=$(member_id "$dev") ;; esac
+  while IFS=$'\t' read -r dep kind who wid; do
+    [[ $dep == "$name" ]] || continue
     if [[ $kind == dev ]]; then
-      [[ $wid == "$did" ]] || bad+="$who (dev, $wid) "
+      [[ $dev == any || $wid == "$did" ]] || bad+="$who (dev, $wid) "
     else
       [[ $wid == "$pid" ]] && linked=1 || bad+="$who ($kind, $wid) "
     fi
-  done <<<"$http_dependents"
+  done <<<"$sole_dependents"
   if ((linked == 0)); then
-    printf 'EDGE    %-22s is linked by no %s in a normal edge — the graph was not read, or the one client left its crate (%s)\n' "$name" "$pkg" "$why"
+    printf 'EDGE    %-22s is linked by no %s in a normal edge — the graph was not read, or it left its crate (%s)\n' "$name" "$pkg" "$why"
     fail=1; edge_bad=1
   fi
   if [[ -n $bad ]]; then
@@ -507,11 +527,15 @@ only_self acquisition-loopback 'no package but acquisition-cli and acquisition-d
 forbid acquisition-window 'a window'"'"'s rules link the search and the store alone: never a runtime, a listener, an HTTP crate, the client, the verbs or a frontend (C208)' \
   acquisition-daemon acquisition-client acquisition-verbs acquisition-cli acquisition-mcp acquisition-desktop acquisition-loopback acquisition-transport reqwest tokio axum hyper
 only_self acquisition-window 'no package links the crate of a window'"'"'s rules but the desktop program (C202, C208)' acquisition-desktop
-# C161, C1: the one HTTP client lives in the transport
-# crate, which links no workspace crate and is linked by the daemon alone,
-# so reqwest enters the production graph through it alone; the daemon's
-# tests that drive a real socket take reqwest as the one dev edge.
-entered_by reqwest acquisition-transport acquisition-daemon 'reqwest is linked in a normal or build edge by acquisition-transport alone, the one production transport, and as a dev-dependency by the daemon'"'"'s tests alone; send through the choke point, which owns that transport (C161, C1)'
+# The table of dependencies one crate alone links (`sole_links`, above).
+# C161, C1: the one HTTP client lives in the transport crate, which links
+# no workspace crate and is linked by the daemon alone, so reqwest enters
+# the production graph through it alone; the daemon's tests that drive a
+# real socket take reqwest as the one dev edge.
+for row in "${sole_links[@]}"; do
+  IFS=$'\t' read -r sole_name sole_pkg sole_dev sole_why <<<"$row"
+  linked_by_one "$sole_name" "$sole_pkg" "$sole_dev" "$sole_why"
+done
 no_member acquisition-transport 'the transport crate links no workspace crate: the daemon gives it the user-agent and the timeouts (C1, C161)'
 only_self acquisition-transport 'no package but acquisition-daemon links the transport crate, whose one caller is the choke point (C1, C161)' acquisition-daemon
 http_only_through() {  # http_only_through <why>: no member reaches an HTTP client but through the transport crate
@@ -603,7 +627,7 @@ if clock_hits=$(grep -rnE 'store::now|check_now|SystemTime|Instant::now' crates/
   fail=1; edge_bad=1
 fi
 if ((edge_bad == 0)); then
-  echo 'ok      dependencies  daemon ∌ client/planner/search/frontend, nothing ∌ daemon but itself, client ∌ daemon/planner, planner ∌ daemon/client/search, search ∌ daemon/client/frontend/HTTP/async, store ∌ daemon/client/protocol/search/HTTP, daemon/protocol/client ∌ intent API, frontends ∌ the layer'"'"'s doors, protocol = serde only, reqwest only through transport, no HTTP client but through transport, transport ∌ members, nothing ∌ transport but the daemon, the TLS stack as named, loopback ∌ members, nothing ∌ loopback but the CLI and the desktop, daemon/search ∌ loopback, window ∌ runtime/listener/HTTP/client/verbs/frontend, nothing ∌ window but the desktop, window ∌ doors/clock, frontends ∌ a listener of their own (C1, C34, C39, C41, C46, C89, C161, C169, C207, C208, §2.1)'
+  echo 'ok      dependencies  daemon ∌ client/planner/search/frontend, nothing ∌ daemon but itself, client ∌ daemon/planner, planner ∌ daemon/client/search, search ∌ daemon/client/frontend/HTTP/async, store ∌ daemon/client/protocol/search/HTTP, daemon/protocol/client ∌ intent API, frontends ∌ the layer'"'"'s doors, protocol = serde only, reqwest only through transport, rusqlite only through the store, keyring only through the daemon, no HTTP client but through transport, transport ∌ members, nothing ∌ transport but the daemon, the TLS stack as named, loopback ∌ members, nothing ∌ loopback but the CLI and the desktop, daemon/search ∌ loopback, window ∌ runtime/listener/HTTP/client/verbs/frontend, nothing ∌ window but the desktop, window ∌ doors/clock, frontends ∌ a listener of their own (C1, C34, C39, C41, C46, C48, C89, C161, C169, C207, C208, §2.1, invariant 5)'
 fi
 
 # ---- 7. a group's meaning has one reader ---------------------------------
