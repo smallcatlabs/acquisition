@@ -320,7 +320,8 @@ impl Daemon {
                 let entry = auth::KeyringEntry::new(
                     staging.refresh_token.clone(),
                     Some((staging.access_token.clone(), staging.access_expires_at)),
-                );
+                )
+                .held_for(Some(uuid));
                 let persisted = self.persist_credentials(
                     &credentials,
                     username,

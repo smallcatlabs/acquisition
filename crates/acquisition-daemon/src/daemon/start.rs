@@ -736,19 +736,42 @@ impl AcceptErrors {
 /// every load result still reaches the words: the username's own failure
 /// is the answer, else the first held name's failure, as `(name, error)`,
 /// and only a username and held names that all read empty answer none.
+/// C210: an entry that says it is another account's (two accounts under
+/// one name, the other's save the later) is not this account's to send
+/// with: it is logged and read as no entry under that name, so the
+/// account restores no session and logs in again.
 fn load_reached(
     store: &dyn CredentialStore,
     service: &str,
     entry: &acquisition_store::AccountEntry,
+    wall: SystemTime,
     log: &mut Vec<String>,
 ) -> Result<Option<auth::Secret>, (String, String)> {
-    let first = store.load(service, &entry.username);
+    let mut own = |name: &str, token: auth::Secret| {
+        let anothers = entry
+            .uuid
+            .as_deref()
+            .is_some_and(|id| auth::KeyringEntry::from_secret(&token, wall).is_anothers(id));
+        if anothers {
+            log.push(format!(
+                "ACCOUNTS: the keyring entry under {name} is another account's, which saved under that name since; {} is not restored from it: log in again (`acq auth`)",
+                entry.username
+            ));
+        }
+        (!anothers).then_some(token)
+    };
+    let first = store
+        .load(service, &entry.username)
+        .map(|found| found.and_then(|token| own(&entry.username, token)));
     if let Ok(Some(token)) = first {
         return Ok(Some(token));
     }
     let mut held_failure = None;
     for name in entry.keyring_names.iter().filter(|n| **n != entry.username) {
-        match store.load(service, name) {
+        match store
+            .load(service, name)
+            .map(|found| found.and_then(|token| own(name, token)))
+        {
             Ok(Some(token)) => {
                 log.push(format!(
                     "ACCOUNTS: {} restored from its keyring entry under the old name {name}",
@@ -813,7 +836,7 @@ pub(super) fn restore_sessions(
                     ));
                     continue;
                 }
-                match load_reached(store, service, entry, log) {
+                match load_reached(store, service, entry, wall, log) {
                     Ok(Some(secret)) => {
                         let kept = auth::KeyringEntry::from_secret(&secret, wall);
                         let expires = kept.expires_at();
@@ -829,7 +852,7 @@ pub(super) fn restore_sessions(
                     }
                     Ok(None) => {
                         log.push(format!(
-                            "ACCOUNTS: index lists {} as persisted but the keyring has no entry",
+                            "ACCOUNTS: index lists {} as persisted but the keyring has no entry of its own",
                             entry.username
                         ));
                     }

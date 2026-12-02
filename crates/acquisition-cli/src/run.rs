@@ -37,8 +37,9 @@ use crate::{
 pub(crate) struct Ctx {
     pub frontend: Frontend,
     /// `--account` as typed, resolved at the frontend's door by every
-    /// verb that names an account (C51, C121); a session verb (`auth
-    /// check`, `auth logout`) sends it to the daemon as typed.
+    /// verb that names an account (C51, C121), a session verb (`auth
+    /// check`, `auth logout`) among them: what the daemon is sent is the
+    /// account's id (C210), never this string.
     pub account: Option<String>,
 }
 

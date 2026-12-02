@@ -544,6 +544,76 @@ fn c210_two_accounts_under_one_name_each_send_as_themselves() {
                 "{case}: {id}'s profile and its leagues landed in its own file"
             );
         }
+
+        // The next lifetime, restored from the same world. A keyring
+        // entry is filed under its account's username, so under one
+        // name the second login's save replaced the first's entry. The
+        // entry says whose it is: it restores that account alone, and
+        // the other, whose tokens it no longer holds, is not logged in
+        // and sends nothing. Two names that differ in case are two
+        // entries of this store, and both accounts return as themselves.
+        let shared = second == "Twin#1";
+        let returned: &[(&str, &str)] = match shared {
+            true => &[("u-b", "at-b")],
+            false => &[("u-a", "at-a"), ("u-b", "at-b")],
+        };
+        let script = returned.iter().map(|_| leagues()).collect();
+        Door::open(
+            Server::Script(script),
+            Arc::new(ParkingClock::new()),
+            credentials.clone(),
+        )
+        .store_dir(dir.clone())
+        .restore()
+        .run(|mut door| async move {
+            let status = door.await_auth(|answer| !answer.pending).await;
+            assert_eq!(
+                status.accounts.len(),
+                returned.len(),
+                "{case}: {:?}",
+                status.accounts
+            );
+            if shared {
+                let answer = door
+                    .request(Request::Submit {
+                        kind: "leagues".into(),
+                        params: json!({}),
+                        priority: 0,
+                        submitted_by: "test".into(),
+                        account: Some("u-a".into()),
+                    })
+                    .await;
+                assert!(
+                    matches!(
+                        &answer,
+                        Response::Error {
+                            kind: ErrorKind::NotLoggedIn,
+                            ..
+                        }
+                    ),
+                    "{case}: the account whose entry was replaced: {answer:?}"
+                );
+            }
+            for (id, _) in returned {
+                let job = door.submit("leagues", Some(id)).await;
+                let (_, outcome) = door.await_terminal(job).await;
+                assert!(
+                    matches!(outcome, Outcome::Success { .. }),
+                    "{case}: {outcome:?}"
+                );
+            }
+            let bearers: Vec<Option<String>> = door
+                .received()
+                .into_iter()
+                .map(|request| request.bearer)
+                .collect();
+            let own: Vec<Option<String>> = returned
+                .iter()
+                .map(|(_, bearer)| Some(bearer.to_string()))
+                .collect();
+            assert_eq!(bearers, own, "{case}: each restored account's own bearer");
+            door.finish().await;
+        });
     }
 }
 

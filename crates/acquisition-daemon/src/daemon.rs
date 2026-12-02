@@ -760,12 +760,12 @@ impl AuthSession {
     }
 
     /// C135: the keyring entry for the tokens this session holds, the
-    /// access token beside the refresh token; `None` with no refresh
-    /// token.
+    /// access token beside the refresh token, saying whose they are
+    /// (C210); `None` with no refresh token.
     fn keyring_entry(&self) -> Option<auth::KeyringEntry> {
         let refresh_token = self.refresh_token.clone()?;
         let access = self.access_token.clone().zip(self.access_expires_at);
-        Some(auth::KeyringEntry::new(refresh_token, access))
+        Some(auth::KeyringEntry::new(refresh_token, access).held_for(self.uuid.as_deref()))
     }
 
     fn advance_access_token(&mut self) {
