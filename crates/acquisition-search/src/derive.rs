@@ -89,7 +89,9 @@
 //!   trade site and the C++ app show: `Requires Level 67, 159 Str` (the
 //!   owner). A phrase is tested against the row.
 //! - **The item level** is a field, `ilvl`, and a displayed string, `Item
-//!   Level: 84`, where the item has one (the owner).
+//!   Level: 84`, where the item has one (the owner); a corpse's, whose
+//!   frame is `Necropolis`, is `Monster Level: 84`, as the trade site
+//!   words it ([`item_level_row`]).
 //! - **Kept for the panel, never searched** (`panel.rs`, the card in the
 //!   order of GGG's item template): every top-level key ending in `Text`
 //!   that holds a string or strings ([`Item::texts`]: a unique's flavour,
