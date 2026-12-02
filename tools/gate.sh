@@ -16,6 +16,14 @@
 # `stage  rc  seconds`, is the verdict, and the script exits 1 when any
 # stage failed, so a commit is gated on this script's exit alone.
 #
+# A skip is no pass. A stage that passes without running a check it
+# holds, because what the check reads is absent here (`trade`'s four
+# checks of the game's export, with no clone), writes one line naming
+# what it skipped to the file `GATE_SKIPS` names; its row in the table
+# carries those words after `skipped:`, and the last line says the gate
+# is green with checks skipped. The exit is still the stages' alone: the
+# skip is ruled (C198), and saying it is the whole of the fix.
+#
 # After its table, every run appends one line per stage to
 # `runs/gate/verdicts.tsv`, under the gitignored `runs/`, so a stage can
 # later be retired on its record: tab-separated, the UTC time the run
@@ -342,20 +350,29 @@ fi
 tree_before=''
 [[ " ${selected[*]} " == *' tree '* ]] && tree_before=$(tree_snapshot)
 
-rcs=(); secs=()
+# The skips (the header): one file for the run, emptied before each stage.
+GATE_SKIPS=$(mktemp) || { echo "gate.sh: no file for the stages' skips" >&2; exit 2; }
+export GATE_SKIPS
+trap 'rm -f "$GATE_SKIPS"' EXIT
+
+rcs=(); secs=(); skips=()
 for stage in "${selected[@]}"; do
   printf '\n==> gate: %s\n' "$stage"
+  : >"$GATE_SKIPS"
   start=$SECONDS
   run_stage "$stage"
   rc=$?
   rcs+=("$rc"); secs+=($((SECONDS - start)))
+  skip=$(<"$GATE_SKIPS")
+  skips+=("${skip//$'\n'/; }")
 done
 
-failed=0
+failed=0; skipped=''
 printf '\n%-9s %3s %7s\n' stage rc seconds
 for i in "${!selected[@]}"; do
-  printf '%-9s %3d %7d\n' "${selected[$i]}" "${rcs[$i]}" "${secs[$i]}"
+  printf '%-9s %3d %7d%s\n' "${selected[$i]}" "${rcs[$i]}" "${secs[$i]}" "${skips[$i]:+  skipped: ${skips[$i]}}"
   ((rcs[i] == 0)) || failed=1
+  [[ -n ${skips[$i]} ]] && skipped+="${skipped:+, }${selected[$i]}"
 done
 
 # The record (the header). Its failure is reported and leaves the exit
@@ -370,4 +387,5 @@ record() {
 record || echo "gate: verdicts: could not append to $VERDICTS, so this run is not in the record; the verdict below stands" >&2
 
 if ((failed)); then echo 'gate: FAILED'; exit 1; fi
+if [[ -n $skipped ]]; then echo "gate: green, with checks skipped in $skipped (the table names them)"; exit 0; fi
 echo 'gate: green'

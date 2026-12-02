@@ -12,7 +12,8 @@
 # table that has left its generator and the check refuses it; with none,
 # that case is skipped with a line and the suite passes. Two cases run
 # everywhere, each with `ACQ_CLONES` at a folder of the suite's own: none
-# there, the checks skipped with a line and the exit unchanged; a clone
+# there, the four checks that read it (the drift line's among them)
+# skipped by a line whose status is `skip`, and the exit unchanged; a clone
 # there at no commit, refused by the pin. No case needs a copy of the
 # export.
 #
@@ -83,7 +84,7 @@ append() { printf '%s\n' "$2" >>"$1"; }   # append <file> <line>
 no_clones() { mkdir -p "$scratch/none" && case_env=("ACQ_CLONES=$scratch/none"); }
 clone_at_no_commit() { mkdir -p "$scratch/bare" && git init -q "$scratch/bare/poe1" && case_env=("ACQ_CLONES=$scratch/bare"); }
 
-run_case 'clean tree'                                            pass   'ok      drift' none
+run_case 'clean tree'                                            pass   'ok      gamediff' none
 
 echo '== a committed table is what its script composes'
 # A sat search's line is never edited (the sheet is appended to): its
@@ -100,7 +101,7 @@ if [[ -e $poe1 ]]; then
 else
   printf 'skip    %-52s no poe1 clone at %s\n' 'the class table: a line added' "$poe1"; skipped=$((skipped+1))
 fi
-run_case 'no clone: the three skipped, the exit unchanged'        pass   "none/poe1: the class, defence and forms tables' checks are skipped" no_clones
+run_case 'no clone: the four skipped, as a skip, the exit unchanged' pass "skip    clone         no poe1 clone at ${scratch//\/\//\/}/none/poe1: the drift line's and the class, defence and forms tables' checks are skipped" no_clones
 run_case 'a clone at no commit: refused by its pin'               refuse "poe1 is at no commit, not the pinned $pin" clone_at_no_commit
 
 echo

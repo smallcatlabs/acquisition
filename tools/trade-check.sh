@@ -33,11 +33,12 @@
 #      places it (`ACQ_CLONES` moves it), and must pass, since CI has no
 #      clone, so a local gate is the one place a table that has left its
 #      generator's rules is seen, and those rules change in ordinary fix
-#      work; with no clone there the stage is skipped with one line, as
-#      the drift line is, so the CI runner, which has none, runs as
-#      before; a clone off its pin fails each, by `sources.require`'s
-#      refusal naming the pin (a bump regenerates the tables in the
-#      order `tools/game-diff.py` prints). Between bumps the drift line
+#      work; with no clone there they are skipped, with the drift line,
+#      by one line whose status is `skip`, never `ok`, and the gate's
+#      table names them, so the CI runner, which has none, passes and
+#      says what it did not run; a clone off its pin fails each, by
+#      `sources.require`'s refusal naming the pin (a bump regenerates
+#      the tables in the order `tools/game-diff.py` prints). Between bumps the drift line
 #      holds their headers to the pin (C125, the tables name their
 #      export; retired, its rule and reason at `tools/game-diff.py`,
 #      whose self-test and drift line run here). The category table's
@@ -62,7 +63,7 @@ for check in "sheet tools/trade-sheet.py --verify" "split tools/trade-split.py -
              "sources tools/sources.py --self-test" \
              "capture tools/trade_query.py --self-test" \
              "expected search/category/scripts/expected.py --self-test" \
-             "gamediff tools/game-diff.py --self-test" "drift tools/game-diff.py --check"; do
+             "gamediff tools/game-diff.py --self-test"; do
   read -r name tool flag <<<"$check"
   if said=$(python3 -I "$tool" "$flag" 2>&1); then
     printf 'ok      %-13s %s\n' "$name" "$(tail -1 <<<"$said" | sed 's/^ok *//')"
@@ -75,12 +76,20 @@ done
 # ---- the tables the clone gives (C198) -------------------------------------
 # Where the clone is, read from `tools/sources.py`, never worked out here.
 poe1=$(python3 -I -c 'import sys; sys.path.insert(0, "tools"); from sources import POE1; print(POE1)')
+# The drift line reads the clone too: with none it checks nothing, so it
+# is one of the skipped, never an `ok` (`game-diff.py --check` passes
+# there, saying so, for a hand that runs it alone).
 if [[ ! -e $poe1 ]]; then
-  printf 'ok      %-13s %s\n' clone "no poe1 clone at $poe1: the class, defence and forms tables' checks are skipped"
+  # A skip is no pass: its status word is `skip`, and under the gate the
+  # four checks are named to it (`GATE_SKIPS`, `tools/gate.sh`), so its
+  # table shows the stage skipped them.
+  printf 'skip    %-13s %s\n' clone "no poe1 clone at $poe1: the drift line's and the class, defence and forms tables' checks are skipped"
+  if [[ -n ${GATE_SKIPS-} ]]; then echo "the drift line and the class, defence and forms tables (no poe1 clone at $poe1)" >>"$GATE_SKIPS"; fi
 else
-  for check in "class tools/class-table.py" "defence tools/defence-table.py" "forms tools/trade-forms-table.py"; do
-    read -r name tool <<<"$check"
-    if said=$(python3 -I "$tool" --check 2>&1); then
+  for check in "drift tools/game-diff.py --check" "class tools/class-table.py --check" \
+               "defence tools/defence-table.py --check" "forms tools/trade-forms-table.py --check"; do
+    read -r name tool flag <<<"$check"
+    if said=$(python3 -I "$tool" "$flag" 2>&1); then
       printf 'ok      %-13s %s\n' "$name" "$(tail -1 <<<"$said" | sed 's/^ok *//')"
     else
       printf '%s\n' "$said" | sed "s/^/$(printf '%-7s ' "$(tr a-z A-Z <<<"$name")")/"

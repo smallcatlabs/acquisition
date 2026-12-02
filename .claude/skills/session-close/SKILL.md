@@ -15,7 +15,8 @@ others); when unsure, the full gate. While it runs, edit nothing
 tracked: the search's build name digests crate sources at build time
 and again at test time, so an edit mid-run fails the run
 (`acquisition-search/tests/build_name.rs`); draft the next change in
-scratch.
+scratch. A gate whose last line is green with checks skipped passed
+without them: the close commit names what its table says was skipped.
 
 ### Why build order matters
 
