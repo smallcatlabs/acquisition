@@ -2,13 +2,12 @@
 
 A brief carries rules and commands, never their output
 (`decisions/process.md`, C174, what a brief carries). Its headings are
-below, each saying what its section holds. A small fix needs no brief:
-its issue states the goal and the done-when, and "Rules" and "Report"
-here apply to it unchanged. A brief's own Rules section says
-`TEMPLATE.md` and lists only what differs for the step, and its Report
-section says `TEMPLATE.md`: a copied rule drifts. A brief over 8,000
-bytes is carrying the tree or is two steps. A launch names the brief
-or the issue, and the brief names everything else the builder reads.
+below, each saying what its section holds. A small fix needs no brief
+(C173, a step's six moves): "Rules" and "Report" here apply to its
+issue unchanged. A brief's own Rules section says `TEMPLATE.md` and
+lists only what differs for the step, and its Report section says
+`TEMPLATE.md`: a copied rule drifts. A launch names the brief or the
+issue, and the brief names everything else the builder reads.
 
 ## Goal
 One paragraph: what is true when the step is done, and why it matters.
@@ -31,9 +30,8 @@ is named, and the step goes on.
 ## Decisions
 The choices that needed thought, each with its reason and what it
 rules out. Nothing the builder would decide the same way unprompted.
-An agent-facing design choice (a verb, a flag, a tool, a query word,
-the words of an answer) is the step's own, recorded in the commit
-that builds it. A recipe names the calls and types on its path, read
+An agent-facing design choice is the step's own to make (C170, who
+decides). A recipe names the calls and types on its path, read
 from their signatures and docs, rather than leaving the mechanism to
 the builder; a mechanism nobody has seen work is spiked first.
 
@@ -43,8 +41,8 @@ what it is for: the tests that assert on a document the step changes,
 the fakes that answer a protocol exchange it changes, the callers of
 what it moves, the instances of a class it sweeps. The brief gives the
 command and never its hits; the builder's report gives the hits. A
-claim about a file's history also searches `spikes/rust-playground/`,
-the tree before the root swap.
+claim about a file's history also reads the tree before the root swap
+(`AGENTS.md`'s first paragraph gives the command).
 
 ## Done when
 Checkable sentences, each from the commit alone, its tree or its
@@ -77,8 +75,6 @@ skill apply. What a builder adds:
   call, from the output of the command that measured it.
 - A test rides in the commit of the fix it pins, and a breaker case in
   the commit of the check it stages.
-- Each concern may commit after its own targeted tests; the one full
-  gate runs on the step's tree before the last commit.
 - Rewrite your own unpushed commits with `git commit-tree -S` (signed,
   as every commit here is), then `git update-ref <ref> <new> <old>`,
   which refuses if the branch moved; never a reset, and each rewritten
@@ -91,7 +87,7 @@ skill apply. What a builder adds:
 - An id names its rule in words the first time a brief, a report or a
   commit message uses it ("C84, the artifact mismatch"): the reader
   outside the area has no registry open.
-- Before the commit, read your diff against the eleven shapes of
+- Before the commit, read your diff against the numbered shapes of
   `REVIEW-PROMPT.md`: they are what the reviewer will read it for.
 
 ## Report

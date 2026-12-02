@@ -1,6 +1,6 @@
 #!/bin/bash
 # preflight.sh — the live drivers' shared preflight (the live-run skill,
-# "Before", step 3; note 16 §6.3 at decda84e). Sourced, not run:
+# "Before", step 3). Sourced, not run:
 #
 #   . "$here/tools/preflight.sh"
 #   preflight            # after MODE and RUN_DIR are chosen, before any

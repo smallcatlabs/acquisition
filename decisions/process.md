@@ -39,7 +39,7 @@ What someone would propose and the project declines, each until the trigger it n
 - A gate check that counts the reviews of an artifact: not until a review past its count is saved without the owner's quoted word.
 - A byte budget on `AGENTS.md` or on a registry entry: refused; the count of cross-cutting rulings and the entry's shape hold what the bytes stood in for.
 - A ledger file of closed steps: refused; the close commits are the ledger, and `roadmap/LEDGER.md` stands as written to 2026-11-09.
-- Deleting or folding `roadmap/reviews/` and `roadmap/briefs/`: not until a reader is slowed by them; they sit on no reading path.
+- Deleting or folding `roadmap/reviews/` and `roadmap/briefs/`: not until a reader is slowed by them; a session reads its own step's, and another only where something points into it.
 - A skill for driving workers across sessions: not until a second harness needs the procedure; one harness's traps stay in the agent's memory (C183, where a rule lives).
 
 ## Retired

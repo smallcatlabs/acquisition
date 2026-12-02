@@ -90,15 +90,18 @@ tripwire (`ACQ_TRIPWIRE=1`: the first landed 429, 401, 403 or 503 halts
 every later send until `reset-tripwire`, persisted per provider; queued
 jobs wait on disk, C25) and the send ceiling (`ACQ_MAX_SENDS=<n>`: a
 halt after n sends this lifetime, not persisted) are for first contacts
-and the drivers. Permanent, no knob: the dead-grant stop (C24), the
-send's deadline (60 s from dispatch over its answer and body, C161; a
-send lost in transport is paced as counted, C19), the send journal (`ACQ_JOURNAL`, the contract
-surface, `TESTING-NOTES.md`), the mock-only kinds refused in real mode,
-a keyring save failure surfaced in `daemon status` as a stop condition,
-and `ACQ_IDLE_SHUTDOWN=<secs>` set per run. The gate admits two
+and the drivers. On every daemon, whatever the knobs say: the
+dead-grant stop (C24), the Cloudflare block mark and the
+unreachable-origin stop (C129), closed routes (C190), the send's
+deadline (60 s from dispatch over its answer and body, C161; a send
+lost in transport is paced as counted, C19), the send journal
+(`ACQ_JOURNAL` moves it; the contract surface, `TESTING-NOTES.md`), the
+mock-only kinds refused in real mode, and a keyring save failure
+surfaced in `daemon status` as a stop condition.
+`ACQ_IDLE_SHUTDOWN=<secs>` is set per run. The gate admits two
 concurrent sends, so one already-dispatched request may land after a
 trip: a 2-send row is not a rail failure. Each rail has a deterministic
-test against the mock with rails 1 and 5 forced on.
+test against the mock (`daemon/tests/rails.rs`).
 
 ## Before
 

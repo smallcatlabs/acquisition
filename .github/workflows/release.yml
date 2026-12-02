@@ -1,23 +1,23 @@
 name: Release
 
-# The release archives (`PLATFORMS-SLICE.md` at `b6197a82`; the matrix
-# is the owner's ruling 2 there): macOS aarch64 and x86_64 on an
-# Apple-silicon runner, Linux x86_64 and aarch64, Windows x86_64. Each
-# archive holds `acq`, `acqd` and `acq-mcp` side by side (C82), both
-# licences and the cargo-about notices (ruling 5), and is checked by
-# `tools/release-smoke.sh` where it was built — extracted, the sibling,
-# a symlinked `acq` (macOS, Linux), a mock login → status → stop.
-# Nothing here talks to GGG (C88: the smoke is mock-only).
+# The release archives: macOS aarch64 and x86_64 on an Apple-silicon
+# runner, Linux x86_64 and aarch64, Windows x86_64. Each archive holds
+# `acq`, `acqd` and `acq-mcp` side by side (C82), both licences and the
+# cargo-about notices, and is checked by `tools/release-smoke.sh` where
+# it was built — extracted, the sibling, a symlinked `acq` (macOS,
+# Linux), a mock login → status → stop. Nothing here talks to GGG (C88:
+# the smoke is mock-only).
 #
-# Dispatched by hand, the archives are this run's artifacts (ruling 3);
-# `sign` also signs the macOS binaries. A `v*` tag always signs and
-# drafts a GitHub release with the archives and their SHA-256 sums.
-# Signing runs in the `release` environment (ruling 6: the owner its
-# required reviewer; secrets APPLE_DEVELOPER_ID_P12_BASE64 and
+# Dispatched by hand, the archives are this run's artifacts; `sign`
+# also signs the macOS binaries. A `v*` tag always signs and drafts a
+# GitHub release with the archives and their SHA-256 sums. Signing runs
+# in the `release` environment, whose required reviewer is the owner
+# (secrets APPLE_DEVELOPER_ID_P12_BASE64 and
 # APPLE_DEVELOPER_ID_P12_PASSWORD, variable APPLE_TEAM_ID): Developer ID
 # Application, the hardened runtime and a secure timestamp, not
-# notarized (the narrowing beside V5) — for the keychain, whose item ACL
-# names the signer (auth.rs, "keyring").
+# notarized — for the keychain, whose item ACL names the signer
+# (auth.rs, "keyring"). The targets, the notices and the signing were
+# decided in `PLATFORMS-SLICE.md` at `b6197a82`.
 
 on:
   workflow_dispatch:

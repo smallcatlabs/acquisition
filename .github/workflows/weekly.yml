@@ -3,9 +3,9 @@ name: Weekly
 # What runs without a push. The Linux gate's own weekly run is a
 # schedule on `gate-linux.yml`, not a copy here.
 #
-# cargo-mutants over the limiter and the send gate, as
-# `.cargo/mutants.toml` scopes it: each mutant is a deliberate break of
-# invariant 1 or 2 that the daemon's tests must catch. On four-core
+# cargo-mutants over the files `.cargo/mutants.toml` names, the code of
+# invariants 1 to 5: each mutant is a deliberate break of one that the
+# daemon's tests must catch. On four-core
 # runners, four shards of the 427 mutants over invariants 1 and 2 run up
 # to 133 minutes of the job's 300; with invariants 3 to 5 the scope is
 # 752, at which four shards would near 235, so the run splits six ways.

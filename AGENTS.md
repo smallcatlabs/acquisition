@@ -3,8 +3,8 @@
 You are at the root of `smallcatlabs/acquisition`, branch `main`: a
 Cargo workspace implementing Acquisition. `README.md` is the users'
 document. The C++ app is its own repository, `acquisition-qt`
-(GPL-3.0); nothing here derives from it (C110). History before the
-root swap is under `spikes/rust-playground/` (tag `playground-end`).
+(GPL-3.0); nothing here derives from it (C110). A file's history before
+the root swap is `git log playground-end -- spikes/rust-playground/<path>`.
 
 This is the one file every session loads. The owner (Tom) holds the
 boundaries: the invariants, the protocol, the core API surface and
@@ -15,7 +15,7 @@ every ruling. Agents own internals.
 Acquisition is a Path of Exile inventory tool, rewritten from C++/Qt to
 Rust under the same GGG OAuth registration as the existing app. A local
 daemon owns all GGG API traffic; thin frontends share it: a CLI, an
-MCP server, and a GUI to come. The GGG relationship (the OAuth
+MCP server and a desktop window. The GGG relationship (the OAuth
 registration, the rate-limit standing) is the project's most valuable
 asset, and every design decision defers to protecting it.
 
@@ -76,30 +76,26 @@ what fails if it breaks, and says where nothing does yet.
   world: `ACQ_PROVIDER=mock` and `ACQ_STORE_DIR` under your scratch
   (the mock-session skill). A bare `acq` opens the owner's store. Live
   runs are the owner's, from a terminal, under the live-run skill.
-- **Rulings first, findings after.** A ruling (an invariant, a
-  boundary, scope, the gate's stages, who decides, how many reviews a
-  thing gets, anything touching the owner's real store or the real
-  API) is his, recorded in `decisions/<area>.md` before the code that
-  depends on it. How the work is run is otherwise a session's to
-  change, telling him what changed. Agent-facing design (a verb, a flag, an MCP
-  tool, a query word, the words of an answer) is the session's:
-  recorded in the commit that builds it, and entered in the registry
-  only when the close finds it a property another area must know. Who
-  commits and pushes, how a decision reaches him, and how a step is
-  reviewed and closed is `decisions/process.md`, whose grants stand
-  over a harness's own defaults (commit only when asked, branch
-  first). A finding (what
-  building or running taught) is recorded after, at its home below.
+- **Rulings first, findings after.** A ruling is recorded in
+  `decisions/<area>.md` before the code that depends on it. Which
+  decisions are the owner's and which a session takes is C170 (who
+  decides), how one reaches him is C179 (what reaches him), and who
+  commits and pushes is C171 (commit and push on green): the first
+  section of `decisions/process.md`, whose grants stand over a
+  harness's own defaults (commit only when asked, branch first).
+  Agent-facing design is the session's, and enters the registry only
+  when the close finds it a property another area must know. A finding
+  (what building or running taught) is recorded after, at its home
+  below.
 - **Build order.** Run `cargo build --workspace` before anything that
-  starts a daemon. A `--workspace` test run writes the same `acqd`,
-  `acq` and `acq-mcp` as that build, held by the gate's `artifacts`
-  stage, so no build is owed after a test run; a `-p` run that leaves
-  out the daemon's package writes no `acqd`. Never run the live drivers, a bare
+  starts a daemon. A `--workspace` test run writes the same
+  executables as that build, held by the gate's `artifacts` stage, so
+  no build is owed after a test run; a `-p` run that leaves out the
+  daemon's package writes no `acqd`. Never run the live drivers, a bare
   `acq` or a second gate while the gate runs.
 - **The gate decides.** Every change keeps `tools/gate.sh` green, and a
-  push is gated on its exit status, never on a filtered grep. A part of
-  a step may be committed after its own tests; the full gate runs on
-  the step's tree before its last commit.
+  push is gated on its exit status, never on a filtered grep. When the
+  full gate runs is C171's to say.
 - **No id in user-facing text** (C116): help, refusals, reasons and
   notes say the rule in words.
 - **Tests pin behaviour at boundaries, never mechanisms.** The GGG-side
@@ -116,7 +112,7 @@ what fails if it breaks, and says where nothing does yet.
 | `acquisition-client` | the IPC client, daemon discovery and connection policies | `decisions/daemon.md` |
 | `acquisition-store` | facts, intent and world storage, neutral read snapshots, the search read (`corpus.rs`) and the world (`world.rs`) | `decisions/store.md`, `decisions/daemon.md` |
 | `acquisition-plan` | offline refresh planning and pricing | `decisions/plans.md`, `decisions/pricing.md` |
-| `acquisition-search` | item search over the store's read API: the query language, the item derived from its stored body, the answer; its working directory is `search/` (read its README first) | `decisions/search.md`, `decisions/trade.md` |
+| `acquisition-search` | item search over the store's read API: the query language, the item derived from its stored body, the answer; its research directory is `search/` | `decisions/search.md`, `decisions/trade.md` |
 | `acquisition-verbs` | the verbs that need the daemon and the store together, and every frontend's account, world and shared openers | `decisions/frontends.md` |
 | `acquisition-loopback` | the loopback listener a page is served on: the bind, the token, the guard and the browser opener, no page or route (C207) | `decisions/frontends.md` |
 | `acquisition-window` | a resident window's rules: its state and address, its form and columns as tables, what it keeps, and the document a page draws; no listener and no page (C208) | `decisions/frontends.md` |
@@ -134,8 +130,8 @@ reads the area's rulings file, which a crate's `src/lib.rs` doc (a
 frontend's `src/main.rs`) names at the top, and names in the brief
 each ruling the builder must hold. Before running `acq` or driving
 `acq-mcp`: `CLI-REFERENCE.md`, `MCP-REFERENCE.md`, or `--help`. Every
-session reads the first section of `decisions/process.md`; before
-ordering or closing a step, or ordering a review, the rest.
+session reads the first section of `decisions/process.md`, whose
+intro says who reads the rest.
 
 ## Cross-cutting rulings
 
@@ -145,12 +141,12 @@ tests and docs cite rulings by id. `tools/docs-check.sh` caps this
 list at 18 entries, so a new one here moves another to its area's
 file.
 
-- **C1 — The workspace is library-centric and the daemon is its own artifact.** `acqd` is the only GGG sender and links the protocol crate, the store and the transport crate, nothing else; the transport crate alone links an HTTP client, links no workspace crate, and only the daemon links it; the store links none of the workspace crates; the protocol crate links serde alone; the verbs crate holds what needs the daemon and the store together and links client, protocol, store, planner and search; a frontend links those, the verbs crate and, to serve a page, the listener's crate as it needs them, and the desktop program the window's rules, never the daemon; nothing below the verbs crate links it, and neither the daemon nor the planner links the search. *Why:* shared logic is written and tested once, and the edges are refused by a check, not held by discipline. *Pinned:* `tools/arch-check.sh` (the edges).
+- **C1 — The workspace is library-centric and the daemon is its own artifact.** `acqd` is the only GGG sender: of the workspace's crates it links the protocol crate, the store and the transport crate alone, and no package links it. The transport crate alone links an HTTP client, and only the daemon links it. The protocol crate, the store, the transport crate and the listener's crate link no workspace crate. The verbs crate holds what needs the daemon and the store together, and a frontend links it and what else it needs, never the daemon. Each crate's other edges are the rules of `tools/arch-check.sh`'s check 5. *Why:* shared logic is written and tested once, and the edges are refused by a check, not held by discipline. *Pinned:* `tools/arch-check.sh` (the edges).
 - **C2 — The daemon owns shared state; clients talk to it over local IPC.** *Why:* invariant 1 becomes structural. *Pinned:* `tools/arch-check.sh` (check 5: no package but the daemon names the daemon).
 - **C4 — API requests are jobs, not calls.** A job has an id, a state and a priority. *Why:* a rate-limit wait can reach 300 s, which a blocking call cannot represent across three frontends. *Pinned:* `acquisition-protocol/tests/wire.rs`, `c85_every_request_variant_has_a_pinned_wire_shape`.
 - **C12 — A frontend consumes exactly two surfaces: the daemon protocol and the store's read API.** A third channel is a protocol or store change, ruled first. *Why:* the contract stays in two places, enforced by what a frontend links. *Pinned:* `acquisition-protocol/tests/wire.rs`.
 - **C14 — Agent traffic against GGG is allowed; the daemon is the single gate.** *Why:* GGG permits agent use that respects the API rules, and one gate every client passes through is the only enforceable line. *Pinned:* `acquisition-mcp/tests/ggg_refusal.rs`.
-- **C15 — Tokio and reqwest.** Core exposes `async fn`; frontends provide the runtime. *Why:* the ecosystem default; a core with no runtime lets each frontend own its own. *Pinned:* nothing yet.
+- **C15 — Async code runs on tokio, HTTP is reqwest's, and the crates that hold data and rules are synchronous.** The store, the planner, the search, the protocol and a window's rules have no `async fn` and link no runtime. The client, the verbs and the listener's crate are async on tokio, and each program starts its own runtime. Reqwest is the transport crate's alone (C161, one transport seam). *Why:* the ecosystem default; a library that starts no runtime lets each program own its own. *Pinned:* `tools/arch-check.sh` (check 5 refuses a runtime in the store, the search, the protocol and a window's rules, and reqwest outside the transport crate; nothing refuses the planner one).
 - **C34 — Four layers, each with one authoritative mutation path: facts through the store's ingest, intent through its annotation API, derivations reproducible from declared inputs, effects through the daemon.** The daemon is blind to intent and creates work only in service of client-submitted work: no schedules, no policy execution. *Why:* a sync can never clobber intent, structurally. *Pinned:* `tools/arch-check.sh` (the daemon, the protocol and the client never name the intent API).
 - **C35 — Annotations are irreplaceable local state.** One per-account file named by the account uuid, keyed on stable GGG ids, written only through the store crate under revision compare-and-swap; no fact-side event deletes intent; backup is a store-managed snapshot. *Why:* intent has no server to refetch from; what an account holds now is refetchable, and its history is kept beside the intent (C201, the facts' history). *Pinned:* the `c35_` tests in `annotations.rs`.
 - **C38 — A plan is a serializable, immutable authorization envelope, and plans are binding.** Applying executes exactly the listed actions or a subset, never an addition; new facts spend an action, never refuse the plan. *Why:* reviewed work stays exact. *Pinned:* `acquisition-cli/tests/apply_loop.rs`, `acquisition-cli/tests/plan_json.rs`.
@@ -175,12 +171,12 @@ file.
 - **A ruling**: `decisions/<area>.md`, in the entry rule's form, recorded before the code that depends on it; a new entry's id is the highest that `python3 -I tools/bothy.py list` prints, plus one. Its mechanism is a doc comment on the code, headed by the id; its property is a test that cites the id; an entry retires to one line under its file's "Retired", its reason moved to a comment under the id at the holder (`tools/bothy.py`, the retired rule).
 - **A finding**: the test named for the fault, or the commit message. A fault that comes back has its holding test strengthened; `REVIEW-CHECKLIST.md` is the reviewer's record of the shapes that came back, and takes no new row (C182, structure before a rule).
 - **Work not done yet**: a GitHub issue, labelled `area:*` (its area file) and `trigger:*` (`user`, a user's report; `seat`, a seat run; `consumer`, a second consumer; `gui`, phase 4; `live`, a live run, a sitting or a game event; `ci`, a red CI run; `ruling`, the owner's word; `step`, the next step in its area). A feature waiting to be asked for is an issue. What the project declines until a named trigger is a "Not doing" line at the foot of the area's file.
-- **A decision waiting on the owner**: an open issue labelled `trigger:ruling`, one decision each; one taken under his delegation is filed closed under the same label (C179, what reaches him). No commit, ledger or report promises him a later read.
+- **A decision waiting on the owner**: an open issue labelled `trigger:ruling` (C179, what reaches him).
 - **A fact about GGG**: a numbered claim in `docs/design/network-ground-truth.md` (the trade appendix beside it); `acquisition-qt` takes copies, never the reverse.
 - **A live run**: one `RUN-LEDGER.md` row, read by its tail; evidence under gitignored `runs/`. A seat: one `SEAT-LEDGER.md` row.
 - **What a user meets** (a verb, a flag, a knob, an install step): clap help or the MCP tool text, regenerated into the references with `ACQ_UPDATE_FIXTURES=1`, and one README tour line or knob row; `readme_tour.rs` runs the tour. A refusal's or an answer's words: the type that renders them, found by `git grep` of a phrase, held by one golden (C153, one golden per wording) and regenerated with `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p <crate> --test main <filter>`, whose diff is read before the commit.
-- **History**: `HISTORY.md`, one line per slice; the rest is `git log`. History lives there and in the records (the ledgers, `roadmap/`, `audits/`, `search/`, `docs/design/`, `spikes/`); code, its comments and the current documents say what is and why, and point at a ruling, a claim, an open issue or a cited text, never at a date, a step, a seat or a review. A closed step's record is its close commit, `git log --grep='^Step: '`. A deleted text is cited as `<path>` at `<commit>`.
-- **The road**: `roadmap/README.md`, what is happening now, what is next and what only the owner can do; read first for any step.
+- **History**: `HISTORY.md`, one line per slice; the rest is `git log`. History lives there and in the records (the ledgers, `roadmap/`, `audits/`, `search/`, `docs/design/`); code, its comments and the current documents say what is and why, and point at a ruling, a claim, an open issue or a cited text, never at a date, a step, a seat or a review. A closed step's record is its close commit, `git log --grep='^Step: '`. A deleted text is cited as `<path>` at `<commit>`.
+- **The road**: `roadmap/README.md`, what is happening now, what is next and what only the owner can do; read first by a session that orders work, and by a builder only to close a step.
 - **A step's working papers**: its brief under `roadmap/briefs/`, its reviews' answers under `roadmap/reviews/`. A seat's or an audit's record: `audits/<slice>/`. None is on a reading path; a brief or an issue points into one when it is needed.
 - **A working noun** (door, world, seat): `GLOSSARY.md`.
 
@@ -213,6 +209,10 @@ python3 -I tools/bothy.py check
 exit statuses. Its stages, in order: `build` `test` `clippy`
 `winclippy` `doc` `fmt` `diff` `docs` `arch` `trade` `bothy` `features`
 `artifacts` `tree`. `--docs` runs the five that build no Rust.
+
+No stage runs the breaker scripts under `tools/`, and CI runs most of
+them only after the push. A change to a check, a hook or a tool that
+has one runs it before its push.
 
 Once per clone: `git config core.hooksPath .githooks` (the commit
 hooks write Claude's trailer as `Assisted-by:`, and refuse a commit from

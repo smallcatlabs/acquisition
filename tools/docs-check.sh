@@ -17,10 +17,11 @@
 #      history, and a history citation, `<path>` at `<hash>`, names the
 #      path as it was at that commit.
 #   3. Stale identifiers. A backticked code identifier in a control
-#      document that does not exist in the workspace is a parallel
-#      description that has rotted. Checked: `Type::path` items,
-#      CamelCase types, snake_case names with an underscore, ACQ_* knobs,
-#      and *.rs / *.sh / *.py / *.sql file names.
+#      document that no source file contains, comments included, is a
+#      parallel description that has rotted. Checked: `Type::path` items
+#      by their last segment, CamelCase types, snake_case names with an
+#      underscore, ACQ_* knobs, and *.rs / *.sh / *.py / *.sql file
+#      names, a path by its file name alone.
 #   4. The README's form: one line per verb in the tour, a row per knob.
 #   5. The clone's hooks: `core.hooksPath` names `.githooks`, whose
 #      hooks write Claude's trailer as `Assisted-by:` and refuse an

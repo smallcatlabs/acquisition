@@ -8,8 +8,7 @@ description: Run one research track of a slice's working directory (search/ is t
 A track is a directory with one README (`search/README.md`, rules in
 force). A read or a measurement with a fixed input runs as an Opus
 subagent under a brief; the reviewer — the session — checks the result
-and commits it with the story. It has run more than twice and
-repeated two traps, so it is a skill (P6).
+and commits it with the story.
 
 ## Before the run
 

@@ -21,7 +21,9 @@
 #   lifetime 2 (ceiling 10): [POST], HEAD stash (probe reads the real
 #                            counters — its hits > 0 are OURS, expected),
 #                            rest of the children; the parent finishes done
-# Mock mode proves the script itself on the in-process provider first:
+# Mock mode is meant to prove the script itself on the in-process
+# provider first, and does not yet: a fresh mock world fetches no named
+# tab, so `--mock` aborts before its halt (#259). Its design:
 # isolated socket + store, a throwaway mock login (the mock's keyring
 # service is separate from the real one; NOT ACQ_NO_KEYRING — the session
 # must survive the kill), logout at the end. One mock-mode caveat: the mock
