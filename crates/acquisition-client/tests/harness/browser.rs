@@ -875,6 +875,14 @@ pub fn start_browser(profile: &Path) -> Browser {
 /// never detached as the client detaches a daemon it spawns: when the
 /// runner ends a test at its ceiling, no destructor runs, and nextest
 /// ends the test's whole group or job, the browser in it.
+///
+/// On macOS a Chromium-family browser copies its app bundle into the
+/// user's own folders at each start and removes the copy only as it
+/// exits by itself, which a killed browser never does: each start left
+/// a folder of some thousand files that nothing collects. The copy
+/// guards a browser that outlives an update of the app under it, which
+/// a test's browser does not, so the feature is off
+/// (`MacAppCodeSignClone`, a name the browser ignores elsewhere).
 pub fn start_browser_at(exe: &Path, profile: &Path) -> Result<Browser, String> {
     use std::io::BufRead as _;
     let mut cmd = Command::new(exe);
@@ -884,6 +892,7 @@ pub fn start_browser_at(exe: &Path, profile: &Path) -> Result<Browser, String> {
         "--remote-debugging-port=0",
         "--no-first-run",
         "--no-default-browser-check",
+        "--disable-features=MacAppCodeSignClone",
         "about:blank",
     ])
     .stdin(std::process::Stdio::null())
