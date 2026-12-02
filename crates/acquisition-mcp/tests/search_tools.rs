@@ -635,105 +635,71 @@ fn arguments_a_tool_does_not_take_are_refused_as_a_document() {
 }
 
 /// `describe`'s text says how large the whole language is and which
-/// sections are small: held here, so that the text is changed when the
-/// language outgrows it. The sections are `names`' own list, the
-/// answer's keys (`describe::SECTIONS`, pinned against the answer in the
-/// search crate), so every section is measured here.
+/// sections are small: each size it states is measured here, from one
+/// table of the phrases it states them in, so that the text is changed
+/// when a section outgrows its number (#367). The sections are `names`'
+/// own list, the answer's keys (`describe::SECTIONS`, pinned against the
+/// answer in the search crate), so every section is measured here.
 #[test]
 fn describe_is_as_large_as_its_text_says() {
     let mut seat = Seat::over(scratch("mcp-search"));
-    let size = |seat: &mut Seat, names: Value| {
-        let (doc, refused) = seat.call("describe", &json!({ "names": names }));
-        assert!(!refused, "{names}: {doc}");
-        doc.to_string().len()
-    };
-    // the sizes are of the compact JSON the tool returns, the whole past
-    // 150 KB of the language alone, which `acq search --describe all
-    // --json` prints larger, pretty; the whole is `all` (C53)
-    let (whole, _) = seat.call("describe", &json!({ "names": ["all"] }));
-    assert!(whole.to_string().len() > 150_000);
-    // some 38 KB, the index: every entry's name and one line, this tool's
-    // own among them (C53)
-    let (index, _) = seat.call("describe", &json!({}));
-    let index = index.to_string().len();
-    assert!((35_000..41_000).contains(&index), "{index}");
-    // some 80 KB, every computed value's definition
-    assert!(size(&mut seat, json!(["computed"])) > 70_000);
-    assert!(size(&mut seat, json!(["computed"])) < 90_000);
-    // some 25 KB, the trade catalogue's rows (C113), each what the report
-    // an answer carries says of it, its link among them (C195)
-    assert!(size(&mut seat, json!(["trade"])) < 27_000);
-    assert!(size(&mut seat, json!(["trade"])) > 18_000);
-    // some 20 KB, the fields, the property fields among them (C114)
-    assert!(size(&mut seat, json!(["fields"])) < 24_000);
-    assert!(size(&mut seat, json!(["fields"])) > 16_000);
-    // some 10 KB, every category id with what makes it hold
-    assert!(size(&mut seat, json!(["categories"])) < 13_000);
-    assert!(size(&mut seat, json!(["categories"])) > 8_000);
-    // some 7 KB, every key an answer prints and what it counts: the
-    // lists `list_seen` is the oldest of, `unmatched_leagues`, a row's
-    // `values` and the order the query gives, the totals' source naming
-    // the row a patch's rewording carried by its stats, and the tables'
-    // game and the store's, each sentence quoted whole, and a scope's
-    // places with what each scope-wide count is over under them, and the
-    // order by name, which is no value
-    let answer = size(&mut seat, json!(["answer"]));
-    assert!(answer < 9_600, "answer: {answer} bytes");
-    assert!(size(&mut seat, json!(["answer"])) > 4_000);
-    // some 8 KB, with a show's counts, the shop's substash rule the
-    // receipt's `note` and the invalid tab names the status counts
-    let pricing = size(&mut seat, json!(["pricing"]));
-    assert!(pricing < 9_000, "pricing: {pricing} bytes");
-    assert!(size(&mut seat, json!(["pricing"])) > 6_000);
-    // some 6 KB, with the leagues held, the stored list, and the facts
-    // blocks of `store status` and `tabs`
-    let store = size(&mut seat, json!(["store"]));
-    assert!(store < 7_000, "store: {store} bytes");
-    assert!(size(&mut seat, json!(["store"])) > 4_000);
-    // some 5 KB, with a stash job judged against the stored listing in
-    // the jobs entry (C164), and a job's times and a failure's kinds in
-    // the outcome entry (C165)
-    let daemon = size(&mut seat, json!(["daemon"]));
-    assert!(daemon < 6_000, "daemon: {daemon} bytes");
-    assert!(daemon > 5_000, "daemon: {daemon} bytes");
-    let large = [
-        "computed",
-        "trade",
-        "fields",
-        "categories",
-        "answer",
-        "pricing",
-        "store",
-        "daemon",
-    ];
-    // the pricing model and the daemon's entries are this tool's own
-    // sections beside the language's
-    for section in acquisition_search::describe::SECTIONS
-        .into_iter()
-        .chain(["pricing", "daemon", "store"])
-    {
-        if !large.contains(&section) {
-            assert!(size(&mut seat, json!([section])) < 4_000, "{section}");
-        }
-    }
     let tools = seat.mcp.list_tools();
     let text = tools
         .iter()
         .find(|t| t["name"] == "describe")
         .and_then(|t| t["description"].as_str())
         .unwrap();
-    // The sizes the text states are the ones measured above: a text
-    // that says other numbers fails here and is checked again.
-    for stated in [
-        "the index, each entry's name and one line, some 38 KB",
-        "or all: over 150 KB",
-        "computed some 80 KB",
-        "trade 25 KB, fields 20 KB",
-        "categories 10 KB",
-        "pricing 8 KB, answer 7 KB, store 6 KB, daemon 5 KB",
-        "the rest under 4 KB",
-    ] {
-        assert!(text.contains(stated), "{stated}: {text}");
+    // the sizes are of the compact JSON the tool returns, which `acq
+    // search --describe all --json` prints larger, pretty (C53)
+    let mut size = |args: Value| {
+        let (doc, refused) = seat.call("describe", &args);
+        assert!(!refused, "{args}: {doc}");
+        doc.to_string().len()
+    };
+    // each phrase the text states a size in, and what it is the size of:
+    // the index (no names), or a section; a stated `N KB` holds while the
+    // measure is within a quarter of it
+    let stated = [
+        (
+            None,
+            "the index, each entry's name and one line, some 38 KB",
+        ),
+        (Some("computed"), "computed some 80 KB"),
+        (Some("trade"), "trade 25 KB"),
+        (Some("fields"), "fields 20 KB"),
+        (Some("categories"), "categories 10 KB"),
+        (Some("pricing"), "pricing 8 KB"),
+        (Some("answer"), "answer 9 KB"),
+        (Some("store"), "store 6 KB"),
+        (Some("daemon"), "daemon 5 KB"),
+    ];
+    for (section, phrase) in stated {
+        assert!(text.contains(phrase), "{phrase}: {text}");
+        let kb: usize = phrase
+            .trim_end_matches(" KB")
+            .rsplit(' ')
+            .next()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or_else(|| panic!("no size in {phrase}"));
+        let args = section.map_or(json!({}), |s| json!({ "names": [s] }));
+        let bytes = size(args);
+        assert!(
+            (kb * 750..=kb * 1_250).contains(&bytes),
+            "{phrase}: {bytes} bytes"
+        );
+    }
+    assert!(text.contains("or all: over 150 KB"), "{text}");
+    assert!(size(json!({ "names": ["all"] })) > 150_000);
+    assert!(text.contains("the rest under 4 KB"), "{text}");
+    // the pricing model and the daemon's entries are this tool's own
+    // sections beside the language's
+    for section in acquisition_search::describe::SECTIONS
+        .into_iter()
+        .chain(["pricing", "daemon", "store"])
+    {
+        if !stated.iter().any(|(s, _)| *s == Some(section)) {
+            assert!(size(json!({ "names": [section] })) < 4_000, "{section}");
+        }
     }
 }
 
