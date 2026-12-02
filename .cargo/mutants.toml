@@ -52,26 +52,23 @@ test_tool = "nextest"
 # hit counted in its window, a deadline chosen) is pinned instead, by a
 # boundary row at the instant the times are equal.
 exclude_re = [
-    # Equal deadlines: the hold keeps the same instant either way, and the
-    # seconds stored beside it are read nowhere.
-    'limiter\.rs:701:26: replace > with >= in Limiter::install_retry_hold$',
     # Reads at the instant a hold, a restriction, a window or a cooldown
     # ends: a status, `is_live` or the degraded list says "still" for that
     # one instant and writes nothing; the next read says "ended". (`is_live`
     # only defers an idle exit to the next check.)
-    'limiter\.rs:779:44: replace > with >= in Limiter::statuses$',
-    'limiter\.rs:793:59: replace > with >= in Limiter::is_live$',
-    'limiter\.rs:795:56: replace > with >= in Limiter::is_live$',
-    'limiter\.rs:808:72: replace < with <= in Limiter::is_live$',
-    'limiter\.rs:862:73: replace > with >= in Limiter::degraded_endpoints$',
+    'limiter\.rs:777:44: replace > with >= in Limiter::statuses$',
+    'limiter\.rs:791:54: replace > with >= in Limiter::is_live$',
+    'limiter\.rs:793:56: replace > with >= in Limiter::is_live$',
+    'limiter\.rs:806:72: replace < with <= in Limiter::is_live$',
+    'limiter\.rs:860:73: replace > with >= in Limiter::degraded_endpoints$',
     # The seed's window, checked again: every caller passes a seed only
     # when the same test already held (`seeded_in`) or passes none, so
     # both arms always agree.
-    'limiter\.rs:945:62: replace < with <= in window_frees_at_seeded$',
+    'limiter\.rs:943:62: replace < with <= in window_frees_at_seeded$',
     # `window_frees_at_seeded`'s fallback arm with a seed: unreachable. The
     # simulation calls it only once the window holds at least max hits,
     # which takes the indexed arm, and `next_safe_send` passes no seed.
-    'limiter\.rs:969:32: replace > with (==|<|>=) in window_frees_at_seeded$',
+    'limiter\.rs:967:32: replace > with (==|<|>=) in window_frees_at_seeded$',
     # A HEAD's body that fails to transfer: both arms fail the probe and
     # differ only in the degraded reason's words, and a HEAD response
     # carries no body for the client to fail on.

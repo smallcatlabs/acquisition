@@ -199,7 +199,7 @@ pub struct Limiter {
     /// Route-local fallback holds. A 429 holds its route (C19) while its
     /// policy headers are malformed or the route is not established yet;
     /// that must still prevent the requeued job from sending early.
-    retry_holds: HashMap<String, (Instant, u64)>,
+    retry_holds: HashMap<String, Instant>,
     /// Bare routes that may answer without any rate-limit header. Every
     /// other route's headerless 2xx stays a protocol failure.
     policyless_routes: HashSet<String>,
@@ -222,7 +222,7 @@ impl Limiter {
     /// normally ready, except when a 429 installed its route-local hold.
     pub fn wait_for(&self, endpoint: &str, now: Instant) -> Duration {
         let policy = self.policy_for(endpoint).and_then(next_safe_send);
-        let route = self.retry_holds.get(endpoint).map(|(until, _)| *until);
+        let route = self.retry_holds.get(endpoint).copied();
         policy
             .into_iter()
             .chain(route)
@@ -572,10 +572,7 @@ impl Limiter {
         let Some(until) = checked_deadline(now, [RETRY_BUCKET_PAD]) else {
             return;
         };
-        self.retry_holds
-            .entry(endpoint.to_string())
-            .and_modify(|(old_until, _)| *old_until = (*old_until).max(until))
-            .or_insert((until, 0));
+        self.hold_route(endpoint, until);
     }
 
     fn observe_impl(
@@ -695,15 +692,7 @@ impl Limiter {
         ) else {
             return;
         };
-        self.retry_holds
-            .entry(endpoint.to_string())
-            .and_modify(|(old_until, old_seconds)| {
-                if until > *old_until {
-                    *old_until = until;
-                    *old_seconds = seconds;
-                }
-            })
-            .or_insert((until, seconds));
+        self.hold_route(endpoint, until);
         let Some(name) = self.endpoints.get(endpoint).and_then(|state| match state {
             EndpointState::Policy(name) => Some(name.clone()),
             _ => None,
@@ -718,6 +707,15 @@ impl Limiter {
         // `seconds` above: a missing value is not "0", an over-cap one is
         // not the cap (invariant 2).
         state.last_retry_after_secs = retry_after.carried_secs();
+    }
+
+    /// The route-local hold on `endpoint` runs to `until` at least.
+    fn hold_route(&mut self, endpoint: &str, until: Instant) {
+        let held = self
+            .retry_holds
+            .entry(endpoint.to_string())
+            .or_insert(until);
+        *held = (*held).max(until);
     }
 
     pub fn violation_count(&self) -> u64 {
@@ -790,7 +788,7 @@ impl Limiter {
     /// idle-exit while this is true, so a quick restart doesn't throw away
     /// the history that lets it wait less than a full period (N24).
     pub fn is_live(&self, now: Instant) -> bool {
-        self.retry_holds.values().any(|(until, _)| *until > now)
+        self.retry_holds.values().any(|until| *until > now)
             || self.policies.values().any(|s| {
                 if next_safe_send(s).is_some_and(|t| t > now) {
                     return true;
