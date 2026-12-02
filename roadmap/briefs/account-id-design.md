@@ -1,7 +1,7 @@
 # account-id-design — An account is its id on both sides of the socket
 
-One step builds #360 and #443, and the owner rules this design
-before it (C173, a step's six moves).
+One step builds #360 and #443. The owner ruled this design as it
+stood at `6d8589b9`: "Yes, ruled" (C173, a step's six moves).
 
 ## Goal
 
