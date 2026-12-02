@@ -67,9 +67,11 @@ when its step closes or the owner strikes it.
    of 0), from the captures of rounds zf and zg (T43 to T48 of
    `docs/design/trade-ground-truth.md`).
 5. `alpha.2` (milestone "League 3.30 and alpha.2"): the release.
-   Before it: item 1's window, sat at, and the step that adds it to the release;
-   item 4's #316 and #309, #256, #222 and the facts door (#212),
-   which the prune verb (#43) waits on. #281 waits on the next pin,
+   Before it: item 1's window as it stands after its seat and its
+   speed check, waiting on no later step of it (ruled 2026-12-02),
+   and the step that adds it to the release; item 4's #316 and #309,
+   #256, #222 and the facts door (#212), which the prune verb (#43)
+   waits on. #281 waits on the next pin,
    and #318 is regenerated with it.
 6. PoE2 (milestone "PoE2 launch", 2026-12-10): the stash route waits
    on `origin/prep/poe2-stash` with its first-contact checklist. The
