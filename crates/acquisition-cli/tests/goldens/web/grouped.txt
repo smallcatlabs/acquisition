@@ -307,7 +307,7 @@ GET search?<the currency tab searched>
 </table>
 <p class="unrouted">3 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 15 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 15 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <form class="write" method="post" action="/<token>/saved"><input type="hidden" name="from" value="search?realm=pc&amp;text=tab%3ACurrency&amp;view.fields=icon"><input type="hidden" name="text" value="tab:Currency"><input type="hidden" name="realm" value="pc"><input type="hidden" name="membership" value="live"><label class="filter-title">Name <input name="name" value="" aria-label="the search's name"></label> <button type="submit">Save this search</button></form>

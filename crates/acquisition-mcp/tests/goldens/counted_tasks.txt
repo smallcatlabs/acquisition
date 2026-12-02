@@ -91,7 +91,7 @@ task  door  calls  refused  bytes    polled  answer
            24000  acq search --describe fields
   refused    180  acq --account 'Alice#1234' search 'name="Kaom'\''s Heart"'
             1200  acq --account 'Alice#1234' search --realm all 'name="Kaom'\''s Heart"'
-             720  acq --account 'Alice#1234' show kaom
+             740  acq --account 'Alice#1234' show kaom
 
 ## 5 mcp: Show me my Kaom's Heart whole wanted: Kaom's Heart, +500 to maximum Life; Kaom's Heart, its sockets R-R-G B
            25000  describe {"names":["fields"]}

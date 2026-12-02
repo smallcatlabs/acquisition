@@ -26,27 +26,16 @@ pub fn plural(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
-/// The basis line every answer and every `show` prints (C98). The intent
-/// file's revision is said as what it holds, the hand-written prices and
-/// the sync policy (C146, a count says what it counts), where `intent 33`
-/// reads as a count nobody can name.
+/// The basis line every answer and every `show` prints (C98): the parts
+/// of the basis the line says, from the one list (`Basis::parts`).
 pub fn basis_text(b: &crate::Basis) -> String {
-    format!(
-        "basis   store {} · build {} · snapshot {} · facts v{} · prices and policy revision {} · derivation {} · classes v{} · categories v{} · beast colours v{} · totals v{} · defences v{} · currency v{} · notes v{}",
-        b.store,
-        b.build,
-        b.snapshot.response,
-        b.snapshot.facts_version,
-        b.intent,
-        b.derivation,
-        b.classes,
-        b.categories,
-        b.beast_colours,
-        b.totals,
-        b.defences,
-        b.currency,
-        b.notes
-    )
+    let said: Vec<String> = b
+        .parts()
+        .iter()
+        .filter(|p| p.in_line)
+        .map(|p| p.said())
+        .collect();
+    format!("basis   {}", said.join(" · "))
 }
 
 fn number(value: &serde_json::Value) -> String {

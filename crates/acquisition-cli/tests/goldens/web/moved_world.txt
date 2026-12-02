@@ -30,7 +30,7 @@ GET item/new
 <tr><td>explicit</td><td>+40 to maximum Life</td><td>&quot;# to maximum Life&quot;</td><td>arg1 40</td></tr>
 </table>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 
 </main>
@@ -65,7 +65,7 @@ GET item/mech
 <tr><td>wombgift</td><td>Grants 3 Echoes of the Brood</td><td>&quot;Grants # Echoes of the Brood&quot;</td><td>arg1 3</td></tr>
 </table>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 
 </main>
@@ -123,7 +123,7 @@ GET search?<a stat the table lacks>
 </table>
 </details>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <p class="save-note">Saved, this keeps the site&#39;s search as given, translated again each time it opens.</p>
@@ -188,7 +188,7 @@ GET search?<every ring>
 </table>
 <p class="unrouted">2 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <p class="save-note">Saved, this keeps the site&#39;s search as given, translated again each time it opens.</p>

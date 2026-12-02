@@ -23,7 +23,7 @@ routes  each returns exactly the members counted (3 more: --routes)
     acq search --account 'Alice#1234' --realm pc 'undecided(line("# to maximum Life" arg1>=90))'
   term 0 only together (1), over the scope:
     acq search --account 'Alice#1234' --realm pc 'line("# to maximum Life") -line("# to maximum Life" arg1>=90) sum(line("# to maximum Life").arg1)>=90'
-basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq search --realm pc '"+# to maximum Life">=90 ilvl>=1'
 # holds "order   rows 1–2 of 2 shown, as they lie in their place, top row first and left to right (no sort asked)"
@@ -52,7 +52,7 @@ routes  each returns exactly the members counted (5 more: --routes)
     acq search --account 'Alice#1234' --realm pc 'undecided(line("# to maximum Life" arg1>=90))'
   term 0 only together (1), over the scope:
     acq search --account 'Alice#1234' --realm pc 'line("# to maximum Life") -line("# to maximum Life" arg1>=90) sum(line("# to maximum Life").arg1)>=90'
-basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq search --realm pc 'ilvl>=1 or (sum("# to maximum a")>=0 sum("# to maximum b")>=0 sum("# to maximum c")>=0 sum("# to maximum d")>=0 sum("# to maximum e")>=0 sum("# to maximum f")>=0 sum("# to maximum g")>=0 sum("# to maximum h")>=0 sum("# to maximum i")>=0 sum("# to maximum j")>=0 sum("# to maximum k")>=0 sum("# to maximum l")>=0)'
 # holds "1 more value the query compares is not carried: a row carries at most 12, the sort among them"
@@ -132,7 +132,7 @@ routes  each returns exactly the members counted (14 more: --routes)
     acq search --account 'Alice#1234' --realm pc 'undecided(sum(line("# to maximum k").arg1)>=0)'
   term 0.1.11 undecided (1), over the scope:
     acq search --account 'Alice#1234' --realm pc 'undecided(sum(line("# to maximum l").arg1)>=0)'
-basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq search --realm pc '"+# to maximum Life">=90' --value ilvl --value 'sum("+# to maximum Life")' --sort stack
 # holds "sorts last: no satisfying occurrence (stack)"
@@ -160,7 +160,7 @@ routes  each returns exactly the members counted (3 more: --routes)
     acq search --account 'Alice#1234' --realm pc 'undecided(line("# to maximum Life" arg1>=90))'
   term 0 only together (1), over the scope:
     acq search --account 'Alice#1234' --realm pc 'line("# to maximum Life") -line("# to maximum Life" arg1>=90) sum(line("# to maximum Life").arg1)>=90'
-basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq search --realm pc '"+# to maximum Life">=90' --sort none --limit 1
 # holds "as they lie in their place, top row first and left to right, as asked"
@@ -185,7 +185,7 @@ routes  each returns exactly the members counted (3 more: --routes)
     acq search --account 'Alice#1234' --realm pc 'undecided(line("# to maximum Life" arg1>=90))'
   term 0 only together (1), over the scope:
     acq search --account 'Alice#1234' --realm pc 'line("# to maximum Life") -line("# to maximum Life" arg1>=90) sum(line("# to maximum Life").arg1)>=90'
-basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq search --realm pc '"+# to maximum Life">=90' --sort none --desc
 # holds "`desc` puts a value's largest first"
@@ -217,4 +217,4 @@ terms   each term counted alone over all live pc items in all leagues, never ove
   0    tab:Currency  3 matched · 6 failed · 1 lacked
        → Currency (3)
 routes  each returns exactly the members counted (3 more: --routes)
-basis   store <store> · build <build> · snapshot 12 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 12 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
