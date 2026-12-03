@@ -231,6 +231,32 @@ fn the_hostile_names_are_drawn_as_their_own_characters() {
     );
 }
 
+/// Every cell of each item row in view, and every head, stands on its
+/// row's one line: the columns lie side by side however many the list
+/// has. The heads' columns are answered, for the caller to hold.
+fn stands_on_one_line(page: &mut Page, at: &str) -> Value {
+    let seen = page.cdp.eval(
+        "(() => { const top = (el) => Math.round(el.getBoundingClientRect().top);
+            const off = (row, cells) => cells.filter((cell) => top(cell) !== top(row)).length;
+            const heads = document.getElementById('heads');
+            const rows = Array.from(document.querySelectorAll('#body .row.item'));
+            return { heads: Array.from(heads.querySelectorAll(':scope > .head'), (h) => h.dataset.column),
+                rows: rows.length,
+                off: off(heads, Array.from(heads.children))
+                    + rows.reduce((n, row) => n + off(row, Array.from(row.children)), 0) }; })()",
+    );
+    assert!(
+        seen["rows"].as_u64().unwrap() > 0,
+        "{at}: an item row is in view: {seen}"
+    );
+    assert_eq!(
+        seen["off"],
+        json!(0),
+        "{at}: a head or a cell stands off its row's line: {seen}"
+    );
+    seen["heads"].clone()
+}
+
 /// The list's window: at the long tab's top, its middle and its end, the
 /// rows in view are the rows `POST /ask` answers for the same rows wanted,
 /// each drawn at its index times the row's height.
@@ -260,6 +286,29 @@ fn the_rows_in_view_are_those_the_window_answers() {
             assert_eq!(last, json!(rows - 1), "the end shows the last row");
         }
     }
+    // a value the query compares stands in a column of its own, beside
+    // the name and the price, in every row in view
+    page.cdp.click(QUERY);
+    page.cdp.keys("ilvl>=60");
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('ilvl>=60')");
+    page.cdp
+        .eval(&format!("{LIST}.scrollTop = {LIST}.scrollHeight / 2; true"));
+    let view = shows_the_answer(&mut page, &desk, "a value in view");
+    let heads = page
+        .cdp
+        .eval("Array.from(document.querySelectorAll('#heads .head'), (h) => h.dataset.column)");
+    assert_eq!(heads, json!(["name", "price", "ilvl"]), "{view}");
+    assert_eq!(stands_on_one_line(&mut page, "a value in view"), heads);
+    assert!(
+        view["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["id"].is_string())
+            .all(|row| row["cells"][2].as_str().unwrap().parse::<u64>().unwrap() >= 60),
+        "each item row shows its item level: {view}"
+    );
 }
 
 /// A reload draws the same search and pick, and the rows at the pick:
@@ -274,6 +323,12 @@ fn a_reload_draws_the_same_search_and_pick_and_the_rows_at_the_pick() {
     page.cdp.keys("bulk 11");
     page.cdp
         .until("document.getElementById('query').textContent.includes('bulk 11')");
+    // a search that compares nothing has the name and the price alone,
+    // and they still lie side by side
+    assert_eq!(
+        stands_on_one_line(&mut page, "a name typed"),
+        json!(["name", "price"])
+    );
     page.cdp.click(LIST);
     page.cdp.press("End");
     page.cdp.until(&format!(
@@ -457,9 +512,10 @@ fn a_heads_click_toggles_it_and_the_keys_move_the_pick_into_view() {
     );
 }
 
-/// A form that makes no query keeps the rows the page shows, dimmed, and
-/// says the refusal's words by the form: the words `POST /ask` answers for
-/// the same text.
+/// A form that makes no query keeps the rows the page shows, dimmed,
+/// with their heads (a refused document has no list, and the columns
+/// are the list's), and says the refusal's words by the form: the words
+/// `POST /ask` answers for the same text.
 #[test]
 fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
     let (_scratch, desk, mut page) = opened("refused", &["--league", "Standard"], 1000, 600);
@@ -467,6 +523,9 @@ fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
     let held = page
         .cdp
         .eval("document.querySelectorAll('#body .row').length");
+    let heads = "Array.from(document.querySelectorAll('#heads .head'), (h) => h.dataset.column)";
+    let headed = page.cdp.eval(heads);
+    assert_eq!(headed, json!(["name", "price", "stack"]));
     let before = address(&mut page);
     page.cdp.click(QUERY);
     page.cdp.keys("rarity=");
@@ -484,6 +543,11 @@ fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
             .eval("document.querySelectorAll('#body .row').length"),
         held,
         "the rows shown were let go"
+    );
+    assert_eq!(
+        page.cdp.eval(heads),
+        headed,
+        "the heads of the rows kept were let go"
     );
     assert_eq!(
         page.cdp.eval(
@@ -745,6 +809,542 @@ fn an_answer_the_page_cannot_draw_does_not_strand_the_text_typed_meanwhile() {
     assert_eq!(page.cdp.eval(&format!("{NAME}.value")), json!("bulk 0007"));
     page.cdp.until(&format!("{} !== null", item("b0007")));
     shows_the_answer(&mut page, &desk, "the last text typed");
+}
+
+/// Two stats of the site's, by the ids its query names them by, which
+/// the seeded rings carry: `+# to maximum Life` and `+#% to Fire
+/// Resistance`, explicit.
+const LIFE: &str = "explicit.stat_3299347043";
+const FIRE: &str = "explicit.stat_3372524247";
+
+/// The stat section's heading, and the finder that stands in no group.
+const STATS: &str = "document.querySelector('#form .heading[data-group=\"stats\"]')";
+const LONE_FINDER: &str = "document.querySelector('.stats > .finder')";
+
+/// The stat section as the page draws it: each group's key, kind and own
+/// inputs, and each stat's key, text and inputs, an input its name and
+/// the text it holds.
+fn section_drawn(page: &mut Page) -> Value {
+    page.cdp.eval(
+        "(() => { const held = (el) => Array.from(el.querySelectorAll(':scope > .inputs > [data-input]'), \
+             (input) => [input.dataset.input, input.value]); \
+           return Array.from(document.querySelectorAll('.stat-group'), (group) => ({ \
+             key: group.dataset.key, kind: group.querySelector('.kind').value, \
+             inputs: held(group.querySelector('.stat-head')), \
+             lines: Array.from(group.querySelectorAll('.line.stat'), (line) => ({ \
+               key: line.dataset.key, label: line.querySelector('label').firstChild.textContent, \
+               inputs: held(line) })) })); })()",
+    )
+}
+
+/// [`section_drawn`], of the document `POST /ask` answers for `address`.
+fn section_answered(desk: &Desktop, address: &str) -> Value {
+    let document = desk.ask(&json!({ "address": address }));
+    let section = document["form"]
+        .as_array()
+        .expect("the form")
+        .iter()
+        .find_map(|group| group.get("stats"))
+        .expect("the stat section stands open")
+        .clone();
+    let held = |inputs: &Value| -> Vec<Value> {
+        inputs
+            .as_array()
+            .expect("inputs")
+            .iter()
+            .map(|input| json!([input["name"], input["text"]]))
+            .collect()
+    };
+    section["groups"]
+        .as_array()
+        .expect("the groups")
+        .iter()
+        .map(|group| {
+            let lines: Vec<Value> = group["lines"]
+                .as_array()
+                .expect("its lines")
+                .iter()
+                .map(|line| {
+                    json!({ "key": line["key"], "label": line["label"],
+                            "inputs": held(&line["inputs"]) })
+                })
+                .collect();
+            json!({ "key": group["key"], "kind": group["kind"],
+                    "inputs": held(&group["inputs"]), "lines": lines })
+        })
+        .collect()
+}
+
+/// The ids a finder lists, in order, once its list is at rest, and the
+/// id of the entry marked.
+fn listed(page: &mut Page, finder: &str) -> (Value, Value) {
+    page.cdp.until(&format!(
+        "{finder}.querySelector('[role=listbox]').getAttribute('aria-busy') === null && \
+         {finder}.querySelector('[role=option]') !== null"
+    ));
+    let listed = page.cdp.eval(&format!(
+        "[Array.from({finder}.querySelectorAll('[role=option]'), (option) => option.dataset.id), \
+          Array.from({finder}.querySelectorAll('[role=option][aria-selected=true]'), (option) => option.dataset.id)]"
+    ));
+    (listed[0].clone(), listed[1].clone())
+}
+
+/// The ids `POST /find` answers for the `kind` of finder's `words`.
+fn found(desk: &Desktop, kind: &str, words: &str) -> Vec<Value> {
+    desk.find(&json!({ "finder": kind, "words": words }))["entries"]
+        .as_array()
+        .expect("the entries")
+        .iter()
+        .map(|entry| entry["id"].clone())
+        .collect()
+}
+
+/// Words typed in `finder` list what the program answers for them, the
+/// first marked; the arrows then move the mark to `id`, and Enter picks
+/// it.
+fn pick(page: &mut Page, desk: &Desktop, finder: &str, words: &str, id: &str) {
+    let kind = page.cdp.eval(&format!("{finder}.dataset.finder"));
+    page.cdp.click(&format!("{finder}.querySelector('input')"));
+    page.cdp.keys(words);
+    let entries = found(desk, kind.as_str().expect("a finder's kind"), words);
+    page.cdp.until(&format!(
+        "{finder}.querySelectorAll('[role=option]').length === {}",
+        entries.len()
+    ));
+    let (ids, marked) = listed(page, finder);
+    assert_eq!(ids, json!(entries), "{words:?}");
+    assert_eq!(marked, json!([entries[0]]), "the first entry is marked");
+    let at = entries
+        .iter()
+        .position(|entry| entry == id)
+        .unwrap_or_else(|| panic!("{words:?} lists no {id}: {entries:?}"));
+    for _ in 0..at {
+        page.cdp.press("ArrowDown");
+    }
+    assert_eq!(
+        listed(page, finder).1,
+        json!([id]),
+        "the arrows move the mark"
+    );
+    page.cdp.keys("\r");
+}
+
+/// The stat filters in a browser. Words typed in the finder list the
+/// entries the program answers; an arrow and Enter add the stat, its
+/// group drawn in the section, open, and its `min` focused; a number
+/// typed there draws the rows the window answers. A Count group added by
+/// its control takes a stat from its own finder and a `min` of its own.
+/// The page reloaded shows the same groups, stats and texts, and a stat
+/// removed takes its line and no other.
+#[test]
+fn a_stat_is_picked_by_the_finder_bounded_grouped_and_kept_through_a_reload() {
+    let (_scratch, desk, mut page) = opened("stats", &["--league", "Standard"], 1000, 700);
+    let input = |name: &str| format!("document.querySelector('[data-input=\"{name}\"]')");
+    let focused = |page: &mut Page| {
+        page.cdp
+            .eval("document.activeElement.dataset.input ?? null")
+    };
+    let opened_at = address(&mut page);
+
+    // closed, the section is its heading alone
+    assert_eq!(
+        page.cdp.eval(&format!("{LONE_FINDER} === null")),
+        json!(true)
+    );
+    page.cdp.click(STATS);
+    page.cdp
+        .until(&format!("{LONE_FINDER} !== null && !{LONE_FINDER}.hidden"));
+
+    // a stat picked into no group: an And group holds it
+    pick(&mut page, &desk, LONE_FINDER, "maximum life", LIFE);
+    page.cdp.until(&format!("{} !== null", input("2.min")));
+    assert_eq!(
+        focused(&mut page),
+        json!("2.min"),
+        "the picked stat's first input is focused"
+    );
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "[{STATS}.getAttribute('aria-expanded'), {LONE_FINDER}.hidden, \
+              {LONE_FINDER}.querySelector('input').value, \
+              {LONE_FINDER}.querySelectorAll('[role=option]').length]"
+        )),
+        json!(["true", true, "", 0]),
+        "the section is open, and the finder that made the group is emptied and gone"
+    );
+    // a digit typed and answered, then another: the box typed in is the
+    // one built with its line, through every answer that draws the line
+    let lined = |text: &str| {
+        desk.ask(&json!({ "address": opened_at, "acts": [
+            { "heading": { "group": "stats" } }, { "stat": { "id": LIFE } },
+            { "edit": { "input": "2.min", "text": text } }] }))
+    };
+    let line = "document.querySelector('.line.stat[data-key=\"2\"]')";
+    page.cdp.eval(&format!("window.lineBuilt = {line}; true"));
+    page.cdp.keys("7");
+    page.cdp.until(&format!(
+        "document.getElementById('query').textContent === {}",
+        lined("7")["body"]["drawn"]["query"]
+    ));
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "[window.lineBuilt === {line}, document.activeElement.dataset.input ?? null]"
+        )),
+        json!([true, "2.min"]),
+        "an answer rebuilt the line typed in, or took its focus"
+    );
+    page.cdp.keys("0");
+    let bounded = lined("70");
+    let query = bounded["body"]["drawn"]["query"].clone();
+    assert!(
+        query.as_str().is_some_and(|query| !query.is_empty()),
+        "{bounded}"
+    );
+    page.cdp.until(&format!(
+        "document.getElementById('query').textContent === {query}"
+    ));
+    assert_eq!(address(&mut page), bounded["address"]);
+    shows_the_answer(&mut page, &desk, "a stat bounded");
+
+    // a Count group, added by the choice after the groups, which shows
+    // its prompt again
+    page.cdp
+        .eval("document.querySelector('.stats .adder').focus(); true");
+    page.cdp.type_ahead('c');
+    let count = "document.querySelector('.stat-group[data-key=\"3\"]')";
+    page.cdp.until(&format!("{count} !== null"));
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "[{count}.querySelector('.kind').value, document.querySelector('.stats .adder').selectedIndex]"
+        )),
+        json!(["count", 0])
+    );
+    // it takes a stat from its own finder, and a `min` of its own
+    pick(
+        &mut page,
+        &desk,
+        &format!("{count}.querySelector('.finder')"),
+        "fire res",
+        FIRE,
+    );
+    page.cdp.until(&format!("{} !== null", input("4.min")));
+    assert_eq!(focused(&mut page), json!("4.min"));
+    page.cdp.keys("30");
+    page.cdp.click(&input("3.min"));
+    page.cdp.keys("1");
+    let counted = desk.ask(&json!({ "address": bounded["address"], "acts": [
+        { "group": { "kind": "count" } }, { "stat": { "id": FIRE, "group": "3" } },
+        { "edit": { "input": "4.min", "text": "30" } },
+        { "edit": { "input": "3.min", "text": "1" } }] }));
+    let query = counted["body"]["drawn"]["query"].clone();
+    assert_ne!(query, bounded["body"]["drawn"]["query"], "{counted}");
+    page.cdp.until(&format!(
+        "document.getElementById('query').textContent === {query}"
+    ));
+    let before = address(&mut page);
+    assert_eq!(json!(before), counted["address"]);
+    let section = section_drawn(&mut page);
+    assert_eq!(section, json!(section_answered(&desk, &before)));
+    assert_eq!(
+        section,
+        json!([
+            { "key": "1", "kind": "and", "inputs": [], "lines": [
+                { "key": "2", "label": "+# to maximum Life", "inputs": [["2.min", "70"], ["2.max", ""]] }] },
+            { "key": "3", "kind": "count", "inputs": [["3.min", "1"], ["3.max", ""]], "lines": [
+                { "key": "4", "label": "+#% to Fire Resistance", "inputs": [["4.min", "30"], ["4.max", ""]] }] },
+        ])
+    );
+    shows_the_answer(&mut page, &desk, "two groups");
+
+    // the page reloaded shows the same groups, stats and texts
+    page.cdp.call("Page.reload", json!({}));
+    page.loaded_again();
+    page.cdp.until(&format!("{} !== null", input("4.min")));
+    assert_eq!(address(&mut page), before);
+    assert_eq!(section_drawn(&mut page), section);
+    assert_eq!(focused(&mut page), Value::Null, "a reload moves no focus");
+
+    // a group's kind chosen: a count's own bounds go with it
+    page.cdp
+        .eval(&format!("{count}.querySelector('.kind').focus(); true"));
+    page.cdp.type_ahead('n');
+    page.cdp.until(&format!("{} === null", input("3.min")));
+    assert_eq!(section_drawn(&mut page)[1]["kind"], "not");
+
+    // a stat removed takes its line and no other
+    page.cdp
+        .click("document.querySelector('.line.stat[data-key=\"2\"] .remove')");
+    page.cdp.until(&format!("{} === null", input("2.min")));
+    let after = address(&mut page);
+    let left = section_drawn(&mut page);
+    assert_eq!(left, json!(section_answered(&desk, &after)));
+    assert_eq!(
+        left,
+        json!([
+            { "key": "1", "kind": "and", "inputs": [], "lines": [] },
+            { "key": "3", "kind": "not", "inputs": [], "lines": [
+                { "key": "4", "label": "+#% to Fire Resistance", "inputs": [["4.min", "30"], ["4.max", ""]] }] },
+        ])
+    );
+    // and a group removed, its stat with it
+    page.cdp
+        .click("document.querySelector('.stat-group[data-key=\"3\"] .stat-head .remove')");
+    page.cdp.until(&format!("{} === null", input("4.min")));
+    assert_eq!(section_drawn(&mut page).as_array().map(Vec::len), Some(1));
+    page.cdp
+        .until("document.getElementById('query').textContent === ''");
+    shows_the_answer(&mut page, &desk, "the stats removed");
+}
+
+/// The finder a column is added by, after the list's heads.
+const COLUMNS: &str = "document.querySelector('#heads > .finder')";
+
+/// The list's heads as the page draws them: each column's key, its words
+/// and the id its control that removes it sends, where it has one.
+fn heads_drawn(page: &mut Page) -> Value {
+    page.cdp.eval(
+        "Array.from(document.querySelectorAll('#heads > .head'), (h) => [h.dataset.column, \
+           h.querySelector('.words').textContent, h.querySelector('.remove')?.dataset.column ?? null])",
+    )
+}
+
+/// The heads `POST /ask` answers for `address`, as [`heads_drawn`] reads
+/// them off the page.
+fn heads_answered(desk: &Desktop, address: &str) -> Value {
+    let document = desk.ask(&json!({ "address": address }));
+    let columns = document["body"]["drawn"]["list"]["columns"]
+        .as_array()
+        .expect("the columns")
+        .iter()
+        .map(|c| {
+            let mark = match c["ordered"].as_str() {
+                Some("asc") => " \u{25b2}",
+                Some("desc") => " \u{25bc}",
+                _ => "",
+            };
+            json!([
+                c["name"],
+                format!("{}{mark}", c["head"].as_str().unwrap()),
+                c["added"]
+            ])
+        })
+        .collect();
+    Value::Array(columns)
+}
+
+/// A column in a browser. Words typed in the heads' finder list the
+/// entries the program answers; Enter adds the column, headed as the
+/// document heads it and drawn with its cells in the rows in view; the
+/// page reloaded shows it; its control that removes it takes it and no
+/// other column. With two stretches each scrolled into view (the seeded
+/// rings' tab at the top, the long tab in the middle), a column added and
+/// then removed, the first stretch scrolled back to shows the answer's
+/// cells each time.
+#[test]
+fn a_column_is_added_by_the_heads_finder_kept_through_a_reload_and_removed_by_its_control() {
+    let (_scratch, desk, mut page) = opened("columns", &["--league", "Standard"], 1000, 600);
+    // a filter in hand opens every tab: the rings' and the long one
+    page.cdp.click(QUERY);
+    page.cdp.keys("ilvl>=1");
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('ilvl>=1')");
+    let middle = format!("{LIST}.scrollTop = {LIST}.scrollHeight / 2; true");
+    let top = format!("{LIST}.scrollTop = 0; true");
+    let both = |page: &mut Page, at: &str| {
+        page.cdp.eval(&middle);
+        shows_the_answer(page, &desk, &format!("{at}, the long tab"));
+        page.cdp.eval(&top);
+        shows_the_answer(page, &desk, &format!("{at}, the rings' tab"))
+    };
+    let view = both(&mut page, "before");
+    let rings: Vec<&Value> = view["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["id"] == "r1")
+        .collect();
+    assert_eq!(rings.len(), 1, "the ring is in view at the top: {view}");
+    let before = heads_drawn(&mut page);
+    assert_eq!(before, heads_answered(&desk, &address(&mut page)));
+
+    // picked in the middle of the long tab, the first stretch held
+    page.cdp.eval(&middle);
+    shows_the_answer(&mut page, &desk, "the long tab");
+    pick(&mut page, &desk, COLUMNS, "to maximum life", LIFE);
+    page.cdp.until(&format!(
+        "document.querySelector('#heads > .head .remove[data-column=\"{LIFE}\"]') !== null"
+    ));
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "[{COLUMNS}.querySelector('input').value, {COLUMNS}.querySelectorAll('[role=option]').length, \
+              document.activeElement === {COLUMNS}.querySelector('input')]"
+        )),
+        json!(["", 0, false]),
+        "the finder is emptied and lets go of the keys"
+    );
+    let added = heads_drawn(&mut page);
+    assert_eq!(added, heads_answered(&desk, &address(&mut page)));
+    let mut expected = before.as_array().unwrap().clone();
+    expected.push(json!([added[3][0], "+# to maximum Life", LIFE]));
+    assert_eq!(added, Value::Array(expected), "after the query's");
+    assert_eq!(
+        stands_on_one_line(&mut page, "a column added")
+            .as_array()
+            .map(Vec::len),
+        Some(4)
+    );
+    shows_the_answer(&mut page, &desk, "added, the long tab");
+    page.cdp.eval(&top);
+    let view = shows_the_answer(&mut page, &desk, "added, the rings' tab");
+    let ring = view["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == "r1")
+        .unwrap();
+    assert_eq!(
+        ring["cells"][3],
+        seeded::DOOM_LOOP_LIFE.to_string(),
+        "{view}"
+    );
+
+    // the page reloaded shows it
+    let kept = address(&mut page);
+    page.cdp.call("Page.reload", json!({}));
+    page.loaded_again();
+    page.cdp.until(&format!(
+        "document.querySelector('#heads > .head .remove[data-column=\"{LIFE}\"]') !== null"
+    ));
+    assert_eq!(address(&mut page), kept);
+    assert_eq!(heads_drawn(&mut page), added);
+    both(&mut page, "reloaded");
+
+    // its control removes it and no other column, from the middle
+    page.cdp.eval(&middle);
+    shows_the_answer(&mut page, &desk, "the long tab again");
+    page.cdp.click(&format!(
+        "document.querySelector('#heads .remove[data-column=\"{LIFE}\"]')"
+    ));
+    page.cdp.until(&format!(
+        "document.querySelector('#heads .remove[data-column=\"{LIFE}\"]') === null"
+    ));
+    assert_eq!(heads_drawn(&mut page), before);
+    both(&mut page, "removed");
+}
+
+/// A finder with its replies held (`Cdp::hold`). A later ask's entries
+/// stand though the earlier ask is let go last. Escape empties the box
+/// and its list, over an ask in flight too, whose reply then fills
+/// nothing. Enter on an entry that cannot be picked adds nothing: the
+/// entry says why, and the next act the page sends is answered an
+/// address that holds no stat.
+#[test]
+fn a_finders_later_ask_stands_escape_empties_it_and_an_entry_that_cannot_be_picked_adds_nothing() {
+    let (_scratch, desk, mut page) = opened_holding("finder", &["--league", "Standard"], 1000, 700);
+    page.cdp.click(STATS);
+    page.cdp
+        .until(&format!("{LONE_FINDER} !== null && !{LONE_FINDER}.hidden"));
+    let state = format!(
+        "[{LONE_FINDER}.querySelector('input').value, \
+          {LONE_FINDER}.querySelectorAll('[role=option]').length, \
+          {LONE_FINDER}.querySelector('[role=listbox]').getAttribute('aria-busy')]"
+    );
+    let words_of = |held: &Value| -> Value {
+        let sent: Value =
+            serde_json::from_str(held["params"]["request"]["postData"].as_str().unwrap()).unwrap();
+        assert_eq!(sent["finder"], "stat", "{sent}");
+        sent["words"].clone()
+    };
+    // every reply of the route answered before now has been read by the
+    // page: one more ask of it, the page's own, answered
+    let settled = |page: &mut Page| {
+        page.cdp.hold_no_more();
+        page.cdp.eval(
+            "fetch('find', { method: 'POST', headers: { 'Content-Type': 'application/json' }, \
+               body: JSON.stringify({ finder: 'stat', words: 'zz' }) }).then((r) => r.text()).then(() => true)",
+        );
+    };
+
+    // one letter asks nothing; two ask, and a third asks again
+    page.cdp
+        .click(&format!("{LONE_FINDER}.querySelector('input')"));
+    page.cdp.hold("*/find");
+    page.cdp.keys("li");
+    let earlier = page.cdp.held();
+    assert_eq!(words_of(&earlier), "li");
+    page.cdp.keys("f");
+    let later = page.cdp.held();
+    assert_eq!(words_of(&later), "lif");
+    assert_eq!(
+        page.cdp.eval(&state),
+        json!(["lif", 0, "true"]),
+        "busy while it asks"
+    );
+    // the later ask answered, then the earlier let go
+    page.cdp.let_go(&later);
+    let lif = found(&desk, "stat", "lif");
+    assert_eq!(listed(&mut page, LONE_FINDER).0, json!(lif));
+    page.cdp.let_go(&earlier);
+    settled(&mut page);
+    assert_eq!(
+        listed(&mut page, LONE_FINDER).0,
+        json!(lif),
+        "the earlier ask's entries took the later's place"
+    );
+    assert_ne!(
+        lif,
+        found(&desk, "stat", "li"),
+        "the two asks list the same"
+    );
+
+    // Escape empties the box and its list
+    page.cdp.press("Escape");
+    assert_eq!(page.cdp.eval(&state), json!(["", 0, null]));
+    // and over an ask in flight, whose reply then fills nothing
+    page.cdp.hold("*/find");
+    page.cdp.keys("li");
+    let flying = page.cdp.held();
+    page.cdp.press("Escape");
+    assert_eq!(page.cdp.eval(&state), json!(["", 0, null]));
+    page.cdp.let_go(&flying);
+    settled(&mut page);
+    assert_eq!(
+        page.cdp.eval(&state),
+        json!(["", 0, null]),
+        "a reply after Escape filled the finder"
+    );
+
+    // an entry that cannot be picked says why, and Enter on it adds
+    // nothing
+    let words = "contain the sacred grove";
+    let unrun = desk.find(&json!({ "finder": "stat", "words": words }));
+    assert!(unrun["entries"][0]["why"].is_string(), "{unrun}");
+    page.cdp.keys(words);
+    let (_, marked) = listed(&mut page, LONE_FINDER);
+    assert_eq!(marked, json!([unrun["entries"][0]["id"]]));
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "(() => {{ const marked = {LONE_FINDER}.querySelector('[aria-selected=true]'); \
+               return [marked.getAttribute('aria-disabled'), marked.querySelector('.why').textContent]; }})()"
+        )),
+        json!(["true", unrun["entries"][0]["why"]])
+    );
+    page.cdp.keys("\r");
+    // the next act's answer carries every act before it: a name typed
+    page.cdp.click(NAME);
+    page.cdp.keys("bulk 0007");
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('bulk 0007')");
+    assert_eq!(
+        page.cdp
+            .eval("document.querySelectorAll('.stat-group').length"),
+        json!(0)
+    );
+    assert!(
+        !address(&mut page).contains("\"stats\":["),
+        "{}",
+        address(&mut page)
+    );
 }
 
 /// A page that says something went wrong fails its test as the test

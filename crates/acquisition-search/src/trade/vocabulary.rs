@@ -42,7 +42,8 @@
 //!   own rule: a sum over the stat's lines, whose slot the line reads. No
 //!   shape decides what is listed. Only the entries the words match are put
 //!   to it; the first `limit` with a value are listed and the rest with one
-//!   counted.
+//!   counted. An entry is found again by its id alone ([`value_entry`]):
+//!   what a column a person added by it reads and is headed by.
 
 use serde::Serialize;
 use serde_json::{Value as Json, json};
@@ -435,6 +436,42 @@ pub fn values(ask: &str, limit: usize) -> Result<Values, LanguageError> {
         entries,
         left_out,
     })
+}
+
+/// The entry of the value listing whose id is `id`, as [`values`] lists
+/// it: none where no entry asked has that id, or [`value_of`] answers it
+/// no value, so an id is listed by one exactly where this answers it.
+/// What a column added by its id reads and is headed by, found again
+/// from the id alone. An error is a table this build ships that does
+/// not load: a build defect, said.
+pub fn value_entry(id: &str) -> Result<Option<ValueEntry>, LanguageError> {
+    use std::collections::HashMap;
+    use std::sync::LazyLock;
+    // each id asked, by where it stands among them; an id asked twice is
+    // listed at its first place, as `values` meets it first
+    static AT: LazyLock<Result<HashMap<&'static str, usize>, LanguageError>> =
+        LazyLock::new(|| {
+            let mut at = HashMap::new();
+            for (place, (_, id, _)) in asked()?.iter().enumerate() {
+                at.entry(id.as_str()).or_insert(place);
+            }
+            Ok(at)
+        });
+    let at = AT.as_ref().map_err(Clone::clone)?;
+    let Some(&place) = at.get(id) else {
+        return Ok(None);
+    };
+    let (group, id, texts) = &asked()?[place];
+    let entry = match *group {
+        FILTER => Valued::Field(id),
+        _ => Valued::Stat(id),
+    };
+    Ok(value_of(entry).map(|value| ValueEntry {
+        id: id.clone(),
+        texts: texts.clone(),
+        group,
+        value,
+    }))
 }
 
 /// Each stat's entries of every category together, at the place of the

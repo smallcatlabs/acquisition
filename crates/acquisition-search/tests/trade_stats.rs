@@ -413,12 +413,13 @@ fn the_picker_lists_the_stat_vocabulary_with_each_fate() {
 /// `roadmap/briefs/4-full-1-form-values.md`): every number field the form
 /// renders as a box and every stat of the vocabulary is put to the one
 /// function, and the listing is exactly the entries it answers a value for,
-/// in order, both ways; every value it offers is taken by the search as an
-/// order, refused by none. Its limit lists the first and counts the rest.
+/// in order, both ways, and each is found again by its id alone; every value
+/// it offers is taken by the search as an order, refused by none. Its limit
+/// lists the first and counts the rest.
 #[test]
 fn the_value_listing_is_every_entry_with_a_value_and_each_one_orders() {
     use acquisition_search::trade::catalogue::catalogue;
-    use acquisition_search::trade::vocabulary::{Valued, value_of, values};
+    use acquisition_search::trade::vocabulary::{Valued, value_entry, value_of, values};
     use acquisition_search::{Request, totals};
     // every entry asked, as the form and the vocabulary name them
     let mut every: Vec<(String, bool)> = catalogue()
@@ -496,6 +497,20 @@ fn the_value_listing_is_every_entry_with_a_value_and_each_one_orders() {
             && listed.entries.iter().any(|e| e.group == "explicit"),
         "the fields, the totals and the stats"
     );
+    // an entry found again by its id alone is the one listed under it,
+    // and an id asked with no value, or never asked, is none
+    for entry in &listed.entries {
+        let first = listed.entries.iter().find(|e| e.id == entry.id);
+        assert_eq!(value_entry(&entry.id).unwrap().as_ref(), first);
+    }
+    let unvalued = every
+        .iter()
+        .find(|(id, _)| !listed.entries.iter().any(|e| e.id == *id))
+        .expect("an entry asked with no value");
+    assert_eq!(value_entry(&unvalued.0).unwrap(), None, "{}", unvalued.0);
+    for never in ["", "explicit.stat_0", "misc_filters.no_such_field"] {
+        assert_eq!(value_entry(never).unwrap(), None, "{never:?}");
+    }
     // the limit: the first listed, the rest counted after the filter
     let fifty = values("", 50).unwrap();
     assert_eq!(fifty.entries, listed.entries[..50]);

@@ -91,6 +91,8 @@ fn the_lists_key_is_equal_exactly_where_a_row_means_the_same_row() {
         r#"[{"by":"item"}]"#,
         r#"[{"edit":{"input":"query","text":"rarity=rare"}}]"#,
         r#"[{"league":{"realm":"pc","name":"Hardcore"}}]"#,
+        // a column added: a row's cells are drawn with other values
+        r#"[{"add_column":{"id":"explicit.stat_3299347043"}}]"#,
     ] {
         assert_ne!(key(&mut world, acts), plain, "{acts}");
     }

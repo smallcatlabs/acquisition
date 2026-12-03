@@ -14,6 +14,21 @@
 // its refusal by the form and dims the rows the page keeps. The list's rows are held under one key and let go when an
 // answer carries another; a row the answer reveals is scrolled into view
 // only where it is out of view.
+//
+// The stat section's groups, stats and inputs are each built once and
+// held by the key or the name the document gives them, for as long as a
+// document draws that key or name: an answer removes what it no longer
+// draws, puts what is new at its place and moves nothing that stays, so
+// a box a person types in, a finder's among them, stands through every
+// answer that still draws its line. The one focus
+// the drawer moves: a stat line built after a stat finder's pick takes it
+// in its first input (`expectPick`), since the finder that held it may be
+// gone with the answer.
+//
+// The list's heads are drawn again from each document that has a list,
+// each with the control that removes it where a person added it; the
+// finder a column is added by stands after them, built once and never
+// moved, so a box a person types in stands through every answer.
 'use strict';
 
 const Drawer = (() => {
@@ -34,6 +49,12 @@ const Drawer = (() => {
   // lines under it and what they drew; and each input drawn, by its name
   const groups = new Map();
   const inputs = new Map();
+  // the stat section as built: each stat group by its key, and whether
+  // the next stat line built is a pick's
+  const statGroups = new Map();
+  let picked = false;
+  // the finder after the list's heads, once built
+  let columns = null;
 
   function rowHeight() {
     return parseFloat(getComputedStyle($('list')).getPropertyValue('--row')) || 22;
@@ -97,6 +118,34 @@ const Drawer = (() => {
     return built;
   }
 
+  // an input's control, as the document draws it, labelled for its line
+  function control(input, label) {
+    let el;
+    if (input.control === 'choice') {
+      el = make('select');
+      for (const [value, words] of input.choices) {
+        const option = make('option', null, words);
+        option.value = value;
+        el.append(option);
+      }
+    } else if (input.control === 'query') {
+      el = make('textarea');
+      el.rows = 3;
+      el.spellcheck = false;
+    } else {
+      el = make('input');
+      el.type = 'text';
+      if (input.control === 'number') {
+        el.inputMode = 'decimal';
+        el.className = 'number';
+      }
+    }
+    if (input.part) el.placeholder = input.part;
+    el.dataset.input = input.name;
+    el.setAttribute('aria-label', input.part ? `${label} ${input.part}` : label);
+    return el;
+  }
+
   // a group's lines built again, as the document draws them
   function lines(built, group) {
     for (const name of built.names) inputs.delete(name);
@@ -106,29 +155,7 @@ const Drawer = (() => {
       row.append(make('label', null, line.label));
       const boxes = make('div', 'inputs');
       for (const input of line.inputs) {
-        let el;
-        if (input.control === 'choice') {
-          el = make('select');
-          for (const [value, words] of input.choices) {
-            const option = make('option', null, words);
-            option.value = value;
-            el.append(option);
-          }
-        } else if (input.control === 'query') {
-          el = make('textarea');
-          el.rows = 3;
-          el.spellcheck = false;
-        } else {
-          el = make('input');
-          el.type = 'text';
-          if (input.control === 'number') {
-            el.inputMode = 'decimal';
-            el.className = 'number';
-          }
-        }
-        if (input.part) el.placeholder = input.part;
-        el.dataset.input = input.name;
-        el.setAttribute('aria-label', input.part ? `${line.label} ${input.part}` : line.label);
+        const el = control(input, line.label);
         boxes.append(el);
         inputs.set(input.name, el);
         built.names.push(input.name);
@@ -138,6 +165,172 @@ const Drawer = (() => {
     }));
   }
 
+  // the children of `into` made `nodes`, in order: one that is gone is
+  // removed, a new one put at its place, and one that stays is not moved
+  function settle(into, nodes) {
+    const wanted = new Set(nodes);
+    for (const child of Array.from(into.children)) {
+      if (!wanted.has(child)) child.remove();
+    }
+    nodes.forEach((node, at) => {
+      if (into.children[at] !== node) into.insertBefore(node, into.children[at] || null);
+    });
+  }
+
+  // what was built under each key, kept for the keys the document still
+  // draws and no other. It is the document that says what is held: a
+  // node just built stands in no page yet, so where a node stands says
+  // nothing of whether it is still drawn
+  function forget(built, drawn) {
+    const keys = new Set(drawn.map((one) => one.key));
+    for (const key of Array.from(built.keys())) {
+      if (!keys.has(key)) built.delete(key);
+    }
+  }
+
+  // a line's inputs settled in `into` and written: each held by its
+  // name, its text set where no edit of it waits; a line told it does
+  // not run marks them, and is answered so
+  function settleInputs(into, drawn, label, told, editing, seen) {
+    const off = told !== undefined && !told.runs;
+    settle(into, drawn.map((input) => {
+      let el = inputs.get(input.name);
+      if (!el) {
+        el = control(input, label);
+        inputs.set(input.name, el);
+      }
+      if (!editing.has(input.name) && el.value !== input.text) el.value = input.text;
+      el.classList.toggle('fault', off);
+      seen.add(input.name);
+      return el;
+    }));
+    return off;
+  }
+
+  // a control that removes what `data` names, by the act's own key
+  const remover = (data, label) => {
+    const button = make('button', 'remove', '×');
+    button.type = 'button';
+    Object.assign(button.dataset, data);
+    button.title = `Remove ${label}`;
+    button.setAttribute('aria-label', `Remove ${label}`);
+    return button;
+  };
+
+  // a finder of `kind` as first built: a box and its list, which the
+  // finder's own script fills (`find.js`); a stat finder's pick names the
+  // stat group it stands in
+  function finder(kind, words, group) {
+    const el = make('div', 'finder');
+    el.dataset.finder = kind;
+    if (group !== undefined) el.dataset.group = group;
+    const box = make('input');
+    box.type = 'text';
+    box.placeholder = `${words}…`;
+    box.setAttribute('aria-label', words);
+    const list = make('div', 'found');
+    list.setAttribute('role', 'listbox');
+    el.append(box, list);
+    return el;
+  }
+
+  // a choice of the kinds a stat group may be
+  function kinds(className, label, listed) {
+    const select = make('select', className);
+    select.setAttribute('aria-label', label);
+    for (const [kind, words] of listed) {
+      const option = make('option', null, words);
+      option.value = kind;
+      select.append(option);
+    }
+    return select;
+  }
+
+  // a stat group as first built
+  function statGroup(group, section) {
+    const made = {
+      el: make('div', 'stat-group'), kind: kinds('kind', 'Group type', section.kinds),
+      own: make('div', 'inputs'), told: make('p', 'told'), lines: make('div', 'stat-lines'),
+      rows: new Map(),
+    };
+    made.el.dataset.key = group.key;
+    made.kind.dataset.group = group.key;
+    const head = make('div', 'stat-head');
+    head.append(made.kind, made.own, remover({ line: group.key }, 'the group'));
+    made.el.append(head, made.told, made.lines, finder('stat', 'Add a stat', group.key));
+    return made;
+  }
+
+  // a stat's line as first built
+  function statLine(line) {
+    const row = make('div', 'line stat');
+    row.dataset.key = line.key;
+    const label = make('label', null, line.label);
+    label.title = line.label;
+    if (line.category) label.append(make('span', 'category', line.category));
+    row.append(label, make('div', 'inputs'), remover({ line: line.key }, line.label), make('p', 'told'));
+    return row;
+  }
+
+  // the stat section, as the document draws it (the header): none where
+  // its group stands closed
+  function stats(built, section, editing) {
+    if (!section) {
+      if (built.stats) built.stats.el.hidden = true;
+      return;
+    }
+    if (!built.stats) {
+      const adder = kinds('adder', 'Add a stat group', [['', 'Add a group…'], ...section.kinds]);
+      built.stats = {
+        el: make('div', 'stats'), list: make('div', 'stat-groups'), finder: finder('stat', 'Add a stat'),
+        names: new Set(),
+      };
+      built.stats.el.append(built.stats.list, adder, built.stats.finder);
+      built.lines.after(built.stats.el);
+    }
+    built.stats.el.hidden = false;
+    built.stats.finder.hidden = !section.finder;
+    const seen = new Set();
+    const fresh = [];
+    settle(built.stats.list, section.groups.map((group) => {
+      let made = statGroups.get(group.key);
+      if (!made) {
+        made = statGroup(group, section);
+        statGroups.set(group.key, made);
+      }
+      if (made.kind.value !== group.kind) made.kind.value = group.kind;
+      const off = settleInputs(made.own, group.inputs, 'Group', group.told, editing, seen);
+      made.el.classList.toggle('off', off);
+      made.told.textContent = group.told ? group.told.words.join(' ') : '';
+      settle(made.lines, group.lines.map((line) => {
+        let row = made.rows.get(line.key);
+        if (!row) {
+          row = statLine(line);
+          made.rows.set(line.key, row);
+          fresh.push(row);
+        }
+        const into = row.querySelector('.inputs');
+        row.classList.toggle('off', settleInputs(into, line.inputs, line.label, line.told, editing, seen));
+        row.querySelector('.told').textContent = line.told ? line.told.words.join(' ') : '';
+        return row;
+      }));
+      forget(made.rows, group.lines);
+      return made.el;
+    }));
+    forget(statGroups, section.groups);
+    // an input the section no longer draws is no input of the page
+    for (const name of built.stats.names) {
+      if (!seen.has(name)) inputs.delete(name);
+    }
+    built.stats.names = seen;
+    // a line a pick added takes the focus in its first input
+    if (picked && fresh.length > 0) {
+      const first = fresh[0].querySelector('.inputs > *');
+      if (first) first.focus();
+      picked = false;
+    }
+  }
+
   function form(doc, editing) {
     for (const group of doc.form) {
       let built = groups.get(group.group);
@@ -145,6 +338,7 @@ const Drawer = (() => {
         built = build(group);
         groups.set(group.group, built);
       }
+      if (group.stats !== undefined || built.stats) stats(built, group.stats, editing);
       const shape = shapeOf(group);
       if (shape !== built.shape) {
         // an edit of one of its inputs waits: the group stands as it is
@@ -187,13 +381,29 @@ const Drawer = (() => {
     refusal.hidden = !refused;
   }
 
+  // the list's columns: a document with no list keeps the heads of the
+  // rows the page keeps. The heads before the finder are drawn anew; the
+  // finder stays where it was built
   function heads(doc) {
-    const list = $('list');
-    list.style.setProperty('--rest', String(Math.max(0, doc.columns.length - 1)));
-    $('heads').replaceChildren(...doc.columns.map((column) => {
+    if (!doc.body.drawn) return;
+    const drawn = doc.body.drawn.list.columns;
+    const into = $('heads');
+    if (!columns) {
+      columns = finder('value', 'Add a column');
+      into.append(columns);
+    }
+    $('list').style.setProperty('--rest', String(Math.max(0, drawn.length - 2)));
+    for (const old of into.querySelectorAll(':scope > .head')) old.remove();
+    columns.before(...drawn.map((column) => {
       const mark = column.ordered === 'asc' ? ' ▲' : column.ordered === 'desc' ? ' ▼' : '';
-      const head = make('span', column.orders ? 'head orders' : 'head', column.head + mark);
+      const head = make('span', column.orders ? 'head orders' : 'head');
+      head.append(make('span', 'words', column.head + mark));
+      head.title = column.head;
       head.dataset.column = column.name;
+      if (column.added !== undefined) {
+        head.classList.add('added');
+        head.append(remover({ column: column.added }, `the column ${column.head}`));
+      }
       return head;
     }));
   }
@@ -338,6 +548,11 @@ const Drawer = (() => {
     // what went wrong with the last ask, in its words; none once one lands
     failed(words) {
       $('failed').textContent = words || '';
+    },
+    // a finder's pick was sent: where it was a stat finder's, the stat
+    // line it adds takes the focus as it is built
+    expectPick(finder) {
+      picked = finder.dataset.finder === 'stat';
     },
     // whether every row from `first` to `last` the list has is held
     holds(first, last) {

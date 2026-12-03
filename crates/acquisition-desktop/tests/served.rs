@@ -82,6 +82,7 @@ fn each_served_script_owns_one_thing() {
         [
             "assets/draw.js",
             "assets/ask.js",
+            "assets/find.js",
             "assets/listen.js",
             "assets/page.css"
         ],

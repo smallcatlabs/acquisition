@@ -1,0 +1,7 @@
+- `556b5a6a^..33f0c2e9`: W4b’s implementation and committed tests satisfy the brief by inspection; full done-when remains dependent on execution.
+- Findings: none.
+- Not checked: test and browser outcomes, gate and timing-judge exit statuses, run isolation, and pristine-store preservation — not verified because this review permits reading only; timing tables were not independently recomputed.
+- Nitpicks: none.
+- Brief: explicitly permit synthetic unit coverage for form-before-stat heading precedence when the shipped tables cannot produce that overlap.
+- Plan: nothing impeded the review.
+- Prompt: nothing impeded the review.

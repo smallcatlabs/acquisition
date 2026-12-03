@@ -1,0 +1,19 @@
+`roadmap/briefs/desktop-window-w3b.md` at `516ec151`: a builder should resolve the sort-validation and shared-list gaps before starting.
+
+Findings, most severe first:
+
+1. **Decisions 5 — changes what gets built.** `parse_value` accepts syntactically valid expressions that cannot order rows. In `acquisition-search/src/parse.rs:95` it checks syntax and tree shape; `bind.rs:946` separately rejects unknown fields and nonnumeric fields such as `typeline`. Following the brief would retain `{"searches":[{"sort":"typeline"}]}` and later fail the rows request instead of dropping the order. Smallest change: validate through the existing `Request::check` with a rows sort, retaining `name` explicitly, and require an address test for syntactically valid but unusable orders.
+
+2. **Decisions 2 and 5 — changes what gets built.** The league-wide list recipe omits the current sort, although the sort changes that list. `answer.rs::BoundView::filled` joins the sort and, at `VALUES`, displaces another value; explicitly naming a full list and then adding an outside sort instead produces a refusal. The first builder guess is whether the league-wide ask includes the order and whether its kept key distinguishes orders. Smallest change: specify that the league-wide ask carries the current sort, its final `RowsOut::values` is reused on every stretch, and the kept key includes the sort; add a full-list case that changes to an outside sort.
+
+3. **Done when — changes what gets built.** The acceptance lines do not independently establish Price contents or the new value cells’ wording. They require columns and page/window agreement, while `shows_the_answer` compares the page against the window’s own answer; both can agree on blank Price cells or incorrect value strings. Existing `window/tests/list.rs::a_cell_is_the_text_of_what_its_column_shows_of_the_item` covers the old columns. Smallest change: require independent window-boundary assertions for present, absent and undecided prices using decision 3’s wording, and representative value cells including a status-bearing value.
+
+4. **Done when, seeded-world case — changes what gets built.** The stack criterion says a stack anywhere in the league adds the column, whereas the search adds it only when a **match** carries one. `answer.rs::BoundView::stacked` and `values.rs` state that restriction; a query selecting rings can exclude the league’s currency stacks. The criterion also permits choosing `stack` as one of the two compared values, which would leave automatic addition untested. Smallest change: require two compared values other than `stack`, a matching stack outside the requested stretch, and a case where only nonmatching items carry stacks.
+
+5. **Find first — wording.** Commands two and four find unrelated instances. Running command two finds layout controls in `page/listen.js:51` and movement distances in `window/tests/update.rs`; command four finds unrelated `of` functions in `category.rs`, `class.rs`, `exact.rs` and others. Smallest change: target order-act/column references separately from layout and movement, and restrict the final search to `words.rs` and `trade/vocabulary.rs`. Commands one and three reached their intended code; I found no material omission in them.
+
+6. **Inputs — wording.** “The C++ app’s 26 columns” carries an instance count without a producing command, contrary to C174. The number stands outside the owner’s quoted words and is unnecessary to the decision. Smallest change: remove “26,” or supply the command and pinned source that establish it.
+
+What I did not check and why: I did not build, run tests, execute the gate or measurement tool, inspect private stash copies, or query CI, as requested. Runtime success remains unverified. I found no direct contradiction with the invariants or dependency boundaries, and no additional necessary scope exclusion.
+
+Form or prompt obstacles: none.

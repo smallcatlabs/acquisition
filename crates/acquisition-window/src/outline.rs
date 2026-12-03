@@ -16,12 +16,13 @@
 
 use acquisition_search::SearchError;
 use acquisition_search::answer::{
-    PlaceKind, QueryInput, Request, Row, Rows, Scope, ScopePlace, Shape, View,
+    PlaceKind, QueryInput, Request, Row, Rows, Scope, ScopePlace, Shape, View, ViewOut,
 };
 use acquisition_search::corpus::{Basis, Corpus};
 use acquisition_search::places::{Asking, HeldPlaces, Kind, Place, Reading, Row as PlaceRow};
 use acquisition_store::coverage::location_name;
 
+use crate::columns::Values;
 use crate::form::Meant;
 use crate::kept::Source;
 use crate::state::{By, League, Order, Search};
@@ -90,8 +91,24 @@ impl Source for &Listing {
 /// no word of time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Counted {
+    /// What it was counted from: the corpus's basis, the listing's key
+    /// and the query's text ([`Kept::of`](crate::kept::Kept::of)'s key).
+    key: (Basis, (Basis, League), String),
     spots: Vec<Spot>,
     items: usize,
+    /// Every place of the league as a scope names it, listed under the
+    /// query or not: what the list of values is asked over
+    /// ([`crate::columns::Values::of`]).
+    every: Vec<ScopePlace>,
+}
+
+/// Places counted are what they were counted from.
+impl Source for &Counted {
+    type Key = (Basis, (Basis, League), String);
+
+    fn key(&self) -> Self::Key {
+        self.key.clone()
+    }
 }
 
 /// One place of a league as the list draws it.
@@ -136,27 +153,13 @@ impl Spot {
             _ if queried => place.own.or(place.matched).unwrap_or(0),
             _ => usize::try_from(place.item_count()).unwrap_or(0),
         };
-        let at = match &place.row {
-            PlaceRow::Tab(tab) => ScopePlace {
-                realm: None,
-                kind: PlaceKind::Stash,
-                id: tab.id.clone(),
-                league: Some(tab.league.clone()),
-            },
-            PlaceRow::Character(character) => ScopePlace {
-                realm: None,
-                kind: PlaceKind::Character,
-                id: character.id.clone(),
-                league: None,
-            },
-        };
         Some(Spot {
             id: place.id().to_string(),
             // the store's one rule, so a place has one name on every line
             // (an unnamed page by its id)
             name: location_name(place.name()).unwrap_or_else(|| place.id().to_string()),
             kind: place.place,
-            place: (place.place != Kind::Folder).then_some(at),
+            place: scope_place(place),
             own,
             all: own + holds.iter().map(|spot| spot.all).sum::<usize>(),
             never_fetched: place.never_fetched(),
@@ -172,6 +175,28 @@ impl Spot {
             None => self.holds.iter().flat_map(Spot::scope).collect(),
         }
     }
+}
+
+/// A place as a scope names it (C204): a tab, which covers its pages,
+/// or a character; none for a folder, which holds tabs and no items.
+fn scope_place(place: &Place) -> Option<ScopePlace> {
+    if place.place == Kind::Folder {
+        return None;
+    }
+    Some(match &place.row {
+        PlaceRow::Tab(tab) => ScopePlace {
+            realm: None,
+            kind: PlaceKind::Stash,
+            id: tab.id.clone(),
+            league: Some(tab.league.clone()),
+        },
+        PlaceRow::Character(character) => ScopePlace {
+            realm: None,
+            kind: PlaceKind::Character,
+            id: character.id.clone(),
+            league: None,
+        },
+    })
 }
 
 impl Counted {
@@ -193,14 +218,25 @@ impl Counted {
         let league = listing
             .places
             .asked(corpus, &asking, corpus.basis.snapshot.at)?;
-        let spots: Vec<Spot> = [league.tabs.places, league.characters.places]
+        let places = [league.tabs.places, league.characters.places];
+        let spots: Vec<Spot> = places
             .iter()
             .flatten()
             .filter_map(|place| Spot::of(place, meant.filters()))
             .collect();
+        let every = places
+            .iter()
+            .flatten()
+            .flat_map(|place| match place.place {
+                Kind::Folder => place.places.iter().filter_map(scope_place).collect(),
+                _ => scope_place(place).into_iter().collect::<Vec<_>>(),
+            })
+            .collect();
         Ok(Counted {
+            key: (corpus, listing, meant).key(),
             items: spots.iter().map(|spot| spot.all).sum(),
             spots,
+            every,
         })
     }
 
@@ -212,6 +248,17 @@ impl Counted {
     /// Every item counted: the top places' sum.
     pub fn items(&self) -> usize {
         self.items
+    }
+
+    /// The query counted under, as the search prints it.
+    pub fn query(&self) -> &str {
+        &self.key.2
+    }
+
+    /// Every place of the league as a scope names it, listed under the
+    /// query or not.
+    pub fn every(&self) -> &[ScopePlace] {
+        &self.every
     }
 
     /// The place of that id, wherever it is held.
@@ -434,10 +481,20 @@ impl Outline {
     }
 }
 
+/// What every stretch of one list is asked under: the query, the order
+/// and the list's values ([`crate::columns::Values`]), over one corpus.
+#[derive(Clone, Copy)]
+pub(crate) struct Under<'a> {
+    pub corpus: &'a Corpus,
+    pub meant: &'a Meant,
+    pub order: &'a Order,
+    pub values: &'a Values,
+}
+
 /// The search's rows for `count` items of `items` from its `nth` on,
-/// under `meant` in `order`, over `corpus`: one answer scoped to
-/// `items.scope` (C204), each row carrying the values the columns
-/// compute ([`crate::columns::computed`]).
+/// `under` the list's query, order and values: one answer scoped to
+/// `items.scope` (C204), each row carrying the list's values, which
+/// the ask names, so every stretch carries one list.
 ///
 /// Where the stretch is the scope's whole answer ([`Lying::Anywhere`])
 /// the answer is asked from `nth` for `count` rows, as a continuation at
@@ -445,9 +502,7 @@ impl Outline {
 /// ([`Lying::In`]) the scope's every row is asked and those lying in the
 /// place taken, `nth` on: a scope cannot name a tab without its pages.
 pub(crate) fn rows(
-    corpus: &Corpus,
-    meant: &Meant,
-    order: Order,
+    under: Under<'_>,
     items: &Items,
     nth: usize,
     count: usize,
@@ -457,16 +512,16 @@ pub(crate) fn rows(
     }
     match &items.lying {
         Lying::Anywhere => {
-            let mut asked = request(corpus, meant, order, items, Some(count));
+            let mut asked = request(under, items, Some(count));
             if let Shape::Rows(rows) = &mut asked.view.shape
                 && nth > 0
             {
                 rows.after = Some(nth);
-                asked.basis = Some(corpus.basis.clone());
+                asked.basis = Some(under.corpus.basis.clone());
             }
-            Ok(acquisition_search::answer(corpus, &asked)?.rows)
+            Ok(answered(under, &asked)?.rows)
         }
-        Lying::In(place) => Ok(lying_in(corpus, meant, order, items, place)?
+        Lying::In(place) => Ok(lying_in(under, items, place)?
             .into_iter()
             .skip(nth)
             .take(count)
@@ -474,51 +529,48 @@ pub(crate) fn rows(
     }
 }
 
-/// The rows request for `items` under `meant` in `order`: its scope,
-/// the live items of the corpus's realm, `limit` rows at most (every
-/// row where none), each carrying the values the columns compute.
-fn request(
-    corpus: &Corpus,
-    meant: &Meant,
-    order: Order,
-    items: &Items,
-    limit: Option<usize>,
-) -> Request {
+/// The rows request for `items` `under` a list: its scope, the live
+/// items of the corpus's realm, `limit` rows at most (every row where
+/// none), each carrying the list's values.
+fn request(under: Under<'_>, items: &Items, limit: Option<usize>) -> Request {
     Request {
         scope: Scope {
-            realm: Some(corpus.realm.clone()),
+            realm: Some(under.corpus.realm.clone()),
             places: items.scope.clone(),
             ..Scope::default()
         },
         query: QueryInput {
-            text: Some(meant.text().to_string()),
+            text: Some(under.meant.text().to_string()),
             ..QueryInput::default()
         },
         view: View::from(Shape::Rows(Rows {
             limit: Some(limit.unwrap_or(usize::MAX)),
-            sort: order.sort().map(str::to_string),
-            desc: order.desc(),
-            values: crate::columns::computed()
-                .into_iter()
-                .map(str::to_string)
-                .collect(),
+            sort: under.order.sort().map(str::to_string),
+            desc: under.order.desc(),
+            values: under.values.texts().to_vec(),
             ..Rows::default()
         })),
         ..Request::default()
     }
 }
 
+/// The search's answer to a stretch's request: its rows carry the list's
+/// values, which the request names (the column module's doc, "One list
+/// for the whole window").
+fn answered(under: Under<'_>, asked: &Request) -> Result<acquisition_search::Answer, SearchError> {
+    let answer = acquisition_search::answer(under.corpus, asked)?;
+    debug_assert!(
+        matches!(&answer.view, ViewOut::Rows(rows) if rows.values == under.values.texts()),
+        "a stretch answered another list than the window's"
+    );
+    Ok(answer)
+}
+
 /// Every row of `items`' scope that lies in `place` itself, in order:
 /// a tab's own beside its pages'.
-fn lying_in(
-    corpus: &Corpus,
-    meant: &Meant,
-    order: Order,
-    items: &Items,
-    place: &ScopePlace,
-) -> Result<Vec<Row>, SearchError> {
-    let asked = request(corpus, meant, order, items, None);
-    Ok(acquisition_search::answer(corpus, &asked)?
+fn lying_in(under: Under<'_>, items: &Items, place: &ScopePlace) -> Result<Vec<Row>, SearchError> {
+    let asked = request(under, items, None);
+    Ok(answered(under, &asked)?
         .rows
         .into_iter()
         .filter(|row| lies_in(&row.place, place))
@@ -538,21 +590,19 @@ fn lies_in(at: &acquisition_search::corpus::Place, place: &ScopePlace) -> bool {
 /// pages' its place among them. None where the stretch holds no such
 /// item.
 pub(crate) fn nth_of(
-    corpus: &Corpus,
-    meant: &Meant,
-    order: Order,
+    under: Under<'_>,
     items: &Items,
     id: &str,
 ) -> Result<Option<usize>, SearchError> {
     match &items.lying {
         Lying::Anywhere => {
-            let asked = request(corpus, meant, order, items, None);
-            Ok(acquisition_search::indices(corpus, &asked, &[id])?
+            let asked = request(under, items, None);
+            Ok(acquisition_search::indices(under.corpus, &asked, &[id])?
                 .into_iter()
                 .next()
                 .flatten())
         }
-        Lying::In(place) => Ok(lying_in(corpus, meant, order, items, place)?
+        Lying::In(place) => Ok(lying_in(under, items, place)?
             .iter()
             .position(|row| row.id == id)),
     }
@@ -597,8 +647,20 @@ mod tests {
             spot("t", Kind::Tab, 4, vec![]),
             spot("e", Kind::Tab, 0, vec![]),
         ];
+        let basis: acquisition_search::corpus::Basis = serde_json::from_value(serde_json::json!({
+            "store": "s", "account": "a", "build": "b",
+            "snapshot": { "response": 0, "at": 0, "facts_version": 0 },
+            "derivation": 0, "classes": 0, "categories": 0, "beast_colours": 0, "totals": 0,
+            "defences": 0, "properties": 0, "intent": 0, "currency": 0, "notes": 0 }))
+        .unwrap();
+        let league = crate::state::League {
+            realm: "pc".to_string(),
+            name: "Standard".to_string(),
+        };
         Counted {
+            key: (basis.clone(), (basis, league), String::new()),
             items: spots.iter().map(|s| s.all).sum(),
+            every: spots.iter().flat_map(Spot::scope).collect(),
             spots,
         }
     }

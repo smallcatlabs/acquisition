@@ -28,6 +28,12 @@ pub const OWN_ITEM: &str = "i-own";
 /// [`NOW`], with one item more: [`OWN_ITEM`], so that a tab's own rows
 /// stand beside its pages' in every list.
 pub fn world() -> World {
+    world_with(Vec::new())
+}
+
+/// [`world`], with `more` written after its own responses: a stash's
+/// later response is the one it holds.
+pub fn world_with(more: Vec<seeded::Response>) -> World {
     let dir = tempfile::tempdir().unwrap();
     let mut owner = seeded::Seeded::owner();
     owner.accounts[0].responses.push(seeded::Response {
@@ -42,6 +48,7 @@ pub fn world() -> World {
             "children": [{ "id": "s1", "name": "1", "type": "MapStash", "metadata": { "items": 1 } }] } }),
         age: 0,
     });
+    owner.accounts[0].responses.extend(more);
     let mock = owner.write(dir.path(), NOW - 3600);
     let facts = account_path(&mock, seeded::ALICE);
     World {

@@ -172,18 +172,32 @@ impl Desktop {
     /// POST `ask` to `ask`, from the page's own origin, as the page does:
     /// the reply as it comes.
     pub fn post_ask(&self, ask: &str) -> Reply {
+        self.post("ask", ask)
+    }
+
+    /// POST `body` to the route `route`, from the page's own origin, as
+    /// the page does: the reply as it comes.
+    pub fn post(&self, route: &str, body: &str) -> Reply {
         let origin = format!("http://{}", self.addr);
         raw_at(
             &self.addr,
             "POST",
-            &format!("/{}/ask", self.token),
+            &format!("/{}/{route}", self.token),
             None,
             &[
                 ("Origin", origin.as_str()),
                 ("Content-Type", "application/json"),
             ],
-            ask,
+            body,
         )
+    }
+
+    /// The entries that answer `find`, an ask of a finder, which must be
+    /// answered.
+    pub fn find(&self, find: &Value) -> Value {
+        let reply = self.post("find", &find.to_string());
+        assert_eq!(reply.status, 200, "POST find {find}: {}", reply.body);
+        serde_json::from_str(&reply.body).unwrap_or_else(|e| panic!("{e}: {}", reply.body))
     }
 
     /// The document that answers `ask`, which must be answered.

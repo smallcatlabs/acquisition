@@ -8,4 +8,5 @@ mod world;
 mod fold;
 mod kept;
 mod list;
+mod stats;
 mod update;

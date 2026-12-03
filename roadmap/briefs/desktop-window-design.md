@@ -33,10 +33,11 @@ form and the refusal's words in a document that has no list; the page
 keeps the rows it holds, and the next text that binds draws. An edit
 lets go the flips made under the form as it stood (D5).
 
-**D3. What is kept (C206).** Three things, each one slot found by an
+**D3. What is kept (C206).** Four things, each one slot found by an
 equal key: the corpus (`Holder`), the league's listing
-(`HeldPlaces`), and the league's places counted under the query on
-screen. A maker is a plain function of its sources and its key is
+(`HeldPlaces`), the league's places counted under the query on
+screen, and the values its columns show under that query and the
+order (D8). A maker is a plain function of its sources and its key is
 theirs, so a partial key does not compile; a kept thing holds no word
 of time. Rows are never kept.
 
@@ -73,11 +74,13 @@ and the trees are joined, never spliced.
 query. The card is made from it in Rust, in the game's order. Art is
 the browser's (C140, item art).
 
-**D8. Columns are a table**: head, and one word that says what a cell
-shows and what orders the column. A cell is read from the shown item
-(D7), or is one of the view's values where the search computes it;
-those stay within `answer::VALUES`, held by the table's test. Name
-orders by name. A column of marks does not order.
+**D8. The columns follow the search** (the owner, 2026-11-29: as
+`acq web`'s do, never the C++ app's copied). Name and Price stand
+always. After them stands each value the search's rows carry where
+none is named (`values.rs`, the default list: what the query
+compares, then `stack` where a match has one), one list for the
+whole window. A head is the label of the form line that compares
+the value, else the value's text, and a click on it orders by it.
 
 **D9. Keys are acts over the outline.** A key is a move of so many
 rows that lands on the nearest item's row, and the answer says the
@@ -99,29 +102,34 @@ both link (`acquisition-loopback`, built in G2).
 markup. Every pane scrolls itself and the
 window never does.
 
+**D13. A line a person adds has a name of its own** (W4). A search
+holds its stat groups in order, each a kind and its stats, and every
+group and stat a key, a number from a count the search keeps, made
+when it is added and never again. An input of one is
+`<key>.<part>`, so its text lies in the form's texts
+like any other and an edit can reach no other line, whatever was
+removed meanwhile. The fold writes them as the site's `stats` and
+the trade translation reads them (C209). A kind the catalogue runs
+is offered, and a group's and a stat's inputs are the keys the
+translation takes for that kind: the page has no rule for a kind.
+
+**D14. A finder is words in, entries out.** One exchange beside the
+ask, a function of the words and the build alone
+(`trade::vocabulary`): it reads no state and changes none. A pick is
+an act like any other.
+
 ## 2. The steps
 
 One at a time in one tree (C185, builds one at a time). Who builds
-is C172's (the models' work). Find first, for the briefs:
-`git grep -n 'matched_at' -- crates/acquisition-search/src/places.rs`;
-`git grep -n 'fn bind_value\|pub const VALUES' -- crates`;
-`git grep -n 'fn guard\|fn mint\|const POLICY:\|open_browser\|c138_' -- crates/acquisition-cli`;
-`git grep -n '^struct Cdp\|pub fn known_browsers\|pub fn locate_browser' -- crates`;
-`git grep -n 'open_read_only_for\|pub fn facts_read' -- crates`;
-`git grep -n 'ARTIFACTS=\|acq-mcp' -- tools .github`.
+is C172's (the models' work).
 
-- **G1, G2, W1, W2, W2b and W3** are closed: `git log
+- **G1, G2, W1 to W3, W3b and W4a** are closed: `git log
   --grep='^Step: desktop-window-'`. The window meets the bar
   (`audits/desktop-2026-11/window/README.md`), re-run after each
   step below with `tools/window-bar.py`.
-- **W3b, the columns follow the search**, as `acq web`'s values do
-  (`trade::vocabulary::values`): the owner's word, never the C++
-  app's 26 copied.
-- **W4, the stat filters.** Done when a stat picked by the finder
-  (C97, one read; `acq web`'s) filters with a range in a group, the
-  name has its finder, and a search added, renamed or closed
-  survives a reload. A design of its own first: how the address
-  holds lines a person adds.
+- **W4b** (`desktop-window-w4b.md`). A column a person adds by the
+  finder.
+- **W4c.** A search added, renamed or closed survives a reload.
 - **W5.** Done when the card's goldens cover the seeded world's
   kinds of item, the card's sections stand in the game's order, read
   from a registered surface as a reviewed table, and the page draws

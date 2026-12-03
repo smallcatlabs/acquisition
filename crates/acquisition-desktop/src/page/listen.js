@@ -30,11 +30,25 @@
     if (event.target.tagName !== 'SELECT') typed(event);
   });
   $('form').addEventListener('change', (event) => {
-    if (event.target.tagName === 'SELECT') typed(event);
+    const chosen = event.target;
+    if (chosen.tagName !== 'SELECT') return;
+    if (chosen.classList.contains('kind')) {
+      // a stat group's kind chosen
+      Asker.act({ kind: { group: chosen.dataset.group, kind: chosen.value } });
+    } else if (chosen.classList.contains('adder')) {
+      // a stat group added, of the kind chosen: the choice is a
+      // command, and shows its prompt again
+      if (chosen.value !== '') Asker.act({ group: { kind: chosen.value } });
+      chosen.selectedIndex = 0;
+    } else {
+      typed(event);
+    }
   });
   $('form').addEventListener('click', (event) => {
     const heading = event.target.closest('.heading');
     if (heading) Asker.act({ heading: { group: heading.dataset.group } });
+    const remove = event.target.closest('.remove');
+    if (remove) Asker.act({ remove: { line: remove.dataset.line } });
   });
   $('form').addEventListener('submit', (event) => event.preventDefault());
 
@@ -50,7 +64,14 @@
   });
   $('by').addEventListener('change', (event) => Asker.act({ by: event.target.value }));
 
+  // a head's click orders by its column, and its control that removes a
+  // column a person added removes it, ordering nothing
   $('heads').addEventListener('click', (event) => {
+    const remove = event.target.closest('.remove');
+    if (remove) {
+      Asker.act({ remove_column: { id: remove.dataset.column } });
+      return;
+    }
     const head = event.target.closest('.orders');
     if (head) Asker.act({ order: { column: head.dataset.column } });
   });

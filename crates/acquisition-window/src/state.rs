@@ -12,9 +12,11 @@
 //! **A state names only what its tables hold.** Every field is private
 //! and [`State::read`] is the one way in from outside: a text of an
 //! input the form ([`crate::form::groups`]) has not, a group it has not,
-//! an order by a column [`crate::columns::COLUMNS`] has not or that
-//! orders nothing, a realm that is none, a search shown that is not
-//! there, are each dropped there, once. Whatever reads a state
+//! an order the search cannot take ([`orderable`]), a realm that is
+//! none, a search shown that is not there, a column the value listing
+//! gives no value, one whose value an earlier column reads and one past
+//! the room a search has ([`crate::columns::ROOM`]), are each dropped
+//! there, once. Whatever reads a state
 //! afterwards meets no such case.
 //!
 //! **Every act leaves a state.** An act is never refused: an edit lands
@@ -35,16 +37,32 @@
 //! a person opened ([`Search::shows`]). A group that holds a text is
 //! open whatever was clicked, so a filter in force is never hidden; and
 //! an edit in a group opens it as a click does, so no edit closes the
-//! group it was typed in.
+//! group it was typed in. The stat section is one more such group,
+//! which holds what filters where it holds a stat
+//! ([`Search::shows_stats`]).
+//!
+//! **The columns a person added** ([`crate::columns::Added`]) are held
+//! by the ids of the value listing's entries, in the order added, and
+//! changed by two acts: one adds a column, one removes it. Neither is a
+//! change of the form: no text and no flip goes.
+//!
+//! **A search's stat lines** ([`crate::stats`]) are changed by four
+//! acts, and each that changes them is a change of the form as an edit
+//! is: one private step follows every one (`Search::lines_changed`),
+//! which drops the texts no input takes any longer and lets go the
+//! flips made under the filter as it stood.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use acquisition_search::corpus::Realm;
 use serde::{Deserialize, Serialize};
 
-use crate::columns::{self, Column};
+use acquisition_search::answer::{NAME_ORDER, PLACE_ORDER, Request, Rows, Shape, View};
+
+use crate::columns::Added;
 use crate::form::{self, Group, Texts};
 use crate::kept::Source;
+use crate::stats::{self, Stats, WireGroup};
 
 /// A realm's league: where a window stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,18 +106,20 @@ pub enum By {
     Item,
 }
 
-/// The order of the items inside each stretch of the list: by a column
-/// that orders, or as they lie in their place.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// The order of the items inside each stretch of the list: by the name
+/// or a value, or as they lie in their place.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Order {
-    by: Option<&'static Column>,
+    /// The `sort` a rows view takes ([`orderable`]).
+    sort: Option<String>,
     desc: bool,
 }
 
 impl Order {
-    /// The column ordered by, none where the items stand as they lie.
-    pub fn column(&self) -> Option<&'static Column> {
-        self.by
+    /// The `sort` a rows view takes, where the list is ordered: the
+    /// name's order or a value's canonical text.
+    pub fn sort(&self) -> Option<&str> {
+        self.sort.as_deref()
     }
 
     /// Largest first, or from Z.
@@ -107,32 +127,58 @@ impl Order {
         self.desc
     }
 
-    /// The `sort` a rows view takes, where a column orders.
-    pub fn sort(&self) -> Option<&'static str> {
-        self.by.and_then(Column::orders)
-    }
-
-    /// A click on `column`'s head: a first click orders by it, a
-    /// number's largest first; a second turns the order round; a third
-    /// lets the items stand as they lie again. A column that orders
-    /// nothing changes nothing.
-    fn click(&mut self, column: &'static Column) {
-        if column.orders().is_none() {
-            return;
-        }
-        let first = column.largest_first();
-        *self = match self.by {
-            Some(by) if by == column && self.desc == first => Order {
-                by: Some(column),
+    /// A click on the head of the column ordered by `sort`: a first
+    /// click orders by it, a value's largest first and the name's from
+    /// A; a second turns the order round; a third lets the items stand
+    /// as they lie again.
+    fn click(&mut self, sort: String) {
+        let first = sort != NAME_ORDER;
+        *self = match &self.sort {
+            Some(by) if *by == sort && self.desc == first => Order {
+                sort: Some(sort),
                 desc: !first,
             },
-            Some(by) if by == column => Order::default(),
+            Some(by) if *by == sort => Order::default(),
             _ => Order {
-                by: Some(column),
+                sort: Some(sort),
                 desc: first,
             },
         };
     }
+}
+
+/// An order's list of values is its value's ([`crate::columns::Values`]):
+/// which way it runs changes no column.
+impl Source for &Order {
+    type Key = Option<String>;
+
+    fn key(&self) -> Option<String> {
+        self.sort.clone()
+    }
+}
+
+/// What an order keeps of `text`, a column's key or an address's sort:
+/// the name's order, or a value the search takes as a rows view's sort,
+/// by its canonical text (`Request::check`, which binds it: `typeline`
+/// parses as a value and orders nothing). Any other text, the order the
+/// items lie in among them, is none.
+pub fn orderable(text: &str) -> Option<String> {
+    let text = text.trim();
+    if text.eq_ignore_ascii_case(NAME_ORDER) {
+        return Some(NAME_ORDER.to_string());
+    }
+    if text.eq_ignore_ascii_case(PLACE_ORDER) {
+        return None;
+    }
+    let canonical = acquisition_search::print_value(&acquisition_search::parse_value(text).ok()?);
+    let asked = Request {
+        view: View::from(Shape::Rows(Rows {
+            sort: Some(canonical.clone()),
+            ..Rows::default()
+        })),
+        ..Request::default()
+    };
+    asked.check().is_ok().then_some(canonical)
 }
 
 /// One search: a form, how its list is laid out and ordered, which
@@ -141,8 +187,11 @@ impl Order {
 pub struct Search {
     name: String,
     texts: Texts,
+    /// The stat lines a person added, whose inputs' texts lie in
+    /// `texts`.
+    stats: Stats,
     /// The groups of the form a person opened, by id: a headed group of
-    /// the form's, and no other.
+    /// the form's or the stat section, and no other.
     groups: BTreeSet<String>,
     /// The places flipped under the form's texts as they stand.
     under: BTreeSet<String>,
@@ -151,6 +200,8 @@ pub struct Search {
     kept: BTreeSet<String>,
     by: By,
     order: Order,
+    /// The columns a person added.
+    columns: Added,
     pick: Option<String>,
 }
 
@@ -159,11 +210,13 @@ impl Default for Search {
         Search {
             name: "Search".to_string(),
             texts: Texts::default(),
+            stats: Stats::default(),
             groups: BTreeSet::new(),
             under: BTreeSet::new(),
             kept: BTreeSet::new(),
             by: By::default(),
             order: Order::default(),
+            columns: Added::default(),
             pick: None,
         }
     }
@@ -178,12 +231,28 @@ impl Search {
         &self.texts
     }
 
+    /// The stat lines a person added.
+    pub fn stats(&self) -> &Stats {
+        &self.stats
+    }
+
+    /// What the form means: its texts and its stat lines, folded
+    /// ([`form::fold`]).
+    pub fn fold(&self) -> form::Folded {
+        form::fold(&self.texts, &self.stats)
+    }
+
     pub fn by(&self) -> By {
         self.by
     }
 
-    pub fn order(&self) -> Order {
-        self.order
+    pub fn order(&self) -> &Order {
+        &self.order
+    }
+
+    /// The columns a person added.
+    pub fn columns(&self) -> &Added {
+        &self.columns
     }
 
     /// The id of the item picked.
@@ -224,48 +293,123 @@ impl Search {
         group.title.is_none() || self.texts.held_in(group) || self.groups.contains(&group.id)
     }
 
-    /// A click on the heading of the group `group`: a closed group
-    /// opens, and an open one closes unless it holds a text, which keeps
-    /// it open whatever is clicked. A name that is no headed group of
-    /// the form changes nothing.
-    pub(crate) fn heading(&mut self, group: &str) {
-        let Some(group) = headed(group) else {
-            return;
-        };
-        if self.texts.held_in(group) {
-            return;
+    /// Whether the stat section stands open: it holds a stat, or a
+    /// person opened it.
+    pub fn shows_stats(&self) -> bool {
+        self.stats.holds_a_stat() || self.groups.contains(stats::SECTION)
+    }
+
+    /// Whether the headed group `id` holds what filters, which keeps it
+    /// open: a group of the form's a text, the stat section a stat. None
+    /// for a name that is neither.
+    fn holds(&self, id: &str) -> Option<bool> {
+        if id == stats::SECTION {
+            return Some(self.stats.holds_a_stat());
         }
-        if !self.groups.remove(&group.id) {
-            self.groups.insert(group.id.clone());
+        headed(id).map(|group| self.texts.held_in(group))
+    }
+
+    /// A click on the heading of the group `group`: a closed group
+    /// opens, and an open one closes unless it holds what filters (a
+    /// text; the stat section, a stat), which keeps it open whatever is
+    /// clicked. A name that is no headed group of the form, nor the stat
+    /// section, changes nothing.
+    pub(crate) fn heading(&mut self, group: &str) {
+        if self.holds(group) == Some(false) && !self.groups.remove(group) {
+            self.groups.insert(group.to_string());
         }
     }
 
     /// The input `input` holds `text`. The one way a form's text
     /// changes: the flips made under the texts as they stood go with
     /// them, and the input's group is one a person opened from here on,
-    /// so blanking its last text does not close it. An input the form
-    /// has not changes nothing.
+    /// so blanking its last text does not close it. An input is the
+    /// form's own or a stat line's the search holds, in that order
+    /// (`crate::stats`, a name is never two things); a name that is
+    /// neither changes nothing.
     pub(crate) fn edit(&mut self, input: &str, text: &str) {
-        if self.texts.set(input, text) {
-            self.under.clear();
-            if let Some((group, ..)) = form::input(input)
-                && group.title.is_some()
-            {
-                self.groups.insert(group.id.clone());
-            }
+        let group = if self.texts.set(input, text) {
+            form::input(input)
+                .filter(|(group, ..)| group.title.is_some())
+                .map(|(group, ..)| group.id.as_str())
+        } else if self.stats.takes(input) {
+            self.texts.put(input, text);
+            Some(stats::SECTION)
+        } else {
+            return;
+        };
+        self.under.clear();
+        if let Some(group) = group {
+            self.groups.insert(group.to_string());
         }
+    }
+
+    /// A stat group of `kind` added (`Stats::add_group`).
+    pub(crate) fn add_group(&mut self, kind: &str) {
+        if self.stats.add_group(kind) {
+            self.lines_changed();
+        }
+    }
+
+    /// The stat `id` added to the group whose key is written `group`,
+    /// or with none to a group made to hold it (`Stats::add_stat`).
+    pub(crate) fn add_stat(&mut self, id: &str, group: Option<&str>) {
+        if self.stats.add_stat(id, group) {
+            self.lines_changed();
+        }
+    }
+
+    /// The stat group whose key is written `group` is of `kind`
+    /// (`Stats::set_kind`): the texts its new kind takes no input for
+    /// go.
+    pub(crate) fn set_kind(&mut self, group: &str, kind: &str) {
+        if self.stats.set_kind(group, kind) {
+            self.lines_changed();
+        }
+    }
+
+    /// The stat line whose key is written `line` removed, a group with
+    /// its stats or one stat, and its texts with it (`Stats::remove`).
+    pub(crate) fn remove(&mut self, line: &str) {
+        if self.stats.remove(line) {
+            self.lines_changed();
+        }
+    }
+
+    /// What follows every change of the stat lines, as it follows an
+    /// edit: the texts keep only what an input still takes, the flips
+    /// made under the filter as it stood go, and the stat section is
+    /// one a person opened from here on, so removing its last stat does
+    /// not close it.
+    fn lines_changed(&mut self) {
+        let lines = &self.stats;
+        self.texts
+            .keep(|name| form::input(name).is_some() || lines.takes(name));
+        self.under.clear();
+        self.groups.insert(stats::SECTION.to_string());
     }
 
     pub(crate) fn lay_out(&mut self, by: By) {
         self.by = by;
     }
 
-    /// A click on the head of the column `column` ([`Order`]'s three
-    /// clicks); a name that is no column changes nothing.
+    /// A click on the head of the column `column`, by its key
+    /// ([`Order`]'s three clicks): a key no order keeps ([`orderable`])
+    /// changes nothing.
     pub(crate) fn order_by(&mut self, column: &str) {
-        if let Some(column) = columns::named(column) {
-            self.order.click(column);
+        if let Some(sort) = orderable(column) {
+            self.order.click(sort);
         }
+    }
+
+    /// The column the value listing's entry `id` adds (`Added::add`).
+    pub(crate) fn add_column(&mut self, id: &str) {
+        self.columns.add(id);
+    }
+
+    /// The column added by `id` removed (`Added::remove`).
+    pub(crate) fn remove_column(&mut self, id: &str) {
+        self.columns.remove(id);
     }
 
     pub(crate) fn pick_item(&mut self, item: Option<String>) {
@@ -381,6 +525,12 @@ struct WireSearch {
     name: String,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     form: BTreeMap<String, String>,
+    /// The stat groups, in order, and the count of keys made
+    /// (`Stats::wire`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    stats: Vec<WireGroup>,
+    #[serde(skip_serializing_if = "is_zero_keys")]
+    made: u32,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     groups: BTreeSet<String>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
@@ -393,11 +543,19 @@ struct WireSearch {
     sort: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     desc: bool,
+    /// The columns a person added, by the ids of the value listing's
+    /// entries, in the order added.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    columns: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pick: Option<String>,
 }
 
 fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+fn is_zero_keys(n: &u32) -> bool {
     *n == 0
 }
 
@@ -407,15 +565,16 @@ fn is_by_tab(by: &By) -> bool {
 
 impl From<WireSearch> for Search {
     fn from(wire: WireSearch) -> Search {
+        // the lines first: a text is read under the name of an input
+        // the form has or a line read has, as an edit is
+        let lines = Stats::read(wire.stats, wire.made);
         let mut texts = Texts::default();
         for (input, text) in &wire.form {
-            texts.set(input, text);
+            if !texts.set(input, text) && lines.takes(input) {
+                texts.put(input, text);
+            }
         }
-        let by = wire
-            .sort
-            .as_deref()
-            .and_then(columns::named)
-            .filter(|column| column.orders().is_some());
+        let sort = wire.sort.as_deref().and_then(orderable);
         Search {
             name: if wire.name.trim().is_empty() {
                 Search::default().name
@@ -423,18 +582,20 @@ impl From<WireSearch> for Search {
                 wire.name
             },
             texts,
+            stats: lines,
             groups: wire
                 .groups
                 .into_iter()
-                .filter(|id| headed(id).is_some())
+                .filter(|id| id == stats::SECTION || headed(id).is_some())
                 .collect(),
             under: wire.under,
             kept: wire.kept,
             by: wire.by,
             order: Order {
-                by,
-                desc: by.is_some() && wire.desc,
+                desc: sort.is_some() && wire.desc,
+                sort,
             },
+            columns: Added::read(wire.columns),
             pick: wire.pick.filter(|id| !id.is_empty()),
         }
     }
@@ -442,8 +603,11 @@ impl From<WireSearch> for Search {
 
 impl From<&Search> for WireSearch {
     fn from(search: &Search) -> WireSearch {
+        let (stats, made) = search.stats.wire();
         WireSearch {
             name: search.name.clone(),
+            stats,
+            made,
             form: search
                 .texts
                 .iter()
@@ -453,8 +617,9 @@ impl From<&Search> for WireSearch {
             under: search.under.clone(),
             kept: search.kept.clone(),
             by: search.by,
-            sort: search.order.by.map(|column| column.name.to_string()),
+            sort: search.order.sort.clone(),
             desc: search.order.desc,
+            columns: search.columns.ids(),
             pick: search.pick.clone(),
         }
     }
@@ -469,10 +634,31 @@ pub enum Act {
     Edit { input: String, text: String },
     /// Clicked the heading of a group of the form, by the group's id.
     Heading { group: String },
+    /// Added a stat group, of a kind as the site's query spells it.
+    Group { kind: String },
+    /// Picked a stat in a finder, by its id: into the stat group whose
+    /// key is `group`, or with none into an And group made to hold it.
+    Stat {
+        id: String,
+        #[serde(default)]
+        group: Option<String>,
+    },
+    /// Chose the kind of the stat group whose key is `group`.
+    Kind { group: String, kind: String },
+    /// Removed a stat line, a group with its stats or one stat, by its
+    /// key.
+    Remove { line: String },
     /// Clicked the head of a place, by the place's id.
     Toggle { place: String },
-    /// Clicked a column's head, by the column's name.
+    /// Clicked a column's head, by the column's key: the name's order or
+    /// a value's text ([`orderable`]).
     Order { column: String },
+    /// Picked an entry in the columns' finder, by its id in the value
+    /// listing: the column it adds.
+    AddColumn { id: String },
+    /// Clicked the control that removes a column a person added, by the
+    /// id it was added by.
+    RemoveColumn { id: String },
     /// Chose how the list is laid out.
     By(By),
     /// Chose where the window stands.
@@ -552,7 +738,7 @@ pub struct Ask {
 #[cfg(test)]
 mod tests {
     use super::{Act, Ask, At, By, League, Move, Search, State, Wanted};
-    use crate::{columns, form};
+    use crate::form;
 
     #[test]
     fn a_place_stands_open_by_its_default_flipped_where_a_person_flipped_it() {
@@ -666,31 +852,44 @@ mod tests {
     #[test]
     fn a_head_clicked_orders_then_turns_then_lets_the_items_lie() {
         let mut search = Search::default();
-        let sorts = |search: &Search| (search.order().sort(), search.order().desc());
+        let sorts = |search: &Search| {
+            (
+                search.order().sort().map(str::to_string),
+                search.order().desc(),
+            )
+        };
+        let by = |text: &str| Some(text.to_string());
         assert_eq!(sorts(&search), (None, false));
-        search.order_by("q");
+        search.order_by("quality");
         assert_eq!(
             sorts(&search),
-            (Some("quality"), true),
-            "a number, largest first"
+            (by("quality"), true),
+            "a value, largest first"
         );
-        search.order_by("q");
-        assert_eq!(sorts(&search), (Some("quality"), false));
-        search.order_by("q");
+        search.order_by("quality");
+        assert_eq!(sorts(&search), (by("quality"), false));
+        search.order_by("quality");
         assert_eq!(sorts(&search), (None, false));
         search.order_by("name");
-        assert_eq!(sorts(&search), (Some("name"), false), "a name, from A");
-        search.order_by("q");
+        assert_eq!(sorts(&search), (by("name"), false), "a name, from A");
+        search.order_by("  QUALITY ");
         assert_eq!(
             sorts(&search),
-            (Some("quality"), true),
-            "another column starts anew"
+            (by("quality"), true),
+            "another column starts anew, by the value's canonical text"
         );
-        // a column of marks, and a name that is no column, order nothing
-        assert!(columns::named("corr").is_some());
-        search.order_by("corr");
-        search.order_by("no_such_column");
-        assert_eq!(sorts(&search), (Some("quality"), true));
+        search.order_by("quality");
+        assert_eq!(
+            sorts(&search),
+            (by("quality"), false),
+            "a value's two spellings are one column"
+        );
+        // the price, a text field, the order items lie in and a text that
+        // is no value order nothing
+        for nothing in ["price", "typeline", "none", "no_such_column", ""] {
+            search.order_by(nothing);
+            assert_eq!(sorts(&search), (by("quality"), false), "{nothing}");
+        }
     }
 
     fn busy() -> State {
@@ -703,14 +902,32 @@ mod tests {
         search.edit("misc_filters.quality.min", "1,5");
         search.edit("query", "rarity=unique il");
         search.heading("req_filters");
+        // two stat groups, the first emptied of the last line made, so
+        // the count of keys made is more than the highest key held
+        search.add_stat(LIFE, None);
+        search.add_group("weight");
+        search.add_stat(FIRE, Some("3"));
+        search.add_stat(LIFE, Some("3"));
+        search.edit("3.min", "100");
+        search.edit("4.weight", "2");
+        search.edit("2.min", " 70");
+        search.remove("5");
         search.toggle("t1", false, true);
         search.toggle("f1", true, false);
         search.lay_out(By::Item);
         search.order_by("ilvl");
         search.order_by("ilvl");
+        // two columns added, one of them twice
+        search.add_column(LIFE);
+        search.add_column("misc_filters.ilvl");
+        search.add_column(LIFE);
         search.pick_item(Some("r1".to_string()));
         state
     }
+
+    /// Two stats of the site's, by the ids its query names them by.
+    const LIFE: &str = "explicit.stat_3299347043";
+    const FIRE: &str = "explicit.stat_3372524247";
 
     #[test]
     fn c16_a_state_read_from_its_own_address_is_the_state() {
@@ -719,6 +936,41 @@ mod tests {
             assert_eq!(State::read(&address), state, "{address}");
             assert_eq!(State::read(&address).address(), address);
         }
+        // the state read back holds the lines, their texts and the count
+        // of keys made: the next line takes a key never made, though the
+        // last one made is gone
+        let mut read = State::read(&busy().address());
+        let search = read.search_mut();
+        // each group as its key and kind, then its stats' keys and ids
+        let lines: Vec<String> = search
+            .stats()
+            .groups()
+            .iter()
+            .map(|group| {
+                let stats: Vec<String> = group
+                    .stats()
+                    .iter()
+                    .map(|stat| format!("{} {}", stat.key(), stat.id()))
+                    .collect();
+                format!("{} {}: {}", group.key(), group.kind(), stats.join(", "))
+            })
+            .collect();
+        assert_eq!(
+            lines,
+            [format!("1 and: 2 {LIFE}"), format!("3 weight: 4 {FIRE}")]
+        );
+        let held: Vec<(&str, &str)> = search
+            .texts()
+            .iter()
+            .filter(|(name, _)| search.stats().takes(name))
+            .collect();
+        assert_eq!(
+            held,
+            [("2.min", " 70"), ("3.min", "100"), ("4.weight", "2")]
+        );
+        search.add_group("not");
+        assert_eq!(search.stats().groups()[2].key().to_string(), "6");
+        assert_eq!(search.columns().ids(), [LIFE, "misc_filters.ilvl"]);
         assert_eq!(
             busy().league(),
             Some(&League {
@@ -743,8 +995,40 @@ mod tests {
                 "searches": [{"name": " ", "form": {"misc_filters.quality.min": "5", "gone": "x",
                               "quality.min": "5", "trade_filters.fee.min": "1", "name": "  "},
                               "groups": ["req_filters", "trade_filters", "", "gone"],
-                              "sort": "corr", "desc": true, "pick": ""}]}"#,
+                              "sort": "typeline", "desc": true, "pick": "",
+                              "columns": ["explicit.stat_0", "explicit.stat_3484657501", "",
+                                          "explicit.stat_809229260", "explicit.stat_3484657501",
+                                          "explicit.stat_1145451936", "misc_filters.ilvl"]}]}"#,
         );
+        // a stat the vocabulary lacks, one that runs neither way (`Area
+        // contains The Sacred Grove`), a group of a kind that is not
+        // run, with its stat, and a line whose key is another's before
+        // it or nothing are dropped, each with its texts; a count of
+        // keys under the highest held is raised to it
+        let lined = State::read(
+            r#"{"searches": [{"made": 1, "stats": [
+                {"key": 1, "kind": "and", "stats": [
+                    {"key": 2, "id": "explicit.stat_3299347043"},
+                    {"key": 3, "id": "explicit.stat_0"},
+                    {"key": 4, "id": "explicit.stat_1145451936"},
+                    {"key": 2, "id": "explicit.stat_3372524247"},
+                    {"key": 0, "id": "explicit.stat_3372524247"},
+                    {"key": 9, "id": "explicit.stat_3372524247"}]},
+                {"key": 5, "kind": "crucible", "stats": [{"key": 6, "id": "explicit.stat_3299347043"}]},
+                {"key": 9, "kind": "count"},
+                {"key": 7, "kind": "count"}],
+              "form": {"2.min": "1", "3.min": "1", "4.min": "1", "5.min": "1", "6.min": "1",
+                       "7.min": "2", "7.weight": "1", "9.max": "3", "1.min": "1", "8.min": "1"}}]}"#,
+        );
+        assert_eq!(
+            lined.address(),
+            concat!(
+                r#"{"searches":[{"name":"Search","form":{"2.min":"1","7.min":"2","9.max":"3"},"#,
+                r#""stats":[{"key":1,"kind":"and","stats":[{"key":2,"id":"explicit.stat_3299347043"},"#,
+                r#"{"key":9,"id":"explicit.stat_3372524247"}]},{"key":7,"kind":"count"}],"made":9}]}"#
+            )
+        );
+        assert_eq!(State::read(&lined.address()), lined);
         assert_eq!(read.league(), None, "a realm that is none");
         assert_eq!(read.shown(), 0, "a search that is not there");
         let search = read.search();
@@ -765,11 +1049,16 @@ mod tests {
             read.address()
         );
         assert_eq!(
-            (search.order().column(), search.order().desc()),
+            (search.order().sort(), search.order().desc()),
             (None, false),
-            "a column that orders nothing"
+            "a sort the search cannot take"
         );
         assert_eq!(search.pick(), None);
+        assert_eq!(
+            search.columns().ids(),
+            ["explicit.stat_3484657501", "misc_filters.ilvl"],
+            "an id the listing lacks or gives no value, and the second of two of one value"
+        );
     }
 
     #[test]
@@ -779,7 +1068,14 @@ mod tests {
                 {"edit": {"input": "name", "text": "tabula"}},
                 {"toggle": {"place": "t1"}},
                 {"heading": {"group": "misc_filters"}},
-                {"order": {"column": "q"}},
+                {"group": {"kind": "count"}},
+                {"stat": {"id": "explicit.stat_3299347043", "group": "1"}},
+                {"stat": {"id": "explicit.stat_3299347043"}},
+                {"kind": {"group": "1", "kind": "not"}},
+                {"remove": {"line": "2"}},
+                {"order": {"column": "quality"}},
+                {"add_column": {"id": "misc_filters.ilvl"}},
+                {"remove_column": {"id": "misc_filters.ilvl"}},
                 {"by": "item"},
                 {"league": {"realm": "pc", "name": "Standard"}},
                 {"pick": {"item": "r1"}},
@@ -795,9 +1091,22 @@ mod tests {
                 count: 40
             }
         );
-        assert_eq!(ask.acts.len(), 9);
-        assert_eq!(ask.acts[7], Act::Move(Move::By(-1)));
-        assert_eq!(ask.acts[8], Act::Move(Move::Last));
+        assert_eq!(ask.acts.len(), 16);
+        assert_eq!(
+            ask.acts[5],
+            Act::Stat {
+                id: "explicit.stat_3299347043".to_string(),
+                group: None
+            }
+        );
+        assert_eq!(
+            ask.acts[9],
+            Act::AddColumn {
+                id: "misc_filters.ilvl".to_string()
+            }
+        );
+        assert_eq!(ask.acts[14], Act::Move(Move::By(-1)));
+        assert_eq!(ask.acts[15], Act::Move(Move::Last));
         let opening: Ask =
             serde_json::from_str(r#"{"rows": {"at": "pick", "count": 30}}"#).unwrap();
         assert_eq!((opening.address.as_str(), opening.rows.at), ("", At::Pick));
