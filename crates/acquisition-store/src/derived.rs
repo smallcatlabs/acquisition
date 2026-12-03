@@ -5,14 +5,21 @@
 //! made for it. An in-memory store keeps its own in memory.
 //!
 //! - **Nothing here is a fact, and nothing here can be wrong for long.**
-//!   The store never reads a value and never trusts one: a reader asks
-//!   for what is kept under its kind, compares each key with the key it
-//!   makes from the facts it just read, and derives again where they
-//!   differ. So every failure here is a miss, never an error: a file
-//!   that cannot be opened, read or written, one another build wrote in
-//!   another shape (emptied on sight), a write that loses a race. The
-//!   facts file is whole without this one, and `Store::rebuild` empties
-//!   it.
+//!   The store never reads a value. A reader asks for a slot's value
+//!   with the key it made from the facts it just read, and is handed the
+//!   value only where the key kept with it is that key; elsewhere it
+//!   derives again. So every failure here is a miss, never an error: a
+//!   file that cannot be opened, read or written, a write that loses a
+//!   race. A file that could not be had at one call is asked for again
+//!   at the next. The facts file is whole without this one.
+//! - **Nothing is written to a file that is not this one.** The file
+//!   carries this module's application id, set with its table in the
+//!   transaction that makes it. A file at the path that holds anything
+//!   and does not carry the id — another program's, or the facts file
+//!   itself, where `derived` is a link to the folder it is in — is left
+//!   as it stands, no pragma and no table written, and is a miss at
+//!   every call. One that carries the id in another shape is emptied
+//!   and made again.
 //! - **Any door may write it** (C124, the read-only door, opens the
 //!   *facts* read-only): a reader that derived something keeps it whether
 //!   or not it may write a fact, which is what lets the next reader, of
@@ -21,15 +28,24 @@
 //!   made it has ended**, and waits a short while for another writer,
 //!   then gives up: keeping is best effort, and a slot two readers race
 //!   for holds one of their values whole, under that value's key.
+//! - **`Store::rebuild` drops it, or says it could not**: the one
+//!   remedy for a kept file a reader should not trust. It deletes every
+//!   row; a file that is no database it removes, where the file and its
+//!   folder are no links; and where neither can be done the rebuild is
+//!   an error that says to run it again.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::{Connection, TransactionBehavior};
 
-/// The shape of the file. One at another version is emptied and made
-/// again: nothing in it is worth a migration.
+/// The shape of the file. One of ours at another version is emptied and
+/// made again: nothing in it is worth a migration.
 const DERIVED_VERSION: i64 = 1;
+
+/// SQLite's application id of a kept file, `ACQd`: what says a file is
+/// this module's before anything is written to it.
+const APPLICATION_ID: i64 = 0x4143_5164;
 
 const SCHEMA: &str = "CREATE TABLE kept (
     kind  TEXT NOT NULL,   -- the reader's name for what it keeps
@@ -51,47 +67,117 @@ pub(crate) struct Derived {
     conn: Connection,
 }
 
-impl Derived {
-    /// The file beside the facts at `facts`, made where none is; in
-    /// memory beside an in-memory store. `None` where it cannot be had,
-    /// which a reader meets as nothing kept.
-    pub(crate) fn beside(facts: &Path) -> Option<Derived> {
-        let conn = if facts == Path::new(":memory:") {
-            Connection::open_in_memory().ok()?
-        } else {
-            let path = path_beside(facts)?;
-            std::fs::create_dir_all(path.parent()?).ok()?;
-            Connection::open(path).ok()?
-        };
-        Derived::prepared(conn).ok()
+/// What a file says it is: its application id, its version, and how
+/// many things its schema holds.
+#[derive(Clone, Copy)]
+struct Stamp {
+    application: i64,
+    version: i64,
+    things: i64,
+}
+
+impl Stamp {
+    fn of(conn: &Connection) -> rusqlite::Result<Stamp> {
+        Ok(Stamp {
+            application: conn.query_row("PRAGMA application_id", [], |r| r.get(0))?,
+            version: conn.query_row("PRAGMA user_version", [], |r| r.get(0))?,
+            things: conn.query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))?,
+        })
     }
 
-    fn prepared(mut conn: Connection) -> rusqlite::Result<Derived> {
+    /// A file nobody has written: ours to make.
+    fn empty(self) -> bool {
+        self.application == 0 && self.version == 0 && self.things == 0
+    }
+
+    fn ours(self) -> bool {
+        self.application == APPLICATION_ID
+    }
+}
+
+impl Derived {
+    /// The file beside the facts at `facts`, made where none is; in
+    /// memory beside an in-memory store. `Ok(None)` where there is no
+    /// place of ours: the facts have no folder, or what stands at the
+    /// path is another's file, which is left as it stands. An error
+    /// where it could not be had this time.
+    pub(crate) fn beside(facts: &Path) -> anyhow::Result<Option<Derived>> {
+        let conn = if facts == Path::new(":memory:") {
+            Connection::open_in_memory()?
+        } else {
+            let Some(path) = path_beside(facts) else {
+                return Ok(None);
+            };
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            Connection::open(path)?
+        };
+        Ok(Derived::prepared(conn)?)
+    }
+
+    fn prepared(mut conn: Connection) -> rusqlite::Result<Option<Derived>> {
         conn.busy_timeout(WRITE_WAIT)?;
-        // WAL: a reader never waits on a writer, and a frame torn by a
-        // crash fails its checksum and is not read
-        conn.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))?;
-        conn.pragma_update(None, "synchronous", "NORMAL")?;
-        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if version != DERIVED_VERSION {
+        // read before anything is written: a file that is not ours and
+        // not empty is left exactly as it stands
+        let found = Stamp::of(&conn)?;
+        if !found.ours() && !found.empty() {
+            return Ok(None);
+        }
+        if found.empty() {
+            // WAL: a reader never waits on a writer, and a frame torn by
+            // a crash fails its checksum and is not read. Persistent, so
+            // set where the file is made.
+            conn.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))?;
+        }
+        if !found.ours() || found.version != DERIVED_VERSION {
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             // read again under the lock: another reader may have made it
-            let version: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-            if version != DERIVED_VERSION {
-                tx.execute_batch("DROP TABLE IF EXISTS kept;")?;
+            let found = Stamp::of(&tx)?;
+            if !found.ours() && !found.empty() {
+                return Ok(None);
+            }
+            if !found.ours() || found.version != DERIVED_VERSION {
+                let tables: Vec<String> = tx
+                    .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")?
+                    .query_map([], |r| r.get(0))?
+                    .collect::<rusqlite::Result<_>>()?;
+                for table in tables {
+                    tx.execute_batch(&format!("DROP TABLE \"{}\";", table.replace('"', "\"\"")))?;
+                }
                 tx.execute_batch(SCHEMA)?;
+                tx.pragma_update(None, "application_id", APPLICATION_ID)?;
                 tx.pragma_update(None, "user_version", DERIVED_VERSION)?;
             }
             tx.commit()?;
         }
-        Ok(Derived { conn })
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
+        Ok(Some(Derived { conn }))
     }
 
-    pub(crate) fn each(
+    fn asked<'a>(
         &self,
         kind: &str,
-        mut each: impl FnMut(&str, &[u8], &[u8]),
+        asked: impl IntoIterator<Item = (&'a str, &'a [u8])>,
+        mut each: impl FnMut(usize, &[u8]),
     ) -> rusqlite::Result<()> {
+        // one read transaction: one snapshot, and one lock taken
+        let tx = self.conn.unchecked_transaction()?;
+        {
+            let mut stmt = tx.prepare_cached(
+                "SELECT value FROM kept WHERE kind = ?1 AND slot = ?2 AND key = ?3",
+            )?;
+            for (n, (slot, key)) in asked.into_iter().enumerate() {
+                let mut rows = stmt.query(rusqlite::params![kind, slot, key])?;
+                if let Some(row) = rows.next()? {
+                    each(n, row.get_ref(0)?.as_blob()?);
+                }
+            }
+        }
+        tx.finish()
+    }
+
+    fn each(&self, kind: &str, mut each: impl FnMut(&str, &[u8], &[u8])) -> rusqlite::Result<()> {
         let mut stmt = self
             .conn
             .prepare_cached("SELECT slot, key, value FROM kept WHERE kind = ?1")?;
@@ -106,7 +192,7 @@ impl Derived {
         Ok(())
     }
 
-    pub(crate) fn keep(&mut self, kind: &str, rows: &[Kept]) -> rusqlite::Result<()> {
+    fn keep(&mut self, kind: &str, rows: &[Kept]) -> rusqlite::Result<()> {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -122,7 +208,7 @@ impl Derived {
         tx.commit()
     }
 
-    pub(crate) fn forget(&mut self) -> rusqlite::Result<()> {
+    fn forget(&mut self) -> rusqlite::Result<()> {
         self.conn.execute("DELETE FROM kept", []).map(|_| ())
     }
 }
@@ -136,21 +222,61 @@ pub struct Kept {
     pub value: Vec<u8>,
 }
 
+/// Whether SQLite says the file is no database, or one it cannot read.
+fn no_database(e: &anyhow::Error) -> bool {
+    matches!(
+        e.downcast_ref::<rusqlite::Error>(),
+        Some(rusqlite::Error::SqliteFailure(e, _))
+            if matches!(e.code, rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt)
+    )
+}
+
 impl crate::Store {
-    fn derived(&self) -> Option<std::cell::RefMut<'_, Derived>> {
-        let cell = self
-            .derived
-            .get_or_init(|| Derived::beside(&self.path).map(std::cell::RefCell::new));
-        cell.as_ref()?.try_borrow_mut().ok()
+    /// `f` over the kept file, opened by the first call that has it and
+    /// held from then on. `Ok(None)` where there is no place of ours
+    /// ([`Derived::beside`]); an error where it could not be had or `f`
+    /// failed, which the next call tries again.
+    fn with_derived<T>(
+        &self,
+        f: impl FnOnce(&mut Derived) -> rusqlite::Result<T>,
+    ) -> anyhow::Result<Option<T>> {
+        let mut held = self.derived.try_borrow_mut()?;
+        if held.is_none() {
+            *held = Derived::beside(&self.path)?;
+        }
+        match held.as_mut() {
+            Some(derived) => Ok(Some(f(derived)?)),
+            None => Ok(None),
+        }
     }
 
-    /// Everything kept under `kind`, each handed to `each` as its slot,
-    /// its key and its value. `false` where the kept file could not be
-    /// read to its end: what was handed over before then stands, each
-    /// value under its own key, and the rest is a miss.
-    pub fn kept(&self, kind: &str, each: impl FnMut(&str, &[u8], &[u8])) -> bool {
-        self.derived()
-            .is_some_and(|derived| derived.each(kind, each).is_ok())
+    /// What is kept under `kind` at each slot asked, where the key kept
+    /// with it is the key asked: `each` is handed the place in `asked`
+    /// and the value. Nothing else is read: a slot not asked, or kept
+    /// under another key, hands over no byte. `false` where the kept file
+    /// could not be read to the end of what was asked: what was handed
+    /// over before then stands, and the rest is a miss.
+    pub fn kept<'a>(
+        &self,
+        kind: &str,
+        asked: impl IntoIterator<Item = (&'a str, &'a [u8])>,
+        each: impl FnMut(usize, &[u8]),
+    ) -> bool {
+        matches!(
+            self.with_derived(|derived| derived.asked(kind, asked, each)),
+            Ok(Some(()))
+        )
+    }
+
+    /// Everything kept under `kind`, whatever its key, each handed to
+    /// `each` as its slot, its key and its value: what a tool that
+    /// inspects the kept file reads, and no reader of a corpus. `false`
+    /// where the file could not be read to its end.
+    pub fn kept_each(&self, kind: &str, each: impl FnMut(&str, &[u8], &[u8])) -> bool {
+        matches!(
+            self.with_derived(|derived| derived.each(kind, each)),
+            Ok(Some(()))
+        )
     }
 
     /// Keep `rows` under `kind`, each in place of whatever its slot held,
@@ -158,16 +284,53 @@ impl crate::Store {
     /// costs the next reader its derivation and nothing else.
     pub fn keep(&self, kind: &str, rows: &[Kept]) -> bool {
         rows.is_empty()
-            || self
-                .derived()
-                .is_some_and(|mut derived| derived.keep(kind, rows).is_ok())
+            || matches!(
+                self.with_derived(|derived| derived.keep(kind, rows)),
+                Ok(Some(()))
+            )
     }
 
     /// Drop everything kept beside this store, of every kind. `false`
-    /// where it could not be dropped.
+    /// where something of ours may still be read there.
     pub fn forget_kept(&self) -> bool {
-        self.derived()
-            .is_some_and(|mut derived| derived.forget().is_ok())
+        self.dropped().is_ok()
+    }
+
+    /// [`Store::forget_kept`], with why not: `Ok` where nothing of ours
+    /// is left to read. Every row deleted; or no place of ours; or a
+    /// file that is no database, removed with what SQLite keeps beside
+    /// it, where the file is a file and its folder a folder: a link is
+    /// never followed to remove what it names.
+    pub(crate) fn dropped(&self) -> anyhow::Result<()> {
+        let e = match self.with_derived(Derived::forget) {
+            Ok(_) => return Ok(()),
+            Err(e) => e,
+        };
+        let plain = |path: &Path, file: bool| {
+            std::fs::symlink_metadata(path).is_ok_and(|m| match file {
+                true => m.file_type().is_file(),
+                false => m.file_type().is_dir(),
+            })
+        };
+        match path_beside(&self.path) {
+            Some(path)
+                if no_database(&e)
+                    && plain(&path, true)
+                    && path.parent().is_some_and(|dir| plain(dir, false)) =>
+            {
+                for file in crate::backup::sqlite_files(&path) {
+                    match std::fs::remove_file(&file) {
+                        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                            return Err(anyhow::Error::new(e)
+                                .context(format!("removing {}", file.display())));
+                        }
+                        _ => {}
+                    }
+                }
+                Ok(())
+            }
+            _ => Err(e),
+        }
     }
 }
 

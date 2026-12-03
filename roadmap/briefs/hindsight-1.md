@@ -70,8 +70,9 @@ it is today.
    the rows of the locations that missed and no others; only a key and
    bytes read together are written, after it closes, in one immediate
    transaction, best effort. The file has its own version, and one at
-   another is emptied. `Store::rebuild` clears it; a restore need not,
-   since bytes are read only under a key the facts make. Who migrates
+   another is emptied. `Store::rebuild` clears it or is an error that
+   says so; a restore need not, since bytes are read only under a key
+   the facts make. Nothing is written to a file that is not ours. Who migrates
    is unchanged; C124 gains: any door may write the kept derivation.
    No checksum: the facts file has none either.
 6. **The holder.** `is_current` stays the check. On a moved revision

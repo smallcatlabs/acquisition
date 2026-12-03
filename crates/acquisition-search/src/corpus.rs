@@ -981,21 +981,24 @@ fn gather_kept(
     let mut keys: Vec<Option<Vec<u8>>> = holdings.iter().map(|at| kept::key(at)).collect();
     let mut found: Vec<Option<Vec<Kept>>> = holdings.iter().map(|_| None).collect();
     {
-        let slots: HashMap<String, usize> = holdings
+        // each location that has a key is asked for by its slot and that
+        // key: the store hands over the bytes kept under both, and reads
+        // no other location's
+        let slots: Vec<(usize, String)> = keys
             .iter()
             .enumerate()
-            .map(|(n, at)| (kept::slot(at), n))
+            .filter(|(_, key)| key.is_some())
+            .map(|(n, _)| (n, kept::slot(holdings[n])))
             .collect();
+        let asked = slots
+            .iter()
+            .filter_map(|(n, slot)| Some((slot.as_str(), keys[*n].as_deref()?)));
         let from = started(split);
         let mut decoding = Duration::ZERO;
-        store.kept(kept::KIND, |slot, key, value| {
-            if let Some(&n) = slots.get(slot)
-                && keys[n].as_deref() == Some(key)
-            {
-                let from = from.map(|_| Instant::now());
-                found[n] = kept::decode(value);
-                decoding += from.map_or(Duration::ZERO, |from| from.elapsed());
-            }
+        store.kept(kept::KIND, asked, |asked, value| {
+            let from = from.map(|_| Instant::now());
+            found[slots[asked].0] = kept::decode(value);
+            decoding += from.map_or(Duration::ZERO, |from| from.elapsed());
         });
         if let (Some(split), Some(from)) = (split.as_deref_mut(), from) {
             split.kept_decode += decoding;

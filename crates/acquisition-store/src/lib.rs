@@ -1264,9 +1264,9 @@ pub struct Store {
     conn: Connection,
     path: PathBuf,
     /// What readers keep of what they derived, beside the facts
-    /// (`derived.rs`): opened by the first reader that asks, and absent
-    /// where it cannot be had.
-    derived: std::cell::OnceCell<Option<std::cell::RefCell<derived::Derived>>>,
+    /// (`derived.rs`): opened by the first call that has it, and asked
+    /// for again by the next where one could not.
+    derived: std::cell::RefCell<Option<derived::Derived>>,
 }
 
 /// What a WAL checkpoint did: whether a reader kept it from finishing,
@@ -1405,8 +1405,10 @@ impl Store {
     /// is refused with [`SchemaNotCurrent`] and left as it was found;
     /// migration is [`Store::open`]'s, which `acq` and the daemon use. A
     /// WAL file's `-wal` and `-shm` may be created beside it, as for any
-    /// reader; the file itself is not written. Every write through the
-    /// handle fails as SQLite's read-only refusal.
+    /// reader; the file itself is not written. Every write of a fact
+    /// through the handle fails as SQLite's read-only refusal. What a
+    /// reader derived it keeps through this door as through the other
+    /// (C212): the kept file is another file, beside this one.
     pub fn open_read_only(path: &Path) -> Result<Store> {
         Ok(Store {
             conn: read_only_connection(path, FACT_SCHEMA_VERSION)?,
@@ -2620,8 +2622,15 @@ impl Store {
         digest::settle(&tx)?;
         tx.commit()?;
         // what readers kept was derived from what this re-extracted
-        // (`derived.rs`): dropped, and derived again by whoever next reads
-        self.forget_kept();
+        // (`derived.rs`): dropped, and derived again by whoever next
+        // reads; or the rebuild says that it could not, since dropping
+        // them is what a person runs it for
+        self.dropped().map_err(|e| {
+            e.context(format!(
+                "the columns of {n} items were re-extracted, but what searches kept of the items \
+                 could not be dropped: run the rebuild again"
+            ))
+        })?;
         Ok(n)
     }
 
