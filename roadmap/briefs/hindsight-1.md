@@ -41,7 +41,8 @@ it is today.
    then decoded, so the first ask and the next read the same bytes.
 2. **What is never kept**, and is made at load and at every advance
    from the header read then: `Place`, the unread reasons a place adds
-   (`tab_type_unread`), the socketed names, the order, `ranges`, `ids`,
+   (`tab_type_unread`), the socketed names, the order of locations
+   (the order within one is the items' own, and kept), `ranges`, `ids`,
    `pages`, coverage, `gone`, listings, games and prices. Removed items
    are derived fresh. Columns read in place stay held.
 3. **The key** is the build's digest (`ACQ_SEARCH_BUILD`), the
@@ -106,8 +107,9 @@ it is today.
    3. The codec, its round trip, and its decode timed over 44,000
       items on one thread and on eight. The lead builds 3 and 4.
    4. The derived file and `Corpus::read` through it; the oracle.
-   5. `Corpus::advance`. Opus.
-   6. Trims, one at a time, each measured by another agent and chosen
+   5. The corpus made a location at a time (`hindsight-1c.md`). Opus.
+   6. `Corpus::advance`. Opus.
+   7. Trims, one at a time, each measured by another agent and chosen
       by the measured split: decode in `std::thread::scope` workers;
       the corpus forgotten at exit, in `acq search` alone; the tables
       checked lazily; evaluation in chunks.
@@ -116,14 +118,7 @@ it is today.
 
 ## Find first
 
-Each finds candidates to inspect.
-
-- `git grep -n 'pricing_snapshot\|read_items\|body_strings\|price::join' -- crates`
-- `git grep -n 'corpus\.items\|\.items()' -- crates`
-- `git grep -n 'FACT_SCHEMA\|fn rebuild\|fn init' -- crates/acquisition-store`
-  and `crates/acquisition-store/src/schema.sql`
-- `git grep -n -B2 -A2 'serde(skip)\]' -- crates/acquisition-search/src/derive.rs crates/acquisition-search/src/class.rs crates/acquisition-search/src/category.rs`
-- `git grep -n 'open_read_only\|Account::open\|fn facts(' -- crates`
+Each step's own brief carries its commands.
 
 ## Done when
 
@@ -131,7 +126,7 @@ In the tables `python3 -I tools/ask-times.py` prints, run at the
 stage's last commit by an agent that built none of it and appended to
 `ASK-TIMES.md` with the commit: at 44,000 items every ask's median is
 under 100 ms and one landed tab under 10 ms; every answer mark is the
-block's before; the gate green. A cell that misses after step 6 is
+block's before; the gate green. A cell that misses after step 7 is
 named in the close with what the next step would cost, and the lead
 then closes the stage on what was reached or brings in a held line.
 
