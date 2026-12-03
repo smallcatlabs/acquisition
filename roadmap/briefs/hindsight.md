@@ -8,8 +8,8 @@ Read this before any work on this branch. The evidence it rests on is
 The same Acquisition with two things changed: an ask no longer
 derives the corpus, and a refresh spends its requests where a change
 is most likely. A third, no separate daemon between a frontend and
-GGG, was designed, attacked from outside twice and dropped (stages 3
-to 5, below). Every answer a user or an agent gets today stays the same unless a
+GGG, is stages 3 to 5: stopped after two designs, and reopened by the
+owner in a third. Every answer a user or an agent gets today stays the same unless a
 stage says otherwise in its close.
 
 ## Who decides
@@ -92,12 +92,11 @@ new way answers as the old way did.
    crates are deleted. *Done when* the gate is green without them and
    the close says how many lines went.
 
-**Stages 3 to 5 are not built, and the programme ends with stage 2.**
-Before stage 3 the lead wrote stage 4's design and had it attacked
-from outside, since the three were to be built only if it survived.
-It stood neither of two attacks: each found ways it would send GGG
-what the daemon does not (`hindsight-4-design.md`, its last section).
-Stages 0 to 2 stand without them.
+**Stages 3 to 5 wait on stage 4's design** (`hindsight-4-design.md`).
+Two forms of it stood no outside attack and the lead stopped the
+stage; the owner reopened it on 2026-12-03, and its third form is
+weighed as he said: against bugs and network hiccups, by how likely
+each is, not against an adversary. Stages 0 to 2 stand without them.
 
 **Held, each with what would bring it in:** columns read in place of
 derived items (stage 1 missing its bar); a learned per-tab change rate
