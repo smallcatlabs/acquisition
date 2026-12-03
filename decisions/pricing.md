@@ -25,6 +25,7 @@ What someone would propose and the project declines, each until the trigger it n
 - The legacy import (C73): not until the owner rules the replace.
 - A stored render basis (what did I last post, a changed-since line): not until a user asks; a render reposts whole pages, since the forum resolves links at post time and reports nothing back.
 - Third-party price feeds: not until a currency-ratio or suggest-a-price consumer, and then as a governed surface under C79.
+- Retiring the plan crate's reference of the listing state's maker (`unit/tests/listing_before.rs`): not until a change to the maker would have the reference rewritten to follow it. It is the one test that holds the maker's whole report to a second text, and it costs no user anything (#452, weighed at the close of stage 2 of branch `hindsight`, which changed nothing of the maker).
 
 ## Retired
 
