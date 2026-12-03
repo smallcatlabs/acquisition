@@ -1040,7 +1040,7 @@ key = "misc_filters.alternate_art"
 text = "Alternate Art"
 shape = "option"
 disposition = "unsupported"
-note = "no displayed property or mark names it"
+note = "no displayed property or mark names it: the site reads the item's art, whatever its rarity, which a body names by its icon file alone, and the game data export lists only the uniques' alternate art (T53, #415)"
 says = "No item shows it; not run."
 
 [[row]]

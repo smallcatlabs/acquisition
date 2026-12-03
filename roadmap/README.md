@@ -59,11 +59,11 @@ when its step closes or the owner strikes it.
    pseudo totals, ruled to be built), designed with #46 and #327 (an
    order by a price in one currency, which the window's Price column
    needs), since all ask what values the language has and how they
-   combine; what #316 asks the site is on #33, and its design says
-   what it builds before the answers. Then #283
+   combine; the sitting of 2026-12-02 answered what #316 asked the
+   site (T49, T52). Then #283
    (two answers of the sitting of 2026-11-17), #47 and #37 (built
    from T25 and T26, no sitting first), and #309 (a filter's bound
-   of 0), from the captures of rounds zf and zg (T43 to T48 of
+   of 0), from the captures of rounds zf to zh (T43 to T51 of
    `docs/design/trade-ground-truth.md`).
 5. `alpha.2` (milestone "League 3.30 and alpha.2"): the release.
    Before it: item 1's window as it stands after its seat and its
@@ -101,9 +101,6 @@ His queue is the open issues labelled `trigger:ruling`:
 - At the next live run, `tools/tracer-rung.sh`: rewritten (C189) and
   run against the mock alone. `tools/persist-check.sh` is not his to
   run until #287 is settled: its mock rehearsal aborts.
-- A sitting at the trade site (the site-sitting skill), for what #33
-  lists: it settles #316's reading of a weighted sum and #309's last
-  two bounds of 0.
 - Whether to tell the RePoE fork that its 3.30 export joins no trade
   id for a string with markup (#281).
 - After about 2026-12-18, his read of whether the plain question

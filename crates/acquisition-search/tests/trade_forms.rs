@@ -478,7 +478,7 @@ fn the_choice_before_7e_every_captured_line_is_met_by_its_ids_presence() {
     );
     assert_eq!(
         (lines, moved, gap, met, unsupported, refused),
-        (24_451, 703, 0, 23_685, 55, 8)
+        (25_384, 703, 0, 24_616, 55, 10)
     );
 }
 

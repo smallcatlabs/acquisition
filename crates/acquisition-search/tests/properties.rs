@@ -1287,8 +1287,8 @@ fn s26_the_q20_fields_are_within_one_of_every_captured_figure() {
         .values()
         .flat_map(|s| s["fetched"].as_array().unwrap())
         .collect();
-    assert_eq!(fetched.len(), 8028);
-    assert_eq!(against_the_site(fetched), (2255, 332, 476, 2587));
+    assert_eq!(fetched.len(), 8228);
+    assert_eq!(against_the_site(fetched), (2300, 337, 482, 2637));
 
     let census: Value = serde_json::from_str(CENSUS).unwrap();
     let fetched: Vec<&Value> = census["queries"]

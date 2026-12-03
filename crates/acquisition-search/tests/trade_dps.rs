@@ -84,7 +84,7 @@ fn dps_at_quality_the_q20_damage_is_within_one_of_every_captured_figure() {
             by_league.entry(league).or_default().push(body);
         }
     }
-    assert_eq!(site.len(), 1208);
+    assert_eq!(site.len(), 1209);
     for (league, items) in by_league {
         list_tabs(&mut s, "pc", &league, json!([tab("t", "Fetched")]), 10);
         fetch_tab(&mut s, "pc", &league, "t", "Fetched", items, 20);
@@ -128,7 +128,7 @@ fn dps_at_quality_the_q20_damage_is_within_one_of_every_captured_figure() {
             .or_default() += 1;
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
-    assert_eq!(weapons, 1108);
+    assert_eq!(weapons, 1109);
     let spread = |off: &BTreeMap<i64, usize>| -> [usize; 4] {
         let within = |h: std::ops::RangeInclusive<i64>| -> usize {
             off.iter()
@@ -143,8 +143,8 @@ fn dps_at_quality_the_q20_damage_is_within_one_of_every_captured_figure() {
             weapons - within(-2..=2),
         ]
     };
-    assert_eq!(spread(&off), [905, 191, 12, 0], "pdps {off:?}");
-    assert_eq!(spread(&dps_off), [905, 191, 12, 0], "dps {dps_off:?}");
+    assert_eq!(spread(&off), [906, 191, 12, 0], "pdps {off:?}");
+    assert_eq!(spread(&dps_off), [906, 191, 12, 0], "dps {dps_off:?}");
 }
 
 /// The enchant `Quality does not increase Physical Damage`: under it the
