@@ -28,4 +28,4 @@ terms   each term counted alone over all live pc items in all leagues, never ove
 routes  each returns exactly the members counted (2 more: --routes)
   clause stats.0.0 read the other way, drops (1), over the scope:
     acq search --account 'Alice#1234' --realm pc 'sum(line("#% increased Movement Speed" source=explicit).arg1)>=20 line("#% reduced Movement Speed" source=explicit) line(("Recover #% of Mana on Kill" or "Lose #% of Mana on Kill") source=explicit)'
-basis   store <store> · build <build> · snapshot 3 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 3 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2

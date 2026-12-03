@@ -1077,6 +1077,182 @@ fn intent_survives_fact_removal_and_surfaces_as_orphaned() {
     assert_eq!(orphaned.unreadable[0].kind, "note");
 }
 
+/// A facts file taken back to what a v9 build left: no digest triggers,
+/// no note columns, no digests, stamped 9. The columns v10 added are
+/// each table's last, so dropping them leaves v9's tables as they were.
+pub(crate) const AS_V9: &str = "
+    DROP TRIGGER items_digest_on_insert; DROP TRIGGER items_digest_on_update;
+    DROP TRIGGER items_digest_on_delete; DROP TRIGGER tabs_digest_on_place;
+    DROP TRIGGER characters_digest_on_place;
+    ALTER TABLE items DROP COLUMN note; ALTER TABLE items DROP COLUMN note_unread;
+    ALTER TABLE items DROP COLUMN inventory_id; ALTER TABLE items DROP COLUMN inventory_id_unread;
+    ALTER TABLE tabs DROP COLUMN items_digest; ALTER TABLE characters DROP COLUMN items_digest;
+    PRAGMA user_version = 9;";
+
+/// A v8 file: a v9 one without the live indexes, stamped 8.
+const AS_V8: &str = "DROP INDEX items_live; DROP INDEX items_live_at; PRAGMA user_version = 8;";
+
+/// Every row of `table`, each column but those `without` names, in
+/// rowid order.
+fn table_rows(
+    conn: &Connection,
+    table: &str,
+    without: &[&str],
+) -> Vec<Vec<rusqlite::types::Value>> {
+    let columns: Vec<String> = {
+        let mut stmt = conn
+            .prepare("SELECT name FROM pragma_table_info(?1)")
+            .unwrap();
+        stmt.query_map([table], |r| r.get::<_, String>(0))
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|c| !without.contains(&c.as_str()))
+            .collect()
+    };
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT {} FROM {table} ORDER BY rowid",
+            columns.join(", ")
+        ))
+        .unwrap();
+    stmt.query_map([], |r| (0..columns.len()).map(|i| r.get(i)).collect())
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+/// Facts v10: a file a v9 build left opens at v10 with every item,
+/// event, response and location it held as it held them, each item's
+/// note columns as ingest makes them and each location's digest
+/// settled, each the value an ingest at v10 had written; the migrated
+/// `items` hashes the columns in the order a new file has them; a second
+/// open changes nothing.
+#[test]
+fn v9_to_v10_fills_the_note_columns_and_settles_every_digest() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("facts.db");
+    let mut s = Store::open(&path).unwrap();
+    s.record(
+        &Endpoint::Stashes {
+            realm: "pc".into(),
+            league: "Standard".into(),
+        },
+        &json!({}),
+        200,
+        &json!({ "stashes": [ { "id": "a", "name": "A", "type": "PremiumStash", "index": 0 },
+                              { "id": "b", "name": "B", "type": "PremiumStash", "index": 1 } ] }),
+        90,
+    )
+    .unwrap();
+    let mut noted = item("i1", "Foo", 0);
+    noted["note"] = json!("~price 5 chaos");
+    let mut odd = item("i3", "Odd", 4);
+    odd["note"] = json!({ "x": 1 });
+    s.record(
+        &stash_ep("a"),
+        &json!({}),
+        200,
+        &stash("a", vec![noted.clone(), item("i2", "Bar", 2), odd]),
+        100,
+    )
+    .unwrap();
+    s.record(
+        &stash_ep("a"),
+        &json!({}),
+        200,
+        &stash("a", vec![noted]),
+        110,
+    )
+    .unwrap();
+    s.record(&stash_ep("b"), &json!({}), 200, &stash("b", vec![]), 120)
+        .unwrap();
+    s.record(
+        &Endpoint::Characters { realm: "pc".into() },
+        &json!({}),
+        200,
+        &json!({ "characters": [ { "id": "c1", "name": "Exile", "league": "Standard" } ] }),
+        130,
+    )
+    .unwrap();
+    let mut worn = item("i4", "Helm", 0);
+    worn["inventoryId"] = json!("Helm");
+    s.record(
+        &Endpoint::Character {
+            realm: "pc".into(),
+            name: "Exile".into(),
+        },
+        &json!({}),
+        200,
+        &json!({ "character": { "id": "c1", "name": "Exile", "league": "Standard", "equipment": [ worn ] } }),
+        140,
+    )
+    .unwrap();
+    let added = [
+        "note",
+        "note_unread",
+        "inventory_id",
+        "inventory_id_unread",
+        "items_digest",
+    ];
+    let tables = [
+        "responses",
+        "items",
+        "item_events",
+        "tabs",
+        "characters",
+        "leagues",
+        "account",
+        "refused",
+    ];
+    let held = |c: &Connection| -> Vec<Vec<Vec<rusqlite::types::Value>>> {
+        tables.iter().map(|t| table_rows(c, t, &added)).collect()
+    };
+    let made = |c: &Connection| -> Vec<Vec<Vec<rusqlite::types::Value>>> {
+        [
+            "SELECT id, note, note_unread, inventory_id, inventory_id_unread FROM items ORDER BY id",
+            "SELECT id, items_digest FROM tabs ORDER BY id",
+            "SELECT id, items_digest FROM characters ORDER BY id",
+        ]
+        .iter()
+        .map(|sql| {
+            let mut stmt = c.prepare(sql).unwrap();
+            let n = stmt.column_count();
+            stmt.query_map([], |r| (0..n).map(|i| r.get(i)).collect())
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap()
+        })
+        .collect()
+    };
+    let rows = held(&s.conn);
+    let columns = made(&s.conn);
+    assert_eq!(
+        rows[2].len(),
+        6,
+        "added, added, added, removed, removed, added"
+    );
+    s.conn.execute_batch(AS_V9).unwrap();
+    assert_eq!(held(&s.conn), rows, "the downgrade moved a row");
+    drop(s);
+    for _ in 0..2 {
+        let s = Store::open(&path).unwrap();
+        assert_eq!(s.revision().unwrap().facts_version, FACT_SCHEMA_VERSION);
+        assert_eq!(held(&s.conn), rows);
+        assert_eq!(made(&s.conn), columns);
+        crate::digest::tests::assert_settled(&s.conn);
+        let mut names: Vec<String> = s
+            .conn
+            .prepare("SELECT name FROM pragma_table_info('items')")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        names.retain(|n| n != "removed_at");
+        assert_eq!(names, crate::digest::COLUMNS);
+    }
+}
+
 /// Facts v9: a v8 file gains `items_live` and `items_live_at`,
 /// the live items' partial indexes, and no row moves; a second open
 /// changes nothing.
@@ -1122,15 +1298,14 @@ fn v8_to_v9_adds_the_live_indexes_and_moves_no_row() {
         .unwrap();
     let before = rows(&s);
     // the file as a v8 build left it
-    s.conn
-        .execute_batch("DROP INDEX items_live; DROP INDEX items_live_at; PRAGMA user_version = 8;")
-        .unwrap();
+    s.conn.execute_batch(AS_V9).unwrap();
+    s.conn.execute_batch(AS_V8).unwrap();
     drop(s);
     for _ in 0..2 {
         let s = Store::open(&path).unwrap();
         assert_eq!(live_index(&s), fresh);
         assert_eq!(rows(&s), before);
-        assert_eq!(s.revision().unwrap().facts_version, 9);
+        assert_eq!(s.revision().unwrap().facts_version, FACT_SCHEMA_VERSION);
     }
 }
 
@@ -1411,7 +1586,7 @@ fn the_gates_two_facts_are_one_snapshot_so_a_create_between_them_cannot_be_refus
 fn a_file_this_build_refuses_is_refused_before_its_journal_mode_is_touched() {
     let temp = tempfile::tempdir().unwrap();
     for (stamp, says) in [
-        (99, "newer than this build's v9"),
+        (99, "newer than this build's v10"),
         (7, "older than the released format v8"),
         (5, "older than the released format v8"),
         (1, "older than the released format v8"),
@@ -2539,13 +2714,13 @@ fn file_hash(path: &Path) -> Vec<u8> {
     sha2::Sha256::digest(std::fs::read(path).unwrap()).to_vec()
 }
 
-/// C124 (a read never migrates): a file one version behind (a v8
-/// file, without the v9 live indexes), one below the released format
+/// C124 (a read never migrates): a file one version behind (a v9
+/// file, without v10's note columns and digests), one below the released format
 /// (v7) and one a version ahead are each refused by the read-only door
 /// with `SchemaNotCurrent`, in words that name both versions and the
 /// remedy — to migrate from the floor, to move the file aside below it —
 /// and the file's bytes are the same after the attempt. The control:
-/// `Store::open` on the v8 file migrates it and its hash moves, so an
+/// `Store::open` on the v9 file migrates it and its hash moves, so an
 /// unchanged hash is the door's doing and not a hash blind to a
 /// migration. An unstamped file with content is refused as the writing
 /// door refuses it, naming the file; a missing file is refused and not
@@ -2558,11 +2733,7 @@ fn c124_a_read_only_open_refuses_another_version_and_leaves_the_file_unchanged()
     assert!(Store::open_read_only(&missing).is_err());
     assert!(!missing.exists(), "a read-only open created the file");
     for (stamp, ddl, remedy) in [
-        (
-            FACT_SCHEMA_VERSION - 1,
-            "DROP INDEX items_live; DROP INDEX items_live_at;",
-            MIGRATE_REMEDY,
-        ),
+        (FACT_SCHEMA_VERSION - 1, AS_V9, MIGRATE_REMEDY),
         (7, "", FACTS_BELOW_FLOOR_REMEDY),
         (FACT_SCHEMA_VERSION + 1, "", MIGRATE_REMEDY),
     ] {
@@ -2592,7 +2763,7 @@ fn c124_a_read_only_open_refuses_another_version_and_leaves_the_file_unchanged()
         );
         let says = match stamp {
             7 => FACTS_BELOW_FLOOR_REMEDY,
-            8 => "open it with `acq` once to migrate, or use the build that wrote it",
+            9 => "open it with `acq` once to migrate, or use the build that wrote it",
             _ => "use the build that wrote it",
         };
         assert!(text.contains(says), "{text}");

@@ -89,8 +89,13 @@
 //!     the id it did not keep is the next record's — no reader ever saw it.
 //!   - [`Store::rebuild`] rewrites
 //!     the derived columns alone, none of which this read hands over or
-//!     orders by. No code deletes a response. No other crate opens a facts
-//!     file to write it.
+//!     orders by; a location's digest, which hashes them, moves where one
+//!     was re-extracted differently, under the same revision. No code
+//!     deletes a response. No other crate opens a facts file to write it.
+//!   - **Each location's digest** ([`LocationRow::items_digest`], facts
+//!     v10, `digest.rs`) is read in the header's own query, as the file
+//!     holds it: settled by every writer above in its own transaction,
+//!     and null after any other write, never stale.
 //!   - A listing, a profile or a withheld fetch advances the revision though
 //!     no item changed: a held corpus is reloaded once more than it needed.
 //!   - A schema migration moves rows with no response, so the facts version
@@ -254,6 +259,11 @@ pub struct LocationRow {
     /// When a listing retired it — its own, or its tab's where a substash
     /// went with it; always `None` under [`Membership::Live`].
     pub removed_at: Option<i64>,
+    /// The digest of the item rows it holds now (facts v10, `digest.rs`):
+    /// its live rows as the live read selects them, lower-case hex, as the
+    /// file holds it. `None`: not settled, which a reader takes as "derive
+    /// it", never as a location holding nothing.
+    pub items_digest: Option<String>,
 }
 
 /// One item — live, or under [`Membership::All`] removed too: its ingest
@@ -447,12 +457,14 @@ fn read_locations(
     let all = membership == Membership::All;
     let mut locations = Vec::new();
     let mut tabs = tx.prepare(&format!(
-        "SELECT t.realm, t.league, 'stash', t.id, t.parent, COALESCE(t.name, ''), t.listed_at, t.fetched_at, t.type, {TAB_GONE}
+        "SELECT t.realm, t.league, 'stash', t.id, t.parent, COALESCE(t.name, ''), t.listed_at, t.fetched_at, t.type, {TAB_GONE},
+                t.items_digest
            FROM tabs t WHERE (?2 OR {TAB_GONE} IS NULL) AND (?1 IS NULL OR t.realm = ?1)
           ORDER BY t.realm, t.league, {TAB_ORDER_KEYS}"
     ))?;
     let mut characters = tx.prepare(
-        "SELECT c.realm, c.league, 'character', c.id, NULL, c.name, c.listed_at, c.fetched_at, NULL, c.removed_at
+        "SELECT c.realm, c.league, 'character', c.id, NULL, c.name, c.listed_at, c.fetched_at, NULL, c.removed_at,
+                c.items_digest
            FROM characters c WHERE (?2 OR c.removed_at IS NULL) AND (?1 IS NULL OR c.realm = ?1)
           ORDER BY c.realm, c.league, c.level DESC, c.name",
     )?;
@@ -469,6 +481,7 @@ fn read_locations(
                 fetched_at: r.get(7)?,
                 tab_type: r.get(8)?,
                 removed_at: r.get(9)?,
+                items_digest: r.get(10)?,
             })
         })?;
         for row in rows {

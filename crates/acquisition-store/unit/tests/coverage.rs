@@ -14,6 +14,7 @@ fn tab(league: &str, id: &str, tab_type: &str, fetched_at: Option<i64>) -> Locat
         listed_at: Some(100),
         fetched_at,
         removed_at: None,
+        items_digest: None,
     }
 }
 
@@ -29,6 +30,7 @@ fn character(league: Option<&str>, id: &str, fetched_at: Option<i64>) -> Locatio
         listed_at: Some(100),
         fetched_at,
         removed_at: None,
+        items_digest: None,
     }
 }
 

@@ -19,7 +19,7 @@ routes  each returns exactly the members counted (4 more: --routes)
     acq search --account 'Alice#1234' --realm pc 'league=Standard -has:rarity'
   rarity (undecided) (1), over the scope:
     acq search --account 'Alice#1234' --realm pc 'league=Standard undecided(rarity)'
-basis   store <store> · build <build> · snapshot 6 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 6 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq search --realm pc --count rarity --limit 1 league=Standard
 # holds "count   rarity · 4 values · 3 shown: a larger --limit returns the rest"
@@ -40,7 +40,7 @@ routes  each returns exactly the members counted (3 more: --routes)
     acq search --account 'Alice#1234' --realm pc 'league=Standard -has:rarity'
   rarity (undecided) (1), over the scope:
     acq search --account 'Alice#1234' --realm pc 'league=Standard undecided(rarity)'
-basis   store <store> · build <build> · snapshot 6 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 6 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq search --realm pc --count league rarity=rare
 # holds "the scope's leagues no match is in have no bucket: Allflame\n"
@@ -61,7 +61,7 @@ routes  each returns exactly the members counted (4 more: --routes)
     acq search --account 'Alice#1234' --realm pc 'undecided(rarity=rare)'
   term 0 undecided (1), over the scope:
     acq search --account 'Alice#1234' --realm pc 'undecided(rarity=rare)'
-basis   store <store> · build <build> · snapshot 6 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 6 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq search --realm pc --cross league,rarity rarity=rare
 # holds "the scope's leagues no match is in have no bucket: Allflame\n"
@@ -82,4 +82,4 @@ routes  each returns exactly the members counted (4 more: --routes)
     acq search --account 'Alice#1234' --realm pc 'undecided(rarity=rare)'
   term 0 undecided (1), over the scope:
     acq search --account 'Alice#1234' --realm pc 'undecided(rarity=rare)'
-basis   store <store> · build <build> · snapshot 6 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 6 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2

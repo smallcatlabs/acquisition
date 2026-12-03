@@ -41,6 +41,8 @@
 //! - [`mod@snapshot`]: the planner's and the listing state's reads.
 //! - [`mod@corpus`]: the search read and the revision it is labelled with
 //!   (C108).
+//! - `digest`: each location's digest of the item rows it holds, the
+//!   triggers that null it and the one function that settles it (C108).
 //! - [`mod@coverage`]: coverage and age over a set of places (C162).
 //! - [`mod@jobs`]: the daemon's persisted job queue, `daemon.db`.
 //! - [`mod@world`] (and `world_windows`, its Windows arm): the world's
@@ -131,8 +133,7 @@
 //!   `store status`) and nothing else lands; a listing that revives the
 //!   location clears the row's `fetched_at`, so the next plan fetches
 //!   again. An item's columns come from its row's own JSON (`rebuild`
-//!   re-extracts the nine of them and advances no revision; never a
-//!   refetch). Ingest compares with the previous
+//!   re-extracts them and advances no revision; never a refetch). Ingest compares with the previous
 //!   state and records `item_events`.
 //! - **C30** (a refused body is evidence): the rollback leaves no row, no
 //!   retirement, no response row a snapshot could cite; the body is kept
@@ -227,13 +228,28 @@ const SCHEMA: &str = include_str!("schema.sql");
 /// is refused, never guessed at (C48, the schema is internal). Version 9
 /// carries `items_live` and `items_live_at`, partial indexes on where the
 /// live items sit, so a store's removed rows cost its live reads nothing.
+/// Version 10 carries an item's `note` and `inventoryId` as columns
+/// (`snapshot::BodyFields`) and each location's digest of its live item
+/// rows, with the triggers that null it (`digest.rs`).
 ///
 /// The migration in `Store::init` reruns the schema's `CREATE ... IF NOT
 /// EXISTS`, which adds no column to a table that exists: a new column is
-/// an `ALTER TABLE` step there and a bump of this version, and one that
+/// an entry of [`ADDED_COLUMNS`] and a bump of this version, and one that
 /// changes what a basis read returns keeps the revision's rules
 /// (`corpus.rs`, C108).
-const FACT_SCHEMA_VERSION: i64 = 9;
+const FACT_SCHEMA_VERSION: i64 = 10;
+
+/// The columns a file from the released format may lack, each added by
+/// the migration where its table has none (`schema.sql` declares them for
+/// a new file, last, in this order, so every file's tables end alike).
+const ADDED_COLUMNS: &[(&str, &str, &str)] = &[
+    ("items", "note", "TEXT"),
+    ("items", "note_unread", "INTEGER"),
+    ("items", "inventory_id", "TEXT"),
+    ("items", "inventory_id_unread", "INTEGER"),
+    ("tabs", "items_digest", "TEXT"),
+    ("characters", "items_digest", "TEXT"),
+];
 
 /// The oldest fact file this build opens: the released format,
 /// v1.0.0-alpha.1's. An older file was written by a development build and
@@ -1112,6 +1128,7 @@ pub mod backup;
 pub mod bound;
 pub mod corpus;
 pub mod coverage;
+mod digest;
 pub mod index;
 pub mod jobs;
 pub mod snapshot;
@@ -1509,13 +1526,8 @@ impl Store {
             v if v != 0 && v < FACT_SCHEMA_FLOOR => {
                 return Err(SchemaTooOld { found: v, path }.into());
             }
-            // A fresh file, or v8 to v9: the DDL is idempotent, and v9's
-            // indexes come after it.
-            _ => {
-                tx.execute_batch(SCHEMA)?;
-                tx.execute_batch(LIVE_INDEX)?;
-                tx.pragma_update(None, "user_version", FACT_SCHEMA_VERSION)?;
-            }
+            // A fresh file, or one from v8 or v9.
+            _ => migrate(&tx)?,
         }
         tx.commit()?;
         Ok(Store { conn, path })
@@ -2181,6 +2193,9 @@ impl Store {
             }
             ingest.removed += removed.len();
         }
+        // Every location whose rows or place this response moved has had
+        // its digest nulled by the triggers; settled before the commit.
+        digest::settle(tx)?;
         Ok(ingest)
     }
 
@@ -2589,31 +2604,44 @@ impl Store {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// Re-extract the nine item columns (`name`, `type_line`, `base_type`,
-    /// `rarity`, `stack_size`, `x`, `y`, `w`, `h`) from each item row's
-    /// own `json`: the repair for a wrong extraction, never a refetch. A
-    /// tab's or a character's columns are not re-extracted (issue #393).
-    /// It writes no response, so the revision does not advance; none of
-    /// these columns is one the search read hands over (`corpus.rs`).
+    /// Re-extract the item columns from each item row's own `json`: the
+    /// nine (`name`, `type_line`, `base_type`, `rarity`, `stack_size`,
+    /// `x`, `y`, `w`, `h`) and the note's four (`snapshot::BodyFields`):
+    /// the repair for a wrong extraction, never a refetch. A tab's or a
+    /// character's columns are not re-extracted (issue #393). Every
+    /// location's digest is recomputed before the commit. It writes no
+    /// response, so the revision does not advance; none of these columns
+    /// is one the search read hands over (`corpus.rs`), though a digest
+    /// over a column it re-extracted differently moves.
     pub fn rebuild(&mut self) -> Result<usize> {
         // IMMEDIATE, as `record`: it reads every row before it writes.
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let rows: Vec<(String, String)> = {
-            let mut stmt = tx.prepare("SELECT id, json FROM items")?;
-            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let rows: Vec<(String, String, Option<String>)> = {
+            let mut stmt = tx.prepare(&format!(
+                "SELECT id, json, {} FROM items",
+                snapshot::body_fields_sql("json")
+            ))?;
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
             rows.collect::<Result<_, _>>()?
         };
         let n = rows.len();
-        for (id, json) in rows {
+        for (id, json, extracted) in rows {
             let v: Value = serde_json::from_str(&json)?;
             let c = Columns::of(&v);
+            let f = snapshot::BodyFields::of_extract(extracted.as_deref());
             tx.execute(
-                "UPDATE items SET name = ?2, type_line = ?3, base_type = ?4, rarity = ?5, stack_size = ?6, x = ?7, y = ?8, w = ?9, h = ?10 WHERE id = ?1",
-                params![id, c.name, c.type_line, c.base_type, c.rarity, c.stack_size, c.x, c.y, c.w, c.h],
+                "UPDATE items SET name = ?2, type_line = ?3, base_type = ?4, rarity = ?5, stack_size = ?6, x = ?7, y = ?8, w = ?9, h = ?10,
+                        note = ?11, note_unread = ?12, inventory_id = ?13, inventory_id_unread = ?14 WHERE id = ?1",
+                params![id, c.name, c.type_line, c.base_type, c.rarity, c.stack_size, c.x, c.y, c.w, c.h,
+                        f.note, f.note_unread, f.inventory_id, f.inventory_id_unread],
             )?;
         }
+        tx.execute_batch(
+            "UPDATE tabs SET items_digest = NULL; UPDATE characters SET items_digest = NULL;",
+        )?;
+        digest::settle(&tx)?;
         tx.commit()?;
         Ok(n)
     }
@@ -2900,6 +2928,41 @@ fn stamp(conn: &mut Connection) -> Result<(i64, bool)> {
     Ok((found, tables))
 }
 
+/// Creation, and the one migration from the released format, inside the
+/// caller's immediate transaction: every step is idempotent, so a fresh
+/// file and a v8 or v9 one take the same path. The schema's DDL; each of
+/// [`ADDED_COLUMNS`] a table lacks; v9's live indexes; every item row's
+/// note columns from its own body (before the triggers, so filling them
+/// nulls nothing); the digest triggers; every digest recomputed; the
+/// stamp. No row moves and no response is written: the facts version in
+/// the revision says the file changed (`corpus.rs`, C108).
+fn migrate(tx: &rusqlite::Transaction<'_>) -> Result<()> {
+    tx.execute_batch(SCHEMA)?;
+    for (table, column, ty) in ADDED_COLUMNS {
+        if !has_column(tx, table, column)? {
+            tx.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {ty}"))?;
+        }
+    }
+    tx.execute_batch(LIVE_INDEX)?;
+    snapshot::BodyFields::fill_all(tx)?;
+    tx.execute_batch(digest::TRIGGERS)?;
+    tx.execute_batch(
+        "UPDATE tabs SET items_digest = NULL; UPDATE characters SET items_digest = NULL;",
+    )?;
+    digest::settle(tx)?;
+    tx.pragma_update(None, "user_version", FACT_SCHEMA_VERSION)?;
+    Ok(())
+}
+
+/// Whether `table` has a column named `column`.
+fn has_column(conn: &Connection, table: &str, column: &str) -> Result<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)",
+        [table, column],
+        |r| r.get(0),
+    )?)
+}
+
 /// Whether a file holds any table: a stamp of 0 beside one is a file from
 /// before versioning, or a foreign one, and is refused.
 fn has_tables(conn: &Connection) -> Result<bool> {
@@ -3065,12 +3128,15 @@ fn ingest_item(
         .optional()?;
     let c = Columns::of(&item);
     let json = item.to_string();
+    let f = snapshot::BodyFields::of_body(tx, &json)?;
     match &previous {
         None => {
             tx.execute(
-                "INSERT INTO items (id, league, location_kind, location_id, socketed_in, name, type_line, base_type, rarity, stack_size, x, y, w, h, json, first_seen, last_seen, realm, container, seen_response)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19)",
-                params![id, league, kind, location_id, socketed_in, c.name, c.type_line, c.base_type, c.rarity, c.stack_size, c.x, c.y, c.w, c.h, json, at, realm, container, response_id],
+                "INSERT INTO items (id, league, location_kind, location_id, socketed_in, name, type_line, base_type, rarity, stack_size, x, y, w, h, json, first_seen, last_seen, realm, container, seen_response,
+                                    note, note_unread, inventory_id, inventory_id_unread)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)",
+                params![id, league, kind, location_id, socketed_in, c.name, c.type_line, c.base_type, c.rarity, c.stack_size, c.x, c.y, c.w, c.h, json, at, realm, container, response_id,
+                        f.note, f.note_unread, f.inventory_id, f.inventory_id_unread],
             )?;
             tx.execute(
                 "INSERT INTO item_events (response_id, at, item_id, kind, to_location) VALUES (?1, ?2, ?3, 'added', ?4)",
@@ -3114,9 +3180,10 @@ fn ingest_item(
             tx.execute(
                 "UPDATE items SET league = ?2, location_kind = ?3, location_id = ?4, socketed_in = ?5, name = ?6, type_line = ?7, base_type = ?8,
                         rarity = ?9, stack_size = ?10, x = ?11, y = ?12, w = ?13, h = ?14, json = ?15, last_seen = ?16, removed_at = NULL, realm = ?17,
-                        container = ?18, seen_response = ?19
+                        container = ?18, seen_response = ?19, note = ?20, note_unread = ?21, inventory_id = ?22, inventory_id_unread = ?23
                   WHERE id = ?1",
-                params![id, league, kind, location_id, socketed_in, c.name, c.type_line, c.base_type, c.rarity, c.stack_size, c.x, c.y, c.w, c.h, json, at, realm, container, response_id],
+                params![id, league, kind, location_id, socketed_in, c.name, c.type_line, c.base_type, c.rarity, c.stack_size, c.x, c.y, c.w, c.h, json, at, realm, container, response_id,
+                        f.note, f.note_unread, f.inventory_id, f.inventory_id_unread],
             )?;
             if moved {
                 tx.execute(

@@ -68,7 +68,8 @@ CREATE TABLE IF NOT EXISTS characters (
     listed_at   INTEGER,
     listed_response INTEGER,        -- responses.id of the listing that last listed this character
     fetched_at  INTEGER,
-    removed_at  INTEGER
+    removed_at  INTEGER,
+    items_digest TEXT               -- facts v10: the digest of its live item rows (`digest.rs`); NULL: not settled
 );
 
 CREATE TABLE IF NOT EXISTS tabs (
@@ -85,6 +86,7 @@ CREATE TABLE IF NOT EXISTS tabs (
     listed_response INTEGER,        -- responses.id of the listing (or parent fetch) that last listed this tab
     fetched_at  INTEGER,
     removed_at  INTEGER,
+    items_digest TEXT,              -- facts v10: the digest of its live item rows (`digest.rs`); NULL: not settled
     PRIMARY KEY (realm, league, id)
 );
 
@@ -112,7 +114,15 @@ CREATE TABLE IF NOT EXISTS items (
     last_seen      INTEGER NOT NULL,
     seen_response  INTEGER,            -- responses.id of the fetch that last saw the item at its location:
                                        -- membership is per response, never per clock second
-    removed_at     INTEGER             -- set when a fetch of its location no longer had it, or the location was retired
+    removed_at     INTEGER,            -- set when a fetch of its location no longer had it, or the location was retired
+    -- facts v10: the body's `note` and `inventoryId` as the pricing read
+    -- takes them (`snapshot::BodyFields`), made wherever `json` is
+    -- written; each flag is 1 where the body holds that field as anything
+    -- but a string or null, and NULL on no row this build wrote
+    note                TEXT,
+    note_unread         INTEGER,
+    inventory_id        TEXT,
+    inventory_id_unread INTEGER
 );
 CREATE INDEX IF NOT EXISTS items_location ON items (location_kind, location_id);
 CREATE INDEX IF NOT EXISTS items_socketed_in ON items (socketed_in);
@@ -121,7 +131,8 @@ CREATE INDEX IF NOT EXISTS items_socketed_in ON items (socketed_in);
 CREATE INDEX IF NOT EXISTS items_removed ON items (removed_at) WHERE removed_at IS NOT NULL;
 -- `items_live` and `items_live_at`, the live items by where they sit
 -- (facts v9), are made by the migration after the columns they name
--- exist (`LIVE_INDEX`).
+-- exist (`LIVE_INDEX`); so are the triggers that null a location's
+-- `items_digest` (facts v10, `digest::TRIGGERS`).
 
 -- What each ingest concluded, so "what changed since last time" is a query.
 CREATE TABLE IF NOT EXISTS item_events (

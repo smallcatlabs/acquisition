@@ -40,7 +40,7 @@ routes  each returns exactly the members counted (14 more: --routes)
     acq search --account 'Alice#1234' --realm pc 'undecided(line(template:resistance))'
   term 2.2 undecided (1), over the scope:
     acq search --account 'Alice#1234' --realm pc 'undecided(line(template:damage))'
-basis   store <store> · build <build> · snapshot 11 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 11 · facts v10 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq show crab
 # holds "open monster.yellowbeast, monster.redbeast:"
@@ -55,7 +55,7 @@ category monster.beast
 price   none (nothing applies) · why: acq price show --account 'Alice#1234' --realm pc item/crab
 is      identified
 unread  nothing
-basis   store <store> · build <build> · snapshot 11 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 11 · facts v10 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq show hellion
 # holds "category monster.yellowbeast"
@@ -69,7 +69,7 @@ category monster.yellowbeast
 price   none (nothing applies) · why: acq price show --account 'Alice#1234' --realm pc item/hellion
 is      identified
 unread  nothing
-basis   store <store> · build <build> · snapshot 11 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 11 · facts v10 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq show fire
 # holds "category gem.activegem"
@@ -85,7 +85,7 @@ is      identified
 lines   explicit              Deals 9 to 14 Fire Damage
                               "Deals # to # Fire Damage"   low 9 · high 14 · avg 11.5 · arg1 9 · arg2 14
 unread  nothing
-basis   store <store> · build <build> · snapshot 11 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 11 · facts v10 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq search --count category --routes
 # holds "count   category · 8 values"
@@ -120,4 +120,4 @@ routes  each returns exactly the members counted
     acq search --account 'Alice#1234' --realm pc 'category="monster.beast" (-category~"^(monster[.]yellowbeast|monster[.]redbeast)$" or undecided(category~"^(monster[.]yellowbeast|monster[.]redbeast)$"))'
   category monster.yellowbeast (1), over the scope:
     acq search --account 'Alice#1234' --realm pc 'category="monster.yellowbeast"'
-basis   store <store> · build <build> · snapshot 11 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 11 · facts v10 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
