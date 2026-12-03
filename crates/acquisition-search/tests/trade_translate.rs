@@ -599,6 +599,7 @@ fn c119_an_ambiguous_clause_says_what_its_other_reading_adds_and_drops() {
 #[test]
 fn c119_an_other_reading_on_several_workers_is_the_one_pass() {
     let mut asked = 0;
+    let mut moved = 0;
     for case in &cases() {
         if case.others.is_empty() || (case.matches.is_empty() && case.fails.is_empty()) {
             continue;
@@ -616,11 +617,32 @@ fn c119_an_other_reading_on_several_workers_is_the_one_pass() {
         }))
         .unwrap();
         let items = corpus.items().len();
-        on_workers(&corpus, &request, &[2, 3, items])
+        let a = on_workers(&corpus, &request, &[2, 3, items])
             .unwrap_or_else(|e| panic!("{}: {e}", case.name));
+        // an answer, never a refusal every count of workers shares, and
+        // the stake the fixture names, so what was compared held one
+        assert!(a.get("refused").is_none(), "{}: {a}", case.name);
+        for (at, other) in &case.others {
+            let clause = a["query"]["trade"]["clauses"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["at"] == json!(at))
+                .unwrap_or_else(|| panic!("{}: no clause {at}", case.name));
+            for (side, expected) in [("adds", &other.adds), ("drops", &other.drops)] {
+                assert_eq!(
+                    clause["other"][side]["count"],
+                    json!(expected.len()),
+                    "{}: {at} {side}: {clause}",
+                    case.name
+                );
+                moved += expected.len();
+            }
+        }
         asked += 1;
     }
     assert!(asked >= 3, "{asked} fixtures asked");
+    assert!(moved >= 1, "no other reading adds or drops an item");
 }
 
 /// C113: one test walks the catalogue — every row is read by some
