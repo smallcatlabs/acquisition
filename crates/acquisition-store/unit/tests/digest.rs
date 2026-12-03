@@ -221,6 +221,24 @@ const T1: &str = "stash/pc/Standard/t1";
 const T2: &str = "stash/pc/Standard/t2";
 const C1: &str = "character/pc/c1";
 
+/// The locations whose digest is null, as `kind/realm/league/id`.
+fn nulls(s: &Store) -> Vec<String> {
+    digests(&s.conn)
+        .into_iter()
+        .filter(|(_, stored, _)| stored.is_none())
+        .map(|(at, _, _)| at)
+        .collect()
+}
+
+/// `sql` run by plain SQL nulls the digests `nulled` names and no other;
+/// `settle` then brings each back to the test's own.
+fn by_hand(s: &Store, sql: &str, nulled: &[&str]) {
+    s.conn.execute_batch(sql).unwrap();
+    assert_eq!(nulls(s), nulled, "{sql}");
+    settle(&s.conn).unwrap();
+    assert_settled(&s.conn);
+}
+
 /// A write by plain SQL, outside `record`, nulls the digest of every
 /// location its row leaves or reaches and of none else; a location's own
 /// coordinate or retirement moved nulls its own; a column restated as it
@@ -229,50 +247,50 @@ const C1: &str = "character/pc/c1";
 #[test]
 fn a_row_written_outside_record_leaves_its_locations_digest_null() {
     let s = small();
-    let nulls = |s: &Store| -> Vec<String> {
-        digests(&s.conn)
-            .into_iter()
-            .filter(|(_, stored, _)| stored.is_none())
-            .map(|(at, _, _)| at)
-            .collect()
-    };
-    let by_hand = |sql: &str, nulled: &[&str]| {
-        s.conn.execute_batch(sql).unwrap();
-        assert_eq!(nulls(&s), nulled, "{sql}");
-        settle(&s.conn).unwrap();
-        assert_settled(&s.conn);
-    };
     let before = stored(&s.conn, T1);
-    by_hand("UPDATE items SET name = 'by hand' WHERE id = 'i1'", &[T1]);
+    by_hand(
+        &s,
+        "UPDATE items SET name = 'by hand' WHERE id = 'i1'",
+        &[T1],
+    );
     assert_ne!(
         stored(&s.conn, T1),
         before,
         "the row moved, so the digest did"
     );
     by_hand(
+        &s,
         "UPDATE items SET location_id = 't2' WHERE id = 'i1'",
         &[T1, T2],
     );
     by_hand(
+        &s,
         "INSERT INTO items (id, realm, league, location_kind, location_id, json, first_seen, last_seen)
          VALUES ('i4', 'pc', 'Standard', 'character', 'c1', '{}', 1, 1)",
         &[C1],
     );
-    by_hand("DELETE FROM items WHERE id = 'i3'", &[C1]);
-    by_hand("UPDATE items SET removed_at = 20 WHERE id = 'i2'", &[T2]);
-    by_hand("UPDATE tabs SET removed_at = 20 WHERE id = 't2'", &[T2]);
-    by_hand("UPDATE characters SET league = 'Hardcore'", &[C1]);
+    by_hand(&s, "DELETE FROM items WHERE id = 'i3'", &[C1]);
     by_hand(
+        &s,
+        "UPDATE items SET removed_at = 20 WHERE id = 'i2'",
+        &[T2],
+    );
+    by_hand(&s, "UPDATE tabs SET removed_at = 20 WHERE id = 't2'", &[T2]);
+    by_hand(&s, "UPDATE characters SET league = 'Hardcore'", &[C1]);
+    by_hand(
+        &s,
         "UPDATE characters SET realm = 'xbox'",
         &["character/xbox/c1"],
     );
     // restated as they were, and a listing's own columns: nothing
     by_hand(
+        &s,
         "UPDATE tabs SET realm = realm, league = league, id = id, removed_at = removed_at,
                          name = 'renamed', listed_at = 99, fetched_at = NULL",
         &[],
     );
     by_hand(
+        &s,
         "UPDATE characters SET realm = realm, league = league, removed_at = removed_at, name = 'Other'",
         &[],
     );
@@ -285,6 +303,214 @@ fn a_row_written_outside_record_leaves_its_locations_digest_null() {
         .unwrap();
     assert!(nulls(&s).is_empty());
     assert_eq!(stored(&s.conn, T1).as_deref(), Some("by hand"));
+}
+
+/// A row that takes an id another row holds, by `INSERT OR REPLACE` or
+/// `UPDATE OR REPLACE`, deletes that row without its delete trigger
+/// (SQLite fires none for a replaced row while recursive triggers are
+/// off, its default): the location the displaced row sat at is nulled
+/// as the one the row reaches is.
+#[test]
+fn a_row_replaced_onto_an_id_another_location_holds_nulls_both_locations() {
+    let s = small();
+    by_hand(
+        &s,
+        "INSERT OR REPLACE INTO items (id, realm, league, location_kind, location_id, json, first_seen, last_seen)
+         VALUES ('i1', 'pc', 'Standard', 'stash', 't2', '{}', 1, 1)",
+        &[T1, T2],
+    );
+    // i1 is at t2 now; taking i3's id displaces the row at c1
+    by_hand(
+        &s,
+        "UPDATE OR REPLACE items SET id = 'i3' WHERE id = 'i1'",
+        &[T2, C1],
+    );
+}
+
+/// The statements the build before the note columns wrote an item with,
+/// verbatim: its insert names none of them, and its update writes a new
+/// body beside them. Such a build may hold a connection to a file a newer
+/// one migrated.
+const OLDER_INSERT: &str = "INSERT INTO items (id, league, location_kind, location_id, socketed_in, name, type_line, base_type, rarity, stack_size, x, y, w, h, json, first_seen, last_seen, realm, container, seen_response)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19)";
+const OLDER_UPDATE: &str = "UPDATE items SET league = ?2, location_kind = ?3, location_id = ?4, socketed_in = ?5, name = ?6, type_line = ?7, base_type = ?8,
+                        rarity = ?9, stack_size = ?10, x = ?11, y = ?12, w = ?13, h = ?14, json = ?15, last_seen = ?16, removed_at = NULL, realm = ?17,
+                        container = ?18, seen_response = ?19
+                  WHERE id = ?1";
+
+/// One item written as the older build's ingest wrote it: its update
+/// where the id is on record, its insert where not; socketed gems are
+/// left out.
+fn older_write(
+    conn: &rusqlite::Connection,
+    realm: &str,
+    league: Option<&str>,
+    kind: &str,
+    location_id: &str,
+    item: &Value,
+    at: i64,
+) {
+    let mut item = item.clone();
+    if let Some(o) = item.as_object_mut() {
+        o.shift_remove("socketedItems");
+    }
+    let id = item["id"].as_str().unwrap().to_string();
+    let c = crate::Columns::of(&item);
+    let container = if kind == "stash" {
+        "items"
+    } else {
+        "inventory"
+    };
+    let held: bool = conn
+        .query_row("SELECT count(*) FROM items WHERE id = ?1", [&id], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    let sql = if held { OLDER_UPDATE } else { OLDER_INSERT };
+    conn.execute(
+        sql,
+        rusqlite::params![
+            id,
+            league,
+            kind,
+            location_id,
+            Option::<&str>::None,
+            c.name,
+            c.type_line,
+            c.base_type,
+            c.rarity,
+            c.stack_size,
+            c.x,
+            c.y,
+            c.w,
+            c.h,
+            item.to_string(),
+            at,
+            realm,
+            container,
+            Option::<i64>::None
+        ],
+    )
+    .unwrap();
+}
+
+/// The pricing read of every realm and league is the reference's: it
+/// never fails, and reads no note but the one in the row's body now.
+fn assert_reads_as_the_reference(s: &Store) {
+    let tx = s.conn.unchecked_transaction().unwrap();
+    for realm in REALMS {
+        for league in LEAGUES {
+            assert_eq!(
+                crate::snapshot::read_items(&tx, realm, league).unwrap(),
+                crate::snapshot::tests::read_items_extracting(&tx, realm, league),
+                "{realm}/{league}"
+            );
+        }
+    }
+    tx.finish().unwrap();
+}
+
+/// How many item rows have a note flag no maker set.
+fn unmade(s: &Store) -> i64 {
+    s.conn
+        .query_row(
+            "SELECT count(*) FROM items WHERE note_unread IS NULL OR inventory_id_unread IS NULL",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap()
+}
+
+/// The older build's daemon, writing through a connection it opened
+/// before a newer frontend migrated the file: its update of a priced
+/// item's body (1 chaos to 5) and its insert of an item, which name no
+/// note column. The pricing read reads the body's note now, never the
+/// one the row held before, and never fails on a flag no one set; the
+/// locations the two rows sit at are nulled; and the next `record` makes
+/// every row's note and settles every digest.
+#[test]
+fn an_older_writer_after_the_migration_leaves_no_stale_note_and_no_failed_read() {
+    let mut s = small();
+    let priced = |id: &str, price: &str| {
+        let mut v = item(id);
+        v["note"] = json!(price);
+        v
+    };
+    fetch(
+        &mut s,
+        "Standard",
+        "t1",
+        vec![priced("i1", "~price 1 chaos")],
+        15,
+    );
+    assert_settled(&s.conn);
+    assert_eq!(unmade(&s), 0);
+    let older = |id: &str, tab: &str, price: &str| {
+        older_write(
+            &s.conn,
+            "pc",
+            Some("Standard"),
+            "stash",
+            tab,
+            &priced(id, price),
+            16,
+        );
+    };
+    older("i1", "t1", "~price 5 chaos");
+    older("i5", "t2", "~price 2 chaos");
+    assert_eq!(nulls(&s), [T1, T2]);
+    assert_reads_as_the_reference(&s);
+    let tx = s.conn.unchecked_transaction().unwrap();
+    let read = crate::snapshot::read_items(&tx, "pc", "Standard").unwrap();
+    tx.finish().unwrap();
+    let note = |id: &str| read.iter().find(|i| i.id == id).unwrap().note.clone();
+    assert_eq!(note("i1").as_deref(), Some("~price 5 chaos"));
+    assert_eq!(note("i5").as_deref(), Some("~price 2 chaos"));
+    s.record(
+        &Endpoint::Characters { realm: "pc".into() },
+        &json!({}),
+        200,
+        &json!({ "characters": [ { "id": "c1", "name": "Exile", "league": "Standard" } ] }),
+        17,
+    )
+    .unwrap();
+    assert_eq!(unmade(&s), 0);
+    assert_settled(&s.conn);
+    assert_reads_as_the_reference(&s);
+}
+
+/// More rows than one batch of the fill, each written with no note made:
+/// the next `record` makes every one.
+#[test]
+fn a_record_makes_every_unmade_rows_note_however_many() {
+    let mut s = small();
+    {
+        let tx = s.conn.unchecked_transaction().unwrap();
+        for n in 0..2_500 {
+            let mut v = item(&format!("m{n}"));
+            v["note"] = json!(format!("~price {n} chaos"));
+            older_write(&tx, "pc", Some("Standard"), "stash", "t1", &v, 15);
+        }
+        tx.commit().unwrap();
+    }
+    assert_eq!(unmade(&s), 2_500);
+    const {
+        assert!(
+            2_500 > 2 * crate::snapshot::FILL_BATCH,
+            "three batches at least"
+        )
+    };
+    s.record(
+        &Endpoint::Characters { realm: "pc".into() },
+        &json!({}),
+        200,
+        &json!({ "characters": [ { "id": "c1", "name": "Exile", "league": "Standard" } ] }),
+        16,
+    )
+    .unwrap();
+    assert_eq!(unmade(&s), 0);
+    assert_settled(&s.conn);
+    assert_reads_as_the_reference(&s);
 }
 
 /// The digest of literal rows through the module's own hashing.
@@ -401,6 +627,14 @@ enum Op {
         items: Vec<(usize, u8)>,
     },
     Rebuild,
+    /// The older build's writer at a tab, outside `record`
+    /// ([`older_write`]): a body updated or an item inserted with no note
+    /// made.
+    OlderWrite {
+        league: usize,
+        tab: usize,
+        items: Vec<(usize, u8)>,
+    },
 }
 
 /// An item of a small pool, in one of four states: its note none, a
@@ -464,6 +698,11 @@ fn op() -> impl Strategy<Value = Op> {
             }
         }),
         1 => Just(Op::Rebuild),
+        1 => (0..2usize, 0..3usize, items()).prop_map(|(league, tab, items)| Op::OlderWrite {
+            league,
+            tab,
+            items
+        }),
     ]
 }
 
@@ -573,6 +812,19 @@ fn apply(s: &mut Store, op: &Op, at: i64) {
         Op::Rebuild => {
             s.rebuild().unwrap();
         }
+        Op::OlderWrite { league, tab, items } => {
+            for item in bodies(items) {
+                older_write(
+                    &s.conn,
+                    "pc",
+                    Some(LEAGUES[*league]),
+                    "stash",
+                    TABS[*tab],
+                    &item,
+                    at,
+                );
+            }
+        }
     }
 }
 
@@ -582,10 +834,12 @@ proptest! {
     /// Over generated sequences of ingests (a fetch the same, changed,
     /// shorter, longer or empty, one that takes an item another location
     /// held, a substash's; a listing that retires, revives or renames a
-    /// tab, or moves a character's league or realm; `rebuild`), after
-    /// each commit no location's digest is null and each is the test's
-    /// own reading of its rows; and the pricing read of every realm and
-    /// league, which reads the note columns, is today's extraction's.
+    /// tab, or moves a character's league or realm; `rebuild`; the older
+    /// build's writer outside them), after each commit no location's
+    /// digest is null and each is the test's own reading of its rows, and
+    /// no row's note is unmade; after the older writer, a digest is null
+    /// or the test's own; and after every step the pricing read of every
+    /// realm and league is today's extraction's.
     #[test]
     fn every_commit_leaves_each_locations_digest_settled_and_its_own(
         ops in prop::collection::vec(op(), 1..14),
@@ -593,8 +847,14 @@ proptest! {
         let mut s = Store::open_memory().unwrap();
         for (n, op) in ops.iter().enumerate() {
             apply(&mut s, op, 100 + n as i64);
+            let committed = !matches!(op, Op::OlderWrite { .. });
             for (at, stored, own) in digests(&s.conn) {
-                prop_assert_eq!(stored.as_deref(), Some(own.as_str()), "{} after {:?}", at, op);
+                if committed || stored.is_some() {
+                    prop_assert_eq!(stored.as_deref(), Some(own.as_str()), "{} after {:?}", at, op);
+                }
+            }
+            if committed {
+                prop_assert_eq!(unmade(&s), 0, "after {:?}", op);
             }
             let tx = s.conn.unchecked_transaction().unwrap();
             for realm in REALMS {

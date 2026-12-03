@@ -185,31 +185,13 @@ impl FactsCopy {
 
     /// The uuids of the accounts whose profile the file records, in order.
     pub fn account_uuids(&self) -> anyhow::Result<Vec<String>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT uuid FROM account ORDER BY uuid")?;
-        let uuids = stmt
-            .query_map([], |r| r.get(0))?
-            .collect::<rusqlite::Result<Vec<String>>>()?;
-        Ok(uuids)
+        Ok(crate::account_uuids_in(&self.conn)?)
     }
 
     /// What the file holds of its history, as `store status` counts it,
     /// in one read.
     pub fn history(&self) -> anyhow::Result<FactsHistory> {
-        Ok(self.conn.query_row(
-            "SELECT (SELECT count(*) FROM items WHERE removed_at IS NULL),
-                    (SELECT count(*) FROM items WHERE removed_at IS NOT NULL),
-                    (SELECT count(*) FROM item_events)",
-            [],
-            |r| {
-                Ok(FactsHistory {
-                    items: r.get(0)?,
-                    items_removed: r.get(1)?,
-                    events: r.get(2)?,
-                })
-            },
-        )?)
+        Ok(crate::history_in(&self.conn)?)
     }
 
     /// The file copied to `dest` through the one checked copy, at its own

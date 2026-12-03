@@ -116,9 +116,12 @@ CREATE TABLE IF NOT EXISTS items (
                                        -- membership is per response, never per clock second
     removed_at     INTEGER,            -- set when a fetch of its location no longer had it, or the location was retired
     -- facts v10: the body's `note` and `inventoryId` as the pricing read
-    -- takes them (`snapshot::BodyFields`), made wherever `json` is
-    -- written; each flag is 1 where the body holds that field as anything
-    -- but a string or null, and NULL on no row this build wrote
+    -- takes them (`snapshot::BodyFields`); each flag is 1 where the body
+    -- holds that field as anything but a string or null. NULL is unmade,
+    -- never stale: an insert leaves them NULL, a write of a new body
+    -- nulls them (`items_note_on_body`), and the writer makes every unmade
+    -- row from its body before it commits; a reader extracts the body of
+    -- a row it finds unmade
     note                TEXT,
     note_unread         INTEGER,
     inventory_id        TEXT,
@@ -132,7 +135,9 @@ CREATE INDEX IF NOT EXISTS items_removed ON items (removed_at) WHERE removed_at 
 -- `items_live` and `items_live_at`, the live items by where they sit
 -- (facts v9), are made by the migration after the columns they name
 -- exist (`LIVE_INDEX`); so are the triggers that null a location's
--- `items_digest` (facts v10, `digest::TRIGGERS`).
+-- `items_digest` (facts v10, `digest::TRIGGERS`), and the index on the
+-- unmade note columns with the trigger that unmakes them
+-- (`snapshot::BODY_FIELDS_DDL`).
 
 -- What each ingest concluded, so "what changed since last time" is a query.
 CREATE TABLE IF NOT EXISTS item_events (

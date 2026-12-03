@@ -135,9 +135,10 @@ pub(crate) fn read_items_extracting(
 /// deep-`inventoryId` case: 200 deep, which a decoder's depth refuses
 /// whole, and 100) — at a tab, a character and a socketed gem, as
 /// ingest lands them, after a migration from a file without the columns
-/// and, where `rebuild` can decode every body (100 deep), after it. Every
-/// other body the store's tests hold reaches the same comparison through
-/// the generated sequences of `unit/tests/digest.rs`.
+/// and, where `rebuild` can decode every body (100 deep), after it. The
+/// bodies compared are this test's own; the generated sequences of
+/// `unit/tests/digest.rs` make the same comparison after every step over
+/// the bodies they generate, and no other test's bodies are compared.
 #[test]
 fn the_note_columns_read_as_todays_extraction_read_the_body() {
     for depth in [200, 100] {

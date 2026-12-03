@@ -18,16 +18,19 @@
 //!   by the file's own column order, which a file's history decides.
 //! - **No write leaves one stale.** The triggers ([`TRIGGERS`]) null the
 //!   digest of the location an item row's write leaves and of the one it
-//!   reaches, and a location's own where its realm, league, id or
-//!   retirement moves. A null is no digest: a reader takes it as "derive
+//!   reaches, of the one a row displaced by a replace sat at, and a
+//!   location's own where its realm, league, id or retirement moves. A null is no digest: a reader takes it as "derive
 //!   it", so nulling too much costs a recomputation and never a stale
 //!   answer. The location triggers fire on a change alone (a listing
 //!   restates every tab's `removed_at` as null), and the update that
 //!   settles a digest fires none of them.
 //! - **Settled in the writer's transaction.** [`settle`] recomputes every
 //!   null digest; `Store::record`, `Store::rebuild` and the migration call
-//!   it before they commit, so no committed state of theirs holds a null.
-//!   A write by any other path leaves a null behind, never a wrong value.
+//!   it before they commit, after the note columns' fill
+//!   (`snapshot::BodyFields::fill`), whose writes null the digests of the
+//!   rows they make, so no committed state of theirs holds a null. A
+//!   write by any other path leaves a null behind, never a wrong value:
+//!   the note columns keep the same rule.
 
 use anyhow::Result;
 use rusqlite::{Connection, types::ValueRef};
@@ -71,8 +74,13 @@ const DOMAIN: &[u8] = b"acquisition location items digest";
 /// the lookup is the primary key's) and the character at the row's
 /// location id (a character's key alone: one in another realm is nulled
 /// too, which costs a recomputation); an update does so for the row's old
-/// place and its new. A tab's or a character's own digest is nulled
-/// where a column the live read selects its rows or joins it by moves.
+/// place and its new. A row that takes an id another row holds (an
+/// `INSERT OR REPLACE`, or an `UPDATE OR REPLACE` of the id) deletes
+/// that row without its delete trigger while recursive triggers are off,
+/// SQLite's default, so the location the row already holding the id sits
+/// at is nulled before the write. A tab's or a character's own digest is
+/// nulled where a column the live read selects its rows or joins it by
+/// moves.
 pub(crate) const TRIGGERS: &str = "
 CREATE TRIGGER IF NOT EXISTS items_digest_on_insert AFTER INSERT ON items BEGIN
     UPDATE tabs SET items_digest = NULL WHERE realm = NEW.realm AND league = NEW.league
@@ -86,6 +94,20 @@ CREATE TRIGGER IF NOT EXISTS items_digest_on_update AFTER UPDATE ON items BEGIN
     UPDATE tabs SET items_digest = NULL WHERE realm = NEW.realm AND league = NEW.league
         AND id = NEW.location_id AND items_digest IS NOT NULL;
     UPDATE characters SET items_digest = NULL WHERE id = NEW.location_id AND items_digest IS NOT NULL;
+END;
+CREATE TRIGGER IF NOT EXISTS items_digest_on_displace BEFORE INSERT ON items BEGIN
+    UPDATE tabs SET items_digest = NULL WHERE items_digest IS NOT NULL
+        AND (realm, league, id) IN (SELECT realm, league, location_id FROM items WHERE id = NEW.id);
+    UPDATE characters SET items_digest = NULL WHERE items_digest IS NOT NULL
+        AND id IN (SELECT location_id FROM items WHERE id = NEW.id);
+END;
+CREATE TRIGGER IF NOT EXISTS items_digest_on_displace_by_id BEFORE UPDATE OF id ON items
+    WHEN NEW.id IS NOT OLD.id
+BEGIN
+    UPDATE tabs SET items_digest = NULL WHERE items_digest IS NOT NULL
+        AND (realm, league, id) IN (SELECT realm, league, location_id FROM items WHERE id = NEW.id);
+    UPDATE characters SET items_digest = NULL WHERE items_digest IS NOT NULL
+        AND id IN (SELECT location_id FROM items WHERE id = NEW.id);
 END;
 CREATE TRIGGER IF NOT EXISTS items_digest_on_delete AFTER DELETE ON items BEGIN
     UPDATE tabs SET items_digest = NULL WHERE realm = OLD.realm AND league = OLD.league

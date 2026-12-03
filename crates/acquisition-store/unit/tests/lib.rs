@@ -1083,7 +1083,9 @@ fn intent_survives_fact_removal_and_surfaces_as_orphaned() {
 pub(crate) const AS_V9: &str = "
     DROP TRIGGER items_digest_on_insert; DROP TRIGGER items_digest_on_update;
     DROP TRIGGER items_digest_on_delete; DROP TRIGGER tabs_digest_on_place;
-    DROP TRIGGER characters_digest_on_place;
+    DROP TRIGGER characters_digest_on_place; DROP TRIGGER items_digest_on_displace;
+    DROP TRIGGER items_digest_on_displace_by_id; DROP TRIGGER items_note_on_body;
+    DROP INDEX items_unmade;
     ALTER TABLE items DROP COLUMN note; ALTER TABLE items DROP COLUMN note_unread;
     ALTER TABLE items DROP COLUMN inventory_id; ALTER TABLE items DROP COLUMN inventory_id_unread;
     ALTER TABLE tabs DROP COLUMN items_digest; ALTER TABLE characters DROP COLUMN items_digest;
@@ -1666,7 +1668,8 @@ fn a_file_this_build_refuses_is_refused_before_its_journal_mode_is_touched() {
             "items_live_at",
             "items_location",
             "items_removed",
-            "items_socketed_in"
+            "items_socketed_in",
+            "items_unmade"
         ]
     );
 }
