@@ -766,7 +766,13 @@ impl crate::kept::Keep for Classed {
             },
             6 => Classed::BestiaryUnread {
                 candidates: Keep::kept(r)?,
-                otherwise: Keep::kept(r)?,
+                // the classifier wraps what the base says once: a
+                // wrapper inside a wrapper is bytes it never wrote, and
+                // is not followed down
+                otherwise: match r.peek()? {
+                    6 => return None,
+                    _ => Keep::kept(r)?,
+                },
             },
             _ => return None,
         })

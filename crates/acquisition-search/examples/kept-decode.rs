@@ -1,16 +1,18 @@
 //! What reading the kept form costs beside deriving it (`kept.rs`): over
 //! a world `tools/ask-times.py` wrote, opened as `ask-split.rs` opens it,
 //! the pc corpus is loaded, each location's items are encoded as the kept
-//! form holds them, and the bytes are decoded five times on one thread
-//! and five on eight, a worker taking the next location's bytes. The
-//! first decode is held equal to what was encoded. Printed as one JSON
-//! object: the items, the locations, the bytes, and the milliseconds; the
-//! decoded items are dropped outside the time. A guide to what the kept
-//! form's read will cost, never a bar. Never in the gate; run alone on
-//! the machine (C185).
+//! form holds them, and the bytes are decoded five times by the workers
+//! asked for (one where none is), a worker taking the next location's
+//! bytes. The first decode is the process's first, as a one-shot ask's
+//! is, and is held equal to what was encoded once its time is taken; the
+//! four after it are warm. Printed as one JSON object: the items, the
+//! locations, the bytes, and the milliseconds, the first decode's apart;
+//! the decoded items are dropped outside the time. A guide to what the
+//! kept form's read will cost, never a bar. Never in the gate; run alone
+//! on the machine (C185).
 //!
 //! ```sh
-//! cargo run --release -p acquisition-search --example kept-decode -- <store-dir>
+//! cargo run --release -p acquisition-search --example kept-decode -- <store-dir> [workers]
 //! ```
 
 use std::collections::BTreeMap;
@@ -69,7 +71,15 @@ fn decoded(blobs: &[Vec<u8>], threads: usize) -> Result<(Duration, Vec<Vec<Kept>
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let Some(dir) = std::env::args().nth(1) else {
-        return Err("usage: kept-decode <store-dir>".into());
+        return Err("usage: kept-decode <store-dir> [workers]".into());
+    };
+    let workers: usize = match std::env::args().nth(2) {
+        Some(n) => n
+            .parse()
+            .ok()
+            .filter(|n| *n > 0)
+            .ok_or("workers is a count, 1 or more")?,
+        None => 1,
     };
     let mock = std::path::Path::new(&dir).join("mock");
     let index = Index::load(&mock)?;
@@ -103,24 +113,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let encoding = Instant::now();
     let blobs: Vec<Vec<u8>> = locations.iter().map(|items| kept::encode(items)).collect();
     let encode = encoding.elapsed();
-    let (_, first) = decoded(&blobs, 1)?;
+    let (first_took, first) = decoded(&blobs, workers)?;
     if first != locations {
         return Err("the bytes did not decode to what was encoded".into());
     }
     drop(first);
-    let runs = |threads: usize| -> Result<Vec<f64>, String> {
-        (0..5)
-            .map(|_| decoded(&blobs, threads).map(|(took, _)| ms(took)))
-            .collect()
-    };
-    let one = runs(1)?;
-    let eight = runs(8)?;
+    let warm: Vec<f64> = (0..4)
+        .map(|_| decoded(&blobs, workers).map(|(took, _)| ms(took)))
+        .collect::<Result<_, _>>()?;
     let items = corpus.items().len();
-    let median = |runs: &[f64]| {
-        let mut sorted = runs.to_vec();
-        sorted.sort_by(f64::total_cmp);
-        sorted[sorted.len() / 2]
-    };
     println!(
         "{}",
         json!({
@@ -128,9 +129,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "locations": blobs.len(),
             "bytes": blobs.iter().map(Vec::len).sum::<usize>(),
             "encode_ms": ms(encode),
-            "decode_ms_one_thread": one,
-            "decode_ms_eight_threads": eight,
-            "us_per_item_one_thread": median(&one) * 1000.0 / items.max(1) as f64,
+            "workers": workers,
+            "first_decode_ms": ms(first_took),
+            "warm_decode_ms": warm,
+            "first_us_per_item": ms(first_took) * 1000.0 / items.max(1) as f64,
         })
     );
     Ok(())

@@ -980,6 +980,33 @@ fn review_a_stash_tabs_type_the_store_could_not_read_is_unread() {
     let shown = serde_json::to_value(common::show(&s, "odd", false).unwrap()).unwrap();
     assert_eq!(shown["item"]["unread"][0]["part"], "tab_type");
     assert!(shown["place"].get("tab_type").is_none());
+    // the reason is the place's, made from the listing at each load, and
+    // no part of what is kept of the item: a listing that then gives the
+    // type moves no item row, and the bytes kept of the item are the same
+    let kept_of_odd = |s: &Store| {
+        let corpus = load(s, Some("pc"));
+        let odd = corpus
+            .items()
+            .iter()
+            .find(|held| held.item.facts.id == "odd")
+            .unwrap();
+        (
+            odd.item.unread.len(),
+            acquisition_search::kept::encode(&[acquisition_search::kept::Kept::of(odd)]),
+        )
+    };
+    let (unread_before, before) = kept_of_odd(&s);
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        json!([tab("d1", "Dump"), tab("n1", "Odd")]),
+        40,
+    );
+    assert!(ids(&asked(&s, "pc", "undecided(tab.type)")).is_empty());
+    let (unread_after, after) = kept_of_odd(&s);
+    assert_eq!((unread_before, unread_after), (1, 0));
+    assert_eq!(before, after);
 }
 
 /// An invitation whose frame could not be read was open with
