@@ -721,7 +721,7 @@ fn read_one(
     };
     // priced as a corpus prices each of its items (`price.rs`)
     let asked = [(&item.facts, note.as_deref(), note_unread)];
-    let mut joined = price::join(store, intent, &leagues, asked.into_iter(), &mut None)?;
+    let mut joined = price::join(store, intent, &leagues, &asked, |a| *a, &mut None)?;
     if !still_at(store, intent, &basis)? {
         return Ok(None);
     }

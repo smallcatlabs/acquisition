@@ -965,3 +965,61 @@ fn a_tab_id_in_two_leagues_prices_each_item_by_its_own_league() {
         assert_eq!(shown["price"]["text"], text, "{id}");
     }
 }
+
+/// A league the corpus names whose listing cannot be read refuses the
+/// ask as the reference's whole snapshot of it refuses, though an earlier
+/// league priced every item the corpus holds: every league named is read
+/// and checked, in order, whatever is left to price.
+#[test]
+fn a_later_league_whose_listing_cannot_be_read_refuses_as_the_reference() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = store_in(&dir);
+    list_tabs(
+        &mut s,
+        "pc",
+        "Hardcore",
+        json!([{ "id": "h1", "name": "~price 9 chaos", "type": "PremiumStash", "metadata": { "public": true } }]),
+        10,
+    );
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        json!([{ "id": "s1", "name": "Dump", "type": "PremiumStash", "metadata": {} }]),
+        11,
+    );
+    let ring = |id: &str| item(id, "Ring", "Iron Ring", "Rare", json!({}));
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Hardcore",
+        "h1",
+        "~price 9 chaos",
+        vec![ring("hard")],
+        20,
+    );
+    rusqlite::Connection::open(dir.path().join("facts.db"))
+        .unwrap()
+        .execute(
+            "UPDATE tabs SET listed_json = 'not json' WHERE league = 'Standard'",
+            [],
+        )
+        .unwrap();
+    let intent = intent(&s);
+    let pc = acquisition_search::Realm::parse("pc").unwrap();
+    let e = match acquisition_search::Corpus::load(&s, &intent, Some(&pc)) {
+        Ok(corpus) => panic!(
+            "the read priced {} items over a league it could not read",
+            corpus.items().len()
+        ),
+        Err(e) => e,
+    };
+    let e = refused_as_fresh(
+        e,
+        &s,
+        &intent,
+        Some("pc"),
+        acquisition_search::answer::Membership::Live,
+    );
+    assert!(e.to_string().contains("pc/Standard/s1"), "{e}");
+}
