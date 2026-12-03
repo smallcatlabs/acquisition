@@ -63,7 +63,7 @@ GET search?<the ring search>
 # holds "name=\"text\" rows=\"3\">league=Standard category=&quot;accessory.ring&quot;"
 # holds "Results as <select name=\"view.fields\"><option value=\"\" selected>a table</option>"
 # holds ">as cards</a>"
-<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:9},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Answer</h1>
 <form id="realm-form" method="get" action="."></form>
@@ -111,7 +111,7 @@ GET search?<the ring search>
 </table>
 <p class="unrouted">5 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <p class="save-note">Saved, this keeps the site&#39;s search as given, translated again each time it opens.</p>
@@ -137,7 +137,7 @@ GET search?<the ring search as cards>
 # holds ">as a table</a>"
 # holds "rows 1–2 of 2 shown, as they lie in their place, top row first and left to right (no sort asked)"
 # holds "<option value=\"icon,item\" selected>cards</option>"
-<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:9},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Answer</h1>
 <form id="realm-form" method="get" action="."></form>
@@ -207,7 +207,7 @@ GET search?<the ring search as cards>
 </table>
 <p class="unrouted">5 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <p class="save-note">Saved, this keeps the site&#39;s search as given, translated again each time it opens.</p>
@@ -224,7 +224,7 @@ GET search?<an edited text>
 # holds "<th>Total</th><td>1 match"
 # holds "Doom Loop"
 # holds "The query, in the language"
-<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:9},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Answer</h1>
 <form id="realm-form" method="get" action="."></form>
@@ -263,7 +263,7 @@ GET search?<an edited text>
 </table>
 <p class="unrouted">5 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <form class="write" method="post" action="/<token>/saved"><input type="hidden" name="from" value="search?realm=pc&amp;text=class%3Arings%20%22%23%20to%20maximum%20Life%22%3E%3D90"><input type="hidden" name="text" value="class:rings line(&quot;# to maximum Life&quot; arg1&gt;=90)"><input type="hidden" name="realm" value="pc"><input type="hidden" name="membership" value="live"><label class="filter-title">Name <input name="name" value="" aria-label="the search's name"></label> <button type="submit">Save this search</button></form>
@@ -279,7 +279,7 @@ GET search?<a trade site search's URL>
 # holds "<p class=\"save-note\">Saved, this keeps the site&#39;s search as given, translated again each time it opens.</p>"
 # holds "<td>NOT RUN</td><td>stats.1</td>"
 # holds "<td>reported</td><td>status</td>"
-<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:9},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Answer</h1>
 <div class="left-out"><p>This search holds what the form below does not send: a search from the form leaves each of these out.</p>
@@ -335,7 +335,7 @@ GET search?<a trade site search's URL>
 </table>
 <p class="unrouted">3 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <p class="save-note">Saved, this keeps the site&#39;s search as given, translated again each time it opens.</p>
@@ -351,7 +351,7 @@ GET search?<an xbox URL from the pc page>
 # holds "<span class=\"way\" data-way=\"/zero/offers/explain/0\">part "
 # holds "<span class=\"way\" data-way=\"/zero/offers/explain/1\">part "
 # holds "<span class=\"way\" data-way=\"/zero/offers/context\">every item in scope, this query set aside</span>"
-<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:9},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Answer</h1>
 <p class="notice">The site search&#39;s URL names its realm, xbox: it ran there, not in pc, the realm the page showed.</p>
@@ -409,7 +409,7 @@ GET search?<an xbox URL from the pc page>
 </table>
 <p class="unrouted">1 count has no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <p class="save-note">Saved, this keeps the site&#39;s search as given, translated again each time it opens.</p>
@@ -423,7 +423,7 @@ basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and p
 GET search?<the site's query JSON with its sort>
 # holds "from the query JSON: exact"
 # holds "<td>reported</td><td>sort</td><td>The site&#39;s sort is reported and not applied"
-<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:9},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Answer</h1>
 <div class="left-out"><p>This search holds what the form below does not send: a search from the form leaves each of these out.</p>
@@ -481,7 +481,7 @@ GET search?<the site's query JSON with its sort>
 </table>
 <p class="unrouted">2 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <p class="save-note">Saved, this keeps the site&#39;s search as given, translated again each time it opens.</p>
@@ -519,7 +519,7 @@ GET search?<the league counted by rarity>
 # holds "<td>4</td><td>rare</td>"
 # holds "<td>1</td><td>unique</td>"
 # holds "Saved without its count: a saved search is its query and its scope."
-<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:9},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Answer</h1>
 <form id="realm-form" method="get" action="."></form>
@@ -556,7 +556,7 @@ GET search?<the league counted by rarity>
 </table>
 <p class="unrouted">3 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <p class="save-note">Saved, this keeps the site&#39;s search as given, translated again each time it opens.</p>
@@ -573,7 +573,7 @@ GET search?<every ring, one row shown>
 # holds "search?next=acq1."
 # holds "\">more</a>"
 # holds "data-way=\"/terms/0/undecided\" href="
-<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:9},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Answer</h1>
 <form id="realm-form" method="get" action="."></form>
@@ -624,7 +624,7 @@ GET search?<every ring, one row shown>
 </table>
 <p class="unrouted">2 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <p class="save-note">Saved without the cards: a saved search is its query and its scope.</p>
@@ -639,7 +639,7 @@ GET search?<every ring, the second row>
 # holds "rows 2–2 of 3 shown, as they lie in their place, top row first and left to right (no sort asked)"
 # holds "\">first rows</a>"
 # holds ">as a table</a>"
-<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:9},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Answer</h1>
 <form id="realm-form" method="get" action="."></form>
@@ -693,7 +693,7 @@ GET search?<every ring, the second row>
 </table>
 <p class="unrouted">2 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <p class="save-note">Saved without the cards: a saved search is its query and its scope.</p>
@@ -708,7 +708,7 @@ GET search?<every item counted by class>
 # holds "Count class · "
 # holds "data-way=\"/view/counts/tables/0/buckets/2\" href="
 # holds ">1</a></td><td>(undecided) · "
-<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:9},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Answer</h1>
 <form id="realm-form" method="get" action="."></form>
@@ -742,7 +742,7 @@ GET search?<every item counted by class>
 </table>
 <p class="unrouted">2 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <p class="save-note">Saved, this keeps the site&#39;s search as given, translated again each time it opens.</p>
@@ -758,7 +758,7 @@ GET search?<rings named as the undecided chalice is>
 # holds "<p class=\"count\">0 matches</p>"
 # holds "<p>No match · <a class=\"way\" data-way=\"/zero/undecided\" href="
 # holds "data-way=\"/total/undecided\" href="
-<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:9},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Answer</h1>
 <form id="realm-form" method="get" action="."></form>
@@ -802,7 +802,7 @@ GET search?<rings named as the undecided chalice is>
 </table>
 <p class="unrouted">2 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <form class="write" method="post" action="/<token>/saved"><input type="hidden" name="from" value="search?realm=pc&amp;text=class%3Arings%20name%3D%22Brood%20Lure%22"><input type="hidden" name="text" value="class:rings name=&quot;Brood Lure&quot;"><input type="hidden" name="realm" value="pc"><input type="hidden" name="membership" value="live"><label class="filter-title">Name <input name="name" value="" aria-label="the search's name"></label> <button type="submit">Save this search</button></form>
@@ -818,7 +818,7 @@ GET item/r1
 # holds "+95 to maximum Life"
 # holds "<p class=\"price\">price none ("
 # holds "https://web.poecdn.com/gen/image/ring.png"
-<meta name="basis" content="{&quot;item&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:9},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<meta name="basis" content="{&quot;item&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Item</h1>
 <div class="card">
@@ -844,7 +844,7 @@ GET item/r1
 <tr><td>explicit</td><td>+95 to maximum Life</td><td>&quot;# to maximum Life&quot;</td><td>arg1 95</td></tr>
 </table>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 
 </main>
@@ -876,7 +876,7 @@ GET item/r1?against=<the answer's query>
 # holds "Doom Loop Two-Stone Ring"
 # holds "<p class=\"against\">"
 # holds "<table class=\"against\">"
-<meta name="basis" content="{&quot;item&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:9},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<meta name="basis" content="{&quot;item&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Item</h1>
 <div class="card">
@@ -908,7 +908,7 @@ GET item/r1?against=<the answer's query>
 <tr><td>1</td><td>ilvl&gt;=1</td><td>matched<br>ilvl 84</td></tr>
 </table>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 
 </main>
@@ -944,7 +944,7 @@ GET search?<a refused table query, an order and values named>
 GET search?realm=pc&text=class%3Arings&view.fields=icon&view.sort=ilvl&view.desc=true
 # holds "<p class=\"save-note\">Saved without its order and its columns: a saved search is its query and its scope.</p>"
 # holds "3 matching items in the table, by ilvl, largest first, as asked</p>"
-<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:9},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Answer</h1>
 <form id="realm-form" method="get" action="."></form>
@@ -990,7 +990,7 @@ GET search?realm=pc&text=class%3Arings&view.fields=icon&view.sort=ilvl&view.desc
 </table>
 <p class="unrouted">2 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <p class="save-note">Saved without its order and its columns: a saved search is its query and its scope.</p>
@@ -1004,7 +1004,7 @@ basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and p
 GET search?realm=pc&text=class%3Arings&view.fields=icon%2Citem
 # holds "<p class=\"save-note\">Saved without the cards: a saved search is its query and its scope.</p>"
 # holds "as they lie in their place, top row first and left to right (no sort asked) · press a number on a card to order the rows by it"
-<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:9},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Answer</h1>
 <form id="realm-form" method="get" action="."></form>
@@ -1084,7 +1084,7 @@ GET search?realm=pc&text=class%3Arings&view.fields=icon%2Citem
 </table>
 <p class="unrouted">2 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <p class="save-note">Saved without the cards: a saved search is its query and its scope.</p>
@@ -1115,7 +1115,7 @@ GET item/t1
 GET search?realm=pc&trade=%7B%22query%22%3A+%7B%22stats%22%3A+%5B%7B%22type%22%3A+%22if%22%2C+%22filters%22%3A+%5B%7B%22id%22%3A+%22implicit.stat_3299347043%22%2C+%22value%22%3A+%7B%22min%22%3A+5%2C+%22max%22%3A+0%7D%7D%5D%7D%5D%2C+%22filters%22%3A+%7B%22misc_filters%22%3A+%7B%22filters%22%3A+%7B%22ilvl%22%3A+%7B%22min%22%3A+85%2C+%22max%22%3A+80%7D%7D%7D%7D%7D%7D
 # holds "<td>nothing</td><td>misc_filters.ilvl</td><td>its minimum 85 is above its maximum 80"
 # holds "<td>nothing</td><td>stats.0.0</td><td>its minimum 5 is above its maximum 0"
-<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:9},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Answer</h1>
 <form id="realm-form" method="get" action="."></form>
@@ -1167,7 +1167,7 @@ GET search?realm=pc&trade=%7B%22query%22%3A+%7B%22stats%22%3A+%5B%7B%22type%22%3
 </table>
 <p class="unrouted">3 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <p class="save-note">Saved, this keeps the site&#39;s search as given, translated again each time it opens.</p>
@@ -1184,7 +1184,7 @@ GET search?<two stat groups, the second weighted>
 # holds "name=\"stat.weight\" value=\"1\""
 # holds "name=\"stat.min\" value=\"40\""
 # holds "<p class=\"count\">1 match</p>"
-<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:9},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Answer</h1>
 <form id="realm-form" method="get" action="."></form>
@@ -1232,7 +1232,7 @@ GET search?<two stat groups, the second weighted>
 </table>
 <p class="unrouted">5 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <p class="save-note">Saved, this keeps the site&#39;s search as given, translated again each time it opens.</p>
@@ -1251,7 +1251,7 @@ GET search?<the defences as the item stands, two rows>
 # holds "<span class=\"fate\">explicit · alone exact · with a bound ambiguous</span>"
 # holds "<a class=\"clear\" href=\".?realm=pc&amp;membership=removed\">Clear</a>"
 # holds "form=\"search-form\" data-page checked> Show the fields this search does not run"
-<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:9},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Answer</h1>
 <form id="realm-form" method="get" action="."></form>
@@ -1303,7 +1303,7 @@ GET search?<the defences as the item stands, two rows>
 <tr><td>2</td><td>line((&quot;#% increased maximum Life&quot; or &quot;#% reduced maximum Life&quot;) source=explicit)</td><td>0</td><td>0</td><td>0</td><td>0</td><td></td></tr>
 </table>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <p class="save-note">Saved, this keeps the site&#39;s search as given, translated again each time it opens.</p>
@@ -1318,7 +1318,7 @@ GET search?<the socket rows' abyssal counts>
 # holds "name=\"query.filters.socket_filters.filters.sockets.a\" value=\"1\" placeholder=\"A\""
 # holds "name=\"query.filters.socket_filters.filters.links.a\" value=\"1\" placeholder=\"A\""
 # holds "sockets.abyssal&gt;=1 linked(abyssal&gt;=1)"
-<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:9},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:7,&quot;at&quot;:50,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Answer</h1>
 <form id="realm-form" method="get" action="."></form>
@@ -1365,7 +1365,7 @@ GET search?<the socket rows' abyssal counts>
 </table>
 <p class="unrouted">2 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
-basis   store <store> · build <build> · snapshot 7 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 </p>
 <div class="save">
 <p class="save-note">Saved, this keeps the site&#39;s search as given, translated again each time it opens.</p>

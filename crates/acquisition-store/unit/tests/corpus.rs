@@ -495,7 +495,7 @@ fn the_revision_moves_with_every_record_and_with_nothing_else() {
     let path = dir.path().join("facts.db");
     let mut s = Store::open(&path).unwrap();
     let empty = s.revision().unwrap();
-    assert_eq!((empty.response, empty.facts_version), (0, 9));
+    assert_eq!((empty.response, empty.facts_version), (0, 10));
     let mut last = empty.response;
     fn moved(s: &Store, last: &mut i64, what: &str) {
         let now = s.revision().unwrap().response;
@@ -539,7 +539,9 @@ fn the_revision_moves_with_every_record_and_with_nothing_else() {
 
 /// C108 — the read hands over ingest facts and the body as stored: no
 /// derived column reaches it or orders it, and a body that does not
-/// parse arrives as it is.
+/// parse arrives as it is. A derived column written by hand reaches the
+/// header only as its location's digest left null (facts v10: a write
+/// outside `record` costs a derivation, never a stale answer).
 #[test]
 fn derived_columns_never_reach_the_read_and_a_bad_body_arrives_as_text() {
     let mut s = Store::open_memory().unwrap();
@@ -563,7 +565,11 @@ fn derived_columns_never_reach_the_read_and_a_bad_body_arrives_as_text() {
     s.conn
         .execute("UPDATE items SET name = 'wrong', x = 100 - x, y = x", [])
         .unwrap();
-    assert_eq!(read_all(&s, RealmScope::All), before);
+    let (mut header, items) = read_all(&s, RealmScope::All);
+    assert_eq!(items, before.1);
+    assert_eq!(header.locations[0].items_digest, None);
+    header.locations[0].items_digest = before.0.locations[0].items_digest.clone();
+    assert_eq!(header, before.0);
 
     s.conn
         .execute("UPDATE items SET json = 'not json' WHERE id = 'm'", [])

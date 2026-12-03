@@ -73,6 +73,182 @@ fn body_strings_read_each_field_by_its_json_type_and_never_descend() {
     assert_eq!(body_strings::<2>(None), [(None, false), (None, false)]);
 }
 
+/// The reference for the note columns (facts v10): the pricing read's
+/// items as it made them before them, extracting each body's `note` and
+/// `inventoryId` at read time through one multi-path extract and
+/// [`body_strings`]. Equal to [`read_items`] over every body a test holds.
+pub(crate) fn read_items_extracting(
+    tx: &rusqlite::Transaction,
+    realm: &str,
+    league: &str,
+) -> Vec<ItemSnapshot> {
+    let mut stmt = tx
+        .prepare(
+            "SELECT i.id, i.location_kind, i.location_id, i.container, i.socketed_in,
+                COALESCE(i.name, ''), COALESCE(i.type_line, ''), i.stack_size, i.x, i.y,
+                json_extract(i.json, '$.note', '$.inventoryId'),
+                i.seen_response, i.last_seen
+           FROM items i
+          WHERE i.realm = ?1 AND i.removed_at IS NULL
+            AND ((i.location_kind = 'stash' AND i.league = ?2
+                  AND EXISTS (SELECT 1 FROM tabs t WHERE t.realm = i.realm AND t.league = i.league
+                                                     AND t.id = i.location_id AND t.removed_at IS NULL))
+              OR (i.location_kind = 'character'
+                  AND EXISTS (SELECT 1 FROM characters c WHERE c.realm = i.realm AND c.id = i.location_id
+                                                           AND c.removed_at IS NULL AND (c.league = ?2 OR c.league IS NULL))))
+          ORDER BY i.location_kind, i.location_id, i.y IS NULL, i.y, i.x, i.id",
+        )
+        .unwrap();
+    stmt.query_map([realm, league], |r| {
+        let fields: Option<String> = r.get(10)?;
+        let [(note, note_unread), (inventory_id, inventory_id_unread)] =
+            body_strings::<2>(fields.as_deref());
+        Ok(ItemSnapshot {
+            id: r.get(0)?,
+            location_kind: r.get(1)?,
+            location_id: r.get(2)?,
+            container: r.get(3)?,
+            socketed_in: r.get(4)?,
+            name: r.get(5)?,
+            type_line: r.get(6)?,
+            stack_size: r.get(7)?,
+            x: r.get(8)?,
+            y: r.get(9)?,
+            note,
+            note_unread,
+            inventory_id,
+            inventory_id_unread,
+            seen_response: r.get(11)?,
+            last_seen: r.get(12)?,
+        })
+    })
+    .unwrap()
+    .collect::<Result<_, _>>()
+    .unwrap()
+}
+
+/// The pricing read over the note columns is the reference's, which
+/// extracted at read time: over every shape of the two fields a body
+/// may hold — absent, null, a string (escapes, quotes, brackets and
+/// non-ASCII among them, an empty one), a number, a boolean, an array,
+/// an object, a value nested deep beside a valid one (the
+/// deep-`inventoryId` case: 200 deep, which a decoder's depth refuses
+/// whole, and 100) — at a tab, a character and a socketed gem, as
+/// ingest lands them, after a migration from a file without the columns
+/// and, where `rebuild` can decode every body (100 deep), after it. Every
+/// other body the store's tests hold reaches the same comparison through
+/// the generated sequences of `unit/tests/digest.rs`.
+#[test]
+fn the_note_columns_read_as_todays_extraction_read_the_body() {
+    for depth in [200, 100] {
+        let mut deep = json!("~price 5 chaos");
+        for _ in 0..depth {
+            deep = json!([deep]);
+        }
+        let shapes: Vec<(Option<Value>, Option<Value>)> = vec![
+            (None, None),
+            (Some(Value::Null), Some(Value::Null)),
+            (Some(json!("~price 5 chaos")), Some(json!("Stash1"))),
+            (
+                Some(json!("a \"quoted\", [comma] \\ ünïcödé ~b/o 1 divine")),
+                Some(json!("BodyArmour")),
+            ),
+            (Some(json!("")), Some(json!(""))),
+            (Some(json!(5)), Some(json!(5.5))),
+            (Some(json!(true)), Some(json!(false))),
+            (
+                Some(json!(["~price 1 chaos"])),
+                Some(json!({ "slot": "Helm" })),
+            ),
+            (Some(json!({ "x": [1, { "y": "]" }] })), None),
+            (Some(json!("~price 5 chaos")), Some(deep.clone())),
+            (Some(deep), Some(json!("Stash1"))),
+        ];
+        let shaped = |id: String, (note, slot): &(Option<Value>, Option<Value>)| {
+            let mut v = item(&id);
+            if let Some(note) = note {
+                v["note"] = note.clone();
+            }
+            if let Some(slot) = slot {
+                v["inventoryId"] = slot.clone();
+            }
+            v
+        };
+        let mut s = store();
+        s.record(
+            &listing_ep(),
+            &json!({}),
+            200,
+            &json!({ "stashes": [ { "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 } ] }),
+            10,
+        )
+        .unwrap();
+        let in_tab: Vec<Value> = shapes
+            .iter()
+            .enumerate()
+            .map(|(n, shape)| {
+                let mut host = shaped(format!("tab-{n}"), shape);
+                host["socketedItems"] = json!([shaped(format!("gem-{n}"), shape)]);
+                host
+            })
+            .collect();
+        s.record(
+            &stash_ep("t1", None),
+            &json!({}),
+            200,
+            &json!({ "stash": { "id": "t1", "name": "One", "type": "PremiumStash", "items": in_tab } }),
+            11,
+        )
+        .unwrap();
+        list_characters(
+            &mut s,
+            "pc",
+            json!([ { "id": "ch-1", "name": "Exile", "league": "Standard" } ]),
+            12,
+        );
+        let worn: Vec<Value> = shapes
+            .iter()
+            .enumerate()
+            .map(|(n, shape)| shaped(format!("worn-{n}"), shape))
+            .collect();
+        fetch_character(
+            &mut s,
+            "pc",
+            json!({ "id": "ch-1", "name": "Exile", "league": "Standard", "equipment": worn }),
+            13,
+        );
+        let same = |s: &Store| {
+            let tx = s.conn.unchecked_transaction().unwrap();
+            let read = read_items(&tx, "pc", "Standard").unwrap();
+            assert_eq!(read.len(), shapes.len() * 3);
+            assert_eq!(
+                read,
+                read_items_extracting(&tx, "pc", "Standard"),
+                "{depth}"
+            );
+            read
+        };
+        let landed = same(&s);
+        // the deep case reads the field beside it
+        let deep_slot = landed.iter().find(|i| i.id == "tab-9").unwrap();
+        assert_eq!(
+            (deep_slot.note.as_deref(), deep_slot.inventory_id_unread),
+            (Some("~price 5 chaos"), true)
+        );
+        // An in-memory file is not opened twice: the file taken back to
+        // v9 is migrated on its own connection, as `Store::init` does.
+        s.conn.execute_batch(crate::tests::AS_V9).unwrap();
+        let tx = s.conn.unchecked_transaction().unwrap();
+        crate::migrate(&tx).unwrap();
+        tx.commit().unwrap();
+        assert_eq!(same(&s), landed);
+        if depth < 128 {
+            s.rebuild().unwrap();
+            assert_eq!(same(&s), landed);
+        }
+    }
+}
+
 /// A store whose account identity is on record, as every real store's
 /// is after one login (`/profile` lands at login).
 fn store() -> Store {

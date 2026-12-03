@@ -56,5 +56,5 @@ $ acq --account 'Bob#9' store backup below
 # holds "but not the history the file held"
 # holds "the moved file is its only copy"
 --- stderr
-Error: <scratch>/mock/Bob_9.db was not opened: the facts file is at schema version 7, older than this build's version 9: a development build wrote it: with no Acquisition process running, move it and its -wal and -shm files aside, and keep them: the next refresh fetches what the account holds now, but not the history the file held (when each item was first seen, its events and the items since removed), and the moved file is its only copy
+Error: <scratch>/mock/Bob_9.db was not opened: the facts file is at schema version 7, older than this build's version 10: a development build wrote it: with no Acquisition process running, move it and its -wal and -shm files aside, and keep them: the next refresh fetches what the account holds now, but not the history the file held (when each item was first seen, its events and the items since removed), and the moved file is its only copy
 --- exit 1

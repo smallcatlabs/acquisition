@@ -161,6 +161,7 @@ dependencies = [
  "anyhow",
  "directories",
  "libc",
+ "proptest",
  "rusqlite",
  "serde",
  "serde_json",

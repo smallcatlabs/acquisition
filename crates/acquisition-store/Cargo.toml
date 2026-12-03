@@ -25,6 +25,10 @@ libc = "0.2"
 [dev-dependencies]
 # a test's own folder, removed on drop: never a name built from the pid
 tempfile.workspace = true
+# the generated ingest sequences a location's digest is held over
+# (`unit/tests/digest.rs`); already in every test build through the plan
+# and the search, so declaring it adds no feature (C84)
+proptest = "1.11.0"
 
 [target.'cfg(windows)'.dependencies]
 # `Win32_UI_Shell` is for `GetUserProfileDirectoryW` alone: the real-mode

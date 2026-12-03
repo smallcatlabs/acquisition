@@ -29,7 +29,7 @@ routes  each returns exactly the members counted
     acq search --account 'Alice#1234' --realm pc 'has:rarity -rarity=rare' --membership all
   term 0 lacked (4), over the scope:
     acq search --account 'Alice#1234' --realm pc ' -has:rarity' --membership all
-basis   store <store> · build <build> · snapshot 11 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 11 · facts v10 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq search --realm pc id:r2
 # holds "id:r2 — it left the scope, as its term says"
@@ -49,7 +49,7 @@ terms   each term counted alone over all live pc items in all leagues, never ove
   0    id:r2  0 matched · 9 failed
        this id is an item that left the scope <age> ago: acq search --account 'Alice#1234' --realm pc id:r2 --membership all
 routes  each returns exactly the members counted (1 more: --routes)
-basis   store <store> · build <build> · snapshot 11 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 11 · facts v10 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq show r2
 # holds "removed "
@@ -71,7 +71,7 @@ lines   explicit              +75 to maximum Life
         implicit              +20 to maximum Life
                               "# to maximum Life"   arg1 20
 unread  nothing
-basis   store <store> · build <build> · snapshot 11 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 11 · facts v10 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq search --realm pc --membership all id:t3
 # holds "this id is a tab that left the scope"
@@ -90,4 +90,4 @@ terms   each term counted alone over all live and removed pc items in all league
   0    id:t3  0 matched · 10 failed
        this id is a tab that left the scope <age> ago and held no item
 routes  each returns exactly the members counted (1 more: --routes)
-basis   store <store> · build <build> · snapshot 12 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 12 · facts v10 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2

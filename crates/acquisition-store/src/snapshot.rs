@@ -746,19 +746,99 @@ fn body_strings<const N: usize>(extracted: Option<&str>) -> [(Option<String>, bo
     }
 }
 
+/// The SQL that hands [`body_strings`] a body's two fields, over the body
+/// text `json` names (a column, or a parameter): one multi-path extract,
+/// so each body is parsed once (measured: two extracts, one two-path
+/// extract and a type check beside an extract cost 80, 80 and 100 ms over
+/// 21,311 bodies). A text that is not JSON, which no ingest writes, is
+/// handed over as a text that is no array, and reads as both fields
+/// unread, never a failed read (C47).
+pub(crate) fn body_fields_sql(json: &str) -> String {
+    format!(
+        "CASE WHEN json_valid({json}, 6) THEN json_extract({json}, '$.note', '$.inventoryId') \
+         ELSE '' END"
+    )
+}
+
+/// An item body's `note` and `inventoryId` as the pricing read takes them
+/// (facts v10's four columns on `items`, [`ItemSnapshot::note`] and the
+/// three beside it): made from [`body_fields_sql`]'s extract by
+/// [`body_strings`], wherever a body is written (ingest, `rebuild` and the
+/// migration), so no read parses a body for them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct BodyFields {
+    pub note: Option<String>,
+    pub note_unread: bool,
+    pub inventory_id: Option<String>,
+    pub inventory_id_unread: bool,
+}
+
+impl BodyFields {
+    /// The fields from [`body_fields_sql`]'s extract: the one maker.
+    pub(crate) fn of_extract(extracted: Option<&str>) -> BodyFields {
+        let [(note, note_unread), (inventory_id, inventory_id_unread)] =
+            body_strings::<2>(extracted);
+        BodyFields {
+            note,
+            note_unread,
+            inventory_id,
+            inventory_id_unread,
+        }
+    }
+
+    /// The fields of the body text `json`, extracted by `conn`'s SQLite
+    /// as a stored body's are: what ingest writes beside the body.
+    pub(crate) fn of_body(conn: &rusqlite::Connection, json: &str) -> Result<BodyFields> {
+        let extracted: Option<String> = conn
+            .prepare_cached(&format!("SELECT {}", body_fields_sql("?1")))?
+            .query_row([json], |r| r.get(0))?;
+        Ok(BodyFields::of_extract(extracted.as_deref()))
+    }
+
+    /// Make the four columns of every item row from its own body, inside
+    /// `conn`'s transaction: the migration's fill; how many rows.
+    pub(crate) fn fill_all(conn: &rusqlite::Connection) -> Result<usize> {
+        let rows: Vec<(i64, Option<String>)> = {
+            let mut stmt = conn.prepare(&format!(
+                "SELECT rowid, {} FROM items",
+                body_fields_sql("json")
+            ))?;
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<Result<_, _>>()?
+        };
+        let mut update = conn.prepare(
+            "UPDATE items SET note = ?2, note_unread = ?3, inventory_id = ?4, inventory_id_unread = ?5
+              WHERE rowid = ?1",
+        )?;
+        for (rowid, extracted) in &rows {
+            let f = BodyFields::of_extract(extracted.as_deref());
+            update.execute(rusqlite::params![
+                rowid,
+                f.note,
+                f.note_unread,
+                f.inventory_id,
+                f.inventory_id_unread
+            ])?;
+        }
+        Ok(rows.len())
+    }
+}
+
 /// Live items at this league's live tabs and this league's (or
 /// league-less) live characters of the realm — the same membership
 /// [`read_tabs`] and [`read_characters`] report, so an item never cites a
 /// location the snapshot does not carry. The note is the body's `note`,
-/// verbatim; the body itself stays in the store. The two body fields are
-/// one extract, so each body is parsed once (measured: two extracts, one
-/// two-path extract and a type check beside an extract cost 80, 80 and
-/// 100 ms over 21,311 bodies).
-fn read_items(tx: &rusqlite::Transaction, realm: &str, league: &str) -> Result<Vec<ItemSnapshot>> {
+/// verbatim, as its row's columns hold it ([`BodyFields`]); the body
+/// itself stays in the store and is not read.
+pub(crate) fn read_items(
+    tx: &rusqlite::Transaction,
+    realm: &str,
+    league: &str,
+) -> Result<Vec<ItemSnapshot>> {
     let mut stmt = tx.prepare(
         "SELECT i.id, i.location_kind, i.location_id, i.container, i.socketed_in,
                 COALESCE(i.name, ''), COALESCE(i.type_line, ''), i.stack_size, i.x, i.y,
-                json_extract(i.json, '$.note', '$.inventoryId'),
+                i.note, i.note_unread, i.inventory_id, i.inventory_id_unread,
                 i.seen_response, i.last_seen
            FROM items i
           WHERE i.realm = ?1 AND i.removed_at IS NULL
@@ -773,10 +853,9 @@ fn read_items(tx: &rusqlite::Transaction, realm: &str, league: &str) -> Result<V
     let rows = stmt.query_map([realm, league], |r| {
         // GGG's note and inventoryId are strings; a body carrying anything
         // else there is malformed at that field alone, and is carried as
-        // unread rather than failing the snapshot whole (C47)
-        let fields: Option<String> = r.get(10)?;
-        let [(note, note_unread), (inventory_id, inventory_id_unread)] =
-            body_strings::<2>(fields.as_deref());
+        // unread rather than failing the snapshot whole (C47). A flag no
+        // writer set (NULL) fails the read: a row the one maker never
+        // filled would otherwise read as carrying no note.
         Ok(ItemSnapshot {
             id: r.get(0)?,
             location_kind: r.get(1)?,
@@ -788,12 +867,12 @@ fn read_items(tx: &rusqlite::Transaction, realm: &str, league: &str) -> Result<V
             stack_size: r.get(7)?,
             x: r.get(8)?,
             y: r.get(9)?,
-            note,
-            note_unread,
-            inventory_id,
-            inventory_id_unread,
-            seen_response: r.get(11)?,
-            last_seen: r.get(12)?,
+            note: r.get(10)?,
+            note_unread: r.get(11)?,
+            inventory_id: r.get(12)?,
+            inventory_id_unread: r.get(13)?,
+            seen_response: r.get(14)?,
+            last_seen: r.get(15)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -801,4 +880,4 @@ fn read_items(tx: &rusqlite::Transaction, realm: &str, league: &str) -> Result<V
 
 #[cfg(test)]
 #[path = "../unit/tests/snapshot.rs"]
-mod tests;
+pub(crate) mod tests;

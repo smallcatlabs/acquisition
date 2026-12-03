@@ -21,7 +21,7 @@ order   rows 1–2 of 2 shown, as they lie in their place, top row first and lef
 terms   each term counted alone over all live pc items in all leagues, never over the matches
   0    base="Chaos Orb"  2 matched
 routes  each returns exactly the members counted (1 more: --routes)
-basis   store <store> · build <build> · snapshot 6 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 6 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq search --realm pc --trade '{"query": {"stats": [{"type": "if", "filters": [{"id": "implicit.stat_3299347043", "value": {"min": 5, "max": 0}}]}], "filters": {"misc_filters": {"filters": {"ilvl": {"min": 85, "max": 80}}}}}}'
 # holds "misc_filters.ilvl"
@@ -51,4 +51,4 @@ terms   each term counted alone over all live pc items in all leagues, never ove
   1.0.0 line("# to maximum Life" source=implicit)  0 matched · 2 lacked
   1.1   false()                                    0 matched · 2 failed
 routes  each returns exactly the members counted (3 more: --routes)
-basis   store <store> · build <build> · snapshot 6 · facts v9 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 6 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
