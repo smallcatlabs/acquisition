@@ -32,6 +32,7 @@
 //! then its elements.
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 use crate::category::Category;
 use crate::class::Classed;
@@ -146,9 +147,27 @@ pub fn decode(bytes: &[u8]) -> Option<Vec<Kept>> {
 /// order: the items, where a hit was handed and its bytes decode, a hit
 /// of no items included; and a miss, `None`, where no hit was handed or
 /// the bytes do not decode ([`decode`]). Beside them, the workers that
-/// decoded: none where nothing was asked, which reads nothing. Decoded
-/// on the caller's thread as each hit is handed, whatever `workers` asks:
-/// one worker.
+/// decoded: none where nothing was asked, which reads nothing.
+///
+/// - **One worker** is the caller's thread: each hit is decoded as it is
+///   handed, and nothing is copied or spawned.
+/// - **More** are threads of a scope that ends with this call, as many
+///   as `workers` asks and no more than the places asked. A hit's bytes
+///   are copied out of the call that lends them and handed to whichever
+///   worker is free while `read` goes on, through a queue of
+///   `HELD_PER_WORKER` copies a worker, so that a read faster than the
+///   decode waits rather than holds every location's bytes at once; a
+///   copy is freed once decoded. `read` stays on the caller's thread,
+///   and with it the store's connection.
+/// - **A thread the system refuses** is no panic: the decode goes on
+///   with the workers already spawned, and on the caller's thread where
+///   there is none. A hit handed once every worker is gone, which a
+///   worker's panic alone does, is decoded here, and that panic is the
+///   caller's at the join, as a panic of the decoder on the caller's
+///   thread is.
+///
+/// Each place's items are its own bytes' alone, so what this gives is
+/// the same whatever the workers and however they were scheduled.
 pub(crate) fn decode_asked(
     places: usize,
     workers: usize,
@@ -158,9 +177,89 @@ pub(crate) fn decode_asked(
     if places == 0 {
         return (found, 0);
     }
-    let _ = workers;
-    read(&mut |place, bytes| found[place] = decode(bytes));
-    (found, 1)
+    let workers = workers.clamp(1, places);
+    if workers == 1 {
+        read(&mut |place, bytes| found[place] = decode(bytes));
+        return (found, 1);
+    }
+    let used = std::thread::scope(|scope| {
+        let (hand, handed) = mpsc::sync_channel::<(usize, Vec<u8>)>(workers * HELD_PER_WORKER);
+        // each worker holds the receiving end, so that once every one is
+        // gone a hand-over fails at once and never waits on a full queue
+        let handed = Arc::new(Mutex::new(handed));
+        let spawned: Vec<_> = (0..workers)
+            .map_while(|_| {
+                let handed = Arc::clone(&handed);
+                std::thread::Builder::new()
+                    .name("kept-decode".into())
+                    .spawn_scoped(scope, move || decode_handed(&handed))
+                    .ok()
+            })
+            .collect();
+        drop(handed);
+        if spawned.is_empty() {
+            read(&mut |place, bytes| found[place] = decode(bytes));
+            return 1;
+        }
+        read(&mut |place, bytes| {
+            if let Err(mpsc::SendError((place, bytes))) = hand.send((place, bytes.to_vec())) {
+                found[place] = decode(&bytes);
+            }
+        });
+        // the queue's end: each worker's next take finds it empty and done
+        drop(hand);
+        let used = spawned.len();
+        for worker in spawned {
+            match worker.join() {
+                Ok(decoded) => {
+                    for (place, items) in decoded {
+                        found[place] = items;
+                    }
+                }
+                Err(panicked) => std::panic::resume_unwind(panicked),
+            }
+        }
+        used
+    });
+    (found, used)
+}
+
+/// The most workers a load decodes on, whatever the machine runs at
+/// once; `examples/kept-decode.rs` times the decode at any count.
+const MOST_WORKERS: usize = 8;
+
+/// How many copies of a hit's bytes the hand-over holds a worker before
+/// the read waits for one to be taken.
+const HELD_PER_WORKER: usize = 2;
+
+/// How many workers decode `places` places asked of the kept file
+/// ([`decode_asked`]): the lesser of the threads this machine runs at
+/// once, [`MOST_WORKERS`] and the places, one where the machine's count
+/// cannot be read, and none where nothing is asked. Every load takes
+/// this but one a test or the measurement gives its own count
+/// (`Corpus::load_split_with`).
+pub(crate) fn workers_for(places: usize) -> usize {
+    std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .min(MOST_WORKERS)
+        .min(places)
+}
+
+/// A worker's part of [`decode_asked`]: each copy it takes from the
+/// hand-over, decoded, at its place, until the queue is ended and empty.
+fn decode_handed(
+    handed: &Mutex<mpsc::Receiver<(usize, Vec<u8>)>>,
+) -> Vec<(usize, Option<Vec<Kept>>)> {
+    let mut decoded = Vec::new();
+    loop {
+        // the lock is held for the take alone, never the decode; a lock
+        // another worker's panic left is still the queue
+        let next = handed.lock().unwrap_or_else(PoisonError::into_inner).recv();
+        let Ok((place, bytes)) = next else {
+            return decoded;
+        };
+        decoded.push((place, decode(&bytes)));
+    }
 }
 
 /// The bytes being written.
@@ -900,36 +999,116 @@ mod tests {
         })
     }
 
+    /// The counts every case is held at: the caller's thread alone, a
+    /// few workers, the most a load is given, and more than any case
+    /// asks places.
+    const COUNTS: [usize; 5] = [1, 2, 3, 8, 13];
+
+    /// The workers a load of `places` places at `workers` uses, where the
+    /// system refuses no thread.
+    fn used(places: usize, workers: usize) -> usize {
+        if places == 0 {
+            0
+        } else {
+            workers.clamp(1, places)
+        }
+    }
+
     /// Three places asked and only the middle handed, its bytes holding
-    /// no items: a miss, no items, a miss. A place handed nothing is not
-    /// a place of no items.
+    /// no items: a miss, no items, a miss, at every count. A place
+    /// handed nothing is not a place of no items.
     #[test]
     fn a_place_handed_nothing_is_a_miss_and_one_handed_no_items_is_none() {
         let hits = [(1, encode(&[]))];
-        assert_eq!(asked(3, 1, &hits), (vec![None, Some(Vec::new()), None], 1));
+        for workers in COUNTS {
+            assert_eq!(
+                asked(3, workers, &hits),
+                (vec![None, Some(Vec::new()), None], used(3, workers)),
+                "at {workers} workers"
+            );
+        }
     }
 
     /// Bytes that do not decode are a miss at their own place, and the
-    /// places beside them read as their own bytes say.
+    /// places beside them read as their own bytes say, at every count.
     #[test]
     fn a_hit_that_does_not_decode_is_a_miss_at_its_own_place() {
         let kept = kept();
         let mut garbled = encode(&kept);
         garbled.push(0);
         let hits = [(0, encode(&kept)), (1, garbled), (2, encode(&kept[..1]))];
-        assert_eq!(
-            asked(3, 1, &hits),
-            (vec![Some(kept.clone()), None, Some(kept[..1].to_vec())], 1)
-        );
+        for workers in COUNTS {
+            assert_eq!(
+                asked(3, workers, &hits),
+                (
+                    vec![Some(kept.clone()), None, Some(kept[..1].to_vec())],
+                    used(3, workers)
+                ),
+                "at {workers} workers"
+            );
+        }
     }
 
-    /// Nothing asked gives nothing, reads nothing and uses no worker.
+    /// Nothing asked gives nothing, reads nothing and uses no worker,
+    /// whatever count it is given.
     #[test]
     fn nothing_asked_gives_nothing() {
-        let mut read = false;
-        let decoded = decode_asked(0, 1, |_| read = true);
-        assert_eq!(decoded, (Vec::new(), 0));
-        assert!(!read, "nothing was asked, and the kept file was read");
+        for workers in COUNTS {
+            let mut read = false;
+            let decoded = decode_asked(0, workers, |_| read = true);
+            assert_eq!(decoded, (Vec::new(), 0), "at {workers} workers");
+            assert!(!read, "nothing was asked, and the kept file was read");
+        }
+    }
+
+    /// What a place may be handed: a location's items, the first `n` of
+    /// [`kept`]'s; bytes of no shape, which nearly never decode; or a
+    /// location's bytes cut short, which never do.
+    fn block(all: std::sync::Arc<Vec<Kept>>) -> impl Strategy<Value = Vec<u8>> {
+        let len = all.len();
+        let cut = std::sync::Arc::clone(&all);
+        prop_oneof![
+            (0..=len).prop_map(move |n| encode(&all[..n])),
+            proptest::collection::vec(any::<u8>(), 0..48),
+            (1..=len, any::<prop::sample::Index>()).prop_map(move |(n, at)| {
+                let bytes = encode(&cut[..n]);
+                bytes[..at.index(bytes.len())].to_vec()
+            }),
+        ]
+    }
+
+    /// Places asked, each handed a block or nothing, the hits in any
+    /// order, each place once.
+    fn hits() -> impl Strategy<Value = (usize, Vec<(usize, Vec<u8>)>)> {
+        let all = std::sync::Arc::new(kept());
+        proptest::collection::vec(proptest::option::of(block(all)), 0..10).prop_flat_map(|placed| {
+            let places = placed.len();
+            let hits: Vec<(usize, Vec<u8>)> = placed
+                .into_iter()
+                .enumerate()
+                .filter_map(|(place, bytes)| Some((place, bytes?)))
+                .collect();
+            (Just(places), Just(hits).prop_shuffle())
+        })
+    }
+
+    proptest! {
+        // a case spawns up to its count of threads: kept few
+        #![proptest_config(ProptestConfig::with_cases(64))]
+
+        /// At any count, the places asked come back as one worker gives
+        /// them, each place's its own bytes' decode or a miss where it was
+        /// handed none, whatever the order the hits are handed in.
+        #[test]
+        fn every_count_gives_what_one_worker_gives((places, hits) in hits(), workers in 1usize..12) {
+            let one = asked(places, 1, &hits);
+            let mut each: Vec<Option<Vec<Kept>>> = (0..places).map(|_| None).collect();
+            for (place, bytes) in &hits {
+                each[*place] = decode(bytes);
+            }
+            prop_assert_eq!(&one, &(each, used(places, 1)));
+            prop_assert_eq!(asked(places, workers, &hits), (one.0, used(places, workers)));
+        }
     }
 
     proptest! {

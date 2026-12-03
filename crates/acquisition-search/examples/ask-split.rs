@@ -13,7 +13,10 @@
 //! derived, both nothing where an earlier run kept every location
 //! (`acquisition_search::kept`), and how many locations it asked of the
 //! kept file: the first run over a world derives and
-//! keeps, and the next reads what it kept. The
+//! keeps, and the next reads what it kept; and the most workers the
+//! kept bytes were decoded on. A count after the directory is the
+//! workers the load is given (`Corpus::load_split_with`), where it is
+//! otherwise given what every load is. The
 //! account's intent is opened through the same read-only door the facts
 //! are (`Annotations::open_read_only_for`), so the rows the CLI's ask
 //! would price by are the ones priced here, and whatever stands at its
@@ -24,7 +27,7 @@
 //! Never in the gate; run alone on the machine (C185).
 //!
 //! ```sh
-//! cargo run --release -p acquisition-search --example ask-split -- <store-dir>
+//! cargo run --release -p acquisition-search --example ask-split -- <store-dir> [workers]
 //! ```
 
 use std::time::{Duration, Instant};
@@ -40,8 +43,13 @@ fn ms(d: Duration) -> f64 {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let usage = "usage: ask-split <store-dir> [workers]";
     let Some(dir) = std::env::args().nth(1) else {
-        return Err("usage: ask-split <store-dir>".into());
+        return Err(usage.into());
+    };
+    let workers: Option<usize> = match std::env::args().nth(2) {
+        Some(count) => Some(count.parse().map_err(|_| usage)?),
+        None => None,
     };
     let request: Request = serde_json::from_value(json!({
         "scope": { "realm": "pc" },
@@ -63,13 +71,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => Annotations::open_read_only_for(&mock, uuid)?,
     };
     let mut split = Split::default();
-    let corpus = Corpus::load_split(
-        &store,
-        &intent,
-        Some(&Realm::parse("pc")?),
-        Membership::Live,
-        &mut split,
-    )?;
+    let realm = Realm::parse("pc")?;
+    let corpus = match workers {
+        Some(workers) => Corpus::load_split_with(
+            &store,
+            &intent,
+            Some(&realm),
+            Membership::Live,
+            workers,
+            &mut split,
+        )?,
+        None => Corpus::load_split(&store, &intent, Some(&realm), Membership::Live, &mut split)?,
+    };
     let evaluating = Instant::now();
     let answered = acquisition_search::answer(&corpus, &request)?;
     let evaluate = evaluating.elapsed();
@@ -97,6 +110,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         holdings_asked,
         holdings_carried,
         holdings_repriced,
+        workers,
     } = split;
     let buckets = [
         ("rows", rows),
@@ -126,6 +140,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // a load from nothing carries none and prices none again
     out.insert("holdings_carried".into(), json!(holdings_carried));
     out.insert("holdings_repriced".into(), json!(holdings_repriced));
+    out.insert("workers".into(), json!(workers));
     println!("{}", serde_json::Value::Object(out));
     Ok(())
 }
