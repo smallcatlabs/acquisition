@@ -27,14 +27,17 @@ and never in the tree, so the gate's executables are not touched:
                 file this script leaves in each, and refuses another.
   logs/         `ACQ_LOG_DIR`
 
-A world is one account's pc Standard: the item bodies of
+A world is one account's pc Standard: the 8,028 item bodies of
 `search/pseudo-stats/data/bodies.json` (captured from public trade
-listings), repeated until there are n, a hundred to a quad tab. Each copy
+listings) as git holds the file at one blob, never as the tree has it,
+since each sitting at the trade site adds bodies to it; repeated until
+there are n, a hundred to a quad tab. Each copy
 has an id of its own and, after the first pass over the bodies, numbers
 moved by up to a fifth, so copies differ; the mods are put in the stash
 API's plain strings; every fourth item carries a price note and every
 second tab is public, so an eighth of the items are priced. The generator
-is seeded, so a size is one world on every machine.
+is seeded and its input is fixed, so a size is one world on every machine
+and at every commit.
 
 Every `acq` it starts is in a mock world and reaches no daemon (C88, the
 real provider is the default): `ACQ_PROVIDER=mock`, `ACQ_NO_SPAWN=1`,
@@ -63,7 +66,10 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BODIES = os.path.join(ROOT, "search/pseudo-stats/data/bodies.json")
+# The blob of `search/pseudo-stats/data/bodies.json` the worlds are made
+# from, read from git: the file in the tree grows, and a world that grew
+# with it would make two commits' times and marks no comparison.
+BODIES_BLOB = "7c874229bc00ddf72f94f5247c6704337493e083"
 SIZES = (22600, 44000, 113000)
 PER_TAB = 100
 SEED = 7
@@ -258,8 +264,11 @@ def main():
     responses_world = built("responses-world", ["-p", "acquisition-store", "--example", "responses-world"])
     landed_tab = built("landed-tab", ["-p", "acquisition-search", "--example", "landed-tab"])
 
-    with open(BODIES, encoding="utf-8") as f:
-        bodies = [item for search in json.load(f)["searches"].values() for item in search]
+    blob = subprocess.run(["git", "-C", ROOT, "cat-file", "blob", BODIES_BLOB], capture_output=True)
+    if blob.returncode != 0:
+        fail(f"this clone does not hold the blob {BODIES_BLOB} the worlds are made from (a shallow clone lacks it: "
+             "git fetch --unshallow)")
+    bodies = [item for search in json.loads(blob.stdout)["searches"].values() for item in search]
 
     worlds, asked = [], []
     for n in sizes:
