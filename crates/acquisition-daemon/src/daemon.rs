@@ -1199,7 +1199,7 @@ struct Builder {
     /// a test: an in-process fixture's. A shipped daemon's is the
     /// production one alone.
     #[cfg(test)]
-    transport: Option<Box<dyn acquisition_transport::Transport>>,
+    transport: Option<Box<dyn crate::ratelimit::Transport>>,
 }
 
 impl Daemon {
@@ -1316,7 +1316,7 @@ impl Builder {
     /// fixtures and the component constructors'); the production one by
     /// default.
     #[cfg(test)]
-    fn transport(mut self, transport: Box<dyn acquisition_transport::Transport>) -> Builder {
+    fn transport(mut self, transport: Box<dyn crate::ratelimit::Transport>) -> Builder {
         self.transport = Some(transport);
         self
     }

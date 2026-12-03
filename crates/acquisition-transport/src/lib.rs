@@ -31,16 +31,16 @@
 //! crate exports. The daemon's choke point is the one caller of
 //! [`Production::new`], held by a spelling check of the type's name
 //! (`tools/arch-check.sh` check 15), which guards a slip, not an adversary.
-//! One property is held by review, by the owner's ruling on #160, and by
-//! no check: this crate's public API exports no reqwest item, no
-//! re-export, alias or type naming it, so the client stays reachable only
-//! through [`Transport`]. The public items, every one read at any change
-//! to this crate (`REVIEW-CHECKLIST.md`, network): [`Pending`] (a boxed
-//! future); [`Prepared`] with its fields `method`, `url`, `headers` and
-//! `form` and [`Prepared::new`]; [`Answer`] with its fields `status`,
-//! `headers` and `body`; [`Transport`] and its `send`; [`Production`] (no
-//! public field) and [`Production::new`]. Each names `http`'s types and
-//! std's, none of reqwest's.
+//! Whatever this crate exports reaches the choke point's file alone: the
+//! same check holds that the daemon's production source names this crate
+//! there and in no other file, so nothing reads this crate's source for
+//! what it hands out. The public items: [`Pending`] (a boxed future);
+//! [`Prepared`] with its fields `method`, `url`, `headers` and `form` and
+//! [`Prepared::new`]; [`Answer`] with its fields `status`, `headers` and
+//! `body`; [`Transport`] and its `send`; [`Production`] (no public field)
+//! and [`Production::new`]. Each names `http`'s types and std's, none of
+//! reqwest's: the client is reached through [`Transport`], and the choke
+//! point needs no more.
 //!
 //! The user-agent has two readers of the one constant, both given by the
 //! daemon: the prepared request, so every
@@ -51,7 +51,8 @@
 //! variables as reqwest's default does (C150). A send's deadline is the
 //! daemon's choke point's, on the daemon's clock, over the answer and the
 //! body (C161): it drops the transport's future at the cut, which closes
-//! the connection, so no timer here bounds a send. Its failures, the
+//! the connection, so no timer here bounds a send, which a reader of
+//! this crate holds (`REVIEW-CHECKLIST.md`, network). Its failures, the
 //! send's and the body's, are reqwest's own words; a cut's are the
 //! daemon's.
 //!

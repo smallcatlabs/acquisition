@@ -39,6 +39,9 @@
 # second production transport (in another file, under an alias, in the
 # constructor itself) and a second production choke point (in another
 # file, in the builder, behind a `#[cfg(test)]` item that is no tail
+# module), and name the transport crate outside the choke point's file (a
+# seam type imported, an exported item reached, the crate renamed, an
+# import wrapped over lines, a `#[cfg(test)]` item that is no tail
 # module); a comment and a tail test module pass. Check 16's cases move an
 # excluded mutant's line, change the code where one stands (a guard
 # renamed or lengthened, an operator widened), and list an exclusion the
@@ -327,6 +330,14 @@ run_case 'the one transport, the one choke point'                pass   'the pro
 run_case 'a second transport built in the daemon'                refuse "zz_breaker.rs:2 names the production transport outside the choke point's constructor: $PT" words crates/acquisition-daemon/src/zz_breaker.rs '// breaker\nfn f() { let _ = acquisition_transport::Production::new("x"); }\n'
 run_case 'the transport imported under another name'             refuse "zz_breaker.rs:1 names the production transport outside" words crates/acquisition-daemon/src/zz_breaker.rs 'use acquisition_transport::Production as Client;\nfn f() { let _ = Client::new("x"); }\n'
 run_case 'a second transport in the constructor itself'          refuse 'names the production transport 2 times in ChokePoint::with_clock_and_rails' inside $CHOKE_RS "$(printf "$LET")"$'\n' '        let _second = acquisition_transport::Production::new(crate::provider::USER_AGENT);'$'\n'
+PF="names the transport crate outside the choke point's file"
+ZZ=crates/acquisition-daemon/src/zz_breaker.rs
+run_case 'a seam type imported outside the choke point'          refuse "zz_breaker.rs:1 $PF" words $ZZ 'use acquisition_transport::Transport;\n'
+run_case 'an exported client reached outside the choke point'    refuse "zz_breaker.rs:2 $PF" words $ZZ '// breaker\nfn f() { let _ = acquisition_transport::Wire::builder(); }\n'
+run_case 'the transport crate under another name'                refuse "zz_breaker.rs:1 $PF" words $ZZ 'use acquisition_transport as seam;\nfn f() { let _ = seam::fetch("x"); }\n'
+run_case 'the transport crate in a wrapped import'               refuse "zz_breaker.rs:2 $PF" words $ZZ 'pub(crate) use\n    acquisition_transport::{\n        Answer,\n    };\n'
+run_case 'the transport crate behind a cfg(test) item, not a tail module' refuse "zz_breaker.rs:2 $PF" words $ZZ '#[cfg(test)]\nuse acquisition_transport::Transport;\n'
+run_case 'the transport crate in a tail test module'             pass   'names the transport crate in crates/acquisition-daemon/src/ratelimit/choke.rs alone' words $ZZ '// breaker\n#[cfg(test)]\nmod tests {\n    use acquisition_transport::Transport;\n}\n'
 run_case 'a comment names the transport'                         pass   'the production transport is named once' words crates/acquisition-daemon/src/zz_breaker.rs '// acquisition_transport::Production::new is the choke point'"'"'s alone\n'
 run_case 'a second production choke point in the daemon'         refuse "zz_breaker.rs:2 builds a production choke point outside the daemon's builder: $PC" words crates/acquisition-daemon/src/zz_breaker.rs '// breaker\nfn f(c: std::sync::Arc<dyn crate::ratelimit::Clock>, r: std::sync::Arc<crate::rails::Rails>) { let _ = crate::ratelimit::ChokePoint::with_clock_and_rails(c, r, "x"); }\n'
 run_case 'the builder builds a second choke point'               refuse 'builds the production choke point 2 times in Builder::build' inside $DAEMON_RS "$(printf "$BUILD")"$'\n' '        let _second = ChokePoint::with_clock_and_rails(Arc::new(crate::ratelimit::SystemClock), Arc::new(Rails::disabled()), "x");'$'\n'
