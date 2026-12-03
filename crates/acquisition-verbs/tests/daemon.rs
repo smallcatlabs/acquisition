@@ -1735,6 +1735,34 @@ mod kept {
         assert_eq!(held_now(&s.mock), before);
     }
 
+    /// A backup whose facts file lacks a table is refused before anything
+    /// is put back, though its account, its counts and SQLite's own check
+    /// all still pass: a restore never leaves a store its next read fails
+    /// on.
+    #[test]
+    fn a_backup_whose_facts_file_lacks_a_table_is_refused_and_nothing_is_put_back() {
+        let (s, alice) = seeded_world(seeded::Seeded::owner());
+        let dir = s.mock.parent().unwrap().join("backup");
+        let made = kept::backup(&alice, &dir, KEPT_AT).unwrap();
+        let file = &made.manifest.facts.as_ref().unwrap().file;
+        rusqlite::Connection::open(dir.join(file))
+            .unwrap()
+            .execute_batch("DROP TABLE responses")
+            .unwrap();
+        for file in kept_files(&s.mock) {
+            remove_with_logs(&file);
+        }
+        let refused = format!(
+            "{:#}",
+            kept::restore(&alice, &dir, KEPT_AT + 60).unwrap_err()
+        );
+        assert!(
+            refused.contains("cannot be restored") && refused.contains("`responses`"),
+            "{refused}"
+        );
+        assert!(kept_files(&s.mock).iter().all(|f| !f.exists()));
+    }
+
     /// A world with no intent and no saved search: the manifest says the store
     /// had neither, and a restore makes neither file.
     #[test]

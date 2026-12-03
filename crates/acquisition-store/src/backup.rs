@@ -171,10 +171,27 @@ impl FactsCopy {
     /// The file at `path`, or the read-only door's refusal of it: a file
     /// stamped below the released format, or newer than this build, or
     /// unstamped beside tables, is refused and left as found.
+    ///
+    /// So is a file that lacks a table the schema declares: every version
+    /// this door takes holds them all (no table was added since the
+    /// released format), SQLite's own check passes without one, and a
+    /// store put back without one fails at its next read.
     pub fn open(path: &Path) -> anyhow::Result<FactsCopy> {
-        Ok(FactsCopy {
-            conn: crate::read_only_connection(path, crate::FACT_SCHEMA_FLOOR)?,
-        })
+        let conn = crate::read_only_connection(path, crate::FACT_SCHEMA_FLOOR)?;
+        for table in schema_tables() {
+            let held: bool = conn.query_row(
+                "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?1)",
+                [table],
+                |r| r.get(0),
+            )?;
+            if !held {
+                anyhow::bail!(
+                    "{} lacks the `{table}` table every facts file holds",
+                    path.display()
+                );
+            }
+        }
+        Ok(FactsCopy { conn })
     }
 
     /// `PRAGMA quick_check`: `None` where it passes, what it found
@@ -199,6 +216,16 @@ impl FactsCopy {
     pub fn export(&self, dest: &Path) -> anyhow::Result<()> {
         Ok(copy_checked(&self.conn, dest)?)
     }
+}
+
+/// The tables `schema.sql` declares, in its order: the schema's own text
+/// is the list, so a table added there is one a backup is held to.
+pub(crate) fn schema_tables() -> impl Iterator<Item = &'static str> {
+    crate::SCHEMA.lines().filter_map(|line| {
+        line.strip_prefix("CREATE TABLE IF NOT EXISTS ")?
+            .split_whitespace()
+            .next()
+    })
 }
 
 /// `PRAGMA quick_check` on an open connection, `ok` or what it found:
