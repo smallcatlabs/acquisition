@@ -27,7 +27,8 @@
 //! Never in the gate; run alone on the machine (C185).
 //!
 //! ```sh
-//! cargo run --release -p acquisition-search --example ask-split -- <store-dir> [workers]
+//! cargo run --release -p acquisition-search --example ask-split -- "$WORLD"
+//! cargo run --release -p acquisition-search --example ask-split -- "$WORLD" 1
 //! ```
 
 use std::time::{Duration, Instant};
