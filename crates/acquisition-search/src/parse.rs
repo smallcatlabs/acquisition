@@ -915,7 +915,7 @@ impl<'a> Parser<'a> {
         .at(start, self.pos)
     }
 
-    /// `line("T")>=15` (F4): the group is the line, and a comparison names
+    /// `line("T")>=15`: the group is the line, and a comparison names
     /// one of its numbers — after the group, `line("T").low>=15`, or inside
     /// it, `line("T" low>=15)`. One pair of readings for each slot word the
     /// group's one quoted template takes — `low`, `high`, `avg` on a ranged

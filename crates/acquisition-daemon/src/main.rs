@@ -4,8 +4,8 @@
 //! arguments: its knobs are the environment (`README.md`, "Knobs" —
 //! `ACQ_PROVIDER`, `ACQ_STORE_DIR`, `ACQ_LOG_DIR`, the rails), the one door to
 //! them, so that a flag can never disagree with the environment the
-//! frontend that spawned it read (the packet's rejected "flags on
-//! `acqd`"); the socket is derived from the world, never named (C83).
+//! frontend that spawned it read; the socket is derived from the world,
+//! never named (C112).
 //! Nor a `--version`: the daemon's identity is two values
 //! (C84) that nothing needs it to print — the shared-contract revision
 //! is the same constant `acq --version` prints, and the artifact is a

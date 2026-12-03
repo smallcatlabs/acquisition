@@ -3,7 +3,7 @@
 //! no page are here; the desktop program (C202) links this crate, serves
 //! its documents and draws them.
 //!
-//! Rulings: `decisions/frontends.md` (C16, C202, C206, C208),
+//! Rulings: `decisions/frontends.md` (C16, C202, C206, C208, C209),
 //! `decisions/search.md` (C98, C204); the cross-cutting ones are
 //! `AGENTS.md`'s.
 //!
@@ -52,6 +52,9 @@
 //! - **An edit that lands on another line than the one typed in.** A
 //!   line a person adds has a key its search makes once and never
 //!   again, and its inputs are named by it ([`stats::Stats`]).
+//! - **An act that lands on another search than the one it names.** A
+//!   search has a key the state makes once and never again, and shows
+//!   a search by it ([`state::SearchKey`]).
 //! - **A stat group that means one thing here and another on the
 //!   site.** The groups are written as the site's `stats` and the
 //!   search's translation reads them; a kind's inputs are the keys the
@@ -72,6 +75,10 @@
 //!   asks for a count or a row, and only the fold makes one, of a query
 //!   the search bound. A refused form's document has no list
 //!   ([`document::Body`]).
+//! - **A list run wider than was asked for.** A text an input cannot read
+//!   as its kind is no value to leave out: every text is read as its
+//!   input's kind, in one place, before the fold writes anything, and one
+//!   that is not is a refusal naming the input (`form::read`).
 //! - **A row count that disagrees with the rows.** Both come from one
 //!   walk of the [`outline::Outline`].
 //! - **A kept thing found under a partial key, or dropped by hand.** A
@@ -85,13 +92,6 @@
 //!   clock: the program hands it the handles and the time
 //!   (`tools/arch-check.sh`, the edges and the two greps of this
 //!   crate's sources).
-//!
-//! # C208 (verbatim)
-//!
-//! A resident window's rules are a crate of their own, which links the
-//! search and the store alone. It serves nothing, sends nothing, opens
-//! no file and reads no clock: the frontend that links it gives it the
-//! handles it reads through and the time of each ask.
 
 // The lint ratchet (C47, panics are for broken internal invariants
 // only): an address, an ask and a store's rows are external input, and
@@ -109,5 +109,5 @@ pub mod stats;
 pub mod window;
 
 pub use document::Document;
-pub use state::{Act, Ask, At, By, League, Move, State, Wanted};
+pub use state::{Act, Ask, At, By, League, Move, SearchAct, SearchKey, State, Wanted};
 pub use window::Window;

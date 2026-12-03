@@ -14,41 +14,15 @@
 //! the same path — is settled by hashing the sibling (tens of
 //! milliseconds, the rare path) and comparing digests, so a copy is
 //! still the same artifact and a rebuild is a named mismatch. The
-//! hashing is one copy here and one in the daemon, because the protocol
-//! crate, which defines the identity, links serde alone.
+//! hashing is the store's (`world::sha256_of_open`), which the daemon
+//! calls of its own executable.
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use acquisition_protocol::artifact::{Artifact, FileIdentity};
-use sha2::{Digest, Sha256};
+use acquisition_store::world::sha256_of_open;
 
 use crate::locator::{self, LocateError};
-
-/// The SHA-256 of the file at `path`, lower-case hex, read in chunks.
-pub fn sha256_of(path: &Path) -> std::io::Result<String> {
-    sha256_of_open(&mut std::fs::File::open(path)?)
-}
-
-/// The SHA-256 of an open file, from its start.
-pub fn sha256_of_open(file: &mut std::fs::File) -> std::io::Result<String> {
-    use std::io::Seek;
-    file.seek(std::io::SeekFrom::Start(0))?;
-    let mut hasher = Sha256::new();
-    let mut buf = vec![0u8; 1 << 16];
-    loop {
-        let n = file.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buf[..n]);
-    }
-    Ok(hasher
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect())
-}
 
 /// The sibling `acqd`, open: its identity from the handle's metadata,
 /// and the handle itself for the hash that may follow.
@@ -196,6 +170,7 @@ impl ArtifactVerdict {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use acquisition_store::world::sha256_of;
 
     /// C84, the comparison alone (the process-level pin is
     /// `acquisition-cli/tests/daemon_observe.rs`): the same inode is the

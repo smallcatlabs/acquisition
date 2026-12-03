@@ -46,9 +46,9 @@
 //! part, the API serves the whole, and the trade site reads the price
 //! out of it and labels the listing "Price with Note" — the owner's
 //! `~price 777 chaos testing`, read by all three the same way on
-//! 2026-09-08 (`PRICING-SLICE.md` at `b6197a82`, "What the site taught", 5). Parser v1
-//! refused such a note on the dialog's display alone (T17 as first
-//! read); v2 reads it as the site does, the text still shown verbatim.
+//! 2026-09-08 (`PRICING-SLICE.md` at `b6197a82`, "What the site taught", 5).
+//! Such a note reads as the site reads it, its text still shown verbatim
+//! ([`NOTE_PARSER_VERSION`]).
 //! **The two sources differ in one rule** ([`Source`]): a ratio is a
 //! price in a note (T2) but invalid in a tab name (T11). Trailing
 //! whitespace is trimmed from both before reading (`~skip ` is how the

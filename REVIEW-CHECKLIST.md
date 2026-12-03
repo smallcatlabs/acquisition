@@ -7,8 +7,9 @@ a review names the shape it found. Each row says where the shape came
 back and what holds it now. A shape that comes back again gets its
 holding test strengthened, never a second row. The list takes no new
 row (C182, structure before a rule): it stands as the reviewer's
-record, and a shape no row holds is a line of
-`roadmap/briefs/REVIEW-PROMPT.md`. The records these rows
+record. The shapes a review reads whatever the area are the numbered
+lines of `roadmap/briefs/REVIEW-PROMPT.md`, some of them the general
+form of a row here. The records these rows
 come from are whole at the commit `HISTORY.md` names for each slice.
 
 ## Network: the limiter, the gate, OAuth
@@ -22,7 +23,7 @@ come from are whole at the commit `HISTORY.md` names for each slice.
 | **A stress that never reaches what it claims.** Concurrent refresh never happened; the N6 stress ran the mock on real time and the daemon on a manual clock | N6; TESTING-NOTES | a held response as the barrier; one `Clock` for mock and daemon (`MockPolicy`, `start_with_clock`); the C87 concurrent half checked at the server (`rejected_access_token_*`) |
 | **A rail a hint undid.** A met ceiling was a flag `reset-tripwire` cleared, one send out per reset | platforms | `the_ceiling_counts_every_method_and_halts_at_its_number` (`rails.rs`); `a_ceiling_halt_is_advised_as_the_lifetimes_and_a_trip_as_a_reset` |
 | **A rule that pins a property the product lacks.** The 401 rule ran over journals none of which carried a 401; the first that did showed the bearer re-sent | TESTING-NOTES | C87; a breaker on each side of every journal invariant |
-| **The transport crate's public API hands out reqwest.** A `pub use`, a public type alias or a public field of a reqwest type gives the daemon a second client the dependency guard cannot see. No timer bounds a send but the choke point's deadline on the daemon's clock (C161), so a timeout added to the client is a finding | #160, transport-seam-1b | review: the crate's doc lists its public items, every one read at any change to the crate |
+| **A timer of the transport's own.** No timer bounds a send but the choke point's deadline on the daemon's clock (C161), so a timeout added to the client, or any timer set in the transport crate, is a finding | #160, transport-seam-1b | review: the transport crate's source, read at any change to it |
 
 ## Store and plans
 
@@ -79,7 +80,7 @@ come from are whole at the commit `HISTORY.md` names for each slice.
 | Shape | Where it came back | Held by |
 | --- | --- | --- |
 | **A meaning read off the syntax.** Which sources a group admits, its selector, its bound, a slot, the zero block: each answered at one level and wrong one level down, so parentheses changed the answer | step 4's four audits, five times; 9c4, four times | `group.rs`, the one reader of a group's meaning (the rule in `tools/arch-check.sh`); the equivalence property; `tests/generated_rows.rs` |
-| **One thing counted under two names, two taken for one.** A number read by two alternatives added twice to a sum | 9c4 | `derive::Place`; `eval::Read`; `tests/rows.rs` |
+| **One thing counted under two names, two taken for one.** A number read by two alternatives added twice to a sum | 9c4 | `derive::NumberAt`; `eval::Read`; `tests/rows.rs` |
 | **Unknown said at the wrong grain.** A whole object unread for one flag that is no boolean; too wide leaves terms open, too narrow reads as absence | steps 4 to 9d-B | `derive::Slot`, `Line::flags_unknown`, `Unread::line`; the completion property |
 | **Two statuses for one thing.** A number kept beside the unread that may replace it; a total exact on the item and rounded in the bucket | steps 5, 6, 9d-B | one status per value; `exact::Exact`, units carried to the print |
 | **A second maker.** A route, a command, a reason, a resolved list made in two places that then disagreed | steps 4 to 11b; the trade import's step 7 | `answer::command`, `answer::Router`, `eval::why`; the CLI test that runs every printed command; `tools/trade_query.py`'s `asking()` |

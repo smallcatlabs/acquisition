@@ -1,4 +1,4 @@
-# The translation's fixtures (C113, K6),
+# The translation's fixtures (C113),
 # read by tests/trade_translate.rs. One case per catalogue row and per
 # group type at least; every expected text worked by hand from the row's
 # `lands` and the catalogue's header before the case ran.
@@ -1443,7 +1443,7 @@ matches = ['{"explicitMods": ["Players have -1% to amount of Suppressed Spell Da
 fails = ['{"explicitMods": ["Monsters have 3% to amount of Suppressed Spell Damage Prevented"]}']
 
 [[case]]
-name = "a weighted sum with no bound whose stat carries one: K5's refusal, no shape a sitting asked (the outside review of 8f293ff3)"
+name = "a weighted sum with no bound whose stat carries one: refused (C99), no shape a sitting asked (the outside review of 8f293ff3)"
 query = '{"stats": [{"type": "weight2", "filters": [{"id": "explicit.stat_3299347043", "value": {"min": 100, "weight": 1}}]}]}'
 text = ''
 fidelity = "partial"

@@ -58,6 +58,15 @@ pub const BULK: usize = 1200;
 /// Alice's pc Standard: [`BULK`] rare rings, `b0000` to `b1199`, named
 /// `Bulk 0000` to `Bulk 1199`.
 pub fn world(tag: &str) -> Scratch {
+    world_with(tag, &[])
+}
+
+/// The tab of items a card is drawn of ([`world_with`]).
+pub const CARDS_TAB: &str = "k1";
+
+/// [`world`], with a tab more after the long one, [`CARDS_TAB`] named
+/// `Cards`, holding `cards` where there are any.
+pub fn world_with(tag: &str, cards: &[Value]) -> Scratch {
     let scratch = scratch(tag);
     let mut owner = seeded::Seeded::owner();
     let alice = &mut owner.accounts[0];
@@ -93,6 +102,33 @@ pub fn world(tag: &str) -> Scratch {
         body: json!({ "stash": { "id": BULK_TAB, "name": BULK_NAME, "type": "PremiumStash", "items": items } }),
         age: 0,
     });
+    if !cards.is_empty() {
+        let listing = alice
+            .responses
+            .iter_mut()
+            .find(|r| {
+                r.endpoint
+                    == Endpoint::Stashes {
+                        realm: seeded::PC.into(),
+                        league: seeded::STANDARD.into(),
+                    }
+            })
+            .expect("Alice's pc Standard listing");
+        listing.body["stashes"]
+            .as_array_mut()
+            .expect("the listing's tabs")
+            .push(json!({ "id": CARDS_TAB, "name": "Cards", "type": "PremiumStash", "index": 7 }));
+        alice.responses.push(seeded::Response {
+            endpoint: Endpoint::Stash {
+                realm: seeded::PC.into(),
+                league: seeded::STANDARD.into(),
+                id: CARDS_TAB.into(),
+                sub: None,
+            },
+            body: json!({ "stash": { "id": CARDS_TAB, "name": "Cards", "type": "PremiumStash", "items": cards } }),
+            age: 0,
+        });
+    }
     owner.write(&scratch.0, now() - 3600);
     scratch
 }

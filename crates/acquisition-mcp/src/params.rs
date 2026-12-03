@@ -82,7 +82,7 @@ pub(crate) struct TabsParams {
     pub(crate) r#type: Option<String>,
     /// Only tabs never fetched.
     pub(crate) never_fetched: Option<bool>,
-    /// Realm: pc (default), xbox, or sony.
+    /// pc (the default), xbox or sony: stashes are PoE1 only.
     pub(crate) realm: Option<String>,
     #[schemars(description = ACCOUNT)]
     pub(crate) account: Option<String>,
@@ -104,7 +104,7 @@ pub(crate) struct CharactersParams {
 }
 
 /// The arguments of `search`: the request, read by the search crate's
-/// own reader and by nothing here (H1), but `saved`, which this adapter
+/// own reader and by nothing here, but `saved`, which this adapter
 /// takes out and resolves before the reader, setting the saved search's
 /// text and scope into the arguments as sent
 /// ([`AcqMcp::saved_into`](crate::server::AcqMcp::saved_into)).
@@ -176,11 +176,13 @@ pub(crate) struct DescribeParams {
 /// (`describe::SECTIONS`, which the search crate pins against the
 /// answer), so the doc names a few and the index every one.
 pub(crate) fn describe_names_doc() -> String {
-    "Omitted: the index, an entry a line. A name answers whole: a section (fields, computed, \
-answer, trade, pricing), an entry (league, total_res), a category's id; all, everything. \
+    format!(
+        "Omitted: the index, an entry a line. A name answers whole: a section (fields, computed, \
+answer, trade, {}), an entry (league, ages), a category's id; all, everything. \
 \"~resist\": the language's entries whose name or definition matches, whole if ten or fewer, \
-else their lines."
-        .to_string()
+else their lines.",
+        crate::describe::own_listed()
+    )
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -552,6 +554,16 @@ pub(crate) struct SavedSearchSetParams {
 /// as an object, as `search`'s `query.trade` takes it.
 fn string_or_object(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({ "type": ["string", "object", "null"] })
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PolicyClearParams {
+    /// The revision it clears: the policy's `revision` (sync_policy reads
+    /// it), or the one a refusal names.
+    pub(crate) if_revision: i64,
+    #[schemars(description = ACCOUNT)]
+    pub(crate) account: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]

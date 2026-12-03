@@ -323,7 +323,7 @@ fn children_line(id: &str, t: &ChildTally) -> String {
     line
 }
 
-/// A finished job in text (rule 4 of the legibility ruling), the one
+/// A finished job in text (C53), the one
 /// renderer every text path calls: an apply's success as one line with
 /// its child range; a failure in the daemon's own words, then one row
 /// per failed child the layer detailed (C23) — its id, kind and target,
@@ -686,38 +686,6 @@ fn summary_text(counts: &JobCounts, counted: Counted) -> String {
         plural(counts.total, "job", "jobs"),
         parts.join(", ")
     )
-}
-
-/// Re-render the job table once a second until every listed job is
-/// terminal. The list is read as pages, newest first, until one reaches
-/// below the earliest of `ids` (C166).
-pub(crate) async fn watch_table_until_done(client: &mut Client, ids: &[u64]) -> Result<()> {
-    let mut printed_lines = 0usize;
-    let earliest = ids.iter().copied().min().unwrap_or(0);
-    loop {
-        let below = |jobs: &[JobInfo]| jobs.last().is_some_and(|job| job.id < earliest);
-        let (mut jobs, _) = acquisition_verbs::jobs::pages(client, ListState::All, below).await?;
-        jobs.reverse();
-        // Move the cursor up over the previous render and redraw in place.
-        if printed_lines > 0 {
-            print!("\x1b[{printed_lines}A");
-        }
-        let mine: Vec<JobInfo> = jobs.into_iter().filter(|j| ids.contains(&j.id)).collect();
-        for _ in 0..printed_lines {
-            println!("\x1b[2K");
-        }
-        if printed_lines > 0 {
-            print!("\x1b[{printed_lines}A");
-        }
-        print_table(&mine);
-        printed_lines = mine.len() + 1;
-        if mine.iter().all(|j| j.state.is_terminal()) {
-            let done = mine.iter().filter(|j| j.state == JobState::Done).count();
-            println!("\nall jobs finished ({done}/{} done)", mine.len());
-            return Ok(());
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
 }
 
 #[cfg(test)]

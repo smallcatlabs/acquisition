@@ -70,8 +70,8 @@ watches it, and no file of the page changes:
   task posted from inside that frame's callback runs once its rendering
   is done, which stamps its end. In that callback, before the frame
   renders, the frame is held against the document: a keystroke's list
-  and query, a click's whole card (its name, each section, where the item
-  lies) and pick, a head's mark and rows, each row in view drawn at its
+  and query, a click's whole card (its name and frame, block by block
+  each line's kind and text, where the item lies) and pick, a head's mark and rows, each row in view drawn at its
   index times the row's height with the document's content. Where a later answer is drawn before that frame, the act is
   *overtaken*; where the document refuses the form, *refused*; where no
   frame showed it by the scenario's end, *unfinished*.
@@ -183,10 +183,12 @@ PROBE = r"""
   }, true);
 
   // ---- the asks
+  // what an ask carries made on a search, each act as the page made it
+  const made = (ask) => ask.sent.filter((a) => a && a.on).map((a) => a.on.act);
   const carries = (ask, act) => {
-    if (act.kind === 'key') return ask.sent.some((a) => a.edit && a.edit.input === act.input && a.edit.text === act.text);
-    if (act.kind === 'click') return ask.sent.some((a) => a.pick && a.pick.item === act.id);
-    if (act.kind === 'toggle') return ask.sent.some((a) => a.toggle && a.toggle.place === act.place);
+    if (act.kind === 'key') return made(ask).some((a) => a.edit && a.edit.input === act.input && a.edit.text === act.text);
+    if (act.kind === 'click') return made(ask).some((a) => a.pick && a.pick.item === act.id);
+    if (act.kind === 'toggle') return made(ask).some((a) => a.toggle && a.toggle.place === act.place);
     return false;
   };
   const responses = new WeakMap();
@@ -209,7 +211,7 @@ PROBE = r"""
       if (act.kind === 'scroll' || act.ask !== null) continue;
       if (carries(ask, act)) {
         act.ask = ask.i;
-      } else if (act.kind === 'key' && ask.sent.some((a) => a.edit && a.edit.input === act.input)) {
+      } else if (act.kind === 'key' && made(ask).some((a) => a.edit && a.edit.input === act.input)) {
         act.replaced = true;
         end(act, 'overtaken');
       } else {
@@ -410,15 +412,17 @@ PROBE = r"""
     act.faults.push(...v.faults);
     if (act.kind === 'click') {
       if (drawn.pick !== act.id) act.faults.push(`the pick is ${drawn.pick}, not ${act.id}`);
-      // the card drawn whole against the document's: its name, each
-      // section's kind and lines, and where the item lies
+      // the card drawn whole against the document's: its name, its
+      // frame, block by block each line's kind and text, and where the
+      // item lies
       const card = $('card');
       const shown = JSON.stringify([
         Array.from(card.querySelectorAll('.name'), (e) => e.textContent),
-        Array.from(card.querySelectorAll('.section'), (e) => [e.dataset.kind, ...Array.from(e.children, (p) => p.textContent)]),
+        card.dataset.frame ?? null,
+        Array.from(card.querySelectorAll('.block'), (b) => Array.from(b.children, (p) => [p.dataset.kind, p.textContent])),
         card.querySelector('.lies') ? card.querySelector('.lies').textContent : null]);
-      const meant = drawn.card && JSON.stringify([drawn.card.name,
-        drawn.card.sections.map((section) => [section.kind, ...section.lines]), drawn.card.lies]);
+      const meant = drawn.card && JSON.stringify([drawn.card.name, drawn.card.frame ?? null,
+        drawn.card.blocks.map((block) => block.lines.map((line) => [line.kind, line.text])), drawn.card.lies]);
       if (shown !== meant) act.faults.push('the card drawn is not the card of the item clicked');
       const el = $('body').querySelector(`.row.item[data-id="${CSS.escape(act.id)}"]`);
       if (el && !el.classList.contains('picked')) act.faults.push('the row clicked is not marked picked');

@@ -9,8 +9,8 @@
 //! named-pipe server, the lifecycle (`daemon/life.rs`), and the sessions — `daemon.rs`'s
 //! `Sessions`, logged in by `daemon/login.rs` and refreshed by
 //! `daemon/refresh.rs`). The only GGG
-//! sender. It links the protocol crate and the store, never the client
-//! crate, the planner or a frontend — `tools/arch-check.sh` refuses the
+//! sender. It links the protocol crate, the store and the transport crate
+//! (C1, C161), never the client crate, the planner or a frontend — `tools/arch-check.sh` refuses the
 //! edges — and no package but this one names it, so "never in-process
 //! with the daemon" (C13) is a Cargo fact.
 //!

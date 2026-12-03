@@ -16,7 +16,7 @@ use crate::daemon::*;
 use acquisition_protocol::status::RailsStatus;
 use acquisition_store::jobs::daemon_db_path;
 
-// ---- L0 live-test rails (`rails.rs`) ------------------------------------
+// ---- The rails (`rails.rs`) ---------------------------------------------
 
 /// `DaemonStatus`'s rails, as a frontend reads them: `halted` is the
 /// halt's bare cause.
@@ -302,7 +302,7 @@ fn the_ceiling_turns_jobs_away_after_and_at_the_pick() {
             name: "a_halt_after_the_pick_leaves_the_job_waiting",
             max_sends: 1,
             sessions: logged_in_sessions,
-            accounts: &["test-user"],
+            accounts: &[TEST_ID],
             script: vec![token_answer("200 OK", TOKEN_HEADERS, None)],
             halted: "ceiling: 1 of 1",
             wire: &["POST"],
@@ -311,7 +311,7 @@ fn the_ceiling_turns_jobs_away_after_and_at_the_pick() {
             name: "a_halt_after_the_pick_leaves_a_refreshing_job_waiting",
             max_sends: 1,
             sessions: two_accounts,
-            accounts: &["test-user", "other"],
+            accounts: &[TEST_ID, OTHER_ID],
             script: vec![token_answer("200 OK", TOKEN_HEADERS, None)],
             halted: "ceiling: 1 of 1",
             wire: &["POST"],
@@ -320,7 +320,7 @@ fn the_ceiling_turns_jobs_away_after_and_at_the_pick() {
             name: "a_ceiling_of_none_leaves_the_job_waiting",
             max_sends: 0,
             sessions: logged_in_sessions,
-            accounts: &["test-user"],
+            accounts: &[TEST_ID],
             script: vec![],
             halted: "ceiling: 0 sends allowed",
             wire: &[],
@@ -532,7 +532,7 @@ fn a_cancel_before_the_halt_parks_the_job_concludes_it_cancelled() {
     .jobs_db(JobDb::open(&daemon_db_path(&dir)).unwrap())
     .run(|mut door| async move {
         let (arrived, release) = door.held();
-        let id = door.submit("profile", Some("test-user")).await;
+        let id = door.submit("profile", Some(TEST_ID)).await;
         cancelled.lock().unwrap().push(id);
         tokio::time::timeout(HANG, arrived)
             .await
@@ -575,7 +575,7 @@ fn a_blocked_token_post_leaves_the_job_waiting() {
         .sessions(logged_in_sessions())
         .jobs_db(JobDb::open(&daemon_db_path(&dir)).unwrap())
         .run(|mut door| async move {
-            let id = door.submit("profile", Some("test-user")).await;
+            let id = door.submit("profile", Some(TEST_ID)).await;
             parked.lock().unwrap().push(id);
             door.settle().await;
             assert_waiting(&mut door, id, "the blocked refresh's job").await;
@@ -614,8 +614,8 @@ fn a_parked_whoami_is_not_picked_again_while_halted() {
     .run(|mut door| async move {
         let (arrived, release) = door.held();
         let mut jobs = Vec::new();
-        for account in ["test-user", "other"] {
-            jobs.push((account, door.submit("whoami", Some(account)).await));
+        for (account, id) in [("test-user", TEST_ID), ("other", OTHER_ID)] {
+            jobs.push((account, door.submit("whoami", Some(id)).await));
         }
         tokio::time::timeout(HANG, arrived)
             .await

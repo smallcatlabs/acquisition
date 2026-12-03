@@ -23,9 +23,11 @@ pub struct RefusedBodies {
 }
 
 impl RefusedBodies {
-    /// The store's listing of its refused bodies, at most `limit`, each
-    /// row's fetch said as an age at `now`, the answer's time (C53).
-    pub fn read(store: &Store, limit: usize, now: i64) -> anyhow::Result<RefusedBodies> {
+    /// The store's listing of its refused bodies, newest first, at most
+    /// `limit` (the store's bound when none is given, C53), each row's
+    /// fetch said as an age at `now`, the answer's time (C53).
+    pub fn read(store: &Store, limit: Option<usize>, now: i64) -> anyhow::Result<RefusedBodies> {
+        let limit = limit.unwrap_or(acquisition_store::bound::LISTED);
         let rows: Vec<Refused> = store
             .refused_list(limit)?
             .into_iter()

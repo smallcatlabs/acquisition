@@ -7,7 +7,7 @@ use acquisition_search::sockets::SOCKET_WORDS;
 use acquisition_search::trade::catalogue::{self, FILTERS_JSON};
 use acquisition_search::{Node, Translation};
 use acquisition_window::document::{Control, FormGroup};
-use acquisition_window::form::{Asks, Folded, NO, NO_CHOICE, OWN, Texts, Told, YES, fold};
+use acquisition_window::form::{Asks, Folded, NO, OWN, Takes, Texts, Told, YES, fold};
 use serde_json::{Value, json};
 
 use crate::world::world;
@@ -295,57 +295,70 @@ fn sockets_by_colour_a_link_group_and_two_filters_mean_what_the_translation_writ
     );
 }
 
-/// A text no input of a site filter can read never refuses the form: its
-/// line alone is told, in the translation's words, and filters nothing.
+/// A text an input of a site filter cannot read as its kind is a slip,
+/// whichever input holds it: the form makes no query, and the refusal
+/// names the input, with what it holds and no key of the site's query in
+/// its words. A number box reads a number the search reads and a choice
+/// one of its choices, so the translation is handed no value of another
+/// kind and tells no line it holds none, and a slip is written nowhere,
+/// so the rest of the form is told as it is alone.
 #[test]
-fn a_text_a_site_line_cannot_read_is_told_of_that_line_and_filters_nothing() {
+fn a_text_a_site_filter_cannot_read_as_its_kind_is_a_refusal_naming_its_input() {
     for group in acquisition_window::form::groups() {
         for line in &group.lines {
-            if !matches!(line.asks, Asks::Site { .. }) {
+            let Asks::Site { path, .. } = &line.asks else {
                 continue;
-            }
+            };
             for input in &line.inputs {
-                for junk in ["abc", "-", "1,000", "1e999", "\"", "\\ (", "tr ue"] {
-                    let folded = form(&[(&input.name, junk)]);
-                    let meant = folded
+                let slips: &[&str] = match input.takes {
+                    Takes::Number => &["abc", "-", "1,000", "1e999", "\"", "\\ (", "tr ue"],
+                    // a choice is read by its value, never its words
+                    Takes::OneOf(_) => &["abc", "Yes", "\"", "tr ue"],
+                    // a free text is read as itself (`Asks::Words`'s
+                    // test); no filter of this capture takes one and runs
+                    Takes::Text => continue,
+                    Takes::Query => panic!("{}: a site filter is no query box", input.name),
+                };
+                for slip in slips {
+                    let folded = form(&[(&input.name, slip)]);
+                    let refusal = folded
                         .meant
-                        .unwrap_or_else(|refusal| panic!("{} {junk:?}: {refusal:?}", input.name));
-                    assert_eq!(meant.text(), "", "{} {junk:?}", input.name);
-                    let told: Vec<(&str, bool)> = folded
-                        .told
-                        .iter()
-                        .map(|(line, told)| (line.as_str(), told.runs))
-                        .collect();
-                    assert_eq!(
-                        told,
-                        [(line.name.as_str(), false)],
-                        "{} {junk:?}",
-                        input.name
-                    );
+                        .clone()
+                        .expect_err(&format!("{} {slip:?}", input.name));
+                    assert_eq!(refusal.input, input.name, "{slip:?}");
+                    let words = &refusal.error.message;
                     assert!(
-                        !folded.told[&line.name].words.is_empty(),
-                        "{} {junk:?}",
+                        words.contains(&format!("`{}`", slip.trim())),
+                        "{} {slip:?}: {words}",
                         input.name
                     );
+                    for key in path.iter().map(String::as_str).chain(input.key) {
+                        assert!(
+                            !words.contains(&format!("`{key}`")) && !words.contains(&line.name),
+                            "{} {slip:?}: {words}",
+                            input.name
+                        );
+                    }
+                    assert!(folded.told.is_empty(), "{} {slip:?}", input.name);
+                    assert!(folded.filters(), "{} {slip:?}: a text is typed", input.name);
                 }
             }
         }
     }
-    // the rest of the form stands: another line's bound still filters,
-    // and the words name what was typed
+    // a slip is written nowhere: beside it, another line's bound is read
+    // and told as it is alone, and the refusal still stands
     let folded = form(&[
         ("misc_filters.quality.min", "abc"),
-        ("misc_filters.ilvl.max", "10"),
+        ("misc_filters.ilvl.min", "9"),
+        ("misc_filters.ilvl.max", "3"),
     ]);
-    let alone = translated(&site("misc_filters", "ilvl", json!({ "max": 10 })));
-    assert_eq!(folded.meant.unwrap().text(), alone.text);
-    let told = &folded.told["misc_filters.quality"];
-    assert!(
-        !told.runs && told.words.iter().any(|words| words.contains("abc")),
-        "{told:?}"
-    );
-    // alone, it is no filter at all
-    assert!(!form(&[("misc_filters.quality.min", "1,000")]).filters());
+    let alone = form(&[
+        ("misc_filters.ilvl.min", "9"),
+        ("misc_filters.ilvl.max", "3"),
+    ]);
+    assert!(!alone.told.is_empty(), "a pair that runs backwards is told");
+    assert_eq!(folded.told, alone.told);
+    assert_eq!(folded.meant.unwrap_err().input, "misc_filters.quality.min");
 }
 
 fn printed(query: &str) -> String {
@@ -441,16 +454,10 @@ fn an_own_flag_means_its_term_at_yes_the_not_of_it_at_no_and_nothing_at_any() {
             "{}",
             row.name
         );
-        // a text that is none of the three is told, and filters nothing
-        let (text, told) = means("maybe");
-        assert_eq!(text, "", "{}", row.name);
-        assert_eq!(
-            told.get(row.name),
-            Some(&Told {
-                runs: false,
-                words: vec![NO_CHOICE.to_string()]
-            })
-        );
+        // a text that is none of the three is a slip, which names it
+        let slipped = form(&[(row.name, "maybe")]);
+        assert_eq!(slipped.meant.unwrap_err().input, row.name);
+        assert!(slipped.told.is_empty(), "{}", row.name);
     }
     assert!(flags > 0);
     // its choices are the site's own flags', by value and by label

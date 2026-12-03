@@ -258,8 +258,8 @@ fn an_account_that_cannot_be_picked_says_which_failure_and_lists_the_accounts() 
     let report = sole_json(&out);
     assert_eq!(report["kind"], "ambiguous_account", "{report}");
     assert_eq!(
-        report["accounts"],
-        json!(["Alice#1234", "Bob#5678"]),
+        harness::usernames(&report["accounts"]),
+        ["Alice#1234", "Bob#5678"],
         "{report}"
     );
     assert!(report["error"].is_string(), "{report}");
@@ -282,7 +282,10 @@ fn an_account_that_cannot_be_picked_says_which_failure_and_lists_the_accounts() 
     assert_eq!(job.status.code(), Some(1), "{job:?}");
     let refused = sole_json(&job);
     assert_eq!(refused["kind"], "ambiguous_account", "{refused}");
-    assert_eq!(refused["accounts"], json!(["Alice#1234", "Bob#5678"]));
+    assert_eq!(
+        harness::usernames(&refused["accounts"]),
+        ["Alice#1234", "Bob#5678"]
+    );
     let status = sole_json(&acq(&base, &["daemon", "status", "--json"]));
     assert_eq!(
         status["running"],
@@ -426,9 +429,9 @@ fn an_account_that_cannot_be_picked_says_which_failure_and_lists_the_accounts() 
     golden(file!(), "account_to_pick_every_path", &t);
 
     // the three kinds told apart (C121): a name no login made is
-    // `unknown_account`, on a store verb and on a job verb with a daemon
-    // up; an account the index holds with no session is the daemon's
-    // `not_logged_in`; and so is no account known at all
+    // `unknown_account`, on a store verb and on a job verb alike, the
+    // door's with a daemon up; an account the index holds with no session
+    // is the daemon's `not_logged_in`; and so is no account known at all
     let (_daemon, _pid) = start_daemon(&base);
     for (args, kind) in [
         (
@@ -448,14 +451,6 @@ fn an_account_that_cannot_be_picked_says_which_failure_and_lists_the_accounts() 
         assert_eq!(out.status.code(), Some(1), "{args:?}: {out:?}");
         assert_eq!(sole_json(&out)["kind"], kind, "{args:?}: {}", text(&out));
     }
-    // the daemon's own refusal says the account in the request's words,
-    // and the CLI adds its way on by the kind, as for its own
-    let mut t = Transcript::new(&base);
-    t.run(
-        &["--account", "Missing", "profile"],
-        &["no account matches \"Missing\"", "(see `acq accounts`)"],
-    );
-    golden(file!(), "a_daemons_unknown_account", &t);
     let none = harness::scratch("seat-account-none");
     let out = sole_json(&acq(&none.0, &["--json", "tabs"]));
     assert_eq!(out["kind"], "not_logged_in", "{out}");
@@ -477,8 +472,8 @@ fn stderr(out: &std::process::Output) -> String {
 /// one stream, and nothing it printed said which account the job ran as:
 /// with a store known beside the login, the job verbs took the login
 /// silently while every offline verb refused. Stdout is the payload
-/// alone; progress is stderr's and names the account; the JSON outcome
-/// carries the job's id and account.
+/// alone; progress is stderr's and names the account as the job holds
+/// it, by its id; the JSON outcome carries the job's id and account.
 #[test]
 fn a_job_verb_prints_its_answer_alone_and_says_whose_job_it_was() {
     let scratch = harness::scratch("seat-job");
@@ -488,22 +483,21 @@ fn a_job_verb_prints_its_answer_alone_and_says_whose_job_it_was() {
 
     // C165: the waited job's last line says when it was submitted,
     // started and finished
+    let id = harness::indexed_id(&base, "alice");
     let mut t = Transcript::new(&base);
-    let out = t.run(
-        &["profile"],
-        &["(alice): done; submitted ", ", started ", ", finished "],
-    );
+    let done = format!("({id}): done; submitted ");
+    let out = t.run(&["profile"], &[&done, ", started ", ", finished "]);
     assert!(out.status.success(), "{}", text(&out));
     let payload: Value = serde_json::from_str(&stdout(&out))
         .unwrap_or_else(|e| panic!("stdout is not the payload alone ({e}):\n{}", stdout(&out)));
     assert_eq!(payload["body"]["name"], "alice", "{payload}");
     let progress = stderr(&out);
-    assert!(progress.contains("(alice): done"), "{progress}");
+    assert!(progress.contains(&format!("({id}): done")), "{progress}");
     golden(file!(), "a_job_verbs_progress_names_the_account", &t);
 
     let outcome = sole_json(&acq(&base, &["profile", "--json"]));
     assert_eq!(outcome["outcome"], "success", "{outcome}");
-    assert_eq!(outcome["account"], "alice", "{outcome}");
+    assert_eq!(outcome["account"], id.as_str(), "{outcome}");
     assert!(outcome["job_id"].is_u64(), "{outcome}");
 }
 
@@ -520,6 +514,7 @@ fn c165_a_failed_fetch_offers_the_listing_that_names_its_target() {
     let (_daemon, _pid) = start_daemon(&base);
     let _login = login(&base, "alice");
 
+    let id = harness::indexed_id(&base, "alice");
     let out = acq(&base, &["stash", "no-such-tab", "--json"]);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let doc = sole_json(&out);
@@ -535,7 +530,7 @@ fn c165_a_failed_fetch_offers_the_listing_that_names_its_target() {
         json!([
             "acq",
             "--account",
-            "alice",
+            id.as_str(),
             "submit",
             "stashes",
             "--params",
@@ -549,7 +544,9 @@ fn c165_a_failed_fetch_offers_the_listing_that_names_its_target() {
         &["stash", "no-such-tab"],
         &[
             "returned 404",
-            "GGG has nothing there now; fetch what lists it again: `acq --account alice submit stashes",
+            &format!(
+                "GGG has nothing there now; fetch what lists it again: `acq --account {id} submit stashes"
+            ),
         ],
     );
     assert_eq!(out.status.code(), Some(1), "{out:?}");
@@ -3624,13 +3621,21 @@ fn the_version_line_names_the_provider() {
     );
 }
 
-/// A job verb with no login started a daemon, was refused "not logged
-/// in" and said nothing of the daemon it left running. The spawn is the
-/// ruling's; the refusal says a daemon started and how to see or end it.
+/// C3, the owner's ruling on #300: a job verb with no account known is
+/// refused at the door as a reading verb is, and spawns none; one whose
+/// account holds no session still spawns, the daemon the judge of a
+/// session, and its refusal says a daemon started and how to see or end
+/// it.
 #[test]
-fn a_job_verb_refused_for_want_of_a_login_says_a_daemon_started() {
+fn a_job_verb_with_no_account_known_spawns_none_and_one_with_no_session_says_a_daemon_started() {
     let dir = harness::scratch("spawned-unsaid");
     let base = &dir.0;
+    let running = || sole_json(&acq(base, &["daemon", "status", "--json"]))["running"].clone();
+    let out = acq(base, &["profile", "--json"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert_eq!(sole_json(&out)["kind"], "not_logged_in");
+    assert_eq!(running(), json!(false), "a daemon was spawned");
+    harness::known(base, "Alice#1234");
     let out = acq(base, &["profile"]);
     assert!(!out.status.success());
     // Stays a literal: one refusal line, which a golden holds no better.
@@ -3639,8 +3644,7 @@ fn a_job_verb_refused_for_want_of_a_login_says_a_daemon_started() {
         said.contains("not logged in") && said.contains("a daemon was started"),
         "{said}"
     );
-    let status = sole_json(&acq(base, &["daemon", "status", "--json"]));
-    assert_eq!(status["running"], json!(true), "{status}");
+    assert_eq!(running(), json!(true));
     let stopped = sole_json(&acq(base, &["daemon", "stop", "--json"]));
     assert_eq!(stopped["stopped"], json!(true), "{stopped}");
 }
@@ -4402,5 +4406,30 @@ fn the_first_policy_a_show_offers_is_the_create_as_its_account() {
         );
         assert!(!out.status.success(), "{}", text(&out));
     }
+    // a clear's refusal offers the clear at the revision that stands, and
+    // the clear prints the revision it left and the write that undoes it
+    let out = t.run(
+        &[
+            "policy",
+            "clear",
+            "--if-revision",
+            "7",
+            "--account",
+            "Alice#1234",
+        ],
+        &["acq policy clear --account 'Alice#1234' --if-revision 1"],
+    );
+    assert!(!out.status.success(), "{}", text(&out));
+    let out = t.run(
+        &["policy", "clear", "--account", "Alice#1234"],
+        &["sync policy cleared at revision 2", "--if-revision 0"],
+    );
+    assert!(out.status.success(), "{}", text(&out));
+    // a clear with none stored says so, and when one was cleared
+    let out = t.run(
+        &["policy", "clear", "--account", "Alice#1234"],
+        &["no sync policy is set", "cleared at revision 2"],
+    );
+    assert!(!out.status.success(), "{}", text(&out));
     golden(file!(), "a_policy_write_refused_for_its_revision", &t);
 }

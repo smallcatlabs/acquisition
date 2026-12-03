@@ -11,9 +11,10 @@ rewrites this file, and it holds no history.
 Stage 0 is closed: `python3 -I tools/ask-times.py` builds the synthetic
 worlds and times the asks, and what it printed is the baseline, the
 first block of `audits/hindsight-2026-12/ASK-TIMES.md`. Nothing of the
-programme's three changes is built yet. The branch is local and
-unpushed, and no other session works in this repository (the owner,
-2026-12-02), so the tree and the machine are this branch's.
+programme's three changes is built yet. The branch is on `origin`, and
+a push follows each green gate. No other session works in this
+repository (the owner, 2026-12-02), so the tree and the machine are
+this branch's; `main` moves on another machine.
 
 ## Next
 

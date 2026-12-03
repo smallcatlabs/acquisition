@@ -107,10 +107,11 @@
 //!     names as gone, so it advances the revision — and the highest
 //!     response id does not move when rows are deleted, so that prune
 //!     brings the stamped counter with it or writes a response of its own
-//!     (`decisions/store.md`, "Parked").
+//!     (issue #43).
 //!   - A facts file deleted and refetched, or restored from a copy, counts
 //!     from an earlier number again, so the revision carries the time the
-//!     highest response was recorded beside its id (B2, `search/LEDGER.md`):
+//!     highest response was recorded beside its id (`search/LEDGER.md`,
+//!     row 11, B2):
 //!     no schema change, `fetched_at` being every
 //!     response's since the first version. An id the file itself carried
 //!     would travel with a copy and miss the restore. Not covered: two
@@ -271,7 +272,7 @@ pub struct CorpusItem {
     pub league: Option<String>,
     pub location_kind: String,
     pub location_id: String,
-    /// The array the item came from; `None` on a row from before facts v4.
+    /// The array the item came from; `None` on a row older than the column.
     pub container: Option<String>,
     /// The item this one is socketed in.
     pub socketed_in: Option<String>,

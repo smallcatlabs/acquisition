@@ -7,18 +7,17 @@ use acquisition_search::SearchError;
 use acquisition_search::answer::{Request, Scope};
 use acquisition_search::corpus::{Basis, Corpus, Held, Holder, REALMS, Realm, reread};
 use acquisition_search::places::{Kind, Reading};
-use acquisition_search::show::Part;
 use acquisition_store::{Annotations, Store};
 
 use crate::columns::{self, Values};
 use crate::document::{
-    Body, Card, Control, Document, Drawn, FormGroup, FormInput, FormLine, LeagueChoice, List, Row,
-    SearchTab, Section, StatGroup, StatSection,
+    Body, Card, Control, Document, Drawn, FormGroup, FormInput, FormLine, LeagueChoice, List,
+    Refused, Row, SearchTab, StatGroup, StatSection,
 };
-use crate::form::{self, Asks, Folded, Meant, Takes, Told};
+use crate::form::{self, Asks, Folded, Meant, Refusal, Takes, Told};
 use crate::kept::Kept;
 use crate::outline::{self, Counted, Items, Listing, Outline, Segment, Stood, Stretch, Under};
-use crate::state::{Act, Ask, At, By, League, Move, Search, State, Wanted};
+use crate::state::{Act, Ask, At, By, League, Move, Search, SearchAct, State, Wanted};
 use crate::stats;
 
 /// The key of the places counted under a query: the corpus's basis, the
@@ -65,10 +64,17 @@ impl Window {
     ///    every part of it from that one corpus. An ask whose state is
     ///    refused throughout reads no corpus.
     ///
-    /// **An act.** `Edit`, `Heading`, `Group`, `Stat`, `Kind`, `Remove`,
-    /// `Order`, `AddColumn`, `RemoveColumn`, `By`, `League` and `Pick`
-    /// change the search shown or
-    /// where the window stands, by the state's own mutators. `Toggle` flips a place of the list as the acts before
+    /// **An act.** `League` changes where the window stands, and
+    /// `AddSearch`, `ShowSearch`, `NameSearch` and `CloseSearch` change
+    /// the searches, each naming a search by its key but the first
+    /// (`State::add_search` and the rest). Every other act is made on a
+    /// search and names it (`Act::On`): it is done only where the search
+    /// it names is the one shown as the acts before left the state, and
+    /// otherwise changes nothing, so an edit made on a search before it
+    /// was closed, or before another was added, lands on no other
+    /// search. Done, `Edit`, `Heading`, `Group`, `Stat`, `Kind`,
+    /// `Remove`, `Order`, `AddColumn`, `RemoveColumn`, `By` and `Pick`
+    /// change the search shown by the state's own mutators. `Toggle` flips a place of the list as the acts before
     /// it left it: whether it is a folder is the counted places' to say
     /// ([`Counted::spot`]), whether a filter is in hand the fold's
     /// (`Folded::filters`). A place that list does not hold changes
@@ -92,8 +98,9 @@ impl Window {
     /// and reveal it. The columns are Name, Price and the list's values
     /// (`columns::Values`, one list for every stretch); a row's cells are
     /// made from the row and the item as `show` gives it, by id from the
-    /// corpus (`Corpus::shown`; `columns::cells`), and the card from the
-    /// same.
+    /// corpus (`Corpus::shown`; `columns::cells`). The card is the
+    /// picked row's item whole, drawn as GGG's item template draws it
+    /// (`acquisition_search::panel`): no shown item is asked for it.
     ///
     /// **A moving store.** Where the store moves while an ask
     /// reads it, the whole answer is made again, as the search reads
@@ -139,48 +146,48 @@ impl Window {
         let mut reveal = None;
         // a move's row is revealed while no later act changes the state
         for act in &ask.acts {
-            let before = (!matches!(act, Act::Move(_))).then(|| state.clone());
-            match act {
-                Act::Edit { input, text } => state.search_mut().edit(input, text),
-                Act::Heading { group } => state.search_mut().heading(group),
-                Act::Group { kind } => state.search_mut().add_group(kind),
-                Act::Stat { id, group } => state.search_mut().add_stat(id, group.as_deref()),
-                Act::Kind { group, kind } => state.search_mut().set_kind(group, kind),
-                Act::Remove { line } => state.search_mut().remove(line),
-                Act::Order { column } => state.search_mut().order_by(column),
-                Act::AddColumn { id } => state.search_mut().add_column(id),
-                Act::RemoveColumn { id } => state.search_mut().remove_column(id),
-                Act::By(by) => state.search_mut().lay_out(*by),
-                Act::League(league) => state.stand_in(league),
-                Act::Pick { item } => state.search_mut().pick_item(Some(item.clone())),
-                Act::Toggle { place } => {
-                    if let Some(listed) = lists.listed(&state)?
-                        && let Some(spot) = listed.counted.spot(place)
-                    {
-                        let (folder, filtered) =
-                            (spot.kind == Kind::Folder, listed.meant.filters());
-                        state.search_mut().toggle(place, folder, filtered);
-                    }
+            let before = (!matches!(
+                act,
+                Act::On {
+                    act: SearchAct::Move(_),
+                    ..
                 }
-                Act::Move(by) => {
-                    if let Some(listed) = lists.listed(&state)?
-                        && let Some((row, id)) = listed.moved(state.search(), *by)?
-                    {
-                        state.search_mut().pick_item(Some(id));
+            ))
+            .then(|| state.clone());
+            match act {
+                Act::On { search, act } if *search == state.shown().to_string() => {
+                    if let Some(row) = lists.act(&mut state, act)? {
                         reveal = Some(row);
                     }
                 }
+                // made on a search not shown as its turn comes: not done
+                Act::On { .. } => {}
+                Act::League(league) => state.stand_in(league),
+                Act::AddSearch => state.add_search(),
+                Act::ShowSearch { search } => state.show_search(search),
+                Act::NameSearch { search, name } => state.name_search(search, name),
+                Act::CloseSearch { search } => state.close_search(search),
             }
             if before.is_some_and(|before| before != state) {
                 reveal = None;
             }
         }
+        // the one fold of the form: the query the list is asked under, the
+        // form drawn and what the list says of itself are all made of it
         let folded = state.search().fold();
+        let drawn_form = form(state.search(), &folded);
         let body = match (state.league(), &folded.meant) {
             (None, _) => Body::Choose,
-            (Some(_), Err(refusal)) => Body::Refused(refusal.clone()),
-            (Some(_), Ok(_)) => match lists.listed(&state)? {
-                Some(listed) => Body::Drawn(Box::new(listed.drawn(&state, ask.rows, reveal, now)?)),
+            (Some(_), Err(refusal)) => Body::Refused(Refused {
+                says: refused_says(&drawn_form, refusal),
+                refusal: refusal.clone(),
+            }),
+            (Some(_), Ok(_)) => match lists.listed(&state, &folded)? {
+                Some(listed) => {
+                    let mut drawn = listed.drawn(&state, ask.rows, reveal, now)?;
+                    drawn.says = says(&drawn_form, drawn.items);
+                    Body::Drawn(Box::new(drawn))
+                }
                 None => Body::Choose,
             },
         };
@@ -190,13 +197,14 @@ impl Window {
             searches: state
                 .searches()
                 .iter()
-                .enumerate()
-                .map(|(at, search)| SearchTab {
+                .map(|search| SearchTab {
+                    key: search.key().to_string(),
                     name: search.name().to_string(),
-                    shown: at == state.shown(),
+                    shown: search.key() == state.shown(),
                 })
                 .collect(),
-            form: form(state.search(), &folded),
+            search: state.shown().to_string(),
+            form: drawn_form,
             by: state.search().by(),
             body,
         })
@@ -213,17 +221,57 @@ struct Lists<'w> {
 }
 
 impl Lists<'_> {
-    /// The list of `state` as it stands: none with no league or a form
-    /// that makes no query. The corpus is the holder's for the league's
+    /// `act` done on the search `state` shows (`Window::ask`'s doc, "An
+    /// act"): the row a move lands on, where it is one.
+    fn act(&mut self, state: &mut State, act: &SearchAct) -> Result<Option<usize>, SearchError> {
+        let search = state.search_mut();
+        match act {
+            SearchAct::Edit { input, text } => search.edit(input, text),
+            SearchAct::Heading { group } => search.heading(group),
+            SearchAct::Group { kind } => search.add_group(kind),
+            SearchAct::Stat { id, group } => search.add_stat(id, group.as_deref()),
+            SearchAct::Kind { group, kind } => search.set_kind(group, kind),
+            SearchAct::Remove { line } => search.remove(line),
+            SearchAct::Order { column } => search.order_by(column),
+            SearchAct::AddColumn { id } => search.add_column(id),
+            SearchAct::RemoveColumn { id } => search.remove_column(id),
+            SearchAct::By(by) => search.lay_out(*by),
+            SearchAct::Pick { item } => search.pick_item(Some(item.clone())),
+            SearchAct::Toggle { place } => {
+                if let Some(listed) = self.listed(state, &state.search().fold())?
+                    && let Some(spot) = listed.counted.spot(place)
+                {
+                    let (folder, filtered) = (spot.kind == Kind::Folder, listed.meant.filters());
+                    state.search_mut().toggle(place, folder, filtered);
+                }
+            }
+            SearchAct::Move(by) => {
+                if let Some(listed) = self.listed(state, &state.search().fold())?
+                    && let Some((row, id)) = listed.moved(state.search(), *by)?
+                {
+                    state.search_mut().pick_item(Some(id));
+                    return Ok(Some(row));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// The list of `state` as it stands, whose form folds to `folded`:
+    /// none with no league or a form that makes no query. The corpus is the holder's for the league's
     /// realm, the listing kept under it and the league, the counted
     /// places under the corpus, the listing and the query, and the list
     /// of values under the corpus, the counted places, the order and the
     /// columns a person added.
-    fn listed(&mut self, state: &State) -> Result<Option<Listed<'_>>, SearchError> {
+    fn listed(
+        &mut self,
+        state: &State,
+        folded: &Folded,
+    ) -> Result<Option<Listed<'_>>, SearchError> {
         let Some(league) = state.league() else {
             return Ok(None);
         };
-        let Ok(meant) = state.search().fold().meant else {
+        let Ok(meant) = folded.meant.clone() else {
             return Ok(None);
         };
         let live = Request {
@@ -424,6 +472,7 @@ impl Listed<'_> {
             basis: self.corpus.basis.clone(),
             query: self.meant.text().to_string(),
             items: self.counted.items(),
+            says: Vec::new(),
             list: List {
                 key: self.key(search, &outline),
                 columns: columns::heads(self.values, search),
@@ -432,10 +481,7 @@ impl Listed<'_> {
                 reveal,
             },
             pick: picked.map(|held| held.item.facts.id.clone()),
-            card: picked
-                .map(|held| self.card(held, now))
-                .transpose()?
-                .flatten(),
+            card: picked.map(card),
         })
     }
 
@@ -458,48 +504,20 @@ impl Listed<'_> {
         }
         format!("{:016x}", hasher.finish())
     }
+}
 
-    /// The picked item's card: its sections, none empty, and where it
-    /// lies (`Card`).
-    fn card(&self, held: &Held, now: i64) -> Result<Option<Card>, SearchError> {
-        let Some(shown) = self.corpus.shown(&held.item.facts.id, now)? else {
-            return Ok(None);
-        };
-        let displays = shown.displays();
-        let joined = |parts: Vec<Part>| parts.into_iter().map(|p| p.text).collect::<String>();
-        let mut sections = Vec::new();
-        let mut section = |kind: &str, line: String| {
-            if line.is_empty() {
-                return;
-            }
-            match sections.last_mut() {
-                Some(Section { kind: last, lines }) if last == kind => lines.push(line),
-                _ => sections.push(Section {
-                    kind: kind.to_string(),
-                    lines: vec![line],
-                }),
-            }
-        };
-        for at in 0..shown.item.properties.len() {
-            section("property", joined(displays.property_row(at)));
-        }
-        section("item_level", joined(displays.item_level_row()));
-        section("requirement", joined(displays.requires_row()));
-        for line in &shown.lines {
-            section(&line.line.source, line.line.text.clone());
-        }
-        let item = &shown.item;
-        if let Some(note) = &item.note {
-            section("note", note.clone());
-        }
-        Ok(Some(Card {
-            id: item.facts.id.clone(),
-            name: columns::names(&item.name, &item.typeline),
-            rarity: item.rarity.clone(),
-            icon: item.icon.clone(),
-            sections,
-            lies: lies(&held.place),
-        }))
+/// The picked item's card: its panel, of the corpus's row whole
+/// (`held.item`), so no shown item is asked of the corpus; its name, its
+/// frame and its art; and where it lies.
+fn card(held: &Held) -> Card {
+    let item = &held.item;
+    Card {
+        id: item.facts.id.clone(),
+        name: columns::names(&item.name, &item.typeline),
+        frame: item.frame.clone(),
+        icon: item.icon.clone(),
+        blocks: acquisition_search::panel::panel(item),
+        lies: lies(&held.place),
     }
 }
 
@@ -547,6 +565,107 @@ fn leagues(store: &Store, shown: Option<&League>) -> Result<Vec<LeagueChoice>, S
         }
     }
     Ok(leagues)
+}
+
+/// What a drawn list says of itself (`Drawn::says`), in order, read off
+/// the form as drawn (`drawn`, made of the fold the list's query is): for
+/// each line that holds a text, and each stat group a person added or a
+/// stat of one whose group runs, that the search does not run it, by the
+/// label the form draws it under and with what it is told; then, where
+/// the list holds no item (`items`), that no item matches.
+fn says(drawn: &[FormGroup], items: usize) -> Vec<String> {
+    let not_run = |label: &str, told: &Told| {
+        let words = told.words.join(" ");
+        match words.is_empty() {
+            true => format!("{label} is not run, so this list leaves it out."),
+            false => format!("{label} is not run, so this list leaves it out: {words}"),
+        }
+    };
+    fn off(told: &Option<Told>) -> Option<&Told> {
+        told.as_ref().filter(|told| !told.runs)
+    }
+    let mut says = Vec::new();
+    for group in drawn {
+        for line in &group.lines {
+            let holds = line
+                .inputs
+                .iter()
+                .any(|input| !input.text.trim().is_empty());
+            if let Some(told) = off(&line.told).filter(|_| holds) {
+                says.push(not_run(&line.label, told));
+            }
+        }
+        let Some(section) = &group.stats else {
+            continue;
+        };
+        for held in &section.groups {
+            // a group not run says it for its stats, whose own words say
+            // only that their group is not run
+            if let Some(told) = off(&held.told) {
+                says.push(not_run(kind_words(section, held.kind), told));
+                continue;
+            }
+            for line in &held.lines {
+                if let Some(told) = off(&line.told) {
+                    says.push(not_run(&line.label, told));
+                }
+            }
+        }
+    }
+    if items == 0 {
+        says.push(NO_MATCH.to_string());
+    }
+    says
+}
+
+/// What a list that holds no item says.
+pub const NO_MATCH: &str = "No item matches this search.";
+
+/// The words a stat group of `kind` is drawn by: the kind's words the
+/// section offers it under, else the kind as the site spells it.
+fn kind_words(section: &StatSection, kind: &'static str) -> &'static str {
+    section
+        .kinds
+        .iter()
+        .find(|(offered, _)| *offered == kind)
+        .map_or(kind, |(_, words)| *words)
+}
+
+/// What a refused search says over its list (`Refused::says`), read off
+/// the form as drawn (`drawn`, made of the fold that refused): that it
+/// is not run until the input refused can be read, by the label the form
+/// draws that input's line under and the input's part where it has one,
+/// a stat group's own bound by the group's kind's words; then the
+/// refusal's words. A refused input always stands drawn, since a group
+/// that holds a text stands open (`Search::shows`, `Search::shows_stats`)
+/// and the query box's has no heading; one that did not would be named
+/// as the form.
+fn refused_says(drawn: &[FormGroup], refusal: &Refusal) -> String {
+    let named = |inputs: &[FormInput], label: &str| {
+        let input = inputs.iter().find(|input| input.name == refusal.input)?;
+        Some(match input.part {
+            Some(part) => format!("{label} {part}"),
+            None => label.to_string(),
+        })
+    };
+    let label = drawn.iter().find_map(|group| {
+        let lines = |lines: &[FormLine]| {
+            lines
+                .iter()
+                .find_map(|line| named(&line.inputs, &line.label))
+        };
+        lines(&group.lines).or_else(|| {
+            let section = group.stats.as_ref()?;
+            section.groups.iter().find_map(|held| {
+                named(&held.inputs, kind_words(section, held.kind)).or_else(|| lines(&held.lines))
+            })
+        })
+    });
+    format!(
+        "This search is not run until {} can be read: {}",
+        label.as_deref().unwrap_or("the form"),
+        refusal.error.message
+    )
 }
 
 /// The form, group by group ([`form::groups`]): a group's lines where

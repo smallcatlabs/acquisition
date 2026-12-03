@@ -54,7 +54,7 @@
 #                damage fields), so the loader refuses a table without them.
 #   tier         no property: the base type's ` (Tier N)`, the number N.
 #
-# One status (rule 8 of the plan, C93): an item that displays no such
+# One status (rule 8 of the crate, C93): an item that displays no such
 # property, and could hide none, lacks the field — known absence, false and
 # never zero. The field is unread — undecided, its comparisons open — where
 # the body, the array, or an element of it whose name is unread or is the

@@ -1,8 +1,9 @@
 //! The world (C83; C1: "the store holds … the world (root, locks, socket
-//! name)"): pure path functions and the two lock files, no IPC. A world
-//! is a canonical, provider-neutral store root — `ACQ_STORE_DIR` or the
-//! platform data directory, canonicalised — above the `<provider>/`
-//! directories the store keeps facts, intent and `daemon.db` in. Every
+//! name)"): pure path functions, the two lock files and a file's id and
+//! digest (C84), no IPC. A world is a canonical, provider-neutral store
+//! root — `ACQ_STORE_DIR` or the platform data directory, canonicalised
+//! — above the `<provider>/` directories the store keeps facts, intent
+//! and `daemon.db` in. Every
 //! side of the socket computes the same paths from the same environment:
 //! the daemon (`acquisition-daemon`) to create, lock and write, the
 //! client (`acquisition-client`) to compare the world a daemon reports
@@ -512,6 +513,34 @@ pub fn file_id(file: &File) -> std::io::Result<(u64, u64)> {
     }
 }
 
+/// The SHA-256 of the file at `path`, lower-case hex: the digest
+/// `Artifact` (the protocol crate) carries (C84), which the daemon takes
+/// of its own executable and a client of the sibling it would spawn.
+pub fn sha256_of(path: &Path) -> std::io::Result<String> {
+    sha256_of_open(&mut File::open(path)?)
+}
+
+/// [`sha256_of`] of an open file, read in chunks from its start, so the
+/// bytes hashed are the handle's whose identity was taken.
+pub fn sha256_of_open(file: &mut File) -> std::io::Result<String> {
+    use std::io::Seek as _;
+    file.seek(std::io::SeekFrom::Start(0))?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 1 << 16];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
+}
+
 /// This application's private per-user runtime directory
 /// (`runtime_dir_path`), created on demand and verified on every use.
 /// Holds every world's socket on Unix (C112); the daemon does not make
@@ -983,15 +1012,20 @@ impl Lock {
 ///   without it;
 /// - `blocked`, the Cloudflare block mark (C129), honoured by every
 ///   daemon;
-/// - `refresh_failed_by_account`, the dead-grant marks (C24), which
-///   persist across restarts and clear on login or logout, never on a
-///   reset;
-/// - `closed_routes`, the routes a run of invalid answers closed (C190),
-///   honoured by every daemon and cleared by a reset.
+/// - `refresh_failed_by_id`, the dead-grant marks (C24), which persist
+///   across restarts and clear on login or logout, never on a reset;
+/// - `closed_routes_by_id`, the routes a run of invalid answers closed
+///   (C190), honoured by every daemon and cleared by a reset.
 ///
-/// A field this build does not know is a later build's owner: it is
-/// carried in [`RailsState::unknown`] and written back unchanged, so an
-/// older daemon or reset never erases it.
+/// Both are filed under the account's id (C211, what a daemon remembers
+/// is filed under the id). An earlier build filed them under the
+/// account's name, as `refresh_failed_by_account` and `closed_routes`:
+/// those are read by no daemon and cleared by no reset, and ride with
+/// the unknown fields.
+///
+/// A field this build does not know is a later build's owner, or an
+/// earlier build's: it is carried in [`RailsState::unknown`] and written
+/// back unchanged, so an older daemon or reset never erases it.
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RailsState {
     #[serde(default)]
@@ -999,14 +1033,21 @@ pub struct RailsState {
     /// C129: the block mark's cause (status, method, route and time).
     #[serde(default)]
     pub blocked: Option<String>,
-    /// Per account (username → cause). The pre-multi-account file had one
-    /// `refresh_failed` string; it is honoured by no daemon (one re-login)
-    /// and carried with the unknown fields.
+    /// Per account (id → cause). The file of an earlier build had
+    /// `refresh_failed_by_account` (username → cause), and before it one
+    /// `refresh_failed` string; each is honoured by no daemon (one
+    /// re-login) and carried with the unknown fields.
     #[serde(default)]
-    pub refresh_failed_by_account: std::collections::HashMap<String, String>,
-    /// C190: by endpoint key (`stash@Alice#1234`), each route a run of
-    /// invalid answers closed. Absent from the file when none is.
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub refresh_failed_by_id: std::collections::HashMap<String, String>,
+    /// C190: by endpoint key (`stash@<account id>`), each route a run of
+    /// invalid answers closed. Absent from the file when none is. An
+    /// earlier build's `closed_routes`, keyed by the account's name, is
+    /// carried with the unknown fields.
+    #[serde(
+        default,
+        rename = "closed_routes_by_id",
+        skip_serializing_if = "std::collections::BTreeMap::is_empty"
+    )]
     pub closed_routes: std::collections::BTreeMap<String, RouteClosure>,
     /// Every field this build does not know, kept for the build that does.
     #[serde(flatten)]
@@ -1039,7 +1080,7 @@ impl RailsState {
     pub fn holds_nothing(&self) -> bool {
         self.tripped.is_none()
             && self.blocked.is_none()
-            && self.refresh_failed_by_account.is_empty()
+            && self.refresh_failed_by_id.is_empty()
             && self.closed_routes.is_empty()
             && self.unknown.is_empty()
     }

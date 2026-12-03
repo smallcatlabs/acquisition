@@ -9,11 +9,10 @@
 //! `ratelimit/tests/spec.rs` (C33, the spec is tables).
 //!
 //! Source of truth for every rule here is `docs/design/network-ground-truth.md`,
-//! cited by claim number (N…/Q…/P-…). The limiter knows nothing except what
-//! GGG's responses told it (invariant 2): the last `X-Rate-Limit-*` headers
-//! per policy plus when recent responses arrived. There is no local token
-//! counting. The tests at the bottom are the spec (C33) — a table of
-//! "these headers + this history → wait this long". The frozen C++ design
+//! cited by claim number (N…/Q…/P-…). The limiter learns from GGG's
+//! responses (invariant 2, C18): the last `X-Rate-Limit-*` headers per
+//! policy plus when recent responses arrived. There is no local token
+//! counting. The frozen C++ design
 //! is a property source, not a template (C22): its properties hold here
 //! with the three adaptations that entry records.
 //!
@@ -28,8 +27,8 @@
 //! them. A degraded probe (N20) puts the endpoint in a cooldown.
 //!
 //! The send-lifetime gate bounds actual daemon-owned HTTP exchanges across
-//! API GETs, HEAD probes, and OAuth token requests (P-B/N33). The dispatcher
-//! cap remains separate job-scheduling machinery.
+//! API GETs, HEAD probes, and OAuth token requests (P-B/N33). The
+//! dispatcher keeps one task per scheduling key and no global cap (C21).
 //!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 
@@ -42,6 +41,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
+use acquisition_protocol::job::FailureKind;
 use acquisition_protocol::status::{
     DegradedEndpoint, PolicyStatus, RuleStatus, SendRecord, WindowStatus,
 };
@@ -74,8 +74,9 @@ pub fn url_path(url: &str) -> String {
 /// The one source of time for the limiter, the daemon's token expiry, and
 /// the send journal. Two faces on purpose: `now` is monotonic and pauses
 /// while the machine sleeps; `wall` is the clock on the wall and does not.
-/// R8 was the daemon measuring token expiry with the wrong face, and a fake
-/// that can move the two apart is how that hazard becomes a cheap test.
+/// Token expiry read on `now` would sleep past expiry while the machine
+/// sleeps; a fake that can move the two faces apart makes that a cheap
+/// test.
 pub(crate) trait Clock: Send + Sync {
     fn now(&self) -> Instant;
 

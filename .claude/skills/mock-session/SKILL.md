@@ -5,8 +5,8 @@ description: Work against the mock daemon in an isolated session — store (its 
 
 # Mock session
 
-Everything here talks to the in-process mock provider; nothing reaches
-GGG. Isolation exists so a session never shares a world, its socket, or
+Everything here talks to the daemon's built-in mock provider; nothing
+reaches GGG. Isolation exists so a session never shares a world, its socket, or
 the persisted job queue with the owner's real daemon or with another
 session — a world is one daemon's (its lock refuses a second, C83), and
 its socket is derived from it, so two worlds are two rendezvous and
@@ -63,11 +63,12 @@ policies count per username, so two accounts are one login apart.
 
 ## Rehearse a rung
 
-`tools/tracer-rung.sh --mock` and `tools/persist-check.sh --mock ...`
-run the identical flow the live runs use, exact ceilings included, each
-in a scratch world of its own under `runs/mock/` (unset this session's
-`ACQ_STORE_DIR`, `ACQ_LOG_DIR` and `ACQ_NO_KEYRING` first: the drivers
-refuse them). The tracer driver logs a mock account in and stores a
+`tools/tracer-rung.sh --mock` runs the identical flow the live run
+uses, exact ceilings included, in a scratch world of its own under
+`runs/mock/` (the driver refuses any isolation knob left set and names
+it: unset this session's first). `tools/persist-check.sh --mock` is
+meant to do the same and aborts before its halt on a fresh mock world
+(#287). The tracer driver logs a mock account in and stores a
 policy covering every tab and character of the league itself. After
 touching it, run `tools/tracer-rung-breakers.sh` too: it stages what a
 run must leave behind (the stored policy untouched, a failed apply's

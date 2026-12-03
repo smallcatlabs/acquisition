@@ -66,16 +66,16 @@ fn c10_observation_never_spawns_or_replaces_and_reports_the_mismatch() {
         "dash created the world's root — a spawn"
     );
     // The dashboard is its snapshot alone: without --json it refuses,
-    // naming the snapshot and the verbs that say the same facts in words,
-    // and asks no daemon.
+    // naming the snapshot, what it shows, and the verbs that say the
+    // daemon and the queue in words, and asks no daemon.
     let out = acq(&base, &["dash"]);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let said = String::from_utf8_lossy(&out.stderr);
     for remedy in [
         "acq dash --json",
+        "each rate-limit policy's windows",
         "acq daemon status",
         "acq jobs --watch",
-        "acq web",
     ] {
         assert!(said.contains(remedy), "{remedy}: {said}");
     }
@@ -216,9 +216,13 @@ fn c10_a_partial_install_refuses_and_leaves_no_daemon_bound() {
     .unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-    let out = command_of(&acq, &base, &["profile", "--json"])
-        .output()
-        .unwrap();
+    let out = command_of(
+        &acq,
+        &base,
+        &["submit", "sleep", "--params", r#"{"seconds":0}"#, "--json"],
+    )
+    .output()
+    .unwrap();
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let msg = sole_json(&out)["error"].as_str().unwrap().to_string();
     assert_eq!(

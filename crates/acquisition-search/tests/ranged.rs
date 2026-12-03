@@ -1260,7 +1260,7 @@ fn j31_a_ranged_total_is_nothing_only_where_its_low_and_its_high_both_are() {
     assert_eq!(by["zero"], json!({ "status": "no satisfying occurrence" }));
 }
 
-/// Rule 5 of the plan, at a ranged total asked by a slot word: the
+/// Rule 5 of the crate, at a ranged total asked by a slot word: the
 /// routes of its failed and its lacked count are commands the build
 /// answers, never `has:` of the value as written, slot word and all —
 /// `-has:pseudo.adds_fire.low` — which `has:` refuses, taking none.
@@ -1307,7 +1307,7 @@ fn a_ranged_total_asked_by_a_slot_word_routes_its_failed_and_lacked_by_has_of_th
     }
 }
 
-/// C93 and the plan's rule 8, at a row that reads the category: a row
+/// C93 and the crate's rule 8, at a row that reads the category: a row
 /// that does not count on the item reads nothing of it, so what could not
 /// be read of the item leaves that row's total open by nothing. `blind`
 /// is a Driftwood Wand whose `explicitMods` is no array: its plain fire
@@ -1446,7 +1446,7 @@ fn c94_a_total_shows_only_the_lines_of_the_rows_that_count_on_the_item() {
     );
 }
 
-/// C93 and the plan's rule 8, where a row that reads the category meets a
+/// C93 and the crate's rule 8, where a row that reads the category meets a
 /// number it could not read: unknown is said once, at the row, and of no
 /// more than was lost. Three items with one line, `Adds 5 to
 /// 100000000000000000000 Fire Damage`, whose high has more digits than

@@ -23,8 +23,8 @@
 //!   policy). The realm-bearing keys are rendered and parsed by one type,
 //!   `acquisition_plan::price::PriceTarget` (C67), defined before the
 //!   first tab-scoped row landed; the store carries them as text.
-//! - `kind` is what the annotation says: `"buyout"`, `"note"`,
-//!   `"sync-policy"`, …
+//! - `kind` is what the annotation says: `"buyout"` and `"sync-policy"`
+//!   in an account's file, `"saved-search"` in `user.db` (`user.rs`).
 //! - `value` is JSON; its shape is the kind's business, declared through
 //!   [`IntentValue`] and enforced at the write door ([`Annotations::put`]).
 //!
@@ -57,8 +57,8 @@
 //!   migration that would have to invent a writer for rows that had none,
 //!   the open refuses it ([`AnnotationError::SchemaTooOld`]) naming the
 //!   file and the fix; a future column is added by a stepwise
-//!   `ALTER TABLE` in the same IMMEDIATE transaction, the way the facts
-//!   store migrates.
+//!   `ALTER TABLE` in the same IMMEDIATE transaction, the way the job
+//!   queue adds its columns (`jobs.rs`).
 //! - **C66** (intent values typed at the write API): [`IntentValue`] is
 //!   the per-kind trait (the kind's name, the version this build writes,
 //!   its strict parse); [`check_value`] is the generic, in this order: an
@@ -71,9 +71,10 @@
 //!   closes the holes serde leaves open (`null` for an absent field, an
 //!   empty list for "none", an extra field beside a unit variant's tag). A
 //!   value stamped older goes to the kind's parse, which refuses one below
-//!   the kind's floor with its remedy (C66; every kind's floor is its
-//!   version today). [`Annotations::put`] runs the generic before the
-//!   compare-and-swap, so there is no untyped write door: the store crate
+//!   the kind's floor with its remedy (C66; the buyout's and the sync
+//!   policy's floor is their version, and the saved search reads its
+//!   version 1, `user.rs`). [`Annotations::put`] runs the generic before
+//!   the compare-and-swap, so there is no untyped write door: the store crate
 //!   itself cannot land a value its kind refuses.
 //!   [`IntentValue::check_write`] holds the writer's rules — the first is
 //!   C67's, a new price never names a retired currency — run at the door
@@ -335,7 +336,10 @@ impl Provenance {
 /// this build writes, and the strict parse that turns a stored JSON value
 /// into the kind's own type. The generic checks — the version gate, the
 /// exact round-trip, the compare-and-swap — are [`check_value`] and
-/// [`Annotations::put`]; a kind supplies only its shape.
+/// [`Annotations::put`]; a kind supplies only its shape. The kinds are
+/// `acquisition_plan::price::Buyout`, `acquisition_plan::SyncPolicy` and
+/// [`SavedSearch`](crate::user::SavedSearch), each shaped by the crate
+/// that owns it.
 ///
 /// `parse` receives a value whose integer `version` is at most
 /// [`IntentValue::VERSION`] and returns the in-memory form: for the
@@ -1049,8 +1053,8 @@ impl Annotations {
     /// there. The one thing a caller cannot say is *which* tombstone it
     /// read past: `None` creates over a tombstone of any generation, so
     /// two writers who both read "nothing there" after a clear both land,
-    /// in sequence (2b constraint (3), reduced; the generation belongs to
-    /// the plan/receipt work, C71/C78).
+    /// in sequence (the generation belongs to the plan and receipt work,
+    /// C71/C78).
     ///
     /// Between the parse and the compare-and-swap the kind's
     /// [`IntentValue::check_write`] runs — the writer's rules a stored row

@@ -20,15 +20,10 @@
 //!
 //! # As built
 //!
-//! - **C138, the listener** (verbatim): The web UI's listener binds
-//!   127.0.0.1 on a random port, mints a per-launch token that every
-//!   link and form action carries, refuses a request whose Host or
-//!   Origin is not its own, serves no CORS, and mutates only by POST. Its
-//!   routes are private to its page and unversioned, carrying the verbs'
-//!   own documents, so they are no third surface (C12, two surfaces).
-//!   Here: [`bind`] takes the port and mints the token; the token is
-//!   every route's first path segment ([`Routes::route`]), so a request
-//!   without it meets no route and the fallback refuses it; the guard
+//! - **C138, the listener.** [`bind`] takes the port and mints the
+//!   token; the token is every route's first path segment
+//!   ([`Routes::route`]), so a request without it meets no route and the
+//!   fallback refuses it; the guard
 //!   compares the Host header with the bound address and an Origin, where
 //!   one is sent, with the listener's own, before any route runs; no
 //!   response carries an `Access-Control-*` header. Every response says
@@ -288,7 +283,7 @@ pub fn open_browser(url: &str) -> bool {
 /// Brave on Linux is `/opt/brave.com/brave/brave`, never the
 /// `/usr/bin/brave-browser` on the PATH: that one is a script which
 /// starts the binary as a child, so ending the process spawned ends the
-/// script and leaves the browser running (#322), and a program that
+/// script and leaves the browser running, and a program that
 /// waits on its browser would end while the window stands.
 pub fn known_browsers() -> Vec<PathBuf> {
     let mut known: Vec<PathBuf> = vec![

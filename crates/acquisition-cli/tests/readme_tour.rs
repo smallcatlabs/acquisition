@@ -6,7 +6,8 @@
 //! global). A verb's semantics is its `--help`; the tour shows the
 //! shape, and this test keeps the shape true — a renamed verb or a
 //! dropped flag fails here, which the identifier scan in
-//! `tools/docs-check.sh` cannot see.
+//! `tools/docs-check.sh` cannot see. A line's `#` comment is a gloss:
+//! nothing here reads its words, so the help is their meaning.
 //!
 //! Driven through the binary (`acq <path> --help` must exit 0 and its
 //! text must name each flag) so the crate needs no library target.

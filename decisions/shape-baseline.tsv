@@ -1,7 +1,6 @@
 # The entries over a shape limit when the check first held the shape (the entry rule, 8, in the docstring of tools/bothy.py).
 # This file only shrinks: remove a row when its entry meets both limits; never add or raise one.
 # id	headline bytes	clauses
-C1	68	8
 C34	199	2
 C79	173	5
 C3	45	8

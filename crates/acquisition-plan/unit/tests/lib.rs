@@ -104,8 +104,9 @@ fn plan(s: &Store, policy: &Value, now: i64) -> RefreshPlan {
 /// the daemon runs no schedule). A `metadata.items` count can prove a tab
 /// changed, never that it did not. A `policy set` replaces only the
 /// realms it names, and a realm named with no leagues is dropped;
-/// `--replace` (MCP `replace`) replaces the whole; the MCP names the
-/// revision it replaces (C52, no blind replace). The
+/// `--replace` (MCP `replace`) replaces the whole; `policy clear` (MCP
+/// `policy_clear`) leaves none, as before the first write; the MCP names
+/// the revision it replaces or clears (C52, no blind replace). The
 /// C++ app's tracked set and its clean refresh describe this one object.
 /// This file holds the strict parse (this test: a value that half-parses
 /// never lands), minimal requests under the window
@@ -349,7 +350,7 @@ fn a_never_listed_league_plans_the_listing_alone() {
     // A tab on record from a direct fetch, stale by any window — and
     // still not fetched: with no listing basis the plan has no
     // membership authority, so the listing goes alone and the tab is
-    // reported as waiting (D5a's eventual reconciliation).
+    // reported as waiting (C38).
     fetch(
         &mut s,
         json!({ "id": "x1", "name": "Fetched", "type": "PremiumStash", "items": [item("i1")] }),
@@ -464,6 +465,7 @@ fn staleness_forces_fetches_and_a_stale_listing_relists() {
     );
     // At t=5000 with a 3600s window: the listing (age 4000) is stale,
     // t1 (age 3990) is stale, t2 was never fetched.
+    let edge = plan(&s, &all_policy_value(4000), 5000);
     let plan = plan(&s, &all_policy_value(3600), 5000);
     assert_eq!(
         plan.actions,
@@ -493,6 +495,9 @@ fn staleness_forces_fetches_and_a_stale_listing_relists() {
     );
     assert_eq!(plan.logical_requests, 3);
     assert_eq!((plan.wire_sends.min, plan.wire_sends.max), (3, 9));
+    // An age equal to the window is inside it: under a 4000s window the
+    // listing (age 4000) and t1 (age 3990) are fresh, and only t2 is due.
+    assert_eq!(edge.actions, plan.actions[2..]);
 }
 
 /// C36 — `metadata.items` counts are heuristic evidence: they prove a tab changed, never that it didn't.
@@ -913,7 +918,7 @@ fn ids_the_facts_do_not_know_are_reported_never_invented() {
     });
     let plan = plan(&s, &p, 1100);
     // The known tab gets its action; the vanished (or mistyped) id is
-    // reported, and no action names it (D5a: reported skipped).
+    // reported, and no action names it (C38: reported skipped).
     assert_eq!(plan.actions.len(), 1);
     assert!(matches!(
         &plan.actions[0],
@@ -962,7 +967,7 @@ fn actions_decode_through_the_stores_job_vocabulary_decoder() {
         })
     );
     // `deep` is not part of the endpoint; assert it separately — a
-    // plan's fetch must never fan out (D5a).
+    // plan's fetch must never fan out (C38).
     assert_eq!(params["deep"], json!(false));
     let substash = RefreshAction::FetchSubstash {
         realm: Realm::Pc,
@@ -1059,7 +1064,7 @@ fn a_quote_enriches_a_plan_optionally_and_must_speak_about_it() {
     let bare = plan(&s, &all_policy_value(60), 5000);
     assert_eq!(bare.quote, None, "compiling never fills the quote");
     assert_eq!(bare.logical_requests, 2, "{:?}", bare.actions);
-    assert!(bare.account_name.is_some(), "the plan is account-bound");
+    assert_eq!(bare.account_uuid, "u-1", "the plan is account-bound");
     // The quote's verifiable work basis: exactly the plan's actions
     // rendered as job tuples, in order.
     let work: Vec<QuoteJob> = bare
@@ -1076,7 +1081,8 @@ fn a_quote_enriches_a_plan_optionally_and_must_speak_about_it() {
     let quote = Quote {
         observed_at: 5000,
         provider: bare.provider.clone(),
-        account: bare.account_name.clone(),
+        // C210: a quote names its account by its id, as the plan does
+        account: Some(bare.account_uuid.clone()),
         halted: None,
         work: work.clone(),
         scopes: vec![QuoteScope {
@@ -1116,8 +1122,15 @@ fn a_quote_enriches_a_plan_optionally_and_must_speak_about_it() {
     tampered["quote"]["provider"] = json!("ggg");
     assert!(RefreshPlan::from_value(&tampered).is_err());
     let mut other_account = quote.clone();
-    other_account.account = Some("mallory#9999".into());
+    other_account.account = Some("u-mallory".into());
     assert!(bare.clone().with_quote(other_account).is_err());
+    // The plan's own account by its name is no quote for its id: an
+    // earlier build's quote, and what no daemon answers now.
+    let mut by_name = quote.clone();
+    by_name.account = bare.account_name.clone();
+    assert!(by_name.account.is_some());
+    let err = bare.clone().with_quote(by_name).unwrap_err();
+    assert!(err.to_string().contains("the account with the id"), "{err}");
     // An accountless quote on an account-bound plan refuses too: it
     // projects someone else's limiter state (`null` is not a wildcard).
     let mut accountless = quote.clone();
@@ -1195,7 +1208,7 @@ fn a_tampered_or_newer_plan_does_not_parse_into_a_trusted_envelope() {
     );
     assert!(serde_json::from_value::<RefreshPlan>(newer).is_err());
     // Derived counts recompute or the envelope is refused: a forged
-    // logical bound is exactly what admission-time budgeting (D8)
+    // logical bound is exactly what admission-time budgeting (C42)
     // must not be able to trust away.
     let mut forged = good.clone();
     forged["logical_requests"] = json!(1);
@@ -1829,7 +1842,7 @@ fn c111_a_selection_sends_what_was_fetched_in_its_own_second_and_once() {
     };
     let plan = plan_selection("mock", &in_its_second(&s), &selection, SECOND).unwrap();
     assert_eq!(plan.basis.snapshot_taken_at, SECOND);
-    let (unspent, spent) = plan.unspent(&in_its_second(&s), &[], "tom");
+    let (unspent, spent) = plan.unspent(&in_its_second(&s), &[]);
     assert_eq!((unspent.len(), spent.len()), (2, 0), "{spent:?}");
     // the apply's fetches land, in later responses, in the same second
     list(
@@ -1842,7 +1855,7 @@ fn c111_a_selection_sends_what_was_fetched_in_its_own_second_and_once() {
         json!({ "id": "t1", "name": "One", "type": "PremiumStash", "items": [] }),
         SECOND,
     );
-    let (unspent, spent) = plan.unspent(&in_its_second(&s), &[], "tom");
+    let (unspent, spent) = plan.unspent(&in_its_second(&s), &[]);
     assert_eq!((unspent.len(), spent.len()), (0, 2));
 }
 
@@ -1975,7 +1988,7 @@ fn an_open_apply_spends_the_requests_it_lists_and_a_child_is_named_first() {
         job(
             20,
             "apply",
-            "tom",
+            "u-1",
             JobState::Waiting,
             None,
             listed(&[&t1, &t2]),
@@ -1983,22 +1996,17 @@ fn an_open_apply_spends_the_requests_it_lists_and_a_child_is_named_first() {
         job(
             21,
             "stash",
-            "tom",
+            "u-1",
             JobState::Waiting,
             Some(20),
             plan.actions[1].job().1,
         ),
-        job(22, "apply", "tom", JobState::Done, None, listed(&[&t3])),
-        job(
-            23,
-            "apply",
-            "someone-else",
-            JobState::Running,
-            None,
-            listed(&[&t3]),
-        ),
+        job(22, "apply", "u-1", JobState::Done, None, listed(&[&t3])),
+        // C210: a job is its account's by the id; one under the account's
+        // name, as no door sends, is another account's to the plan
+        job(23, "apply", "tom", JobState::Running, None, listed(&[&t3])),
     ];
-    let (unspent, spent) = plan.unspent(&facts, &live, "tom");
+    let (unspent, spent) = plan.unspent(&facts, &live);
     assert_eq!(unspent, plan.actions[2..].to_vec());
     assert_eq!(
         spent,
@@ -2045,7 +2053,7 @@ fn an_action_is_spent_by_a_later_fetch_or_an_open_job_and_by_nothing_else() {
     let taken = plan.basis.snapshot_taken_at;
 
     let facts = snapshot_with(&s, &policy);
-    let (unspent, spent) = plan.unspent(&facts, &[], "tom");
+    let (unspent, spent) = plan.unspent(&facts, &[]);
     assert_eq!((unspent.len(), spent.len()), (3, 0));
 
     // C111, by response and never the clock: t1's fetch
@@ -2074,10 +2082,10 @@ fn an_action_is_spent_by_a_later_fetch_or_an_open_job_and_by_nothing_else() {
         times: Default::default(),
     };
     let live = [
-        job(8, "tom", JobState::Done),
-        job(9, "someone-else", JobState::Waiting),
+        job(8, "u-1", JobState::Done),
+        job(9, "tom", JobState::Waiting),
     ];
-    let (unspent, spent) = plan.unspent(&facts, &live, "tom");
+    let (unspent, spent) = plan.unspent(&facts, &live);
     assert_eq!(unspent, plan.actions[1..].to_vec());
     assert_eq!(
         spent,
@@ -2090,8 +2098,8 @@ fn an_action_is_spent_by_a_later_fetch_or_an_open_job_and_by_nothing_else() {
         }]
     );
 
-    let live = [job(10, "tom", JobState::Waiting)];
-    let (unspent, spent) = plan.unspent(&facts, &live, "tom");
+    let live = [job(10, "u-1", JobState::Waiting)];
+    let (unspent, spent) = plan.unspent(&facts, &live);
     assert_eq!(unspent, plan.actions[1..2].to_vec());
     assert_eq!(
         spent[1].by,
@@ -2130,7 +2138,7 @@ fn a_retired_tab_is_spent_at_its_real_fetch_time() {
     let facts = snapshot_with(&s, &policy);
     // the case staged: the retired tab is in no location to read
     assert!(facts.tabs.iter().all(|t| t.id != "t1"), "{:?}", facts.tabs);
-    let (unspent, spent) = plan.unspent(&facts, &[], "tom");
+    let (unspent, spent) = plan.unspent(&facts, &[]);
     assert!(unspent.is_empty(), "{unspent:?}");
     assert_eq!(
         spent,
@@ -2175,12 +2183,12 @@ fn an_open_job_spelling_no_sub_as_null_spends_the_action_naming_none() {
         eta_seconds: None,
         parent: None,
         retries: 0,
-        account: Some("tom".into()),
+        account: Some("u-1".into()),
         params,
         times: Default::default(),
     }];
     let facts = snapshot_with(&s, &policy);
-    let (unspent, spent) = plan.unspent(&facts, &live, "tom");
+    let (unspent, spent) = plan.unspent(&facts, &live);
     assert_eq!(unspent, plan.actions[1..].to_vec());
     assert_eq!(
         spent,

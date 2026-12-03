@@ -1,4 +1,4 @@
-# The oracle's expected disagreements (C113, K6), read by
+# The oracle's expected disagreements (C113), read by
 # tests/trade_oracle.rs: every item the site returned for a search whose
 # translation has no remainder, that the translated text does not match.
 # The set is exact — a new disagreement and a vanished one each fail the
@@ -31,8 +31,8 @@
 # `undecided`, `clauses` the paths of the top-level clauses whose term alone
 # refuses the item (the translation's report, `path`).
 #
-# Measured by the test: 832 searches run, 7,802 items, 7,141 matched,
-# 661 missed in 74 rows, none undecided; y10, of twenty crucible ids, is
+# Measured by the test: 843 searches run, 7,912 items, 7,211 matched,
+# 701 missed in 78 rows, none undecided; y10, of twenty crucible ids, is
 # partial. A row of a search a sitting ran is a search that asked its
 # question, classified by the search; a row of another search is
 # classified by a script from each item's lines; every row's items are
@@ -85,9 +85,8 @@ cites = "the site gives Shaper Guardian Map, whose base names no tier, tier 16 (
 [[finding]]
 key = "scourge-in-sum"
 row = "stat.scourge.summed"
-home = "sitting"
-cites = "e043 and f005 returned one item, crafted `+28% to Fire Resistance` and scourge `-28% to Fire Resistance`, under a weighted group naming both ids with `min` 0.5; the site showed its sum as 28 and its total as nothing (a sum of nothing, search/pseudo-stats/README.md). The sitting of 2026-11-17 asked the two lines alone: y14 found two items carrying a crafted Fire Resistance of 1 or more and a scourge one below nothing, the same Maelström Finger Unset Ring (+28%, -28%) and a belt (+34%, -17%); the two ids weighted 1 each found the ring at `max` 0 (y15) and the belt alone at `min` 1 (y16). The site counts the scourge line in a weighted sum, as this search does; what lifted the ring to `min` 0.5 under e043's wider group of 21 ids was unexplained. The sitting of 2026-11-24 answered it: the ring alone (zf12) and under e043's whole group at `min` 0.5 (zf13, its sum shown 28 again) were found, and under the explicit Fire Resistance id alone at `min` 0.5 (zf14) it was found with its sum shown 28, where the group's other 18 ids found none (zf15). The site counts the crafted line under the explicit id as well as the crafted, so a group naming both counts it twice, 28 + 28 - 28 (T46); the translation counts a line once, and is fixed when the build is taken up (#33)"
-asks = "whether the site counts every crafted line under its stat's explicit id as well, or this stat's alone, before the build reads it so of every stat: an item with another crafted line, under that stat's explicit id alone in a weighted group whose bound only the crafted line meets"
+home = "build"
+cites = "e043 and f005 returned one item, crafted `+28% to Fire Resistance` and scourge `-28% to Fire Resistance`, under a weighted group naming both ids with `min` 0.5; the site showed its sum as 28 and its total as nothing (a sum of nothing, search/pseudo-stats/README.md). The sitting of 2026-11-17 asked the two lines alone: y14 found two items carrying a crafted Fire Resistance of 1 or more and a scourge one below nothing, the same Maelström Finger Unset Ring (+28%, -28%) and a belt (+34%, -17%); the two ids weighted 1 each found the ring at `max` 0 (y15) and the belt alone at `min` 1 (y16). The site counts the scourge line in a weighted sum, as this search does; what lifted the ring to `min` 0.5 under e043's wider group of 21 ids was unexplained. The sitting of 2026-11-24 answered it: the ring alone (zf12) and under e043's whole group at `min` 0.5 (zf13, its sum shown 28 again) were found, and under the explicit Fire Resistance id alone at `min` 0.5 (zf14) it was found with its sum shown 28, where the group's other 18 ids found none (zf15). The site counts the crafted line under the explicit id as well as the crafted, so a group naming both counts it twice, 28 + 28 - 28 (T46); the translation counts a line once, and is fixed when the build is taken up (#33). The sitting of 2026-12-02 asked two more stats on rings carrying the crafted line: with the explicit id in a `not`, crafted Cold Resistance found none (zh10) where the crafted line alone found rings (zh09), and crafted maximum Life none (zh13) beside zh12: the explicit id takes the stat's crafted line on each, as a plain filter too (T49, the catalogue's `source=explicit` reading). The rule is general, not one stat's; a weighted sum naming both ids counts a crafted line twice. #316 builds it, with what a weighted sum counts"
 
 [[finding]]
 key = "blighted-base"
@@ -104,9 +103,8 @@ cites = "y07 asked the heist weapon's `# to # added Fire Damage` and its minions
 [[finding]]
 key = "links-max-zero"
 row = "socket_filters.links"
-home = "sitting"
-cites = "zg02 asked `socket_filters.links` at `max` 0 alone under body armour (the sitting of 2026-11-24): the site found 10,000, and each of the ten fetched has no two sockets linked, one to three sockets each, where the ten of other body armour searches with no link bound have three or four such (zc02, zc03, zf01). The `min` 5 beside it found none (zf05), as the inverted 5..1 did (zg03), where `min` 5 alone found five- and six-links (zf06). So the site reads a Link Groups `max` of 0 as a bound, unlike Sockets' (T38), and an unlinked socket meets it; the translation's `linked(size<=0)` meets no item with a socket (T43, #309)"
-asks = "how the site counts a lone socket on Link Groups: a `max` of 0 takes it (zg02) and a `min` of 1 takes a lone abyssal one (zb10) — Link Groups `max` 0 under belts, beside `min` 1 under body armour, says whether a lone socket is a group of none or of one, and whether an item with no socket meets the `max`"
+home = "build"
+cites = "zg02 asked `socket_filters.links` at `max` 0 alone under body armour (the sitting of 2026-11-24): the site found 10,000, and each of the ten fetched has no two sockets linked, one to three sockets each, where the ten of other body armour searches with no link bound have three or four such (zc02, zc03, zf01). The `min` 5 beside it found none (zf05), as the inverted 5..1 did (zg03), where `min` 5 alone found five- and six-links (zf06). So the site reads a Link Groups `max` of 0 as a bound, unlike Sockets' (T38), and an unlinked socket meets it; the translation's `linked(size<=0)` meets no item with a socket (T43, #309). The sitting of 2026-12-02 answered it: Link Groups `max` 0 under belts fetched ten Stygian Vises, each one abyssal socket (zh04); on Vises held to one socket by Sockets 1..1, `max` 0 found them (zh05) as `min` 1 did (zh06); body armour at 1..1 fetched ten whose sockets are none of them linked (zh07), as `max` 0 with Sockets `min` 1 did (zh08). A group of one socket, abyssal or not, meets `min` 1, `max` 1 and `max` 0; a group of two or more fails `max` 0 (zg02, zh08). Whether an item with no socket meets `max` 0 is not shown: belts are mostly socketless, and zh04's first ten are all Vises (T51). #309 builds it"
 
 [[finding]]
 key = "reworded-330"
@@ -121,9 +119,8 @@ cites = "zd04 (round zd, 2026-11-23, #303): the site's `name` Redbeak with `type
 [[finding]]
 key = "quality-max-zero"
 row = "misc_filters.quality"
-home = "sitting"
-cites = "zc03 asked `misc_filters.quality` at `max` 0 under body armour: the site found 10,000, and all ten fetched show no `Quality`, so the field is absent and `quality<=0` is false on each (C93). The sitting of 2026-11-23 found the site reads a Sockets `max` of 0 as no bound (zc02, T38). The sitting of 2026-11-24 asked the pair that parts the readings: `quality` at `min` 20 with `max` 0 found 10,000 and each of the ten fetched shows no quality (zf01), where `min` 20 alone fetched ten at 20 % or more (zf02) and the inverted 20..5 found none (zg01). So the site neither reads the 0 as no bound, which would keep the `min`, nor the pair as a range, which nothing meets: beside a `max` of 0 the `min` is left out. The translation reads the pair as a range that runs backwards, and the clause is ambiguous by its row and the `max` of 0 (T43, #309)"
-asks = "whether the site's Quality `max` of 0 bounds at all, or is the whole filter left out: `quality` `max` 0 under a category whose listed items mostly show a quality, such as skill gems — an item showing a quality found, no bound; each fetched with none, it bounds and an item with no quality meets it, so the row wants `lacked = \"meets_maximum\"` as the requirement rows have"
+home = "build"
+cites = "zc03 asked `misc_filters.quality` at `max` 0 under body armour: the site found 10,000, and all ten fetched show no `Quality`, so the field is absent and `quality<=0` is false on each (C93). The sitting of 2026-11-23 found the site reads a Sockets `max` of 0 as no bound (zc02, T38). The sitting of 2026-11-24 asked the pair that parts the readings: `quality` at `min` 20 with `max` 0 found 10,000 and each of the ten fetched shows no quality (zf01), where `min` 20 alone fetched ten at 20 % or more (zf02) and the inverted 20..5 found none (zg01). So the site neither reads the 0 as no bound, which would keep the `min`, nor the pair as a range, which nothing meets: beside a `max` of 0 the `min` is left out. The translation reads the pair as a range that runs backwards, and the clause is ambiguous by its row and the `max` of 0 (T43, #309). The sitting of 2026-12-02 asked it under active gems: `quality` `max` 0 fetched ten with no quality (zh01) where the category alone, the same minute, listed other gems first and two of its ten showed one (zh03), and `min` 1 found gems with one (zh02): a Quality `max` of 0 bounds, and an item with no quality meets it, so the row wants `lacked = \"meets_maximum\"` (T50). #309 builds it"
 
 [[row]]
 search = "c3"
@@ -641,4 +638,32 @@ search = "zg02"
 items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 outcome = "missed"
 clauses = ["2"]
+finding = "links-max-zero"
+
+[[row]]
+search = "zh01"
+items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+outcome = "missed"
+clauses = ["2"]
+finding = "quality-max-zero"
+
+[[row]]
+search = "zh04"
+items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+outcome = "missed"
+clauses = ["2"]
+finding = "links-max-zero"
+
+[[row]]
+search = "zh05"
+items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+outcome = "missed"
+clauses = ["3"]
+finding = "links-max-zero"
+
+[[row]]
+search = "zh08"
+items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+outcome = "missed"
+clauses = ["3"]
 finding = "links-max-zero"

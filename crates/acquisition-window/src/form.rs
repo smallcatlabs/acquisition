@@ -1,4 +1,4 @@
-//! The search form: the trade site's filters, a few lines of the
+//! C209, the search form: the trade site's filters, a few lines of the
 //! window's own, and the fold that makes a query of its texts.
 //!
 //! **The form is made, not written.** [`groups`] is made once from two
@@ -28,6 +28,15 @@
 //! value of the tree, and the query box is parsed whole and joined as a
 //! tree.
 //!
+//! **An input's text is read as its kind, in one place, before anything
+//! is translated** (`read`). A number box's text is a number the
+//! search reads or it is a slip; a choice's text is one of its choices
+//! or it is a slip; any other input's text is itself. A slip stops the
+//! search: it is a [`Refusal`] naming its input, as a query the search
+//! refuses is the query box's. So the translation is handed no text
+//! that is not a value of its key's kind, and has nothing to say of a
+//! slip: what it says of a line is of what was read and not run.
+//!
 //! **A form that does not make a query is no error of the state.** The
 //! state holds every text as typed; [`fold`] says what the texts mean.
 //! Only a [`Meant`] can ask the search for a count or a row, and only
@@ -40,7 +49,7 @@ use std::sync::LazyLock;
 
 use acquisition_search::sockets::SOCKET_WORDS;
 use acquisition_search::trade::catalogue::{self, FILTERS_JSON};
-use acquisition_search::{LanguageError, Node, Number, Op, Value};
+use acquisition_search::{ErrorKind, LanguageError, NUMBER_RULE, Node, Number, Op, Value};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json};
 
@@ -108,13 +117,14 @@ pub struct Input {
     pub takes: Takes,
 }
 
-/// What an input takes: the control drawn, and how the fold reads it.
+/// What an input takes: the control drawn, and how the fold reads it
+/// (`read`).
 #[derive(Debug)]
 pub enum Takes {
     Text,
     /// A number, by [`number`].
     Number,
-    /// One of a list.
+    /// One of a list, by its value.
     OneOf(Vec<Choice>),
     /// The query box.
     Query,
@@ -522,31 +532,30 @@ impl crate::kept::Source for &Meant {
     }
 }
 
-/// Why a form makes no query: the input whose text the search refuses,
-/// and the search's own error, its words and its readings (C143, a
-/// shared text speaks the request's words).
+/// Why a form makes no query: the input whose text cannot be read, and
+/// why, in the shape the search's errors have. The query box's error is
+/// the search's own, its words and its readings (C143, a shared text
+/// speaks the request's words); a slip's is the window's (`read`),
+/// saying what the input takes and what it holds.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Refusal {
     pub input: String,
     pub error: LanguageError,
 }
 
-/// What a flag whose text is none of its choices is told.
-pub const NO_CHOICE: &str = "Any, Yes or No";
-
 /// What `texts` and the stat lines `stats` mean (the module doc).
 ///
-/// Each own line that holds a text adds a tree, in the form's order: an
-/// [`Asks::Words`] line one term, any of its fields holding the text,
-/// trimmed; an [`Asks::Flag`] line its term's tree at [`YES`] and the
-/// not of it at [`NO`], and any other text is [`Told`] and adds nothing.
+/// Every text an input holds is read as its kind first (`read`),
+/// trimmed. Each own line that holds a text adds a tree, in the form's
+/// order: an [`Asks::Words`] line one term, any of its fields holding
+/// the text; an [`Asks::Flag`] line its term's tree at [`YES`] and the
+/// not of it at [`NO`].
 ///
 /// The site lines and the stat lines add one tree together. Each site
 /// line that holds a text is written into the site's query object at
-/// its path: a key's text as typed, trimmed, and where the key takes a
-/// number and the text reads as one ([`number`]), that number
-/// (`site_value`). The stat lines are written as the object's `stats`
-/// ([`Stats::site`]). The object is decoded and translated by the
+/// its path, each key the value its text was read as. The stat lines
+/// are written as the object's `stats` ([`Stats::site`], which reads
+/// their texts as numbers). The object is decoded and translated by the
 /// search, once (`decode_json`, `translate`), whose tree is the lines'
 /// and whose clauses say what each line is told: a clause that does not
 /// run, or has notes, by its line's name, a stat line's being its key
@@ -562,8 +571,14 @@ pub const NO_CHOICE: &str = "Any, Yes or No";
 /// 1). The joined tree is bound (`acquisition_search::bind`) and
 /// [`Meant`] holds the text the search prints of it.
 ///
-/// A text the search refuses is a [`Refusal`] naming the query box:
-/// where its own text does not parse or bind
+/// A text an input cannot read as its kind is a slip: the form makes no
+/// query, and the [`Refusal`] names the first input that slipped in the
+/// form's order, its lines' and then the stat lines', each line's
+/// inputs in order. A slip's input is written nowhere, so what the
+/// translation tells is of the texts that read.
+///
+/// With no slip, a text the search refuses is a [`Refusal`] naming the
+/// query box: where its own text does not parse or bind
 /// (`acquisition_search::parse_query`, whose readings a person is
 /// shown), where the whole does not bind though each part does (the
 /// depth bound), or where the translation fails, which no text of a
@@ -575,6 +590,7 @@ pub fn fold(texts: &Texts, stats: &Stats) -> Folded {
     let mut trees = Vec::new();
     let mut site = Map::new();
     let mut boxed = None;
+    let mut slipped: Option<Refusal> = None;
     let mut refused = None;
     let mut refuse = |error: LanguageError| {
         refused.get_or_insert(Refusal {
@@ -604,18 +620,13 @@ pub fn fold(texts: &Texts, stats: &Stats) -> Folded {
                 });
             }
             Asks::Flag(term) => {
-                let negated = match typed.trim() {
-                    "" => continue,
-                    YES => false,
-                    NO => true,
-                    _ => {
-                        told.insert(
-                            line.name.clone(),
-                            Told {
-                                runs: false,
-                                words: vec![NO_CHOICE.to_string()],
-                            },
-                        );
+                let Some(input) = line.inputs.first().filter(|_| !typed.trim().is_empty()) else {
+                    continue;
+                };
+                let negated = match read(&input.name, &input.takes, typed.trim()) {
+                    Ok(value) => value == NO,
+                    Err(slip) => {
+                        slipped.get_or_insert(slip);
                         continue;
                     }
                 };
@@ -641,8 +652,13 @@ pub fn fold(texts: &Texts, stats: &Stats) -> Folded {
                     .filter_map(|input| {
                         let text = texts.get(&input.name).trim();
                         let key = input.key.filter(|_| !text.is_empty())?;
-                        let takes_number = matches!(input.takes, Takes::Number);
-                        Some((key.to_string(), site_value(text, takes_number)))
+                        match read(&input.name, &input.takes, text) {
+                            Ok(value) => Some((key.to_string(), value)),
+                            Err(slip) => {
+                                slipped.get_or_insert(slip);
+                                None
+                            }
+                        }
                     })
                     .collect();
                 if !value.is_empty() {
@@ -652,6 +668,9 @@ pub fn fold(texts: &Texts, stats: &Stats) -> Folded {
         }
     }
     let lines = stats.site(texts);
+    if let Some(slip) = &lines.slip {
+        slipped.get_or_insert_with(|| slip.clone());
+    }
     if !lines.groups.is_empty() {
         site.insert(STATS.to_string(), Json::Array(lines.groups.clone()));
     }
@@ -683,7 +702,7 @@ pub fn fold(texts: &Texts, stats: &Stats) -> Folded {
         }
     }
     trees.extend(boxed);
-    let meant = match refused {
+    let meant = match slipped.or(refused) {
         Some(refusal) => Err(refusal),
         None => joined(trees),
     };
@@ -693,15 +712,38 @@ pub fn fold(texts: &Texts, stats: &Stats) -> Folded {
 /// Where the site's query object holds its stat groups.
 const STATS: &str = "stats";
 
-/// A text as the site's query object holds it: trimmed by the caller,
-/// and where its input takes a number and the text reads as one
-/// ([`number`]), that number; else the text, of which the translation
-/// says what its key takes.
-pub(crate) fn site_value(text: &str, takes_number: bool) -> Json {
-    takes_number
-        .then(|| number(text).and_then(json_number))
-        .flatten()
-        .unwrap_or_else(|| Json::String(text.to_string()))
+/// The text of the input `name`, trimmed by the caller and not empty,
+/// read as what the input `takes`: the one reading of a typed text
+/// (the module doc). A number's box gives the number its text reads as
+/// ([`number`]), as the site's query object holds it; a choice gives the
+/// value of the choice the text is; any other input its text. A text
+/// that is none of what its input takes is a slip: the [`Refusal`]
+/// naming the input, whose words say what it takes and what it holds,
+/// with no key of the site's query in them.
+pub(crate) fn read(name: &str, takes: &Takes, text: &str) -> Result<Json, Refusal> {
+    let slip = |kind: ErrorKind, takes: &str| Refusal {
+        input: name.to_string(),
+        error: LanguageError {
+            kind,
+            message: format!("it takes {takes}, and holds `{text}`"),
+            span: None,
+            readings: Vec::new(),
+        },
+    };
+    match takes {
+        Takes::Text | Takes::Query => Ok(Json::String(text.to_string())),
+        Takes::Number => number(text).and_then(json_number).ok_or_else(|| {
+            slip(
+                ErrorKind::OperatorMismatch,
+                &format!("a number written as {NUMBER_RULE}"),
+            )
+        }),
+        Takes::OneOf(choices) => choices
+            .iter()
+            .find(|choice| !choice.value.is_empty() && choice.value == text)
+            .map(|choice| Json::String(choice.value.clone()))
+            .ok_or_else(|| slip(ErrorKind::UnknownValue, "one of its list's choices")),
+    }
 }
 
 /// `value` put at `path` under `at`, an object made at each step that
@@ -754,10 +796,11 @@ fn query_box() -> &'static str {
 
 /// A number input's text read as a person types one: one number with a
 /// point or a comma as its decimal separator, spaces around it allowed
-/// and an exponent read (`1e3` is 1000). A comma before exactly three
-/// digits is no number, since it could mean a thousand or one. What
-/// reads as none stands in the site's query as typed, and the
-/// translation says what its key takes.
+/// and an exponent read (`1e3` is 1000), held to the search's rule for a
+/// number through the search's reader (`acquisition_search::read_number`),
+/// asked of the literal the site's query object will hold, so the
+/// translation reads every number this reads. A comma before exactly
+/// three digits is no number, since it could mean a thousand or one.
 pub fn number(text: &str) -> Option<Number> {
     let text = text.trim();
     if text.is_empty()
@@ -773,7 +816,8 @@ pub fn number(text: &str) -> Option<Number> {
         return None;
     }
     match text.replace(',', ".").parse::<f64>() {
-        Ok(read) if read.is_finite() => Some(Number::from_f64(read)),
+        Ok(read) if read.is_finite() => json_number(Number::from_f64(read))
+            .and_then(|written| acquisition_search::read_number(&written.to_string())),
         _ => None,
     }
 }
@@ -804,11 +848,29 @@ mod tests {
             ("1000", Number::Int(1000)),
             ("1.0", Number::Int(1)),
             ("1,0000", Number::Int(1)),
+            ("9999999999.9999", Number::Float(9_999_999_999.999_9)),
         ] {
             assert_eq!(number(text), Some(is), "{text:?}");
         }
+        // and what the search does not read: eleven whole digits, five
+        // decimals, an exponent that leaves either
         for text in [
-            "", "   ", "1,000", "5%", "abc", "1,2,3", "inf", "nan", "1e999", "-", "2 5",
+            "",
+            "   ",
+            "1,000",
+            "5%",
+            "abc",
+            "1,2,3",
+            "inf",
+            "nan",
+            "1e999",
+            "-",
+            "2 5",
+            "12345678901",
+            "1.23456",
+            "1,23456",
+            "1e10",
+            "1e-5",
         ] {
             assert_eq!(number(text), None, "{text:?}");
         }

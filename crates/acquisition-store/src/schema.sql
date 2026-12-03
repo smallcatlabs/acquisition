@@ -1,5 +1,6 @@
--- The shared store. One file per provider; opened by the daemon (writer,
--- via `record`) and by every frontend (readers). Raw responses are kept
+-- The facts of one account: one file per account under its provider's
+-- directory (`account_path`, `index.rs`), written by the daemon (via
+-- `record`) and read by every frontend. Raw responses are kept
 -- verbatim except at the item seams: every item array is lifted out into
 -- `items`, one row per GGG item id, socketed gems included.
 --
@@ -27,7 +28,7 @@ CREATE TABLE IF NOT EXISTS responses (
 -- without its array, …): the ingest transaction rolled back whole and
 -- nothing above cites these rows — no basis query reads this table. The
 -- body is kept verbatim so the refusal can be inspected (`acq store
--- refused`) instead of re-fetched (facts v7; N44's id-less bodies).
+-- refused`) instead of re-fetched (N44's id-less bodies).
 CREATE TABLE IF NOT EXISTS refused (
     id          INTEGER PRIMARY KEY,
     endpoint    TEXT    NOT NULL,
@@ -95,7 +96,7 @@ CREATE TABLE IF NOT EXISTS items (
     location_id    TEXT NOT NULL,      -- tab/substash id, or character id
     container      TEXT,               -- the array the item came from: `items` (stash), or a character's
                                        -- inventory|equipment|jewels|rucksack|guardian|wickerman|skills; an ingest fact,
-                                       -- not in the item's json (NULL: recorded before facts v4)
+                                       -- not in the item's json (NULL: a row older than the column)
     socketed_in    TEXT,               -- parent item id for socketed gems
     name           TEXT,
     type_line      TEXT,
@@ -115,7 +116,7 @@ CREATE TABLE IF NOT EXISTS items (
 );
 CREATE INDEX IF NOT EXISTS items_location ON items (location_kind, location_id);
 CREATE INDEX IF NOT EXISTS items_socketed_in ON items (socketed_in);
--- What the search read's live pass names as gone (facts v8): the removed
+-- What the search read's live pass names as gone: the removed
 -- are few beside the live, and the index holds them alone.
 CREATE INDEX IF NOT EXISTS items_removed ON items (removed_at) WHERE removed_at IS NOT NULL;
 -- `items_live` and `items_live_at`, the live items by where they sit

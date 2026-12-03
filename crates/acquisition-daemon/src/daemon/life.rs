@@ -7,7 +7,7 @@
 //! the exit (`Exit`), the stop connection's and the signal watcher's
 //! events, the in-flight snapshot, the log, every instant and every
 //! duration, performs each effect with the daemon's own functions
-//! (`is_idle`, `begin_exit`, `InFlight::of`, `leave`), and turns what it
+//! (`judge`, `begin_exit`, `InFlight::of`, `leave`), and turns what it
 //! saw into the next event.
 //!
 //! The criterion that draws the machine's edge (C157, applied per wait): a
@@ -21,7 +21,8 @@
 //! timer (it orders against the quiet: cut or clean; as a driver effect
 //! its only pin would assert elapsed time). The first cause's race to arm
 //! the exit is decided at each ingress by one atomic swap (`Exit::arm`),
-//! and the machine learns the winner as data (`won`). The verdict itself (`is_idle`, pure,
+//! and the machine learns the winner as data (`won`). The verdict itself
+//! (`Daemon::judge`, read under `shared`; `is_idle` is its test face,
 //! pinned by `idle.rs` on the manual clock), the quiet wait (`InFlight`
 //! empty, its pause inside), the exit bound's OS thread (C133, real by
 //! design) and the accept backoff are driver effects. The second signal

@@ -464,10 +464,11 @@ fn a_kind_changed_keeps_the_texts_it_takes_and_an_act_of_nothing_changes_nothing
 
 /// The stat section is a group of the form after the site's: closed
 /// until a person opens it or it holds a stat, and closed again by its
-/// heading only where it holds none. Open, it draws the kinds a group
+/// heading only where it holds none and no text is typed in it, so no
+/// input that holds a text is hidden. Open, it draws the kinds a group
 /// may be and, where the search holds no group, a finder of no group.
 #[test]
-fn the_stat_section_stands_open_where_it_holds_a_stat_or_a_person_opened_it() {
+fn the_stat_section_stands_open_where_it_holds_a_stat_or_a_text_or_a_person_opened_it() {
     let mut world = world();
     let closed = world.after(&standard(), "[]");
     let last = closed.form.last().unwrap();
@@ -524,8 +525,24 @@ fn the_stat_section_stands_open_where_it_holds_a_stat_or_a_person_opened_it() {
         json!([{ "remove": { "line": "2" } }]),
     );
     assert!(emptied.form.last().unwrap().open);
-    let shut = act(&mut world, &emptied.address, heading);
+    let shut = act(&mut world, &emptied.address, heading.clone());
     assert!(!shut.form.last().unwrap().open);
+    // a text in a group's own bound holds it open with no stat in it,
+    // whatever is clicked, and blanked, the heading closes it again
+    let bounded = act(
+        &mut world,
+        &standard(),
+        json!([{ "group": { "kind": "count" } }, edit("1.min", "2")]),
+    );
+    let clicked = act(&mut world, &bounded.address, heading.clone());
+    assert_eq!(clicked.address, bounded.address);
+    assert!(clicked.form.last().unwrap().open);
+    let blanked = act(
+        &mut world,
+        &bounded.address,
+        json!([edit("1.min", ""), heading[0]]),
+    );
+    assert!(!blanked.form.last().unwrap().open);
 }
 
 /// The stat finder lists what the search's vocabulary lists for the

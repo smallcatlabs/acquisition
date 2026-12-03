@@ -1,7 +1,7 @@
 //! The effective price, joined read-only (C81, C100): what an item is
 //! priced as, as the pricing area's listing state resolves it, made
 //! once there and read here — never a second reading of a note, a tab
-//! name or a row (rule 10 of the plan).
+//! name or a row (rule 10 of the crate).
 //!
 //! # Rulings held here
 //!

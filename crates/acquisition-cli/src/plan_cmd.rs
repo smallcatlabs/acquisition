@@ -19,9 +19,8 @@
 //!
 //! - **C53** (three levels of output): text groups actions by kind and by
 //!   parent and counts by reason, substashes by parent; the envelope and
-//!   every `--json` output keep every action explicit
-//!   (`REFRESH_PLAN_SCHEMA` stays 6 — no field is added to the envelope
-//!   for this). `--expand` lists every entity on the surfaces that group
+//!   every `--json` output keep every action explicit (no field is added
+//!   to the envelope for presentation). `--expand` lists every entity on the surfaces that group
 //!   (`refresh --plan`, `store events`, the driver's summary). `acq
 //!   refresh --plan=FILE` renders a reviewed envelope through the same
 //!   renderer as a fresh compile (re-validated by the planner's parse), so
@@ -194,6 +193,42 @@ pub fn policy_set(
             league_note_lines(&written.league_notes, acquisition_store::now())
         );
     }
+    Ok(())
+}
+
+/// `acq policy clear`: the clear through the layer's compare-and-swap,
+/// `if_revision` as `policy set` takes it; `--json` the verbs' receipt,
+/// the text the revision it left, the one it cleared and the command that
+/// puts it back.
+pub fn policy_clear(cx: &Ctx, if_revision: Option<i64>, json: bool) -> Result<()> {
+    let cleared = cx
+        .account()?
+        .clear_policy(Expect::or(if_revision, Expect::Current))?;
+    if json {
+        let receipt = acquisition_verbs::receipt::policy_cleared(
+            &cleared,
+            &crate::terminal::Terminal::writing(),
+        );
+        println!("{}", serde_json::to_string_pretty(&receipt)?);
+        return Ok(());
+    }
+    let undo = match acquisition_verbs::receipt::policy_cleared_undo(&cleared) {
+        Ok((way, says)) => format!(
+            "`{}` {says}",
+            crate::terminal::printed_line(&crate::terminal::way_words(&way))
+        ),
+        Err(why) => why,
+    };
+    // the row cleared, read or not (C151): its revision either way
+    let was = match (&cleared.prior, &cleared.prior_unreadable) {
+        (Some(row), _) => format!(", was revision {}", row.revision),
+        (None, Some(row)) => format!(", was revision {}, unreadable: {}", row.revision, row.fault),
+        (None, None) => String::new(),
+    };
+    println!(
+        "sync policy cleared at revision {}{was}\nnext: {undo}",
+        cleared.revision
+    );
     Ok(())
 }
 
@@ -1166,8 +1201,7 @@ struct Entity<'a> {
     parent: Option<&'a str>,
 }
 
-/// Actions grouped by kind and parent, counted by reason (the ruling's
-/// rule 2): listings stay single lines; fetches of the same kind form a
+/// Actions grouped by kind and parent, counted by reason (C53): listings stay single lines; fetches of the same kind form a
 /// group, listed one per line up to [`LIST_UP_TO`] and counted beyond,
 /// substashes broken down by parent. The order is the planner's: the tab
 /// facet's block, then the character facet's.
@@ -1742,7 +1776,6 @@ fn summarize_skipped_tabs(plan: &RefreshPlan, audit: bool) -> String {
 fn render_decision_quote_note(note: &QuoteNote) -> String {
     let cause = match note {
         QuoteNote::NoDaemon => "no daemon running".to_string(),
-        QuoteNote::NoAccountName => "the facts record no account name to quote as".into(),
         QuoteNote::Timeout(limit) => format!("the daemon did not answer within {limit:?}"),
         QuoteNote::Rejected(e) => format!("daemon quote rejected: {e}"),
         QuoteNote::NotLoggedIn(why) | QuoteNote::Other(why) => why.clone(),

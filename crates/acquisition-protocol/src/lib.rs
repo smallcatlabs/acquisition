@@ -13,10 +13,6 @@
 //! refuses more.
 //!
 //! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
-//!
-//! The revision's inputs are the contract alone — this crate and the
-//! store — so a daemon-only edit moves the daemon artifact and nothing
-//! here.
 
 // The lint ratchet (C47, "Panics are for broken internal invariants
 // only"): the wire crate's production code panics on nothing external — a
@@ -32,23 +28,14 @@ pub mod provider;
 pub mod realm;
 pub mod status;
 
-/// The package version. Not the handshake identity on its own: it moves
-/// only at a release, so comparing it lets a daemon from an older build
-/// serve a newer client silently (a daemon older than realms would accept a
-/// console job and send it to pc). [`CONTRACT_REVISION`] is what the
-/// handshake compares, with the daemon artifact beside it (C84).
+/// The package version, which moves only at a release, so the handshake
+/// never compares it: it compares [`CONTRACT_REVISION`] and the daemon
+/// artifact (C84).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// The shared-contract revision (C84): twelve hex digits of a digest over
-/// the two surfaces every frontend shares — the protocol and store
-/// crates' sources and manifests, the root manifest and the lock
-/// (`build.rs` lists the inputs and the format). It changes whenever any
-/// of those whole files changes — including lock entries and store code
-/// the daemon does not use, a deliberate false mismatch — never on a
-/// source edit to the daemon, the planner, the client crate or a frontend
-/// (a dependency change there moves the lock, and the lock is an input on
-/// purpose), and never by consulting git. A daemon-only edit moves the
-/// daemon artifact instead (`artifact`). Written into the send journal
+/// The shared-contract revision (C84): twelve hex digits of the digest
+/// `build.rs` computes, whose doc says what it covers and why. Written
+/// into the send journal
 /// header and the daemon's startup line beside the artifact hash: the
 /// rails verify behavior, these are the two values that say *which code*
 /// behaved; a run record maps them to HEAD.

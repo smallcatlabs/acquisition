@@ -1,13 +1,14 @@
 //! The shared store: one SQLite file per account (under one directory per
 //! provider), written by the daemon as API responses land and read directly
 //! by every frontend (CLI, GUI, MCP) — a library and a file, never a
-//! process (C28). `index` is the non-secret list of accounts that names
-//! those files.
+//! process (C28).
 //!
 //! Rulings: `decisions/store.md`, `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
 //!
-//! The daemon's whole contract is [`Store::record`]: endpoint, params, status,
-//! body. It never looks inside a body. Inside this crate, a body is kept
+//! The daemon's part in the facts is [`Store::record`] (endpoint, params,
+//! status, body) and one read, the stored listing a stash job is judged
+//! against at submit (C164). It never looks inside a body. Inside this
+//! crate, a body is kept
 //! verbatim except at the item seams — every array of items (a tab's
 //! `items`, a character's `inventory`/`equipment`/`jewels`/`rucksack`/
 //! `guardian`/`wickerman`/`skills`, and each item's `socketedItems`) is
@@ -17,20 +18,41 @@
 //! look for an item (the one thing left in place is a PoE2 item-granted
 //! skill's subtree, which has no id and is not an item).
 //!
-//! Every derived column (`name`, `type_line`, …) comes from the row's own
-//! `json`, so a wrong extraction is repaired by re-extracting, never by
-//! refetching.
+//! An item's columns (`name`, `type_line`, …) come from its row's own
+//! `json`, so a wrong extraction is repaired by re-extracting them
+//! ([`Store::rebuild`]), never by refetching. A tab's or a character's
+//! columns are not re-extracted (issue #393).
 //!
-//! Facts are one of four layers (C34); `annotations` is the intent layer,
-//! irreplaceable local state (C35). What an account holds now is fetched
-//! again by a refresh; the history the facts hold (when each item was
-//! first seen, its events, the items since removed) is not, so it is kept
-//! state too (C201), and a backup holds it with the intent (`backup.rs`).
+//! Facts are one of four layers (C34); intent, irreplaceable local state
+//! (C35), is another, in [`mod@annotations`]. What
+//! an account holds now is fetched again by a refresh; the history the
+//! facts hold (when each item was first seen, its events, the items since
+//! removed) is not, so it is kept state too (C201), and a backup holds it
+//! with the intent.
 //!
-//! # As built
+//! # Modules
 //!
-//! The ingest semantics (the boundary properties are the registry's
-//! decisions; the tests are the spec):
+//! Each module's doc is the one place its text is kept:
+//!
+//! - [`mod@index`]: the account index, `accounts.json`, and the facts file
+//!   each account has (C201).
+//! - [`mod@annotations`]: intent, one file per account (C35, C66).
+//! - [`mod@user`]: user-scoped intent, `user.db` (C167).
+//! - [`mod@snapshot`]: the planner's and the listing state's reads.
+//! - [`mod@corpus`]: the search read and the revision it is labelled with
+//!   (C108).
+//! - [`mod@coverage`]: coverage and age over a set of places (C162).
+//! - [`mod@jobs`]: the daemon's persisted job queue, `daemon.db`.
+//! - [`mod@world`] (and `world_windows`, its Windows arm): the world's
+//!   paths and locks (C83).
+//! - [`mod@backup`]: the checked copy under every backup and restore.
+//! - [`mod@age`] and [`mod@bound`]: the vocabulary of ages and the read
+//!   economy's bound (C53).
+//!
+//! # Ingest
+//!
+//! What [`Store::record`] does with a response (the boundary properties
+//! are the registry's decisions; the tests are the spec):
 //!
 //! Item membership is per
 //! response, like listing membership: a fetch retires what it did not
@@ -44,23 +66,13 @@
 //! location again, which also clears its `fetched_at` — and its retained
 //! substashes' — so the next plan fetches them. A withheld body is
 //! validated like any other: an id-less item is still refused whole. A
-//! **refused body is kept verbatim** in `refused` (facts v7; N44's
+//! **refused body is kept verbatim** in `refused` (N44's
 //! id-less bodies, refused whole, would otherwise leave nothing to read):
 //! the ingest transaction rolls back whole, no basis
 //! query reads that table, the failure names the row and the item's
 //! position (`skills[1]`), and `acq store refused [id]` shows the list or
 //! one body in full. A location is its full coordinate (realm, league for
-//! a stash, kind, id), and events carry it whole. `accounts.json` next
-//! to the files is the non-secret account index: written at login/logout,
-//! read by frontends to resolve `--account` without a daemon, and read by
-//! the daemon at start to know which keyring entries (one per account) to
-//! load. Every entry carries the account **uuid**, required at login: after
-//! token exchange the daemon submits a profile job (visible in `acq jobs`),
-//! and only when the uuid lands is the session registered, the keyring
-//! written, and the index updated — a login whose profile fetch fails
-//! **fails whole**. A rename (same uuid, new username) is a mapping update,
-//! and the account keeps the facts file it had, which its entry names
-//! (`index.rs`, C201).
+//! a stash, kind, id), and events carry it whole.
 //! Facts carry **realm** beside league (PoE2 shares league names with
 //! PoE1): `tabs` is keyed `(realm, league, id)`, characters and items
 //! carry the *request's* realm (never a body's field), and a listing
@@ -85,63 +97,22 @@
 //! item: the subtree stays in the host's json and in the envelope under
 //! `skills`, counted (`_granted`, `store status`), never a row and never
 //! a refusal; every other id-less item is still refused.
-//! `<uuid>.annotations.db` beside the fact files is the **intent layer**
-//! (`annotations.rs`): buyouts, notes, the sync policy — keyed on stable
-//! GGG ids, written only through the store crate under integer-revision
-//! compare-and-swap, never deleted by any fact-side event (an annotation
-//! whose item is gone is kept and surfaceable as orphaned; a frontend
-//! delete is a tombstone under the same compare-and-swap, so revisions
-//! never reset across delete/recreate), backed up via store-managed
-//! `VACUUM INTO` export. Since annotations v3 (the floor: an older file
-//! is refused, not migrated) every row carries who wrote it
-//! (`written_via`, `actor`; C65) and the write door is typed: a kind
-//! declares its version and strict parse through `IntentValue`, and a
-//! value that fails the version gate, the parse or the exact round-trip
-//! never lands (C66). Irreplaceable local state (C35), backed up with the
-//! facts' history (C201); the store crate's production code is held to no-panic by a clippy ratchet
-//! (`unwrap_used`/`expect_used` denied).
-//! `Store::refresh_snapshot` (`snapshot.rs`) is the planner's read, taken
-//! in one read transaction and bound to the account uuid the facts file
-//! records: the annotations file carries its owner's uuid internally
-//! (`Annotations::open_for` stamps and verifies it), so a copied or
-//! renamed file keeps its owner and a mismatched or unbound handle is
-//! refused. The snapshot is one (realm, league)'s two listing bases (the
-//! `responses` rows a plan cites — the league's stash listing and the
-//! realm's character listing; membership is stamped with those ids, so
-//! two listings in one second cannot disagree), tab identities with
-//! freshness and the listing's metadata verbatim (kept in its own
-//! column; a fetch never overwrites it), character identities with
-//! freshness, the listed entry verbatim and the fetched envelope only
-//! while a fetch stands (a revived row offers no body), plus the realm's
-//! league-less characters, and the sync-policy annotation row at its
-//! revision — facts and intent named together, never a staleness
-//! verdict; compiling them into requests is `acquisition-plan`'s job.
 //! A 2xx body missing its array/object or carrying an identity-less
 //! entry (a tab or item without `id` — a PoE2 item-granted skill
-//! excepted, below — a listed character without `id` or `name`, a
+//! excepted, above — a listed character without `id` or `name`, a
 //! fetched character without `id`) is a typed `MalformedBody` refusal
-//! that writes no fact (the body is kept verbatim in `refused`, facts
-//! v7, and the error names the position) — and it fails the
+//! that writes no fact (the body is kept verbatim in `refused`, and the
+//! error names the position) — and it fails the
 //! job: the daemon's `record` classifies the store's verdict, so a
 //! malformed response is `Outcome::Failure`, and so is genuine
 //! persistence trouble, keeping the fetched body as the failure's payload
-//! (C144, the daemon reports no success it did not earn). Both store
-//! files carry schema versions: a newer file is refused, a facts file
-//! older than the released format is refused with its remedy (C124), and
-//! creation and the one migration, from the released format, run
-//! serialized so two openers cannot interleave them.
+//! (C144, the daemon reports no success it did not earn). The facts file
+//! carries a schema version: a newer file is refused, a file older than
+//! the released format is refused with its remedy (C124), and creation
+//! and the one migration, from the released format, run serialized so
+//! two openers cannot interleave them.
 //! Each ingest compares with what was known and writes
 //! `item_events` (added/moved/changed/removed; `veiledMods` ignored, N36).
-//! Its tests are the spec. `daemon.db` in the same directory is the **persisted job
-//! queue** (`jobs.rs`): the daemon mirrors every job there at each state
-//! change and takes the open ones back when it starts, so the queue
-//! survives an idle exit, `daemon stop`, a version respawn, or a crash.
-//! What each open row comes back as is the daemon's `restore_jobs`
-//! (`daemon/queue.rs`), never this crate's; ids continue. A queue write
-//! failure at runtime is sticky: the daemon refuses new jobs and stops
-//! dispatching (running jobs finish) until a restart finds a working
-//! `daemon.db`; a queue it cannot read at start is fatal. Finished rows
-//! stay for `acq result <id>` across restarts, pruned by age at start.
 //!
 //! # Rulings held here
 //!
@@ -159,18 +130,19 @@
 //!   verbatim on the response row (`responses.withheld`, the daemon log,
 //!   `store status`) and nothing else lands; a listing that revives the
 //!   location clears the row's `fetched_at`, so the next plan fetches
-//!   again. Derived columns come from the row's own JSON (`rebuild`
-//!   re-extracts; never a refetch). Ingest compares with the previous
+//!   again. An item's columns come from its row's own JSON (`rebuild`
+//!   re-extracts the nine of them and advances no revision; never a
+//!   refetch). Ingest compares with the previous
 //!   state and records `item_events`.
 //! - **C30** (a refused body is evidence): the rollback leaves no row, no
 //!   retirement, no response row a snapshot could cite; the body is kept
-//!   in `refused` (facts v7), and the failure names the row and the item's
+//!   in `refused`, and the failure names the row and the item's
 //!   position (`array[index]`, socketed gem included).
 //! - **C55** (the character id is identity): `id` is a unique 64-hex
 //!   string (documented; observed equal between list entry and fetched
 //!   body). Same shape as a substash fetched by `(parent, id)` from a
 //!   cited basis: the store records what the server said, keyed by the
-//!   **body's** id, and the intended character stays stale (D5a; fact
+//!   **body's** id, and the intended character stays stale (C44, fact
 //!   drift does not refuse). No expected-id check on
 //!   the fetch: a 200 under a stale name is a true fact, and refusing it
 //!   discards facts and wastes a paid send.
@@ -214,7 +186,6 @@
 //!   character id (one removal pass per character); moving between arrays
 //!   stays a `changed` event. The drift tripwire counts what is left after
 //!   the declared arrays are lifted.
-//! - **C63** (the id printed beside the name).
 //! - **C54** (authority is the coarser observation's): a location is
 //!   `Location` (realm, league for a stash, kind, id). Planner-side, a
 //!   revived tab is planned as never fetched, and a revived parent replans
@@ -253,10 +224,15 @@ use serde_json::{Value, json};
 const SCHEMA: &str = include_str!("schema.sql");
 
 /// The fact-file schema this build reads and writes; a file stamped newer
-/// is refused (C48: schema versions and compatibility errors, never
-/// guessing). Version 9 carries `items_live` and `items_live_at`, partial
-/// indexes on where the live items sit, so a store's removed rows cost
-/// its live reads nothing.
+/// is refused, never guessed at (C48, the schema is internal). Version 9
+/// carries `items_live` and `items_live_at`, partial indexes on where the
+/// live items sit, so a store's removed rows cost its live reads nothing.
+///
+/// The migration in `Store::init` reruns the schema's `CREATE ... IF NOT
+/// EXISTS`, which adds no column to a table that exists: a new column is
+/// an `ALTER TABLE` step there and a bump of this version, and one that
+/// changes what a basis read returns keeps the revision's rules
+/// (`corpus.rs`, C108).
 const FACT_SCHEMA_VERSION: i64 = 9;
 
 /// The oldest fact file this build opens: the released format,
@@ -818,7 +794,8 @@ pub struct ItemRow {
     pub location_id: String,
     /// The array the item came from (`items` for a stash; a character's
     /// `inventory`, `equipment`, `jewels`, `rucksack`, `guardian`,
-    /// `wickerman`, or `skills`). `None`: recorded before facts v4.
+    /// `wickerman`, or `skills`). `None`: a row older than the column, whose
+    /// value is not in its json.
     pub container: Option<String>,
     pub socketed_in: Option<String>,
     pub name: String,
@@ -1152,6 +1129,7 @@ pub use corpus::{
 };
 pub use index::{
     AccountEntry, FactsBinding, HoldsAccountFacts, Index, Resolve, account_matches, index_path,
+    same_name,
 };
 pub use snapshot::{
     BUYOUT_KIND, CharacterSnapshot, Fetched, ItemSnapshot, ListingBasis, PricingSnapshot,
@@ -2611,8 +2589,12 @@ impl Store {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// Re-extract every derived column from each row's own `json`. The
-    /// repair for a wrong extraction; never a refetch.
+    /// Re-extract the nine item columns (`name`, `type_line`, `base_type`,
+    /// `rarity`, `stack_size`, `x`, `y`, `w`, `h`) from each item row's
+    /// own `json`: the repair for a wrong extraction, never a refetch. A
+    /// tab's or a character's columns are not re-extracted (issue #393).
+    /// It writes no response, so the revision does not advance; none of
+    /// these columns is one the search read hands over (`corpus.rs`).
     pub fn rebuild(&mut self) -> Result<usize> {
         // IMMEDIATE, as `record`: it reads every row before it writes.
         let tx = self

@@ -47,7 +47,10 @@
 //! `ACQ_STORE_DIR` read once, at the call. A frontend passes the root it
 //! captured at its construction, so a frontend over a chosen world
 //! reaches that world's daemon whatever the environment names, and the
-//! daemon a door spawns is told the door's root.
+//! daemon a door spawns is told the door's root. Only the world is
+//! captured: a door's other knobs (`ACQ_NO_SPAWN`, `ACQ_PROVIDER`,
+//! `ACQ_HELLO_WITHIN`, `ACQ_STARTUP_WITHIN`, a terminal on stderr) are
+//! read at each door.
 //!
 //! A daemon on another world (C83) is the one mismatch no door resolves:
 //! `hello` names the daemon's canonical root, the client compares it with
@@ -75,7 +78,8 @@
 //! acting request (a submit, a cancel, a login step, a tripwire reset)
 //! is not bounded here: its wait is legitimate and bounded where it is
 //! made; nor is a quote, which waits for the start's credential restore
-//! (C148) and is bounded by its one caller, the planner's. The class is
+//! (C148) and is bounded by its one caller, the verbs crate's
+//! `QUOTE_TIMEOUT`. The class is
 //! one exhaustive match (`asked`), so a new request is classed before
 //! the crate builds.
 //!
@@ -97,16 +101,8 @@
 //! never replaced (below).
 //!
 //! The **contract** is [`CONTRACT_REVISION`], defined by the protocol
-//! crate (`acquisition-protocol/src/lib.rs`) so both sides carry the same
-//! definition: a digest over the protocol and store sources, their
-//! manifests, the root manifest and the lock (the protocol crate's
-//! `build.rs`). It changes whenever any of those whole files changes: a
-//! lock entry or a store function the daemon never uses does (a deliberate
-//! false mismatch — a respawn is cheap, a missed contract change is
-//! invisible); a source edit to the daemon, the planner, this crate or a
-//! frontend does not, and no git state is consulted. The package version
-//! alone moves only at a release, and comparing it would let a daemon
-//! older than realms accept a console job and render the pc URL.
+//! crate so both sides carry the same definition; the protocol crate's
+//! `build.rs` says what its digest covers and why.
 //!
 //! The **artifact** is the executable the daemon runs from: at startup it
 //! records its file identity and SHA-256 and reports both in `hello`
@@ -203,7 +199,8 @@ use crate::locator;
 use acquisition_protocol::artifact::{Artifact, FileIdentity};
 use acquisition_protocol::job::JobInfo;
 use acquisition_protocol::protocol::{
-    Bootstrap, BootstrapReply, ErrorKind, MAX_FRAME_BYTES, Request, Response, error_message,
+    Bootstrap, BootstrapReply, EXIT_BOUND, ErrorKind, MAX_FRAME_BYTES, Request, Response,
+    error_message,
 };
 use acquisition_protocol::{CONTRACT_REVISION, VERSION};
 use acquisition_store::world::{Lock, World, WorldError, intended_root};
@@ -358,12 +355,12 @@ fn parse_within(value: &str, default: Duration) -> Duration {
 }
 
 /// How long `daemon stop` waits, after the daemon's `stopping`, for the
-/// daemon to be gone (C133): its exit waits up to 15 s for what it has
-/// in flight to land and be recorded, checkpoints the store and the
-/// queue, then removes the endpoint (`leave`), and the stop's connection
-/// stays open until the process ends. This is that bound plus five
-/// seconds. Past it the stop is still the daemon's acknowledged one.
-pub const STOPPED_WITHIN: Duration = Duration::from_secs(20);
+/// daemon to be gone (C133): its exit waits up to [`EXIT_BOUND`] for what
+/// it has in flight to land and be recorded, checkpoints the store and
+/// the queue, then removes the endpoint (`leave`), and the stop's
+/// connection stays open until the process ends. This is that bound plus
+/// five seconds. Past it the stop is still the daemon's acknowledged one.
+pub const STOPPED_WITHIN: Duration = Duration::from_secs(EXIT_BOUND.as_secs() + 5);
 
 /// How often a stop whose connection has ended looks again for the
 /// daemon's endpoint, within [`STOPPED_WITHIN`]: on Windows a pipe's

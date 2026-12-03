@@ -22,9 +22,10 @@ impl Daemon {
         let wall = self.choke.wall();
         let mut v: Vec<SessionStatus> = s
             .auth
-            .by_account
+            .by_id
             .values()
             .map(|session| SessionStatus {
+                uuid: session.uuid.clone(),
                 username: session.username.clone().unwrap_or_default(),
                 access_expires_in_seconds: session
                     .access_expires_at
@@ -32,7 +33,7 @@ impl Daemon {
                 keyring: session.keyring.clone(),
             })
             .collect();
-        v.sort_by(|a, b| a.username.cmp(&b.username));
+        v.sort_by(|a, b| (&a.username, &a.uuid).cmp(&(&b.username, &b.uuid)));
         v
     }
 
@@ -42,7 +43,7 @@ impl Daemon {
         s.auth
             .last_login
             .as_ref()
-            .and_then(|u| s.auth.find(u))
+            .and_then(|id| s.auth.find(id))
             .or_else(|| s.auth.get(None).ok())
     }
 
@@ -51,19 +52,39 @@ impl Daemon {
     /// while the start's restore reads the keyring, as `saving` is a
     /// refresh's: a field's word, the documents' shape unchanged.
     pub(super) fn keyring_summary(&self, s: &Shared) -> String {
+        self.keyring_word(s, self.headline_session(s))
+    }
+
+    /// [`Self::keyring_summary`]'s word for a document headed by `head`.
+    fn keyring_word(&self, s: &Shared, head: Option<&AuthSession>) -> String {
         if !self.restore_landed() {
             return "restoring".to_string();
         }
-        self.headline_session(s)
-            .map(|session| session.keyring.clone())
+        head.map(|session| session.keyring.clone())
             .unwrap_or_else(|| s.auth.keyring.clone())
     }
 
+    /// The status of every session, headed by the headline one.
     pub(super) fn auth_status(&self) -> Response {
         let s = self.shared.lock().unwrap();
-        let head = self.headline_session(&s);
+        self.auth_document(&s, self.headline_session(&s))
+    }
+
+    /// The answer of an `auth_check` that verified the account `id`: the
+    /// status of every session, headed by that account. An id whose
+    /// session has gone since (a logout landing after the check's
+    /// refresh) is refused as any id with no session is: the answer
+    /// names the account that was verified, and no other stands in.
+    pub(super) fn auth_status_of(&self, id: &str) -> Result<Response, Refusal> {
+        let s = self.shared.lock().unwrap();
+        let head = s.auth.get(Some(id))?;
+        Ok(self.auth_document(&s, Some(head)))
+    }
+
+    /// The auth document, headed by `head`.
+    fn auth_document(&self, s: &Shared, head: Option<&AuthSession>) -> Response {
         Response::Auth {
-            logged_in: !s.auth.by_account.is_empty(),
+            logged_in: !s.auth.by_id.is_empty(),
             pending: s.auth.pending.is_some(),
             login_ok: s
                 .auth
@@ -76,14 +97,15 @@ impl Daemon {
                 .as_ref()
                 .and_then(|r| r.as_ref().err().cloned()),
             username: head.and_then(|h| h.username.clone()),
+            uuid: head.map(|h| h.uuid.clone()),
             access_expires_in_seconds: head.and_then(|h| h.access_expires_at).map(|t| {
                 t.duration_since(self.choke.wall())
                     .unwrap_or_default()
                     .as_secs()
             }),
-            keyring: self.keyring_summary(&s),
+            keyring: self.keyring_word(s, head),
             provider: self.provider.name.to_string(),
-            accounts: self.session_statuses(&s),
+            accounts: self.session_statuses(s),
         }
     }
 
@@ -384,23 +406,32 @@ impl Daemon {
                 match self
                     .restored()
                     .await
-                    .and_then(|daemon| daemon.canonical_account(account.as_deref()))
+                    .and_then(|daemon| daemon.live_account(account.as_deref()))
                 {
                     Err(refusal) => self.judged(refusal).await.into(),
-                    Ok(account) => match self
-                        .valid_access_token(account.as_deref(), true, None)
-                        .await
-                    {
-                        Ok(_) => self.auth_status(),
-                        Err(refusal) => {
-                            self.note_error(&format!("auth check failed: {refusal}"));
-                            refusal.into()
+                    // The id the check verifies is fixed before its
+                    // round trip (the one named, else the sole
+                    // session's), and the answer is headed by that id
+                    // or is a refusal.
+                    Ok(account) => {
+                        let verified = async {
+                            let id = self.checked_account(account)?;
+                            self.valid_access_token(Some(&id), true, None).await?;
+                            self.auth_status_of(&id)
+                        };
+                        match verified.await {
+                            Ok(status) => status,
+                            Err(refusal) => {
+                                self.note_error(&format!("auth check failed: {refusal}"));
+                                refusal.into()
+                            }
                         }
-                    },
+                    }
                 }
             }
-            // A live session (named, or the sole one) logs out; a known
-            // but not live account only loses its keyring entries. C144:
+            // A live session (its account named by id, or the sole one)
+            // logs out; a known but not live account only loses its
+            // keyring entries. C144:
             // the decision is the logout's own, ordered with the other
             // landings, and a clear that failed is the answer. C148: its
             // keyring and index I/O runs on a blocking thread.
@@ -474,7 +505,7 @@ impl Daemon {
                     provider: self.provider.name.to_string(),
                     uptime_seconds: self.uptime_seconds(),
                     connections: self.connections.open(),
-                    logged_in: !s.auth.by_account.is_empty(),
+                    logged_in: !s.auth.by_id.is_empty(),
                     username: self.headline_session(&s).and_then(|h| h.username.clone()),
                     access_expires_in_seconds: self
                         .headline_session(&s)
@@ -1091,10 +1122,10 @@ impl InFlight {
         held.sort_unstable();
         let mut refreshes: Vec<String> = s
             .auth
-            .by_account
+            .by_id
             .iter()
             .filter(|(_, session)| session.refresh_flight.is_some())
-            .map(|(account, _)| account.clone())
+            .map(|(_, session)| session.username.clone().unwrap_or_default())
             .collect();
         refreshes.sort();
         // C133: the exchange's count drops before the login's

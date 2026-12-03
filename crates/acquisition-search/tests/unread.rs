@@ -637,7 +637,7 @@ fn c92_parentheses_never_change_whether_the_together_count_applies() {
     }
 }
 
-/// The build plan's rule 5 against the slot check: a slot the quoted
+/// The crate's rule 5 against the slot check: a slot the quoted
 /// template does not have is an authoring error wherever the template sits
 /// among the group's conjuncts, so no answer can print a route the same
 /// build refuses — and a generated route is checked before it is offered,

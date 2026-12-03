@@ -23,7 +23,6 @@ use crate::daemon_cmd::daemon_text;
 use crate::jobs_cmd::{
     block_on_job, jobs_text, persisted_queue_text, print_outcome, print_persisted_job,
     print_result, print_table, submit, times_said, wait_for_job, watch_jobs,
-    watch_table_until_done,
 };
 use crate::note_spawn;
 use crate::terminal::AlreadyReported;
@@ -37,8 +36,10 @@ use crate::{
 /// `run`, after the environment is checked, and handed to every verb.
 pub(crate) struct Ctx {
     pub frontend: Frontend,
-    /// `--account` as typed: a job verb passes it to the
-    /// daemon unresolved (C3), a verb that opens a store resolves it.
+    /// `--account` as typed, resolved at the frontend's door by every
+    /// verb that names an account (C51, C121), a session verb (`auth
+    /// check`, `auth logout`) among them: what the daemon is sent is the
+    /// account's id (C210), never this string.
     pub account: Option<String>,
 }
 
@@ -58,13 +59,27 @@ pub(crate) async fn connect(cx: &Ctx) -> Result<Client> {
     Ok(client)
 }
 
-/// A job verb's connect (C51): the account
-/// the job names, chosen through the frontend's door before any daemon is
-/// reached — so several accounts known and none named is refused as
-/// `ambiguous_account` with no daemon spawned for it — then [`connect`].
+/// A job verb's connect (C51): the account the job names, picked at the
+/// frontend's door before any daemon is reached, so an account that
+/// cannot be picked is refused with no daemon spawned for it (C3), then
+/// [`connect`].
 pub(crate) async fn connect_as(cx: &Ctx, kind: &str) -> Result<(Client, Option<String>)> {
     let account = acquisition_verbs::jobs::job_account(&cx.frontend, kind, cx.account.as_deref())?;
     Ok((connect(cx).await?, account))
+}
+
+/// C210 (an account is its id on the socket): the account a session
+/// verb (`auth check`, `auth logout`) names to the daemon: the id of the
+/// one `--account` picks at the door, or none where none is typed, which
+/// the daemon reads as it reads a job's.
+fn session_account(cx: &Ctx) -> Result<Option<String>> {
+    let Some(selector) = cx.account.as_deref() else {
+        return Ok(None);
+    };
+    Ok(Some(acquisition_verbs::jobs::session_account(
+        &cx.frontend,
+        Some(selector),
+    )?))
 }
 
 /// The running daemon, for a verb that observes it or acts on it (C10):
@@ -97,7 +112,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                         cx,
                         match &status {
                             Response::Auth { accounts, .. } => {
-                                accounts.iter().map(|a| a.username.clone()).collect()
+                                accounts.iter().map(|a| a.uuid.clone()).collect()
                             }
                             _ => Vec::new(),
                         },
@@ -106,29 +121,38 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 Ok(())
             }
             Some(AuthCmd::Check) => {
+                // C210: a named account goes to the daemon as its id,
+                // picked at the door before a daemon is reached
+                let account = session_account(cx)?;
                 let mut client = connect(cx).await?;
-                let account = cx.account.clone();
                 match client.request(&Request::AuthCheck { account }).await? {
                     Response::Error { kind, message } => {
                         Err(anyhow::Error::from(DaemonError { kind, message })
                             .context("auth check failed"))
                     }
                     status => {
+                        // the answer is headed by the account checked
                         if !cli.json {
-                            println!("session verified (live token round-trip succeeded)");
+                            match &status {
+                                Response::Auth {
+                                    username: Some(name),
+                                    ..
+                                } => println!(
+                                    "session verified for {name} (live token round-trip succeeded)"
+                                ),
+                                _ => println!("session verified (live token round-trip succeeded)"),
+                            }
                         }
                         print_auth(&status, cli.json)
                     }
                 }
             }
             Some(AuthCmd::Logout) => {
+                let id = session_account(cx)?;
                 let mut client = attach(cx).await?;
+                // the JSON echoes the selector as it was typed
                 let account = cx.account.clone();
-                let answer = client
-                    .request(&Request::AuthLogout {
-                        account: account.clone(),
-                    })
-                    .await?;
+                let answer = client.request(&Request::AuthLogout { account: id }).await?;
                 match answer {
                     // C144: what the keyring did is the answer's field,
                     // never read from a sentence. An older daemon's bare
@@ -516,6 +540,9 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 if_revision,
                 replace,
             }) => plan_cmd::policy_set(cx, &value, if_revision, replace, cli.json),
+            Some(PolicyCmd::Clear { if_revision }) => {
+                plan_cmd::policy_clear(cx, if_revision, cli.json)
+            }
         },
         Cmd::Submit {
             kind,
@@ -538,25 +565,6 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             } else {
                 block_on_job(&mut client, id, cli.json).await
             }
-        }
-        Cmd::Demo { count } => {
-            let (mut client, account) = connect_as(cx, "fetch").await?;
-            let mut ids = Vec::new();
-            for i in 0..count {
-                let id = submit(
-                    cx,
-                    &mut client,
-                    account.as_deref(),
-                    "fetch".into(),
-                    json!({ "what": format!("demo stash tab {i}") }),
-                    0,
-                )
-                .await?;
-                ids.push(id);
-            }
-            println!("submitted {count} fetch jobs: {ids:?}");
-            println!("(mock policy: 5 per 10s, then 30 per 300s — watch the ETAs)\n");
-            watch_table_until_done(&mut client, &ids).await
         }
         Cmd::Dash => dash::run(cx, cli.json).await,
         Cmd::Diagnose { lines } => diagnose_cmd::run(cx, lines, cli.json).await,

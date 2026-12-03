@@ -298,32 +298,41 @@ impl Frontend {
             })
         });
 
-        // Every account name the document can carry: the index's, the
-        // journal's route keys (`stash@Alice#1234`) and the rails' marks,
-        // so an account the index no longer names is still taken out.
+        // Every account the document can carry: the index's, by name and
+        // id, and the owner of each of the journal's route keys
+        // (`stash@<account id>`, C211; a name in a line an earlier build
+        // wrote) and of each of the rails' marks, so an account the index
+        // no longer holds is still taken out. Each index row is an
+        // account of its own, whatever name it shares with another (two
+        // accounts can hold one name, C210), so each row's id and facts
+        // file are taken out; a key met in the journal or the rails is an
+        // account of its own only when it is no row's name or id.
         let mut accounts: Vec<(String, Option<String>, Option<String>)> = Vec::new();
-        let mut add = |name: &str, uuid: Option<&str>, file: Option<String>| {
-            if !name.is_empty() && !accounts.iter().any(|(known, _, _)| known == name) {
-                accounts.push((name.to_string(), uuid.map(str::to_string), file));
-            }
-        };
         if let Ok(known) = &known {
-            for row in &known.accounts {
+            for row in known.accounts.iter().filter(|r| !r.username.is_empty()) {
                 // C201: the facts file the entry names, which a rename
                 // left under an older name
                 let file = row
                     .store
                     .file_stem()
                     .map(|s| s.to_string_lossy().into_owned());
-                add(&row.username, row.uuid.as_deref(), file);
+                accounts.push((row.username.clone(), row.uuid.clone(), file));
             }
         }
+        let mut add = |name: &str| {
+            let held = |(known, id, _): &(String, Option<String>, Option<String>)| {
+                known == name || id.as_deref() == Some(name)
+            };
+            if !name.is_empty() && !accounts.iter().any(held) {
+                accounts.push((name.to_string(), None, None));
+            }
+        };
         if let Ok(tail) = &journal {
             for line in &tail.lines {
                 if let JournalLine::Send(send) = line
                     && let Some((_, name)) = send["route"].as_str().and_then(|r| r.split_once('@'))
                 {
-                    add(name, None, None);
+                    add(name);
                 }
             }
         }
@@ -331,10 +340,10 @@ impl Frontend {
             state: Some(state), ..
         }) = &rails
         {
-            let mut marked: Vec<&String> = state.refresh_failed_by_account.keys().collect();
+            let mut marked: Vec<&String> = state.refresh_failed_by_id.keys().collect();
             marked.sort();
             for name in marked {
-                add(name, None, None);
+                add(name);
             }
         }
 

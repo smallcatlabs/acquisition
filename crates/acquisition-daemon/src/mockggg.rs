@@ -1,9 +1,8 @@
-//! A tiny fake OAuth authorization server standing in for GGG's.
-//!
-//! Hosted by the daemon on 127.0.0.1 so the whole login flow — browser page,
-//! authorize redirect, PKCE-checked token exchange, refresh rotation — runs
-//! for real without a single packet leaving the machine. The HTTP handling is
-//! deliberately minimal; this is scaffolding, not a web server.
+//! The mock GGG: OAuth (the authorize page, a PKCE-checked token
+//! exchange, refresh rotation) and the API's routes with real-shaped
+//! bodies and counting policies (`MockPolicy`), served on a listener on
+//! 127.0.0.1 or in-process to the daemon's tests, so nothing leaves the
+//! machine.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, LazyLock, Mutex};

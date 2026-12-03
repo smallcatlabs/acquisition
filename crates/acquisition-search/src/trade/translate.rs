@@ -1,40 +1,6 @@
-//! The translation (C113, C99, `decisions/trade.md`; the contract detail K6, taken here): a
-//! decoded site search to the query text a person would have typed, and
-//! a report, clause by clause, of what each became.
-//!
-//! # Rulings held here
-//!
-//! - **C113** (the clauses and their statuses; what a URL is and its
-//!   scope are `answer.rs`'s): Every clause has one of five statuses —
-//!   exact, ambiguous, unsupported, listing-only, disabled — from one
-//!   catalogue table the translation reads, `--describe trade` prints and
-//!   a test walks, an unknown key or option unsupported by name.
-//!   `fidelity` is the worst status among the clauses with stash meaning —
-//!   exact, ambiguous, or partial when the remainder is nonempty —
-//!   promising the item predicate alone. A stat group translates whole or
-//!   not at all, `and` excepted. A hash-category stat is `line("T" …)`
-//!   with the category as source or flag, `min` and `max` on `arg1`, on
-//!   `avg` for a ranged template (S47), presence for a text with no
-//!   number; `+#` and a `(Local)` suffix are spelling, the suffix making
-//!   the clause ambiguous (S72), as does a text with two ids (S66); an id
-//!   of two texts in one category is unsupported; a pseudo the totals
-//!   table names is that total or reading, with no bound `has:` it (C94),
-//!   any other unsupported. `not` is `-( … or … )`, `if` is `(-line(T) or
-//!   line(T v))` per stat, `count` is `holds(…)=min..max`, a weighted group
-//!   as K5. Every clause that runs owns one term path inside its group, a
-//!   tautology its own, and every path is a clause's. What no sitting has
-//!   asked — which number a many-numbered template compares, and each row
-//!   whose note leaves it to one — is ambiguous until one has.
-//! - **C113** (the stat however displayed; a named stat value is
-//!   parked): A site stat is the item's stat however displayed: a bound
-//!   on it is `sum(line(T source=…).arg1)` over the sources the id admits
-//!   — an explicit id holds the stat's crafted and fractured lines — with
-//!   the line's presence beside a maximum, since a sum of nothing is zero
-//!   (C95); a stat with a numberless or opposite-sign form is ambiguous
-//!   with a note naming the park — label, never compute an alternative
-//!   from the bound; `No Physical Damage`, and any form no sitting read,
-//!   is presence alone. The forms are one reference table beside the
-//!   catalogue (C106), read here alone (`forms.rs`).
+//! The translation (C113, C99, `decisions/trade.md`): a decoded site
+//! search to the query text a person would have typed, and a report,
+//! clause by clause, of what each became.
 //!
 //! # As built
 //!
@@ -71,7 +37,7 @@
 //!   whatever its filters, which it names and which write no node
 //!   (`Own::Emptied`). `inverted` is the one test of a pair.
 //! - **A group is composed here from its filters' texts**, whole or not at
-//!   all, `and` excepted (K6): an unsupported filter of any other group
+//!   all, `and` excepted (C113): an unsupported filter of any other group
 //!   puts the group and every filter of it in the remainder. Every node a
 //!   group composes is bound alone, as a clause's text is: one the binder
 //!   refuses is the group unsupported with the binder's words, never an
@@ -80,7 +46,7 @@
 //!   `-a` for one; `count` is `holds(a, b …)` with the group's bounds, and
 //!   with none `true()` for each filter (t37); a weighted sum is
 //!   `sum(line(… or …).slot)` against the group's bounds over its one
-//!   weight (K5), and with none `(P1 or P2 …)`, one of its stats present
+//!   weight (C99), and with none `(P1 or P2 …)`, one of its stats present
 //!   (t38); the sum made by `tree::sum_of_lines`, since
 //!   a group's tree is named by the tree's own modules alone
 //!   (`tools/arch-check.sh` §7). `if` is, per stat, not the stat's presence or
@@ -124,18 +90,20 @@
 //!   generator's reading, which no capture shows. A wording the captures
 //!   show is a row of the hand table, exact.
 //! - **Statuses are read where the clause is read.** A filter's status is
-//!   its category's row, worsened by each line rule that applies to its
+//!   its category's row (five: exact, ambiguous, unsupported,
+//!   listing-only, disabled), worsened by each line rule that applies to its
 //!   text (a `(Local)` suffix, a text two ids share, several `#`, a form
 //!   no sum holds under a bound, a refused form) and, in a `not`, by an
 //!   eldritch form's text — a `not` with a value excludes the bound's
-//!   meeting, as the site does (t24): the site lets
-//!   some items carrying that form through a `not` on its id, a fact of
-//!   the captures (`search/pseudo-stats/README.md`, round four) the
-//!   oracle met on 377 items (`tests/trade_oracle.rs`), so the
-//!   exclusion is ambiguous, never exact. A group's is its row's. The
-//!   site's `disabled` is `disabled` whatever the row says. A stat id the
-//!   site lists with two texts in one category is unsupported (C113,
-//!   above).
+//!   meeting, as the site does (t24): the site lets some items carrying
+//!   that form through a `not` on its id, a fact of the captures
+//!   (`search/pseudo-stats/README.md`, round four) the oracle meets
+//!   (`tests/trade_oracle.rs`), so the exclusion is ambiguous, never
+//!   exact. A group's is its row's. The site's `disabled` is `disabled`
+//!   whatever the row says. A stat id the site lists with two texts in one
+//!   category is unsupported. What no sitting has asked — which number a
+//!   many-numbered template compares, and each row whose note leaves it to
+//!   one — is ambiguous until one has.
 //! - **Every number the site sends is held to the search's rule for a
 //!   number** (`exact::reads`): one outside it is the clause unsupported,
 //!   never rounded. A weighted sum's quotient is exact or the group is
@@ -166,9 +134,14 @@
 //!   any key no row names, then the envelope's sort — printed by the one
 //!   printer, parsed and bound again by the one parser and binder, and
 //!   refused as a build defect unless it reads back to the same tree
-//!   (rule 5 of the plan: what the answer prints, the same build runs).
-//! - **The guard** (K6, "every clause that runs owns one term path inside
-//!   its group, a tautology its own, and every path is a clause's") is
+//!   (rule 5 of the crate: what the answer prints, the same build runs).
+//! - **The oracle holds the meaning.** A change that alters what a
+//!   site-returned item matches moves `tests/trade-oracle.toml`, and
+//!   `tests/trade_oracle.rs` fails on a row new or gone: the row leaves
+//!   or joins in the same commit, and the catalogue row's `note` and
+//!   `says` follow it.
+//! - **The guard** (every clause that runs owns one term path inside its
+//!   group, a tautology its own, and every path is a clause's) is
 //!   checked on every translation before it is returned (`guard`): each
 //!   running clause owns one path of the tree (`tree::nodes`), none
 //!   twice, a `not`'s or a `count`'s filter strictly under its group's;
@@ -215,7 +188,7 @@ use crate::totals::{self, TotalsTable};
 use crate::tree::{self, Node, Number, Op, Value, ValueRef};
 use crate::{bind, print, template};
 
-/// A clause's status in the report (K6): the four a catalogue row gives,
+/// A clause's status in the report (C113): the four a catalogue row gives,
 /// and `disabled`, the site's own mark.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -258,7 +231,7 @@ impl Status {
     }
 }
 
-/// How far the text promises the site's item predicate (K6).
+/// How far the text promises the site's item predicate (C113).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Fidelity {
@@ -640,7 +613,7 @@ fn presence_too(kind: &str) -> bool {
     matches!(kind, "if" | "weight" | "weight2")
 }
 
-/// A stat filter's own keys and its value's, read (K6): the value, or none
+/// A stat filter's own keys and its value's, read (C113): the value, or none
 /// where it is absent or null.
 fn read_stat<'j>(filter: &'j Json, kind: &str) -> Result<Option<&'j Map<String, Json>>, String> {
     read(Some(filter), &STAT_FILTER)?;
@@ -678,7 +651,7 @@ enum Fill {
     Name(String),
     Made(String),
     /// `{bounds}` on a value a stat filter names with no bound: the term
-    /// `X{bounds}` is `has:X`, the value's presence (K6, C94).
+    /// `X{bounds}` is `has:X`, the value's presence (C113, C94).
     Presence,
 }
 
@@ -827,17 +800,19 @@ fn placeholders(text: &str) -> Vec<&str> {
     out
 }
 
-/// A number the site sent, as the search reads one (`exact::reads`): none
-/// for a value absent or null, an error naming it for one outside the rule.
+/// A number the site sent, as the search reads one written
+/// (`exact::read_number`, over the literal the JSON holds): none for a
+/// value absent or null, an error naming it for one outside the rule.
 fn number(value: Option<&Map<String, Json>>, key: &str) -> Result<Option<Number>, String> {
     match value.and_then(|v| v.get(key)) {
         None | Some(Json::Null) => Ok(None),
         Some(Json::Number(n)) => {
             let literal = n.to_string();
-            match n.as_f64() {
-                Some(f) if exact::reads(&literal) => Ok(Some(Number::from_f64(f))),
-                _ => Err(format!(
-                    "`{key}` is {literal}, no number the search reads: digits, at most ten whole and four decimal"
+            match exact::read_number(&literal) {
+                Some(read) => Ok(Some(read)),
+                None => Err(format!(
+                    "`{key}` is {literal}, no number the search reads: {}",
+                    exact::NUMBER_RULE
                 )),
             }
         }
@@ -912,7 +887,7 @@ impl Shown {
 }
 
 /// A site object where it stands, read: a key it carries that no list
-/// here names is unsupported by name (K6), but one sent null, which is
+/// here names is unsupported by name (C113), but one sent null, which is
 /// absent (u059), and so is anything but an object; a value absent or null
 /// is an empty one.
 fn read<'j>(
@@ -952,7 +927,7 @@ fn disabled(value: &Json) -> Result<bool, String> {
     }
 }
 
-/// The keys each site object reads (K6): a filter group's, a filter's by
+/// The keys each site object reads (C113): a filter group's, a filter's by
 /// its row's shape, a stat group's and its value's, a stat filter's and
 /// its value's, the weight only in a weighted sum.
 const FILTER_GROUP: [&str; 2] = ["filters", "disabled"];
@@ -2122,7 +2097,7 @@ impl Translator<'_> {
             ("count", true) => "count_none",
             // only where no stat carries a bound of its own: a guarded
             // stat in a sum of no bound is no shape a sitting has asked,
-            // and stays K5's refusal
+            // and stays refused (C99)
             ("weight" | "weight2", true) if !active.iter().any(|r| r.bounded) => "present",
             (kind, _) => kind,
         };
@@ -2500,7 +2475,7 @@ fn is_const(node: &Node) -> bool {
     matches!(node, Node::Const(_))
 }
 
-/// What a group other than `and` writes (K6; the group rows' notes): `not`
+/// What a group other than `and` writes (C113; the group rows' notes): `not`
 /// and `count` one node over its filters' nodes, a weighted sum one
 /// comparison, `if` one node per filter; why it cannot be written, or a
 /// build defect.
@@ -2631,7 +2606,7 @@ struct Weighted {
     rhs: Value,
 }
 
-/// A weighted sum's terms (K5): every filter a line, no filter bounded,
+/// A weighted sum's terms (C99): every filter a line, no filter bounded,
 /// one weight above nothing on every filter, one slot, and the group's
 /// bounds over the weight exact decimals.
 fn weighted(
@@ -2707,7 +2682,7 @@ fn weighted(
     Ok(Weighted { sum, op, rhs })
 }
 
-/// K6's guard over a translation (the module doc).
+/// C113's guard over a translation (the module doc).
 fn guard(root: &Node, clauses: &[Clause], own: &[Own]) -> Result<(), String> {
     let paths: Vec<String> = tree::nodes(root).into_iter().map(|p| p.path).collect();
     let known: HashSet<&str> = paths.iter().map(String::as_str).collect();

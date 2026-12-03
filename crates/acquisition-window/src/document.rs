@@ -17,12 +17,16 @@
 //! A form that makes no query answers [`Body::Refused`]: the address
 //! still moves on (every act leaves a state), the form still says each
 //! text as typed, and there is nothing a page could draw in the list's
-//! place, so it keeps what it shows until a text that binds draws.
+//! place, so it keeps what it shows until a text that binds draws, and
+//! says over it the one sentence the refusal carries ([`Refused::says`]).
+//! It keeps it within one search: a document for another search than
+//! the one a page holds ([`Document::search`]) lets go all it held.
 //!
 //! Every [`Body::Drawn`] carries its basis (C98, one basis per answer);
 //! the other two are derived from no corpus and carry none.
 
 use acquisition_search::corpus::Basis;
+pub use acquisition_search::panel::{Block, Drawn as CardLine};
 use acquisition_search::places::Kind;
 use serde::Serialize;
 
@@ -41,6 +45,10 @@ pub struct Document {
     pub leagues: Vec<LeagueChoice>,
     /// The searches, in order.
     pub searches: Vec<SearchTab>,
+    /// The key of the search shown. All a page holds between documents
+    /// is that search's: one drawn for another search lets go the rows,
+    /// the heads, the card and the stat lines it held.
+    pub search: String,
     /// The form, group by group in the order drawn, each input with its
     /// text as the state holds it.
     pub form: Vec<FormGroup>,
@@ -57,9 +65,25 @@ pub enum Body {
     /// chosen.
     Choose,
     /// The form makes no query.
-    Refused(Refusal),
+    Refused(Refused),
     /// The list.
     Drawn(Box<Drawn>),
+}
+
+/// A form that makes no query: why, and what the list says of itself
+/// while it stands.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Refused {
+    /// The input whose text cannot be read, and why: a page draws the
+    /// words under that input's line.
+    #[serde(flatten)]
+    pub refusal: Refusal,
+    /// The one sentence a page draws in the list's notice, as it draws a
+    /// drawn list's (`Drawn::says`): that this search is not run until
+    /// the input can be read, by the label the form draws the input's
+    /// line under and the input's part where it has one (a stat group's
+    /// own bound by the group's kind's words), then the refusal's words.
+    pub says: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -70,8 +94,11 @@ pub struct LeagueChoice {
     pub shown: bool,
 }
 
+/// One search's tab.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SearchTab {
+    /// What an act names the search by: its show, its name, its close.
+    pub key: String,
     pub name: String,
     pub shown: bool,
 }
@@ -212,6 +239,13 @@ pub struct Drawn {
     /// The items the list holds under the query, in every place of the
     /// league, open or not.
     pub items: usize,
+    /// What the list says of itself, in order, which a page draws as one
+    /// notice beside the list: each line or stat group of the form that
+    /// holds a text or a stat and is not run, by the label the form draws
+    /// it under and with what it is told, so a list drawn without it says
+    /// so; then, where the list holds no item, that no item matches.
+    /// Empty for a list that is the whole answer and holds an item.
+    pub says: Vec<String>,
     pub list: List,
     /// The id of the item picked, where it lies in the league shown,
     /// in a place open or not: the page marks the row of that id. A row
@@ -276,33 +310,25 @@ pub enum Row {
     },
 }
 
-/// An item as its panel draws it: sections of lines, the properties, the
-/// item level and the requirements first, then the item's lines by their
-/// source in the order the search reads them (`ShownItem::lines`), and
-/// last its note where it has one; the order the game's panel draws them
-/// in is not known to this crate. Each line is text and nothing else.
+/// An item as the game's panel draws it: its name, its frame, its art,
+/// and its panel (`acquisition_search::panel`), the blocks of lines in
+/// the order and blocks of GGG's own item template, every string the
+/// item displays once. Each line is a kind and a text and nothing else.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Card {
     pub id: String,
     /// The item's name and type line, each where it has one.
     pub name: Vec<String>,
+    /// GGG's `frameTypeId`, for the head's colour: a gem, a currency and
+    /// a card have no rarity, and every item has a frame.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub rarity: Option<String>,
+    pub frame: Option<String>,
     /// The URL of the item's art, which the browser fetches and the
     /// program never does (C140, item art is the browser's).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
-    pub sections: Vec<Section>,
+    /// The panel's blocks, none empty: a page draws a rule between two.
+    pub blocks: Vec<Block>,
     /// Where it lies, in words.
     pub lies: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Section {
-    /// What the lines are, for the page's colours: `property`,
-    /// `item_level`, `requirement`, a line's source as the search names
-    /// it (`implicit`, `explicit`, `crafted`, …), or `note`. A section
-    /// holds a line at least.
-    pub kind: String,
-    pub lines: Vec<String>,
 }

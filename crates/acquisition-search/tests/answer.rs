@@ -1,8 +1,8 @@
-//! The crate's boundary (rule 3 of the plan, the crate's `lib.rs`): a request in, an
-//! answer out, as JSON. The worked example whole (`answer.rs`), every count
-//! as printed there and worked by hand; the route property; invariants 2
-//! and 6 of the surface; C93's composition; C92's sort scalar; C96's
-//! scope; C98's basis at the answer's boundary.
+//! The crate's boundary (C122): a request in, an answer out, as JSON. The
+//! worked example whole (`answer.rs`), every count as printed there and
+//! worked by hand; the route property; invariants 2 and 6 of the surface;
+//! C93's composition; C92's sort scalar; C96's scope; C98's basis at the
+//! answer's boundary.
 //!
 //! C91 (one typed tree; retired, its rule and reason at `language.rs`):
 //! this file holds the tree as evaluated — and, or, not and
@@ -12,7 +12,7 @@
 
 use crate::common;
 
-use acquisition_search::answer::{Membership, Request};
+use acquisition_search::answer::{Membership, Request, ScopePlace};
 use acquisition_search::{Corpus, Realm};
 use acquisition_store::Store;
 use common::answer;
@@ -177,7 +177,7 @@ fn c100_the_worked_example_whole_counts_as_printed_there() {
     assert!(terms[3]["failed"].get("counted_at").is_none());
 }
 
-/// Invariant 4, and rule 5 of the plan: every count an answer shows has a
+/// Invariant 4, and rule 5 of the crate: every count an answer shows has a
 /// route, the route is a request this build runs, and it returns exactly
 /// the members counted — per term the four routes are disjoint and cover
 /// the scope.
@@ -2313,7 +2313,9 @@ fn c204_a_place_short_of_its_coordinate_is_refused() {
 /// unchanged — the keys a row's place carries beside its coordinate set
 /// aside, a character's league no part of its coordinate — answer for
 /// that place, as its coordinate alone does; a key no row's place
-/// carries is still refused.
+/// carries is still refused. A place with every key set, built whole so
+/// a key added to it is set here too, reads back as its coordinate
+/// (#367).
 #[test]
 fn c204_a_rows_place_read_back_is_a_scope_place() {
     let s = scoped_world();
@@ -2355,6 +2357,32 @@ fn c204_a_rows_place_read_back_is_a_scope_place() {
             { "kind": "stash", "id": "t1", "league": "Standard", "leauge": "Standard" } ] } }))
         .is_err(),
         "a key no row's place carries"
+    );
+    let named = || acquisition_search::corpus::Named {
+        id: "n".into(),
+        name: Some("N".into()),
+    };
+    let every_key = acquisition_search::corpus::Place {
+        realm: "pc".into(),
+        league: Some("Standard".into()),
+        kind: "stash".into(),
+        id: "s1".into(),
+        name: Some("Gear".into()),
+        tab_type: Some("NormalStash".into()),
+        parent: Some(named()),
+        container: Some("stash".into()),
+        socketed_in: Some(named()),
+        cell: Some(acquisition_search::derive::Cell { x: 1, y: 2 }),
+        fetched_at: Some(60),
+        fetched_at_age: Some("1m ago".into()),
+        public: Some(true),
+        remove_only: Some(false),
+    };
+    let read: ScopePlace = serde_json::from_value(serde_json::to_value(&every_key).unwrap())
+        .expect("every key a row's place carries is read");
+    assert_eq!(
+        serde_json::to_value(read).unwrap(),
+        json!({ "realm": "pc", "kind": "stash", "id": "s1", "league": "Standard" })
     );
 }
 

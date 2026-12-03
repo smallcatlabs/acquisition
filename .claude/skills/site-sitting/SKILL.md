@@ -7,9 +7,9 @@ description: Ask the trade site what one of its computed values counts — write
 
 The trade site publishes a pseudo's name and never its definition: the
 definition is what the site answers when asked (C106's admission test,
-clause (a); V6). A sitting asks it. It has run more than twice and
-met every trap below, so it is a skill (P6). What the sittings found is
-`search/pseudo-stats/README.md`; the rounds' story is the commits'.
+clause (a); V6). A sitting asks it. What the sittings found about a
+pseudo is `search/pseudo-stats/README.md`; the rounds' story is the
+commits'.
 
 The boundary is `SURFACES.md`, the trade site's rows (C79): the access
 method is `browser`. A script composes a link and lays links out on a
@@ -102,12 +102,27 @@ at a time, and the export is every twenty-five links.
 10. `tools/trade-changes.py`: `data/table-changes.csv`, the totals
     table's changes as rows, none applied. They go to the owner.
     `tools/totals-table.py` applies what he rules.
+11. A round that asks the site's filters, forms or sockets rather than a
+    pseudo lands its findings where the translation reads them: a fact
+    of the site is a claim of `docs/design/trade-ground-truth.md`, "The
+    item search"; an item the translation misses is a row of
+    `crates/acquisition-search/tests/trade-oracle.toml`; what a clause
+    becomes is its row of `trade-catalogue-v1.toml`, its `note` and
+    `says`.
 
 ## Traps
 
 - **A sanitized export holds no response body.** Export with content.
   The splitter reads bodies and the site's rate-limit headers and
   nothing else, and says whether the file holds a cookie.
+- **The recorder reads `rows.json` from the folder it was loaded from.**
+  `tools/trade-pages.py` writes it beside the extension of the tree it
+  runs in, so pages written in a worktree leave the main checkout's
+  copy without the round: every file is saved as `unknown_…` and no
+  search on the page turns green (round zh). Copy the new `rows.json`
+  into the loaded extension's folder and reload the extension before
+  the sitting. The captures are not lost either way: the splitter
+  names a capture by its query.
 - **The browser keeps only so much.** Of 107 searches in one recording
   the first fifteen had lost their bodies. What is left is the
   recording's shape (`--shape`): a small answer no fetch followed found

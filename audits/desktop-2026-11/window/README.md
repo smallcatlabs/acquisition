@@ -6,7 +6,7 @@ window (`acq-desktop`, built in W2) is judged here by the spike's bar
 taken as written), over a copy of the owner's stash. Then it is launched
 once in a real Chrome on a Mac. The verdict leads. The bar taken again
 after each later step is a section of its own, named for the step
-("W3", "W3b", "W4a", "W4b"), each before the last.
+("W3", "W3b", "W4a", "W4b", "W4c"), each before the last.
 
 ## Verdict
 
@@ -248,6 +248,28 @@ program ended with status 0 in 2.10 s: the browser outlives its window
 on a Mac, and the program ended it once the grace had run. The browser's
 main process was gone, no process of it was left, and the profile it was
 handed was removed. The line is `launch.jsonl` beside this record.
+
+## The launch on Windows
+
+`windows-launch.ps1`, beside this record, held on 2026-12-02 (#412): run
+by the owner at the desktop of a Windows VM (Windows NT 10.0.26300, x64,
+KVM on his Fedora workstation), since a program started over ssh has no
+desktop to open a window on. `acq-desktop` was built there at `7f7824a0`
+(release, sha256 `6d24cb75…`), over a seeded mock world (Alice#1234,
+Standard; no daemon, no keyring), with no `--browser`. The VM has Edge
+and no Chrome, so `known_browsers` found Edge at its `Program Files
+(x86)` path, and this launch is Edge's as well as Windows'. The program
+printed its address and answered 200; an app window titled
+"Acquisition" opened on a profile under `%TEMP%`, its launch 14 Edge
+processes. The owner closed it by its close button. The program ended
+with status 0, no Edge process of the launch was left five seconds on,
+and the profile was removed, so the builder's accepted risk (a helper
+holding the profile's files past the removal's retries) did not show.
+The 0.15 s the script reports is not from the owner's click: it dates
+the close from the moment Edge's window process went, which Edge holds
+until the program ends it after the grace, as Chrome does on a Mac. The
+eight reloads of the Mac's launch were not played here: the script
+drives no page. The line is `windows-launch.jsonl` beside this record.
 
 ## The pristine's hashes
 
@@ -736,6 +758,448 @@ Run 3:
 | 2. a click to its card | 9 in 10 ≤ 100, all ≤ 200 | 10 of 10, worst 42: holds | 10 of 10, worst 41: holds | 10 of 10, worst 40: holds |
 | 3. a place opened or closed | 9 in 10 ≤ 100, all ≤ 200 | 20 of 20, worst 46: holds | 20 of 20, worst 40: holds | 20 of 20, worst 40: holds |
 | 4a. a scroll at its place | 9 in 10 ≤ 100, all ≤ 250 | 403 of 403, worst 89: holds | 471 of 472, worst 103: holds | 470 of 470, worst 96: holds |
+
+## W4c: searches added, named and closed
+
+The record of `roadmap/briefs/desktop-window-w4c.md`. A person keeps
+several searches in the window: the control after the tabs adds one,
+a click on a tab shows it, a double click on its name puts the name in
+a box, and the control on a tab closes its search. Each search has a
+key of its own, made once and never again, and the searches, their
+names and which is shown come back as they were after a reload. A
+page that draws a document for another search lets go of everything
+it held of the one before. The tabs are a pane of their own, at most
+three lines tall, that scrolls itself. The bar was taken again on it.
+
+**The window still meets the bar in three runs taken alone.** A click
+to its card took 55 ms at worst, a place opened or closed 48 ms, a
+burst's last keystroke 98 ms and any answered keystroke 176 ms. A
+scroll or a jump drawn at its place held its line in each run, 9 in
+10 within 100 ms and all within 250: its worsts were 126, 85 and 100
+ms, the 126 one jump of run 1 (468 of its 469 within 100 ms). Each is
+inside the bar.
+
+**The scroll line's worst is the longest yet.** Over the steps before
+it was 81, 96, 89 and 103 ms; here it is 126 ms in run 1 and 100 in
+run 3, each one jump. Run 1 started at a load of 8.67, a minute after
+the step's browser tests, and the load rose during run 3 (4.03 at its
+start, 7.57 at its end), with nothing else running at any run's start
+or scenario's end that the judge looks for. The runs do not say
+whether the longer jumps are that load or the page. Against W4b a
+click's median is 2 to 3 ms longer (42, 40 and 42 ms against 39, 39
+and 39), and a keystroke's ask 3 to 5 ms (56, 51 and 54 ms against
+51, 49 and 50).
+
+Two earlier sets were taken on this step and passed the judge, each
+named here by its worsts:
+
+| Set | a click to its card | a place opened or closed | a scroll at its place | a burst's last keystroke | any answered keystroke | lines at |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| the build, `42d025b3` | 53 | 46 | 85 | 81 | 171 | `ae618d64` |
+| the first fix of the tabs, `d3349b4e` | 52 | 43 | 97 | 88 | 160 | `a3bb4025` |
+
+The first of those started at a load of 15.28, a minute after the full
+gate.
+
+The bar's four scenarios use one search and never switch. They show
+what the step adds to every ask (the searches' keys read from the
+address and written back, a tab per search in the document) and to
+every draw (the tabs settled by key, the shown search's key compared)
+as it stands beside the window before it. A switch of search was not
+timed.
+
+These are the runs of `1f967c3a`, the step's last change of the
+product. The commit after it that pins the strip's reach by the wheel
+(`414fd3bc`) changes a test and the test harness alone, so these runs
+stand for the step and were not taken again.
+
+### What was measured
+
+- **The product**: `acq-desktop` at `1f967c3a`, built with `cargo build
+  --release -p acquisition-desktop`; its binary's sha256 begins
+  `7fd842bb83c2a7a6`. Each run's own lines say the tree was clean and
+  name `1f967c3a` as the last commit under `crates`.
+- **The tool**: `tools/window-bar.py` at `40a5babf`, unchanged.
+- **The store, the machine and the browser**: as above. A fresh `cp
+  -cR` clone of `runs/desktop-window/pristine` for each run; an Apple
+  M4, macOS 27.2.1, Chrome 158.0.8127.88, the viewport 1280 × 720.
+- **Alone**: the three runs one after another from 07:44 (CST) on
+  2026-12-01. At each run's start and at each scenario's end no build,
+  gate, test, other window or daemon was running (the judge prints it).
+  The one-minute load average at the runs' starts stood at 8.67, 3.99
+  and 4.03.
+- **The pristine copy**: `shasum -a 256` of every file under it before
+  the first run of each set and after the last gave the four lines of
+  "The pristine's hashes" above.
+
+### The runs
+
+Each table is `python3 -I tools/window-bar.py judge w4c-run-<n>.jsonl`,
+the run's lines committed beside this record, read as the tables above
+are. `judge` exits 0 on each.
+
+Run 1:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 64 | 98 | 176 | 0.1 | 56 | 4.0 |
+| click | 10 | 0 | 0 | 0 | 0 | 42 | 53 | 54 | 0.2 | 35 | 6.7 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 28 | 34 | 45 | 0.3 | 17 | 13 |
+| scroll | 459 | 430 | 0 | 75 | 0 | 31 | 46 | 68 | 0.0 | 0.0 | 31 |
+| jump | 10 | 0 | 0 | 0 | 0 | 78 | 88 | 126 | 1.1 | 62 | 13 |
+
+Run 2:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 62 | 90 | 175 | 0.1 | 51 | 4.4 |
+| click | 10 | 0 | 0 | 0 | 0 | 40 | 42 | 42 | 0.3 | 33 | 6.4 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 30 | 32 | 33 | 0.3 | 15 | 14 |
+| scroll | 454 | 421 | 0 | 73 | 0 | 30 | 46 | 53 | 0.0 | 0.0 | 30 |
+| jump | 10 | 0 | 0 | 0 | 0 | 72 | 84 | 85 | 1.0 | 61 | 7.0 |
+
+Run 3:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 63 | 89 | 170 | 0.1 | 54 | 4.0 |
+| click | 10 | 0 | 0 | 0 | 0 | 42 | 54 | 55 | 0.3 | 36 | 6.4 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 30 | 34 | 48 | 0.4 | 18 | 11 |
+| scroll | 453 | 417 | 0 | 74 | 0 | 32 | 47 | 70 | 0.0 | 0.0 | 32 |
+| jump | 10 | 0 | 0 | 0 | 0 | 80 | 92 | 100 | 7.7 | 64 | 4.9 |
+
+| Line | asked | run 1 | run 2 | run 3 |
+| --- | --- | --- | --- | --- |
+| 1a. a burst's last keystroke | 9 in 10 ≤ 350, all ≤ 700 | 12 of 12, worst 98: holds | 12 of 12, worst 79: holds | 12 of 12, worst 79: holds |
+| 1b. every answered keystroke | all ≤ 700 | 52 of 52, worst 176: holds | 52 of 52, worst 175: holds | 52 of 52, worst 170: holds |
+| 2. a click to its card | 9 in 10 ≤ 100, all ≤ 200 | 10 of 10, worst 54: holds | 10 of 10, worst 42: holds | 10 of 10, worst 55: holds |
+| 3. a place opened or closed | 9 in 10 ≤ 100, all ≤ 200 | 20 of 20, worst 45: holds | 20 of 20, worst 33: holds | 20 of 20, worst 48: holds |
+| 4a. a scroll at its place | 9 in 10 ≤ 100, all ≤ 250 | 468 of 469, worst 126: holds | 464 of 464, worst 85: holds | 462 of 463, worst 100: holds |
+
+## W5: the item card in the game's order
+
+The record of `roadmap/briefs/desktop-window-w5.md`. The card of a
+picked item is its panel: the item's lines in the blocks and order of
+GGG's own item template, the one the trade site draws an item in, held
+to a committed extract of it
+(`search/trade-query/data/item-template-2026-09-12.txt`). A rule
+stands between two blocks, each line is coloured by its kind (a
+property, an explicit line, a crafted one, a flavour text), a line of
+two rows is drawn two rows high, and the head is coloured by the
+item's frame. A unique's flavour, a gem's description and the help
+line are on the card, and so are the words for an item's state
+(Corrupted, Mirrored, Unidentified). The art is shown once it has
+loaded. The card is made from the picked row's item as the window
+already holds it, so the corpus is asked for no shown item to draw it.
+The bar was taken again on it.
+
+**The window still meets the bar in three runs taken alone.** A click
+to its card took 52 ms at worst, a place opened or closed 45 ms, a
+burst's last keystroke 90 ms and any answered keystroke 178 ms. Every
+scroll or jump drawn at its place held its line in each run, all
+within 100 ms: its worsts were 86, 93 and 96 ms, each one jump. Each
+is inside the bar.
+
+**The scroll line's worst, beside the load.** Over the five steps
+before it was 81, 96, 89, 103 and 126 ms, the last on a loaded
+machine. Here each run started at a one-minute load average under 3,
+as this step's brief asks (2.66, 1.70 and 2.98), and its worsts are
+86, 93 and 96 ms. A click's median is 39, 39 and 40 ms against W4c's
+42, 40 and 42: the card is made from the row the window already holds
+rather than asked of the corpus as a shown item, and the page keeps a
+card it has drawn while the documents after it carry the same one.
+The runs do not say which of those, if either, is the difference.
+
+One earlier set was taken on this step and passed the judge, named
+here by its worsts:
+
+| Set | a click to its card | a place opened or closed | a scroll at its place | a burst's last keystroke | any answered keystroke | loads at its starts | lines at |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| the build, `90746763` | 53 | 41 | 97 | 82 | 182 | 2.83, 2.75, 1.73 | `d34b41f8` |
+
+**What changed in the tool.** `tools/window-bar.py` held a click's
+frame against the document's card by its name, each section's kind
+and lines, and where the item lies; it now holds the name, the frame,
+block by block each line's kind and text, and where the item lies.
+Nothing else in it changed.
+
+**The art in a run.** The owner's items carry their art's URL on
+GGG's CDN, and the runs' browser asks for it as the card is drawn, as
+it did at every step since W1; the card's lines are drawn without
+waiting for it, so the time a click is judged by does not include it.
+
+These are the runs of `741e0eaa`, the step's last change of the
+product: the fix of where an unnamed source's lines stand when the
+rule between the explicit and the bonded lines stands.
+
+### What was measured
+
+- **The product**: `acq-desktop` at `741e0eaa`, built with `cargo build
+  --release -p acquisition-desktop`; its binary's sha256 begins
+  `db0786334355a599`. Each run's own lines say the tree was clean and
+  name `741e0eaa` as the last commit under `crates`.
+- **The tool**: `tools/window-bar.py` at `90746763`, its card
+  comparison changed as above.
+- **The store, the machine and the browser**: as above. A fresh `cp
+  -cR` clone of `runs/desktop-window/pristine` for each run; an Apple
+  M4, macOS 27.2.1, Chrome 158.0.8127.88, the viewport 1280 × 720.
+- **Alone**: the three runs one after another from 10:50 (CST) on
+  2026-12-01, each started once the one-minute load average stood
+  under 3, a minute after a release build. At each run's start and at
+  each scenario's end no build, gate, test, other window or daemon was
+  running (the judge prints it). The one-minute load average at the
+  runs' starts stood at 2.66, 1.70 and 2.98, and at their ends at
+  1.70, 3.25 and 2.15.
+- **The pristine copy**: `shasum -a 256` of every file under it before
+  the first run of each set and after the last gave the four lines of
+  "The pristine's hashes" above.
+
+### The runs
+
+Each table is `python3 -I tools/window-bar.py judge w5-run-<n>.jsonl`,
+the run's lines committed beside this record, read as the tables above
+are. `judge` exits 0 on each.
+
+Run 1:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 58 | 90 | 157 | 0.1 | 51 | 4.0 |
+| click | 10 | 0 | 0 | 0 | 0 | 39 | 40 | 42 | 0.3 | 33 | 6.0 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 27 | 36 | 45 | 0.3 | 17 | 10 |
+| scroll | 439 | 404 | 0 | 67 | 0 | 31 | 45 | 56 | 0.0 | 0.0 | 31 |
+| jump | 10 | 0 | 0 | 0 | 0 | 74 | 82 | 86 | 1.2 | 58 | 9.9 |
+
+Run 2:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 64 | 95 | 178 | 0.1 | 54 | 4.0 |
+| click | 10 | 0 | 0 | 0 | 0 | 39 | 43 | 44 | 0.3 | 32 | 6.3 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 29 | 33 | 44 | 0.3 | 15 | 16 |
+| scroll | 384 | 360 | 0 | 62 | 0 | 22 | 40 | 51 | 0.0 | 0.0 | 21 |
+| jump | 10 | 0 | 0 | 0 | 0 | 87 | 88 | 93 | 1.3 | 67 | 17 |
+
+Run 3:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 58 | 85 | 156 | 0.1 | 49 | 3.9 |
+| click | 10 | 0 | 0 | 0 | 0 | 40 | 41 | 52 | 0.3 | 33 | 6.0 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 32 | 36 | 39 | 0.3 | 18 | 13 |
+| scroll | 447 | 417 | 0 | 68 | 0 | 21 | 40 | 46 | 0.0 | 0.0 | 21 |
+| jump | 10 | 0 | 0 | 0 | 0 | 74 | 88 | 96 | 1.2 | 60 | 12 |
+
+| Line | asked | run 1 | run 2 | run 3 |
+| --- | --- | --- | --- | --- |
+| 1a. a burst's last keystroke | 9 in 10 ≤ 350, all ≤ 700 | 12 of 12, worst 90: holds | 12 of 12, worst 78: holds | 12 of 12, worst 79: holds |
+| 1b. every answered keystroke | all ≤ 700 | 52 of 52, worst 157: holds | 52 of 52, worst 178: holds | 52 of 52, worst 156: holds |
+| 2. a click to its card | 9 in 10 ≤ 100, all ≤ 200 | 10 of 10, worst 42: holds | 10 of 10, worst 44: holds | 10 of 10, worst 52: holds |
+| 3. a place opened or closed | 9 in 10 ≤ 100, all ≤ 200 | 20 of 20, worst 45: holds | 20 of 20, worst 44: holds | 20 of 20, worst 39: holds |
+| 4a. a scroll at its place | 9 in 10 ≤ 100, all ≤ 250 | 449 of 449, worst 86: holds | 394 of 394, worst 93: holds | 457 of 457, worst 96: holds |
+
+## The seat's fix round: an act names its search, and a list says of itself
+
+The record of `roadmap/briefs/desktop-window-seat1.md`, the fixes the
+owner took from the page seat (`audits/desktop-2026-11/seat/REPORT-1.md`,
+faults 1, 3, 4, 6, 9, 11 and 17). An act made on what a search holds
+now names the search it was made on, and the window does it only where
+that search is still the one shown; the rows a page asks for as a
+league is chosen from the opening chooser fill the list's view; a
+drawn list says over itself what the search leaves out and that no
+item matches; a search's tab is a control the keys reach, show and
+name; a row with no price has a blank Price cell, and every cell its
+text as its tooltip. The bar was taken again on it.
+
+**The window still meets the bar in three runs.** A click to its card
+took 53 ms at worst, a place opened or closed 47 ms, a burst's last
+keystroke 78 ms and any answered keystroke 202 ms. Every scroll or
+jump drawn at its place held its line in each run, all within 100 ms:
+its worsts were 86, 82 and 88 ms, each one jump. Each is inside the
+bar.
+
+**The scroll line's worst, beside the load.** Each run started at a
+one-minute load average under 3 (2.70, 2.26 and 2.82), and its worsts
+are 86, 82 and 88 ms, against W5's 86, 93 and 96. A click's median in
+the first run is 27 ms against 40 in the two after it and 39 to 40 in
+W5's; the runs do not say why.
+
+**What changed in the tool.** `tools/window-bar.py`'s probe read the
+acts an ask carries bare; it now reads each act made on a search inside
+the `on` that names the search (`{"on": {"search": …, "act": …}}`), as
+the page now sends it. Nothing else in it changed.
+
+These are the runs of `67da5f3a`, the step's last change of the
+product.
+
+### What was measured
+
+- **The product**: `acq-desktop` at `67da5f3a`, built with `cargo build
+  --release -p acquisition-desktop`; its binary's sha256 begins
+  `049fcdf6afd1a02f`. Each run's own lines say the tree was clean and
+  name `67da5f3a` as the last commit under `crates`.
+- **The tool**: `tools/window-bar.py` at `b04d214f`, its probe changed
+  as above.
+- **The store, the machine and the browser**: as above. A fresh `cp
+  -cR` clone of `runs/desktop-window/pristine` for each run; an Apple
+  M4, macOS 27.2.1, the viewport 1280 × 720. Chrome updated itself
+  between the first run and the second: 158.0.8127.88 for run 1,
+  158.0.8127.107 for runs 2 and 3.
+- **Alone, but for one idle program**: the three runs one after another
+  from 14:40 (CST) on 2026-12-01, each started once the one-minute load
+  average stood under 3, a minute after the release build and after the
+  step's gate. No build, gate, test or daemon ran beside them. The
+  judge names one program beside each run, at its start and at its
+  end: another run's `acq-desktop` over a seat's world outside the
+  repository, left running and idle, which these runs did not ask. The
+  one-minute load average at the runs' starts stood at 2.70, 2.26 and
+  2.82, and at their ends at 2.26, 3.74 and 2.02.
+- **The pristine copy**: `shasum -a 256` of every file under it before
+  the first run and after the last gave the four lines of "The
+  pristine's hashes" above.
+
+### The runs
+
+Each table is `python3 -I tools/window-bar.py judge seat1-run-<n>.jsonl`,
+the run's lines committed beside this record, read as the tables above
+are. `judge` exits 0 on each.
+
+Run 1:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 57 | 94 | 166 | 0.1 | 48 | 3.7 |
+| click | 10 | 0 | 0 | 0 | 0 | 27 | 30 | 39 | 0.1 | 13 | 13 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 28 | 36 | 47 | 0.3 | 15 | 13 |
+| scroll | 386 | 358 | 0 | 51 | 0 | 24 | 40 | 63 | 0.0 | 0.0 | 23 |
+| jump | 10 | 0 | 0 | 0 | 0 | 77 | 83 | 86 | 11 | 58 | 6.4 |
+
+Run 2:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 51 | 0 | 76 | 23 | 0 | 60 | 93 | 202 | 0.2 | 53 | 3.9 |
+| click | 10 | 0 | 0 | 0 | 0 | 40 | 52 | 53 | 0.3 | 33 | 6.8 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 30 | 38 | 42 | 0.4 | 16 | 16 |
+| scroll | 386 | 358 | 0 | 56 | 0 | 23 | 41 | 57 | 0.0 | 0.0 | 22 |
+| jump | 10 | 0 | 0 | 0 | 0 | 73 | 79 | 82 | 1.3 | 58 | 8.8 |
+
+Run 3:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 60 | 88 | 165 | 0.1 | 53 | 3.8 |
+| click | 10 | 0 | 0 | 0 | 0 | 40 | 42 | 52 | 0.3 | 33 | 6.3 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 28 | 33 | 39 | 0.3 | 16 | 14 |
+| scroll | 458 | 422 | 0 | 70 | 0 | 29 | 46 | 66 | 0.0 | 0.0 | 29 |
+| jump | 10 | 0 | 0 | 0 | 0 | 76 | 82 | 88 | 2.4 | 59 | 10 |
+
+| Line | asked | run 1 | run 2 | run 3 |
+| --- | --- | --- | --- | --- |
+| 1a. a burst's last keystroke | 9 in 10 ≤ 350, all ≤ 700 | 12 of 12, worst 75: holds | 12 of 12, worst 78: holds | 12 of 12, worst 75: holds |
+| 1b. every answered keystroke | all ≤ 700 | 52 of 52, worst 166: holds | 51 of 51, worst 202: holds | 52 of 52, worst 165: holds |
+| 2. a click to its card | 9 in 10 ≤ 100, all ≤ 200 | 10 of 10, worst 39: holds | 10 of 10, worst 53: holds | 10 of 10, worst 52: holds |
+| 3. a place opened or closed | 9 in 10 ≤ 100, all ≤ 200 | 20 of 20, worst 47: holds | 20 of 20, worst 42: holds | 20 of 20, worst 39: holds |
+| 4a. a scroll at its place | 9 in 10 ≤ 100, all ≤ 250 | 396 of 396, worst 86: holds | 396 of 396, worst 82: holds | 468 of 468, worst 88: holds |
+
+## A text an input cannot read stops the search
+
+The record of `roadmap/briefs/desktop-window-slip.md`, the step that
+answers the seat rerun's finding that `seventy` in a number box
+dropped its line while half a query stopped the search. A text a
+filter's number box or choice, a stat line's bound or weight, or a
+stat group's own bound cannot read as its kind is now the refusal the
+query box's is, naming that input; the list keeps its rows, dimmed,
+and says over itself in one sentence which input the search waits on.
+The search crate's number rule has one public reader, which the form
+asks of the number it writes. The bar was taken again on it.
+
+**The window still meets the bar in three runs.** A click to its card
+took 50 ms at worst, a place opened or closed 48 ms, a burst's last
+keystroke 78 ms and any answered keystroke 176 ms. Every scroll or
+jump drawn at its place held its line in each run, all within 100 ms:
+its worsts were 96, 79 and 85 ms, each one jump. Each is inside the
+bar.
+
+**The scroll line's worst, beside the load.** Each run started at a
+one-minute load average under 3 (2.65, 1.78 and 2.72), and its worsts
+are 96, 79 and 85 ms, against the seat fix round's 86, 82 and 88. The
+first run's 96 ms is one jump, its p90 89 ms; the runs do not say why
+that jump was slower than the second and third runs' worst.
+
+**What changed in the tool.** Nothing. `tools/window-bar.py` types
+only into a search's name, its tab and the query box, and its probe
+reads a refused answer's words at the path they keep
+(`refused.error.message`), so the step's new sentence (`refused.says`)
+passes it by.
+
+These are the runs of `c0023793`, the step's last change of the
+product.
+
+### What was measured
+
+- **The product**: `acq-desktop` at `c0023793`, built with `cargo build
+  --release -p acquisition-desktop`; its binary's sha256 begins
+  `8cc69f137b627458`. Each run's own lines say the tree was clean and
+  name `c0023793` as the last commit under `crates`.
+- **The tool**: `tools/window-bar.py` at `b04d214f`, unchanged.
+- **The store, the machine and the browser**: as above. A fresh `cp
+  -cR` clone of `runs/desktop-window/pristine` for each run; an Apple
+  M4, macOS 27.2.1, Chrome 158.0.8127.107, the viewport 1280 × 720.
+- **Alone**: the three runs one after another from 19:09 (CST) on
+  2026-12-01, each started once the one-minute load average stood
+  under 3, after the release build. No build,
+  gate, test, other window or daemon ran beside them; the judge names
+  none at a run's start or at a scenario's end. The one-minute load
+  average at the runs' starts stood at 2.65, 1.78 and 2.72, and at
+  their ends at 1.84, 2.72 and 1.81.
+- **The pristine copy**: `shasum -a 256` of every file under it before
+  the first run and after the last gave the four lines of "The
+  pristine's hashes" above.
+
+### The runs
+
+Each table is `python3 -I tools/window-bar.py judge slip-run-<n>.jsonl`,
+the run's lines committed beside this record, read as the tables above
+are. `judge` exits 0 on each.
+
+Run 1:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 63 | 88 | 173 | 0.1 | 54 | 3.8 |
+| click | 10 | 0 | 0 | 0 | 0 | 40 | 42 | 44 | 0.3 | 34 | 5.6 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 30 | 31 | 32 | 0.3 | 18 | 12 |
+| scroll | 461 | 431 | 0 | 71 | 0 | 20 | 36 | 43 | 0.0 | 0.0 | 20 |
+| jump | 10 | 0 | 0 | 0 | 0 | 74 | 89 | 96 | 1.3 | 61 | 9.3 |
+
+Run 2:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 62 | 83 | 176 | 0.1 | 55 | 3.7 |
+| click | 10 | 0 | 0 | 0 | 0 | 41 | 44 | 50 | 0.3 | 35 | 5.8 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 32 | 35 | 48 | 0.3 | 19 | 14 |
+| scroll | 462 | 427 | 0 | 63 | 0 | 31 | 45 | 54 | 0.0 | 0.0 | 31 |
+| jump | 10 | 0 | 0 | 0 | 0 | 60 | 72 | 79 | 1.2 | 43 | 10 |
+
+Run 3:
+
+| Act | answered | held | refused | overtaken | unfinished | median ms | p90 ms | worst ms | before | ask | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| keystroke | 52 | 0 | 76 | 22 | 0 | 60 | 96 | 173 | 0.1 | 54 | 4.0 |
+| click | 10 | 0 | 0 | 0 | 0 | 41 | 42 | 42 | 0.4 | 34 | 6.3 |
+| opening or closing | 20 | 0 | 0 | 0 | 0 | 31 | 34 | 36 | 0.3 | 18 | 11 |
+| scroll | 459 | 423 | 0 | 72 | 0 | 25 | 42 | 48 | 0.0 | 0.0 | 25 |
+| jump | 10 | 0 | 0 | 0 | 0 | 77 | 82 | 85 | 1.4 | 59 | 9.4 |
+
+| Line | asked | run 1 | run 2 | run 3 |
+| --- | --- | --- | --- | --- |
+| 1a. a burst's last keystroke | 9 in 10 ≤ 350, all ≤ 700 | 12 of 12, worst 78: holds | 12 of 12, worst 77: holds | 12 of 12, worst 77: holds |
+| 1b. every answered keystroke | all ≤ 700 | 52 of 52, worst 173: holds | 52 of 52, worst 176: holds | 52 of 52, worst 173: holds |
+| 2. a click to its card | 9 in 10 ≤ 100, all ≤ 200 | 10 of 10, worst 44: holds | 10 of 10, worst 50: holds | 10 of 10, worst 42: holds |
+| 3. a place opened or closed | 9 in 10 ≤ 100, all ≤ 200 | 20 of 20, worst 32: holds | 20 of 20, worst 48: holds | 20 of 20, worst 36: holds |
+| 4a. a scroll at its place | 9 in 10 ≤ 100, all ≤ 250 | 471 of 471, worst 96: holds | 472 of 472, worst 79: holds | 469 of 469, worst 85: holds |
 
 ## The owner's sitting
 

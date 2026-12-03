@@ -70,6 +70,27 @@ pub struct Cdp {
     holding: Vec<String>,
 }
 
+/// `bytes` in base64, as the protocol takes a body: the standard
+/// alphabet, padded.
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (i, b)| n | (u32::from(*b) << (16 - 8 * i)));
+        for i in 0..4 {
+            out.push(if i <= chunk.len() {
+                char::from(ALPHABET[((n >> (18 - 6 * i)) & 63) as usize])
+            } else {
+                '='
+            });
+        }
+    }
+    out
+}
+
 /// Whether `url` matches `pattern` as the protocol's `Fetch` patterns
 /// match: `*` any run of characters, `?` any one.
 fn matches(pattern: &str, url: &str) -> bool {
@@ -368,6 +389,23 @@ impl Cdp {
         );
     }
 
+    /// A held request is answered here, as a server would answer it:
+    /// status 200, `content_type` and `body`, and nothing is sent on. So a
+    /// test that holds a request to a host off the loopback (an item's art
+    /// on GGG's CDN) asks that host nothing.
+    pub fn fulfil(&mut self, held: &Value, content_type: &str, body: &[u8]) {
+        let answered = self.asked(
+            "Fetch.fulfillRequest",
+            json!({ "requestId": held["params"]["requestId"], "responseCode": 200,
+                    "responseHeaders": [{ "name": "Content-Type", "value": content_type }],
+                    "body": base64(body) }),
+        );
+        assert!(
+            answered.get("error").is_none(),
+            "Fetch.fulfillRequest: {answered}"
+        );
+    }
+
     /// A held request fails in the page, as the network would fail it:
     /// `reason` is the protocol's word (`ConnectionReset`).
     pub fn fail(&mut self, held: &Value, reason: &str) {
@@ -533,7 +571,8 @@ impl Cdp {
     }
 
     /// A key that writes no text, as a user's would: `ArrowDown`,
-    /// `ArrowUp`, `PageDown`, `PageUp`, `Home`, `End`, `Escape` or `Tab`.
+    /// `ArrowUp`, `PageDown`, `PageUp`, `Home`, `End`, `Escape`, `Tab` or
+    /// `F2`.
     pub fn press(&mut self, key: &str) {
         let code = match key {
             "ArrowDown" => 40,
@@ -544,6 +583,7 @@ impl Cdp {
             "End" => 35,
             "Escape" => 27,
             "Tab" => 9,
+            "F2" => 113,
             other => panic!("no key {other}"),
         };
         for kind in ["rawKeyDown", "keyUp"] {
@@ -578,6 +618,38 @@ impl Cdp {
     /// A click as a user's pointer would: on the middle of the element
     /// `element` evaluates to, scrolled into view first.
     pub fn click(&mut self, element: &str) {
+        self.clicks(element, 1);
+    }
+
+    /// A double click as a user's pointer would: [`Cdp::click`], then a
+    /// second click at the same place, counted as the second.
+    pub fn double_click(&mut self, element: &str) {
+        self.clicks(element, 2);
+    }
+
+    /// A turn of the wheel as a user's would: `delta_y` pixels down (up
+    /// where it is less than nothing) with the pointer over the middle of
+    /// the element `element` evaluates to, which is not scrolled into
+    /// view first. The page scrolls whatever stands under the pointer;
+    /// [`Cdp::until`] waits for what it drew.
+    pub fn wheel(&mut self, element: &str, delta_y: f64) {
+        let at = self.eval(&format!(
+            "(() => {{ const r = ({element}).getBoundingClientRect(); \
+             return [r.x + r.width / 2, r.y + r.height / 2]; }})()"
+        ));
+        let (x, y) = (at[0].clone(), at[1].clone());
+        self.call(
+            "Input.dispatchMouseEvent",
+            json!({ "type": "mouseMoved", "x": x, "y": y }),
+        );
+        self.call(
+            "Input.dispatchMouseEvent",
+            json!({ "type": "mouseWheel", "x": x, "y": y, "deltaX": 0, "deltaY": delta_y }),
+        );
+    }
+
+    /// `count` clicks on the middle of `element`, each counted in turn.
+    fn clicks(&mut self, element: &str, count: u32) {
         let at = self.eval(&format!(
             "(() => {{ const el = {element}; el.scrollIntoView({{ block: 'center' }}); \
              const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()"
@@ -587,11 +659,13 @@ impl Cdp {
             "Input.dispatchMouseEvent",
             json!({ "type": "mouseMoved", "x": x, "y": y }),
         );
-        for kind in ["mousePressed", "mouseReleased"] {
-            self.call(
-                "Input.dispatchMouseEvent",
-                json!({ "type": kind, "x": x, "y": y, "button": "left", "clickCount": 1 }),
-            );
+        for click in 1..=count {
+            for kind in ["mousePressed", "mouseReleased"] {
+                self.call(
+                    "Input.dispatchMouseEvent",
+                    json!({ "type": kind, "x": x, "y": y, "button": "left", "clickCount": click }),
+                );
+            }
         }
     }
 }
@@ -801,6 +875,14 @@ pub fn start_browser(profile: &Path) -> Browser {
 /// never detached as the client detaches a daemon it spawns: when the
 /// runner ends a test at its ceiling, no destructor runs, and nextest
 /// ends the test's whole group or job, the browser in it.
+///
+/// On macOS a Chromium-family browser copies its app bundle into the
+/// user's own folders at each start and removes the copy only as it
+/// exits by itself, which a killed browser never does: each start left
+/// a folder of some thousand files that nothing collects. The copy
+/// guards a browser that outlives an update of the app under it, which
+/// a test's browser does not, so the feature is off
+/// (`MacAppCodeSignClone`, a name the browser ignores elsewhere).
 pub fn start_browser_at(exe: &Path, profile: &Path) -> Result<Browser, String> {
     use std::io::BufRead as _;
     let mut cmd = Command::new(exe);
@@ -810,6 +892,7 @@ pub fn start_browser_at(exe: &Path, profile: &Path) -> Result<Browser, String> {
         "--remote-debugging-port=0",
         "--no-first-run",
         "--no-default-browser-check",
+        "--disable-features=MacAppCodeSignClone",
         "about:blank",
     ])
     .stdin(std::process::Stdio::null())

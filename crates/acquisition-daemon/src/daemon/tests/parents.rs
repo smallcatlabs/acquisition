@@ -51,7 +51,7 @@ fn apply_fans_out_exactly_its_tuples_and_records_through_the_store() {
             ] }),
             priority: 0,
             submitted_by: "test".into(),
-            account: Some("Alice#1234".into()),
+            account: Some(ALICE_ID.into()),
         };
         let id = match door.request(apply).await {
             Response::Submitted { id } => id,
@@ -97,7 +97,7 @@ fn apply_fans_out_exactly_its_tuples_and_records_through_the_store() {
         assert!(
             children
                 .iter()
-                .all(|(_, _, _, a)| a.as_deref() == Some("Alice#1234"))
+                .all(|(_, _, _, a)| a.as_deref() == Some(ALICE_ID))
         );
         let store = Store::open(&account_path(&dir, "Alice#1234")).unwrap();
         assert_eq!(store.status().unwrap().responses, 2);

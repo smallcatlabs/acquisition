@@ -15,30 +15,28 @@ others); when unsure, the full gate. While it runs, edit nothing
 tracked: the search's build name digests crate sources at build time
 and again at test time, so an edit mid-run fails the run
 (`acquisition-search/tests/build_name.rs`); draft the next change in
-scratch.
+scratch. A gate whose last line is green with checks skipped passed
+without them: the close commit names what its table says was skipped.
 
 ### Why build order matters
 
-`tools/gate.sh` has an `artifacts` stage: it hashes `acq`,
-`acqd` and `acq-mcp`, runs `cargo build --workspace`, and fails if the
-build compiled anything or a hash moved, so a test run leaves the
-executables that build writes (C84). `cargo build --workspace
---release` and `cargo build --release -p acquisition-cli` uplift two
-forms of `target/release/acq` from one source, and a no-op build swaps
-them, so a hash in a ledger names the form that built it.
+The gate's `artifacts` stage holds that a test run leaves the
+executables the plain build writes (C84, the artifact mismatch);
+`tools/gate.sh`'s header says how. `cargo build --workspace --release`
+and `cargo build --release -p acquisition-cli` uplift two forms of
+`target/release/acq` from one source, and a no-op build swaps them, so
+a hash in a ledger names the form that built it.
 
 ## 2. Commit
 
 One commit per concern. The message carries the story (what changed,
 what the review found, what the run showed), because `git log` is
 where the next session reads it. A size stated in the message is
-measured with `wc -c` after the last edit, never recalled. A deleted
-text is cited as `<path>` at `<commit>`.
+measured with `wc -c` after the last edit, never recalled.
 
-A test or a check deleted is one line per retirement, `retired X;
-held by Y`, Y running in the gate or in CI at that commit (C154, the
-retirement rule). The close lists every such line from the step's
-commits beside what the step pinned, and asks what the step's pins
+A deleted test or check takes its retirement line (C154, the
+retirement rule). A step's close lists every such line from the
+step's commits beside what the step pinned, and asks what its pins
 now let it retire (C153, a close retires as it pins).
 
 The message ends with `Co-Authored-By: Claude <model>
@@ -74,9 +72,10 @@ A decision in the owner's classes that the step needs or took is filed
 before the close, as C179 (what reaches him) says, and the close says
 how many are open: `gh issue list --label trigger:ruling --state open`.
 
-## 4. Before a push
+## 4. Push
 
-A push stands alone in its command.
+When a session pushes, and what it does with a push the harness
+refuses, is C171 (commit and push on green).
 
 ## 5. A phase close
 

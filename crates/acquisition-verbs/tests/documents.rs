@@ -20,7 +20,7 @@ use acquisition_store::{
     SYNC_POLICY_SCOPE, Store, annotations_path,
 };
 use acquisition_verbs::jobs::job_info;
-use acquisition_verbs::refresh::{NOTHING_TO_DO, StoreChanges, compile, quote, spent_phrase};
+use acquisition_verbs::refresh::{NOTHING_TO_DO, StoreChanges, spent_phrase};
 use acquisition_verbs::refusal::Way;
 use acquisition_verbs::{
     Account, Apply, DaemonReport, Door, Fault, Frontend, Job, JobResult, Jobs, Opened,
@@ -65,6 +65,20 @@ fn login(dir: &Path, username: &str, uuid: &str) {
         .unwrap()
         .record_login(username, uuid, false, 1_000, &[])
         .unwrap();
+}
+
+/// An account's row as the accounts listing answers it, for a fault
+/// made by hand.
+fn row(username: &str) -> acquisition_verbs::AccountRow {
+    let entry = AccountEntry {
+        username: username.into(),
+        last_login: 1_000,
+        persisted: false,
+        uuid: None,
+        keyring_names: Vec::new(),
+        facts_file: None,
+    };
+    acquisition_verbs::AccountRow::of(&entry, Path::new("/stores"), 1_000)
 }
 
 fn policy() -> Value {
@@ -116,7 +130,8 @@ fn listing(store: &mut Store, at: i64, tabs: Value) {
 // ---- the faults ---------------------------------------------------------
 
 /// C11, C85, C121: each fault's wire word and the fields beside it:
-/// `next` wherever the remedy is a person's act, a login among them.
+/// `next` wherever the remedy is a person's act, a login among them (an
+/// account that cannot be picked, by the account's tests below).
 #[test]
 fn a_faults_kind_and_fields_are_the_protocols_words() {
     let next = "a person starts one from a terminal: `acq auth check`".to_string();
@@ -128,19 +143,6 @@ fn a_faults_kind_and_fields_are_the_protocols_words() {
                 next: next.clone(),
             },
             json!({ "kind": "not_logged_in", "accounts": [], "next": next }),
-        ),
-        (
-            Fault::UnknownAccount {
-                selector: "carol".into(),
-                known: vec![USER.into()],
-            },
-            json!({ "kind": "unknown_account", "accounts": [USER] }),
-        ),
-        (
-            Fault::AmbiguousAccount {
-                candidates: vec![USER.into(), "Bob#9".into()],
-            },
-            json!({ "kind": "ambiguous_account", "accounts": [USER, "Bob#9"] }),
         ),
         (
             Fault::NoUuid {
@@ -182,6 +184,15 @@ fn a_faults_kind_and_fields_are_the_protocols_words() {
             }),
             json!({ "kind": "not_logged_in" }),
         ),
+        // #339: a daemon's account refusal, to a session verb that names
+        // one, is its kind and its own words, with no `accounts` (C121)
+        (
+            Fault::Daemon(acquisition_client::client::DaemonError {
+                kind: acquisition_protocol::protocol::ErrorKind::UnknownAccount,
+                message: "no account matches \"Missing\"".into(),
+            }),
+            json!({ "kind": "unknown_account" }),
+        ),
         (
             Fault::Other(anyhow::anyhow!("anything")),
             json!({ "kind": "refused" }),
@@ -215,17 +226,60 @@ fn no_index_file_is_not_logged_in_with_an_empty_list() {
     assert_eq!(frontend(&s.mock).accounts().unwrap().accounts.len(), 0);
 }
 
+/// C121 with #374: several to pick from, none named or a bare name two
+/// discriminators share, is `ambiguous_account` with each account's row
+/// as the accounts listing answers it, two entries of one name (a rename
+/// the index has not caught up with), exactly or case aside, each its
+/// own, offered by its uuid; the full name picks one.
 #[test]
-fn two_accounts_and_no_selector_is_ambiguous_with_both() {
+fn several_to_pick_from_is_ambiguous_with_each_accounts_row() {
     let s = scratch();
-    login(&s.mock, USER, UUID);
-    login(&s.mock, "Bob#9", "u-bob");
-    let fault = frontend(&s.mock).account(None).unwrap_err();
-    assert_eq!(fault.kind(), "ambiguous_account", "{fault}");
-    assert_eq!(fault.fields()["accounts"], json!([USER, "Bob#9"]));
-    // and the listing names each with its store
-    let accounts = frontend(&s.mock).accounts().unwrap();
-    assert_eq!(accounts.accounts[1].store, account_path(&s.mock, "Bob#9"));
+    login(&s.mock, "Alice#1", "u-1");
+    login(&s.mock, "Alice#2", "u-2");
+    let f = frontend(&s.mock);
+    let listed = serde_json::to_value(f.accounts().unwrap().accounts).unwrap();
+    assert_eq!(listed[1]["store"], json!(account_path(&s.mock, "Alice#2")));
+    for selector in [None, Some("alice")] {
+        let fault = f.account(selector).unwrap_err();
+        assert_eq!(
+            Value::Object(fault.fields()),
+            json!({ "kind": "ambiguous_account", "accounts": listed }),
+            "{selector:?}"
+        );
+    }
+    let picked = f.account(Some("Alice#2")).unwrap();
+    assert_eq!(picked.entry.uuid.as_deref(), Some("u-2"));
+    login(&s.mock, "Alice#2", "u-1");
+    let fault = f.account(Some("Alice#2")).unwrap_err();
+    let rows = &fault.fields()["accounts"];
+    assert_eq!(rows[0]["uuid"], "u-1", "{rows}");
+    assert_eq!(rows[1]["uuid"], "u-2", "{rows}");
+    // and each is offered by the key that picks it, which then does
+    let ways = acquisition_verbs::refusal::fault_ways(&fault, false);
+    for (way, uuid) in ways.iter().zip(["u-1", "u-2"]) {
+        assert_eq!(
+            way.0,
+            Way::Again {
+                account: uuid.into()
+            },
+            "{ways:?}"
+        );
+        let picked = f.account(Some(uuid)).unwrap();
+        assert_eq!(picked.entry.uuid.as_deref(), Some(uuid));
+    }
+    // two names differing only in case are one name to a selector
+    // (C210): each is still its own entry, offered by its id
+    login(&s.mock, "alice#2", "u-1");
+    for typed in ["Alice#2", "alice#2", "alice"] {
+        let fault = f.account(Some(typed)).unwrap_err();
+        assert_eq!(fault.kind(), "ambiguous_account", "{typed}");
+        let ways = acquisition_verbs::refusal::fault_ways(&fault, false);
+        let offered: Vec<&Way> = ways.iter().map(|way| &way.0).collect();
+        let by_id = |uuid: &str| Way::Again {
+            account: uuid.into(),
+        };
+        assert_eq!(offered, [&by_id("u-1"), &by_id("u-2")], "{typed}");
+    }
 }
 
 /// C53 (an age the text prints stands in words beside its epoch, made
@@ -249,72 +303,73 @@ fn c53_an_account_row_says_its_last_login_as_an_age() {
     assert_eq!(row.store, account_path(dir, USER));
 }
 
+/// C121: a name the index never held is `unknown_account` with every
+/// account known, each its listing's row.
 #[test]
 fn a_selector_matching_none_is_unknown_account_with_the_known() {
     let s = scratch();
     login(&s.mock, USER, UUID);
-    let fault = frontend(&s.mock).account(Some("carol")).unwrap_err();
+    let f = frontend(&s.mock);
+    let fault = f.account(Some("carol")).unwrap_err();
     assert!(matches!(fault, Fault::UnknownAccount { .. }), "{fault}");
     assert_eq!(
         Value::Object(fault.fields()),
-        json!({ "kind": "unknown_account", "accounts": [USER] })
+        json!({ "kind": "unknown_account",
+            "accounts": serde_json::to_value(f.accounts().unwrap().accounts).unwrap() })
     );
 }
 
+/// C51 with C3 and C210: a job names its account by its id, picked at
+/// the frontend's door before any daemon is reached, so a job's refusal
+/// spawns none: none known, a name the index never held and several
+/// unpicked are the door's faults, as a reading verb gives them, a kind
+/// that needs no account included once it names one; whatever selector
+/// the door admits (none among one account, the name without its
+/// discriminator, the full name, the id), the id of the account it picks
+/// is what is sent, never what was typed; an entry holding no id is
+/// refused `not_logged_in` with the login that records one, as nothing
+/// names its account to a daemon; a kind that needs no account and names
+/// none is judged by no index; an index that cannot be read is the
+/// store's refusal. The door reads the index alone (`job_account` holds
+/// no client), so a session live in a daemon whose index was removed is
+/// refused as none known, and one whose index was replaced is the
+/// daemon's to judge by the id the new index sends (#300).
 #[test]
-fn a_bare_name_shared_by_two_discriminators_is_ambiguous_with_both() {
-    let s = scratch();
-    login(&s.mock, "Alice#1", "u-1");
-    login(&s.mock, "Alice#2", "u-2");
-    let fault = frontend(&s.mock).account(Some("alice")).unwrap_err();
-    assert_eq!(
-        Value::Object(fault.fields()),
-        json!({ "kind": "ambiguous_account", "accounts": ["Alice#1", "Alice#2"] })
-    );
-    let picked = frontend(&s.mock).account(Some("Alice#2")).unwrap();
-    assert_eq!(picked.entry.uuid.as_deref(), Some("u-2"));
-}
-
-/// C51 (#246): a job names its account, chosen at the frontend's door
-/// before any daemon is reached. A named selector passes as typed; the
-/// one account known is named; among several, none named is
-/// `ambiguous_account` with the accounts to name, never run as the
-/// daemon's one live session; a kind that needs no account names none;
-/// and with no account known the job names none, for the daemon to
-/// refuse.
-#[test]
-fn c51_a_job_names_its_account_and_among_several_none_named_is_refused() {
-    use acquisition_verbs::jobs::job_account;
+fn c51_a_job_names_its_account_picked_at_the_door() {
+    use acquisition_verbs::jobs::{job_account, session_account};
     let s = scratch();
     let f = frontend(&s.mock);
-    assert_eq!(
-        job_account(&f, "stashes", None).unwrap(),
-        None,
-        "none known"
-    );
-    login(&s.mock, USER, UUID);
-    assert_eq!(
-        job_account(&f, "stashes", None).unwrap().as_deref(),
-        Some(USER),
-        "the one known is named"
-    );
-    login(&s.mock, "Bob#9", "u-bob");
-    let fault = job_account(&f, "stashes", None).unwrap_err();
-    assert_eq!(
-        Value::Object(fault.fields()),
-        json!({ "kind": "ambiguous_account", "accounts": [USER, "Bob#9"] })
-    );
-    assert_eq!(
-        job_account(&f, "stashes", Some("bob")).unwrap().as_deref(),
-        Some("bob"),
-        "a named selector passes as typed, for the daemon to match"
-    );
+    let refused = |selector| job_account(&f, "stashes", selector).unwrap_err().kind();
+    assert_eq!(refused(None), "not_logged_in", "none known");
     assert_eq!(job_account(&f, "sleep", None).unwrap(), None);
     assert_eq!(job_account(&f, "fetch", None).unwrap(), None, "mock");
-    // an index that cannot be read is refused, never taken for none known
-    std::fs::write(s.mock.join("accounts.json"), "not json").unwrap();
-    let fault = job_account(&f, "stashes", None).unwrap_err();
-    assert_eq!(fault.kind(), "store", "{fault}");
+    login(&s.mock, USER, UUID);
+    for typed in [None, Some("alice"), Some(USER), Some(UUID)] {
+        let named = job_account(&f, "stashes", typed).unwrap();
+        assert_eq!(named.as_deref(), Some(UUID), "{typed:?}");
+        assert_eq!(session_account(&f, typed).unwrap(), UUID, "{typed:?}");
+    }
+    assert_eq!(refused(Some("bob")), "unknown_account");
+    let sleep = job_account(&f, "sleep", Some("bob")).unwrap_err();
+    assert_eq!(sleep.kind(), "unknown_account");
+    login(&s.mock, "Bob#9", "u-bob");
+    assert_eq!(refused(None), "ambiguous_account");
+    // an entry an earlier build wrote with no id: picked by its name,
+    // and refused with the login that records its id
+    let path = s.mock.join("accounts.json");
+    let mut index: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    for entry in index["accounts"].as_array_mut().unwrap() {
+        if entry["username"] == "Bob#9" {
+            entry.as_object_mut().unwrap().shift_remove("uuid");
+        }
+    }
+    std::fs::write(&path, index.to_string()).unwrap();
+    let fault = job_account(&f, "stashes", Some("bob")).unwrap_err();
+    assert_eq!(fault.kind(), "not_logged_in", "{fault}");
+    let next = fault.fields()["next"].as_str().unwrap().to_string();
+    assert!(next.contains("acq auth`"), "{next}");
+    std::fs::write(&path, "not json").unwrap();
+    assert_eq!(refused(None), "store");
 }
 
 #[test]
@@ -464,7 +519,7 @@ fn a_blind_policy_write_over_a_stored_row_this_build_cannot_read_is_refused() {
             .set_policy(&policy(), Expect::Current, write)
             .unwrap_err();
         assert!(
-            matches!(&fault, Fault::UnreadablePolicy { username, revision: 1, .. } if username == USER),
+            matches!(fault.downcast_ref(), Some(Fault::UnreadablePolicy { username, revision: 1, .. }) if username == USER),
             "{fault}"
         );
     }
@@ -477,7 +532,8 @@ fn a_blind_policy_write_over_a_stored_row_this_build_cannot_read_is_refused() {
     let fault = account
         .set_policy(&policy(), Expect::Create, PolicyWrite::Replace)
         .unwrap_err();
-    assert!(matches!(fault, Fault::Policy(_)), "{fault}");
+    let doc = acquisition_verbs::refusal::document(&fault, &Plain);
+    assert_eq!(doc["kind"], "conflict", "{doc}");
     assert_eq!(
         Annotations::open_for(&s.mock, UUID)
             .unwrap()
@@ -501,7 +557,10 @@ fn a_policy_write_is_validated_and_compares_its_revision() {
     let fault = account
         .set_policy(&typo, Expect::Current, PolicyWrite::Merge)
         .unwrap_err();
-    assert!(matches!(fault, Fault::Policy(_)), "{fault}");
+    assert!(
+        matches!(fault.downcast_ref(), Some(Fault::Policy(_))),
+        "{fault}"
+    );
     assert!(account.policy().unwrap().is_none());
     let first = account
         .set_policy(&policy(), Expect::Current, PolicyWrite::Merge)
@@ -754,7 +813,7 @@ fn c53_a_plans_ages_stand_beside_an_envelope_that_round_trips_unchanged() {
         .with_quote(Quote {
             observed_at: 2_010,
             provider: bare.provider.clone(),
-            account: bare.account_name.clone(),
+            account: Some(bare.account_uuid.clone()),
             halted: None,
             work,
             scopes: vec![acquisition_protocol::protocol::QuoteScope {
@@ -940,28 +999,6 @@ fn the_spent_phrase_names_the_jobs_holding_a_request() {
     assert_eq!(
         spent_phrase(&spent, 130),
         "1 fetched after it was compiled, the latest 30s ago, 1 waiting or running in job 4"
-    );
-}
-
-/// The quote's one sentence for a plan with no account name to quote
-/// as: no daemon is asked.
-#[tokio::test]
-async fn a_plan_with_no_account_name_is_quoted_with_its_note() {
-    let s = scratch();
-    let opened = opened(&s.mock);
-    let mut snapshot = opened
-        .facts
-        .refresh_snapshot("pc", "Standard", &opened.intent)
-        .unwrap();
-    snapshot.account_name = None;
-    let plan = compile("mock", &snapshot, USER, 2_000).unwrap();
-    assert_eq!(plan.account_name, None);
-    let planned = quote(&opened.account.frontend.root, plan).await;
-    assert_eq!(planned.quote_note, Some(QuoteNote::NoAccountName));
-    // The JSON note is the sentence, on every surface.
-    assert_eq!(
-        serde_json::to_value(&planned).unwrap()["quote_note"],
-        json!("no quote: the facts record no account name to quote as")
     );
 }
 
@@ -1548,7 +1585,8 @@ fn c53_the_events_the_refused_bodies_and_the_policy_shown_say_their_ages() {
     assert_eq!(doc["rows"][0]["at"], AT, "{doc}");
     assert_eq!(doc["rows"][0]["at_age"], "2m ago", "{doc}");
 
-    let refused = acquisition_verbs::RefusedBodies::read(&store, 50, AT + 60 + 3 * 3_600).unwrap();
+    let refused =
+        acquisition_verbs::RefusedBodies::read(&store, Some(50), AT + 60 + 3 * 3_600).unwrap();
     let doc = serde_json::to_value(&refused).unwrap();
     assert_eq!(doc["rows"][0]["fetched_at"], AT + 60, "{doc}");
     assert_eq!(doc["rows"][0]["fetched_at_age"], "3h ago", "{doc}");
@@ -1869,8 +1907,10 @@ fn c149_every_document_a_verb_returns_is_one_json_object() {
         ),
         (
             "refused bodies",
-            serde_json::to_value(acquisition_verbs::RefusedBodies::read(&store, 50, 0).unwrap())
-                .unwrap(),
+            serde_json::to_value(
+                acquisition_verbs::RefusedBodies::read(&store, Some(50), 0).unwrap(),
+            )
+            .unwrap(),
         ),
         (
             "daemon, absent",
@@ -2393,6 +2433,7 @@ impl acquisition_verbs::refusal::Surface for Plain {
             Way::PriceSet { .. } => Some("price_set"),
             Way::PriceClear { .. } => Some("price_clear"),
             Way::PolicySet { .. } => Some("set_sync_policy"),
+            Way::PolicyClear { .. } => Some("policy_clear"),
             Way::Submit { .. } => Some("submit_job"),
             Way::Result { .. } => Some("job_result"),
             Way::Accounts => Some("accounts"),
@@ -2448,14 +2489,14 @@ fn every_refusal_is_one_shape_from_one_function() {
         (
             Fault::UnknownAccount {
                 selector: "GERWARIK#7694".into(),
-                known: vec!["GERWARIC#7694".into()],
+                known: vec![row("GERWARIC#7694")],
             }
             .into(),
             "unknown_account",
         ),
         (
             Fault::AmbiguousAccount {
-                candidates: vec![USER.into(), "Bob#9".into()],
+                candidates: vec![row(USER), row("Bob#9")],
             }
             .into(),
             "ambiguous_account",
@@ -2672,7 +2713,7 @@ fn a_pricing_refusals_ways_on_are_offers_never_commands_in_its_words() {
     );
 }
 
-/// C121 kept: a name no login made is `unknown_account` with the names
+/// C121 kept: a name no login made is `unknown_account` with the accounts
 /// known, its words the two readings, and an offer per name: the request
 /// refused, sent again as that account, and after them the accounts'
 /// list the names come from; several to pick from, the request as each.
@@ -2682,7 +2723,7 @@ fn an_account_that_cannot_be_picked_offers_the_request_as_each_name() {
     let doc = document(
         &Fault::UnknownAccount {
             selector: "GERWARIK#7694".into(),
-            known: vec!["GERWARIC#7694".into(), "Bob#9".into()],
+            known: vec![row("GERWARIC#7694"), row("Bob#9")],
         }
         .into(),
         &Plain,
@@ -2691,7 +2732,6 @@ fn an_account_that_cannot_be_picked_offers_the_request_as_each_name() {
         doc["error"],
         "no login made a store for `GERWARIK#7694`; the names known: GERWARIC#7694, Bob#9"
     );
-    assert_eq!(doc["accounts"], json!(["GERWARIC#7694", "Bob#9"]));
     assert_eq!(
         doc["offers"],
         json!([
@@ -2702,7 +2742,7 @@ fn an_account_that_cannot_be_picked_offers_the_request_as_each_name() {
     );
     let doc = document(
         &Fault::AmbiguousAccount {
-            candidates: vec![USER.into(), "Bob#9".into()],
+            candidates: vec![row(USER), row("Bob#9")],
         }
         .into(),
         &Plain,
@@ -2753,7 +2793,9 @@ fn a_not_found_offers_what_would_find_it_in_the_scope_it_carries() {
 }
 
 /// C11: a policy write refused for its revision is `conflict`, with the
-/// stored row's revision and the row itself as `policy` prints it.
+/// stored row's revision and the row itself as `policy` prints it, and
+/// offers the same write, whole as it was asked, over that revision: the
+/// offer a price's and a saved search's conflict make, which lands.
 #[test]
 fn a_policy_write_refused_for_its_revision_is_a_conflict_with_the_row() {
     let s = scratch();
@@ -2765,7 +2807,7 @@ fn a_policy_write_refused_for_its_revision_is_a_conflict_with_the_row() {
     let fault = account
         .set_policy(&policy(), Expect::Exactly(7), PolicyWrite::Replace)
         .unwrap_err();
-    let doc = acquisition_verbs::refusal::document(&fault.into(), &Plain);
+    let doc = acquisition_verbs::refusal::document(&fault, &Plain);
     assert_eq!(doc["kind"], "conflict", "{doc}");
     assert_eq!(doc["revision"], 1, "{doc}");
     // the row as it stands, its times in words at the refusal's (C163)
@@ -2779,6 +2821,22 @@ fn a_policy_write_refused_for_its_revision_is_a_conflict_with_the_row() {
         doc["error"],
         "the sync policy is at revision 1 (re-read and retry)"
     );
+    let offered = fault
+        .downcast_ref::<acquisition_verbs::refusal::Pointed>()
+        .map(|p| p.ways[0].0.clone());
+    let Some(Way::PolicySet {
+        value,
+        if_revision: 1,
+        replace: true,
+        ..
+    }) = offered
+    else {
+        panic!("no write offered: {doc}");
+    };
+    let row = account
+        .set_policy(&value, Expect::Exactly(1), PolicyWrite::Replace)
+        .unwrap();
+    assert_eq!(row.row.revision, 2);
 }
 
 /// The one rule both surfaces repeat a request read whole by: the
@@ -2814,11 +2872,14 @@ fn a_request_read_whole_is_repeated_as_another_account_by_one_rule() {
 /// policy at 2; a second writer lands 3; a write naming 2 is the conflict
 /// carrying 3, and one naming 3 reports 3 as its prior — never the row the
 /// agent read. A first write's prior is absent whatever stands, so its
-/// receipt names no undo and says why (`no_undo`); a later write's `undo`
+/// undo is the clear at the revision it wrote; a later write's `undo`
 /// writes the prior back whole over the revision it left, and lands. The
 /// `target` is the account and the realms the write replaced; `written`
 /// the row now standing, beside the flattened row whose `revision` is the
-/// next write's. A prior this build cannot read has no undo either.
+/// next write's. A prior this build cannot read has no undo. The clear
+/// takes the same shape: a stale revision is the conflict offering the
+/// same clear at the one that stands; the account cleared compiles as one
+/// with no policy; and the clear's undo, a create, puts the policy back.
 #[test]
 fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_undo() {
     use acquisition_verbs::receipt;
@@ -2832,6 +2893,7 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
                 account: who,
                 value,
                 if_revision,
+                replace: true,
             },
             _,
         )) = receipt::policy_undo(written)
@@ -2856,12 +2918,12 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
     assert_eq!(doc["revision"], json!(1));
     assert_eq!(doc["written"]["revision"], json!(1));
     assert_eq!(doc["target"], json!({ "account": USER, "realms": ["pc"] }));
-    assert_eq!(doc.get("undo"), None, "{doc}");
-    assert!(
-        doc["no_undo"]
-            .as_str()
-            .is_some_and(|s| s.contains("no verb clears a policy")),
-        "{doc}"
+    assert_eq!(
+        receipt::policy_undo(&first).map(|(way, _)| way),
+        Ok(Way::PolicyClear {
+            account: USER.into(),
+            if_revision: 1
+        })
     );
 
     // An agent reads 2 ...
@@ -2894,7 +2956,7 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
     let stale = account
         .set_policy(&poe2, Expect::Exactly(2), PolicyWrite::Merge)
         .unwrap_err();
-    let refused = acquisition_verbs::refusal::document(&stale.into(), &surface);
+    let refused = acquisition_verbs::refusal::document(&stale, &surface);
     assert_eq!(
         (
             &refused["kind"],
@@ -2929,6 +2991,28 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
             [SYNC_POLICY_KIND],
         )
         .unwrap();
+    // A conflict over it offers the write whole, never a merge, which would
+    // fail as the one refused would.
+    for write in [PolicyWrite::Merge, PolicyWrite::Replace] {
+        let refused = account
+            .set_policy(&poe2, Expect::Exactly(5), write)
+            .unwrap_err();
+        let ways = refused
+            .downcast_ref::<acquisition_verbs::refusal::Pointed>()
+            .map(|p| {
+                p.ways
+                    .iter()
+                    .map(|(way, _)| way.clone())
+                    .collect::<Vec<_>>()
+            });
+        let whole = Way::PolicySet {
+            account: USER.into(),
+            value: poe2.clone(),
+            if_revision: 6,
+            replace: true,
+        };
+        assert_eq!(ways, Some(vec![whole]), "{write:?}: {refused}");
+    }
     let over = account
         .set_policy(&policy(), Expect::Exactly(6), PolicyWrite::Replace)
         .unwrap();
@@ -2938,6 +3022,111 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
         doc["no_undo"],
         json!("the prior policy cannot be put back: this build cannot read it")
     );
+
+    // A clear naming a revision that moved is the conflict, offering the
+    // same clear at the one that stands, which lands.
+    let stale = account.clear_policy(Expect::Exactly(6)).unwrap_err();
+    let offered = stale
+        .downcast_ref::<acquisition_verbs::refusal::Pointed>()
+        .map(|p| p.ways.clone());
+    let clear_at_7 = Way::PolicyClear {
+        account: USER.into(),
+        if_revision: 7,
+    };
+    assert_eq!(
+        offered.as_ref().map(|ways| &ways[0].0),
+        Some(&clear_at_7),
+        "{stale}"
+    );
+    let refused = acquisition_verbs::refusal::document(&stale, &surface);
+    assert_eq!(
+        (&refused["kind"], &refused["revision"]),
+        (&json!("conflict"), &json!(7))
+    );
+    let cleared = account.clear_policy(Expect::Exactly(7)).unwrap();
+    let doc = serde_json::to_value(receipt::policy_cleared(&cleared, &surface)).unwrap();
+    assert_eq!(
+        (&doc["written"], &doc["revision"], &doc["target"]["realms"]),
+        (&Value::Null, &json!(8), &json!(["pc"])),
+        "{doc}"
+    );
+    assert_eq!(cleared.prior.as_ref().map(unaged), Some(unaged(&over.row)));
+    // The account is as one that never wrote a policy.
+    assert!(account.policy().unwrap().is_none());
+    let fault = account
+        .open()
+        .unwrap()
+        .compile(Realm::Pc, "Standard", 2_000)
+        .unwrap_err();
+    assert!(matches!(fault, Fault::NoSyncPolicy { .. }), "{fault}");
+    // A clear naming no revision now clears nothing and offers no write.
+    let none = account.clear_policy(Expect::Current).unwrap_err();
+    let doc = acquisition_verbs::refusal::document(&none, &surface);
+    assert_eq!(
+        (&doc["kind"], doc.get("offers")),
+        (&json!("refused"), None),
+        "{doc}"
+    );
+    // Its undo, a create of the policy cleared, puts it back.
+    let Ok((
+        Way::PolicySet {
+            value,
+            if_revision: 0,
+            replace: true,
+            ..
+        },
+        _,
+    )) = receipt::policy_cleared_undo(&cleared)
+    else {
+        panic!("no undo: {doc}");
+    };
+    let back = account
+        .set_policy(&value, Expect::Create, PolicyWrite::Replace)
+        .unwrap();
+    assert_eq!((back.row.revision, &back.row.value), (9, &policy()));
+
+    // C151: a stored text that is not JSON is cleared by naming its
+    // revision, never blind, and named by its revision with nothing to
+    // put back.
+    rusqlite::Connection::open(acquisition_store::annotations_path(&s.mock, UUID))
+        .unwrap()
+        .execute(
+            "UPDATE annotations SET value = '{' WHERE kind = ?1",
+            [SYNC_POLICY_KIND],
+        )
+        .unwrap();
+    assert!(account.clear_policy(Expect::Current).is_err());
+    // A stale clear over it is the conflict at its revision, offering the
+    // clear that names it.
+    let stale = account.clear_policy(Expect::Exactly(8)).unwrap_err();
+    let refused = acquisition_verbs::refusal::document(&stale, &surface);
+    assert_eq!(
+        (
+            &refused["kind"],
+            &refused["revision"],
+            refused.get("current")
+        ),
+        (&json!("conflict"), &json!(9), None),
+        "{refused}"
+    );
+    let offered = stale
+        .downcast_ref::<acquisition_verbs::refusal::Pointed>()
+        .map(|p| p.ways[0].0.clone());
+    let clear_at_9 = Way::PolicyClear {
+        account: USER.into(),
+        if_revision: 9,
+    };
+    assert_eq!(offered, Some(clear_at_9), "{stale}");
+    let cleared = account.clear_policy(Expect::Exactly(9)).unwrap();
+    assert_eq!(
+        (
+            cleared.prior.is_none(),
+            cleared.prior_unreadable.as_ref().map(|row| row.revision)
+        ),
+        (true, Some(9))
+    );
+    assert!(receipt::policy_cleared_undo(&cleared).is_err());
+    assert!(account.policy().unwrap().is_none());
 }
 
 /// A row's facts, its words set aside (C163: each receipt's are made at
@@ -2968,7 +3157,7 @@ fn a_receipt_keeps_its_documents_key_order_and_its_undo_after_it() {
         text.find(&format!("\"{key}\":"))
             .unwrap_or_else(|| panic!("no {key}: {text}"))
     };
-    let order = ["scope", "revision", "target", "written", "prior", "no_undo"].map(at);
+    let order = ["scope", "revision", "target", "written", "prior", "undo"].map(at);
     assert!(order.is_sorted(), "{order:?}: {text}");
     assert!(text.starts_with("{\"scope\":"), "{text}");
 }
@@ -3324,7 +3513,7 @@ async fn populated() -> Vec<(&'static str, Value)> {
     let fault = account
         .set_policy(&policy(), Expect::Exactly(9), PolicyWrite::Replace)
         .unwrap_err();
-    docs.push(("policy conflict", refusal::document(&fault.into(), &Plain)));
+    docs.push(("policy conflict", refusal::document(&fault, &Plain)));
     docs.push((
         "policy shown",
         serde_json::to_value(account.policy_shown(false).unwrap()).unwrap(),
@@ -3417,8 +3606,10 @@ async fn populated() -> Vec<(&'static str, Value)> {
     ));
     docs.push((
         "refused bodies",
-        serde_json::to_value(acquisition_verbs::RefusedBodies::read(&store, 50, now).unwrap())
-            .unwrap(),
+        serde_json::to_value(
+            acquisition_verbs::RefusedBodies::read(&store, Some(50), now).unwrap(),
+        )
+        .unwrap(),
     ));
     docs.push((
         "store status",
@@ -3556,7 +3747,7 @@ async fn populated() -> Vec<(&'static str, Value)> {
         .with_quote(acquisition_protocol::protocol::Quote {
             observed_at: now,
             provider: bare.provider.clone(),
-            account: bare.account_name.clone(),
+            account: Some(bare.account_uuid.clone()),
             halted: None,
             work,
             scopes: vec![acquisition_protocol::protocol::QuoteScope {

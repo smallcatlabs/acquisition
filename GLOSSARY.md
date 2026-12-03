@@ -12,9 +12,14 @@ noun gets a line here when a second document starts to use it.
 that says "door" says which it means.
 
 - **connect policy** (the most common sense of "door"): how a frontend
-  reaches the daemon. The *use* policy may start or replace a daemon,
-  the *observe* policy never does; the human and the agent policies are
-  the two a frontend is built with (`crates/acquisition-client/src/client.rs`).
+  reaches the daemon. *Use* may start or replace a daemon, as its
+  options allow: *interactive* for a person's intent, *autonomous* for
+  an agent, which never replaces one (`ConnectOptions`). *Observe*
+  never starts or replaces one (`crates/acquisition-client/src/client.rs`).
+- **a frontend as a test drives it** ("the doors" of
+  `TESTING-NOTES.md`): the CLI and the MCP server, the two surfaces the
+  journey is held at. Its "five-call door" is the daemon's own driving
+  surface for tests ("What a rewrite keeps").
 - **shared opener**: a call that opens a store, picks an account,
   compiles a plan or connects. Only the verbs crate makes these calls;
   `tools/arch-check.sh` refuses a frontend that does (C46, every
@@ -27,9 +32,9 @@ that says "door" says which it means.
 - **the write gate** and **the read-only open**: the store's two ways
   in for intent, the one where an annotation is typed and refused, and
   the one that never migrates.
-- **the seat's logger**: the one script a seat's blind agent issues
-  every command through, which logs it and prints only the head of a
-  long output.
+- **the seat's logger** (the seat skill's "door"): the script a seat's
+  blind agent issues every command through, which logs it and prints
+  only the head of a long output.
 - **path**, in the idiom "two doors to one task": two code paths to
   one task, which is one too many.
 
@@ -54,8 +59,6 @@ that says "door" says which it means.
   line and retires the process text that something now holds.
 - **cold review**: a review by a model that is given the commit or the
   brief and no account of it from its author.
-- **cut** (a brief's): one committed version of a brief; a re-cut is
-  the next, after a review.
 - **facet**: one of the two things a league's sync policy covers, its
   tabs or its characters; in the counts view, one field counted on its
   own rather than crossed with another.
@@ -64,6 +67,13 @@ that says "door" says which it means.
 - **fold**: what a phase close does to its steps' close commits
   (many into one `HISTORY.md` line); in the web form, the turning of submitted fields into one
   trade request.
+- **gate** (the quality gate): `tools/gate.sh` and its stages, whose
+  exit status decides a push.
+- **gate** (the send gate): the daemon's cap on sends in flight, each
+  held from its dispatch until its body completes (`gate.rs`,
+  invariant 1). C14's "single gate" is the daemon itself, the one
+  sender every client's work passes through. The store's write gate is
+  under "Door".
 - **golden**: a recorded wording a frontend test compares against,
   regenerated under `ACQ_UPDATE_FIXTURES=1`, and naming the facts a
   reader must find (C122, one harness for every test).
@@ -77,13 +87,11 @@ that says "door" says which it means.
   surface tests read for what was sent.
 - **knob**: an environment variable a user may set, such as
   `ACQ_STORE_DIR`; each has a row in the README's knob table.
-- **last** (a round): the final fix round of a step, after the tail.
 - **ledger**: a table of dated rows read from its newest end:
   `RUN-LEDGER.md` for live runs, `SEAT-LEDGER.md` for seats;
-  `roadmap/LEDGER.md` holds the steps closed before a close became its
-  commit, and a later close is that commit (`git log --grep='^Step: '`);
-  `search/LEDGER.md`, the search slice's closed record, is looked up
-  by its row instead.
+  `roadmap/LEDGER.md` for the steps closed before a close became its
+  commit (C178, the close commit); `search/LEDGER.md`, the search
+  slice's closed record, is looked up by its row instead.
 - **ledger** (the job ledger): the daemon's persisted job queue on
   disk, which a frontend reads when no daemon answers.
 - **mirror**: the jobs table in the world's database, written at every
@@ -103,13 +111,14 @@ that says "door" says which it means.
 - **place**: where an item sits (league, tab, character, container),
   read from the store's facts rather than the item's body, and printed
   with how old the fetch is.
-- **rail**: a safety mechanism in the daemon for live runs (the
-  tripwire, the send ceiling, the journal, the block mark) that can
-  only refuse or record a send, never add one.
+- **rail**: a safety mechanism in the daemon that can only refuse or
+  record a send, never add one: the tripwire and the send ceiling,
+  armed for a live run, and the journal, the block mark and the rest,
+  on every daemon (`rails.rs`).
 - **realm**: the level above the league (pc, xbox, sony, poe2); the
   search takes it as its scope rather than as a term.
-- **round**: one pass of review and fixes over a step (its fixes, then
-  the tail, then the last); in a sitting, one batch of site searches.
+- **round**: one review and its fixes over a step; in a sitting, one
+  batch of site searches.
 - **route** (in search): the runnable command that reaches the items
   behind a count.
 - **route** (in the daemon): the endpoint key a send is paced and
@@ -131,12 +140,13 @@ that says "door" says which it means.
 - **sitting** (at the instructions): a seat whose tool is the
   instructions themselves, a blind agent reading them read-only for
   set tasks (`audits/governance-2026-11/seat/`).
+- **sitting** (at the desktop window or the pages): the owner using a
+  GUI step as its user and noting what misbehaves.
 - **slice**: a closed body of work (the refresh, pricing, search and
   honesty slices) with one `HISTORY.md` line.
 - **step**: one issue or brief, build, gate, commits, review and close
   (`decisions/process.md`, C173), recorded by its close commit; inside a slice's record, a numbered
   stage of its build.
-- **tail** (a round): the fix round after a step's first fix round.
 - **tail** (of a ledger): its newest rows, the ones read first.
 - **transport**: what carries a prepared request to the provider, or
   to a fixture under a test, and answers; the choke point prepares the

@@ -4,14 +4,17 @@
 // say: what is drawn is the document's, and how it looks the stylesheet's.
 //
 // An input's text is written only where it differs from the document's
-// and no edit of it waits; focus and selection are never moved. A group
+// and no edit of it made on the search drawn waits (the asker says
+// which, `editing`); focus and selection are never moved. A group
 // of the form has one heading for as long as the page stands, so a
 // heading keeps the focus through the answer to its own click. Its lines
 // are built again only where the document draws others (it opened, or
 // closed), and never while an edit of one of its inputs waits: the group
 // then stands as it is until that edit's answer, so an input a person
 // types in is never replaced under them. A form that makes no query says
-// its refusal by the form and dims the rows the page keeps. The list's rows are held under one key and let go when an
+// its refusal under the line of the input it names and dims the rows the
+// page keeps. What a list says of itself is one notice over it, out of
+// what scrolls: a drawn list's sentences, or the one a refusal carries. The list's rows are held under one key and let go when an
 // answer carries another; a row the answer reveals is scrolled into view
 // only where it is out of view.
 //
@@ -29,6 +32,15 @@
 // each with the control that removes it where a person added it; the
 // finder a column is added by stands after them, built once and never
 // moved, so a box a person types in stands through every answer.
+//
+// The searches' tabs are each built once and held by the search's key,
+// as a stat group is, so a box a search's name is typed in stands
+// through every answer that still draws its tab. What the page holds
+// between documents is one search's, the one a document says is shown:
+// a document for another lets go of the rows, the heads, the card, the
+// status, the stat lines built (their keys are their search's own) and
+// every finder's words and ask in flight (`letGo`), so nothing a
+// refused form keeps on screen is another search's.
 'use strict';
 
 const Drawer = (() => {
@@ -41,6 +53,8 @@ const Drawer = (() => {
   };
   const leagueWords = (league) => `${league.name} (${league.realm})`;
 
+  // the card drawn, as its document gave it
+  let cardDrawn = null;
   // the list's key, and the rows held under it, by their index
   let key = null;
   let rows = 0;
@@ -55,17 +69,26 @@ const Drawer = (() => {
   let picked = false;
   // the finder after the list's heads, once built
   let columns = null;
+  // the key of the search all the above is of; the searches' tabs as
+  // built, by their keys
+  let search = null;
+  const tabs = new Map();
 
   function rowHeight() {
     return parseFloat(getComputedStyle($('list')).getPropertyValue('--row')) || 22;
   }
 
   // the view of the list: the first row in it, how many rows it shows a
-  // part of, how many it shows whole (a page), and the row's height
+  // part of, how many it shows whole (a page), and the row's height. A
+  // list not laid out (the league's chooser stands in its place) has no
+  // height of its own: its view is the height its pane will give it, less
+  // a row for the heads, so the rows wanted as a league is chosen fill it
   function view() {
     const list = $('list');
     const h = rowHeight();
-    const height = Math.max(h, list.clientHeight - $('heads').offsetHeight);
+    const height = list.hidden
+      ? Math.max(h, $('list-pane').clientHeight - h)
+      : Math.max(h, list.clientHeight - $('heads').offsetHeight);
     const first = Math.floor(list.scrollTop / h);
     const shown = Math.ceil((list.scrollTop + height) / h) - first;
     return { first, shown, page: Math.max(1, Math.floor(height / h)), h, height };
@@ -90,12 +113,71 @@ const Drawer = (() => {
     const shown = doc.leagues.findIndex((league) => league.shown);
     select.selectedIndex = shown + 1;
     $('by').value = doc.by;
+    searches(doc);
+  }
+
+  // a search's tab as first built: its name, its count, and the control
+  // that closes it. The tab is a control the Tab key reaches
+  function tab(drawn) {
+    const made = { el: make('span', 'search'), name: make('span', 'name'), count: make('span', 'count'),
+      close: make('button', 'close', '×'), box: null };
+    made.el.dataset.search = drawn.key;
+    made.el.tabIndex = 0;
+    made.el.setAttribute('role', 'tab');
+    made.close.type = 'button';
+    made.el.append(made.name, made.count, made.close);
+    return made;
+  }
+
+  // the searches' tabs, as the document draws them (the control that
+  // adds one is the page's own, after them): the count of matches
+  // stands on the shown tab alone, where its search draws a list
+  function searches(doc) {
     const drawn = doc.body.drawn;
-    $('searches').replaceChildren(...doc.searches.map((search) => {
-      const tab = make('span', search.shown ? 'search shown' : 'search', search.name);
-      if (search.shown && drawn) tab.append(make('span', 'count', `[${drawn.items}]`));
-      return tab;
+    settle($('searches'), doc.searches.map((one) => {
+      let made = tabs.get(one.key);
+      if (!made) {
+        made = tab(one);
+        tabs.set(one.key, made);
+      }
+      made.el.classList.toggle('shown', one.shown);
+      made.el.setAttribute('aria-selected', String(one.shown));
+      made.name.textContent = one.name;
+      made.el.title = `${one.name}\nDouble-click the name, or press F2, to rename this search.`;
+      made.close.title = `Close ${one.name}`;
+      made.close.setAttribute('aria-label', `Close ${one.name}`);
+      made.count.textContent = one.shown && drawn ? `[${drawn.items}]` : '';
+      made.count.hidden = made.count.textContent === '';
+      return made.el;
     }));
+    forget(tabs, doc.searches);
+  }
+
+  // all the page holds of the search it drew let go, as a document for
+  // another is drawn
+  function letGo() {
+    for (const el of held.values()) el.remove();
+    held.clear();
+    key = null;
+    rows = 0;
+    $('spacer').style.height = '0px';
+    $('list').scrollTop = 0;
+    for (const old of $('heads').querySelectorAll(':scope > .head')) old.remove();
+    $('card').replaceChildren();
+    delete $('card').dataset.frame;
+    cardDrawn = null;
+    $('counted').textContent = '';
+    $('query').textContent = '';
+    says([]);
+    for (const finder of document.querySelectorAll('[data-finder]')) Finder.empty(finder);
+    for (const made of statGroups.values()) made.el.remove();
+    statGroups.clear();
+    for (const built of groups.values()) {
+      if (!built.stats) continue;
+      for (const name of built.stats.names) inputs.delete(name);
+      built.stats.names = new Set();
+    }
+    picked = false;
   }
 
   // what a group's lines draw: each line's label and its inputs' names
@@ -375,8 +457,10 @@ const Drawer = (() => {
       for (const reading of refused.error.readings || []) {
         refusal.append(make('code', null, reading));
       }
+      // under the line that holds the input refused, or the head of the
+      // stat group whose own bound it is
       const at = inputs.get(refused.input);
-      if (at) at.closest('.line').after(refusal);
+      if (at) at.closest('.line, .stat-head').after(refusal);
     }
     refusal.hidden = !refused;
   }
@@ -427,9 +511,20 @@ const Drawer = (() => {
       el.className = 'row item';
       el.dataset.id = item.id;
       if (item.rarity) el.dataset.rarity = item.rarity;
-      el.append(...item.cells.map((cell) => make('span', 'cell', cell)));
+      // a cell its column cuts short shows its whole text as its tooltip
+      el.append(...item.cells.map((text) => {
+        const cell = make('span', 'cell', text);
+        if (text !== '') cell.title = text;
+        return cell;
+      }));
     }
     return el;
+  }
+
+  // what the list says of itself, a sentence a paragraph: none hides it
+  function says(sentences) {
+    $('says').replaceChildren(...sentences.map((sentence) => make('p', null, sentence)));
+    $('says').hidden = sentences.length === 0;
   }
 
   function list(doc) {
@@ -438,6 +533,9 @@ const Drawer = (() => {
     $('choose').hidden = body !== 'choose';
     $('list').hidden = body === 'choose';
     pane.classList.toggle('refused', body.refused !== undefined);
+    if (body === 'choose') says([]);
+    if (body.refused) says([body.refused.says]);
+    if (body.drawn) says(body.drawn.says);
     if (body === 'choose') {
       $('choose').replaceChildren(make('p', null, 'Choose a league:'), ...doc.leagues.map((league) => {
         const button = make('button', null, leagueWords(league));
@@ -495,31 +593,48 @@ const Drawer = (() => {
     }
   }
 
+  // the card: the head coloured by the item's frame, its art once it has
+  // loaded, then the panel's blocks in the document's order, each line
+  // by its kind. A card the page holds drawn is kept, so its art is not
+  // asked for again with each answer.
   function card(doc) {
     const into = $('card');
     if (doc.body === 'choose') {
       into.replaceChildren();
+      cardDrawn = null;
       return;
     }
     if (!doc.body.drawn) return;
     const card = doc.body.drawn.card;
     if (!card) {
       into.replaceChildren();
+      cardDrawn = null;
       return;
     }
+    const drawn = JSON.stringify(card);
+    if (drawn === cardDrawn) return;
+    cardDrawn = drawn;
     const parts = card.name.map((line) => make('h2', 'name', line));
-    if (card.rarity) into.dataset.rarity = card.rarity; else delete into.dataset.rarity;
+    if (card.frame) into.dataset.frame = card.frame; else delete into.dataset.frame;
     if (card.icon) {
+      // shown once it has loaded: refused or slow, the card holds every
+      // line and no mark of a missing image
       const art = make('img', 'art');
       art.alt = '';
+      art.hidden = true;
+      art.addEventListener('load', () => { art.hidden = false; });
+      art.addEventListener('error', () => art.remove());
       art.src = card.icon;
       parts.unshift(art);
     }
-    for (const section of card.sections) {
-      const lines = make('div', 'section');
-      lines.dataset.kind = section.kind;
-      lines.append(...section.lines.map((line) => make('p', null, line)));
-      parts.push(lines);
+    for (const block of card.blocks) {
+      const el = make('div', 'block');
+      el.append(...block.lines.map((line) => {
+        const p = make('p', null, line.text);
+        p.dataset.kind = line.kind;
+        return p;
+      }));
+      parts.push(el);
     }
     parts.push(make('p', 'lies', card.lies));
     into.replaceChildren(...parts);
@@ -538,6 +653,10 @@ const Drawer = (() => {
 
   return {
     draw(doc, editing) {
+      if (doc.search !== search) {
+        letGo();
+        search = doc.search;
+      }
       bar(doc);
       form(doc, editing);
       heads(doc);
@@ -553,6 +672,35 @@ const Drawer = (() => {
     // line it adds takes the focus as it is built
     expectPick(finder) {
       picked = finder.dataset.finder === 'stat';
+    },
+    // a box the name of the search `key` is typed in, put in its tab in
+    // place of its name and focused, its text selected; none where the
+    // tab is not drawn or holds one already
+    naming(key) {
+      const made = tabs.get(key);
+      if (!made || made.box) return null;
+      const box = make('input', 'naming');
+      box.type = 'text';
+      box.value = made.name.textContent;
+      box.dataset.search = key;
+      box.setAttribute('aria-label', 'Search name');
+      made.box = box;
+      made.name.hidden = true;
+      made.name.before(box);
+      box.focus();
+      box.select();
+      return box;
+    },
+    // the box a name was typed in let go, and the tab's name drawn again;
+    // where the box held the focus (Enter or Escape), its tab takes it
+    named(box) {
+      const made = tabs.get(box.dataset.search);
+      if (made && made.box === box) {
+        made.box = null;
+        made.name.hidden = false;
+        if (document.activeElement === box) made.el.focus();
+      }
+      box.remove();
     },
     // whether every row from `first` to `last` the list has is held
     holds(first, last) {

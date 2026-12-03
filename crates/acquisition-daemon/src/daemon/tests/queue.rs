@@ -151,7 +151,7 @@ enum Session {
 impl Session {
     fn on(self, clock: &ParkingClock) -> Sessions {
         match self {
-            Session::None => Sessions::with(AuthSession::default()),
+            Session::None => Sessions::with(AuthSession::of(HARNESS_ID)),
             Session::Live => live_sessions(clock),
             Session::RefreshDue => logged_in_sessions(),
         }
@@ -267,7 +267,7 @@ fn admission_rows() -> Vec<Admission> {
             "`league`",
         ),
     ] {
-        let account = Some("Alice#1234");
+        let account = Some(ALICE_ID);
         rows.push(
             Admission::new(
                 format!("{name}: {kind} {params}"),
@@ -393,7 +393,7 @@ fn admission_rows() -> Vec<Admission> {
         rows.push(
             Admission::new(
                 format!("c127_the_retired_refresh_kind_is_refused_at_submit: refresh {params}"),
-                client("refresh", params, Some("test-user")),
+                client("refresh", params, Some(TEST_ID)),
                 &["unknown job kind"],
             )
             .session(Session::RefreshDue),
@@ -868,7 +868,7 @@ fn c164_a_stash_job_for_a_tab_the_stored_listing_does_not_name_is_refused_and_se
     .sessions(sessions)
     .store_dir(store_dir.to_path_buf())
     .run(|mut door| async move {
-        let stash = |params: Value| submit_of("stash", params, 0, "client", Some("Alice#1234"));
+        let stash = |params: Value| submit_of("stash", params, 0, "client", Some(ALICE_ID));
         let tab_again = r#"a stashes job for pc "Standard" fetches the listing again"#;
         let sub_again = r#"a stash job for tab "M" fetches its substashes again"#;
         for (params, quoted, again) in [
@@ -1031,7 +1031,7 @@ fn c164_a_refused_substash_names_its_parents_fetch_which_lets_it_through() {
     .sessions(sessions)
     .store_dir(store_dir.to_path_buf())
     .run(|mut door| async move {
-        let stash = |params: Value| submit_of("stash", params, 0, "client", Some("Alice#1234"));
+        let stash = |params: Value| submit_of("stash", params, 0, "client", Some(ALICE_ID));
         let s9 = json!({ "league": "Standard", "id": "M", "sub": "S9" });
         let refusal = assert_refused(
             door.request(stash(s9.clone())).await,
@@ -1111,7 +1111,7 @@ fn c164_a_store_whose_presence_cannot_be_told_is_refused_and_sends_nothing() {
             json!({ "league": "Standard", "id": "C" }),
             0,
             "client",
-            Some("Alice#1234"),
+            Some(ALICE_ID),
         );
         let what = "c164: a stash job beside a store that cannot be told present";
         assert_refused(
@@ -1128,7 +1128,7 @@ fn c164_a_store_whose_presence_cannot_be_told_is_refused_and_sends_nothing() {
             json!({ "league": long, "id": "C" }),
             0,
             "client",
-            Some("Alice#1234"),
+            Some(ALICE_ID),
         );
         assert_refused(
             door.request(submit).await,
@@ -1146,7 +1146,7 @@ fn c164_a_store_whose_presence_cannot_be_told_is_refused_and_sends_nothing() {
             json!({ "realm": realm, "league": "Standard", "id": "C" }),
             0,
             "client",
-            Some("Alice#1234"),
+            Some(ALICE_ID),
         );
         assert_refused(
             door.request(submit).await,
@@ -1285,7 +1285,7 @@ fn c127_a_league_with_a_space_is_admitted_and_sent_encoded() {
             json!({ "league": "Hard Mode" }),
             0,
             "client",
-            Some("Alice#1234"),
+            Some(ALICE_ID),
         );
         let id = submitted(door.request(submit).await, "a league with a space");
         let (job, outcome) = door.await_terminal(id).await;
@@ -1443,7 +1443,7 @@ fn restored_rows() -> Vec<Restored> {
             session: Session::Live,
             kind,
             params,
-            account: Some("Alice#1234"),
+            account: Some(ALICE_ID),
             submitted_by: "daemon",
             said: Said::Carries(said, &["needs an id", "needs a name", "unrenderable realm"]),
         });
@@ -1478,7 +1478,7 @@ fn restored_rows() -> Vec<Restored> {
             session: Session::RefreshDue,
             kind,
             params,
-            account: Some("test-user"),
+            account: Some(TEST_ID),
             submitted_by: "daemon",
             said: Said::Carries(said, &[]),
         });
@@ -1490,7 +1490,7 @@ fn restored_rows() -> Vec<Restored> {
         session: Session::RefreshDue,
         kind: "characters",
         params: json!({ "realm": "nope" }),
-        account: Some("test-user"),
+        account: Some(TEST_ID),
         submitted_by: "daemon",
         said: Said::TheDoors("nope".into()),
     });
@@ -1860,6 +1860,86 @@ fn break_queue(db: &std::path::Path) {
         .unwrap();
 }
 
+/// C210, what an earlier build filed under a name is not read: a job an
+/// earlier build queued under its account's name fails at the restore,
+/// saying to submit it again, and nothing is sent for it. The queue is a
+/// staged input beside an account index that holds the account by its
+/// id: one job of the account under its name, as an earlier build wrote
+/// it; one under its id; one that names no account. The first fails
+/// where it stands, its words the way on; the others restore as C6
+/// says. Through the door, the restore held unlanded so the dispatcher
+/// runs nothing restored; the failure is on disk once the run is over.
+#[test]
+fn c210_a_job_queued_under_its_accounts_name_fails_at_the_restore() {
+    let dir = TestPath::dir();
+    Index::load(&dir)
+        .unwrap()
+        .record_login("A#1", "u-a", false, 1, &[])
+        .unwrap();
+    let seed = JobDb::open(&daemon_db_path(&dir)).unwrap();
+    let row = |id: u64, kind: &str, account: Option<&str>| JobRow {
+        id,
+        kind: kind.into(),
+        state: "waiting".into(),
+        priority: 0,
+        submitted_by: "t".into(),
+        parent: None,
+        retries: 0,
+        account: account.map(str::to_string),
+        params: json!({ "realm": "pc", "league": "Standard", "seconds": 0.01 }),
+        outcome: None,
+        deferred: None,
+        cancel_requested: false,
+        submitted_at: 0,
+        updated_at: 0,
+        started_at: None,
+        finished_at: None,
+    };
+    seed.upsert(&row(1, "stashes", Some("A#1"))).unwrap();
+    seed.upsert(&row(2, "stashes", Some("u-a"))).unwrap();
+    seed.upsert(&row(3, "sleep", None)).unwrap();
+    drop(seed);
+    queue_door(&dir)
+        .store_dir(dir.to_path_buf())
+        .restore_jobs(Retention::default())
+        .restore_landed(false)
+        .run(|mut door| async move {
+            let states: Vec<(JobId, JobState)> = listed(&mut door)
+                .await
+                .iter()
+                .map(|j| (j.id, j.state))
+                .collect();
+            assert_eq!(
+                states,
+                [
+                    (1, JobState::Failed),
+                    (2, JobState::Waiting),
+                    (3, JobState::Waiting)
+                ],
+                "the job under a name fails; the rest restore"
+            );
+            let (info, outcome) = door.await_terminal(1).await;
+            assert_eq!(info.account.as_deref(), Some("A#1"));
+            let Outcome::Failure {
+                error,
+                kind: Some(FailureKind::Interrupted),
+                ..
+            } = outcome
+            else {
+                panic!("the job under a name did not fail: {outcome:?}")
+            };
+            for words in ["queued under its account's name", "submit it again"] {
+                assert!(error.contains(words), "lacks {words:?}: {error}");
+            }
+            assert!(door.sent().is_empty(), "the server was reached");
+            assert!(door.journal().is_empty(), "{:?}", door.journal());
+            door.finish().await;
+        });
+    let state = |id| on_disk(&dir, id).expect("the row").job.state;
+    assert_eq!(state(1), "failed", "the failure is on disk");
+    assert_eq!(state(2), "waiting");
+}
+
 /// A door on the `daemon.db` under `dir`, as a start opens it: the
 /// account server holding nothing, one empty session, the queue file
 /// the scenario's own, which it may break (`break_queue`), seed behind
@@ -2022,7 +2102,7 @@ fn c50_a_lost_logins_profile_fetch_fails_at_restore_and_sends_nothing() {
         submitted_by: submitted_by.into(),
         parent: None,
         retries: 0,
-        account: Some("test-user".into()),
+        account: Some(TEST_ID.into()),
         params: json!({}),
         outcome: None,
         deferred: None,
@@ -2362,8 +2442,8 @@ fn a_job_parked_after_a_failed_queue_write_is_waiting_in_memory_and_running_on_d
     .run(|mut door| async move {
         let (arrived, release) = door.held();
         let mut jobs = Vec::new();
-        for account in ["test-user", "other"] {
-            jobs.push((account, door.submit("whoami", Some(account)).await));
+        for (account, id) in [("test-user", TEST_ID), ("other", OTHER_ID)] {
+            jobs.push((account, door.submit("whoami", Some(id)).await));
         }
         tokio::time::timeout(HANG, arrived)
             .await

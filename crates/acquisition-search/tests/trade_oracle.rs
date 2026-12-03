@@ -1,4 +1,4 @@
-//! The oracle of missed matches (C113, K6): every search the site answered
+//! The oracle of missed matches (C113): every search the site answered
 //! with fetched items, translated, and the items it returned entered
 //! through the store's ingest and asked the translated text. The captures
 //! hold what the site returned and never what it excluded, so this sees
@@ -336,7 +336,7 @@ fn c113_every_item_the_site_returned_is_matched_or_a_named_row() {
         }
         translations.insert(search.name, t);
     }
-    assert_eq!((none.len(), ran, items, matched), (392, 832, 7802, 7141));
+    assert_eq!((none.len(), ran, items, matched), (399, 843, 7912, 7211));
     assert!(none.contains(&"q2b".to_string()));
     partial.sort();
     assert_eq!(
@@ -344,7 +344,8 @@ fn c113_every_item_the_site_returned_is_matched_or_a_named_row() {
         [
             "d01", "d02", "f011", "f012", "f017", "f018", "f019", "h004", "n01", "n02", "n03",
             "n04", "n05", "n17", "n20", "n21", "n22", "n23", "t35", "t36", "t43", "v001", "v006",
-            "v013", "v023", "v029", "v036", "v040", "v041", "v049", "v050", "y10"
+            "v013", "v023", "v029", "v036", "v040", "v041", "v049", "v050", "y10", "zh15", "zh16",
+            "zh17", "zh18", "zh19", "zh20", "zh23", "zh24", "zh25"
         ]
     );
 

@@ -1,7 +1,7 @@
 //! What each act leaves: the state, and the document of it.
 
 use acquisition_store::{Endpoint, Store};
-use acquisition_window::document::{Body, Control, Row};
+use acquisition_window::document::{Body, Control, Refused, Row};
 use serde_json::json;
 
 use crate::world::{NOW, drawn, list, seeded, standard, state, world};
@@ -100,10 +100,10 @@ fn an_edit_lands_as_typed_and_a_form_that_makes_no_query_draws_no_list() {
     );
     // the state moved on, and the form says the text as typed
     assert_eq!(state(&typing).search().texts().get("query"), "ilvl>=");
-    let Body::Refused(refusal) = &typing.body else {
+    let Body::Refused(refused) = &typing.body else {
         panic!("{:?}", typing.body)
     };
-    assert_eq!(refusal.input, "query");
+    assert_eq!(refused.refusal.input, "query");
     let box_ = typing
         .form
         .iter()
@@ -124,22 +124,23 @@ fn an_edit_lands_as_typed_and_a_form_that_makes_no_query_draws_no_list() {
     assert_eq!(drawn(&typed).query, "ilvl>=84");
     assert_eq!(drawn(&typed).items, 6);
 
-    // a number that is none is told of its line, in the translation's
-    // words, and filters nothing
+    // a number box's text that is no number makes no query either: the
+    // refusal names the box, and the form says the text as typed
     let red = world.after(
         &standard(),
         r#"[{"edit":{"input":"misc_filters.quality.min","text":"abc"}}]"#,
     );
+    let Body::Refused(refused) = &red.body else {
+        panic!("{:?}", red.body)
+    };
+    assert_eq!(refused.refusal.input, "misc_filters.quality.min");
     let line = red
         .form
         .iter()
         .flat_map(|group| &group.lines)
         .find(|line| line.label == "Quality")
         .expect("its group stands open");
-    let told = line.told.as_ref().expect("the line is told");
-    assert!(!told.runs && !told.words.is_empty(), "{told:?}");
-    assert_eq!(line.inputs[0].text, "abc");
-    assert_eq!((drawn(&red).query.as_str(), drawn(&red).items), ("", 11));
+    assert_eq!((line.inputs[0].text.as_str(), &line.told), ("abc", &None));
 
     // a number typed in a range filter of the site draws the rows the
     // query it means draws
@@ -151,6 +152,189 @@ fn an_edit_lands_as_typed_and_a_form_that_makes_no_query_draws_no_list() {
         (drawn(&ranged).query.as_str(), drawn(&ranged).items),
         (drawn(&typed).query.as_str(), drawn(&typed).items)
     );
+}
+
+/// A text an input cannot read as its kind stops the search, whichever
+/// input holds it: a number box's text that is no number the search
+/// reads, half typed or too long, and a choice's that is none of its
+/// choices, each a refusal naming that input, with no list and no query,
+/// its line told nothing it is not told blank. Over the list the refused
+/// search says it is not run until that input can be read, by its line's
+/// label and its part (a group's own bound by the group's kind), with the
+/// refusal's words and no key of the site's query; the query box's the
+/// same. A text that reads, and an empty box, draw, and no line is told
+/// of a number. Of two slips the first in the form's order is named, the
+/// stat lines after the site's; a slip beside half a query names the
+/// slip.
+#[test]
+fn a_text_an_input_cannot_read_as_its_kind_stops_the_search_naming_that_input() {
+    const LIFE: &str = "explicit.stat_3299347043";
+    let stat = |kind: &str| json!([{ "group": { "kind": kind } }, { "stat": { "id": LIFE, "group": "1" } }]);
+    // each input, and the label and part the refused search names it by
+    let inputs = [
+        (
+            "a filter's number box",
+            json!([]),
+            "misc_filters.ilvl.min",
+            "Item Level min",
+        ),
+        (
+            "a stat's min",
+            stat("and"),
+            "2.min",
+            "+# to maximum Life min",
+        ),
+        (
+            "a stat's max",
+            stat("and"),
+            "2.max",
+            "+# to maximum Life max",
+        ),
+        (
+            "a stat's weight",
+            stat("weight"),
+            "2.weight",
+            "+# to maximum Life weight",
+        ),
+        ("a count's bound", stat("count"), "1.min", "Count min"),
+        (
+            "a weighted sum's bound",
+            stat("weight"),
+            "1.max",
+            "Weighted Sum max",
+        ),
+    ];
+    // what a refused search says over its list, which names `label` and
+    // no key of the site's query
+    let says = |refused: &Refused, label: &str| {
+        let says = &refused.says;
+        assert_eq!(
+            says,
+            &format!(
+                "This search is not run until {label} can be read: {}",
+                refused.refusal.error.message
+            )
+        );
+        for key in [
+            "misc_filters",
+            "ilvl",
+            "filters.",
+            "stats.",
+            "`value`",
+            "`min`",
+            "`max`",
+            "`weight`",
+            &refused.refusal.input,
+        ] {
+            assert!(!says.contains(key), "{says}");
+        }
+    };
+    let slips = ["seventy", "-", "1e", "1,234", "12345678901", "1.23456"];
+    let reads = ["70", "7,5", " 70 ", ""];
+    let mut world = world();
+    let mut ask = |setup: &serde_json::Value, edits: &[(&str, &str)]| {
+        let mut acts = setup.as_array().unwrap().clone();
+        acts.extend(
+            edits
+                .iter()
+                .map(|(input, text)| json!({ "edit": { "input": input, "text": text } })),
+        );
+        world.after(&standard(), &serde_json::Value::Array(acts).to_string())
+    };
+    // what the form tells of each line and stat group, by the inputs it
+    // holds
+    let told = |document: &acquisition_window::Document| {
+        let mut told = Vec::new();
+        for group in &document.form {
+            for line in &group.lines {
+                told.push((&line.inputs, &line.told));
+            }
+            for held in group.stats.iter().flat_map(|section| &section.groups) {
+                told.push((&held.inputs, &held.told));
+                for line in &held.lines {
+                    told.push((&line.inputs, &line.told));
+                }
+            }
+        }
+        told.into_iter()
+            .map(|(inputs, told)| {
+                let names = inputs.iter().map(|input| input.name.clone()).collect();
+                (names, told.clone())
+            })
+            .collect::<Vec<(Vec<String>, Option<acquisition_window::form::Told>)>>()
+    };
+    let its = |document: &acquisition_window::Document, input: &str| {
+        told(document)
+            .into_iter()
+            .find(|(names, _)| names.iter().any(|name| name == input))
+            .and_then(|(_, told)| told)
+    };
+    for (what, setup, input, label) in &inputs {
+        let blank = its(&ask(setup, &[]), input);
+        for text in slips {
+            let document = ask(setup, &[(input, text)]);
+            let Body::Refused(refused) = &document.body else {
+                panic!("{what} {text:?}: {:?}", document.body)
+            };
+            assert_eq!(&refused.refusal.input, input, "{what} {text:?}");
+            says(refused, label);
+            assert_eq!(
+                its(&document, input),
+                blank,
+                "{what} {text:?}: a slip tells its line nothing it is not told blank"
+            );
+        }
+        for text in reads {
+            let document = ask(setup, &[(input, text)]);
+            assert!(
+                matches!(document.body, Body::Drawn(_)),
+                "{what} {text:?}: {:?}",
+                document.body
+            );
+            for (names, told) in told(&document) {
+                assert!(
+                    told.iter()
+                        .flat_map(|told| &told.words)
+                        .all(|words| !words.contains("number")),
+                    "{what} {text:?}: {names:?} {told:?}"
+                );
+            }
+        }
+    }
+    let mut named =
+        |setup: &serde_json::Value, edits: &[(&str, &str)]| match &ask(setup, edits).body {
+            Body::Refused(refused) => refused.refusal.input.clone(),
+            other => panic!("{edits:?}: {other:?}"),
+        };
+    // a choice, the site's and an own line's, holding none of its choices
+    for input in ["misc_filters.corrupted.option", "priced"] {
+        assert_eq!(named(&json!([]), &[(input, "maybe")]), input);
+    }
+    // two slips: the first in the form's order
+    let and = stat("and");
+    assert_eq!(
+        named(
+            &and,
+            &[("2.min", "seventy"), ("misc_filters.ilvl.max", "-")]
+        ),
+        "misc_filters.ilvl.max"
+    );
+    assert_eq!(named(&and, &[("2.max", "1e"), ("2.min", "-")]), "2.min");
+    assert_eq!(
+        named(&stat("count"), &[("2.min", "1e"), ("1.max", "-")]),
+        "1.max",
+        "a group's own bound before its stats'"
+    );
+    // beside half a query, the slip
+    assert_eq!(
+        named(&and, &[("query", "ilvl>="), ("2.min", "seventy")]),
+        "2.min"
+    );
+    // half a query alone: the query box, by its label
+    let Body::Refused(refused) = &ask(&json!([]), &[("query", "ilvl>=")]).body else {
+        panic!("half a query draws")
+    };
+    says(refused, "Query");
 }
 
 /// A group opened by hand, and one holding a text, are open in the
@@ -353,27 +537,28 @@ fn a_pick_draws_its_card_and_a_page_that_opens_at_the_pick_is_shown_its_row() {
         )
     );
     assert!(card.lies.contains("Rings"), "{}", card.lies);
-    // its lines by source, in the order the search reads them, each
-    // section of one kind
-    let sections: Vec<(&str, Vec<&str>)> = card
-        .sections
+    // its frame, and its panel: the blocks of GGG's item template, the
+    // implicit line's before the explicit lines'
+    assert_eq!(card.frame.as_deref(), Some("Rare"));
+    let blocks: Vec<Vec<(&str, &str)>> = card
+        .blocks
         .iter()
-        .map(|s| {
-            (
-                s.kind.as_str(),
-                s.lines.iter().map(String::as_str).collect(),
-            )
+        .map(|b| {
+            b.lines
+                .iter()
+                .map(|l| (l.kind.as_str(), l.text.as_str()))
+                .collect()
         })
         .collect();
     assert_eq!(
-        sections,
+        blocks,
         [
-            ("item_level", vec!["Item Level: 84"]),
-            (
-                "explicit",
-                vec!["+75 to maximum Life", "+40% to Fire Resistance"]
-            ),
-            ("implicit", vec!["+20 to maximum Life"]),
+            vec![("item_level", "Item Level: 84")],
+            vec![("implicit", "+20 to maximum Life")],
+            vec![
+                ("explicit", "+75 to maximum Life"),
+                ("explicit", "+40% to Fire Resistance")
+            ],
         ]
     );
     assert_eq!(drawn(&picked).pick.as_deref(), Some("r2"));
@@ -404,7 +589,8 @@ fn a_pick_draws_its_card_and_a_page_that_opens_at_the_pick_is_shown_its_row() {
     );
     let hidden = world.ask(
         &serde_json::json!({ "address": standard(),
-        "acts": [{ "pick": { "item": "r2" } }], "rows": { "at": "pick", "count": 4 } })
+        "acts": [{ "on": { "search": "1", "act": { "pick": { "item": "r2" } } } }],
+        "rows": { "at": "pick", "count": 4 } })
         .to_string(),
     );
     assert_eq!(
@@ -414,7 +600,7 @@ fn a_pick_draws_its_card_and_a_page_that_opens_at_the_pick_is_shown_its_row() {
     );
     assert!(drawn(&hidden).card.is_some());
 
-    // an item's note is its card's last section, as written
+    // an item's note is its card's last block, as written
     let noted = world.after(
         &standard(),
         &format!(
@@ -424,10 +610,12 @@ fn a_pick_draws_its_card_and_a_page_that_opens_at_the_pick_is_shown_its_row() {
     );
     let card = drawn(&noted).card.as_ref().expect("a card");
     assert_eq!(
-        card.sections
-            .last()
-            .map(|s| (s.kind.as_str(), s.lines.clone())),
-        Some(("note", vec![seeded::HOSTILE_NOTE.to_string()]))
+        card.blocks.last().map(|b| b
+            .lines
+            .iter()
+            .map(|l| (l.kind.as_str(), l.text.as_str()))
+            .collect::<Vec<_>>()),
+        Some(vec![("note", seeded::HOSTILE_NOTE)])
     );
 }
 
@@ -478,4 +666,279 @@ fn a_key_moves_the_pick_to_the_item_its_row_lands_on_and_reveals_it() {
         r#"[{"move":"last"},{"toggle":{"place":"no-such-place"}}]"#,
     );
     assert_eq!(drawn(&still).list.reveal, Some(10));
+}
+
+/// The tabs a document draws: each search's key and name, the shown one
+/// marked `*`.
+fn tabs(document: &acquisition_window::Document) -> Vec<String> {
+    document
+        .searches
+        .iter()
+        .map(|tab| {
+            let mark = if tab.shown { "*" } else { "" };
+            format!("{}{mark} {}", tab.key, tab.name)
+        })
+        .collect()
+}
+
+/// What a document draws of its search shown: the form, the layout and
+/// the list with its pick and card, as a page reads them.
+fn of_its_search(document: &acquisition_window::Document) -> serde_json::Value {
+    let drawn = serde_json::to_value(document).unwrap();
+    json!([drawn["form"], drawn["by"], drawn["body"]])
+}
+
+/// The four acts on searches, each naming a search by its key but the
+/// first. A search added is a new one after the last, shown, empty and
+/// named by its key; each search keeps its own form, order, open
+/// places and pick through a switch; a name is kept as typed, a blank
+/// one giving the default; a closed search hands the shown one to the
+/// search after it, else the one before, and the only search closed
+/// leaves a new one. A key is never made twice over a run of adds and
+/// closes, and an act naming a key no search holds changes nothing.
+#[test]
+fn a_search_is_added_shown_named_and_closed_by_its_own_key() {
+    let mut world = world();
+    let empty = world.after(&standard(), "[]");
+    assert_eq!(tabs(&empty), ["1* Search 1"]);
+    assert_eq!(empty.search, "1");
+
+    // the first search: a text, an order, a place flipped and a pick
+    let first = world.after(
+        &standard(),
+        r#"[{"edit":{"input":"query","text":"rarity=rare"}},{"order":{"column":"ilvl"}},
+            {"toggle":{"place":"t1"}},{"pick":{"item":"r2"}}]"#,
+    );
+    assert_eq!(drawn(&first).pick.as_deref(), Some("r2"));
+
+    // added: after the last, shown, empty and named by its key
+    let added = world.after(&first.address, r#"["add_search"]"#);
+    assert_eq!(tabs(&added), ["1 Search 1", "2* Search 2"]);
+    assert_eq!(added.search, "2");
+    assert_eq!(
+        of_its_search(&added),
+        of_its_search(&world.after(&empty.address, "[]")),
+        "a search added is as a window opens"
+    );
+
+    // the second search's own: another text, a layout and a pick
+    let second = world.after(
+        &added.address,
+        r#"[{"edit":{"input":"query","text":"rarity=unique"}},{"by":"item"},{"pick":{"item":"kaom"}}]"#,
+    );
+    assert_eq!(drawn(&second).pick.as_deref(), Some("kaom"));
+    assert_ne!(list(&second), list(&first));
+    // each shown again draws its own, whatever the other holds
+    let back = world.after(&second.address, r#"[{"show_search":{"search":"1"}}]"#);
+    assert_eq!(tabs(&back), ["1* Search 1", "2 Search 2"]);
+    assert_eq!(of_its_search(&back), of_its_search(&first));
+    let forth = world.after(&back.address, r#"[{"show_search":{"search":"2"}}]"#);
+    assert_eq!(of_its_search(&forth), of_its_search(&second));
+    assert_eq!(forth.address, second.address);
+
+    // named as typed, and named blank
+    let named = world.after(
+        &forth.address,
+        r#"[{"name_search":{"search":"1","name":" Rings  "}}]"#,
+    );
+    assert_eq!(tabs(&named), ["1  Rings  ", "2* Search 2"]);
+    let blank = world.after(
+        &named.address,
+        r#"[{"name_search":{"search":"1","name":" \t"}}]"#,
+    );
+    assert_eq!(tabs(&blank), ["1 Search 1", "2* Search 2"]);
+
+    // closed where shown with one after: the one after is shown
+    let three = world.after(
+        &named.address,
+        r#"["add_search",{"show_search":{"search":"2"}}]"#,
+    );
+    assert_eq!(tabs(&three), ["1  Rings  ", "2* Search 2", "3 Search 3"]);
+    let after = world.after(&three.address, r#"[{"close_search":{"search":"2"}}]"#);
+    assert_eq!(tabs(&after), ["1  Rings  ", "3* Search 3"]);
+    // closed where not shown: the one shown stays
+    let other = world.after(&three.address, r#"[{"close_search":{"search":"1"}}]"#);
+    assert_eq!(tabs(&other), ["2* Search 2", "3 Search 3"]);
+    // closed where shown with only one before: the one before is shown
+    let before = world.after(&after.address, r#"[{"close_search":{"search":"3"}}]"#);
+    assert_eq!(tabs(&before), ["1*  Rings  "]);
+    assert_eq!(of_its_search(&before), of_its_search(&first));
+    // the only search closed leaves a new one, under a key never made
+    let only = world.after(&before.address, r#"[{"close_search":{"search":"1"}}]"#);
+    assert_eq!(tabs(&only), ["4* Search 4"]);
+    assert_eq!(
+        of_its_search(&only),
+        of_its_search(&world.after(&empty.address, "[]")),
+        "the search left is as a window opens"
+    );
+    assert_eq!(
+        only.leagues, empty.leagues,
+        "the window stands where it stood"
+    );
+
+    // an act naming a key no search holds changes nothing: a closed
+    // search's, and texts that are no key's as it is written
+    for gone in ["2", "1", "0", "04", " 4", "", "x"] {
+        for act in [
+            json!({ "show_search": { "search": gone } }),
+            json!({ "name_search": { "search": gone, "name": "x" } }),
+            json!({ "close_search": { "search": gone } }),
+        ] {
+            let acted = world.after(&only.address, &json!([act]).to_string());
+            assert_eq!(acted.address, only.address, "{act}");
+        }
+    }
+
+    // a run of adds and closes makes each key once
+    let mut made = std::collections::BTreeSet::new();
+    let mut address = standard();
+    for round in 0..6 {
+        let acts = match round % 3 {
+            0 => json!(["add_search", "add_search"]),
+            1 => json!([{ "close_search": { "search": state_shown(&address) } }]),
+            _ => json!(
+                state_keys(&address)
+                    .iter()
+                    .map(|key| json!({ "close_search": { "search": key } }))
+                    .collect::<Vec<_>>()
+            ),
+        };
+        let document = world.after(&address, &acts.to_string());
+        for tab in &document.searches {
+            made.insert(tab.key.clone());
+        }
+        address = document.address;
+    }
+    let keys: Vec<u32> = made.iter().map(|key| key.parse().unwrap()).collect();
+    assert_eq!(
+        keys.len() as u32,
+        *keys.iter().max().unwrap(),
+        "every key from 1 made once and none again: {keys:?}"
+    );
+}
+
+/// The keys of the searches `address` holds, in order.
+fn state_keys(address: &str) -> Vec<String> {
+    acquisition_window::State::read(address)
+        .searches()
+        .iter()
+        .map(|search| search.key().to_string())
+        .collect()
+}
+
+/// The key of the search `address` shows.
+fn state_shown(address: &str) -> String {
+    acquisition_window::State::read(address).shown().to_string()
+}
+
+/// The address `document` writes, as JSON: what a test compares of a
+/// search, field by field.
+fn wire(document: &acquisition_window::Document) -> serde_json::Value {
+    serde_json::from_str(&document.address).unwrap()
+}
+
+/// An act made on a search names it, and is done only where that search
+/// is the one shown as its turn comes, so keys typed into the query box
+/// as a search is added never land in the new search's box.
+/// In one ask, a search added and then an act of every kind made on the
+/// search shown before: the new search is as added and the old one as it
+/// was, and the act after the one not done, a name, is done. So too for
+/// an edit made on a search closed in the same ask before it. An ask
+/// that writes such an act with no key is malformed (the state's own
+/// test, `an_act_on_a_search_with_no_key_is_malformed`).
+#[test]
+fn an_act_made_on_a_search_not_shown_as_its_turn_comes_is_not_done_and_the_acts_after_it_are() {
+    const LIFE: &str = "explicit.stat_3299347043";
+    const FIRE: &str = "explicit.stat_3372524247";
+    let mut world = world();
+    // the first search holds a text, a stat group (1) with a stat (2)
+    // and a column, so that every act below changes it where it is done
+    let first = world.after(
+        &standard(),
+        &json!([{ "edit": { "input": "query", "text": "ilvl>=1" } },
+                { "stat": { "id": LIFE } },
+                { "add_column": { "id": "misc_filters.ilvl" } }])
+        .to_string(),
+    );
+    let acts = [
+        json!({ "edit": { "input": "query", "text": "ilvl>=1 is:duplicated" } }),
+        json!({ "heading": { "group": "misc_filters" } }),
+        json!({ "group": { "kind": "count" } }),
+        json!({ "stat": { "id": FIRE } }),
+        json!({ "kind": { "group": "1", "kind": "not" } }),
+        json!({ "remove": { "line": "2" } }),
+        json!({ "toggle": { "place": "t1" } }),
+        json!({ "order": { "column": "ilvl" } }),
+        json!({ "add_column": { "id": LIFE } }),
+        json!({ "remove_column": { "id": "misc_filters.ilvl" } }),
+        json!({ "by": "item" }),
+        json!({ "pick": { "item": "r2" } }),
+        json!({ "move": "last" }),
+    ];
+    let on =
+        |search: &str, act: &serde_json::Value| json!({ "on": { "search": search, "act": act } });
+    let ask = |world: &mut crate::world::World, address: &str, acts: serde_json::Value| {
+        world.ask(
+            &json!({ "address": address, "acts": acts, "rows": { "at": { "row": 0 }, "count": 50 } })
+                .to_string(),
+        )
+    };
+    for act in &acts {
+        // done on the search shown, it changes that search
+        let done = ask(&mut world, &first.address, json!([on("1", act)]));
+        assert_ne!(
+            wire(&done)["searches"][0],
+            wire(&first)["searches"][0],
+            "{act} done changes the search"
+        );
+        // made on the search shown before one is added, it is not done
+        let added = ask(
+            &mut world,
+            &first.address,
+            json!(["add_search", on("1", act),
+                   { "name_search": { "search": "2", "name": "Named" } }]),
+        );
+        let searches = &wire(&added)["searches"];
+        assert_eq!(
+            searches[0],
+            wire(&first)["searches"][0],
+            "{act}: the old search"
+        );
+        assert_eq!(
+            searches[1],
+            json!({ "key": 2, "name": "Named" }),
+            "{act}: the new search is as added, and named"
+        );
+        assert_eq!(added.search, "2", "{act}");
+    }
+
+    // a search closed, then an edit made on it: the edit lands nowhere
+    let three = world.after(
+        &standard(),
+        r#"["add_search","add_search",{"show_search":{"search":"2"}}]"#,
+    );
+    let acted = ask(
+        &mut world,
+        &three.address,
+        json!([{ "close_search": { "search": "2" } },
+               on("2", &json!({ "edit": { "input": "name", "text": "bulk" } }))]),
+    );
+    let held: Vec<(String, String)> = state(&acted)
+        .searches()
+        .iter()
+        .map(|search| {
+            (
+                search.key().to_string(),
+                search.texts().get("name").to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        held,
+        [
+            ("1".to_string(), String::new()),
+            ("3".to_string(), String::new())
+        ]
+    );
+    assert_eq!(acted.search, "3");
 }

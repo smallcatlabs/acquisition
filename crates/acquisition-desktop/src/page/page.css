@@ -40,9 +40,49 @@ body {
 #bar { border-bottom: 1px solid var(--line); }
 #status { border-top: 1px solid var(--line); color: var(--dim); }
 #status #failed { color: var(--fault-line); }
-#searches .search { padding: 2px 8px; }
-#searches .shown { font-weight: 600; }
-#searches .count { margin-left: 4px; color: var(--dim); font-weight: normal; }
+/* The searches' tabs are a pane, as every pane scrolls itself: the
+   strip is never wider than its share of the bar (which puts it on a
+   line of its own where too little is left beside the choices) nor
+   taller than three lines of tabs, and past that it scrolls. A tab is
+   never wider than the strip: its name gives way first, cut short with
+   its whole text the tab's tooltip, so its close stands in view. The
+   control that adds a search stands after the strip, and the bar and
+   the document never scroll. The strip's right padding is room for its
+   scrollbar, which would otherwise lie over the tabs' closes. */
+#bar { flex-wrap: wrap; }
+#searches {
+  position: relative;
+  display: flex;
+  flex: 1 1 12em;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-height: calc(3 * (1.35em + 4px) + 2 * 2px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: 14px;
+}
+#searches .name { flex: 0 1 auto; min-width: 0; max-width: 16em; overflow: hidden; text-overflow: ellipsis; }
+#searches .count, #searches .close { flex: none; }
+#searches .search {
+  display: inline-flex;
+  min-width: 0;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+  user-select: none;
+}
+#searches .search:hover { background: var(--pane); }
+#searches .shown { font-weight: 600; background: var(--pane); }
+#searches .search:focus-visible { outline: 2px solid var(--pick); outline-offset: -2px; }
+#searches .count { color: var(--dim); font-weight: normal; }
+#searches .naming { flex: 0 1 10em; min-width: 0; width: 10em; font: inherit; }
+#searches button, #adds { font: inherit; border: none; background: none; color: var(--dim); cursor: pointer; padding: 0 4px; }
+#searches button:hover, #adds:hover { color: inherit; }
 
 main {
   display: grid;
@@ -153,6 +193,21 @@ main {
 
 /* the list */
 #list-pane { display: flex; flex-direction: column; overflow: hidden; }
+/* what the list says of itself, over it and outside what scrolls, in a
+   told's colour: never more than a third of the pane, past which it
+   scrolls itself */
+#says {
+  flex: none;
+  max-height: 33%;
+  overflow: auto;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--fault-line);
+  overflow-wrap: anywhere;
+}
+#says[hidden] { display: none; }
+#says p { margin: 0; }
 #list { flex: 1; min-height: 0; overflow: auto; outline: none; }
 #list:focus-visible { box-shadow: inset 0 0 0 2px var(--pick); }
 /* Name, Price, then each value the search compares or a person added,
@@ -230,14 +285,38 @@ main {
 #choose { padding: 8px; }
 #choose button { display: block; margin: 4px 0; font: inherit; }
 
-/* the card */
-#card { padding: 8px 10px; }
-#card .art { float: right; max-width: 64px; max-height: 128px; }
+/* the card: its head coloured by the item's frame, then the panel's
+   blocks with a rule between two, each line coloured by its kind and
+   broken where its text breaks. A kind named here no colour draws in
+   the text's own. A long name or line wraps, and the pane scrolls. */
+#card { padding: 8px 10px; overflow-wrap: anywhere; }
+#card .art { float: right; max-width: 64px; max-height: 128px; margin: 0 0 4px 6px; }
 #card .name { margin: 0; font-size: 15px; }
-#card[data-rarity="Magic"] .name { color: #3b5bdb; }
-#card[data-rarity="Rare"] .name { color: #9a7b00; }
-#card[data-rarity="Unique"] .name { color: #b35400; }
-#card .section { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
-#card .section p { margin: 0; }
-#card .section[data-kind="note"] { font-style: italic; }
+#card[data-frame="Magic"] .name { color: #3b5bdb; }
+#card[data-frame="Rare"] .name { color: #9a7b00; }
+#card[data-frame="Unique"] .name { color: #b35400; }
+#card[data-frame="Gem"] .name { color: #1b8a8a; }
+#card[data-frame="Currency"] .name { color: #8a7a52; }
+#card[data-frame="DivinationCard"] .name { color: #5f6b7a; }
+#card[data-frame="Quest"] .name { color: #3a8a2a; }
+#card[data-frame="Prophecy"] .name { color: #7d3fb5; }
+#card[data-frame="Foil"] .name, #card[data-frame="SupporterFoil"] .name { color: #6d8a1b; }
+#card .block { margin-top: 6px; }
+#card .block + .block { padding-top: 6px; border-top: 1px solid var(--line); }
+#card .block p { margin: 0; white-space: pre-line; }
+#card [data-kind="property"], #card [data-kind="item_level"],
+#card [data-kind="monster_level"], #card [data-kind="requirement"] { color: var(--dim); }
+#card [data-kind="implicit"], #card [data-kind="explicit"], #card [data-kind="utility"],
+#card [data-kind="rune"], #card [data-kind="bonded"], #card [data-kind="mutated"],
+#card [data-kind="desecrated"], #card [data-kind="pseudo"], #card [data-kind="crucible"],
+#card [data-kind="mirrored"], #card [data-kind="split"], #card [data-kind="unmodifiable"] { color: #3b5bdb; }
+#card [data-kind="crafted"], #card [data-kind="enchant"] { color: #6a7fd6; }
+#card [data-kind="fractured"], #card [data-kind="sanctified"] { color: #9a7b00; }
+#card [data-kind="scourge"] { color: #c25a1c; }
+#card [data-kind="veiled"], #card [data-kind="cosmetic"] { color: #7d3fb5; }
+#card [data-kind="unidentified"], #card [data-kind="corrupted"] { color: var(--fault-line); }
+#card [data-kind="secDescr"] { color: #1b8a8a; }
+#card [data-kind="flavour"] { color: #b35400; font-style: italic; }
+#card [data-kind="descr"] { color: var(--dim); font-style: italic; }
+#card [data-kind="note"] { font-style: italic; }
 #card .lies { margin-top: 8px; color: var(--dim); }

@@ -452,9 +452,13 @@ fn c83_the_socket_derives_from_the_world_into_the_runtime_directory() {
 }
 
 /// The rails state's fields are four owners'; a field this build
-/// does not know is a later build's, and survives a read, a reset and
-/// a write unchanged. A file holding only such a field is kept. The
-/// write leaves nothing beside the file (its partial is renamed).
+/// does not know is a later build's, or an earlier one's, and survives a
+/// read, a reset and a write unchanged. A file holding only such a field
+/// is kept. The write leaves nothing beside the file (its partial is
+/// renamed). C211: the dead-grant marks and the closed routes an earlier
+/// build filed under account names (`refresh_failed_by_account`,
+/// `closed_routes`) are two such fields: read into neither owner's
+/// state, cleared by no reset, written back as found.
 #[test]
 fn the_rails_state_keeps_a_later_builds_fields() {
     let temp = tempfile::tempdir().unwrap();
@@ -462,22 +466,30 @@ fn the_rails_state_keeps_a_later_builds_fields() {
     std::fs::create_dir_all(&base).unwrap();
     let path = base.join("rails.json");
     let later = r#"{"since":"2027-01-01","cause":"a later halt"}"#;
+    let by_name =
+        r#"{"stash@A#1":{"invalid":5,"status":400,"closed_at":1,"cooldown_secs":60,"until":61}}"#;
     std::fs::write(
             &path,
             format!(
-                r#"{{"tripped":"429 on GET /x","later_build_mark":{later},"refresh_failed_by_account":{{"A#1":"400"}},"closed_routes":{{"stash@A#1":{{"invalid":5,"status":400,"closed_at":1,"cooldown_secs":60,"until":61}}}}}}"#
+                r#"{{"tripped":"429 on GET /x","later_build_mark":{later},"refresh_failed_by_id":{{"u-a":"400"}},"refresh_failed_by_account":{{"A#1":"400"}},"closed_routes":{by_name},"closed_routes_by_id":{{"stash@u-a":{{"invalid":5,"status":400,"closed_at":1,"cooldown_secs":60,"until":61}}}}}}"#
             ),
         )
         .unwrap();
     let mut held: RailsState =
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    assert_eq!(held.closed_routes["stash@A#1"].until, 61);
+    assert_eq!(held.closed_routes["stash@u-a"].until, 61);
+    assert_eq!(held.closed_routes.len(), 1, "no route under a name");
+    assert_eq!(
+        held.refresh_failed_by_id.keys().collect::<Vec<_>>(),
+        ["u-a"],
+        "no mark under a name"
+    );
     // A closure an earlier build wrote with no end reads as due now.
     let older: RailsState = serde_json::from_str(
-        r#"{"closed_routes":{"stash@A#1":{"invalid":12,"status":400,"closed_at":1,"cooldown_secs":3600,"until":null}}}"#,
+        r#"{"closed_routes_by_id":{"stash@u-a":{"invalid":12,"status":400,"closed_at":1,"cooldown_secs":3600,"until":null}}}"#,
     )
     .unwrap();
-    assert_eq!(older.closed_routes["stash@A#1"].until, 0);
+    assert_eq!(older.closed_routes["stash@u-a"].until, 0);
     assert!(held.reset(), "the trip was cleared");
     // C190: a reset opens every closed route, on either path.
     assert!(held.closed_routes.is_empty());
@@ -489,9 +501,16 @@ fn the_rails_state_keeps_a_later_builds_fields() {
         serde_json::from_str::<serde_json::Value>(later).unwrap(),
         "{text}"
     );
-    assert_eq!(written["refresh_failed_by_account"]["A#1"], "400", "{text}");
+    assert_eq!(written["refresh_failed_by_id"]["u-a"], "400", "{text}");
     assert!(written["tripped"].is_null(), "{text}");
-    assert!(written.get("closed_routes").is_none(), "{text}");
+    assert!(written.get("closed_routes_by_id").is_none(), "{text}");
+    // the earlier build's fields, as found
+    assert_eq!(written["refresh_failed_by_account"]["A#1"], "400", "{text}");
+    assert_eq!(
+        written["closed_routes"],
+        serde_json::from_str::<serde_json::Value>(by_name).unwrap(),
+        "{text}"
+    );
 
     let only_later = RailsState {
         unknown: [("later_build_mark".to_string(), serde_json::json!(1))].into(),

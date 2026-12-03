@@ -1,5 +1,5 @@
 {
- "about": "The bulk exchange's item groups as the trade site renders them in its 'Items I Want' / 'Items I Have' panels, read from a page the owner saved (tools/site-listings.py --exchange-items). The bulk-eligible list T2 calls 'listed below' (Q10, docs/design/trade-ground-truth.md). A group the owner did not expand before saving is listed under `unexpanded`, not as empty. A proposal for a reference table under C68; no code reads it until its trigger fires (decisions/pricing.md, Parked).",
+ "about": "The bulk exchange's item groups as the trade site renders them in its 'Items I Want' / 'Items I Have' panels, read from a page the owner saved (tools/site-listings.py --exchange-items). The bulk-eligible list T2 calls 'listed below' (Q10, docs/design/trade-ground-truth.md). A group the owner did not expand before saving is listed under `unexpanded`, not as empty. A proposal for a reference table under C68; no code reads it until its trigger fires (issue #23).",
  "source": "standard-listings-2026-09-08-part-10.html",
  "panel": "Items I Want",
  "groups_expanded": 15,

@@ -24,6 +24,24 @@
 //! has not changes nothing. What the state then means is the fold's to
 //! say ([`crate::form::fold`]).
 //!
+//! **A search has a key of its own** ([`SearchKey`]): a number from a
+//! count the state keeps, made as the search is added and never again,
+//! as a stat line's is ([`crate::stats`]). The state shows a
+//! search by its key, and four acts name one by it: a search added,
+//! shown, named or closed (`State::add_search` and the rest). Named by
+//! its place instead, the search after a closed one would take its
+//! name, and an act sent before the close would land on another
+//! search.
+//!
+//! **An act on a search names the search** ([`Act::On`]). Every act but
+//! the window's own (the league, and the four above) is made on what one
+//! search holds, and carries the key of the search the page had drawn
+//! as a person made it: the types hold no such act without one. It is
+//! done only where that search is the one shown as its turn comes, and
+//! is otherwise not done, so keys typed as a search is added, or a click
+//! made as one is closed, never land on another search. The acts after
+//! it are done as ever.
+//!
 //! **Which places stand open** is a default and a flip
 //! ([`Search::is_open`]; the user guide's page on searching, at
 //! `acquisition-qt@da7b3cd4`, "Item list", as claims). The flips made
@@ -38,8 +56,8 @@
 //! open whatever was clicked, so a filter in force is never hidden; and
 //! an edit in a group opens it as a click does, so no edit closes the
 //! group it was typed in. The stat section is one more such group,
-//! which holds what filters where it holds a stat
-//! ([`Search::shows_stats`]).
+//! which holds what keeps it open where it holds a stat or a text in
+//! one of its lines ([`Search::shows_stats`]).
 //!
 //! **The columns a person added** ([`crate::columns::Added`]) are held
 //! by the ids of the value listing's entries, in the order added, and
@@ -181,10 +199,24 @@ pub fn orderable(text: &str) -> Option<String> {
     asked.check().is_ok().then_some(canonical)
 }
 
-/// One search: a form, how its list is laid out and ordered, which
-/// places a person opened or closed, and the item picked.
+/// A search's key: the count of keys its window had made as this one
+/// was made, from 1, and never made again, as a stat line's key is
+/// ([`crate::stats::Key`]). Written as its digits wherever a text names
+/// it: an act names a search by it, and the document's tab says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SearchKey(u32);
+
+impl std::fmt::Display for SearchKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// One search: its key and name, a form, how its list is laid out and
+/// ordered, which places a person opened or closed, and the item picked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Search {
+    key: SearchKey,
     name: String,
     texts: Texts,
     /// The stat lines a person added, whose inputs' texts lie in
@@ -205,10 +237,12 @@ pub struct Search {
     pick: Option<String>,
 }
 
-impl Default for Search {
-    fn default() -> Search {
+impl Search {
+    /// A search as it is added: empty, under the default name.
+    pub(crate) fn new(key: SearchKey) -> Search {
         Search {
-            name: "Search".to_string(),
+            key,
+            name: default_name(key),
             texts: Texts::default(),
             stats: Stats::default(),
             groups: BTreeSet::new(),
@@ -220,9 +254,12 @@ impl Default for Search {
             pick: None,
         }
     }
-}
 
-impl Search {
+    /// What an act names it by.
+    pub fn key(&self) -> SearchKey {
+        self.key
+    }
+
     pub fn name(&self) -> &str {
         &self.name
     }
@@ -293,25 +330,33 @@ impl Search {
         group.title.is_none() || self.texts.held_in(group) || self.groups.contains(&group.id)
     }
 
-    /// Whether the stat section stands open: it holds a stat, or a
-    /// person opened it.
+    /// Whether the stat section stands open: it holds what keeps it
+    /// open (`Search::stats_held`), or a person opened it.
     pub fn shows_stats(&self) -> bool {
-        self.stats.holds_a_stat() || self.groups.contains(stats::SECTION)
+        self.stats_held() || self.groups.contains(stats::SECTION)
     }
 
-    /// Whether the headed group `id` holds what filters, which keeps it
-    /// open: a group of the form's a text, the stat section a stat. None
-    /// for a name that is neither.
+    /// Whether the stat section holds what keeps it open: a stat, or a
+    /// text in an input of one of its lines, as a text keeps a group of
+    /// the form's open. So every input that holds a text is drawn, and a
+    /// slip's refusal stands by its input wherever it is.
+    fn stats_held(&self) -> bool {
+        self.stats.holds_a_stat() || self.texts.iter().any(|(name, _)| self.stats.takes(name))
+    }
+
+    /// Whether the headed group `id` holds what keeps it open: a group
+    /// of the form's a text, the stat section a stat or a text. None for
+    /// a name that is neither.
     fn holds(&self, id: &str) -> Option<bool> {
         if id == stats::SECTION {
-            return Some(self.stats.holds_a_stat());
+            return Some(self.stats_held());
         }
         headed(id).map(|group| self.texts.held_in(group))
     }
 
     /// A click on the heading of the group `group`: a closed group
-    /// opens, and an open one closes unless it holds what filters (a
-    /// text; the stat section, a stat), which keeps it open whatever is
+    /// opens, and an open one closes unless it holds what keeps it open
+    /// (a text; the stat section, a stat or a text), whatever is
     /// clicked. A name that is no headed group of the form, nor the stat
     /// section, changes nothing.
     pub(crate) fn heading(&mut self, group: &str) {
@@ -417,6 +462,21 @@ impl Search {
     }
 }
 
+/// A search's name where none is given: "Search" and its key.
+fn default_name(key: SearchKey) -> String {
+    format!("Search {key}")
+}
+
+/// The name `name` gives a search: the text as typed, a blank one the
+/// default name.
+fn name_of(key: SearchKey, name: &str) -> String {
+    if name.trim().is_empty() {
+        default_name(key)
+    } else {
+        name.to_string()
+    }
+}
+
 /// The group of the form a heading names: one with a heading.
 fn headed(id: &str) -> Option<&'static Group> {
     form::groups()
@@ -428,16 +488,23 @@ fn headed(id: &str) -> Option<&'static Group> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct State {
     league: Option<League>,
+    /// Never empty.
     searches: Vec<Search>,
-    shown: usize,
+    /// The key of the search shown: always one a search holds.
+    shown: SearchKey,
+    /// The count of search keys made: no key at or under it is made
+    /// again, whatever was closed meanwhile.
+    made: u32,
 }
 
 impl Default for State {
     fn default() -> State {
+        let key = SearchKey(1);
         State {
             league: None,
-            searches: vec![Search::default()],
-            shown: 0,
+            searches: vec![Search::new(key)],
+            shown: key,
+            made: 1,
         }
     }
 }
@@ -448,23 +515,96 @@ impl State {
         self.league.as_ref()
     }
 
-    /// Every search, at least one.
+    /// Every search, in order, at least one.
     pub fn searches(&self) -> &[Search] {
         &self.searches
     }
 
-    /// Which search is shown: an index into [`State::searches`].
-    pub fn shown(&self) -> usize {
+    /// The key of the search shown.
+    pub fn shown(&self) -> SearchKey {
         self.shown
+    }
+
+    /// Where the search shown stands among [`State::searches`].
+    fn at_shown(&self) -> usize {
+        self.searches
+            .iter()
+            .position(|search| search.key == self.shown)
+            .unwrap_or_default()
     }
 
     /// The search shown.
     pub fn search(&self) -> &Search {
-        &self.searches[self.shown]
+        &self.searches[self.at_shown()]
     }
 
     pub(crate) fn search_mut(&mut self) -> &mut Search {
-        &mut self.searches[self.shown]
+        let at = self.at_shown();
+        &mut self.searches[at]
+    }
+
+    /// The next key: one this window has never made. None where the
+    /// count stands at the end of its number, so no key is made twice.
+    fn next_key(&mut self) -> Option<SearchKey> {
+        self.made = self.made.checked_add(1)?;
+        Some(SearchKey(self.made))
+    }
+
+    /// Where the search whose key is written `search` stands.
+    fn at(&self, search: &str) -> Option<usize> {
+        self.searches
+            .iter()
+            .position(|held| held.key.to_string() == search)
+    }
+
+    /// A search added: a new one, after the last, under the default
+    /// name, and shown. Nothing is added where the count has no room
+    /// for its key.
+    pub(crate) fn add_search(&mut self) {
+        if let Some(key) = self.next_key() {
+            self.searches.push(Search::new(key));
+            self.shown = key;
+        }
+    }
+
+    /// The search whose key is written `search` shown. A key no search
+    /// holds changes nothing.
+    pub(crate) fn show_search(&mut self, search: &str) {
+        if let Some(at) = self.at(search) {
+            self.shown = self.searches[at].key;
+        }
+    }
+
+    /// The search whose key is written `search` named `name`, as typed:
+    /// a blank name gives the default one. A key no search holds
+    /// changes nothing.
+    pub(crate) fn name_search(&mut self, search: &str, name: &str) {
+        if let Some(at) = self.at(search) {
+            let held = &mut self.searches[at];
+            held.name = name_of(held.key, name);
+        }
+    }
+
+    /// The search whose key is written `search` closed. Where it was
+    /// shown, the one after it is, else the one before. The only search
+    /// closed leaves a new one, as one added, where the count has room
+    /// for its key, and is kept where it has none. A key no search holds
+    /// changes nothing.
+    pub(crate) fn close_search(&mut self, search: &str) {
+        let Some(at) = self.at(search) else {
+            return;
+        };
+        if self.searches.len() == 1 {
+            if let Some(key) = self.next_key() {
+                self.searches = vec![Search::new(key)];
+                self.shown = key;
+            }
+            return;
+        }
+        let closed = self.searches.remove(at);
+        if closed.key == self.shown {
+            self.shown = self.searches[at.min(self.searches.len() - 1)].key;
+        }
     }
 
     /// The window stands in `league`. Nothing else changes: a place's
@@ -479,28 +619,65 @@ impl State {
     /// The state an address names. Total: a text no build wrote names
     /// the window as it opens, and whatever a table no longer holds is
     /// dropped (the module doc).
+    ///
+    /// The searches' keys: each key an address gives is kept first, the
+    /// first search to carry one keeping it; the count is raised to the
+    /// highest key kept; then each search with no key, or a key an
+    /// earlier one keeps, takes the next key from the count, in order,
+    /// so no key read from any address is one made before. A search the
+    /// count has no room for is dropped. A key shown that no search
+    /// holds shows the first.
     pub fn read(address: &str) -> State {
         let Wire {
             league,
             shown,
+            made,
             searches,
         } = serde_json::from_str(address).unwrap_or_default();
-        let mut searches: Vec<Search> = searches.into_iter().map(Search::from).collect();
-        if searches.is_empty() {
-            searches.push(Search::default());
-        }
-        State {
+        let mut kept = BTreeSet::new();
+        let keyed: Vec<(Option<u32>, WireSearch)> = searches
+            .into_iter()
+            .map(|wire| {
+                (
+                    Some(wire.key).filter(|key| *key > 0 && kept.insert(*key)),
+                    wire,
+                )
+            })
+            .collect();
+        let mut state = State {
             league: league.and_then(|l| League::read(&l.realm, &l.name)),
-            shown: shown.min(searches.len() - 1),
-            searches,
+            searches: Vec::new(),
+            shown: SearchKey(shown),
+            made: made.max(kept.last().copied().unwrap_or_default()),
+        };
+        for (key, wire) in keyed {
+            let Some(key) = key.map(SearchKey).or_else(|| state.next_key()) else {
+                continue;
+            };
+            state.searches.push(Search::read(key, wire));
         }
+        if state.searches.is_empty() {
+            let Some(key) = state.next_key() else {
+                return State::default();
+            };
+            state.searches.push(Search::new(key));
+        }
+        if !state
+            .searches
+            .iter()
+            .any(|search| search.key == state.shown)
+        {
+            state.shown = state.searches[0].key;
+        }
+        state
     }
 
     /// The state as its address: [`State::read`] gives it back, equal.
     pub fn address(&self) -> String {
         let wire = Wire {
             league: self.league.clone(),
-            shown: self.shown,
+            shown: self.shown.0,
+            made: self.made,
             searches: self.searches.iter().map(WireSearch::from).collect(),
         };
         serde_json::to_string(&wire).unwrap_or_default()
@@ -514,14 +691,18 @@ impl State {
 struct Wire {
     #[serde(skip_serializing_if = "Option::is_none")]
     league: Option<League>,
-    #[serde(skip_serializing_if = "is_zero")]
-    shown: usize,
+    /// The key of the search shown.
+    shown: u32,
+    /// The count of search keys made.
+    made: u32,
     searches: Vec<WireSearch>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct WireSearch {
+    /// Its key; none (0) in an address written before searches had one.
+    key: u32,
     name: String,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     form: BTreeMap<String, String>,
@@ -551,10 +732,6 @@ struct WireSearch {
     pick: Option<String>,
 }
 
-fn is_zero(n: &usize) -> bool {
-    *n == 0
-}
-
 fn is_zero_keys(n: &u32) -> bool {
     *n == 0
 }
@@ -563,8 +740,9 @@ fn is_by_tab(by: &By) -> bool {
     *by == By::Tab
 }
 
-impl From<WireSearch> for Search {
-    fn from(wire: WireSearch) -> Search {
+impl Search {
+    /// The search `key` an address's `wire` names (`State::read`).
+    fn read(key: SearchKey, wire: WireSearch) -> Search {
         // the lines first: a text is read under the name of an input
         // the form has or a line read has, as an edit is
         let lines = Stats::read(wire.stats, wire.made);
@@ -576,11 +754,8 @@ impl From<WireSearch> for Search {
         }
         let sort = wire.sort.as_deref().and_then(orderable);
         Search {
-            name: if wire.name.trim().is_empty() {
-                Search::default().name
-            } else {
-                wire.name
-            },
+            key,
+            name: name_of(key, &wire.name),
             texts,
             stats: lines,
             groups: wire
@@ -605,6 +780,7 @@ impl From<&Search> for WireSearch {
     fn from(search: &Search) -> WireSearch {
         let (stats, made) = search.stats.wire();
         WireSearch {
+            key: search.key.0,
             name: search.name.clone(),
             stats,
             made,
@@ -625,10 +801,31 @@ impl From<&Search> for WireSearch {
     }
 }
 
-/// What a person did.
+/// What a person did: an act of the window's own, or one made on what a
+/// search holds, which names that search (the module doc).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Act {
+    /// An act made on the search whose key is `search`, the one the page
+    /// had drawn as the person made it: done only where that search is
+    /// the one shown as its turn comes.
+    On { search: String, act: SearchAct },
+    /// Chose where the window stands.
+    League(League),
+    /// Clicked the control that adds a search.
+    AddSearch,
+    /// Clicked a search's tab, by the search's key.
+    ShowSearch { search: String },
+    /// Named a search in its tab, by its key: the name as typed.
+    NameSearch { search: String, name: String },
+    /// Clicked the control that closes a search, by its key.
+    CloseSearch { search: String },
+}
+
+/// What a person did to what one search holds ([`Act::On`]).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum SearchAct {
     /// Typed in an input of the form, or chose one of its list: the
     /// input's whole text from here on.
     Edit { input: String, text: String },
@@ -661,8 +858,6 @@ pub enum Act {
     RemoveColumn { id: String },
     /// Chose how the list is laid out.
     By(By),
-    /// Chose where the window stands.
-    League(League),
     /// Clicked an item's row, by the item's id.
     Pick { item: String },
     /// Pressed a key that moves the pick.
@@ -737,12 +932,12 @@ pub struct Ask {
 
 #[cfg(test)]
 mod tests {
-    use super::{Act, Ask, At, By, League, Move, Search, State, Wanted};
+    use super::{Act, Ask, At, By, League, Move, Search, SearchAct, SearchKey, State, Wanted};
     use crate::form;
 
     #[test]
     fn a_place_stands_open_by_its_default_flipped_where_a_person_flipped_it() {
-        let mut search = Search::default();
+        let mut search = Search::new(SearchKey(1));
         // (place, folder, filtered) → open, with nothing flipped
         assert!(search.is_open("f", true, false));
         assert!(search.is_open("f", true, true));
@@ -771,7 +966,7 @@ mod tests {
 
     #[test]
     fn an_edit_of_the_form_lets_go_the_flips_made_under_it_and_keeps_the_rest() {
-        let mut search = Search::default();
+        let mut search = Search::new(SearchKey(1));
         search.edit("name", "tab");
         search.toggle("t", false, true);
         search.toggle("u", false, false);
@@ -800,7 +995,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("the form has no group {id}"))
         };
         let (top, misc, req) = (group(""), group("misc_filters"), group("req_filters"));
-        let mut search = Search::default();
+        let mut search = Search::new(SearchKey(1));
         assert!(search.shows(top), "the top row has no heading to close");
         assert!(!search.shows(misc) && !search.shows(req));
 
@@ -808,7 +1003,7 @@ mod tests {
         search.heading("req_filters");
         assert!(search.shows(req) && !search.shows(misc));
         search.heading("req_filters");
-        assert_eq!(search, Search::default());
+        assert_eq!(search, Search::new(SearchKey(1)));
 
         // a group holding a text is open whatever was clicked: a text
         // that came with the address, with no click
@@ -823,7 +1018,7 @@ mod tests {
         search.heading("misc_filters");
         assert_eq!(search, before);
         // nor where a person opened it before typing there
-        let mut opened = Search::default();
+        let mut opened = Search::new(SearchKey(1));
         opened.heading("misc_filters");
         opened.edit("misc_filters.quality.min", "5");
         let before = opened.clone();
@@ -840,18 +1035,18 @@ mod tests {
 
         // the top row's lines open nothing, and a name that is no headed
         // group changes nothing
-        let mut search = Search::default();
+        let mut search = Search::new(SearchKey(1));
         search.edit("name", "tabula");
         search.edit("name", "");
         for name in ["", "no_such_group", "trade_filters"] {
             search.heading(name);
         }
-        assert_eq!(search, Search::default());
+        assert_eq!(search, Search::new(SearchKey(1)));
     }
 
     #[test]
     fn a_head_clicked_orders_then_turns_then_lets_the_items_lie() {
-        let mut search = Search::default();
+        let mut search = Search::new(SearchKey(1));
         let sorts = |search: &Search| {
             (
                 search.order().sort().map(str::to_string),
@@ -929,9 +1124,33 @@ mod tests {
     const LIFE: &str = "explicit.stat_3299347043";
     const FIRE: &str = "explicit.stat_3372524247";
 
+    /// [`busy`] and two searches more, the second shown, named and
+    /// holding a text, the first renamed, and one closed before them.
+    fn three() -> State {
+        let mut state = busy();
+        state.add_search();
+        state.add_search();
+        state.close_search("2");
+        state.add_search();
+        state.name_search("1", "Rings");
+        state.show_search("3");
+        state.search_mut().edit("name", "bulk");
+        state.name_search("3", "Bulk");
+        state
+    }
+
     #[test]
     fn c16_a_state_read_from_its_own_address_is_the_state() {
-        for state in [State::default(), busy()] {
+        let tabs = |state: &State| {
+            state
+                .searches()
+                .iter()
+                .map(|search| format!("{} {}", search.key(), search.name()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(tabs(&three()), ["1 Rings", "3 Bulk", "4 Search 4"]);
+        assert_eq!(three().shown(), SearchKey(3));
+        for state in [State::default(), busy(), three()] {
             let address = state.address();
             assert_eq!(State::read(&address), state, "{address}");
             assert_eq!(State::read(&address).address(), address);
@@ -981,9 +1200,76 @@ mod tests {
         );
     }
 
+    /// The searches' keys as an address gives them: those it gives kept
+    /// first, the first search to carry one keeping it; then each with
+    /// none, or one an earlier search keeps, takes the next from the
+    /// count raised to the highest kept; a key shown that no search
+    /// holds shows the first.
+    #[test]
+    fn an_address_keeps_the_keys_it_gives_and_makes_new_ones_for_the_rest() {
+        let read = |address: &str| {
+            let state = State::read(address);
+            let keys: Vec<String> = state
+                .searches()
+                .iter()
+                .map(|search| format!("{} {}", search.key(), search.name()))
+                .collect();
+            let mut next = state.clone();
+            next.add_search();
+            (keys, state.shown().to_string(), next.shown().to_string())
+        };
+        let owned = |keys: &[&str], shown: &str, next: &str| {
+            (
+                keys.iter().map(|key| key.to_string()).collect::<Vec<_>>(),
+                shown.to_string(),
+                next.to_string(),
+            )
+        };
+        // no key at all: each in order, the first shown
+        assert_eq!(
+            read(r#"{"searches":[{"name":"a"},{"name":"b"}]}"#),
+            owned(&["1 a", "2 b"], "1", "3")
+        );
+        // two that carry one key: the first keeps it
+        assert_eq!(
+            read(r#"{"shown":3,"searches":[{"key":3,"name":"a"},{"key":3,"name":"b"}]}"#),
+            owned(&["3 a", "4 b"], "3", "5")
+        );
+        // a key shown that no search holds, and a count above the keys
+        assert_eq!(
+            read(r#"{"shown":7,"made":5,"searches":[{"key":2},{"key":0}]}"#),
+            owned(&["2 Search 2", "6 Search 6"], "2", "7")
+        );
+        // a key given is kept before one is made for a search with none
+        assert_eq!(
+            read(r#"{"shown":1,"searches":[{},{"key":1}]}"#),
+            owned(&["2 Search 2", "1 Search 1"], "1", "3")
+        );
+        // a count under the highest key is raised to it
+        assert_eq!(
+            read(r#"{"made":1,"searches":[{"key":5}]}"#),
+            owned(&["5 Search 5"], "5", "6")
+        );
+        // a count at the end of its number makes no key: a search with
+        // none is dropped, nothing is added and the only one is kept
+        let full = format!(r#"{{"made":{},"searches":[{{"key":9}},{{}}]}}"#, u32::MAX);
+        assert_eq!(read(&full), owned(&["9 Search 9"], "9", "9"));
+        let mut kept = State::read(&full);
+        kept.close_search("9");
+        assert_eq!(kept, State::read(&full));
+    }
+
     #[test]
     fn an_address_no_build_wrote_opens_the_window_as_new() {
-        for address in ["", "not json", "[]", "{\"searches\": 7}", "{\"shown\": -1}"] {
+        for address in [
+            "",
+            "not json",
+            "[]",
+            "{}",
+            "{\"searches\": 7}",
+            "{\"shown\": -1}",
+            "{\"searches\": [{\"key\": -1}]}",
+        ] {
             assert_eq!(State::read(address), State::default(), "{address:?}");
         }
     }
@@ -1023,16 +1309,17 @@ mod tests {
         assert_eq!(
             lined.address(),
             concat!(
-                r#"{"searches":[{"name":"Search","form":{"2.min":"1","7.min":"2","9.max":"3"},"#,
+                r#"{"shown":1,"made":1,"searches":[{"key":1,"name":"Search 1","#,
+                r#""form":{"2.min":"1","7.min":"2","9.max":"3"},"#,
                 r#""stats":[{"key":1,"kind":"and","stats":[{"key":2,"id":"explicit.stat_3299347043"},"#,
                 r#"{"key":9,"id":"explicit.stat_3372524247"}]},{"key":7,"kind":"count"}],"made":9}]}"#
             )
         );
         assert_eq!(State::read(&lined.address()), lined);
         assert_eq!(read.league(), None, "a realm that is none");
-        assert_eq!(read.shown(), 0, "a search that is not there");
+        assert_eq!(read.shown(), SearchKey(1), "a search that is not there");
         let search = read.search();
-        assert_eq!(search.name(), "Search");
+        assert_eq!(search.name(), "Search 1", "a blank name");
         assert_eq!(
             search.texts().iter().collect::<Vec<_>>(),
             [("misc_filters.quality.min", "5")],
@@ -1063,26 +1350,38 @@ mod tests {
 
     #[test]
     fn an_ask_reads_from_the_json_a_page_sends() {
-        let ask: Ask = serde_json::from_str(
-            r#"{"address": "{}", "rows": {"at": {"row": 120}, "count": 40}, "acts": [
-                {"edit": {"input": "name", "text": "tabula"}},
-                {"toggle": {"place": "t1"}},
-                {"heading": {"group": "misc_filters"}},
-                {"group": {"kind": "count"}},
-                {"stat": {"id": "explicit.stat_3299347043", "group": "1"}},
-                {"stat": {"id": "explicit.stat_3299347043"}},
-                {"kind": {"group": "1", "kind": "not"}},
-                {"remove": {"line": "2"}},
-                {"order": {"column": "quality"}},
-                {"add_column": {"id": "misc_filters.ilvl"}},
-                {"remove_column": {"id": "misc_filters.ilvl"}},
-                {"by": "item"},
-                {"league": {"realm": "pc", "name": "Standard"}},
-                {"pick": {"item": "r1"}},
-                {"move": {"by": -1}},
-                {"move": "last"}]}"#,
-        )
-        .unwrap();
+        let on = |act: &str| format!(r#"{{"on": {{"search": "1", "act": {act}}}}}"#);
+        let acts = [
+            r#"{"edit": {"input": "name", "text": "tabula"}}"#,
+            r#"{"toggle": {"place": "t1"}}"#,
+            r#"{"heading": {"group": "misc_filters"}}"#,
+            r#"{"group": {"kind": "count"}}"#,
+            r#"{"stat": {"id": "explicit.stat_3299347043", "group": "1"}}"#,
+            r#"{"stat": {"id": "explicit.stat_3299347043"}}"#,
+            r#"{"kind": {"group": "1", "kind": "not"}}"#,
+            r#"{"remove": {"line": "2"}}"#,
+            r#"{"order": {"column": "quality"}}"#,
+            r#"{"add_column": {"id": "misc_filters.ilvl"}}"#,
+            r#"{"remove_column": {"id": "misc_filters.ilvl"}}"#,
+            r#"{"by": "item"}"#,
+            r#"{"pick": {"item": "r1"}}"#,
+            r#"{"move": {"by": -1}}"#,
+            r#"{"move": "last"}"#,
+        ]
+        .map(on);
+        let own = [
+            r#"{"league": {"realm": "pc", "name": "Standard"}}"#,
+            r#""add_search""#,
+            r#"{"show_search": {"search": "2"}}"#,
+            r#"{"name_search": {"search": "2", "name": "Rings"}}"#,
+            r#"{"close_search": {"search": "2"}}"#,
+        ];
+        let text = format!(
+            r#"{{"address": "{{}}", "rows": {{"at": {{"row": 120}}, "count": 40}}, "acts": [{}, {}]}}"#,
+            acts.join(", "),
+            own.join(", ")
+        );
+        let ask: Ask = serde_json::from_str(&text).unwrap();
         assert_eq!(ask.address, "{}");
         assert_eq!(
             ask.rows,
@@ -1091,25 +1390,60 @@ mod tests {
                 count: 40
             }
         );
-        assert_eq!(ask.acts.len(), 16);
+        assert_eq!(ask.acts.len(), 20);
+        let on = |act: SearchAct| Act::On {
+            search: "1".to_string(),
+            act,
+        };
         assert_eq!(
             ask.acts[5],
-            Act::Stat {
+            on(SearchAct::Stat {
                 id: "explicit.stat_3299347043".to_string(),
                 group: None
-            }
+            })
         );
         assert_eq!(
             ask.acts[9],
-            Act::AddColumn {
+            on(SearchAct::AddColumn {
                 id: "misc_filters.ilvl".to_string()
+            })
+        );
+        assert_eq!(ask.acts[13], on(SearchAct::Move(Move::By(-1))));
+        assert_eq!(ask.acts[14], on(SearchAct::Move(Move::Last)));
+        assert_eq!(ask.acts[16], Act::AddSearch);
+        assert_eq!(
+            ask.acts[18],
+            Act::NameSearch {
+                search: "2".to_string(),
+                name: "Rings".to_string()
             }
         );
-        assert_eq!(ask.acts[14], Act::Move(Move::By(-1)));
-        assert_eq!(ask.acts[15], Act::Move(Move::Last));
         let opening: Ask =
             serde_json::from_str(r#"{"rows": {"at": "pick", "count": 30}}"#).unwrap();
         assert_eq!((opening.address.as_str(), opening.rows.at), ("", At::Pick));
         assert!(serde_json::from_str::<Ask>(r#"{"adress": ""}"#).is_err());
+    }
+
+    /// An act made on what a search holds names the search, or it is no
+    /// act: written bare, with no key, with a key beside it rather than
+    /// around it, or around an act of the window's own, the ask is
+    /// malformed.
+    #[test]
+    fn an_act_on_a_search_with_no_key_is_malformed() {
+        for acts in [
+            r#"[{"edit": {"input": "name", "text": "b"}}]"#,
+            r#"[{"pick": {"item": "r1"}}]"#,
+            r#"[{"move": "last"}]"#,
+            r#"[{"by": "item"}]"#,
+            r#"[{"on": {"act": {"edit": {"input": "name", "text": "b"}}}}]"#,
+            r#"[{"on": {"search": "1"}}]"#,
+            r#"[{"on": {"search": "1", "act": {"edit": {"input": "name", "text": "b"}}, "more": 1}}]"#,
+            r#"[{"search": "1", "edit": {"input": "name", "text": "b"}}]"#,
+            r#"[{"on": {"search": "1", "act": "add_search"}}]"#,
+            r#"[{"on": {"search": "1", "act": {"league": {"realm": "pc", "name": "Standard"}}}}]"#,
+        ] {
+            let ask = format!(r#"{{"acts": {acts}}}"#);
+            assert!(serde_json::from_str::<Ask>(&ask).is_err(), "{acts}");
+        }
     }
 }

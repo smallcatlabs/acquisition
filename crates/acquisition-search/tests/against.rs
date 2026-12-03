@@ -329,7 +329,7 @@ fn against_an_undecided_term_says_its_own_reason_and_no_others() {
     );
 }
 
-/// C113, K6: a site search is a request, its URL's realm its scope, and
+/// C113: a site search is a request, its URL's realm its scope, and
 /// the realm is in no term of its text — so `against` reads it in the
 /// item's realm, never as an xbox URL showing a pc item as a match,
 /// fidelity exact, where a search of that URL never holds the item.
@@ -338,7 +338,7 @@ fn against_an_undecided_term_says_its_own_reason_and_no_others() {
 /// naming both realms; under a pc URL, and as the id, which names no
 /// realm, a match with the report beside it.
 #[test]
-fn k6_a_site_search_is_asked_of_an_item_in_its_own_realm_alone() {
+fn c113_a_site_search_is_asked_of_an_item_in_its_own_realm_alone() {
     let s = worked();
     const EMPTY: &str = "H4sIAAAAAAAA_6uuBQBDv6ajAgAAAA";
     let asked = |trade: String| {

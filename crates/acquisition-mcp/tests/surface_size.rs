@@ -20,10 +20,10 @@ const INSTRUCTIONS: usize = 1_000;
 /// The whole first turn, in bytes: `serde_json::to_string` of the
 /// `initialize` result plus that of the `tools/list` result, as the
 /// harness receives them, held at the next 1,000 above its measure
-/// (42,089: 1,121 and 40,968). A schema trim that saves under 10% of the
+/// (43,681: 1,136 and 42,545). A schema trim that saves under 10% of the
 /// turn is declined, and a new tool raises the bound rather than cutting
 /// another tool's text for room (the owner's word).
-const FIRST_TURN: usize = 43_000;
+const FIRST_TURN: usize = 44_000;
 
 fn surface() -> (String, Vec<Value>) {
     let scratch = harness::scratch("mcp-surface-size");
@@ -258,7 +258,7 @@ fn a_group_sentence_names_only_the_tools_it_is_true_of() {
     for tool in ["list_jobs", "job_status", "job_result", "daemon_status"] {
         assert!(observe.contains(tool), "{observe}");
     }
-    assert!(observe.contains("without one"), "{observe}");
+    assert!(observe.contains("with no daemon"), "{observe}");
     let _ = mcp.child.kill();
 }
 

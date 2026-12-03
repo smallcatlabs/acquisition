@@ -5,7 +5,8 @@
 # scan and its retired lines (§2), the registry's history scan (§2) and the cited commits (§2b), which read a commit written as
 # history through one matcher, and the history citations (§2b), each
 # path as it was at its commit, the document paths (§6), and the stale
-# identifiers (§3) as they read the skills and the glossary, the knob
+# identifiers (§3) as they read the skills and the glossary, a path
+# matched whole, the knob
 # table (§4), the goldens (§7) and the gate's stage list (§8). The
 # dependency guard's cases and the group rule's are with
 # their checks in `arch-check-breakers.sh`; the two suites do not cross.
@@ -212,6 +213,8 @@ run_case 'a skill names a tool that does not exist'              refuse 'STALE  
 
 glossary() { printf '%s\n' "$1" >>GLOSSARY.md; }
 run_case 'the glossary names a tool that does not exist'         refuse 'STALE   GLOSSARY.md' glossary "- **x**: held by \`tools/gate-$N.sh\`."
+# A path is matched whole: a name inside another file's name is no file.
+run_case 'the glossary names a path that is the tail of another'  refuse 'STALE   GLOSSARY.md        `tools/ate.sh`' glossary "- **x**: held by \`tools/ate.sh\`."
 
 echo '== a knob only tests read lives in a test-only file under tests/ (#118)'
 # The file need not be compiled: the check reads the crates' sources by

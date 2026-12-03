@@ -20,13 +20,15 @@ fn open(cx: &Ctx) -> Result<Store> {
     Ok(cx.account()?.facts()?)
 }
 
-/// After `auth status`: the other accounts the index knows.
+/// After `auth status`: the other accounts the index knows, those no
+/// live session's id names (C210: of two accounts under one name with
+/// one logged in, the other is listed).
 pub fn print_other_accounts(cx: &Ctx, live: Vec<String>) -> Result<()> {
     let accounts = cx.frontend.accounts()?;
     let others: Vec<&AccountRow> = accounts
         .accounts
         .iter()
-        .filter(|e| !live.contains(&e.username))
+        .filter(|e| !e.uuid.as_ref().is_some_and(|id| live.contains(id)))
         .collect();
     if others.is_empty() {
         return Ok(());
@@ -136,8 +138,6 @@ pub fn accounts(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
     Ok(())
 }
 
-/// A league with no tab known, and what lists its tabs: what `tabs` says
-/// and the web UI's tabs page with it.
 /// No tabs on record for a league, and the two jobs that would list
 /// them, each as `account` in the realm and league asked, so each runs
 /// as printed.
@@ -561,7 +561,9 @@ pub(crate) fn characters_text(
         .max()
         .unwrap_or(6)
         .max(6);
-    let mut out = String::new();
+    // The answer first (C53), as `tabs` has it: the counts over every
+    // character, then the rows
+    let mut out = acquisition_search::words::facts::characters_counts_line(&listed.counts);
     if !rows.is_empty() {
         out.push_str(&format!(
             "{:<name_w$} {:<5} {:<league_w$} {:>5} {:>6}  {:<9} {:<9} id\n",
@@ -581,9 +583,6 @@ pub(crate) fn characters_text(
             c.id,
         ));
     }
-    out.push_str(&acquisition_search::words::facts::characters_counts_line(
-        &listed.counts,
-    ));
     if listed.left_out > 0 {
         let mut every = format!(
             "acq store characters {}",
@@ -733,7 +732,7 @@ fn status_facts_line(facts: &acquisition_store::coverage::Coverage) -> String {
 }
 
 /// Bodies the store refused as malformed: the list, or one body in full.
-pub fn refused(cx: &Ctx, id: Option<i64>, limit: usize, json: bool) -> Result<()> {
+pub fn refused(cx: &Ctx, id: Option<i64>, limit: Option<usize>, json: bool) -> Result<()> {
     let account = cx.account()?;
     let store = account.facts()?;
     if let Some(id) = id {

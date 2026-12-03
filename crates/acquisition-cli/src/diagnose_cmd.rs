@@ -103,7 +103,7 @@ fn text(d: &Diagnosis) -> String {
                             "tripped: {cause} — a daemon started with the tripwire holds until `acq daemon reset-tripwire`"
                         );
                     }
-                    let mut marks: Vec<_> = state.refresh_failed_by_account.iter().collect();
+                    let mut marks: Vec<_> = state.refresh_failed_by_id.iter().collect();
                     marks.sort();
                     for (account, cause) in marks {
                         let _ = writeln!(
@@ -115,7 +115,7 @@ fn text(d: &Diagnosis) -> String {
                         let names: Vec<&str> = state.unknown.keys().map(String::as_str).collect();
                         let _ = writeln!(
                             out,
-                            "kept for a later build, which wrote them: {}",
+                            "kept for the build that wrote them, and read by none here: {}",
                             names.join(", ")
                         );
                     }

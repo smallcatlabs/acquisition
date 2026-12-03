@@ -248,7 +248,7 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "What the tools answer and the language `search` takes (no store read). No names: the index, each entry's name and one line, some 38 KB. A name answers whole: a section (fields, what a query may ask; answer, a search answer's keys; trade, what a site search becomes; pricing; daemon; store), an entry, or all: over 150 KB, computed some 80 KB, trade 25 KB, fields 20 KB, categories 10 KB, pricing 8 KB, answer 7 KB, store 6 KB, daemon 5 KB, the rest under 4 KB. A pattern (\"~resist\") reads the language's names and definitions alone. An unknown name is refused with every name it knows."
+        description = "What the tools answer and the language `search` takes (no store read). No names: the index, each entry's name and one line, some 40 KB. A name answers whole: a section (fields, what a query may ask; answer, a search answer's keys; trade, what a site search becomes; pricing; daemon; store), an entry, or all: over 150 KB, computed some 84 KB, trade 26 KB, fields 23 KB, categories 12 KB, pricing 9 KB, answer 10 KB, store 6 KB, daemon 5 KB, the rest under 4 KB. A pattern (\"~resist\") reads the language's names and definitions alone. An unknown name is refused with every name it knows."
     )]
     fn describe(&self, Parameters(p): Parameters<Args<DescribeParams>>) -> Told {
         let p = match p.read() {
@@ -422,9 +422,7 @@ impl AcqMcp {
                     now,
                     &account.entry.username,
                 )?)?,
-                None => {
-                    serde_json::to_value(RefusedBodies::read(&store, p.limit.unwrap_or(10), now)?)?
-                }
+                None => serde_json::to_value(RefusedBodies::read(&store, p.limit, now)?)?,
             })
         })
     }
@@ -482,6 +480,22 @@ impl AcqMcp {
         })();
         match written {
             Ok(w) => told(&receipt::policy(&w, &Spoken { named: "account" })),
+            Err(e) => failed(e),
+        }
+    }
+
+    #[tool(
+        description = "Clear the account's sync policy at the revision named, as if none was ever written; local, it sends nothing. Returns the receipt — `target`, `written` null, `prior`, the row cleared, `revision`, the one the clear left, and `undo`, the set_sync_policy that puts it back, sent as printed (or `no_undo`, why none). A revision that moved is refused as conflict, offering the same clear at the one that stands."
+    )]
+    fn policy_clear(&self, Parameters(p): Parameters<Args<PolicyClearParams>>) -> Told {
+        let cleared = (|| -> Result<_> {
+            let p = p.parse()?;
+            // a clear is no create: the revision named, exactly
+            self.account(p.account.as_deref())?
+                .clear_policy(Expect::Exactly(p.if_revision))
+        })();
+        match cleared {
+            Ok(c) => told(&receipt::policy_cleared(&c, &Spoken { named: "account" })),
             Err(e) => failed(e),
         }
     }
@@ -859,7 +873,7 @@ impl AcqMcp {
         };
         settled(
             async {
-                // C51 (#246): the job's account chosen
+                // C51: the job's account chosen
                 // before the daemon is reached, so several known and none
                 // named is refused with none spawned
                 let account = acquisition_verbs::jobs::job_account(
@@ -967,21 +981,21 @@ impl ServerHandler for AcqMcp {
         info.capabilities = ServerCapabilities::builder().enable_tools().build();
         info.instructions = Some(format!(
             "Acquisition (provider: {}).\n\
-             - price_set, price_clear, set_sync_policy, saved_search_set and saved_search_clear \
-             write locally and send nothing.\n\
-             - submit_job, apply_plan and cancel_job talk to the daemon; in real mode a human \
-             starts it and this server never spawns one.\n\
-             - list_jobs, job_status, job_result and daemon_status observe, and answer without \
-             one: the jobs from the ledger on disk.\n\
-             - Every other tool reads locally, no daemon; refresh_plan adds a running daemon's \
-             quote, never starting one.\n\
-             - Begin with search and no arguments; where the store holds several realms, name \
-             scope.realm (the refusal offers each).\n\
+             - price_set, price_clear, set_sync_policy, policy_clear, saved_search_set and \
+             saved_search_clear write locally and send nothing.\n\
+             - submit_job, apply_plan and cancel_job talk to the daemon; in real mode only a \
+             human starts one.\n\
+             - list_jobs, job_status, job_result and daemon_status observe, and with no daemon \
+             answer from disk.\n\
+             - Every other tool reads locally; refresh_plan adds a running daemon's quote.\n\
+             - Begin with search and no arguments; with several realms, name scope.realm \
+             (the refusal offers each).\n\
              - describe with no names is the index; names read entries whole, fields first; all \
              is over 150 KB.\n\
              - A refusal is marked isError: error, kind, and readings, next and offers where \
-             it has them; any request an offer or an answer holds is sent back as printed, to \
-             the tool it names or the same one.\n\
+             it has them; a daemon's own, or a failed connection, is a JSON-RPC error with \
+             kind or connect, next, offers in data. An offer's or answer's request goes \
+             back as printed, to the tool it names or the same one.\n\
              - No tool says what an item is worth: a price is the owner's own listing.",
             self.frontend.provider,
         ));

@@ -18,22 +18,25 @@ const QUERY: &str = "document.querySelector('[data-input=\"query\"]')";
 /// The program over the world, its page open at `width` × `height`, the
 /// first document drawn.
 fn opened(tag: &str, more: &[&str], width: u32, height: u32) -> (Scratch, Desktop, Page) {
-    opened_as(tag, more, width, height, Page::blank)
+    opened_as(tag, &[], more, width, height, Page::blank)
 }
 
 /// [`opened`], for a test that holds the page's requests (`Cdp::hold`).
 fn opened_holding(tag: &str, more: &[&str], width: u32, height: u32) -> (Scratch, Desktop, Page) {
-    opened_as(tag, more, width, height, Page::blank_holding)
+    opened_as(tag, &[], more, width, height, Page::blank_holding)
 }
 
+/// [`opened`] or [`opened_holding`], over the world with `cards` in its
+/// tab of cards (`harness::world_with`).
 fn opened_as(
     tag: &str,
+    cards: &[Value],
     more: &[&str],
     width: u32,
     height: u32,
     blank: fn(&std::path::Path) -> Page,
 ) -> (Scratch, Desktop, Page) {
-    let scratch = harness::world(tag);
+    let scratch = harness::world_with(tag, cards);
     let desk = harness::start(&scratch.0, more);
     let mut page = blank(&harness::profile_of(&scratch));
     size(&mut page, width, height);
@@ -77,6 +80,12 @@ fn held_ask(page: &mut Page) -> (Value, Value) {
         serde_json::from_str(held["params"]["request"]["postData"].as_str().unwrap()).unwrap();
     let acts = sent["acts"].clone();
     (held, acts)
+}
+
+/// `act` as a page sends it, made on the search the window opens on,
+/// whose key is 1 (`Act::On`).
+fn on(act: Value) -> Value {
+    json!({ "on": { "search": "1", "act": act } })
 }
 
 /// The long tab opened by a click on its head, once its rows are drawn.
@@ -160,11 +169,24 @@ fn shows_the_answer(page: &mut Page, desk: &Desktop, at: &str) -> Value {
 /// never scrolls, at its start or after the panes are scrolled; the list,
 /// several views long, scrolls itself; and the form, made longer than its
 /// pane as a person drags its query box taller, scrolls itself.
+///
+/// The card of a long item (a long name, many lines, a tall flavour
+/// text) scrolls itself: at each size its pane is taller than it shows,
+/// nothing in it is wider than the pane, and scrolled to its end, the
+/// line that says where the item lies stands in view.
 #[test]
 fn the_document_never_scrolls_and_each_pane_does() {
-    let (_scratch, _desk, mut page) = opened("layout", &["--league", "Standard"], 1280, 720);
+    let (_scratch, _desk, mut page) = opened_as(
+        "layout",
+        &[long_item()],
+        &["--league", "Standard"],
+        1280,
+        720,
+        Page::blank,
+    );
+    pick_card(&mut page, "k-long");
     open_bulk(&mut page);
-    for (width, height) in [(1280, 720), (800, 500)] {
+    for (width, height) in [(1280, 720), (800, 500), (640, 400)] {
         size(&mut page, width, height);
         page.cdp
             .eval(&format!("{QUERY}.style.height = '{}px'; true", height * 2));
@@ -191,13 +213,222 @@ fn the_document_never_scrolls_and_each_pane_does() {
             json!([true, 300]),
             "{width}×{height}: {scrolled}"
         );
+        // the card's pane, at its start, turned by the wheel to its end as a
+        // person turns it: the line of where the item lies comes into view
+        const PANE: &str = "document.getElementById('card-pane')";
+        const LIES: &str = "(() => { const lies = document.querySelector('#card .lies').getBoundingClientRect(); \
+             const shown = document.getElementById('card-pane').getBoundingClientRect(); \
+             return lies.top >= shown.top && lies.bottom <= shown.bottom; })()";
+        page.cdp.eval(&format!("{PANE}.scrollTop = 0; true"));
+        let tall = page.cdp.eval(&format!(
+            "[{PANE}.scrollHeight > {PANE}.clientHeight, {PANE}.scrollWidth - {PANE}.clientWidth, {LIES}]"
+        ));
+        assert_eq!(
+            tall,
+            json!([true, 0, false]),
+            "{width}×{height}: the long item's card is taller than its pane and no wider"
+        );
+        page.cdp.wheel(PANE, 100_000.0);
+        page.cdp.until(LIES);
+        let card = page.cdp.eval(
+            "(() => { const doc = document.scrollingElement; \
+               return [doc.scrollHeight - doc.clientHeight, doc.scrollWidth - doc.clientWidth, doc.scrollTop]; })()",
+        );
+        assert_eq!(
+            card,
+            json!([0, 0, 0]),
+            "{width}×{height}: the long item's card"
+        );
     }
+}
+
+/// The art of the items in the tab of cards, on GGG's CDN: a test that
+/// draws one holds its request and answers it or fails it, and no
+/// request reaches the host.
+const ART: &str = "https://web.poecdn.com/gen/image/test/Unique.png";
+const ART_REFUSED: &str = "https://web.poecdn.com/gen/image/test/Rare.png";
+
+/// A 2 × 2 PNG, the art a held request is answered with.
+const PNG: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x08, 0x02, 0x00, 0x00, 0x00, 0xfd, 0xd4, 0x9a,
+    0x73, 0x00, 0x00, 0x00, 0x10, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xd8, 0x1c, 0xc2, 0x00,
+    0x44, 0x0c, 0x10, 0x0a, 0x00, 0x1f, 0x9e, 0x04, 0x1d, 0xf0, 0xd5, 0x1d, 0x13, 0x00, 0x00, 0x00,
+    0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+];
+
+/// A unique with its art, properties, a requirement, a line of two rows
+/// and a flavour text; a rare with its art, an implicit and an explicit
+/// line, and a line of a source no stylesheet names a colour for.
+fn card_items() -> Vec<Value> {
+    vec![
+        json!({ "id": "k-unique", "name": "Alpha's Howl", "typeLine": "Sinner Tricorne",
+            "baseType": "Sinner Tricorne", "rarity": "Unique", "frameTypeId": "Unique",
+            "identified": true, "ilvl": 85, "x": 0, "y": 0, "icon": ART,
+            "properties": [{ "name": "Evasion Rating", "values": [["690", 1]], "displayMode": 0 }],
+            "requirements": [{ "name": "Level", "values": [["70", 0]], "displayMode": 0 }],
+            "explicitMods": ["+16 to Strength", "Adds 1 to 2 Fire Damage\nto Attacks"],
+            "flavourText": ["Nature respects the strong\r", "And paints the snow red"] }),
+        json!({ "id": "k-rare", "name": "Empyrean Knot", "typeLine": "Coral Ring",
+            "baseType": "Coral Ring", "rarity": "Rare", "frameTypeId": "Rare", "identified": true,
+            "ilvl": 83, "x": 1, "y": 0, "icon": ART_REFUSED,
+            "implicitMods": ["+22 to maximum Life"], "explicitMods": ["+16 to Strength"],
+            "omenMods": ["A line no stylesheet colours"] }),
+    ]
+}
+
+/// An item whose card is longer than any pane shows: a long name, many
+/// lines and a tall flavour text, and no art.
+fn long_item() -> Value {
+    let lines: Vec<String> = (1..=40)
+        .map(|n| format!("+{n}% increased Damage with Attacks against Enemies"))
+        .collect();
+    let flavour: Vec<String> = (1..=15)
+        .map(|n| format!("Verse {n} of a lament that runs longer than any card\r"))
+        .collect();
+    json!({ "id": "k-long", "name": "Wailing Hymn of the Thousandfold Drowned Kings Beneath",
+        "typeLine": "Vaal Regalia", "baseType": "Vaal Regalia", "rarity": "Unique",
+        "frameTypeId": "Unique", "identified": true, "ilvl": 86, "x": 2, "y": 0,
+        "properties": [{ "name": "Energy Shield", "values": [["412", 1]], "displayMode": 0 }],
+        "explicitMods": lines, "flavourText": flavour })
+}
+
+/// The tab of cards opened and `id` clicked in it, once its card is
+/// drawn.
+fn pick_card(page: &mut Page, id: &str) {
+    let cards = head(harness::CARDS_TAB);
+    page.cdp.until(&format!("{cards} !== null"));
+    if page.cdp.eval(&format!("{} === null", item(id))) == json!(true) {
+        page.cdp.click(&cards);
+        page.cdp.until(&format!("{} !== null", item(id)));
+    }
+    page.cdp.click(&item(id));
+    page.cdp.until(&format!(
+        "document.getElementById('card').dataset.frame !== undefined && \
+         Array.from(document.querySelectorAll('#body .row.picked'), (r) => r.dataset.id).join() === '{id}' && \
+         document.querySelectorAll('#card .block').length > 0"
+    ));
+}
+
+/// The card drawn, block by block, each line its kind and its text.
+fn card_drawn(page: &mut Page) -> Value {
+    page.cdp.eval(
+        "Array.from(document.querySelectorAll('#card .block'), (b) => \
+           Array.from(b.children, (p) => [p.dataset.kind, p.textContent]))",
+    )
+}
+
+/// The card `POST /ask` answers for the page's address, as
+/// [`card_drawn`] reads one.
+fn card_answered(desk: &Desktop, page: &mut Page) -> Value {
+    let document =
+        desk.ask(&json!({ "address": address(page), "rows": { "at": "pick", "count": 4 } }));
+    let blocks = document["body"]["drawn"]["card"]["blocks"]
+        .as_array()
+        .expect("a card's blocks")
+        .iter()
+        .map(|b| {
+            b["lines"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|l| json!([l["kind"], l["text"]]))
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+    json!(blocks)
+}
+
+/// The computed colour of the first element `selector` names.
+fn colour(page: &mut Page, selector: &str) -> Value {
+    page.cdp.eval(&format!(
+        "getComputedStyle(document.querySelector('{selector}')).color"
+    ))
+}
+
+/// A picked item's card, drawn: its blocks in the document's order with a
+/// rule between two, a line of two rows two rows high, a line coloured
+/// by its kind and a kind the stylesheet does not name in the text's
+/// own, the head by the item's frame. Its art, held, stands only once
+/// answered, after the lines; refused, the card shows every line and no
+/// image. No request reaches GGG's CDN: each is held and answered here.
+#[test]
+fn a_picked_items_card_draws_its_blocks_by_kind_and_its_art_once_loaded() {
+    let (_scratch, desk, mut page) = opened_as(
+        "card",
+        &card_items(),
+        &["--league", "Standard"],
+        1280,
+        720,
+        Page::blank_holding,
+    );
+    page.cdp.hold("https://web.poecdn.com/*");
+
+    // the unique: its lines stand while its art is held, and the art after
+    pick_card(&mut page, "k-unique");
+    let held = page.cdp.held();
+    assert_eq!(held["params"]["request"]["url"], ART);
+    assert_eq!(card_drawn(&mut page), card_answered(&desk, &mut page));
+    assert_eq!(
+        page.cdp.eval("Array.from(document.querySelectorAll('#card img'), (i) => i.hidden || i.getBoundingClientRect().width === 0)"),
+        json!([true]),
+        "the art stands before it is answered"
+    );
+    page.cdp.fulfil(&held, "image/png", PNG);
+    page.cdp.until(
+        "(() => { const art = document.querySelector('#card img'); \
+           return art !== null && !art.hidden && art.naturalWidth === 2 && art.getBoundingClientRect().width > 0; })()",
+    );
+    // a rule between two blocks and none before the first
+    let rules = page.cdp.eval(
+        "Array.from(document.querySelectorAll('#card .block'), (b) => getComputedStyle(b).borderTopStyle !== 'none' && getComputedStyle(b).borderTopWidth !== '0px')",
+    );
+    let blocks = card_drawn(&mut page).as_array().unwrap().len();
+    let mut expected = vec![false];
+    expected.resize(blocks, true);
+    assert_eq!(rules, json!(expected));
+    // a line of two rows is drawn two rows high
+    let heights = page.cdp.eval(
+        "Array.from(document.querySelectorAll('#card [data-kind=\"explicit\"]'), (p) => p.getBoundingClientRect().height)",
+    );
+    let (one, two) = (heights[0].as_f64().unwrap(), heights[1].as_f64().unwrap());
+    assert!(
+        (two / one - 2.0).abs() < 0.05,
+        "one row {one}, two rows {two}"
+    );
+    // an explicit line is coloured apart from a property's
+    let explicit = colour(&mut page, "#card [data-kind=\"explicit\"]");
+    assert_ne!(
+        explicit,
+        colour(&mut page, "#card [data-kind=\"property\"]")
+    );
+    let unique = colour(&mut page, "#card .name");
+
+    // the rare: its art refused, the card shows every line and no image
+    page.expects_wrong("ERR_CONNECTION_REFUSED");
+    pick_card(&mut page, "k-rare");
+    let held = page.cdp.held();
+    assert_eq!(held["params"]["request"]["url"], ART_REFUSED);
+    page.cdp.fail(&held, "ConnectionRefused");
+    page.cdp
+        .until("document.querySelector('#card img') === null");
+    assert_eq!(card_drawn(&mut page), card_answered(&desk, &mut page));
+    assert_ne!(
+        colour(&mut page, "#card .name"),
+        unique,
+        "a unique's head and a rare's"
+    );
+    assert_eq!(
+        colour(&mut page, "#card [data-kind=\"omen\"]"),
+        colour(&mut page, "#card"),
+        "a kind the stylesheet does not name draws in the text's own"
+    );
 }
 
 /// The seeded world's hostile tab and its item's note, each drawn as its
 /// own characters: the tab's head, the league chosen in the bar, shows the
 /// name as written and no element of its markup; the item, picked by a
-/// click, shows its note as its card's last section, as written.
+/// click, shows its note as its card's last line, as written.
 #[test]
 fn the_hostile_names_are_drawn_as_their_own_characters() {
     let (_scratch, _desk, mut page) = opened("hostile", &[], 1280, 720);
@@ -221,7 +452,7 @@ fn the_hostile_names_are_drawn_as_their_own_characters() {
         .until("document.querySelector('#card [data-kind=\"note\"]') !== null");
     let note = page
         .cdp
-        .eval("document.querySelector('#card .section:last-of-type').dataset.kind + '|' + document.querySelector('#card [data-kind=\"note\"]').textContent");
+        .eval("document.querySelector('#card .block:last-of-type > :last-child').dataset.kind + '|' + document.querySelector('#card [data-kind=\"note\"]').textContent");
     assert_eq!(note, json!(format!("note|{}", seeded::HOSTILE_NOTE)));
     assert_eq!(
         page.cdp
@@ -399,7 +630,10 @@ fn text_typed_while_an_ask_is_held_is_never_rewritten() {
     };
     page.cdp.keys("b");
     let (first, sent) = held_ask(&mut page);
-    assert_eq!(sent, json!([{ "edit": { "input": "name", "text": "b" } }]));
+    assert_eq!(
+        sent,
+        json!([on(json!({ "edit": { "input": "name", "text": "b" } }))])
+    );
     page.cdp.keys("ulk 0007");
     page.cdp
         .eval(&format!("{NAME}.setSelectionRange(2, 5); true"));
@@ -409,11 +643,13 @@ fn text_typed_while_an_ask_is_held_is_never_rewritten() {
     let (second, sent) = held_ask(&mut page);
     assert_eq!(
         sent,
-        json!([{ "edit": { "input": "name", "text": "bulk 0007" } }]),
+        json!([on(
+            json!({ "edit": { "input": "name", "text": "bulk 0007" } })
+        )]),
         "the next ask carries the whole text"
     );
     let drawn = desk.ask(&json!({ "address": opened_at,
-        "acts": [{ "edit": { "input": "name", "text": "b" } }] }));
+        "acts": [on(json!({ "edit": { "input": "name", "text": "b" } }))] }));
     assert_eq!(
         page.cdp
             .eval("document.getElementById('query').textContent"),
@@ -514,8 +750,16 @@ fn a_heads_click_toggles_it_and_the_keys_move_the_pick_into_view() {
 
 /// A form that makes no query keeps the rows the page shows, dimmed,
 /// with their heads (a refused document has no list, and the columns
-/// are the list's), and says the refusal's words by the form: the words
-/// `POST /ask` answers for the same text.
+/// are the list's), says the refusal's words by the form, and says in
+/// the list's notice that the search is not run until the input can be
+/// read: the words `POST /ask` answers for the same text. So does a text
+/// a number box cannot read: `seventy` in a stat's min keeps the rows,
+/// dimmed, with the refusal under that line, the sentence over the list
+/// and the text in the address, and `70` typed over it draws the list it
+/// narrows to and clears both; a weighted sum's own min stands its
+/// refusal under the group's head. At 800 x 600, a stat with a long
+/// label refused, the notice stands in the list's pane and every pane in
+/// the window.
 #[test]
 fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
     let (_scratch, desk, mut page) = opened("refused", &["--league", "Standard"], 1000, 600);
@@ -532,12 +776,25 @@ fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
     page.cdp
         .until("document.getElementById('list-pane').classList.contains('refused')");
     let refusal = desk.ask(&json!({ "address": before,
-        "acts": [{ "edit": { "input": "query", "text": "rarity=" } }] }));
+        "acts": [on(json!({ "edit": { "input": "query", "text": "rarity=" } }))] }));
     let words = refusal["body"]["refused"]["error"]["message"].clone();
     assert!(words.is_string(), "{refusal}");
     page.cdp.until(&format!(
         "document.querySelector('#form .refusal p') !== null && document.querySelector('#form .refusal p').textContent === {words}"
     ));
+    // the list's notice: the one sentence the refusal carries, naming
+    // the query box
+    const SAYS: &str = "document.getElementById('says')";
+    let notice = format!("Array.from({SAYS}.children, (p) => p.textContent)");
+    let said = refusal["body"]["refused"]["says"].clone();
+    assert!(
+        said.as_str()
+            .is_some_and(|said| said.starts_with("This search is not run until Query can be read")),
+        "{refusal}"
+    );
+    page.cdp
+        .until(&format!("!{SAYS}.hidden && {notice}[0] === {said}"));
+    assert_eq!(page.cdp.eval(&notice), json!([said]));
     assert_eq!(
         page.cdp
             .eval("document.querySelectorAll('#body .row').length"),
@@ -556,6 +813,173 @@ fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
         ),
         json!(true),
         "the words stand by the input they refuse"
+    );
+
+    // a text that binds draws, and the refusal goes
+    let refused = "document.getElementById('list-pane').classList.contains('refused')";
+    let drawn = |page: &mut Page, desk: &Desktop| {
+        page.cdp.until(&format!(
+            "!{refused} && document.querySelector('#form .refusal').hidden"
+        ));
+        let answered = desk.ask(&json!({ "address": address(page) }));
+        let query = answered["body"]["drawn"]["query"].clone();
+        page.cdp.until(&format!(
+            "document.getElementById('query').textContent === {query}"
+        ));
+        assert_eq!(
+            answered["body"]["drawn"]["says"],
+            json!([]),
+            "the list drawn says nothing of itself"
+        );
+        assert_eq!(
+            page.cdp
+                .eval(&format!("[{SAYS}.hidden, {SAYS}.children.length]")),
+            json!([true, 0]),
+            "the notice is cleared"
+        );
+        answered
+    };
+    // what the page draws when the window refuses: the refusal's words
+    // under the input, the one sentence over the list
+    let refused_as_answered = |page: &mut Page, desk: &Desktop| {
+        let answered = desk.ask(&json!({ "address": address(page) }));
+        let body = &answered["body"]["refused"];
+        assert_eq!(
+            page.cdp.eval(&format!(
+                "[document.querySelector('#form .refusal p').textContent, {notice}]"
+            )),
+            json!([body["error"]["message"], [body["says"]]]),
+            "{answered}"
+        );
+        answered
+    };
+    // `text` typed in `input`, once the address the page holds has it:
+    // a text typed key by key slips on its way (`sevent`), so what a key
+    // before the last drew is never taken for the last's
+    let typed = |page: &mut Page, input: &str, text: &str| {
+        page.cdp.keys(text);
+        let name = page.cdp.eval(&format!("{input}.dataset.input"));
+        let held = json!(format!("{}:{}", name, json!(text)));
+        page.cdp.until(&format!(
+            "decodeURIComponent(location.hash.slice(1)).includes({held})"
+        ));
+    };
+    let over = |page: &mut Page, input: &str, text: &str| {
+        page.cdp.click(input);
+        page.cdp.eval(&format!("{input}.select(); true"));
+        typed(page, input, text);
+    };
+    over(&mut page, QUERY, "rarity=rare");
+    drawn(&mut page, &desk);
+
+    // `seventy` in a stat's min
+    page.cdp.click(STATS);
+    page.cdp
+        .until(&format!("{LONE_FINDER} !== null && !{LONE_FINDER}.hidden"));
+    pick(&mut page, &desk, LONE_FINDER, "maximum life", LIFE);
+    let min = "document.querySelector('[data-input=\"2.min\"]')";
+    page.cdp.until(&format!("document.activeElement === {min}"));
+    let held = page
+        .cdp
+        .eval("document.querySelectorAll('#body .row').length");
+    typed(&mut page, min, "seventy");
+    page.cdp.until(&format!(
+        "{refused} && !document.querySelector('#form .refusal').hidden"
+    ));
+    let at = address(&mut page);
+    let refusal = refused_as_answered(&mut page, &desk);
+    assert_eq!(refusal["body"]["refused"]["input"], "2.min", "{refusal}");
+    assert!(
+        refusal["body"]["refused"]["says"]
+            .as_str()
+            .is_some_and(|said| said.contains("+# to maximum Life min can be read")),
+        "{refusal}"
+    );
+    assert!(
+        at.contains(r#""2.min":"seventy""#),
+        "the address holds the text: {at}"
+    );
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "[document.querySelectorAll('#body .row').length,               getComputedStyle(document.getElementById('body')).opacity < 1,               document.querySelector('#form .refusal').previousElementSibling === {min}.closest('.line'),               document.querySelector('#form .refusal p').textContent]"
+        )),
+        json!([held, true, true, refusal["body"]["refused"]["error"]["message"]]),
+        "the rows kept, dimmed, the refusal's words under the stat's line"
+    );
+    // `70` over it draws the list it narrows to
+    over(&mut page, min, "70");
+    let narrowed = drawn(&mut page, &desk);
+    assert!(
+        narrowed["body"]["drawn"]["items"].as_u64() > Some(0),
+        "{narrowed}"
+    );
+
+    // a weighted sum's own min, under the group's head; the stat's own
+    // bound blanked first and the stat weighted, as a weighted sum that
+    // runs has them
+    page.cdp.click(min);
+    page.cdp.eval(&format!("{min}.select(); true"));
+    page.cdp.keys("\u{8}");
+    page.cdp
+        .until("!decodeURIComponent(location.hash.slice(1)).includes('\"2.min\"')");
+    drawn(&mut page, &desk);
+    let kind = "document.querySelector('.stat-group[data-key=\"1\"] .kind')";
+    page.cdp.eval(&format!("{kind}.focus(); true"));
+    page.cdp.type_ahead('w');
+    let bound = "document.querySelector('[data-input=\"1.min\"]')";
+    page.cdp
+        .until(&format!("{kind}.value === 'weight' && {bound} !== null"));
+    let weight = "document.querySelector('[data-input=\"2.weight\"]')";
+    page.cdp.click(weight);
+    typed(&mut page, weight, "1");
+    page.cdp.click(bound);
+    typed(&mut page, bound, "seventy");
+    page.cdp.until(&format!(
+        "{refused} && !document.querySelector('#form .refusal').hidden"
+    ));
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "document.querySelector('#form .refusal').previousElementSibling === {bound}.closest('.stat-head')"
+        )),
+        json!(true),
+        "a group's bound is refused under the group's head"
+    );
+    let refusal = refused_as_answered(&mut page, &desk);
+    assert!(
+        refusal["body"]["refused"]["says"]
+            .as_str()
+            .is_some_and(|said| said.contains("Weighted Sum min can be read")),
+        "{refusal}"
+    );
+    over(&mut page, bound, "70");
+    drawn(&mut page, &desk);
+
+    // a stat with a long label refused at 800 x 600: the notice stands
+    // whole in the list's pane, and every pane ends in the window
+    size(&mut page, 800, 600);
+    let finder = "document.querySelector('.stat-group[data-key=\"1\"] .finder')";
+    pick(
+        &mut page,
+        &desk,
+        finder,
+        "instead gain up to your maximum number",
+        LONG,
+    );
+    let long = "document.querySelector('[data-input=\"3.min\"]')";
+    page.cdp
+        .until(&format!("document.activeElement === {long}"));
+    typed(&mut page, long, "seventy");
+    page.cdp.until(&format!("{refused} && !{SAYS}.hidden"));
+    refused_as_answered(&mut page, &desk);
+    let seen = page.cdp.eval(&format!(
+        "(() => {{ const box = (el) => el.getBoundingClientRect();            const says = box({SAYS}), pane = box(document.getElementById('list-pane'));            return {{ inPane: says.top >= pane.top && says.bottom <= pane.bottom && says.height > 0,              panes: Array.from(document.querySelectorAll('main > .pane'), (p) => box(p).bottom <= innerHeight && box(p).right <= innerWidth) }}; }})()"
+    ));
+    assert_eq!(seen["inPane"], json!(true), "{seen}");
+    assert!(
+        seen["panes"]
+            .as_array()
+            .is_some_and(|panes| !panes.is_empty() && panes.iter().all(|p| p == &json!(true))),
+        "a pane ends past the window: {seen}"
     );
 }
 
@@ -623,7 +1047,7 @@ fn a_group_opens_at_its_heading_and_a_site_filter_draws_the_rows_the_window_answ
     page.cdp.click(&ilvl);
     page.cdp.keys("84");
     let typed = desk.ask(&json!({ "address": before,
-        "acts": [{ "edit": { "input": "misc_filters.ilvl.min", "text": "84" } }] }));
+        "acts": [on(json!({ "edit": { "input": "misc_filters.ilvl.min", "text": "84" } }))] }));
     let query = typed["body"]["drawn"]["query"].clone();
     assert!(
         query.as_str().is_some_and(|query| !query.is_empty()),
@@ -715,8 +1139,8 @@ fn a_heading_keeps_the_focus_and_an_input_typed_in_outlives_its_groups_closing_a
 
     // a closing click, its ask held; then a text typed in the group
     page.cdp.hold("*/ask");
-    let close = json!({ "heading": { "group": "req_filters" } });
-    let edit = json!({ "edit": { "input": "req_filters.lvl.min", "text": "7" } });
+    let close = on(json!({ "heading": { "group": "req_filters" } }));
+    let edit = on(json!({ "edit": { "input": "req_filters.lvl.min", "text": "7" } }));
     page.cdp.click(heading);
     let (closing, sent) = held_ask(&mut page);
     assert_eq!(sent, json!([close]));
@@ -784,7 +1208,9 @@ fn an_answer_the_page_cannot_draw_does_not_strand_the_text_typed_meanwhile() {
     let (second, sent) = held_ask(&mut page);
     assert_eq!(
         sent,
-        json!([{ "edit": { "input": "name", "text": "bulk 0007" } }]),
+        json!([on(
+            json!({ "edit": { "input": "name", "text": "bulk 0007" } })
+        )]),
         "the next ask carries the whole text"
     );
     let words = page.cdp.eval(said);
@@ -816,6 +1242,10 @@ fn an_answer_the_page_cannot_draw_does_not_strand_the_text_typed_meanwhile() {
 /// Resistance`, explicit.
 const LIFE: &str = "explicit.stat_3299347043";
 const FIRE: &str = "explicit.stat_3372524247";
+/// A total, which a weighted sum reads and does not run.
+const FIRE_TOTAL: &str = "pseudo.pseudo_total_fire_resistance";
+/// A stat of the longest texts the site has.
+const LONG: &str = "explicit.stat_2119664154";
 
 /// The stat section's heading, and the finder that stands in no group.
 const STATS: &str = "document.querySelector('#form .heading[data-group=\"stats\"]')";
@@ -976,8 +1406,8 @@ fn a_stat_is_picked_by_the_finder_bounded_grouped_and_kept_through_a_reload() {
     // one built with its line, through every answer that draws the line
     let lined = |text: &str| {
         desk.ask(&json!({ "address": opened_at, "acts": [
-            { "heading": { "group": "stats" } }, { "stat": { "id": LIFE } },
-            { "edit": { "input": "2.min", "text": text } }] }))
+            on(json!({ "heading": { "group": "stats" } })), on(json!({ "stat": { "id": LIFE } })),
+            on(json!({ "edit": { "input": "2.min", "text": text } }))] }))
     };
     let line = "document.querySelector('.line.stat[data-key=\"2\"]')";
     page.cdp.eval(&format!("window.lineBuilt = {line}; true"));
@@ -1033,9 +1463,9 @@ fn a_stat_is_picked_by_the_finder_bounded_grouped_and_kept_through_a_reload() {
     page.cdp.click(&input("3.min"));
     page.cdp.keys("1");
     let counted = desk.ask(&json!({ "address": bounded["address"], "acts": [
-        { "group": { "kind": "count" } }, { "stat": { "id": FIRE, "group": "3" } },
-        { "edit": { "input": "4.min", "text": "30" } },
-        { "edit": { "input": "3.min", "text": "1" } }] }));
+        on(json!({ "group": { "kind": "count" } })), on(json!({ "stat": { "id": FIRE, "group": "3" } })),
+        on(json!({ "edit": { "input": "4.min", "text": "30" } })),
+        on(json!({ "edit": { "input": "3.min", "text": "1" } }))] }));
     let query = counted["body"]["drawn"]["query"].clone();
     assert_ne!(query, bounded["body"]["drawn"]["query"], "{counted}");
     page.cdp.until(&format!(
@@ -1416,5 +1846,784 @@ fn a_test_cannot_switch_the_interception_on_itself() {
     page.cdp.call(
         "Fetch.enable",
         json!({ "patterns": [{ "urlPattern": "*/ask" }] }),
+    );
+}
+
+/// The tab of the search `key`, drawn.
+fn tab(key: &str) -> String {
+    format!("document.querySelector('#searches .search[data-search=\"{key}\"]')")
+}
+
+/// The control after the tabs that adds a search.
+const ADDS: &str = "document.getElementById('adds')";
+
+/// The tabs as the page draws them: each search's key and name, the one
+/// shown marked `*`, and the count it says.
+fn tabs_drawn(page: &mut Page) -> Value {
+    page.cdp.eval(
+        "Array.from(document.querySelectorAll('#searches .search'), (t) => \
+           `${t.dataset.search}${t.classList.contains('shown') ? '*' : ''} \
+${t.querySelector('.name').textContent}${t.querySelector('.count').hidden ? '' : ' ' + t.querySelector('.count').textContent}`)",
+    )
+}
+
+/// The tabs `POST /ask` answers for `address`, as [`tabs_drawn`] reads
+/// them off the page.
+fn tabs_answered(desk: &Desktop, address: &str) -> Value {
+    let document = desk.ask(&json!({ "address": address }));
+    let items = &document["body"]["drawn"]["items"];
+    document["searches"]
+        .as_array()
+        .expect("the searches")
+        .iter()
+        .map(|tab| {
+            let shown = tab["shown"] == json!(true);
+            let count = if shown && items.is_u64() {
+                format!(" [{items}]")
+            } else {
+                String::new()
+            };
+            json!(format!(
+                "{}{} {}{count}",
+                tab["key"].as_str().unwrap(),
+                if shown { "*" } else { "" },
+                tab["name"].as_str().unwrap()
+            ))
+        })
+        .collect()
+}
+
+/// The page once the search `key` is shown and its document drawn: the
+/// address the page holds says it, and so do its tabs.
+fn shown(page: &mut Page, desk: &Desktop, key: &str) {
+    page.cdp.until(&format!(
+        "{} !== null && {}.classList.contains('shown')",
+        tab(key),
+        tab(key)
+    ));
+    let address = address(page);
+    assert_eq!(tabs_drawn(page), tabs_answered(desk, &address), "{key}");
+}
+
+/// The searches in a browser. A search added by its control is shown,
+/// and a name typed in its form draws its own rows; each tab clicked
+/// shows its own search's form and the rows the window answers. A name
+/// is changed by a double click and Enter, or by leaving the box, and
+/// left as it was by Escape; a double click on a tab not shown shows it
+/// as well, its two clicks being clicks. The page reloaded shows the
+/// searches, the same one shown; a tab's control closes its search and
+/// no other.
+#[test]
+fn searches_are_added_switched_named_and_closed_by_their_tabs_and_kept_through_a_reload() {
+    let (_scratch, desk, mut page) = opened("searches", &["--league", "Standard"], 1000, 600);
+    shown(&mut page, &desk, "1");
+    page.cdp.click(NAME);
+    page.cdp.keys("bulk 11");
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('bulk 11')");
+    shows_the_answer(&mut page, &desk, "the first search");
+
+    // added: shown, its form empty, and a name typed draws its rows
+    page.cdp.click(ADDS);
+    shown(&mut page, &desk, "2");
+    page.cdp.until(&format!("{NAME}.value === ''"));
+    page.cdp.click(NAME);
+    page.cdp.keys("rune");
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('rune')");
+    shows_the_answer(&mut page, &desk, "the second search");
+
+    // each tab shows its own search's form and rows
+    page.cdp.click(&tab("1"));
+    shown(&mut page, &desk, "1");
+    page.cdp.until(&format!("{NAME}.value === 'bulk 11'"));
+    shows_the_answer(&mut page, &desk, "the first search again");
+    page.cdp.click(&tab("2"));
+    shown(&mut page, &desk, "2");
+    page.cdp.until(&format!("{NAME}.value === 'rune'"));
+    shows_the_answer(&mut page, &desk, "the second search again");
+
+    // named by a double click and Enter: the name typed replaces it
+    let box_of = |key: &str| format!("{}.querySelector('.naming')", tab(key));
+    let name_of = |key: &str| format!("{}.querySelector('.name')", tab(key));
+    page.cdp.double_click(&name_of("2"));
+    page.cdp.until(&format!(
+        "{} !== null && document.activeElement === {}",
+        box_of("2"),
+        box_of("2")
+    ));
+    page.cdp.keys("Rings\r");
+    page.cdp.until(&format!(
+        "{} === null && {}.textContent === 'Rings'",
+        box_of("2"),
+        name_of("2")
+    ));
+    shown(&mut page, &desk, "2");
+    // left by Escape: the name as it was, and no act that changes the
+    // state sent
+    let before = address(&mut page);
+    page.cdp.double_click(&name_of("2"));
+    page.cdp.until(&format!("{} !== null", box_of("2")));
+    page.cdp.keys("Gone");
+    page.cdp.press("Escape");
+    page.cdp.until(&format!(
+        "{} === null && !{}.hidden",
+        box_of("2"),
+        name_of("2")
+    ));
+    shown(&mut page, &desk, "2");
+    assert_eq!(address(&mut page), before, "Escape names nothing");
+    // a tab not shown named by leaving its box: its clicks show it
+    page.cdp.double_click(&name_of("1"));
+    page.cdp.until(&format!("{} !== null", box_of("1")));
+    page.cdp.keys("Bulk");
+    page.cdp.click(LIST);
+    page.cdp.until(&format!(
+        "{} === null && {}.textContent === 'Bulk'",
+        box_of("1"),
+        name_of("1")
+    ));
+    shown(&mut page, &desk, "1");
+
+    // reloaded: both searches, the same one shown
+    let kept = address(&mut page);
+    page.cdp.call("Page.reload", json!({}));
+    page.loaded_again();
+    shown(&mut page, &desk, "1");
+    assert_eq!(address(&mut page), kept);
+    assert_eq!(
+        tabs_drawn(&mut page),
+        json!([format!("1* Bulk {}", page_count(&desk, &kept)), "2 Rings"])
+    );
+    page.cdp.until(&format!("{NAME}.value === 'bulk 11'"));
+    shows_the_answer(&mut page, &desk, "reloaded");
+
+    // a tab's control closes its search and no other
+    page.cdp
+        .click(&format!("{}.querySelector('.close')", tab("2")));
+    page.cdp.until(&format!("{} === null", tab("2")));
+    shown(&mut page, &desk, "1");
+    assert_eq!(tabs_drawn(&mut page).as_array().map(Vec::len), Some(1));
+    assert_eq!(page.cdp.eval(&format!("{NAME}.value")), json!("bulk 11"));
+    shows_the_answer(&mut page, &desk, "the second closed");
+
+    // more tabs than the bar is wide, one named with an unbroken name:
+    // every tab, its close and the add control stand where a pointer
+    // reaches them, at this width and at a narrow one. Each added once
+    // the last is drawn: the control moves as tabs come
+    for key in 3..=13 {
+        page.cdp.click(ADDS);
+        shown(&mut page, &desk, &key.to_string());
+    }
+    page.cdp.double_click(&name_of("13"));
+    page.cdp.until(&format!("{} !== null", box_of("13")));
+    page.cdp.keys(&format!("{}\r", "W".repeat(200)));
+    page.cdp.until(&format!(
+        "{}.textContent === '{}'",
+        name_of("13"),
+        "W".repeat(200)
+    ));
+    shown(&mut page, &desk, "13");
+    for (width, height) in [(1000, 600), (400, 500)] {
+        size(&mut page, width, height);
+        let reach = tabs_in_reach(&mut page);
+        assert_eq!(
+            reach["held"],
+            json!({ "missed": [], "bar": [0, 0], "document": [0, 0], "wider": false, "taller": false }),
+            "{width}×{height}: {reach}"
+        );
+    }
+    size(&mut page, 1000, 600);
+    // the last tab's close and the add control, reached, work
+    page.cdp
+        .click(&format!("{}.querySelector('.close')", tab("13")));
+    page.cdp.until(&format!("{} === null", tab("13")));
+    shown(&mut page, &desk, "12");
+    page.cdp.click(ADDS);
+    shown(&mut page, &desk, "14");
+
+    // sixty searches of long names, in a small window: the strip holds
+    // three lines and the wheel over it scrolls it, bringing every tab
+    // to the pointer, and the panes keep the height the bar leaves them
+    let mut acts = vec![json!("add_search"); 48];
+    acts.extend((1..=64).map(|key| {
+        json!({ "name_search": { "search": key.to_string(), "name": format!("{key} {}", "W".repeat(200)) } })
+    }));
+    let many = desk.ask(&json!({ "address": address(&mut page), "acts": acts }));
+    assert_eq!(many["searches"].as_array().map(Vec::len), Some(60));
+    size(&mut page, 800, 500);
+    page.cdp.eval(&format!(
+        "location.hash = encodeURIComponent({}); true",
+        many["address"]
+    ));
+    page.cdp.call("Page.reload", json!({}));
+    page.loaded_again();
+    page.cdp
+        .until("document.querySelectorAll('#searches .search').length === 60");
+    let reach = tabs_in_reach(&mut page);
+    assert_eq!(
+        reach,
+        json!({ "held": { "missed": [], "bar": [0, 0], "document": [0, 0], "wider": false, "taller": false },
+                "scrolls": true, "moved": true }),
+        "sixty searches: the wheel over the strip moves it and brings every tab to the pointer"
+    );
+    assert!(
+        page.cdp
+            .eval("document.querySelector('main').offsetHeight >= 500 - 3 * 30 - 60")
+            == json!(true),
+        "the panes gave way to the tabs"
+    );
+}
+
+/// The strip of tabs.
+const STRIP: &str = "document.getElementById('searches')";
+
+/// Whether every tab, its close and the add control stand where a
+/// pointer reaches them, the strip scrolled only as a user scrolls it:
+/// the wheel turned over the strip, up to its top and then down a step
+/// at a time until it moves no more. At each place the strip stands,
+/// a control is reached where its middle lies in the strip's box and
+/// the element under it is it or within it. No scroll is set and
+/// nothing is scrolled into view. Beside that: whether the wheel moved
+/// the strip, whether the bar or the document scrolled, whether the
+/// strip is wider than its box or taller than three lines of tabs, and
+/// whether it is taller inside than its box.
+fn tabs_in_reach(page: &mut Page) -> Value {
+    // where the strip stands once the wheel's scroll has come to rest,
+    // and the controls a pointer reaches there
+    let settled = |page: &mut Page| {
+        page.cdp.eval(&format!(
+            "new Promise((done) => {{ const strip = {STRIP}; let last = -1, still = 0; \
+               const look = () => {{ if (strip.scrollTop === last) still += 1; else {{ still = 0; last = strip.scrollTop; }} \
+                 if (still < 4) {{ requestAnimationFrame(look); return; }} \
+                 const box = strip.getBoundingClientRect(); \
+                 const targets = [...strip.querySelectorAll('.search')].flatMap((t) => \
+                   [[t.dataset.search, t], ['close ' + t.dataset.search, t.querySelector('.close')]]) \
+                   .concat([['add', document.getElementById('adds')]]); \
+                 const reached = targets.filter(([, el]) => {{ const r = el.getBoundingClientRect(); \
+                   const x = r.x + r.width / 2, y = r.y + r.height / 2; \
+                   const inside = el.id === 'adds' || (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom); \
+                   const hit = document.elementFromPoint(x, y); \
+                   return r.width > 0 && inside && hit !== null && (hit === el || el.contains(hit)); }}) \
+                   .map(([key]) => key); \
+                 done({{ top: strip.scrollTop, reached, all: targets.map(([key]) => key) }}); }}; \
+               look(); }})"
+        ))
+    };
+    page.cdp.wheel(STRIP, -100_000.0);
+    let mut at = settled(page);
+    let first = at["top"].clone();
+    let mut reached = std::collections::BTreeSet::new();
+    let mut tops = vec![first.clone()];
+    loop {
+        reached.extend(
+            at["reached"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|key| key.as_str().unwrap().to_string()),
+        );
+        page.cdp.wheel(STRIP, 40.0);
+        let next = settled(page);
+        if next["top"] == at["top"] || tops.len() > 200 {
+            break;
+        }
+        tops.push(next["top"].clone());
+        at = next;
+    }
+    let missed: Vec<&Value> = at["all"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|key| !reached.contains(key.as_str().unwrap()))
+        .collect();
+    let held = page.cdp.eval(&format!(
+        "(() => {{ const strip = {STRIP}; const bar = document.getElementById('bar'); \
+           const doc = document.scrollingElement; const line = strip.querySelector('.search').offsetHeight; \
+           return {{ bar: [bar.scrollLeft, bar.scrollTop], document: [doc.scrollLeft, doc.scrollTop], \
+             wider: strip.scrollWidth > strip.clientWidth, taller: strip.clientHeight > 3 * line + 2 * 2 + 1, \
+             scrolls: strip.scrollHeight > strip.clientHeight }}; }})()"
+    ));
+    json!({
+        "held": { "missed": missed, "bar": held["bar"], "document": held["document"],
+                  "wider": held["wider"], "taller": held["taller"] },
+        "scrolls": held["scrolls"],
+        "moved": tops.len() > 1,
+    })
+}
+
+/// The count the shown tab says for `address`, as drawn.
+fn page_count(desk: &Desktop, address: &str) -> String {
+    let document = desk.ask(&json!({ "address": address }));
+    format!("[{}]", document["body"]["drawn"]["items"])
+}
+
+/// What a page holds is one search's. Two searches whose stat lines
+/// carry the same keys and other stats each show their own stats'
+/// texts; two with one list, one having added a column its query
+/// compares, each show their own heads' controls; and a search whose
+/// form is refused, switched to from one with rows and a card, shows no
+/// row and no card of the other.
+#[test]
+fn a_switch_of_search_lets_go_all_the_page_held_of_the_one_before() {
+    let (_scratch, desk, mut page) = opened("switch", &["--league", "Standard"], 1000, 700);
+    let input = |name: &str| format!("document.querySelector('[data-input=\"{name}\"]')");
+    let section = |page: &mut Page, at: &str| {
+        let address = address(page);
+        assert_eq!(
+            section_drawn(page),
+            section_answered(&desk, &address),
+            "{at}"
+        );
+    };
+    let heads = |page: &mut Page, at: &str| {
+        let address = address(page);
+        assert_eq!(heads_drawn(page), heads_answered(&desk, &address), "{at}");
+    };
+
+    // the first search: life at the stat line keyed 2, and its query
+    // compares the item level, a column added for it
+    page.cdp.click(STATS);
+    page.cdp.until(&format!("{LONE_FINDER} !== null"));
+    pick(&mut page, &desk, LONE_FINDER, "maximum life", LIFE);
+    page.cdp.until(&format!("{} !== null", input("2.min")));
+    page.cdp.keys("7");
+    page.cdp.click(QUERY);
+    page.cdp.keys("ilvl>=1");
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('ilvl>=1')");
+    pick(&mut page, &desk, COLUMNS, "item level", "misc_filters.ilvl");
+    page.cdp.until(
+        "document.querySelector('#heads > .head .remove[data-column=\"misc_filters.ilvl\"]') !== null",
+    );
+    section(&mut page, "the first search");
+    heads(&mut page, "the first search");
+
+    // the second: fire at the same keys, the same query, no column added
+    page.cdp.click(ADDS);
+    shown(&mut page, &desk, "2");
+    page.cdp.click(STATS);
+    page.cdp
+        .until(&format!("{LONE_FINDER} !== null && !{LONE_FINDER}.hidden"));
+    pick(&mut page, &desk, LONE_FINDER, "fire resistance", FIRE);
+    page.cdp.until(&format!("{} !== null", input("2.min")));
+    page.cdp.keys("3");
+    page.cdp.click(QUERY);
+    page.cdp.keys("ilvl>=1");
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('ilvl>=1')");
+    section(&mut page, "the second search");
+    heads(&mut page, "the second search");
+    assert_eq!(
+        page.cdp
+            .eval("document.querySelectorAll('#heads .remove').length"),
+        json!(0)
+    );
+
+    // each shown again: its own stats' texts and its own heads
+    for key in ["1", "2", "1"] {
+        page.cdp.click(&tab(key));
+        shown(&mut page, &desk, key);
+        let at = format!("search {key} shown again");
+        section(&mut page, &at);
+        heads(&mut page, &at);
+    }
+
+    // the first, with rows and a card; the second refused
+    page.cdp.click(LIST);
+    page.cdp.press("ArrowDown");
+    page.cdp
+        .until("document.querySelector('#card .name') !== null");
+    page.cdp.click(&tab("2"));
+    shown(&mut page, &desk, "2");
+    page.cdp.click(QUERY);
+    page.cdp.keys(" rarity=");
+    page.cdp
+        .until("document.getElementById('list-pane').classList.contains('refused')");
+    page.cdp.click(&tab("1"));
+    shown(&mut page, &desk, "1");
+    page.cdp
+        .until("document.querySelector('#card .name') !== null");
+    shows_the_answer(&mut page, &desk, "the first search's rows");
+    page.cdp.click(&tab("2"));
+    shown(&mut page, &desk, "2");
+    page.cdp
+        .until("document.getElementById('list-pane').classList.contains('refused')");
+    assert_eq!(
+        page.cdp.eval(
+            "[document.querySelectorAll('#body .row').length, \
+              document.getElementById('card').children.length, \
+              document.querySelectorAll('#heads > .head').length, \
+              document.getElementById('counted').textContent]"
+        ),
+        json!([0, 0, 0, ""]),
+        "the refused search shows nothing of the other's"
+    );
+}
+
+/// Keys typed as a search is added stay in the search they were typed
+/// in: the new search's query box never holds the old one's text, nor
+/// the keys merged into it. With a text in the query box, the
+/// control that adds a search is clicked and its ask held; keys typed in
+/// the box meanwhile are an edit made on the first search, which the
+/// window does not do once the new one is shown. The new search's box
+/// is drawn empty and stays so, and the first search's text is as it
+/// was, in the address and in its box once its tab is clicked.
+#[test]
+fn keys_typed_as_a_search_is_added_stay_out_of_the_new_search() {
+    let (_scratch, desk, mut page) = opened_holding("added", &["--league", "Standard"], 1000, 600);
+    shown(&mut page, &desk, "1");
+    page.cdp.click(QUERY);
+    page.cdp.keys("ilvl>=1");
+    page.cdp
+        .until("document.getElementById('query').textContent.includes('ilvl>=1')");
+
+    page.cdp.hold("*/ask");
+    page.cdp.click(ADDS);
+    let (adding, sent) = held_ask(&mut page);
+    assert_eq!(sent, json!(["add_search"]));
+    page.cdp.click(QUERY);
+    page.cdp.keys(" is:duplicated");
+    // where in the first text the keys land is the click's place in the
+    // box, which a font's width moves; the box's own text is what is held
+    let typed_text = page.cdp.eval(&format!("{QUERY}.value"));
+    let typed_str = typed_text.as_str().expect("the box's text");
+    assert!(
+        typed_str.contains(" is:duplicated") && typed_str.len() == "ilvl>=1 is:duplicated".len(),
+        "typed while the add is held: {typed_str:?}"
+    );
+    page.cdp.let_go(&adding);
+    let (typed, sent) = held_ask(&mut page);
+    assert_eq!(
+        sent,
+        json!([on(
+            json!({ "edit": { "input": "query", "text": typed_text } })
+        )]),
+        "the keys ride the next ask as an edit made on the first search"
+    );
+    assert_eq!(
+        page.cdp.eval(&format!("{QUERY}.value")),
+        json!(""),
+        "the new search's box, drawn under the add's answer"
+    );
+    page.cdp.hold_no_more();
+    page.cdp.let_go(&typed);
+    shown(&mut page, &desk, "2");
+    page.cdp
+        .until("document.getElementById('query').textContent === ''");
+    assert_eq!(page.cdp.eval(&format!("{QUERY}.value")), json!(""));
+    let held: Value = serde_json::from_str(&address(&mut page)).unwrap();
+    assert_eq!(held["searches"][0]["form"], json!({ "query": "ilvl>=1" }));
+    assert_eq!(held["searches"][1], json!({ "key": 2, "name": "Search 2" }));
+
+    page.cdp.click(&tab("1"));
+    shown(&mut page, &desk, "1");
+    page.cdp.until(&format!("{QUERY}.value === 'ilvl>=1'"));
+}
+
+/// A league chosen from the opening chooser draws the rows that fill the
+/// list's view, with no scroll made, never a few rows and blank space
+/// until the wheel moves it. The window opens on
+/// the leagues to choose from, laid out By Item so the list is longer
+/// than any view; the ask a click on a league sends is held: it asks for
+/// more rows than the view then shows, and once it is answered every row
+/// in view is drawn, with no other ask sent. At two sizes.
+#[test]
+fn a_league_chosen_from_the_chooser_draws_the_rows_that_fill_the_view() {
+    for (width, height) in [(1280, 720), (1024, 768)] {
+        let (_scratch, desk, mut page) =
+            opened_as("chosen", &[], &[], width, height, Page::blank_holding);
+        let by_item =
+            r#"{"shown":1,"made":1,"searches":[{"key":1,"name":"Search 1","by":"item"}]}"#;
+        let url = format!(
+            "{}#{}",
+            desk.url,
+            by_item
+                .bytes()
+                .map(|b| format!("%{b:02X}"))
+                .collect::<String>()
+        );
+        page.navigate("about:blank");
+        page.navigate(&url);
+        page.cdp.until(
+            "!document.getElementById('choose').hidden \
+               && document.querySelectorAll('#choose button').length > 0 \
+               && document.getElementById('by').value === 'item'",
+        );
+        // each ask the page sends from here on, counted
+        page.cdp.eval(
+            "(() => { const fetched = window.fetch; window.asks = 0; \
+               window.fetch = function (url) { if (url === 'ask') window.asks += 1; \
+                 return fetched.apply(this, arguments); }; return true; })()",
+        );
+        page.cdp.hold("*/ask");
+        page.cdp.click(
+            "Array.from(document.querySelectorAll('#choose button')).find((b) => b.dataset.name === 'Standard' && b.dataset.realm === 'pc')",
+        );
+        let (chosen, sent) = held_ask(&mut page);
+        assert_eq!(
+            sent,
+            json!([{ "league": { "realm": "pc", "name": "Standard" } }])
+        );
+        let asked: Value =
+            serde_json::from_str(chosen["params"]["request"]["postData"].as_str().unwrap())
+                .unwrap();
+        page.cdp.let_go(&chosen);
+        page.cdp.until(
+            "!document.getElementById('list').hidden \
+               && document.querySelectorAll('#body .row').length > 0",
+        );
+        let seen = page.cdp.eval(
+            "(() => { const v = Drawer.view(); return { first: v.first, shown: v.shown, \
+               held: Drawer.holds(v.first, v.first + v.shown - 1), \
+               rows: Math.round(document.getElementById('spacer').offsetHeight / v.h), \
+               top: document.getElementById('list').scrollTop }; })()",
+        );
+        let shown = seen["shown"].as_u64().unwrap();
+        assert!(
+            seen["rows"].as_u64().unwrap() > shown,
+            "{width} x {height}: the list is longer than its view: {seen}"
+        );
+        assert_eq!(seen["top"], json!(0), "{width} x {height}: no scroll made");
+        assert!(
+            asked["rows"]["count"].as_u64().unwrap() > shown,
+            "{width} x {height}: the league's ask wants more rows than the view shows: {asked} {seen}"
+        );
+        assert_eq!(
+            seen["held"],
+            json!(true),
+            "{width} x {height}: every row in view is drawn: {seen}"
+        );
+        assert_eq!(
+            page.cdp.eval("window.asks"),
+            json!(1),
+            "{width} x {height}: no other ask is sent"
+        );
+    }
+}
+
+/// What the list says of itself stands over it, out of what scrolls: a
+/// filter the search does not run, and a search that matches nothing,
+/// are said beside the list, never left to a list drawn without them or
+/// a blank one. A total picked into a group made a weighted sum, its
+/// bound typed (read, and not run): the notice
+/// says what `POST /ask` says, in a told's colour, and stands whole in
+/// the list's pane with the long tab's list scrolled to its end; at
+/// 800 x 600 every pane still ends in the window and the list keeps rows
+/// to show. The line removed, the notice is gone; a name nothing holds
+/// says no item matches.
+#[test]
+fn what_the_list_leaves_out_is_said_over_it_and_gone_with_the_line() {
+    let (_scratch, desk, mut page) = opened("says", &["--league", "Standard"], 1000, 600);
+    const SAYS: &str = "document.getElementById('says')";
+    open_bulk(&mut page);
+    page.cdp.click(STATS);
+    page.cdp
+        .until(&format!("{LONE_FINDER} !== null && !{LONE_FINDER}.hidden"));
+    pick(&mut page, &desk, LONE_FINDER, "total to fire", FIRE_TOTAL);
+    let min = "document.querySelector('[data-input=\"2.min\"]')";
+    page.cdp.until(&format!("document.activeElement === {min}"));
+    let kind = "document.querySelector('.stat-group[data-key=\"1\"] .kind')";
+    page.cdp.eval(&format!("{kind}.focus(); true"));
+    page.cdp.type_ahead('w');
+    let bound = "document.querySelector('[data-input=\"1.min\"]')";
+    page.cdp
+        .until(&format!("{kind}.value === 'weight' && {bound} !== null"));
+    page.cdp.click(bound);
+    page.cdp.keys("60");
+    page.cdp.until(&format!(
+        "!{SAYS}.hidden && {SAYS}.textContent.includes('is not run')"
+    ));
+    let answered = desk.ask(&json!({ "address": address(&mut page) }));
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "Array.from({SAYS}.children, (p) => p.textContent)"
+        )),
+        answered["body"]["drawn"]["says"],
+        "the notice says what the window says"
+    );
+    let told = "document.querySelector('.line.stat[data-key=\"2\"] .told')";
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "[getComputedStyle({SAYS}).color === getComputedStyle({told}).color, \
+              {told}.closest('.line').classList.contains('off')]"
+        )),
+        json!([true, true]),
+        "the notice is in the colour of the line's told, which does not run"
+    );
+
+    let stands = |page: &mut Page, at: &str| {
+        page.cdp
+            .eval(&format!("{LIST}.scrollTop = {LIST}.scrollHeight; true"));
+        let seen = page.cdp.eval(&format!(
+            "(() => {{ const box = (el) => el.getBoundingClientRect(); \
+               const says = box({SAYS}), list = box({LIST}), pane = box(document.getElementById('list-pane')); \
+               const hit = document.elementFromPoint(says.left + 4, says.top + 4); \
+               return {{ inPane: says.top >= pane.top && says.bottom <= pane.bottom, \
+                 overList: says.bottom <= list.top, seen: says.height > 0 && {SAYS}.contains(hit), \
+                 atEnd: {LIST}.scrollTop > 0 && {LIST}.scrollTop + {LIST}.clientHeight >= {LIST}.scrollHeight - 1, \
+                 panes: Array.from(document.querySelectorAll('main > .pane'), (p) => box(p).bottom <= innerHeight && box(p).right <= innerWidth), \
+                 rows: Math.floor({LIST}.clientHeight / Drawer.view().h) }}; }})()"
+        ));
+        assert_eq!(
+            [
+                &seen["inPane"],
+                &seen["overList"],
+                &seen["seen"],
+                &seen["atEnd"]
+            ],
+            [&json!(true); 4],
+            "{at}: the notice stands whole in the pane, over the list scrolled to its end: {seen}"
+        );
+        assert!(
+            seen["panes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|p| p == &json!(true)),
+            "{at}: a pane ends past the window: {seen}"
+        );
+        assert!(
+            seen["rows"].as_u64().unwrap() >= 5,
+            "{at}: the list keeps rows to show: {seen}"
+        );
+    };
+    stands(&mut page, "1000 x 600");
+    size(&mut page, 800, 600);
+    stands(&mut page, "800 x 600");
+    size(&mut page, 1000, 600);
+
+    page.cdp
+        .click("document.querySelector('.line.stat[data-key=\"2\"] .remove')");
+    page.cdp.until(&format!(
+        "{SAYS}.hidden && {SAYS}.children.length === 0 \
+           && document.querySelector('.line.stat[data-key=\"2\"]') === null"
+    ));
+
+    page.cdp.click(NAME);
+    page.cdp.keys("no such item at all");
+    page.cdp.until(&format!(
+        "!{SAYS}.hidden && document.getElementById('counted').textContent === '0 items'"
+    ));
+    let answered = desk.ask(&json!({ "address": address(&mut page) }));
+    assert_eq!(answered["body"]["drawn"]["items"], json!(0));
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "Array.from({SAYS}.children, (p) => p.textContent)"
+        )),
+        answered["body"]["drawn"]["says"],
+        "a search that matches nothing says so"
+    );
+}
+
+/// A search's tab is a control the keyboard reaches, and it says how a
+/// search is renamed. With three searches and the focus nowhere, the Tab key
+/// alone reaches the second search's tab, Enter shows it; Tab twice more
+/// reaches the third's (past the second's close), and Space shows it.
+/// F2 puts its name in a box with the focus, typed text and Enter name
+/// it and give the focus back to the tab; F2 again and Escape leave the
+/// name as it was. The tab's tooltip says its name and both ways to
+/// rename it.
+#[test]
+fn a_searchs_tab_is_reached_shown_and_named_by_the_keys() {
+    let (_scratch, desk, mut page) = opened("tabkeys", &["--league", "Standard"], 1000, 600);
+    page.cdp.click(ADDS);
+    shown(&mut page, &desk, "2");
+    page.cdp.click(ADDS);
+    shown(&mut page, &desk, "3");
+    page.cdp.click(&tab("1"));
+    shown(&mut page, &desk, "1");
+    page.cdp.eval("document.activeElement.blur(); true");
+    let on = |page: &mut Page, key: &str| {
+        page.cdp
+            .eval(&format!("document.activeElement === {}", tab(key)))
+            == json!(true)
+    };
+
+    let mut presses = 0;
+    while !on(&mut page, "2") {
+        assert!(presses < 8, "the Tab key never reaches the second tab");
+        page.cdp.press("Tab");
+        presses += 1;
+    }
+    page.cdp.keys("\r");
+    shown(&mut page, &desk, "2");
+    assert!(on(&mut page, "2"), "the tab keeps the focus");
+    page.cdp.press("Tab");
+    page.cdp.press("Tab");
+    assert!(on(&mut page, "3"), "past the second tab's close, the third");
+    page.cdp.keys(" ");
+    shown(&mut page, &desk, "3");
+
+    let title = page.cdp.eval(&format!("{}.title", tab("3")));
+    let title = title.as_str().expect("a tooltip");
+    assert!(
+        title.starts_with("Search 3") && title.contains("Double-click") && title.contains("F2"),
+        "{title}"
+    );
+
+    let box_of = format!("{}.querySelector('.naming')", tab("3"));
+    let name_of = format!("{}.querySelector('.name')", tab("3"));
+    page.cdp.press("F2");
+    page.cdp.until(&format!(
+        "{box_of} !== null && document.activeElement === {box_of}"
+    ));
+    page.cdp.keys("Keyed\r");
+    page.cdp.until(&format!(
+        "{box_of} === null && {name_of}.textContent === 'Keyed'"
+    ));
+    assert!(on(&mut page, "3"), "Enter gives the focus back to the tab");
+    shown(&mut page, &desk, "3");
+    let before = address(&mut page);
+    page.cdp.press("F2");
+    page.cdp.until(&format!("{box_of} !== null"));
+    page.cdp.keys("Gone");
+    page.cdp.press("Escape");
+    page.cdp.until(&format!(
+        "{box_of} === null && {name_of}.textContent === 'Keyed'"
+    ));
+    assert!(on(&mut page, "3"), "Escape gives the focus back to the tab");
+    shown(&mut page, &desk, "3");
+    assert_eq!(address(&mut page), before, "Escape names nothing");
+}
+
+/// A cell its column cuts short shows its whole text as its tooltip,
+/// every column's, so no cut text is beyond reading. The long item's name is wider than
+/// its column at 800 x 600, and its tooltip is the whole name; every
+/// cell drawn that holds a text has it as its tooltip, and a blank cell
+/// none.
+#[test]
+fn a_cell_cut_short_shows_its_whole_text_as_its_tooltip() {
+    let (_scratch, _desk, mut page) = opened_as(
+        "cut",
+        &[long_item()],
+        &["--league", "Standard"],
+        800,
+        600,
+        Page::blank,
+    );
+    let cards = head(harness::CARDS_TAB);
+    page.cdp.until(&format!("{cards} !== null"));
+    page.cdp.click(&cards);
+    page.cdp.until(&format!("{} !== null", item("k-long")));
+    let name = format!("{}.querySelector('.cell')", item("k-long"));
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "[{name}.scrollWidth > {name}.clientWidth, {name}.title === {name}.textContent, \
+              {name}.textContent.startsWith('Wailing Hymn')]"
+        )),
+        json!([true, true, true]),
+        "the name is cut short and its tooltip is its whole text"
+    );
+    let cells = page.cdp.eval(
+        "(() => { const cells = Array.from(document.querySelectorAll('#body .row.item .cell')); \
+           return { cells: cells.length, \
+             off: cells.filter((c) => c.textContent === '' ? c.hasAttribute('title') : c.title !== c.textContent).length }; })()",
+    );
+    assert!(cells["cells"].as_u64().unwrap() > 2, "{cells}");
+    assert_eq!(
+        cells["off"],
+        json!(0),
+        "a cell's tooltip is not its text: {cells}"
     );
 }

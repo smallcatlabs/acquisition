@@ -70,20 +70,57 @@ impl World {
     }
 
     /// The document after `acts`, a JSON list, on `address`, with every
-    /// row of the list wanted.
+    /// row of the list wanted. Each act on a search is made on the search
+    /// `address` shows, as a page that drew it makes it ([`on_shown`]),
+    /// and is written here bare.
     pub fn after(&mut self, address: &str, acts: &str) -> Document {
+        let acts = serde_json::from_str::<serde_json::Value>(acts).unwrap();
         let ask = serde_json::json!({
             "address": address,
-            "acts": serde_json::from_str::<serde_json::Value>(acts).unwrap(),
+            "acts": on_shown(address, &acts),
             "rows": { "at": { "row": 0 }, "count": 500 },
         });
         self.ask(&ask.to_string())
     }
 }
 
-/// The address of a window standing in Alice's pc Standard.
+/// The acts of the window's own, which name no search they are made on.
+const OWN: [&str; 5] = [
+    "league",
+    "add_search",
+    "show_search",
+    "name_search",
+    "close_search",
+];
+
+/// `acts`, a JSON list, as a page that drew the document at `address`
+/// sends them: each act on a search made on the search the address
+/// shows (`Act::On`), each of the window's own as it is.
+pub fn on_shown(address: &str, acts: &serde_json::Value) -> serde_json::Value {
+    let shown = State::read(address).shown().to_string();
+    let acts = acts.as_array().expect("a list of acts");
+    acts.iter()
+        .map(|act| {
+            let own = match act {
+                serde_json::Value::String(name) => OWN.contains(&name.as_str()),
+                serde_json::Value::Object(one) => {
+                    one.keys().all(|name| OWN.contains(&name.as_str()))
+                }
+                _ => false,
+            };
+            match own {
+                true => act.clone(),
+                false => serde_json::json!({ "on": { "search": shown, "act": act } }),
+            }
+        })
+        .collect()
+}
+
+/// The address of a window standing in Alice's pc Standard, as the
+/// window writes it: one search, as the window opens.
 pub fn standard() -> String {
-    r#"{"league":{"realm":"pc","name":"Standard"},"searches":[{"name":"Search"}]}"#.to_string()
+    r#"{"league":{"realm":"pc","name":"Standard"},"shown":1,"made":1,"searches":[{"key":1,"name":"Search 1"}]}"#
+        .to_string()
 }
 
 pub fn state(document: &Document) -> State {

@@ -1,8 +1,8 @@
 //! The verbs every frontend asks, built once (C46: every frontend is an
 //! adapter): what needs the daemon and the store together, and what
 //! every verb shares — who is asking, the account, the opener, the world.
-//! The CLI and the MCP call these and render or serialise what they get
-//! back; the GUI's routes will too. In `pricing.rs`'s image: typed
+//! Every frontend calls these and renders or serialises what it gets
+//! back. In `pricing.rs`'s image: typed
 //! inputs, typed documents out, nothing printed, no account resolved
 //! inside a verb.
 //!
@@ -42,6 +42,9 @@
 //! - [`saved`]: the saved search in the world's user file (C167): its
 //!   list, its show, its one write shape and its clear, and the request
 //!   a `--saved` runs.
+//! - [`backup`]: an account's files and the world's saved searches
+//!   copied out and put back (C35, C201).
+//! - [`words`]: words over a document that take the protocol's realm.
 //!
 //! Every field of a value a verb takes is public, so a test builds one
 //! over a fixture store with no environment.

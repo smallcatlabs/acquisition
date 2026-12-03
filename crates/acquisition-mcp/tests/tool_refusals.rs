@@ -124,10 +124,11 @@ fn a_tool_refusal_is_a_result_marked_is_error_with_its_kind() {
         "{doc}"
     );
 
-    // An account no login made, on every tool that selects one: the
-    // protocol's word for it (C121), the
-    // known names as accounts.
+    // An account no login made, on every tool that selects one, a job's
+    // among them: the protocol's word for it (C121), a result and never a
+    // JSON-RPC error, the accounts known as accounts.
     for (tool, mut args) in [
+        ("submit_job", json!({ "kind": "profile" })),
         ("tabs", json!({})),
         ("characters", json!({})),
         ("store_status", json!({})),
@@ -142,7 +143,11 @@ fn a_tool_refusal_is_a_result_marked_is_error_with_its_kind() {
     ] {
         args["account"] = json!("GERWARIK");
         let doc = refusal(&mut mcp, tool, args, "unknown_account");
-        assert_eq!(doc["accounts"], json!([USER]), "{tool}: {doc}");
+        assert_eq!(
+            harness::usernames(&doc["accounts"]),
+            [USER],
+            "{tool}: {doc}"
+        );
     }
 
     // A league the policy does not cover: refused in the planner's words,
@@ -246,36 +251,10 @@ fn a_tool_refusal_is_a_result_marked_is_error_with_its_kind() {
     let error = mcp.expect_rpc_error("job_status", json!({ "id": 999 }));
     assert_eq!(error["data"]["kind"], "unknown_job", "{error}");
     assert_eq!(error["message"], "no job 999", "{error}");
-    // the daemon tells the account kinds apart alike (C121): a
-    // name no login made, and an account the index holds with no session
-    for (account, kind) in [("GERWARIK", "unknown_account"), (USER, "not_logged_in")] {
-        let error = mcp.expect_rpc_error(
-            "submit_job",
-            json!({ "kind": "profile", "account": account }),
-        );
-        assert_eq!(error["data"]["kind"], kind, "{account}: {error}");
-    }
-    // the daemon's sentence in the request's words, then this server's
-    // way on by the kind, as for the verbs' own refusal
-    let error = mcp.expect_rpc_error(
-        "submit_job",
-        json!({ "kind": "profile", "account": "GERWARIK" }),
-    );
-    assert_eq!(
-        error["message"], "no account matches \"GERWARIK\" (see `accounts`)",
-        "{error}"
-    );
-    // the way the words name reaches the agent by this route too: the
-    // accounts' list, in the error's data beside its kind
-    assert_eq!(
-        error["data"]["offers"],
-        json!([{
-            "request": {},
-            "says": "the accounts this machine has logged into",
-            "tool": "accounts",
-        }]),
-        "{error}"
-    );
+    // the daemon judges the session alone (C121): an account the index
+    // holds with no session live is its refusal, with its kind
+    let error = mcp.expect_rpc_error("submit_job", json!({ "kind": "profile" }));
+    assert_eq!(error["data"]["kind"], "not_logged_in", "{error}");
 }
 
 /// C127 (one list of the kinds a client may submit): `submit_job`'s
@@ -296,8 +275,8 @@ fn every_tool_refuses_an_argument_it_does_not_take() {
     assert!(tools.len() >= 27, "tools/list returned {}", tools.len());
     for tool in tools {
         let name = tool["name"].as_str().unwrap().to_string();
-        // `search` reads its request with the search crate's own reader
-        // (H1), which refuses a key it does not know as a tree
+        // `search` reads its request with the search crate's own reader,
+        // which refuses a key it does not know as a tree
         let kind = if name == "search" {
             "tree"
         } else {
@@ -315,6 +294,7 @@ fn every_tool_refuses_an_argument_it_does_not_take() {
 fn submit_jobs_kind_names_the_kinds_the_daemons_refusal_lists() {
     let scratch = harness::scratch("mcp-kinds");
     let base = scratch.0.clone();
+    harness::known(&base, "Alice#1234");
     let mut mcp = Mcp::start(&base, &[]);
     let _daemon = spawn_daemon(&base, &[]);
     let deadline = Instant::now() + Duration::from_secs(120);
@@ -606,7 +586,11 @@ fn every_offer_a_refusal_makes_is_answered_as_sent_back() {
     // a typo'd account: the same call as each name, its own kind (C121)
     let asked = json!({ "account": "Alicia#1234", "realm": "xbox", "league": "Allflame" });
     let doc = refusal(&mut mcp, "tabs", asked.clone(), "unknown_account");
-    assert_eq!(doc["accounts"], json!([USER, "Bob#5678"]), "{doc}");
+    assert_eq!(
+        harness::usernames(&doc["accounts"]),
+        [USER, "Bob#5678"],
+        "{doc}"
+    );
     let offers = doc["offers"].as_array().unwrap();
     // the call as each name, then the accounts' list, which is answered
     assert_eq!(offers.len(), 3, "{doc}");

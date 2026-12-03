@@ -43,9 +43,10 @@ pub struct RailsStatus {
 /// Times are unix seconds on the daemon's wall clock.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ClosedRoute {
-    /// The limiter's endpoint key: the route and the account it is for
-    /// (`stash@Alice#1234`), so one closure holds every tab and substash
-    /// of that account in every league.
+    /// The limiter's endpoint key: the route and the id of the account it
+    /// is for (`stash@<account id>`, C211), so one closure holds every tab
+    /// and substash of that account in every league, whatever the account
+    /// is named.
     pub route: String,
     /// The invalid answers in a row when it last closed: five at the
     /// first closure, one more for each trial that failed.

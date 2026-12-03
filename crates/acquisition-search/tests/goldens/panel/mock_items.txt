@@ -1,0 +1,238 @@
+# golden panel/mock_items: each mock item's panel (crates/acquisition-daemon/src/mock-items.json), a line its kind and its text, a space that ends a row `·`, `--` between two blocks. Regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
+
+== 21abf69498b2822dca121f574d5edeb1e5094585835d141aa0a9804c93150033 · Alpha's Howl · Sinner Tricorne (Unique)
+property      Evasion Rating: 690
+--
+item_level    Item Level: 85
+requirement   Requires Level 70, 138 Dex, 155 Int
+--
+explicit      +2 to Level of Socketed Aura Gems
+explicit      87% increased Evasion Rating
+explicit      +25% to Cold Resistance
+explicit      Cannot be Frozen
+explicit      25% chance to Avoid being Chilled
+explicit      16% increased Mana Reservation Efficiency of Skills
+--
+flavour       Nature respects the strong
+              And paints the snow red
+              With the blood of the weak
+
+== 83653ccbf5b9228450c31ccfff18c7d70a1f4d369b703c0b62e938296240b13c · Seven-League Step · Rawhide Boots (Unique)
+property      Evasion Rating: 13
+--
+item_level    Item Level: 81
+--
+explicit      50% increased Movement Speed
+--
+flavour       "Death can be outrun with these, but beware!
+              In running from death, you may forget to live."
+              - Icius Perandus, Antiquities Collection, Item 202
+
+== StashHoarder-inv-item1 · Fake Item 1 (Normal)
+
+
+== StashHoarder-inv-item2 · Fake Item 2 (Normal)
+
+
+== StashHoarder-inv-item3 · Fake Item 3 (Normal)
+
+
+== 19ae55aa95f410a20763547ba18f36841612ac41c13ffe3e28e92e9d8de03567 · Mirror Shard (Currency)
+property      Stack Size: 7/20
+--
+descr         A stack of 20 shards becomes a Mirror of Kalandra.
+
+== cur1-item1 · Fake Item 1 (Normal)
+
+
+== cur1-item2 · Fake Item 2 (Normal)
+
+
+== 51e6c1055b1d94f8c53921012d459ec5d2f4e353f674f4b03192c79375c4c682 · Empyrean Knot · Coral Ring (Rare)
+item_level    Item Level: 83
+requirement   Requires Level 64
+--
+implicit      +22 to maximum Life
+--
+explicit      +16 to Strength
+explicit      +78 to maximum Life
+explicit      +66 to maximum Mana
+explicit      +15% to all Elemental Resistances
+explicit      +15% to Cold and Chaos Resistances
+
+== 23e1a67b5ab2bae129a4ba005c112daa706795a92b5469a0a2791e845abf26f3 · Doryani's Prototype · Saint's Hauberk (Unique)
+property      Quality: +20%
+property      Armour: 1659
+property      Energy Shield: 286
+--
+item_level    Item Level: 85
+requirement   Requires Level 80, 111 Str, 114 Dex, 126 Int
+--
+explicit      191% increased Armour and Energy Shield
+explicit      +89 to maximum Life
+explicit      Deal no Non-Lightning Damage
+explicit      Armour also applies to Lightning Damage taken from Hits
+explicit      Lightning Resistance does not affect Lightning Damage taken
+explicit      Nearby Enemies have Lightning Resistance equal to yours
+--
+flavour       "This was the first step in some grand design,·
+              lost to the ages, now ours to decipher."·
+              - Dominus, High Templar
+
+== 17472696bdf33012a202646d0b8803f34b0302a265e6653f7f321ef07d00b571 · Faster Attacks Support (Gem)
+property      Attack, Support
+property      Level: 21 (Max)
+property      Cost & Reservation Multiplier: 110%
+property      Quality: +20%
+--
+requirement   Requires Level 72, 114 Dex
+--
+secDescr      Supports attack skills.
+--
+explicit      Supported Skills have 55% increased Attack Speed
+--
+corrupted     Corrupted
+--
+descr         This is a Support Gem. It does not grant a bonus to your character, but to skills in sockets connected to it. Place into an item socket connected to a socket containing the Skill Gem you wish to augment. Right click to remove from a socket.
+
+== e7faac8c5a32ed515872d051c1943d02366126bd8bc959ee1aae80a4e26d84bb · Smite (Gem)
+property      Lightning, Melee, Attack, AoE, Duration, Strike, Aura
+property      Level: 20 (Max)
+property      Cost: 12 Mana
+property      Attack Speed: 85% of base
+property      Attack Damage: 488.6% of base
+property      Effectiveness of Added Damage: 488%
+property      Quality: +20%
+--
+requirement   Requires Level 70, 98 Str, 68 Int
+--
+secDescr      Performs a melee attack, and causes lightning to strike a nearby enemy, dealing damage in an area. Each target can only be hit once by this skill. Hitting an enemy grants an aura for a duration. Requires a Sword, Axe, Mace, Sceptre, Staff or Unarmed.
+--
+explicit      50% of Physical Damage Converted to Lightning Damage
+explicit      Base duration is 4.00 seconds
+explicit      10% less Area Damage
+explicit      Base radius is 2.1 metres
+explicit      Base Aura radius is 4.2 metres
+explicit      Lightning strikes 1 target within 5 metres
+explicit      Aura grants 12 to 220 added Lightning Damage
+explicit      Aura grants 19% chance to Shock
+--
+descr         Place into an item socket to gain this skill. Right click to remove from a socket.
+
+== 3dd01678f9abffdc92bacd8c0000ce8ca301c12312e471eae49f36315d9dfdc0 · Awakened Elemental Damage with Attacks Support (Gem)
+property      Attack, Support
+property      Level: 5 (Max)
+property      Cost & Reservation Multiplier: 130%
+property      Quality: +20%
+--
+requirement   Requires Level 80, 79 Str, 55 Int
+--
+secDescr      Supports attack skills.
+--
+explicit      10% increased Elemental Damage with Attack Skills
+explicit      Supported Attack Skills deal 39% more Elemental Damage
+explicit      Elemental Damage from Supported Skills cannot be Reflected
+--
+corrupted     Corrupted
+--
+descr         This is a Support Gem. It does not grant a bonus to your character, but to skills in sockets connected to it. Place into an item socket connected to a socket containing the Skill Gem you wish to augment. Right click to remove from a socket.
+
+== a52a2cd2e5b3b2c924cfb140b5d02206a1074203305607ad3f49a4338a2c6944 · Multistrike Support (Gem)
+property      Attack, Melee, Support
+property      Level: 20 (Max)
+property      Cost & Reservation Multiplier: 150%
+property      Quality: +20%
+--
+requirement   Requires Level 70, 70 Str, 48 Dex
+--
+secDescr      Supports melee attack skills, making them repeat twice when used, targeting a random enemy each time. Cannot support Vaal skills, channelling skills, travel skills, retaliation skills or triggered skills.
+--
+explicit      Supported Skills Repeat 2 additional times
+explicit      Supported Skills have 44% more Melee Attack Speed
+explicit      Supported Skills deal 20% less Attack Damage
+explicit      Supported Skills deal 10% increased Melee Damage
+explicit      First Repeat of Supported Skills deals 22% more Damage
+explicit      Second Repeat of Supported Skills deals 44% more Damage
+--
+descr         This is a Support Gem. It does not grant a bonus to your character, but to skills in sockets connected to it. Place into an item socket connected to a socket containing the Skill Gem you wish to augment. Right click to remove from a socket.
+
+== edbee5a2afd0421568f273c83bad980628c36b50ee86231b09f78baff57bb7ec · Ruthless Support (Gem)
+property      Slam, Support, Melee, Attack, Strike
+property      Level: 20 (Max)
+property      Cost & Reservation Multiplier: 120%
+property      Quality: +16%
+--
+requirement   Requires Level 70, 111 Str
+--
+secDescr      Supports melee strike or slam skills. Every third time you use a supported attack, that use of the skill will be more powerful.
+--
+explicit      Every third Attack with Supported Melee Attacks deals a Ruthless Blow
+explicit      Ruthless Blows with Supported Skills deal 98% more Melee Damage
+explicit      Ruthless Blows with Supported Skills deal 98% more Damage with
+              Ailments caused by Melee Hits
+explicit      Ruthless Blows with Supported Skills have a base Stun Duration of 0.8 seconds
+explicit      Supported Skills deal 8% increased Attack Damage
+--
+corrupted     Corrupted
+--
+descr         This is a Support Gem. It does not grant a bonus to your character, but to skills in sockets connected to it. Place into an item socket connected to a socket containing the Skill Gem you wish to augment. Right click to remove from a socket.
+
+== 9ce07db01152a701b6aca7f2288d6ea2cf5b8a51c84337a1e1a8525e2142c75d · Awakened Added Lightning Damage Support (Gem)
+property      Lightning, Support
+property      Level: 5 (Max)
+property      Cost & Reservation Multiplier: 120%
+property      Quality: +20%
+--
+requirement   Requires Level 80, 126 Int
+--
+secDescr      Supports any skill that hits enemies.
+--
+explicit      +1 to Level of Supported Lightning Skill Gems
+explicit      Supported Skills have 24 to 449 added Lightning Damage
+explicit      Supported Skills deal 10% increased Lightning Damage
+--
+corrupted     Corrupted
+--
+descr         This is a Support Gem. It does not grant a bonus to your character, but to skills in sockets connected to it. Place into an item socket connected to a socket containing the Skill Gem you wish to augment. Right click to remove from a socket.
+
+== dump-item2 · Fake Item 2 (Normal)
+
+
+== dump-item3 · Fake Item 3 (Normal)
+
+
+== dump-item4 · Fake Item 4 (Normal)
+
+
+== 3c7ca2f1050c2cf5245df59b525c84f267e7ea3e363eeec45ac5fa4723033d6b · Dark Realm · Map (Tier 16) (Rare)
+property      Item Quantity: +52%
+property      Item Rarity: +31%
+property      Monster Pack Size: +20%
+--
+monster_level Monster Level: 83
+item_level    Item Level: 83
+--
+implicit      Map contains Drox's Citadel
+              Item Quantity increases amount of Rewards Drox drops by 20% of its value
+--
+explicit      Area has increased monster variety
+explicit      Players are Cursed with Temporal Chains
+explicit      Monsters deal 106% extra Physical Damage as Cold
+explicit      Players have 30% less Armour
+explicit      Players have 40% reduced Chance to Block
+--
+descr         Travel to a Map of this tier or lower by using this in a personal Map Device. Maps can only be used once.·
+
+== c52162ffb438d0c790709f2c116ca853509c6adacb4757dbeed847d9f9c7b2a1 · Ghoul Joy · Viridian Jewel (Rare)
+item_level    Item Level: 75
+--
+explicit      16% increased Totem Damage
+explicit      12% increased Global Accuracy Rating
+explicit      7% increased maximum Life
+--
+descr         Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.
+--
+note          ~price 10 chaos
+
+== old1-item1 · Fake Item 1 (Normal)
+

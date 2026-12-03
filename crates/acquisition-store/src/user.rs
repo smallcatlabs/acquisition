@@ -19,7 +19,8 @@
 //! shape alone; the language is the search crate's, which this crate
 //! links none of (C1), so the text a row runs is the verbs' to derive.
 //!
-//! Rulings: `decisions/store.md` (C167, C194, C35, C151); C66's kind trait
+//! Rulings: `decisions/store.md` (C167, C194, C151), and C35 is
+//! `AGENTS.md`'s; C66's kind trait
 //! is [`IntentValue`].
 
 use std::path::{Path, PathBuf};

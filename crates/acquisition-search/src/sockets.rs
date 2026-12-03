@@ -19,7 +19,7 @@
 //!   `A`) is asked for by its word, `abyssal`, as a colour is, and is a
 //!   link group of its own on every item the site has shown (#185); a
 //!   resonator's (`DV`) is a socket no word names, asked for by its base
-//!   (K1).
+//!   (`search/LEDGER.md`, step 8's K1).
 //!
 //! # As built
 //!
@@ -34,7 +34,7 @@
 //! - **A count is an interval** ([`Counted`]): what was read is its floor,
 //!   and each socket that may or may not add to it — an element that was
 //!   no socket, a socket whose colour or group could not be read — widens
-//!   its ceiling by one (rule 8 of the plan, in the unit of one socket).
+//!   its ceiling by one (rule 8 of the crate, in the unit of one socket).
 //!   A comparison on it is decided when the whole interval agrees and
 //!   undecided otherwise (`Counted::truth`); the value is established
 //!   when the interval is one number, which is when it sorts and sums as

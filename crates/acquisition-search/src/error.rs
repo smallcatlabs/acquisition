@@ -82,7 +82,7 @@ pub enum ErrorKind {
     Token,
     /// A construct of the language this build does not evaluate yet: an
     /// error of its own, never the unknown-name error, never undecided,
-    /// never an empty answer (the build plan, rule 1).
+    /// never an empty answer (rule 1 of the crate).
     NotBuilt,
     /// A trade site input that does not decode — not a search URL, not
     /// an id, not the query JSON — or one the import refuses by name, a

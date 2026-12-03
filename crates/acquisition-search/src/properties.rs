@@ -1,46 +1,36 @@
-//! The property fields (C114, C101, C106, `decisions/trade.md`;
-//! `search/TRADE-PLAN.md` at `77666ea4`): every numeric property the trade
-//! site's filters read, a field named by its displayed name — `quality`,
-//! `attacks_per_second`, `wings_revealed.of` — defined once, in one table,
-//! and read by one reader. The quality-normalised defences, `armour.q20` and
-//! its three kin (S26), and a map's tier, `map_tier`, over its base type, are
-//! rows of the same table. No general accessor (C101): a property is reached
-//! by a row, and a row is reviewed reference data.
-//!
-//! # Rulings held here
-//!
-//! - **C114** (displayed names, one table): The table is
-//!   `reference/properties-v1.toml`; its header carries the rules a
-//!   reviewer reads — what a row means, the one status, the q20 rule and
-//!   what it was measured against — and `--describe fields` prints each
-//!   field with its definition and the table's version (C106's clause
-//!   (c)). The names the catalogue spells (`trade-catalogue-v1.toml`) are
-//!   the table's: the catalogue's loader refuses one this build does not
-//!   know (`trade::catalogue`).
-//! - **S26** (the q20 rule): The site's figure for a defence is the
-//!   display with the item's quality taken out and 20 % put in, and the
-//!   display itself at 20 % or more or under the enchant that drops
-//!   quality — within one, since the site works from the roll the display
-//!   rounded: equal on 1,148 of 1,313 captured rows and one off on 165,
-//!   equal on 32 of the fetch census's 37 (`tests/properties.rs`). So the
-//!   field is the rule, rounded half up, and never claims to be the
-//!   site's number.
+//! The property fields (C114, C101, C106, `decisions/trade.md`): every
+//! numeric property the trade site's filters read, a field named by its
+//! displayed name — `quality`, `attacks_per_second`, `wings_revealed.of` —
+//! defined once, in one table, and read by one reader. The
+//! quality-normalised defences, `armour.q20` and its three kin (S26), and a
+//! map's tier, `map_tier`, over its base type, are rows of the same table.
+//! No general accessor (C101): a property is reached by a row, and a row is
+//! reviewed reference data.
 //!
 //! # As built
 //!
-//! - **The table is compiled in** and parsed once, on first use
-//!   ([`table`]). The loader checks what a reviewer would: the version this
-//!   build expects ([`PROPERTY_TABLE_VERSION`]), a source, every name once,
-//!   one the language parses as a field and none the language already has
-//!   — a field, a word it reads in a field's place, `pseudo.`,
-//!   every row reading what its `reads` takes and nothing it does not, an
-//!   array the deriver keeps properties under, a property name given and
-//!   none twice, no two rows reading one value the same way, the rows
-//!   the search's own values read by name (`quality`,
-//!   `attacks_per_second`), a definition. A table that fails is a
-//!   build defect surfaced as [`PropertyTableError`] to whoever asks —
-//!   no corpus is loaded over it (`corpus.rs`) — never a partial table.
-//! - **One reader, at the property's grain (rule 8 of the plan).** What a
+//! - **The table is `reference/properties-v1.toml`**, a reference table as
+//!   the crate's doc states one ([`table`]); its header carries what a row
+//!   means, the one status, the q20 rule and what it was measured against,
+//!   and `--describe fields` prints each field with its definition and the
+//!   table's version. The names the catalogue spells
+//!   (`trade-catalogue-v1.toml`) are the table's: the catalogue's loader
+//!   refuses one this build does not know (`trade::catalogue`). The
+//!   loader's own checks: the version ([`PROPERTY_TABLE_VERSION`]), a
+//!   source, every name once, one the language parses as a field and none
+//!   the language already has — a field, a word it reads in a field's
+//!   place, `pseudo.`, every row reading what its `reads` takes and nothing
+//!   it does not, an array the deriver keeps properties under, a property
+//!   name given and none twice, no two rows reading one value the same
+//!   way, the rows the search's own values read by name (`quality`,
+//!   `attacks_per_second`), a definition.
+//! - **The q20 rule** (S26): the site's figure for a defence is the display
+//!   with the item's quality taken out and 20 % put in, and the display
+//!   itself at 20 % or more or under the enchant that drops quality —
+//!   within one, since the site works from the roll the display rounded
+//!   (`tests/properties.rs` holds it against the captures). So the field is
+//!   the rule, rounded half up, and never claims to be the site's number.
+//! - **One reader, at the property's grain (rule 8 of the crate).** What a
 //!   field is on an item is `read`'s, and every way of asking it — a
 //!   comparison, `has:`, `undecided( … )`, `--sort`, `--sum`, a count's
 //!   key — asks it (`eval.rs`), so they cannot disagree. A field is lacked
@@ -59,15 +49,13 @@
 //!   names them, and a fraction made of whole numbers alone. A gem's
 //!   experience is the percent cut toward nothing to the units; the q20
 //!   product is rounded half up from a fraction, never from a float.
-//! - **A value two fields read is read once** (rule 10 of the plan). The
+//! - **A value two fields read is read once** (rule 10 of the crate). The
 //!   q20 rows read the `quality` row, and so does the base defence
 //!   percentile (`pseudo.rs`): one maker of what the item's quality is;
 //!   both read a displayed defence by `defence`. The damage fields read
 //!   the `attacks_per_second` row. The q20 rule reads the quality and the
 //!   enchant before either decides, so what is unread of one leaves the
 //!   field open only where the other does not settle it.
-//! - **The version is on the basis** (C98): `properties`, beside the other
-//!   tables'.
 
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -108,7 +96,7 @@ const WORDS: [&str; 7] = [
 /// The rows the search's own values read by name, each with the property
 /// it must read a number of: the quality, by the q20 rows and the
 /// percentile (`pseudo.rs`); the attack speed, by the damage fields. A
-/// value two fields read is read once, by its row (rule 10 of the plan),
+/// value two fields read is read once, by its row (rule 10 of the crate),
 /// so a table without one is refused.
 const QUALITY: &str = "quality";
 /// The row a gem's level is read by, whose mark (`20 (Max)`) says the gem

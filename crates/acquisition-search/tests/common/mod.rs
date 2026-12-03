@@ -1,6 +1,5 @@
 //! Fixture stores for the search's boundary tests, built through the
-//! store's own ingest (`Store::record`), never by writing rows (the build
-//! plan, rule 7).
+//! store's own ingest (`Store::record`), never by writing rows.
 #![allow(dead_code)]
 
 pub mod generated;

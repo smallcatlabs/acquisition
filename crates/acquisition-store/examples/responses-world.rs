@@ -36,7 +36,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut index = Index::load(&mock)?;
     index.record_login(NAME, UUID, false, at, &[])?;
     let facts = index
-        .find(Some(UUID), NAME)
+        .by_id(UUID)
         .ok_or("the index just written names no entry for the account")?
         .facts_path(&mock);
     let mut store = Store::open(&facts)?;

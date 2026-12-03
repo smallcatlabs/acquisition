@@ -11,21 +11,17 @@
 //!   describe one state, and each body is derived as it streams past, so
 //!   no body outlives its item. Nothing is persisted and nothing is cached
 //!   between processes (C98, C48).
-//! - **The basis** names the store, the account, the build — a digest
-//!   of the sources an answer is computed by (`build.rs`; B1,
+//! - **The basis** names what an answer was computed from: the store,
+//!   the account, the build, the facts revision, the derivation's
+//!   version ([`DERIVATION`]) and each table's; `Basis::parts` is the
+//!   one list of them the text reads. The build is a digest of the
+//!   sources an answer is computed by (`build.rs`; B1,
 //!   `search/LEDGER.md`), so that two builds never label different
 //!   answers with one basis, as every evaluator fix did while the
-//!   versions below were all that named one — the facts revision — the
-//!   highest response id, when it was recorded and the facts schema
-//!   beside them — the
-//!   derivation's version ([`DERIVATION`]), the class table's
-//!   (`class.rs`; C106), the category table's and the beast colour
-//!   table's (`category.rs`; C106), the totals table's (`totals.rs`; C94),
-//!   the defence table's (`defences.rs`) and the property table's
-//!   (`properties.rs`; C114). The store is named by twelve hex digits of
-//!   the SHA-256 of its file's canonical path, as C83 names a world (the
-//!   owner's choice): no path in an answer, no migration, and two files of
-//!   one account are two stores. A file moved is another store, which
+//!   versions were all that named one. The store is named by twelve hex
+//!   digits of the SHA-256 of its file's canonical path, as C83 names a
+//!   world (the owner's choice): no path in an answer, no migration, and
+//!   two files of one account are two stores. A file moved is another store, which
 //!   costs a reload; a file deleted and refetched at one path is told by
 //!   when its highest response was recorded (the store's `corpus.rs`).
 //!   Stores that are no file — a test's, in memory — share one name. The
@@ -168,7 +164,9 @@ impl Realm {
     }
 }
 
-/// What an answer is labelled with (C98).
+/// What an answer is labelled with (C98). `Basis::parts` is the one
+/// list of its parts the text reads: the basis line and what a refusal
+/// across a change says moved.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Basis {
     /// The facts file, by a short hash of its canonical path.
@@ -231,81 +229,100 @@ pub(crate) fn utc(epoch: i64) -> String {
     )
 }
 
-impl Basis {
-    /// What differs between this basis and another, each part named
-    /// with both its values: what a refusal across a change says.
-    pub fn against(&self, now: &Basis) -> String {
-        let parts: [(&str, String, String); 14] = [
-            ("store", self.store.clone(), now.store.clone()),
-            ("account", self.account.clone(), now.account.clone()),
-            ("build", self.build.clone(), now.build.clone()),
-            (
-                "snapshot",
-                self.snapshot.response.to_string(),
-                now.snapshot.response.to_string(),
-            ),
-            ("recorded", utc(self.snapshot.at), utc(now.snapshot.at)),
-            (
-                "facts v",
-                self.snapshot.facts_version.to_string(),
-                now.snapshot.facts_version.to_string(),
-            ),
-            (
-                "prices and policy revision",
-                self.intent.to_string(),
-                now.intent.to_string(),
-            ),
-            (
-                "derivation",
-                self.derivation.to_string(),
-                now.derivation.to_string(),
-            ),
-            (
-                "classes v",
-                self.classes.to_string(),
-                now.classes.to_string(),
-            ),
-            (
-                "categories v",
-                self.categories.to_string(),
-                now.categories.to_string(),
-            ),
-            (
-                "beast colours v",
-                self.beast_colours.to_string(),
-                now.beast_colours.to_string(),
-            ),
-            ("totals v", self.totals.to_string(), now.totals.to_string()),
-            (
-                "defences v",
-                self.defences.to_string(),
-                now.defences.to_string(),
-            ),
-            (
-                "currency v",
-                self.currency.to_string(),
-                now.currency.to_string(),
-            ),
-        ];
-        let mut differing: Vec<String> = parts
-            .iter()
-            .filter(|(_, then, now)| then != now)
-            .map(|(name, then, now)| {
-                let gap = if name.ends_with('v') { "" } else { " " };
-                format!("{name}{gap}{then} then, {name}{gap}{now} now")
-            })
-            .collect();
-        if self.notes != now.notes {
-            differing.push(format!(
-                "notes v{} then, notes v{} now",
-                self.notes, now.notes
-            ));
-        }
-        differing.join("; ")
+/// One part of a basis as the text says it: its key in the basis's JSON,
+/// the name it is said by, its value as said, and whether the basis line
+/// says it. The line leaves out the account, which the scope line says,
+/// and when the snapshot was recorded, which the snapshot's id names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct BasisPart {
+    pub(crate) key: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) value: String,
+    pub(crate) in_line: bool,
+}
+
+impl BasisPart {
+    /// The part said with its value: a version's name ends in `v`, which
+    /// its number follows (`facts v9`), any other name a space.
+    pub(crate) fn said(&self) -> String {
+        let gap = if self.name.ends_with('v') { "" } else { " " };
+        format!("{}{gap}{}", self.name, self.value)
     }
 }
 
-/// Where an item sits, by name and id.
+impl Basis {
+    /// Every part of the basis, each once, in the order the text says
+    /// them: the one list the basis line and [`Basis::against`] read, so
+    /// a part added to the struct is said by both or by neither, and a
+    /// test holds it to the struct's own serialization (#376). The intent
+    /// file's revision is said as what it holds, the hand-written prices
+    /// and the sync policy (C146, a count says what it counts), where
+    /// `intent 33` reads as a count nobody can name.
+    pub(crate) fn parts(&self) -> [BasisPart; 16] {
+        let part = |key, name, value: String, in_line| BasisPart {
+            key,
+            name,
+            value,
+            in_line,
+        };
+        let n = |v: u32| v.to_string();
+        [
+            part("store", "store", self.store.clone(), true),
+            part("account", "account", self.account.clone(), false),
+            part("build", "build", self.build.clone(), true),
+            part(
+                "snapshot.response",
+                "snapshot",
+                self.snapshot.response.to_string(),
+                true,
+            ),
+            part("snapshot.at", "recorded", utc(self.snapshot.at), false),
+            part(
+                "snapshot.facts_version",
+                "facts v",
+                self.snapshot.facts_version.to_string(),
+                true,
+            ),
+            part(
+                "intent",
+                "prices and policy revision",
+                self.intent.to_string(),
+                true,
+            ),
+            part("derivation", "derivation", n(self.derivation), true),
+            part("classes", "classes v", n(self.classes), true),
+            part("categories", "categories v", n(self.categories), true),
+            part(
+                "beast_colours",
+                "beast colours v",
+                n(self.beast_colours),
+                true,
+            ),
+            part("totals", "totals v", n(self.totals), true),
+            part("defences", "defences v", n(self.defences), true),
+            part("properties", "properties v", n(self.properties), true),
+            part("currency", "currency v", n(self.currency), true),
+            part("notes", "notes v", n(self.notes), true),
+        ]
+    }
+
+    /// What differs between this basis and another, each part named
+    /// with both its values: what a refusal across a change says.
+    pub fn against(&self, now: &Basis) -> String {
+        self.parts()
+            .iter()
+            .zip(now.parts().iter())
+            .filter(|(then, now)| then.value != now.value)
+            .map(|(then, now)| format!("{} then, {} now", then.said(), now.said()))
+            .collect::<Vec<_>>()
+            .join("; ")
+    }
+}
+
+/// Where an item sits, by name and id. A key added here is added to
+/// `answer::PlaceRead` too, which reads a row's place back and refuses
+/// any key it does not list; `c204_a_rows_place_read_back_is_a_scope_place`
+/// builds one with every key set.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Place {
     pub realm: String,
@@ -1057,7 +1074,7 @@ impl Corpus {
 ///
 /// One slot, keyed on what [`Request::corpus`] loads by — the realm the
 /// request resolves to, a site search's URL's where the scope names none
-/// (K6), and the membership — and checked by [`Corpus::is_current`]
+/// (C113), and the membership — and checked by [`Corpus::is_current`]
 /// before it is handed out, so the store and the account (the basis's
 /// digest and uuid), the facts revision and the intent's are each
 /// compared on every ask; time is never a component. Another scope,
@@ -1160,7 +1177,7 @@ fn realm_needed(held: &[String], account: &str) -> SearchError {
 }
 
 /// What the store's read could not give of a stash tab's type, said once
-/// where the place is read (rule 8 of the plan): GGG's `type` that was no
+/// where the place is read (rule 8 of the crate): GGG's `type` that was no
 /// string is stored as none, and every stash tab has one, so none on a
 /// stash tab is unread — never the known absence a character's item has.
 pub(crate) fn tab_type_unread(place: &Place) -> Option<Unread> {
@@ -1287,7 +1304,56 @@ fn name_sockets(items: &mut [Held]) {
 
 #[cfg(test)]
 mod tests {
-    use super::utc;
+    use super::{Basis, Revision, utc};
+
+    /// Each key the basis serializes to is one part's, once, and each
+    /// part says its own key's value, so a field added to the struct and
+    /// left out of the list, or a part that reads its neighbour, fails
+    /// here (#376).
+    #[test]
+    fn the_parts_are_the_keys_the_basis_serializes() {
+        let basis = Basis {
+            store: "s".into(),
+            account: "a".into(),
+            build: "b".into(),
+            snapshot: Revision {
+                response: 1,
+                at: 2,
+                facts_version: 3,
+            },
+            derivation: 4,
+            classes: 5,
+            categories: 6,
+            beast_colours: 7,
+            totals: 8,
+            defences: 9,
+            properties: 10,
+            intent: 11,
+            currency: 12,
+            notes: 13,
+        };
+        let json = serde_json::to_value(&basis).expect("a basis serializes");
+        let mut keys = Vec::new();
+        for (key, value) in json.as_object().expect("an object") {
+            match value.as_object() {
+                Some(inner) => keys.extend(inner.keys().map(|k| format!("{key}.{k}"))),
+                None => keys.push(key.clone()),
+            }
+        }
+        let mut parts: Vec<String> = basis.parts().iter().map(|p| p.key.to_string()).collect();
+        keys.sort();
+        parts.sort();
+        assert_eq!(parts, keys);
+        for part in basis.parts() {
+            let value = part.key.split('.').fold(&json, |v, k| &v[k]);
+            let said = match (part.key, value.as_str()) {
+                ("snapshot.at", _) => utc(value.as_i64().expect("an epoch")),
+                (_, Some(text)) => text.to_string(),
+                (_, None) => value.to_string(),
+            };
+            assert_eq!(part.value, said, "{}", part.key);
+        }
+    }
 
     /// The calendar is counted by hand, so it is held to dates worked
     /// outside it (Python's `datetime`): the epoch and the second before

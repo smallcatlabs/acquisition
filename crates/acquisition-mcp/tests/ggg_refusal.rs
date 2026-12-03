@@ -52,6 +52,7 @@ fn ggg_mode_never_spawns_a_daemon_for_the_spending_tools() {
     let scratch = harness::scratch("m8g");
     let base = scratch.0.clone();
 
+    seed_ggg_account(&base);
     let mut mcp = Mcp::start(&base, &[("ACQ_PROVIDER", "ggg")]);
 
     // submit_job: no daemon is running and none may be started here, so
@@ -79,7 +80,6 @@ fn ggg_mode_never_spawns_a_daemon_for_the_spending_tools() {
     // owed — so the call reaches the daemon's door. Declaring the intent
     // and compiling the plan are offline in either mode (C41) and raise
     // no daemon either.
-    seed_ggg_account(&base);
     let policy: Value = serde_json::from_str(POLICY).unwrap();
     mcp.expect_ok("set_sync_policy", json!({ "value": policy }));
     let planned = mcp.expect_ok("refresh_plan", json!({}));
@@ -114,7 +114,7 @@ fn ggg_mode_never_spawns_a_daemon_for_the_spending_tools() {
     // The other absence: mock mode, where this server would spawn, under
     // `ACQ_NO_SPAWN=1` — the knob is named, not the policy.
     let mut mcp = Mcp::start(&base, &[("ACQ_NO_SPAWN", "1")]);
-    let msg = mcp.expect_err("submit_job", json!({ "kind": "stashes" }));
+    let msg = mcp.expect_err("submit_job", json!({ "kind": "sleep" }));
     assert!(msg.contains("ACQ_NO_SPAWN"), "{msg}");
     assert!(!msg.contains("never starts one"), "{msg}");
     assert!(

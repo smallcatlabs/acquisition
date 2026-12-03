@@ -3,8 +3,10 @@
 //! C10 ([`client`]), the `acqd` locator ([`locator`], C82), the artifact
 //! comparison against that sibling ([`artifact`], C84), the world
 //! comparison against this process's own (C83; the world itself is the
-//! store's `world.rs`), the bounded frame reader ([`frame`]) and the
-//! typed failures at the door ([`client::ConnectError`]). Every frontend
+//! store's `world.rs`), the bounded frame reader ([`frame`]), the
+//! typed failures at the door ([`client::ConnectError`]) and the door
+//! itself as a machine (`door.rs`, C157), which every door runs through
+//! and whose table of event scripts takes a row per transition. Every frontend
 //! links this crate and the protocol crate; this crate links the protocol
 //! crate, the store and tokio, never the daemon (`acquisition-daemon`) or
 //! the planner, and `tools/arch-check.sh` refuses both edges.

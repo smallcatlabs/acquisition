@@ -87,7 +87,7 @@
 //!   the occurrence. A doubled not is neither, taken out when the group
 //!   is bound, as the slot check reads through one.
 //! - **An occurrence has a number for each place an alternative that
-//!   holds reads** ([`Asked::parts`], `derive::Place`): a sum adds each,
+//!   holds reads** ([`Asked::parts`], `derive::NumberAt`): a sum adds each,
 //!   a largest is the largest of them. The mod's first number and its
 //!   first row's first are one place, read twice and added once; two
 //!   rows' numbers are two, equal or not; and a row whose template
@@ -732,7 +732,7 @@ impl Group {
             }),
             _ => None,
         };
-        // a route is a query this build runs (the plan's rule 5): the together
+        // a route is a query this build runs (the crate's rule 5): the together
         // route sums the selector's slot, and a selector folding has reshaped
         // may name a template that slot is not one of. Where the checker would
         // refuse that sum the count is not applicable, never a refused route.

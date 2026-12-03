@@ -1,4 +1,4 @@
-# The trade catalogue — v1 (C113, K6; src/trade/translate.rs), the trade-URL
+# The trade catalogue — v1 (C113; src/trade/translate.rs), the trade-URL
 # import.
 #
 # Reference data: reviewed by hand, committed, shipped inside the binary
@@ -20,7 +20,7 @@
 # `query.<key>` a top-level key, `<group>.<filter>` a filter, `stats.<type>`
 # a group type, `stat.<category>` a stat id's category; `=<option>` after a
 # key is one option of an option filter whose options land apart.
-# `disposition` is K6's status for the clause when it runs: `exact`,
+# `disposition` is C113's status for the clause when it runs: `exact`,
 # `ambiguous` (runs, with `says` in the report), `unsupported` (the
 # remainder), `listing_only` (no stash meaning; reported). A clause the
 # site sends `disabled` is `disabled` whatever its row says.
@@ -76,7 +76,7 @@
 # the report and `--describe trade` print for the clause, in a reader's
 # words with no citation, given wherever a note is. An option value or key
 # no row names is
-# unsupported by its name (K6), by `query.unknown`.
+# unsupported by its name (C113), by `query.unknown`.
 # `other`, on an ambiguous row alone, is the clause's other reading
 # (C119): the fragment the clause would be read the other way, filled
 # as `lands` is, beside `{term}`, the clause's own text, `{forms}`, the
@@ -92,7 +92,10 @@
 # reading adds and drops against the query as run, each with its route
 # (`answer.rs`).
 #
-# Measured at writing (a script over this file, never a count by eye):
+# Measured at writing (a script over this file, never a count by eye),
+# and held by tests/trade_catalogue.rs (the rows, their statuses, the
+# filters and the fields) and tests/trade_translate.rs (the stat table's
+# pairs and how each translates):
 # 151 rows — 4 for the URL, 11 for the query object's keys, the JSON,
 # what no row names and a range that runs backwards, 93 filters and 6 option rows, 10 for the stat groups
 # (8 types, the disabled and the option-valued filter), 27 for the stats
@@ -104,8 +107,8 @@
 # bound (tests/trade_translate.rs): alone 13,669 exact, 811 ambiguous,
 # 220 unsupported — the two-text ids, every one; with a bound 9,408, 5,072
 # and 220, 4,577 of them by `stat.text.forms`; 292 by `stat.text.wording`;
-# 373 by `stat.text.collision`, its texts read as templates; 14 by
-# `stat.text.many`, a text of two `#` compared by their mean.
+# 14 by `stat.text.many`, a text of three numbers or more, its first
+# compared.
 
 version = 1
 filters = "2026-11-17"
@@ -130,7 +133,7 @@ says = "The league the URL names, or the query JSON carries beside its query, be
 [[row]]
 key = "url.poe2"
 disposition = "unsupported"
-note = "a `/trade2/` URL or the poe2 realm: inbound is PoE1 only (note 36 at `b6197a82`, ruling 5); refused by name before anything is decoded"
+note = "a `/trade2/` URL or the poe2 realm: inbound is PoE1 only (C113; `brainstorming-notes/36-the-road-to-the-agent-release.md` at `b6197a82`, ruling 5); refused by name before anything is decoded"
 says = "A Path of Exile 2 search is not read: only Path of Exile 1 searches are."
 
 [[row]]
@@ -196,7 +199,7 @@ says = "A unique's variant, such as a legacy one, is not read; its name or base 
 [[row]]
 key = "query.unknown"
 disposition = "unsupported"
-note = "a key, a filter, a group type, an option or a value no row names or reads: unsupported by its name, never an error (K6)"
+note = "a key, a filter, a group type, an option or a value no row names or reads: unsupported by its name, never an error (C113)"
 says = "A part of the search this build does not know is reported by name and not run."
 
 [[row]]
@@ -210,7 +213,7 @@ key = "query.sort"
 text = "Sort"
 shape = "option"
 disposition = "listing_only"
-note = "carried by the JSON envelope alone, never by a URL; reported and never applied — the view is the terminal's (K6)"
+note = "carried by the JSON envelope alone, never by a URL; reported and never applied — the view is the terminal's (C113)"
 says = "The site's sort is reported and not applied: order the rows yourself."
 
 [[row]]
@@ -1037,7 +1040,7 @@ key = "misc_filters.alternate_art"
 text = "Alternate Art"
 shape = "option"
 disposition = "unsupported"
-note = "no displayed property or mark names it"
+note = "no displayed property or mark names it: the site reads the item's art, whatever its rarity, which a body names by its icon file alone, and the game data export lists only the uniques' alternate art (T53, #415)"
 says = "No item shows it; not run."
 
 [[row]]
@@ -1131,7 +1134,7 @@ disposition = "listing_only"
 note = "the market's price; the owner's own price is `price.amount`, asked by hand"
 says = "The market's price; ask for your own prices directly."
 
-# ---- stat groups (K6) ---------------------------------------------------
+# ---- stat groups (C113) ---------------------------------------------------
 
 [[row]]
 key = "stats.and"
@@ -1165,7 +1168,7 @@ says = "At least so many of the group's stats meet their bounds."
 key = "stats.weight"
 text = "Weighted Sum"
 disposition = "exact"
-note = "`sum(line((T source) or …).slot)=min/w..max/w`: only with one weight w above zero on every stat, no per-stat bound, a bound on the group whose quotient by w is an exact decimal, a line for every stat and one slot (the same `#` of each, or `avg` on ranged lines alone); otherwise unsupported whole (K5: the guard a per-stat bound adds has no representation); S57. With no bound on the group, one of its stats present (t38): `(P1 or P2 …)`, each stat's presence"
+note = "`sum(line((T source) or …).slot)=min/w..max/w`: only with one weight w above zero on every stat, no per-stat bound, a bound on the group whose quotient by w is an exact decimal, a line for every stat and one slot (the same `#` of each, or `avg` on ranged lines alone); otherwise unsupported whole (C99: the guard a per-stat bound adds has no representation); S57. With no bound on the group, one of its stats present (t38): `(P1 or P2 …)`, each stat's presence"
 says = "A weighted sum, run only where every stat has the same weight and only the group has a bound; any other shape is not run."
 
 [[row]]
@@ -1203,7 +1206,7 @@ disposition = "unsupported"
 note = "an option-valued stat (88 pseudos: temple rooms, implicit tiers) names a choice, not a number"
 says = "A stat that names a choice, not a number, is not read; not run."
 
-# ---- stat categories (K6): `<category>.stat_N`, `<category>.<name>` -----
+# ---- stat categories (C113): `<category>.stat_N`, `<category>.<name>` -----
 
 [[row]]
 key = "stat.explicit"
@@ -1286,7 +1289,7 @@ disposition = "unsupported"
 note = "a node by id, its text two lines with the tier baked in"
 says = "A crucible node is not read; not run."
 
-# ---- the line rule (K6), for the hash categories above ------------------
+# ---- the line rule (C113), for the hash categories above ------------------
 
 [[row]]
 key = "stat.text.bounds"
@@ -1347,7 +1350,7 @@ says = "The game also shows this stat in another wording; the search matches it,
 [[row]]
 key = "stat.text.eldritch"
 disposition = "ambiguous"
-note = "in a `not`, an eldritch form's text — `While a Unique Enemy is in your Presence, …`, `While a Pinnacle Atlas Boss is in your Presence, …`: the site lets some items carrying the form through a `not` on its id (search/pseudo-stats/README.md, round four: 227 items; the trade oracle, step 6: 377), so the line excludes more than the site does"
+note = "in a `not`, an eldritch form's text — `While a Unique Enemy is in your Presence, …`, `While a Pinnacle Atlas Boss is in your Presence, …`: the site lets some items carrying the form through a `not` on its id (search/pseudo-stats/README.md, round four; tests/trade-oracle.toml), so the line excludes more than the site does"
 says = "Under a not, the search leaves out every item with this eldritch modifier; the site lets some of them through."
 
 [[row]]

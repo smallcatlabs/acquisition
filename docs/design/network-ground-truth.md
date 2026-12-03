@@ -19,6 +19,13 @@ Rules of this document:
 - Hypotheses and open questions live here too, clearly marked. A
   hypothesis is a claim we are *acting on* without adequate evidence; an
   open question is one we have not resolved either way.
+- **Some words are another tree's.** Before N33, in Instrumentation and
+  in Appendices A and B, "the client" and "the current client" are the
+  C++ app, `acquisition-qt`, as of July 2026, and a path this tree does
+  not hold (`src/ratelimit/…`, `docs/design/network-redesign.md`,
+  `docs/cleanup/findings.md`) or an F-number is that repository's.
+  "The spike" is the Rust daemon's predecessor, `spikes/rust-playground`
+  (tag `playground-end`).
 
 Source tags:
 
@@ -725,7 +732,7 @@ learned and enforced.
 
 Consequence: a limiter that treats "2xx without a policy header" as a
 protocol failure (the strict reading N33 justified) cannot use this
-endpoint. The spike declares `/profile` policyless per route — now
+endpoint. The daemon declares `/profile` policyless per route — now
 confirmed rather than merely accepted: paced by the send gate alone
 (layer 1 applies regardless of GGG's answer), called at most once per
 login for the `uuid`. The declaration stays until GGG adds headers, at
@@ -755,7 +762,7 @@ Consequence: N24's uncounted HEAD is a property of particular
 endpoints, not of the API; a client must not assume a probe is free on
 an endpoint it has not sampled. Pacing is unaffected — the state
 headers are post-increment and include the HEAD's hit — but a probe
-there is a wasted hit, so the spike does not probe this route and lets
+there is a wasted hit, so the daemon does not probe this route and lets
 the first GET teach the policy; when GGG's fix is observed, the
 no-probe declaration can be deleted and the probe restored (regaining
 learn-before-first-counted-send on this route). One sample; the
@@ -904,7 +911,7 @@ it in between and no keyring warning at the save. The owner, verbatim:
 that can invalidate tokens (there are others. we don't need to catalog
 them, but it can happen)". Consequence for a client: one rejected
 refresh grant is the signal to stop refreshing and ask for a login
-(the spike's rail 2), not a transient to retry; a headless refresh
+(the spike's dead-grant stop), not a transient to retry; a headless refresh
 loop cannot recover from it on its own. The 400 counted against
 `token-request-limit` (`1:30:0`) and the invalid-request budget (N27).
 

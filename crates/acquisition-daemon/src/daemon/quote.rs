@@ -17,7 +17,8 @@ impl Daemon {
         // C166: the work is bounded before anything else is judged, as an
         // apply's actions are.
         admit_work_count(jobs.len(), "a quote", "jobs", "quoted")?;
-        // The selector is judged before anything is projected — an unknown
+        // The account, named by its id (C210), is judged before anything
+        // is projected — an unknown
         // or ambiguous account refuses the quote whole even when the job
         // list is empty, exactly as a submit would refuse it. Omitted with
         // several sessions live is ambiguous too: a quote is one projection
@@ -26,10 +27,10 @@ impl Daemon {
         // job the quote projects keys exactly what the same submit would key (an
         // omitted selector still runs accountless kinds accountless).
         let account = match account {
-            Some(_) => self.canonical_account(account)?,
+            Some(_) => self.live_account(account)?,
             None => {
                 let s = self.shared.lock().unwrap();
-                if !s.auth.by_account.is_empty() {
+                if !s.auth.by_id.is_empty() {
                     s.auth.get(None)?;
                 }
                 None
@@ -122,7 +123,7 @@ impl Daemon {
                     };
                     (None, None, vec![note])
                 }
-                EndpointState::Degraded { until, reason } => {
+                EndpointState::Degraded { until, reason, .. } => {
                     // The cooldown expires into `Unknown`, so the eventual
                     // replacement probe is a future send too.
                     let route = split_endpoint_key(&sample).0.to_string();

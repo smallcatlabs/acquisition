@@ -7,7 +7,7 @@
 //! how an answer and a refusal are told, and `describe.rs` the server's
 //! own index sections.
 //!
-//! A fourth thin client: it consumes exactly the two frontend surfaces —
+//! A thin client: it consumes exactly the two frontend surfaces —
 //! the daemon protocol (via `acquisition_client`) and the shared
 //! store's read API — and renders them as MCP tools over stdio.
 //!
@@ -40,9 +40,8 @@
 //! `search`, `describe` and `show` are adapters of `acquisition-search`,
 //! as `acq search` and `acq show` are (C46, C89): what a tool returns is
 //! the document the CLI's `--json` prints, and nothing here evaluates.
-//! The rulings are `search/LEDGER.md`, "11 · the opening":
 //!
-//! - **H1 — the tool takes the request itself.** The arguments of
+//! - **The tool takes the request itself.** The arguments of
 //!   `search` are handed whole to the one reader of a request
 //!   (`Asked::read`, what `--request` reads): a request, or what an
 //!   answer holds one in — a count with its route, a `next`, an offer —
@@ -51,15 +50,15 @@
 //!   `saved`, which this adapter takes out and resolves before the reader
 //!   (the saved search, below): nothing else of the arguments is read
 //!   here.
-//! - **H2 — `scope.account` selects the store**, where a terminal's
+//! - **`scope.account` selects the store**, where a terminal's
 //!   `--account` does; every request an answer holds names it.
-//! - **H3 — an omitted realm is the terminal's rule** (C96): resolved
+//! - **An omitted realm is the terminal's rule** (C96): resolved
 //!   over a store of one realm, refused over several.
-//! - **H4 — the answer's JSON whole, no text.** The result's one content
+//! - **The answer's JSON whole, no text.** The result's one content
 //!   block is the answer, its document serialized with its keys in the
 //!   order it declares them (C115), and no structured content is sent:
 //!   on the MCP the JSON is the text, with no second rendering (C53).
-//! - **H5 — an offer that is a command is a request too**: a refusal's
+//! - **An offer that is a command is a request too**: a refusal's
 //!   `offers`, made in the search crate (`error::Offered`).
 //! - **A trade site search is a request's query** (C113):
 //!   `{"trade": …}`, read and translated by the same reader, so nothing
@@ -76,7 +75,7 @@
 //!   open, another or an unresponsive daemon, the transport.
 //! - **The corpus is held across calls** (C98, the consumer holds the
 //!   corpus and checks before every answer): `search` opens the
-//!   account's store and intent per call, as before, and asks the search
+//!   account's store and intent per call and asks the search
 //!   crate's `Holder` — the one `acq web` holds — for the corpus, which
 //!   is reused while its scope is the request's and `is_current` says the
 //!   basis still holds. The first call after a refresh, a price or policy
@@ -98,8 +97,9 @@
 //! (C121): `not_logged_in` when no account's store is found (naming the
 //! directory looked in), `unknown_account` when the selector names none
 //! the index ever held, `ambiguous_account` when it names several or
-//! none among several, each with `accounts`, the names known or to pick
-//! from. Arguments a tool does not take are this adapter's own refusal
+//! none among several, each with `accounts`, the accounts known or to
+//! pick from as `accounts` lists them; a job's tool is refused so before
+//! any daemon is asked. Arguments a tool does not take are this adapter's own refusal
 //! (`arguments`).
 //!
 //! Pinned by `tests/search_tools.rs`: AQ1–AQ5 through the tools over a
@@ -120,7 +120,8 @@
 //! account is selected as the search's tools select it, with their three
 //! refusals; arguments a tool does not take are refused as theirs are. A
 //! tool opens what the CLI's verb opens: `price_clear` the intent file
-//! alone (`open_account_intent`), the rest the facts beside it.
+//! (`Account::intent`) and the facts read-only where they can be read
+//! (`Account::facts_read`), the rest the facts beside the intent.
 //!
 //! One rule is this adapter's and stricter than the CLI's: a write that
 //! names no revision is a create (C52; `pricing::Expect::Create`), so a
@@ -178,8 +179,8 @@
 //! - **C13** (the MCP is a thin client): in real mode it talks to the
 //!   daemon that is running and never spawns one.
 //! - **C14** (agent traffic, one gate): `acq-mcp` submits, applies and
-//!   quotes in either mode against a running daemon; `quote` in real mode
-//!   sends nothing.
+//!   quotes in either mode against a running daemon; a quote
+//!   (`refresh_plan`'s) asks the running daemon and sends nothing to GGG.
 
 mod describe;
 mod params;

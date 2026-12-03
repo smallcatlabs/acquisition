@@ -5,7 +5,8 @@
 # working tree its stages changed, a feature pin taken out, a release matrix row the
 # features stage cannot read, and cargo failing under it, the
 # Windows-target clippy where its target is not installed and the compiler
-# it names on each host, and the
+# it names on each host, a stage that skips a check passing as one that
+# ran it, and the
 # verdict record, which a run appends and whose failure leaves the exit
 # status as the stages made it.
 #
@@ -247,6 +248,12 @@ unwritable_failing() { unwritable && diff_fails; }
 run_case 'a record not written: a green gate stays green'        pass   $'the verdict below stands\ngate: green'  unwritable         $gate --only diff
 run_case 'a record not written: a failing gate still fails'      refuse $'the verdict below stands\ngate: FAILED' unwritable_failing $gate --only diff
 
+echo '== a skip is no pass'
+# A stage that passes without a check it holds names it to the gate, and
+# its row and the last line say so; the exit stays the stages'.
+skips_one() { stage_does diff "echo 'one check of its own' >>\"\$GATE_SKIPS\""; }
+run_case 'a stage that skips a check says so in its row'          pass   $'  skipped: one check of its own\ngate: green, with checks skipped in diff' skips_one $gate --only diff
+run_case 'the trade stage with no clone of the export'            pass   'skipped: the drift line and the class, defence and forms tables (no poe1 clone at' none env "ACQ_CLONES=$scratch" $gate --only trade
 echo
 printf '%d ok, %d failed\n' "$pass" "$failed"
 ((failed == 0))

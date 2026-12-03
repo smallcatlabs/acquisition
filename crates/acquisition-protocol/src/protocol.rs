@@ -55,14 +55,14 @@
 //! ## Errors on the wire
 //!
 //! `Response::Error` carries a closed [`ErrorKind`] beside its message
-//! (C47: stable kinds, structured; C53: the addition is additive). The
-//! message stays useful on its own — a kind is what a frontend branches
-//! on, never what it prints instead. Every daemon error site is
-//! classified in `daemon.rs` at the point the error is made
-//! (`Refusal`), so a site cannot reach the wire unclassified; the audit
-//! that fixed the vocabulary is the commit that introduced it. A new
+//! (C47: stable kinds, structured). The message stays useful on its own —
+//! a kind is what a frontend branches on, never what it prints instead.
+//! Every daemon error is a `Refusal`, which cannot be made without its
+//! kind (`acquisition-daemon/src/daemon.rs`). A new
 //! kind or field is a protocol change: the `error_kinds` fixture and the
 //! exhaustive matches in `tests/wire.rs` refuse it silently landing.
+
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -78,6 +78,13 @@ use crate::status::{DegradedEndpoint, PolicyStatus, RailsStatus, RuleStatus, Sen
 /// and each side stops reading it there, discards through its newline,
 /// and keeps the connection.
 pub const MAX_FRAME_BYTES: usize = 64 << 20;
+
+/// How long a daemon that has answered `stopping` waits for the jobs past
+/// admission, the token refreshes and a login's code exchange to land and
+/// be recorded before its drain ends (C133). Both sides know it: the
+/// daemon drains to it, and a client's stop waits it and five seconds
+/// more for the process to be gone.
+pub const EXIT_BOUND: Duration = Duration::from_secs(15);
 
 // ---- the bootstrap plane ------------------------------------------------
 
@@ -238,8 +245,8 @@ pub fn error_message(frame: &[u8]) -> Option<String> {
 /// the `message` beside it says what happened and stays useful alone.
 /// Coarse on purpose: subcategories and structured context wait for the
 /// first typed consumer (the GUI slice). Every variant is produced by at
-/// least one daemon site; the mapping from sites to kinds is the doc of
-/// `daemon.rs`'s `Refusal`. Adding a variant is a protocol change, pinned
+/// least one daemon site, each naming it where it makes its `Refusal`.
+/// Adding a variant is a protocol change, pinned
 /// by the `error_kinds` fixture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -251,16 +258,19 @@ pub enum ErrorKind {
     /// has subscribed. The connection stays; nothing was done.
     BadRequest,
     /// No live session can serve the request: none at all, none for the
-    /// named account the account index holds, or the account's grant is
-    /// dead (no refresh token, or one the provider rejected). The remedy
-    /// is `acq auth`.
+    /// account the request names by an id the account index holds, or
+    /// the account's grant is dead (no refresh token, or one the provider
+    /// rejected). The remedy is `acq auth`.
     NotLoggedIn,
-    /// Several sessions are live and the request named none, or its
-    /// selector matched more than one. The remedy is `--account`.
+    /// Several sessions are live and the request named none; at a
+    /// frontend's door, a name more than one account matches. The remedy
+    /// is `--account`.
     AmbiguousAccount,
-    /// The selector names an account the account index never held: a
-    /// name no login made, a typo rather than a login to make (C121).
-    /// The remedy is a known name (`acq accounts`).
+    /// The request names no account the account index holds: at a
+    /// frontend's door, a name no login made, a typo rather than a login
+    /// to make (C121); at the daemon, a string that is no known account's
+    /// id, a name among them (C210: the daemon matches no name). The
+    /// remedy is a known account (`acq accounts`).
     UnknownAccount,
     /// The id names no job this daemon holds or remembers.
     UnknownJob,
@@ -355,8 +365,8 @@ pub struct Quote {
     /// Unix seconds when the daemon took this projection.
     pub observed_at: i64,
     pub provider: String,
-    /// The canonical account the work was keyed under, when any of it
-    /// resolved to one (the same selector rules as `Submit`).
+    /// The account the work was keyed under, by its id (C210), when any
+    /// of it resolved to one (the same rules as `Submit`'s `account`).
     pub account: Option<String>,
     /// The halt in force, if any: a Cloudflare block's mark (C129, kept
     /// whatever the tripwire says) or the live-test rails' trip or
@@ -378,7 +388,7 @@ pub struct Quote {
 }
 
 /// The quoted work on one scheduling scope — the dispatcher's key: a
-/// learned policy's state key (`stash-request-limit@Alice#1234`), or the
+/// learned policy's state key (`stash-request-limit@<account id>`), or the
 /// bare endpoint key while the route's policy is unknown.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -425,6 +435,9 @@ pub struct ErrorRecord {
 /// One live session, for `auth status` and the dashboard.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionStatus {
+    /// The account's id (C210): what tells this row from another under
+    /// the same name, and what a request's `account` names it by.
+    pub uuid: String,
     pub username: String,
     pub access_expires_in_seconds: Option<u64>,
     /// "ok" or why this session is memory-only.
@@ -510,9 +523,13 @@ pub enum Request {
         params: Value,
         priority: Priority,
         submitted_by: String,
-        /// Which account to run as: a username (with or without its
-        /// `#discriminator`) or uuid. Omitted means the live session's
-        /// account. Refused if it does not name the live session.
+        /// Which account to run as, by its id (C210, an account is its
+        /// id on the socket): the profile uuid, compared whole. A
+        /// frontend's door turns the name a person types into it; the
+        /// daemon matches no name. Omitted means the one live session's
+        /// account. A string that is no id the account index holds is
+        /// refused `unknown_account`, and an id with no live session
+        /// `not_logged_in`.
         #[serde(default)]
         account: Option<String>,
     },
@@ -561,13 +578,15 @@ pub enum Request {
     /// access token (refreshing through the provider if needed), unlike
     /// `auth_status` which only reports local belief.
     AuthCheck {
-        /// Which session to prove; required when several are live.
+        /// Which session to prove, by its account's id as `Submit`'s
+        /// `account` names one; required when several are live.
         #[serde(default)]
         account: Option<String>,
     },
-    /// Drop a session and its keyring entry. Omitted or the live session's
-    /// account: the live session. Another known account: only its keyring
-    /// entry (the index marks it not persisted); the live session stays.
+    /// Drop a session and its keyring entry. `account` is an account's id,
+    /// as `Submit`'s names one. Omitted or a live session's account: that
+    /// session. Another known account: only its keyring entry (the index
+    /// marks it not persisted); the live sessions stay.
     AuthLogout {
         #[serde(default)]
         account: Option<String>,
@@ -579,9 +598,10 @@ pub enum Request {
     /// not inherit.
     Quote {
         jobs: Vec<QuoteJob>,
-        /// The same selector rules as `Submit`: resolved before anything
-        /// is projected, refused when ambiguous — a quote must key the
-        /// same limiter state a submit would.
+        /// An account's id, by the same rules as `Submit`'s `account`:
+        /// resolved before anything is projected, refused when
+        /// ambiguous — a quote must key the same limiter state a submit
+        /// would.
         #[serde(default)]
         account: Option<String>,
     },
@@ -679,9 +699,12 @@ pub enum Response {
         /// Why the most recent login flow failed.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         login_error: Option<String>,
-        /// The most recently logged-in account — informational; the daemon
-        /// never selects by it.
+        /// The account this answer is headed by: the one an `auth_check`
+        /// named, else the most recently logged-in one. Informational;
+        /// the daemon never selects by it.
         username: Option<String>,
+        /// That account's id (C210), as its row in `accounts` carries it.
+        uuid: Option<String>,
         /// Of `username`'s session.
         access_expires_in_seconds: Option<u64>,
         /// "ok" or an error description; sessions still work in-memory when

@@ -75,6 +75,25 @@ fn the_plan_apply_replan_loop_closes_against_the_mock() {
     assert_eq!(payload["requests"], json!(2));
     assert_eq!(payload["children"]["done"], json!(2));
 
+    // The plan names its account by its id on the socket: its quote was
+    // asked and answered under the plan's id, and the apply's parent and
+    // each fetch it submitted carry that id as their account.
+    let id = first.account_uuid.as_str();
+    assert_eq!(id, harness::indexed_id(&base, "ExileTester"));
+    let quoted = first.quote.as_ref().expect("the daemon quoted the plan");
+    assert_eq!(quoted.account.as_deref(), Some(id));
+    let listed = sole_json(&acq(&base, &["jobs", "--all", "--json"]));
+    let applied: Vec<&Value> = listed["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|job| job["kind"] == "apply" || job["parent"].is_u64())
+        .collect();
+    assert_eq!(applied.len(), 3, "the parent and its two fetches: {listed}");
+    for job in applied {
+        assert_eq!(job["account"], id, "{job}");
+    }
+
     // Cycle 2 — both listings are on record: every listed tab wants its
     // first fetch (the mock lists 5 top-level tabs plus 2 folder children;
     // the folder itself is skipped, never fetched), so does each of the
@@ -285,10 +304,12 @@ fn c190_an_apply_over_a_route_closed_at_the_cap_waits_saying_the_closure() {
     // The daemon the login started is stopped; the next is this test's.
     drop(login);
     let now = harness::now();
+    // the route is filed under the account's id, as every key is
+    let id = harness::indexed_id(&base, "ExileTester");
     std::fs::write(
         base.join("store").join("mock").join("rails.json"),
         format!(
-            r#"{{"closed_routes":{{"stash@ExileTester":{{"invalid":13,"status":400,"closed_at":{now},"cooldown_secs":3600,"until":{}}}}}}}"#,
+            r#"{{"closed_routes_by_id":{{"stash@{id}":{{"invalid":13,"status":400,"closed_at":{now},"cooldown_secs":3600,"until":{}}}}}}}"#,
             now + 3600
         ),
     )
@@ -326,8 +347,9 @@ fn c190_an_apply_over_a_route_closed_at_the_cap_waits_saying_the_closure() {
             break line;
         }
     };
+    let closure = format!("route closed: stash@{id} for 3600s");
     for words in [
-        "route closed: stash@ExileTester for 3600s",
+        closure.as_str(),
         "GGG answered 13 requests in a row on it as invalid, the last 400",
         "one waiting job goes as the trial in ~60m",
     ] {

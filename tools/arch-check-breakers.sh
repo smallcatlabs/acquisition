@@ -26,7 +26,10 @@
 # second member, by the daemon again, through an alias the workspace
 # declares and the daemon inherits, or through a non-member crate the
 # daemon links, one of them named as the transport crate is; a member but the daemon linking the transport crate; and
-# the transport crate linking a member; the listener's edges (§5, C207)
+# the transport crate linking a member; the table's other rows refuse
+# rusqlite declared by a member but the store, SQLite's own crate by a
+# member, and keyring by a member but
+# the daemon, in its tests too; the listener's edges (§5, C207)
 # refuse the listener's crate linking a member and the MCP, the daemon or
 # the search linking it; any other HTTP client,
 # a stand-in under a client's name, declared by a member, reached
@@ -36,7 +39,11 @@
 # second production transport (in another file, under an alias, in the
 # constructor itself) and a second production choke point (in another
 # file, in the builder, behind a `#[cfg(test)]` item that is no tail
-# module); a comment and a tail test module pass. Check 16's cases move an
+# module), and name the transport crate outside the choke point's file (a
+# seam type imported, an exported item reached, the crate renamed, an
+# import wrapped over lines, a `#[cfg(test)]` item that is no tail
+# module), and re-export one of its items from the choke point's file to
+# production; a comment and a tail test module pass. Check 16's cases move an
 # excluded mutant's line, change the code where one stands (a guard
 # renamed or lengthened, an operator widened), and list an exclusion the
 # check cannot place (a whole function, an escape that is a class, no
@@ -167,11 +174,12 @@ run_case() {  # run_case <name> <refuse|pass> <pattern the output must contain> 
 }
 none() { :; }
 P='acquisition-plan → acquisition-helper → acquisition-daemon'
-TR='links acquisition-daemon transitively'
+TR='links acquisition-daemon reqwest tokio transitively'   # the daemon brings the two the planner refuses with it
 
 echo '== the code: edges the planner must not have'
 run_case 'clean tree'                                            pass   'ok      dependencies' none
 run_case 'plan links core directly'                              refuse 'links acquisition-daemon —' adddep crates/acquisition-plan/Cargo.toml 'acquisition-daemon = { path = "../acquisition-daemon" }'
+run_case 'plan links an async runtime'                           refuse 'acquisition-plan       links tokio —' adddep crates/acquisition-plan/Cargo.toml 'tokio = { workspace = true }'
 run_case 'plan → helper → core'                                  refuse "$P" plan_links_helper '[dependencies]\nacquisition-daemon = { path = "../acquisition-daemon" }\n'
 run_case "helper → core under cfg(windows)"                      refuse "$P" plan_links_helper "[target.'cfg(windows)'.dependencies]\nacquisition-daemon = { path = \"../acquisition-daemon\" }\n"
 run_case 'helper → core optional behind a feature'               refuse "$P" plan_links_helper '[dependencies]\nacquisition-daemon = { path = "../acquisition-daemon", optional = true }\n\n[features]\ndaemon = ["dep:acquisition-daemon"]\n'
@@ -221,6 +229,13 @@ run_case 'a workspace reqwest alias beside the dev name (Cargo refuses it first)
 run_case 'a workspace reqwest alias, the dev name aliased alike' refuse 'reqwest                is linked by acquisition-daemon (normal, ' inherited_alike
 run_case 'the daemon links a non-member crate that links reqwest' refuse 'reqwest                is linked by http-bridge (normal, ' adddep crates/acquisition-daemon/Cargo.toml "http-bridge = { path = \"$scratch/x/httpbridge\" }"
 run_case 'the daemon links a non-member named acquisition-transport' refuse 'reqwest                is linked by acquisition-transport (normal, path+file://' adddep crates/acquisition-daemon/Cargo.toml "transport_bridge = { package = \"acquisition-transport\", path = \"$scratch/x/impostor\" }"
+# The table's other rows (C48, invariant 5): rusqlite's normal edge is the
+# store's alone, any member's tests may link it; keyring is the daemon's
+# alone, its tests' included.
+run_case 'a second member declares rusqlite'                     refuse 'rusqlite               is linked by acquisition-plan (normal, ' adddep crates/acquisition-plan/Cargo.toml 'rusqlite = "0.43"'
+run_case 'a member declares SQLite'"'"'s own crate'                   refuse 'libsqlite3-sys         is linked by acquisition-plan (normal, ' adddep crates/acquisition-plan/Cargo.toml 'libsqlite3-sys = "0.40"'
+run_case 'a second member declares keyring'                      refuse 'keyring                is linked by acquisition-cli (normal, ' adddep crates/acquisition-cli/Cargo.toml 'keyring = "3"'
+run_case 'a member'"'"'s tests declare keyring'                      refuse 'keyring                is linked by acquisition-cli (dev, ' adddep crates/acquisition-cli/Cargo.toml 'keyring = "3"' '[dev-dependencies]'
 run_case 'a frontend links the transport crate'                  refuse 'acquisition-transport  is linked by acquisition-cli' adddep crates/acquisition-cli/Cargo.toml "$TP"
 run_case 'the client links the transport crate'                  refuse 'acquisition-transport  is linked by acquisition-cli acquisition-client' adddep crates/acquisition-client/Cargo.toml "$TP"
 run_case 'the transport crate links a member'                    refuse 'acquisition-transport  links acquisition-protocol' adddep crates/acquisition-transport/Cargo.toml 'acquisition-protocol = { path = "../acquisition-protocol" }'
@@ -316,6 +331,15 @@ run_case 'the one transport, the one choke point'                pass   'the pro
 run_case 'a second transport built in the daemon'                refuse "zz_breaker.rs:2 names the production transport outside the choke point's constructor: $PT" words crates/acquisition-daemon/src/zz_breaker.rs '// breaker\nfn f() { let _ = acquisition_transport::Production::new("x"); }\n'
 run_case 'the transport imported under another name'             refuse "zz_breaker.rs:1 names the production transport outside" words crates/acquisition-daemon/src/zz_breaker.rs 'use acquisition_transport::Production as Client;\nfn f() { let _ = Client::new("x"); }\n'
 run_case 'a second transport in the constructor itself'          refuse 'names the production transport 2 times in ChokePoint::with_clock_and_rails' inside $CHOKE_RS "$(printf "$LET")"$'\n' '        let _second = acquisition_transport::Production::new(crate::provider::USER_AGENT);'$'\n'
+PF="names the transport crate outside the choke point's file"
+ZZ=crates/acquisition-daemon/src/zz_breaker.rs
+run_case 'a seam type imported outside the choke point'          refuse "zz_breaker.rs:1 $PF" words $ZZ 'use acquisition_transport::Transport;\n'
+run_case 'an exported client reached outside the choke point'    refuse "zz_breaker.rs:2 $PF" words $ZZ '// breaker\nfn f() { let _ = acquisition_transport::Wire::builder(); }\n'
+run_case 'the transport crate under another name'                refuse "zz_breaker.rs:1 $PF" words $ZZ 'use acquisition_transport as seam;\nfn f() { let _ = seam::fetch("x"); }\n'
+run_case 'the transport crate in a wrapped import'               refuse "zz_breaker.rs:2 $PF" words $ZZ 'pub(crate) use\n    acquisition_transport::{\n        Answer,\n    };\n'
+run_case 'the transport crate behind a cfg(test) item, not a tail module' refuse "zz_breaker.rs:2 $PF" words $ZZ '#[cfg(test)]\nuse acquisition_transport::Transport;\n'
+run_case 'the transport crate in a tail test module'             pass   'names the transport crate in crates/acquisition-daemon/src/ratelimit/choke.rs alone' words $ZZ '// breaker\n#[cfg(test)]\nmod tests {\n    use acquisition_transport::Transport;\n}\n'
+run_case 'the choke point re-exports a seam type to production'  refuse "choke.rs:18 re-exports the transport crate's items to the daemon's production source" inside $CHOKE_RS 'use acquisition_transport::{Answer, Prepared, Transport};'$'\n' 'pub(crate) use acquisition_transport::Answer as Reply;'$'\n'
 run_case 'a comment names the transport'                         pass   'the production transport is named once' words crates/acquisition-daemon/src/zz_breaker.rs '// acquisition_transport::Production::new is the choke point'"'"'s alone\n'
 run_case 'a second production choke point in the daemon'         refuse "zz_breaker.rs:2 builds a production choke point outside the daemon's builder: $PC" words crates/acquisition-daemon/src/zz_breaker.rs '// breaker\nfn f(c: std::sync::Arc<dyn crate::ratelimit::Clock>, r: std::sync::Arc<crate::rails::Rails>) { let _ = crate::ratelimit::ChokePoint::with_clock_and_rails(c, r, "x"); }\n'
 run_case 'the builder builds a second choke point'               refuse 'builds the production choke point 2 times in Builder::build' inside $DAEMON_RS "$(printf "$BUILD")"$'\n' '        let _second = ChokePoint::with_clock_and_rails(Arc::new(crate::ratelimit::SystemClock), Arc::new(Rails::disabled()), "x");'$'\n'
@@ -371,7 +395,7 @@ run_case 'the window'"'"'s rules bind a socket'                       refuse "$S
 listen_note() { printf '// the listener'"'"'s crate binds the TcpListener a page is served on (C207)\n' >crates/acquisition-desktop/src/zz_breaker.rs; }
 run_case 'a comment in the desktop program names a listener'     pass   'frontends ∌ a listener of their own' listen_note
 
-echo '== the code: a group'"'"'s meaning has one reader (the build plan, step 4b)'
+echo '== the code: a group'"'"'s meaning has one reader (check 7)'
 GR="a group's tree is named outside"
 tree_in_cli()    { printf '// breaker: a frontend reading a selector off the syntax\nfn f(m: &Member) -> bool { matches!(m, Member::Is(_)) }\n' >crates/acquisition-cli/src/zz_breaker.rs; }
 bound_in_search() { printf '// breaker: a second reader of the bound form\nfn f(m: &BMember) -> bool { matches!(m, BMember::Const(true)) }\n' >crates/acquisition-search/src/zz_breaker.rs; }
@@ -523,15 +547,17 @@ run_case 'cargo metadata misspelled, both calls'                 refuse 'cargo m
 echo '== the config: an excluded mutant stands where its pattern says (check 16, C200)'
 LIMITER_RS=crates/acquisition-daemon/src/ratelimit/limiter.rs
 MOVED='no longer holds'
-# The widened operator's line is read from the config, never typed here:
-# a typed line would fail this suite on the day the line moves.
-HOLD_LINE=$(sed -nE 's/.*limiter\\\.rs:([0-9]+):26: replace > with >= in Limiter::install_retry_hold.*/\1/p' .cargo/mutants.toml)
-hold_widened() { [[ -n $HOLD_LINE ]] && drift $LIMITER_RS "$(sed -n "${HOLD_LINE}p" $LIMITER_RS)" "$(sed -n "${HOLD_LINE}p" $LIMITER_RS | sed 's/ > / >= /')"; }
+# The widened operator's place is read from the config, never typed here:
+# a typed line would fail this suite on the day the line moves. It is the
+# first ` > ` of its line, which the sed below widens.
+WIDE=$(sed -nE 's/.*limiter\\\.rs:([0-9]+:[0-9]+): replace > with >= in Limiter::statuses.*/\1/p' .cargo/mutants.toml)
+WIDE_LINE=${WIDE%%:*}
+operator_widened() { [[ -n $WIDE_LINE ]] && drift $LIMITER_RS "$(sed -n "${WIDE_LINE}p" $LIMITER_RS)" "$(sed -n "${WIDE_LINE}p" $LIMITER_RS | sed 's/ > / >= /')"; }
 run_case 'the exclusions as they stand'                          pass   'ok      excluded mutants' none
 run_case 'a line added above an excluded guard'                  refuse "$MOVED \`status.is_success()\`" inside $CHOKE_RS '    pub fn check(&self, route: &str) -> Result<(), Duration> {'$'\n' '        // breaker: one line more'$'\n'
 run_case 'an excluded guard renamed where it stands'             refuse "$MOVED \`status.is_success()\`" drift $CHOKE_RS 'Ok((status, Err(error))) if status.is_success() => {' 'Ok((status, Err(error))) if status.is_redirection() => {'
 run_case 'an excluded guard lengthened where it stands'          refuse "$MOVED \`status.is_success()\`" drift $CHOKE_RS 'Ok((status, Err(error))) if status.is_success() => {' 'Ok((status, Err(error))) if status.is_success() && status.as_u16() != 204 => {'
-run_case 'an excluded operator widened where it stands'          refuse "$LIMITER_RS:$HOLD_LINE:26 $MOVED \`>\`" hold_widened
+run_case 'an excluded operator widened where it stands'          refuse "$LIMITER_RS:$WIDE $MOVED \`>\`" operator_widened
 run_case 'an exclusion of a whole function'                      refuse 'replaces or deletes something this check cannot place' drift .cargo/mutants.toml 'exclude_re = [' 'exclude_re = [
     '"'"'choke\.rs:354:9: replace ChokePoint::sleep with \(\)$'"'"','
 run_case 'an exclusion whose escape is a class, not a character' refuse 'replaces or deletes something this check cannot place' drift .cargo/mutants.toml 'replace match guard status' 'replace match guard \status'

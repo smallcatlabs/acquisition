@@ -28,7 +28,7 @@ routes  each returns exactly the members counted (3 more: --routes)
     acq search --account 'Alice#1234' --realm pc 'line("# to maximum Life") -line("# to maximum Life" arg1>=90) sum(line("# to maximum Life").arg1)>=90'
   forced true, matched (4), over the scope:
     acq search --account 'Alice#1234' --realm pc 'line("# to maximum Life" true())'
-basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq search --realm pc '"+# to maximum Life">=90' --context corpus
 # holds "aside   line(\"# to maximum Life\" arg1>=90) — set aside under --context corpus, counted nowhere"
@@ -64,7 +64,7 @@ rows    Chaos Orb · Standard / Exile (equipment) · fetched <age> ago
         Grim Knot Iron Ring · rare · Standard / Dump · x 0, y 0 · fetched <age> ago
             id str
 order   rows 1–10 of 10 shown, as they lie in their place, top row first and left to right (no sort asked)
-basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq show r2 --against '"+# to maximum Life">=90'
 # holds "0    line(\"# to maximum Life\" arg1>=90)  failed"
@@ -89,7 +89,7 @@ against line("# to maximum Life" arg1>=90)
         no match
   0    line("# to maximum Life" arg1>=90)  failed
             +75 to maximum Life (explicit) · +20 to maximum Life (implicit)
-basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq show r3 --against '"+# to maximum Life">=90'
 # holds "implicit lines unread"
@@ -110,7 +110,7 @@ against line("# to maximum Life" arg1>=90)
         undecided
   0    line("# to maximum Life" arg1>=90)  undecided
             term 0 line("# to maximum Life" arg1>=90) is undecided: implicit lines unread — `implicitMods` is a string, not an array; a refresh may help; a body GGG really gives this way needs a build that reads it
-basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq search --realm pc 'rarity=rare rarity=unique'
 # holds "--limit 10 --context corpus"
@@ -133,7 +133,7 @@ routes  each returns exactly the members counted (4 more: --routes)
     acq search --account 'Alice#1234' --realm pc rarity=rare
   term 1 matched (1), over the scope:
     acq search --account 'Alice#1234' --realm pc rarity=unique
-basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq search --realm pc 'ilvl>=1 ilvl>=2 ilvl>=3 ilvl>=4 ilvl>=5 ilvl>=6 ilvl>=7 ilvl>=8 ilvl>=9 ilvl>=10 ilvl>=99'
 # holds "1 part more: --explain <path>, a part's path as the terms block numbers it"
@@ -190,4 +190,4 @@ routes  each returns exactly the members counted (12 more: --routes)
     acq search --account 'Alice#1234' --realm pc 'ilvl>=9'
   term 9 matched (6), over the scope:
     acq search --account 'Alice#1234' --realm pc 'ilvl>=10'
-basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 10 · facts v9 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2

@@ -727,6 +727,25 @@ fn c97_describe_lists_every_computed_value_with_its_definition() {
     );
     let block = serde_json::to_value(describe(&["pseudo".to_string()]).unwrap()).unwrap();
     assert_eq!(block["computed"].as_array().unwrap().len(), 92);
+    // the fields, where a reader starts, name the totals asked for most,
+    // each one of the computed values (#382)
+    let fields = serde_json::to_value(describe(&["fields".to_string()]).unwrap()).unwrap();
+    let asked = fields["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["name"] == "pseudo.<total>")
+        .expect("the fields name the totals");
+    for name in asked["values"].as_array().unwrap() {
+        assert!(computed.iter().any(|c| c["name"] == *name), "{name}");
+    }
+    assert!(
+        asked["values"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == "pseudo.total_life")
+    );
     // the percentile is one of them (`tests/percentile.rs` holds its
     // definition)
     let one = serde_json::to_value(describe(&["defence_pct".to_string()]).unwrap()).unwrap();
@@ -1687,7 +1706,7 @@ fn c101_a_least_is_the_smallest_of_its_totals_where_the_item_shows_all() {
     );
 }
 
-/// C93, C94, rule 8 of the plan: what a reading says where a total it
+/// C93, C94, rule 8 of the crate: what a reading says where a total it
 /// reads is open. A count is an interval, as a count of three-valued
 /// terms is (C93's at-least-N-of): a comparison is decided where the
 /// whole interval agrees, the count is had where one total is, and its

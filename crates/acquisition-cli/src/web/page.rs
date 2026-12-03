@@ -730,9 +730,8 @@ fn save_forms(
     out
 }
 
-/// ` data-unrun`, the mark the switch hides by (`4-full-1-form-rides.md`,
-/// Decision 4), where a fate's status does not run ([`Fate::runs`]):
-/// neither exact nor ambiguous.
+/// ` data-unrun`, the mark the switch hides by, where a fate's status does
+/// not run ([`Fate::runs`]): neither exact nor ambiguous.
 fn unrun(fate: Option<&Fate>) -> &'static str {
     match fate.is_some_and(|f| !f.runs()) {
         true => " data-unrun",
@@ -740,13 +739,13 @@ fn unrun(fate: Option<&Fate>) -> &'static str {
     }
 }
 
-/// The switch at the page's foot (`4-full-1-form-rides.md`, Decision 3):
-/// a box tied to the search form by `form=`, ticked where the URL names it,
-/// that shows the fields this search does not run, which the stylesheet
-/// hides while it is unticked unless one holds a value; and the line that
-/// says what a mark means. It is the page's, marked `data-page`: `home`,
-/// `search` and `count` take it out of the fields first, so nothing a
-/// search reads, links or carries names it, and the count leaves it out.
+/// The switch at the page's foot: a box tied to the search form by `form=`,
+/// ticked where the URL names it, that shows the fields this search does
+/// not run, which the stylesheet hides while it is unticked unless one
+/// holds a value; and the line that says what a mark means. It is the
+/// page's, marked `data-page`: `home`, `search` and `count` take it out of
+/// the fields first, so nothing a search reads, links or carries names it,
+/// and the count leaves it out.
 pub(crate) fn switch(on: bool) -> String {
     format!(
         "<p class=\"switch\"><label><input type=\"checkbox\" id=\"all-fields\" name=\"{ALL_FIELDS}\" value=\"true\" form=\"{SEARCH_FORM}\" data-page{}> Show the fields this search does not run</label> <span class=\"fate\">A field with no mark runs as the trade site's; a mark says it is read differently here, or not run.</span></p>\n",
@@ -757,9 +756,8 @@ pub(crate) fn switch(on: bool) -> String {
 /// The switch's field ([`switch`]).
 pub(crate) const ALL_FIELDS: &str = "all_fields";
 
-/// A control's fate beside it, where it is not exact
-/// (`4-full-1-form-rides.md`, Decision 2): its status as a mark, its
-/// `says` as the title; a control that runs as the site's says nothing.
+/// A control's fate beside it, where it is not exact: its status as a mark,
+/// its `says` as the title; a control that runs as the site's says nothing.
 fn fate_span(fate: Option<&Fate>) -> String {
     match fate.filter(|f| !f.exact()) {
         Some(f) => format!(
@@ -775,11 +773,10 @@ fn fate_span(fate: Option<&Fate>) -> String {
     }
 }
 
-/// What fills a page's editors (`4-full-1-form-design.md` §2): the form's
-/// envelope, the scope the form carries, the query box's text and whether
-/// it stands open, the editor that holds the search the page shows, the
-/// site box's text, the view both carry, a count's keys and the saved
-/// search the page was opened from.
+/// What fills a page's editors: the form's envelope, the scope the form
+/// carries, the query box's text and whether it stands open, the editor
+/// that holds the search the page shows, the site box's text, the view both
+/// carry, a count's keys and the saved search the page was opened from.
 pub(crate) struct Filled {
     pub fill: Fill,
     pub realm: String,
@@ -787,7 +784,7 @@ pub(crate) struct Filled {
     pub membership: Option<String>,
     pub text: String,
     pub text_open: bool,
-    /// Where "Add a column" stands (#319): the editor whose search the
+    /// Where "Add a column" stands: the editor whose search the
     /// page shows.
     pub holder: Holder,
     pub trade: String,
@@ -819,7 +816,7 @@ impl Filled {
     }
 }
 
-/// The editor that holds the search a page shows (#319): the query box
+/// The editor that holds the search a page shows: the query box
 /// where the search is a text in the language, the search form where it is
 /// the site's (a form search, a site search, a saved one of either kind)
 /// and on a page with no search.
@@ -829,13 +826,13 @@ pub(crate) enum Holder {
     QueryBox,
 }
 
-/// The page's editors, filled (the one page, `4-full-1-form-design.md` §2):
-/// what the form's envelope holds and no control sends, named; the search
-/// form, the site box in its bar; the query box, `index` its link to the
-/// language's index; the league list's fetch. The answer or
-/// the refusal stands under them, at [`ANSWER`]. "Add a column" stands in
-/// one of them, the one that holds the search the page shows
-/// ([`Holder`]): a pick sends its editor, so it keeps that search.
+/// The page's editors, filled (the one page): what the form's envelope
+/// holds and no control sends, named; the search form, the site box in its
+/// bar; the query box, `index` its link to the language's index; the league
+/// list's fetch. The answer or the refusal stands under them, at
+/// [`ANSWER`]. "Add a column" stands in one of them, the one that holds the
+/// search the page shows ([`Holder`]): a pick sends its editor, so it keeps
+/// that search.
 pub(crate) fn editor(
     form: &Form,
     filled: &Filled,
@@ -1050,11 +1047,10 @@ pub(crate) fn search_form(
     out
 }
 
-/// Clear (`4-full-1-form-rides.md`, Decision 6): a link beside Search to
-/// the form's page with the scope alone — the realm, and the membership
-/// where it is not `live`, the form's default — so it lands on the empty
-/// form of the scope shown. No other field, the switch among them, rides
-/// on it.
+/// Clear: a link beside Search to the form's page with the scope alone —
+/// the realm, and the membership where it is not `live`, the form's default
+/// — so it lands on the empty form of the scope shown. No other field, the
+/// switch among them, rides on it.
 fn clear(realm: &str, membership: Option<&str>) -> String {
     let mut to = format!(".?realm={}", enc(realm));
     if let Some(membership) = membership.filter(|m| *m != "live") {
@@ -1111,13 +1107,12 @@ fn view_hidden(view: &BoxView, count: bool) -> String {
     out
 }
 
-/// The quality box (C142, the defences' reading beside the query;
-/// `4-full-1-form-rides.md`, Decision 1), shaped as an on box: a hidden
-/// `defences=displayed`, then the box, ticked by default, sending
-/// `defences=q20`, the site's own reading, which the fold's normal form
-/// drops. The fold reads the last sent, so the box unticked asks the
-/// defences as the item stands. It is unticked where the fill holds
-/// `displayed`.
+/// The quality box (C142, the defences' reading beside the query), shaped
+/// as an on box: a hidden `defences=displayed`, then the box, ticked by
+/// default, sending `defences=q20`, the site's own reading, which the
+/// fold's normal form drops. The fold reads the last sent, so the box
+/// unticked asks the defences as the item stands. It is unticked where the
+/// fill holds `displayed`.
 fn quality_box(fill: &Fill) -> String {
     format!(
         "<div class=\"filter\"><input type=\"hidden\" name=\"defences\" value=\"displayed\"><label><input type=\"checkbox\" name=\"defences\" value=\"{}\"{}> assume 20% quality</label></div>\n",
@@ -1126,11 +1121,10 @@ fn quality_box(fill: &Fill) -> String {
     )
 }
 
-/// An on box (`4-full-1-form-rows.md`, Decision 8), the one maker of
-/// every `disabled` field of the form: a hidden `disabled=true`, then the
-/// box, ticked for on, sending `disabled=false`. The fold reads the last
-/// sent, so a box ticked is on and one left unticked sends the hidden
-/// `true` alone.
+/// An on box, the one maker of every `disabled` field of the form: a hidden
+/// `disabled=true`, then the box, ticked for on, sending `disabled=false`.
+/// The fold reads the last sent, so a box ticked is on and one left
+/// unticked sends the hidden `true` alone.
 fn on_box(name: &str, on: bool, words: &str) -> String {
     format!(
         "<input type=\"hidden\" name=\"{name}\" value=\"true\"><label><input type=\"checkbox\" name=\"{name}\" value=\"false\"{}> {words}</label>",
@@ -1138,10 +1132,9 @@ fn on_box(name: &str, on: bool, words: &str) -> String {
     )
 }
 
-/// A stat's fate as a row and a finder's entry say it
-/// (`4-full-1-form-rides.md`, Decision 2): its group word, which tells two
-/// stats of one text apart, then its two statuses where either is not
-/// exact.
+/// A stat's fate as a row and a finder's entry say it: its group word,
+/// which tells two stats of one text apart, then its two statuses where
+/// either is not exact.
 fn stat_fate(e: &acquisition_search::trade::vocabulary::Entry) -> String {
     match (e.alone, e.bounded) {
         (Status::Exact, Status::Exact) => e.group.to_string(),
@@ -1174,15 +1167,15 @@ pub(crate) struct RowValues {
     pub option: Option<Option<String>>,
 }
 
-/// The one maker of a stat row (`4-full-1-form-rows.md`, Decision 1), the
-/// filled form's and the finder's listing's: the stat's id a hidden
-/// `stat.id`, which begins the row (`form.rs`, the stat fields), then its
-/// on box, its texts (the id itself where no table holds it), its min,
-/// max and weight, an option box where the row holds one, its fate as the
-/// vocabulary gives it ([`stat_fate`]) and its remove control. Every row renders a weight
-/// box: what its group's type shows is the stylesheet's ([`type_takes`]).
-/// The row is an item of its group's list (`assets/lists.js`), and its
-/// min takes the focus when a pick adds it.
+/// The one maker of a stat row, the filled form's and the finder's
+/// listing's: the stat's id a hidden `stat.id`, which begins the row
+/// (`form.rs`, the stat fields), then its on box, its texts (the id itself
+/// where no table holds it), its min, max and weight, an option box where
+/// the row holds one, its fate as the vocabulary gives it ([`stat_fate`])
+/// and its remove control. Every row renders a weight box: what its group's
+/// type shows is the stylesheet's ([`type_takes`]). The row is an item of
+/// its group's list (`assets/lists.js`), and its min takes the focus when a
+/// pick adds it.
 pub(crate) fn stat_row(
     id: &str,
     entry: Option<&acquisition_search::trade::vocabulary::Entry>,
@@ -1215,9 +1208,9 @@ pub(crate) fn stat_row(
 }
 
 /// The positional fields a group of `kind` takes, as its type's option
-/// lists them for the stylesheet (`4-full-1-form-rows.md`, Decision 5):
-/// its bound's, by the translation's `group_value_keys`, and its rows',
-/// by `stat_value_keys`, never restated here.
+/// lists them for the stylesheet: its bound's, by the translation's
+/// `group_value_keys`, and its rows', by `stat_value_keys`, never restated
+/// here.
 pub(crate) fn type_takes(kind: &str) -> Vec<String> {
     use acquisition_search::trade::translate::{group_value_keys, stat_value_keys};
     group_value_keys(kind)
@@ -1415,12 +1408,11 @@ const VALUE_FINDER: &str = "stats?values=true&q=";
 /// page by, which the page takes out of its fields first (`view.by`).
 pub(crate) const VIEW_BY: &str = "view.by";
 
-/// The value finder, "Add a column" (`4-full-1-form-values.md`): a box no
-/// form sends and a listbox, standing inside a form that carries the
-/// page's view, after that form's own submit button, so Enter in another
-/// box still sends that button. Its options are the form's submit buttons
-/// ([`value_options`]): a pick sends the form as it stands with one field
-/// more.
+/// The value finder, "Add a column": a box no form sends and a listbox,
+/// standing inside a form that carries the page's view, after that form's
+/// own submit button, so Enter in another box still sends that button. Its
+/// options are the form's submit buttons ([`value_options`]): a pick sends
+/// the form as it stands with one field more.
 pub(crate) fn value_finder() -> String {
     format!(
         "<div class=\"filter value-finder\" data-finder=\"{}\"><input type=\"search\" placeholder=\"Add a column\" aria-label=\"Add a column\" autocomplete=\"off\"><ul class=\"finder-list\" role=\"listbox\"></ul></div>",
@@ -1514,17 +1506,16 @@ const TRADE_FORM: &str = "trade-form";
 /// realm, the sort, its direction, the values the URL named and a count's
 /// keys ([`view_hidden`]), so an edited query keeps the order and the
 /// columns its reader chose by a head or a card; the values the query gave
-/// unasked are never carried, so the edited query gives its own. Its "Results as" is the big form's: the table,
-/// sent empty, or the cards, set on an answer to the way it showed, so an
-/// edited query keeps it. What it carries of the view is one [`BoxView`],
-/// an answer's or, on a refused search, the URL's as sent (#190), and the
-/// save note reads the same. It stands in a `details`, open where the
-/// page's source is a text or the page has none, closed where the form
-/// holds the search (the one page, `4-full-1-form-design.md` §2). Beside
-/// its summary, inside the box, `index` links the language's index
-/// (`4-full-1-form-index.md`, Decision 5), in words that say what it is.
-/// After its button stands `finder`, "Add a column" where the box holds
-/// the page's search ([`editor`]), else nothing.
+/// unasked are never carried, so the edited query gives its own. Its
+/// "Results as" is the big form's: the table, sent empty, or the cards, set
+/// on an answer to the way it showed, so an edited query keeps it. What it
+/// carries of the view is one [`BoxView`], an answer's or, on a refused
+/// search, the URL's as sent, and the save note reads the same. It stands
+/// in a `details`, open where the page's source is a text or the page has
+/// none, closed where the form holds the search (the one page). Beside its
+/// summary, inside the box, `index` links the language's index, in words
+/// that say what it is. After its button stands `finder`, "Add a column"
+/// where the box holds the page's search ([`editor`]), else nothing.
 fn query_box(filled: &Filled, index: &str, finder: &str) -> String {
     let realm = filled.realm.as_str();
     let membership = filled.membership.as_deref();
@@ -1686,16 +1677,15 @@ impl BoxView {
     }
 }
 
-/// The trade site box (#188), in the search form's bar after the item
-/// search (`4-full-1-form-rides.md`, Decision 5): a site search as the
-/// CLI's `--trade` takes it, run as the CLI's trade answer is — the
-/// translation's fidelity and every clause above the rows, the site's sort
-/// reported and not applied. Each of its controls is owned by its own form
-/// ([`TRADE_FORM`], by `form=`), so the search form sends none of them and
-/// each form's count asks its own fields. It carries the realm the page
-/// shows, which an id or the query JSON is searched in; a URL names its
-/// own, which wins. It holds `text` where a site search's decode refused
-/// it; one that decodes fills the form instead.
+/// The trade site box, in the search form's bar after the item search: a
+/// site search as the CLI's `--trade` takes it, run as the CLI's trade
+/// answer is — the translation's fidelity and every clause above the rows,
+/// the site's sort reported and not applied. Each of its controls is owned
+/// by its own form ([`TRADE_FORM`], by `form=`), so the search form sends
+/// none of them and each form's count asks its own fields. It carries the
+/// realm the page shows, which an id or the query JSON is searched in; a
+/// URL names its own, which wins. It holds `text` where a site search's
+/// decode refused it; one that decodes fills the form instead.
 fn trade_box(realm: &str, text: &str) -> String {
     // what the box does with a search, said on hover
     const SITE_BOX_SAYS: &str =
@@ -1733,7 +1723,7 @@ fn control(form: &Form, fill: &Fill, filter: &Filter, path: &str, key: &str) -> 
         .map(|t| format!(" title=\"{}\"", esc(t)))
         .unwrap_or_default();
     // a control's value: held where it is sent; a listing control, which
-    // sends nothing, shows none (#317): a value it showed would read as
+    // sends nothing, shows none: a value it showed would read as
     // one the form sends; it is named above the form with the rest no
     // control holds
     let text = |at: &str| match listing {
@@ -1905,7 +1895,6 @@ pub(crate) fn answer(
     let all_realms = a.scope.realm == acquisition_search::Realm::All;
     // the answer is the search that ran, whatever the editors above hold
     // now, the count beside each button being the form's as it stands
-    // (#317)
     let mut out = String::from("<h2 class=\"ran\">The search that ran</h2>\n");
     out.push_str(
         &opened
@@ -2771,18 +2760,18 @@ fn order_way(rows: &RowsOut, shape: Presented) -> Option<String> {
 }
 
 /// The table's fixed heads, each with why it does not order the rows
-/// (#327): the page sorts nothing itself, and
-/// the language's sort takes a number alone, which none of them is. Said
-/// on hover, as the head's title; the values that would order them wait
-/// on the language.
+/// (#327): the page sorts nothing itself, and the language's sort takes
+/// a number or an item's name. Said on hover, as the head's title; the
+/// item's name waits on the page asking for it, the rest on the
+/// language.
 const FIXED_HEADS: [(&str, &str); 5] = [
     (
         "Item",
-        "Not sortable yet: the search orders rows by a number, and an item's name is text",
+        "Not sortable here yet: the search orders rows by name, and this page does not ask it to",
     ),
     (
         "Base",
-        "Not sortable yet: the search orders rows by a number, and a base is text",
+        "Not sortable yet: the search orders rows by a number or by name, and a base is neither",
     ),
     (
         "Price",
@@ -2790,7 +2779,7 @@ const FIXED_HEADS: [(&str, &str); 5] = [
     ),
     (
         "Location",
-        "Not sortable yet: the search orders rows by a number, and a location is text",
+        "Not sortable yet: the search orders rows by a number or by name, and a location is neither",
     ),
     (
         "Fetched",
@@ -4614,9 +4603,6 @@ fn quote_words(planned: &acquisition_verbs::Planned, now: i64) -> String {
             Some(QuoteNote::NoDaemon) => {
                 "No daemon is running, so nothing says when these requests could go; Apply starts one.".to_string()
             }
-            Some(QuoteNote::NoAccountName) => {
-                "The facts record no account name, so the daemon was not asked when these requests could go.".to_string()
-            }
             Some(QuoteNote::Timeout(_)) => {
                 "The daemon did not answer in time, so nothing says when these requests could go.".to_string()
             }
@@ -4776,7 +4762,9 @@ pub(crate) struct JobsPage<'a> {
     pub rails: Option<&'a acquisition_protocol::status::RailsStatus>,
     /// The job the URL names (`job`), where it does.
     pub opened: Option<&'a OpenedJob>,
-    /// The account the page serves: a job of another says whose it is.
+    /// The id of the account the page serves, as a job names its own
+    /// (C210, an account is its id on the socket): a job of another says
+    /// whose it is.
     pub account: &'a str,
     pub spell: Spell<'a>,
     pub now: i64,
@@ -5304,17 +5292,17 @@ const THE_INDEX: &str = "The language's index: every entry by its name and one l
 /// The names box's label: what a reader may name in it.
 const NAMES_BOX: &str = "Names: an entry, a block, ~ and a pattern, or all";
 
-/// `describe`'s document as a page (`4-full-1-form-index.md`, Decision 3):
-/// the search crate's words, under the heads of the one table both
-/// renderers read ([`words::BLOCKS`]), the document destructured
-/// whole, so a field the search crate adds does not compile until it is
-/// rendered here. An entry shows its name, its kind, what it is, its values
-/// and its examples, which are text; each entry's name, each category's id
-/// and each block's head is a link to that name described, made by `link`,
-/// which hands on the page's `from` (`None` the index); a page that is not the index links
-/// back to it. What `next` tells a reader to do is spelled as those links
-/// and the names box, a GET form to this route carrying `from`. A view's
-/// entry is named by the request's word: no flag is spelled here.
+/// `describe`'s document as a page: the search crate's words, under the
+/// heads of the one table both renderers read ([`words::BLOCKS`]), the
+/// document destructured whole, so a field the search crate adds does not
+/// compile until it is rendered here. An entry shows its name, its kind,
+/// what it is, its values and its examples, which are text; each entry's
+/// name, each category's id and each block's head is a link to that name
+/// described, made by `link`, which hands on the page's `from` (`None` the
+/// index); a page that is not the index links back to it. What `next` tells
+/// a reader to do is spelled as those links and the names box, a GET form
+/// to this route carrying `from`. A view's entry is named by the request's
+/// word: no flag is spelled here.
 pub(crate) fn describe(
     d: &acquisition_search::Describe,
     index: bool,
@@ -5547,11 +5535,11 @@ pub(crate) fn describe(
 mod tests {
     use super::*;
 
-    /// What a group's type shows is the stylesheet's (`4-full-1-form-rows.md`,
-    /// Decision 5): each positional field some group type does not take, by
-    /// the translation's two key lists, has its one hide rule, over the
-    /// group's checked option; no other field has one; and neither the
-    /// stylesheet nor a script names a group type.
+    /// What a group's type shows is the stylesheet's: each positional field
+    /// some group type does not take, by the translation's two key lists,
+    /// has its one hide rule, over the group's checked option; no other
+    /// field has one; and neither the stylesheet nor a script names a group
+    /// type.
     #[test]
     fn each_field_a_type_does_not_take_has_its_hide_rule_and_no_type_is_named() {
         let css = include_str!("assets/page.css");

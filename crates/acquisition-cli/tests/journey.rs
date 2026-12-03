@@ -49,6 +49,8 @@ fn a_first_session_reads_as_a_user_meets_it_and_the_journal_holds() {
     let (mut daemon, pid) = harness::start_daemon_with(&base, &[(knob, journal.as_str())]);
     let _login = harness::login_as_mock(&base, &[]);
 
+    // a job's line names its account as the job holds it, by its id
+    let id = harness::indexed_id(&base, ACCOUNT);
     let item = format!("item/{RING}");
     let [kind, amount, currency] = PRICE;
     let steps = [
@@ -67,7 +69,7 @@ fn a_first_session_reads_as_a_user_meets_it_and_the_journal_holds() {
             1,
             &[
                 format!("{0} requests, {0} done", PLAN_REQUESTS[0]),
-                format!("({ACCOUNT}): {0}/{0} done", PLAN_REQUESTS[0]),
+                format!("({id}): {0}/{0} done", PLAN_REQUESTS[0]),
             ],
         ),
         step(
@@ -79,7 +81,7 @@ fn a_first_session_reads_as_a_user_meets_it_and_the_journal_holds() {
             &["refresh", "--apply"],
             1,
             &[
-                format!("({ACCOUNT}): {0}/{0} done", PLAN_REQUESTS[1]),
+                format!("({id}): {0}/{0} done", PLAN_REQUESTS[1]),
                 format!("{} requests more are planned now", PLAN_REQUESTS[2]),
                 "added".into(),
             ],
@@ -88,7 +90,7 @@ fn a_first_session_reads_as_a_user_meets_it_and_the_journal_holds() {
             &["refresh", "--apply"],
             1,
             &[
-                format!("({ACCOUNT}): {0}/{0} done", PLAN_REQUESTS[2]),
+                format!("({id}): {0}/{0} done", PLAN_REQUESTS[2]),
                 "every covered entry is fresh".into(),
             ],
         ),

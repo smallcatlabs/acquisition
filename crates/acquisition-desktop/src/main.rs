@@ -5,8 +5,8 @@
 //! that draws what the window's rules answer (C208); the page evaluates,
 //! sorts, filters and composes nothing (C16, C46).
 //!
-//! Rulings: `decisions/frontends.md` (C16, C202, C206, C207, C208); the
-//! cross-cutting ones are `AGENTS.md`'s.
+//! Rulings: `decisions/frontends.md` (C16, C202, C206, C207, C208,
+//! C209); the cross-cutting ones are `AGENTS.md`'s.
 //!
 //! # As built
 //!
@@ -58,7 +58,8 @@ use clap::Parser;
 mod launch;
 mod page;
 
-/// What the window's door says it is (C10, the door's channel).
+/// The provenance channel of this program's door (C65); the window
+/// writes no intent.
 const VIA: &str = "desktop";
 
 /// Your items in a window of their own: search, browse and read them,
@@ -79,7 +80,7 @@ struct Args {
     realm: String,
     /// The browser to open the window in, by its executable, one of the
     /// Chromium family (Chrome, Brave, Edge or Chromium). With none, the
-    /// first of those found where it installs.
+    /// first this program finds where it looks on this system.
     #[arg(long, value_name = "PATH")]
     browser: Option<PathBuf>,
     /// Open no window: print the window's address, serve it until

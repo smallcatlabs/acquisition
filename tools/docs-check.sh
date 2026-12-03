@@ -17,10 +17,11 @@
 #      history, and a history citation, `<path>` at `<hash>`, names the
 #      path as it was at that commit.
 #   3. Stale identifiers. A backticked code identifier in a control
-#      document that does not exist in the workspace is a parallel
-#      description that has rotted. Checked: `Type::path` items,
-#      CamelCase types, snake_case names with an underscore, ACQ_* knobs,
-#      and *.rs / *.sh / *.py / *.sql file names.
+#      document that no source file contains, comments included, is a
+#      parallel description that has rotted. Checked: `Type::path` items
+#      by their last segment, CamelCase types, snake_case names with an
+#      underscore, ACQ_* knobs, and *.rs / *.sh / *.py / *.sql paths,
+#      each matched whole, as the tail of a source file's path.
 #   4. The README's form: one line per verb in the tour, a row per knob.
 #   5. The clone's hooks: `core.hooksPath` names `.githooks`, whose
 #      hooks write Claude's trailer as `Assisted-by:` and refuse an
@@ -249,19 +250,24 @@ printf '%s\n' "$cites"
 # entry, the README, the glossary (its lines name code concepts), the
 # review checklist (its "Held by" column names tests and mechanisms) and
 # the skills.
-hay=$(mktemp)
-trap 'rm -f "$hay"' EXIT
+# A name is looked for in the haystack's text; a path (a token ending in
+# a source file's extension) is matched whole, as the tail of a file's
+# path in the scan, so `tools/ate.sh` is not found in `tools/gate.sh`.
+hay=$(mktemp); paths=$(mktemp)
+trap 'rm -f "$hay" "$paths"' EXIT
 find crates tools .claude/skills -type f \( -name '*.rs' -o -name '*.sh' -o -name '*.py' -o -name '*.sql' -o -name '*.toml' \) \
   -not -path '*/target/*' -print0 | xargs -0 cat >"$hay"
-ls -R crates tools .claude/skills >>"$hay"
+find crates tools .claude/skills -type f -not -path '*/target/*' | sed 's|^|/|' >"$paths"
 
 missing=0
 for doc in AGENTS.md README.md GLOSSARY.md REVIEW-CHECKLIST.md .claude/skills/*/SKILL.md; do
   # backticked tokens without spaces, then the shapes worth checking
   grep -o '`[^` ]\{3,\}`' "$doc" | tr -d '`' | sort -u | while read -r tok; do
+    path=0
     case "$tok" in
       *::*)                      needle=${tok##*::} ;;                # Store::record → record
-      *.rs|*.sh|*.py|*.sql)      needle=$(basename "$tok") ;;
+      *'*'*)                     continue ;;                          # a glob names no one file
+      *.rs|*.sh|*.py|*.sql)      path=1; needle=$tok ;;
       ACQ_*)                     needle=${tok%%=*} ;;
       *_*)                       [[ $tok =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue; needle=$tok ;;
       *)                         [[ $tok =~ ^[A-Z][a-z]+[A-Z][A-Za-z0-9]*$ ]] || continue; needle=$tok ;;
@@ -270,10 +276,13 @@ for doc in AGENTS.md README.md GLOSSARY.md REVIEW-CHECKLIST.md .claude/skills/*/
     # observed GGG data values quoted in rulings, not code
     case "$needle" in BodyArmour|DefaultAttackSkills|SkillSlots) continue ;; esac
     [[ -n $needle ]] || continue
-    if ! grep -qF -- "$needle" "$hay"; then
-      printf 'STALE   %-18s `%s`\n' "$doc" "$tok"
-      echo x >>"$hay.miss"
+    if ((path)); then
+      awk -v t="/$needle" 'substr($0, length($0) - length(t) + 1) == t { f = 1; exit } END { exit !f }' "$paths" && continue
+    else
+      grep -qF -- "$needle" "$hay" && continue
     fi
+    printf 'STALE   %-18s `%s`\n' "$doc" "$tok"
+    echo x >>"$hay.miss"
   done
 done
 if [[ -f "$hay.miss" ]]; then

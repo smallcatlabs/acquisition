@@ -1,5 +1,5 @@
-//! A league's places as `acq web`'s "Stash tabs" and "Characters" pages
-//! list them (the design's §3, "a group is a place"): its stash tabs as a
+//! A league's places as a page lists them — `acq web`'s "Stash tabs" and
+//! "Characters", and the desktop window's outline: its stash tabs as a
 //! tree in stash order, or its characters in the store's order, each
 //! place its store row whole, beside the league's counts; and, asked a
 //! filter or a query, which of them the page lists and how many of the
@@ -31,10 +31,9 @@
 //! ([`TabCounts`]), or as `characters` does ([`CharacterCounts`], the
 //! characters document's counter, held here so the search crate makes
 //! the places whole). No CLI flag and no MCP tool answer this document:
-//! a `tab` count already gives an agent a place's request, and the page
-//! is its one reader. Nothing here is cut by the read economy's bound
-//! (C53): the page is a selection, and a place it does not list cannot
-//! be ticked.
+//! a `tab` count already gives an agent a place's request. Nothing here
+//! is cut by the read economy's bound (C53): the page is a selection,
+//! and a place it does not list cannot be ticked.
 //!
 //! # Asked: a filter and a query
 //!
@@ -46,7 +45,7 @@
 //! where it passes the filter ([`Filter`]: words its name holds, case
 //! aside; its tab type, whole; never fetched) and, under a query, holds
 //! a match; or where it holds a listed place. Unasked, none of these
-//! keys stands, and the document is 6.5a's byte for byte.
+//! keys stands, and the document is the one asked nothing.
 //!
 //! Under a query (a text, refused as the search refuses it) a place's
 //! request is the query and its terms, and its `matched` is that

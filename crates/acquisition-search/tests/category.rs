@@ -489,7 +489,7 @@ fn set(ids: &[&str]) -> BTreeSet<String> {
 /// table's row — and never by `currency`, though its class is the game's
 /// word for it, Stackable Currency. A colour the table lacks or marks
 /// unknown leaves the two colour leaves open and `monster.beast` true
-/// (rule 8 of the plan), with the colour for its reason; a count lists
+/// (rule 8 of the crate), with the colour for its reason; a count lists
 /// such a beast under `monster.beast`.
 #[test]
 fn j1_a_beast_is_found_by_its_category_and_its_colour_by_the_tables_row() {
@@ -956,7 +956,7 @@ fn show_gives_the_category_a_count_lists_the_item_under_and_why_an_id_is_open() 
 }
 
 /// A bestiary line that cannot be read leaves open what it decides and no
-/// more (rule 8 of the plan): the item is a ring or a beast, so its class
+/// more (rule 8 of the crate): the item is a ring or a beast, so its class
 /// is open among Rings and Stackable Currency, `accessory.ring` and
 /// `monster.beast` are open, and an id neither reading gives is false.
 /// Fixtures alone reach this: GGG gives the line as a string.
@@ -1224,7 +1224,7 @@ fn two_statuses_a_class_buckets_route_returns_more_than_the_bucket_counted() {
 }
 
 /// A second maker of a reason, with the wrong hint (rules 8 and 10 of the
-/// plan: unknown is said once, where the evidence is read). `nameless`
+/// crate: unknown is said once, where the evidence is read). `nameless`
 /// has no colour because its `baseType` could not be read — the deriver
 /// says so, with the hint that a refresh may help. The colour leaf's
 /// reason was made again here as the colour table's, which was never
@@ -1295,7 +1295,7 @@ fn a_second_maker_an_unread_name_is_blamed_on_the_colour_table() {
     );
 }
 
-/// Unknown said at the wrong grain (rule 8 of the plan; C93; J17's rule,
+/// Unknown said at the wrong grain (rule 8 of the crate; C93; J17's rule,
 /// said of the class itself — the owner). Whether `orb` is a
 /// beast is unread, and it is Stackable Currency either way: its class
 /// was left open among one candidate. It is that class, its not fails,

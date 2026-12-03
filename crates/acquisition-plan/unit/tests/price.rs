@@ -347,7 +347,7 @@ fn c67_the_currency_must_be_a_tag_of_the_reference_table() {
 
 /// C66/C67 — through the store: a price lands typed, reads back typed
 /// and raw, and a `clear` then `set` on one target works through the
-/// tombstone with the revision carrying on (2b constraint (3), reduced).
+/// tombstone with the revision carrying on.
 #[test]
 fn c67_clear_then_set_on_one_target_works_through_the_tombstone() {
     let mut a = Annotations::open_memory_for("u-1").unwrap();

@@ -175,11 +175,11 @@ fn json_stdout_is_the_contract_surface() {
     assert_eq!(row["written_via"], json!("cli"));
     assert!(row.get("actor").is_none(), "{row}");
     // The receipt every write answers stands beside the row: a first
-    // write's prior null, its undo none and why.
+    // write's prior null, its undo its clear.
     let receipt = row.as_object_mut().unwrap();
     let written = receipt.shift_remove("written");
     assert_eq!(receipt.shift_remove("prior"), Some(Value::Null));
-    assert!(receipt.shift_remove("target").is_some() && receipt.shift_remove("no_undo").is_some());
+    assert!(receipt.shift_remove("target").is_some() && receipt.shift_remove("undo").is_some());
     assert_eq!(written.as_ref(), Some(&row));
     let out = acq(&base, &["policy", "show", "--json"]);
     assert_eq!(sole_json(&out)["policy"].clone(), row);
@@ -400,9 +400,11 @@ fn a_poe2_policy_set_alone_leaves_the_pc_policy_standing() {
 /// — `target`, `written`, `prior` (null on a first write), the flattened row's
 /// `revision` the next write's — and `undo`, the command line that writes the
 /// prior back whole over the revision this write left, which runs as printed
-/// with a second account known; a first write has none and `no_undo` says why.
+/// with a second account known; a first write's is its clear. A clear's
+/// undo, the policy written again as a create, runs as printed and puts
+/// the policy beyond ASCII back whole.
 #[test]
-fn a_policy_receipts_undo_runs_as_printed_and_a_first_write_says_why_it_has_none() {
+fn a_policy_receipts_undo_runs_as_printed_and_so_does_a_clears() {
     let scratch = harness::scratch("e2e-policy-undo");
     let base = scratch.0.clone();
     let mock = seed_store(&base);
@@ -437,12 +439,9 @@ fn a_policy_receipts_undo_runs_as_printed_and_a_first_write_says_why_it_has_none
         first["target"],
         json!({ "account": USER, "realms": ["pc"] })
     );
-    assert_eq!(first.get("undo"), None, "{first}");
-    assert!(
-        first["no_undo"]
-            .as_str()
-            .is_some_and(|s| s.contains("no verb clears a policy")),
-        "{first}"
+    assert_eq!(
+        harness::offered_line(&first["undo"]),
+        "acq policy clear --account 'Alice#1234' --if-revision 1"
     );
     let merged = set(&[poe2]);
     assert_eq!(
@@ -521,4 +520,24 @@ fn a_policy_receipts_undo_runs_as_printed_and_a_first_write_says_why_it_has_none
     assert_eq!(back["revision"], json!(revision + 2), "{back}");
     assert_eq!(back["value"], serde_json::from_str::<Value>(pc).unwrap());
     assert_eq!(back["prior"].clone(), merged["written"].clone());
+    // the clear, naming no revision, clears the one that stands; its undo
+    // writes the policy again as a create, run as printed
+    let out = harness::offline_command(&base, &["policy", "clear", "--account", USER, "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let cleared = sole_json(&out);
+    assert_eq!(
+        (&cleared["written"], &cleared["revision"]),
+        (&Value::Null, &json!(revision + 3)),
+        "{cleared}"
+    );
+    let line = harness::offered_line(&cleared["undo"]);
+    let out = harness::offline_printed(&base, &line.replacen("acq ", "acq --json ", 1))
+        .output()
+        .expect("running the printed undo");
+    assert!(out.status.success(), "`{line}`: {out:?}");
+    let back = sole_json(&out);
+    assert_eq!(back["revision"], json!(revision + 4), "{back}");
+    assert_eq!(back["value"], serde_json::from_str::<Value>(pc).unwrap());
 }

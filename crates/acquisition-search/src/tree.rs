@@ -265,7 +265,7 @@ pub(crate) fn is_name(s: &str) -> bool {
 
 /// The words that name a number (`template.rs`).
 /// Whether a name is the computed namespace's — `pseudo`, or `pseudo.…`
-/// — in any case, as every name is read (F10: else `has:Pseudo.DPS`
+/// — in any case, as every name is read (else `has:Pseudo.DPS`
 /// offers no reading).
 pub(crate) fn is_computed(name: &str) -> bool {
     name.get(..6)
@@ -459,7 +459,7 @@ pub fn forced(root: &Node, path: &str, value: bool) -> Option<Node> {
 
 /// `sum(line(P or Q …).slot)`: the sum over the lines any of several line
 /// terms selects, each term's conditions one alternative of the one group
-/// — what the trade translation writes for a weighted sum (K5,
+/// — what the trade translation writes for a weighted sum (C99,
 /// `trade/translate.rs`); none where a term is no `line( … )`.
 pub(crate) fn sum_of_lines(terms: &[Node], slot: &str) -> Option<ValueRef> {
     let mut alternatives = Vec::with_capacity(terms.len());

@@ -75,6 +75,23 @@ pub(crate) fn reads(literal: &str) -> bool {
         && decimals.len() <= DECIMALS
 }
 
+/// The rule for a number the search reads, in a person's words: what
+/// such a number is written as, for a text that tells someone their
+/// number is none.
+pub const NUMBER_RULE: &str = "digits, at most ten whole and four decimal";
+
+/// A number as the search reads one written: `literal` under the rule
+/// (at most ten whole digits and four decimals, this module's doc), read
+/// as the parser reads a typed bound, and none for a literal outside it. The one reader of the rule outside this crate: a
+/// frontend that reads a person's text into a number holds what it read
+/// to the rule through this, so the rule is written once.
+pub fn read_number(literal: &str) -> Option<crate::tree::Number> {
+    reads(literal)
+        .then(|| literal.parse::<f64>().ok())
+        .flatten()
+        .map(crate::tree::Number::from_f64)
+}
+
 /// A number in whole units: a displayed number, a mean, or a total of
 /// them. Ordered and added as the integer it is.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -295,7 +312,8 @@ pub(crate) fn mean(low: f64, high: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Exact, Ratio, mean, reads, sum};
+    use super::{Exact, Ratio, mean, read_number, reads, sum};
+    use crate::tree::Number;
 
     #[test]
     fn a_sum_is_the_decimal_sum_in_any_order() {
@@ -421,6 +439,7 @@ mod tests {
             "0009999999999",
         ] {
             assert!(reads(read), "{read}");
+            assert!(read_number(read).is_some(), "{read}");
         }
         for unread in [
             "10000000000",
@@ -438,6 +457,11 @@ mod tests {
             "1 000",
         ] {
             assert!(!reads(unread), "{unread}");
+            assert_eq!(read_number(unread), None, "{unread}");
         }
+        // what it reads, it reads as the parser reads a typed bound
+        assert_eq!(read_number("+95"), Some(Number::Int(95)));
+        assert_eq!(read_number("7.50"), Some(Number::Float(7.5)));
+        assert_eq!(read_number("1.0"), Some(Number::Int(1)));
     }
 }

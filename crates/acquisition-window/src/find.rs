@@ -5,13 +5,13 @@
 //! hold them ([`Found`]). [`find`] is a function of that and of the
 //! tables this build ships: it reads no state, no store and no address,
 //! and changes nothing. What a pick does is an act like any other
-//! (`Act::Stat`, `Act::AddColumn`), which names where the picked entry
+//! (`SearchAct::Stat`, `SearchAct::AddColumn`), which names where the picked entry
 //! goes; the finder never learns it.
 //!
 //! The value finder lists what the search's value listing lists for the
 //! same words, in its order (`trade::vocabulary::values`), each entry by
 //! its first text and its group: what a column is added by
-//! (`Act::AddColumn`). A pick that would add nothing, a value a column
+//! (`SearchAct::AddColumn`). A pick that would add nothing, a value a column
 //! holds already, is the act's to drop: the finder reads no state.
 //!
 //! The stat finder lists what the search's stat vocabulary lists for

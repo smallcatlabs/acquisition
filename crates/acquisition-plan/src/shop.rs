@@ -1,10 +1,10 @@
 //! `shop render` (C74, C72): the forum shop page as a pure function of
 //! the listing state ([`ListingReport`], C69/C81), the shipped currency
 //! table (C68), a template and the policy table below. Nothing
-//! here reads a store, contacts a daemon or sends anything: the CLI
-//! (`acq shop render`, `shop_cmd.rs`) writes the pages to stdout and a
-//! person pastes them by hand; Acquisition never posts (C120;
-//! `SURFACES.md`, the forum row).
+//! here reads a store, contacts a daemon or sends anything: every
+//! frontend renders it through `pricing.rs` (C46), the CLI writes the
+//! pages to stdout, and a person pastes them by hand; Acquisition never
+//! posts (C120; `SURFACES.md`, the forum row).
 //!
 //! # Rulings held here
 //!
@@ -94,10 +94,10 @@
 //! *Positions:* a posted stash item whose fetch predates the stash
 //! listing the page's `Stash<n>` comes from — the two halves of its link
 //! were observed at different times, and a tab reindexed between them
-//! would move the link (the "moved or reindexed" C72 names; without a
-//! stored render basis, parked under "what did I last post", this is the
-//! basis the render has). Each line names its remedy: the policy edit,
-//! or the refresh — the caller passes the plan's request count, or why
+//! would move the link (the "moved or reindexed" C72 names; a stored
+//! render basis is not kept, `decisions/pricing.md`, "Not doing", so this
+//! is the basis the render has). Each line names its remedy: the policy
+//! edit, or the refresh — the caller passes the plan's request count, or why
 //! it could not compile one ([`PolicySource::Set`]), so the text can say
 //! what `acq refresh --plan` would send without this module compiling
 //! one, and a plan that fails to compile is said, never swallowed.
@@ -1217,22 +1217,20 @@ fn freshness(report: &ListingReport, entries: &[Entry], opts: &RenderOptions<'_>
                 .is_some_and(|sel| sel.covers_tab(id, e.parent.as_deref())),
             _ => false,
         };
-        // A corrupt timestamp saturates (C47), as the planner's does.
-        let age = e.seen_at.map(|at| opts.now.saturating_sub(at).max(0));
-        let past_window = age.is_some_and(|a| a > window);
+        let stale_age = e
+            .seen_at
+            .and_then(|at| crate::past_window(at, window, opts.now).ok());
         if !covered {
             uncovered.insert(e.location.clone());
-            if past_window {
+            if stale_age.is_some() {
                 out.stale_uncovered += 1;
             }
-        } else if past_window {
+        } else if let Some(age) = stale_age {
             out.stale.push(e.target.clone());
             // The oldest of the stale set, so the CLI's "oldest" belongs
             // to the items its remedy fetches.
-            if let Some(a) = age
-                && out.oldest_stale_seconds.is_none_or(|o| a > o)
-            {
-                out.oldest_stale_seconds = Some(a);
+            if out.oldest_stale_seconds.is_none_or(|o| age > o) {
+                out.oldest_stale_seconds = Some(age);
             }
         }
     }

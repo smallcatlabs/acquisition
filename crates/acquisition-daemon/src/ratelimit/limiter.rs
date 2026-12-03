@@ -80,12 +80,18 @@ pub enum EndpointState {
     /// Strict observation never creates it for any other route.
     Policyless,
     /// The probe failed or came back without a policy (N20); closed until
-    /// `until`, then probed again.
-    Degraded { until: Instant, reason: String },
+    /// `until`, then probed again. C165: `kind` is the failure a job that
+    /// meets the closure takes: the one the daemon named for it, or
+    /// upstream for a closure no probe of the daemon's classified.
+    Degraded {
+        until: Instant,
+        reason: String,
+        kind: FailureKind,
+    },
 }
 
 /// The limiter's endpoint key: the route, plus the account the send is for
-/// when there is one — `stash@Alice#1234`. The limiter never interprets the
+/// when there is one, by its id (C211) — `stash@<account id>`. It never reads the
 /// account; it only decides whether a policy's *state* is per account, and
 /// that comes from the policy's own `X-Rate-Limit-Rules` (N37: `Account`
 /// rules count per account on GGG's side; `Ip` rules per IP).
@@ -116,7 +122,7 @@ fn policy_state_key(policy: &Policy, account: Option<&str>) -> String {
     }
 }
 
-/// The policy name in a state key (`stash-request-limit@Alice#1234` →
+/// The policy name in a state key (`stash-request-limit@<account id>` →
 /// `stash-request-limit`).
 fn policy_name_of(state_key: &str) -> &str {
     split_endpoint_key(state_key).0
@@ -193,7 +199,7 @@ pub struct Limiter {
     /// Route-local fallback holds. A 429 holds its route (C19) while its
     /// policy headers are malformed or the route is not established yet;
     /// that must still prevent the requeued job from sending early.
-    retry_holds: HashMap<String, (Instant, u64)>,
+    retry_holds: HashMap<String, Instant>,
     /// Bare routes that may answer without any rate-limit header. Every
     /// other route's headerless 2xx stays a protocol failure.
     policyless_routes: HashSet<String>,
@@ -216,7 +222,7 @@ impl Limiter {
     /// normally ready, except when a 429 installed its route-local hold.
     pub fn wait_for(&self, endpoint: &str, now: Instant) -> Duration {
         let policy = self.policy_for(endpoint).and_then(next_safe_send);
-        let route = self.retry_holds.get(endpoint).map(|(until, _)| *until);
+        let route = self.retry_holds.get(endpoint).copied();
         policy
             .into_iter()
             .chain(route)
@@ -398,13 +404,16 @@ impl Limiter {
             },
             Err(e) => format!("probe failed: {e}"),
         };
-        self.endpoints.insert(
-            endpoint.to_string(),
-            EndpointState::Degraded {
-                until: now.checked_add(PROBE_COOLDOWN).unwrap_or(now),
-                reason,
-            },
-        );
+        self.degrade_for(endpoint, reason, PROBE_COOLDOWN, now);
+    }
+
+    /// C165: the closure `endpoint` is under fails the jobs that meet it
+    /// as `kind`. Nothing where the endpoint is not closed.
+    pub fn name_closure(&mut self, endpoint: &str, kind: FailureKind) {
+        if let Some(EndpointState::Degraded { kind: named, .. }) = self.endpoints.get_mut(endpoint)
+        {
+            *named = kind;
+        }
     }
 
     /// Frozen D4 behavior for a setup probe that lands as 429. Only a Full
@@ -487,6 +496,7 @@ impl Limiter {
             EndpointState::Degraded {
                 until: now.checked_add(cooldown).unwrap_or(now),
                 reason,
+                kind: FailureKind::Upstream,
             },
         );
     }
@@ -562,10 +572,7 @@ impl Limiter {
         let Some(until) = checked_deadline(now, [RETRY_BUCKET_PAD]) else {
             return;
         };
-        self.retry_holds
-            .entry(endpoint.to_string())
-            .and_modify(|(old_until, _)| *old_until = (*old_until).max(until))
-            .or_insert((until, 0));
+        self.hold_route(endpoint, until);
     }
 
     fn observe_impl(
@@ -685,15 +692,7 @@ impl Limiter {
         ) else {
             return;
         };
-        self.retry_holds
-            .entry(endpoint.to_string())
-            .and_modify(|(old_until, old_seconds)| {
-                if until > *old_until {
-                    *old_until = until;
-                    *old_seconds = seconds;
-                }
-            })
-            .or_insert((until, seconds));
+        self.hold_route(endpoint, until);
         let Some(name) = self.endpoints.get(endpoint).and_then(|state| match state {
             EndpointState::Policy(name) => Some(name.clone()),
             _ => None,
@@ -708,6 +707,15 @@ impl Limiter {
         // `seconds` above: a missing value is not "0", an over-cap one is
         // not the cap (invariant 2).
         state.last_retry_after_secs = retry_after.carried_secs();
+    }
+
+    /// The route-local hold on `endpoint` runs to `until` at least.
+    fn hold_route(&mut self, endpoint: &str, until: Instant) {
+        let held = self
+            .retry_holds
+            .entry(endpoint.to_string())
+            .or_insert(until);
+        *held = (*held).max(until);
     }
 
     pub fn violation_count(&self) -> u64 {
@@ -780,7 +788,7 @@ impl Limiter {
     /// idle-exit while this is true, so a quick restart doesn't throw away
     /// the history that lets it wait less than a full period (N24).
     pub fn is_live(&self, now: Instant) -> bool {
-        self.retry_holds.values().any(|(until, _)| *until > now)
+        self.retry_holds.values().any(|until| *until > now)
             || self.policies.values().any(|s| {
                 if next_safe_send(s).is_some_and(|t| t > now) {
                     return true;
@@ -849,7 +857,7 @@ impl Limiter {
             .endpoints
             .iter()
             .filter_map(|(k, st)| match st {
-                EndpointState::Degraded { until, reason } if *until > now => {
+                EndpointState::Degraded { until, reason, .. } if *until > now => {
                     Some(DegradedEndpoint {
                         endpoint: k.clone(),
                         seconds_left: until.saturating_duration_since(now).as_secs_f64(),

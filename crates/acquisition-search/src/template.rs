@@ -11,7 +11,7 @@
 //!   low  high  avg      on a ranged line: a template with exactly one `# to #`. low and high are
 //!                       that pair, avg their mean.
 //!   avg                 also on a template of exactly two numbers: their mean, as the trade site
-//!                       compares such a line (round x, 2026-10-18; the owner: "accepted").
+//!                       compares such a line (the owner: "accepted").
 //!                         "Adds # to # Cold Damage"                  low=arg1  high=arg2
 //!                         "# to # Added Physical Damage per # Armour or Evasion Rating on Shield"
 //!                                                                    low=arg1  high=arg2  arg3 the per-N

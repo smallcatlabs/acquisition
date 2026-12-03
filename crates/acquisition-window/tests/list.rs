@@ -317,8 +317,12 @@ fn the_columns_are_name_price_and_what_the_query_compares_one_list_in_every_stre
     }
 }
 
+/// A row's cells. Its price in the words the CLI's row gives it, where it
+/// has one set or one not established; and blank where it is known to
+/// have none, so the column is not one sentence on nearly every row,
+/// cut short.
 #[test]
-fn a_rows_cells_say_its_name_its_price_and_each_value_as_the_cli_row_does() {
+fn a_rows_cells_say_its_name_its_price_where_it_has_one_and_each_value_as_the_cli_row_does() {
     // an orb whose note is no text in a public tab: its price is open
     let mut world = crate::world::world_with(vec![seeded::Response {
         endpoint: acquisition_store::Endpoint::Stash {
@@ -344,8 +348,8 @@ fn a_rows_cells_say_its_name_its_price_and_each_value_as_the_cli_row_does() {
         ),
     );
     let rows = cells(&document);
-    // a price set, absent and open, in the words of a row that carries
-    // its item (`words::price_words`)
+    // a price set and open, in the words of a row that carries its item
+    // (`words::price_words`), and none, blank
     assert!(
         cell(&rows, seeded::PRICED_ITEM, 1).starts_with(&format!(
             "{} {} ·",
@@ -354,7 +358,7 @@ fn a_rows_cells_say_its_name_its_price_and_each_value_as_the_cli_row_does() {
         )),
         "{rows:?}"
     );
-    assert!(cell(&rows, "r1", 1).starts_with("none ("), "{rows:?}");
+    assert_eq!(cell(&rows, "r1", 1), "", "{rows:?}");
     assert!(
         cell(&rows, "i-open", 1).starts_with("undecided: "),
         "{rows:?}"
@@ -776,4 +780,87 @@ fn with_the_list_full_a_column_added_and_the_orders_value_are_drawn_and_the_quer
             assert_eq!(marked, std::slice::from_ref(column), "{by}");
         }
     }
+}
+
+/// A list says of itself what it leaves out and that nothing matches,
+/// so a filter the search does not run never drops out of the list
+/// unsaid, and a search that matches nothing never draws a blank list.
+/// Each sentence is a line or a
+/// stat group of the form that holds a text and is not run, by the label
+/// the form draws it under, with what it is told; then, where the list
+/// holds no item, that none matches.
+#[test]
+fn a_list_says_what_the_search_leaves_out_and_that_no_item_matches() {
+    use acquisition_window::document::Body;
+    use acquisition_window::window::NO_MATCH;
+    const FIRE_TOTAL: &str = "pseudo.pseudo_total_fire_resistance";
+    const COLD_TOTAL: &str = "pseudo.pseudo_total_cold_resistance";
+    let mut world = world();
+    let says = |document: &Document| drawn(document).says.clone();
+    let not_run = |label: &str, words: &[String]| {
+        format!(
+            "{label} is not run, so this list leaves it out: {}",
+            words.join(" ")
+        )
+    };
+    let runs = r#"{"edit":{"input":"misc_filters.ilvl.min","text":"1"}}"#;
+
+    // every line runs and the list holds an item: it says nothing
+    for acts in ["[]".to_string(), format!("[{runs}]")] {
+        let document = world.after(&standard(), &acts);
+        assert!(drawn(&document).items > 0, "{acts}");
+        assert_eq!(says(&document), Vec::<String>::new(), "{acts}");
+    }
+
+    // a weighted sum over two totals, bounded, beside a line that runs:
+    // the group alone, by its kind's words and its own told
+    let totals = format!(
+        r#"{{"group":{{"kind":"weight"}}}},
+            {{"stat":{{"id":"{FIRE_TOTAL}","group":"1"}}}},
+            {{"stat":{{"id":"{COLD_TOTAL}","group":"1"}}}},
+            {{"edit":{{"input":"1.min","text":"60"}}}}"#
+    );
+    let weighted = world.after(&standard(), &format!("[{runs},{totals}]"));
+    let section = weighted
+        .form
+        .iter()
+        .find_map(|group| group.stats.as_ref())
+        .expect("the stat section");
+    let group = &section.groups[0];
+    let told = group.told.as_ref().expect("the group is told");
+    assert!(!told.runs, "the weighted sum over totals is not run");
+    assert!(
+        group
+            .lines
+            .iter()
+            .all(|line| line.told.as_ref().is_some_and(|told| !told.runs)),
+        "its stats are told so too, and say nothing of their own"
+    );
+    assert!(drawn(&weighted).items > 0);
+    assert_eq!(says(&weighted), [not_run("Weighted Sum", &told.words)]);
+
+    // a search that matches nothing, By Tab and By Item, and with no row
+    // asked for
+    let none = r#"{"edit":{"input":"query","text":"name:\"no such item at all\""}}"#;
+    for acts in [format!("[{none}]"), format!(r#"[{none},{{"by":"item"}}]"#)] {
+        let document = world.after(&standard(), &acts);
+        assert_eq!(drawn(&document).items, 0, "{acts}");
+        assert_eq!(says(&document), [NO_MATCH], "{acts}");
+        let address = &document.address;
+        let unrowed = world.ask(
+            &serde_json::json!({ "address": address, "rows": { "at": { "row": 0 }, "count": 0 } })
+                .to_string(),
+        );
+        let Body::Drawn(unrowed) = &unrowed.body else {
+            panic!("no list is drawn");
+        };
+        assert!(unrowed.list.drawn.is_empty());
+        assert_eq!(unrowed.says, [NO_MATCH], "{acts}, no row asked for");
+    }
+    // and after what it leaves out
+    let both = world.after(&standard(), &format!("[{none},{totals}]"));
+    assert_eq!(
+        says(&both),
+        [not_run("Weighted Sum", &told.words), NO_MATCH.to_string()]
+    );
 }

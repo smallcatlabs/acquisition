@@ -13,6 +13,16 @@ use crate::harness;
 
 use harness::{acq, acqd, command, scratch, scratch_tmp, sockets_under, sole_json, text};
 
+/// A job that needs no account, detached: it reaches the use door in a
+/// world no login made (C51).
+const SLEEP: [&str; 5] = [
+    "submit",
+    "sleep",
+    "--params",
+    r#"{"seconds":0}"#,
+    "--detach",
+];
+
 #[test]
 fn c88_the_real_provider_is_the_default_and_the_retired_knob_is_refused() {
     let scratch = scratch("c88-knob");
@@ -83,7 +93,7 @@ fn c88_a_real_mode_daemon_is_started_from_a_terminal_and_the_mock_from_anywhere(
     // Real mode, no terminal on stderr (piped here): the use door observes
     // absence and names the remedy; nothing is spawned — the world's root
     // is never created (a spawn creates it first, C83).
-    let out = command(base, &["profile"])
+    let out = command(base, &SLEEP)
         .env("ACQ_PROVIDER", "ggg")
         .output()
         .unwrap();
@@ -99,7 +109,7 @@ fn c88_a_real_mode_daemon_is_started_from_a_terminal_and_the_mock_from_anywhere(
         !base.join("store").exists(),
         "a real-mode use verb without a terminal created the world's root — a spawn"
     );
-    let out = command(base, &["profile", "--json"])
+    let out = command(base, &[&SLEEP[..], &["--json"]].concat())
         .env("ACQ_PROVIDER", "ggg")
         .output()
         .unwrap();
@@ -114,16 +124,7 @@ fn c88_a_real_mode_daemon_is_started_from_a_terminal_and_the_mock_from_anywhere(
     );
 
     // The mock, from the same non-terminal: spawned freely.
-    let out = acq(
-        base,
-        &[
-            "submit",
-            "sleep",
-            "--params",
-            r#"{"seconds":0}"#,
-            "--detach",
-        ],
-    );
+    let out = acq(base, &SLEEP);
     assert!(out.status.success(), "{}", text(&out));
     let status = sole_json(&acq(base, &["daemon", "status", "--json"]));
     assert_eq!(status["running"], true, "{status}");
@@ -148,19 +149,10 @@ fn a_lazily_started_daemon_keeps_no_pipe_of_the_command_that_started_it() {
     // never a measure of a healthy spawn (C137, the deadline's contract
     // is its expiry behaviour).
     let started = std::time::Instant::now();
-    let out = command(
-        base,
-        &[
-            "submit",
-            "sleep",
-            "--params",
-            r#"{"seconds":0}"#,
-            "--detach",
-        ],
-    )
-    .env("ACQ_IDLE_SHUTDOWN", "600")
-    .output()
-    .expect("spawning acq");
+    let out = command(base, &SLEEP)
+        .env("ACQ_IDLE_SHUTDOWN", "600")
+        .output()
+        .expect("spawning acq");
     let took = started.elapsed();
     assert!(out.status.success(), "{}", text(&out));
     assert!(
@@ -187,16 +179,7 @@ fn a_lazily_started_daemon_survives_a_hangup_or_a_ctrl_c_at_the_prompt_that_star
     use std::process::Command;
     let scratch = scratch("ctrl-c");
     let base = &scratch.0;
-    let mut job = command(
-        base,
-        &[
-            "submit",
-            "sleep",
-            "--params",
-            r#"{"seconds":0}"#,
-            "--detach",
-        ],
-    );
+    let mut job = command(base, &SLEEP);
     job.process_group(0);
     let child = job.spawn().expect("spawning acq");
     let group = child.id();
@@ -235,16 +218,7 @@ fn a_lazily_started_daemon_survives_a_hangup_or_a_ctrl_c_at_the_prompt_that_star
 fn a_stopped_daemon_is_gone_when_the_stop_returns() {
     let scratch = scratch("stop-gone");
     let base = &scratch.0;
-    let out = acq(
-        base,
-        &[
-            "submit",
-            "sleep",
-            "--params",
-            r#"{"seconds":0}"#,
-            "--detach",
-        ],
-    );
+    let out = acq(base, &SLEEP);
     assert!(out.status.success(), "{}", text(&out));
     assert_eq!(
         sockets_under(&scratch_tmp(base)).len(),

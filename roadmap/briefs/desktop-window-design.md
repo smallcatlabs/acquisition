@@ -27,10 +27,13 @@ in flight, and the next carries every act since. An answer never
 writes a field a person is typing in.
 
 **D2. A refused edit.** No act is refused: the state holds a field's
-text as typed. A number that is none sets no bound and is named
-beside its input. A form the search refuses answers the address, the
-form and the refusal's words in a document that has no list; the page
-keeps the rows it holds, and the next text that binds draws. An edit
+text as typed. A text an input cannot read as its kind (a number
+box's that is no number the search reads, a choice's that is none of
+its choices) refuses the form, naming its input, as a query the
+search refuses does. A refused form answers the address, the form,
+the refusal's words and one sentence for the list's notice in a
+document that has no list; the page keeps the rows it holds, dimmed,
+and the next text that binds draws. An edit
 lets go the flips made under the form as it stood (D5).
 
 **D3. What is kept (C206).** Four things, each one slot found by an
@@ -69,10 +72,13 @@ with `#` for a number. The document's form, the address's keys and
 the fold are made from the lines. The query box is parsed whole,
 and the trees are joined, never spliced.
 
-**D7. One seam for an item.** The held corpus gives the shown item
-(`show::ShownItem`) by id through an index (#395), never by an `id:`
-query. The card is made from it in Rust, in the game's order. Art is
-the browser's (C140, item art).
+**D7. One seam for an item.** The card is the panel of the picked
+row's item as the held corpus holds it (`panel::panel`), made in Rust
+in the blocks and order of GGG's item template, held to a committed
+extract of it; every string the item displays stands once. A row's
+cells take the shown item (`show::ShownItem`) by id through an index
+(#395), never by an `id:` query. Art is the browser's (C140, item
+art), shown once it has loaded.
 
 **D8. The columns follow the search** (the owner, 2026-11-29: as
 `acq web`'s do, never the C++ app's copied). Name and Price stand
@@ -123,17 +129,10 @@ an act like any other.
 One at a time in one tree (C185, builds one at a time). Who builds
 is C172's (the models' work).
 
-- **G1, G2, W1 to W3, W3b and W4a** are closed: `git log
-  --grep='^Step: desktop-window-'`. The window meets the bar
+- **G1, G2, W1 to W3, W3b, W4a, W4b, W4c and W5** are closed: `git
+  log --grep='^Step: desktop-window-'`. The window meets the bar
   (`audits/desktop-2026-11/window/README.md`), re-run after each
   step below with `tools/window-bar.py`.
-- **W4b** (`desktop-window-w4b.md`). A column a person adds by the
-  finder.
-- **W4c.** A search added, renamed or closed survives a reload.
-- **W5.** Done when the card's goldens cover the seeded world's
-  kinds of item, the card's sections stand in the game's order, read
-  from a registered surface as a reviewed table, and the page draws
-  whole with the art refused.
 - **The page seat**, then the release step (#410, #412, #408).
 
 ## 3. Not in scope
@@ -149,5 +148,5 @@ is C172's (the models' work).
 ## 4. Not checked
 
 - Which C++ fields no line states; W3's record lists them.
-- Windows, and Edge as the app window.
+- The reloads under the grace on Windows: the launch there (`audits/desktop-2026-11/window/README.md`, "The launch on Windows") opened and closed the window in Edge and reloaded nothing.
 - Memory, with the tree's counts kept.

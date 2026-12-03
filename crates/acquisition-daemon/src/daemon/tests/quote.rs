@@ -97,7 +97,9 @@ fn quote_projects_per_scope_reserves_nothing_and_names_what_it_cannot_see() {
         assert!(learned.observed_seconds_ago.is_some());
         assert!(learned.notes.is_empty(), "{:?}", learned.notes);
         // The unlearned route is unquotable and says so, never guessed.
-        assert_eq!(unknown.key, "character-list");
+        // the key is the route and the account the quote is for, the
+        // harness's one session
+        assert_eq!(unknown.key, format!("character-list@{HARNESS_ID}"));
         assert_eq!(unknown.policy, None);
         assert_eq!(unknown.eta_seconds, None);
         assert_eq!(unknown.observed_seconds_ago, None);
@@ -152,9 +154,9 @@ fn quote_projects_per_scope_reserves_nothing_and_names_what_it_cannot_see() {
     )
     .sessions(logged_in_sessions())
     .run(|mut door| async move {
-        // The first profile renames the session to its account's name; the
-        // second teaches that account's route its declared policyless state.
-        for account in [Some("test-user"), None] {
+        // By its id and by none, the sole session's: the profile route
+        // learns its declared policyless state.
+        for account in [Some(TEST_ID), None] {
             let profile = door.submit("profile", account).await;
             let (info, outcome) = door.await_terminal(profile).await;
             assert_eq!(info.state, JobState::Done, "{outcome:?}");
@@ -268,7 +270,12 @@ async fn quote_counts_queued_jobs_ahead_and_keys_scopes_per_account() {
     let (transport, _mock) = crate::transport::mock(&Hold::new(), clock.clone());
     let base = BASE;
     let (daemon, log_path) = test_daemon(Boundary::Function, transport, clock);
-    daemon.shared.lock().unwrap().auth.rename("", "Alice#1234");
+    daemon
+        .shared
+        .lock()
+        .unwrap()
+        .auth
+        .identify(ALICE_ID, "Alice#1234");
     daemon
         .choke
         .head(
@@ -295,7 +302,7 @@ async fn quote_counts_queued_jobs_ahead_and_keys_scopes_per_account() {
             json!({ "league": "Standard", "id": "t1", "deep": true }),
             0,
             "test".into(),
-            Some("Alice#1234".into()),
+            Some(ALICE_ID.into()),
         )
         .unwrap();
     {
@@ -340,10 +347,10 @@ async fn quote_counts_queued_jobs_ahead_and_keys_scopes_per_account() {
     let listing = quote
         .scopes
         .iter()
-        .find(|s| s.key == "stash@Alice#1234")
+        .find(|s| s.key == format!("stash@{ALICE_ID}"))
         .unwrap_or_else(|| panic!("{:?}", quote.scopes));
     assert_eq!(listing.queued_ahead, 0);
-    assert_eq!(quote.account.as_deref(), Some("Alice#1234"));
+    assert_eq!(quote.account.as_deref(), Some(ALICE_ID));
     // A selector naming no live session refuses the quote whole — the
     // same rules as Submit, so a quote never keys the wrong state.
     // Even an empty job list judges its selector: a zero-action quote
@@ -363,13 +370,10 @@ async fn quote_counts_queued_jobs_ahead_and_keys_scopes_per_account() {
     }
     // Omitted with several sessions live is ambiguous too — even an
     // empty quote never guesses its headline account.
-    daemon.shared.lock().unwrap().auth.by_account.insert(
-        "Bob#9".into(),
-        AuthSession {
-            username: Some("Bob#9".into()),
-            ..Default::default()
-        },
-    );
+    daemon.shared.lock().unwrap().auth.replace(AuthSession {
+        username: Some("Bob#9".into()),
+        ..AuthSession::of("uuid-Bob#9")
+    });
     match daemon
         .handle_request(
             Request::Quote {

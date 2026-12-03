@@ -1,16 +1,15 @@
-//! The trade catalogue (C113, `decisions/trade.md`; K6, taken by `translate.rs`): one row
-//! per clause the site's query can carry, with its status, the text it
-//! lands as and the note the report prints — what the translation reads
+//! The trade catalogue (C113, `decisions/trade.md`): one row per clause
+//! the site's query can carry, with its status, the text it lands as and
+//! the note the report prints — what the translation reads
 //! ([`super::translate`]) and `--describe trade` prints.
 //!
 //! # As built
 //!
-//! - **The table is `reference/trade-catalogue-v1.toml`** beside this
-//!   crate, written by hand and reviewed as a diff, compiled in by
-//!   `include_str!` and parsed once, on first use ([`catalogue`]). The
-//!   file's header says what a row means; this loader holds it to that.
-//! - **The loader checks what a reviewer would**: the version this build
-//!   expects ([`CATALOGUE_VERSION`]) and the dates of the two captures it
+//! - **The table is `reference/trade-catalogue-v1.toml`**, a reference
+//!   table as the crate's doc states one ([`catalogue`]), written by hand.
+//!   The file's header says what a row means; this loader holds it to that.
+//! - **The loader's own checks**: the version ([`CATALOGUE_VERSION`]) and
+//!   the dates of the two captures it
 //!   was written from, the stat table's among them
 //!   ([`stats::STAT_TABLE_VERSION`]); every key once and in the shape the
 //!   header gives; a status of the four, a shape of the five; a note
@@ -25,14 +24,13 @@
 //!   build knows** — a field of the language, a property field
 //!   (`properties.rs`, C114), a computed value, or the `is:` word — so a
 //!   catalogue naming a field the build lacks is a build defect, said
-//!   here, on the build that writes the fields. A table that fails is a
-//!   [`CatalogueError`] to whoever asks, never a partial one; the corpus
-//!   never loads it, so an ordinary search neither pays for it nor fails
-//!   by it.
+//!   here, on the build that writes the fields. The corpus never loads
+//!   the catalogue, so an ordinary search neither pays for it nor fails by
+//!   it.
 //! - **That every site filter, stat category and group type has a row**
 //!   is the captures' to say, and `tests/trade_catalogue.rs` walks them.
-//! - **The version is the basis's**: only an answer that used the
-//!   catalogue cites it.
+//! - **The version is the report's**, beside the stat table's: only an
+//!   answer that translated a site search cites it (`answer.rs`).
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -88,7 +86,7 @@ pub const PLACEHOLDERS: [&str; 5 + SOCKET_WORDS.len()] = {
 /// with its own line left out.
 pub const READING_PLACEHOLDERS: [&str; 3] = ["term", "forms", "without"];
 
-/// A clause's status when it runs (K6). `disabled`, the fifth, is the
+/// A clause's status when it runs (C113). `disabled`, the fifth, is the
 /// site's own mark on a clause, never a row's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Disposition {

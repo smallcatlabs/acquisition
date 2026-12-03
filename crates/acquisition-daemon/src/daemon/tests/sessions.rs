@@ -12,8 +12,7 @@
 //! written from the door's clock's wall.
 //!
 //! The component tests, each with the boundary it needs:
-//! `a_selector_matching_several_sessions_is_ambiguous` and
-//! `session_keys_follow_renames_so_replace_finds_the_right_session`
+//! `a_session_is_keyed_by_its_id_so_a_login_under_a_new_name_replaces_it`
 //! (`Sessions` as a struct);
 //! `realm_is_a_segment_before_league_or_name_and_pc_is_silent`
 //! (`route_for` and `validate_apply` as functions);
@@ -43,55 +42,6 @@ use crate::daemon::*;
 use crate::transport::{Reply, reply};
 use tokio::sync::oneshot;
 
-/// C51: a bare name two live sessions share is refused, never guessed;
-/// the full name and the uuid select. A component test: `Sessions` as a
-/// struct.
-#[test]
-fn a_selector_matching_several_sessions_is_ambiguous() {
-    let mut sessions = Sessions::default();
-    for (name, uuid) in [
-        ("Alice#1234", "u-1"),
-        ("Alice#5678", "u-2"),
-        ("Bob#0001", "u-3"),
-    ] {
-        sessions.replace(AuthSession {
-            username: Some(name.into()),
-            uuid: Some(uuid.into()),
-            ..AuthSession::default()
-        });
-    }
-    let err = match sessions.matching("alice") {
-        Err(err) => err,
-        Ok(_) => panic!("a shared bare name selected a session"),
-    };
-    assert_eq!(err.kind, ErrorKind::AmbiguousAccount);
-    assert!(
-        err.message.contains("Alice#1234, Alice#5678") && err.message.contains("full name"),
-        "{err}"
-    );
-    assert_eq!(
-        sessions
-            .matching("Alice#5678")
-            .unwrap()
-            .and_then(|s| s.uuid.clone()),
-        Some("u-2".into())
-    );
-    assert_eq!(
-        sessions
-            .matching("u-1")
-            .unwrap()
-            .and_then(|s| s.username.clone()),
-        Some("Alice#1234".into())
-    );
-    assert_eq!(
-        sessions
-            .matching("bob")
-            .unwrap()
-            .and_then(|s| s.username.clone()),
-        Some("Bob#0001".into())
-    );
-    assert!(sessions.matching("carol").unwrap().is_none());
-}
 struct AbandonThenSuccessTokenResponses {
     first_arrived: oneshot::Receiver<()>,
     release_first: oneshot::Sender<()>,
@@ -164,6 +114,10 @@ fn tokens(access_token: &str, refresh_token: &str, username: &str) -> auth::Toke
 /// without, it writes none, for a test whose sends are fabricated
 /// (driven through the choke point on a route of the test's own), over
 /// which no oracle of the daemon's wire may run.
+/// The id of [`session_daemon`]'s `old-user` (C210: what a request
+/// names the account by).
+const OLD_ID: &str = "uuid-old-user";
+
 fn session_daemon(
     base: &str,
     transport: InProcess,
@@ -204,7 +158,7 @@ fn session_daemon(
                 refresh_token: 13,
             },
             next_refresh_flight: 1,
-            ..AuthSession::default()
+            ..AuthSession::of(OLD_ID)
         }));
     if let Some(store_dir) = store_dir {
         builder = builder.store_dir(store_dir.to_path_buf());
@@ -214,16 +168,15 @@ fn session_daemon(
 
 /// The scenarios' one session: `test-user`, its access token expired at
 /// `clock`'s wall, its refresh token `rt-old` (what the delayed token
-/// server checks), its keyring `ok`, its uuid `uuid`.
+/// server checks), its keyring `ok`, its id `uuid`, else [`TEST_ID`].
 fn expired_session(clock: &ParkingClock, uuid: Option<&str>) -> Sessions {
     Sessions::with(AuthSession {
         access_token: Some("at-expired".into()),
         access_expires_at: Some(clock.wall()),
         refresh_token: Some("rt-old".into()),
         username: Some("test-user".into()),
-        uuid: uuid.map(str::to_string),
         keyring: "ok".into(),
-        ..AuthSession::default()
+        ..AuthSession::of(uuid.unwrap_or(TEST_ID))
     })
 }
 
@@ -854,9 +807,11 @@ fn refresh_failure_is_shared_and_leaves_token_state_unchanged() {
             Response::DaemonStatus { rails, .. } => rails,
             other => panic!("the daemon's status answered {other:?}"),
         };
+        // the mark is filed under the account's id (C211), and the
+        // status says it as filed
         assert_eq!(
-            rails.refresh_failed.as_deref(),
-            Some("test-user: refresh token rejected with HTTP 400")
+            rails.refresh_failed,
+            Some(format!("{TEST_ID}: refresh token rejected with HTTP 400"))
         );
         let after = door.await_auth(|_| true).await;
         assert_eq!(
@@ -955,7 +910,7 @@ async fn reauthentication_during_refresh_keeps_new_session_and_rejects_old_compl
             tokens("at-reauth", "rt-reauth", "old-user"),
         )
         .expect("current flow stages");
-    assert!(daemon.complete_login(flow_generation, &staged, "u-old"));
+    assert!(daemon.complete_login(flow_generation, &staged, OLD_ID));
     release.send(()).unwrap();
 
     assert_eq!(
@@ -963,8 +918,8 @@ async fn reauthentication_during_refresh_keeps_new_session_and_rejects_old_compl
         SESSION_CHANGED_DURING_REFRESH
     );
     assert_eq!(
-        daemon.shared.lock().unwrap().auth.one().uuid.as_deref(),
-        Some("u-old"),
+        daemon.shared.lock().unwrap().auth.one().uuid,
+        OLD_ID,
         "the registered session carries its uuid"
     );
     {
@@ -1040,7 +995,7 @@ fn a_refresh_rename_updates_the_index_mapping_in_place() {
         );
         let index = Index::load(&dir).unwrap();
         assert_eq!(index.entries().len(), 1, "one entry, moved — no twin");
-        let entry = index.get("NewName#2").expect("the entry follows the name");
+        let entry = entry_named(&index, "NewName#2").expect("the entry follows the name");
         assert_eq!(entry.uuid.as_deref(), Some("u-1"));
         door.finish().await;
     });
@@ -1048,60 +1003,110 @@ fn a_refresh_rename_updates_the_index_mapping_in_place() {
 
 // ---- multi-account step (2): the job's account is what runs ---------
 
-/// C51: a submit's account resolves against the live sessions. A
-/// component test: `resolve_account` as a function.
+/// C51 and C210: a submit's account resolves against the live sessions
+/// by id, compared whole, and no name is matched: the session's own
+/// username, in any case, is no id. A component test: `resolve_account`
+/// as a function.
 #[test]
 fn submit_resolves_the_account_against_the_live_session() {
     let (daemon, _, log_path) = session_daemon(BASE, refused(), None, true);
-    // Session is "old-user" (session_daemon).
+    // Session is "old-user" under `OLD_ID` (session_daemon).
     assert_eq!(
         daemon.resolve_account("characters", None),
-        Ok(Some("old-user".into()))
+        Ok(Some(OLD_ID.into()))
     );
     assert_eq!(
-        daemon.resolve_account("characters", Some("OLD-USER")),
-        Ok(Some("old-user".into()))
+        daemon.resolve_account("characters", Some(OLD_ID)),
+        Ok(Some(OLD_ID.into()))
     );
-    let err = daemon
-        .resolve_account("characters", Some("Other#1"))
-        .unwrap_err();
-    assert!(
-        err.message.contains("Other#1") && err.message.contains("old-user"),
-        "{err}"
-    );
+    for name in ["old-user", "OLD-USER", "UUID-OLD-USER"] {
+        let err = daemon
+            .resolve_account("characters", Some(name))
+            .unwrap_err();
+        assert_eq!(err.kind, ErrorKind::NotLoggedIn, "{name}: {err}");
+        // the id asked for, and the live accounts by name
+        assert!(
+            err.message.contains(&format!("{name:?}")) && err.message.contains("live: old-user"),
+            "{err}"
+        );
+    }
     // Two sessions live: no selector is ambiguous for a token kind.
     daemon.shared.lock().unwrap().auth.replace(AuthSession {
         username: Some("Other#1".into()),
-        ..AuthSession::default()
+        ..AuthSession::of("uuid-Other#1")
     });
     let err = daemon.resolve_account("characters", None).unwrap_err();
     assert!(err.message.contains("several accounts"), "{err}");
     assert_eq!(
-        daemon.resolve_account("characters", Some("other")),
-        Ok(Some("Other#1".into()))
+        daemon.resolve_account("characters", Some("uuid-Other#1")),
+        Ok(Some("uuid-Other#1".into()))
     );
-    daemon.shared.lock().unwrap().auth.by_account.clear();
+    assert!(daemon.resolve_account("characters", Some("other")).is_err());
+    daemon.shared.lock().unwrap().auth.by_id.clear();
     // No session: an auth-required kind is refused at submit; a kind
     // that never sends with a token simply has no account.
     let err = daemon.resolve_account("characters", None).unwrap_err();
     assert!(err.message.contains("not logged in"), "{err}");
     assert_eq!(daemon.resolve_account("sleep", None), Ok(None));
     let err = daemon
-        .resolve_account("characters", Some("Other#1"))
+        .resolve_account("characters", Some("uuid-Other#1"))
         .unwrap_err();
     assert!(err.message.contains("not logged in"), "{err}");
     finish_harness(None, &log_path);
 }
 
-/// C121, the daemon alike: a selector no live session matches is
-/// `unknown_account` when the account index never held it — a typo, not
-/// a login to make — and `not_logged_in` when the index holds it with
-/// no session live, or the daemon has no index to tell by. The submit
-/// (`resolve_account`), the quote and the auth check
-/// (`canonical_account`) and a logout's forget judge alike; a live
-/// session still resolves.
+/// An `auth check`'s answer is headed by the account it verified, or is
+/// a refusal: the id is fixed before the check's round trip
+/// (`checked_account`), and an id whose session a logout took while the
+/// check was in flight is `not_logged_in`, never answered under another
+/// live account's name. A component test: the two functions the check's
+/// arm calls on either side of its refresh.
+#[test]
+fn a_check_is_headed_by_the_account_it_verified_and_never_by_another() {
+    let (daemon, _, log_path) = session_daemon(BASE, refused(), None, true);
+    // the sole session is what a check naming no account verifies
+    assert_eq!(daemon.checked_account(None), Ok(OLD_ID.to_string()));
+    // a later login beside it: the headline is now the other account's
+    daemon.shared.lock().unwrap().auth.replace(AuthSession {
+        username: Some("Other#1".into()),
+        ..AuthSession::of("uuid-Other#1")
+    });
+    let head = |answer: Response| match answer {
+        Response::Auth { username, uuid, .. } => (username, uuid),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        head(daemon.auth_status()),
+        (Some("Other#1".into()), Some("uuid-Other#1".into()))
+    );
+    assert_eq!(
+        head(daemon.auth_status_of(OLD_ID).unwrap()),
+        (Some("old-user".into()), Some(OLD_ID.into()))
+    );
+    let err = daemon.checked_account(None).unwrap_err();
+    assert_eq!(err.kind, ErrorKind::AmbiguousAccount, "{err}");
+    assert_eq!(
+        daemon.checked_account(Some(OLD_ID.into())),
+        Ok(OLD_ID.to_string())
+    );
+    // the checked account's session goes while its check is in flight
+    daemon.shared.lock().unwrap().auth.by_id.remove(OLD_ID);
+    let err = daemon.auth_status_of(OLD_ID).unwrap_err();
+    assert_eq!(err.kind, ErrorKind::NotLoggedIn, "{err}");
+    assert!(!err.message.contains("Other#1"), "{err}");
+    finish_harness(None, &log_path);
+}
+
+/// C121 and C210, the daemon alike: a string that is no live session's
+/// id is `unknown_account` when it is no id the account index holds — a
+/// name among them, a held account's and a live session's own, since
+/// the daemon matches none — and `not_logged_in` when the index holds
+/// the id with no session live, or the daemon has no index to tell by.
+/// The submit (`resolve_account`), the quote and the auth check
+/// (`live_account`) and a logout's forget judge alike; a live session's
+/// id still resolves.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn c121_a_name_the_index_never_held_is_unknown_account_and_a_held_one_not_logged_in() {
+async fn c121_a_string_that_is_no_known_id_is_unknown_account_and_a_held_id_not_logged_in() {
     let store_dir = TestPath::dir();
     Index::load(&store_dir)
         .unwrap()
@@ -1109,9 +1114,11 @@ async fn c121_a_name_the_index_never_held_is_unknown_account_and_a_held_one_not_
         .unwrap();
     let (daemon, _, log_path) = session_daemon(BASE, refused(), Some(&store_dir), true);
     for (selector, kind) in [
-        ("Held#1", ErrorKind::NotLoggedIn),
-        ("held", ErrorKind::NotLoggedIn),
         ("u-held", ErrorKind::NotLoggedIn),
+        ("Held#1", ErrorKind::UnknownAccount),
+        ("held", ErrorKind::UnknownAccount),
+        ("U-HELD", ErrorKind::UnknownAccount),
+        ("old-user", ErrorKind::UnknownAccount),
         ("Typo#1", ErrorKind::UnknownAccount),
     ] {
         // each lookup's refusal judged as its request judges it
@@ -1124,7 +1131,7 @@ async fn c121_a_name_the_index_never_held_is_unknown_account_and_a_held_one_not_
             .await;
         assert_eq!(submit.kind, kind, "submit as {selector}: {submit}");
         let check = daemon
-            .judged(daemon.canonical_account(Some(selector)).unwrap_err())
+            .judged(daemon.live_account(Some(selector)).unwrap_err())
             .await;
         assert_eq!(check.kind, kind, "auth check as {selector}: {check}");
         let quote = daemon
@@ -1141,16 +1148,23 @@ async fn c121_a_name_the_index_never_held_is_unknown_account_and_a_held_one_not_
             )
             .await;
         assert_eq!(quote.kind, kind, "quote as {selector}: {quote}");
+        if kind == ErrorKind::UnknownAccount {
+            let forget = daemon.logout(Some(selector)).unwrap_err();
+            assert_eq!(forget.kind, kind, "logout as {selector}: {forget}");
+            // it says the rule, and names no ruling (C116)
+            assert!(
+                submit.message.contains("by its id, never by its name"),
+                "{submit}"
+            );
+        }
     }
-    let forget = daemon.logout(Some("Typo#1")).unwrap_err();
-    assert_eq!(forget.kind, ErrorKind::UnknownAccount, "{forget}");
     assert_eq!(
-        daemon.resolve_account("characters", Some("old-user")),
-        Ok(Some("old-user".into()))
+        daemon.resolve_account("characters", Some(OLD_ID)),
+        Ok(Some(OLD_ID.into()))
     );
     finish_harness(None, &log_path);
 
-    // no index to tell by: a selector with no session is not logged in
+    // no index to tell by: a string with no session is not logged in
     let (daemon, _, log_path) = session_daemon(BASE, refused(), None, true);
     let err = daemon
         .judged(
@@ -1161,6 +1175,59 @@ async fn c121_a_name_the_index_never_held_is_unknown_account_and_a_held_one_not_
         .await;
     assert_eq!(err.kind, ErrorKind::NotLoggedIn, "{err}");
     finish_harness(None, &log_path);
+}
+
+/// C210 (#300): the account index replaced under a running daemon, its
+/// one name now under another id. A frontend's door reads the new index
+/// and sends that id for the name; the daemon holds a session under the
+/// name, and under another id. It matches no name, so the job is not
+/// the live session's: the submit is `not_logged_in`, saying the id
+/// asked for and the live account by name; no job is made and nothing
+/// is sent, the journal empty. Through the door on an empty script, so
+/// a send would have no answer.
+#[test]
+fn c210_a_replaced_index_naming_another_id_is_not_logged_in_and_sends_nothing() {
+    let clock = Arc::new(ParkingClock::new());
+    let store_dir = TestPath::dir();
+    let dir = store_dir.to_path_buf();
+    Index::load(&dir)
+        .unwrap()
+        .record_login("Alice#1234", ALICE_ID, false, 1, &[])
+        .unwrap();
+    Door::open(
+        Server::Script(Vec::new()),
+        clock.clone(),
+        Arc::new(RecordingCredentialStore::default()),
+    )
+    .sessions(live_sessions(&clock))
+    .store_dir(dir.clone())
+    .run(|mut door| async move {
+        // the index replaced: the same name, another world's id
+        std::fs::remove_file(dir.join("accounts.json")).unwrap();
+        Index::load(&dir)
+            .unwrap()
+            .record_login("Alice#1234", "u-replaced", false, 2, &[])
+            .unwrap();
+        let answer = door
+            .request(Request::Submit {
+                kind: "stashes".into(),
+                params: json!({ "league": "Standard" }),
+                priority: 0,
+                submitted_by: "test".into(),
+                account: Some("u-replaced".into()),
+            })
+            .await;
+        let Response::Error { kind, message } = &answer else {
+            panic!("the submit answered {answer:?}")
+        };
+        assert_eq!(*kind, ErrorKind::NotLoggedIn, "{message}");
+        for words in ["u-replaced", "live: Alice#1234"] {
+            assert!(message.contains(words), "lacks {words:?}: {message}");
+        }
+        assert!(door.every_job().await.is_empty(), "no job was made");
+        assert!(door.journal().is_empty(), "{:?}", door.journal());
+        door.finish().await;
+    });
 }
 
 /// A job's token is its own account's, and none once that account has
@@ -1176,7 +1243,7 @@ async fn a_token_is_refused_once_the_session_no_longer_matches_the_job() {
     }
     // The job's account has a session: its live token, no refresh.
     let (token, user) = daemon
-        .valid_access_token(Some("old-user"), false, None)
+        .valid_access_token(Some(OLD_ID), false, None)
         .await
         .unwrap();
     assert_eq!(
@@ -1188,10 +1255,10 @@ async fn a_token_is_refused_once_the_session_no_longer_matches_the_job() {
         username: Some("new-user".into()),
         access_token: Some("at-new".into()),
         access_expires_at: Some(daemon.choke.wall() + Duration::from_secs(3600)),
-        ..AuthSession::default()
+        ..AuthSession::of("uuid-new-user")
     });
     let (token, _) = daemon
-        .valid_access_token(Some("old-user"), false, None)
+        .valid_access_token(Some(OLD_ID), false, None)
         .await
         .unwrap();
     assert_eq!(token, "at-live");
@@ -1208,49 +1275,44 @@ async fn a_token_is_refused_once_the_session_no_longer_matches_the_job() {
         "{err}"
     );
     // old-user logs out: its jobs fail at token time, before any send.
-    daemon.logout(Some("old-user")).unwrap();
+    daemon.logout(Some(OLD_ID)).unwrap();
     let err = daemon
-        .valid_access_token(Some("old-user"), false, None)
+        .valid_access_token(Some(OLD_ID), false, None)
         .await
         .unwrap_err();
-    assert!(err.message.contains("no session for \"old-user\""), "{err}");
+    assert!(
+        err.message
+            .contains(&format!("no session for account {OLD_ID:?}")),
+        "{err}"
+    );
     // The other session is untouched, and is now the sole one.
     assert!(daemon.valid_access_token(None, false, None).await.is_ok());
     finish_harness(None, &log_path);
 }
 
-/// A rename moves the session's key, so a later login replaces the one
-/// session. A component test: `Sessions` as a struct.
+/// C210: a session is keyed by its account's id, so a login as the
+/// account under a new name replaces the one session, and one as
+/// another account wearing the same name stands beside it. A component
+/// test: `Sessions` as a struct.
 #[test]
-fn session_keys_follow_renames_so_replace_finds_the_right_session() {
+fn a_session_is_keyed_by_its_id_so_a_login_under_a_new_name_replaces_it() {
     let mut sessions = Sessions::with(AuthSession {
         username: Some("A#1".into()),
         refresh_token: Some("rt-a".into()),
-        ..AuthSession::default()
+        ..AuthSession::of("u-a")
     });
-    let before = sessions.find("A#1").unwrap().generations;
-    // A refresh reported a new name: the session moves under it.
-    sessions.rename("A#1", "B#2");
-    assert!(sessions.find("A#1").is_none());
-    assert_eq!(
-        sessions
-            .find("B#2")
-            .unwrap()
-            .refresh_token
-            .as_ref()
-            .map(auth::Secret::exposed_for_test),
-        Some("rt-a")
-    );
-    assert_eq!(sessions.usernames(), vec!["B#2".to_string()]);
-    // A login as B now replaces that one session (generations advance)
-    // instead of leaving a stale twin behind.
+    let before = sessions.find("u-a").unwrap().generations;
+    assert!(sessions.find("A#1").is_none(), "no session is under a name");
+    // A login as the same account, renamed: the one session is replaced
+    // (generations advance), never left beside a stale twin.
     sessions.replace(AuthSession {
         username: Some("B#2".into()),
         refresh_token: Some("rt-b".into()),
-        ..AuthSession::default()
+        ..AuthSession::of("u-a")
     });
-    assert_eq!(sessions.by_account.len(), 1);
-    let after = sessions.find("B#2").unwrap();
+    assert_eq!(sessions.by_id.len(), 1);
+    assert_eq!(sessions.usernames(), vec!["B#2".to_string()]);
+    let after = sessions.find("u-a").unwrap();
     assert_eq!(
         after
             .refresh_token
@@ -1259,6 +1321,22 @@ fn session_keys_follow_renames_so_replace_finds_the_right_session() {
         Some("rt-b")
     );
     assert_ne!(after.generations.session, before.session);
+    // Another account under the same name is another session.
+    sessions.replace(AuthSession {
+        username: Some("B#2".into()),
+        refresh_token: Some("rt-c".into()),
+        ..AuthSession::of("u-c")
+    });
+    assert_eq!(sessions.by_id.len(), 2);
+    assert_eq!(
+        sessions
+            .find("u-a")
+            .unwrap()
+            .refresh_token
+            .as_ref()
+            .map(auth::Secret::exposed_for_test),
+        Some("rt-b")
+    );
 }
 
 /// A response is recorded under the job's account, and a job with none
@@ -1269,11 +1347,18 @@ fn a_response_is_filed_under_the_job_account_not_the_session() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path().to_path_buf();
     let (daemon, _, log_path) = session_daemon(BASE, refused(), Some(&dir), true);
-    // Session is "old-user"; the job was submitted as "A#1" (a login
+    // Session is "old-user"; the job was submitted as A#1's id (a login
     // happened in between). The body lands in A#1's file.
     daemon
+        .shared
+        .lock()
+        .unwrap()
+        .auth
+        .facts
+        .bind_unbound("u-a", "A#1");
+    daemon
         .record(
-            Some("A#1"),
+            Some("u-a"),
             "stashes",
             &json!({ "league": "Standard" }),
             &json!({ "stashes": [ { "id": "t1", "name": "T", "type": "PremiumStash" } ] }),

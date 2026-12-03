@@ -1,4 +1,4 @@
-//! The translation (C113, K6; `trade/translate.rs`), through the crate's
+//! The translation (C113; `trade/translate.rs`), through the crate's
 //! boundary: a decoded site search in, the text and the report out, the
 //! text asked of items.
 //!
@@ -123,7 +123,7 @@ fn word(status: Status) -> String {
         .to_string()
 }
 
-/// K6's guard, read off the report alone (the module's own check is
+/// C113's guard, read off the report alone (the module's own check is
 /// apart): every running clause owns one path of the tree or is one the
 /// tree gives none — an `and` or `if` group, a group none of whose
 /// filters runs, a filter inside a weighted sum; no path twice; every path of the tree under a clause's; a clause
@@ -301,7 +301,7 @@ fn store_of(case: &Case) -> acquisition_store::Store {
     s
 }
 
-/// C113, K6: every fixture translates to its text, its scope, its
+/// C113: every fixture translates to its text, its scope, its
 /// statuses and its fidelity, worked by hand; the guard holds; and the
 /// text, asked of the fixture's items, matches every match and no fail.
 #[test]
@@ -635,7 +635,7 @@ struct Stat {
     categories: Vec<String>,
 }
 
-/// C113, K6: every one of the stat table's category and id pairs
+/// C113: every one of the stat table's category and id pairs
 /// translates, alone and with a bound — each a filter of one `and` group —
 /// and holds what every translation holds; the statuses are the catalogue
 /// header's count — alone 13,669 exact, 811 ambiguous, 220 unsupported, the
@@ -822,7 +822,7 @@ fn the_reports_words_cite_no_record() {
 proptest! {
     #![proptest_config(config(64, 512))]
 
-    /// C113, K6: a generated site query translates; its text binds and
+    /// C113: a generated site query translates; its text binds and
     /// prints back as itself, its tree reads back, and the guard holds.
     #[test]
     fn c113_a_generated_site_query_translates_and_reads_back(query in site_query()) {

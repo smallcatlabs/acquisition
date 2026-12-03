@@ -5,11 +5,13 @@ the companion to `network-ground-truth.md` for a different subject: not
 how the Path of Exile API limits requests, but how items get *listed for
 sale* — the trade site's two channels, the forum shop mechanism, the
 in-game price dialog, and what the sanctioned API does and does not
-report about any of it. The Rust spike's pricing rulings
-(`decisions/pricing.md`: C67 the price value, C68
-the currency table, C69 the listing state, C74 the shop render, C81 the
-effective price) rest on these claims. When a claim here falls, every ruling that cites it falls
-with it; that is the point.
+report about any of it — and how the trade site's item search reads a
+query (T35 onward). The pricing rulings (`decisions/pricing.md`: C67 the
+price value, C68 the currency table, C69 the listing state, C74 the shop
+render, C81 the effective price) and the trade boundary's
+(`decisions/trade.md`: C99, C113, C195) rest on these claims. When a
+claim here falls, every ruling that cites it falls with it; that is the
+point.
 
 Rules of this document (the same as `network-ground-truth.md`):
 
@@ -57,6 +59,8 @@ step 7, item 5): the owner's saved seller-account searches and exchange
 pages of September 8 and 9, 2026, joined by item id against the
 account's facts of the same days, and four in-game experiments run
 between the two captures; T17 is rewritten from the same evidence.
+T35 onward are the owner's sittings at the trade site's search, each
+dated on its claim.
 
 ---
 
@@ -202,6 +206,8 @@ Beasts, Cards, Shaper/Elder maps, Unique maps, Legacy). Vials are not
 on it. The list is `crates/acquisition-plan/reference/exchange-items-2026-09-08.json`
 in the spike, a proposal under its C68. Answers Q10 for those groups.
 
+#### The item search
+
 **T35. A search bound whose minimum is above its maximum returns no
 results.** [SITE — Confirmed; November 17, 2026, the owner's sitting,
 captured; first his word, November 10, 2026]
@@ -256,7 +262,7 @@ such a maximum before reading the bounds (the trade catalogue's
 `max_zero`). A range's `max` of 0 (zc03, `misc_filters.quality` under
 body armour: each of the ten fetched shows no quality, which says
 little, since nine of zc02's ten had none either) and Link Groups' are
-not settled (#309).
+read their own ways (T43).
 
 **T39. The site takes a search id another encoder wrote: the query
 object's text, gzipped, base64url-encoded, whatever the kind of its
@@ -396,6 +402,74 @@ of the ten at 50 % (zf19); at 75..75, the two numbers' mean, and at
 first number. Which pair the site compares when an item's two `# to #`
 pairs differ cannot be asked: every four-number text it lists is one
 roll shown twice (#33).
+
+**T49. An explicit stat id takes the stat's crafted line, as a plain
+filter as well as in a weighted sum, on each stat asked.** [SITE —
+Confirmed for Fire and Cold Resistance and maximum Life; December 2,
+2026, the owner's sitting, captured]
+Rings carrying a crafted `+#% to Cold Resistance` were found (zh09);
+the same with `explicit.stat_4220027924` in a `not` found none (zh10),
+though zh09's ten include rings whose only Cold Resistance is the
+crafted line. Crafted `+# to maximum Life` likewise: found alone (zh12),
+none beside the explicit id in a `not` (zh13). With T46 (Fire
+Resistance in a weighted sum), the rule is the stat's and not one
+line's, so a weighted sum naming both the explicit and the crafted id
+counts a crafted line twice (#316).
+
+**T50. A Quality `max` of 0 bounds, and an item showing no quality
+meets it.** [SITE — Confirmed; December 2, 2026, the owner's sitting,
+captured]
+Under active gems, `quality` `max` 0 fetched ten, none showing a
+quality (zh01); the category alone, asked the same minute with the
+filter in a disabled group, listed other gems first, two of its ten
+showing one (zh03), and `min` 1 found gems at 5 % to 9 % (zh02). So the
+filter is applied, not dropped, and with T43 (Quality 20..0 leaves the
+`min` out) a Quality pair with a `max` of 0 reads as the `max` alone
+(#309).
+
+**T51. Link Groups counts a group of one socket, abyssal or not, as
+meeting `min` 1, `max` 1 and `max` 0; a group of two or more fails `max`
+0.** [SITE — Confirmed for these four searches; December 2, 2026, the
+owner's sitting, captured]
+`links` `max` 0 under belts fetched ten Stygian Vises, each one abyssal
+socket (zh04); on Vises held to one socket by Sockets 1..1, `max` 0
+found them (zh05) as `min` 1 did (zh06). Body armour at `links` 1..1
+fetched ten whose sockets are none of them linked (zh07), as `max` 0
+with Sockets `min` 1 did (zh08), where other body armour searches show
+linked pairs (T43). Whether an item with no socket meets `max` 0 is not
+shown: zh04's first ten are all Vises, though most belts have no
+socket (#309).
+
+**T52. A weighted sum over pseudo totals is the sum of the totals,
+each total as the site counts it alone; a blank weight counts as 1,
+and a group with no bound asks one of its totals present.** [SITE —
+Confirmed for fire and cold total on rings; December 2, 2026, the
+owner's sitting, captured]
+Fire and cold total weighted 1 at `min` 60 found rings, each shown with
+`Sum:` the two totals' sum (zh15). An all-resistance line is in each
+total and so twice in the sum (zh16: Lori's Lantern's 8 and 10 shown as
+18 and 18, sum 36); a fire-and-cold line likewise (zh17), and a
+cold-and-lightning one in the cold total alone; a Ruby Ring's implicit
+fire line is in the fire total (zh18). Fire total alone with no weight
+at `min` 1 found rings whose sum is their fire total (zh19), as at
+weight 1 (zh20). Fire and cold total with no bound beside both in a
+`not` found none (zh21), where the `not` alone found rings (zh22). A
+negative line is the total's: Valyrium's `-40%` Cold Resistance is
+outside a fire-only sum (zh19, zh20) (#316).
+
+**T53. The site's Alternate Art filter reads the item's art, whatever
+its rarity.** [SITE — Confirmed; December 2, 2026, the owner's sitting,
+captured]
+`alternate_art` `true` on any item fetched ten whose icons are art
+files: eight of the game data export's `is_alternate_art` uniques (Sin
+Trek, Fencoil, Wurm's Molt, Stone of Lazhwar twice, Kaom's Sign twice,
+Ngamahu Tiki), a rare Lapis Amulet carrying Stone of Lazhwar's
+alternate icon, and a normal Rustic Sash whose icon
+`RusticSashAlt2.png` no export row names (zh23). Goldrim with `true`
+found 18, each icon `Goldrim2.png`, the export's alternate file (zh24);
+with `false`, each the ordinary `HelmetDexUnique2.png` (zh25). The
+export's list of unique alternate art does not hold every art the site
+marks (#415).
 
 ### The API
 

@@ -57,6 +57,7 @@ use acquisition_search::answer::{
     NAME_ORDER, QueryInput, Request, Row, Rows, Scope, Shape, VALUES, View, ViewOut,
 };
 use acquisition_search::corpus::Corpus;
+use acquisition_search::price::Priced;
 use acquisition_search::trade::vocabulary::{ValueEntry, Valued, value_entry, value_of};
 use acquisition_search::words::Line;
 
@@ -396,14 +397,21 @@ pub fn heads(values: &Values, search: &Search) -> Vec<ColumnHead> {
 
 /// A text for each column of `row`'s, in the order [`heads`] gives: its
 /// name and type line; its price in the words the CLI's row gives a row
-/// that carries its item, so an open or absent price says so; and each
-/// value's cell, blank where the item lacks the value. `row.shown` is the
-/// item as `show` gives it, where the corpus holds it.
+/// that carries its item, a price set and one not established
+/// (`Priced::Is`, `Priced::Open`) alike, and blank where the item is
+/// known to have none (`Priced::None`), the most rows of a list, whose
+/// words would fill the column with one sentence; and each value's cell,
+/// blank where the item lacks the value. `row.shown` is the item as
+/// `show` gives it, where the corpus holds it.
 pub fn cells(row: &Row, now: i64) -> Vec<String> {
     let Line { price, values, .. } = Line::of(row, now);
+    let none = row
+        .shown
+        .as_ref()
+        .is_some_and(|shown| matches!(shown.price, Priced::None { .. }));
     let mut cells = vec![
         names(&row.name, &row.typeline).join(" "),
-        price.unwrap_or_default(),
+        price.filter(|_| !none).unwrap_or_default(),
     ];
     cells.extend(values);
     cells

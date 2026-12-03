@@ -325,3 +325,22 @@ saved (T47). The most the site's headers counted of its search limit:
 | File | Bytes | Captured | sha256 |
 | --- | --- | --- | --- |
 | `raw/searches/zf-fragments/` (41 files; as above) | 642077 | 2026-11-25 02:13 – 03:03 UTC | `f1d7fe68a1440a32c4e6af2126ded3060c9999563ced110b288f72a63aef1be0` |
+
+Round zh (#309, #316, #415, #33), the evening of 2026-12-02 by the owner,
+02:20 – 02:35 UTC on 2026-12-03 by the recorder's names, from the links of
+`search/pseudo-stats/data/search-sheet.csv` at `329e34e9` (six searches
+before 02:23 from an earlier writing of the page, each the same query as
+a row of `329e34e9`); saved by `tools/sitting-recorder` in `~/Downloads/acq-sitting`,
+copied here. The recorder's own `rows.json` predated the round, so its
+first six searches are named `unknown_`; the splitter names a capture by
+its query and read them all. No cookie; 33 searches answered, 27 rows:
+zh10, zh11, zh13, zh14, zh21, zh26 and zh27 found none, each beside its
+control finding items. zh01, zh02 and zh08 were answered twice minutes
+apart with other listings, and the first of each is kept. `tools/trade-split.py
+--write` wrote all 27 (T49 to T53). The most the site's headers counted of
+its search limit: 4 of 15 in 60 s and 16 of 60 in 300 s (the address's
+count).
+
+| File | Bytes | Captured | sha256 |
+| --- | --- | --- | --- |
+| `raw/searches/zh-fragments/` (59 files; the hash is of the sorted files' sha256s, one a line) | 1145600 | 2026-12-03 02:20 – 02:35 UTC | `a2dc546d21bb1b7b3743c1d8a1288f1001aee5ee844c878c7567b7cc63d78bd3` |

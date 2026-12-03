@@ -16,13 +16,15 @@
     <option value="tab">By Tab</option>
     <option value="item">By Item</option>
   </select>
-  <nav id="searches"></nav>
+  <nav id="searches" role="tablist" aria-label="Searches"></nav>
+  <button id="adds" type="button" title="Add a search" aria-label="Add a search">+</button>
 </header>
 <main>
   <section id="form-pane" class="pane" aria-label="Search">
     <form id="form" autocomplete="off"></form>
   </section>
   <section id="list-pane" class="pane" aria-label="Items">
+    <div id="says" role="status" hidden></div>
     <div id="list" tabindex="0">
       <div id="heads"></div>
       <div id="body"><div id="spacer"></div></div>

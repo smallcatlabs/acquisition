@@ -4,15 +4,15 @@
 //! so the socket serves while it reads the keyring. C135: the restore
 //! reads each persisted account's keyring entry, the refresh token and,
 //! beside it, the access token and its expiry, so a restored session
-//! sends no token POST until within the refresh margin of that token's
-//! expiry.
+//! sends no token POST until within the refresh margin
+//! ([`refresh::REFRESH_MARGIN`]) of that token's expiry.
 //!
 //! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
 
 use super::*;
 
-/// `ACQ_IDLE_SHUTDOWN=<secs>` overrides the idle exit (L0 rail 8) so a
-/// live-test rung or soak runs on one daemon instead of a respawn cycle;
+/// `ACQ_IDLE_SHUTDOWN=<secs>` overrides the idle exit so a
+/// live run or a soak runs on one daemon instead of a respawn cycle;
 /// a test forces its expiry at zero (C137, the deadline's contract is its
 /// expiry behaviour): nothing holding it, the daemon exits at once. A
 /// value that is not a whole number of seconds keeps the default.
@@ -626,10 +626,10 @@ impl Daemon {
         };
         {
             let mut s = self.shared.lock().unwrap();
-            s.auth.by_account = restored.by_account;
+            s.auth.by_id = restored.by_id;
             s.auth.last_login = restored.last_login;
             s.auth.keyring = restored.keyring;
-            // C201: each account's username names its entry's file; no
+            // C201: each account's id names its entry's file; no
             // landing ran before this one, so no binding is replaced
             s.auth.facts = restored.facts;
         }
@@ -736,19 +736,58 @@ impl AcceptErrors {
 /// every load result still reaches the words: the username's own failure
 /// is the answer, else the first held name's failure, as `(name, error)`,
 /// and only a username and held names that all read empty answer none.
+/// C210: a name does not say which account, so an entry found under one
+/// is this account's to send with only when it is known to be. An entry
+/// that says it is another account's (two accounts under one name, the
+/// other's save the later) is not; nor is one that names no account (an
+/// earlier daemon's) under a name another account of `index` holds too,
+/// exactly or case aside, as a keyring may fold it. Either is logged and
+/// read as no entry under that name, so the account restores no session
+/// and logs in again, and the entry its login saves names it.
 fn load_reached(
     store: &dyn CredentialStore,
     service: &str,
+    index: &Index,
     entry: &acquisition_store::AccountEntry,
+    wall: SystemTime,
     log: &mut Vec<String>,
 ) -> Result<Option<auth::Secret>, (String, String)> {
-    let first = store.load(service, &entry.username);
+    let mut own = |name: &str, token: auth::Secret| {
+        let kept = auth::KeyringEntry::from_secret(&token, wall);
+        let id = entry.uuid.as_deref();
+        let shared = || {
+            index.entries().iter().any(|other| {
+                other.uuid.as_deref() != id
+                    && std::iter::once(&other.username)
+                        .chain(&other.keyring_names)
+                        .any(|held| acquisition_store::same_name(held, name))
+            })
+        };
+        let why = if id.is_some_and(|id| kept.is_anothers(id)) {
+            "is another account's, which saved under that name since"
+        } else if kept.account.is_none() && shared() {
+            "does not say whose it is, and another account holds that name too"
+        } else {
+            return Some(token);
+        };
+        log.push(format!(
+            "ACCOUNTS: the keyring entry under {name} {why}; {} is not restored from it: log in again (`acq auth`)",
+            entry.username
+        ));
+        None
+    };
+    let first = store
+        .load(service, &entry.username)
+        .map(|found| found.and_then(|token| own(&entry.username, token)));
     if let Ok(Some(token)) = first {
         return Ok(Some(token));
     }
     let mut held_failure = None;
     for name in entry.keyring_names.iter().filter(|n| **n != entry.username) {
-        match store.load(service, name) {
+        match store
+            .load(service, name)
+            .map(|found| found.and_then(|token| own(name, token)))
+        {
             Ok(Some(token)) => {
                 log.push(format!(
                     "ACCOUNTS: {} restored from its keyring entry under the old name {name}",
@@ -771,17 +810,21 @@ fn load_reached(
 
 /// The sessions a start restores: every account the index marks
 /// persisted comes back as a live session from its credential-store entry
-/// (C31), and one unreadable entry never blocks the rest. C135: the entry
+/// (C31), under its id (C210, an account is its id on the socket), and
+/// one unreadable entry never blocks the rest. An entry with no id
+/// restores no session: a session is held by its account's id, and a
+/// login gives the entry one. C135: the entry
 /// is read here alone ([`auth::KeyringEntry::from_secret`], at `wall` on
 /// the daemon's clock), and the session gets the refresh token and, when
 /// the entry holds them, the access token and its expiry; an entry an
 /// earlier daemon saved, the bare refresh token, restores with none. No
 /// expiry is judged here: the one check in `valid_access_token_once`
-/// decides at the first use, so a token outside the refresh margin of
-/// its expiry sends no POST. Every result of
-/// a load reaches the words (C144): an entry the store does not hold, a
-/// load that fails (the keyring status then says so, as `auth status`
-/// reads it), an index that cannot be read, each a log line.
+/// decides at the first use, so a token outside the refresh margin
+/// ([`refresh::REFRESH_MARGIN`]) of its expiry sends no POST. Every
+/// result of a load reaches the words (C144): an entry the store does
+/// not hold, a load that fails (the keyring status then says so, as
+/// `auth status` reads it), an index that cannot be read, each a log
+/// line.
 pub(super) fn restore_sessions(
     store: &dyn CredentialStore,
     service: &str,
@@ -799,10 +842,17 @@ pub(super) fn restore_sessions(
     };
     match Index::load(dir) {
         Ok(index) => {
-            // C201: each account's username names the file its entry does
+            // C201: each account's id names the file its entry does
             sessions.facts = FactsBinding::of(&index);
             for entry in index.persisted() {
-                match load_reached(store, service, entry, log) {
+                let Some(id) = entry.uuid.as_deref() else {
+                    log.push(format!(
+                        "ACCOUNTS: {} has no id on record, so its session is not restored: log in again (`acq auth`)",
+                        entry.username
+                    ));
+                    continue;
+                };
+                match load_reached(store, service, &index, entry, wall, log) {
                     Ok(Some(secret)) => {
                         let kept = auth::KeyringEntry::from_secret(&secret, wall);
                         let expires = kept.expires_at();
@@ -811,14 +861,13 @@ pub(super) fn restore_sessions(
                             access_expires_at: expires,
                             refresh_token: Some(kept.refresh_token),
                             username: Some(entry.username.clone()),
-                            uuid: entry.uuid.clone(),
                             keyring: "ok".into(),
-                            ..AuthSession::default()
+                            ..AuthSession::of(id)
                         });
                     }
                     Ok(None) => {
                         log.push(format!(
-                            "ACCOUNTS: index lists {} as persisted but the keyring has no entry",
+                            "ACCOUNTS: index lists {} as persisted but the keyring has no entry of its own",
                             entry.username
                         ));
                     }
@@ -838,7 +887,7 @@ pub(super) fn restore_sessions(
             }
             // `persisted()` is newest first; `replace` marked the last one
             // inserted as the most recent login, which is the oldest.
-            sessions.last_login = index.persisted().first().map(|e| e.username.clone());
+            sessions.last_login = index.persisted().first().and_then(|e| e.uuid.clone());
         }
         Err(e) => {
             log.push(format!("ACCOUNTS: could not read {}: {e:#}", dir.display()));

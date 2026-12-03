@@ -1,5 +1,4 @@
-//! `from`, the page a request left (the landing rule,
-//! `roadmap/briefs/4-full-1-form-design.md` §5): a typed value, never a
+//! `from`, the page a request left (the landing rule): a typed value, never a
 //! string passed about. [`FromPage::here`] is its one maker, from a place's
 //! route and its fields; [`taken`] its one reader, which takes it out of a
 //! request's fields first, so no fold, verb or JSON answer meets it (as

@@ -6,7 +6,8 @@
 //! crate knows where it installs, `acquisition_loopback::known_browsers`)
 //! as an app window, `--app=<url>`, on a profile made for this launch
 //! under the system's temporary folder, and ends when that browser
-//! process does; Ctrl-C ends the browser and the program. The program's
+//! process does; Ctrl-C ends the browser and the program. A browser the
+//! program ends is asked to end before it is killed ([`end`]). The program's
 //! exit is its browser's: a browser that exits failing, as one that
 //! cannot open its window does, is said on stderr, naming it and how it
 //! exited, and the program fails; Ctrl-C is a success. A browser can
@@ -175,10 +176,10 @@ pub async fn serve(app: Guarded, url: &str, opener: Opener, presence: Presence) 
         }
         Opener::Default => {
             let words = if acquisition_loopback::open_browser(url) {
-                "(no Chrome, Brave, Edge or Chromium was found, so the window opened in your \
+                "(no browser was found where this program looks, so the window opened in your \
                  default browser; Ctrl-C stops its server)"
             } else {
-                "(no Chrome, Brave, Edge or Chromium was found and no browser could be opened: \
+                "(no browser was found where this program looks and none could be opened: \
                  open that address in your browser; Ctrl-C stops the window's server)"
             };
             say(words);
@@ -212,7 +213,7 @@ pub async fn serve(app: Guarded, url: &str, opener: Opener, presence: Presence) 
                     _ = presence.gone() => None,
                 };
                 if exited.is_none() {
-                    let _ = child.kill().await;
+                    end(&mut child).await;
                 }
                 let _ = tell.send(exited);
             };
@@ -238,6 +239,45 @@ pub async fn serve(app: Guarded, url: &str, opener: Opener, presence: Presence) 
         }
     }
     Ok(())
+}
+
+/// How long a browser asked to end has to end by itself before it is
+/// killed. Chrome ends within a fraction of a second of the ask.
+const ASKED: Duration = Duration::from_secs(5);
+
+/// End the browser the program started. On Unix it is asked first, by a
+/// hangup, and killed only where the ask could not be sent or it has not
+/// ended within [`ASKED`]; elsewhere it is killed, there being no such
+/// ask. A Chromium-family browser asked so ends as it does when a person
+/// quits it and removes what it made for its run, where a killed one
+/// leaves it: on macOS a copy of its whole app bundle in the person's
+/// own folders at every launch, which nothing collects.
+///
+/// The ask is a hangup and never an interrupt. The browser takes one
+/// signal of a kind as an ask and the same one again as a kill, and a
+/// terminal's Ctrl-C has already interrupted it, being in the program's
+/// foreground group; a hangup after that interrupt it still takes as an
+/// ask. A termination signal it obeys without removing what it made.
+/// The system's `kill` sends it: the program has no other way to signal
+/// without a dependency the CLI does not declare.
+async fn end(child: &mut tokio::process::Child) {
+    if cfg!(unix)
+        && let Some(pid) = child.id()
+    {
+        let asked = tokio::process::Command::new("kill")
+            .args(["-HUP", &pid.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .await;
+        if asked.is_ok_and(|status| status.success())
+            && tokio::time::timeout(ASKED, child.wait()).await.is_ok()
+        {
+            return;
+        }
+    }
+    let _ = child.kill().await;
 }
 
 /// The browser's arguments: the page as an app window at the C++ app's

@@ -321,11 +321,19 @@ impl refusal::Surface for Spoken<'_> {
                 account,
                 value,
                 if_revision,
+                replace,
             } => Some((
                 json!({
-                    "value": value, "if_revision": if_revision, "replace": true, "account": account,
+                    "value": value, "if_revision": if_revision, "replace": replace, "account": account,
                 }),
                 other("set_sync_policy"),
+            )),
+            Way::PolicyClear {
+                account,
+                if_revision,
+            } => Some((
+                json!({ "if_revision": if_revision, "account": account }),
+                other("policy_clear"),
             )),
             // a failed job's way on (C165): submit_job's own arguments
             Way::Submit {
@@ -446,8 +454,10 @@ fn connect_error(
 /// (`invalid_params`), it named nothing (`resource_not_found`), or the
 /// daemon could not serve it (`internal_error`) — and the kind itself
 /// rides in `data` so an agent can branch on the closed set, the refusal
-/// document's `offers` and `next` beside it, where it has them (an
-/// account no login made offers the accounts' list).
+/// document's `offers` and `next` beside it, where it has them. An
+/// account that cannot be picked is the door's refusal before any daemon
+/// is asked (C121), so the daemon's account kinds reach here only as a
+/// session it does not hold.
 fn daemon_error(
     kind: ErrorKind,
     message: String,

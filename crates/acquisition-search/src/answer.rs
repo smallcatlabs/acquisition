@@ -34,27 +34,23 @@
 //!   "view":   { "rows": { "limit": 20 } } }
 //! ```
 //!
-//! **The answer at a terminal:**
+//! **The answer**: its query, printed back, is `league=Standard
+//! class=Rings rarity=rare line("# to maximum Life" arg1>=90)
+//! pseudo.total_res>=60`; one match, r1, and two undecided, r5 and r6.
+//! Each term is counted alone over the seven:
 //!
 //! ```text
-//! query   league=Standard class=Rings rarity=rare line("# to maximum Life" arg1>=90) pseudo.total_res>=60
-//! scope   account A · pc · live · 7 items · 2 locations fetched
-//!         1 location never fetched: PremiumStash 1 of 3 · location lists seen, the oldest 2h ago · each tab: acq tabs --account A --realm pc --league Standard --never-fetched
-//! total   1 match (fetched 2h ago, Standard / Rings) · 2 undecided
-//! rows    r1  Two-Stone Ring · rare · Standard / Rings · fetched 2h ago
-//!             +95 to maximum Life (explicit) · pseudo.total_res 65
-//! next    1 of 1
-//! terms   each term counted alone over all live pc items in all leagues, never over the matches
-//!   0    league=Standard                        7 matched
-//!   1    class=Rings                            6 matched · 1 undecided
-//!   2    rarity=rare                            6 matched · 1 failed
-//!   3    line("# to maximum Life" arg1>=90)     5 matched · 1 failed · 1 lacked · 1 reaches 90 only together
-//!   4    pseudo.total_res>=60                   5 matched · 1 failed · 1 undecided
-//! routes  (--routes prints all; one shown)
-//!   term 3 failed, over the scope:
-//!     acq search --account A --realm pc 'line("# to maximum Life") -line("# to maximum Life" arg1>=90)'
-//! basis   store 3f9a1c0be27d · snapshot 41 · prices and policy revision 12 · totals v1 · classes v3
+//! 0  league=Standard                      7 matched
+//! 1  class=Rings                          6 matched · 1 undecided
+//! 2  rarity=rare                          6 matched · 1 failed
+//! 3  line("# to maximum Life" arg1>=90)   5 matched · 1 failed · 1 lacked · 1 reaches 90 only together
+//! 4  pseudo.total_res>=60                 5 matched · 1 failed · 1 undecided
 //! ```
+//!
+//! Term 3's failed route is `line("# to maximum Life") -line("# to maximum
+//! Life" arg1>=90)`, over the scope. What a terminal prints of an answer is
+//! held by the CLI's goldens (`acquisition-cli/tests/goldens/search_json/`,
+//! `answer_with_routes.txt` among them).
 //!
 //! The two undecided items say why and what might help: r5 — *class: base
 //! not in the class table; a refresh will not help, a reference update
@@ -284,8 +280,8 @@
 //!   that request and nothing else, encoded ([`Request::token`]).
 //! - **A route read back** ([`Asked`]) is the request inside it; the
 //!   answer carries what it said when it was printed beside what it says
-//!   now (*The worked example*, above) — where the count has
-//!   moved, or, for a caller who sent the answer's basis with it,
+//!   now (the `then` line of the CLI's golden `answer_with_routes.txt`) —
+//!   where the count has moved, or, for a caller who sent the answer's basis with it,
 //!   wherever the basis has, each part named.
 //! - **A zero total** prints, in place of rows — the coverage being the
 //!   scope block's, as in every answer: the selectors that
@@ -900,7 +896,7 @@ impl QueryInput {
     /// edited after the translation, or translated by another build: it
     /// is refused, never run under the site's label.
     ///
-    /// A site search is a request, its URL's realm its scope (K6), and
+    /// A site search is a request, its URL's realm its scope (C113), and
     /// the realm is in no term of its text: so it is read in a realm or
     /// not at all. `realm` is the one the caller asks in — a request's
     /// scope, the realm of the item `show` holds — and none where the
@@ -1003,7 +999,7 @@ impl Request {
     }
 
     /// The realm the request is asked in: the scope's, or the one its
-    /// site search's URL names, which is the search's scope (K6) — a
+    /// site search's URL names, which is the search's scope (C113) — a
     /// scope beside a URL being the resolved form an answer prints, and
     /// one that names another realm, or all, refused.
     pub fn realm(&self) -> Result<Option<Realm>, LanguageError> {
@@ -1695,7 +1691,7 @@ pub struct QueryOut {
     pub tree: Json,
 }
 
-/// A site search's translation as the answer reports it (C113, K6): what
+/// A site search's translation as the answer reports it (C113): what
 /// the input was, every clause with its status, the remainder and the
 /// fidelity, the link that asks the site the search (C195), and the
 /// versions of the three tables it was read by — the catalogue, the stat
@@ -1809,7 +1805,7 @@ impl Link {
     }
 }
 
-/// One clause of a site search as the answer reports it (C113, K6): where
+/// One clause of a site search as the answer reports it (C113): where
 /// it stands in the site's request, its status, and its term and path —
 /// and, where it is not exact, what the site wrote, the catalogue's rows
 /// read for it and what they say; for an ambiguous clause whose row
@@ -3731,7 +3727,7 @@ fn routes(term: &Term) -> Routes {
         }
         // a class never lacks (`class.rs`), and `has:class` is open on an
         // item whose base is under several classes while `class:X` on it
-        // may be false (F2): the failed route is the not alone
+        // may be false: the failed route is the not alone
         (
             Atom::Closed {
                 thing: Thing::Class,

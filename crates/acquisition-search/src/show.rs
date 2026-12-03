@@ -239,7 +239,7 @@ impl Displays<'_> {
     /// none where the item displays no level.
     pub fn item_level_row(&self) -> Vec<Part> {
         self.item.ilvl.map_or_else(Vec::new, |ilvl| {
-            crate::derive::item_level_row(ilvl)
+            crate::derive::item_level_row(ilvl, self.item.frame.as_deref())
                 .into_iter()
                 .map(|piece| Part {
                     value: piece.value.and_then(|_| self.read_at(Displayed::ItemLevel)),

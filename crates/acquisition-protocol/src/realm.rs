@@ -10,7 +10,7 @@
 //! Which realms each endpoint family accepts is declared here, once, and
 //! read by the daemon (URL rendering and admission), the mock (path
 //! classification), and the planner (a policy naming tabs under `poe2` is
-//! a parse error). Documented 2026-09-02: characters take `xbox|sony|poe2`;
+//! a parse error). GGG's API reference: characters take `xbox|sony|poe2`;
 //! stashes and account leagues take `xbox|sony` and are titled "PoE1
 //! only". When GGG extends PoE2 to the other families, the change is one
 //! arm in [`Family::accepts`] plus a first-contact sample under
@@ -25,10 +25,10 @@
 //!   `characters` beside `tabs` are **policy v3** — a new sibling field is
 //!   a shape change, so an older reader says "newer version", never
 //!   "malformed"; v3 is also the floor, and an older version is refused
-//!   with its remedy (C66). Realm is an explicit param on all four data kinds (`stashes`,
-//!   `stash`, `characters`, `character`), defaulted to pc only at the
-//!   decode boundary (`Endpoint::from_job`) so persisted pre-realm jobs
-//!   still decode.
+//!   with its remedy (C66). Realm is an explicit param on all four data
+//!   kinds (`stashes`, `stash`, `characters`, `character`), defaulted to
+//!   pc where it is absent ([`Realm::from_params`]), so persisted
+//!   pre-realm jobs still decode.
 //! - **C59** (which realms each route accepts is declared once): in the
 //!   `declare_route_knowledge` mold, [`Family::accepts`]. `/character` and
 //!   `/character/{name}` take `xbox|sony|poe2`; `/stash…` and
@@ -64,8 +64,6 @@
 //!   character list is per realm, with one poe2 character carrying a
 //!   `skills` array (N42–N44; the mock body also carries an
 //!   item-granted skill, the id-less shape N44 records).
-//! - Policy v2 parses v1 in place; the stored value stays what was
-//!   written (`policy show` shows what the human typed).
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

@@ -91,10 +91,13 @@ pub struct JobInfo {
     pub parent: Option<JobId>,
     /// Times this job has been put back in the queue after a 429.
     pub retries: u32,
-    /// The GGG account this job runs as (`name#discriminator`), fixed at
-    /// submit: it selects the token it sends with and the store file its
-    /// response lands in. `None` only for jobs that need no account
-    /// (`sleep`, the mock's `fetch`).
+    /// The GGG account this job runs as, by its id (C210, an account is
+    /// its id on the socket): the stable account key, the profile uuid
+    /// (C50), never the name, which GGG can change. Fixed at submit: it
+    /// selects the token the job sends with, the key its sends are paced
+    /// under and the store file its response lands in. `None` only for
+    /// jobs that need no account (`sleep`, the mock's `fetch`) and a
+    /// login's own profile fetch, made before the account's id is known.
     #[serde(default)]
     pub account: Option<String>,
     /// What the job was submitted with, verbatim. Public: every connected

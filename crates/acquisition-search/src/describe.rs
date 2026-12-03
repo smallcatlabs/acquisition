@@ -1,25 +1,24 @@
-//! `--describe` (C97: the closed lists are printed in the help): the
-//! language as this build knows it — fields, what a line has, what has a
-//! value, how terms compose, operators, closed value sets, slots, computed
-//! values, what a count takes, what explains an answer, what is not built,
-//! and the limits it states
-//! (C102). An entry is a name, a line and, where one teaches, an example —
-//! every construct has a case in `tests/language.toml` — the language on one
-//! page, so that the owner's seat, an agent and the parser's round-trip
-//! test read the same thing and nobody invents notation. Shapes bind;
-//! flag and key names are the builder's, and this prints them. Every
-//! example printed is a query this build binds, or a key a count takes
-//! (`tests/surface_faults.rs`, `tests/counts.rs`), and every word an entry is
-//! named by can be asked for alone. Printed from the binder's own tables,
-//! so the help cannot say a name the binder refuses. The category ids are
-//! rows of their own (`category.rs`): each with the site's text for it and
-//! what makes it hold, printed whole and beside the field `category`. The
-//! trade catalogue is a block of its own (C113; `trade/catalogue.rs`):
-//! every clause a site search can carry, its status and the text it
-//! becomes, printed whole and where `trade` is named; the index names it
-//! in one line. Read at two densities (C53 as amended): nothing named is
-//! the index, every entry by its name, its kind and [`one_line`], and
-//! `all` the whole, on every surface and in every format.
+//! `--describe` (C97: the closed lists are printed here): the language as
+//! this build knows it — fields, what a line has, what has a value, how
+//! terms compose, operators, closed value sets, slots, computed values,
+//! what a count takes, what explains an answer, what is not built, and the
+//! limits it states (C102). An entry is a name, a line and, where one
+//! teaches, an example — every construct has a case in
+//! `tests/language.toml` — the language on one page, so that a person, an
+//! agent and the parser's round-trip test read the same thing and nobody
+//! invents notation. Shapes bind; flag and key names are the builder's, and
+//! this prints them. Every example printed is a query this build binds, or
+//! a key a count takes (`tests/surface_faults.rs`, `tests/counts.rs`), and
+//! every word an entry is named by can be asked for alone. Printed from the
+//! binder's own tables, so it cannot say a name the binder refuses. The
+//! category ids are rows of their own (`category.rs`): each with the site's
+//! text for it and what makes it hold, printed whole and beside the field
+//! `category`. The trade catalogue is a block of its own (C113;
+//! `trade/catalogue.rs`): every clause a site search can carry, its status
+//! and the text it becomes, printed whole and where `trade` is named; the
+//! index names it in one line. Read at two densities (C53 as amended):
+//! nothing named is the index, every entry by its name, its kind and
+//! [`one_line`], and `all` the whole, on every surface and in every format.
 
 use serde::Serialize;
 
@@ -344,6 +343,22 @@ fn named(name: &str, kind: &'static str, what: &str) -> Named {
     }
 }
 
+/// The totals a player asks for most, by their names under `computed`:
+/// what the fields' `pseudo.<total>` lists.
+const ASKED_MOST: [&str; 11] = [
+    "pseudo.total_life",
+    "pseudo.total_energy_shield",
+    "pseudo.total_mana",
+    "pseudo.total_res",
+    "pseudo.total_ele_res",
+    "pseudo.total_fire_res",
+    "pseudo.total_cold_res",
+    "pseudo.total_lightning_res",
+    "pseudo.total_chaos_res",
+    "pseudo.total_all_attributes",
+    "pseudo.increased_movement_speed",
+];
+
 /// The description for the list as typed, every frontend's one reader of
 /// it (C46): nothing named is the index (`index`, C53 as amended), `all`
 /// the whole, and otherwise the entries named, whole — a field, `line`, a
@@ -454,6 +469,18 @@ pub fn describe(names: &[String]) -> Result<Describe, SearchError> {
             }
         })
         .collect();
+    // the totals are computed values, listed whole under `computed`; the
+    // fields name the ones a player asks for most, so the description a
+    // reader starts from reaches them (#382)
+    fields.push(Named {
+        values: ASKED_MOST.to_vec(),
+        examples: vec!["pseudo.total_life>=90", "pseudo.total_res>=80"],
+        ..named(
+            "pseudo.<total>",
+            "number",
+            "a total the trade site names as a pseudo stat, counted over the item's lines: the ones asked for most are listed here, and describe `computed` lists every one with what it counts",
+        )
+    });
     let letters = crate::sockets::SOCKET_WORDS
         .iter()
         .map(|s| format!("{} {}", s.word, s.letter))

@@ -12,8 +12,9 @@ is right.
 
 ## The gate
 
-Every change keeps the quality gate green: the commands under "Quality
-gate" in `AGENTS.md`. Run them before you open a pull request.
+Every change keeps the quality gate green. Run `tools/gate.sh` and
+open the pull request when it exits 0; "Quality gate" in `AGENTS.md`
+lists what it runs and what it needs installed.
 
 ## AI-assisted pull requests
 

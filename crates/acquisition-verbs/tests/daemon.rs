@@ -839,10 +839,13 @@ async fn c147_a_frontend_over_another_world_acts_in_its_world_not_the_environmen
 // ---- the diagnosis ------------------------------------------------------
 
 /// What the redaction test plants, each a string no printed diagnosis may
-/// hold: an account's name and uuid, two tokens in the log, and a second
-/// account the index never knew, named only by the journal's route key.
+/// hold: an account's name and uuid, a second account the index holds
+/// under the same name (its own uuid and its own facts file), two tokens
+/// in the log, and a third account the index never knew, named only by
+/// the journal's route key.
 const PLANTED_USER: &str = "Alice#1234";
 const PLANTED_UUID: &str = "u-diagnose-7d1e";
+const PLANTED_TWIN_UUID: &str = "u-diagnose-twin-2a9c";
 const PLANTED_OTHER: &str = "Bob#5678";
 const PLANTED_ACCESS: &str = "sentinel-access-55d0";
 const PLANTED_BEARER: &str = "sentinel-bearer-91c4";
@@ -858,7 +861,9 @@ const PLANTED_TABBED_BEARER: &str = "sentinel-bearer-t2";
 /// and the log the last daemon left — and nothing planted survives into
 /// the document: the account's name in the index, the store file and
 /// the log, the journal's route keys (each account its own
-/// placeholder), the facts file of the account the journal alone names
+/// placeholder), the uuid and the facts file of a second account under
+/// the first's name (C210: two accounts can hold one name, and each is
+/// taken out), the facts file of the account the journal alone names
 /// (it has no index row, and its file is the one its name gives), the
 /// store root and the home directory written into the
 /// log, and six tokens, four of them quoted, spaced or tabbed. A torn
@@ -875,6 +880,14 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
         .unwrap()
         .record_login(PLANTED_USER, PLANTED_UUID, false, 1_000, &[])
         .unwrap();
+    // the same name under another id: an entry and a facts file of its own
+    let mut index = acquisition_store::Index::load(&mock).unwrap();
+    index
+        .record_login(PLANTED_USER, PLANTED_TWIN_UUID, false, 500, &[])
+        .unwrap();
+    let twin_file = index.facts_for(PLANTED_TWIN_UUID, PLANTED_USER);
+    let twin_file = twin_file.trim_end_matches(".db").to_string();
+    assert_ne!(twin_file, "Alice_1234", "the twin has a file of its own");
     let store_file = acquisition_store::index::account_path(&mock, PLANTED_USER);
     acquisition_store::Store::open(&store_file)
         .unwrap()
@@ -902,7 +915,8 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
              [    6s] body {{\"code\":\t\"{PLANTED_TABBED}\"}}\n\
              [    6s] Authorization: Bearer\t{PLANTED_TABBED_BEARER}\n\
              [    7s] config read from {}\n\
-             [    8s] store: {} checkpointed on exit\n",
+             [    8s] store: {} checkpointed on exit\n\
+             [    9s] logged in as {PLANTED_USER} ({PLANTED_TWIN_UUID}), facts in {twin_file}.db\n",
             world.root().display(),
             store_file.display(),
             home.join(".config").display(),
@@ -936,6 +950,8 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
         "Alice",
         "Alice_1234",
         PLANTED_UUID,
+        PLANTED_TWIN_UUID,
+        &twin_file,
         PLANTED_OTHER,
         "Bob_5678",
         PLANTED_ACCESS,
@@ -977,7 +993,7 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
         ),
         (
             json!("stash@<account 1>"),
-            json!("stash@<account 2>"),
+            json!("stash@<account 3>"),
             json!("/stash/Standard/a1")
         ),
         "each account its own placeholder, the rest of the line kept: {document:#}"
@@ -989,7 +1005,7 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
         "the torn line reported: {document:#}"
     );
     let log_lines = document["log"]["lines"].as_array().unwrap();
-    assert_eq!(log_lines.len(), 11, "{document:#}");
+    assert_eq!(log_lines.len(), 12, "{document:#}");
     // A path is read with forward slashes: the log writes the platform's
     // separator, and Windows' is `\`.
     let shown = |line: &serde_json::Value| line.as_str().unwrap_or("").replace('\\', "/");
@@ -1019,7 +1035,13 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
     // the file its name gives, and that spelling is taken out too
     assert_eq!(
         shown(&log_lines[10]),
-        "[    8s] store: <store>/mock/<account 2>.db checkpointed on exit"
+        "[    8s] store: <store>/mock/<account 3>.db checkpointed on exit"
+    );
+    // the second account under the first's name: the name is the first's
+    // placeholder, its id and its facts file its own
+    assert_eq!(
+        log_lines[11],
+        json!("[    9s] logged in as <account 1> (<account 2 uuid>), facts in <account 2>.db")
     );
     assert_eq!(
         document["redactions"]["tokens"],
