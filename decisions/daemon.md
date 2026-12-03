@@ -44,7 +44,6 @@ The owner's grant covers items from any of his stores, so a trait the fixture la
 What someone would propose and the project declines, each until the trigger it names or for good; the backlog is the repository's GitHub issues.
 
 - Packaging beyond the GitHub archives (an installer, Windows signing, notarization, another channel): not until the owner reopens a channel, or a user is stopped by Gatekeeper on a browser-fetched macOS archive or by SmartScreen on a Windows one.
-- Sending with no daemon (a lock every sender takes in place of one process), and the limiter as a crate of its own to serve it: not until the daemon costs a user something measured. It costs 58 ms to start, 2 to 4 ms a round trip and 10 MB idle (`audits/hindsight-2026-12/README.md`), and a design without it stood neither of two outside attacks (`roadmap/briefs/hindsight-4-design.md`).
 - A second installation targeting one world: refused under C82; a consumer that needs one is a design event.
 - keyring 4's per-platform stores in place of keyring 3's backends: not until a sandboxed package or a provisioning-profile bundle.
 - A GUI-hosted daemon: refused; the GUI spawns `acqd` as the CLI does, and phase 4 records the spawn policy.
