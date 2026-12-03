@@ -216,8 +216,8 @@ fn files(dir: &std::path::Path) -> std::collections::BTreeMap<String, Vec<u8>> {
 /// C212 — nothing is written to a file that is not the kept file. Where
 /// `derived` is a link to the folder it is in, the kept file's path is
 /// the facts file's: a reader keeps nothing and is handed nothing, the
-/// facts file is byte for byte what it was, and a rebuild says to
-/// remove the link, never to move the file aside.
+/// facts file is byte for byte what it was, and a rebuild says the
+/// path is no kept file.
 #[cfg(unix)]
 #[test]
 fn a_kept_path_that_is_the_facts_file_is_never_written() {
@@ -245,10 +245,7 @@ fn a_kept_path_that_is_the_facts_file_is_never_written() {
     // a rebuild says what is in the way, and never to move the facts
     let mut s = Store::open(&facts).unwrap();
     let e = format!("{:#}", s.rebuild().unwrap_err());
-    assert!(
-        e.contains("remove the link") && !e.contains("move it aside"),
-        "{e}"
-    );
+    assert!(e.contains("is not this store's kept file"), "{e}");
     assert!(s.revision().is_ok());
     drop(s);
     std::fs::remove_file(dir.path().join("derived")).unwrap();
@@ -304,9 +301,10 @@ fn a_rebuild_that_cannot_drop_what_was_kept_says_so() {
 
 /// C212 — a rebuild removes nothing and writes to nothing it has not
 /// proven its own. Where what stands at the kept file's path is no
-/// database, or another's, the rebuild is an error that names the file
-/// and says to move it aside, the file is byte for byte what it was,
-/// and with it moved aside the next reader keeps.
+/// database, or another's, or one somebody emptied, the rebuild is an
+/// error that names the file and says what it is, the file is byte for
+/// byte what it was with nothing made beside it, and once it is gone
+/// the next reader keeps.
 #[test]
 fn a_rebuild_names_a_file_it_cannot_drop_and_leaves_it_as_it_stands() {
     let anothers = |file: &std::path::Path| {
@@ -327,7 +325,15 @@ fn a_rebuild_names_a_file_it_cannot_drop_and_leaves_it_as_it_stands() {
         )
         .unwrap();
     };
-    let spoils: [&dyn Fn(&std::path::Path); 2] = [&anothers, &no_database];
+    // a database somebody emptied: no table, no stamp, and not no bytes
+    let emptied = |file: &std::path::Path| {
+        rusqlite::Connection::open(file)
+            .unwrap()
+            .execute_batch("CREATE TABLE t (x); DROP TABLE t;")
+            .unwrap();
+        assert!(std::fs::metadata(file).unwrap().len() > 0);
+    };
+    let spoils: [&dyn Fn(&std::path::Path); 3] = [&anothers, &no_database, &emptied];
     for spoil in spoils {
         let dir = tempfile::tempdir().unwrap();
         let facts = dir.path().join("a.db");
@@ -340,18 +346,24 @@ fn a_rebuild_names_a_file_it_cannot_drop_and_leaves_it_as_it_stands() {
         assert!(!s.keep("search", &[row("t1", b"k1", b"one")]));
         let e = format!("{:#}", s.rebuild().unwrap_err());
         assert!(
-            e.contains(&file.display().to_string()) && e.contains("move it aside"),
+            e.contains(&file.display().to_string()) && e.contains("is not this store's kept file"),
             "{e}"
         );
         assert_eq!(std::fs::read(&file).unwrap(), before);
+        assert_eq!(
+            std::fs::read_dir(file.parent().unwrap()).unwrap().count(),
+            1,
+            "something was made beside it"
+        );
         std::fs::remove_file(&file).unwrap();
         s.rebuild().unwrap();
         assert!(s.keep("search", &[row("t1", b"k1", b"one")]));
     }
 }
 
-/// C212 — a kept file of ours that lost its table is made again: the
-/// next reader keeps, and a rebuild empties it.
+/// C212 — a kept file of ours that lost its table, or holds one of
+/// another shape, is made again: a rebuild empties it, and the next
+/// reader keeps and is handed what it kept.
 #[test]
 fn a_kept_file_of_ours_without_its_table_is_made_again() {
     let dir = tempfile::tempdir().unwrap();
@@ -360,14 +372,23 @@ fn a_kept_file_of_ours_without_its_table_is_made_again() {
         let s = Store::open(&facts).unwrap();
         assert!(s.keep("search", &[row("t1", b"k1", b"one")]));
     }
-    rusqlite::Connection::open(path_beside(&facts).unwrap())
-        .unwrap()
-        .execute_batch("DROP TABLE kept;")
-        .unwrap();
-    let mut s = Store::open(&facts).unwrap();
-    s.rebuild().unwrap();
-    assert!(s.keep("search", &[row("t1", b"k2", b"two")]));
-    assert_eq!(kept(&s, "search").0, [row("t1", b"k2", b"two")]);
+    for broken in [
+        "DROP TABLE kept;",
+        "DROP TABLE kept; CREATE TABLE kept (x);",
+    ] {
+        rusqlite::Connection::open(path_beside(&facts).unwrap())
+            .unwrap()
+            .execute_batch(broken)
+            .unwrap();
+        let mut s = Store::open(&facts).unwrap();
+        s.rebuild().unwrap();
+        assert!(s.keep("search", &[row("t1", b"k2", b"two")]), "{broken}");
+        assert_eq!(kept(&s, "search").0, [row("t1", b"k2", b"two")]);
+        let asked: [(&str, &[u8]); 1] = [("t1", b"k2")];
+        let mut handed = Vec::new();
+        assert!(s.kept("search", asked, |n, value| handed.push((n, value.to_vec()))));
+        assert_eq!(handed, [(0, b"two".to_vec())]);
+    }
 }
 
 /// C212 — another's database that an interrupted write left to be
