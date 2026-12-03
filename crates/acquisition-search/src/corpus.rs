@@ -873,13 +873,17 @@ pub struct Split {
     pub pricing_resolve: Duration,
     /// The prices put on the items, and each item shared.
     pub pricing_put: Duration,
-    /// The kept file's read: every location's key and bytes handed over.
-    /// On more than one worker, the store's whole call, each hit's copy
-    /// and hand-over to a worker included.
+    /// The kept file's read: the store's call from its start to its
+    /// return, less the time inside each hit it handed over, at any
+    /// number of workers.
     pub kept_read: Duration,
-    /// The kept bytes read as items, and a derived location's written as
-    /// bytes and read back. On more than one worker, the bytes' part is
-    /// from the store's call's return to the last location decoded.
+    /// The decode as the caller's thread pays for it, and a derived
+    /// location's written as bytes and read back. On the caller's thread
+    /// that is each hit decoded. On workers it is each hit's copy and its
+    /// hand-over, a wait for a worker to take one included, the workers'
+    /// making, and from the store's return to the last worker's end,
+    /// whether or not any had bytes left: what they decoded beside the
+    /// read is on no bucket, since it took none of the caller's time.
     pub kept_decode: Duration,
     /// Each location's header read once, and whether an earlier corpus's
     /// items stand for it; each location's items given their place under
@@ -902,9 +906,10 @@ pub struct Split {
     /// How many locations whose items an advance took from the earlier
     /// corpus it priced again, since what their prices rested on moved.
     pub holdings_repriced: usize,
-    /// The most workers any read of the load decoded the kept bytes on:
-    /// one where they were decoded on the caller's thread, none where
-    /// nothing was asked of the kept file.
+    /// The most workers any read of the load had for the kept bytes,
+    /// whether or not the kept file handed it any: one where they were
+    /// decoded on the caller's thread, none where nothing was asked of
+    /// the kept file.
     pub workers: usize,
 }
 
@@ -1332,30 +1337,27 @@ fn gather_kept(
             .filter_map(|(n, slot)| Some((slot.as_str(), keys[*n].as_deref()?)));
         let workers = workers.unwrap_or_else(|| kept::workers_for(slots.len()));
         let from = started(split);
-        // the time inside each hit: the decode on one worker, the copy
-        // and the hand-over on more
+        // the store's call by its own ends, and the time inside each hit:
+        // the decode on the caller's thread, the copy and the hand-over
+        // on workers
         let mut handing = Duration::ZERO;
-        let mut read_ended = None;
+        let mut reading = Duration::ZERO;
         let (decoded, workers) = kept::decode_asked(slots.len(), workers, |hit| {
+            let read_from = from.map(|_| Instant::now());
             store.kept(kept::KIND, asked, |asked, value| {
                 let from = from.map(|_| Instant::now());
                 hit(asked, value);
                 handing += from.map_or(Duration::ZERO, |from| from.elapsed());
             });
-            read_ended = from.map(|_| Instant::now());
+            reading = read_from.map_or(Duration::ZERO, |from| from.elapsed());
         });
         if let (Some(split), Some(from)) = (split.as_deref_mut(), from) {
             split.workers = split.workers.max(workers);
-            match read_ended {
-                Some(read_ended) if workers > 1 => {
-                    split.kept_read += read_ended.duration_since(from);
-                    split.kept_decode += read_ended.elapsed();
-                }
-                _ => {
-                    split.kept_decode += handing;
-                    split.kept_read += from.elapsed().saturating_sub(handing);
-                }
-            }
+            // one rule at any number of workers, so a spawn the system
+            // refused changes no bucket's meaning
+            let read = reading.saturating_sub(handing);
+            split.kept_read += read;
+            split.kept_decode += from.elapsed().saturating_sub(read);
         }
         for ((n, _), items) in slots.iter().zip(decoded) {
             found[*n] = items;
