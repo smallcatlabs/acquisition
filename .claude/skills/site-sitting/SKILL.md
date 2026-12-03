@@ -115,6 +115,14 @@ at a time, and the export is every twenty-five links.
 - **A sanitized export holds no response body.** Export with content.
   The splitter reads bodies and the site's rate-limit headers and
   nothing else, and says whether the file holds a cookie.
+- **The recorder reads `rows.json` from the folder it was loaded from.**
+  `tools/trade-pages.py` writes it beside the extension of the tree it
+  runs in, so pages written in a worktree leave the main checkout's
+  copy without the round: every file is saved as `unknown_…` and no
+  search on the page turns green (round zh). Copy the new `rows.json`
+  into the loaded extension's folder and reload the extension before
+  the sitting. The captures are not lost either way: the splitter
+  names a capture by its query.
 - **The browser keeps only so much.** Of 107 searches in one recording
   the first fifteen had lost their bodies. What is left is the
   recording's shape (`--shape`): a small answer no fetch followed found
