@@ -249,6 +249,28 @@ on a Mac, and the program ended it once the grace had run. The browser's
 main process was gone, no process of it was left, and the profile it was
 handed was removed. The line is `launch.jsonl` beside this record.
 
+## The launch on Windows
+
+`windows-launch.ps1`, beside this record, held on 2026-12-02 (#412): run
+by the owner at the desktop of a Windows VM (Windows NT 10.0.26300, x64,
+KVM on his Fedora workstation), since a program started over ssh has no
+desktop to open a window on. `acq-desktop` was built there at `7f7824a0`
+(release, sha256 `6d24cb75…`), over a seeded mock world (Alice#1234,
+Standard; no daemon, no keyring), with no `--browser`. The VM has Edge
+and no Chrome, so `known_browsers` found Edge at its `Program Files
+(x86)` path, and this launch is Edge's as well as Windows'. The program
+printed its address and answered 200; an app window titled
+"Acquisition" opened on a profile under `%TEMP%`, its launch 14 Edge
+processes. The owner closed it by its close button. The program ended
+with status 0, no Edge process of the launch was left five seconds on,
+and the profile was removed, so the builder's accepted risk (a helper
+holding the profile's files past the removal's retries) did not show.
+The 0.15 s the script reports is not from the owner's click: it dates
+the close from the moment Edge's window process went, which Edge holds
+until the program ends it after the grace, as Chrome does on a Mac. The
+eight reloads of the Mac's launch were not played here: the script
+drives no page. The line is `windows-launch.jsonl` beside this record.
+
 ## The pristine's hashes
 
 `shasum -a 256` of every file under `runs/desktop-window/pristine`, before

@@ -148,5 +148,5 @@ is C172's (the models' work).
 ## 4. Not checked
 
 - Which C++ fields no line states; W3's record lists them.
-- Windows, and Edge as the app window.
+- The reloads under the grace on Windows: the launch there (`audits/desktop-2026-11/window/README.md`, "The launch on Windows") opened and closed the window in Edge and reloaded nothing.
 - Memory, with the tree's counts kept.

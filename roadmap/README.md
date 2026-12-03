@@ -34,8 +34,8 @@ when its step closes or the owner strikes it.
    to W5 closed. `acq-desktop` opens the window over one account and
    meets the spike's bar over a copy of the owner's stash
    (`audits/desktop-2026-11/window/README.md`). A blind agent sat at
-   it twice (`audits/desktop-2026-11/seat/README.md`). Next #410,
-   #412 and #408, then the release step. The window ships in
+   it twice (`audits/desktop-2026-11/seat/README.md`). Next #410
+   and #408, then the release step. The window ships in
    `alpha.2` (ruled 2026-11-29).
 2. What is left of the programme after the whole-project review,
    each its own step. `audits/whole-review-2026-11/NEXT.md` says what
