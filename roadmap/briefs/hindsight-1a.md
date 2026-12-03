@@ -66,6 +66,15 @@ read parses no body. The search reads neither yet.
    door that reads any version this build migrates, without writing
    the backup, and let the restored copy migrate at its first open.
 
+## Ruled after the build's review
+
+The note columns keep the digest's rule: a null is unmade, never
+stale. No row statement sets them; a trigger nulls them where a body
+changes, whoever writes it (a daemon of the build before, still
+running, is the case); the writer fills the unmade before it commits;
+and a reader extracts the body of a row it finds unmade. So
+`read_items` names `json_extract` for such rows alone.
+
 ## Find first
 
 Each finds candidates to inspect.

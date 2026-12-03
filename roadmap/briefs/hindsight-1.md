@@ -2,7 +2,7 @@
 
 Stage 1 of `roadmap/briefs/hindsight.md`, which states its goal and its
 oracle. This brief is the shape and the order; a step has a launch or a
-brief of its own (`hindsight-1a.md` is step 1's).
+brief of its own (`hindsight-1a.md`, `hindsight-1b.md`).
 
 ## Goal
 
@@ -56,9 +56,9 @@ it is today.
    no key: a writer that forgets costs a derivation and never a stale
    answer.
 4. **No read parses a body for a note.** Facts v10 keeps `note`,
-   `note_unread`, `inventory_id` and `inventory_id_unread` as columns,
-   extracted at ingest by the reader `read_items` uses today and again
-   by `rebuild`. The plan crate gains the one maker of everything a
+   `note_unread`, `inventory_id` and `inventory_id_unread` as columns
+   under the digest's rule (a null is unmade, and read from the body:
+   `hindsight-1a.md`). The plan crate gains the one maker of everything a
    `Listing` says of an item but its subject and its basis, which
    `listing::resolve` calls and wraps; the search prices its own items
    through it (`corpus.rs` and `show.rs`). No price is kept in this
