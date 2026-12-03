@@ -9,7 +9,9 @@ rewrites this file, and it holds no history.
 ## Now
 
 Nothing is built yet. The branch holds the programme, the record of the
-investigation and its prototypes.
+investigation and its prototypes. It is local and unpushed, and no
+other session works in this repository (the owner, 2026-12-02), so the
+tree and the machine are this branch's.
 
 ## Next
 

@@ -114,7 +114,10 @@ answer to the three-valued logic it would otherwise re-decide).
   names the stage, its oracle and its done-when.
 - **Who builds.** Opus builds. Sonnet moves code under tests that hold
   it (stage 3). The lead builds the first implementation of the two
-  shapes above. Haiku counts and sweeps.
+  shapes above. Haiku counts and sweeps. Whoever meets a tricky
+  situation or a nuanced decision, lead or builder, on any model,
+  puts that one question to a Fable agent before deciding, and the
+  rest of the work carries on (the owner's word, 2026-12-02).
 - **One build, gate or measurement at a time on a machine.** Readers,
   designers and reviewers run beside it. A fresh worktree's target is
   about 15 GB, so a second builder is a second machine.
