@@ -37,7 +37,9 @@
 //!   first frame whose pricing read would have listed it — its realm the
 //!   frame's, and a stash item's league the frame's and its tab among the
 //!   frame's tabs, or a character item's character among the frame's — and
-//!   an item no frame takes is uncovered. A league-less character is
+//!   an item no frame takes is uncovered. Each frame is read, asked of
+//!   the items no earlier one took and released before the next is read,
+//!   and none is read once every item is priced. A league-less character is
 //!   carried by the frame of every league of its realm, each answering
 //!   alike; where its realm names no league at all, one frame under the
 //!   empty league name — which no tab has — carries it, so its rows decide
@@ -204,7 +206,7 @@ impl Priced {
         }
     }
 
-    fn uncovered() -> Priced {
+    pub(crate) fn uncovered() -> Priced {
         Priced::open(
             PriceGap::Uncovered,
             "no listing state covers this item's league, so its price was not resolved",
@@ -336,34 +338,67 @@ pub(crate) fn leagues(locations: &[LocationRow]) -> Leagues {
 /// a substash's its tab's (C80), none on a character's item (C117).
 pub(crate) type Joined = (Priced, Option<bool>);
 
-/// The store's pricing frame of each pair of `leagues`, in its order: the
-/// join's reads, added to `split` where one is held.
-pub(crate) fn frames(
+/// One item as the join asks it: its facts, its raw note and whether the
+/// store could read it.
+pub(crate) type Asked<'a> = (&'a Facts, Option<&'a str>, bool);
+
+/// The price and tab `public` of each of `items`, in their order (the
+/// module doc). A removed item's is removed. The store's pricing frame of
+/// each pair of `leagues` is read in its order, made into the plan's maker
+/// and asked of the live items no earlier frame took, and released before
+/// the next is read: one frame, its rows and their index are held at a
+/// time. Once every item is priced no further frame is read, so one item
+/// (`show`) stops at the first frame that takes it; one no frame takes is
+/// uncovered. The frames' reads, and each frame's asking, are added to
+/// `split` where one is held.
+pub(crate) fn join<'a>(
     store: &Store,
     intent: &Annotations,
     leagues: &Leagues,
+    items: impl ExactSizeIterator<Item = Asked<'a>> + Clone,
     split: &mut Option<&mut Split>,
-) -> Result<Vec<PricingFrame>, SearchError> {
-    timed(
-        split,
-        |s| &mut s.pricing_read,
-        || {
-            leagues
-                .iter()
-                .map(|(realm, league)| store.pricing_frame(realm, league, intent))
-                .collect::<anyhow::Result<Vec<_>>>()
-        },
-    )
-    .map_err(SearchError::store)
+) -> Result<Vec<Joined>, SearchError> {
+    let mut joined: Vec<Option<Joined>> = items
+        .clone()
+        .map(|(facts, _, _)| {
+            // an item not in the stash has no listing state
+            facts.removed_at.map(|_| (Priced::removed(), None))
+        })
+        .collect();
+    let mut open = joined.iter().filter(|j| j.is_none()).count();
+    for (realm, league) in leagues {
+        if open == 0 {
+            break;
+        }
+        let frame = timed(
+            split,
+            |s| &mut s.pricing_read,
+            || store.pricing_frame(realm, league, intent),
+        )
+        .map_err(SearchError::store)?;
+        timed(
+            split,
+            |s| &mut s.pricing_resolve,
+            || -> Result<(), SearchError> {
+                let taker = Taker::of(&frame)?;
+                for (slot, (facts, note, note_unread)) in joined.iter_mut().zip(items.clone()) {
+                    if slot.is_none() && taker.takes(facts) {
+                        *slot = Some(taker.price(facts, note, note_unread));
+                        open -= 1;
+                    }
+                }
+                Ok(())
+            },
+        )?;
+    }
+    Ok(joined
+        .into_iter()
+        .map(|j| j.unwrap_or_else(|| (Priced::uncovered(), None)))
+        .collect())
 }
 
-/// The listing state of the frames a corpus was read beside, each the
-/// plan's maker over it with the tabs and characters it holds: what
-/// prices an item the corpus holds (the module doc).
-pub(crate) struct Pricer<'a> {
-    frames: Vec<Taker<'a>>,
-}
-
+/// One frame's listing state, the plan's maker over it with the tabs and
+/// characters it holds: what prices an item the frame takes.
 struct Taker<'a> {
     frame: &'a PricingFrame,
     maker: Frame<'a>,
@@ -371,7 +406,16 @@ struct Taker<'a> {
     characters: HashSet<&'a str>,
 }
 
-impl Taker<'_> {
+impl<'a> Taker<'a> {
+    fn of(frame: &'a PricingFrame) -> Result<Taker<'a>, SearchError> {
+        Ok(Taker {
+            maker: Frame::of(frame).map_err(listing_error)?,
+            tabs: frame.tabs.iter().map(|t| t.id.as_str()).collect(),
+            characters: frame.characters.iter().map(|c| c.id.as_str()).collect(),
+            frame,
+        })
+    }
+
     /// Whether the frame's pricing read would list the item: its realm
     /// the frame's, and a stash item's league the frame's and its tab
     /// among the frame's tabs, or a character item's character among the
@@ -387,37 +431,11 @@ impl Taker<'_> {
                 _ => false,
             }
     }
-}
 
-impl<'a> Pricer<'a> {
-    pub(crate) fn new(frames: &'a [PricingFrame]) -> Result<Pricer<'a>, SearchError> {
-        let frames = frames
-            .iter()
-            .map(|frame| {
-                Ok(Taker {
-                    maker: Frame::of(frame).map_err(listing_error)?,
-                    tabs: frame.tabs.iter().map(|t| t.id.as_str()).collect(),
-                    characters: frame.characters.iter().map(|c| c.id.as_str()).collect(),
-                    frame,
-                })
-            })
-            .collect::<Result<_, SearchError>>()?;
-        Ok(Pricer { frames })
-    }
-
-    /// An item's price and its tab's `public`: a removed item's is
-    /// removed; a live one's is the first frame's that takes it, asked of
-    /// its id, its place and its raw note; one no frame takes is
-    /// uncovered.
-    pub(crate) fn price(&self, facts: &Facts, note: Option<&str>, note_unread: bool) -> Joined {
-        if facts.removed_at.is_some() {
-            // an item not in the stash has no listing state
-            return (Priced::removed(), None);
-        }
-        let Some(taker) = self.frames.iter().find(|t| t.takes(facts)) else {
-            return (Priced::uncovered(), None);
-        };
-        let listed = taker.maker.item(
+    /// A live item's price and its tab's `public`, asked of its id, its
+    /// place and its raw note.
+    fn price(&self, facts: &Facts, note: Option<&str>, note_unread: bool) -> Joined {
+        let listed = self.maker.item(
             &facts.id,
             &facts.location_kind,
             &facts.location_id,

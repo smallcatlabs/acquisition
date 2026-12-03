@@ -1061,26 +1061,14 @@ impl Corpus {
             }
             return Ok(Some(corpus));
         }
-        let frames = price::frames(store, intent, &leagues, split)?;
+        let asked = corpus
+            .items
+            .iter()
+            .map(|held| (&held.item.facts, held.note.as_deref(), held.note_unread));
+        let prices = price::join(store, intent, &leagues, asked, split)?;
         if !still_at(store, intent, &corpus.basis)? {
             return Ok(None);
         }
-        let prices = timed(
-            split,
-            |s| &mut s.pricing_resolve,
-            || {
-                let pricer = price::Pricer::new(&frames)?;
-                Ok::<_, SearchError>(
-                    corpus
-                        .items
-                        .iter()
-                        .map(|held| {
-                            pricer.price(&held.item.facts, held.note.as_deref(), held.note_unread)
-                        })
-                        .collect::<Vec<_>>(),
-                )
-            },
-        )?;
         timed(
             split,
             |s| &mut s.pricing_put,
