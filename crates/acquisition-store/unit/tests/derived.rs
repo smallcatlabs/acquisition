@@ -139,9 +139,7 @@ fn a_kept_file_that_cannot_be_opened_is_a_miss_and_never_an_error() {
             "spoiled as {spoil}"
         );
         assert!(!s.keep("search", &[row("t1", b"k1", b"one")]));
-        // a file that is no database is removed when asked to be
-        // dropped (a rebuild's remedy); what is no file is left
-        assert_eq!(s.forget_kept(), spoil == 0, "spoiled as {spoil}");
+        assert!(!s.forget_kept(), "spoiled as {spoil}");
         assert!(s.revision().is_ok());
     }
 }
@@ -176,6 +174,29 @@ fn a_value_is_handed_over_only_to_the_slot_and_key_asked() {
     assert!(s.kept("search", none, |_, _| panic!("nothing was asked")));
 }
 
+/// C212 — and no byte of a slot not asked is read: beside a value that
+/// is no bytes at all, which no read of every slot gets past, the slot
+/// asked is handed over and the read ends well.
+#[test]
+fn a_slot_not_asked_is_not_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let facts = dir.path().join("a.db");
+    let s = Store::open(&facts).unwrap();
+    assert!(s.keep("search", &[row("t1", b"k1", b"one")]));
+    rusqlite::Connection::open(path_beside(&facts).unwrap())
+        .unwrap()
+        .execute(
+            "INSERT INTO kept (kind, slot, key, value) VALUES ('search', 'odd', x'6b', 'a text')",
+            [],
+        )
+        .unwrap();
+    assert!(!s.kept_each("search", |_, _, _| {}), "every slot read");
+    let asked: [(&str, &[u8]); 1] = [("t1", b"k1")];
+    let mut handed = Vec::new();
+    assert!(s.kept("search", asked, |n, value| handed.push((n, value.to_vec()))));
+    assert_eq!(handed, [(0, b"one".to_vec())]);
+}
+
 /// Every file of `dir`, by its name, with its bytes.
 #[cfg(unix)]
 fn files(dir: &std::path::Path) -> std::collections::BTreeMap<String, Vec<u8>> {
@@ -195,7 +216,8 @@ fn files(dir: &std::path::Path) -> std::collections::BTreeMap<String, Vec<u8>> {
 /// C212 — nothing is written to a file that is not the kept file. Where
 /// `derived` is a link to the folder it is in, the kept file's path is
 /// the facts file's: a reader keeps nothing and is handed nothing, the
-/// facts file is byte for byte what it was, and it opens as before.
+/// facts file is byte for byte what it was, and a rebuild says to
+/// remove the link, never to move the file aside.
 #[cfg(unix)]
 #[test]
 fn a_kept_path_that_is_the_facts_file_is_never_written() {
@@ -208,7 +230,7 @@ fn a_kept_path_that_is_the_facts_file_is_never_written() {
         let s = Store::open_read_only(&facts).unwrap();
         assert!(!s.keep("search", &[row("t1", b"k1", b"one")]));
         assert_eq!(kept(&s, "search").0, []);
-        assert!(s.forget_kept(), "nothing of ours is there to drop");
+        assert!(!s.forget_kept());
     }
     // beside it, only what SQLite makes to read a file in WAL mode
     let after = files(dir.path());
@@ -220,9 +242,19 @@ fn a_kept_path_that_is_the_facts_file_is_never_written() {
             bytes.len()
         );
     }
+    // a rebuild says what is in the way, and never to move the facts
+    let mut s = Store::open(&facts).unwrap();
+    let e = format!("{:#}", s.rebuild().unwrap_err());
+    assert!(
+        e.contains("remove the link") && !e.contains("move it aside"),
+        "{e}"
+    );
+    assert!(s.revision().is_ok());
+    drop(s);
+    std::fs::remove_file(dir.path().join("derived")).unwrap();
     let mut s = Store::open(&facts).unwrap();
     s.rebuild().unwrap();
-    assert!(s.revision().is_ok());
+    assert!(s.keep("search", &[row("t1", b"k1", b"one")]));
 }
 
 /// C212 — nor is anything written to another program's file that stands
@@ -259,9 +291,9 @@ fn a_rebuild_that_cannot_drop_what_was_kept_says_so() {
     assert!(s.keep("search", &[row("t1", b"k1", b"one")]));
     let holder = rusqlite::Connection::open(path_beside(&facts).unwrap()).unwrap();
     holder.execute_batch("BEGIN IMMEDIATE").unwrap();
-    let e = s.rebuild().unwrap_err().to_string();
+    let e = format!("{:#}", s.rebuild().unwrap_err());
     assert!(
-        e.contains("could not be dropped") && e.contains("again"),
+        e.contains("could not be dropped") && e.contains("run the rebuild again"),
         "{e}"
     );
     assert_eq!(kept(&s, "search").0.len(), 1);
@@ -270,26 +302,123 @@ fn a_rebuild_that_cannot_drop_what_was_kept_says_so() {
     assert_eq!(kept(&s, "search"), (Vec::new(), true));
 }
 
-/// C212 — a kept file that is no database is a miss to every reader, and
-/// a rebuild puts it right: the file is removed, and the next reader
-/// keeps again.
+/// C212 — a rebuild removes nothing and writes to nothing it has not
+/// proven its own. Where what stands at the kept file's path is no
+/// database, or another's, the rebuild is an error that names the file
+/// and says to move it aside, the file is byte for byte what it was,
+/// and with it moved aside the next reader keeps.
 #[test]
-fn a_rebuild_removes_a_kept_file_that_is_no_database() {
+fn a_rebuild_names_a_file_it_cannot_drop_and_leaves_it_as_it_stands() {
+    let anothers = |file: &std::path::Path| {
+        // as the kept file was before it carried an id: a table of the
+        // name, a version, and nothing that says whose it is
+        rusqlite::Connection::open(file)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE kept (kind TEXT, slot TEXT, key BLOB, value BLOB);
+                 PRAGMA user_version = 1;",
+            )
+            .unwrap();
+    };
+    let no_database = |file: &std::path::Path| {
+        std::fs::write(
+            file,
+            b"somebody's notes, and longer than a header: ".repeat(40),
+        )
+        .unwrap();
+    };
+    let spoils: [&dyn Fn(&std::path::Path); 2] = [&anothers, &no_database];
+    for spoil in spoils {
+        let dir = tempfile::tempdir().unwrap();
+        let facts = dir.path().join("a.db");
+        drop(Store::open(&facts).unwrap());
+        let file = path_beside(&facts).unwrap();
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        spoil(&file);
+        let before = std::fs::read(&file).unwrap();
+        let mut s = Store::open(&facts).unwrap();
+        assert!(!s.keep("search", &[row("t1", b"k1", b"one")]));
+        let e = format!("{:#}", s.rebuild().unwrap_err());
+        assert!(
+            e.contains(&file.display().to_string()) && e.contains("move it aside"),
+            "{e}"
+        );
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        std::fs::remove_file(&file).unwrap();
+        s.rebuild().unwrap();
+        assert!(s.keep("search", &[row("t1", b"k1", b"one")]));
+    }
+}
+
+/// C212 — a kept file of ours that lost its table is made again: the
+/// next reader keeps, and a rebuild empties it.
+#[test]
+fn a_kept_file_of_ours_without_its_table_is_made_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let facts = dir.path().join("a.db");
+    {
+        let s = Store::open(&facts).unwrap();
+        assert!(s.keep("search", &[row("t1", b"k1", b"one")]));
+    }
+    rusqlite::Connection::open(path_beside(&facts).unwrap())
+        .unwrap()
+        .execute_batch("DROP TABLE kept;")
+        .unwrap();
+    let mut s = Store::open(&facts).unwrap();
+    s.rebuild().unwrap();
+    assert!(s.keep("search", &[row("t1", b"k2", b"two")]));
+    assert_eq!(kept(&s, "search").0, [row("t1", b"k2", b"two")]);
+}
+
+/// C212 — another's database that an interrupted write left to be
+/// recovered is not recovered by us: reading whose it is writes nothing,
+/// so the file and its journal are byte for byte what they were, and it
+/// is a miss.
+#[test]
+fn anothers_database_left_mid_write_is_not_recovered_by_a_reader() {
     let dir = tempfile::tempdir().unwrap();
     let facts = dir.path().join("a.db");
     drop(Store::open(&facts).unwrap());
     let file = path_beside(&facts).unwrap();
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    std::fs::write(
-        &file,
-        b"this is no database, and is longer than a header: ".repeat(40),
-    )
-    .unwrap();
-    let mut s = Store::open(&facts).unwrap();
+    // a database of another program, caught with its rollback journal
+    // hot: copied while a transaction that spilled to disk is open
+    let theirs = dir.path().join("theirs.db");
+    let writer = rusqlite::Connection::open(&theirs).unwrap();
+    writer
+        .execute_batch(
+            "PRAGMA journal_mode = DELETE; PRAGMA synchronous = OFF; PRAGMA cache_size = 1;
+             CREATE TABLE theirs (x); INSERT INTO theirs VALUES (zeroblob(100000));
+             BEGIN; UPDATE theirs SET x = randomblob(100000); INSERT INTO theirs VALUES (randomblob(200000));",
+        )
+        .unwrap();
+    let journal = |db: &std::path::Path| {
+        let mut name = db.as_os_str().to_owned();
+        name.push("-journal");
+        std::path::PathBuf::from(name)
+    };
+    assert!(
+        journal(&theirs).is_file(),
+        "the writer left no journal to copy"
+    );
+    std::fs::copy(&theirs, &file).unwrap();
+    std::fs::copy(journal(&theirs), journal(&file)).unwrap();
+    drop(writer);
+    let before = (
+        std::fs::read(&file).unwrap(),
+        std::fs::read(journal(&file)).unwrap(),
+    );
+    let s = Store::open(&facts).unwrap();
     assert!(!s.keep("search", &[row("t1", b"k1", b"one")]));
-    s.rebuild().unwrap();
-    assert!(s.keep("search", &[row("t1", b"k1", b"one")]));
-    assert_eq!(kept(&s, "search").0, [row("t1", b"k1", b"one")]);
+    assert_eq!(kept(&s, "search").0, []);
+    assert!(journal(&file).is_file(), "the journal was played back");
+    assert!(
+        (
+            std::fs::read(&file).unwrap(),
+            std::fs::read(journal(&file)).unwrap()
+        ) == before,
+        "another's database was written"
+    );
 }
 
 /// C212 — a kept file that could not be had at one call is asked for

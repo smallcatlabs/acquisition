@@ -22,7 +22,7 @@ it is today.
   over), C124 (the read-only door), C204 (nothing held between asks),
   the first "Not doing" line of `decisions/search.md`. Unchanged: C1,
   C34, C47, C103.
-- CI runs both gates on every push here
+- CI runs both gates on every push
   (`gh run list --branch hindsight --limit 2`); a red run comes first.
 
 ## Decisions
@@ -71,8 +71,9 @@ it is today.
    bytes read together are written, after it closes, in one immediate
    transaction, best effort. The file has its own version, and one at
    another is emptied. `Store::rebuild` clears it or is an error that
-   says so; a restore need not, since bytes are read only under a key
-   the facts make. Nothing is written to a file that is not ours. Who migrates
+   names the file; a restore need not, since bytes are read only under
+   a key the facts make. A file not proven ours is never written or
+   removed. Who migrates
    is unchanged; C124 gains: any door may write the kept derivation.
    No checksum: the facts file has none either.
 6. **The holder.** `is_current` stays the check. On a moved revision

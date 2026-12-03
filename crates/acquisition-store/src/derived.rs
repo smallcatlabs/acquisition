@@ -12,14 +12,17 @@
 //!   file that cannot be opened, read or written, a write that loses a
 //!   race. A file that could not be had at one call is asked for again
 //!   at the next. The facts file is whole without this one.
-//! - **Nothing is written to a file that is not this one.** The file
-//!   carries this module's application id, set with its table in the
-//!   transaction that makes it. A file at the path that holds anything
-//!   and does not carry the id — another program's, or the facts file
-//!   itself, where `derived` is a link to the folder it is in — is left
-//!   as it stands, no pragma and no table written, and is a miss at
-//!   every call. One that carries the id in another shape is emptied
-//!   and made again.
+//! - **Nothing is written to, and nothing is removed of, a file that is
+//!   not this one.** The file carries this module's application id, set
+//!   with its table in the transaction that makes it. What stands at
+//!   the path is first read through a connection that cannot write, so
+//!   that telling whose it is recovers no interrupted write of
+//!   another's. A file that holds anything and does not carry the id —
+//!   another program's, or the facts file itself, where `derived` is a
+//!   link to the folder it is in — is left as it stands, and is a miss
+//!   at every call; so is one that cannot be read. One that carries the
+//!   id in another shape, or without its table, is emptied and made
+//!   again.
 //! - **Any door may write it** (C124, the read-only door, opens the
 //!   *facts* read-only): a reader that derived something keeps it whether
 //!   or not it may write a fact, which is what lets the next reader, of
@@ -30,9 +33,10 @@
 //!   for holds one of their values whole, under that value's key.
 //! - **`Store::rebuild` drops it, or says it could not**: the one
 //!   remedy for a kept file a reader should not trust. It deletes every
-//!   row; a file that is no database it removes, where the file and its
-//!   folder are no links; and where neither can be done the rebuild is
-//!   an error that says to run it again.
+//!   row of a file that is ours. Where it cannot — another writer holds
+//!   the file, or what stands at the path is not ours or cannot be read
+//!   — the rebuild is an error that names the file and says what to do:
+//!   run it again, or move the file aside. It removes no file.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -63,17 +67,27 @@ pub(crate) fn path_beside(facts: &Path) -> Option<PathBuf> {
     Some(facts.parent()?.join("derived").join(facts.file_name()?))
 }
 
+/// Whether the kept file's path names the facts file itself: `derived`
+/// a link to the folder it is in.
+fn is_the_facts(path: &Path, facts: &Path) -> bool {
+    match (std::fs::canonicalize(path), std::fs::canonicalize(facts)) {
+        (Ok(path), Ok(facts)) => path == facts,
+        _ => false,
+    }
+}
+
 pub(crate) struct Derived {
     conn: Connection,
 }
 
-/// What a file says it is: its application id, its version, and how
-/// many things its schema holds.
+/// What a file says it is: its application id, its version, how many
+/// things its schema holds, and whether the table is among them.
 #[derive(Clone, Copy)]
 struct Stamp {
     application: i64,
     version: i64,
     things: i64,
+    table: bool,
 }
 
 impl Stamp {
@@ -82,6 +96,11 @@ impl Stamp {
             application: conn.query_row("PRAGMA application_id", [], |r| r.get(0))?,
             version: conn.query_row("PRAGMA user_version", [], |r| r.get(0))?,
             things: conn.query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))?,
+            table: conn.query_row(
+                "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'kept'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )? == 1,
         })
     }
 
@@ -92,6 +111,11 @@ impl Stamp {
 
     fn ours(self) -> bool {
         self.application == APPLICATION_ID
+    }
+
+    /// Ours, in this build's shape: nothing to make.
+    fn ready(self) -> bool {
+        self.ours() && self.version == DERIVED_VERSION && self.table
     }
 }
 
@@ -110,6 +134,24 @@ impl Derived {
             };
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir)?;
+            }
+            if path.try_exists()? {
+                if is_the_facts(&path, facts) {
+                    return Ok(None);
+                }
+                // whose it is, read through a connection that cannot
+                // write: another's file is not ours to recover either,
+                // and one that needs recovering fails this read
+                let probe = Connection::open_with_flags(
+                    &path,
+                    rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
+                        | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+                )?;
+                probe.busy_timeout(WRITE_WAIT)?;
+                let found = Stamp::of(&probe)?;
+                if !found.ours() && !found.empty() {
+                    return Ok(None);
+                }
             }
             Connection::open(path)?
         };
@@ -130,14 +172,14 @@ impl Derived {
             // set where the file is made.
             conn.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))?;
         }
-        if !found.ours() || found.version != DERIVED_VERSION {
+        if !found.ready() {
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             // read again under the lock: another reader may have made it
             let found = Stamp::of(&tx)?;
             if !found.ours() && !found.empty() {
                 return Ok(None);
             }
-            if !found.ours() || found.version != DERIVED_VERSION {
+            if !found.ready() {
                 let tables: Vec<String> = tx
                     .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")?
                     .query_map([], |r| r.get(0))?
@@ -222,15 +264,6 @@ pub struct Kept {
     pub value: Vec<u8>,
 }
 
-/// Whether SQLite says the file is no database, or one it cannot read.
-fn no_database(e: &anyhow::Error) -> bool {
-    matches!(
-        e.downcast_ref::<rusqlite::Error>(),
-        Some(rusqlite::Error::SqliteFailure(e, _))
-            if matches!(e.code, rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt)
-    )
-}
-
 impl crate::Store {
     /// `f` over the kept file, opened by the first call that has it and
     /// held from then on. `Ok(None)` where there is no place of ours
@@ -291,45 +324,43 @@ impl crate::Store {
     }
 
     /// Drop everything kept beside this store, of every kind. `false`
-    /// where something of ours may still be read there.
+    /// where it was not dropped.
     pub fn forget_kept(&self) -> bool {
         self.dropped().is_ok()
     }
 
-    /// [`Store::forget_kept`], with why not: `Ok` where nothing of ours
-    /// is left to read. Every row deleted; or no place of ours; or a
-    /// file that is no database, removed with what SQLite keeps beside
-    /// it, where the file is a file and its folder a folder: a link is
-    /// never followed to remove what it names.
+    /// [`Store::forget_kept`], with why not, in words that name the file
+    /// and say what to do. `Ok` where every row of a kept file that is
+    /// ours was deleted, and where the store has no place for one.
+    /// Nothing is removed and nothing not ours is written: what stands
+    /// at the path and is not ours, or cannot be read, is the person's
+    /// to move aside.
     pub(crate) fn dropped(&self) -> anyhow::Result<()> {
-        let e = match self.with_derived(Derived::forget) {
-            Ok(_) => return Ok(()),
-            Err(e) => e,
+        let at = || match path_beside(&self.path) {
+            Some(path) => path.display().to_string(),
+            None => "the kept file".to_string(),
         };
-        let plain = |path: &Path, file: bool| {
-            std::fs::symlink_metadata(path).is_ok_and(|m| match file {
-                true => m.file_type().is_file(),
-                false => m.file_type().is_dir(),
-            })
-        };
-        match path_beside(&self.path) {
-            Some(path)
-                if no_database(&e)
-                    && plain(&path, true)
-                    && path.parent().is_some_and(|dir| plain(dir, false)) =>
+        match self.with_derived(Derived::forget) {
+            Ok(Some(())) => Ok(()),
+            Ok(None) if path_beside(&self.path).is_none() => Ok(()),
+            // never "move it aside": the path names the facts
+            Ok(None)
+                if path_beside(&self.path).is_some_and(|path| is_the_facts(&path, &self.path)) =>
             {
-                for file in crate::backup::sqlite_files(&path) {
-                    match std::fs::remove_file(&file) {
-                        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                            return Err(anyhow::Error::new(e)
-                                .context(format!("removing {}", file.display())));
-                        }
-                        _ => {}
-                    }
-                }
-                Ok(())
+                Err(anyhow::anyhow!(
+                    "{} is this store's facts file, reached through a link: remove the link \
+                     named `derived` beside the facts, and run the rebuild again",
+                    at()
+                ))
             }
-            _ => Err(e),
+            Ok(None) => Err(anyhow::anyhow!(
+                "{} is not a file this store keeps: move it aside, and run the rebuild again",
+                at()
+            )),
+            Err(e) => Err(e.context(format!(
+                "{} could not be emptied: run the rebuild again, and move it aside if it stays so",
+                at()
+            ))),
         }
     }
 }

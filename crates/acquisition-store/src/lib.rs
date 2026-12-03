@@ -2628,7 +2628,7 @@ impl Store {
         self.dropped().map_err(|e| {
             e.context(format!(
                 "the columns of {n} items were re-extracted, but what searches kept of the items \
-                 could not be dropped: run the rebuild again"
+                 could not be dropped"
             ))
         })?;
         Ok(n)
