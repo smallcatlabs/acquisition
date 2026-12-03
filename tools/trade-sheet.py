@@ -3069,14 +3069,14 @@ def round_zg(earlier):
 
 
 def round_zh(earlier):
-    """What #33 holds for the next sitting: zh01-zh06 the last two bounds
-    of 0 (#309: `quality-max-zero`, `links-max-zero`); zh07-zh12 whether a
+    """What #33 holds for the next sitting: zh01-zh08 the last two bounds
+    of 0 (#309: `quality-max-zero`, `links-max-zero`); zh09-zh14 whether a
     crafted line counts under its stat's explicit id in a weighted sum for
-    stats other than Fire Resistance (`scourge-in-sum`, T46); zh13-zh20 a
-    weighted sum over two pseudo totals, the trade site's commonest (#316:
+    stats other than Fire Resistance (`scourge-in-sum`, T46); zh15-zh22 a
+    weighted sum over two pseudo totals, fire and cold total at 60 (#316:
     what it counts of an all-resistance, a hybrid and an implicit line, a
-    blank weight, no bound); zh21-zh23 how the site decides Alternate Art
-    (#415); zh24-zh25 grafts in the league of 3.30 (#33's item 4).
+    blank weight, no bound); zh23-zh25 how the site decides Alternate Art
+    (#415); zh26-zh27 grafts in the league of 3.30 (#33's item 4).
 
     What Maven's Invitations hold stays unasked: no seller lists one
     (y13, za03). A capped total says nothing here: each decides by none
@@ -3085,19 +3085,34 @@ def round_zh(earlier):
     composed = Composed("zh", 2, earlier)
     add = composed.add
 
-    def bound(group_id, name, value, option=None, item_type=None):
+    def bound(group_id, name, value, option=None, item_type=None, more=None):
         filters = dict(category(option)) if option else {}
-        filters[group_id] = {"disabled": False, "filters": {name: value}}
+        if group_id:
+            filters[group_id] = {"disabled": False, "filters": {name: value}}
+        for key, group_filters in (more or {}).items():
+            filters[key] = {"disabled": False, "filters": group_filters}
         return batch_query([], filters, item_type)
 
+    # Darkness Enthroned is a unique Stygian Vise of two abyssal sockets; any other Vise has one.
+    lone = {"type_filters": {"rarity": {"option": "nonunique"}}}
+
     # 1. Quality's `max` of 0 (#309, `quality-max-zero`). zf01's chests mostly show no quality, so whether the 0
-    # bounds or the filter is dropped is unread; active gems are mostly listed with a quality.
+    # bounds or the filter is dropped is unread. A filter the site drops lists what the category lists first, so
+    # ten fetched with no quality say something only beside the category's own first ten showing one (zh03).
     add("`misc_filters.quality` `max` 0 under `gem.activegem`. Some fetched showing a quality: the site drops a "
-        "Quality `max` of 0, no bound; each fetched with none, {next} finding gems with a quality: 0 bounds, and "
-        "an item with no quality meets it, so the row wants `lacked = \"meets_maximum\"`",
-        "{next}, gems with a quality", bound("misc_filters", "quality", {"max": 0}, "gem.activegem"))
+        "Quality `max` of 0, no bound. Each fetched with none says nothing alone: beside zh03's first ten showing a "
+        "quality, 0 bounds and an item with no quality meets it, so the row wants `lacked = \"meets_maximum\"`; "
+        "beside zh03's showing none too, undecided",
+        "{next}, gems with a quality; zh03, the category alone", bound("misc_filters", "quality", {"max": 0},
+                                                                    "gem.activegem"))
     add("`misc_filters.quality` `min` 1 under `gem.activegem`, the control of the search before it: must find gems",
         "the control: must find items", bound("misc_filters", "quality", {"min": 1}, "gem.activegem"))
+    # The category alone is t45's query, sat long ago; the control is wanted the same day, so its quality filter
+    # goes in a disabled group, as every row sends its trade filters, and the query is a row of its own.
+    unticked = dict(category("gem.activegem"), misc_filters={"disabled": True, "filters": {"quality": {"max": 0}}})
+    add("`gem.activegem` with zh01's filter in a disabled group: what the category lists first, beside zh01's ten "
+        "(t45's query, asked the same day). Must find gems", "the control: must find items",
+        batch_query([], unticked))
 
     # 2. How Link Groups counts a lone socket (#309, `links-max-zero`). A `max` of 0 took chests of unlinked
     # sockets (zg02) and a `min` of 1 took a belt's lone abyssal socket (zb10).
@@ -3105,18 +3120,23 @@ def round_zh(earlier):
         "socket meets a Link Groups `max` of 0; read too whether a Stygian Vise is among the ten",
         "zb10, `min` 1 under belts, found the abyssal ones", bound("socket_filters", "links", {"max": 0},
                                                                    "accessory.belt"))
-    add("`socket_filters.links` `max` 0 on `type` `Stygian Vise`, a lone abyssal socket. Some: a lone abyssal socket "
-        "meets a `max` of 0 as zg02's unlinked chests did, though zb10 counted it a group at `min` 1; none, {next} "
-        "finding Vises: it is a group of one and the `max` bounds it out",
-        "{next}, the Vises at `min` 1", bound("socket_filters", "links", {"max": 0}, None, "Stygian Vise"))
-    add("`socket_filters.links` `min` 1 on `type` `Stygian Vise`, the control of the search before it: must find "
-        "Vises, as zb10 found under belts", "the control: must find items",
-        bound("socket_filters", "links", {"min": 1}, None, "Stygian Vise"))
+    add("`socket_filters.links` `max` 0 on a non-unique `Stygian Vise`, one abyssal socket (the unique Darkness "
+        "Enthroned has two). Some: a lone abyssal socket meets a `max` of 0 as zg02's unlinked chests did, though "
+        "zb10 counted it a group at `min` 1; none, {next} finding Vises: it is a group of one and the `max` bounds "
+        "it out", "{next}, the Vises at `min` 1",
+        bound("socket_filters", "links", {"max": 0}, None, "Stygian Vise", lone))
+    add("`socket_filters.links` `min` 1 on a non-unique `Stygian Vise`, the control of the search before it: must "
+        "find Vises, as zb10 found under belts", "the control: must find items",
+        bound("socket_filters", "links", {"min": 1}, None, "Stygian Vise", lone))
     add("`socket_filters.links` `min` 1 `max` 1 under `armour.chest`. Some, the fetched with sockets none of them "
-        "linked: an ordinary lone socket is a group of one, beside zg02's taking it at `max` 0; none, zg02 finding "
-        "unlinked chests: an ordinary lone socket is a group of none, and only an abyssal one counts",
-        "zg02, `max` 0 alone, found unlinked chests", bound("socket_filters", "links", {"min": 1, "max": 1},
-                                                            "armour.chest"))
+        "linked: an ordinary lone socket is a group of one, beside zg02's taking it at `max` 0; none, {next} "
+        "finding unlinked chests: an ordinary lone socket is a group of none, and only an abyssal one counts",
+        "{next}, unlinked chests the same day", bound("socket_filters", "links", {"min": 1, "max": 1},
+                                                      "armour.chest"))
+    add("`socket_filters.links` `max` 0 with `sockets` `min` 1 under `armour.chest`: zg02 again, the chests held to "
+        "a socket, the control of the search before it: must find chests with sockets none of them linked",
+        "the control: must find items",
+        bound(None, None, None, "armour.chest", more={"socket_filters": {"links": {"max": 0}, "sockets": {"min": 1}}}))
 
     # 3. Every crafted line under its stat's explicit id? (`scourge-in-sum`, T46: the ring's crafted Fire Resistance
     # was counted again under the explicit id in a weighted sum.) Two more stats, a resistance and life, each asked
@@ -3159,17 +3179,18 @@ def round_zh(earlier):
     def ring(*stats, item_type=None):
         return batch_query(list(stats), category("accessory.ring"), item_type)
 
-    add("rings under fire and cold total, each weighted 1, at `min` 60: the site's commonest search. Must find; the "
+    add("rings under fire and cold total, each weighted 1, at `min` 60, the search #316 and the window's seat met. "
+        "Must find; the "
         "ten fetched show the sum beside each item's lines, read against the two totals' rows",
         "the control: must find items", ring(weighted([fire, cold], {"min": 60})))
     for sid, what in [("explicit.stat_2901986750", "`+#% to all Elemental Resistances`, counted once or twice"),
                       ("explicit.stat_2915988346", "`+#% to Fire and Cold Resistances`, counted once or twice")]:
         add(f"rings carrying {what}, under the two totals weighted 1 at `min` 1: the ten fetched show the sum beside "
             "the line; a sum of the line twice beside its other fire and cold lines is the sum of the two totals",
-            "zh13, the sum alone", ring(group("and", [sid]), weighted([fire, cold], {"min": 1})))
+            "zh15, the sum alone", ring(group("and", [sid]), weighted([fire, cold], {"min": 1})))
     add("Ruby Rings with the implicit `+#% to Fire Resistance` (`implicit.stat_3372524247`), under the two totals "
         "weighted 1 at `min` 1: the ten fetched show whether the implicit is in the sum",
-        "zh13, the sum alone",
+        "zh15, the sum alone",
         ring(group("and", ["implicit.stat_3372524247"]), weighted([fire, cold], {"min": 1}), item_type="Ruby Ring"))
     add("rings with an explicit `+#% to Fire Resistance`, under fire total alone in a `weight2` with no weight, at "
         "`min` 1. Some, each sum shown: a blank weight counts as the number the sum over the total shows (1 if it "
@@ -3214,8 +3235,8 @@ def round_zh(earlier):
     add("`Battering Uulgraft` with no category in Covens, w11's pair in the league of 3.30, the control of the search "
         "before it", "the pair is the control", batch_query([], None, "Battering Uulgraft"), COVENS)
     rows = composed.done()
-    if len(rows) != 25:
-        raise SystemExit(f"round zh has {len(rows)} searches, its names written for 25")
+    if len(rows) != 27:
+        raise SystemExit(f"round zh has {len(rows)} searches, its names written for 27")
     return rows
 
 
