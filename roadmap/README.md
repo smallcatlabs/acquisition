@@ -37,9 +37,6 @@ items, which is 105 to 135 ms.
 
 ## Waiting on the owner
 
-- #451: a held corpus is taken as current where another intent file
-  stands at the same revision. It is `main`'s as much as this
-  branch's, and the ruling is his.
 - Merging a closed stage to `main`. Stage 1 gives `acq` another
   allocator (C213) and a kept file beside each account's facts (C212).
 - The live rung of stage 5, when it is asked for.
