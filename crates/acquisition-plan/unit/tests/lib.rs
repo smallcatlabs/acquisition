@@ -94,7 +94,7 @@ fn store_policy(a: &mut Annotations, policy: &Value) -> AnnotationRow {
 }
 
 fn plan(s: &Store, policy: &Value, now: i64) -> RefreshPlan {
-    plan_refresh("mock", &snapshot_with(s, policy), now).unwrap()
+    plan_refresh("mock", &snapshot_with(s, policy), now, None).unwrap()
 }
 
 /// C36 (the sync policy; retired, its rule and reason are this
@@ -278,14 +278,14 @@ fn c66_a_current_schema_policy_must_be_canonical_and_older_ones_are_refused() {
 fn no_policy_and_uncovered_league_are_distinct_structured_errors() {
     let s = store();
     // No sync-policy row: nothing declared, nothing to compile.
-    let err = plan_refresh("mock", &snapshot(&s), 1000).unwrap_err();
+    let err = plan_refresh("mock", &snapshot(&s), 1000, None).unwrap_err();
     assert_eq!(err, PlanError::NoSyncPolicy);
     // A policy that does not name the league authorizes nothing there.
     let hc_only = json!({
         "version": 3,
         "realms": { "pc": { "leagues": { "Hardcore": { "tabs": "all", "max_age_seconds": 60 } } } }
     });
-    let err = plan_refresh("mock", &snapshot_with(&s, &hc_only), 1000).unwrap_err();
+    let err = plan_refresh("mock", &snapshot_with(&s, &hc_only), 1000, None).unwrap_err();
     assert_eq!(
         err,
         PlanError::LeagueNotCovered {
@@ -300,7 +300,7 @@ fn no_policy_and_uncovered_league_are_distinct_structured_errors() {
         "version": 3,
         "realms": { "xbox": { "leagues": { "Standard": { "tabs": "all", "max_age_seconds": 60 } } } }
     });
-    let err = plan_refresh("mock", &snapshot_with(&s, &xbox_only), 1000).unwrap_err();
+    let err = plan_refresh("mock", &snapshot_with(&s, &xbox_only), 1000, None).unwrap_err();
     assert!(
         matches!(
             err,
@@ -331,7 +331,7 @@ fn no_policy_and_uncovered_league_are_distinct_structured_errors() {
         written_via: "future-build".into(),
         actor: None,
     });
-    let err = plan_refresh("mock", &newer, 1000).unwrap_err();
+    let err = plan_refresh("mock", &newer, 1000, None).unwrap_err();
     assert_eq!(
         err,
         PlanError::PolicyVersionUnsupported {
@@ -409,7 +409,7 @@ fn fresh_facts_compile_to_an_empty_plan_that_still_cites_its_basis() {
         &json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard": { "tabs": "all", "max_age_seconds": 3600 } } } } }),
     );
     let snap = s.refresh_snapshot("pc", "Standard", &a).unwrap();
-    let plan = plan_refresh("mock", &snap, 1100).unwrap();
+    let plan = plan_refresh("mock", &snap, 1100, None).unwrap();
     assert!(plan.actions.is_empty());
     assert_eq!(plan.logical_requests, 0);
     assert_eq!((plan.wire_sends.min, plan.wire_sends.max), (0, 0));
@@ -434,7 +434,7 @@ fn fresh_facts_compile_to_an_empty_plan_that_still_cites_its_basis() {
     // C77: the fresh fact is not pre-fetched at T; the same snapshot
     // compiled at T + a cycle that outlasts the window (the tab fetched
     // at 1010, its window 3600) fetches it, the replan correct
-    let later = plan_refresh("mock", &snap, 1010 + 3600 + 1).unwrap();
+    let later = plan_refresh("mock", &snap, 1010 + 3600 + 1, None).unwrap();
     assert!(
         later.actions.iter().any(|a| matches!(
             a,
@@ -1583,7 +1583,7 @@ fn c44_a_selection_plan_is_authorized_by_its_selection() {
         characters: Vec::new(),
         deep: false,
     };
-    let plan = plan_selection("mock", &snap, &selection, 1101).unwrap();
+    let plan = plan_selection("mock", &snap, &selection, 1101, None).unwrap();
     // C76: over a listed league the listing it selects from comes first,
     // refreshed on every run, the named tabs fetched beside it
     assert_eq!(
@@ -1614,7 +1614,7 @@ fn c44_a_selection_plan_is_authorized_by_its_selection() {
         deep: true,
         ..selection.clone()
     };
-    let plan = plan_selection("mock", &snap, &deep, 1101).unwrap();
+    let plan = plan_selection("mock", &snap, &deep, 1101, None).unwrap();
     assert!(
         plan.actions.iter().any(|a| matches!(
             a,
@@ -1639,7 +1639,7 @@ fn c44_a_selection_plan_is_authorized_by_its_selection() {
     };
     let selected = |s: &Store| {
         let snap = s.refresh_snapshot("pc", "Standard", &a).unwrap();
-        plan_selection("mock", &snap, &named, 1101)
+        plan_selection("mock", &snap, &named, 1101, None)
             .unwrap()
             .actions
             .iter()
@@ -1688,6 +1688,7 @@ fn c44_a_selection_plan_is_authorized_by_its_selection() {
         "mock",
         &s.refresh_snapshot("pc", "Standard", &a).unwrap(),
         1200,
+        None,
     )
     .unwrap();
     put_sync_policy(
@@ -1749,7 +1750,7 @@ fn c76_a_selection_naming_characters_fetches_each_by_its_id() {
         characters: vec!["c1".into(), "gone".into()],
         deep: false,
     };
-    let plan = plan_selection("mock", &snap, &selection, 1101).unwrap();
+    let plan = plan_selection("mock", &snap, &selection, 1101, None).unwrap();
     assert_eq!(
         plan.actions,
         [
@@ -1787,7 +1788,7 @@ fn c76_a_selection_naming_tabs_under_poe2_is_refused_as_a_policy_is() {
             characters: vec!["c1".into()],
             deep: false,
         };
-        let err = plan_selection("mock", &snap, &selection, 1).unwrap_err();
+        let err = plan_selection("mock", &snap, &selection, 1, None).unwrap_err();
         assert_eq!(err, PlanError::TabsNotTaken { realm: Realm::Poe2 });
         assert_eq!(
             err.to_string(),
@@ -1799,7 +1800,7 @@ fn c76_a_selection_naming_tabs_under_poe2_is_refused_as_a_policy_is() {
         characters: vec!["c1".into()],
         deep: false,
     };
-    let plan = plan_selection("mock", &snap, &characters, 1).unwrap();
+    let plan = plan_selection("mock", &snap, &characters, 1, None).unwrap();
     assert!(
         plan.actions
             .iter()
@@ -1842,7 +1843,7 @@ fn c111_a_selection_sends_what_was_fetched_in_its_own_second_and_once() {
         characters: Vec::new(),
         deep: false,
     };
-    let plan = plan_selection("mock", &in_its_second(&s), &selection, SECOND).unwrap();
+    let plan = plan_selection("mock", &in_its_second(&s), &selection, SECOND, None).unwrap();
     assert_eq!(plan.basis.snapshot_taken_at, SECOND);
     let (unspent, spent) = plan.unspent(&in_its_second(&s), &[]);
     assert_eq!((unspent.len(), spent.len()), (2, 0), "{spent:?}");
@@ -1886,6 +1887,7 @@ fn c44_fact_drift_never_refuses() {
         "mock",
         &s.refresh_snapshot("pc", "Standard", &a).unwrap(),
         1100,
+        None,
     )
     .unwrap();
     assert_eq!(plan.logical_requests, 1, "{:?}", plan.actions);
@@ -1905,7 +1907,7 @@ fn c44_fact_drift_never_refuses() {
     assert_ne!(fresh.stash_listing, plan.basis.stash_listing);
     // Still spendable: only intent gates. The next plan reconciles.
     plan.check_spendable("mock", Some("u-1"), &a).unwrap();
-    let next = plan_refresh("mock", &fresh, 1400).unwrap();
+    let next = plan_refresh("mock", &fresh, 1400, None).unwrap();
     assert!(
         next.actions
             .iter()
@@ -2228,7 +2230,7 @@ fn a_plan_is_for_one_realm_and_its_tuples_say_which() {
     let mut a = Annotations::open_memory_for("u-1").unwrap();
     store_policy(&mut a, &policy);
     let snap = s.refresh_snapshot("xbox", "Standard", &a).unwrap();
-    let plan = plan_refresh("mock", &snap, 1500).unwrap();
+    let plan = plan_refresh("mock", &snap, 1500, None).unwrap();
     assert_eq!(plan.realm, Realm::Xbox);
     let jobs: Vec<(String, Value)> = plan
         .actions
@@ -2262,7 +2264,7 @@ fn a_plan_is_for_one_realm_and_its_tuples_say_which() {
     );
     let pc = s.refresh_snapshot("pc", "Standard", &a).unwrap();
     assert!(matches!(
-        plan_refresh("mock", &pc, 1500).unwrap_err(),
+        plan_refresh("mock", &pc, 1500, None).unwrap_err(),
         PlanError::LeagueNotCovered {
             realm: Realm::Pc,
             ..
@@ -2688,6 +2690,7 @@ fn a_league_move_forces_a_fetch_in_the_new_league_and_leaves_the_old() {
         "mock",
         &s.refresh_snapshot("pc", "Hardcore", &a).unwrap(),
         1300,
+        None,
     )
     .unwrap();
     assert!(
@@ -2698,6 +2701,7 @@ fn a_league_move_forces_a_fetch_in_the_new_league_and_leaves_the_old() {
         "mock",
         &s.refresh_snapshot("pc", "Standard", &a).unwrap(),
         1300,
+        None,
     )
     .unwrap();
     assert_eq!(
@@ -2767,6 +2771,7 @@ fn deleted_expired_and_league_less_characters_are_skipped_never_fetched() {
         "mock",
         &s.refresh_snapshot("pc", "Hardcore", &a).unwrap(),
         1500,
+        None,
     )
     .unwrap();
     assert_eq!(
@@ -2864,7 +2869,7 @@ fn a_character_row_without_a_listed_entry_plans_by_the_window_alone() {
     let mut snap = snapshot_with(&s, &p);
     snap.characters[0].listed = Value::Null;
     snap.characters[0].listed_at = Some(1200);
-    let fresh = plan_refresh("mock", &snap, 1300).unwrap();
+    let fresh = plan_refresh("mock", &snap, 1300, None).unwrap();
     assert_eq!(
         character_skips(&fresh),
         vec![(
@@ -2872,7 +2877,7 @@ fn a_character_row_without_a_listed_entry_plans_by_the_window_alone() {
             CharacterSkipReason::Fresh { age_seconds: 200 }
         )]
     );
-    let stale = plan_refresh("mock", &snap, 1100 + 3601).unwrap();
+    let stale = plan_refresh("mock", &snap, 1100 + 3601, None).unwrap();
     assert_eq!(
         character_actions(&stale),
         vec![
@@ -3139,6 +3144,71 @@ fn c42_a_disputed_target_past_the_window_says_the_dispute_and_ranks_first() {
             ("c3".to_string(), FetchReason::Stale { age_seconds: 7960 }),
             ("t3".to_string(), FetchReason::Stale { age_seconds: 7950 }),
         ]
+    );
+}
+
+/// C42 — a budget's envelope parses only as its cut can be: a budget of
+/// none, more actions than the budget, or a count left out beside fewer
+/// actions than the budget, are each refused, by `from_value` and by
+/// serde alike.
+#[test]
+fn c42_a_budgets_envelope_refuses_what_its_cut_cannot_be() {
+    let mut s = store();
+    list(
+        &mut s,
+        json!([
+            { "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 },
+            { "id": "t2", "name": "Two", "type": "PremiumStash", "index": 1 },
+        ]),
+        1000,
+    );
+    let snap = snapshot_with(&s, &all_policy_value(60));
+    let cut = plan_refresh("mock", &snap, 5000, NonZeroU64::new(2)).unwrap();
+    assert_eq!(cut.logical_requests, 2, "{:?}", cut.actions);
+    assert_eq!(
+        cut.budget,
+        Some(PlanBudget {
+            max_requests: NonZeroU64::new(2).unwrap(),
+            left_out: 1
+        })
+    );
+    let good = serde_json::to_value(&cut).unwrap();
+    assert_eq!(good["budget"], json!({ "max_requests": 2, "left_out": 1 }));
+    assert_eq!(RefreshPlan::from_value(&good).unwrap(), cut);
+    let refused = |value: &Value, words: &str| {
+        let err = RefreshPlan::from_value(value).unwrap_err();
+        assert!(matches!(err, PlanError::MalformedPlan { .. }), "{err}");
+        assert!(err.to_string().contains(words), "{err}");
+        assert!(serde_json::from_value::<RefreshPlan>(value.clone()).is_err());
+    };
+    let mut none = good.clone();
+    none["budget"]["max_requests"] = json!(0);
+    refused(&none, "nonzero");
+    let mut over = good.clone();
+    over["budget"]["max_requests"] = json!(1);
+    refused(&over, "over its budget of 1");
+    let mut short = good.clone();
+    short["budget"]["max_requests"] = json!(3);
+    refused(&short, "left 1 out");
+    // with nothing left out, fewer actions than the budget is a plan the
+    // budget did not cut
+    let mut room = good.clone();
+    room["budget"] = json!({ "max_requests": 3, "left_out": 0 });
+    assert!(RefreshPlan::from_value(&room).is_ok());
+    // a budget is one object of its two fields, and a plan given none
+    // carries none
+    let mut smuggled = good.clone();
+    smuggled["budget"]["extra"] = json!(true);
+    assert!(RefreshPlan::from_value(&smuggled).is_err());
+    let mut null = good;
+    null["budget"] = Value::Null;
+    assert!(RefreshPlan::from_value(&null).is_err());
+    let uncut = plan_refresh("mock", &snap, 5000, None).unwrap();
+    assert!(
+        serde_json::to_value(&uncut)
+            .unwrap()
+            .get("budget")
+            .is_none()
     );
 }
 
@@ -3583,7 +3653,7 @@ mod generated {
         #[test]
         fn every_covered_target_is_fetched_or_skipped_once_and_fetched_where_due(d in drawn()) {
             let s = snapshot(&d);
-            let plan = plan_refresh("mock", &s, NOW).unwrap();
+            let plan = plan_refresh("mock", &s, NOW, None).unwrap();
             let tab_cover = tab_selection(&d, &s.tabs);
             for t in &s.tabs {
                 let fetches = plan.actions.iter().filter(|a| fetched_tab(a) == Some(&t.id)).count();
@@ -3620,8 +3690,8 @@ mod generated {
         #[test]
         fn the_actions_are_ranked_likeliest_changed_first(d in drawn(), deep in any::<bool>()) {
             let s = snapshot(&d);
-            let policy = plan_refresh("mock", &s, NOW).unwrap();
-            let selected = plan_selection("mock", &s, &selection(&d, &s, deep), NOW).unwrap();
+            let policy = plan_refresh("mock", &s, NOW, None).unwrap();
+            let selected = plan_selection("mock", &s, &selection(&d, &s, deep), NOW, None).unwrap();
             for (plan, by_policy) in [(&policy, true), (&selected, false)] {
                 let listings = plan.actions.iter().take_while(|a| is_listing(a)).count();
                 let lists: Vec<u8> = plan.actions[..listings]
@@ -3649,6 +3719,359 @@ mod generated {
                 }
             }
         }
+
+        /// C42: for every budget from one to past the plan's length, of
+        /// a policy plan and a selection plan alike, the plan under it is
+        /// the first that many actions of the plan under none, its
+        /// `left_out` the rest, and all else equal but the budget and the
+        /// two counts; and it round-trips.
+        #[test]
+        fn a_budget_keeps_the_first_n_and_counts_the_rest(d in drawn(), deep in any::<bool>()) {
+            let s = snapshot(&d);
+            let pick = selection(&d, &s, deep);
+            let compile = |budget: Option<NonZeroU64>| {
+                (
+                    plan_refresh("mock", &s, NOW, budget).unwrap(),
+                    plan_selection("mock", &s, &pick, NOW, budget).unwrap(),
+                )
+            };
+            let (policy, selected) = compile(None);
+            prop_assert_eq!(policy.budget, None);
+            prop_assert_eq!(selected.budget, None);
+            for uncut in [&policy, &selected] {
+                prop_assert!(serde_json::to_value(uncut).unwrap().get("budget").is_none());
+            }
+            let longest = policy.actions.len().max(selected.actions.len());
+            for n in 1..=longest as u64 + 1 {
+                let max_requests = NonZeroU64::new(n).unwrap();
+                let (cut_policy, cut_selected) = compile(Some(max_requests));
+                for (cut, uncut) in [(&cut_policy, &policy), (&cut_selected, &selected)] {
+                    let kept = uncut.actions.len().min(n as usize);
+                    let want = RefreshPlan {
+                        actions: uncut.actions[..kept].to_vec(),
+                        logical_requests: kept as u64,
+                        wire_sends: wire_estimate(kept as u64),
+                        budget: Some(PlanBudget {
+                            max_requests,
+                            left_out: (uncut.actions.len() - kept) as u64,
+                        }),
+                        ..uncut.clone()
+                    };
+                    prop_assert_eq!(cut, &want);
+                    let value = serde_json::to_value(cut).unwrap();
+                    prop_assert_eq!(&RefreshPlan::from_value(&value).unwrap(), cut);
+                    prop_assert_eq!(&serde_json::from_value::<RefreshPlan>(value).unwrap(), cut);
+                }
+            }
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(64))]
+
+        /// C42, the loop: a policy plan under a budget of `n`, each
+        /// action's response recorded through the store, planned again
+        /// until a plan under no budget is empty, at one clock. No round
+        /// sends more than `n`, no request is sent twice, and each round
+        /// is the first `n` of the plan its own snapshot compiles under
+        /// none.
+        #[test]
+        fn a_budgets_rounds_close_the_loop_each_the_first_n_of_its_plan(
+            w in world(),
+            n in 1..6u64,
+        ) {
+            rounds(&w, NonZeroU64::new(n).unwrap());
+        }
+
+        /// C42: over a world already listed, whose responses move no
+        /// listing and no count, the rounds under a budget, end to end,
+        /// are the first plan under none.
+        #[test]
+        fn over_a_world_already_listed_the_rounds_are_the_first_plan(
+            w in world().prop_map(already_listed),
+            n in 1..6u64,
+        ) {
+            let s = seeded(&w);
+            let first = plan_refresh("mock", &snapshot_with(&s, &loop_policy()), NOW, None).unwrap();
+            let sent = rounds(&w, NonZeroU64::new(n).unwrap());
+            prop_assert_eq!(sent, first.actions);
+        }
+    }
+
+    /// A world the loop asks: plain tabs, the children of one folder, the
+    /// pages of one map tab and characters, each with the count (or the
+    /// experience) the world holds and, before the loop, what the store
+    /// holds of it; and how long before the loop each listing was taken.
+    #[derive(Debug, Clone)]
+    pub(super) struct World {
+        plain: Vec<(i64, Option<Held>)>,
+        children: Vec<(i64, Option<Held>)>,
+        pages: Vec<i64>,
+        characters: Vec<(i64, Option<Held>)>,
+        stash_listed: Option<i64>,
+        characters_listed: Option<i64>,
+    }
+
+    /// A fetch before the loop: its age, and the count it held.
+    #[derive(Debug, Clone)]
+    pub(super) struct Held {
+        age: i64,
+        holds: i64,
+    }
+
+    fn held() -> impl Strategy<Value = Option<Held>> {
+        prop::option::of((age(), 0..3i64).prop_map(|(age, holds)| Held { age, holds }))
+    }
+
+    fn entries() -> impl Strategy<Value = Vec<(i64, Option<Held>)>> {
+        prop::collection::vec((0..3i64, held()), 0..4)
+    }
+
+    pub(super) fn world() -> impl Strategy<Value = World> {
+        (
+            entries(),
+            entries(),
+            prop::collection::vec(0..3i64, 0..3),
+            entries(),
+            prop::option::weighted(0.7, age()),
+            prop::option::weighted(0.7, age()),
+        )
+            .prop_map(
+                |(plain, children, pages, characters, stash_listed, characters_listed)| World {
+                    plain,
+                    children,
+                    pages,
+                    characters,
+                    stash_listed,
+                    characters_listed,
+                },
+            )
+    }
+
+    /// The world listed before the loop, with no map tab to reveal pages,
+    /// and every fetch since its listing holding what the listing says:
+    /// a response then moves no listing and no count.
+    pub(super) fn already_listed(mut w: World) -> World {
+        let listed = |l: Option<i64>| l.or(Some(i64::from(WINDOW) / 2));
+        w.stash_listed = listed(w.stash_listed);
+        w.characters_listed = listed(w.characters_listed);
+        w.pages.clear();
+        let agree = |entries: &mut Vec<(i64, Option<Held>)>, listed: i64| {
+            for (count, held) in entries.iter_mut() {
+                if let Some(h) = held
+                    && h.age <= listed
+                {
+                    h.holds = *count;
+                }
+            }
+        };
+        agree(&mut w.plain, w.stash_listed.unwrap());
+        agree(&mut w.children, w.stash_listed.unwrap());
+        agree(&mut w.characters, w.characters_listed.unwrap());
+        w
+    }
+
+    pub(super) fn loop_policy() -> Value {
+        v3_policy_value(Some(json!("all")), Some(json!("all")), WINDOW)
+    }
+
+    fn items_of(id: &str, n: i64) -> Vec<Value> {
+        (0..n).map(|k| item(&format!("{id}-{k}"))).collect()
+    }
+
+    impl World {
+        fn stash_listing(&self) -> Value {
+            let mut out: Vec<Value> = self
+                .plain
+                .iter()
+                .enumerate()
+                .map(|(i, (n, _))| {
+                    json!({ "id": format!("t{i}"), "name": format!("Tab {i}"), "type": "PremiumStash",
+                            "index": i, "metadata": { "items": n } })
+                })
+                .collect();
+            if !self.children.is_empty() {
+                let children: Vec<Value> = self
+                    .children
+                    .iter()
+                    .enumerate()
+                    .map(|(j, (n, _))| {
+                        json!({ "id": format!("fc{j}"), "name": format!("Child {j}"),
+                                "type": "PremiumStash", "index": 20 + j, "metadata": { "items": n } })
+                    })
+                    .collect();
+                out.push(
+                    json!({ "id": "f", "name": "Folder", "type": "Folder", "index": 10,
+                                 "children": children }),
+                );
+            }
+            if !self.pages.is_empty() {
+                out.push(json!({ "id": "m", "name": "Maps", "type": "MapStash", "index": 40 }));
+            }
+            Value::Array(out)
+        }
+
+        fn tab(&self, id: &str, holds: Option<i64>) -> Value {
+            if id == "m" {
+                let stubs: Vec<Value> = self
+                    .pages
+                    .iter()
+                    .enumerate()
+                    .map(|(j, n)| {
+                        json!({ "id": format!("mp{j}"), "name": "", "type": "MapStash",
+                                "parent": "m", "metadata": { "items": n } })
+                    })
+                    .collect();
+                return json!({ "id": "m", "name": "Maps", "type": "MapStash", "items": [],
+                               "children": stubs });
+            }
+            let (name, count) = match id.strip_prefix("fc") {
+                Some(j) => (
+                    format!("Child {j}"),
+                    self.children[j.parse::<usize>().unwrap()].0,
+                ),
+                None => {
+                    let i = id.strip_prefix('t').unwrap();
+                    (
+                        format!("Tab {i}"),
+                        self.plain[i.parse::<usize>().unwrap()].0,
+                    )
+                }
+            };
+            json!({ "id": id, "name": name, "type": "PremiumStash",
+                    "items": items_of(id, holds.unwrap_or(count)) })
+        }
+
+        fn page(&self, id: &str) -> Value {
+            let j: usize = id.strip_prefix("mp").unwrap().parse().unwrap();
+            json!({ "id": id, "name": "", "type": "MapStash", "parent": "m",
+                    "items": items_of(id, self.pages[j]) })
+        }
+
+        fn character_listing(&self) -> Value {
+            Value::Array(
+                self.characters
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (xp, _))| {
+                        entry(&format!("c{i}"), &format!("Hero{i}"), "Standard", *xp)
+                    })
+                    .collect(),
+            )
+        }
+
+        fn character(&self, name: &str, holds: Option<i64>) -> Value {
+            let i: usize = name.strip_prefix("Hero").unwrap().parse().unwrap();
+            body(
+                &format!("c{i}"),
+                name,
+                "Standard",
+                holds.unwrap_or(self.characters[i].0),
+            )
+        }
+
+        /// What the world answers one action with, recorded at `at`.
+        fn answer(&self, s: &mut Store, action: &RefreshAction, at: i64) {
+            let (kind, params) = action.job();
+            let endpoint = Endpoint::from_job(kind, &params).unwrap();
+            let body = match action {
+                RefreshAction::ListStashes { .. } => json!({ "stashes": self.stash_listing() }),
+                RefreshAction::FetchTab { id, .. } => json!({ "stash": self.tab(id, None) }),
+                RefreshAction::FetchSubstash { id, .. } => json!({ "stash": self.page(id) }),
+                RefreshAction::ListCharacters { .. } => {
+                    json!({ "characters": self.character_listing() })
+                }
+                RefreshAction::FetchCharacter { name, .. } => {
+                    json!({ "character": self.character(name, None) })
+                }
+            };
+            s.record(&endpoint, &params, 200, &body, at).unwrap();
+        }
+    }
+
+    /// The store before the loop: each facet listed long before, then
+    /// its fetches and its last listing in the order of their times.
+    pub(super) fn seeded(w: &World) -> Store {
+        let mut s = store();
+        enum Seed {
+            Stashes,
+            Characters,
+            Tab(String, i64),
+            Character(String, i64),
+        }
+        let mut seeds: Vec<(i64, Seed)> = Vec::new();
+        if let Some(listed) = w.stash_listed {
+            list(&mut s, w.stash_listing(), 2);
+            seeds.push((NOW - listed, Seed::Stashes));
+            let tabs = w
+                .plain
+                .iter()
+                .enumerate()
+                .map(|(i, e)| (format!("t{i}"), e));
+            let children = w
+                .children
+                .iter()
+                .enumerate()
+                .map(|(j, e)| (format!("fc{j}"), e));
+            for (id, (_, held)) in tabs.chain(children) {
+                if let Some(h) = held {
+                    seeds.push((NOW - h.age, Seed::Tab(id, h.holds)));
+                }
+            }
+        }
+        if let Some(listed) = w.characters_listed {
+            list_characters(&mut s, "pc", w.character_listing(), 2);
+            seeds.push((NOW - listed, Seed::Characters));
+            for (i, (_, held)) in w.characters.iter().enumerate() {
+                if let Some(h) = held {
+                    seeds.push((NOW - h.age, Seed::Character(format!("Hero{i}"), h.holds)));
+                }
+            }
+        }
+        seeds.sort_by_key(|(at, _)| *at);
+        for (at, seed) in seeds {
+            match seed {
+                Seed::Stashes => list(&mut s, w.stash_listing(), at),
+                Seed::Characters => list_characters(&mut s, "pc", w.character_listing(), at),
+                Seed::Tab(id, holds) => fetch(&mut s, w.tab(&id, Some(holds)), at),
+                Seed::Character(name, holds) => {
+                    fetch_character(&mut s, "pc", w.character(&name, Some(holds)), at)
+                }
+            }
+        }
+        s
+    }
+
+    /// The loop under `budget` over the seeded world, at [`NOW`]: each
+    /// round the cut plan of its snapshot, held to the first actions of
+    /// the uncut plan of that snapshot and to the budget, each request
+    /// sent once; until the uncut plan is empty. What was sent, in order.
+    pub(super) fn rounds(w: &World, budget: NonZeroU64) -> Vec<RefreshAction> {
+        let mut s = seeded(w);
+        let mut sent: Vec<RefreshAction> = Vec::new();
+        let mut requests = std::collections::BTreeSet::new();
+        for _round in 0..200 {
+            let snap = snapshot_with(&s, &loop_policy());
+            let uncut = plan_refresh("mock", &snap, NOW, None).unwrap();
+            if uncut.actions.is_empty() {
+                return sent;
+            }
+            let cut = plan_refresh("mock", &snap, NOW, Some(budget)).unwrap();
+            assert!(cut.logical_requests <= budget.get(), "{cut:?}");
+            assert!(!cut.actions.is_empty(), "{cut:?}");
+            assert_eq!(cut.actions, uncut.actions[..cut.actions.len()]);
+            for action in &cut.actions {
+                let (kind, params) = action.job();
+                let request = Endpoint::from_job(kind, &params).unwrap();
+                assert!(
+                    requests.insert(format!("{request:?}")),
+                    "sent twice: {action:?}"
+                );
+                w.answer(&mut s, action, NOW);
+                sent.push(action.clone());
+            }
+        }
+        panic!("the loop did not close in 200 rounds: {sent:?}");
     }
 
     /// A selection over a drawn world: the tabs its mask names (or all),

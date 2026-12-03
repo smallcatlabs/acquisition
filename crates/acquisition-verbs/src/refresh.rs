@@ -334,7 +334,7 @@ pub fn compile(
     username: &str,
     now: i64,
 ) -> Result<RefreshPlan, Fault> {
-    plan_refresh(provider, snapshot, now).map_err(|e| match Fault::from(e) {
+    plan_refresh(provider, snapshot, now, None).map_err(|e| match Fault::from(e) {
         Fault::NoSyncPolicy { .. } => Fault::NoSyncPolicy {
             username: username.to_string(),
         },
@@ -582,8 +582,14 @@ impl Opened {
         now: i64,
     ) -> Result<RefreshPlan, Fault> {
         let snapshot = self.snapshot(realm, league)?;
-        plan_selection(self.account.frontend.provider, &snapshot, selection, now)
-            .map_err(Fault::from)
+        plan_selection(
+            self.account.frontend.provider,
+            &snapshot,
+            selection,
+            now,
+            None,
+        )
+        .map_err(Fault::from)
     }
 
     /// The selection compiled, then a running daemon's quote, as
@@ -615,6 +621,7 @@ impl Opened {
                     self.account.frontend.provider,
                     &snapshot,
                     acquisition_store::now(),
+                    None,
                 )
                 .ok()
             })
