@@ -1926,3 +1926,201 @@ mod real_scale {
         eprintln!("443 show views took {took:?}");
     }
 }
+
+/// An item's listing is a function of its id, its note, whether the note
+/// was read, its container's reading and the frame's rows alone
+/// ([`Frame::item_in`]): what lets a caller that holds a container's
+/// prices keep them while the reading and the rows stand.
+mod container {
+    use super::*;
+    use proptest::prelude::*;
+
+    /// Texts a tab name or a note may carry: a price of each shape,
+    /// `skip`, what reads as invalid, and free text.
+    const TEXTS: [&str; 5] = [
+        "~price 3 chaos",
+        "~b/o 1/2 divine",
+        "~skip",
+        "~price",
+        "Dump",
+    ];
+    const TYPES: [&str; 3] = ["PremiumStash", "Folder", "MapStash"];
+    const TABS: usize = 5;
+    const CHARACTERS: usize = 3;
+
+    type Tab = (Option<usize>, usize, usize, u8);
+
+    fn pricing_tab(i: usize, (parent, r#type, name, public): Tab) -> PricingTab {
+        PricingTab {
+            id: format!("t{i}"),
+            parent: parent.map(|p| format!("t{p}")),
+            name: TEXTS[name].into(),
+            r#type: TYPES[r#type].into(),
+            idx: Some(i as i64),
+            listed_at: Some(100),
+            listed_response: Some(2),
+            fetched_at: Some(110),
+            metadata: match public {
+                0 => Value::Null,
+                1 => json!({ "public": true }),
+                _ => json!({ "public": false }),
+            },
+        }
+    }
+
+    fn character(i: usize, league: bool) -> CharacterSnapshot {
+        CharacterSnapshot {
+            id: format!("c{i}"),
+            name: format!("Exile{i}"),
+            league: league.then(|| "Standard".to_string()),
+            listed_at: Some(100),
+            listed_response: Some(3),
+            fetched_at: Some(120),
+            listed: Value::Null,
+            fetched: Value::Null,
+        }
+    }
+
+    /// A row on every link a chain has, on another realm's tab, and at an
+    /// address that does not read; each value the kind reads, and one a
+    /// newer build wrote.
+    fn row(kind: u8, a: usize, b: usize, value: u8, revision: i64) -> AnnotationRow {
+        let (scope, key) = match kind {
+            0 => ("item".to_string(), format!("i{a}")),
+            1 => ("tab".into(), format!("pc/t{a}")),
+            2 => ("substash".into(), format!("pc/t{b}/t{a}")),
+            3 => ("character".into(), format!("c{a}")),
+            4 => ("tab".into(), format!("xbox/t{a}")),
+            _ => ("tab".into(), "pc".into()),
+        };
+        AnnotationRow {
+            scope,
+            key,
+            kind: "buyout".into(),
+            value: match value {
+                0 => json!({ "version": 1, "type": "exact", "amount": "3", "currency": "chaos" }),
+                1 => json!({ "version": 1, "type": "no_price" }),
+                2 => json!({ "version": 99, "type": "skip" }),
+                _ => json!({ "version": 1, "type": "skip" }),
+            },
+            revision,
+            created_at: 50,
+            created_at_age: None,
+            updated_at: 60,
+            updated_at_age: None,
+            written_via: "test".into(),
+            actor: None,
+        }
+    }
+
+    fn tab() -> impl Strategy<Value = Tab> {
+        (
+            prop::option::of(0..TABS),
+            0..TYPES.len(),
+            0..TEXTS.len(),
+            0u8..3,
+        )
+    }
+
+    /// One frame's tabs and characters, and another's made from them with
+    /// some of each replaced: the containers the change reaches read
+    /// otherwise, and the rest alike.
+    #[allow(clippy::type_complexity)]
+    fn two() -> impl Strategy<Value = ((Vec<Tab>, Vec<bool>), (Vec<Tab>, Vec<bool>))> {
+        let tabs = prop::collection::vec((tab(), any::<bool>(), tab()), 0..=TABS);
+        let characters = prop::collection::vec(
+            (any::<bool>(), any::<bool>(), any::<bool>()),
+            0..=CHARACTERS,
+        );
+        (tabs, characters).prop_map(|(tabs, characters)| {
+            let one = (
+                tabs.iter().map(|(t, _, _)| *t).collect(),
+                characters.iter().map(|(l, _, _)| *l).collect(),
+            );
+            let other = (
+                tabs.iter()
+                    .map(|(t, keep, other)| if *keep { *t } else { *other })
+                    .collect(),
+                characters
+                    .iter()
+                    .map(|(l, keep, other)| if *keep { *l } else { *other })
+                    .collect(),
+            );
+            (one, other)
+        })
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(512))]
+
+        /// Two frames over one set of rows, their tabs and characters
+        /// partly the same: at every container the two read alike — a
+        /// tab, a substash, a folder's child, a character with and
+        /// without a league, an id neither holds — every item with a note
+        /// read, unread or absent is listed alike, whole, by each frame
+        /// and through `item` as through `item_in`.
+        #[test]
+        fn frames_that_read_a_container_alike_over_equal_rows_list_its_items_alike(
+            (one, other) in two(),
+            realms in (prop::sample::select(vec!["pc", "pc", "xbox"]),
+                       prop::sample::select(vec!["pc", "pc", "xbox"])),
+            rows in prop::collection::vec((0u8..6, 0usize..4, 0usize..TABS, 0u8..4), 0..8),
+            unread in prop::collection::vec((0u8..6, 0usize..4, 0usize..TABS), 0..2),
+            notes in prop::collection::vec(prop::option::of(prop::option::of(0..TEXTS.len())), 1..4),
+        ) {
+            let buyouts: Vec<AnnotationRow> = rows
+                .iter()
+                .enumerate()
+                .map(|(n, (kind, a, b, v))| row(*kind, *a, *b, *v, n as i64))
+                .collect();
+            let unreadable: Vec<UnreadableRow> = unread
+                .iter()
+                .enumerate()
+                .map(|(n, (kind, a, b))| {
+                    let AnnotationRow { scope, key, .. } = row(*kind, *a, *b, 0, 0);
+                    UnreadableRow {
+                        scope,
+                        key,
+                        kind: "buyout".into(),
+                        revision: 100 + n as i64,
+                        fault: "key must be a string at line 1 column 2".into(),
+                    }
+                })
+                .collect();
+            let made = |(tabs, characters): &(Vec<Tab>, Vec<bool>)| {
+                (
+                    tabs.iter()
+                        .enumerate()
+                        .map(|(i, t)| pricing_tab(i, *t))
+                        .collect::<Vec<_>>(),
+                    characters
+                        .iter()
+                        .enumerate()
+                        .map(|(i, l)| character(i, *l))
+                        .collect::<Vec<_>>(),
+                )
+            };
+            let (one, other) = (made(&one), made(&other));
+            let a = Frame::new(realms.0, &one.0, &one.1, &buyouts, &unreadable).unwrap();
+            let b = Frame::new(realms.1, &other.0, &other.1, &buyouts, &unreadable).unwrap();
+            let places = (0..=TABS)
+                .map(|i| ("stash", format!("t{i}")))
+                .chain((0..=CHARACTERS).map(|i| ("character", format!("c{i}"))));
+            for (kind, id) in places {
+                let (at_a, at_b) = (a.container(kind, &id), b.container(kind, &id));
+                if at_a != at_b {
+                    continue;
+                }
+                for (k, note) in notes.iter().enumerate() {
+                    let item = format!("i{k}");
+                    let text = note.flatten().map(|n| TEXTS[n]);
+                    let unread = *note == Some(None);
+                    let listed = a.item_in(&item, &at_a, text, unread);
+                    prop_assert_eq!(&listed, &b.item_in(&item, &at_b, text, unread));
+                    prop_assert_eq!(&listed, &a.item(&item, kind, &id, text, unread));
+                    prop_assert_eq!(&listed, &b.item(&item, kind, &id, text, unread));
+                }
+            }
+        }
+    }
+}
