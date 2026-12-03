@@ -3032,3 +3032,473 @@ fn realm_wide_actions_are_in_envelope_and_character_skips_parse_strictly() {
         );
     }
 }
+
+// ---- generated snapshots: what a plan fetches, and in what order -----------
+
+/// Snapshots drawn whole, never through a store: tabs, folders and their
+/// children, the pages of a map or unique tab and its empty pages, and
+/// characters live, deleted, expired and of no league, each never fetched
+/// or fetched inside or past the window, under listings older and newer
+/// than the fetch that agree with it and dispute it. Each property below
+/// reads the snapshot by its own rules, never the planner's.
+mod generated {
+    use super::*;
+    use proptest::prelude::*;
+
+    /// The clock every generated plan is compiled at.
+    pub(super) const NOW: i64 = 100_000;
+    /// The window every generated policy declares.
+    pub(super) const WINDOW: u32 = 1_000;
+
+    /// One fetchable target's facts: its fetch's age (none: never
+    /// fetched), its listing's age (none: never listed), the count or
+    /// the experience the listing says and the one the fetch holds.
+    #[derive(Debug, Clone)]
+    pub(super) struct Facts {
+        fetched: Option<i64>,
+        listed: Option<i64>,
+        says: i64,
+        holds: i64,
+    }
+
+    fn age() -> impl Strategy<Value = i64> {
+        let w = i64::from(WINDOW);
+        prop_oneof![Just(w), Just(w + 1), 0..2 * w]
+    }
+
+    fn facts() -> impl Strategy<Value = Facts> {
+        (
+            prop::option::weighted(0.8, age()),
+            prop::option::weighted(0.9, age()),
+            0..3i64,
+            0..3i64,
+        )
+            .prop_map(|(fetched, listed, says, holds)| Facts {
+                fetched,
+                listed,
+                says,
+                holds,
+            })
+    }
+
+    /// A top-level tab and what hangs under it.
+    #[derive(Debug, Clone)]
+    pub(super) enum Shape {
+        Plain(Facts),
+        Folder(Vec<Facts>),
+        Container {
+            unique: bool,
+            own: Facts,
+            pages: Vec<Facts>,
+        },
+    }
+
+    fn shape() -> impl Strategy<Value = Shape> {
+        prop_oneof![
+            3 => facts().prop_map(Shape::Plain),
+            1 => prop::collection::vec(facts(), 0..3).prop_map(Shape::Folder),
+            1 => (any::<bool>(), facts(), prop::collection::vec(facts(), 0..4))
+                .prop_map(|(unique, own, pages)| Shape::Container { unique, own, pages }),
+        ]
+    }
+
+    /// One character: its listed league (none: the listing gave none),
+    /// its listing's flags, its facts, and the league its fetched body
+    /// says when that differs from the listing's.
+    #[derive(Debug, Clone)]
+    pub(super) struct Character {
+        league: bool,
+        deleted: bool,
+        expired: bool,
+        facts: Facts,
+        moved: bool,
+        no_experience: bool,
+    }
+
+    fn character() -> impl Strategy<Value = Character> {
+        (
+            prop::bool::weighted(0.9),
+            prop::bool::weighted(0.1),
+            prop::bool::weighted(0.1),
+            facts(),
+            prop::bool::weighted(0.2),
+            prop::bool::weighted(0.1),
+        )
+            .prop_map(|(league, deleted, expired, facts, moved, no_experience)| {
+                Character {
+                    league,
+                    deleted,
+                    expired,
+                    facts,
+                    moved,
+                    no_experience,
+                }
+            })
+    }
+
+    /// A drawn world: the snapshot's facts, and which ids a policy or a
+    /// selection names (a mask over the targets, then `all`).
+    #[derive(Debug, Clone)]
+    pub(super) struct Drawn {
+        pub(super) shapes: Vec<Shape>,
+        pub(super) characters: Vec<Character>,
+        pub(super) stash_listing: Option<i64>,
+        pub(super) character_listing: Option<i64>,
+        pub(super) tab_mask: Option<Vec<bool>>,
+        pub(super) character_mask: Option<Option<Vec<bool>>>,
+    }
+
+    pub(super) fn drawn() -> impl Strategy<Value = Drawn> {
+        (
+            prop::collection::vec(shape(), 0..7),
+            prop::collection::vec(character(), 0..5),
+            prop::option::weighted(0.9, age()),
+            prop::option::weighted(0.9, age()),
+            prop::option::of(prop::collection::vec(any::<bool>(), 24)),
+            prop::option::of(prop::option::of(prop::collection::vec(any::<bool>(), 8))),
+        )
+            .prop_map(
+                |(
+                    shapes,
+                    characters,
+                    stash_listing,
+                    character_listing,
+                    tab_mask,
+                    character_mask,
+                )| Drawn {
+                    shapes,
+                    characters,
+                    stash_listing,
+                    character_listing,
+                    tab_mask,
+                    character_mask,
+                },
+            )
+    }
+
+    fn tab(id: String, parent: Option<String>, kind: &str, f: Option<&Facts>) -> TabSnapshot {
+        TabSnapshot {
+            id: id.clone(),
+            parent,
+            name: format!("Tab {id}"),
+            r#type: kind.into(),
+            idx: None,
+            listed_at: f.and_then(|f| f.listed).map(|a| NOW - a),
+            listed_response: None,
+            fetched_at: f.and_then(|f| f.fetched).map(|a| NOW - a),
+            metadata: match f {
+                Some(f) if f.listed.is_some() => json!({ "items": f.says }),
+                _ => Value::Null,
+            },
+            item_count: f.map_or(0, |f| f.holds),
+        }
+    }
+
+    /// The tabs of a drawn world, in the snapshot's order: each top-level
+    /// tab, then what hangs under it.
+    pub(super) fn tabs(d: &Drawn) -> Vec<TabSnapshot> {
+        let mut out = Vec::new();
+        for (i, shape) in d.shapes.iter().enumerate() {
+            match shape {
+                Shape::Plain(f) => out.push(tab(format!("t{i}"), None, "PremiumStash", Some(f))),
+                Shape::Folder(children) => {
+                    out.push(tab(format!("f{i}"), None, "Folder", None));
+                    for (j, f) in children.iter().enumerate() {
+                        out.push(tab(
+                            format!("f{i}c{j}"),
+                            Some(format!("f{i}")),
+                            "PremiumStash",
+                            Some(f),
+                        ));
+                    }
+                }
+                Shape::Container { unique, own, pages } => {
+                    let kind = if *unique { "UniqueStash" } else { "MapStash" };
+                    out.push(tab(format!("m{i}"), None, kind, Some(own)));
+                    for (j, f) in pages.iter().enumerate() {
+                        out.push(tab(
+                            format!("m{i}p{j}"),
+                            Some(format!("m{i}")),
+                            kind,
+                            Some(f),
+                        ));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    pub(super) fn characters(d: &Drawn) -> Vec<CharacterSnapshot> {
+        d.characters
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                let league = c.league.then(|| "Standard".to_string());
+                let mut listed = json!({ "id": format!("c{i}"), "name": format!("Hero{i}") });
+                if let Some(league) = &league {
+                    listed["league"] = json!(league);
+                }
+                if !c.no_experience {
+                    listed["experience"] = json!(c.facts.says);
+                }
+                if c.deleted {
+                    listed["deleted"] = json!(true);
+                }
+                if c.expired {
+                    listed["expired"] = json!(true);
+                }
+                let fetched = match c.facts.fetched {
+                    None => Value::Null,
+                    Some(_) => json!({
+                        "experience": c.facts.holds,
+                        "league": if c.moved { "Hardcore" } else { "Standard" },
+                    }),
+                };
+                CharacterSnapshot {
+                    id: format!("c{i}"),
+                    name: format!("Hero{i}"),
+                    league,
+                    listed_at: c.facts.listed.map(|a| NOW - a),
+                    listed_response: None,
+                    fetched_at: c.facts.fetched.map(|a| NOW - a),
+                    listed: if c.facts.listed.is_some() {
+                        listed
+                    } else {
+                        Value::Null
+                    },
+                    fetched,
+                }
+            })
+            .collect()
+    }
+
+    /// The ids a mask names, `ghost` when it names none (a policy's id
+    /// list is never empty).
+    fn named(ids: &[String], mask: &[bool]) -> Vec<String> {
+        let mut out: Vec<String> = ids
+            .iter()
+            .zip(mask.iter().cycle())
+            .filter(|(_, on)| **on)
+            .map(|(id, _)| id.clone())
+            .collect();
+        if out.is_empty() {
+            out.push("ghost".into());
+        }
+        out
+    }
+
+    pub(super) fn tab_selection(d: &Drawn, tabs: &[TabSnapshot]) -> Selection {
+        let ids: Vec<String> = tabs.iter().map(|t| t.id.clone()).collect();
+        match &d.tab_mask {
+            None => Selection::All,
+            Some(mask) => Selection::Ids(named(&ids, mask)),
+        }
+    }
+
+    pub(super) fn character_selection(
+        d: &Drawn,
+        characters: &[CharacterSnapshot],
+    ) -> Option<Selection> {
+        let ids: Vec<String> = characters.iter().map(|c| c.id.clone()).collect();
+        match &d.character_mask {
+            None => None,
+            Some(None) => Some(Selection::All),
+            Some(Some(mask)) => Some(Selection::Ids(named(&ids, mask))),
+        }
+    }
+
+    fn listing(age: Option<i64>, response_id: i64) -> Option<ListingBasis> {
+        age.map(|a| ListingBasis {
+            response_id,
+            fetched_at: NOW - a,
+        })
+    }
+
+    /// The drawn world as a snapshot whose stored policy covers what the
+    /// draw names, under [`WINDOW`].
+    pub(super) fn snapshot(d: &Drawn) -> RefreshSnapshot {
+        let tabs = tabs(d);
+        let characters = characters(d);
+        let mut league = json!({ "tabs": tab_selection(d, &tabs), "max_age_seconds": WINDOW });
+        if let Some(c) = character_selection(d, &characters) {
+            league["characters"] = serde_json::to_value(c).unwrap();
+        }
+        let value =
+            json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard": league } } } });
+        RefreshSnapshot {
+            account_uuid: "u-1".into(),
+            account_name: Some("tom".into()),
+            realm: "pc".into(),
+            league: "Standard".into(),
+            taken_at: NOW,
+            stash_listing: listing(d.stash_listing, 1),
+            tabs,
+            character_listing: listing(d.character_listing, 2),
+            characters,
+            league_list: None,
+            policy: Some(AnnotationRow {
+                scope: SYNC_POLICY_SCOPE.into(),
+                key: SYNC_POLICY_KEY.into(),
+                kind: SYNC_POLICY_KIND.into(),
+                value,
+                revision: 1,
+                created_at: 1,
+                created_at_age: None,
+                updated_at: 1,
+                updated_at_age: None,
+                written_via: "test".into(),
+                actor: None,
+            }),
+            response_watermark: 2,
+            fetches: Default::default(),
+        }
+    }
+
+    /// The test's own reading of what the facts say of one target the
+    /// checks let through: a listing newer than its fetch that disagrees
+    /// with it (a tab's count; a character's experience, else its
+    /// league), never fetched, or fetched at a time.
+    #[derive(Debug, Clone, PartialEq)]
+    pub(super) enum Reading {
+        Disputed { at: i64, reason: FetchReason },
+        Never,
+        At(i64),
+    }
+
+    pub(super) fn tab_reading(t: &TabSnapshot) -> Reading {
+        let Some(at) = t.fetched_at else {
+            return Reading::Never;
+        };
+        let says = t.metadata.get("items").and_then(Value::as_i64);
+        match (t.listed_at, says) {
+            (Some(listed_at), Some(listed)) if listed_at > at && listed != t.item_count => {
+                Reading::Disputed {
+                    at,
+                    reason: FetchReason::ListedCountDisagrees {
+                        listed,
+                        held: t.item_count,
+                    },
+                }
+            }
+            _ => Reading::At(at),
+        }
+    }
+
+    pub(super) fn character_reading(c: &CharacterSnapshot) -> Reading {
+        let Some(at) = c.fetched_at else {
+            return Reading::Never;
+        };
+        if c.listed_at.is_some_and(|l| l > at) {
+            let listed = c.listed.get("experience").and_then(Value::as_i64);
+            let held = c.fetched.get("experience").and_then(Value::as_i64);
+            if let (Some(listed), Some(held)) = (listed, held)
+                && listed != held
+            {
+                return Reading::Disputed {
+                    at,
+                    reason: FetchReason::ListedExperienceDisagrees { listed, held },
+                };
+            }
+            let held = c.fetched.get("league").and_then(Value::as_str);
+            if let (Some(listed), Some(held)) = (c.league.as_deref(), held)
+                && listed != held
+            {
+                return Reading::Disputed {
+                    at,
+                    reason: FetchReason::ListedLeagueDisagrees {
+                        listed: listed.into(),
+                        held: held.into(),
+                    },
+                };
+            }
+        }
+        Reading::At(at)
+    }
+
+    /// Whether the checks that stand before any reading of freshness let
+    /// a covered tab through: its league listed, not a folder, not a
+    /// page counting none over nothing held.
+    pub(super) fn tab_may_be_fetched(s: &RefreshSnapshot, t: &TabSnapshot) -> bool {
+        let page = t.parent.as_deref().is_some_and(|p| {
+            s.tabs
+                .iter()
+                .any(|o| o.id == p && matches!(o.r#type.as_str(), "MapStash" | "UniqueStash"))
+        });
+        let empty_page =
+            page && t.metadata.get("items").and_then(Value::as_i64) == Some(0) && t.item_count == 0;
+        s.stash_listing.is_some() && t.r#type != "Folder" && !empty_page
+    }
+
+    /// The same checks for a covered character: its realm listed, a
+    /// league, neither deleted nor expired.
+    pub(super) fn character_may_be_fetched(s: &RefreshSnapshot, c: &CharacterSnapshot) -> bool {
+        let flag = |k: &str| c.listed.get(k).and_then(Value::as_bool) == Some(true);
+        s.character_listing.is_some() && c.league.is_some() && !flag("deleted") && !flag("expired")
+    }
+
+    /// A policy plan fetches what is disputed, never fetched, or past
+    /// the window, by the test's own reading.
+    pub(super) fn due(r: &Reading) -> bool {
+        match r {
+            Reading::Disputed { .. } | Reading::Never => true,
+            Reading::At(at) => NOW - at > i64::from(WINDOW),
+        }
+    }
+
+    /// The tab or page a fetch action names.
+    pub(super) fn fetched_tab(a: &RefreshAction) -> Option<&str> {
+        match a {
+            RefreshAction::FetchTab { id, .. } | RefreshAction::FetchSubstash { id, .. } => {
+                Some(id)
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn fetched_character(a: &RefreshAction) -> Option<&str> {
+        match a {
+            RefreshAction::FetchCharacter { id, .. } => Some(id),
+            _ => None,
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(512))]
+
+        /// C42 (a plan is cut where it is compiled) rests on this: every
+        /// target the policy covers is fetched or skipped, once, and one
+        /// the checks let through is fetched exactly where the facts say
+        /// it was never fetched, is past the window, or a newer listing
+        /// disputes it.
+        #[test]
+        fn every_covered_target_is_fetched_or_skipped_once_and_fetched_where_due(d in drawn()) {
+            let s = snapshot(&d);
+            let plan = plan_refresh("mock", &s, NOW).unwrap();
+            let tab_cover = tab_selection(&d, &s.tabs);
+            for t in &s.tabs {
+                let fetches = plan.actions.iter().filter(|a| fetched_tab(a) == Some(&t.id)).count();
+                let skips = plan.skipped_tabs.iter().filter(|k| k.id == t.id).count();
+                if !tab_cover.covers_tab(&t.id, t.parent.as_deref()) {
+                    prop_assert_eq!(fetches + skips, 0, "{} is not covered", t.id);
+                    continue;
+                }
+                prop_assert_eq!(fetches + skips, 1, "{}: {:?}", t.id, plan);
+                let want = tab_may_be_fetched(&s, t) && due(&tab_reading(t));
+                prop_assert_eq!(fetches == 1, want, "{}: {:?} {:?}", t.id, t, plan);
+            }
+            let character_cover = character_selection(&d, &s.characters);
+            for c in &s.characters {
+                let fetches = plan.actions.iter().filter(|a| fetched_character(a) == Some(&c.id)).count();
+                let skips = plan.skipped_characters.iter().filter(|k| k.id == c.id).count();
+                if !character_cover.as_ref().is_some_and(|k| k.covers_id(&c.id)) {
+                    prop_assert_eq!(fetches + skips, 0, "{} is not covered", c.id);
+                    continue;
+                }
+                prop_assert_eq!(fetches + skips, 1, "{}: {:?}", c.id, plan);
+                let want = character_may_be_fetched(&s, c) && due(&character_reading(c));
+                prop_assert_eq!(fetches == 1, want, "{}: {:?} {:?}", c.id, c, plan);
+            }
+        }
+    }
+}
