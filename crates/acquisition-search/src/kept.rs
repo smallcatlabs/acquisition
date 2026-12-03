@@ -189,8 +189,9 @@ pub(crate) fn read_each<T>(
 ///   caller's at the join, as a panic of the decoder on the caller's
 ///   thread is.
 ///
-/// Each place's is made of its own bytes alone, so what this gives is
-/// the same whatever the workers and however they were scheduled.
+/// Each place's is made by `make` of its own place and its own bytes
+/// alone, so what this gives is the same whatever the workers and
+/// however they were scheduled.
 pub(crate) fn decode_asked<T: Send>(
     places: usize,
     workers: usize,
