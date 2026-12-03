@@ -1,10 +1,13 @@
 //! The reference: a [`resolve`] that makes each item's listing in its own
 //! loop, asking no [`Frame`](super::Frame) — the text the maker was drawn
-//! from, verbatim — with the tab helpers it reads over a [`TabSnapshot`];
-//! and the property that holds the two to one report. The helpers both
-//! call (the rows' index, a note in front of a tab, a listing from its
-//! chain) are the module's own. Retired once nothing is asked of the
-//! reference.
+//! from, verbatim — with every helper the maker's text changed kept here
+//! as it reads without it: the tab helpers over a [`TabSnapshot`], and
+//! `listing`, whose manual side, relation and effective price the maker
+//! makes in its own `judged`. So the two share no rule the maker
+//! rewrote; the rows' index, a note in front of a tab, the manual side's
+//! walk, the relation and the effective price's chain are the module's
+//! own, which neither side changed. The property holds the two to one
+//! report. Retired once nothing is asked of the reference.
 
 use super::*;
 
@@ -117,6 +120,62 @@ fn tab_game_side(info: &TabInfo<'_>, table: &CurrencyTable) -> GameSide {
         side.public = Some(public);
     }
     side
+}
+
+fn listing(
+    subject: Subject,
+    chain: &[PriceTarget],
+    rows: &Rows,
+    game: GameSide,
+    basis: Basis,
+) -> Listing {
+    let (manual, unreadable) = manual_side(chain, rows);
+    let (relation, why) = relate(
+        manual.as_ref().map(|m| &m.value),
+        unreadable.as_ref(),
+        &game.reading,
+    );
+    let effective = if game.note_unread && game.public == Some(true) {
+        // the note is the most specific statement there is (C81): one that
+        // cannot be read could decide over anything — where the index
+        // could see it at all
+        Effective {
+            kind: "unresolved".into(),
+            price: None,
+            side: None,
+            from: Some(subject.target.clone()),
+            why: format!(
+                "unresolved: the note on {} cannot be read (it is no string) and would decide",
+                subject.target
+            ),
+        }
+    } else {
+        effective(
+            chain,
+            manual.as_ref(),
+            unreadable.as_ref(),
+            &game,
+            &subject.target,
+        )
+    };
+    let why = if game.note_unread {
+        format!("{why}; the note cannot be read")
+    } else {
+        why
+    };
+    let manual_problem =
+        unreadable.map(|u| format!("the row on {} cannot be read: {}", u.target, u.why));
+    Listing {
+        subject,
+        chain: chain.to_vec(),
+        manual,
+        manual_problem,
+        game,
+        relation,
+        why,
+        effective,
+        basis,
+    }
 }
 
 /// Resolve the listing state of one snapshot: every subject's two sides
@@ -598,6 +657,37 @@ mod property {
                     .collect(),
             },
         )
+    }
+
+    /// The case the property must reach whatever its seed: an item whose
+    /// note cannot be read in a public tab whose name prices, where the
+    /// note would decide over the tab (C81), beside one in a private tab
+    /// of the same name, whose name is residue and decides nothing.
+    #[test]
+    fn an_unread_note_in_a_public_priced_tab_is_answered_as_the_reference() {
+        let snap = PricingSnapshot {
+            account_uuid: "u-1".into(),
+            account_name: None,
+            realm: "pc".into(),
+            league: "Standard".into(),
+            taken_at: 200,
+            stash_listing: None,
+            tabs: vec![tab(0, None, 0, 0, 1), tab(1, None, 0, 0, 2)],
+            character_listing: None,
+            characters: Vec::new(),
+            items: vec![item(0, false, 0, Some(None)), item(1, false, 1, Some(None))],
+            buyouts: Vec::new(),
+            unreadable_buyouts: Vec::new(),
+        };
+        let reference = resolve(&snap).expect("the reference resolves");
+        assert_eq!(super::super::resolve(&snap).expect("resolves"), reference);
+        let kinds: Vec<&str> = reference
+            .listings
+            .iter()
+            .filter(|l| matches!(l.subject.target, PriceTarget::Item { .. }))
+            .map(|l| l.effective.kind.as_str())
+            .collect();
+        assert_eq!(kinds, ["unresolved", "none"], "the case is the one meant");
     }
 
     proptest! {
