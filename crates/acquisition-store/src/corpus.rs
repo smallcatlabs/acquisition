@@ -377,8 +377,19 @@ const ITEMS_SQL: &str = "SELECT i.id, i.realm,
    LEFT JOIN characters c ON i.location_kind = 'character' AND c.realm = i.realm
                    AND c.id = i.location_id AND c.removed_at IS NULL
   WHERE i.removed_at IS NULL AND (?1 IS NULL OR i.realm = ?1)
-    AND (t.id IS NOT NULL OR c.id IS NOT NULL)
+    AND (t.id IS NOT NULL OR c.id IS NOT NULL){at}
   ORDER BY i.location_kind, i.location_id, i.realm, i.id";
+
+/// [`ITEMS_SQL`]'s `{at}` for the rows of one live tab, and of one live
+/// character: the live statement itself, narrowed to the rows it joins
+/// to that one row, so that the rows of every [`Holding`] together are
+/// the whole read's rows and no second reading of "at this place" is
+/// written (C108). The predicates name the columns `items_live_at` is
+/// keyed by.
+const AT_TAB: &str =
+    " AND i.location_kind = 'stash' AND i.location_id = ?4 AND i.realm = ?2 AND i.league = ?3";
+const AT_CHARACTER: &str =
+    " AND i.location_kind = 'character' AND i.location_id = ?3 AND i.realm = ?2";
 
 /// A membership's statement, each row's note after its eleven columns:
 /// the five [`crate::snapshot::body_fields_read_sql`] selects, which
@@ -389,6 +400,76 @@ fn items_sql(membership: Membership) -> String {
         Membership::All => ALL_ITEMS_SQL,
     };
     sql.replace("{note}", &crate::snapshot::body_fields_read_sql("i"))
+        .replace("{at}", "")
+}
+
+/// The live statement over one holding's rows: [`ITEMS_SQL`] with `at`.
+fn items_at_sql(at: &str) -> String {
+    ITEMS_SQL
+        .replace("{note}", &crate::snapshot::body_fields_read_sql("i"))
+        .replace("{at}", at)
+}
+
+/// A live tab or a live character of the scope: one row the live read
+/// joins item rows to, with the digest of the rows it holds
+/// (`digest.rs`). Every row [`Store::read_corpus`] hands over is the row
+/// of exactly one holding, and a holding may hold none. A substash whose
+/// parent is retired is one, though the header's locations leave it out
+/// (`TAB_GONE`): the live read hands its rows over too.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Holding {
+    /// `stash` or `character`: its rows' `location_kind`.
+    pub kind: String,
+    pub id: String,
+    pub realm: String,
+    /// A tab's league, which its rows carry; a character's today, which
+    /// the read joins onto its rows, `None` on a league-less one.
+    pub league: Option<String>,
+    /// As [`LocationRow::items_digest`]: `None` is not settled.
+    pub items_digest: Option<String>,
+}
+
+/// The rows of one [`Store::read_corpus_located`], a holding at a time.
+pub struct Located<'a> {
+    realm: Option<&'a str>,
+    tab: rusqlite::Statement<'a>,
+    character: rusqlite::Statement<'a>,
+}
+
+impl Located<'_> {
+    /// The rows of `at`, in id order: the rows the whole read hands over
+    /// for it, each as the whole read hands it over.
+    pub fn items(&mut self, at: &Holding) -> Result<Vec<CorpusItem>> {
+        let rows = match at.kind.as_str() {
+            "stash" => self
+                .tab
+                .query(rusqlite::params![self.realm, at.realm, at.league, at.id])?,
+            _ => self
+                .character
+                .query(rusqlite::params![self.realm, at.realm, at.id])?,
+        };
+        CorpusItems { rows }.collect()
+    }
+}
+
+fn read_holdings(tx: &rusqlite::Transaction, realm: Option<&str>) -> Result<Vec<Holding>> {
+    let mut stmt = tx.prepare(
+        "SELECT 'stash', t.id, t.realm, t.league, t.items_digest FROM tabs t
+          WHERE t.removed_at IS NULL AND (?1 IS NULL OR t.realm = ?1)
+         UNION ALL
+         SELECT 'character', c.id, c.realm, c.league, c.items_digest FROM characters c
+          WHERE c.removed_at IS NULL AND (?1 IS NULL OR c.realm = ?1)",
+    )?;
+    let rows = stmt.query_map([realm], |r| {
+        Ok(Holding {
+            kind: r.get(0)?,
+            id: r.get(1)?,
+            realm: r.get(2)?,
+            league: r.get(3)?,
+            items_digest: r.get(4)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 fn read_revision(tx: &rusqlite::Transaction) -> Result<Revision> {
@@ -719,23 +800,7 @@ impl Store {
             RealmScope::All => None,
         };
         let tx = self.conn.unchecked_transaction()?;
-        // First, so that the number names the snapshot everything below is
-        // read from.
-        let revision = read_revision(&tx)?;
-        let (account_uuid, account_name) = self.account_identity(&tx)?;
-        let header = CorpusHeader {
-            revision,
-            account_uuid,
-            account_name,
-            realms: read_realms(&tx)?,
-            listings: read_listings(&tx, realm)?,
-            locations: read_locations(&tx, realm, membership)?,
-            games: read_games(&tx, realm)?,
-            gone: match membership {
-                Membership::Live => read_gone(&tx, realm)?,
-                Membership::All => Vec::new(),
-            },
-        };
+        let header = self.header(&tx, realm, membership)?;
         let out = {
             let mut stmt = tx.prepare(&items_sql(membership))?;
             let mut items = CorpusItems {
@@ -746,8 +811,65 @@ impl Store {
         tx.finish()?;
         Ok(out)
     }
+
+    /// A corpus read's header, read first in its transaction.
+    fn header(
+        &self,
+        tx: &rusqlite::Transaction,
+        realm: Option<&str>,
+        membership: Membership,
+    ) -> Result<CorpusHeader> {
+        // First, so that the number names the snapshot everything after
+        // it is read from.
+        let revision = read_revision(tx)?;
+        let (account_uuid, account_name) = self.account_identity(tx)?;
+        Ok(CorpusHeader {
+            revision,
+            account_uuid,
+            account_name,
+            realms: read_realms(tx)?,
+            listings: read_listings(tx, realm)?,
+            locations: read_locations(tx, realm, membership)?,
+            games: read_games(tx, realm)?,
+            gone: match membership {
+                Membership::Live => read_gone(tx, realm)?,
+                Membership::All => Vec::new(),
+            },
+        })
+    }
+
+    /// [`Store::read_corpus`], its live rows asked for a holding at a
+    /// time: `read` is handed the header, every [`Holding`] of the scope
+    /// with its digest, and the rows of whichever it asks, all under the
+    /// one snapshot. A reader that holds what it once derived from a
+    /// holding's rows, under that digest, asks for the rows of the others
+    /// alone; the rows of every holding together are the rows
+    /// `read_corpus` hands over.
+    pub fn read_corpus_located<T>(
+        &self,
+        realm: RealmScope<'_>,
+        read: impl FnOnce(&CorpusHeader, &[Holding], &mut Located<'_>) -> Result<T>,
+    ) -> Result<T> {
+        let realm = match realm {
+            RealmScope::One(realm) => Some(realm),
+            RealmScope::All => None,
+        };
+        let tx = self.conn.unchecked_transaction()?;
+        let header = self.header(&tx, realm, Membership::Live)?;
+        let holdings = read_holdings(&tx, realm)?;
+        let out = {
+            let mut located = Located {
+                realm,
+                tab: tx.prepare(&items_at_sql(AT_TAB))?,
+                character: tx.prepare(&items_at_sql(AT_CHARACTER))?,
+            };
+            read(&header, &holdings, &mut located)?
+        };
+        tx.finish()?;
+        Ok(out)
+    }
 }
 
 #[cfg(test)]
 #[path = "../unit/tests/corpus.rs"]
-mod tests;
+pub(crate) mod tests;

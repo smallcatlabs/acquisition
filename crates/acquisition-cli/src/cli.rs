@@ -832,7 +832,8 @@ pub(crate) enum StoreCmd {
         #[arg(long)]
         limit: Option<usize>,
     },
-    /// Re-extract derived columns from each item's own JSON.
+    /// Re-extract derived columns from each item's own JSON, and drop
+    /// what searches kept of the items.
     Rebuild,
     /// Back the account up into a directory this makes: its facts with
     /// their history, its intent and the world's saved searches.

@@ -845,6 +845,15 @@ proptest! {
         ops in prop::collection::vec(op(), 1..14),
     ) {
         let mut s = Store::open_memory().unwrap();
+        // the account a corpus read needs on record
+        s.record(
+            &Endpoint::Profile,
+            &json!({}),
+            200,
+            &json!({ "uuid": "u-1", "name": "tom" }),
+            1,
+        )
+        .unwrap();
         for (n, op) in ops.iter().enumerate() {
             apply(&mut s, op, 100 + n as i64);
             let committed = !matches!(op, Op::OlderWrite { .. });
@@ -867,6 +876,14 @@ proptest! {
                 }
             }
             tx.finish().unwrap();
+            // and the corpus read by holdings is the whole read (C108)
+            crate::corpus::tests::assert_located_is_whole(&s, crate::corpus::RealmScope::All);
+            for realm in REALMS {
+                crate::corpus::tests::assert_located_is_whole(
+                    &s,
+                    crate::corpus::RealmScope::One(realm),
+                );
+            }
         }
     }
 }
