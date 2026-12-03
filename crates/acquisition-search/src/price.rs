@@ -6,14 +6,16 @@
 //! # Rulings held here
 //!
 //! - **C100** (`priced`, joined read-only): The search asks
-//!   `acquisition-plan`'s `listing::resolve` over the store's pricing
-//!   snapshot of each (realm, league) the corpus covers, and keeps of
-//!   every item listing only its effective price
-//!   ([`acquisition_plan::listing::Effective`]): the search writes no
-//!   intent, reads no note for itself, and has no rule of its own for
-//!   which statement wins. What the join needs of the store is the
-//!   snapshot the pricing CLI already reads and the intent file's
-//!   revision (`Annotations::revision`).
+//!   `acquisition-plan`'s one maker of an item's listing state
+//!   ([`acquisition_plan::listing::Frame`], which `listing::resolve`
+//!   asks too) of each item it holds, over the store's pricing frame of
+//!   each (realm, league) the corpus covers, and keeps only its effective
+//!   price ([`acquisition_plan::listing::Effective`]) and its tab's
+//!   `public`: the search writes no intent, parses no note for itself,
+//!   and has no rule of its own for which statement wins. What the join
+//!   needs of the store is each frame — the pricing CLI's read but its
+//!   items — each item's raw note, which the corpus read hands over beside
+//!   its body, and the intent file's revision (`Annotations::revision`).
 //! - **C81** (read here): A statement that carries a price — `exact` or
 //!   `negotiable`, the game's or the owner's — is the item's price:
 //!   `has:priced` holds, and `price.amount`, `price.currency` and
@@ -31,15 +33,21 @@
 //! # As built
 //!
 //! - **The join is over every (realm, league) the corpus's locations
-//!   name**, one snapshot and one `resolve` each; an item's price is its
-//!   own item listing's, by id. A league-less character is carried by the
-//!   snapshot of every league of its realm; where its realm names no league
-//!   at all, one snapshot under the empty league name — which no tab has —
-//!   carries it, so its rows decide as they would. The snapshots are reads
-//!   of their own, after the corpus's one transaction, so the facts
-//!   revision and the intent revision are read again after them
-//!   (`corpus.rs`): a corpus whose facts or intent moved between is read
-//!   again, never labelled with a basis its prices do not belong to (C98).
+//!   name**, one frame each, in their order; an item is priced by the
+//!   first frame whose pricing read would have listed it — its realm the
+//!   frame's, and a stash item's league the frame's and its tab among the
+//!   frame's tabs, or a character item's character among the frame's — and
+//!   an item no frame takes is uncovered. A league-less character is
+//!   carried by the frame of every league of its realm, each answering
+//!   alike; where its realm names no league at all, one frame under the
+//!   empty league name — which no tab has — carries it, so its rows decide
+//!   as they would. The frames are reads of their own, after the corpus's
+//!   one transaction, so the facts revision and the intent revision are
+//!   read again after them (`corpus.rs`): a corpus whose facts or intent
+//!   moved between is read again, never labelled with a basis its prices
+//!   do not belong to (C98). A join of whole pricing snapshots, one
+//!   `resolve` each, stands beside it as the reference every test's corpus
+//!   is held to (`join_by_snapshots`, `Corpus::derived_fresh`).
 //! - **`price.amount` is the number the price states**: a decimal price's
 //!   decimal, a bulk ratio's `wanted` (C67); `price.lot` is the ratio's
 //!   lot, and a decimal price lacks it — what the owner or the game wrote,
@@ -53,18 +61,19 @@
 //!   listing state was resolved under — the currency table's and the note
 //!   parser's — beside the class and totals tables' (C98).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
-use acquisition_plan::listing::{Listing, ListingError, resolve};
+use acquisition_plan::listing::{Effective, Frame, GameSide, Listing, ListingError, resolve};
+use acquisition_plan::price::PriceTarget;
 use acquisition_store::corpus::LocationRow;
-use acquisition_store::{Annotations, Store};
+use acquisition_store::{Annotations, PricingFrame, Store};
 use serde::Serialize;
 
 pub use acquisition_plan::currency::CURRENCY_TABLE_VERSION;
 pub use acquisition_plan::game_side::NOTE_PARSER_VERSION;
 
 use crate::corpus::{Split, timed};
-use crate::derive::{Part, Unread};
+use crate::derive::{Facts, Part, Unread};
 use crate::error::SearchError;
 
 /// C93's closed list of reasons: the kind a count tallies.
@@ -202,32 +211,45 @@ impl Priced {
         )
     }
 
-    /// The listing state's effective price read as the search's answer.
-    /// The reason an item is unresolved is worded here from the listing's
-    /// parts, never copied from its sentence, which names the item's own
-    /// address: a row shows the same reason on an item and on its copy
-    /// (the cross-checks, transformation 10).
+    /// The listing state's effective price read as the search's answer:
+    /// an item listing's, its own target the subject's.
     fn of(listing: &Listing) -> Priced {
-        let effective = &listing.effective;
+        Priced::read(
+            &listing.subject.target,
+            &listing.effective,
+            &listing.game,
+            listing.manual_problem.as_deref(),
+        )
+    }
+
+    /// An item's effective price read as the search's answer, from its
+    /// own target and the parts of its listing that say it. The reason an
+    /// item is unresolved is worded here from the listing's parts, never
+    /// copied from its sentence, which names the item's own address: a row
+    /// shows the same reason on an item and on its copy (the
+    /// cross-checks, transformation 10).
+    fn read(
+        own: &PriceTarget,
+        effective: &Effective,
+        game: &GameSide,
+        manual_problem: Option<&str>,
+    ) -> Priced {
         if effective.kind == "unresolved" {
             // the note decided only where the index could see it (C81);
             // elsewhere an unread note is residue and the row is the cause
-            if listing.game.note_unread && listing.game.public == Some(true) {
+            if game.note_unread && game.public == Some(true) {
                 return Priced::open(
                     PriceGap::NoteUnread,
                     "the note cannot be read: it is no string, and a note would decide",
                 );
             }
-            let own = &listing.subject.target;
             let place = match &effective.from {
                 Some(from) if from != own => from.to_string(),
                 _ => "the item".to_string(),
             };
             // the listing says `the row on <target> cannot be read: <why>`;
             // the why is what a reader needs beside the place
-            let detail = listing
-                .manual_problem
-                .as_deref()
+            let detail = manual_problem
                 .and_then(|p| p.split_once("cannot be read: "))
                 .map(|(_, why)| format!(" ({why})"))
                 .unwrap_or_default();
@@ -314,49 +336,141 @@ pub(crate) fn leagues(locations: &[LocationRow]) -> Leagues {
 /// a substash's its tab's (C80), none on a character's item (C117).
 pub(crate) type Joined = (Priced, Option<bool>);
 
-/// The prices of every item the listing state of these leagues covers, by
-/// item id, each with its tab's `public`: one snapshot and one `resolve`
-/// per pair, read as the pricing CLI reads them. An item two snapshots
-/// list — a league-less character's — keeps the first answer, which is
-/// the same answer. Its reads and its resolution are added to `split`
-/// where one is held.
-pub(crate) fn join(
+/// The store's pricing frame of each pair of `leagues`, in its order: the
+/// join's reads, added to `split` where one is held.
+pub(crate) fn frames(
     store: &Store,
     intent: &Annotations,
     leagues: &Leagues,
     split: &mut Option<&mut Split>,
+) -> Result<Vec<PricingFrame>, SearchError> {
+    timed(
+        split,
+        |s| &mut s.pricing_read,
+        || {
+            leagues
+                .iter()
+                .map(|(realm, league)| store.pricing_frame(realm, league, intent))
+                .collect::<anyhow::Result<Vec<_>>>()
+        },
+    )
+    .map_err(SearchError::store)
+}
+
+/// The listing state of the frames a corpus was read beside, each the
+/// plan's maker over it with the tabs and characters it holds: what
+/// prices an item the corpus holds (the module doc).
+pub(crate) struct Pricer<'a> {
+    frames: Vec<Taker<'a>>,
+}
+
+struct Taker<'a> {
+    frame: &'a PricingFrame,
+    maker: Frame<'a>,
+    tabs: HashSet<&'a str>,
+    characters: HashSet<&'a str>,
+}
+
+impl Taker<'_> {
+    /// Whether the frame's pricing read would list the item: its realm
+    /// the frame's, and a stash item's league the frame's and its tab
+    /// among the frame's tabs, or a character item's character among the
+    /// frame's characters.
+    fn takes(&self, facts: &Facts) -> bool {
+        facts.realm == self.frame.realm
+            && match facts.location_kind.as_str() {
+                "stash" => {
+                    facts.league.as_deref() == Some(self.frame.league.as_str())
+                        && self.tabs.contains(facts.location_id.as_str())
+                }
+                "character" => self.characters.contains(facts.location_id.as_str()),
+                _ => false,
+            }
+    }
+}
+
+impl<'a> Pricer<'a> {
+    pub(crate) fn new(frames: &'a [PricingFrame]) -> Result<Pricer<'a>, SearchError> {
+        let frames = frames
+            .iter()
+            .map(|frame| {
+                Ok(Taker {
+                    maker: Frame::of(frame).map_err(listing_error)?,
+                    tabs: frame.tabs.iter().map(|t| t.id.as_str()).collect(),
+                    characters: frame.characters.iter().map(|c| c.id.as_str()).collect(),
+                    frame,
+                })
+            })
+            .collect::<Result<_, SearchError>>()?;
+        Ok(Pricer { frames })
+    }
+
+    /// An item's price and its tab's `public`: a removed item's is
+    /// removed; a live one's is the first frame's that takes it, asked of
+    /// its id, its place and its raw note; one no frame takes is
+    /// uncovered.
+    pub(crate) fn price(&self, facts: &Facts, note: Option<&str>, note_unread: bool) -> Joined {
+        if facts.removed_at.is_some() {
+            // an item not in the stash has no listing state
+            return (Priced::removed(), None);
+        }
+        let Some(taker) = self.frames.iter().find(|t| t.takes(facts)) else {
+            return (Priced::uncovered(), None);
+        };
+        let listed = taker.maker.item(
+            &facts.id,
+            &facts.location_kind,
+            &facts.location_id,
+            note,
+            note_unread,
+        );
+        let judged = &listed.judged;
+        let own = PriceTarget::Item {
+            id: facts.id.clone(),
+        };
+        (
+            Priced::read(
+                &own,
+                &judged.effective,
+                &judged.game,
+                judged.manual_problem.as_deref(),
+            ),
+            judged.game.public,
+        )
+    }
+}
+
+/// The reference the tests hold every corpus to (`Corpus::derived_fresh`):
+/// the prices of every item the listing state of these leagues covers, by
+/// item id, each with its tab's `public`, from one whole pricing snapshot
+/// and one `resolve` per pair, read as the pricing CLI reads them. An item
+/// two snapshots list — a league-less character's — keeps the first
+/// answer, which is the same answer.
+pub(crate) fn join_by_snapshots(
+    store: &Store,
+    intent: &Annotations,
+    leagues: &Leagues,
 ) -> Result<HashMap<String, Joined>, SearchError> {
     let mut prices = HashMap::new();
     for (realm, league) in leagues {
-        let snapshot = timed(
-            split,
-            |s| &mut s.pricing_read,
-            || store.pricing_snapshot(realm, league, intent),
-        )
-        .map_err(SearchError::store)?;
-        timed(
-            split,
-            |s| &mut s.pricing_resolve,
-            || {
-                let report = resolve(&snapshot).map_err(listing_error)?;
-                for listing in report.listings.iter().filter(|l| l.subject.is_item()) {
-                    let acquisition_plan::price::PriceTarget::Item { id } = &listing.subject.target
-                    else {
-                        continue;
-                    };
-                    prices
-                        .entry(id.clone())
-                        .or_insert_with(|| (Priced::of(listing), listing.game.public));
-                }
-                Ok::<_, SearchError>(())
-            },
-        )?;
+        let snapshot = store
+            .pricing_snapshot(realm, league, intent)
+            .map_err(SearchError::store)?;
+        let report = resolve(&snapshot).map_err(listing_error)?;
+        for listing in report.listings.iter().filter(|l| l.subject.is_item()) {
+            let PriceTarget::Item { id } = &listing.subject.target else {
+                continue;
+            };
+            prices
+                .entry(id.clone())
+                .or_insert_with(|| (Priced::of(listing), listing.game.public));
+        }
     }
     Ok(prices)
 }
 
-/// An item's price from the join, or the reason it has none, with its
-/// tab's `public` where the listing state lists it.
+/// An item's price from the reference join, or the reason it has none,
+/// with its tab's `public` where the listing state lists it.
 pub(crate) fn of_item(prices: &mut HashMap<String, Joined>, id: &str) -> Joined {
     prices
         .remove(id)

@@ -64,7 +64,8 @@ fn an_id_that_is_a_tab_offers_the_search_of_it() {
         "the search of what is in the tab `Rings`"
     );
     assert_eq!(offers[0].query.text.as_deref(), Some("id:t1"));
-    let corpus = offers[0].corpus(&s, &intent(&s)).unwrap();
+    let intent = intent(&s);
+    let corpus = held_to_fresh(offers[0].corpus(&s, &intent).unwrap(), &s, &intent);
     let listed = as_json(&acquisition_search::answer(&corpus, &offers[0]).unwrap());
     assert!(listed["total"]["matched"].as_u64().unwrap() > 0, "{listed}");
     assert!(
@@ -125,7 +126,8 @@ fn a_realm_needed_offers_the_request_in_each_realm() {
         sent["scope"]["realm"] = json!(realm);
         sent["scope"]["account"] = json!("A");
         assert_eq!(serde_json::to_value(offer).unwrap(), sent);
-        let corpus = offer.corpus(&s, &intent(&s)).unwrap();
+        let intent = intent(&s);
+        let corpus = held_to_fresh(offer.corpus(&s, &intent).unwrap(), &s, &intent);
         let a = as_json(&acquisition_search::answer(&corpus, offer).unwrap());
         assert_eq!(a["scope"]["realm"], realm);
     }
@@ -163,7 +165,8 @@ fn a_realm_needed_offers_the_request_in_each_realm() {
         assert_eq!(named, realms, "{place}: {e}");
         for offer in &offers {
             offer.check().unwrap();
-            let corpus = offer.corpus(&s, &intent(&s)).unwrap();
+            let intent = intent(&s);
+            let corpus = held_to_fresh(offer.corpus(&s, &intent).unwrap(), &s, &intent);
             acquisition_search::answer(&corpus, offer).unwrap();
         }
         let words = e["error"].as_str().unwrap();

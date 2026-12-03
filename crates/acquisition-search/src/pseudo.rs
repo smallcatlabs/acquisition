@@ -1783,6 +1783,8 @@ mod tests {
             },
             class: Classed::BaseUnread,
             category: crate::category::Category::none(),
+            note: None,
+            note_unread: false,
         }
     }
 

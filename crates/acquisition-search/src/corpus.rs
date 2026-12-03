@@ -33,12 +33,15 @@
 //!   basis says it was. [`Holder`] is that consumer, one shape for every
 //!   resident frontend.
 //! - **Each item's price is the listing state's** (`price.rs`, C81, C100):
-//!   after the one read, one pricing snapshot and one `resolve` for each
-//!   (realm, league) the scope's locations name, joined by item id. Those
-//!   snapshots are reads of their own, so the facts revision and the intent
-//!   revision are read again after them and the whole corpus is read again
-//!   where either moved — three times, then an error — so no answer is
-//!   labelled with a basis its prices were not read at.
+//!   after the one read, the store's pricing frame of each (realm, league)
+//!   the scope's locations name — the pricing read but its items — and
+//!   each item asked of the first frame that would list it, by its place
+//!   and the raw note the read handed over beside its body, which the
+//!   corpus keeps beside the item and no answer prints. Those frames are
+//!   reads of their own, so the facts revision and the intent revision are
+//!   read again after them and the whole corpus is read again where either
+//!   moved — three times, then an error — so no answer is labelled with a
+//!   basis its prices were not read at.
 //! - **Each item is classed as it is derived** (`class.rs`), and its
 //!   category computed from that class beside it (`category.rs`): the
 //!   tables are checked before the read, so a build whose table does not
@@ -386,13 +389,20 @@ pub struct Named {
 /// One held item: what the body says, where it is, what the class table
 /// says of it, what the category ids answer of it, and what the listing
 /// state prices it at.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Held {
     pub item: Item,
     pub place: Place,
     pub class: Classed,
     pub category: Category,
     pub price: Priced,
+    /// The body's raw note as the store's read handed it over (C108):
+    /// what the listing state reads the price from (`price.rs`), kept
+    /// beside the item and out of every answer, which says the note
+    /// through its derived field.
+    pub(crate) note: Option<String>,
+    /// The body carries a `note` that is no string.
+    pub(crate) note_unread: bool,
 }
 
 impl Place {
@@ -403,7 +413,7 @@ impl Place {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Corpus {
     pub basis: Basis,
     pub account_name: Option<String>,
@@ -698,6 +708,14 @@ pub(crate) fn timed<T>(
     out
 }
 
+/// How a read prices its items: each through the plan's maker over the
+/// store's frames (`price.rs`), or by the reference's whole snapshots.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Join {
+    Frames,
+    Snapshots,
+}
+
 /// How many times a corpus is read again when the facts or the intent
 /// moved while its prices were being joined, before that is an error.
 pub const REREADS: usize = 3;
@@ -745,7 +763,26 @@ impl Corpus {
         realm: Option<&Realm>,
         membership: Membership,
     ) -> Result<Corpus, SearchError> {
-        reread(|| Self::read(store, intent, realm, membership, &mut None)?.ok_or_else(moved))
+        reread(|| {
+            Self::read(store, intent, realm, membership, &mut None, Join::Frames)?.ok_or_else(moved)
+        })
+    }
+
+    /// The reference every corpus the tests are handed is held to:
+    /// [`Corpus::load_of`] whole, read fresh, its prices from one whole
+    /// pricing snapshot and one `resolve` per league, joined by item id
+    /// (`price::join_by_snapshots`), where a load asks the plan's maker of
+    /// each item it holds.
+    pub fn derived_fresh(
+        store: &Store,
+        intent: &Annotations,
+        realm: Option<&Realm>,
+        membership: Membership,
+    ) -> Result<Corpus, SearchError> {
+        reread(|| {
+            Self::read(store, intent, realm, membership, &mut None, Join::Snapshots)?
+                .ok_or_else(moved)
+        })
     }
 
     /// [`Corpus::load_of`], its time added to `split` by where it went.
@@ -757,7 +794,10 @@ impl Corpus {
         split: &mut Split,
     ) -> Result<Corpus, SearchError> {
         let mut split = Some(split);
-        reread(|| Self::read(store, intent, realm, membership, &mut split)?.ok_or_else(moved))
+        reread(|| {
+            Self::read(store, intent, realm, membership, &mut split, Join::Frames)?
+                .ok_or_else(moved)
+        })
     }
 
     /// One read: the corpus, or nothing where the facts or the intent moved
@@ -768,6 +808,7 @@ impl Corpus {
         realm: Option<&Realm>,
         membership: Membership,
         split: &mut Option<&mut Split>,
+        join: Join,
     ) -> Result<Option<Corpus>, SearchError> {
         let wanted = match realm {
             Some(Realm::One(realm)) => Some(realm.clone()),
@@ -849,6 +890,8 @@ impl Corpus {
                         }
                         let from = started(split);
                         let body = std::mem::take(&mut row.body);
+                        let note = std::mem::take(&mut row.note);
+                        let note_unread = row.note_unread;
                         let (facts, place) = placed(&index, row);
                         let mut item = derive(facts, &body);
                         let place = celled(place, &item);
@@ -865,6 +908,8 @@ impl Corpus {
                             place,
                             // joined below, once the read is done
                             price: Priced::open(price::PriceGap::Uncovered, "not joined yet"),
+                            note,
+                            note_unread,
                         });
                     }
                     let after_rows = started(split);
@@ -1002,19 +1047,50 @@ impl Corpus {
                     Ok(Ok(read))
                 })
                 .map_err(SearchError::store)??;
-        let mut prices = price::join(store, intent, &leagues, split)?;
+        if join == Join::Snapshots {
+            let mut prices = price::join_by_snapshots(store, intent, &leagues)?;
+            if !still_at(store, intent, &corpus.basis)? {
+                return Ok(None);
+            }
+            for held in &mut corpus.items {
+                (held.price, held.place.public) = match held.item.facts.removed_at {
+                    // an item not in the stash has no listing state
+                    Some(_) => (Priced::removed(), None),
+                    None => price::of_item(&mut prices, &held.item.facts.id),
+                };
+            }
+            return Ok(Some(corpus));
+        }
+        let frames = price::frames(store, intent, &leagues, split)?;
         if !still_at(store, intent, &corpus.basis)? {
             return Ok(None);
         }
-        let put = started(split);
-        for held in &mut corpus.items {
-            (held.price, held.place.public) = match held.item.facts.removed_at {
-                // an item not in the stash has no listing state
-                Some(_) => (Priced::removed(), None),
-                None => price::of_item(&mut prices, &held.item.facts.id),
-            };
-        }
-        stopped(split, |s| &mut s.pricing_put, put);
+        let prices = timed(
+            split,
+            |s| &mut s.pricing_resolve,
+            || {
+                let pricer = price::Pricer::new(&frames)?;
+                Ok::<_, SearchError>(
+                    corpus
+                        .items
+                        .iter()
+                        .map(|held| {
+                            pricer.price(&held.item.facts, held.note.as_deref(), held.note_unread)
+                        })
+                        .collect::<Vec<_>>(),
+                )
+            },
+        )?;
+        timed(
+            split,
+            |s| &mut s.pricing_put,
+            || {
+                for (held, (price, public)) in corpus.items.iter_mut().zip(prices) {
+                    held.price = price;
+                    held.place.public = public;
+                }
+            },
+        );
         Ok(Some(corpus))
     }
 

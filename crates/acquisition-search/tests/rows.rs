@@ -1335,13 +1335,17 @@ fn shown_items() -> (Store, acquisition_store::Annotations) {
 fn c100_a_rows_item_is_the_one_show_makes() {
     use acquisition_search::answer::Membership;
     let (s, intent) = shown_items();
-    let corpus = acquisition_search::Corpus::load_of(
+    let corpus = held_to_fresh(
+        acquisition_search::Corpus::load_of(
+            &s,
+            &intent,
+            Some(&acquisition_search::Realm::parse("pc").unwrap()),
+            Membership::All,
+        )
+        .unwrap(),
         &s,
         &intent,
-        Some(&acquisition_search::Realm::parse("pc").unwrap()),
-        Membership::All,
-    )
-    .unwrap();
+    );
     let request: Request = serde_json::from_value(json!({
         "scope": { "membership": "all" },
         "view": { "rows": { "fields": ["icon", "item"], "limit": 100 } },
@@ -1395,12 +1399,16 @@ fn c100_a_rows_item_is_the_one_show_makes() {
 #[test]
 fn a_held_corpus_shows_an_item_by_id_as_show_does_with_no_store() {
     let (s, intent) = shown_items();
-    let corpus = acquisition_search::Corpus::load(
+    let corpus = held_to_fresh(
+        acquisition_search::Corpus::load(
+            &s,
+            &intent,
+            Some(&acquisition_search::Realm::parse("pc").unwrap()),
+        )
+        .unwrap(),
         &s,
         &intent,
-        Some(&acquisition_search::Realm::parse("pc").unwrap()),
-    )
-    .unwrap();
+    );
     let now = acquisition_store::now();
     let ids: Vec<String> = corpus
         .items()

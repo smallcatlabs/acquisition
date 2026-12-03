@@ -195,7 +195,34 @@ pub fn load(s: &Store, realm: Option<&str>) -> Corpus {
 
 pub fn load_with(s: &Store, intent: &Annotations, realm: Option<&str>) -> Corpus {
     let realm = realm.map(|r| Realm::parse(r).unwrap());
-    Corpus::load(s, intent, realm.as_ref()).unwrap()
+    held_to_fresh(Corpus::load(s, intent, realm.as_ref()).unwrap(), s, intent)
+}
+
+/// The corpus an entry point returned — `Corpus::load`, `load_of`, a
+/// request's, an offer's, a holder's — held equal to the reference read
+/// fresh over the same store, intent and scope (`Corpus::derived_fresh`,
+/// its prices joined from whole pricing snapshots), and handed back as
+/// it came, an `Arc` the same `Arc`. Every corpus a test asks passes
+/// through here, so an item priced otherwise than the reference prices
+/// it fails the test that holds it, naming the first item that differs.
+pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
+    corpus: C,
+    s: &Store,
+    intent: &Annotations,
+) -> C {
+    let held: &Corpus = corpus.borrow();
+    let reference = Corpus::derived_fresh(s, intent, Some(&held.realm), held.membership).unwrap();
+    if *held != reference {
+        let first = held
+            .items()
+            .iter()
+            .zip(reference.items())
+            .find(|(held, fresh)| held != fresh)
+            .map(|(held, fresh)| format!("{held:#?}\nwhere the reference holds\n{fresh:#?}"))
+            .unwrap_or_else(|| "beside its items, which are the reference's".to_string());
+        panic!("the corpus is not the reference's: {first}");
+    }
+    corpus
 }
 
 /// `show` beside an empty intent file.
@@ -418,7 +445,11 @@ pub fn held_places(
         holder: &holder,
     };
     let held = HeldPlaces::read(at, realm, league, now).unwrap();
-    let corpus = holder.corpus(&request_in(realm), s, &intent).unwrap();
+    let corpus = held_to_fresh(
+        holder.corpus(&request_in(realm), s, &intent).unwrap(),
+        s,
+        &intent,
+    );
     (held, corpus)
 }
 

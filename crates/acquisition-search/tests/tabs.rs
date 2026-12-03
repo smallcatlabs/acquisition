@@ -881,13 +881,18 @@ fn a_leagues_held_places_are_its_two_documents_asked_apart() {
             .unwrap_err()
             .kind()
     };
-    let all = acquisition_search::Corpus::load_of(
+    let intent = intent(&s);
+    let all = held_to_fresh(
+        acquisition_search::Corpus::load_of(
+            &s,
+            &intent,
+            Some(&acquisition_search::corpus::Realm::parse("pc").unwrap()),
+            Membership::All,
+        )
+        .unwrap(),
         &s,
-        &intent(&s),
-        Some(&acquisition_search::corpus::Realm::parse("pc").unwrap()),
-        Membership::All,
-    )
-    .unwrap();
+        &intent,
+    );
     assert_eq!(refused(&all), "membership_mismatch");
     assert_eq!(refused(&load(&s, Some("poe2"))), "realm_mismatch");
     fetch_tab(&mut s, "pc", "Standard", "e1", "Empty", vec![], 50);

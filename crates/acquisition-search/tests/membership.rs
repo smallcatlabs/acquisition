@@ -63,13 +63,18 @@ fn left() -> Store {
 }
 
 fn all(s: &Store) -> Corpus {
-    Corpus::load_of(
+    let intent = intent(s);
+    held_to_fresh(
+        Corpus::load_of(
+            s,
+            &intent,
+            Some(&acquisition_search::Realm::parse("pc").unwrap()),
+            Membership::All,
+        )
+        .unwrap(),
         s,
-        &intent(s),
-        Some(&acquisition_search::Realm::parse("pc").unwrap()),
-        Membership::All,
+        &intent,
     )
-    .unwrap()
 }
 
 fn asked(corpus: &Corpus, request: Value) -> Result<Value, Value> {
@@ -585,7 +590,8 @@ fn removed_alone(s: &Store) -> Corpus {
     let request: Request =
         serde_json::from_value(json!({ "scope": { "realm": "pc", "membership": "removed" } }))
             .unwrap();
-    request.corpus(s, &intent(s)).unwrap()
+    let intent = intent(s);
+    held_to_fresh(request.corpus(s, &intent).unwrap(), s, &intent)
 }
 
 fn under_removed(corpus: &Corpus, text: &str) -> Value {
@@ -895,7 +901,8 @@ fn removed_over_two_realms_counts_each_realms_own() {
         let request: Request =
             serde_json::from_value(json!({ "scope": { "realm": realm, "membership": "removed" } }))
                 .unwrap();
-        let corpus = request.corpus(&s, &intent(&s)).unwrap();
+        let intent = intent(&s);
+        let corpus = held_to_fresh(request.corpus(&s, &intent).unwrap(), &s, &intent);
         as_json(&answer(&corpus, &request).unwrap())
     };
     for (realm, rows, items, removed) in [

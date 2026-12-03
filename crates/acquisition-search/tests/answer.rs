@@ -734,8 +734,8 @@ fn c98_the_holder_reuses_one_corpus_while_its_basis_and_scope_hold() {
     let holder = Holder::new();
     let live = asked(json!({}));
 
-    let first = holder.corpus(&live, &s, &intent).unwrap();
-    let again = holder.corpus(&live, &s, &intent).unwrap();
+    let first = held_to_fresh(holder.corpus(&live, &s, &intent).unwrap(), &s, &intent);
+    let again = held_to_fresh(holder.corpus(&live, &s, &intent).unwrap(), &s, &intent);
     assert!(Arc::ptr_eq(&first, &again), "an unchanged store loads once");
 
     let mut other = Store::open(s.path()).unwrap();
@@ -748,7 +748,7 @@ fn c98_the_holder_reuses_one_corpus_while_its_basis_and_scope_hold() {
         vec![ring("late", "Rare", json!({}))],
         50,
     );
-    let moved = holder.corpus(&live, &s, &intent).unwrap();
+    let moved = held_to_fresh(holder.corpus(&live, &s, &intent).unwrap(), &s, &intent);
     assert!(
         !Arc::ptr_eq(&first, &moved),
         "a recorded tab moves the basis"
@@ -760,13 +760,13 @@ fn c98_the_holder_reuses_one_corpus_while_its_basis_and_scope_hold() {
     );
 
     let all = asked(json!({ "scope": { "membership": "all" } }));
-    let of_all = holder.corpus(&all, &s, &intent).unwrap();
+    let of_all = held_to_fresh(holder.corpus(&all, &s, &intent).unwrap(), &s, &intent);
     assert!(!Arc::ptr_eq(&moved, &of_all));
     assert_eq!(
         of_all.membership,
         acquisition_search::answer::Membership::All
     );
-    let back = holder.corpus(&live, &s, &intent).unwrap();
+    let back = held_to_fresh(holder.corpus(&live, &s, &intent).unwrap(), &s, &intent);
     assert!(
         !Arc::ptr_eq(&moved, &back),
         "one slot: the other scope replaced it"
@@ -793,17 +793,17 @@ fn c98_the_holder_reuses_one_corpus_while_its_basis_and_scope_hold() {
     let url = format!("https://www.pathofexile.com/trade/search/Standard/{TRADE_ID}");
     let site = asked(json!({ "query": { "trade": url } }));
     assert_eq!(
-        holder.corpus(&site, &s, &intent).unwrap().realm,
+        held_to_fresh(holder.corpus(&site, &s, &intent).unwrap(), &s, &intent).realm,
         Realm::One("pc".to_string())
     );
     let e = holder.corpus(&live, &s, &intent).unwrap_err();
     assert_eq!(e.to_json()["kind"], "realm_needed", "{}", e.to_json());
 
     let pc = asked(json!({ "scope": { "realm": "pc" } }));
-    let of_s = holder.corpus(&pc, &s, &intent).unwrap();
+    let of_s = held_to_fresh(holder.corpus(&pc, &s, &intent).unwrap(), &s, &intent);
     let dir_b = tempfile::tempdir().unwrap();
     let b = worked_in(&dir_b);
-    let of_b = holder.corpus(&pc, &b, &intent).unwrap();
+    let of_b = held_to_fresh(holder.corpus(&pc, &b, &intent).unwrap(), &b, &intent);
     assert!(!Arc::ptr_eq(&of_s, &of_b));
     assert_ne!(of_s.basis.store, of_b.basis.store);
     assert_eq!(of_b.basis, load_with(&b, &intent, Some("pc")).basis);
@@ -1473,13 +1473,12 @@ fn c162_places_are_keyed_as_the_corpus_keys_a_location() {
         (Membership::All, &["gone", "kept", "left"][..]),
         (Membership::Removed, &["gone", "left"][..]),
     ] {
-        let corpus = Corpus::load_of(
+        let intent = intent(&s);
+        let corpus = held_to_fresh(
+            Corpus::load_of(&s, &intent, Some(&Realm::parse("pc").unwrap()), membership).unwrap(),
             &s,
-            &intent(&s),
-            Some(&Realm::parse("pc").unwrap()),
-            membership,
-        )
-        .unwrap();
+            &intent,
+        );
         let a = asked_at(
             &corpus,
             json!({ "scope": { "membership": membership }, "query": { "text": "rarity=rare" } }),
@@ -1564,13 +1563,12 @@ fn c162_a_retired_places_fetch_is_its_locations_last_or_none() {
     // Gone and Maps leave the list: Maps' substashes with it
     list_tabs(&mut s, "pc", "Standard", json!([tab("t1", "Rings")]), 60);
     let over = |membership: Membership, text: &str| {
-        let corpus = Corpus::load_of(
+        let intent = intent(&s);
+        let corpus = held_to_fresh(
+            Corpus::load_of(&s, &intent, Some(&Realm::parse("pc").unwrap()), membership).unwrap(),
             &s,
-            &intent(&s),
-            Some(&Realm::parse("pc").unwrap()),
-            membership,
-        )
-        .unwrap();
+            &intent,
+        );
         asked_at(
             &corpus,
             json!({ "scope": { "membership": membership }, "query": { "text": text } }),
@@ -2429,13 +2427,18 @@ fn c204_a_retired_tab_is_held_by_its_pages() {
     );
     // the listing no longer names the map tab: it and its page retire
     list_tabs(&mut s, "pc", "Standard", json!([tab("t1", "Rings")]), 30);
-    let all = acquisition_search::Corpus::load_of(
+    let intent = intent(&s);
+    let all = held_to_fresh(
+        acquisition_search::Corpus::load_of(
+            &s,
+            &intent,
+            Some(&acquisition_search::Realm::parse("pc").unwrap()),
+            Membership::All,
+        )
+        .unwrap(),
         &s,
-        &intent(&s),
-        Some(&acquisition_search::Realm::parse("pc").unwrap()),
-        Membership::All,
-    )
-    .unwrap();
+        &intent,
+    );
     let mut asked = scoped("pc", &[stash_at(None, "Standard", "m9")], "", None);
     asked.scope.membership = Membership::All;
     let a = as_json(&answer(&all, &asked).unwrap());
