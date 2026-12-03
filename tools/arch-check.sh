@@ -87,6 +87,16 @@
 #      line and a column, and the source there begins with the operator
 #      or the match guard the pattern names.
 #
+#  17. A facts file is opened by its account's entry (C201): no
+#      production source and no example outside the store's index module
+#      names the file a username gives.
+#
+#  18. One program declares an allocator (C213): `#[global_allocator]`
+#      stands once in the crates' sources, in the CLI's `main.rs`, over a
+#      static of mimalloc's. Check 5's rows hold who links the crate;
+#      this holds that the one program that links it allocates through
+#      it, and that no other program declares another.
+#
 # Exit 1 on any failure; the report names each offender.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -1305,6 +1315,23 @@ if [[ -n $facts_named ]]; then
   fail=1
 else
   printf 'ok      %-13s every production source and example opens an account'"'"'s facts file by its entry, never by its username (C201)\n' 'facts files'
+fi
+
+# ---- 18. one program declares an allocator ------------------------------
+# C213 (`acq` allocates through mimalloc, and every other program keeps
+# its system's allocator): the attribute once in the crates' sources, in
+# the CLI's `main.rs`, and the static under it mimalloc's. The dependency
+# rows of check 5 pass with the declaration deleted, so the edge alone
+# does not hold the ruling.
+ALLOCATOR=crates/acquisition-cli/src/main.rs
+declared=$(grep -rnE '^[[:space:]]*#!?\[global_allocator\]' crates --include='*.rs' 2>/dev/null || true)
+if [[ $(printf '%s' "$declared" | grep -c . || true) != 1 || $declared != "$ALLOCATOR:"* ]] \
+   || ! grep -A1 -E '^#\[global_allocator\]$' "$ALLOCATOR" | grep -qE '^static [A-Z_]+: mimalloc::MiMalloc = mimalloc::MiMalloc;$'; then
+  echo "ALLOC   \`#[global_allocator]\` stands once, in $ALLOCATOR, over a static of \`mimalloc::MiMalloc\` — \`acq\` allocates through mimalloc and every other program keeps its system's allocator (C213); it stands at:"
+  printf '%s\n' "${declared:-          nowhere}" | cut -c1-160 | sed 's/^\([^ ]\)/          \1/'
+  fail=1
+else
+  printf 'ok      %-13s one program declares an allocator, the CLI, and it is mimalloc (C213)\n' 'allocator'
 fi
 
 exit $fail

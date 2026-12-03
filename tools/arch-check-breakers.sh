@@ -47,7 +47,9 @@
 # excluded mutant's line, change the code where one stands (a guard
 # renamed or lengthened, an operator widened), and list an exclusion the
 # check cannot place (a whole function, an escape that is a class, no
-# line). The TLS stack's cases (§5, C169)
+# line). Check 18's cases take the allocator's declaration from the CLI,
+# give it the system's, and declare one in another program and in an
+# example; a comment that names the attribute passes. The TLS stack's cases (§5, C169)
 # give the one client another stack by each way the check reads: a
 # feature added to the transport's reqwest line or dropped from it, the
 # daemon's dev line alone moved, the native backend or the native roots
@@ -71,7 +73,8 @@ owned=(crates/acquisition-helper crates/acquisition-client/src/zz_breaker.rs cra
        crates/acquisition-mcp/src/zz_breaker.rs crates/acquisition-search/src/zz_breaker.rs crates/acquisition-cli/tests/zz_breaker.rs
        crates/acquisition-daemon/src/zz_breaker.rs crates/acquisition-transport/src/zz_breaker.rs
        crates/acquisition-store/examples/zz_breaker.rs crates/acquisition-daemon/src/daemon/tests/zz_breaker.rs
-       crates/acquisition-window/src/zz_breaker.rs crates/acquisition-desktop/src/zz_breaker.rs)
+       crates/acquisition-window/src/zz_breaker.rs crates/acquisition-desktop/src/zz_breaker.rs
+       crates/acquisition-search/examples/zz_breaker.rs)
 for p in "${owned[@]}"; do
   if [[ -e $p || -L $p ]]; then
     echo "refusing to start: $p exists, and the suite would delete it on every restore"; exit 2
@@ -84,7 +87,7 @@ files=(Cargo.toml Cargo.lock crates/acquisition-plan/Cargo.toml crates/acquisiti
        crates/acquisition-daemon/src/ratelimit.rs crates/acquisition-daemon/src/auth.rs crates/acquisition-daemon/src/daemon/kinds.rs
        crates/acquisition-transport/Cargo.toml crates/acquisition-daemon/src/ratelimit/choke.rs crates/acquisition-daemon/src/daemon.rs
        .cargo/mutants.toml crates/acquisition-daemon/src/ratelimit/limiter.rs crates/acquisition-loopback/Cargo.toml
-       crates/acquisition-window/Cargo.toml crates/acquisition-desktop/Cargo.toml)
+       crates/acquisition-window/Cargo.toml crates/acquisition-desktop/Cargo.toml crates/acquisition-cli/src/main.rs)
 for f in "${files[@]}"; do mkdir -p "$scratch/keep/$(dirname "$f")"; cp "$f" "$scratch/keep/$f"; done
 restore() {
   local f
@@ -572,6 +575,16 @@ run_case 'the daemon opens a facts file by its username'         refuse "$FA" wo
 run_case 'an example opens a facts file by its username'         refuse "$FA" words crates/acquisition-store/examples/zz_breaker.rs 'fn main() { let _ = acquisition_store::index::account_path; }\n'
 run_case 'a test names the file a username gives'                pass   'ok      facts files' words crates/acquisition-daemon/src/daemon/tests/zz_breaker.rs 'fn f(dir: &std::path::Path) { let _ = acquisition_store::index::account_path(dir, "Alice#1234"); }\n'
 run_case 'a name that only contains it'                          pass   'ok      facts files' words crates/acquisition-cli/src/zz_breaker.rs 'fn my_account_path() {}\n'
+
+echo '== the code: one program declares an allocator (check 18, C213)'
+AL='`#[global_allocator]` stands once, in crates/acquisition-cli/src/main.rs'
+run_case 'the allocator as it stands'                            pass   'ok      allocator' none
+run_case 'the CLI declares none and still links the crate'       refuse "$AL" drift crates/acquisition-cli/src/main.rs '#[global_allocator]
+' ''
+run_case 'the CLI declares the system'"'"'s'                     refuse "$AL" drift crates/acquisition-cli/src/main.rs 'static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;' 'static ALLOCATOR: std::alloc::System = std::alloc::System;'
+run_case 'another program declares one'                          refuse "$AL" words crates/acquisition-mcp/src/zz_breaker.rs '#[global_allocator]\nstatic A: std::alloc::System = std::alloc::System;\n'
+run_case 'an example declares one'                               refuse "$AL" words crates/acquisition-search/examples/zz_breaker.rs '    #[global_allocator]\nstatic A: std::alloc::System = std::alloc::System;\nfn main() {}\n'
+run_case 'a comment that names the attribute'                    pass   'ok      allocator' words crates/acquisition-mcp/src/zz_breaker.rs '// no `#[global_allocator]` here\n'
 
 echo
 printf '%d ok, %d failed\n' "$pass" "$failed"

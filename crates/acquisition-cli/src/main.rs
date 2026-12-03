@@ -80,12 +80,10 @@ fn noting_the_spawn(e: anyhow::Error) -> anyhow::Error {
     }
 }
 
-/// C213 — `acq` allocates through mimalloc. A one-shot ask makes a
-/// corpus of some hundreds of megabytes and exits (`search_cmd.rs`,
-/// `one_shots`), and the system's allocator took some thirty times the
-/// page faults to hand that memory over. This program alone, `acq web`
-/// with it: a global allocator is a program's, and no library crate
-/// links one.
+/// C213 — `acq` allocates through mimalloc: every allocation Rust code
+/// makes in this program, `acq web`'s with it, and none a daemon it
+/// starts makes. A global allocator is a program's, and no library crate
+/// links one. It reads the `MIMALLOC_*` variables of the environment.
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
