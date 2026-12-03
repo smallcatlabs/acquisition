@@ -1720,6 +1720,19 @@ impl Daemon {
         }
     }
 
+    /// The id of the session an `auth check` verifies: the one its
+    /// request named, else the sole session's, as a request naming no
+    /// account means it.
+    fn checked_account(&self, account: Option<String>) -> Result<String, Refusal> {
+        match account {
+            Some(id) => Ok(id),
+            None => {
+                let s = self.shared.lock().unwrap();
+                s.auth.get(None).map(|session| session.uuid.clone())
+            }
+        }
+    }
+
     /// The refusal of an id no live session has: `not_logged_in`, saying
     /// the id and the live accounts by name (a frontend whose index names
     /// an account this daemon has no session for).

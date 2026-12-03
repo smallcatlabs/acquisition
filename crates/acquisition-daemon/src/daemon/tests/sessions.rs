@@ -1055,6 +1055,48 @@ fn submit_resolves_the_account_against_the_live_session() {
     finish_harness(None, &log_path);
 }
 
+/// An `auth check`'s answer is headed by the account it verified, or is
+/// a refusal: the id is fixed before the check's round trip
+/// (`checked_account`), and an id whose session a logout took while the
+/// check was in flight is `not_logged_in`, never answered under another
+/// live account's name. A component test: the two functions the check's
+/// arm calls on either side of its refresh.
+#[test]
+fn a_check_is_headed_by_the_account_it_verified_and_never_by_another() {
+    let (daemon, _, log_path) = session_daemon(BASE, refused(), None, true);
+    // the sole session is what a check naming no account verifies
+    assert_eq!(daemon.checked_account(None), Ok(OLD_ID.to_string()));
+    // a later login beside it: the headline is now the other account's
+    daemon.shared.lock().unwrap().auth.replace(AuthSession {
+        username: Some("Other#1".into()),
+        ..AuthSession::of("uuid-Other#1")
+    });
+    let head = |answer: Response| match answer {
+        Response::Auth { username, uuid, .. } => (username, uuid),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        head(daemon.auth_status()),
+        (Some("Other#1".into()), Some("uuid-Other#1".into()))
+    );
+    assert_eq!(
+        head(daemon.auth_status_of(OLD_ID).unwrap()),
+        (Some("old-user".into()), Some(OLD_ID.into()))
+    );
+    let err = daemon.checked_account(None).unwrap_err();
+    assert_eq!(err.kind, ErrorKind::AmbiguousAccount, "{err}");
+    assert_eq!(
+        daemon.checked_account(Some(OLD_ID.into())),
+        Ok(OLD_ID.to_string())
+    );
+    // the checked account's session goes while its check is in flight
+    daemon.shared.lock().unwrap().auth.by_id.remove(OLD_ID);
+    let err = daemon.auth_status_of(OLD_ID).unwrap_err();
+    assert_eq!(err.kind, ErrorKind::NotLoggedIn, "{err}");
+    assert!(!err.message.contains("Other#1"), "{err}");
+    finish_harness(None, &log_path);
+}
+
 /// C121 and C210, the daemon alike: a string that is no live session's
 /// id is `unknown_account` when it is no id the account index holds — a
 /// name among them, a held account's and a live session's own, since

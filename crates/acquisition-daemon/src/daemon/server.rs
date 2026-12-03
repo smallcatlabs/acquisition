@@ -66,17 +66,23 @@ impl Daemon {
 
     /// The status of every session, headed by the headline one.
     pub(super) fn auth_status(&self) -> Response {
-        self.auth_status_of(None)
+        let s = self.shared.lock().unwrap();
+        self.auth_document(&s, self.headline_session(&s))
     }
 
-    /// The status of every session, headed by the account `checked`
-    /// names by its id while its session is live (an `auth_check`'s
-    /// answer says which account it checked), else by the headline one.
-    pub(super) fn auth_status_of(&self, checked: Option<&str>) -> Response {
+    /// The answer of an `auth_check` that verified the account `id`: the
+    /// status of every session, headed by that account. An id whose
+    /// session has gone since (a logout landing after the check's
+    /// refresh) is refused as any id with no session is: the answer
+    /// names the account that was verified, and no other stands in.
+    pub(super) fn auth_status_of(&self, id: &str) -> Result<Response, Refusal> {
         let s = self.shared.lock().unwrap();
-        let head = checked
-            .and_then(|id| s.auth.find(id))
-            .or_else(|| self.headline_session(&s));
+        let head = s.auth.get(Some(id))?;
+        Ok(self.auth_document(&s, Some(head)))
+    }
+
+    /// The auth document, headed by `head`.
+    fn auth_document(&self, s: &Shared, head: Option<&AuthSession>) -> Response {
         Response::Auth {
             logged_in: !s.auth.by_id.is_empty(),
             pending: s.auth.pending.is_some(),
@@ -97,9 +103,9 @@ impl Daemon {
                     .unwrap_or_default()
                     .as_secs()
             }),
-            keyring: self.keyring_word(&s, head),
+            keyring: self.keyring_word(s, head),
             provider: self.provider.name.to_string(),
-            accounts: self.session_statuses(&s),
+            accounts: self.session_statuses(s),
         }
     }
 
@@ -403,16 +409,24 @@ impl Daemon {
                     .and_then(|daemon| daemon.live_account(account.as_deref()))
                 {
                     Err(refusal) => self.judged(refusal).await.into(),
-                    Ok(account) => match self
-                        .valid_access_token(account.as_deref(), true, None)
-                        .await
-                    {
-                        Ok(_) => self.auth_status_of(account.as_deref()),
-                        Err(refusal) => {
-                            self.note_error(&format!("auth check failed: {refusal}"));
-                            refusal.into()
+                    // The id the check verifies is fixed before its
+                    // round trip (the one named, else the sole
+                    // session's), and the answer is headed by that id
+                    // or is a refusal.
+                    Ok(account) => {
+                        let verified = async {
+                            let id = self.checked_account(account)?;
+                            self.valid_access_token(Some(&id), true, None).await?;
+                            self.auth_status_of(&id)
+                        };
+                        match verified.await {
+                            Ok(status) => status,
+                            Err(refusal) => {
+                                self.note_error(&format!("auth check failed: {refusal}"));
+                                refusal.into()
+                            }
                         }
-                    },
+                    }
                 }
             }
             // A live session (its account named by id, or the sole one)
