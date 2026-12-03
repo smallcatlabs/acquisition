@@ -282,11 +282,21 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
     by_id(held, "first");
     // and a load after it, which finds what an earlier one kept, is the
     // reference's too; so is one through another handle on the file,
-    // where the store is a file
-    let again = |s: &Store, which: &str| {
+    // where the store is a file. A live second load decodes what it
+    // asked of the kept file on three workers, and says it used more
+    // than one wherever it asked more than one location; the reopened
+    // load is given what every load is
+    let live = held.membership == acquisition_search::answer::Membership::Live;
+    let again = |s: &Store, which: &str, workers: Option<usize>| {
         let mut split = acquisition_search::corpus::Split::default();
-        let again =
-            Corpus::load_split(s, intent, Some(&held.realm), held.membership, &mut split).unwrap();
+        let realm = Some(&held.realm);
+        let again = match workers {
+            Some(workers) => {
+                Corpus::load_split_with(s, intent, realm, held.membership, workers, &mut split)
+            }
+            None => Corpus::load_split(s, intent, realm, held.membership, &mut split),
+        }
+        .unwrap();
         assert!(
             again == reference,
             "a {which} load is not the reference's ({split:?})"
@@ -294,15 +304,21 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
         by_id(&again, which);
         (split, again)
     };
-    let (second, kept) = again(s, "second");
+    let (second, kept) = again(s, "second", live.then_some(3));
+    if live {
+        assert!(
+            second.holdings_asked <= 1 || second.workers > 1,
+            "a second live load given three workers decoded on one: {second:?}"
+        );
+    }
     if s.path() != std::path::Path::new(":memory:") {
-        again(&Store::open_read_only(s.path()).unwrap(), "reopened");
+        again(&Store::open_read_only(s.path()).unwrap(), "reopened", None);
     }
     // and a live corpus made from the last one this process was given
     // for the store's name and the scope, whatever moved since, is the
     // reference's, and is kept in that one's place; where there was none,
     // the second load, equal to the one given, is kept
-    if held.membership == acquisition_search::answer::Membership::Live {
+    if live {
         let scope = (held.basis.store.clone(), held.realm.as_str().to_string());
         let mut last = LAST_LIVE
             .lock()
@@ -323,7 +339,7 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
     // a live load after one that kept is handed no item row by the
     // store, unless a location's digest is not settled: no test here
     // leaves one so but says it (`unsettled`)
-    if held.membership == acquisition_search::answer::Membership::Live && !unsettled(s) {
+    if live && !unsettled(s) {
         assert_eq!(
             (second.rows_read, second.locations_derived),
             (0, 0),

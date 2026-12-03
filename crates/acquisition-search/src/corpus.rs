@@ -874,9 +874,12 @@ pub struct Split {
     /// The prices put on the items, and each item shared.
     pub pricing_put: Duration,
     /// The kept file's read: every location's key and bytes handed over.
+    /// On more than one worker, the store's whole call, each hit's copy
+    /// and hand-over to a worker included.
     pub kept_read: Duration,
     /// The kept bytes read as items, and a derived location's written as
-    /// bytes and read back.
+    /// bytes and read back. On more than one worker, the bytes' part is
+    /// from the store's call's return to the last location decoded.
     pub kept_decode: Duration,
     /// Each location's header read once, and whether an earlier corpus's
     /// items stand for it; each location's items given their place under
@@ -899,6 +902,10 @@ pub struct Split {
     /// How many locations whose items an advance took from the earlier
     /// corpus it priced again, since what their prices rested on moved.
     pub holdings_repriced: usize,
+    /// The most workers any read of the load decoded the kept bytes on:
+    /// one where they were decoded on the caller's thread, none where
+    /// nothing was asked of the kept file.
+    pub workers: usize,
 }
 
 /// When a bucket of a held split started; none, and no clock read, where
@@ -1257,6 +1264,7 @@ fn gather_kept(
     table: &ClassTable,
     categories: &category::Tables,
     earlier: Option<&Corpus>,
+    workers: Option<usize>,
     split: &mut Option<&mut Split>,
     keep: &mut Vec<acquisition_store::derived::Kept>,
 ) -> anyhow::Result<Gathered> {
@@ -1322,18 +1330,32 @@ fn gather_kept(
         let asked = slots
             .iter()
             .filter_map(|(n, slot)| Some((slot.as_str(), keys[*n].as_deref()?)));
+        let workers = workers.unwrap_or_else(|| kept::workers_for(slots.len()));
         let from = started(split);
-        let mut decoding = Duration::ZERO;
-        let (decoded, _) = kept::decode_asked(slots.len(), 1, |hit| {
+        // the time inside each hit: the decode on one worker, the copy
+        // and the hand-over on more
+        let mut handing = Duration::ZERO;
+        let mut read_ended = None;
+        let (decoded, workers) = kept::decode_asked(slots.len(), workers, |hit| {
             store.kept(kept::KIND, asked, |asked, value| {
                 let from = from.map(|_| Instant::now());
                 hit(asked, value);
-                decoding += from.map_or(Duration::ZERO, |from| from.elapsed());
+                handing += from.map_or(Duration::ZERO, |from| from.elapsed());
             });
+            read_ended = from.map(|_| Instant::now());
         });
         if let (Some(split), Some(from)) = (split.as_deref_mut(), from) {
-            split.kept_decode += decoding;
-            split.kept_read += from.elapsed().saturating_sub(decoding);
+            split.workers = split.workers.max(workers);
+            match read_ended {
+                Some(read_ended) if workers > 1 => {
+                    split.kept_read += read_ended.duration_since(from);
+                    split.kept_decode += read_ended.elapsed();
+                }
+                _ => {
+                    split.kept_decode += handing;
+                    split.kept_read += from.elapsed().saturating_sub(handing);
+                }
+            }
         }
         for ((n, _), items) in slots.iter().zip(decoded) {
             found[*n] = items;
@@ -1599,8 +1621,17 @@ impl Corpus {
         membership: Membership,
     ) -> Result<Corpus, SearchError> {
         reread(|| {
-            Self::read(store, intent, realm, membership, &mut None, Way::Kept, None)?
-                .ok_or_else(moved)
+            Self::read(
+                store,
+                intent,
+                realm,
+                membership,
+                &mut None,
+                Way::Kept,
+                None,
+                None,
+            )?
+            .ok_or_else(moved)
         })
     }
 
@@ -1624,6 +1655,7 @@ impl Corpus {
                 &mut None,
                 Way::Reference,
                 None,
+                None,
             )?
             .ok_or_else(moved)
         })
@@ -1637,6 +1669,34 @@ impl Corpus {
         membership: Membership,
         split: &mut Split,
     ) -> Result<Corpus, SearchError> {
+        Self::split_at(store, intent, realm, membership, None, split)
+    }
+
+    /// [`Corpus::load_split`], what it asks of the kept file decoded by
+    /// as many as `workers` workers (`kept::decode_asked`), where every
+    /// other load is given the count `kept::workers_for` makes of the
+    /// machine and the locations asked. What it holds is the same at
+    /// every count: the count is for the tests and the measurement
+    /// alone.
+    pub fn load_split_with(
+        store: &Store,
+        intent: &Annotations,
+        realm: Option<&Realm>,
+        membership: Membership,
+        workers: usize,
+        split: &mut Split,
+    ) -> Result<Corpus, SearchError> {
+        Self::split_at(store, intent, realm, membership, Some(workers), split)
+    }
+
+    fn split_at(
+        store: &Store,
+        intent: &Annotations,
+        realm: Option<&Realm>,
+        membership: Membership,
+        workers: Option<usize>,
+        split: &mut Split,
+    ) -> Result<Corpus, SearchError> {
         let mut split = Some(split);
         reread(|| {
             Self::read(
@@ -1647,6 +1707,7 @@ impl Corpus {
                 &mut split,
                 Way::Kept,
                 None,
+                workers,
             )?
             .ok_or_else(moved)
         })
@@ -1698,6 +1759,7 @@ impl Corpus {
                 split,
                 Way::Kept,
                 earlier,
+                None,
             )?
             .ok_or_else(moved)
         })
@@ -1716,6 +1778,7 @@ impl Corpus {
         split: &mut Option<&mut Split>,
         way: Way,
         earlier: Option<&Corpus>,
+        workers: Option<usize>,
     ) -> Result<Option<Corpus>, SearchError> {
         let wanted = match realm {
             Some(Realm::One(realm)) => Some(realm.clone()),
@@ -1748,8 +1811,8 @@ impl Corpus {
                     .filter(|earlier| earlier.basis.account == header.account_uuid)
                     .filter(|earlier| earlier.realm == realm);
                 let gathered = gather_kept(
-                    store, &index, holdings, located, &realm, table, categories, earlier, split,
-                    &mut keep,
+                    store, &index, holdings, located, &realm, table, categories, earlier, workers,
+                    split, &mut keep,
                 )?;
                 Ok(Ok(assemble(
                     store,
