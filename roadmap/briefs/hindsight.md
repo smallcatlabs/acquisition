@@ -5,10 +5,11 @@ Read this before any work on this branch. The evidence it rests on is
 
 ## Goal
 
-The same Acquisition with three things changed: an ask no longer
-derives the corpus, a refresh spends its requests where a change is
-most likely, and no separate daemon stands between a frontend and GGG.
-Every answer a user or an agent gets today stays the same unless a
+The same Acquisition with two things changed: an ask no longer
+derives the corpus, and a refresh spends its requests where a change
+is most likely. A third, no separate daemon between a frontend and
+GGG, was designed, attacked from outside twice and dropped (stages 3
+to 5, below). Every answer a user or an agent gets today stays the same unless a
 stage says otherwise in its close.
 
 ## Who decides
@@ -32,9 +33,7 @@ because a mistake in them cannot be taken back:
 
 ## What holds at every commit
 
-- The five invariants of `AGENTS.md`, as properties. Stage 5 changes
-  how the first is held (a lock every sender takes, in place of one
-  process); it never weakens what it promises GGG.
+- The five invariants of `AGENTS.md`, as properties.
 - The user-agent and the TLS stack the registration has always
   presented.
 - `tools/gate.sh` exits 0 before a push. A check that stands in the
@@ -93,15 +92,17 @@ new way answers as the old way did.
    crates are deleted. *Done when* the gate is green without them and
    the close says how many lines went.
 
-**Before stage 3 starts** the lead writes stage 4's design and has it
-attacked from outside, and a spike holds the lock on three platforms.
-Stages 3 to 5 are built only if that design survives; stages 0 to 2
-stand without them.
+**Stages 3 to 5 are not built, and the programme ends with stage 2.**
+Before stage 3 the lead wrote stage 4's design and had it attacked
+from outside, since the three were to be built only if it survived.
+It stood neither of two attacks: each found ways it would send GGG
+what the daemon does not (`hindsight-4-design.md`, its last section).
+Stages 0 to 2 stand without them.
 
 **Held, each with what would bring it in:** columns read in place of
 derived items (stage 1 missing its bar); a learned per-tab change rate
 (the owner's measured share of changes that move a listed count); one
-multi-call binary (after stage 5); a SQL view of the derivation (an
+multi-call binary (a daemon no longer its own artifact); a SQL view of the derivation (an
 answer to the three-valued logic it would otherwise re-decide).
 
 ## How the work runs here
@@ -139,16 +140,14 @@ answer to the three-valued logic it would otherwise re-decide).
   mechanism. A registry entry this branch makes false is amended or
   retired in the commit that makes it false, so `bothy check` stays
   true and `main` can read what moved: stage 1 the search's "no
-  persisted projection", stage 2 the plans' refusal of a plan over its
-  budget, stages 4 and 5 the daemon's and the network's entries on who
-  sends and how a frontend reaches it.
+  persisted projection", and stage 2 the plans' refusal of a plan over
+  its budget.
 - **Commits** are small and on this branch, each ending with the
   assistant's line the hook asks for. `main` is merged in at the start
   of each stage. A push follows a green gate.
 
 ## What only the owner can do
 
-- The live rung of stage 5, when the lead asks for it.
 - If he chooses, one read-only script over a copy of his store that
   says how often a changed tab's listed count moved. Stage 2's order
   does not wait on it; the held change rate does.

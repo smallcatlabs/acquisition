@@ -7,10 +7,11 @@ saw the other. It is here to be attacked from outside; stages 3 to 5
 are built only if it stands, and it is no brief: each step built from
 it gets one.
 
-This is its second form. The first (`6b85dd1d`) was attacked and did
-not stand as written; "What the first attack changed", at the foot,
-says what was found. Four of its faults were things one blind design
-held and the lead had cut for being simpler.
+**It is not built.** It was attacked from outside twice and stood
+neither time: each attack found ways it would send GGG what the
+daemon does not. Stages 3 to 5 stop here, and the last section says
+why. What follows is its second form, as the second attack read it;
+the first is at `6b85dd1d`.
 
 ## The property that carries it
 
@@ -257,3 +258,51 @@ read the first attack as ending the stage, and then weighed the
 owner's word on the two costs he accepts: the design is repaired and
 attacked once more, and stages 3 to 5 stop there if that attack finds
 a new way to wrong GGG.
+
+## What the second attack found, and where this ends
+
+Codex, read-only, at `1cd24d25`, with the first attack's findings
+beside it, was asked whether a way to wrong GGG remained that the
+daemon does not also have. It said yes. The lead checked its three
+decisive claims against the tree, and each holds:
+
+- **A dead sender's hit ages from its reservation, and no probe is
+  owed on a route answered lately** (section 2). A sender that pauses
+  between its reservation and its send, and dies after it, leaves a
+  hit that looks older than it is; two such deaths put three GETs in
+  a `2:10` window. A daemon that replaces a dead one sends a HEAD on
+  the route first (C159) and reads the count GGG holds.
+- **Cloudflare's 5xx stops every send for a daemon's lifetime (C129),
+  and the design has no lifetime.** One process meets a 522 and
+  returns; another, already draining, takes the lock and sends.
+- **"Every route owes its probe" after a boot orders a HEAD on
+  `/account/leagues`, where a HEAD counts (N39), and on the token
+  endpoint.** The daemon exempts both (C32, C159).
+
+Five more are gaps in the protocol: the sweep of a dead refresh needs
+the credential lock in the wrong order; nothing says when a
+reservation is retired, so a full disk at the ingest sends a GET
+twice; a fence a world does not stop an earlier build's daemon
+started on a new world of the same OS user; a deep stash finds its
+children in its answer, so a parent's own failure is lost to a reader
+of children; and one send at most after a lost block was never the
+design's to promise.
+
+Each of the eight has a small fix, as each of the first nine had, and
+that is the finding. The second attack read a design already repaired
+for the first, and found other instants at which a process may die
+and other things a daemon's lifetime holds that no ruling says in so
+many words: the probe at a first contact, the halt after a 5xx, the
+order of a save and a logout, the session cookie, a parent's own
+outcome. One process holds them by living. A protocol among processes
+must name every one, two rounds show the lead cannot yet name them
+all, and one left unnamed is found by GGG.
+
+So it ends here. Stages 3, 4 and 5 are not built, and neither is
+stage 3 alone: the limiter in a crate of its own would have one
+consumer. The daemon stays the only sender (C1, C2), both tokens stay
+in the keyring (C135), and #456, which asked the owner about a token
+file, is closed unasked. What the attacks said of the daemon itself
+is an issue: a block is recorded a world while the real lock is an OS
+user's (#457). What would reopen this is in `decisions/daemon.md`,
+"Not doing".
