@@ -80,10 +80,66 @@ fn tab(id: &str) -> Value {
 }
 
 fn read_all(s: &Store, realm: RealmScope<'_>) -> (CorpusHeader, Vec<CorpusItem>) {
-    s.read_corpus(realm, |header, items| {
-        Ok((header.clone(), items.collect::<Result<Vec<_>>>()?))
-    })
-    .unwrap()
+    let whole = s
+        .read_corpus(realm, |header, items| {
+            Ok((header.clone(), items.collect::<Result<Vec<_>>>()?))
+        })
+        .unwrap();
+    assert_located_is_whole(s, realm);
+    whole
+}
+
+/// C108 — the rows asked for a holding at a time are the whole read's:
+/// every holding's rows together, put in the whole read's order, are its
+/// rows, each as it hands it over, under the same header; and each
+/// holding's rows are its own, in id order. Every read these tests make
+/// passes through here, and so does every step of the digests' property
+/// (`digest.rs`).
+pub(crate) fn assert_located_is_whole(s: &Store, realm: RealmScope<'_>) {
+    let (header, whole) = s
+        .read_corpus(realm, |header, items| {
+            Ok((header.clone(), items.collect::<Result<Vec<_>>>()?))
+        })
+        .unwrap();
+    let (located_header, holdings, mut located) = s
+        .read_corpus_located(realm, |header, holdings, rows| {
+            let mut all = Vec::new();
+            for at in holdings {
+                let own = rows.items(at)?;
+                assert!(
+                    own.iter().all(|i| i.location_kind == at.kind
+                        && i.location_id == at.id
+                        && i.realm == at.realm
+                        && i.league == at.league),
+                    "{at:?} was handed another's row: {own:?}"
+                );
+                assert!(own.windows(2).all(|w| w[0].id < w[1].id), "{own:?}");
+                all.extend(own);
+            }
+            Ok((header.clone(), holdings.to_vec(), all))
+        })
+        .unwrap();
+    assert_eq!(located_header, header);
+    let mut distinct = holdings.clone();
+    distinct.sort();
+    distinct.dedup_by(|a, b| {
+        (&a.kind, &a.id, &a.realm, &a.league) == (&b.kind, &b.id, &b.realm, &b.league)
+    });
+    assert_eq!(
+        distinct.len(),
+        holdings.len(),
+        "a holding twice: {holdings:?}"
+    );
+    let order = |i: &CorpusItem| {
+        (
+            i.location_kind.clone(),
+            i.location_id.clone(),
+            i.realm.clone(),
+            i.id.clone(),
+        )
+    };
+    located.sort_by_key(order);
+    assert_eq!(located, whole);
 }
 
 fn ids(items: &[CorpusItem]) -> Vec<&str> {

@@ -45,6 +45,8 @@
 //!   (C108).
 //! - `digest`: each location's digest of the item rows it holds, the
 //!   triggers that null it and the one function that settles it (C108).
+//! - [`mod@derived`]: what a reader keeps of what it derived, opaque
+//!   bytes in a file beside the facts, under the reader's own key (C212).
 //! - [`mod@coverage`]: coverage and age over a set of places (C162).
 //! - [`mod@jobs`]: the daemon's persisted job queue, `daemon.db`.
 //! - [`mod@world`] (and `world_windows`, its Windows arm): the world's
@@ -1130,6 +1132,7 @@ pub mod backup;
 pub mod bound;
 pub mod corpus;
 pub mod coverage;
+pub mod derived;
 mod digest;
 pub mod index;
 pub mod jobs;
@@ -1260,6 +1263,10 @@ pub(crate) fn parse_now(
 pub struct Store {
     conn: Connection,
     path: PathBuf,
+    /// What readers keep of what they derived, beside the facts
+    /// (`derived.rs`): opened by the first reader that asks, and absent
+    /// where it cannot be had.
+    derived: std::cell::OnceCell<Option<std::cell::RefCell<derived::Derived>>>,
 }
 
 /// What a WAL checkpoint did: whether a reader kept it from finishing,
@@ -1404,6 +1411,7 @@ impl Store {
         Ok(Store {
             conn: read_only_connection(path, FACT_SCHEMA_VERSION)?,
             path: path.to_path_buf(),
+            derived: Default::default(),
         })
     }
 
@@ -1460,7 +1468,11 @@ impl Store {
         ensure_wal(&conn, store_wait())?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         if found == FACT_SCHEMA_VERSION {
-            return Ok(Store { conn, path });
+            return Ok(Store {
+                conn,
+                path,
+                derived: Default::default(),
+            });
         }
         // Creation and the one migration, from the released format,
         // serialize under one immediate transaction: two processes opening
@@ -1486,7 +1498,11 @@ impl Store {
             _ => migrate(&tx)?,
         }
         tx.commit()?;
-        Ok(Store { conn, path })
+        Ok(Store {
+            conn,
+            path,
+            derived: Default::default(),
+        })
     }
 
     /// Checkpoint the write-ahead log into the file and truncate it
@@ -2603,6 +2619,9 @@ impl Store {
         )?;
         digest::settle(&tx)?;
         tx.commit()?;
+        // what readers kept was derived from what this re-extracted
+        // (`derived.rs`): dropped, and derived again by whoever next reads
+        self.forget_kept();
         Ok(n)
     }
 
