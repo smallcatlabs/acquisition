@@ -6,6 +6,7 @@
 //! it, the MCP returns it, the CLI's text is a function of it.
 
 use std::collections::BTreeSet;
+use std::num::NonZeroU64;
 use std::path::Path;
 use std::time::Duration;
 
@@ -207,8 +208,17 @@ impl Skipped {
     }
 }
 
+/// C42: how many actions the budget a plan was compiled under left out,
+/// said beside `skipped` in every answer that says it; none for a plan
+/// given no budget.
+fn left_out(plan: &RefreshPlan) -> Option<u64> {
+    plan.budget.map(|b| b.left_out)
+}
+
 /// What applying a plan did (C38, C111), one arm per outcome; each
-/// frontend's renderer matches it whole.
+/// frontend's renderer matches it whole. Every arm that says what the
+/// plan skipped says what its budget left out beside it, where it was
+/// compiled under one (C42).
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
 pub enum Apply {
@@ -218,6 +228,8 @@ pub enum Apply {
         requests: u64,
         note: String,
         skipped: Skipped,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        left_out: Option<u64>,
     },
     /// Every request of the plan is spent (C111): fetched after it was
     /// compiled, or held by a job. `remaining_requests` is what a plan
@@ -229,6 +241,8 @@ pub enum Apply {
         note: String,
         spent: Vec<Spent>,
         skipped: Skipped,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        left_out: Option<u64>,
         remaining_requests: Option<u64>,
     },
     /// The unspent actions went to the daemon as one `apply` job.
@@ -243,6 +257,10 @@ pub struct Submitted {
     pub requests: usize,
     pub spent: Vec<Spent>,
     pub skipped: Skipped,
+    /// What the plan's budget left out (C42); none for a plan given no
+    /// budget.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left_out: Option<u64>,
 }
 
 /// The store's status just before an apply's submit, its event watermark
@@ -259,7 +277,9 @@ pub struct Watermark(Box<Status>);
 /// `job_id` and `account`, the times, a failure's kind, its first failed
 /// children and the way on, spelled per surface by [`Landed::offered`];
 /// C165), then the store's changes since the submit and what a plan
-/// compiled now would still fetch (C53: the next action).
+/// compiled now would still fetch (C53: the next action), and what the
+/// plan's budget left out (C42), which a selection's answer has no
+/// `remaining_requests` to say.
 #[derive(Debug, Serialize)]
 pub struct Landed {
     #[serde(flatten)]
@@ -267,6 +287,8 @@ pub struct Landed {
     pub store_changes: StoreChanges,
     pub remaining_requests: Option<u64>,
     pub spent: Vec<Spent>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left_out: Option<u64>,
 }
 
 impl Landed {
@@ -324,17 +346,18 @@ impl StoreChanges {
 }
 
 /// C39 (the planner, offline) and C46: the one compile every frontend
-/// calls, from a snapshot. A snapshot with no policy is
-/// [`Fault::NoSyncPolicy`] naming the account; a league the policy does
-/// not cover is [`Fault::NotCovered`] as the account, whose refusal
-/// offers the leagues it does.
+/// calls, from a snapshot, cut to `budget` where one is given (C42). A
+/// snapshot with no policy is [`Fault::NoSyncPolicy`] naming the account;
+/// a league the policy does not cover is [`Fault::NotCovered`] as the
+/// account, whose refusal offers the leagues it does.
 pub fn compile(
     provider: &str,
     snapshot: &RefreshSnapshot,
     username: &str,
     now: i64,
+    budget: Option<NonZeroU64>,
 ) -> Result<RefreshPlan, Fault> {
-    plan_refresh(provider, snapshot, now, None).map_err(|e| match Fault::from(e) {
+    plan_refresh(provider, snapshot, now, budget).map_err(|e| match Fault::from(e) {
         Fault::NoSyncPolicy { .. } => Fault::NoSyncPolicy {
             username: username.to_string(),
         },
@@ -541,20 +564,35 @@ impl Opened {
     }
 
     /// C39 and C46: the stored policy and the facts on record compiled
-    /// into a plan for one (realm, league), offline.
-    pub fn compile(&self, realm: Realm, league: &str, now: i64) -> Result<RefreshPlan, Fault> {
+    /// into a plan for one (realm, league), offline, cut to `budget`
+    /// where one is given (C42).
+    pub fn compile(
+        &self,
+        realm: Realm,
+        league: &str,
+        now: i64,
+        budget: Option<NonZeroU64>,
+    ) -> Result<RefreshPlan, Fault> {
         let snapshot = self.snapshot(realm, league)?;
         compile(
             self.account.frontend.provider,
             &snapshot,
             &self.account.entry.username,
             now,
+            budget,
         )
     }
 
-    /// C39 then C10: compile, then ask a running daemon's quote; the
-    /// compile's notes (C126) from the same snapshot.
-    pub async fn plan(&mut self, realm: Realm, league: &str) -> Result<Planned, Fault> {
+    /// C39 then C10: compile, cut to `budget` where one is given (C42:
+    /// before the quote, so the quote is of the plan cut), then ask a
+    /// running daemon's quote; the compile's notes (C126) from the same
+    /// snapshot.
+    pub async fn plan(
+        &mut self,
+        realm: Realm,
+        league: &str,
+        budget: Option<NonZeroU64>,
+    ) -> Result<Planned, Fault> {
         let snapshot = self.snapshot(realm, league)?;
         // One read of the clock: the plan's `generated_at`, its notes and
         // its ages all say one instant (a fresh plan read twice could say
@@ -565,6 +603,7 @@ impl Opened {
             &snapshot,
             &self.account.entry.username,
             now,
+            budget,
         )?;
         let mut planned = quote(&self.account.frontend.root, plan).await;
         planned.notes = plan_notes(&snapshot, now, planned.plan.generated_at);
@@ -573,13 +612,15 @@ impl Opened {
     }
 
     /// C44: an explicit selection compiled into a plan for one
-    /// (realm, league) over the same snapshot, with no stored policy.
+    /// (realm, league) over the same snapshot, with no stored policy, cut
+    /// to `budget` where one is given (C42).
     pub fn compile_selection(
         &self,
         realm: Realm,
         league: &str,
         selection: &PlanSelection,
         now: i64,
+        budget: Option<NonZeroU64>,
     ) -> Result<RefreshPlan, Fault> {
         let snapshot = self.snapshot(realm, league)?;
         plan_selection(
@@ -587,7 +628,7 @@ impl Opened {
             &snapshot,
             selection,
             now,
-            None,
+            budget,
         )
         .map_err(Fault::from)
     }
@@ -600,13 +641,15 @@ impl Opened {
         realm: Realm,
         league: &str,
         selection: &PlanSelection,
+        budget: Option<NonZeroU64>,
     ) -> Result<Planned, Fault> {
         let now = acquisition_store::now();
-        let plan = self.compile_selection(realm, league, selection, now)?;
+        let plan = self.compile_selection(realm, league, selection, now, budget)?;
         Ok(quote(&self.account.frontend.root, plan).await.aged(now))
     }
 
-    /// What a plan compiled now over the facts would fetch: `None` when
+    /// What a plan compiled now over the facts would fetch, under no
+    /// budget (C42: what is left, not what one apply would send): `None` when
     /// the compile fails, the apply's own answer standing without it, and
     /// for a selection plan, whose own selection would fetch it all again
     /// by name, so no count of it says what is left.
@@ -640,13 +683,15 @@ impl Opened {
     /// `client` is the connection: one the caller holds is used, and one
     /// this verb opens through the frontend's use door is left there, so
     /// the caller can say a daemon was started (C3) and wait on it.
+    ///
+    /// It takes no budget: a plan is cut where it is compiled (C42), and
+    /// applying cuts nothing.
     pub async fn apply(
         &mut self,
         plan: &RefreshPlan,
-        max_requests: Option<u64>,
         client: &mut Option<Client>,
     ) -> Result<Apply, Fault> {
-        Ok(self.applying(plan, max_requests, client, false).await?.0)
+        Ok(self.applying(plan, client, false).await?.0)
     }
 
     /// [`Opened::apply`], for a caller that will wait and say what landed:
@@ -656,16 +701,14 @@ impl Opened {
     pub async fn apply_to_land(
         &mut self,
         plan: &RefreshPlan,
-        max_requests: Option<u64>,
         client: &mut Option<Client>,
     ) -> Result<(Apply, Option<Watermark>), Fault> {
-        self.applying(plan, max_requests, client, true).await
+        self.applying(plan, client, true).await
     }
 
     async fn applying(
         &mut self,
         plan: &RefreshPlan,
-        max_requests: Option<u64>,
         client: &mut Option<Client>,
         watch: bool,
     ) -> Result<(Apply, Option<Watermark>), Fault> {
@@ -697,6 +740,7 @@ impl Opened {
                     requests: 0,
                     note: NOTHING_TO_DO.into(),
                     skipped,
+                    left_out: left_out(plan),
                 },
                 None,
             ));
@@ -734,6 +778,7 @@ impl Opened {
                         ),
                         spent,
                         skipped,
+                        left_out: left_out(plan),
                         remaining_requests,
                     },
                     None,
@@ -751,7 +796,7 @@ impl Opened {
             &frontend,
             connected,
             "apply",
-            apply_params_of(&unspent, max_requests),
+            apply_params_of(&unspent),
             0,
             // C210: the job is submitted under the plan's account id,
             // which `check_spendable` found to be this door's account
@@ -765,6 +810,7 @@ impl Opened {
                 requests: unspent.len(),
                 spent,
                 skipped,
+                left_out: left_out(plan),
             }),
             before,
         ))
@@ -791,6 +837,7 @@ impl Opened {
             store_changes,
             remaining_requests: self.remaining(plan),
             spent: aged(submitted.spent, acquisition_store::now()),
+            left_out: submitted.left_out,
         })
     }
 }

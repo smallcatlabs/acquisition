@@ -1716,10 +1716,11 @@ pub enum SpentBy {
 
 /// Actions rendered as the `apply` parent's params — the explicit
 /// `(kind, params)` child tuples the daemon admits or refuses whole at
-/// submit, plus the caller's logical budget. One rendering for every
-/// frontend, over the plan's unspent actions (C111), so what apply
-/// submits cannot drift from what the plan authorized.
-pub fn apply_params_of(actions: &[RefreshAction], max_requests: Option<u64>) -> Value {
+/// submit. One rendering for every frontend, over the plan's unspent
+/// actions (C111), so what apply submits cannot drift from what the plan
+/// authorized. It carries no `max_requests`: a budget cuts a plan where
+/// it is compiled (C42), and an apply cuts nothing.
+pub fn apply_params_of(actions: &[RefreshAction]) -> Value {
     let jobs: Vec<Value> = actions
         .iter()
         .map(|action| {
@@ -1727,11 +1728,7 @@ pub fn apply_params_of(actions: &[RefreshAction], max_requests: Option<u64>) -> 
             json!({ "kind": kind, "params": params })
         })
         .collect();
-    let mut params = json!({ "jobs": jobs });
-    if let Some(max) = max_requests {
-        params["max_requests"] = json!(max);
-    }
-    params
+    json!({ "jobs": jobs })
 }
 
 impl RefreshPlan {
@@ -1864,7 +1861,7 @@ impl TryFrom<RefreshPlanWire> for RefreshPlan {
             ));
         }
         // The derived quantities are recomputed, never taken on faith:
-        // admission-time budgeting (C42) trusts `logical_requests`, and a
+        // the budget's check below (C42) trusts `logical_requests`, and a
         // forged range or prerequisite list would mislead the review the
         // plan exists for. `wire_estimate` is the same function the
         // compiler used, so nothing here can drift from it.

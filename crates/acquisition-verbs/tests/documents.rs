@@ -593,7 +593,9 @@ fn a_policy_write_is_validated_and_compares_its_revision() {
 fn an_account_with_no_policy_compiles_to_no_sync_policy_naming_it() {
     let s = scratch();
     let opened = profiled(&s.mock).open().unwrap();
-    let fault = opened.compile(Realm::Pc, "Standard", 2_000).unwrap_err();
+    let fault = opened
+        .compile(Realm::Pc, "Standard", 2_000, None)
+        .unwrap_err();
     assert!(matches!(fault, Fault::NoSyncPolicy { .. }), "{fault}");
     assert!(fault.to_string().contains(USER), "{fault}");
 }
@@ -602,7 +604,7 @@ fn an_account_with_no_policy_compiles_to_no_sync_policy_naming_it() {
 async fn a_plan_whose_policy_revision_moved_is_refused_before_any_daemon() {
     let s = scratch();
     let opened = opened(&s.mock);
-    let plan = opened.compile(Realm::Pc, "Standard", 2_000).unwrap();
+    let plan = opened.compile(Realm::Pc, "Standard", 2_000, None).unwrap();
     opened
         .account
         .set_policy(&policy(), Expect::Current, PolicyWrite::Merge)
@@ -610,7 +612,7 @@ async fn a_plan_whose_policy_revision_moved_is_refused_before_any_daemon() {
     // The intent the open handle holds is the file's; re-open to read it.
     let mut opened = opened.account.open().unwrap();
     let mut client = None;
-    let fault = opened.apply(&plan, None, &mut client).await.unwrap_err();
+    let fault = opened.apply(&plan, &mut client).await.unwrap_err();
     assert!(
         matches!(
             fault,
@@ -627,10 +629,10 @@ async fn an_empty_plan_is_nothing_with_its_skipped_and_no_daemon() {
     let s = scratch();
     let mut opened = opened(&s.mock);
     listing(&mut opened.facts, 1_900, json!([]));
-    let plan = opened.compile(Realm::Pc, "Standard", 2_000).unwrap();
+    let plan = opened.compile(Realm::Pc, "Standard", 2_000, None).unwrap();
     assert!(plan.actions.is_empty(), "{plan:?}");
     let mut client = None;
-    let applied = opened.apply(&plan, None, &mut client).await.unwrap();
+    let applied = opened.apply(&plan, &mut client).await.unwrap();
     assert_eq!(
         serde_json::to_value(&applied).unwrap(),
         json!({ "applied": false, "requests": 0, "note": NOTHING_TO_DO,
@@ -670,7 +672,7 @@ fn c53_the_plan_note_and_its_wrapper_measure_the_character_listing_alike() {
             1_820,
         )
         .unwrap();
-    let plan = opened.compile(Realm::Pc, "Standard", 2_000).unwrap();
+    let plan = opened.compile(Realm::Pc, "Standard", 2_000, None).unwrap();
     let snapshot = opened
         .facts
         .refresh_snapshot("pc", "Standard", &opened.intent)
@@ -715,7 +717,7 @@ fn a_plans_spans_say_what_each_derivation_said_over_every_edge() {
         1_000,
         json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
     );
-    let compiled = opened.compile(Realm::Pc, "Standard", 2_000).unwrap();
+    let compiled = opened.compile(Realm::Pc, "Standard", 2_000, None).unwrap();
     // (generated_at, the stash listing's fetched_at, now)
     let table: &[(i64, Option<i64>, i64)] = &[
         (10_000, Some(10_000), 10_000),
@@ -794,7 +796,7 @@ fn c53_a_plans_ages_stand_beside_an_envelope_that_round_trips_unchanged() {
         1_900,
         json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
     );
-    let mut bare = opened.compile(Realm::Pc, "Standard", 2_000).unwrap();
+    let mut bare = opened.compile(Realm::Pc, "Standard", 2_000, None).unwrap();
     // the snapshot taken 50 seconds before the plan was generated
     bare.basis.snapshot_taken_at = 1_950;
     let work: Vec<QuoteJob> = bare
@@ -878,7 +880,7 @@ async fn a_plan_the_facts_have_spent_is_spent_with_its_remaining_count() {
     let s = scratch();
     let mut opened = opened(&s.mock);
     let plan = opened
-        .compile(Realm::Pc, "Standard", acquisition_store::now())
+        .compile(Realm::Pc, "Standard", acquisition_store::now(), None)
         .unwrap();
     assert!(
         matches!(plan.actions.as_slice(), [RefreshAction::ListStashes { .. }]),
@@ -890,7 +892,7 @@ async fn a_plan_the_facts_have_spent_is_spent_with_its_remaining_count() {
         json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
     );
     let mut client = None;
-    let applied = opened.apply(&plan, None, &mut client).await.unwrap();
+    let applied = opened.apply(&plan, &mut client).await.unwrap();
     let Apply::Spent {
         spent,
         remaining_requests,
@@ -2368,7 +2370,7 @@ async fn a_policy_plan_counts_the_leagues_tabs_outside_the_policy() {
         )
         .unwrap();
     let mut opened = account.open().unwrap();
-    let planned = opened.plan(Realm::Pc, "Standard").await.unwrap();
+    let planned = opened.plan(Realm::Pc, "Standard", None).await.unwrap();
     assert_eq!(
         serde_json::to_value(&planned).unwrap()["uncovered_tabs"],
         json!({ "count": 8, "of": 10 })
@@ -2386,7 +2388,7 @@ async fn a_policy_plan_counts_the_leagues_tabs_outside_the_policy() {
         deep: false,
     };
     let chosen = opened
-        .plan_selection(Realm::Pc, "Standard", &selection)
+        .plan_selection(Realm::Pc, "Standard", &selection, None)
         .await
         .unwrap();
     assert_eq!(chosen.uncovered_tabs, None);
@@ -2398,7 +2400,7 @@ async fn a_policy_plan_counts_the_leagues_tabs_outside_the_policy() {
         )
         .unwrap();
     let mut opened = account.open().unwrap();
-    let planned = opened.plan(Realm::Pc, "Standard").await.unwrap();
+    let planned = opened.plan(Realm::Pc, "Standard", None).await.unwrap();
     assert_eq!(
         planned.uncovered_tabs,
         Some(acquisition_verbs::UncoveredTabs { count: 0, of: 10 })
@@ -3056,7 +3058,7 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
     let fault = account
         .open()
         .unwrap()
-        .compile(Realm::Pc, "Standard", 2_000)
+        .compile(Realm::Pc, "Standard", 2_000, None)
         .unwrap_err();
     assert!(matches!(fault, Fault::NoSyncPolicy { .. }), "{fault}");
     // A clear naming no revision now clears nothing and offers no write.
@@ -3730,7 +3732,7 @@ async fn populated() -> Vec<(&'static str, Value)> {
 
     // the plan, quoted, as `refresh --plan` answers it
     let opened = account.open().unwrap();
-    let bare = opened.compile(Realm::Pc, "Standard", now).unwrap();
+    let bare = opened.compile(Realm::Pc, "Standard", now, None).unwrap();
     let work = bare
         .actions
         .iter()
@@ -3784,7 +3786,7 @@ async fn populated() -> Vec<(&'static str, Value)> {
     let lacking = account
         .open()
         .unwrap()
-        .plan(Realm::Pc, "Mirage")
+        .plan(Realm::Pc, "Mirage", None)
         .await
         .unwrap();
     docs.push((

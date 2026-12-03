@@ -16,10 +16,9 @@ Accounts this machine has logged into (from the store's non-secret index; no dae
 
 ### `apply_plan`
 
-Execute a reviewed plan, its actions and nothing else, as one `apply` parent job the daemon admits or refuses whole. Refused offline if the stored policy revision moved since the plan (replan with refresh_plan). A plan spends each request once: an action fetched since the plan, or held by the daemon, is listed in `spent` and not sent, so a replay answers `applied: false` with `remaining_requests`, what a plan compiled now would fetch. Returns `job_id`, `account`, `requests`, `spent` and `skipped`; poll job_status, then job_result. Ages in words: `describe` ["ages"].
+Execute a reviewed plan, its actions alone, as one `apply` parent job the daemon admits or refuses whole. Refused offline if the stored policy revision moved since the plan (replan with refresh_plan). A plan spends each request once: an action fetched since the plan, or held by the daemon, is listed in `spent` and not sent, so a replay answers `applied: false` with `remaining_requests`, what a plan compiled now would fetch. Returns `job_id`, `account`, `requests`, `spent`, `skipped` and, under a budget, `left_out`; poll job_status, then job_result. Ages in words: `describe` ["ages"].
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
-- `max_requests` (integer | null) — Refuse at admission — before any child job exists — if the plan authorizes more logical requests than this.
 - `plan` (object, required) — The plan envelope exactly as refresh_plan returned it (the `plan` field). Re-validated here; a tampered or hand-built envelope will not parse.
 
 ### `cancel_job`
@@ -160,6 +159,7 @@ Compile a refresh plan for one realm and league offline, sending nothing: from t
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
 - `league` (string | null) — League name; defaults to "Standard".
+- `max_requests` (integer | null) — A budget of requests, one or more: the plan keeps its first this many actions, likeliest changed first, and `budget.left_out` counts the rest. Given where the plan is compiled; apply_plan applies it as cut.
 - `realm` (string | null) — Realm: pc (default), xbox, sony, or poe2 (a poe2 plan can carry character work only).
 - `selection` (object) — An explicit selection, compiled in place of the stored policy: {"tabs": "all" or [tab ids], "characters": [character ids], "deep": true to fetch a named map or unique tab's pages on record with it}, any of them left out; ids as `tabs` and `characters` list them.
 

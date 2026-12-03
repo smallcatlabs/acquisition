@@ -38,6 +38,8 @@
 //!   `span`; an ambiguous saved search's `searches`, ten beside `total`
 //!   and `left_out` (C53).
 
+use std::num::NonZeroU64;
+
 use acquisition_client::client::DaemonError;
 use acquisition_plan::pricing::{Missing, Refused, RefusedKind, Retry};
 use acquisition_protocol::realm::Realm;
@@ -65,21 +67,27 @@ pub enum Way {
         realm: Realm,
         league: String,
     },
-    /// The refresh plan of one league, compiled from the stored policy.
+    /// The refresh plan of one league, compiled from the stored policy,
+    /// cut to `max_requests` where it carries one (C42: a next step of a
+    /// plan compiled under a budget carries the budget).
     RefreshPlan {
         account: String,
         realm: Realm,
         league: String,
+        max_requests: Option<NonZeroU64>,
     },
     /// The refresh of one league applied: its stored policy compiled now,
-    /// or with `plan` the reviewed envelope at that path. A surface that
-    /// applies a plan it is handed, never one it compiles from a scope,
-    /// sends none ([`Surface::request`]).
+    /// cut to `max_requests` where it carries one, or with `plan` the
+    /// reviewed envelope at that path, which carries its own budget and
+    /// so none here (C42). A surface that applies a plan it is handed,
+    /// never one it compiles from a scope, sends none
+    /// ([`Surface::request`]).
     RefreshApply {
         account: String,
         realm: Realm,
         league: String,
         plan: Option<String>,
+        max_requests: Option<NonZeroU64>,
     },
     /// One price target in one league, or where the facts hold it when
     /// neither is named (a receipt whose counts could not be read).
@@ -455,6 +463,7 @@ pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, Stri
                     account: username.clone(),
                     realm: *realm,
                     league: league.clone(),
+                    max_requests: None,
                 },
                 format!(
                     "the plan of {} {league}, which the policy covers",
@@ -477,6 +486,7 @@ pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, Stri
                 account: username.clone(),
                 realm: *realm,
                 league: league.clone(),
+                max_requests: None,
             },
             format!(
                 "the plan of {} {league} compiled again, from the policy as it stands",

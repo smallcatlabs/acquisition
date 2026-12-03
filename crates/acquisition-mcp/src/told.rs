@@ -251,10 +251,16 @@ impl refusal::Surface for Spoken<'_> {
                 account,
                 realm,
                 league,
-            } => Some((
-                json!({ "account": account, "realm": realm.as_str(), "league": league }),
-                other("refresh_plan"),
-            )),
+                max_requests,
+            } => {
+                let mut request =
+                    json!({ "account": account, "realm": realm.as_str(), "league": league });
+                // C42: a plan's budget is given where it is compiled
+                if let Some(n) = max_requests {
+                    request["max_requests"] = json!(n);
+                }
+                Some((request, other("refresh_plan")))
+            }
             // apply_plan takes the envelope refresh_plan returns, never a
             // scope it compiles: no request here applies one by its league
             Way::RefreshApply { .. } => None,

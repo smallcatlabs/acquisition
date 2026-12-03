@@ -139,7 +139,7 @@ async fn a_quote_with_no_daemon_is_the_one_note() {
         )
         .unwrap();
     let mut opened = account.open().unwrap();
-    let planned = opened.plan(Realm::Pc, "Standard").await.unwrap();
+    let planned = opened.plan(Realm::Pc, "Standard", None).await.unwrap();
     assert_eq!(
         planned.quote_note,
         Some(acquisition_verbs::QuoteNote::NoDaemon)
@@ -185,7 +185,8 @@ async fn a_wedged_daemon_cannot_block_the_offline_plan() {
         response_watermark: 0,
         fetches: Default::default(),
     };
-    let plan = acquisition_verbs::refresh::compile("mock", &snapshot, "Alice#1234", 2_000).unwrap();
+    let plan =
+        acquisition_verbs::refresh::compile("mock", &snapshot, "Alice#1234", 2_000, None).unwrap();
     // The outer watchdog outlives the tested bound: if the production
     // timeout is ever removed, this fails instead of hanging the gate.
     let planned = tokio::time::timeout(
@@ -354,12 +355,12 @@ async fn a_plan_applied_twice_is_spent_the_second_time() {
     let s = session("twice");
     let (_daemon, _frontend, mut opened, mut client) = world(&s).await;
     let plan = opened
-        .compile(Realm::Pc, "Standard", harness::now())
+        .compile(Realm::Pc, "Standard", harness::now(), None)
         .unwrap();
     assert!(!plan.actions.is_empty(), "{plan:?}");
     let mut slot = None;
     let (Apply::Submitted(submitted), Some(before)) =
-        opened.apply_to_land(&plan, None, &mut slot).await.unwrap()
+        opened.apply_to_land(&plan, &mut slot).await.unwrap()
     else {
         panic!("the first apply sent nothing")
     };
@@ -372,7 +373,7 @@ async fn a_plan_applied_twice_is_spent_the_second_time() {
         "{landed:?}"
     );
     assert!(landed.store_changes.responses > 0, "{landed:?}");
-    let again = opened.apply(&plan, None, &mut slot).await.unwrap();
+    let again = opened.apply(&plan, &mut slot).await.unwrap();
     let Apply::Spent {
         spent,
         remaining_requests,
@@ -392,14 +393,14 @@ async fn a_plan_held_whole_by_a_queued_job_has_no_remaining_count() {
     let s = session("held");
     let (_daemon, _frontend, mut opened, _client) = world(&s).await;
     let plan = opened
-        .compile(Realm::Pc, "Standard", harness::now())
+        .compile(Realm::Pc, "Standard", harness::now(), None)
         .unwrap();
     let mut slot = None;
-    let first = opened.apply(&plan, None, &mut slot).await.unwrap();
+    let first = opened.apply(&plan, &mut slot).await.unwrap();
     let Apply::Submitted(submitted) = first else {
         panic!("{first:?}")
     };
-    let again = opened.apply(&plan, None, &mut slot).await.unwrap();
+    let again = opened.apply(&plan, &mut slot).await.unwrap();
     let Apply::Spent {
         spent,
         remaining_requests,
@@ -426,7 +427,7 @@ async fn a_parent_whose_child_failed_carries_its_childrens_tally() {
     let s = session("children");
     let (_daemon, frontend, mut opened, mut client) = world(&s).await;
     let mut plan = opened
-        .compile(Realm::Pc, "Standard", harness::now())
+        .compile(Realm::Pc, "Standard", harness::now(), None)
         .unwrap();
     let total = plan.actions.len() as u64;
     let bogus = plan
@@ -443,7 +444,7 @@ async fn a_parent_whose_child_failed_carries_its_childrens_tally() {
     plan.quote = None;
     let mut slot = None;
     let (Apply::Submitted(submitted), Some(before)) =
-        opened.apply_to_land(&plan, None, &mut slot).await.unwrap()
+        opened.apply_to_land(&plan, &mut slot).await.unwrap()
     else {
         panic!("nothing sent")
     };
@@ -558,7 +559,7 @@ async fn a_running_daemon_quotes_the_plan() {
     let s = session("quoted");
     let (_daemon, frontend, opened, _client) = world(&s).await;
     let plan = opened
-        .compile(Realm::Pc, "Standard", harness::now())
+        .compile(Realm::Pc, "Standard", harness::now(), None)
         .unwrap();
     let planned = quote(&frontend.root, plan).await;
     assert_eq!(planned.quote_note, None, "{:?}", planned.quote_note);
@@ -786,7 +787,7 @@ async fn c147_a_frontend_over_another_world_acts_in_its_world_not_the_environmen
     );
     assert!(snapshot.policy.is_some(), "the policy written to B");
     // The quote asks B's daemon.
-    let planned = opened.plan(Realm::Pc, "Standard").await.unwrap();
+    let planned = opened.plan(Realm::Pc, "Standard", None).await.unwrap();
     assert_eq!(planned.quote_note, None, "{:?}", planned.quote_note);
     // The daemon's report is B's daemon.
     match frontend.daemon().await.expect("the report") {

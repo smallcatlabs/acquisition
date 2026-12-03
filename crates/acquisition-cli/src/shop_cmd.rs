@@ -248,6 +248,7 @@ fn freshness_lines(r: &ShopRender, now: i64, account: &str, leagues: &str) -> St
                         account: account.to_string(),
                         realm: r.listing.realm,
                         league: r.listing.league.clone(),
+                        max_requests: None,
                     },
                 ));
                 let remedy = match (f.refresh_requests, &f.refresh_problem) {

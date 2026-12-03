@@ -292,6 +292,14 @@ pub(crate) fn option_words(name: &str, value: &str) -> Vec<String> {
     }
 }
 
+/// C42: `--max-requests N` where a next step carries a budget, nothing
+/// where it carries none.
+fn budget_words(max_requests: Option<std::num::NonZeroU64>) -> Vec<String> {
+    max_requests
+        .map(|n| option_words("--max-requests", &n.to_string()))
+        .unwrap_or_default()
+}
+
 /// A command line as this terminal prints it: each word quoted for the
 /// declared shell (C156), the one quoting every printed command takes.
 pub(crate) fn printed_line(words: &[String]) -> String {
@@ -371,12 +379,16 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                 realm,
                 league,
             } => [words(&["acq", "tabs"]), scope(account, realm, league)].concat(),
+            // C42: a budget is given where a plan is compiled, beside the
+            // mode that compiles it
             Way::RefreshPlan {
                 account,
                 realm,
                 league,
+                max_requests,
             } => [
                 words(&["acq", "refresh", "--plan"]),
+                budget_words(*max_requests),
                 scope(account, realm, league),
             ]
             .concat(),
@@ -387,6 +399,7 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                 realm,
                 league,
                 plan,
+                max_requests,
             } => [
                 words(&[
                     "acq",
@@ -396,6 +409,7 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                         None => "--apply".to_string(),
                     },
                 ]),
+                budget_words(*max_requests),
                 scope(account, realm, league),
             ]
             .concat(),

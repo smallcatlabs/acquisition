@@ -1,0 +1,24 @@
+# golden apply_loop/a_plan_under_a_budget: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
+
+$ acq refresh --plan --max-requests 3
+# holds "3 requests:"
+# holds "4 more left out"
+# holds "--max-requests 3"
+--- stdout
+refresh Standard on mock as ExileTester — policy 1
+facts: stash listed <age> before the plan; characters listed <age> before the plan; plan made <age> ago
+
+3 requests:
+  fetch 3 substashes under 1 tab
+    uniq/u001  (unnamed)
+    uniq/u002  (unnamed)
+    uniq/u003  (unnamed)
+reason: selected substashes never fetched
+budget: the first 3 requests kept, likeliest changed first; 4 more left out
+skipped 8 tabs: 7 fresh, 1 folder — container only
+skipped 2 characters: 2 fresh
+
+quote (<age> ago):
+  stash-request-limit  3 requests — ready
+wire: 3–9 sends; plus first-contact probes and token refresh if needed
+next: acq refresh --apply --max-requests 3 --account ExileTester --realm pc --league Standard

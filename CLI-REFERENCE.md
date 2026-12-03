@@ -431,8 +431,8 @@ Options:
       --apply[=<FILE>]
           Execute the plan: exactly its actions, as one `apply` parent job that never expands the set. Bare `--apply` compiles the stored policy now, so it never fetches what is fresh; `--apply=FILE` (or `--apply=-` for stdin) reads a reviewed plan envelope from `refresh --plan --json`. A plan spends each request once: a target fetched after the plan was compiled, or a request the daemon already holds, is named and not sent again, so applying a file twice, or retrying an apply that is still running, sends nothing (`applied: false` and `spent` in JSON, exit 0). To fetch what is fresh, name it: `acq stash`, `acq character`, `refresh --tabs`. Refused if the stored policy revision no longer matches the plan's
 
-      --max-requests <MAX_REQUESTS>
-          Refuse the apply before anything runs if the plan authorizes more than this many requests (checked by the daemon at admission, before any child job exists)
+      --max-requests <N>
+          Cut the plan to its first N requests where it is compiled, and say how many it left out: a plan is in one order, likeliest changed first (the listings, then what a newer listing disputes, then what was never fetched, then the oldest fetch). With a bare --plan, a bare --apply, or a selection; refused beside a plan file, whose budget was given where it was compiled. The next step a budgeted plan prints carries it
 
       --league <LEAGUE>
           Defaults to Standard. With `--apply=FILE`, the plan's own league governs; giving --league too asserts they agree
