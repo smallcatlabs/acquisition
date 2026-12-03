@@ -8,8 +8,13 @@
 //! object of milliseconds in buckets that share no time
 //! (`acquisition_search::corpus::Split`, the load's own, then the
 //! evaluation and the serialization), the whole from the account's
-//! lookup to the answer's text, and the whole less their sum. A guide to
-//! where to cut, never a bar: `tools/ask-times.py` times an ask whole.
+//! lookup to the answer's text, and the whole less their sum. The
+//! account's intent is opened through the same read-only door the facts
+//! are (`Annotations::open_read_only_for`) where its file exists, so the
+//! rows the CLI's ask would price by are the ones priced here; a world
+//! with no intent file is asked with an empty intent in memory, as an
+//! account with none answers. A guide to where to cut, never a bar:
+//! `tools/ask-times.py` times an ask whole.
 //! Never in the gate; run alone on the machine (C185).
 //!
 //! ```sh
@@ -21,7 +26,7 @@ use std::time::{Duration, Instant};
 use acquisition_search::answer::Membership;
 use acquisition_search::corpus::Split;
 use acquisition_search::{Corpus, Realm, Request};
-use acquisition_store::{Annotations, Index, Store};
+use acquisition_store::{Annotations, Index, Store, annotations_path};
 use serde_json::json;
 
 fn ms(d: Duration) -> f64 {
@@ -45,7 +50,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let uuid = account.uuid.as_deref().ok_or("the account has no uuid")?;
     let store = Store::open_read_only(&account.facts_path(&mock))?;
-    let intent = Annotations::open_memory_for(uuid)?;
+    let intent = if annotations_path(&mock, uuid).is_file() {
+        Annotations::open_read_only_for(&mock, uuid)?
+    } else {
+        Annotations::open_memory_for(uuid)?
+    };
     let mut split = Split::default();
     let corpus = Corpus::load_split(
         &store,
