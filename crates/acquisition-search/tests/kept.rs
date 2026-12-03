@@ -544,6 +544,38 @@ fn a_price_row_on_a_tab_a_folder_and_an_item_prices_the_items_under_it() {
     assert_eq!(at_tab(&item, "t3"), at_tab(&folder, "t3"));
 }
 
+/// Price rows written while a corpus is held: the holder's next corpus
+/// prices the items under them anew from the items the corpus it gave
+/// before holds, and that corpus still says each item's earlier price.
+#[test]
+fn a_price_row_leaves_the_corpus_given_before_at_its_prices() {
+    let s = priced_world();
+    let mut intent = intent(&s);
+    let holder = acquisition_search::Holder::new();
+    let before = held(&holder, &s, &intent);
+    let ids = ["a", "b", "c", "d", "e"];
+    let prices = |corpus: &Corpus| -> Vec<Option<String>> {
+        ids.iter().map(|id| price_text(corpus, id)).collect()
+    };
+    let some = |text: &str| Some(text.to_string());
+    let earlier = vec![some("5 chaos"), None, some("3 chaos"), None, None];
+    assert_eq!(prices(&before), earlier);
+    priced(&mut intent, "tab/pc/t1", "7");
+    priced(&mut intent, "item/e", "9");
+    let after = held(&holder, &s, &intent);
+    assert_eq!(
+        prices(&after),
+        [
+            some("5 chaos"),
+            some("7 chaos"),
+            some("3 chaos"),
+            None,
+            some("9 chaos")
+        ]
+    );
+    assert_eq!(prices(&before), earlier);
+}
+
 /// A holder renamed in its own tab while its gem's row lies in another:
 /// the gem's tab moved no row, and the gem is named by the new name. The
 /// third tab's items stand.
@@ -631,6 +663,11 @@ fn a_holder_renamed_while_its_gem_lies_in_another_tab_names_the_gem_anew() {
             )),
             Some(20)
         )
+    );
+    // the corpus given before still names the gem by the name it had
+    assert_eq!(
+        placed_of(&before, "g").2,
+        Some(("r".to_string(), Some("Ring r Two-Stone Ring".to_string())))
     );
     assert_eq!(by_id(&after)["q"], by_id(&before)["q"]);
     assert_eq!(at_tab(&after, "t3"), at_tab(&before, "t3"));
