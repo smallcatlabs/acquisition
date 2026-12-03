@@ -199,13 +199,6 @@ pub fn load_with(s: &Store, intent: &Annotations, realm: Option<&str>) -> Corpus
     held_to_fresh(Corpus::load(s, intent, realm.as_ref()).unwrap(), s, intent)
 }
 
-/// The corpus an entry point returned — `Corpus::load`, `load_of`, a
-/// request's, an offer's, a holder's — held equal to the reference read
-/// fresh over the same store, intent and scope (`Corpus::derived_fresh`,
-/// its prices joined from whole pricing snapshots), and handed back as
-/// it came, an `Arc` the same `Arc`. Every corpus a test asks passes
-/// through here, so an item priced otherwise than the reference prices
-/// it fails the test that holds it, naming the first item that differs.
 /// A read an entry point refused — `Corpus::load`, a request's, a
 /// holder's — held to the reference's refusal over the same store,
 /// intent and scope (`Corpus::derived_fresh`): it refuses too, of the
@@ -231,6 +224,13 @@ pub fn refused_as_fresh(
     e
 }
 
+/// The corpus an entry point returned — `Corpus::load`, `load_of`, a
+/// request's, an offer's, a holder's — held equal to the reference read
+/// fresh over the same store, intent and scope (`Corpus::derived_fresh`,
+/// its prices joined from whole pricing snapshots), and handed back as
+/// it came, an `Arc` the same `Arc`. Every corpus a test asks passes
+/// through here, so an item priced otherwise than the reference prices
+/// it fails the test that holds it, naming the first item that differs.
 pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
     corpus: C,
     s: &Store,
