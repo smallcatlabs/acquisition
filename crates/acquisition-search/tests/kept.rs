@@ -199,6 +199,162 @@ fn a_character_listed_into_another_league_is_derived_again() {
     assert_eq!(read(&s, &intent), (0, 0));
 }
 
+/// An item's place as the tests below read it: its location, its tab,
+/// what it is socketed in by id and name, and when its location was
+/// fetched.
+type Placed = (
+    String,
+    Option<(String, Option<String>)>,
+    Option<(String, Option<String>)>,
+    Option<i64>,
+);
+
+fn placed_of(corpus: &Corpus, id: &str) -> Placed {
+    let held = corpus
+        .items()
+        .iter()
+        .find(|h| h.item.facts.id == id)
+        .unwrap_or_else(|| panic!("no item {id}"));
+    let named = |n: &acquisition_search::corpus::Named| (n.id.clone(), n.name.clone());
+    (
+        held.place.id.clone(),
+        held.place.parent.as_ref().map(named),
+        held.place.socketed_in.as_ref().map(named),
+        held.place.fetched_at,
+    )
+}
+
+/// A gem whose holder was fetched in another tab without it stays where
+/// its row was left, socketed in that holder: it is named from the
+/// holder's own tab, which a location naming its own sockets does not
+/// hold; derived, and from what was kept.
+#[test]
+fn a_gem_is_named_from_a_holder_in_another_tab() {
+    let mut s = store();
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        json!([tab("t1", "One"), tab("t2", "Two")]),
+        10,
+    );
+    let gem = item(
+        "g",
+        "",
+        "Fireball",
+        "Gem",
+        json!({ "socket": 0, "frameTypeId": "Gem" }),
+    );
+    let holder = |gems: Vec<Value>| {
+        ring(
+            "r",
+            "Rare",
+            json!({ "sockets": [{ "group": 0, "sColour": "R" }], "socketedItems": gems }),
+        )
+    };
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t1",
+        "One",
+        vec![holder(vec![gem]), ring("q", "Rare", json!({ "x": 1 }))],
+        20,
+    );
+    // the holder fetched in the second tab without its gem: the gem's row
+    // stays in the first, socketed in it
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t2",
+        "Two",
+        vec![holder(Vec::new())],
+        30,
+    );
+    let intent = intent(&s);
+    let expect = |corpus: &Corpus| {
+        assert_eq!(
+            placed_of(corpus, "g"),
+            (
+                "t1".to_string(),
+                None,
+                Some(("r".to_string(), Some("Ring r Two-Stone Ring".to_string()))),
+                Some(20)
+            )
+        );
+        assert_eq!(
+            placed_of(corpus, "r"),
+            ("t2".to_string(), None, None, Some(30))
+        );
+    };
+    // derived, then read from what was kept
+    expect(&load_with(&s, &intent, Some("pc")));
+    assert_eq!(read(&s, &intent), (0, 0));
+    expect(&load_with(&s, &intent, Some("pc")));
+}
+
+/// A page of a tab is fetched on its own, so when it was fetched is its
+/// own and not its tab's: an item on the page carries the page's, one in
+/// the tab the tab's, and each names the tab it is in.
+#[test]
+fn a_page_is_fetched_when_its_own_fetch_says_and_not_when_its_tabs_did() {
+    let mut s = store();
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        json!([{ "id": "t0", "name": "Maps", "type": "MapStash" }]),
+        10,
+    );
+    s.record(
+        &Endpoint::Stash {
+            realm: "pc".into(),
+            league: "Standard".into(),
+            id: "t0".into(),
+            sub: None,
+        },
+        &json!({}),
+        200,
+        &json!({ "stash": { "id": "t0", "name": "Maps", "type": "MapStash",
+            "items": [ring("in-tab", "Rare", json!({}))],
+            "children": [{ "id": "s0", "name": "Page", "type": "MapStash" }] } }),
+        20,
+    )
+    .unwrap();
+    s.record(
+        &Endpoint::Stash {
+            realm: "pc".into(),
+            league: "Standard".into(),
+            id: "t0".into(),
+            sub: Some("s0".into()),
+        },
+        &json!({}),
+        200,
+        &json!({ "stash": { "id": "s0", "name": "Page", "type": "MapStash",
+            "items": [ring("on-page", "Rare", json!({}))] } }),
+        35,
+    )
+    .unwrap();
+    let intent = intent(&s);
+    for _ in 0..2 {
+        let corpus = load_with(&s, &intent, Some("pc"));
+        assert_eq!(
+            placed_of(&corpus, "on-page"),
+            (
+                "s0".to_string(),
+                Some(("t0".to_string(), Some("Maps".to_string()))),
+                None,
+                Some(35)
+            )
+        );
+        assert_eq!(
+            placed_of(&corpus, "in-tab"),
+            ("t0".to_string(), None, None, Some(20))
+        );
+    }
+}
+
 /// A writer older than the digest leaves a location's digest unsettled:
 /// that location has no key, so every load derives it from its rows and
 /// keeps nothing of it, and the others are read from what was kept. The
