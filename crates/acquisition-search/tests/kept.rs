@@ -89,7 +89,7 @@ fn world(mut s: Store) -> Store {
 /// Everything the search keeps beside `s`, in slot order.
 fn kept_rows(s: &Store) -> Vec<Kept> {
     let mut rows = Vec::new();
-    assert!(s.kept(kept::KIND, |slot, key, value| rows.push(Kept {
+    assert!(s.kept_each(kept::KIND, |slot, key, value| rows.push(Kept {
         slot: slot.into(),
         key: key.to_vec(),
         value: value.to_vec(),
@@ -539,11 +539,15 @@ fn apply(s: &mut Store, intent: &mut Annotations, op: &Op, at: i64) {
                 currency: "chaos".into(),
             });
             let via = Provenance::via("test");
-            // a row that stands is replaced at the revision it stands at
-            if let Err(PriceWriteError::Store(AnnotationError::Conflict { current: Some(row) })) =
-                set_buyout(intent, &target, &price, None, &via)
-            {
-                set_buyout(intent, &target, &price, Some(row.revision), &via).unwrap();
+            // a row that stands is replaced at the revision it stands
+            // at; the write lands either way, or the step is no price
+            // written
+            match set_buyout(intent, &target, &price, None, &via) {
+                Ok(_) => {}
+                Err(PriceWriteError::Store(AnnotationError::Conflict { current: Some(row) })) => {
+                    set_buyout(intent, &target, &price, Some(row.revision), &via).unwrap();
+                }
+                Err(e) => panic!("the price was not written: {e}"),
             }
         }
         Op::Spoil { which, how } => {

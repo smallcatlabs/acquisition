@@ -137,6 +137,19 @@ fn the_world_is_as_it_was_before_the_window_read_it() {
     let world = scratch.0.join("mock");
     let before = files_under(&world);
     assert!(!before.is_empty());
+    // where the search keeps what it derived (C212): `derived`, by the
+    // name of each account's facts file, and what SQLite keeps beside it
+    let kept: Vec<PathBuf> = acquisition_store::Index::load(&world)
+        .expect("the world's accounts")
+        .entries()
+        .iter()
+        .flat_map(|account| {
+            let facts = account.facts_path(&world);
+            assert!(before.contains_key(&facts), "{}", facts.display());
+            let name = facts.file_name().expect("a facts file's name");
+            acquisition_store::backup::sqlite_files(&world.join("derived").join(name))
+        })
+        .collect();
 
     let mut desk: Desktop = harness::start(&scratch.0, &["--league", "Standard"]);
     let opened =
@@ -194,17 +207,9 @@ fn the_world_is_as_it_was_before_the_window_read_it() {
     // what SQLite itself makes to read a file in WAL mode, which a
     // read-only connection cannot remove: its index and an empty log
     for (path, bytes) in after.iter().filter(|(path, _)| !before.contains_key(*path)) {
-        // what was kept of the derivation, beside the facts it is of
-        let kept_of = |path: &Path| {
-            let folder = path.parent()?;
-            let name = path.file_name()?.to_str()?;
-            let name = name
-                .strip_suffix("-wal")
-                .or_else(|| name.strip_suffix("-shm"))
-                .unwrap_or(name);
-            (folder.file_name()? == "derived").then(|| folder.parent().map(|dir| dir.join(name)))?
-        };
-        if kept_of(path).is_some_and(|facts| before.contains_key(&facts)) {
+        // what was kept of the derivation, beside the facts it is of:
+        // one file by an account's facts file's name, with SQLite's own
+        if kept.contains(path) {
             continue;
         }
         let name = path.to_string_lossy();
