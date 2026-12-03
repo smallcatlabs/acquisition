@@ -38,7 +38,9 @@
 //!   each account has (C201).
 //! - [`mod@annotations`]: intent, one file per account (C35, C66).
 //! - [`mod@user`]: user-scoped intent, `user.db` (C167).
-//! - [`mod@snapshot`]: the planner's and the listing state's reads.
+//! - [`mod@snapshot`]: the planner's and the listing state's reads, and
+//!   the note columns' one maker (`BodyFields`), their fill and their
+//!   rule.
 //! - [`mod@corpus`]: the search read and the revision it is labelled with
 //!   (C108).
 //! - `digest`: each location's digest of the item rows it holds, the
@@ -1423,13 +1425,7 @@ impl Store {
     /// order: a restore holds a backup's facts file to the account it is
     /// restored for.
     pub fn account_uuids(&self) -> Result<Vec<String>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT uuid FROM account ORDER BY uuid")?;
-        let uuids = stmt
-            .query_map([], |r| r.get(0))?
-            .collect::<rusqlite::Result<Vec<String>>>()?;
-        Ok(uuids)
+        Ok(account_uuids_in(&self.conn)?)
     }
 
     /// The open on a connection whose busy policy the caller has set:
@@ -2152,8 +2148,12 @@ impl Store {
             }
             ingest.removed += removed.len();
         }
-        // Every location whose rows or place this response moved has had
-        // its digest nulled by the triggers; settled before the commit.
+        // Every row this response wrote or whose body it changed is unmade
+        // (`snapshot::BodyFields`), and every location whose rows or place
+        // it moved has had its digest nulled by the triggers: the notes
+        // are made first, since making one nulls its location's digest,
+        // then the digests are settled, before the commit.
+        snapshot::BodyFields::fill(tx)?;
         digest::settle(tx)?;
         Ok(ingest)
     }
@@ -2282,6 +2282,7 @@ impl Store {
                 }
             }
         }
+        let history = history_in(&tx)?;
         let status = Status {
             path: self.path.display().to_string(),
             bytes: std::fs::metadata(&self.path).map(|m| m.len()).unwrap_or(0),
@@ -2305,9 +2306,9 @@ impl Store {
             },
             characters: count("SELECT count(*) FROM characters WHERE removed_at IS NULL")?,
             tabs: count(&format!("SELECT count(*) FROM tabs t WHERE {TAB_GONE} IS NULL"))?,
-            items: count("SELECT count(*) FROM items WHERE removed_at IS NULL")?,
-            items_removed: count("SELECT count(*) FROM items WHERE removed_at IS NOT NULL")?,
-            events: count("SELECT count(*) FROM item_events")?,
+            items: history.items,
+            items_removed: history.items_removed,
+            events: history.events,
             withheld_responses: count("SELECT count(*) FROM responses WHERE withheld IS NOT NULL")?,
             withheld_items: count("SELECT COALESCE(SUM(withheld), 0) FROM responses")?,
             refused_bodies: count("SELECT count(*) FROM refused")?,
@@ -2565,8 +2566,9 @@ impl Store {
 
     /// Re-extract the item columns from each item row's own `json`: the
     /// nine (`name`, `type_line`, `base_type`, `rarity`, `stack_size`,
-    /// `x`, `y`, `w`, `h`) and the note's four (`snapshot::BodyFields`):
-    /// the repair for a wrong extraction, never a refetch. A tab's or a
+    /// `x`, `y`, `w`, `h`), and the note's four, unmade on every row and
+    /// made again by the one fill (`snapshot::BodyFields`): the repair for
+    /// a wrong extraction, never a refetch. A tab's or a
     /// character's columns are not re-extracted (issue #393). Every
     /// location's digest is recomputed before the commit. It writes no
     /// response, so the revision does not advance; none of these columns
@@ -2577,26 +2579,24 @@ impl Store {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let rows: Vec<(String, String, Option<String>)> = {
-            let mut stmt = tx.prepare(&format!(
-                "SELECT id, json, {} FROM items",
-                snapshot::body_fields_sql("json")
-            ))?;
-            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        let rows: Vec<(String, String)> = {
+            let mut stmt = tx.prepare("SELECT id, json FROM items")?;
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
             rows.collect::<Result<_, _>>()?
         };
         let n = rows.len();
-        for (id, json, extracted) in rows {
+        for (id, json) in rows {
             let v: Value = serde_json::from_str(&json)?;
             let c = Columns::of(&v);
-            let f = snapshot::BodyFields::of_extract(extracted.as_deref());
             tx.execute(
-                "UPDATE items SET name = ?2, type_line = ?3, base_type = ?4, rarity = ?5, stack_size = ?6, x = ?7, y = ?8, w = ?9, h = ?10,
-                        note = ?11, note_unread = ?12, inventory_id = ?13, inventory_id_unread = ?14 WHERE id = ?1",
-                params![id, c.name, c.type_line, c.base_type, c.rarity, c.stack_size, c.x, c.y, c.w, c.h,
-                        f.note, f.note_unread, f.inventory_id, f.inventory_id_unread],
+                "UPDATE items SET name = ?2, type_line = ?3, base_type = ?4, rarity = ?5, stack_size = ?6, x = ?7, y = ?8, w = ?9, h = ?10 WHERE id = ?1",
+                params![id, c.name, c.type_line, c.base_type, c.rarity, c.stack_size, c.x, c.y, c.w, c.h],
             )?;
         }
+        tx.execute_batch(
+            "UPDATE items SET note = NULL, note_unread = NULL, inventory_id = NULL, inventory_id_unread = NULL;",
+        )?;
+        snapshot::BodyFields::fill(&tx)?;
         tx.execute_batch(
             "UPDATE tabs SET items_digest = NULL; UPDATE characters SET items_digest = NULL;",
         )?;
@@ -2637,6 +2637,33 @@ impl Store {
         }
         Ok(orphaned)
     }
+}
+
+/// The uuids of the accounts whose profile the file on `conn` records,
+/// in order: [`Store::account_uuids`], and a backup's copy's
+/// ([`backup::FactsCopy`]).
+fn account_uuids_in(conn: &Connection) -> rusqlite::Result<Vec<String>> {
+    let mut stmt = conn.prepare("SELECT uuid FROM account ORDER BY uuid")?;
+    stmt.query_map([], |r| r.get(0))?.collect()
+}
+
+/// What the file on `conn` holds of its history, in one read: the
+/// counts [`Store::status`] reports and a backup's copy's
+/// ([`backup::FactsCopy::history`]).
+fn history_in(conn: &Connection) -> rusqlite::Result<backup::FactsHistory> {
+    conn.query_row(
+        "SELECT (SELECT count(*) FROM items WHERE removed_at IS NULL),
+                (SELECT count(*) FROM items WHERE removed_at IS NOT NULL),
+                (SELECT count(*) FROM item_events)",
+        [],
+        |r| {
+            Ok(backup::FactsHistory {
+                items: r.get(0)?,
+                items_removed: r.get(1)?,
+                events: r.get(2)?,
+            })
+        },
+    )
 }
 
 /// [`Store::open_read_only`]'s connection, for a file stamped from
@@ -2934,10 +2961,11 @@ fn stamp(conn: &mut Connection) -> Result<(i64, bool)> {
 /// Creation, and the one migration from the released format, inside the
 /// caller's immediate transaction: every step is idempotent, so a fresh
 /// file and a v8 or v9 one take the same path. The schema's DDL; each of
-/// [`ADDED_COLUMNS`] a table lacks; v9's live indexes; every item row's
-/// note columns from its own body (before the triggers, so filling them
-/// nulls nothing); the digest triggers; every digest recomputed; the
-/// stamp. No row moves and no response is written: the facts version in
+/// [`ADDED_COLUMNS`] a table lacks; v9's live indexes; the note columns'
+/// index and trigger; every item row's note columns from its own body
+/// (`BodyFields::fill`, in bounded batches, before the digest triggers,
+/// so filling them nulls nothing); the digest triggers; every digest
+/// recomputed; the stamp. No row moves and no response is written: the facts version in
 /// the revision says the file changed (`corpus.rs`, C108).
 fn migrate(tx: &rusqlite::Transaction<'_>) -> Result<()> {
     tx.execute_batch(SCHEMA)?;
@@ -2947,7 +2975,8 @@ fn migrate(tx: &rusqlite::Transaction<'_>) -> Result<()> {
         }
     }
     tx.execute_batch(LIVE_INDEX)?;
-    snapshot::BodyFields::fill_all(tx)?;
+    tx.execute_batch(snapshot::BODY_FIELDS_DDL)?;
+    snapshot::BodyFields::fill(tx)?;
     tx.execute_batch(digest::TRIGGERS)?;
     tx.execute_batch(
         "UPDATE tabs SET items_digest = NULL; UPDATE characters SET items_digest = NULL;",
@@ -3131,15 +3160,12 @@ fn ingest_item(
         .optional()?;
     let c = Columns::of(&item);
     let json = item.to_string();
-    let f = snapshot::BodyFields::of_body(tx, &json)?;
     match &previous {
         None => {
             tx.execute(
-                "INSERT INTO items (id, league, location_kind, location_id, socketed_in, name, type_line, base_type, rarity, stack_size, x, y, w, h, json, first_seen, last_seen, realm, container, seen_response,
-                                    note, note_unread, inventory_id, inventory_id_unread)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)",
-                params![id, league, kind, location_id, socketed_in, c.name, c.type_line, c.base_type, c.rarity, c.stack_size, c.x, c.y, c.w, c.h, json, at, realm, container, response_id,
-                        f.note, f.note_unread, f.inventory_id, f.inventory_id_unread],
+                "INSERT INTO items (id, league, location_kind, location_id, socketed_in, name, type_line, base_type, rarity, stack_size, x, y, w, h, json, first_seen, last_seen, realm, container, seen_response)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18, ?19)",
+                params![id, league, kind, location_id, socketed_in, c.name, c.type_line, c.base_type, c.rarity, c.stack_size, c.x, c.y, c.w, c.h, json, at, realm, container, response_id],
             )?;
             tx.execute(
                 "INSERT INTO item_events (response_id, at, item_id, kind, to_location) VALUES (?1, ?2, ?3, 'added', ?4)",
@@ -3183,10 +3209,9 @@ fn ingest_item(
             tx.execute(
                 "UPDATE items SET league = ?2, location_kind = ?3, location_id = ?4, socketed_in = ?5, name = ?6, type_line = ?7, base_type = ?8,
                         rarity = ?9, stack_size = ?10, x = ?11, y = ?12, w = ?13, h = ?14, json = ?15, last_seen = ?16, removed_at = NULL, realm = ?17,
-                        container = ?18, seen_response = ?19, note = ?20, note_unread = ?21, inventory_id = ?22, inventory_id_unread = ?23
+                        container = ?18, seen_response = ?19
                   WHERE id = ?1",
-                params![id, league, kind, location_id, socketed_in, c.name, c.type_line, c.base_type, c.rarity, c.stack_size, c.x, c.y, c.w, c.h, json, at, realm, container, response_id,
-                        f.note, f.note_unread, f.inventory_id, f.inventory_id_unread],
+                params![id, league, kind, location_id, socketed_in, c.name, c.type_line, c.base_type, c.rarity, c.stack_size, c.x, c.y, c.w, c.h, json, at, realm, container, response_id],
             )?;
             if moved {
                 tx.execute(

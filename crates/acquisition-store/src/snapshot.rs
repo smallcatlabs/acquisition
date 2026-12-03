@@ -762,15 +762,58 @@ pub(crate) fn body_fields_sql(json: &str) -> String {
 
 /// An item body's `note` and `inventoryId` as the pricing read takes them
 /// (facts v10's four columns on `items`, [`ItemSnapshot::note`] and the
-/// three beside it): made from [`body_fields_sql`]'s extract by
-/// [`body_strings`], wherever a body is written (ingest, `rebuild` and the
-/// migration), so no read parses a body for them.
+/// three beside it), made from [`body_fields_sql`]'s extract by
+/// [`body_strings`]: the one maker, whether it fills a row's columns
+/// ([`BodyFields::fill`]) or reads a row whose columns are unmade
+/// ([`BodyFields::of_row`]).
+///
+/// The columns follow the digest's rule: a null is not made, never
+/// stale. No row statement of the writer sets them; an insert leaves
+/// them null, and a write of a new body nulls them ([`BODY_FIELDS_DDL`]'s
+/// trigger), whoever writes it, a build before the columns included.
+/// `fill` makes every unmade row from its own body before `record`,
+/// `rebuild` and the migration commit, and a reader that meets an unmade
+/// row extracts that row's body in the same query, so no read fails on
+/// one and none reads a note its body no longer holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct BodyFields {
     pub note: Option<String>,
     pub note_unread: bool,
     pub inventory_id: Option<String>,
     pub inventory_id_unread: bool,
+}
+
+/// The rule's DDL, made by the migration after the columns exist: the
+/// index that finds the unmade rows without a scan of the table (it holds
+/// those rows alone, none once a writer has filled them; keyed on a flag
+/// they share, so it walks them in the table's own order), and the trigger
+/// that unmakes a row whose body a write changed. A write of the same
+/// body, and the fill itself, which writes no body, unmake nothing.
+pub(crate) const BODY_FIELDS_DDL: &str = "
+CREATE INDEX IF NOT EXISTS items_unmade ON items (note_unread)
+    WHERE note_unread IS NULL OR inventory_id_unread IS NULL;
+CREATE TRIGGER IF NOT EXISTS items_note_on_body AFTER UPDATE OF json ON items
+    WHEN NEW.json IS NOT OLD.json
+BEGIN
+    UPDATE items SET note = NULL, note_unread = NULL, inventory_id = NULL, inventory_id_unread = NULL
+     WHERE rowid = NEW.rowid;
+END;";
+
+/// How many rows [`BodyFields::fill`] reads before it writes them: what
+/// bounds the extracts it holds at once.
+pub(crate) const FILL_BATCH: usize = 1_000;
+
+/// The columns a reader selects for a row's [`BodyFields`] from the item
+/// rows `alias` names, five, for [`BodyFields::of_row`]: the four, and the
+/// row's extract where its flags are unmade (null where they are made, so
+/// a made row's body is not parsed).
+pub(crate) fn body_fields_read_sql(alias: &str) -> String {
+    format!(
+        "{alias}.note, {alias}.note_unread, {alias}.inventory_id, {alias}.inventory_id_unread,
+         CASE WHEN {alias}.note_unread IS NULL OR {alias}.inventory_id_unread IS NULL
+              THEN {} END",
+        body_fields_sql(&format!("{alias}.json"))
+    )
 }
 
 impl BodyFields {
@@ -786,41 +829,56 @@ impl BodyFields {
         }
     }
 
-    /// The fields of the body text `json`, extracted by `conn`'s SQLite
-    /// as a stored body's are: what ingest writes beside the body.
-    pub(crate) fn of_body(conn: &rusqlite::Connection, json: &str) -> Result<BodyFields> {
-        let extracted: Option<String> = conn
-            .prepare_cached(&format!("SELECT {}", body_fields_sql("?1")))?
-            .query_row([json], |r| r.get(0))?;
-        Ok(BodyFields::of_extract(extracted.as_deref()))
+    /// A row's fields from the five columns [`body_fields_read_sql`]
+    /// selects, from `at` on: the columns where the row's flags are made,
+    /// the row's own extract where either is not.
+    pub(crate) fn of_row(r: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<BodyFields> {
+        let flags: (Option<bool>, Option<bool>) = (r.get(at + 1)?, r.get(at + 3)?);
+        Ok(match flags {
+            (Some(note_unread), Some(inventory_id_unread)) => BodyFields {
+                note: r.get(at)?,
+                note_unread,
+                inventory_id: r.get(at + 2)?,
+                inventory_id_unread,
+            },
+            _ => BodyFields::of_extract(r.get::<_, Option<String>>(at + 4)?.as_deref()),
+        })
     }
 
-    /// Make the four columns of every item row from its own body, inside
-    /// `conn`'s transaction: the migration's fill; how many rows.
-    pub(crate) fn fill_all(conn: &rusqlite::Connection) -> Result<usize> {
-        let rows: Vec<(i64, Option<String>)> = {
-            let mut stmt = conn.prepare(&format!(
-                "SELECT rowid, {} FROM items",
-                body_fields_sql("json")
-            ))?;
-            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
-            rows.collect::<Result<_, _>>()?
-        };
-        let mut update = conn.prepare(
+    /// Make the four columns of every unmade row from its own body, inside
+    /// `conn`'s transaction, [`FILL_BATCH`] rows at a time, found by the
+    /// index on them; how many rows. Filling a row nulls its location's
+    /// digest, so it runs before the digests are settled.
+    pub(crate) fn fill(conn: &rusqlite::Connection) -> Result<usize> {
+        let mut unmade = conn.prepare_cached(&format!(
+            "SELECT rowid, {} FROM items INDEXED BY items_unmade
+              WHERE note_unread IS NULL OR inventory_id_unread IS NULL LIMIT ?1",
+            body_fields_sql("json")
+        ))?;
+        let mut update = conn.prepare_cached(
             "UPDATE items SET note = ?2, note_unread = ?3, inventory_id = ?4, inventory_id_unread = ?5
               WHERE rowid = ?1",
         )?;
-        for (rowid, extracted) in &rows {
-            let f = BodyFields::of_extract(extracted.as_deref());
-            update.execute(rusqlite::params![
-                rowid,
-                f.note,
-                f.note_unread,
-                f.inventory_id,
-                f.inventory_id_unread
-            ])?;
+        let mut filled = 0;
+        loop {
+            let batch: Vec<(i64, Option<String>)> = unmade
+                .query_map([FILL_BATCH as i64], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<Result<_, _>>()?;
+            for (rowid, extracted) in &batch {
+                let f = BodyFields::of_extract(extracted.as_deref());
+                update.execute(rusqlite::params![
+                    rowid,
+                    f.note,
+                    f.note_unread,
+                    f.inventory_id,
+                    f.inventory_id_unread
+                ])?;
+            }
+            filled += batch.len();
+            if batch.len() < FILL_BATCH {
+                return Ok(filled);
+            }
         }
-        Ok(rows.len())
     }
 }
 
@@ -828,18 +886,17 @@ impl BodyFields {
 /// league-less) live characters of the realm — the same membership
 /// [`read_tabs`] and [`read_characters`] report, so an item never cites a
 /// location the snapshot does not carry. The note is the body's `note`,
-/// verbatim, as its row's columns hold it ([`BodyFields`]); the body
-/// itself stays in the store and is not read.
+/// verbatim, as its row's columns hold it, or as its body does where they
+/// are unmade ([`BodyFields`]); a made row's body is not read.
 pub(crate) fn read_items(
     tx: &rusqlite::Transaction,
     realm: &str,
     league: &str,
 ) -> Result<Vec<ItemSnapshot>> {
-    let mut stmt = tx.prepare(
+    let mut stmt = tx.prepare(&format!(
         "SELECT i.id, i.location_kind, i.location_id, i.container, i.socketed_in,
                 COALESCE(i.name, ''), COALESCE(i.type_line, ''), i.stack_size, i.x, i.y,
-                i.note, i.note_unread, i.inventory_id, i.inventory_id_unread,
-                i.seen_response, i.last_seen
+                {}, i.seen_response, i.last_seen
            FROM items i
           WHERE i.realm = ?1 AND i.removed_at IS NULL
             AND ((i.location_kind = 'stash' AND i.league = ?2
@@ -849,13 +906,13 @@ pub(crate) fn read_items(
                   AND EXISTS (SELECT 1 FROM characters c WHERE c.realm = i.realm AND c.id = i.location_id
                                                            AND c.removed_at IS NULL AND (c.league = ?2 OR c.league IS NULL))))
           ORDER BY i.location_kind, i.location_id, i.y IS NULL, i.y, i.x, i.id",
-    )?;
+        body_fields_read_sql("i")
+    ))?;
     let rows = stmt.query_map([realm, league], |r| {
         // GGG's note and inventoryId are strings; a body carrying anything
         // else there is malformed at that field alone, and is carried as
-        // unread rather than failing the snapshot whole (C47). A flag no
-        // writer set (NULL) fails the read: a row the one maker never
-        // filled would otherwise read as carrying no note.
+        // unread rather than failing the snapshot whole (C47).
+        let f = BodyFields::of_row(r, 10)?;
         Ok(ItemSnapshot {
             id: r.get(0)?,
             location_kind: r.get(1)?,
@@ -867,12 +924,12 @@ pub(crate) fn read_items(
             stack_size: r.get(7)?,
             x: r.get(8)?,
             y: r.get(9)?,
-            note: r.get(10)?,
-            note_unread: r.get(11)?,
-            inventory_id: r.get(12)?,
-            inventory_id_unread: r.get(13)?,
-            seen_response: r.get(14)?,
-            last_seen: r.get(15)?,
+            note: f.note,
+            note_unread: f.note_unread,
+            inventory_id: f.inventory_id,
+            inventory_id_unread: f.inventory_id_unread,
+            seen_response: r.get(15)?,
+            last_seen: r.get(16)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
