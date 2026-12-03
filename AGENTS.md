@@ -33,7 +33,8 @@ what fails if it breaks, and says where nothing does yet.
    reasonable it looks locally. *Pinned:* `tools/arch-check.sh` (check
    5: no member reaches an HTTP client but through the transport crate,
    which only the daemon links; check 15: one production transport,
-   built by one choke point); `acquisition-daemon/src/ratelimit/tests/spec.rs`,
+   built by one choke point, whose file alone names the transport crate
+   outside the daemon's tests); `acquisition-daemon/src/ratelimit/tests/spec.rs`,
    `c161_each_send_is_cut_at_its_deadline_and_releases_its_permit` and
    `common_gate_caps_each_send_until_its_body_completes`.
 2. **Rate-limit headers from GGG (`X-Rate-Limit-*`) are the source of
