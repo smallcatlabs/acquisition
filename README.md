@@ -169,7 +169,7 @@ acq characters [--realm R]   # character list
 acq character <name> [--realm R]   # equipment and inventory
 acq stashes [--league L] [--realm R]   # tab list (PoE1 only)
 acq stash <id> [--sub <id>] [--deep]   # one tab, optionally with substashes
-acq refresh --tabs a,b,c | --all [--deep] | --characters x,y   # a selection by id: compiled into a plan, printed, applied at once
+acq refresh --tabs a,b,c | --all [--deep] | --characters x,y [--max-requests N]   # a selection by id: compiled into a plan, printed, applied at once
 acq submit <kind> [--params JSON] [--detach]   # submit a job by kind
 acq jobs [--watch] [--all]   # every job counted, ten open and ten finished listed (--all every one)
 acq status <id>   # one job
@@ -180,8 +180,8 @@ acq set-priority <id> <n>   # change priority
 # keeping a league fresh: a policy, then a plan you read before it runs
 acq policy [show]   # sync policy and revision; each realm's leagues on disk, named or not
 acq policy set '<json>'|-|@FILE [--if-revision N] [--replace]   # {"version":3,"realms":{"pc":{"leagues":{…}}}}: a realm is written whole, so name every league it keeps; realms not named are kept
-acq refresh --plan [--realm R] [--league L] [--expand] [--json]   # compile offline; a running daemon adds its quote
-acq refresh --apply[=plan.json] [--max-requests N]   # fetch exactly the plan; ends on what a new plan would still fetch
+acq refresh --plan [--realm R] [--league L] [--max-requests N] [--expand] [--json]   # compile offline, likeliest changed first; a budget keeps the first N and says how many it left out; a running daemon adds its quote
+acq refresh --apply[=plan.json] [--max-requests N]   # fetch exactly the plan; a budget cuts the plan compiled now, never a file; ends on what a new plan would still fetch
 
 # pricing and the shop: offline, no daemon
 acq reference currency [WORD] [--expand]   # the currency table

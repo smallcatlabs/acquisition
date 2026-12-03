@@ -7,8 +7,8 @@
 //! surface must carry the whole loop — declare intent, compile the plan,
 //! spend it, replan — and every gate must fire through it: the
 //! create-only CAS on a blind policy write (C52), the per-realm merge
-//! of a policy write (C36), the daemon's admission
-//! budget (C42), and the staleness refusal (C44). The offline
+//! of a policy write (C36), a budget given where the plan is compiled
+//! and applied as cut (C42), and the staleness refusal (C44). The offline
 //! claims are proven offline (C41 — reads and plans never initiate
 //! traffic): the daemon is stopped before the staleness and empty-plan
 //! assertions, and the socket is checked afterwards so a regression that
@@ -164,21 +164,40 @@ fn the_mcp_tools_carry_the_plan_slice_and_its_gates() {
     let second = validated_plan(&planned);
     assert_eq!(second.logical_requests, 7, "{:?}", second.actions);
 
-    // The daemon's admission budget fires through this frontend too:
-    // refused whole, before any child job exists.
+    // C42: a budget is given where the plan is compiled. Under 3 the
+    // plan is the first 3 of those 7 and counts the 4 it left out; its
+    // envelope, handed to apply_plan, applies as cut and says what was
+    // left out, and the job, polled to its end, did the 3.
+    let budgeted = mcp.expect_ok("refresh_plan", json!({ "max_requests": 3 }));
+    let cut = validated_plan(&budgeted);
+    assert_eq!(cut.actions, second.actions[..3], "{budgeted}");
+    assert_eq!(
+        budgeted["plan"]["budget"],
+        json!({ "max_requests": 3, "left_out": 4 }),
+        "{budgeted}"
+    );
+    assert_eq!(budgeted["plan"]["logical_requests"], json!(3), "{budgeted}");
+    let applied = mcp.expect_ok("apply_plan", json!({ "plan": budgeted["plan"] }));
+    assert_eq!(applied["requests"], json!(3), "{applied}");
+    assert_eq!(applied["left_out"], json!(4), "{applied}");
+    let outcome = harness::finish_job(&mut mcp, &applied["job_id"]);
+    assert_eq!(outcome["outcome"], json!("success"), "{outcome}");
+    assert_eq!(
+        outcome["payload"]["children"]["done"],
+        json!(3),
+        "{outcome}"
+    );
+    // …and apply_plan takes none: a plan is cut where it is compiled.
     let msg = mcp.expect_err(
         "apply_plan",
         json!({ "plan": planned["plan"], "max_requests": 1 }),
     );
-    assert!(msg.contains("exceeds the budget"), "{msg}");
+    assert!(msg.contains("max_requests"), "{msg}");
 
     // A daemon refusal reaches the agent with its closed kind in `data`
-    // and a code chosen by the kind (C85): a budget refusal is invalid
+    // and a code chosen by the kind (C85): a refused submit is invalid
     // params, an unknown job is a missing resource.
-    let error = mcp.expect_rpc_error(
-        "apply_plan",
-        json!({ "plan": planned["plan"], "max_requests": 1 }),
-    );
+    let error = mcp.expect_rpc_error("submit_job", json!({ "kind": "refresh" }));
     assert_eq!(error["data"]["kind"], "refused", "{error}");
     assert_eq!(error["code"], -32602, "{error}");
     let error = mcp.expect_rpc_error("job_status", json!({ "id": 999 }));

@@ -67,6 +67,7 @@ pub fn price_status(report: &ListingReport, account: &str) -> Vec<(Way, String)>
             account: account.to_string(),
             realm: h.realm,
             league: h.league.clone(),
+            max_requests: None,
         },
         format!(
             "what a refresh of {} {} would fetch",
@@ -212,6 +213,7 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
                     account: username.clone(),
                     realm: *realm,
                     league: league.clone(),
+                    max_requests: None,
                 }),
                 ""
             )

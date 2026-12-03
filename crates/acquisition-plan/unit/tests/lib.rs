@@ -1182,7 +1182,7 @@ fn a_quote_enriches_a_plan_optionally_and_must_speak_about_it() {
     assert!(err.to_string().contains("overflows"), "{err}");
 }
 
-/// C38 — a newer stamp, a smuggled field at any depth, a foreign league or realm refuse whole; C42 — a forged logical bound cannot be trusted away by admission budgeting.
+/// C38 — a newer stamp, a smuggled field at any depth, a foreign league or realm refuse whole; C42 — a forged logical bound cannot be trusted past a budget.
 #[test]
 fn a_tampered_or_newer_plan_does_not_parse_into_a_trusted_envelope() {
     let mut s = store();
@@ -1209,8 +1209,8 @@ fn a_tampered_or_newer_plan_does_not_parse_into_a_trusted_envelope() {
     );
     assert!(serde_json::from_value::<RefreshPlan>(newer).is_err());
     // Derived counts recompute or the envelope is refused: a forged
-    // logical bound is exactly what admission-time budgeting (C42)
-    // must not be able to trust away.
+    // logical bound is exactly what a budget's check (C42) must not be
+    // able to trust away.
     let mut forged = good.clone();
     forged["logical_requests"] = json!(1);
     let err = RefreshPlan::from_value(&forged).unwrap_err();
@@ -1917,12 +1917,13 @@ fn c44_fact_drift_never_refuses() {
     );
 }
 
-/// C43 — what apply submits is exactly the plan's tuples, plus the caller's logical budget (C42).
+/// C43 — what apply submits is exactly the plan's tuples; C42 — and no
+/// budget, which cut the plan where it was compiled.
 #[test]
 fn apply_params_renders_exactly_the_plans_actions() {
     let plan = plan(&store(), &all_policy_value(3600), 2_000);
     assert!(!plan.actions.is_empty());
-    let params = apply_params_of(&plan.actions, None);
+    let params = apply_params_of(&plan.actions);
     let jobs = params["jobs"].as_array().unwrap();
     assert_eq!(jobs.len(), plan.actions.len());
     for (job, action) in jobs.iter().zip(&plan.actions) {
@@ -1930,10 +1931,11 @@ fn apply_params_renders_exactly_the_plans_actions() {
         assert_eq!(job["kind"], json!(kind));
         assert_eq!(job["params"], action_params);
     }
-    assert!(params.get("max_requests").is_none());
     assert_eq!(
-        apply_params_of(&plan.actions, Some(3))["max_requests"],
-        json!(3)
+        params
+            .as_object()
+            .map(|o| o.keys().map(String::as_str).collect::<Vec<_>>()),
+        Some(vec!["jobs"])
     );
 }
 

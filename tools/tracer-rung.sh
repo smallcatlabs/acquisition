@@ -448,7 +448,7 @@ for c in $(seq 1 "$CYCLES"); do
     progress "$RUN_DIR/apply-$tag.err" <"$RUN_DIR/apply.fifo" &
     progress_pid=$!
     applied=0
-    acq refresh --apply="$plan" --max-requests "$logical" 2>"$RUN_DIR/apply.fifo" | tee "$RUN_DIR/apply-$tag.txt" | report || applied=$?
+    acq refresh --apply="$plan" 2>"$RUN_DIR/apply.fifo" | tee "$RUN_DIR/apply-$tag.txt" | report || applied=$?
     wait "$progress_pid" || true
     rm -f "$RUN_DIR/apply.fifo"
     if [ "$TTY" = 1 ]; then printf '\r\033[2K' >&2; fi

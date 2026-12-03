@@ -1394,6 +1394,7 @@ impl acquisition_verbs::refusal::Surface for Paged<'_> {
                 account,
                 realm,
                 league: named,
+                ..
             } if self.web.serves(account) => {
                 from::onward(&self.web.link("plan", &league(realm, named)), self.from)
             }
@@ -3748,9 +3749,10 @@ async fn plan(
     };
     let planned = async {
         let mut opened = account.open()?;
+        // the page gives no budget (C42): a plan it shows is whole
         match &selection {
-            Some(selection) => opened.plan_selection(realm, &league, selection).await,
-            None => opened.plan(realm, &league).await,
+            Some(selection) => opened.plan_selection(realm, &league, selection, None).await,
+            None => opened.plan(realm, &league, None).await,
         }
     }
     .await;
@@ -3803,7 +3805,7 @@ async fn apply(
         let plan = RefreshPlan::from_value(&value)?;
         let mut opened = web.served()?.open()?;
         let mut slot = None;
-        let applied = opened.apply(&plan, None, &mut slot).await;
+        let applied = opened.apply(&plan, &mut slot).await;
         if let Some(client) = &slot {
             crate::note_spawn(client);
         }

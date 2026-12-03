@@ -514,8 +514,12 @@ impl AcqMcp {
                     .as_deref()
                     .unwrap_or(acquisition_plan::DEFAULT_LEAGUE);
                 Ok(match &p.selection {
-                    Some(selection) => opened.plan_selection(realm, league, selection).await?,
-                    None => opened.plan(realm, league).await?,
+                    Some(selection) => {
+                        opened
+                            .plan_selection(realm, league, selection, p.max_requests)
+                            .await?
+                    }
+                    None => opened.plan(realm, league, p.max_requests).await?,
                 })
             }
             .await,
@@ -523,7 +527,7 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "Execute a reviewed plan, its actions and nothing else, as one `apply` parent job the daemon admits or refuses whole. Refused offline if the stored policy revision moved since the plan (replan with refresh_plan). A plan spends each request once: an action fetched since the plan, or held by the daemon, is listed in `spent` and not sent, so a replay answers `applied: false` with `remaining_requests`, what a plan compiled now would fetch. Returns `job_id`, `account`, `requests`, `spent` and `skipped`; poll job_status, then job_result. Ages in words: `describe` [\"ages\"]."
+        description = "Execute a reviewed plan, its actions alone, as one `apply` parent job the daemon admits or refuses whole. Refused offline if the stored policy revision moved since the plan (replan with refresh_plan). A plan spends each request once: an action fetched since the plan, or held by the daemon, is listed in `spent` and not sent, so a replay answers `applied: false` with `remaining_requests`, what a plan compiled now would fetch. Returns `job_id`, `account`, `requests`, `spent`, `skipped` and, under a budget, `left_out`; poll job_status, then job_result. Ages in words: `describe` [\"ages\"]."
     )]
     async fn apply_plan(&self, Parameters(p): Parameters<Args<ApplyParams>>) -> Told {
         settled(
@@ -531,7 +535,7 @@ impl AcqMcp {
                 let p = p.parse()?;
                 let mut opened = self.account(p.account.as_deref())?.open()?;
                 let plan = RefreshPlan::from_value(&p.plan).map_err(Fault::from)?;
-                Ok(opened.apply(&plan, p.max_requests, &mut None).await?)
+                Ok(opened.apply(&plan, &mut None).await?)
             }
             .await,
         )

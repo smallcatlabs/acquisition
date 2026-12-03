@@ -68,7 +68,7 @@ for flag in --tabs --characters --max-age; do
 done
 
 name="a failed apply's own words are in the bundle, and the policy is as found"
-drift '--max-requests "$logical" 2>' '--max-requests 0 2>'
+drift '--apply="$plan" 2>' '--apply="$plan" --league NoSuchLeague 2>'
 run
 if [ "$RC" != 0 ] && ! passed && [ -s "$B/apply-c1.err" ] && [ "$(stored)" = "$(found)" ]; then ok "$name"; else bad "$name"; fi
 

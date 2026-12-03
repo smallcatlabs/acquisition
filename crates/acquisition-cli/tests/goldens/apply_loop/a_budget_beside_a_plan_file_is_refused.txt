@@ -1,0 +1,13 @@
+# golden apply_loop/a_budget_beside_a_plan_file_is_refused: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
+
+$ acq refresh --plan=<scratch>/cycle2.json --max-requests 1
+# holds "given where it was compiled"
+--- stderr
+Error: --max-requests cuts a plan where it is compiled, and a plan file's budget was given where it was compiled: apply the file as it is, or compile a plan under a budget with `acq refresh --plan --max-requests N`
+--- exit 1
+
+$ acq refresh --apply=<scratch>/cycle2.json --max-requests 1
+# holds "given where it was compiled"
+--- stderr
+Error: --max-requests cuts a plan where it is compiled, and a plan file's budget was given where it was compiled: apply the file as it is, or compile a plan under a budget with `acq refresh --plan --max-requests N`
+--- exit 1

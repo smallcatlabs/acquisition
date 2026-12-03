@@ -357,6 +357,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                     source.as_deref(),
                     cli.json,
                     expand,
+                    max_requests,
                 )
                 .await;
             }
@@ -395,6 +396,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                     characters,
                     deep,
                 },
+                max_requests,
                 cli.json,
             )
             .await

@@ -64,6 +64,7 @@
 //!   second consumer, asked for it.
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU64;
 
 use acquisition_plan::pricing::Expect;
 use acquisition_plan::{
@@ -254,6 +255,7 @@ fn preview_line(written: &acquisition_verbs::frontend::PolicyWritten) -> String 
                         account: written.target.account.clone(),
                         realm,
                         league: league.clone(),
+                        max_requests: None,
                     }))
                 )
             })
@@ -355,6 +357,8 @@ fn read_plan(source: &str) -> Result<RefreshPlan> {
 /// handed to `--apply` — and its note goes to stderr (C11's stdout rule).
 /// `--plan=FILE` renders a reviewed envelope instead — the same
 /// renderer, the quote it carries (none is asked for), no store read.
+/// `max_requests` cuts the compiled plan to its first N (C42), and is
+/// refused beside a file, whose budget was given where it was compiled.
 pub async fn refresh_plan(
     cx: &Ctx,
     realm: Realm,
@@ -362,7 +366,9 @@ pub async fn refresh_plan(
     source: Option<&str>,
     json: bool,
     expand: bool,
+    max_requests: Option<NonZeroU64>,
 ) -> Result<()> {
+    refuse_a_budget_beside_a_file(source, max_requests)?;
     let (
         Planned {
             plan,
@@ -392,7 +398,10 @@ pub async fn refresh_plan(
         None => {
             let account = cx.account()?;
             let username = account.entry.username.clone();
-            (account.open()?.plan(realm, league).await?, username)
+            (
+                account.open()?.plan(realm, league, max_requests).await?,
+                username,
+            )
         }
     };
     // the answer's time: the instant the plan's ages were said at, one
@@ -426,6 +435,22 @@ pub async fn refresh_plan(
     Ok(())
 }
 
+/// C42: a budget is given where a plan is compiled, so never beside a
+/// reviewed plan file, which was cut, or not, where it was compiled.
+fn refuse_a_budget_beside_a_file(
+    source: Option<&str>,
+    max_requests: Option<NonZeroU64>,
+) -> Result<()> {
+    if source.is_some() && max_requests.is_some() {
+        bail!(
+            "--max-requests cuts a plan where it is compiled, and a plan file's budget was \
+             given where it was compiled: apply the file as it is, or compile a plan under a \
+             budget with `acq refresh --plan --max-requests N`"
+        );
+    }
+    Ok(())
+}
+
 /// The account a reviewed plan file's printed next step names, as the index
 /// spells it at this run: the entry its uuid resolves to, which an apply of
 /// that file must run as (C44), whatever name the plan was compiled under
@@ -452,9 +477,10 @@ pub async fn refresh_apply(
     realm_flag: Option<Realm>,
     league_flag: Option<&str>,
     plan_source: Option<&str>,
-    max_requests: Option<u64>,
+    max_requests: Option<NonZeroU64>,
     json: bool,
 ) -> Result<()> {
+    refuse_a_budget_beside_a_file(plan_source, max_requests)?;
     let mut opened = cx.account()?.open()?;
     let plan = match plan_source {
         Some(source) => read_plan(source)?,
@@ -462,10 +488,11 @@ pub async fn refresh_apply(
             realm_flag.unwrap_or(Realm::DEFAULT),
             league_flag.unwrap_or(acquisition_plan::DEFAULT_LEAGUE),
             acquisition_store::now(),
+            max_requests,
         )?,
     };
     check_flags(&plan, realm_flag, league_flag)?;
-    apply_plan(&mut opened, &plan, max_requests, json).await
+    apply_plan(&mut opened, &plan, json).await
 }
 
 /// `acq refresh --tabs`, `--all` and `--characters` (C44, C76):
@@ -477,6 +504,7 @@ pub async fn refresh_selection(
     realm: Realm,
     league: &str,
     selection: acquisition_plan::PlanSelection,
+    max_requests: Option<NonZeroU64>,
     json: bool,
 ) -> Result<()> {
     let mut opened = cx.account()?.open()?;
@@ -486,7 +514,9 @@ pub async fn refresh_selection(
         quote_note,
         notes,
         ..
-    } = opened.plan_selection(realm, league, &selection).await?;
+    } = opened
+        .plan_selection(realm, league, &selection, max_requests)
+        .await?;
     if !json {
         print!(
             "{}",
@@ -502,7 +532,7 @@ pub async fn refresh_selection(
             )
         );
     }
-    apply_plan(&mut opened, &plan, None, json).await
+    apply_plan(&mut opened, &plan, json).await
 }
 
 /// A plan applied through the layer (C38, C44, C111) and what landed
@@ -511,14 +541,13 @@ pub async fn refresh_selection(
 async fn apply_plan(
     opened: &mut acquisition_verbs::Opened,
     plan: &RefreshPlan,
-    max_requests: Option<u64>,
     json: bool,
 ) -> Result<()> {
     let plan = plan.clone();
     // every printed next step names the account this apply runs as
     let account = opened.account.entry.username.clone();
     let mut slot = None;
-    let applied = opened.apply_to_land(&plan, max_requests, &mut slot).await;
+    let applied = opened.apply_to_land(&plan, &mut slot).await;
     if let Some(client) = &slot {
         crate::note_spawn(client);
     }
@@ -569,11 +598,16 @@ async fn apply_plan(
     let id = submitted.job_id;
     if !json {
         let sending = requests(submitted.requests as u64);
+        // C42: what the plan's budget left out, said where anything was
+        let left = match submitted.left_out {
+            Some(n) if n > 0 => format!(", {n} more left out by the budget"),
+            _ => String::new(),
+        };
         if submitted.spent.is_empty() {
-            println!("applying {sending} as job {id}");
+            println!("applying {sending} as job {id}{left}");
         } else {
             println!(
-                "applying {sending} as job {id} ({} of the plan's {} already spent: {}{})",
+                "applying {sending} as job {id}{left} ({} of the plan's {} already spent: {}{})",
                 submitted.spent.len(),
                 plan.actions.len(),
                 spent_phrase(&submitted.spent, acquisition_store::now()),
@@ -645,7 +679,9 @@ fn wait_hint(spent: &[Spent]) -> String {
 /// The apply's last line (C53: the next action): what a plan compiled
 /// now would still fetch, or that nothing is left. The command carries
 /// the account the apply ran as and the plan's realm and league, so it
-/// plans the league just applied as printed whatever else is known.
+/// plans the league just applied as printed whatever else is known, and
+/// the budget the plan was compiled under (C42), so the next plan is cut
+/// as this one was.
 fn remaining_line(remaining: Option<u64>, plan: &RefreshPlan, account: &str) -> Option<String> {
     Some(match remaining? {
         0 => "left: nothing — every covered entry is fresh".into(),
@@ -657,6 +693,7 @@ fn remaining_line(remaining: Option<u64>, plan: &RefreshPlan, account: &str) -> 
                 account: account.to_string(),
                 realm: plan.realm,
                 league: plan.league.clone(),
+                max_requests: plan.budget.map(|b| b.max_requests),
             })),
             requests(n)
         ),
@@ -1003,6 +1040,7 @@ pub(crate) fn render_plan(
             out.push_str(&format!("reason: {reason}\n"));
         }
     }
+    out.push_str(&budget_line(plan));
     out.push_str(&render_skips(plan, expand));
     out.push_str(&outside);
     out.push('\n');
@@ -1022,12 +1060,18 @@ pub(crate) fn render_plan(
     // it: no command to name but a reviewed file's
     // either names the plan's account, realm and league, so it runs as
     // printed with a second account known
+    // C42: a plan compiled under a budget is applied under it, compiled
+    // again as it was; a file carries its own, and names the file alone
     let apply = |plan_file: Option<&str>| {
         crate::terminal::printed_line(&crate::terminal::way_words(&Way::RefreshApply {
             account: account.to_string(),
             realm: plan.realm,
             league: plan.league.clone(),
             plan: plan_file.map(str::to_string),
+            max_requests: match plan_file {
+                Some(_) => None,
+                None => plan.budget.map(|b| b.max_requests),
+            },
         }))
     };
     match (source, plan.basis.policy_revision) {
@@ -1036,6 +1080,24 @@ pub(crate) fn render_plan(
         _ => {}
     }
     out
+}
+
+/// C42: what a plan compiled under a budget kept and what it left out,
+/// the kept being the likeliest changed; nothing for a plan given none.
+fn budget_line(plan: &RefreshPlan) -> String {
+    match plan.budget {
+        None => String::new(),
+        Some(b) if b.left_out == 0 => format!(
+            "budget: up to {}; all {} kept, nothing left out\n",
+            requests(b.max_requests.get()),
+            plan.logical_requests
+        ),
+        Some(b) => format!(
+            "budget: the first {} kept, likeliest changed first; {} more left out\n",
+            requests(plan.logical_requests),
+            b.left_out
+        ),
+    }
 }
 
 /// The league's tabs the policy's entry does not cover, against all
@@ -1973,7 +2035,7 @@ mod tests {
             response_watermark: 0,
             fetches: Default::default(),
         };
-        acquisition_verbs::refresh::compile("mock", &snapshot, "Alice#1234", 2_000).unwrap()
+        acquisition_verbs::refresh::compile("mock", &snapshot, "Alice#1234", 2_000, None).unwrap()
     }
 
     /// The CLI's own flag check, before the layer's staleness gate:

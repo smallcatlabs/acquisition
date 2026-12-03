@@ -290,11 +290,15 @@ summary.")]
         #[arg(long, value_name = "FILE", num_args = 0..=1, require_equals = true,
               default_missing_value = "", conflicts_with_all = ["all", "tabs", "characters", "deep", "plan"])]
         apply: Option<String>,
-        /// Refuse the apply before anything runs if the plan authorizes
-        /// more than this many requests (checked by the daemon at
-        /// admission, before any child job exists).
-        #[arg(long, requires = "apply")]
-        max_requests: Option<u64>,
+        /// Cut the plan to its first N requests where it is compiled, and
+        /// say how many it left out: a plan is in one order, likeliest
+        /// changed first (the listings, then what a newer listing
+        /// disputes, then what was never fetched, then the oldest fetch).
+        /// With a bare --plan, a bare --apply, or a selection; refused
+        /// beside a plan file, whose budget was given where it was
+        /// compiled. The next step a budgeted plan prints carries it.
+        #[arg(long, value_name = "N")]
+        max_requests: Option<std::num::NonZeroU64>,
         /// Defaults to Standard. With `--apply=FILE`, the plan's own
         /// league governs; giving --league too asserts they agree.
         #[arg(long)]
@@ -1075,23 +1079,30 @@ mod tests {
     }
 
     #[test]
-    fn refresh_apply_conflicts_with_every_other_mode_and_owns_max_requests() {
+    fn refresh_apply_conflicts_with_every_other_mode_and_a_budget_is_one_or_more() {
         // `--apply` executes a plan; the selection's flags and `--plan`
-        // are different modes, and `--max-requests` is meaningless
-        // without an apply to budget.
+        // are different modes. A budget is a count of requests, at least
+        // one, given beside any mode that compiles a plan (C42).
         for bad in [
             vec!["acq", "refresh", "--apply", "--all"],
             vec!["acq", "refresh", "--apply", "--tabs", "a,b"],
             vec!["acq", "refresh", "--apply", "--deep"],
             vec!["acq", "refresh", "--apply", "--plan"],
-            vec!["acq", "refresh", "--max-requests", "5"],
+            vec!["acq", "refresh", "--apply", "--max-requests", "0"],
+            vec!["acq", "refresh", "--apply", "--max-requests", "-1"],
         ] {
             assert!(Cli::try_parse_from(&bad).is_err(), "{bad:?} must not parse");
         }
         assert!(Cli::try_parse_from(["acq", "refresh", "--apply"]).is_ok());
         assert!(Cli::try_parse_from(["acq", "refresh", "--apply=plan.json"]).is_ok());
         assert!(Cli::try_parse_from(["acq", "refresh", "--apply=-"]).is_ok());
-        assert!(Cli::try_parse_from(["acq", "refresh", "--apply", "--max-requests", "5"]).is_ok());
+        for budgeted in [
+            &["acq", "refresh", "--apply", "--max-requests", "5"][..],
+            &["acq", "refresh", "--plan", "--max-requests", "5"],
+            &["acq", "refresh", "--tabs", "a", "--max-requests", "5"],
+        ] {
+            assert!(Cli::try_parse_from(budgeted).is_ok(), "{budgeted:?}");
+        }
         // The optional value takes `=` only, so a following flag can never
         // be swallowed as the FILE.
         let cli = Cli::try_parse_from(["acq", "refresh", "--apply", "--json"]).unwrap();

@@ -342,6 +342,11 @@ pub(crate) struct PlanParams {
     /// them.
     #[schemars(with = "Option<Value>")]
     pub(crate) selection: Option<acquisition_plan::PlanSelection>,
+    /// A budget of requests, one or more: the plan keeps its first this
+    /// many actions, likeliest changed first, and `budget.left_out` counts
+    /// the rest. Given where the plan is compiled; apply_plan applies it
+    /// as cut.
+    pub(crate) max_requests: Option<std::num::NonZeroU64>,
     #[schemars(description = ACCOUNT)]
     pub(crate) account: Option<String>,
 }
@@ -353,9 +358,6 @@ pub(crate) struct ApplyParams {
     /// field). Re-validated here; a tampered or hand-built envelope will
     /// not parse.
     pub(crate) plan: Value,
-    /// Refuse at admission — before any child job exists — if the plan
-    /// authorizes more logical requests than this.
-    pub(crate) max_requests: Option<u64>,
     #[schemars(description = ACCOUNT)]
     pub(crate) account: Option<String>,
 }
