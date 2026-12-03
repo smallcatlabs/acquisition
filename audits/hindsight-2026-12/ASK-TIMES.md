@@ -139,3 +139,48 @@ allocator.
 | 113,000 | counted by class | `--count class` | 113,000 | 135 | 124–143 | 769 | `569fd2e99256` |
 | 113,000 | priced | `has:priced` | 14,125 | 109 | 97.5–115 | 745 | `6ce47beae1c3` |
 | 113,000 | sorted by a line's number | `'"# to maximum Life">=90' --sort 'line("# to maximum Life").arg1' --desc` | 3,436 | 107 | 106–119 | 739 | `bfdaccf95372` |
+
+## Stage 1 on a Mac: 2026-12-03
+
+The owner's run on his own machine, a 32 GB MacBook Air with Apple's
+M4 (four performance cores and six efficiency cores), the first block
+taken on macOS and the first not on the machine of the blocks above.
+The tree is stage 1's close but for documents. Every mark at both
+sizes is the mark of the block above, so the two systems give one
+answer to each ask. At 44,000 items the eight asks are 54.4 to 69.7
+ms and one landed tab 5.0 ms, inside the stage's bars as on Linux; the
+first ask of a world is 976 ms against 613 on the 24 cores there.
+
+He ran the tool at two more commits the same day, `607f3f99` and its
+child `5e5e9fcc`, which differ by `acq`'s allocator alone (C213). At
+44,000 items the eight asks' medians were 63.1 to 127 ms on the
+system's allocator and 56.4 to 117 ms through mimalloc, each ask at
+0.85 to 0.92 of its time, the peak 302 MB and 291 MB, the first ask
+1,126 ms and 985 ms, and every mark the same. On Linux with glibc the
+same pair gave 0.47 to 0.62.
+
+`tools/ask-times.py` at `7dd0e628`, 10 cores, 8 runs an ask; times in ms, memory in MB.
+
+| Items | Tabs | Ingest, s | Facts file | First ask | Warm medians | Peak memory | A holder's load | One landed tab |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 44,000 | 440 | 3.3 | 82 | 976 | 54.4–69.7 | 295 | 69.6 | 5.0 |
+| 113,000 | 1,130 | 9.1 | 212 | 1,916 | 122–160 | 715 | 121 | 10.5 |
+
+| Items | Ask | `acq --json search --realm pc --limit 10` and | Matched | Median | Range | Peak memory | Answer |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | --- |
+| 44,000 | the empty query |  | 44,000 | 58.7 | 58.3–61.2 | 295 | `a3ccd480f645` |
+| 44,000 | a line's number | `'"# to maximum Life">=90'` | 1,338 | 56.7 | 56.0–57.0 | 290 | `1a9c9e435a33` |
+| 44,000 | a computed total | `'pseudo.total_ele_res>=80'` | 692 | 68.3 | 67.2–68.7 | 295 | `8c72868071ea` |
+| 44,000 | facts alone | `'rarity=rare ilvl>=84'` | 2,690 | 54.7 | 53.8–55.3 | 289 | `9385b5f161eb` |
+| 44,000 | a pattern over all text | `'text~"explo(de\|sion)s?"'` | 1,052 | 61.9 | 61.6–63.7 | 290 | `57cec4f5ad94` |
+| 44,000 | counted by class | `--count class` | 44,000 | 69.7 | 69.4–70.1 | 293 | `72c9326f5afb` |
+| 44,000 | priced | `has:priced` | 5,500 | 54.4 | 54.0–54.7 | 289 | `844aff3529d3` |
+| 44,000 | sorted by a line's number | `'"# to maximum Life">=90' --sort 'line("# to maximum Life").arg1' --desc` | 1,338 | 57.9 | 57.3–59.0 | 289 | `c3463c2ad1ec` |
+| 113,000 | the empty query |  | 113,000 | 133 | 132–134 | 715 | `23e534987ab1` |
+| 113,000 | a line's number | `'"# to maximum Life">=90'` | 3,436 | 128 | 127–129 | 703 | `48b1797e0c76` |
+| 113,000 | a computed total | `'pseudo.total_ele_res>=80'` | 1,836 | 153 | 151–154 | 708 | `3fb36dc4a24b` |
+| 113,000 | facts alone | `'rarity=rare ilvl>=84'` | 7,035 | 124 | 123–127 | 703 | `6c4a87f4cfc5` |
+| 113,000 | a pattern over all text | `'text~"explo(de\|sion)s?"'` | 2,635 | 143 | 139–145 | 703 | `b7ef6d2e203e` |
+| 113,000 | counted by class | `--count class` | 113,000 | 160 | 159–170 | 714 | `569fd2e99256` |
+| 113,000 | priced | `has:priced` | 14,125 | 122 | 121–125 | 702 | `6ce47beae1c3` |
+| 113,000 | sorted by a line's number | `'"# to maximum Life">=90' --sort 'line("# to maximum Life").arg1' --desc` | 3,436 | 130 | 128–130 | 704 | `bfdaccf95372` |
