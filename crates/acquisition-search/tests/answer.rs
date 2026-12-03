@@ -2497,3 +2497,141 @@ fn c204_a_scope_of_places_lists_its_own_listing_age() {
         .collect();
     assert_eq!(seen, [json!(100), json!(100)]);
 }
+
+// ---- an answer on several workers ----------------------------------------------------------
+
+/// One tab of pc Standard holding `items`, each at its own cell in the
+/// order given, so the corpus holds them in that order.
+fn one_tab(items: Vec<Value>) -> Corpus {
+    let mut s = store();
+    list_tabs(&mut s, "pc", "Standard", json!([tab("t1", "Rings")]), 10);
+    let items = items
+        .into_iter()
+        .enumerate()
+        .map(|(x, mut body)| {
+            body["x"] = json!(x);
+            body
+        })
+        .collect();
+    fetch_tab(&mut s, "pc", "Standard", "t1", "Rings", items, 20);
+    load(&s, Some("pc"))
+}
+
+/// An answer evaluated on several workers is the one pass's, whole: over
+/// a scope of no item, where it still has the query's shape, every term
+/// counted at nothing; and over two places named with a matching item in
+/// the place between them, which is no run's.
+#[test]
+fn an_answer_on_several_workers_is_the_one_pass_over_any_scope() {
+    let empty = load(&store(), Some("pc"));
+    let a = on_workers(&empty, &request(WORKED), &[2, 3, 8]).unwrap();
+    assert_eq!(a["total"]["matched"], 0);
+    let terms = a["terms"].as_array().unwrap();
+    assert_eq!(terms.len(), 5);
+    assert!(terms.iter().all(|t| counts(t) == [0, 0, 0, 0]), "{terms:?}");
+
+    // t1's r1, r2 and r4, then t2's r3, then t3's magic m1
+    let corpus = load(&three_tabs(), Some("pc"));
+    let between: Request = serde_json::from_value(json!({
+        "scope": { "realm": "pc", "places": [
+            { "kind": "stash", "id": "t1", "league": "Standard" },
+            { "kind": "stash", "id": "t3", "league": "Standard" },
+        ] },
+        "query": { "text": "rarity=rare" },
+    }))
+    .unwrap();
+    for workers in [2, 3, 4, 8] {
+        let a = on_workers(&corpus, &between, &[workers]).unwrap();
+        assert_eq!(in_order(&a), ["r1", "r2", "r4"]);
+        assert_eq!(counts(&a["terms"][0]), [3, 1, 0, 0]);
+    }
+}
+
+/// Two kinds of reason an item is undecided, met on four rings at two
+/// workers: the class of a base no table holds on the first and the
+/// last, one in each run, and an implicit array that is none on the
+/// third, the second run's first. Each is said once, in the order one
+/// pass meets them, the class first, and its example is the first item
+/// that met it — the first run's, never the second's.
+#[test]
+fn an_undecided_reason_met_in_two_runs_is_said_once_by_its_first_item() {
+    let mystery = |id: &str| {
+        item(
+            id,
+            &format!("Ring {id}"),
+            "Mystery Ring",
+            "Rare",
+            json!({ "explicitMods": lines(&[95], 65) }),
+        )
+    };
+    let corpus = one_tab(vec![
+        mystery("u0"),
+        ring("u1", "Rare", json!({ "explicitMods": lines(&[95], 65) })),
+        ring(
+            "u2",
+            "Rare",
+            json!({ "implicitMods": "unreadable", "explicitMods": lines(&[95], 65) }),
+        ),
+        mystery("u3"),
+    ]);
+    for workers in [2, 3, 4, 5] {
+        let a = on_workers(&corpus, &request(WORKED), &[workers]).unwrap();
+        assert_eq!(in_order(&a), ["u1"]);
+        assert_eq!(a["total"]["undecided"]["count"], 3);
+        let why: Vec<(&Value, &Value)> = a["total"]["undecided_reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| (&r["unread"], &r["example"]["id"]))
+            .collect();
+        assert_eq!(
+            why,
+            [
+                (&json!("the class: base not in the table"), &json!("u0")),
+                (&json!("implicit lines"), &json!("u2")),
+            ],
+            "{workers} workers"
+        );
+    }
+}
+
+/// What a term's selector resolved to, at two workers over four rings: a
+/// fire resistance on the first and the third, one in each run, and a
+/// cold resistance on the last alone. Each value is counted by the items
+/// that carry it over the whole scope, as one pass counts it.
+#[test]
+fn a_resolved_value_met_in_two_runs_counts_the_items_of_both() {
+    let corpus = one_tab(vec![
+        ring(
+            "v0",
+            "Rare",
+            json!({ "explicitMods": ["+30% to Fire Resistance"] }),
+        ),
+        ring(
+            "v1",
+            "Rare",
+            json!({ "explicitMods": ["+30 to maximum Life"] }),
+        ),
+        ring(
+            "v2",
+            "Rare",
+            json!({ "explicitMods": ["+20% to Fire Resistance"] }),
+        ),
+        ring(
+            "v3",
+            "Rare",
+            json!({ "explicitMods": ["+25% to Cold Resistance"] }),
+        ),
+    ]);
+    for workers in [2, 3, 4] {
+        let a = on_workers(&corpus, &request("line(template:resistance)"), &[workers]).unwrap();
+        assert_eq!(
+            a["terms"][0]["resolved"]["values"],
+            json!([
+                { "value": "#% to Fire Resistance", "items": 2 },
+                { "value": "#% to Cold Resistance", "items": 1 },
+            ]),
+            "{workers} workers"
+        );
+    }
+}

@@ -23,6 +23,10 @@
 //! matches, every term's four counts by their members, and what each row
 //! sorts by are compared.
 //!
+//! And the workers: a query asked over the same items on several
+//! workers, each a run of them, is the one pass's answer, whole — at two,
+//! three and eight, and at more than the items.
+//!
 //! What this cannot see: a fault every spelling shares. That is the
 //! hand-counted tests' and the completion property's.
 
@@ -343,6 +347,26 @@ proptest! {
         all.extend(bodies.iter().map(Body::json));
         let (corpus, scope) = fixture(all);
         check(&corpus, &scope, &q, &sort, desc, seed).map_err(TestCaseError::fail)?;
+    }
+}
+
+proptest! {
+    #![proptest_config(config(64, 256))]
+    #[test]
+    fn an_answer_on_several_workers_is_the_one_pass(
+        q in query(true), sort in sort(), desc in any::<bool>(), limit in 0usize..12,
+        bodies in proptest::collection::vec(body(true), 0..12), anchored in any::<bool>(),
+    ) {
+        let mut all = if anchored { anchors() } else { Vec::new() };
+        all.extend(bodies.iter().map(Body::json));
+        let (corpus, _) = fixture(all);
+        let sort = sort_text(&sort, Spelling::Authored);
+        let request = request(&q_text(&q, Spelling::Authored), sort.as_deref(), desc, limit);
+        let request: acquisition_search::Request = serde_json::from_value(request)
+            .map_err(|e| TestCaseError::fail(e.to_string()))?;
+        let items = corpus.items().len();
+        common::on_workers(&corpus, &request, &[2, 3, 8, items + 1])
+            .map_err(TestCaseError::fail)?;
     }
 }
 

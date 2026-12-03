@@ -589,6 +589,40 @@ fn c119_an_ambiguous_clause_says_what_its_other_reading_adds_and_drops() {
     assert_eq!(met, carried, "rows whose reading no fixture reads");
 }
 
+/// C119 on several workers: what each fixture's other reading adds and
+/// drops is counted against each item's truth under the query as run,
+/// and asked on two workers, on three and on one an item, the answer is
+/// the one pass's, whole. A fixture's items lie by id, its fails before
+/// its matches, so its runs hold truths that differ: one run's taken for
+/// another's would count an add or a drop on the wrong item. Each
+/// fixture C119 asks of its items holds both.
+#[test]
+fn c119_an_other_reading_on_several_workers_is_the_one_pass() {
+    let mut asked = 0;
+    for case in &cases() {
+        if case.others.is_empty() || (case.matches.is_empty() && case.fails.is_empty()) {
+            continue;
+        }
+        assert!(
+            !case.matches.is_empty() && !case.fails.is_empty(),
+            "{}: a fixture of matches alone or fails alone",
+            case.name
+        );
+        let corpus = load(&store_of(case), Some("pc"));
+        let request: acquisition_search::Request = serde_json::from_value(json!({
+            "scope": { "realm": "pc" },
+            "query": { "trade": input(case) },
+            "view": { "rows": { "limit": 0 } },
+        }))
+        .unwrap();
+        let items = corpus.items().len();
+        on_workers(&corpus, &request, &[2, 3, items])
+            .unwrap_or_else(|e| panic!("{}: {e}", case.name));
+        asked += 1;
+    }
+    assert!(asked >= 3, "{asked} fixtures asked");
+}
+
 /// C113: one test walks the catalogue — every row is read by some
 /// fixture's report, or is one the decoder holds or the empty group,
 /// which a fixture shows by what it covers; and a PoE2 URL is refused by

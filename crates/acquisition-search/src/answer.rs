@@ -2565,7 +2565,7 @@ pub fn indices(
     let BoundView::Rows { sort, desc, .. } = &view else {
         return Ok(vec![None; ids.len()]);
     };
-    let Matching { matches, .. } = matching(corpus, &query, &scope);
+    let Matching { matches, .. } = matching(corpus, &query, &scope, None);
     let order = ordered(corpus, &matches, sort.as_ref().map(|(_, key)| key), *desc);
     let mut at: HashMap<&str, usize> = HashMap::with_capacity(ids.len());
     for (n, m) in order.iter().enumerate() {
@@ -2604,9 +2604,122 @@ thread_local! {
     pub(crate) static EVALUATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-fn matching(corpus: &Corpus, query: &Query, at: &[usize]) -> Matching {
+/// [`Matching`] of `query` over the items at `at`, on `workers` workers,
+/// or on as many as [`workers_for`] gives where none is named: `at` cut
+/// into as many runs of consecutive items, none empty ([`runs`]), each
+/// evaluated as one pass evaluates it ([`evaluated`]) and the runs joined
+/// in their order ([`Matching::join`]), which gives what one pass over
+/// `at` gives, field by field. A scope of no item is one run of nothing,
+/// so what comes back has the query's shape. Counted once a call on the
+/// caller's thread (`EVALUATIONS`).
+fn matching(corpus: &Corpus, query: &Query, at: &[usize], workers: Option<usize>) -> Matching {
     #[cfg(test)]
     EVALUATIONS.with(|n| n.set(n.get() + 1));
+    let workers = workers.unwrap_or_else(|| workers_for(at.len()));
+    let runs = runs(at, workers);
+    let Some((first, later)) = runs.split_first() else {
+        return evaluated(corpus, query, at);
+    };
+    let mut joined = evaluated(corpus, query, first);
+    for run in later {
+        joined.join(evaluated(corpus, query, run));
+    }
+    joined
+}
+
+/// The fewest items a run is given by [`workers_for`]: a scope of fewer
+/// than twice as many is one pass.
+const LEAST_RUN: usize = 2048;
+
+/// How many workers evaluate a query over `items` items in scope
+/// ([`matching`]): the lesser of what a load decodes that many places on
+/// (`kept::workers_for`) and the runs of [`LEAST_RUN`] the items fill,
+/// and never under one. Every evaluation takes this but one a test or the
+/// measurement gives its own count ([`answer_on`]).
+fn workers_for(items: usize) -> usize {
+    crate::kept::workers_for(items)
+        .min(items / LEAST_RUN)
+        .max(1)
+}
+
+/// `at` cut into `workers` runs of consecutive items, clamped to one run
+/// an item and to one run at least: the first runs one item longer than
+/// the rest where the items do not divide evenly, none empty but the one
+/// run of a scope of no item.
+fn runs(at: &[usize], workers: usize) -> Vec<&[usize]> {
+    let workers = workers.clamp(1, at.len().max(1));
+    let (each, longer) = (at.len() / workers, at.len() % workers);
+    let mut rest = at;
+    (0..workers)
+        .map(|n| {
+            let (run, after) = rest.split_at(each + usize::from(n < longer));
+            rest = after;
+            run
+        })
+        .collect()
+}
+
+impl Matching {
+    /// This run's matching followed by `later`'s, the run after it: what
+    /// one pass over both gives. Counts are added; a selector picked
+    /// where either picked; each resolved value's items added; the
+    /// matches and the truths end to end; a reason kept where none before
+    /// it has its kind, so its example is the earliest item; and the
+    /// parts counted until the first match, which one pass stops at, so
+    /// `later`'s only while this holds no match.
+    fn join(&mut self, later: Matching) {
+        let Matching {
+            matches,
+            tallies,
+            together,
+            picked,
+            carried,
+            reasons,
+            n_undecided,
+            truths,
+            part_matched,
+        } = later;
+        if self.matches.is_empty() {
+            for (mine, theirs) in self.part_matched.iter_mut().zip(part_matched) {
+                *mine += theirs;
+            }
+        }
+        for (mine, theirs) in self.tallies.iter_mut().zip(tallies) {
+            for (mine, theirs) in mine.iter_mut().zip(theirs) {
+                *mine += theirs;
+            }
+        }
+        for (mine, theirs) in self.together.iter_mut().zip(together) {
+            *mine += theirs;
+        }
+        for (mine, theirs) in self.picked.iter_mut().zip(picked) {
+            *mine |= theirs;
+        }
+        for (mine, theirs) in self.carried.iter_mut().zip(carried) {
+            if let (Some(mine), Some(theirs)) = (mine, theirs) {
+                for (value, items) in theirs {
+                    *mine.entry(value).or_default() += items;
+                }
+            }
+        }
+        for reason in reasons {
+            if !self
+                .reasons
+                .iter()
+                .any(|r| r.reason.unread == reason.reason.unread)
+            {
+                self.reasons.push(reason);
+            }
+        }
+        self.n_undecided += n_undecided;
+        self.matches.extend(matches);
+        self.truths.extend(truths);
+    }
+}
+
+/// One pass of [`matching`] over a run of `at`: every term of `query`
+/// over every item, in the query's order, then the tree.
+fn evaluated(corpus: &Corpus, query: &Query, at: &[usize]) -> Matching {
     // every term over every item, then the tree
     let n_terms = query.terms.len();
     let mut tallies = vec![[0usize; 4]; n_terms];
@@ -2896,6 +3009,30 @@ pub(crate) fn matched_at(
     corpus: &Corpus,
     request: &Request,
 ) -> Result<(Answer, Vec<usize>), SearchError> {
+    matched_on(corpus, request, None)
+}
+
+/// The answer to `request` evaluated on `workers` workers, honoured down
+/// to one item a run and clamped to the items in scope, its ages said at
+/// `now` ([`Answer::aged`]): one worker is the one pass, and every count
+/// gives the same answer. For the tests and the measurement alone; every
+/// other caller is [`answer`], whose count is the crate's own rule.
+pub fn answer_on(
+    corpus: &Corpus,
+    request: &Request,
+    workers: usize,
+    now: i64,
+) -> Result<Answer, SearchError> {
+    matched_on(corpus, request, Some(workers)).map(|(answer, _)| answer.aged(now))
+}
+
+/// [`matched_at`] on `workers` workers, the rule's where none is named
+/// ([`matching`]).
+fn matched_on(
+    corpus: &Corpus,
+    request: &Request,
+    workers: Option<usize>,
+) -> Result<(Answer, Vec<usize>), SearchError> {
     let prepared = prepare(corpus, request)?;
     let scope = prepared.at(corpus);
     let Prepared {
@@ -2929,7 +3066,7 @@ pub(crate) fn matched_at(
         n_undecided,
         truths,
         part_matched,
-    } = matching(corpus, &query, &scope);
+    } = matching(corpus, &query, &scope, workers);
     let view = view.stacked(|key| {
         matches
             .iter()
@@ -4607,4 +4744,98 @@ pub fn trade_realm(trade: &str) -> Option<String> {
     .ok()
     .and_then(|read| read.realm)
     .map(|realm| realm.as_str().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use acquisition_store::{Annotations, Endpoint, Store};
+    use serde_json::{Value, json};
+
+    use super::{Request, matching};
+    use crate::corpus::Corpus;
+
+    /// Nine rings in one tab, as they lie: a rare of item level 84, two
+    /// magic, a magic of 95, the one match (a rare of 95), and four more
+    /// rares of 84. Cut into three runs of three, the first match is the
+    /// middle run's and the last run holds the first part again: one pass
+    /// counts each part over the items up to and with the first match,
+    /// and so do the runs joined — the last run's rare counted in no
+    /// part, and the middle run's after its match in none either.
+    #[test]
+    fn the_parts_are_counted_through_the_first_match_and_no_further() {
+        let mut s = Store::open_memory().unwrap();
+        s.record(
+            &Endpoint::Profile,
+            &json!({}),
+            200,
+            &json!({ "uuid": "u-1", "name": "A" }),
+            1,
+        )
+        .unwrap();
+        s.record(
+            &Endpoint::Stashes {
+                realm: "pc".into(),
+                league: "Standard".into(),
+            },
+            &json!({ "realm": "pc", "league": "Standard" }),
+            200,
+            &json!({ "stashes": [{ "id": "t1", "name": "Rings", "type": "PremiumStash" }] }),
+            2,
+        )
+        .unwrap();
+        let rings: Vec<Value> = [
+            ("Rare", 84),
+            ("Magic", 84),
+            ("Magic", 84),
+            ("Magic", 95),
+            ("Rare", 95),
+            ("Rare", 84),
+            ("Rare", 84),
+            ("Rare", 84),
+            ("Rare", 84),
+        ]
+        .iter()
+        .enumerate()
+        .map(|(x, (rarity, ilvl))| {
+            json!({ "id": format!("r{x}"), "name": "Doom Loop", "typeLine": "Iron Ring",
+                    "baseType": "Iron Ring", "rarity": rarity, "frameTypeId": rarity,
+                    "identified": true, "ilvl": ilvl, "x": x, "y": 0 })
+        })
+        .collect();
+        s.record(
+            &Endpoint::Stash {
+                realm: "pc".into(),
+                league: "Standard".into(),
+                id: "t1".into(),
+                sub: None,
+            },
+            &json!({ "realm": "pc", "league": "Standard", "id": "t1" }),
+            200,
+            &json!({ "stash": { "id": "t1", "name": "Rings", "type": "PremiumStash", "items": rings } }),
+            3,
+        )
+        .unwrap();
+        let intent = Annotations::open_memory_for("u-1").unwrap();
+        let corpus = Corpus::load(&s, &intent, None).unwrap();
+        let query = Request {
+            query: crate::answer::QueryInput {
+                text: Some("rarity=rare ilvl>=90".to_string()),
+                ..Default::default()
+            },
+            ..Request::default()
+        }
+        .bind()
+        .unwrap();
+        let at: Vec<usize> = (0..corpus.items.len()).collect();
+        let ids: Vec<&str> = at
+            .iter()
+            .map(|n| corpus.items[*n].item.facts.id.as_str())
+            .collect();
+        assert_eq!(ids, ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8"]);
+        let one = matching(&corpus, &query, &at, Some(1));
+        assert_eq!(one.matches.len(), 1);
+        // the rare r0 and r4; the item level r3 and r4
+        assert_eq!(one.part_matched, [2, 2]);
+        assert_eq!(matching(&corpus, &query, &at, Some(3)).part_matched, [2, 2]);
+    }
 }
