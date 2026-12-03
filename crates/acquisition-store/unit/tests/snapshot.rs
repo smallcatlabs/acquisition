@@ -1133,3 +1133,129 @@ fn the_pricing_snapshot_carries_notes_and_buyout_rows_verbatim_and_live_items_on
     );
     assert_eq!(hc.buyouts.len(), 5);
 }
+
+/// The pricing frame is the pricing snapshot but its items and its tabs'
+/// counts (C108, what the search's join reads): the same account, bases,
+/// tabs, characters — the realm's league-less one under every league —
+/// and rows, read by statements that name no item row, as an authorizer
+/// on the connection records every table each statement reads. The
+/// snapshot under the same recorder names `items`, so the recorder sees
+/// a read of them where one is made.
+#[test]
+fn the_pricing_frame_is_the_snapshot_but_its_items_and_reads_no_item_row() {
+    use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+    use std::sync::{Arc, Mutex};
+    let mut s = store();
+    let mut a = Annotations::open_memory_for("u-1").unwrap();
+    s.record(
+        &listing_ep(),
+        &json!({}),
+        200,
+        &json!({ "stashes": [
+            { "id": "f1", "name": "Folder", "type": "Folder", "index": 0,
+              "children": [ { "id": "c1", "name": "~price 3 chaos", "type": "PremiumStash", "index": 1, "metadata": { "public": true } } ] },
+            { "id": "m1", "name": "Maps", "type": "MapStash", "index": 2 } ] }),
+        100,
+    )
+    .unwrap();
+    let mut noted = item("i-noted");
+    noted["note"] = json!("~price 5 chaos");
+    s.record(
+        &stash_ep("c1", None),
+        &json!({}),
+        200,
+        &json!({ "stash": { "id": "c1", "name": "~price 3 chaos", "type": "PremiumStash",
+                            "items": [ noted, item("i-plain") ] } }),
+        110,
+    )
+    .unwrap();
+    list_characters(
+        &mut s,
+        "pc",
+        json!([ { "id": "ch-1", "name": "Exile", "league": "Standard" },
+                { "id": "ch-0", "name": "Nowhere" },
+                { "id": "ch-2", "name": "Elsewhere", "league": "Hardcore" } ]),
+        130,
+    );
+    fetch_character(
+        &mut s,
+        "pc",
+        json!({ "id": "ch-1", "name": "Exile", "league": "Standard", "equipment": [ item("i-worn") ], "inventory": [] }),
+        140,
+    );
+    use crate::annotations::test_kinds::{Buyout, via_test};
+    a.put::<Buyout>(
+        "tab",
+        "pc/c1",
+        &json!({ "version": 1, "type": "ignore" }),
+        None,
+        &via_test(),
+    )
+    .unwrap();
+
+    let read: Arc<Mutex<Vec<String>>> = Arc::default();
+    let into = read.clone();
+    s.conn
+        .authorizer(Some(move |ctx: AuthContext<'_>| {
+            if let AuthAction::Read { table_name, .. } = ctx.action {
+                into.lock().unwrap().push(table_name.to_string());
+            }
+            Authorization::Allow
+        }))
+        .unwrap();
+    for league in ["Standard", "Hardcore", ""] {
+        read.lock().unwrap().clear();
+        let frame = s.pricing_frame("pc", league, &a).unwrap();
+        let tables = std::mem::take(&mut *read.lock().unwrap());
+        assert!(tables.iter().any(|t| t == "tabs"), "{tables:?}");
+        assert!(!tables.iter().any(|t| t == "items"), "{league}: {tables:?}");
+        let snap = s.pricing_snapshot("pc", league, &a).unwrap();
+        let tables = std::mem::take(&mut *read.lock().unwrap());
+        assert!(tables.iter().any(|t| t == "items"), "{tables:?}");
+        let PricingSnapshot {
+            account_uuid,
+            account_name,
+            realm,
+            league: of,
+            taken_at: _,
+            stash_listing,
+            tabs,
+            character_listing,
+            characters,
+            items: _,
+            buyouts,
+            unreadable_buyouts,
+        } = snap;
+        assert_eq!(
+            frame,
+            PricingFrame {
+                account_uuid,
+                account_name,
+                realm,
+                league: of,
+                taken_at: frame.taken_at,
+                stash_listing,
+                tabs: tabs.iter().map(TabSnapshot::uncounted).collect(),
+                character_listing,
+                characters,
+                buyouts,
+                unreadable_buyouts,
+            },
+            "{league}"
+        );
+    }
+    let frame = s.pricing_frame("pc", "Standard", &a).unwrap();
+    assert_eq!(
+        frame.tabs.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+        ["f1", "c1", "m1"]
+    );
+    assert_eq!(
+        frame
+            .characters
+            .iter()
+            .map(|c| c.id.as_str())
+            .collect::<Vec<_>>(),
+        ["ch-0", "ch-1"]
+    );
+    assert_eq!(frame.buyouts.len(), 1);
+}
