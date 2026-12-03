@@ -88,3 +88,54 @@ the tree while it ran.
 | 113,000 | counted by class | `--count class` | 113,000 | 2,634 | 2,598–2,813 | 1,231 | `569fd2e99256` |
 | 113,000 | priced | `has:priced` | 14,125 | 2,608 | 2,569–2,819 | 1,231 | `6ce47beae1c3` |
 | 113,000 | sorted by a line's number | `'"# to maximum Life">=90' --sort 'line("# to maximum Life").arg1' --desc` | 3,436 | 2,687 | 2,636–2,757 | 1,231 | `bfdaccf95372` |
+
+## Stage 1's close: 2026-12-03
+
+Stage 1 keeps what each location's rows derive to beside the facts, a
+holder makes its next corpus from the one it holds, the decode and the
+evaluation run on workers, and `acq` allocates through mimalloc. All
+24 answers are the ones of the block above, by their marks. At 44,000
+items the eight asks are 50.5 to 66.6 ms against 1,001 to 1,059, one
+landed tab 5.6 ms against 814, and the peak 319 to 350 MB against 495:
+the stage's bars, 100 ms and 10 ms, are met there. At 113,000 they are
+not: 105 to 135 ms and 12.8 ms. The first ask of a world, which
+derives every location, is 613 ms against 1,020. The ingest is half
+again as long, 2.9 s against 1.9, since it now digests each location's
+items, and the kept file stood at 49 MB beside the facts' 82 after the
+run. The holder's two columns are the example's, on the system's
+allocator.
+
+`tools/ask-times.py` at `0f30933c`, 24 cores, 8 runs an ask; times in ms, memory in MB.
+
+| Items | Tabs | Ingest, s | Facts file | First ask | Warm medians | Peak memory | A holder's load | One landed tab |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 22,600 | 226 | 1.4 | 42 | 357 | 31.5–41.5 | 211 | 46.7 | 4.0 |
+| 44,000 | 440 | 2.9 | 82 | 613 | 50.5–66.6 | 350 | 79.7 | 5.6 |
+| 113,000 | 1,130 | 8.3 | 212 | 1,514 | 105–135 | 772 | 181 | 12.8 |
+
+| Items | Ask | `acq --json search --realm pc --limit 10` and | Matched | Median | Range | Peak memory | Answer |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | --- |
+| 22,600 | the empty query |  | 22,600 | 36.3 | 35.2–37.4 | 210 | `92c00e2913bc` |
+| 22,600 | a line's number | `'"# to maximum Life">=90'` | 687 | 32.7 | 31.9–33.8 | 194 | `827d02f52150` |
+| 22,600 | a computed total | `'pseudo.total_ele_res>=80'` | 328 | 40.9 | 40.5–41.8 | 211 | `2765349a15c0` |
+| 22,600 | facts alone | `'rarity=rare ilvl>=84'` | 1,345 | 31.5 | 26.3–32.7 | 193 | `04ce7cce3474` |
+| 22,600 | a pattern over all text | `'text~"explo(de\|sion)s?"'` | 559 | 37.1 | 36.1–37.9 | 200 | `fb88a50777e0` |
+| 22,600 | counted by class | `--count class` | 22,600 | 41.5 | 40.3–43.6 | 210 | `f881705ffc9e` |
+| 22,600 | priced | `has:priced` | 2,825 | 33.4 | 31.6–34.0 | 198 | `3e1a596a368a` |
+| 22,600 | sorted by a line's number | `'"# to maximum Life">=90' --sort 'line("# to maximum Life").arg1' --desc` | 687 | 34.3 | 33.7–34.6 | 195 | `733fb62f2760` |
+| 44,000 | the empty query |  | 44,000 | 59.1 | 50.7–60.3 | 350 | `a3ccd480f645` |
+| 44,000 | a line's number | `'"# to maximum Life">=90'` | 1,338 | 50.5 | 48.1–57.1 | 321 | `1a9c9e435a33` |
+| 44,000 | a computed total | `'pseudo.total_ele_res>=80'` | 692 | 61.7 | 53.7–67.3 | 337 | `8c72868071ea` |
+| 44,000 | facts alone | `'rarity=rare ilvl>=84'` | 2,690 | 54.5 | 50.5–58.2 | 320 | `9385b5f161eb` |
+| 44,000 | a pattern over all text | `'text~"explo(de\|sion)s?"'` | 1,052 | 60.9 | 58.4–65.3 | 326 | `57cec4f5ad94` |
+| 44,000 | counted by class | `--count class` | 44,000 | 66.6 | 61.2–69.8 | 350 | `72c9326f5afb` |
+| 44,000 | priced | `has:priced` | 5,500 | 52.1 | 51.0–56.6 | 322 | `844aff3529d3` |
+| 44,000 | sorted by a line's number | `'"# to maximum Life">=90' --sort 'line("# to maximum Life").arg1' --desc` | 1,338 | 55.6 | 49.9–58.0 | 319 | `c3463c2ad1ec` |
+| 113,000 | the empty query |  | 113,000 | 121 | 114–124 | 772 | `23e534987ab1` |
+| 113,000 | a line's number | `'"# to maximum Life">=90'` | 3,436 | 105 | 104–109 | 748 | `48b1797e0c76` |
+| 113,000 | a computed total | `'pseudo.total_ele_res>=80'` | 1,836 | 132 | 118–145 | 752 | `3fb36dc4a24b` |
+| 113,000 | facts alone | `'rarity=rare ilvl>=84'` | 7,035 | 108 | 97.5–115 | 748 | `6c4a87f4cfc5` |
+| 113,000 | a pattern over all text | `'text~"explo(de\|sion)s?"'` | 2,635 | 121 | 110–127 | 748 | `b7ef6d2e203e` |
+| 113,000 | counted by class | `--count class` | 113,000 | 135 | 124–143 | 769 | `569fd2e99256` |
+| 113,000 | priced | `has:priced` | 14,125 | 109 | 97.5–115 | 745 | `6ce47beae1c3` |
+| 113,000 | sorted by a line's number | `'"# to maximum Life">=90' --sort 'line("# to maximum Life").arg1' --desc` | 3,436 | 107 | 106–119 | 739 | `bfdaccf95372` |
