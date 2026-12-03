@@ -809,6 +809,9 @@ fn authority(plan: &RefreshPlan) -> String {
 /// ruling's), so the line says only what is true of both: its fetch lists
 /// any pages it has, and a fetch that lists none means none. It never
 /// says to apply and select again, which looped over a tab with none.
+/// Nor is it said of any tab of a plan whose budget left anything out
+/// (C42): the plan's actions are then not all it knows of, and a page on
+/// record the budget cut would read as none.
 fn pages_awaiting(plan: &RefreshPlan) -> String {
     let mut out = String::new();
     // C76: the selection's listing is refreshed beside its fetches, and a
@@ -827,7 +830,9 @@ fn pages_awaiting(plan: &RefreshPlan) -> String {
     }) {
         out.push_str("the listing is fetched beside the selection: what it newly lists takes the next plan\n");
     }
-    if !plan.basis.selection.as_ref().is_some_and(|s| s.deep) {
+    if !plan.basis.selection.as_ref().is_some_and(|s| s.deep)
+        || plan.budget.is_some_and(|b| b.left_out > 0)
+    {
         return out;
     }
     for action in &plan.actions {
@@ -1321,10 +1326,13 @@ fn render_grouped_actions(actions: &[RefreshAction], suppress_reasons: bool) -> 
         tabs.clear();
         substashes.clear();
     };
+    // Each kind is counted across the whole plan, so the view reads the
+    // same however the plan's order (C42) interleaves tabs and characters:
+    // the listings in the plan's order, then the tabs, their substashes and
+    // the characters, each one group.
     for action in actions {
         match action {
             RefreshAction::ListStashes { reason, .. } => {
-                flush_tabs(&mut rows, &mut tabs, &mut substashes);
                 rows.push((
                     2,
                     "list stashes".into(),
@@ -1354,7 +1362,6 @@ fn render_grouped_actions(actions: &[RefreshAction], suppress_reasons: bool) -> 
                 parent: Some(parent),
             }),
             RefreshAction::ListCharacters { reason, .. } => {
-                flush_tabs(&mut rows, &mut tabs, &mut substashes);
                 rows.push((
                     2,
                     "list characters".into(),
@@ -1372,7 +1379,6 @@ fn render_grouped_actions(actions: &[RefreshAction], suppress_reasons: bool) -> 
                 reason,
                 ..
             } => {
-                flush_tabs(&mut rows, &mut tabs, &mut substashes);
                 characters.push(Entity {
                     label: format!("{id}  {}", compact_label(name)),
                     reason,
@@ -1999,7 +2005,7 @@ mod tests {
     use super::*;
     use acquisition_store::{
         AnnotationRow, ListingBasis, RefreshSnapshot, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
-        SYNC_POLICY_SCOPE,
+        SYNC_POLICY_SCOPE, TabSnapshot,
     };
 
     fn example() -> Value {
@@ -2008,7 +2014,13 @@ mod tests {
 
     /// A plan with no store behind it, compiled through the layer.
     fn tiny_plan() -> RefreshPlan {
-        let snapshot = RefreshSnapshot {
+        acquisition_verbs::refresh::compile("mock", &tiny_snapshot(), "Alice#1234", 2_000, None)
+            .unwrap()
+    }
+
+    /// The facts [`tiny_plan`] compiles from: a policy and nothing else.
+    fn tiny_snapshot() -> RefreshSnapshot {
+        RefreshSnapshot {
             account_uuid: "u-cli".into(),
             account_name: Some("Alice#1234".into()),
             realm: "pc".into(),
@@ -2034,8 +2046,7 @@ mod tests {
             }),
             response_watermark: 0,
             fetches: Default::default(),
-        };
-        acquisition_verbs::refresh::compile("mock", &snapshot, "Alice#1234", 2_000, None).unwrap()
+        }
     }
 
     /// The CLI's own flag check, before the layer's staleness gate:
@@ -2185,6 +2196,125 @@ mod tests {
         let subs_at = text.find("fetch 12 substashes").unwrap();
         let chars_at = text.find("fetch 12 characters").unwrap();
         assert!(tabs_at < subs_at && subs_at < chars_at, "{text}");
+    }
+
+    /// C42 orders a plan likeliest changed first, so tabs and characters
+    /// interleave: the grouped view counts each kind across the whole plan
+    /// and reads the same whatever the interleaving, its ten-entity bound
+    /// held.
+    #[test]
+    fn grouping_reads_the_same_whatever_the_interleaving() {
+        let tabs: Vec<RefreshAction> = (0..11)
+            .map(|i| {
+                tab(
+                    &format!("t{i}"),
+                    &format!("T{i}"),
+                    FetchReason::NeverFetched,
+                )
+            })
+            .collect();
+        let characters: Vec<RefreshAction> = (0..11).map(character).collect();
+        let listings = || {
+            vec![
+                RefreshAction::ListStashes {
+                    realm: Realm::Pc,
+                    league: "Standard".into(),
+                    reason: ListingReason::NeverListed,
+                },
+                RefreshAction::ListCharacters {
+                    realm: Realm::Pc,
+                    reason: ListingReason::NeverListed,
+                },
+            ]
+        };
+        let mut facets = listings();
+        facets.extend(tabs.iter().cloned());
+        facets.extend(characters.iter().cloned());
+        let mut ranked = listings();
+        for (t, c) in tabs.iter().zip(&characters) {
+            ranked.push(t.clone());
+            ranked.push(c.clone());
+        }
+        let text = render_grouped_actions(&ranked, false);
+        assert_eq!(text, render_grouped_actions(&facets, false));
+        assert_eq!(text.matches("fetch 11 tabs").count(), 1, "{text}");
+        assert_eq!(text.matches("fetch 11 characters").count(), 1, "{text}");
+        assert!(!text.contains("T0") && !text.contains("Exile0"), "{text}");
+    }
+
+    /// C42: a deep selection under a budget can keep a map tab and leave
+    /// its page on record out, so the plan's actions cannot say the tab
+    /// has no page to fetch: the line is said of no tab of a plan whose
+    /// budget left anything out, and of a tab whose pages none are on
+    /// record where it left nothing out.
+    #[test]
+    fn a_budget_that_cuts_a_known_page_never_says_the_tab_has_none() {
+        let tab = |id: &str, parent: Option<&str>, fetched_at: i64| TabSnapshot {
+            id: id.into(),
+            parent: parent.map(str::to_string),
+            name: format!("Maps {id}"),
+            r#type: "MapStash".into(),
+            idx: None,
+            listed_at: Some(1_500),
+            listed_response: Some(1),
+            fetched_at: Some(fetched_at),
+            metadata: Value::Null,
+            item_count: 0,
+        };
+        let mut snapshot = tiny_snapshot();
+        snapshot.stash_listing = Some(ListingBasis {
+            response_id: 1,
+            fetched_at: 1_500,
+        });
+        // the tab fetched before its page: the tab ranks first
+        snapshot.tabs = vec![tab("maps", None, 1_100), tab("p1", Some("maps"), 1_200)];
+        let selection = acquisition_plan::PlanSelection {
+            tabs: Some(acquisition_plan::Selection::Ids(vec!["maps".into()])),
+            characters: Vec::new(),
+            deep: true,
+        };
+        let plan = |snapshot: &RefreshSnapshot, budget: Option<u64>| {
+            acquisition_plan::plan_selection(
+                "mock",
+                snapshot,
+                &selection,
+                2_000,
+                budget.and_then(NonZeroU64::new),
+            )
+            .unwrap()
+        };
+        // the budget keeps the listing and the tab, and leaves the page out
+        let cut = plan(&snapshot, Some(2));
+        assert!(
+            matches!(
+                &cut.actions[..],
+                [
+                    RefreshAction::ListStashes { .. },
+                    RefreshAction::FetchTab { id, .. }
+                ] if id == "maps"
+            ),
+            "{:?}",
+            cut.actions
+        );
+        assert_eq!(cut.budget.map(|b| b.left_out), Some(1));
+        assert!(
+            !pages_awaiting(&cut).contains("pages of"),
+            "{}",
+            pages_awaiting(&cut)
+        );
+        // uncut, the page is planned, and nothing says the tab has none
+        assert!(!pages_awaiting(&plan(&snapshot, None)).contains("pages of"));
+        // with no page on record, uncut and under a budget that left
+        // nothing out, the line stands
+        snapshot.tabs.truncate(1);
+        for budget in [None, Some(2)] {
+            assert!(
+                pages_awaiting(&plan(&snapshot, budget))
+                    .contains("pages of \"Maps maps\": none to fetch on record"),
+                "{budget:?}: {}",
+                pages_awaiting(&plan(&snapshot, budget))
+            );
+        }
     }
 
     #[test]
