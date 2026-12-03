@@ -1300,6 +1300,7 @@ impl Door {
                             login_ok,
                             login_error,
                             username,
+                            uuid: _,
                             access_expires_in_seconds,
                             keyring,
                             provider: _,

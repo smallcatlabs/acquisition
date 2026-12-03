@@ -112,7 +112,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                         cx,
                         match &status {
                             Response::Auth { accounts, .. } => {
-                                accounts.iter().map(|a| a.username.clone()).collect()
+                                accounts.iter().map(|a| a.uuid.clone()).collect()
                             }
                             _ => Vec::new(),
                         },
@@ -131,8 +131,17 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                             .context("auth check failed"))
                     }
                     status => {
+                        // the answer is headed by the account checked
                         if !cli.json {
-                            println!("session verified (live token round-trip succeeded)");
+                            match &status {
+                                Response::Auth {
+                                    username: Some(name),
+                                    ..
+                                } => println!(
+                                    "session verified for {name} (live token round-trip succeeded)"
+                                ),
+                                _ => println!("session verified (live token round-trip succeeded)"),
+                            }
                         }
                         print_auth(&status, cli.json)
                     }

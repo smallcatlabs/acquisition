@@ -20,13 +20,15 @@ fn open(cx: &Ctx) -> Result<Store> {
     Ok(cx.account()?.facts()?)
 }
 
-/// After `auth status`: the other accounts the index knows.
+/// After `auth status`: the other accounts the index knows, those no
+/// live session's id names (C210: of two accounts under one name with
+/// one logged in, the other is listed).
 pub fn print_other_accounts(cx: &Ctx, live: Vec<String>) -> Result<()> {
     let accounts = cx.frontend.accounts()?;
     let others: Vec<&AccountRow> = accounts
         .accounts
         .iter()
-        .filter(|e| !live.contains(&e.username))
+        .filter(|e| !e.uuid.as_ref().is_some_and(|id| live.contains(id)))
         .collect();
     if others.is_empty() {
         return Ok(());

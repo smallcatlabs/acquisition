@@ -1577,8 +1577,32 @@ async fn c85_error_kinds_classify_the_domain_failures_a_client_can_stage() {
             );
         }
     }
+    // A check of one of the live accounts is headed by the account it
+    // named, whichever logged in last, and its row carries its id.
+    for name in ["Alice#1234", "Alice#5678"] {
+        let id = indexed_id(&s.base, name);
+        let [_, _, check, _] = four(&id);
+        match client.request(&check).await.unwrap() {
+            Response::Auth {
+                username,
+                uuid,
+                accounts,
+                ..
+            } => {
+                assert_eq!(
+                    (username.as_deref(), uuid.as_deref()),
+                    (Some(name), Some(id.as_str()))
+                );
+                let rows: Vec<(&str, &str)> = accounts
+                    .iter()
+                    .map(|a| (a.username.as_str(), a.uuid.as_str()))
+                    .collect();
+                assert!(rows.contains(&(name, id.as_str())), "{rows:?}");
+            }
+            other => panic!("{other:?}"),
+        }
+    }
     // By its id each is served, and the job reads the id as its account.
-    // The id is the index's: a session's status carries none.
     let id = indexed_id(&s.base, "Alice#5678");
     let [submit_it, quote, check, logout] = four(&id);
     let job = submitted(client.request(&submit_it).await.unwrap());

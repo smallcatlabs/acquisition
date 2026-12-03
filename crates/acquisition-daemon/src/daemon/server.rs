@@ -25,6 +25,7 @@ impl Daemon {
             .by_id
             .values()
             .map(|session| SessionStatus {
+                uuid: session.uuid.clone(),
                 username: session.username.clone().unwrap_or_default(),
                 access_expires_in_seconds: session
                     .access_expires_at
@@ -32,7 +33,7 @@ impl Daemon {
                 keyring: session.keyring.clone(),
             })
             .collect();
-        v.sort_by(|a, b| a.username.cmp(&b.username));
+        v.sort_by(|a, b| (&a.username, &a.uuid).cmp(&(&b.username, &b.uuid)));
         v
     }
 
@@ -51,17 +52,31 @@ impl Daemon {
     /// while the start's restore reads the keyring, as `saving` is a
     /// refresh's: a field's word, the documents' shape unchanged.
     pub(super) fn keyring_summary(&self, s: &Shared) -> String {
+        self.keyring_word(s, self.headline_session(s))
+    }
+
+    /// [`Self::keyring_summary`]'s word for a document headed by `head`.
+    fn keyring_word(&self, s: &Shared, head: Option<&AuthSession>) -> String {
         if !self.restore_landed() {
             return "restoring".to_string();
         }
-        self.headline_session(s)
-            .map(|session| session.keyring.clone())
+        head.map(|session| session.keyring.clone())
             .unwrap_or_else(|| s.auth.keyring.clone())
     }
 
+    /// The status of every session, headed by the headline one.
     pub(super) fn auth_status(&self) -> Response {
+        self.auth_status_of(None)
+    }
+
+    /// The status of every session, headed by the account `checked`
+    /// names by its id while its session is live (an `auth_check`'s
+    /// answer says which account it checked), else by the headline one.
+    pub(super) fn auth_status_of(&self, checked: Option<&str>) -> Response {
         let s = self.shared.lock().unwrap();
-        let head = self.headline_session(&s);
+        let head = checked
+            .and_then(|id| s.auth.find(id))
+            .or_else(|| self.headline_session(&s));
         Response::Auth {
             logged_in: !s.auth.by_id.is_empty(),
             pending: s.auth.pending.is_some(),
@@ -76,12 +91,13 @@ impl Daemon {
                 .as_ref()
                 .and_then(|r| r.as_ref().err().cloned()),
             username: head.and_then(|h| h.username.clone()),
+            uuid: head.map(|h| h.uuid.clone()),
             access_expires_in_seconds: head.and_then(|h| h.access_expires_at).map(|t| {
                 t.duration_since(self.choke.wall())
                     .unwrap_or_default()
                     .as_secs()
             }),
-            keyring: self.keyring_summary(&s),
+            keyring: self.keyring_word(&s, head),
             provider: self.provider.name.to_string(),
             accounts: self.session_statuses(&s),
         }
@@ -391,7 +407,7 @@ impl Daemon {
                         .valid_access_token(account.as_deref(), true, None)
                         .await
                     {
-                        Ok(_) => self.auth_status(),
+                        Ok(_) => self.auth_status_of(account.as_deref()),
                         Err(refusal) => {
                             self.note_error(&format!("auth check failed: {refusal}"));
                             refusal.into()

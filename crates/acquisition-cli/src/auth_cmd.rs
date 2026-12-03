@@ -161,6 +161,7 @@ mod tests {
             login_ok: None,
             login_error: None,
             username: None,
+            uuid: None,
             access_expires_in_seconds: None,
             keyring: "restoring".into(),
             provider: "mock".into(),

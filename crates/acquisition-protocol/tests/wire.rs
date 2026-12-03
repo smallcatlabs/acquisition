@@ -376,10 +376,12 @@ fn responses() -> Vec<Response> {
             login_ok: Some("Alice#1234".into()),
             login_error: None,
             username: Some("Alice#1234".into()),
+            uuid: Some("uuid-alice-1234".into()),
             access_expires_in_seconds: Some(3500),
             keyring: "ok".into(),
             provider: "mock".into(),
             accounts: vec![SessionStatus {
+                uuid: "uuid-alice-1234".into(),
                 username: "Alice#1234".into(),
                 access_expires_in_seconds: Some(3500),
                 keyring: "ok".into(),

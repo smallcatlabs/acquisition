@@ -435,6 +435,9 @@ pub struct ErrorRecord {
 /// One live session, for `auth status` and the dashboard.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionStatus {
+    /// The account's id (C210): what tells this row from another under
+    /// the same name, and what a request's `account` names it by.
+    pub uuid: String,
     pub username: String,
     pub access_expires_in_seconds: Option<u64>,
     /// "ok" or why this session is memory-only.
@@ -696,9 +699,12 @@ pub enum Response {
         /// Why the most recent login flow failed.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         login_error: Option<String>,
-        /// The most recently logged-in account — informational; the daemon
-        /// never selects by it.
+        /// The account this answer is headed by: the one an `auth_check`
+        /// named, else the most recently logged-in one. Informational;
+        /// the daemon never selects by it.
         username: Option<String>,
+        /// That account's id (C210), as its row in `accounts` carries it.
+        uuid: Option<String>,
         /// Of `username`'s session.
         access_expires_in_seconds: Option<u64>,
         /// "ok" or an error description; sessions still work in-memory when

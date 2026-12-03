@@ -6,6 +6,7 @@
 use crate::harness;
 
 use harness::{acq, sole_json, start_daemon};
+use serde_json::json;
 
 #[test]
 fn c85_a_refusal_carries_its_kind_in_json_and_only_its_message_in_text() {
@@ -135,6 +136,80 @@ fn c156_a_refused_cmd_paste_names_the_shell_the_commands_are_for() {
             "{shell}: {said}"
         );
     }
+}
+
+/// C210 (an account is its id on the socket), at the CLI: `auth check`
+/// says which account it verified, whichever logged in last, and its
+/// `--json` is headed by that account's name and id; `auth status` lists
+/// as other accounts those no live session's id names, so an account
+/// recorded under a live one's exact name (a rename at GGG's side) is
+/// still listed.
+#[test]
+fn c210_a_check_names_the_account_it_verified_and_status_tells_accounts_apart_by_id() {
+    let scratch = harness::scratch("check");
+    let base = scratch.0.clone();
+    let _daemon = harness::login(&base, "Alice");
+    let _second = harness::login(&base, "Bob");
+    let mock = base.join("store").join("mock");
+    let entry = |name: &str| {
+        let index = acquisition_store::Index::load(&mock).unwrap();
+        let entry = index.resolve(Some(name)).unwrap();
+        (
+            entry.username.clone(),
+            entry.uuid.clone().expect("a login records the uuid"),
+        )
+    };
+    let (alice, alice_id) = entry("Alice");
+    let (bob, bob_id) = entry("Bob");
+    for (name, username, id) in [("Alice", &alice, &alice_id), ("Bob", &bob, &bob_id)] {
+        let out = acq(&base, &["--account", name, "auth", "check"]);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        let said = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(
+            said.starts_with(&format!(
+                "session verified for {username} (live token round-trip succeeded)\n"
+            )),
+            "{said}"
+        );
+        let doc = sole_json(&acq(&base, &["--account", name, "auth", "check", "--json"]));
+        assert_eq!(
+            (&doc["username"], &doc["uuid"]),
+            (&json!(username), &json!(id)),
+            "{doc}"
+        );
+        let rows = doc["accounts"].as_array().unwrap();
+        assert!(
+            rows.iter()
+                .any(|row| row["username"] == json!(username) && row["uuid"] == json!(id)),
+            "{doc}"
+        );
+        assert_eq!(rows.len(), 2, "{doc}");
+    }
+
+    // Bob logs out, and his row is then recorded under Alice's exact
+    // name, as a rename at GGG's side would leave it: Alice is live, and
+    // the row that is not hers is still listed as another account.
+    let out = acq(&base, &["--account", "Bob", "auth", "logout"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let index = mock.join("accounts.json");
+    let mut doc: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&index).unwrap()).unwrap();
+    let row = doc["accounts"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["uuid"] == json!(bob_id))
+        .expect("Bob's row");
+    row["username"] = json!(alice);
+    std::fs::write(&index, serde_json::to_vec_pretty(&doc).unwrap()).unwrap();
+    let out = acq(&base, &["auth", "status"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        said.contains(&format!("logged in as {alice}:"))
+            && said.contains(&format!("other accounts: {alice} (not persisted)")),
+        "{said}"
+    );
 }
 
 /// C144's retry command runs as printed (part of issue #16, printed commands
