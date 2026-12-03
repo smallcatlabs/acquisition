@@ -2612,6 +2612,16 @@ thread_local! {
 /// `at` gives, field by field. A scope of no item is one run of nothing,
 /// so what comes back has the query's shape. Counted once a call on the
 /// caller's thread (`EVALUATIONS`).
+///
+/// - **One run** is the caller's thread, which spawns nothing.
+/// - **More**: the first run is the caller's, and each other run a thread
+///   of a scope that ends with this call. A run whose thread the system
+///   refuses is no panic: it is evaluated on the caller's thread, after
+///   the first. A worker's panic is the caller's, at the join.
+///
+/// Each run is evaluated of its own items alone and the runs are joined
+/// in their order, so what comes back is the same however the threads
+/// were scheduled.
 fn matching(corpus: &Corpus, query: &Query, at: &[usize], workers: Option<usize>) -> Matching {
     #[cfg(test)]
     EVALUATIONS.with(|n| n.set(n.get() + 1));
@@ -2620,11 +2630,30 @@ fn matching(corpus: &Corpus, query: &Query, at: &[usize], workers: Option<usize>
     let Some((first, later)) = runs.split_first() else {
         return evaluated(corpus, query, at);
     };
-    let mut joined = evaluated(corpus, query, first);
-    for run in later {
-        joined.join(evaluated(corpus, query, run));
+    if later.is_empty() {
+        return evaluated(corpus, query, first);
     }
-    joined
+    std::thread::scope(|scope| {
+        let spawned: Vec<Result<_, &[usize]>> = later
+            .iter()
+            .map(|&run| {
+                std::thread::Builder::new()
+                    .name("evaluate".into())
+                    .spawn_scoped(scope, move || evaluated(corpus, query, run))
+                    .map_err(|_| run)
+            })
+            .collect();
+        let mut joined = evaluated(corpus, query, first);
+        for worker in spawned {
+            joined.join(match worker {
+                Ok(worker) => worker
+                    .join()
+                    .unwrap_or_else(|panicked| std::panic::resume_unwind(panicked)),
+                Err(refused) => evaluated(corpus, query, refused),
+            });
+        }
+        joined
+    })
 }
 
 /// The fewest items a run is given by [`workers_for`]: a scope of fewer
