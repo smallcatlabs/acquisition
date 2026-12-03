@@ -3068,6 +3068,157 @@ def round_zg(earlier):
     return rows
 
 
+def round_zh(earlier):
+    """What #33 holds for the next sitting: zh01-zh06 the last two bounds
+    of 0 (#309: `quality-max-zero`, `links-max-zero`); zh07-zh12 whether a
+    crafted line counts under its stat's explicit id in a weighted sum for
+    stats other than Fire Resistance (`scourge-in-sum`, T46); zh13-zh20 a
+    weighted sum over two pseudo totals, the trade site's commonest (#316:
+    what it counts of an all-resistance, a hybrid and an implicit line, a
+    blank weight, no bound); zh21-zh23 how the site decides Alternate Art
+    (#415); zh24-zh25 grafts in the league of 3.30 (#33's item 4).
+
+    What Maven's Invitations hold stays unasked: no seller lists one
+    (y13, za03). A capped total says nothing here: each decides by none
+    or some and by what the ten fetched display, a none read only beside
+    its control finding items the same day."""
+    composed = Composed("zh", 2, earlier)
+    add = composed.add
+
+    def bound(group_id, name, value, option=None, item_type=None):
+        filters = dict(category(option)) if option else {}
+        filters[group_id] = {"disabled": False, "filters": {name: value}}
+        return batch_query([], filters, item_type)
+
+    # 1. Quality's `max` of 0 (#309, `quality-max-zero`). zf01's chests mostly show no quality, so whether the 0
+    # bounds or the filter is dropped is unread; active gems are mostly listed with a quality.
+    add("`misc_filters.quality` `max` 0 under `gem.activegem`. Some fetched showing a quality: the site drops a "
+        "Quality `max` of 0, no bound; each fetched with none, {next} finding gems with a quality: 0 bounds, and "
+        "an item with no quality meets it, so the row wants `lacked = \"meets_maximum\"`",
+        "{next}, gems with a quality", bound("misc_filters", "quality", {"max": 0}, "gem.activegem"))
+    add("`misc_filters.quality` `min` 1 under `gem.activegem`, the control of the search before it: must find gems",
+        "the control: must find items", bound("misc_filters", "quality", {"min": 1}, "gem.activegem"))
+
+    # 2. How Link Groups counts a lone socket (#309, `links-max-zero`). A `max` of 0 took chests of unlinked
+    # sockets (zg02) and a `min` of 1 took a belt's lone abyssal socket (zb10).
+    add("`socket_filters.links` `max` 0 under `accessory.belt`. Some, a fetched belt with no socket: an item with no "
+        "socket meets a Link Groups `max` of 0; read too whether a Stygian Vise is among the ten",
+        "zb10, `min` 1 under belts, found the abyssal ones", bound("socket_filters", "links", {"max": 0},
+                                                                   "accessory.belt"))
+    add("`socket_filters.links` `max` 0 on `type` `Stygian Vise`, a lone abyssal socket. Some: a lone abyssal socket "
+        "meets a `max` of 0 as zg02's unlinked chests did, though zb10 counted it a group at `min` 1; none, {next} "
+        "finding Vises: it is a group of one and the `max` bounds it out",
+        "{next}, the Vises at `min` 1", bound("socket_filters", "links", {"max": 0}, None, "Stygian Vise"))
+    add("`socket_filters.links` `min` 1 on `type` `Stygian Vise`, the control of the search before it: must find "
+        "Vises, as zb10 found under belts", "the control: must find items",
+        bound("socket_filters", "links", {"min": 1}, None, "Stygian Vise"))
+    add("`socket_filters.links` `min` 1 `max` 1 under `armour.chest`. Some, the fetched with sockets none of them "
+        "linked: an ordinary lone socket is a group of one, beside zg02's taking it at `max` 0; none, zg02 finding "
+        "unlinked chests: an ordinary lone socket is a group of none, and only an abyssal one counts",
+        "zg02, `max` 0 alone, found unlinked chests", bound("socket_filters", "links", {"min": 1, "max": 1},
+                                                            "armour.chest"))
+
+    # 3. Every crafted line under its stat's explicit id? (`scourge-in-sum`, T46: the ring's crafted Fire Resistance
+    # was counted again under the explicit id in a weighted sum.) Two more stats, a resistance and life, each asked
+    # on rings carrying the crafted line and no explicit one.
+    for sid, text in [("stat_4220027924", "`+#% to Cold Resistance`"), ("stat_3299347043", "`+# to maximum Life`")]:
+        crafted, explicit = f"crafted.{sid}", f"explicit.{sid}"
+
+        def rings(*stats):
+            return batch_query(list(stats), category("accessory.ring"))
+
+        add(f"rings with the crafted {text} (`{crafted}`), the control of the two after it: must find rings",
+            "the control: must find items", rings(group("and", [crafted])))
+        add(f"rings with the crafted {text} and `{explicit}` in a `not`. Some: the explicit id as a plain filter does "
+            "not take the crafted line, and {next} asks the sum; none, the search before finding: it takes it as a "
+            "filter too, and {next} says nothing", "the search before it",
+            rings(group("and", [crafted]), group("not", [explicit])))
+        add(f"the same with `{explicit}` alone in a `weight2`, weighted 1, at `min` 0.5. Some, each shown with a sum "
+            "equal to its crafted line: the site counts this stat's crafted line under its explicit id too, as "
+            "the ring's Fire Resistance (zf14); none, the search before finding: this stat's it does not",
+            "the search before it",
+            rings(group("and", [crafted]), group("not", [explicit]),
+                  {"type": "weight2", "filters": [{"id": explicit, "value": {"weight": 1.0}, "disabled": False}],
+                   "value": {"min": 0.5}}))
+
+    # 4. A weighted sum over two pseudo totals (#316). The translation runs a weighted sum over lines only (the
+    # catalogue's `stats.weight2`); a sum over totals waits on what the site counts in it.
+    fire, cold = "pseudo.pseudo_total_fire_resistance", "pseudo.pseudo_total_cold_resistance"
+
+    def weighted(ids, value=None, weights=None):
+        """A `weight2` group over `ids`, its keys in zf's order; a weight of None is a blank one, and a value of
+        None no bound, each left out as t38 left its group's."""
+        weights = weights or [1.0] * len(ids)
+        out = {"type": "weight2",
+               "filters": [dict({"id": i, "disabled": False}, **({"value": {"weight": w}} if w is not None else {}))
+                           for i, w in zip(ids, weights)]}
+        if value is not None:
+            out["value"] = value
+        return out
+
+    def ring(*stats, item_type=None):
+        return batch_query(list(stats), category("accessory.ring"), item_type)
+
+    add("rings under fire and cold total, each weighted 1, at `min` 60: the site's commonest search. Must find; the "
+        "ten fetched show the sum beside each item's lines, read against the two totals' rows",
+        "the control: must find items", ring(weighted([fire, cold], {"min": 60})))
+    for sid, what in [("explicit.stat_2901986750", "`+#% to all Elemental Resistances`, counted once or twice"),
+                      ("explicit.stat_2915988346", "`+#% to Fire and Cold Resistances`, counted once or twice")]:
+        add(f"rings carrying {what}, under the two totals weighted 1 at `min` 1: the ten fetched show the sum beside "
+            "the line; a sum of the line twice beside its other fire and cold lines is the sum of the two totals",
+            "zh13, the sum alone", ring(group("and", [sid]), weighted([fire, cold], {"min": 1})))
+    add("Ruby Rings with the implicit `+#% to Fire Resistance` (`implicit.stat_3372524247`), under the two totals "
+        "weighted 1 at `min` 1: the ten fetched show whether the implicit is in the sum",
+        "zh13, the sum alone",
+        ring(group("and", ["implicit.stat_3372524247"]), weighted([fire, cold], {"min": 1}), item_type="Ruby Ring"))
+    add("rings with an explicit `+#% to Fire Resistance`, under fire total alone in a `weight2` with no weight, at "
+        "`min` 1. Some, each sum shown: a blank weight counts as the number the sum over the total shows (1 if it "
+        "is the total); none, {next} finding: a blank weight counts nothing, or the line is left out. Refused by "
+        "the page: a blank weight is no search",
+        "{next}, the same weighted 1",
+        ring(group("and", ["explicit.stat_3372524247"]), weighted([fire], {"min": 1}, weights=[None])))
+    add("the same weighted 1, the control of the search before it: must find rings",
+        "the control: must find items",
+        ring(group("and", ["explicit.stat_3372524247"]), weighted([fire], {"min": 1})))
+    add("rings under the two totals weighted 1 with no `min` or `max`, and both totals in a `not`. Some: a weighted "
+        "sum over totals with no bound restricts nothing; none, {next} finding: it asks one of them present, as "
+        "a sum over lines does (t38)",
+        "{next}, the `not` alone", ring(weighted([fire, cold]), group("not", [fire, cold])))
+    add("rings with both totals in a `not`, the control of the search before it: must find rings with neither",
+        "the control: must find items", ring(group("not", [fire, cold])))
+
+    # 5. Alternate Art (#415). The game data export marks 127 uniques `is_alternate_art`, each with its art file;
+    # the catalogue leaves the filter unsupported, since no item showed it. Each fetched item's icon is read
+    # against the export's art files.
+    art = {"misc_filters": {"disabled": False, "filters": {"alternate_art": {"option": "true"}}}}
+    add("`misc_filters.alternate_art` `true` on any item: the ten fetched icons each name an art file the export "
+        "marks `is_alternate_art`, or the site decides it otherwise; must find items",
+        "the control: must find items", batch_query([], art))
+
+    def goldrim(option):
+        q = batch_query([], {"misc_filters": {"disabled": False, "filters": {"alternate_art": {"option": option}}}},
+                        "Leather Cap")
+        return {"status": q["status"], "name": "Goldrim", **{k: v for k, v in q.items() if k != "status"}}
+
+    add("Goldrim with `alternate_art` `true`: each fetched icon `Goldrim2`, the export's alternate art file, the "
+        "site reads the item's art; another icon, it reads something else. None, {next} finding: no alternate "
+        "Goldrim is listed", "{next}, Goldrim with `false`", goldrim("true"))
+    add("Goldrim with `alternate_art` `false`, the control of the search before it: must find Goldrims, each "
+        "fetched icon the ordinary one", "the control: must find items", goldrim("false"))
+
+    # 6. Grafts (#33's item 4): w08 found none listed in the challenge league of 3.29; asked in 3.30's.
+    add("`type_filters.category` `graft` in Covens: some, a graft is listed, and J13's bases are read from the ten "
+        "fetched; none, {next} none too: still none listed. None here and {next} finding: the category does not "
+        "hold the base (J13)", "{next}, a graft base with no category",
+        batch_query([], category("graft")), COVENS)
+    add("`Battering Uulgraft` with no category in Covens, w11's pair in the league of 3.30, the control of the search "
+        "before it", "the pair is the control", batch_query([], None, "Battering Uulgraft"), COVENS)
+    rows = composed.done()
+    if len(rows) != 25:
+        raise SystemExit(f"round zh has {len(rows)} searches, its names written for 25")
+    return rows
+
+
 def report():
     """b1, b2: the two searches a report of c3's twin id rests on."""
     twin = "explicit.stat_2543977012"
@@ -3116,6 +3267,7 @@ def compose_sheet(method="site"):
         searches += round_ze(searches)
         searches += round_zf(searches)
         searches += round_zg(searches)
+        searches += round_zh(searches)
     return searches
 
 
