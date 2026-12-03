@@ -955,9 +955,13 @@ fn a_tab_id_in_two_leagues_prices_each_item_by_its_own_league() {
         of("hard"),
         ("Hardcore".into(), "7 chaos".into(), "manual", Some(false))
     );
-    for (id, text) in [("soft", "3 chaos"), ("hard", "7 chaos")] {
-        let shown = serde_json::to_value(acquisition_search::show(&s, &intent, id, false).unwrap())
-            .unwrap();
+    for (id, text, public) in [
+        ("soft", "3 chaos", Some(true)),
+        ("hard", "7 chaos", Some(false)),
+    ] {
+        let shown = acquisition_search::show(&s, &intent, id, false).unwrap();
+        assert_eq!(shown.place.public, public, "{id}");
+        let shown = serde_json::to_value(shown).unwrap();
         assert_eq!(shown["price"]["text"], text, "{id}");
     }
 }
