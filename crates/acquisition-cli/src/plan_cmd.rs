@@ -598,16 +598,17 @@ async fn apply_plan(
     let id = submitted.job_id;
     if !json {
         let sending = requests(submitted.requests as u64);
-        // C42: what the plan's budget left out, said where anything was
+        // C42: what the plan's budget left out, said where anything was,
+        // before the job's id, so no count stands beside an id
         let left = match submitted.left_out {
-            Some(n) if n > 0 => format!(", {n} more left out by the budget"),
+            Some(n) if n > 0 => format!(" ({n} more left out by the budget)"),
             _ => String::new(),
         };
         if submitted.spent.is_empty() {
-            println!("applying {sending} as job {id}{left}");
+            println!("applying {sending}{left} as job {id}");
         } else {
             println!(
-                "applying {sending} as job {id}{left} ({} of the plan's {} already spent: {}{})",
+                "applying {sending}{left} as job {id} ({} of the plan's {} already spent: {}{})",
                 submitted.spent.len(),
                 plan.actions.len(),
                 spent_phrase(&submitted.spent, acquisition_store::now()),
@@ -682,20 +683,36 @@ fn wait_hint(spent: &[Spent]) -> String {
 /// plans the league just applied as printed whatever else is known, and
 /// the budget the plan was compiled under (C42), so the next plan is cut
 /// as this one was.
+///
+/// `remaining` is what is left in all, under no budget: beside a command
+/// that carries one, the line says so, and how many of them that command
+/// plans.
 fn remaining_line(remaining: Option<u64>, plan: &RefreshPlan, account: &str) -> Option<String> {
-    Some(match remaining? {
-        0 => "left: nothing — every covered entry is fresh".into(),
-        n => format!(
-            "next: `{}` — {} more are planned now (what this apply revealed, \
+    let max_requests = plan.budget.map(|b| b.max_requests);
+    let command = crate::terminal::printed_line(&crate::terminal::way_words(&Way::RefreshPlan {
+        account: account.to_string(),
+        realm: plan.realm,
+        league: plan.league.clone(),
+        max_requests,
+    }));
+    Some(match (remaining?, max_requests) {
+        (0, _) => "left: nothing — every covered entry is fresh".into(),
+        (n, None) => format!(
+            "next: `{command}` — {} more are planned now (what this apply revealed, \
              such as a map or unique tab's substashes, what it left undone, or what went stale \
              since); plan and apply until the plan says nothing to do",
-            crate::terminal::printed_line(&crate::terminal::way_words(&Way::RefreshPlan {
-                account: account.to_string(),
-                realm: plan.realm,
-                league: plan.league.clone(),
-                max_requests: plan.budget.map(|b| b.max_requests),
-            })),
             requests(n)
+        ),
+        (n, Some(max)) => format!(
+            "next: `{command}` — {} more are planned now in all, and that command plans {} \
+             (what this apply revealed, such as a map or unique tab's substashes, what its \
+             budget left out, what it left undone, or what went stale since); plan and apply \
+             until the plan says nothing to do",
+            requests(n),
+            match max.get() {
+                max if max < n => format!("the first {max} of them"),
+                _ => "them all".to_string(),
+            }
         ),
     })
 }
@@ -1093,9 +1110,8 @@ fn budget_line(plan: &RefreshPlan) -> String {
     match plan.budget {
         None => String::new(),
         Some(b) if b.left_out == 0 => format!(
-            "budget: up to {}; all {} kept, nothing left out\n",
-            requests(b.max_requests.get()),
-            plan.logical_requests
+            "budget: up to {}; nothing left out\n",
+            requests(b.max_requests.get())
         ),
         Some(b) => format!(
             "budget: the first {} kept, likeliest changed first; {} more left out\n",

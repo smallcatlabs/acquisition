@@ -204,6 +204,7 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
             username,
             realm,
             league,
+            max_requests,
             ..
         } => format!(
             "{fault}{}",
@@ -213,7 +214,7 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
                     account: username.clone(),
                     realm: *realm,
                     league: league.clone(),
-                    max_requests: None,
+                    max_requests: *max_requests,
                 }),
                 ""
             )
@@ -464,6 +465,7 @@ pub fn remedy_rows() -> Vec<Fault> {
             username: account.clone(),
             realm: Realm::Pc,
             league: "Standard".into(),
+            max_requests: None,
         },
         Fault::Policy(PutPolicyError::Invalid(PlanError::MalformedPolicy {
             detail: "unknown field".into(),

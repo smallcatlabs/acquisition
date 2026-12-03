@@ -85,12 +85,15 @@ pub enum Fault {
     /// ([`SpendError::PolicyGone`], [`SpendError::PolicyMoved`], their
     /// words), as the account and the scope it was applied in: the remedy
     /// is the plan compiled again there, which a surface names in its own
-    /// spelling. Kind `refused`.
+    /// spelling, under the budget the plan was compiled under, if any
+    /// (C42: a next step of a budgeted plan carries its budget). Kind
+    /// `refused`.
     Replan {
         error: Box<SpendError>,
         username: String,
         realm: acquisition_protocol::realm::Realm,
         league: String,
+        max_requests: Option<std::num::NonZeroU64>,
     },
     /// The policy write refused: invalid, unmergeable, or the store's
     /// compare-and-swap. Kind `refused`; the compare-and-swap's is
