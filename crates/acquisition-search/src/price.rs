@@ -354,8 +354,9 @@ pub(crate) type Joined = (Priced, Option<bool>);
 pub(crate) type Asked<'a> = (&'a Facts, Option<&'a str>, bool);
 
 /// The price and tab `public` of each of `items`, in their order, each
-/// asked of through `asked` (the module doc): [`join_blocks`] with each
-/// item a block of its own and none carried.
+/// asked of through `asked` (the module doc): [`join_blocks`] with none
+/// carried, a block each run of items that follow one another at one
+/// location, so a container is read once for a run and never for an item.
 pub(crate) fn join<T>(
     store: &Store,
     intent: &Annotations,
@@ -364,21 +365,31 @@ pub(crate) fn join<T>(
     asked: impl Fn(&T) -> Asked<'_>,
     split: &mut Option<&mut Split>,
 ) -> Result<Vec<Joined>, SearchError> {
-    let blocks: Vec<Block<'_>> = items
-        .iter()
-        .enumerate()
-        .map(|(at, item)| {
-            let (facts, _, _) = asked(item);
-            Block {
+    let mut blocks: Vec<Block<'_>> = Vec::new();
+    for (at, item) in items.iter().enumerate() {
+        let (facts, _, _) = asked(item);
+        match blocks.last_mut() {
+            Some(run)
+                if (run.realm, run.kind, run.id, run.league)
+                    == (
+                        facts.realm.as_str(),
+                        facts.location_kind.as_str(),
+                        facts.location_id.as_str(),
+                        facts.league.as_deref(),
+                    ) =>
+            {
+                run.range.end = at + 1;
+            }
+            _ => blocks.push(Block {
                 realm: &facts.realm,
                 kind: &facts.location_kind,
                 id: &facts.location_id,
                 league: facts.league.as_deref(),
                 range: at..at + 1,
                 was: None,
-            }
-        })
-        .collect();
+            }),
+        }
+    }
     let joining = join_blocks(store, intent, leagues, items, &blocks, None, &asked, split)?;
     Ok(joining
         .joined
@@ -439,8 +450,10 @@ pub(crate) struct Joining {
 /// is read in its order, each one made into the plan's maker — so a frame
 /// that cannot be read or made refuses the join as the whole snapshot of
 /// its league would, whatever is left to price — asked of the blocks no
-/// earlier frame took, and released before the next is read: one frame,
-/// its rows and their index are held at a time. A block a frame takes is
+/// earlier frame took, and released before the next is read: one frame's
+/// tabs, characters and index of rows are held at a time. Its rows
+/// themselves are kept, every frame's, for the corpus's record of what
+/// its prices rested on ([`Frames`]). A block a frame takes is
 /// read as its container there ([`Rested`]); a candidate block whose
 /// earlier prices rested on the same frame and reading, that frame's rows
 /// equal to the ones `earlier` records for it, is carried and none of its

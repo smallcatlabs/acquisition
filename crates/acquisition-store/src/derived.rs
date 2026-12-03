@@ -301,17 +301,20 @@ impl crate::Store {
     /// and the value. Nothing else is read: a slot not asked, or kept
     /// under another key, hands over no byte. `false` where the kept file
     /// could not be read to the end of what was asked: what was handed
-    /// over before then stands, and the rest is a miss.
+    /// over before then stands, and the rest is a miss. Nothing asked
+    /// opens no file, as nothing kept does ([`crate::Store::keep`]).
     pub fn kept<'a>(
         &self,
         kind: &str,
         asked: impl IntoIterator<Item = (&'a str, &'a [u8])>,
         each: impl FnMut(usize, &[u8]),
     ) -> bool {
-        matches!(
-            self.with_derived(|derived| derived.asked(kind, asked, each)),
-            Ok(Some(()))
-        )
+        let mut asked = asked.into_iter().peekable();
+        asked.peek().is_none()
+            || matches!(
+                self.with_derived(|derived| derived.asked(kind, asked, each)),
+                Ok(Some(()))
+            )
     }
 
     /// Everything kept under `kind`, whatever its key, each handed to
