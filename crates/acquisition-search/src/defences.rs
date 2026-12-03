@@ -517,6 +517,22 @@ impl DefenceTable {
     }
 }
 
+// ---- the kept form (`kept.rs`) ------------------------------------------------------------------
+
+crate::kept::keep_enum!(PercentileGap {
+    NoTableForRealm = 0,
+    NoBase = 1,
+    BaseNotInTable = 2,
+    BaseHeldMoreThanOnce = 3,
+    BaseDefenceNotDisplayed = 4,
+    TwinOfNeitherMark = 5,
+    TwinOfBothMarks = 6,
+    TwinInAnotherArray = 7,
+    NoRoll = 8,
+    MinimumIsMaximum = 9,
+    SeveralValues = 10,
+});
+
 #[cfg(test)]
 mod tests {
     use super::{DEFENCE_TABLE_VERSION, Defence, DefenceTable, DefenceTableError, Does, table};

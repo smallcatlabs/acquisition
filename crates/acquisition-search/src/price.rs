@@ -564,3 +564,12 @@ pub(crate) fn evidence(held: &crate::corpus::Held) -> Vec<crate::eval::Evidence>
     }
     shows
 }
+
+// ---- the kept form (`kept.rs`) ------------------------------------------------------------------
+
+crate::kept::keep_enum!(PriceGap {
+    Unresolved = 0,
+    NoteUnread = 1,
+    Uncovered = 2,
+    NumberUnread = 3,
+});

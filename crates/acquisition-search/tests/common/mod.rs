@@ -6,6 +6,7 @@ pub mod generated;
 
 use std::collections::BTreeMap;
 
+use acquisition_search::kept::{self, Kept};
 use acquisition_search::places::Asking;
 use acquisition_search::show::Shown;
 use acquisition_search::{Answer, Corpus, Realm, Request, SearchError};
@@ -222,6 +223,13 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
             .unwrap_or_else(|| "beside its items, which are the reference's".to_string());
         panic!("the corpus is not the reference's: {first}");
     }
+    // and the kept form holds every item of it: what is kept of each
+    // comes back from its bytes as it was (`kept.rs`)
+    let kept: Vec<Kept> = held.items().iter().map(Kept::of).collect();
+    assert!(
+        kept::decode(&kept::encode(&kept)).as_ref() == Some(&kept),
+        "the corpus's items do not come back from the bytes kept of them"
+    );
     corpus
 }
 

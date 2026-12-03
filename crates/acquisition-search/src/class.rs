@@ -705,6 +705,74 @@ impl ClassGap {
     }
 }
 
+// ---- the kept form (`kept.rs`) ------------------------------------------------------------------
+
+crate::kept::keep_enum!(ClassGap {
+    NotInTable = 0,
+    Several = 1,
+    NoTableForRealm = 2,
+    NoBase = 3,
+});
+
+impl crate::kept::Keep for Classed {
+    fn keep(&self, w: &mut crate::kept::Writer) {
+        match self {
+            Classed::Is(name) => {
+                w.byte(0);
+                name.keep(w);
+            }
+            Classed::All(names) => {
+                w.byte(1);
+                names.keep(w);
+            }
+            Classed::Among { candidates, why } => {
+                w.byte(2);
+                candidates.keep(w);
+                why.keep(w);
+            }
+            Classed::Open(why) => {
+                w.byte(3);
+                why.keep(w);
+            }
+            Classed::BaseUnread => w.byte(4),
+            Classed::FrameUnread { candidates } => {
+                w.byte(5);
+                candidates.keep(w);
+            }
+            Classed::BestiaryUnread {
+                candidates,
+                otherwise,
+            } => {
+                w.byte(6);
+                candidates.keep(w);
+                otherwise.keep(w);
+            }
+        }
+    }
+
+    fn kept(r: &mut crate::kept::Reader<'_>) -> Option<Classed> {
+        use crate::kept::Keep;
+        Some(match r.byte()? {
+            0 => Classed::Is(Keep::kept(r)?),
+            1 => Classed::All(Keep::kept(r)?),
+            2 => Classed::Among {
+                candidates: Keep::kept(r)?,
+                why: Keep::kept(r)?,
+            },
+            3 => Classed::Open(Keep::kept(r)?),
+            4 => Classed::BaseUnread,
+            5 => Classed::FrameUnread {
+                candidates: Keep::kept(r)?,
+            },
+            6 => Classed::BestiaryUnread {
+                candidates: Keep::kept(r)?,
+                otherwise: Keep::kept(r)?,
+            },
+            _ => return None,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{CLASS_TABLE_VERSION, ClassTable, ClassTableError, names, table};

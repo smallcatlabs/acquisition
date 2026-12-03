@@ -1536,3 +1536,165 @@ fn whole_numbers<S: Serializer>(numbers: &[Option<f64>], serializer: S) -> Resul
         Some(Number::Float(f)) => Value::from(f),
     }))
 }
+
+// ---- the kept form (`kept.rs`) ------------------------------------------------------------------
+
+use crate::kept::{Keep, Reader, Writer, keep_struct};
+
+keep_struct!(Facts {
+    id,
+    realm,
+    league,
+    location_kind,
+    location_id,
+    container,
+    socketed_in,
+    first_seen,
+    first_seen_age,
+    last_seen,
+    last_seen_age,
+    removed_at,
+    removed_at_age,
+});
+
+keep_struct!(Item {
+    facts,
+    name,
+    typeline,
+    base,
+    rarity,
+    frame,
+    ilvl,
+    item_level,
+    stack,
+    reqlevel,
+    note,
+    descr,
+    texts,
+    monster_level,
+    unidentified_tier,
+    icon,
+    flags,
+    properties,
+    requirements,
+    requires,
+    lines,
+    sockets,
+    cell,
+    unread,
+});
+
+keep_struct!(Cell { x, y });
+
+keep_struct!(Socket {
+    group,
+    colour,
+    colour_unread,
+    kind,
+});
+
+keep_struct!(Property {
+    array,
+    name,
+    values,
+    text,
+    pieces,
+    divided,
+});
+
+keep_struct!(Piece { text, value });
+
+keep_struct!(Line {
+    source,
+    flags,
+    flags_unread,
+    flags_unknown,
+    template,
+    numbers,
+    text,
+    rows,
+});
+
+keep_struct!(Row {
+    template,
+    numbers,
+    first,
+});
+
+keep_struct!(Unread {
+    part,
+    problem,
+    line,
+    name,
+    socket,
+});
+
+impl Keep for Part {
+    fn keep(&self, w: &mut Writer) {
+        match self {
+            Part::Body => w.byte(0),
+            Part::Field(of) => {
+                w.byte(1);
+                of.keep(w);
+            }
+            Part::Properties(of) => {
+                w.byte(2);
+                of.keep(w);
+            }
+            Part::Lines(of) => {
+                w.byte(3);
+                of.keep(w);
+            }
+            Part::Flags(of) => {
+                w.byte(4);
+                of.keep(w);
+            }
+            Part::Numbers(of) => {
+                w.byte(5);
+                of.keep(w);
+            }
+            Part::Sockets => w.byte(6),
+            Part::SocketGroup => w.byte(7),
+            Part::SocketColour => w.byte(8),
+            Part::Class(gap) => {
+                w.byte(9);
+                gap.keep(w);
+            }
+            Part::Total(gap) => {
+                w.byte(10);
+                gap.keep(w);
+            }
+            Part::Price(gap) => {
+                w.byte(11);
+                gap.keep(w);
+            }
+            Part::TabType => w.byte(12),
+            Part::Colour => w.byte(13),
+            Part::Percentile(gap) => {
+                w.byte(14);
+                gap.keep(w);
+            }
+        }
+    }
+
+    fn kept(r: &mut Reader<'_>) -> Option<Part> {
+        Some(match r.byte()? {
+            0 => Part::Body,
+            1 => Part::Field(Keep::kept(r)?),
+            2 => Part::Properties(Keep::kept(r)?),
+            3 => Part::Lines(Keep::kept(r)?),
+            4 => Part::Flags(Keep::kept(r)?),
+            5 => Part::Numbers(Keep::kept(r)?),
+            6 => Part::Sockets,
+            7 => Part::SocketGroup,
+            8 => Part::SocketColour,
+            9 => Part::Class(Keep::kept(r)?),
+            10 => Part::Total(Keep::kept(r)?),
+            11 => Part::Price(Keep::kept(r)?),
+            12 => Part::TabType,
+            13 => Part::Colour,
+            14 => Part::Percentile(Keep::kept(r)?),
+            _ => return None,
+        })
+    }
+}

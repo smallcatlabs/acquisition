@@ -1311,6 +1311,66 @@ impl Tables {
     }
 }
 
+// ---- the kept form (`kept.rs`) ------------------------------------------------------------------
+
+impl crate::kept::Keep for Ids {
+    fn keep(&self, w: &mut crate::kept::Writer) {
+        self.0.keep(w);
+    }
+    fn kept(r: &mut crate::kept::Reader<'_>) -> Option<Ids> {
+        Some(Ids(crate::kept::Keep::kept(r)?))
+    }
+}
+
+/// The ids an item is listed under are kept as their places in this
+/// build's table ([`ids`]), which the key the bytes are found by already
+/// names: a place the table lacks is bytes this build did not write, and
+/// a miss.
+impl crate::kept::Keep for Category {
+    fn keep(&self, w: &mut crate::kept::Writer) {
+        let Category {
+            yes,
+            open_by_class,
+            open_by_colour,
+            colour,
+            listed,
+        } = self;
+        yes.keep(w);
+        open_by_class.keep(w);
+        open_by_colour.keep(w);
+        colour.keep(w);
+        let names = ids();
+        w.unsigned(listed.len() as u64);
+        for id in listed {
+            // an id the table lacks is written as a place past its end,
+            // which reads back as a miss
+            let at = names.iter().position(|n| n == id).unwrap_or(names.len());
+            w.unsigned(at as u64);
+        }
+    }
+
+    fn kept(r: &mut crate::kept::Reader<'_>) -> Option<Category> {
+        use crate::kept::Keep;
+        let yes = Keep::kept(r)?;
+        let open_by_class = Keep::kept(r)?;
+        let open_by_colour = Keep::kept(r)?;
+        let colour = Keep::kept(r)?;
+        let names = ids();
+        let count = r.count()?;
+        let mut listed = Vec::with_capacity(count);
+        for _ in 0..count {
+            listed.push(*names.get(usize::kept(r)?)?);
+        }
+        Some(Category {
+            yes,
+            open_by_class,
+            open_by_colour,
+            colour,
+            listed,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{

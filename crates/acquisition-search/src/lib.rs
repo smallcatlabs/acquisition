@@ -255,6 +255,7 @@ mod eval;
 mod exact;
 mod group;
 pub mod json;
+pub mod kept;
 pub mod panel;
 pub mod parse;
 pub mod places;
