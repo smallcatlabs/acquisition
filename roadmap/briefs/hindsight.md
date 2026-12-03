@@ -43,7 +43,8 @@ because a mistake in them cannot be taken back:
 
 ## The stages
 
-Each is useful alone and is offered to `main` when it closes. Its
+Each is useful alone, and the branch is offered to `main` whole, at
+the programme's end (the owner, 2026-12-03). Its
 oracle is named before it is built: the thing that says whether the
 new way answers as the old way did.
 
@@ -151,4 +152,4 @@ answer to the three-valued logic it would otherwise re-decide).
 - If he chooses, one read-only script over a copy of his store that
   says how often a changed tab's listed count moved. Stage 2's order
   does not wait on it; the held change rate does.
-- Merging a closed stage to `main`.
+- Merging the branch to `main`, at the programme's end.

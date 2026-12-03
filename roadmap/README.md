@@ -37,8 +37,10 @@ items, which is 105 to 135 ms.
 
 ## Waiting on the owner
 
-- Merging a closed stage to `main`. Stage 1 gives `acq` another
-  allocator (C213) and a kept file beside each account's facts (C212).
+- Merging the branch to `main`, once, at the programme's end (the
+  owner, 2026-12-03). His own use meets none of it before then: stage 1
+  gives `acq` another allocator (C213), a kept file beside each
+  account's facts (C212) and a facts file an older build refuses.
 - The live rung of stage 5, when it is asked for.
 - If he chooses, a read-only script over a copy of his store: how often
   a changed tab's listed count moved.
