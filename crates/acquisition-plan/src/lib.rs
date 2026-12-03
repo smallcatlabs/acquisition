@@ -22,7 +22,9 @@
 //!   built once for every frontend as [`put_sync_policy`] is.
 //! - [`mod@game_side`]: what a note or a tab name says (C69).
 //! - [`mod@listing`]: the listing state, [`listing::resolve`] over the
-//!   store's [`acquisition_store::PricingSnapshot`] (C69, C70, C80).
+//!   store's [`acquisition_store::PricingSnapshot`] (C69, C70, C80), each
+//!   item's asked of the one maker, [`listing::Frame`], which the search
+//!   asks of the items it holds.
 //! - [`mod@pricing`]: the pricing verbs as every frontend asks them (C46).
 //! - [`mod@shop`]: `shop render` (C74, C72).
 //!

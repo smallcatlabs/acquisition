@@ -139,8 +139,8 @@ use acquisition_store::bound::bounded;
 use acquisition_store::corpus::ListingSeen;
 use acquisition_store::coverage::{self, FetchSpan, FetchedLocation, location_name};
 use acquisition_store::{
-    AnnotationRow, CharacterSnapshot, ItemSnapshot, ListingBasis, PricingSnapshot, TabSnapshot,
-    ValueError, check_value,
+    AnnotationRow, CharacterSnapshot, ItemSnapshot, ListingBasis, PricingFrame, PricingSnapshot,
+    PricingTab, TabSnapshot, UnreadableRow, ValueError, check_value,
 };
 use serde::{Deserialize, Serialize};
 
@@ -1293,18 +1293,19 @@ enum TabKind {
 }
 
 struct TabInfo<'a> {
-    tab: &'a TabSnapshot,
+    tab: &'a PricingTab,
     kind: TabKind,
     target: PriceTarget,
     /// The manual side's walk from this tab up (C70): itself, then its
     /// parent tab (a substash), then the folder.
     chain: Vec<PriceTarget>,
-    /// The tab whose name and `public` the game side reads (C80).
-    game_tab: Option<&'a TabSnapshot>,
+    /// The tab half of the game side of the tab and of every item in it,
+    /// made once: the name and `public` of the tab C80 chooses.
+    game: GameSide,
 }
 
-fn tab_infos<'a>(tabs: &'a [TabSnapshot], realm: Realm) -> Vec<TabInfo<'a>> {
-    let by_id: HashMap<&str, &TabSnapshot> = tabs.iter().map(|t| (t.id.as_str(), t)).collect();
+fn tab_infos<'a>(tabs: &'a [PricingTab], realm: Realm, table: &CurrencyTable) -> Vec<TabInfo<'a>> {
+    let by_id: HashMap<&str, &PricingTab> = tabs.iter().map(|t| (t.id.as_str(), t)).collect();
     let tab_target = |id: &str| PriceTarget::Tab {
         realm,
         id: id.into(),
@@ -1353,13 +1354,13 @@ fn tab_infos<'a>(tabs: &'a [TabSnapshot], realm: Realm) -> Vec<TabInfo<'a>> {
                 kind,
                 target,
                 chain,
-                game_tab,
+                game: tab_game_side(kind, tab, game_tab, table),
             }
         })
         .collect()
 }
 
-fn is_public(tab: &TabSnapshot) -> bool {
+fn is_public(tab: &PricingTab) -> bool {
     tab.metadata
         .get("public")
         .and_then(serde_json::Value::as_bool)
@@ -1378,8 +1379,13 @@ fn speaks(reading: &GamePrice) -> bool {
 /// The tab half of a game side: the C80 tab's name read as a tab name,
 /// and its `public`. The name is a statement only when the tab is
 /// public (C81); otherwise it is residue at most.
-fn tab_game_side(info: &TabInfo<'_>, table: &CurrencyTable) -> GameSide {
-    let substash_name = (info.kind == TabKind::Substash).then(|| info.tab.name.clone());
+fn tab_game_side(
+    kind: TabKind,
+    tab: &PricingTab,
+    game_tab: Option<&PricingTab>,
+    table: &CurrencyTable,
+) -> GameSide {
+    let substash_name = (kind == TabKind::Substash).then(|| tab.name.clone());
     let mut side = GameSide {
         reading: GamePrice::None,
         source: None,
@@ -1391,7 +1397,7 @@ fn tab_game_side(info: &TabInfo<'_>, table: &CurrencyTable) -> GameSide {
         residue: false,
         note_unread: false,
     };
-    if let Some(t) = info.game_tab {
+    if let Some(t) = game_tab {
         let reading = game_side::read(Source::TabName, &t.name, table);
         let public = is_public(t);
         if speaks(&reading) {
@@ -1441,6 +1447,22 @@ fn with_note(
         });
     }
     side
+}
+
+/// A game side with nothing to read: a character's, or an item's at a
+/// character or at a tab the frame does not hold, before its note.
+fn no_game_side() -> GameSide {
+    GameSide {
+        reading: GamePrice::None,
+        source: None,
+        note: None,
+        tab: None,
+        tab_name: None,
+        substash_name: None,
+        public: None,
+        residue: false,
+        note_unread: false,
+    }
 }
 
 /// A row the walk stopped at because it cannot be read: where it sits
@@ -1648,7 +1670,14 @@ fn listing(
     game: GameSide,
     basis: Basis,
 ) -> Listing {
-    let (manual, unreadable) = manual_side(chain, rows);
+    judged(&subject.target, chain.to_vec(), rows, game).listing(subject, basis)
+}
+
+/// A subject's listing but the subject and its basis, from its own
+/// target, its chain, the rows and its game side: the one maker of the
+/// manual side, the relation and the effective price.
+fn judged(own: &PriceTarget, chain: Vec<PriceTarget>, rows: &Rows, game: GameSide) -> Judged {
+    let (manual, unreadable) = manual_side(&chain, rows);
     let (relation, why) = relate(
         manual.as_ref().map(|m| &m.value),
         unreadable.as_ref(),
@@ -1662,20 +1691,13 @@ fn listing(
             kind: "unresolved".into(),
             price: None,
             side: None,
-            from: Some(subject.target.clone()),
+            from: Some(own.clone()),
             why: format!(
-                "unresolved: the note on {} cannot be read (it is no string) and would decide",
-                subject.target
+                "unresolved: the note on {own} cannot be read (it is no string) and would decide"
             ),
         }
     } else {
-        effective(
-            chain,
-            manual.as_ref(),
-            unreadable.as_ref(),
-            &game,
-            &subject.target,
-        )
+        effective(&chain, manual.as_ref(), unreadable.as_ref(), &game, own)
     };
     let why = if game.note_unread {
         format!("{why}; the note cannot be read")
@@ -1684,16 +1706,180 @@ fn listing(
     };
     let manual_problem =
         unreadable.map(|u| format!("the row on {} cannot be read: {}", u.target, u.why));
-    Listing {
-        subject,
-        chain: chain.to_vec(),
+    Judged {
+        chain,
         manual,
         manual_problem,
         game,
         relation,
         why,
         effective,
-        basis,
+    }
+}
+
+/// A [`Listing`] but its subject and its basis: what the listing state
+/// says of a subject from its place in the frame alone. Each field is the
+/// listing's of the same name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Judged {
+    pub chain: Vec<PriceTarget>,
+    pub manual: Option<ManualSide>,
+    pub manual_problem: Option<String>,
+    pub game: GameSide,
+    pub relation: Relation,
+    pub why: String,
+    pub effective: Effective,
+}
+
+impl Judged {
+    /// The listing, given the subject and the basis.
+    pub fn listing(self, subject: Subject, basis: Basis) -> Listing {
+        let Judged {
+            chain,
+            manual,
+            manual_problem,
+            game,
+            relation,
+            why,
+            effective,
+        } = self;
+        Listing {
+            subject,
+            chain,
+            manual,
+            manual_problem,
+            game,
+            relation,
+            why,
+            effective,
+            basis,
+        }
+    }
+}
+
+/// What the listing state says of one item ([`Frame::item`]): where it
+/// sits and whether its character has no league, which its subject
+/// carries, and all its listing says but the subject and the basis.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemListing {
+    /// The container it sits in, a subject's `location`: its tab or
+    /// substash, its character, or the tab its row names where the frame
+    /// holds none of that id.
+    pub location: PriceTarget,
+    /// A subject's `league_unknown`: its character's listing gave no
+    /// league.
+    pub league_unknown: bool,
+    pub judged: Judged,
+}
+
+/// The listing state of one (realm, league) but its items: the one maker
+/// of what it says of an item (C46), made once from a pricing snapshot's
+/// everything but its items — the realm, the tabs with each one's game
+/// side, the characters and the rows indexed by target — and asked of
+/// each item. [`resolve`] asks it of the snapshot's items; a caller that
+/// holds its items already (the search) asks it of those, over a
+/// [`PricingFrame`]. An item's answer depends on its id, where it sits,
+/// its note and these alone.
+pub struct Frame<'a> {
+    realm: Realm,
+    table: &'static CurrencyTable,
+    rows: Rows,
+    /// In the snapshot's order of tabs.
+    tabs: Vec<TabInfo<'a>>,
+    /// Each tab's place in `tabs` by its id, the last where an id is
+    /// held twice.
+    tab_by_id: HashMap<&'a str, usize>,
+    characters: HashMap<&'a str, &'a CharacterSnapshot>,
+}
+
+impl<'a> Frame<'a> {
+    /// The frame of a [`PricingFrame`]: fails only on a currency table this
+    /// build cannot load and a realm word it does not know.
+    pub fn of(frame: &'a PricingFrame) -> Result<Frame<'a>, ListingError> {
+        Frame::new(
+            &frame.realm,
+            &frame.tabs,
+            &frame.characters,
+            &frame.buyouts,
+            &frame.unreadable_buyouts,
+        )
+    }
+
+    fn new(
+        realm: &str,
+        tabs: &'a [PricingTab],
+        characters: &'a [CharacterSnapshot],
+        buyouts: &[AnnotationRow],
+        unreadable: &[UnreadableRow],
+    ) -> Result<Frame<'a>, ListingError> {
+        let table = currency::table().map_err(ListingError::Currency)?;
+        let realm = Realm::parse(realm).ok_or_else(|| ListingError::UnknownRealm {
+            realm: realm.into(),
+        })?;
+        let rows = index_rows(buyouts, unreadable, realm);
+        let tabs = tab_infos(tabs, realm, table);
+        let tab_by_id = tabs
+            .iter()
+            .enumerate()
+            .map(|(at, info)| (info.tab.id.as_str(), at))
+            .collect();
+        let characters = characters.iter().map(|c| (c.id.as_str(), c)).collect();
+        Ok(Frame {
+            realm,
+            table,
+            rows,
+            tabs,
+            tab_by_id,
+            characters,
+        })
+    }
+
+    /// What the listing state says of the item `id` at `location_kind`
+    /// (`stash` or `character`) `location_id`, its raw note and whether
+    /// the store could read it: its chain is its own target then its
+    /// container's; its game side is its note in front of its tab's.
+    pub fn item(
+        &self,
+        id: &str,
+        location_kind: &str,
+        location_id: &str,
+        note: Option<&str>,
+        note_unread: bool,
+    ) -> ItemListing {
+        let own = PriceTarget::Item { id: id.into() };
+        let (location, tab_chain, game) = if location_kind == "character" {
+            let location = PriceTarget::Character {
+                id: location_id.into(),
+            };
+            (location.clone(), vec![location], no_game_side())
+        } else {
+            match self.tab_by_id.get(location_id).map(|&at| &self.tabs[at]) {
+                Some(info) => (info.target.clone(), info.chain.clone(), info.game.clone()),
+                // The snapshot's items are at its tabs by construction;
+                // an item that is not is reported, never dropped.
+                None => {
+                    let location = PriceTarget::Tab {
+                        realm: self.realm,
+                        id: location_id.into(),
+                    };
+                    (location.clone(), vec![location], no_game_side())
+                }
+            }
+        };
+        let mut chain = Vec::with_capacity(tab_chain.len() + 1);
+        chain.push(own.clone());
+        chain.extend(tab_chain);
+        let game = with_note(game, note, note_unread, self.table);
+        let league_unknown = location_kind == "character"
+            && self
+                .characters
+                .get(location_id)
+                .is_some_and(|c| c.league.is_none());
+        ItemListing {
+            location,
+            league_unknown,
+            judged: judged(&own, chain, &self.rows, game),
+        }
     }
 }
 
@@ -1739,25 +1925,24 @@ fn item_subject(item: &ItemSnapshot, location: PriceTarget, league_unknown: bool
 /// and relation, the row accounting, the counts. Pure — the snapshot and
 /// the shipped currency table in, the report out; the only failures are
 /// a table this build cannot load and a realm word it does not know.
+/// Each item's listing is its [`Frame`]'s, the subject and basis added.
 pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError> {
-    let table = currency::table().map_err(ListingError::Currency)?;
-    let realm = Realm::parse(&snapshot.realm).ok_or_else(|| ListingError::UnknownRealm {
-        realm: snapshot.realm.clone(),
-    })?;
-    let rows = index_rows(&snapshot.buyouts, &snapshot.unreadable_buyouts, realm);
-    let tabs = tab_infos(&snapshot.tabs, realm);
-    let tab_by_id: HashMap<&str, &TabInfo<'_>> =
-        tabs.iter().map(|i| (i.tab.id.as_str(), i)).collect();
-    let character_by_id: HashMap<&str, &CharacterSnapshot> = snapshot
-        .characters
-        .iter()
-        .map(|c| (c.id.as_str(), c))
-        .collect();
+    let uncounted: Vec<PricingTab> = snapshot.tabs.iter().map(TabSnapshot::uncounted).collect();
+    let frame = Frame::new(
+        &snapshot.realm,
+        &uncounted,
+        &snapshot.characters,
+        &snapshot.buyouts,
+        &snapshot.unreadable_buyouts,
+    )?;
+    let realm = frame.realm;
+    let rows = &frame.rows;
+    let tabs = &frame.tabs;
 
     let mut listings =
         Vec::with_capacity(tabs.len() + snapshot.characters.len() + snapshot.items.len());
     let mut counts = Counts::default();
-    for info in &tabs {
+    for info in tabs {
         let subject = Subject {
             target: info.target.clone(),
             name: info.tab.name.clone(),
@@ -1773,7 +1958,7 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
             index: info.tab.idx,
             league_unknown: false,
         };
-        let game = tab_game_side(info, table);
+        let game = info.game.clone();
         // A name that reads as a price, public or not: the owner's
         // remove-only tabs are the case, and the public
         // count beside it says how many the index can see.
@@ -1803,109 +1988,38 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
             at: info.tab.listed_at,
             at_age: None,
         };
-        listings.push(listing(subject, &info.chain, &rows, game, basis));
+        listings.push(listing(subject, &info.chain, rows, game, basis));
     }
     for c in &snapshot.characters {
         let subject = character_subject(c);
         let chain = [subject.target.clone()];
-        let game = GameSide {
-            reading: GamePrice::None,
-            source: None,
-            note: None,
-            tab: None,
-            tab_name: None,
-            substash_name: None,
-            public: None,
-            residue: false,
-            note_unread: false,
-        };
         let basis = Basis {
             response: c.listed_response,
             at: c.listed_at,
             at_age: None,
         };
-        listings.push(listing(subject, &chain, &rows, game, basis));
+        listings.push(listing(subject, &chain, rows, no_game_side(), basis));
     }
     counts.containers = listings.len();
     for item in &snapshot.items {
-        let own = PriceTarget::Item {
-            id: item.id.clone(),
-        };
-        let (location, chain, game) = if item.location_kind == "character" {
-            let location = PriceTarget::Character {
-                id: item.location_id.clone(),
-            };
-            let chain = vec![own, location.clone()];
-            let game = with_note(
-                GameSide {
-                    reading: GamePrice::None,
-                    source: None,
-                    note: None,
-                    tab: None,
-                    tab_name: None,
-                    substash_name: None,
-                    public: None,
-                    residue: false,
-                    note_unread: false,
-                },
-                item.note.as_deref(),
-                item.note_unread,
-                table,
-            );
-            (location, chain, game)
-        } else {
-            match tab_by_id.get(item.location_id.as_str()) {
-                Some(info) => {
-                    let mut chain = Vec::with_capacity(info.chain.len() + 1);
-                    chain.push(own);
-                    chain.extend(info.chain.iter().cloned());
-                    let game = with_note(
-                        tab_game_side(info, table),
-                        item.note.as_deref(),
-                        item.note_unread,
-                        table,
-                    );
-                    (info.target.clone(), chain, game)
-                }
-                None => {
-                    // The snapshot's items are at its tabs by construction;
-                    // an item that is not is reported, never dropped.
-                    let location = PriceTarget::Tab {
-                        realm,
-                        id: item.location_id.clone(),
-                    };
-                    let chain = vec![own, location.clone()];
-                    let game = with_note(
-                        GameSide {
-                            reading: GamePrice::None,
-                            source: None,
-                            note: None,
-                            tab: None,
-                            tab_name: None,
-                            substash_name: None,
-                            public: None,
-                            residue: false,
-                            note_unread: false,
-                        },
-                        item.note.as_deref(),
-                        item.note_unread,
-                        table,
-                    );
-                    (location, chain, game)
-                }
-            }
-        };
-        let league_unknown = item.location_kind == "character"
-            && character_by_id
-                .get(item.location_id.as_str())
-                .is_some_and(|c| c.league.is_none());
+        let ItemListing {
+            location,
+            league_unknown,
+            judged,
+        } = frame.item(
+            &item.id,
+            &item.location_kind,
+            &item.location_id,
+            item.note.as_deref(),
+            item.note_unread,
+        );
         let subject = item_subject(item, location, league_unknown);
         let basis = Basis {
             response: item.seen_response,
             at: Some(item.last_seen),
             at_age: None,
         };
-        let l = listing(subject, &chain, &rows, game, basis);
+        let l = judged.listing(subject, basis);
         counts.items += 1;
         if league_unknown {
             counts.league_unknown += 1;
@@ -1977,7 +2091,7 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
         }))
         .collect();
 
-    let mut accounting = rows.accounting;
+    let mut accounting = rows.accounting.clone();
     let subjects: std::collections::BTreeSet<&PriceTarget> =
         listings.iter().map(|l| &l.subject.target).collect();
     for (target, row) in &rows.by_target {
@@ -2016,3 +2130,7 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
 #[cfg(test)]
 #[path = "../unit/tests/listing.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../unit/tests/listing_before.rs"]
+mod before;
