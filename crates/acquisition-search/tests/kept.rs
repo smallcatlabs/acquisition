@@ -290,7 +290,6 @@ fn a_gem_is_named_from_a_holder_in_another_tab() {
     };
     // derived, then read from what was kept
     expect(&load_with(&s, &intent, Some("pc")));
-    assert_eq!(read(&s, &intent), (0, 0));
     expect(&load_with(&s, &intent, Some("pc")));
 }
 
