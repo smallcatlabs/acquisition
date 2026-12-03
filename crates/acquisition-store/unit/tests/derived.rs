@@ -72,6 +72,20 @@ fn the_kept_file_is_beside_the_facts_and_every_door_reads_and_writes_it() {
     assert!(tables.is_empty(), "{tables:?}");
 }
 
+/// C212 — a call that asks for nothing and one that keeps nothing open
+/// no file: a reader that had every location already makes none.
+#[test]
+fn nothing_asked_and_nothing_kept_opens_no_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let facts = dir.path().join("a.db");
+    let s = Store::open(&facts).unwrap();
+    let none: [(&str, &[u8]); 0] = [];
+    assert!(s.kept("search", none, |_, _| panic!("nothing was asked")));
+    assert!(s.keep("search", &[]));
+    assert!(!path_beside(&facts).unwrap().exists());
+    assert!(!dir.path().join("derived").exists());
+}
+
 #[test]
 fn a_rebuild_drops_what_was_kept() {
     let dir = tempfile::tempdir().unwrap();
