@@ -293,6 +293,349 @@ fn a_gem_is_named_from_a_holder_in_another_tab() {
     expect(&load_with(&s, &intent, Some("pc")));
 }
 
+// ---- a holder over a moving store ---------------------------------------------------------
+
+/// The live pc corpus `holder` holds over `s`, held to the reference.
+fn held(
+    holder: &acquisition_search::Holder,
+    s: &Store,
+    intent: &Annotations,
+) -> std::sync::Arc<Corpus> {
+    held_to_fresh(
+        holder.corpus(&request_in("pc"), s, intent).unwrap(),
+        s,
+        intent,
+    )
+}
+
+/// Each item a corpus holds, by its id, whole.
+fn by_id(corpus: &Corpus) -> std::collections::BTreeMap<String, acquisition_search::corpus::Held> {
+    corpus
+        .items()
+        .iter()
+        .map(|h| (h.item.facts.id.clone(), (**h).clone()))
+        .collect()
+}
+
+/// The items of `corpus` at the tab `tab`, whole, by id.
+fn at_tab(
+    corpus: &Corpus,
+    tab: &str,
+) -> std::collections::BTreeMap<String, acquisition_search::corpus::Held> {
+    by_id(corpus)
+        .into_iter()
+        .filter(|(_, h)| h.place.id == tab)
+        .collect()
+}
+
+/// An item's price as the answer prints it, or none where it has none.
+fn price_text(corpus: &Corpus, id: &str) -> Option<String> {
+    by_id(corpus)[id].price.price().map(|p| p.text.clone())
+}
+
+/// Where its price came from, where it has one.
+fn price_from(corpus: &Corpus, id: &str) -> Option<String> {
+    by_id(corpus)[id].price.price().and_then(|p| p.from.clone())
+}
+
+/// Three public tabs and a folder in pc Standard, the third tab in the
+/// folder: `One` (t1) holds `a`, noted `~price 5 chaos`, and `b`, with
+/// none; `Two` (t2) holds `c`, noted `~price 3 chaos`, and `e`, with
+/// none; `Three` (t3) holds `d`, with none.
+fn priced_world() -> Store {
+    let mut s = store();
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        priced_tabs("One", true, "Two"),
+        10,
+    );
+    let noted = |id: &str, note: &str| ring(id, "Rare", json!({ "note": note }));
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t1",
+        "One",
+        vec![
+            noted("a", "~price 5 chaos"),
+            ring("b", "Rare", json!({ "x": 1 })),
+        ],
+        20,
+    );
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t2",
+        "Two",
+        vec![
+            noted("c", "~price 3 chaos"),
+            ring("e", "Rare", json!({ "x": 1 })),
+        ],
+        21,
+    );
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t3",
+        "Three",
+        vec![ring("d", "Rare", json!({}))],
+        22,
+    );
+    s
+}
+
+/// [`priced_world`]'s listing: t1 named `one`, t2 public or not and
+/// named `two`.
+fn priced_tabs(one: &str, public: bool, two: &str) -> Value {
+    json!([
+        { "id": "t1", "name": one, "type": "PremiumStash", "metadata": { "public": true } },
+        { "id": "t2", "name": two, "type": "PremiumStash", "metadata": { "public": public } },
+        { "id": "f", "name": "Shelf", "type": "Folder", "children": [
+            { "id": "t3", "name": "Three", "type": "PremiumStash",
+              "metadata": { "public": true } } ] },
+    ])
+}
+
+/// A listing that renames a tab gives its items the new name, and the
+/// other tabs' items are what they were.
+#[test]
+fn a_tab_renamed_names_its_items_anew_and_leaves_the_others() {
+    let mut s = priced_world();
+    let intent = intent(&s);
+    let holder = acquisition_search::Holder::new();
+    let before = held(&holder, &s, &intent);
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        priced_tabs("Renamed", true, "Two"),
+        40,
+    );
+    let after = held(&holder, &s, &intent);
+    for id in ["a", "b"] {
+        assert_eq!(by_id(&before)[id].place.name.as_deref(), Some("One"));
+        assert_eq!(by_id(&after)[id].place.name.as_deref(), Some("Renamed"));
+    }
+    assert_eq!(price_text(&after, "a").as_deref(), Some("5 chaos"));
+    for tab in ["t2", "t3"] {
+        assert_eq!(at_tab(&after, tab), at_tab(&before, tab), "{tab}");
+    }
+}
+
+/// A tab whose `public` flips takes its note's price with it: a note is
+/// a price only where the index sees it. The other tabs' items stand.
+#[test]
+fn a_tab_whose_public_flips_prices_its_items_anew_and_leaves_the_others() {
+    let mut s = priced_world();
+    let intent = intent(&s);
+    let holder = acquisition_search::Holder::new();
+    let before = held(&holder, &s, &intent);
+    assert_eq!(by_id(&before)["c"].place.public, Some(true));
+    assert_eq!(price_text(&before, "c").as_deref(), Some("3 chaos"));
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        priced_tabs("One", false, "Two"),
+        40,
+    );
+    let private = held(&holder, &s, &intent);
+    assert_eq!(by_id(&private)["c"].place.public, Some(false));
+    assert_eq!(price_text(&private, "c"), None);
+    for tab in ["t1", "t3"] {
+        assert_eq!(at_tab(&private, tab), at_tab(&before, tab), "{tab}");
+    }
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        priced_tabs("One", true, "Two"),
+        41,
+    );
+    let public = held(&holder, &s, &intent);
+    assert_eq!(at_tab(&public, "t2"), at_tab(&before, "t2"));
+}
+
+/// A tab whose name starts being a price prices its items with no note
+/// by it, and one whose name stops being one prices them as before; the
+/// other tabs' items stand through both.
+#[test]
+fn a_tab_whose_name_starts_and_stops_being_a_price_prices_its_items_by_it() {
+    let mut s = priced_world();
+    let intent = intent(&s);
+    let holder = acquisition_search::Holder::new();
+    let before = held(&holder, &s, &intent);
+    assert_eq!(price_text(&before, "e"), None);
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        priced_tabs("One", true, "~price 2 chaos"),
+        40,
+    );
+    let priced = held(&holder, &s, &intent);
+    assert_eq!(price_text(&priced, "e").as_deref(), Some("2 chaos"));
+    assert_eq!(price_from(&priced, "e").as_deref(), Some("tab/pc/t2"));
+    // the note is more specific than the tab's name
+    assert_eq!(price_text(&priced, "c").as_deref(), Some("3 chaos"));
+    for tab in ["t1", "t3"] {
+        assert_eq!(at_tab(&priced, tab), at_tab(&before, tab), "{tab}");
+    }
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        priced_tabs("One", true, "Two"),
+        41,
+    );
+    let unpriced = held(&holder, &s, &intent);
+    assert_eq!(price_text(&unpriced, "e"), None);
+    assert_eq!(by_id(&unpriced)["e"], by_id(&before)["e"]);
+    for tab in ["t1", "t3"] {
+        assert_eq!(at_tab(&unpriced, tab), at_tab(&before, tab), "{tab}");
+    }
+}
+
+/// A price row written on a tab, then on the folder, then on an item,
+/// prices the items under it by the row, and the items no row covers are
+/// what they were.
+#[test]
+fn a_price_row_on_a_tab_a_folder_and_an_item_prices_the_items_under_it() {
+    let s = priced_world();
+    let mut intent = intent(&s);
+    let holder = acquisition_search::Holder::new();
+    let before = held(&holder, &s, &intent);
+    let write = |intent: &mut Annotations, target: &str, amount: &str| {
+        let target: PriceTarget = target.parse().unwrap();
+        let price = Buyout::Exact(Price {
+            amount: amount.parse().unwrap(),
+            currency: "chaos".into(),
+        });
+        set_buyout(intent, &target, &price, None, &Provenance::via("test")).unwrap();
+    };
+
+    write(&mut intent, "tab/pc/t1", "7");
+    let tab = held(&holder, &s, &intent);
+    assert_eq!(price_text(&tab, "b").as_deref(), Some("7 chaos"));
+    assert_eq!(price_from(&tab, "b").as_deref(), Some("tab/pc/t1"));
+    // the note is more specific than the tab's row
+    assert_eq!(price_text(&tab, "a").as_deref(), Some("5 chaos"));
+    for tab_id in ["t2", "t3"] {
+        assert_eq!(at_tab(&tab, tab_id), at_tab(&before, tab_id), "{tab_id}");
+    }
+
+    write(&mut intent, "tab/pc/f", "8");
+    let folder = held(&holder, &s, &intent);
+    assert_eq!(price_text(&folder, "d").as_deref(), Some("8 chaos"));
+    assert_eq!(price_from(&folder, "d").as_deref(), Some("tab/pc/f"));
+    assert_eq!(at_tab(&folder, "t1"), at_tab(&tab, "t1"));
+    assert_eq!(at_tab(&folder, "t2"), at_tab(&before, "t2"));
+
+    write(&mut intent, "item/e", "9");
+    let item = held(&holder, &s, &intent);
+    assert_eq!(price_text(&item, "e").as_deref(), Some("9 chaos"));
+    assert_eq!(price_from(&item, "e").as_deref(), Some("item/e"));
+    assert_eq!(by_id(&item)["c"], by_id(&before)["c"]);
+    assert_eq!(at_tab(&item, "t1"), at_tab(&tab, "t1"));
+    assert_eq!(at_tab(&item, "t3"), at_tab(&folder, "t3"));
+}
+
+/// A holder renamed in its own tab while its gem's row lies in another:
+/// the gem's tab moved no row, and the gem is named by the new name. The
+/// third tab's items stand.
+#[test]
+fn a_holder_renamed_while_its_gem_lies_in_another_tab_names_the_gem_anew() {
+    let mut s = store();
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        json!([tab("t1", "One"), tab("t2", "Two"), tab("t3", "Three")]),
+        10,
+    );
+    let gem = item(
+        "g",
+        "",
+        "Fireball",
+        "Gem",
+        json!({ "socket": 0, "frameTypeId": "Gem" }),
+    );
+    let holder = |name: &str, gems: Vec<Value>| {
+        item(
+            "r",
+            name,
+            "Two-Stone Ring",
+            "Rare",
+            json!({ "sockets": [{ "group": 0, "sColour": "R" }], "socketedItems": gems }),
+        )
+    };
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t1",
+        "One",
+        vec![
+            holder("Ring r", vec![gem]),
+            ring("q", "Rare", json!({ "x": 1 })),
+        ],
+        20,
+    );
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t2",
+        "Two",
+        vec![holder("Ring r", Vec::new())],
+        30,
+    );
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t3",
+        "Three",
+        vec![ring("u", "Rare", json!({}))],
+        31,
+    );
+    let intent = intent(&s);
+    let corpora = acquisition_search::Holder::new();
+    let before = held(&corpora, &s, &intent);
+    assert_eq!(
+        placed_of(&before, "g").2,
+        Some(("r".to_string(), Some("Ring r Two-Stone Ring".to_string())))
+    );
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t2",
+        "Two",
+        vec![holder("Bright Coil", Vec::new())],
+        40,
+    );
+    let after = held(&corpora, &s, &intent);
+    assert_eq!(
+        placed_of(&after, "g"),
+        (
+            "t1".to_string(),
+            None,
+            Some((
+                "r".to_string(),
+                Some("Bright Coil Two-Stone Ring".to_string())
+            )),
+            Some(20)
+        )
+    );
+    assert_eq!(by_id(&after)["q"], by_id(&before)["q"]);
+    assert_eq!(at_tab(&after, "t3"), at_tab(&before, "t3"));
+}
+
 /// A page of a tab is fetched on its own, so when it was fetched is its
 /// own and not its tab's: an item on the page carries the page's, one in
 /// the tab the tab's, and each names the tab it is in.
