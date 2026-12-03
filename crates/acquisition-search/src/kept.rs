@@ -1,7 +1,9 @@
-//! The kept form's codec: the bytes a reader keeps of what it derived
-//! from a location's bodies, so that the next reader decodes them and
-//! derives nothing (C98, the consumer holds the corpus; the kept form is
-//! the same holding across processes).
+//! The kept form: the bytes a reader keeps of what it derived from a
+//! location's rows, its codec, and the key the bytes are found by, so
+//! that the next reader decodes them and derives nothing (C98: what is
+//! kept is found only by a key equal to everything it was derived
+//! from). `corpus.rs` reads through it (`gather_kept`); the store holds
+//! the bytes and never reads them (`acquisition_store::derived`).
 //!
 //! - **Each type keeps itself, in the module that defines it.** A struct
 //!   is kept by `keep_struct!`, which names every field once: the
@@ -35,6 +37,7 @@ use crate::category::Category;
 use crate::class::Classed;
 use crate::corpus::Held;
 use crate::derive::{Item, Part};
+use acquisition_store::corpus::Holding;
 
 /// What is kept of one held item: what was derived from its row and its
 /// body. Its place, its price and whatever else a corpus makes from the
@@ -73,6 +76,46 @@ impl Kept {
             note_unread: held.note_unread,
         }
     }
+}
+
+/// The kind the search keeps a location's items under, beside the facts
+/// (`acquisition_store::derived`).
+pub const KIND: &str = "search.items";
+
+/// A location's slot: its kind and its coordinate, each text behind its
+/// length, so no two locations share one. A tab's coordinate carries its
+/// league and a character's does not (`corpus::coordinate`), so a
+/// character that moves league keeps its slot, and what is kept of it
+/// there is replaced. A slot only says where a location's bytes replace
+/// its last; what they are found by is the key.
+pub(crate) fn slot(at: &Holding) -> String {
+    let text = |text: &str| format!("{}:{text}", text.len());
+    let league = match at.kind.as_str() {
+        "stash" => text(at.league.as_deref().unwrap_or_default()),
+        _ => "-".to_string(),
+    };
+    format!("{}/{}/{league}/{}", at.kind, text(&at.realm), text(&at.id))
+}
+
+/// The key a location's bytes are kept under and found by: everything
+/// they were derived from. This build (`ACQ_SEARCH_BUILD`, which digests
+/// the deriver, the tables and this codec); the location's kind and
+/// coordinate; its league, which a character's rows are joined to and do
+/// not hold; and the store's digest of its live item rows
+/// (`acquisition-store/src/digest.rs`). Stated whole, each part behind
+/// its length, and compared whole. `None` where the digest is not
+/// settled: no key, so nothing is found and nothing is kept, and the
+/// location is derived.
+pub(crate) fn key(at: &Holding) -> Option<Vec<u8>> {
+    let digest = at.items_digest.as_deref()?;
+    let mut w = Writer::new();
+    w.run(env!("ACQ_SEARCH_BUILD").as_bytes());
+    w.run(at.kind.as_bytes());
+    w.run(at.realm.as_bytes());
+    at.league.keep(&mut w);
+    w.run(at.id.as_bytes());
+    w.run(digest.as_bytes());
+    Some(w.into_bytes())
 }
 
 /// A location's items as the bytes kept of them.
@@ -405,6 +448,55 @@ mod tests {
     use crate::derive::{Cell, Facts, Item, Line, Part, Piece, Property, Row, Socket, Unread};
     use crate::price::PriceGap;
     use crate::totals::TotalGap;
+
+    /// The key is everything a location's bytes were derived from: this
+    /// build's name is in it, each part of the location moves it, and a
+    /// location whose digest is not settled has none. A league that is
+    /// none is not the league named nothing, and a part's end is not its
+    /// neighbour's start.
+    #[test]
+    fn the_key_names_the_build_and_moves_with_each_part_of_the_location() {
+        use acquisition_store::corpus::Holding;
+        let at = |kind: &str, realm: &str, league: Option<&str>, id: &str, digest: Option<&str>| {
+            Holding {
+                kind: kind.into(),
+                id: id.into(),
+                realm: realm.into(),
+                league: league.map(str::to_string),
+                items_digest: digest.map(str::to_string),
+            }
+        };
+        let base = at("character", "pc", Some("Standard"), "c1", Some("d1"));
+        let key = super::key(&base).unwrap();
+        let build = env!("ACQ_SEARCH_BUILD").as_bytes();
+        assert!(!build.is_empty() && key.windows(build.len()).any(|w| w == build));
+        let others = [
+            at("stash", "pc", Some("Standard"), "c1", Some("d1")),
+            at("character", "xbox", Some("Standard"), "c1", Some("d1")),
+            at("character", "pc", Some("Hardcore"), "c1", Some("d1")),
+            at("character", "pc", None, "c1", Some("d1")),
+            at("character", "pc", Some(""), "c1", Some("d1")),
+            at("character", "pc", Some("Standard"), "c2", Some("d1")),
+            at("character", "pc", Some("Standard"), "c1", Some("d2")),
+            at("character", "pc", Some("Standardc"), "1", Some("d1")),
+            at("character", "pc", Some("Standard"), "c1d", Some("1")),
+        ];
+        let mut keys: Vec<Vec<u8>> = others.iter().map(|at| super::key(at).unwrap()).collect();
+        keys.push(key);
+        let distinct: std::collections::BTreeSet<&Vec<u8>> = keys.iter().collect();
+        assert_eq!(distinct.len(), keys.len());
+        assert_eq!(
+            super::key(&at("character", "pc", Some("Standard"), "c1", None)),
+            None
+        );
+        // a character has one slot whatever its league; a tab's league is
+        // part of where it is
+        assert_eq!(super::slot(&base), super::slot(&others[2]));
+        assert_ne!(
+            super::slot(&at("stash", "pc", Some("Standard"), "t1", None)),
+            super::slot(&at("stash", "pc", Some("Hardcore"), "t1", None))
+        );
+    }
 
     fn written<T: Keep>(value: &T) -> Vec<u8> {
         let mut w = Writer::new();

@@ -8,7 +8,11 @@
 //! object of milliseconds in buckets that share no time
 //! (`acquisition_search::corpus::Split`, the load's own, then the
 //! evaluation and the serialization), the whole from the account's
-//! lookup to the answer's text, and the whole less their sum. The
+//! lookup to the answer's text, and the whole less their sum; then how
+//! many item rows the store handed the load and how many locations it
+//! derived, both nothing where an earlier run kept every location
+//! (`acquisition_search::kept`): the first run over a world derives and
+//! keeps, and the next reads what it kept. The
 //! account's intent is opened through the same read-only door the facts
 //! are (`Annotations::open_read_only_for`), so the rows the CLI's ask
 //! would price by are the ones priced here, and whatever stands at its
@@ -83,6 +87,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         pricing_read,
         pricing_resolve,
         pricing_put,
+        kept_read,
+        kept_decode,
+        placing,
+        kept_write,
+        rows_read,
+        locations_derived,
     } = split;
     let buckets = [
         ("rows", rows),
@@ -92,6 +102,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("pricing_read", pricing_read),
         ("pricing_resolve", pricing_resolve),
         ("pricing_put", pricing_put),
+        ("kept_read", kept_read),
+        ("kept_decode", kept_decode),
+        ("placing", placing),
+        ("kept_write", kept_write),
         ("evaluate", evaluate),
         ("serialize", serialize),
     ];
@@ -102,6 +116,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     out.insert("whole".into(), json!(ms(whole)));
     out.insert("rest".into(), json!(ms(whole.saturating_sub(sum))));
+    out.insert("rows_read".into(), json!(rows_read));
+    out.insert("locations_derived".into(), json!(locations_derived));
     println!("{}", serde_json::Value::Object(out));
     Ok(())
 }
