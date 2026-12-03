@@ -1061,11 +1061,14 @@ impl Corpus {
             }
             return Ok(Some(corpus));
         }
-        let asked = corpus
-            .items
-            .iter()
-            .map(|held| (&held.item.facts, held.note.as_deref(), held.note_unread));
-        let prices = price::join(store, intent, &leagues, asked, split)?;
+        let prices = price::join(
+            store,
+            intent,
+            &leagues,
+            &corpus.items,
+            |held| (&held.item.facts, held.note.as_deref(), held.note_unread),
+            split,
+        )?;
         if !still_at(store, intent, &corpus.basis)? {
             return Ok(None);
         }

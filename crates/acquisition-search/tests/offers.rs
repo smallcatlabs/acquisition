@@ -102,7 +102,14 @@ fn a_realm_needed_offers_the_request_in_each_realm() {
         "view": { "counts": { "keys": ["tab"] } },
     }))
     .unwrap();
-    let e = request.corpus(&s, &intent(&s)).err().unwrap().to_json();
+    let e = refused_as_fresh(
+        request.corpus(&s, &intent(&s)).err().unwrap(),
+        &s,
+        &intent(&s),
+        None,
+        acquisition_search::answer::Membership::Live,
+    )
+    .to_json();
     assert_eq!(e["kind"], "realm_needed", "{e}");
     // `all` beside each realm, as the words name it ("pc | poe2, or all"
     // offered pc and poe2 alone)
@@ -134,10 +141,23 @@ fn a_realm_needed_offers_the_request_in_each_realm() {
     // an account the request named is kept as it was written
     let mut named = request.clone();
     named.scope.account = Some("u-1".to_string());
-    let e = named.corpus(&s, &intent(&s)).err().unwrap().to_json();
+    let e = refused_as_fresh(
+        named.corpus(&s, &intent(&s)).err().unwrap(),
+        &s,
+        &intent(&s),
+        None,
+        acquisition_search::answer::Membership::Live,
+    )
+    .to_json();
     assert_eq!(e["offers"][0]["request"]["scope"]["account"], "u-1");
     // the store's own read, asked with no request, has none to offer
-    let bare: SearchError = Corpus::load(&s, &intent(&s), None).err().unwrap();
+    let bare: SearchError = refused_as_fresh(
+        Corpus::load(&s, &intent(&s), None).err().unwrap(),
+        &s,
+        &intent(&s),
+        None,
+        acquisition_search::answer::Membership::Live,
+    );
     assert!(bare.to_json().get("offers").is_none());
 
     // a scope of places (C204): every offer is a request the build
@@ -155,6 +175,8 @@ fn a_realm_needed_offers_the_request_in_each_realm() {
     ] {
         let mut placed = request.clone();
         placed.scope.places = vec![serde_json::from_value(place.clone()).unwrap()];
+        // the refusal is in the places' words, which no read of the
+        // store makes: no reference to hold it to
         let e = placed.corpus(&s, &intent(&s)).err().unwrap().to_json();
         assert_eq!(e["kind"], "realm_needed", "{e}");
         let offers = offered(&e);

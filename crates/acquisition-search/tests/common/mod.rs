@@ -206,6 +206,31 @@ pub fn load_with(s: &Store, intent: &Annotations, realm: Option<&str>) -> Corpus
 /// it came, an `Arc` the same `Arc`. Every corpus a test asks passes
 /// through here, so an item priced otherwise than the reference prices
 /// it fails the test that holds it, naming the first item that differs.
+/// A read an entry point refused — `Corpus::load`, a request's, a
+/// holder's — held to the reference's refusal over the same store,
+/// intent and scope (`Corpus::derived_fresh`): it refuses too, of the
+/// same kind and in the same words, the ways on a request adds aside.
+/// Handed back as it came.
+pub fn refused_as_fresh(
+    e: SearchError,
+    s: &Store,
+    intent: &Annotations,
+    realm: Option<&str>,
+    membership: acquisition_search::answer::Membership,
+) -> SearchError {
+    let realm = realm.map(|r| Realm::parse(r).unwrap());
+    let Err(fresh) = Corpus::derived_fresh(s, intent, realm.as_ref(), membership) else {
+        panic!("the read refused ({e}) where the reference reads: {e:?}");
+    };
+    let said = |e: &SearchError| (e.kind(), e.to_json()["error"].clone());
+    assert_eq!(
+        said(&e),
+        said(&fresh),
+        "refused otherwise than the reference"
+    );
+    e
+}
+
 pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
     corpus: C,
     s: &Store,

@@ -592,7 +592,13 @@ fn c96_the_realm_is_the_scope_and_is_always_resolved() {
         vec![ring("rx", "Rare", json!({}))],
         41,
     );
-    let e = Corpus::load(&s, &intent(&s), None).unwrap_err();
+    let e = refused_as_fresh(
+        Corpus::load(&s, &intent(&s), None).unwrap_err(),
+        &s,
+        &intent(&s),
+        None,
+        acquisition_search::answer::Membership::Live,
+    );
     assert_eq!(e.to_json()["kind"], "realm_needed");
     // each realm in the request's words; the request each is, the
     // search's own refusal offers (`offers.rs`)
@@ -796,7 +802,13 @@ fn c98_the_holder_reuses_one_corpus_while_its_basis_and_scope_hold() {
         held_to_fresh(holder.corpus(&site, &s, &intent).unwrap(), &s, &intent).realm,
         Realm::One("pc".to_string())
     );
-    let e = holder.corpus(&live, &s, &intent).unwrap_err();
+    let e = refused_as_fresh(
+        holder.corpus(&live, &s, &intent).unwrap_err(),
+        &s,
+        &intent,
+        None,
+        acquisition_search::answer::Membership::Live,
+    );
     assert_eq!(e.to_json()["kind"], "realm_needed", "{}", e.to_json());
 
     let pc = asked(json!({ "scope": { "realm": "pc" } }));
