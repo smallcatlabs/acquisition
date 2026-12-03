@@ -332,10 +332,13 @@ summary.")]
         #[arg(long)]
         detach: bool,
     },
-    /// One snapshot of the daemon as JSON, with --json alone: the rate
-    /// limiter's policies and windows, the jobs, the recent HTTP sends and
-    /// errors, the rails. Observes only, never spawning a daemon. In words:
-    /// `acq daemon status`, `acq jobs --watch`, `acq web`'s jobs page.
+    /// One snapshot of the running daemon as JSON, with --json alone. It
+    /// shows what `acq daemon status` only counts: every rate-limit
+    /// policy's windows (hits against the limit), the routes with no
+    /// policy or closed after a failed probe, the recent HTTP sends and
+    /// the recent errors. It carries the jobs and the rails too, which
+    /// `acq jobs` and `acq daemon status` say in words. Observes only,
+    /// never spawning a daemon.
     Dash,
     /// What this build is: the package version, the shared-contract
     /// revision the daemon handshake compares — a digest over the
