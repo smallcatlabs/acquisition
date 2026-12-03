@@ -72,7 +72,8 @@
 #      transport crate, `Production` is named on one code line, in
 #      `ChokePoint::with_clock_and_rails`, which the daemon's production
 #      source calls once, in `Builder::build`; and the daemon's production
-#      source names the transport crate in the choke point's file alone.
+#      source names the transport crate in the choke point's file alone,
+#      which re-exports it to the tests alone.
 #
 #  14. One test clock: under a crate's `tests/`, in every file that
 #      reaches the process harness, outside `harness/`, no code line reads
@@ -1111,9 +1112,15 @@ printf '%s\n' "$clock"
 # names the crate, whatever the export is called and however it is
 # spelled there: an import, a rename and a path each write the crate's
 # name. So the transport crate's source is not read for what it exports,
-# which no reader of spellings can decide. The choke point's file is
-# where a send is made, and what holds its sends is the limiter's spec
-# and the gate's tests, never this check.
+# which no reader of spellings can decide. And the choke point's file
+# hands the crate's items on to the tests alone: there, a `pub` line that
+# names the crate stands directly under `#[cfg(test)]`, so in a production
+# build the seam's types are that file's own, and the compiler refuses
+# another file that names one, or a function of one, through
+# `crate::ratelimit`. What that file itself does with them is not read
+# here: a send is made there, and the limiter's spec and the gate's
+# tests hold its sends. The crate's name is the one Cargo gives it; a
+# dependency renamed in the daemon's manifest is no slip, and is not read.
 if ! production=$(python3 -I -c "$(tail_reader)
 $(cat <<'PY'
 import glob, re, sys
@@ -1155,7 +1162,8 @@ for path in sorted(glob.glob("crates/**/*.rs", recursive=True)):
         called += [(path, at)] * hits
         if path != CHOKE and CRATE.search(line):
             reached.append((path, at))
-choke = span_of([("" if l.lstrip().startswith("//") else l) for l in open(CHOKE, encoding="utf-8").read().splitlines()], "with_clock_and_rails")
+choke_code = [("" if l.lstrip().startswith("//") else l) for l in open(CHOKE, encoding="utf-8").read().splitlines()]
+choke = span_of(choke_code, "with_clock_and_rails")
 build = span_of([("" if l.lstrip().startswith("//") else l) for l in open(BUILDER, encoding="utf-8").read().splitlines()], "build")
 def within(site, path, span):
     return span is not None and site[0] == path and span[0] <= site[1] <= span[1]
@@ -1175,12 +1183,15 @@ if len(called) != 1 or not within(called[0], BUILDER, build):
         bad.append(f"TRANSPORT {BUILDER}:{called[1][1]} builds the production choke point {len(called)} times in Builder::build, where the daemon builds one (invariant 1, C161)")
     if not called:
         bad.append(f"TRANSPORT {BUILDER} builds no production choke point in fn build: the check reads the one call there (invariant 1, C161)")
+for at, line in enumerate(choke_code, 1):
+    if CRATE.search(line) and re.match(r"\s*pub\b", line) and (at < 2 or choke_code[at - 2].strip() != "#[cfg(test)]"):
+        bad.append(f"TRANSPORT {CHOKE}:{at} re-exports the transport crate's items to the daemon's production source: another file could then reach what that crate hands out without naming it; import them privately, and `pub(crate)` directly under #[cfg(test)] alone, for the tests' transports (invariant 1, C161)")
 for path, at in reached:
     bad.append(f"TRANSPORT {path}:{at} names the transport crate outside the choke point's file: what that crate hands out is the choke point's alone, so name the seam's types through crate::ratelimit and send through the choke point (invariant 1, C161)")
 if bad:
     print("\n".join(bad))
     sys.exit(1)
-print(f"ok      {'transport':<13} {n} workspace source files outside the transport crate: the production transport is named once, {named[0][0]}:{named[0][1]} in ChokePoint::with_clock_and_rails, which the daemon's production source calls once, {called[0][0]}:{called[0][1]} in Builder::build, and that source names the transport crate in {CHOKE} alone (invariant 1, C161)")
+print(f"ok      {'transport':<13} {n} workspace source files outside the transport crate: the production transport is named once, {named[0][0]}:{named[0][1]} in ChokePoint::with_clock_and_rails, which the daemon's production source calls once, {called[0][0]}:{called[0][1]} in Builder::build, and that source names the transport crate in {CHOKE} alone, which re-exports it to the tests alone (invariant 1, C161)")
 PY
 )"); then fail=1; fi
 printf '%s\n' "$production"

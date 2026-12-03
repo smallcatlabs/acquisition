@@ -33,8 +33,9 @@
 //! (`tools/arch-check.sh` check 15), which guards a slip, not an adversary.
 //! Whatever this crate exports reaches the choke point's file alone: the
 //! same check holds that the daemon's production source names this crate
-//! there and in no other file, so nothing reads this crate's source for
-//! what it hands out. The public items: [`Pending`] (a boxed future);
+//! there and in no other file, and that the file re-exports it to the
+//! tests alone, so nothing reads this crate's source for what it hands
+//! out. The public items: [`Pending`] (a boxed future);
 //! [`Prepared`] with its fields `method`, `url`, `headers` and `form` and
 //! [`Prepared::new`]; [`Answer`] with its fields `status`, `headers` and
 //! `body`; [`Transport`] and its `send`; [`Production`] (no public field)

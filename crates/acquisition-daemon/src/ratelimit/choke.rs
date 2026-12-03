@@ -9,12 +9,12 @@ use super::session::{Destinations, SiteSession};
 use super::*;
 use crate::provider::Provider;
 
-// The seam's neutral types, for the crate and its test transports. This
-// file alone names the transport crate outside the tests, and builds the
-// one production transport (C161; `tools/arch-check.sh` check 15, both).
+// The seam's types are this file's alone in a production build, and the one
+// production transport is built here (C161; `tools/arch-check.sh` check 15).
 #[cfg(test)]
-pub(crate) use acquisition_transport::Pending;
-pub(crate) use acquisition_transport::{Answer, Prepared, Transport};
+pub(crate) use acquisition_transport::{Answer, Pending, Prepared, Transport};
+#[cfg(not(test))]
+use acquisition_transport::{Answer, Prepared, Transport};
 
 // ---- the choke point ------------------------------------------------------
 

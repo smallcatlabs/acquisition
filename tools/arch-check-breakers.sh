@@ -42,7 +42,8 @@
 # module), and name the transport crate outside the choke point's file (a
 # seam type imported, an exported item reached, the crate renamed, an
 # import wrapped over lines, a `#[cfg(test)]` item that is no tail
-# module); a comment and a tail test module pass. Check 16's cases move an
+# module), and re-export one of its items from the choke point's file to
+# production; a comment and a tail test module pass. Check 16's cases move an
 # excluded mutant's line, change the code where one stands (a guard
 # renamed or lengthened, an operator widened), and list an exclusion the
 # check cannot place (a whole function, an escape that is a class, no
@@ -338,6 +339,7 @@ run_case 'the transport crate under another name'                refuse "zz_brea
 run_case 'the transport crate in a wrapped import'               refuse "zz_breaker.rs:2 $PF" words $ZZ 'pub(crate) use\n    acquisition_transport::{\n        Answer,\n    };\n'
 run_case 'the transport crate behind a cfg(test) item, not a tail module' refuse "zz_breaker.rs:2 $PF" words $ZZ '#[cfg(test)]\nuse acquisition_transport::Transport;\n'
 run_case 'the transport crate in a tail test module'             pass   'names the transport crate in crates/acquisition-daemon/src/ratelimit/choke.rs alone' words $ZZ '// breaker\n#[cfg(test)]\nmod tests {\n    use acquisition_transport::Transport;\n}\n'
+run_case 'the choke point re-exports a seam type to production'  refuse "choke.rs:18 re-exports the transport crate's items to the daemon's production source" inside $CHOKE_RS 'use acquisition_transport::{Answer, Prepared, Transport};'$'\n' 'pub(crate) use acquisition_transport::Answer as Reply;'$'\n'
 run_case 'a comment names the transport'                         pass   'the production transport is named once' words crates/acquisition-daemon/src/zz_breaker.rs '// acquisition_transport::Production::new is the choke point'"'"'s alone\n'
 run_case 'a second production choke point in the daemon'         refuse "zz_breaker.rs:2 builds a production choke point outside the daemon's builder: $PC" words crates/acquisition-daemon/src/zz_breaker.rs '// breaker\nfn f(c: std::sync::Arc<dyn crate::ratelimit::Clock>, r: std::sync::Arc<crate::rails::Rails>) { let _ = crate::ratelimit::ChokePoint::with_clock_and_rails(c, r, "x"); }\n'
 run_case 'the builder builds a second choke point'               refuse 'builds the production choke point 2 times in Builder::build' inside $DAEMON_RS "$(printf "$BUILD")"$'\n' '        let _second = ChokePoint::with_clock_and_rails(Arc::new(crate::ratelimit::SystemClock), Arc::new(Rails::disabled()), "x");'$'\n'
