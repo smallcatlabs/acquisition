@@ -228,7 +228,7 @@ pub(crate) enum Cmd {
     /// Refresh tabs and characters. `--tabs`, `--all` and `--characters`
     /// name a selection, compiled into a plan, printed and applied at
     /// once: each named tab or character fetched however fresh (under
-    /// `--max-requests N`, the first N requests of them), under `--deep`
+    /// `--max-requests N`, the plan's first N requests, its listings counted first), under `--deep`
     /// a map or unique tab's pages on record with it.
     /// Selection is explicit — there is no default. Keeping a league up to date is the
     /// plan path: `acq policy set` once, then `--plan` and `--apply` until
@@ -1096,6 +1096,9 @@ mod tests {
             .find(|s| s.contains("fetched however fresh"))
             .expect("the sentence on what a selection fetches");
         assert!(selection.contains("--max-requests"), "{about}");
+        // a selection's listing is a request of its plan, and the first:
+        // a budget of one fetches the listing and no named target
+        assert!(selection.contains("listings counted first"), "{about}");
         let deep = refresh
             .get_arguments()
             .find(|a| a.get_id() == "deep")
