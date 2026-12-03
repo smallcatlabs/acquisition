@@ -41,7 +41,11 @@
 //!   reads of their own, so the facts revision and the intent revision are
 //!   read again after them and the whole corpus is read again where either
 //!   moved — three times, then an error — so no answer is labelled with a
-//!   basis its prices were not read at.
+//!   basis its prices were not read at. A search reads an item's row
+//!   once, for what the corpus holds of it, and never again for its
+//!   price: a row whose other columns the pricing read decodes and cannot
+//!   (a `stack_size` that is no integer, which no ingest writes) refuses
+//!   `acq price`, and no search, which does not read them.
 //! - **Each item is classed as it is derived** (`class.rs`), and its
 //!   category computed from that class beside it (`category.rs`): the
 //!   tables are checked before the read, so a build whose table does not
