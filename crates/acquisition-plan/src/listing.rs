@@ -1757,6 +1757,28 @@ impl Judged {
     }
 }
 
+/// The listing state's reading of the container an item sits in
+/// ([`Frame::container`]): everything an item's listing takes from where
+/// it sits, so that two items of one id, one note and one note read or
+/// not, in containers of equal readings, are listed alike under equal
+/// rows ([`Frame::item_in`]). A caller that holds an item's listing
+/// compares this and the rows to know it stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Container {
+    /// The subject's `location`: the tab or substash, the character, or
+    /// the tab an item's row names where the frame holds none of that id.
+    pub location: PriceTarget,
+    /// The chain above the item: its container's target, then what the
+    /// manual side walks to from there (C70).
+    pub chain: Vec<PriceTarget>,
+    /// The tab half of the game side, before the item's note: the name
+    /// and `public` of the tab C80 chooses, none at a character.
+    pub game: GameSide,
+    /// A subject's `league_unknown`: a character whose listing gave no
+    /// league.
+    pub league_unknown: bool,
+}
+
 /// What the listing state says of one item ([`Frame::item`]): where it
 /// sits and whether its character has no league, which its subject
 /// carries, and all its listing says but the subject and the basis.
@@ -1778,8 +1800,9 @@ pub struct ItemListing {
 /// side, the characters and the rows indexed by target — and asked of
 /// each item. [`resolve`] asks it of the snapshot's items; a caller that
 /// holds its items already (the search) asks it of those, over a
-/// [`PricingFrame`]. An item's answer depends on its id, where it sits,
-/// its note and these alone.
+/// [`PricingFrame`]. An item's answer depends on its id, its note,
+/// whether the note was read, the reading of its container
+/// ([`Container`]) and the frame's rows alone ([`Frame::item_in`]).
 pub struct Frame<'a> {
     realm: Realm,
     table: &'static CurrencyTable,
@@ -1836,8 +1859,8 @@ impl<'a> Frame<'a> {
 
     /// What the listing state says of the item `id` at `location_kind`
     /// (`stash` or `character`) `location_id`, its raw note and whether
-    /// the store could read it: its chain is its own target then its
-    /// container's; its game side is its note in front of its tab's.
+    /// the store could read it: [`Frame::item_in`] its container's
+    /// reading.
     pub fn item(
         &self,
         id: &str,
@@ -1846,8 +1869,18 @@ impl<'a> Frame<'a> {
         note: Option<&str>,
         note_unread: bool,
     ) -> ItemListing {
-        let own = PriceTarget::Item { id: id.into() };
-        let (location, tab_chain, game) = if location_kind == "character" {
+        self.item_in(
+            id,
+            &self.container(location_kind, location_id),
+            note,
+            note_unread,
+        )
+    }
+
+    /// The reading of the container `location_kind` (`stash` or
+    /// `character`) `location_id`: what every item in it takes from it.
+    pub fn container(&self, location_kind: &str, location_id: &str) -> Container {
+        let (location, chain, game) = if location_kind == "character" {
             let location = PriceTarget::Character {
                 id: location_id.into(),
             };
@@ -1866,18 +1899,40 @@ impl<'a> Frame<'a> {
                 }
             }
         };
-        let mut chain = Vec::with_capacity(tab_chain.len() + 1);
-        chain.push(own.clone());
-        chain.extend(tab_chain);
-        let game = with_note(game, note, note_unread, self.table);
         let league_unknown = location_kind == "character"
             && self
                 .characters
                 .get(location_id)
                 .is_some_and(|c| c.league.is_none());
-        ItemListing {
+        Container {
             location,
+            chain,
+            game,
             league_unknown,
+        }
+    }
+
+    /// What the listing state says of the item `id` in `container`, its
+    /// raw note and whether the store could read it: its chain is its own
+    /// target then its container's; its game side is its note in front of
+    /// its tab's. A function of these and the frame's rows alone, so two
+    /// frames that read a container alike and hold equal rows say the
+    /// same of every item in it.
+    pub fn item_in(
+        &self,
+        id: &str,
+        container: &Container,
+        note: Option<&str>,
+        note_unread: bool,
+    ) -> ItemListing {
+        let own = PriceTarget::Item { id: id.into() };
+        let mut chain = Vec::with_capacity(container.chain.len() + 1);
+        chain.push(own.clone());
+        chain.extend(container.chain.iter().cloned());
+        let game = with_note(container.game.clone(), note, note_unread, self.table);
+        ItemListing {
+            location: container.location.clone(),
+            league_unknown: container.league_unknown,
             judged: judged(&own, chain, &self.rows, game),
         }
     }
