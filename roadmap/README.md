@@ -31,10 +31,8 @@ when its step closes or the owner strikes it.
 1. The desktop GUI (C202), in the order of `briefs/desktop-design.md`
    §4. The read-only window, designed in
    `briefs/desktop-window-design.md` (C206, C207), has its steps G1
-   to W5 closed. `acq-desktop` opens the window over one account, its form
-   the trade site's filters and stat groups, its columns the search's
-   and a person's, its searches tabs, its card the game's, and meets
-   the spike's bar over a copy of the owner's stash
+   to W5 closed. `acq-desktop` opens the window over one account and
+   meets the spike's bar over a copy of the owner's stash
    (`audits/desktop-2026-11/window/README.md`). A blind agent sat at
    it twice (`audits/desktop-2026-11/seat/README.md`). Next #410,
    #412 and #408, then the release step. The window ships in
@@ -52,7 +50,8 @@ when its step closes or the owner strikes it.
      does after a counted send whose answer names another policy
      (#66's comment of 2026-11-09 says it goes at once). Whether to
      count that send is then put to the owner, the test before the
-     question (C179).
+     question (C179). #373 (a waiter rekeyed there loses its place)
+     is taken with it.
 3. The rest of the test-shape group's t6 (#142): the seeds not yet
    read from the seeded world, and the door's corpus. t7 (#143) only
    if t6 shows the shape pays.
@@ -71,8 +70,9 @@ when its step closes or the owner strikes it.
    speed check, waiting on no later step of it (ruled 2026-12-02),
    and the step that adds it to the release; item 4's #316 and #309,
    #256, #222 and the facts door (#212), which the prune verb (#43)
-   waits on. #281 waits on the next pin,
-   and #318 is regenerated with it.
+   waits on; #447 (a keyring entry filed under the account's id), a
+   design first. #281 waits on the next pin, and #318 is regenerated
+   with it.
 6. PoE2 (milestone "PoE2 launch", 2026-12-10): the stash route waits
    on `origin/prep/poe2-stash` with its first-contact checklist. The
    contacts and the merge are the owner's, if GGG documents the
