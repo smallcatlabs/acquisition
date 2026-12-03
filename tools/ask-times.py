@@ -17,12 +17,15 @@ only (it reads each child's peak memory from `wait4`).
 What it builds, under `HINDSIGHT_DIR` (default `~/.cache/acq-investigation`)
 and never in the tree, so the gate's executables are not touched:
 
-  target/         the release's own build of its three programs, then
-                  the two examples, `responses-world` and `landed-tab`
-  corpus-<n>.jsonl  the responses of a world of n items
-  worlds/w<n>/    the world, removed and written anew by every run, so
-                  its first ask is the first ever asked of it
-  logs/           `ACQ_LOG_DIR`
+  target/       the release's own build of its three programs, then the
+                two examples, `responses-world` and `landed-tab`; each
+                is run from the path its build reports
+  worlds/w<n>/  the world of n items and the responses it was written
+                from, removed and written anew by every run, so its
+                first ask is the first ever asked of it. It removes a
+                folder of that name only where it holds the `ask-times`
+                file this script leaves in each, and refuses another.
+  logs/         `ACQ_LOG_DIR`
 
 A world is one account's pc Standard: the item bodies of
 `search/pseudo-stats/data/bodies.json` (captured from public trade
@@ -40,16 +43,19 @@ other `ACQ_*` of the caller's.
 
 The times are whole-process, as a person at a shell meets them: the first
 run of each ask is left out, and the rest give the median and the range.
-An answer's mark is the first twelve hex digits of the SHA-256 of its
-JSON less what moves with the clock or the build (`basis`, every `*_age`
-and the times of fetching), so two commits that answer alike print the
-same mark for the same world.
+Memory is each child's peak resident size, in megabytes of a million
+bytes, as the facts file's size is. An answer's mark is the first twelve
+hex digits of the SHA-256 of its JSON less what moves with the clock or
+the build (`basis`, every `*_age` and the times of fetching), so two
+commits that answer alike print the same mark for the same world. Every
+answer timed is marked, the first ask's among the empty query's.
 """
 import hashlib
 import json
 import os
 import random
 import re
+import shlex
 import shutil
 import statistics
 import subprocess
@@ -78,6 +84,9 @@ ASKS = [
 ]
 # An answer's fields that move with the clock or the build, left out of its mark.
 MOVING = {"basis", "oldest_fetch", "newest_fetch", "list_seen", "fetched_at"}
+# The file at the root of a world this script wrote, by which it knows
+# the folder is its own to remove.
+OWNED = "ask-times"
 
 
 def fail(message):
@@ -183,8 +192,9 @@ def mark(answer):
 
 
 def run(command, env, out):
-    """One child to its exit: its milliseconds, its peak resident MB, and
-    its stdout, which went to the file `out`."""
+    """One child to its exit: its milliseconds, its peak resident size in
+    megabytes of a million bytes, and its stdout, which went to the file
+    `out`."""
     with open(out, "wb") as stdout, open(out + ".err", "wb") as stderr:
         started = time.perf_counter()
         child = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr)
@@ -194,8 +204,8 @@ def run(command, env, out):
     if child.returncode != 0:
         with open(out + ".err", encoding="utf-8", errors="replace") as f:
             fail(f"{' '.join(command)} exited {child.returncode}: {f.read().strip()[-2000:]}")
-    # ru_maxrss is kilobytes on Linux and bytes on macOS
-    peak = usage.ru_maxrss / (1024 * 1024 if sys.platform == "darwin" else 1024)
+    # ru_maxrss is kibibytes on Linux and bytes on macOS
+    peak = usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024) / 1e6
     with open(out, "rb") as f:
         return ms, peak, f.read()
 
@@ -229,55 +239,76 @@ def main():
         commit += ", with uncommitted changes"
 
     cargo = dict(os.environ, CARGO_TARGET_DIR=target)
-    for build in (PROGRAMS,
-                  ["-p", "acquisition-store", "--example", "responses-world"],
-                  ["-p", "acquisition-search", "--example", "landed-tab"]):
-        if subprocess.run(["cargo", "build", "--release", "--locked", *build], cwd=ROOT, env=cargo).returncode != 0:
-            fail(f"cargo build --release --locked {' '.join(build)} failed")
-    acq = os.path.join(target, "release", "acq")
-    examples = os.path.join(target, "release", "examples")
+
+    def built(name, build):
+        """Build, and the path cargo reports writing the program `name`
+        at: a target the caller's configuration names moves it, and a
+        path guessed could be an older build's."""
+        line = ["cargo", "build", "--release", "--locked", "--message-format=json-render-diagnostics", *build]
+        done = subprocess.run(line, cwd=ROOT, env=cargo, stdout=subprocess.PIPE, text=True)
+        if done.returncode != 0:
+            fail(f"{' '.join(line)} failed")
+        for message in done.stdout.splitlines():
+            message = json.loads(message) if message.startswith("{") else {}
+            if message.get("reason") == "compiler-artifact" and message.get("executable") \
+                    and message["target"]["name"] == name:
+                return message["executable"]
+        fail(f"{' '.join(line)} reported no program named {name}")
+    acq = built("acq", PROGRAMS)
+    responses_world = built("responses-world", ["-p", "acquisition-store", "--example", "responses-world"])
+    landed_tab = built("landed-tab", ["-p", "acquisition-search", "--example", "landed-tab"])
 
     with open(BODIES, encoding="utf-8") as f:
         bodies = [item for search in json.load(f)["searches"].values() for item in search]
 
     worlds, asked = [], []
     for n in sizes:
-        corpus = os.path.join(home, f"corpus-{n}.jsonl")
         world = os.path.join(home, "worlds", f"w{n}")
-        out = os.path.join(home, "worlds", f"w{n}.answer")
+        if os.path.lexists(world):
+            if not os.path.isfile(os.path.join(world, OWNED)):
+                fail(f"{world} is there and holds no `{OWNED}` file, so this script did not write it and will not "
+                     "remove it: move it away, or name another folder in HINDSIGHT_DIR")
+            shutil.rmtree(world)
+        os.mkdir(world)
+        with open(os.path.join(world, OWNED), "w", encoding="utf-8") as f:
+            f.write("a world tools/ask-times.py wrote, and removes when it next runs at this size\n")
+        corpus = os.path.join(world, "responses.jsonl")
+        out = os.path.join(world, "answer")
         tabs = responses(bodies, n, corpus)
-        shutil.rmtree(world, ignore_errors=True)
         env = {k: v for k, v in os.environ.items() if not k.startswith("ACQ_")}
         env.update(ACQ_PROVIDER="mock", ACQ_NO_SPAWN="1", ACQ_NO_KEYRING="1",
                    ACQ_STORE_DIR=world, ACQ_LOG_DIR=os.path.join(home, "logs"))
         print(f"ask-times: a world of {n} items in {tabs} tabs", file=sys.stderr)
-        ingest, _, _ = run([os.path.join(examples, "responses-world"), world, corpus], env, out)
+        ingest, _, _ = run([responses_world, world, corpus], env, out)
         facts = sum(os.path.getsize(os.path.join(world, "mock", name))
                     for name in os.listdir(os.path.join(world, "mock")) if ".db" in name)
 
         def command(words):
             return [acq, "--json", "search", "--realm", "pc", "--limit", "10", *words]
-        first, _, _ = run(command(ASKS[0][1]), env, out)
+        first, _, stdout = run(command(ASKS[0][1]), env, out)
+        first_mark = mark(json.loads(stdout))
         medians, peaks = [], []
         for name, words in ASKS:
-            times, peak, marks, matched = [], 0.0, set(), None
+            # the first ask ever is the empty query's, and is held to its answer
+            times, peak, marks, counts = [], 0.0, {first_mark} if words == ASKS[0][1] else set(), set()
             for i in range(runs):
                 ms, rss, stdout = run(command(words), env, out)
                 answer = json.loads(stdout)
                 marks.add(mark(answer))
-                matched = answer["total"]["matched"]
+                counts.add(answer["total"]["matched"])
                 peak = max(peak, rss)
                 if i:
                     times.append(ms)
-            if len(marks) != 1:
-                fail(f"{n} items, {name}: {runs} runs gave {len(marks)} different answers: {sorted(marks)}")
-            if matched == 0:
-                fail(f"{n} items, {name}: nothing matched, so the ask times no answer")
-            asked.append((n, name, " ".join(words), matched, statistics.median(times), min(times), max(times),
+            if len(marks) != 1 or len(counts) != 1:
+                fail(f"{n} items, {name}: its runs gave {len(marks)} different answers: {sorted(marks)}")
+            matched = counts.pop()
+            if matched == 0 or (not words and matched != n):
+                fail(f"{n} items, {name}: {matched} matched, so the ask times no answer of this world")
+            asked.append((n, name, shlex.join(words), matched, statistics.median(times), min(times), max(times),
                           peak, marks.pop()))
             medians.append(asked[-1][4])
             peaks.append(peak)
-        _, _, stdout = run([os.path.join(examples, "landed-tab"), world, corpus], env, out)
+        _, _, stdout = run([landed_tab, world, corpus], env, out)
         landed = json.loads(stdout)
         if landed["items"] != n:
             fail(f"{n} items: the holder's corpus held {landed['items']}")
@@ -293,7 +324,8 @@ def main():
     for n, tabs, ingest, facts, first, low, high, peak, load, landing in worlds:
         print(f"| {n:,} | {tabs:,} | {ingest:.1f} | {facts:.0f} | {shown(first)} | {shown(low)}–{shown(high)} | {peak:,.0f} "
               f"| {shown(load)} | {shown(landing)} |")
-    print("\n| Items | Ask | `acq search --realm pc --limit 10` | Matched | Median | Range | Peak memory | Answer |")
+    print("\n| Items | Ask | `acq --json search --realm pc --limit 10` and | Matched | Median | Range | Peak memory "
+          "| Answer |")
     print("| ---: | --- | --- | ---: | ---: | ---: | ---: | --- |")
     for n, name, words, matched, median, low, high, peak, digest in asked:
         # a bar inside a cell is escaped, or it ends the cell

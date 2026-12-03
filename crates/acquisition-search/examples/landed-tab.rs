@@ -6,7 +6,8 @@
 //! asked for the corpus. Printed as one JSON line: the items held, the
 //! load from nothing and each landing, in milliseconds. A landing is
 //! refused where the corpus it gave does not hold the tab as recorded,
-//! so a check that answered with the corpus it had is no landing. It
+//! by the ids of its items, or holds another count beside it, so a
+//! check that answered with the corpus it had is no landing. It
 //! writes to the world it is given, and leaves it holding the items it
 //! held: `tools/ask-times.py` runs it after the asks. Never in the gate;
 //! run alone on the machine (C185).
@@ -15,6 +16,7 @@
 //! cargo run --release -p acquisition-search --example landed-tab -- <store-dir> <responses.jsonl>
 //! ```
 
+use std::collections::BTreeSet;
 use std::io::BufRead;
 use std::time::Instant;
 
@@ -37,6 +39,16 @@ fn first_tab(responses: &str) -> Result<(String, Value), Box<dyn std::error::Err
         }
     }
     Err("the responses hold no tab".into())
+}
+
+/// The ids of the items a tab's body lists.
+fn ids(body: &Value) -> Result<BTreeSet<&str>, Box<dyn std::error::Error>> {
+    body["stash"]["items"]
+        .as_array()
+        .ok_or("the tab's body lists no items")?
+        .iter()
+        .map(|item| item["id"].as_str().ok_or("an item has no id".into()))
+        .collect()
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -63,7 +75,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let endpoint = Endpoint::Stash {
         realm: "pc".into(),
         league: "Standard".into(),
-        id,
+        id: id.clone(),
         sub: None,
     };
     let params = json!({ "realm": "pc", "league": "Standard" });
@@ -88,11 +100,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         store.record(&endpoint, &params, 200, body, acquisition_store::now())?;
         let started = Instant::now();
-        let now_held = holder.corpus(&live, &store, &intent)?.items().len();
+        let corpus = holder.corpus(&live, &store, &intent)?;
         landings.push(started.elapsed().as_secs_f64() * 1000.0);
-        if now_held != expected {
+        let in_tab: BTreeSet<&str> = corpus
+            .items()
+            .iter()
+            .filter(|held| held.item.facts.location_id == id)
+            .map(|held| held.item.facts.id.as_str())
+            .collect();
+        if in_tab != ids(body)? || corpus.items().len() != expected {
             return Err(format!(
-                "landing {round} gave a corpus of {now_held} items where the tab as recorded makes {expected}"
+                "landing {round} gave a corpus of {} items, {} of them in the tab, where the tab as recorded holds {} and makes {expected}",
+                corpus.items().len(),
+                in_tab.len(),
+                ids(body)?.len()
             )
             .into());
         }
