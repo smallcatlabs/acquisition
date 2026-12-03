@@ -42,7 +42,8 @@ and at every commit.
 Every `acq` it starts is in a mock world and reaches no daemon (C88, the
 real provider is the default): `ACQ_PROVIDER=mock`, `ACQ_NO_SPAWN=1`,
 `ACQ_NO_KEYRING=1`, its store and its log under `HINDSIGHT_DIR`, and no
-other `ACQ_*` of the caller's.
+other `ACQ_*` of the caller's; nor any `MIMALLOC_*`, which `acq`'s
+allocator would read (C213).
 
 The times are whole-process, as a person at a shell meets them: the first
 run of each ask is left out, and the rest give the median and the range.
@@ -284,7 +285,7 @@ def main():
         corpus = os.path.join(world, "responses.jsonl")
         out = os.path.join(world, "answer")
         tabs = responses(bodies, n, corpus)
-        env = {k: v for k, v in os.environ.items() if not k.startswith("ACQ_")}
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("ACQ_", "MIMALLOC_"))}
         env.update(ACQ_PROVIDER="mock", ACQ_NO_SPAWN="1", ACQ_NO_KEYRING="1",
                    ACQ_STORE_DIR=world, ACQ_LOG_DIR=os.path.join(home, "logs"))
         print(f"ask-times: a world of {n} items in {tabs} tabs", file=sys.stderr)

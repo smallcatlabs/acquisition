@@ -190,8 +190,9 @@ pub(crate) fn read_each<T>(
 ///   thread is.
 ///
 /// Each place's is made by `make` of its own place and its own bytes
-/// alone, so what this gives is the same whatever the workers and
-/// however they were scheduled.
+/// alone, so what is made, place by place, is the same whatever the
+/// workers and however they were scheduled. The count of workers given
+/// beside it is how many were spawned, which a refused spawn lowers.
 pub(crate) fn decode_asked<T: Send>(
     places: usize,
     workers: usize,
