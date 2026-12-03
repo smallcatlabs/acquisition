@@ -1,7 +1,10 @@
 # Acquisition — agent entry point
 
-You are at the root of `smallcatlabs/acquisition`, branch `main`: a
-Cargo workspace implementing Acquisition. `README.md` is the users'
+You are at the root of `smallcatlabs/acquisition`, branch `hindsight`:
+a Cargo workspace implementing Acquisition, on a branch the owner gave
+to its lead session. Read `roadmap/briefs/hindsight.md` next: it says
+what this branch is building, who decides here, and where it differs
+from what this file and `decisions/process.md` say of `main`. `README.md` is the users'
 document. The C++ app is its own repository, `acquisition-qt`
 (GPL-3.0); nothing here derives from it (C110). History before the
 root swap is under `spikes/rust-playground/` (tag `playground-end`).

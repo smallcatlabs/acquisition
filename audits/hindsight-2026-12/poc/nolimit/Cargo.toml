@@ -1,0 +1,11 @@
+[package]
+name = "nolimit"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+rusqlite = { version = "0.43", features = ["bundled"] }
+libc = "0.2"
+
+# Stands alone: never a member of the workspace above it.
+[workspace]
