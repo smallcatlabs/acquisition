@@ -464,7 +464,8 @@ fn staleness_forces_fetches_and_a_stale_listing_relists() {
         1010,
     );
     // At t=5000 with a 3600s window: the listing (age 4000) is stale,
-    // t1 (age 3990) is stale, t2 was never fetched.
+    // t1 (age 3990) is stale, t2 was never fetched, and goes before it
+    // (C42, the order).
     let edge = plan(&s, &all_policy_value(4000), 5000);
     let plan = plan(&s, &all_policy_value(3600), 5000);
     assert_eq!(
@@ -478,18 +479,18 @@ fn staleness_forces_fetches_and_a_stale_listing_relists() {
             RefreshAction::FetchTab {
                 realm: Realm::Pc,
                 league: "Standard".into(),
-                id: "t1".into(),
-                name: "One".into(),
-                tab_type: "PremiumStash".into(),
-                reason: FetchReason::Stale { age_seconds: 3990 },
-            },
-            RefreshAction::FetchTab {
-                realm: Realm::Pc,
-                league: "Standard".into(),
                 id: "t2".into(),
                 name: "Two".into(),
                 tab_type: "PremiumStash".into(),
                 reason: FetchReason::NeverFetched,
+            },
+            RefreshAction::FetchTab {
+                realm: Realm::Pc,
+                league: "Standard".into(),
+                id: "t1".into(),
+                name: "One".into(),
+                tab_type: "PremiumStash".into(),
+                reason: FetchReason::Stale { age_seconds: 3990 },
             },
         ]
     );
@@ -497,7 +498,7 @@ fn staleness_forces_fetches_and_a_stale_listing_relists() {
     assert_eq!((plan.wire_sends.min, plan.wire_sends.max), (3, 9));
     // An age equal to the window is inside it: under a 4000s window the
     // listing (age 4000) and t1 (age 3990) are fresh, and only t2 is due.
-    assert_eq!(edge.actions, plan.actions[2..]);
+    assert_eq!(edge.actions, plan.actions[1..2]);
 }
 
 /// C36 — `metadata.items` counts are heuristic evidence: they prove a tab changed, never that it didn't.
@@ -1659,7 +1660,8 @@ fn c44_a_selection_plan_is_authorized_by_its_selection() {
                   "metadata": { "items": 3, "map": { "name": "Tier 1" } } } ] }),
         1100,
     );
-    assert_eq!(selected(&fresh), ["tab m2", "page m2/s2"]);
+    // C42: the page never fetched first, the tab fetched once after it
+    assert_eq!(selected(&fresh), ["page m2/s2", "tab m2"]);
     // the envelope round-trips; both authorities, or neither, refused
     let value = serde_json::to_value(&plan).unwrap();
     assert_eq!(RefreshPlan::from_value(&value).unwrap(), plan);
@@ -3033,6 +3035,113 @@ fn realm_wide_actions_are_in_envelope_and_character_skips_parse_strictly() {
     }
 }
 
+/// C42 — a target past the window that a newer listing disputes says the
+/// dispute, a character's experience before its league, and the plan is
+/// in one order: the listings, then the disputed, the never fetched and
+/// the rest, oldest fetch first, tabs before characters.
+#[test]
+fn c42_a_disputed_target_past_the_window_says_the_dispute_and_ranks_first() {
+    let mut s = store();
+    let tabs = |count: i64| {
+        json!([
+            { "id": "t1", "name": "One", "type": "PremiumStash", "index": 0, "metadata": { "items": count } },
+            { "id": "t2", "name": "Two", "type": "PremiumStash", "index": 1 },
+            { "id": "t3", "name": "Three", "type": "PremiumStash", "index": 2, "metadata": { "items": 0 } },
+        ])
+    };
+    list(&mut s, tabs(1), 1000);
+    fetch(
+        &mut s,
+        json!({ "id": "t3", "name": "Three", "type": "PremiumStash", "items": [] }),
+        1050,
+    );
+    fetch(
+        &mut s,
+        json!({ "id": "t1", "name": "One", "type": "PremiumStash", "items": [item("i1")] }),
+        1100,
+    );
+    // c1's listing moves in experience and league, c2's in league alone;
+    // c3's agrees, and was fetched first
+    list_characters(
+        &mut s,
+        "pc",
+        json!([
+            entry("c1", "Hero", "Standard", 100),
+            entry("c2", "Other", "Standard", 50),
+            entry("c3", "Third", "Standard", 10),
+        ]),
+        1000,
+    );
+    fetch_character(&mut s, "pc", body("c3", "Third", "Standard", 10), 1040);
+    fetch_character(&mut s, "pc", body("c1", "Hero", "Hardcore", 100), 1100);
+    fetch_character(&mut s, "pc", body("c2", "Other", "Hardcore", 50), 1090);
+    list(&mut s, tabs(3), 1200);
+    list_characters(
+        &mut s,
+        "pc",
+        json!([
+            entry("c1", "Hero", "Standard", 150),
+            entry("c2", "Other", "Standard", 50),
+            entry("c3", "Third", "Standard", 10),
+        ]),
+        1200,
+    );
+    let p = v3_policy_value(Some(json!("all")), Some(json!("all")), 3600);
+    let plan = plan(&s, &p, 9000);
+    let said: Vec<(String, FetchReason)> = plan
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            RefreshAction::FetchTab { id, reason, .. }
+            | RefreshAction::FetchCharacter { id, reason, .. } => {
+                Some((id.clone(), reason.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(
+        matches!(
+            plan.actions[..2],
+            [
+                RefreshAction::ListStashes { .. },
+                RefreshAction::ListCharacters { .. }
+            ]
+        ),
+        "{:?}",
+        plan.actions
+    );
+    assert_eq!(
+        said,
+        [
+            // disputed: c2's fetch is the oldest, then t1's and c1's in
+            // one second, the tab first
+            (
+                "c2".to_string(),
+                FetchReason::ListedLeagueDisagrees {
+                    listed: "Standard".into(),
+                    held: "Hardcore".into()
+                }
+            ),
+            (
+                "t1".to_string(),
+                FetchReason::ListedCountDisagrees { listed: 3, held: 1 }
+            ),
+            (
+                "c1".to_string(),
+                FetchReason::ListedExperienceDisagrees {
+                    listed: 150,
+                    held: 100
+                }
+            ),
+            // never fetched
+            ("t2".to_string(), FetchReason::NeverFetched),
+            // the rest, oldest first
+            ("c3".to_string(), FetchReason::Stale { age_seconds: 7960 }),
+            ("t3".to_string(), FetchReason::Stale { age_seconds: 7950 }),
+        ]
+    );
+}
+
 // ---- generated snapshots: what a plan fetches, and in what order -----------
 
 /// Snapshots drawn whole, never through a store: tabs, folders and their
@@ -3500,5 +3609,104 @@ mod generated {
                 prop_assert_eq!(fetches == 1, want, "{}: {:?} {:?}", c.id, c, plan);
             }
         }
+
+        /// C42: a plan's actions, of a policy plan and a selection plan
+        /// alike, are its listings (the stashes', then the characters'),
+        /// then its fetches ranked by the test's own reading: disputed,
+        /// never fetched, the rest; the oldest fetch first; tabs before
+        /// characters; the snapshot's order. A policy plan's fetch says
+        /// what the reading says, a dispute over its age; a selection's
+        /// says `selected`.
+        #[test]
+        fn the_actions_are_ranked_likeliest_changed_first(d in drawn(), deep in any::<bool>()) {
+            let s = snapshot(&d);
+            let policy = plan_refresh("mock", &s, NOW).unwrap();
+            let selected = plan_selection("mock", &s, &selection(&d, &s, deep), NOW).unwrap();
+            for (plan, by_policy) in [(&policy, true), (&selected, false)] {
+                let listings = plan.actions.iter().take_while(|a| is_listing(a)).count();
+                let lists: Vec<u8> = plan.actions[..listings]
+                    .iter()
+                    .map(|a| u8::from(matches!(a, RefreshAction::ListCharacters { .. })))
+                    .collect();
+                prop_assert!(lists.windows(2).all(|w| w[0] < w[1]), "{:?}", plan.actions);
+                let fetches = &plan.actions[listings..];
+                prop_assert!(!fetches.iter().any(is_listing), "{:?}", plan.actions);
+                let keys: Vec<_> = fetches.iter().map(|a| key(&s, a)).collect();
+                prop_assert!(
+                    keys.windows(2).all(|w| w[0] < w[1]),
+                    "{:?}\n{:?}",
+                    keys,
+                    plan.actions
+                );
+                for a in fetches {
+                    let want = match (by_policy, reading(&s, a)) {
+                        (false, _) => FetchReason::Selected,
+                        (true, Reading::Disputed { reason, .. }) => reason,
+                        (true, Reading::Never) => FetchReason::NeverFetched,
+                        (true, Reading::At(at)) => FetchReason::Stale { age_seconds: NOW - at },
+                    };
+                    prop_assert_eq!(fetch_reason(a), &want, "{:?}", a);
+                }
+            }
+        }
+    }
+
+    /// A selection over a drawn world: the tabs its mask names (or all),
+    /// the characters its mask names (or none), under `deep` or not.
+    pub(super) fn selection(d: &Drawn, s: &RefreshSnapshot, deep: bool) -> PlanSelection {
+        let characters = match character_selection(d, &s.characters) {
+            None => Vec::new(),
+            Some(Selection::All) => s.characters.iter().map(|c| c.id.clone()).collect(),
+            Some(Selection::Ids(ids)) => ids,
+        };
+        PlanSelection {
+            tabs: Some(tab_selection(d, &s.tabs)),
+            characters,
+            deep,
+        }
+    }
+
+    pub(super) fn is_listing(a: &RefreshAction) -> bool {
+        matches!(
+            a,
+            RefreshAction::ListStashes { .. } | RefreshAction::ListCharacters { .. }
+        )
+    }
+
+    fn fetch_reason(a: &RefreshAction) -> &FetchReason {
+        match a {
+            RefreshAction::FetchTab { reason, .. }
+            | RefreshAction::FetchSubstash { reason, .. }
+            | RefreshAction::FetchCharacter { reason, .. } => reason,
+            other => panic!("not a fetch: {other:?}"),
+        }
+    }
+
+    /// The test's own reading of the target a fetch names.
+    fn reading(s: &RefreshSnapshot, a: &RefreshAction) -> Reading {
+        if let Some(id) = fetched_tab(a) {
+            tab_reading(s.tabs.iter().find(|t| t.id == id).unwrap())
+        } else {
+            let id = fetched_character(a).unwrap();
+            character_reading(s.characters.iter().find(|c| c.id == id).unwrap())
+        }
+    }
+
+    /// The test's own key of a fetch: its reading's class, the fetch it
+    /// holds, its facet, its place in the snapshot.
+    fn key(s: &RefreshSnapshot, a: &RefreshAction) -> (u8, Option<i64>, u8, usize) {
+        let (class, at) = match reading(s, a) {
+            Reading::Disputed { at, .. } => (0, Some(at)),
+            Reading::Never => (1, None),
+            Reading::At(at) => (2, Some(at)),
+        };
+        let (facet, index) = match fetched_tab(a) {
+            Some(id) => (0, s.tabs.iter().position(|t| t.id == id).unwrap()),
+            None => {
+                let id = fetched_character(a).unwrap();
+                (1, s.characters.iter().position(|c| c.id == id).unwrap())
+            }
+        };
+        (class, at, facet, index)
     }
 }

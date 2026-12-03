@@ -267,11 +267,11 @@ GET jobs <every job done>
 <p class="counts">29 jobs: 0 running, 0 waiting, 29 done.</p>
 <table class="jobs">
 <tr><th>What</th><th>State</th><th>When</th></tr>
-<tr class="job" id="j-20"><td>Tab old1 in Standard</td><td>done</td><td>finished <age> ago</td></tr>
-<tr class="job" id="j-21"><td>Tab old2 in Standard</td><td>done</td><td>finished <age> ago</td></tr>
-<tr class="job" id="j-22"><td>Tab uniq in Standard</td><td>done</td><td>finished <age> ago</td></tr>
-<tr class="job" id="j-23"><td>Tab maps in Standard</td><td>done</td><td>finished <age> ago</td></tr>
-<tr class="job" id="j-24"><td>Tab mape in Standard</td><td>done</td><td>finished <age> ago</td></tr>
+<tr class="job" id="j-20"><td>Tab uniq in Standard</td><td>done</td><td>finished <age> ago</td></tr>
+<tr class="job" id="j-21"><td>Tab maps in Standard</td><td>done</td><td>finished <age> ago</td></tr>
+<tr class="job" id="j-22"><td>Tab mape in Standard</td><td>done</td><td>finished <age> ago</td></tr>
+<tr class="job" id="j-23"><td>Tab cur1 in Standard</td><td>done</td><td>finished <age> ago</td></tr>
+<tr class="job" id="j-24"><td>Tab dump in Standard</td><td>done</td><td>finished <age> ago</td></tr>
 <tr class="job" id="j-25"><td>Page m002 of tab maps in Standard</td><td>done</td><td>finished <age> ago</td></tr>
 <tr class="job" id="j-26"><td>A refresh of 2 requests</td><td>done</td><td>finished <age> ago</td></tr>
 <tr class="job child" id="j-27"><td>↳ Character StashHoarder</td><td>done</td><td>finished <age> ago</td></tr>
