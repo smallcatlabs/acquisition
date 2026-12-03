@@ -368,10 +368,8 @@ pub(crate) fn terminal_reading(o: &acquisition_search::error::Offered) -> String
 
 /// The corpus of an ask the process ends on, never dropped: `acq search`
 /// answers once and exits, and the system takes a process's memory back
-/// whole, where dropping the corpus frees it an item at a time, a tenth
-/// of an ask's time at 44,000 items. No resident frontend reads a corpus
-/// through here: each holds its own (`acquisition_search::Holder`) and
-/// drops it when the next is made.
+/// whole, where dropping the corpus frees it an item at a time first. No
+/// resident frontend makes a corpus through here.
 fn one_shots(
     corpus: acquisition_search::Corpus,
 ) -> std::mem::ManuallyDrop<acquisition_search::Corpus> {
