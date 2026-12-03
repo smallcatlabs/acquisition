@@ -68,8 +68,10 @@ for flag in --tabs --characters --max-age; do
 done
 
 name="a failed apply's own words are in the bundle, and the policy is as found"
+# the injected fault is a league the plan is not of, refused before any
+# send: the bundle's words must name it, not merely be there
 drift '--apply="$plan" 2>' '--apply="$plan" --league NoSuchLeague 2>'
 run
-if [ "$RC" != 0 ] && ! passed && [ -s "$B/apply-c1.err" ] && [ "$(stored)" = "$(found)" ]; then ok "$name"; else bad "$name"; fi
+if [ "$RC" != 0 ] && ! passed && grep -qF -- '--league NoSuchLeague conflicts' "$B/apply-c1.err" && [ "$(stored)" = "$(found)" ]; then ok "$name"; else bad "$name"; fi
 
 if [ "$fails" = 0 ]; then echo "tracer-rung breakers: all held"; else echo "tracer-rung breakers: $fails FAILED"; exit 1; fi
