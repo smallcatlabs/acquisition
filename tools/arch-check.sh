@@ -13,8 +13,9 @@
 #      itself — each forbidden edge refused at any depth; the
 #      dependencies one crate alone links, one table of rows: reqwest by
 #      the transport crate (C161), rusqlite by the store (C48), keyring
-#      by the daemon (invariant 5), each in a normal or build edge, with
-#      the dev edges its row allows; and the one HTTP client's crate
+#      by the daemon (invariant 5), mimalloc by the CLI (C213), each in a
+#      normal or build edge, with the dev edges its row allows; and the
+#      one HTTP client's crate
 #      (C161): the transport crate, which links no member and which no
 #      member but the daemon links, and no member reaching any HTTP
 #      client by another road; and the TLS stack that client
@@ -248,6 +249,8 @@ sole_links=(
   "rusqlite	acquisition-store	any	rusqlite is linked in a normal or build edge by acquisition-store alone, the one reader and writer of the SQLite schema, which is no surface; a crate's tests may link it to build a store (C48)"
   "libsqlite3-sys	rusqlite	none	libsqlite3-sys, the SQLite library most bindings build on, is linked by rusqlite alone, which only the store links: a second binding over it is a second reader of the schema (C48)"
   "keyring	acquisition-daemon	none	keyring is linked by acquisition-daemon alone, the one keeper of the refresh tokens, which never rest anywhere else (invariant 5)"
+  "mimalloc	acquisition-cli	none	mimalloc is linked by acquisition-cli alone, the one program that declares it its allocator: a global allocator is a program's, and a library that links one chooses for every program above it (C213)"
+  "libmimalloc-sys	mimalloc	none	libmimalloc-sys, the allocator's own code, is linked by mimalloc alone, which only the CLI links (C213)"
 )
 sole_names=''
 for row in "${sole_links[@]}"; do sole_names+="${row%%	*} "; done
@@ -633,7 +636,7 @@ if clock_hits=$(grep -rnE 'store::now|check_now|SystemTime|Instant::now' crates/
   fail=1; edge_bad=1
 fi
 if ((edge_bad == 0)); then
-  echo 'ok      dependencies  daemon ∌ client/planner/search/frontend, nothing ∌ daemon but itself, client ∌ daemon/planner, planner ∌ daemon/client/search/HTTP/async, search ∌ daemon/client/frontend/HTTP/async, store ∌ daemon/client/protocol/search/HTTP, daemon/protocol/client ∌ intent API, frontends ∌ the layer'"'"'s doors, protocol = serde only, reqwest only through transport, rusqlite only through the store, libsqlite3-sys only through rusqlite, keyring only through the daemon, no HTTP client but through transport, transport ∌ members, nothing ∌ transport but the daemon, the TLS stack as named, loopback ∌ members, nothing ∌ loopback but the CLI and the desktop, daemon/search ∌ loopback, window ∌ runtime/listener/HTTP/client/verbs/frontend, nothing ∌ window but the desktop, window ∌ doors/clock, frontends ∌ a listener of their own (C1, C34, C39, C41, C46, C48, C89, C161, C169, C207, C208, §2.1, invariant 5)'
+  echo 'ok      dependencies  daemon ∌ client/planner/search/frontend, nothing ∌ daemon but itself, client ∌ daemon/planner, planner ∌ daemon/client/search/HTTP/async, search ∌ daemon/client/frontend/HTTP/async, store ∌ daemon/client/protocol/search/HTTP, daemon/protocol/client ∌ intent API, frontends ∌ the layer'"'"'s doors, protocol = serde only, reqwest only through transport, rusqlite only through the store, libsqlite3-sys only through rusqlite, keyring only through the daemon, mimalloc only through the CLI, no HTTP client but through transport, transport ∌ members, nothing ∌ transport but the daemon, the TLS stack as named, loopback ∌ members, nothing ∌ loopback but the CLI and the desktop, daemon/search ∌ loopback, window ∌ runtime/listener/HTTP/client/verbs/frontend, nothing ∌ window but the desktop, window ∌ doors/clock, frontends ∌ a listener of their own (C1, C34, C39, C41, C46, C48, C89, C161, C169, C207, C208, §2.1, invariant 5)'
 fi
 
 # ---- 7. a group's meaning has one reader ---------------------------------

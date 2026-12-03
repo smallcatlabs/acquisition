@@ -27,6 +27,8 @@ acquisition-verbs = { path = "../acquisition-verbs" }
 # the listener `acq web` serves on and the opener it and `auth` call (C207)
 acquisition-loopback = { path = "../acquisition-loopback" }
 clap.workspace = true
+# the allocator of this program alone (C213)
+mimalloc.workspace = true
 # `acq web` (C139): its routes and its server, over the hyper and tower
 # the lock already holds; HTTP/1 alone, no default features.
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "query", "form"] }

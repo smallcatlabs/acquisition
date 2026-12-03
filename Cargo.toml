@@ -29,6 +29,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 anyhow = "1"
 clap = { version = "4", features = ["derive", "env"] }
+# the CLI's allocator (C213); its C is built by `cc`, as SQLite's is
+mimalloc = { version = "0.1", default-features = false }
 toml = "1"
 # tests' own folders, removed when the test ends however it ends; already
 # in every test build through proptest, so declaring it adds no feature (C84)
