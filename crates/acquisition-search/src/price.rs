@@ -63,6 +63,7 @@ use serde::Serialize;
 pub use acquisition_plan::currency::CURRENCY_TABLE_VERSION;
 pub use acquisition_plan::game_side::NOTE_PARSER_VERSION;
 
+use crate::corpus::{Split, timed};
 use crate::derive::{Part, Unread};
 use crate::error::SearchError;
 
@@ -317,26 +318,39 @@ pub(crate) type Joined = (Priced, Option<bool>);
 /// item id, each with its tab's `public`: one snapshot and one `resolve`
 /// per pair, read as the pricing CLI reads them. An item two snapshots
 /// list — a league-less character's — keeps the first answer, which is
-/// the same answer.
+/// the same answer. Its reads and its resolution are added to `split`
+/// where one is held.
 pub(crate) fn join(
     store: &Store,
     intent: &Annotations,
     leagues: &Leagues,
+    split: &mut Option<&mut Split>,
 ) -> Result<HashMap<String, Joined>, SearchError> {
     let mut prices = HashMap::new();
     for (realm, league) in leagues {
-        let snapshot = store
-            .pricing_snapshot(realm, league, intent)
-            .map_err(SearchError::store)?;
-        let report = resolve(&snapshot).map_err(listing_error)?;
-        for listing in report.listings.iter().filter(|l| l.subject.is_item()) {
-            let acquisition_plan::price::PriceTarget::Item { id } = &listing.subject.target else {
-                continue;
-            };
-            prices
-                .entry(id.clone())
-                .or_insert_with(|| (Priced::of(listing), listing.game.public));
-        }
+        let snapshot = timed(
+            split,
+            |s| &mut s.pricing_read,
+            || store.pricing_snapshot(realm, league, intent),
+        )
+        .map_err(SearchError::store)?;
+        timed(
+            split,
+            |s| &mut s.pricing_resolve,
+            || {
+                let report = resolve(&snapshot).map_err(listing_error)?;
+                for listing in report.listings.iter().filter(|l| l.subject.is_item()) {
+                    let acquisition_plan::price::PriceTarget::Item { id } = &listing.subject.target
+                    else {
+                        continue;
+                    };
+                    prices
+                        .entry(id.clone())
+                        .or_insert_with(|| (Priced::of(listing), listing.game.public));
+                }
+                Ok::<_, SearchError>(())
+            },
+        )?;
     }
     Ok(prices)
 }

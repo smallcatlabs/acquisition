@@ -716,7 +716,7 @@ fn read_one(
             return Err(not_shown(store, location, live, &account, id));
         }
     };
-    let mut prices = price::join(store, intent, &leagues)?;
+    let mut prices = price::join(store, intent, &leagues, &mut None)?;
     if !still_at(store, intent, &basis)? {
         return Ok(None);
     }

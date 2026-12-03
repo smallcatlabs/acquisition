@@ -91,6 +91,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use acquisition_store::corpus::{
     CorpusHeader, CorpusItem, GameSeen, ListingSeen, LocationRow, RealmScope, Revision,
@@ -639,6 +640,64 @@ pub(crate) fn property_table() -> Result<&'static properties::PropertyTable, Sea
     properties::table().map_err(|e| SearchError::scope("property_table", e.to_string()))
 }
 
+/// Where a load's time went, in buckets that share no time: what
+/// `examples/ask-split.rs` prints beside an ask's evaluation and its
+/// serialization. A load handed one adds to it, over every read a moving
+/// store makes it repeat; a load handed none reads no clock, so the split
+/// costs nothing unasked. What no bucket names — the header's read, the
+/// tables' checks, the revisions read again — is the whole's remainder.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Split {
+    /// The store's stepping of the corpus rows: each row read and handed
+    /// over.
+    pub rows: Duration,
+    /// An item made from its row: its place, its body derived, its cell.
+    pub derive: Duration,
+    /// Its class and its category.
+    pub class: Duration,
+    /// What follows the rows: the socketed names, the order, the ranges,
+    /// the ids, the pages, what left and the coverage.
+    pub after_rows: Duration,
+    /// The pricing's reads of the store and the intent file.
+    pub pricing_read: Duration,
+    /// The pricing's resolution: each item's listing state, read as a
+    /// price.
+    pub pricing_resolve: Duration,
+    /// The prices put on the items.
+    pub pricing_put: Duration,
+}
+
+/// When a bucket of a held split started; none, and no clock read, where
+/// no split is held.
+pub(crate) fn started(split: &Option<&mut Split>) -> Option<Instant> {
+    split.as_ref().map(|_| Instant::now())
+}
+
+/// The time since `started` added to the bucket `at` picks, where a split
+/// is held.
+pub(crate) fn stopped(
+    split: &mut Option<&mut Split>,
+    at: fn(&mut Split) -> &mut Duration,
+    started: Option<Instant>,
+) {
+    if let (Some(split), Some(started)) = (split, started) {
+        *at(split) += started.elapsed();
+    }
+}
+
+/// `f`, its time added to the bucket `at` picks where a split is held;
+/// where none is, `f` alone, and no clock is read.
+pub(crate) fn timed<T>(
+    split: &mut Option<&mut Split>,
+    at: fn(&mut Split) -> &mut Duration,
+    f: impl FnOnce() -> T,
+) -> T {
+    let from = started(split);
+    let out = f();
+    stopped(split, at, from);
+    out
+}
+
 /// How many times a corpus is read again when the facts or the intent
 /// moved while its prices were being joined, before that is an error.
 pub const REREADS: usize = 3;
@@ -686,7 +745,19 @@ impl Corpus {
         realm: Option<&Realm>,
         membership: Membership,
     ) -> Result<Corpus, SearchError> {
-        reread(|| Self::read(store, intent, realm, membership)?.ok_or_else(moved))
+        reread(|| Self::read(store, intent, realm, membership, &mut None)?.ok_or_else(moved))
+    }
+
+    /// [`Corpus::load_of`], its time added to `split` by where it went.
+    pub fn load_split(
+        store: &Store,
+        intent: &Annotations,
+        realm: Option<&Realm>,
+        membership: Membership,
+        split: &mut Split,
+    ) -> Result<Corpus, SearchError> {
+        let mut split = Some(split);
+        reread(|| Self::read(store, intent, realm, membership, &mut split)?.ok_or_else(moved))
     }
 
     /// One read: the corpus, or nothing where the facts or the intent moved
@@ -696,6 +767,7 @@ impl Corpus {
         intent: &Annotations,
         realm: Option<&Realm>,
         membership: Membership,
+        split: &mut Option<&mut Split>,
     ) -> Result<Option<Corpus>, SearchError> {
         let wanted = match realm {
             Some(Realm::One(realm)) => Some(realm.clone()),
@@ -752,7 +824,7 @@ impl Corpus {
                     // the live items at each location, for the scope's
                     // never fetched by type (C118), whatever the membership
                     let mut items_at: HashMap<Coordinate, i64> = HashMap::new();
-                    for row in rows {
+                    while let Some(row) = timed(split, |s| &mut s.rows, || rows.next()) {
                         let mut row = row?;
                         // no realm named over a store holding one reads every
                         // realm, which is that one: the filter then drops nothing
@@ -775,14 +847,19 @@ impl Corpus {
                             passed_over += 1;
                             continue;
                         }
+                        let from = started(split);
                         let body = std::mem::take(&mut row.body);
                         let (facts, place) = placed(&index, row);
                         let mut item = derive(facts, &body);
                         let place = celled(place, &item);
                         item.unread.extend(tab_type_unread(&place));
+                        stopped(split, |s| &mut s.derive, from);
+                        let from = started(split);
                         let class = table.classify(&item);
+                        let category = categories.of(&item, &class);
+                        stopped(split, |s| &mut s.class, from);
                         items.push(Held {
-                            category: categories.of(&item, &class),
+                            category,
                             class,
                             item,
                             place,
@@ -790,6 +867,7 @@ impl Corpus {
                             price: Priced::open(price::PriceGap::Uncovered, "not joined yet"),
                         });
                     }
+                    let after_rows = started(split);
                     name_sockets(&mut items);
                     as_they_lie(&mut items);
                     let ranges = ranges_of(&items);
@@ -867,7 +945,7 @@ impl Corpus {
                             (l.clone(), items_at.get(&at).copied().unwrap_or(0))
                         })
                         .collect();
-                    Ok(Ok((
+                    let read = (
                         Corpus {
                             basis: Basis::of(store, header, intent_revision),
                             account_name: header.account_name.clone(),
@@ -919,13 +997,16 @@ impl Corpus {
                             locations: located,
                         },
                         leagues,
-                    )))
+                    );
+                    stopped(split, |s| &mut s.after_rows, after_rows);
+                    Ok(Ok(read))
                 })
                 .map_err(SearchError::store)??;
-        let mut prices = price::join(store, intent, &leagues)?;
+        let mut prices = price::join(store, intent, &leagues, split)?;
         if !still_at(store, intent, &corpus.basis)? {
             return Ok(None);
         }
+        let put = started(split);
         for held in &mut corpus.items {
             (held.price, held.place.public) = match held.item.facts.removed_at {
                 // an item not in the stash has no listing state
@@ -933,6 +1014,7 @@ impl Corpus {
                 None => price::of_item(&mut prices, &held.item.facts.id),
             };
         }
+        stopped(split, |s| &mut s.pricing_put, put);
         Ok(Some(corpus))
     }
 

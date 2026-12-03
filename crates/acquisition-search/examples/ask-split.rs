@@ -1,0 +1,96 @@
+//! Where an ask's time goes, since this machine has no profiler: over a
+//! world `tools/ask-times.py` wrote, the mock account found as
+//! `landed-tab.rs` finds it, its facts opened read-only (C124, the
+//! read-only door: nothing migrates here, so a world an earlier build
+//! wrote is migrated first, by `acq store status` under the mock), the pc
+//! corpus loaded and the empty query answered at a limit of 10, as `acq
+//! --json search --realm pc --limit 10` answers it. Printed as one JSON
+//! object of milliseconds in buckets that share no time
+//! (`acquisition_search::corpus::Split`, the load's own, then the
+//! evaluation and the serialization), the whole from the account's
+//! lookup to the answer's text, and the whole less their sum. A guide to
+//! where to cut, never a bar: `tools/ask-times.py` times an ask whole.
+//! Never in the gate; run alone on the machine (C185).
+//!
+//! ```sh
+//! cargo run --release -p acquisition-search --example ask-split -- <store-dir>
+//! ```
+
+use std::time::{Duration, Instant};
+
+use acquisition_search::answer::Membership;
+use acquisition_search::corpus::Split;
+use acquisition_search::{Corpus, Realm, Request};
+use acquisition_store::{Annotations, Index, Store};
+use serde_json::json;
+
+fn ms(d: Duration) -> f64 {
+    d.as_secs_f64() * 1000.0
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let Some(dir) = std::env::args().nth(1) else {
+        return Err("usage: ask-split <store-dir>".into());
+    };
+    let request: Request = serde_json::from_value(json!({
+        "scope": { "realm": "pc" },
+        "query": { "text": "" },
+        "view": { "rows": { "limit": 10 } },
+    }))?;
+    let started = Instant::now();
+    let mock = std::path::Path::new(&dir).join("mock");
+    let index = Index::load(&mock)?;
+    let [account] = index.entries() else {
+        return Err(format!("{} does not hold one account", mock.display()).into());
+    };
+    let uuid = account.uuid.as_deref().ok_or("the account has no uuid")?;
+    let store = Store::open_read_only(&account.facts_path(&mock))?;
+    let intent = Annotations::open_memory_for(uuid)?;
+    let mut split = Split::default();
+    let corpus = Corpus::load_split(
+        &store,
+        &intent,
+        Some(&Realm::parse("pc")?),
+        Membership::Live,
+        &mut split,
+    )?;
+    let evaluating = Instant::now();
+    let answered = acquisition_search::answer(&corpus, &request)?;
+    let evaluate = evaluating.elapsed();
+    let serializing = Instant::now();
+    let text = serde_json::to_string_pretty(&answered)?;
+    let serialize = serializing.elapsed();
+    let whole = started.elapsed();
+    if text.is_empty() {
+        return Err("the answer serialized to nothing".into());
+    }
+    let Split {
+        rows,
+        derive,
+        class,
+        after_rows,
+        pricing_read,
+        pricing_resolve,
+        pricing_put,
+    } = split;
+    let buckets = [
+        ("rows", rows),
+        ("derive", derive),
+        ("class_and_category", class),
+        ("after_rows", after_rows),
+        ("pricing_read", pricing_read),
+        ("pricing_resolve", pricing_resolve),
+        ("pricing_put", pricing_put),
+        ("evaluate", evaluate),
+        ("serialize", serialize),
+    ];
+    let sum: Duration = buckets.iter().map(|(_, d)| *d).sum();
+    let mut out = serde_json::Map::new();
+    for (name, d) in buckets {
+        out.insert(name.into(), json!(ms(d)));
+    }
+    out.insert("whole".into(), json!(ms(whole)));
+    out.insert("rest".into(), json!(ms(whole.saturating_sub(sum))));
+    println!("{}", serde_json::Value::Object(out));
+    Ok(())
+}
