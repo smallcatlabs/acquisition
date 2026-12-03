@@ -290,6 +290,8 @@ impl ShownItem {
             category,
             price,
             place: _,
+            note: _,
+            note_unread: _,
         } = held;
         let lines = std::mem::take(&mut item.lines)
             .into_iter()
@@ -673,6 +675,7 @@ fn read_one(
                 live += usize::from(row.removed_at.is_none());
                 if row.id == id {
                     let stored = std::mem::take(&mut row.body);
+                    let note = (std::mem::take(&mut row.note), row.note_unread);
                     let (facts, place) = placed(&locations(header), row);
                     // the listing state of the item's league, or of every
                     // league of its realm where it has none
@@ -694,7 +697,7 @@ fn read_one(
                     let mut item = derive(facts, &stored);
                     let place = celled(place, &item);
                     item.unread.extend(tab_type_unread(&place));
-                    return Ok(Ok((basis, place, item, stored, leagues)));
+                    return Ok(Ok((basis, place, item, stored, leagues, note)));
                 }
             }
             Ok(Err((
@@ -710,20 +713,19 @@ fn read_one(
             )))
         })
         .map_err(SearchError::store)?;
-    let (basis, place, item, stored, leagues) = match found {
+    let (basis, place, item, stored, leagues, (note, note_unread)) = match found {
         Ok(found) => found,
         Err((location, live, account)) => {
             return Err(not_shown(store, location, live, &account, id));
         }
     };
-    let mut prices = price::join(store, intent, &leagues, &mut None)?;
+    // priced as a corpus prices each of its items (`price.rs`)
+    let frames = price::frames(store, intent, &leagues, &mut None)?;
     if !still_at(store, intent, &basis)? {
         return Ok(None);
     }
-    let (priced, public) = match item.facts.removed_at {
-        Some(_) => (Priced::removed(), None),
-        None => price::of_item(&mut prices, id),
-    };
+    let (priced, public) =
+        price::Pricer::new(&frames)?.price(&item.facts, note.as_deref(), note_unread);
     let place = Place { public, ..place };
     let class = table.classify(&item);
     // the item held as a corpus holds each of its items
@@ -733,6 +735,8 @@ fn read_one(
         item,
         place,
         price: priced,
+        note,
+        note_unread,
     };
     // the query read in the item's realm, its scope: a site search whose
     // URL names another is refused as a search in that realm would never

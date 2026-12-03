@@ -892,3 +892,72 @@ fn review_a_deep_malformed_field_hides_no_sibling_and_a_private_note_is_never_bl
             .starts_with("a refresh will not help")
     );
 }
+
+/// C100, C54 — two leagues each hold a tab of one id, one public and
+/// priced by its name, the other not public with a row on its item: each
+/// item is priced by its own league's listing state and carries its own
+/// tab's `public`, in a corpus of the realm and in `show`, never the
+/// other league's tab of the same id.
+#[test]
+fn a_tab_id_in_two_leagues_prices_each_item_by_its_own_league() {
+    let mut s = store();
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        json!([{ "id": "t1", "name": "~price 3 chaos", "type": "PremiumStash", "metadata": { "public": true } }]),
+        10,
+    );
+    list_tabs(
+        &mut s,
+        "pc",
+        "Hardcore",
+        json!([{ "id": "t1", "name": "~price 9 chaos", "type": "PremiumStash", "metadata": { "public": false } }]),
+        11,
+    );
+    let ring = |id: &str| item(id, "Ring", "Iron Ring", "Rare", json!({}));
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t1",
+        "~price 3 chaos",
+        vec![ring("soft")],
+        20,
+    );
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Hardcore",
+        "t1",
+        "~price 9 chaos",
+        vec![ring("hard")],
+        21,
+    );
+    let mut intent = common::intent(&s);
+    set(&mut intent, "item/hard", Buyout::Exact(price("7", "chaos")));
+    let corpus = load_with(&s, &intent, Some("pc"));
+    let of = |id: &str| {
+        let held = corpus.held(id).unwrap();
+        let price = held.price.price().unwrap();
+        (
+            held.place.league.clone().unwrap(),
+            price.text.clone(),
+            price.side,
+            held.place.public,
+        )
+    };
+    assert_eq!(
+        of("soft"),
+        ("Standard".into(), "3 chaos".into(), "game", Some(true))
+    );
+    assert_eq!(
+        of("hard"),
+        ("Hardcore".into(), "7 chaos".into(), "manual", Some(false))
+    );
+    for (id, text) in [("soft", "3 chaos"), ("hard", "7 chaos")] {
+        let shown = serde_json::to_value(acquisition_search::show(&s, &intent, id, false).unwrap())
+            .unwrap();
+        assert_eq!(shown["price"]["text"], text, "{id}");
+    }
+}
