@@ -111,7 +111,8 @@ it is today.
    6. A location that did not move is carried (`hindsight-1d.md`).
       Opus.
    7. Trims, one at a time, each measured by another agent and chosen
-      by the measured split: decode in `std::thread::scope` workers;
+      by the measured split: decode in `std::thread::scope` workers
+      (`hindsight-1e.md`);
       the corpus forgotten at exit, in `acq search` alone; the tables
       checked lazily; evaluation in chunks.
    Step 3 decides: above 4 µs an item on one thread, sharing repeated
