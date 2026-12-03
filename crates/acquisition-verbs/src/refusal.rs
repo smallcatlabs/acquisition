@@ -478,6 +478,7 @@ pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, Stri
         username,
         realm,
         league,
+        max_requests,
         ..
     } = fault
     {
@@ -486,7 +487,7 @@ pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, Stri
                 account: username.clone(),
                 realm: *realm,
                 league: league.clone(),
-                max_requests: None,
+                max_requests: *max_requests,
             },
             format!(
                 "the plan of {} {league} compiled again, from the policy as it stands",

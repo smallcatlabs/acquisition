@@ -22,3 +22,41 @@ quote (<age> ago):
   stash-request-limit  3 requests — ready
 wire: 3–9 sends; plus first-contact probes and token refresh if needed
 next: acq refresh --apply --max-requests 3 --account ExileTester --realm pc --league Standard
+
+$ acq refresh --apply --max-requests 1
+# holds "applying 1 request (3 more left out by the budget) as job"
+# holds "3 requests more are planned now in all, and that command plans the first 1 of them"
+# holds "`acq refresh --plan --max-requests 1 --account ExileTester"
+--- stdout
+applying 1 request (3 more left out by the budget) as job <j1>
+job <j1> done: 1 request, 1 done (job <j2>)
+changed: +1 added at 1 location since the apply started; 1 response recorded (acq store events)
+next: `acq refresh --plan --max-requests 1 --account ExileTester --realm pc --league Standard` — 3 requests more are planned now in all, and that command plans the first 1 of them (what this apply revealed, such as a map or unique tab's substashes, what its budget left out, what it left undone, or what went stale since); plan and apply until the plan says nothing to do
+--- stderr
+job <j1> (00000000-0000-4000-8000-85b8bb136b8e): 1/1 done; submitted <age> ago, started <age> ago, finished <age> ago
+
+$ acq refresh --plan --max-requests 5
+# holds "1 request:"
+# holds "budget: up to 5 requests; nothing left out"
+--- stdout
+refresh Standard on mock as ExileTester — policy 1
+facts: stash listed <age> before the plan; characters listed <age> before the plan; plan made <age> ago
+
+1 request:
+  fetch 1 substash under 1 tab
+    maps/m004  (unnamed)
+reason: selected substashes never fetched
+budget: up to 5 requests; nothing left out
+skipped 14 tabs: 13 fresh, 1 folder — container only
+skipped 2 characters: 2 fresh
+
+quote (<age> ago):
+  stash-request-limit  1 request — ready
+wire: 1–3 sends; plus first-contact probes and token refresh if needed
+next: acq refresh --apply --max-requests 5 --account ExileTester --realm pc --league Standard
+
+$ acq refresh --apply=<scratch>/budgeted.json
+# holds "acq refresh --plan --max-requests 1 --account ExileTester --realm pc --league Standard"
+--- stderr
+Error: the sync policy moved: the plan cites revision 1, but revision 2 is stored — review and replan with `acq refresh --plan --max-requests 1 --account ExileTester --realm pc --league Standard`
+--- exit 1

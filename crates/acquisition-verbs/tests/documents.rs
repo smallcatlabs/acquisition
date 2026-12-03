@@ -624,6 +624,56 @@ async fn a_plan_whose_policy_revision_moved_is_refused_before_any_daemon() {
     assert!(client.is_none(), "the gate ran after a connect");
 }
 
+/// C42 (the cut where compiled): a plan compiled under a budget whose
+/// policy moved is refused, and the plan it offers again, in the words and
+/// as the document's offer alike, is compiled under the same budget.
+#[tokio::test]
+async fn a_budgeted_plan_whose_policy_moved_offers_its_plan_again_under_the_budget() {
+    struct Debugged;
+    impl acquisition_verbs::ways::Spelling for Debugged {
+        fn way(&self, way: &Way) -> Option<String> {
+            Some(format!("{way:?}"))
+        }
+        fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
+            format!("{verb:?}")
+        }
+        fn field(&self, field: &acquisition_verbs::ways::Field) -> String {
+            format!("{field:?}")
+        }
+        fn act(&self, act: &acquisition_verbs::ways::Act<'_>) -> String {
+            format!("{act:?}")
+        }
+    }
+    let s = scratch();
+    let opened = opened(&s.mock);
+    let budget = std::num::NonZeroU64::new(1);
+    let plan = opened
+        .compile(Realm::Pc, "Standard", 2_000, budget)
+        .unwrap();
+    assert_eq!(plan.budget.map(|b| b.max_requests), budget, "{plan:?}");
+    opened
+        .account
+        .set_policy(&policy(), Expect::Current, PolicyWrite::Merge)
+        .unwrap();
+    let mut opened = opened.account.open().unwrap();
+    let fault = opened.apply(&plan, &mut None).await.unwrap_err();
+    let again = Way::RefreshPlan {
+        account: USER.into(),
+        realm: Realm::Pc,
+        league: "Standard".into(),
+        max_requests: budget,
+    };
+    let (words, asked) = acquisition_verbs::ways::asked(&fault, &Debugged);
+    assert_eq!(asked.ways, vec![again.clone()], "{words}");
+    assert!(words.ends_with(&format!(" with {again:?}")), "{words}");
+    let doc = acquisition_verbs::refusal::document(&anyhow::Error::from(fault), &Plain);
+    assert_eq!(
+        doc["offers"][0]["request"],
+        json!(format!("{again:?}")),
+        "{doc}"
+    );
+}
+
 #[tokio::test]
 async fn an_empty_plan_is_nothing_with_its_skipped_and_no_daemon() {
     let s = scratch();

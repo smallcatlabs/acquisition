@@ -176,7 +176,6 @@ fn the_plan_apply_replan_loop_closes_against_the_mock() {
         &["3 requests:", "4 more left out", "--max-requests 3"],
     );
     assert!(out.status.success(), "{out:?}");
-    golden(file!(), "a_plan_under_a_budget", &budgeted);
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     let next = stdout
         .lines()
@@ -186,15 +185,26 @@ fn the_plan_apply_replan_loop_closes_against_the_mock() {
     assert!(out.status.success(), "{next}: {out:?}");
     let applied = String::from_utf8_lossy(&out.stdout).into_owned();
     assert!(
-        applied.contains("applying 3 requests as job")
-            && applied.contains(", 4 more left out by the budget")
+        applied.contains("applying 3 requests (4 more left out by the budget) as job")
             && applied.contains("3 requests, 3 done")
             // the apply's own next step plans again under the budget
             && applied.contains("`acq refresh --plan --max-requests 3 --account ExileTester"),
         "{next}: {applied}"
     );
-    // A bare apply under 2 compiles the 4 left and sends their first 2,
-    // its answer saying the 2 it left out beside what it skipped.
+    // A bare apply under 1 sends the first of the 4 left, and its last
+    // line counts the 3 left in all beside a command that plans the
+    // first 1 of them.
+    let out = budgeted.run(
+        &["refresh", "--apply", "--max-requests", "1"],
+        &[
+            "applying 1 request (3 more left out by the budget) as job",
+            "3 requests more are planned now in all, and that command plans the first 1 of them",
+            "`acq refresh --plan --max-requests 1 --account ExileTester",
+        ],
+    );
+    assert!(out.status.success(), "{out:?}");
+    // A bare apply under 2 compiles the 3 left and sends their first 2,
+    // its answer saying the 1 it left out beside what it skipped.
     let out = acq(
         &base,
         &["refresh", "--apply", "--max-requests", "2", "--json"],
@@ -204,10 +214,50 @@ fn the_plan_apply_replan_loop_closes_against_the_mock() {
     assert_eq!(doc["outcome"], json!("success"), "{doc}");
     assert_eq!(doc["payload"]["requests"], json!(2), "{doc}");
     assert_eq!(doc["payload"]["children"]["done"], json!(2), "{doc}");
-    assert_eq!(doc["left_out"], json!(2), "{doc}");
-    assert_eq!(doc["remaining_requests"], json!(2), "{doc}");
+    assert_eq!(doc["left_out"], json!(1), "{doc}");
+    assert_eq!(doc["remaining_requests"], json!(1), "{doc}");
+    // A budget over what is left leaves nothing out, and says so.
+    let out = budgeted.run(
+        &["refresh", "--plan", "--max-requests", "5"],
+        &["1 request:", "budget: up to 5 requests; nothing left out"],
+    );
+    assert!(out.status.success(), "{out:?}");
+    // A reviewed plan compiled under a budget, whose policy then moved,
+    // is refused, and the plan it offers again carries its budget, in
+    // the words and in the document's offer.
+    let out = acq(
+        &base,
+        &["refresh", "--plan", "--max-requests", "1", "--json"],
+    );
+    assert!(out.status.success(), "{out:?}");
+    let budgeted_file = base.join("budgeted.json");
+    std::fs::write(&budgeted_file, sole_json(&out).to_string()).unwrap();
+    let out = acq(
+        &base,
+        &[
+            "policy",
+            "set",
+            r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}"#,
+            "--json",
+        ],
+    );
+    assert_eq!(sole_json(&out)["revision"], json!(2), "{out:?}");
+    let budgeted_arg = format!("--apply={}", budgeted_file.display());
+    let again =
+        "acq refresh --plan --max-requests 1 --account ExileTester --realm pc --league Standard";
+    let out = budgeted.run(&["refresh", &budgeted_arg], &[again]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let out = acq(&base, &["refresh", &budgeted_arg, "--json"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let refused = sole_json(&out);
+    assert_eq!(
+        harness::offered_line(&refused["offers"][0]),
+        again,
+        "{refused}"
+    );
+    golden(file!(), "a_plan_under_a_budget", &budgeted);
     let payload = apply(&base, &["refresh", "--apply", "--json"]);
-    assert_eq!(payload["children"]["done"], json!(2));
+    assert_eq!(payload["children"]["done"], json!(1));
 
     // Cycle 4 — closed: everything covered is fresh on both facets, and
     // the no-op apply spends nothing.

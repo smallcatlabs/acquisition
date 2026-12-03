@@ -726,6 +726,7 @@ impl Opened {
                 username: username.clone(),
                 realm: plan.realm,
                 league: plan.league.clone(),
+                max_requests: plan.budget.map(|b| b.max_requests),
             },
             other => Fault::Spend(other),
         })?;
