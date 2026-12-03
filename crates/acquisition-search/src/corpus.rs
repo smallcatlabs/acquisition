@@ -1324,14 +1324,19 @@ fn gather_kept(
             .filter_map(|(n, slot)| Some((slot.as_str(), keys[*n].as_deref()?)));
         let from = started(split);
         let mut decoding = Duration::ZERO;
-        store.kept(kept::KIND, asked, |asked, value| {
-            let from = from.map(|_| Instant::now());
-            found[slots[asked].0] = kept::decode(value);
-            decoding += from.map_or(Duration::ZERO, |from| from.elapsed());
+        let (decoded, _) = kept::decode_asked(slots.len(), 1, |hit| {
+            store.kept(kept::KIND, asked, |asked, value| {
+                let from = from.map(|_| Instant::now());
+                hit(asked, value);
+                decoding += from.map_or(Duration::ZERO, |from| from.elapsed());
+            });
         });
         if let (Some(split), Some(from)) = (split.as_deref_mut(), from) {
             split.kept_decode += decoding;
             split.kept_read += from.elapsed().saturating_sub(decoding);
+        }
+        for ((n, _), items) in slots.iter().zip(decoded) {
+            found[*n] = items;
         }
     }
     for (n, at) in holdings.iter().enumerate() {

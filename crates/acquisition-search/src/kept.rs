@@ -139,6 +139,30 @@ pub fn decode(bytes: &[u8]) -> Option<Vec<Kept>> {
     r.is_spent().then_some(items)
 }
 
+/// What a load asked of the kept file, decoded: `read` is handed a hit
+/// to call for each place among the `places` asked that the kept file
+/// holds bytes for, a place at most once, with bytes it lends for that
+/// call alone (`Store::kept`'s callback). For every place asked, in
+/// order: the items, where a hit was handed and its bytes decode, a hit
+/// of no items included; and a miss, `None`, where no hit was handed or
+/// the bytes do not decode ([`decode`]). Beside them, the workers that
+/// decoded: none where nothing was asked, which reads nothing. Decoded
+/// on the caller's thread as each hit is handed, whatever `workers` asks:
+/// one worker.
+pub(crate) fn decode_asked(
+    places: usize,
+    workers: usize,
+    read: impl FnOnce(&mut dyn FnMut(usize, &[u8])),
+) -> (Vec<Option<Vec<Kept>>>, usize) {
+    let mut found: Vec<Option<Vec<Kept>>> = (0..places).map(|_| None).collect();
+    if places == 0 {
+        return (found, 0);
+    }
+    let _ = workers;
+    read(&mut |place, bytes| found[place] = decode(bytes));
+    (found, 1)
+}
+
 /// The bytes being written.
 #[derive(Default)]
 pub(crate) struct Writer {
@@ -441,7 +465,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Keep, Kept, Reader, Writer, decode, encode};
+    use super::{Keep, Kept, Reader, Writer, decode, decode_asked, encode};
     use crate::category::Category;
     use crate::class::{ClassGap, Classed};
     use crate::defences::PercentileGap;
@@ -860,6 +884,52 @@ mod tests {
         let mut long = bytes;
         long.push(0);
         assert_eq!(decode(&long), None);
+    }
+
+    /// What [`decode_asked`] gives over `places` places at `workers`,
+    /// handed `hits` in their order.
+    fn asked(
+        places: usize,
+        workers: usize,
+        hits: &[(usize, Vec<u8>)],
+    ) -> (Vec<Option<Vec<Kept>>>, usize) {
+        decode_asked(places, workers, |hit| {
+            for (place, bytes) in hits {
+                hit(*place, bytes);
+            }
+        })
+    }
+
+    /// Three places asked and only the middle handed, its bytes holding
+    /// no items: a miss, no items, a miss. A place handed nothing is not
+    /// a place of no items.
+    #[test]
+    fn a_place_handed_nothing_is_a_miss_and_one_handed_no_items_is_none() {
+        let hits = [(1, encode(&[]))];
+        assert_eq!(asked(3, 1, &hits), (vec![None, Some(Vec::new()), None], 1));
+    }
+
+    /// Bytes that do not decode are a miss at their own place, and the
+    /// places beside them read as their own bytes say.
+    #[test]
+    fn a_hit_that_does_not_decode_is_a_miss_at_its_own_place() {
+        let kept = kept();
+        let mut garbled = encode(&kept);
+        garbled.push(0);
+        let hits = [(0, encode(&kept)), (1, garbled), (2, encode(&kept[..1]))];
+        assert_eq!(
+            asked(3, 1, &hits),
+            (vec![Some(kept.clone()), None, Some(kept[..1].to_vec())], 1)
+        );
+    }
+
+    /// Nothing asked gives nothing, reads nothing and uses no worker.
+    #[test]
+    fn nothing_asked_gives_nothing() {
+        let mut read = false;
+        let decoded = decode_asked(0, 1, |_| read = true);
+        assert_eq!(decoded, (Vec::new(), 0));
+        assert!(!read, "nothing was asked, and the kept file was read");
     }
 
     proptest! {
