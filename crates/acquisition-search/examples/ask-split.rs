@@ -10,10 +10,11 @@
 //! evaluation and the serialization), the whole from the account's
 //! lookup to the answer's text, and the whole less their sum. The
 //! account's intent is opened through the same read-only door the facts
-//! are (`Annotations::open_read_only_for`) where its file exists, so the
-//! rows the CLI's ask would price by are the ones priced here; a world
-//! with no intent file is asked with an empty intent in memory, as an
-//! account with none answers. A guide to where to cut, never a bar:
+//! are (`Annotations::open_read_only_for`), so the rows the CLI's ask
+//! would price by are the ones priced here, and whatever stands at its
+//! path that the door refuses — a directory, a file it cannot read — is
+//! that refusal; only where nothing is at the path is the ask made with
+//! an empty intent in memory, as an account with none answers. A guide to where to cut, never a bar:
 //! `tools/ask-times.py` times an ask whole.
 //! Never in the gate; run alone on the machine (C185).
 //!
@@ -50,10 +51,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let uuid = account.uuid.as_deref().ok_or("the account has no uuid")?;
     let store = Store::open_read_only(&account.facts_path(&mock))?;
-    let intent = if annotations_path(&mock, uuid).is_file() {
-        Annotations::open_read_only_for(&mock, uuid)?
-    } else {
-        Annotations::open_memory_for(uuid)?
+    // in memory only where nothing is at the path; anything else there
+    // is the read-only door's to open or refuse
+    let intent = match std::fs::symlink_metadata(annotations_path(&mock, uuid)) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Annotations::open_memory_for(uuid)?,
+        _ => Annotations::open_read_only_for(&mock, uuid)?,
     };
     let mut split = Split::default();
     let corpus = Corpus::load_split(
