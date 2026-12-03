@@ -8,36 +8,43 @@ rewrites this file, and it holds no history.
 
 ## Now
 
-Stage 0 is closed: `python3 -I tools/ask-times.py` builds the synthetic
-worlds and times the asks, and what it printed is the baseline, the
-first block of `audits/hindsight-2026-12/ASK-TIMES.md`. Nothing of the
-programme's three changes is built yet. The branch is on `origin`, and
-a push follows each green gate. No other session works in this
-repository (the owner, 2026-12-02), so the tree and the machine are
-this branch's; `main` moves on another machine.
+Stage 1 is closed: what each location's rows derive to is kept beside
+the facts and read by whichever program asks next, and a program that
+holds a corpus makes its next one from it. At 44,000 items an ask is
+50 to 67 ms and one landed tab under 6 ms, every answer the one it was
+(`audits/hindsight-2026-12/ASK-TIMES.md`, the last block). Nothing of
+stage 2 is built. The branch is on `origin`, and a push follows each
+green gate. No other session works in this repository (the owner,
+2026-12-02), so the tree and the machine are this branch's; `main`
+moves on another machine.
 
 ## Next
 
 In order. A session takes the first item without a planning session.
 
-1. **Stage 1, derive once.** Two blind designs of the kept form and its
-   key, the lead's brief, then the build. The search's own notes on a
-   projection are `search/DIGEST.md` (the lines a `grep -n 'S146\|S151\|S153'`
-   finds) and `audits/whole-review-2026-11/reports/performance.md`.
-2. **Stage 2, ordered plans that a budget cuts.**
-3. **The design of stage 4, attacked from outside, and the lock's
+1. **Stage 2, ordered plans that a budget cuts** (`briefs/hindsight.md`,
+   the stages). It starts by merging `origin/main`, and a brief of its
+   own. The plan crate's reference of the listing state's maker is
+   weighed at its close (#452).
+2. **The design of stage 4, attacked from outside, and the lock's
    spike on three platforms.** Stages 3 to 5 follow only if it stands.
-4. **Stage 3, the law as a library. Stage 4, a second way to send.
+3. **Stage 3, the law as a library. Stage 4, a second way to send.
    Stage 5, the flip.**
+
+Left by stage 1, each an issue and none in the way: what the
+evaluation's workers cost in memory (#453), and an ask at 113,000
+items, which is 105 to 135 ms.
 
 ## Waiting on the owner
 
-Nothing waits on him today. What only he can do:
-
+- #451: a held corpus is taken as current where another intent file
+  stands at the same revision. It is `main`'s as much as this
+  branch's, and the ruling is his.
+- Merging a closed stage to `main`. Stage 1 gives `acq` another
+  allocator (C213) and a kept file beside each account's facts (C212).
 - The live rung of stage 5, when it is asked for.
 - If he chooses, a read-only script over a copy of his store: how often
   a changed tab's listed count moved.
-- Merging a closed stage to `main`.
 
 ## Starting a session
 
