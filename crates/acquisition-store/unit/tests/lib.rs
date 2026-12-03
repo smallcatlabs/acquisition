@@ -1255,6 +1255,28 @@ fn v9_to_v10_fills_the_note_columns_and_settles_every_digest() {
     }
 }
 
+/// The tables a backup's facts file is held to (`backup::FactsCopy`) are
+/// the schema's own: the list read from `schema.sql`'s text names every
+/// table a new store has, so none is passed over by how a line is
+/// written.
+#[test]
+fn the_tables_a_backup_is_held_to_are_every_table_a_new_store_has() {
+    let s = Store::open_memory().unwrap();
+    let mut held: Vec<String> = s
+        .conn
+        .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    held.sort();
+    let mut named: Vec<&str> = backup::schema_tables().collect();
+    named.sort();
+    assert_eq!(named, held);
+    assert!(named.contains(&"responses"));
+}
+
 /// Facts v9: a v8 file gains `items_live` and `items_live_at`,
 /// the live items' partial indexes, and no row moves; a second open
 /// changes nothing.

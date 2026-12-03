@@ -78,9 +78,11 @@ const DOMAIN: &[u8] = b"acquisition location items digest";
 /// `INSERT OR REPLACE`, or an `UPDATE OR REPLACE` of the id) deletes
 /// that row without its delete trigger while recursive triggers are off,
 /// SQLite's default, so the location the row already holding the id sits
-/// at is nulled before the write. A tab's or a character's own digest is
-/// nulled where a column the live read selects its rows or joins it by
-/// moves.
+/// at is nulled before the write. That is a displacement by item id, the
+/// table's key: a write that names SQLite's own `rowid` to replace
+/// another row is outside what the triggers hold, and no writer here
+/// names one. A tab's or a character's own digest is nulled where a
+/// column the live read selects its rows or joins it by moves.
 pub(crate) const TRIGGERS: &str = "
 CREATE TRIGGER IF NOT EXISTS items_digest_on_insert AFTER INSERT ON items BEGIN
     UPDATE tabs SET items_digest = NULL WHERE realm = NEW.realm AND league = NEW.league
