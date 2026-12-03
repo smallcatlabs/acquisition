@@ -720,12 +720,13 @@ fn read_one(
         }
     };
     // priced as a corpus prices each of its items (`price.rs`)
-    let frames = price::frames(store, intent, &leagues, &mut None)?;
+    let asked = [(&item.facts, note.as_deref(), note_unread)];
+    let mut joined = price::join(store, intent, &leagues, asked.into_iter(), &mut None)?;
     if !still_at(store, intent, &basis)? {
         return Ok(None);
     }
-    let (priced, public) =
-        price::Pricer::new(&frames)?.price(&item.facts, note.as_deref(), note_unread);
+    // the join answers each item it is asked of: one here
+    let (priced, public) = joined.pop().unwrap_or_else(|| (Priced::uncovered(), None));
     let place = Place { public, ..place };
     let class = table.classify(&item);
     // the item held as a corpus holds each of its items
