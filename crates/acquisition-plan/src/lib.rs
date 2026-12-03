@@ -1932,8 +1932,9 @@ impl TryFrom<RefreshPlanWire> for RefreshPlan {
 }
 
 /// Compile the snapshot's own sync-policy row into a plan, cut to
-/// `budget` where one is given (C42, [`cut`]). Plans from stored intent
-/// carry its revision; an explicit selection is [`plan_selection`].
+/// `budget` where one is given (C42: its first N actions kept, the rest
+/// counted). Plans from stored intent carry its revision; an explicit
+/// selection is [`plan_selection`].
 pub fn plan_refresh(
     provider: &str,
     snapshot: &RefreshSnapshot,
