@@ -1398,42 +1398,8 @@ impl Store {
     /// reader; the file itself is not written. Every write through the
     /// handle fails as SQLite's read-only refusal.
     pub fn open_read_only(path: &Path) -> Result<Store> {
-        if !path.is_file() {
-            anyhow::bail!(
-                "no store file at {}: a read-only open never creates one",
-                path.display()
-            );
-        }
-        let mut conn = Connection::open_with_flags(
-            path,
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )
-        .with_context(|| format!("opening {} read-only", path.display()))?;
-        conn.busy_timeout(store_wait())?;
-        // A file with content and no stamp is the writing door's refusal
-        // too, with the same remedy; an empty one is no store at all.
-        let (found, tables) = stamp(&mut conn)?;
-        if tables {
-            return Err(SchemaTooOld {
-                found,
-                path: path.to_path_buf(),
-            }
-            .into());
-        }
-        if found != FACT_SCHEMA_VERSION {
-            return Err(anyhow::Error::new(SchemaNotCurrent {
-                file: "the facts file",
-                found,
-                supported: FACT_SCHEMA_VERSION,
-                remedy: match found < FACT_SCHEMA_FLOOR {
-                    true => FACTS_BELOW_FLOOR_REMEDY,
-                    false => MIGRATE_REMEDY,
-                },
-            })
-            .context(format!("{} was not opened", path.display())));
-        }
         Ok(Store {
-            conn,
+            conn: read_only_connection(path, FACT_SCHEMA_VERSION)?,
             path: path.to_path_buf(),
         })
     }
@@ -1451,13 +1417,6 @@ impl Store {
     /// it, already exists, before anything is written.
     pub fn export(&self, dest: &Path) -> Result<()> {
         Ok(backup::copy_checked(&self.conn, dest)?)
-    }
-
-    /// `PRAGMA quick_check` on this file: `None` where it passes, what it
-    /// found otherwise. A backup's facts file is checked before a restore
-    /// writes anything.
-    pub fn quick_check(&self) -> Result<Option<String>> {
-        Ok(backup::quick_check(&self.conn)?)
     }
 
     /// The uuids of the accounts whose profile this file records, in
@@ -2678,6 +2637,50 @@ impl Store {
         }
         Ok(orphaned)
     }
+}
+
+/// [`Store::open_read_only`]'s connection, for a file stamped from
+/// `oldest` to this build's version: the read-only door, and the
+/// restore's door onto a backup's facts file
+/// ([`backup::FactsCopy`]), which takes every version the writing
+/// door migrates. Any other stamp is refused as the door refuses it,
+/// and the file is left as found.
+fn read_only_connection(path: &Path, oldest: i64) -> Result<Connection> {
+    if !path.is_file() {
+        anyhow::bail!(
+            "no store file at {}: a read-only open never creates one",
+            path.display()
+        );
+    }
+    let mut conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .with_context(|| format!("opening {} read-only", path.display()))?;
+    conn.busy_timeout(store_wait())?;
+    // A file with content and no stamp is the writing door's refusal
+    // too, with the same remedy; an empty one is no store at all.
+    let (found, tables) = stamp(&mut conn)?;
+    if tables {
+        return Err(SchemaTooOld {
+            found,
+            path: path.to_path_buf(),
+        }
+        .into());
+    }
+    if !(oldest..=FACT_SCHEMA_VERSION).contains(&found) {
+        return Err(anyhow::Error::new(SchemaNotCurrent {
+            file: "the facts file",
+            found,
+            supported: FACT_SCHEMA_VERSION,
+            remedy: match found < FACT_SCHEMA_FLOOR {
+                true => FACTS_BELOW_FLOOR_REMEDY,
+                false => MIGRATE_REMEDY,
+            },
+        })
+        .context(format!("{} was not opened", path.display())));
+    }
+    Ok(conn)
 }
 
 /// One item array of a response and where its items live: the realm and

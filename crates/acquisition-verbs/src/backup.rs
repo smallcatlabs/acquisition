@@ -21,7 +21,8 @@
 //! - **A restore checks everything, then puts back each file the store
 //!   lacks** ([`restore`]). Before the first file is written: the
 //!   manifest reads, its uuid is the account's, and each file it names
-//!   opens through its read-only door, passes `quick_check`, holds what
+//!   opens through its read-only door (the facts at any version this
+//!   build migrates, put back as made), passes `quick_check`, holds what
 //!   the manifest counts, and, for the facts, records no other account. A
 //!   file that stands is no failure: the answer names it beside each one
 //!   put back, with what a person moves aside before it can be restored:
@@ -50,7 +51,7 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use acquisition_store::backup::standing;
+use acquisition_store::backup::{FactsCopy, standing};
 use acquisition_store::world::{Lock, World};
 use acquisition_store::{
     Annotations, BUYOUT_KIND, SAVED_SEARCH_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
@@ -230,14 +231,15 @@ fn file_name(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// What a backup's copy of the facts holds, read from the copy.
-fn facts_held(path: &Path) -> anyhow::Result<FactsHeld> {
-    let status = Store::open_read_only(path)?.status()?;
+/// What a backup's copy of the facts holds, read from the copy through
+/// the restore's door, which reads a backup an earlier build made.
+fn facts_held(copy: &FactsCopy, path: &Path) -> anyhow::Result<FactsHeld> {
+    let history = copy.history()?;
     Ok(FactsHeld {
         file: file_name(path),
-        items: status.items,
-        removed_items: status.items_removed,
-        events: status.events,
+        items: history.items,
+        removed_items: history.items_removed,
+        events: history.events,
     })
 }
 
@@ -328,7 +330,7 @@ fn write_backup(
         true => {
             let copy = dir.join(file_name(&facts_at));
             Store::open_read_only(&facts_at)?.export(&copy)?;
-            Some(facts_held(&copy)?)
+            Some(facts_held(&FactsCopy::open(&copy)?, &copy)?)
         }
     };
     let intent_at = annotations_path(store, uuid);
@@ -390,7 +392,7 @@ fn write_manifest(dir: &Path, manifest: &Manifest) -> anyhow::Result<()> {
 /// A backup's file, opened through its read-only door and checked:
 /// what a restore copies from.
 enum Source {
-    Facts(Store),
+    Facts(FactsCopy),
     Intent(Annotations),
     Saved(User),
 }
@@ -454,7 +456,10 @@ pub fn restore(account: &Account, dir: &Path, now: i64) -> anyhow::Result<Restor
     };
     if let Some(facts) = &manifest.facts {
         let path = dir.join(&facts.file);
-        let opened = Store::open_read_only(&path).map_err(|e| damaged(format!("{e:#}")))?;
+        // The restore's door: a backup an earlier build made opens at its
+        // own version, unwritten, and is put back as it is; the writing
+        // door migrates the copy at its first open.
+        let opened = FactsCopy::open(&path).map_err(|e| damaged(format!("{e:#}")))?;
         if let Some(found) = opened.quick_check()? {
             return Err(damaged(format!(
                 "{} failed its check: {found}",
@@ -467,7 +472,7 @@ pub fn restore(account: &Account, dir: &Path, now: i64) -> anyhow::Result<Restor
                 path.display()
             )));
         }
-        if facts_held(&path)? != *facts {
+        if facts_held(&opened, &path)? != *facts {
             return Err(damaged(format!(
                 "{} holds other counts than its manifest says",
                 path.display()
