@@ -1193,6 +1193,7 @@ fn gather_kept(
     // the whole read's order: by location and realm, and where one id is
     // a tab in two leagues, the one whose least item id is the lesser,
     // which is read only there
+    let from = started(split);
     let mut lying: Vec<(&Holding, Vec<Kept>)> = holdings
         .iter()
         .zip(found)
@@ -1204,7 +1205,6 @@ fn gather_kept(
             .cmp(&(&b.kind, &b.id, &b.realm))
             .then_with(|| least(a_items).cmp(&least(b_items)))
     });
-    let from = started(split);
     let mut items_at: HashMap<Coordinate, i64> = HashMap::with_capacity(lying.len());
     let mut ranges: HashMap<Coordinate, std::ops::Range<usize>> =
         HashMap::with_capacity(lying.len());
@@ -1218,7 +1218,10 @@ fn gather_kept(
         // the header read once for the location, and its unread reason
         let location = LocationPlace::of(index, &at.realm, at.league.as_deref(), &at.kind, &at.id);
         let unread = tab_type_unread(&location.place(None, None));
-        let holders = holders_in(&block);
+        let first = items.len();
+        // the location's socketed items, by where they lie: met while
+        // placing, so a location that holds none costs no pass of its own
+        let mut socketed: Vec<usize> = Vec::new();
         for kept in block {
             let Kept {
                 mut item,
@@ -1230,11 +1233,8 @@ fn gather_kept(
             let mut place =
                 location.place(item.facts.container.clone(), item.facts.socketed_in.clone());
             place.cell = cell_of(&item);
-            if let Some(parent) = &mut place.socketed_in {
-                match holders.get(&parent.id) {
-                    Some(name) => parent.name.clone_from(name),
-                    None => elsewhere.push(items.len()),
-                }
+            if place.socketed_in.is_some() {
+                socketed.push(items.len());
             }
             item.unread.extend(unread.clone());
             items.push(Held {
@@ -1247,6 +1247,18 @@ fn gather_kept(
                 note,
                 note_unread,
             });
+        }
+        if !socketed.is_empty() {
+            let holders = holders_in(&items[first..]);
+            for at in socketed {
+                let Some(parent) = &mut items[at].place.socketed_in else {
+                    continue;
+                };
+                match holders.get(parent.id.as_str()) {
+                    Some(name) => parent.name.clone_from(name),
+                    None => elsewhere.push(at),
+                }
+            }
         }
     }
     // an item whose holder lies at another location is named from the
@@ -1595,7 +1607,9 @@ impl Corpus {
     /// The item `id` as this corpus holds it, with its place, through
     /// the index of ids [`Corpus::shown`] reads: none where the corpus
     /// holds no item `id`. A reader that wants where an item lies reads
-    /// it here, with no scan of the items and no clone.
+    /// it here and is handed the corpus's own, never a clone. The index is
+    /// made at the first lookup a corpus answers, by one pass over its
+    /// items, and no lookup after it scans them.
     pub fn held(&self, id: &str) -> Option<&Held> {
         let ids = self.ids.get_or_init(|| ids_of(&self.items));
         ids.get(id).map(|&at| &*self.items[at])
@@ -1927,24 +1941,16 @@ fn holder_name(holder: &Item) -> Option<String> {
 
 /// A location's items, each by its id, with the name an item socketed in
 /// it names it by, as [`name_sockets`] names: none where it is socketed
-/// itself. Empty where none of them is socketed, since then none is
-/// asked.
-fn holders_in(block: &[Kept]) -> HashMap<String, Option<String>> {
-    if block
-        .iter()
-        .all(|kept| kept.item.facts.socketed_in.is_none())
-    {
-        return HashMap::new();
-    }
+/// itself. Made only for a location that holds a socketed item.
+fn holders_in(block: &[Held]) -> HashMap<String, Option<String>> {
     block
         .iter()
-        .map(|kept| {
-            let facts = &kept.item.facts;
-            let name = match facts.socketed_in {
+        .map(|held| {
+            let name = match held.place.socketed_in {
                 Some(_) => None,
-                None => holder_name(&kept.item),
+                None => holder_name(&held.item),
             };
-            (facts.id.clone(), name)
+            (held.item.facts.id.clone(), name)
         })
         .collect()
 }
