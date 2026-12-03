@@ -8,7 +8,9 @@
 //! staleness verdicts and no request lists. [`PricingSnapshot`] is what
 //! the listing state resolves from — the same tabs and characters, every
 //! live item at them with its note verbatim, and every `buyout` row raw
-//! at its revision — with no coverage, no parse, no relation. Policy
+//! at its revision — with no coverage, no parse, no relation;
+//! [`PricingFrame`] is that snapshot but its items, for a reader that
+//! holds them already, read without an item row. Policy
 //! compilation and price resolution live in `acquisition-plan`, never
 //! here — the store exposes neutral snapshots, "never half a planner"
 //! (C39, C64).
@@ -76,6 +78,51 @@ pub struct TabSnapshot {
     /// Live items this store holds at the tab — what fetches produced, as
     /// opposed to what the listing promised.
     pub item_count: i64,
+}
+
+impl TabSnapshot {
+    /// The tab as the pricing frame reads it: all but its count.
+    pub fn uncounted(&self) -> PricingTab {
+        let TabSnapshot {
+            id,
+            parent,
+            name,
+            r#type,
+            idx,
+            listed_at,
+            listed_response,
+            fetched_at,
+            metadata,
+            item_count: _,
+        } = self;
+        PricingTab {
+            id: id.clone(),
+            parent: parent.clone(),
+            name: name.clone(),
+            r#type: r#type.clone(),
+            idx: *idx,
+            listed_at: *listed_at,
+            listed_response: *listed_response,
+            fetched_at: *fetched_at,
+            metadata: metadata.clone(),
+        }
+    }
+}
+
+/// One tab as the pricing frame reads it ([`Store::pricing_frame`]): a
+/// [`TabSnapshot`] but the live items the store holds at it, which a
+/// frame does not count. Each field is the snapshot's of the same name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PricingTab {
+    pub id: String,
+    pub parent: Option<String>,
+    pub name: String,
+    pub r#type: String,
+    pub idx: Option<i64>,
+    pub listed_at: Option<i64>,
+    pub listed_response: Option<i64>,
+    pub fetched_at: Option<i64>,
+    pub metadata: Value,
 }
 
 /// One character as the planner sees it: identity (the GGG `id`), the
@@ -258,6 +305,27 @@ pub struct PricingSnapshot {
     pub unreadable_buyouts: Vec<UnreadableRow>,
 }
 
+/// A [`PricingSnapshot`] but its items, and its tabs uncounted: what the
+/// listing state says of an item is made from this once
+/// (`acquisition-plan`'s `listing::Frame`) and asked of each item a caller
+/// holds, which the frame neither reads nor counts. Each field is the
+/// snapshot's of the same name, read as [`Store::pricing_snapshot`] reads
+/// it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PricingFrame {
+    pub account_uuid: String,
+    pub account_name: Option<String>,
+    pub realm: String,
+    pub league: String,
+    pub taken_at: i64,
+    pub stash_listing: Option<ListingBasis>,
+    pub tabs: Vec<PricingTab>,
+    pub character_listing: Option<ListingBasis>,
+    pub characters: Vec<CharacterSnapshot>,
+    pub buyouts: Vec<AnnotationRow>,
+    pub unreadable_buyouts: Vec<UnreadableRow>,
+}
+
 /// The `kind` of the price intent rows this snapshot carries (its value
 /// shape is `acquisition-plan`'s, C67).
 pub const BUYOUT_KIND: &str = "buyout";
@@ -350,6 +418,44 @@ impl Store {
             character_listing,
             characters,
             items,
+            buyouts,
+            unreadable_buyouts,
+        })
+    }
+
+    /// [`Store::pricing_snapshot`] but its items and its tabs' counts, read
+    /// by statements that name no item row: the frame a caller that holds
+    /// the items already prices them in (C108; the search's `price.rs`),
+    /// bound to one account the same way, its tabs and characters the
+    /// snapshot's.
+    pub fn pricing_frame(
+        &self,
+        realm: &str,
+        league: &str,
+        annotations: &Annotations,
+    ) -> Result<PricingFrame> {
+        let tx = self.conn.unchecked_transaction()?;
+        let (account_uuid, account_name) = self.account_identity(&tx)?;
+        check_pairing(annotations, &account_uuid)?;
+        let stash_listing = stash_basis(&tx, realm, league)?;
+        let character_listing = character_basis(&tx, realm)?;
+        let tabs = read_pricing_tabs(&tx, realm, league)?;
+        let characters = read_characters(&tx, realm, league)?;
+        tx.finish()?;
+        let AnnotationList {
+            rows: buyouts,
+            unreadable: unreadable_buyouts,
+        } = annotations.list(None, Some(BUYOUT_KIND))?;
+        Ok(PricingFrame {
+            account_uuid,
+            account_name,
+            realm: realm.into(),
+            league: league.into(),
+            taken_at: crate::now(),
+            stash_listing,
+            tabs,
+            character_listing,
+            characters,
             buyouts,
             unreadable_buyouts,
         })
@@ -500,44 +606,113 @@ fn read_fetches(
     Ok((watermark, fetches))
 }
 
-fn read_tabs(tx: &rusqlite::Transaction, realm: &str, league: &str) -> Result<Vec<TabSnapshot>> {
-    type RawTab = (
-        String,
-        Option<String>,
-        String,
-        String,
-        Option<i64>,
-        Option<i64>,
-        Option<i64>,
-        Option<i64>,
-        Option<String>,
-        i64,
-    );
-    let rows: Vec<RawTab> = {
-        let mut stmt = tx.prepare(&format!(
-            "SELECT t.id, t.parent, COALESCE(t.name, ''), COALESCE(t.type, ''), t.idx, t.listed_at, t.listed_response, t.fetched_at, t.listed_json,
-                    (SELECT count(*) FROM items i WHERE i.realm = t.realm AND i.league = t.league AND i.location_kind = 'stash' AND i.location_id = t.id AND i.removed_at IS NULL)
-               FROM tabs t WHERE t.realm = ?1 AND t.league = ?2 AND t.removed_at IS NULL ORDER BY {TAB_ORDER_KEYS}"
-        ))?;
-        let rows = stmt.query_map([realm, league], |r| {
+/// The columns a tab is read by from the rows `t` names, nine, for
+/// [`pricing_tab`]: what the snapshots and the frame read alike.
+const TAB_COLUMNS: &str = "t.id, t.parent, COALESCE(t.name, ''), COALESCE(t.type, ''), t.idx, \
+     t.listed_at, t.listed_response, t.fetched_at, t.listed_json";
+
+/// The live tabs of a (realm, league) as the snapshots read them, in their
+/// order, each with what `also` selects after [`TAB_COLUMNS`].
+fn tabs_with<T>(
+    tx: &rusqlite::Transaction,
+    realm: &str,
+    league: &str,
+    also: &str,
+    after: impl Fn(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+) -> Result<Vec<(PricingTab, T)>> {
+    let mut stmt = tx.prepare(&format!(
+        "SELECT {TAB_COLUMNS}{also}
+           FROM tabs t WHERE t.realm = ?1 AND t.league = ?2 AND t.removed_at IS NULL ORDER BY {TAB_ORDER_KEYS}"
+    ))?;
+    let rows: Vec<(RawTab, T)> = stmt
+        .query_map([realm, league], |r| {
             Ok((
-                r.get(0)?,
-                r.get(1)?,
-                r.get(2)?,
-                r.get(3)?,
-                r.get(4)?,
-                r.get(5)?,
-                r.get(6)?,
-                r.get(7)?,
-                r.get(8)?,
-                r.get(9)?,
+                (
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                    r.get(8)?,
+                ),
+                after(r)?,
             ))
-        })?;
-        rows.collect::<Result<_, _>>()?
-    };
+        })?
+        .collect::<Result<_, _>>()?;
     rows.into_iter()
-        .map(
-            |(
+        .map(|(raw, also)| Ok((pricing_tab(raw, realm, league)?, also)))
+        .collect()
+}
+
+/// A tab's [`TAB_COLUMNS`], as the statement hands them over.
+type RawTab = (
+    String,
+    Option<String>,
+    String,
+    String,
+    Option<i64>,
+    Option<i64>,
+    Option<i64>,
+    Option<i64>,
+    Option<String>,
+);
+
+/// A tab from its [`TAB_COLUMNS`]: its listing entry's `metadata`. A row
+/// this store wrote that no longer parses is a damaged file, reported
+/// with its address — never silently read as "no metadata".
+fn pricing_tab(raw: RawTab, realm: &str, league: &str) -> Result<PricingTab> {
+    let (id, parent, name, r#type, idx, listed_at, listed_response, fetched_at, listed_json) = raw;
+    let metadata = match &listed_json {
+        None => Value::Null,
+        Some(raw) => serde_json::from_str::<Value>(raw)
+            .with_context(|| {
+                format!("tab {realm}/{league}/{id}: malformed listing entry in store")
+            })?
+            .get("metadata")
+            .cloned()
+            .unwrap_or(Value::Null),
+    };
+    Ok(PricingTab {
+        id,
+        parent,
+        name,
+        r#type,
+        idx,
+        listed_at,
+        listed_response,
+        fetched_at,
+        metadata,
+    })
+}
+
+/// The frame's tabs: no item row is read.
+fn read_pricing_tabs(
+    tx: &rusqlite::Transaction,
+    realm: &str,
+    league: &str,
+) -> Result<Vec<PricingTab>> {
+    Ok(tabs_with(tx, realm, league, "", |_| Ok(()))?
+        .into_iter()
+        .map(|(tab, ())| tab)
+        .collect())
+}
+
+/// The snapshots' tabs, each with the live items the store holds at it.
+fn read_tabs(tx: &rusqlite::Transaction, realm: &str, league: &str) -> Result<Vec<TabSnapshot>> {
+    let counted = tabs_with(
+        tx,
+        realm,
+        league,
+        ", (SELECT count(*) FROM items i WHERE i.realm = t.realm AND i.league = t.league AND i.location_kind = 'stash' AND i.location_id = t.id AND i.removed_at IS NULL)",
+        |r| r.get::<_, i64>(9),
+    )?;
+    Ok(counted
+        .into_iter()
+        .map(|(tab, item_count)| {
+            let PricingTab {
                 id,
                 parent,
                 name,
@@ -546,37 +721,22 @@ fn read_tabs(tx: &rusqlite::Transaction, realm: &str, league: &str) -> Result<Ve
                 listed_at,
                 listed_response,
                 fetched_at,
-                listed_json,
+                metadata,
+            } = tab;
+            TabSnapshot {
+                id,
+                parent,
+                name,
+                r#type,
+                idx,
+                listed_at,
+                listed_response,
+                fetched_at,
+                metadata,
                 item_count,
-            )| {
-                // A row this store wrote that no longer parses is a
-                // damaged file, reported with its address — never
-                // silently read as "no metadata".
-                let metadata = match &listed_json {
-                    None => Value::Null,
-                    Some(raw) => serde_json::from_str::<Value>(raw)
-                        .with_context(|| {
-                            format!("tab {realm}/{league}/{id}: malformed listing entry in store")
-                        })?
-                        .get("metadata")
-                        .cloned()
-                        .unwrap_or(Value::Null),
-                };
-                Ok(TabSnapshot {
-                    id,
-                    parent,
-                    name,
-                    r#type,
-                    idx,
-                    listed_at,
-                    listed_response,
-                    fetched_at,
-                    metadata,
-                    item_count,
-                })
-            },
-        )
-        .collect()
+            }
+        })
+        .collect())
 }
 
 /// This league's live characters, in the same order `acq characters`
