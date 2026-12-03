@@ -520,7 +520,11 @@ impl Places {
     ) -> Result<Places, SearchError> {
         if let Some(asked) = asked {
             let answered = asked.answer.clone().aged(now);
-            let matches: Vec<&Held> = asked.at.iter().map(|at| &asked.corpus.items[*at]).collect();
+            let matches: Vec<&Held> = asked
+                .at
+                .iter()
+                .map(|at| &*asked.corpus.items[*at])
+                .collect();
             let matched = tallied(&matches, &mut self.places, terms)?;
             let kind = match self.counts {
                 Counted::Tabs(_) => "stash",

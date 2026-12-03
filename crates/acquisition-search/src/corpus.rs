@@ -19,10 +19,11 @@
 //!   facts once the read has ended, and reads back from the bytes it
 //!   kept, so the first load and the next hold what the same bytes say.
 //!   Kept: each item as `derive` gives it, its class, its category and
-//!   its raw note. Never kept, and made at every load from the header
-//!   read then: its place, the reason an unreadable tab type adds, the
-//!   socketed names, the order, the ranges, the ids, the pages, the
-//!   coverage, what left, and every price. The removed are derived at
+//!   its raw note, a location's items in the order they lie in. Never
+//!   kept, and made at every load from the header read then: its place,
+//!   the reason an unreadable tab type adds, the socketed names, the
+//!   order of locations, the ranges, the ids, the pages, the coverage,
+//!   what left, and every price. The removed are derived at
 //!   every load that asks for them. No answer is kept anywhere (C48).
 //! - **The basis** names what an answer was computed from: the store,
 //!   the account, the build, the facts revision, the derivation's
@@ -86,21 +87,33 @@
 //!   items are the live ones, the removed counted beside them. Under `live` the corpus
 //!   keeps the ids the read left out, each with when it left, for an
 //!   `id:` term that matches nothing (`answer.rs`).
-//! - **The order**, made once here, is the one an answer's rows stand
-//!   in where no sort is named, at every door (`answer.rs`, "Rows"):
-//!   one stable sort of the items after the read, by their location,
-//!   locations in the order the store's read hands them over, then
-//!   within one as they lie in their place, by the cell `celled`
-//!   leaves on it, top row first and left to right, then by id. An
-//!   item with no cell there — worn, socketed, or with no cell in its
-//!   body — stands after those with one, by id: a worn or socketed
-//!   item's body names a cell of no place it sits in. Made after the
-//!   read, never in the store's SQL, whose order a body's cell is not
-//!   part of. So a location's items lie together, and the corpus keeps
-//!   each location's range of them and each tab's pages: a scope that
-//!   names places (C204, `answer.rs`) reads those ranges alone, in this
-//!   order, and its coverage is the one derivation over their live
-//!   locations (`Corpus::coverage_of`).
+//! - **The order** is the one an answer's rows stand in where no sort
+//!   is named, at every door (`answer.rs`, "Rows"): by the items'
+//!   location, locations in the order the store's read first hands them
+//!   over (by kind, id and realm, and where a tab's id is in two leagues,
+//!   the one whose least item id is the lesser), then within one as they
+//!   lie in their place, by the cell `cell_of` reads from the item's own
+//!   facts, top row first and left to right, then by id. An item with no
+//!   cell there — worn, socketed, or with no cell in its body — stands
+//!   after those with one, by id: a worn or socketed item's body names a
+//!   cell of no place it sits in. Never the store's SQL, whose order a
+//!   body's cell is not part of. A live load keeps each location's items
+//!   in the order they lie in, sorted once when they are derived, and
+//!   orders the locations alone at every load (`gather_kept`); the
+//!   reference sorts every item after its read (`as_they_lie`). So a
+//!   location's items lie together, and the corpus keeps each location's
+//!   range of them and each tab's pages: a scope that names places
+//!   (C204, `answer.rs`) reads those ranges alone, in this order, and its
+//!   coverage is the one derivation over their live locations
+//!   (`Corpus::coverage_of`).
+//! - **A live corpus is made a location at a time.** Each location's
+//!   header is read once into its place (`LocationPlace`); its items
+//!   name what they are socketed in from its own items, and one whose
+//!   holder lies at another location from the whole corpus, through the
+//!   index of ids, which is made then or at its first use; its range and
+//!   its count are its block's length. The items are held as `Arc<Held>`,
+//!   each made once its price is joined and the basis checked, and
+//!   changed by nobody after.
 //! - **Coverage is stated from the header**: a folder is a row no fetch
 //!   fills and is counted apart; a location never fetched is one no item
 //!   predicate supports a claim about (invariant 6 of the surface). The
@@ -110,7 +123,7 @@
 //!   scope's items sit in are the membership's, set here over its result.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use acquisition_store::corpus::{
@@ -432,7 +445,7 @@ impl Place {
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 pub struct Corpus {
     pub basis: Basis,
     pub account_name: Option<String>,
@@ -448,7 +461,9 @@ pub struct Corpus {
     /// also a live location's, and the latest time where two rows share
     /// one. What an `id:` that matches nothing is looked up in.
     pub(crate) gone: HashMap<String, Left>,
-    pub(crate) items: Vec<Held>,
+    /// Each item whole, its price joined, and shared from then on: a
+    /// corpus hands its items out and changes none of them.
+    pub(crate) items: Vec<Arc<Held>>,
     /// The realm's location lists, each with its realm, its league
     /// (`None`: the character list) and when it was last seen.
     pub(crate) listings: Vec<ListingSeen>,
@@ -467,8 +482,11 @@ pub struct Corpus {
     /// whose parent it is, as an item's place names its tab.
     pub(crate) pages: HashMap<Coordinate, Vec<Coordinate>>,
     /// Where each item lies in `items`, by its id: the first in the
-    /// order where an id is held twice ([`Corpus::shown`]).
-    ids: HashMap<String, usize>,
+    /// order where an id is held twice ([`Corpus::shown`]). A function of
+    /// `items`, made at its first use (a live load makes it only where a
+    /// location had an item socketed in another location's), and so no
+    /// part of a corpus's equality.
+    ids: OnceLock<HashMap<String, usize>>,
     /// The scope's live locations, each with its live items, in the
     /// store's order: what the coverage of a set of places is derived
     /// from (C162), as the scope's is.
@@ -508,6 +526,44 @@ impl Corpus {
     }
 }
 
+/// Two corpora are equal where everything they hold is, the index of ids
+/// aside: a function of the items, made or not as each was asked. Every
+/// field is named, so one added is compared or set aside here before it
+/// compiles.
+impl PartialEq for Corpus {
+    fn eq(&self, other: &Corpus) -> bool {
+        let Corpus {
+            basis,
+            account_name,
+            realm,
+            coverage,
+            membership,
+            gone,
+            items,
+            listings,
+            games,
+            order,
+            ranges,
+            pages,
+            ids: _,
+            locations,
+        } = self;
+        *basis == other.basis
+            && *account_name == other.account_name
+            && *realm == other.realm
+            && *coverage == other.coverage
+            && *membership == other.membership
+            && *gone == other.gone
+            && *items == other.items
+            && *listings == other.listings
+            && *games == other.games
+            && *order == other.order
+            && *ranges == other.ranges
+            && *pages == other.pages
+            && *locations == other.locations
+    }
+}
+
 /// What an id that left was, and when it left.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Left {
@@ -534,14 +590,21 @@ pub(crate) fn locations(header: &CorpusHeader) -> Locations<'_> {
         .collect()
 }
 
-/// The place with its item's cell, where the cell says where in it the
-/// item sits: a tab's, or a character's inventory's; a worn or socketed
-/// item's place is its slot or its holder, and has none.
+/// The cell an item's place gives it, from the item's own facts alone: a
+/// tab's, or a character's inventory's; a worn or socketed item's place
+/// is its slot or its holder, and has none. So a location's items are put
+/// in the order they lie in before any header is read (`gather_kept`).
+pub(crate) fn cell_of(item: &crate::derive::Item) -> Option<crate::derive::Cell> {
+    let facts = &item.facts;
+    item.cell.filter(|_| {
+        facts.socketed_in.is_none()
+            && (facts.location_kind == "stash" || facts.container.as_deref() == Some("inventory"))
+    })
+}
+
+/// The place with its item's cell ([`cell_of`]).
 pub(crate) fn celled(mut place: Place, item: &crate::derive::Item) -> Place {
-    place.cell = item.cell.filter(|_| {
-        place.socketed_in.is_none()
-            && (place.kind == "stash" || place.container.as_deref() == Some("inventory"))
-    });
+    place.cell = cell_of(item);
     place
 }
 
@@ -556,46 +619,101 @@ pub(crate) fn placed(index: &Locations<'_>, row: CorpusItem) -> (Facts, Place) {
 
 /// An item's place under the header `index` is of, from the facts its
 /// row gave: made at every read, and never kept (`kept.rs`), since a
-/// listing changes it and moves no item row.
+/// listing changes it and moves no item row. Its location's part is
+/// [`LocationPlace`]'s, the one reading of the header.
 pub(crate) fn place_of(index: &Locations<'_>, row: &Facts) -> Place {
-    let at = |kind: &str, id: &str| {
-        index
-            .get(&coordinate(&row.realm, kind, id, row.league.as_deref()))
-            .copied()
-    };
-    let location = at(&row.location_kind, &row.location_id);
-    let tab = location
-        .filter(|l| l.kind == "stash")
-        .and_then(|l| l.parent.as_deref())
-        .and_then(|parent| at("stash", parent))
-        // a tab's parent is its folder: only a substash's parent is
-        // where an item sits
-        .filter(|p| !is_folder(p));
-    Place {
-        realm: row.realm.clone(),
-        league: row.league.clone(),
-        kind: row.location_kind.clone(),
-        id: row.location_id.clone(),
-        name: location.and_then(|l| location_name(&l.name)),
-        tab_type: location
+    LocationPlace::of(
+        index,
+        &row.realm,
+        row.league.as_deref(),
+        &row.location_kind,
+        &row.location_id,
+    )
+    .place(row.container.clone(), row.socketed_in.clone())
+}
+
+/// What the header says of one location, read once: everything of an
+/// item's [`Place`] but its container, what it is socketed in and its
+/// cell, which are the item's own. A live load makes one per location and
+/// places each of its items through it (`gather_kept`); [`place_of`]
+/// makes one per item.
+#[derive(Debug, Clone)]
+pub(crate) struct LocationPlace {
+    realm: String,
+    league: Option<String>,
+    kind: String,
+    id: String,
+    name: Option<String>,
+    tab_type: Option<String>,
+    parent: Option<Named>,
+    fetched_at: Option<i64>,
+    remove_only: Option<bool>,
+}
+
+impl LocationPlace {
+    /// The location `kind` `id` of `realm` and `league` as the header
+    /// `index` is of names it: a page's tab where it is a substash's, and
+    /// when the location itself was last fetched.
+    pub(crate) fn of(
+        index: &Locations<'_>,
+        realm: &str,
+        league: Option<&str>,
+        kind: &str,
+        id: &str,
+    ) -> LocationPlace {
+        let at = |kind: &str, id: &str| index.get(&coordinate(realm, kind, id, league)).copied();
+        let location = at(kind, id);
+        let tab = location
             .filter(|l| l.kind == "stash")
-            .and_then(|l| l.tab_type.clone())
-            .or_else(|| tab.and_then(|t| t.tab_type.clone())),
-        // the parent's name by the store's one rule, as the scope names it
-        parent: tab.map(|p| Named {
-            id: p.id.clone(),
-            name: location_name(&p.name),
-        }),
-        container: row.container.clone(),
-        socketed_in: row.socketed_in.clone().map(|id| Named { id, name: None }),
-        cell: None,
-        fetched_at: location.and_then(|l| l.fetched_at),
-        fetched_at_age: None,
-        // joined with the price, from the listing state (`Corpus::read`)
-        public: None,
-        remove_only: location
-            .filter(|l| l.kind == "stash")
-            .map(|l| tab.unwrap_or(l).name.trim_end().ends_with(REMOVE_ONLY)),
+            .and_then(|l| l.parent.as_deref())
+            .and_then(|parent| at("stash", parent))
+            // a tab's parent is its folder: only a substash's parent is
+            // where an item sits
+            .filter(|p| !is_folder(p));
+        LocationPlace {
+            realm: realm.to_string(),
+            league: league.map(str::to_string),
+            kind: kind.to_string(),
+            id: id.to_string(),
+            name: location.and_then(|l| location_name(&l.name)),
+            tab_type: location
+                .filter(|l| l.kind == "stash")
+                .and_then(|l| l.tab_type.clone())
+                .or_else(|| tab.and_then(|t| t.tab_type.clone())),
+            // the parent's name by the store's one rule, as the scope names it
+            parent: tab.map(|p| Named {
+                id: p.id.clone(),
+                name: location_name(&p.name),
+            }),
+            fetched_at: location.and_then(|l| l.fetched_at),
+            remove_only: location
+                .filter(|l| l.kind == "stash")
+                .map(|l| tab.unwrap_or(l).name.trim_end().ends_with(REMOVE_ONLY)),
+        }
+    }
+
+    /// An item's place here, with its container and what it is socketed
+    /// in, by id: no cell, which [`celled`] gives, no name of its holder,
+    /// which the corpus gives, and no `public`, which the price's join
+    /// gives.
+    pub(crate) fn place(&self, container: Option<String>, socketed_in: Option<String>) -> Place {
+        Place {
+            realm: self.realm.clone(),
+            league: self.league.clone(),
+            kind: self.kind.clone(),
+            id: self.id.clone(),
+            name: self.name.clone(),
+            tab_type: self.tab_type.clone(),
+            parent: self.parent.clone(),
+            container,
+            socketed_in: socketed_in.map(|id| Named { id, name: None }),
+            cell: None,
+            fetched_at: self.fetched_at,
+            fetched_at_age: None,
+            // joined with the price, from the listing state (`Corpus::read`)
+            public: None,
+            remove_only: self.remove_only,
+        }
     }
 }
 
@@ -692,12 +810,14 @@ pub struct Split {
     /// The store's stepping of the corpus rows: each row read and handed
     /// over.
     pub rows: Duration,
-    /// An item made from its row: its place, its body derived, its cell.
+    /// An item made from its row: its place, its body derived, its cell;
+    /// and a derived location's items put in the order they lie in.
     pub derive: Duration,
     /// Its class and its category.
     pub class: Duration,
-    /// What follows the rows: the socketed names, the order, the ranges,
-    /// the ids, the pages, what left and the coverage.
+    /// What follows the rows: the pages, what left and the coverage, and
+    /// each item shared once priced; the reference's passes over every
+    /// item besides (the socketed names, the order, the ranges, the ids).
     pub after_rows: Duration,
     /// The pricing's reads of the store and the intent file.
     pub pricing_read: Duration,
@@ -711,7 +831,8 @@ pub struct Split {
     /// The kept bytes read as items, and a derived location's written as
     /// bytes and read back.
     pub kept_decode: Duration,
-    /// Each kept item given its place under this read's header.
+    /// Each location's items given their place under this read's header,
+    /// the locations ordered, their ranges, and the socketed named.
     pub placing: Duration,
     /// What this read derived, kept.
     pub kept_write: Duration,
@@ -753,11 +874,14 @@ pub(crate) fn timed<T>(
     out
 }
 
-/// What a read gathered of the store's rows, before anything is made of
-/// the header.
+/// What a read made of the store's rows: the items in the corpus's
+/// order, each whole but for its price, and what the corpus says of them
+/// beside the header. A live load makes it a location at a time
+/// (`gather_kept`); the reference by its passes over every item
+/// ([`laid`]). [`assemble`] reads none of the items.
 struct Gathered {
-    /// The items in an order whose locations stand as the store's read
-    /// first hands them over (`as_they_lie` sorts within them).
+    /// The items in the corpus's order (the module doc, "The order"),
+    /// what each is socketed in named.
     items: Vec<Held>,
     /// Under `removed`, the live items the read handed over: counted for
     /// the scope block and never derived.
@@ -765,6 +889,13 @@ struct Gathered {
     /// The live items at each location, for the scope's never fetched by
     /// type (C118), whatever the membership.
     items_at: HashMap<Coordinate, i64>,
+    /// Where each location's items lie in `items`.
+    ranges: HashMap<Coordinate, std::ops::Range<usize>>,
+    /// Where each item lies in `items` by its id, where it was made.
+    ids: OnceLock<HashMap<String, usize>>,
+    /// How many of `items` are removed, and the leagues those sit in.
+    removed: usize,
+    removed_leagues: Vec<String>,
 }
 
 /// The realm a read is of: the one named, or the one the store holds, and
@@ -788,9 +919,17 @@ fn scoped(named: Option<Realm>, header: &CorpusHeader) -> Result<Realm, SearchEr
     })
 }
 
-/// The corpus of what a read gathered, and the leagues its prices are
-/// read for: everything made from the header the rows were read under,
-/// and so made again at every read, the kept form's included (`kept.rs`).
+/// What a read hands out of the store's callback: the corpus but its
+/// items, the items it is to hold, owned and shared with nothing, and the
+/// leagues their prices are read for. Outside the read the prices are
+/// joined, the basis checked, and only then is each item shared
+/// (`Corpus::read`).
+type Unshared = (Corpus, Vec<Held>, price::Leagues);
+
+/// The corpus of what a read gathered, its items apart ([`Unshared`]):
+/// everything made from the header the rows were read under, and so made
+/// again at every read, the kept form's included (`kept.rs`). It reads
+/// none of the items: what is said of them the read gathered.
 #[allow(clippy::too_many_arguments)]
 fn assemble(
     store: &Store,
@@ -801,11 +940,15 @@ fn assemble(
     intent_revision: i64,
     gathered: Gathered,
     split: &mut Option<&mut Split>,
-) -> (Corpus, price::Leagues) {
+) -> Unshared {
     let Gathered {
-        mut items,
+        items,
         passed_over,
         items_at,
+        ranges,
+        ids,
+        removed,
+        removed_leagues,
     } = gathered;
     let order: HashMap<Coordinate, usize> = header
         .locations
@@ -819,10 +962,6 @@ fn assemble(
         })
         .collect();
     let after_rows = started(split);
-    name_sockets(&mut items);
-    as_they_lie(&mut items);
-    let ranges = ranges_of(&items);
-    let ids = ids_of(&items);
     let pages = pages_of(header, index);
     // coverage and the listing states are the live locations':
     // a retired one is in the header only to name what left
@@ -836,10 +975,6 @@ fn assemble(
         })
         .cloned()
         .collect();
-    let removed = items
-        .iter()
-        .filter(|h| h.item.facts.removed_at.is_some())
-        .count();
     let in_realm = |of: &str| match &realm {
         Realm::One(only) => of == only,
         Realm::All => true,
@@ -881,12 +1016,7 @@ fn assemble(
         .filter_map(|l| l.league.clone())
         // a removed character item sits in the league it left in,
         // which its character may have left since
-        .chain(
-            items
-                .iter()
-                .filter(|h| h.item.facts.removed_at.is_some())
-                .filter_map(|h| h.place.league.clone()),
-        )
+        .chain(removed_leagues)
         .collect();
     sat_in.sort();
     sat_in.dedup();
@@ -898,6 +1028,7 @@ fn assemble(
             (l.clone(), items_at.get(&at).copied().unwrap_or(0))
         })
         .collect();
+    let count = items.len();
     let read = (
         Corpus {
             basis: Basis::of(store, header, intent_revision),
@@ -919,7 +1050,7 @@ fn assemble(
                         .collect::<Vec<_>>(),
                     &header.listings,
                     &header.realms,
-                    items.len() - removed + passed_over,
+                    count - removed + passed_over,
                 )
             },
             listings: header
@@ -937,13 +1068,15 @@ fn assemble(
             realm,
             membership,
             gone,
-            items,
+            // shared once priced (`Corpus::read`)
+            items: Vec::new(),
             order,
             ranges,
             ids,
             pages,
             locations: located,
         },
+        items,
         leagues,
     );
     stopped(split, |s| &mut s.after_rows, after_rows);
@@ -1034,6 +1167,9 @@ fn gather_kept(
                 note_unread,
             });
         }
+        // kept in the order the location's items lie in, which each
+        // item's own facts give, so no load sorts them again
+        timed(split, |s| &mut s.derive, || lie_in_place(&mut derived));
         let from = started(split);
         let bytes = kept::encode(&derived);
         let read_back = kept::decode(&bytes);
@@ -1055,25 +1191,35 @@ fn gather_kept(
         });
     }
     // the whole read's order: by location and realm, and where one id is
-    // a tab in two leagues, the one whose first item's id is the lesser
+    // a tab in two leagues, the one whose least item id is the lesser,
+    // which is read only there
     let mut lying: Vec<(&Holding, Vec<Kept>)> = holdings
         .iter()
         .zip(found)
         .filter_map(|(at, items)| Some((*at, items.filter(|items| !items.is_empty())?)))
         .collect();
     lying.sort_by(|(a, a_items), (b, b_items)| {
-        let first = |items: &[Kept]| items.first().map(|kept| kept.item.facts.id.clone());
-        (&a.kind, &a.id, &a.realm, first(a_items)).cmp(&(&b.kind, &b.id, &b.realm, first(b_items)))
+        let least = |items: &[Kept]| items.iter().map(|kept| &kept.item.facts.id).min().cloned();
+        (&a.kind, &a.id, &a.realm)
+            .cmp(&(&b.kind, &b.id, &b.realm))
+            .then_with(|| least(a_items).cmp(&least(b_items)))
     });
     let from = started(split);
-    let mut items_at: HashMap<Coordinate, i64> = HashMap::new();
+    let mut items_at: HashMap<Coordinate, i64> = HashMap::with_capacity(lying.len());
+    let mut ranges: HashMap<Coordinate, std::ops::Range<usize>> =
+        HashMap::with_capacity(lying.len());
     let mut items = Vec::with_capacity(lying.iter().map(|(_, items)| items.len()).sum());
-    for (at, kept) in lying {
-        items_at.insert(
-            coordinate(&at.realm, &at.kind, &at.id, at.league.as_deref()),
-            kept.len() as i64,
-        );
-        for kept in kept {
+    // the items socketed in an item of another location, by where they lie
+    let mut elsewhere: Vec<usize> = Vec::new();
+    for (at, block) in lying {
+        let coordinate = coordinate(&at.realm, &at.kind, &at.id, at.league.as_deref());
+        items_at.insert(coordinate.clone(), block.len() as i64);
+        ranges.insert(coordinate, items.len()..items.len() + block.len());
+        // the header read once for the location, and its unread reason
+        let location = LocationPlace::of(index, &at.realm, at.league.as_deref(), &at.kind, &at.id);
+        let unread = tab_type_unread(&location.place(None, None));
+        let holders = holders_in(&block);
+        for kept in block {
             let Kept {
                 mut item,
                 class,
@@ -1081,8 +1227,16 @@ fn gather_kept(
                 note,
                 note_unread,
             } = kept;
-            let place = celled(place_of(index, &item.facts), &item);
-            item.unread.extend(tab_type_unread(&place));
+            let mut place =
+                location.place(item.facts.container.clone(), item.facts.socketed_in.clone());
+            place.cell = cell_of(&item);
+            if let Some(parent) = &mut place.socketed_in {
+                match holders.get(&parent.id) {
+                    Some(name) => parent.name.clone_from(name),
+                    None => elsewhere.push(items.len()),
+                }
+            }
+            item.unread.extend(unread.clone());
             items.push(Held {
                 category,
                 class,
@@ -1095,11 +1249,35 @@ fn gather_kept(
             });
         }
     }
+    // an item whose holder lies at another location is named from the
+    // whole corpus, through the index of ids, made here for it and kept
+    let ids = OnceLock::new();
+    if !elsewhere.is_empty() {
+        let by_id = ids.get_or_init(|| ids_of(&items));
+        for at in elsewhere {
+            let name = items[at]
+                .place
+                .socketed_in
+                .as_ref()
+                .and_then(|parent| by_id.get(&parent.id))
+                .map(|&holder| &items[holder])
+                .filter(|holder| holder.place.socketed_in.is_none())
+                .and_then(|holder| holder_name(&holder.item));
+            if let Some(parent) = &mut items[at].place.socketed_in {
+                parent.name = name;
+            }
+        }
+    }
     stopped(split, |s| &mut s.placing, from);
     Ok(Gathered {
         items,
         passed_over: 0,
         items_at,
+        ranges,
+        ids,
+        // a live read holds no removed item
+        removed: 0,
+        removed_leagues: Vec::new(),
     })
 }
 
@@ -1308,6 +1486,11 @@ impl Corpus {
                         note_unread,
                     });
                 }
+                let gathered = timed(
+                    split,
+                    |s| &mut s.after_rows,
+                    || laid(items, passed_over, items_at),
+                );
                 Ok(Ok(assemble(
                     store,
                     header,
@@ -1315,11 +1498,7 @@ impl Corpus {
                     realm,
                     membership,
                     intent_revision,
-                    Gathered {
-                        items,
-                        passed_over,
-                        items_at,
-                    },
+                    gathered,
                     split,
                 )))
             })
@@ -1331,41 +1510,47 @@ impl Corpus {
             |s| &mut s.kept_write,
             || store.keep(kept::KIND, &keep),
         );
-        let (mut corpus, leagues) = read.map_err(SearchError::store)??;
+        let (mut corpus, mut items, leagues) = read.map_err(SearchError::store)??;
         if way == Way::Reference {
             let mut prices = price::join_by_snapshots(store, intent, &leagues)?;
             if !still_at(store, intent, &corpus.basis)? {
                 return Ok(None);
             }
-            for held in &mut corpus.items {
+            for held in &mut items {
                 (held.price, held.place.public) = match held.item.facts.removed_at {
                     // an item not in the stash has no listing state
                     Some(_) => (Priced::removed(), None),
                     None => price::of_item(&mut prices, &held.item.facts.id),
                 };
             }
-            return Ok(Some(corpus));
+        } else {
+            let prices = price::join(
+                store,
+                intent,
+                &leagues,
+                &items,
+                |held| (&held.item.facts, held.note.as_deref(), held.note_unread),
+                split,
+            )?;
+            if !still_at(store, intent, &corpus.basis)? {
+                return Ok(None);
+            }
+            timed(
+                split,
+                |s| &mut s.pricing_put,
+                || {
+                    for (held, (price, public)) in items.iter_mut().zip(prices) {
+                        held.price = price;
+                        held.place.public = public;
+                    }
+                },
+            );
         }
-        let prices = price::join(
-            store,
-            intent,
-            &leagues,
-            &corpus.items,
-            |held| (&held.item.facts, held.note.as_deref(), held.note_unread),
-            split,
-        )?;
-        if !still_at(store, intent, &corpus.basis)? {
-            return Ok(None);
-        }
+        // each item whole, and shared from here on
         timed(
             split,
-            |s| &mut s.pricing_put,
-            || {
-                for (held, (price, public)) in corpus.items.iter_mut().zip(prices) {
-                    held.price = price;
-                    held.place.public = public;
-                }
-            },
+            |s| &mut s.after_rows,
+            || corpus.items = items.into_iter().map(Arc::new).collect(),
         );
         Ok(Some(corpus))
     }
@@ -1388,7 +1573,7 @@ impl Corpus {
         still_at(store, intent, &self.basis)
     }
 
-    pub fn items(&self) -> &[Held] {
+    pub fn items(&self) -> &[Arc<Held>] {
         &self.items
     }
 
@@ -1412,7 +1597,8 @@ impl Corpus {
     /// holds no item `id`. A reader that wants where an item lies reads
     /// it here, with no scan of the items and no clone.
     pub fn held(&self, id: &str) -> Option<&Held> {
-        self.ids.get(id).map(|&at| &self.items[at])
+        let ids = self.ids.get_or_init(|| ids_of(&self.items));
+        ids.get(id).map(|&at| &*self.items[at])
     }
 
     /// What `places` hold of this corpus ([`Within`]), each place by its
@@ -1478,7 +1664,7 @@ impl Corpus {
         let removed: Vec<&Held> = within
             .at
             .iter()
-            .map(|at| &self.items[*at])
+            .map(|at| &*self.items[*at])
             .filter(|h| h.item.facts.removed_at.is_some())
             .collect();
         let live: i64 = within.locations.iter().map(|(_, n)| *n).sum();
@@ -1654,10 +1840,10 @@ fn ranges_of(items: &[Held]) -> HashMap<Coordinate, std::ops::Range<usize>> {
 
 /// Each item's place in `items` by its id, the first where an id is
 /// held twice.
-fn ids_of(items: &[Held]) -> HashMap<String, usize> {
+fn ids_of<H: std::borrow::Borrow<Held>>(items: &[H]) -> HashMap<String, usize> {
     let mut ids: HashMap<String, usize> = HashMap::with_capacity(items.len());
     for (at, held) in items.iter().enumerate() {
-        ids.entry(held.item.facts.id.clone()).or_insert(at);
+        ids.entry(held.borrow().item.facts.id.clone()).or_insert(at);
     }
     ids
 }
@@ -1715,24 +1901,95 @@ fn as_they_lie(items: &mut Vec<Held>) {
     items.extend(keyed.into_iter().map(|(_, held)| held));
 }
 
-/// What an item is socketed in, by the name it is found under.
+/// What an item is socketed in, by the name it is found under: the
+/// name of the item of that id that is itself socketed in none.
 fn name_sockets(items: &mut [Held]) {
     let names: HashMap<String, Option<String>> = items
         .iter()
         .filter(|h| h.place.socketed_in.is_none())
-        .map(|h| {
-            let item = &h.item;
-            let name = match (&item.name, &item.typeline) {
-                (Some(name), Some(typeline)) => Some(format!("{name} {typeline}")),
-                (name, typeline) => name.clone().or_else(|| typeline.clone()),
-            };
-            (item.facts.id.clone(), name)
-        })
+        .map(|h| (h.item.facts.id.clone(), holder_name(&h.item)))
         .collect();
     for held in items {
         if let Some(parent) = &mut held.place.socketed_in {
             parent.name = names.get(&parent.id).cloned().flatten();
         }
+    }
+}
+
+/// The name an item socketed in `holder` names it by: its name and its
+/// type line, or whichever it has.
+fn holder_name(holder: &Item) -> Option<String> {
+    match (&holder.name, &holder.typeline) {
+        (Some(name), Some(typeline)) => Some(format!("{name} {typeline}")),
+        (name, typeline) => name.clone().or_else(|| typeline.clone()),
+    }
+}
+
+/// A location's items, each by its id, with the name an item socketed in
+/// it names it by, as [`name_sockets`] names: none where it is socketed
+/// itself. Empty where none of them is socketed, since then none is
+/// asked.
+fn holders_in(block: &[Kept]) -> HashMap<String, Option<String>> {
+    if block
+        .iter()
+        .all(|kept| kept.item.facts.socketed_in.is_none())
+    {
+        return HashMap::new();
+    }
+    block
+        .iter()
+        .map(|kept| {
+            let facts = &kept.item.facts;
+            let name = match facts.socketed_in {
+                Some(_) => None,
+                None => holder_name(&kept.item),
+            };
+            (facts.id.clone(), name)
+        })
+        .collect()
+}
+
+/// A location's items in the order they lie in (the module doc, "The
+/// order"): by the cell each one's own facts give it ([`cell_of`]), top
+/// row first and left to right, those with none after, then by id. What
+/// [`as_they_lie`] does within one location, before its items are kept.
+fn lie_in_place(block: &mut [Kept]) {
+    fn lies(kept: &Kept) -> ((bool, i64, i64), &str) {
+        let cell = match cell_of(&kept.item) {
+            Some(cell) => (false, cell.y, cell.x),
+            None => (true, 0, 0),
+        };
+        (cell, kept.item.facts.id.as_str())
+    }
+    block.sort_by(|a, b| lies(a).cmp(&lies(b)));
+}
+
+/// The reference's passes over every item it read, in the read's order:
+/// each socketed item's holder named, the corpus's order made by one
+/// sort, each location's range and each id's place read from it, and the
+/// removed counted with the leagues they sit in.
+fn laid(mut items: Vec<Held>, passed_over: usize, items_at: HashMap<Coordinate, i64>) -> Gathered {
+    name_sockets(&mut items);
+    as_they_lie(&mut items);
+    let ranges = ranges_of(&items);
+    let ids = OnceLock::from(ids_of(&items));
+    let removed = items
+        .iter()
+        .filter(|h| h.item.facts.removed_at.is_some())
+        .count();
+    let removed_leagues = items
+        .iter()
+        .filter(|h| h.item.facts.removed_at.is_some())
+        .filter_map(|h| h.place.league.clone())
+        .collect();
+    Gathered {
+        items,
+        passed_over,
+        items_at,
+        ranges,
+        ids,
+        removed,
+        removed_leagues,
     }
 }
 
