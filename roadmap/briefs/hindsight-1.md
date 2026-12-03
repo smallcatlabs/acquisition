@@ -108,7 +108,8 @@ it is today.
       items on one thread and on eight. The lead builds 3 and 4.
    4. The derived file and `Corpus::read` through it; the oracle.
    5. The corpus made a location at a time (`hindsight-1c.md`). Opus.
-   6. `Corpus::advance`. Opus.
+   6. A location that did not move is carried (`hindsight-1d.md`).
+      Opus.
    7. Trims, one at a time, each measured by another agent and chosen
       by the measured split: decode in `std::thread::scope` workers;
       the corpus forgotten at exit, in `acq search` alone; the tables
