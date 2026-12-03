@@ -154,10 +154,11 @@
 //!   meaning no coverage of that facet (the parse reads an empty list as
 //!   `None` only to refuse an entry that names no work); each facet
 //!   compiles on its own — its listing verdict, its
-//!   covered entities, its skips, its unknowns — and the actions are the
-//!   tab facet's then the character facet's. The freshness rules are one
-//!   function for both (`window_verdict`: never fetched, older than the
-//!   window) plus each facet's own disagreement arm: `ListedCountDisagrees`
+//!   covered entities, its skips, its unknowns — and the two facets'
+//!   actions are put in one order (`ranked`, C42). The evidence is one
+//!   reading for both (`Evidence`: disputed by a newer listing, never
+//!   fetched, or fetched at a time, which the window judges), each facet
+//!   with its own disagreement arm: `ListedCountDisagrees`
 //!   for tabs; `ListedExperienceDisagrees` (judged only when the entry and
 //!   the fetched body both carry `experience`) and `ListedLeagueDisagrees`
 //!   (the row's listing-owned league against the body's — a Hardcore
@@ -1329,8 +1330,8 @@ pub struct RefreshPlan {
     /// The freshness assumption applied: facts younger than this (with no
     /// count disagreement) were left alone.
     pub max_age_seconds: u32,
-    /// The explicit action set. Applying executes exactly this or a
-    /// strict subset.
+    /// The explicit action set, likeliest changed first (C42, `ranked`).
+    /// Applying executes exactly this or a strict subset.
     pub actions: Vec<RefreshAction>,
     /// Covered tabs left out, each with why — the plan shows its
     /// reasoning, not just its conclusions.
@@ -1935,7 +1936,10 @@ pub fn plan_selection(
     } else {
         select_characters(realm, snapshot, &selection.characters)
     };
-    let actions: Vec<RefreshAction> = tabs.actions.into_iter().chain(characters.actions).collect();
+    let actions = ranked(
+        tabs.listing.into_iter().chain(characters.listing),
+        tabs.fetches.into_iter().chain(characters.fetches).collect(),
+    );
     let logical_requests = actions.len() as u64;
     let wire_sends = wire_estimate(logical_requests);
     Ok(RefreshPlan {
@@ -1980,7 +1984,7 @@ fn select_tabs(
     // run; never listed, the tabs wait for it, and listed, they are fetched
     // beside it, a tab it newly lists taking the next plan
     let listing_alone = snapshot.stash_listing.is_none();
-    facet.actions.push(RefreshAction::ListStashes {
+    facet.listing = Some(RefreshAction::ListStashes {
         realm,
         league: snapshot.league.clone(),
         reason: if listing_alone {
@@ -1995,7 +1999,7 @@ fn select_tabs(
             .iter()
             .any(|t| t.id == id && matches!(t.r#type.as_str(), "MapStash" | "UniqueStash"))
     };
-    for tab in &snapshot.tabs {
+    for (index, tab) in snapshot.tabs.iter().enumerate() {
         let page_of = tab.parent.as_deref().filter(|p| container(p));
         let named = match page_of {
             // a page is named by its tab, under deep
@@ -2012,10 +2016,13 @@ fn select_tabs(
         } else if is_empty_substash(snapshot, tab) {
             Err(SkipReason::EmptyStub)
         } else {
-            fetch_action(realm, snapshot, tab, FetchReason::Selected)
+            // C42: a selection fetches what it names however fresh, and
+            // ranks it by the same reading a policy plan does
+            let rank = Evidence::of_tab(tab).rank(Of::Tabs, index);
+            fetch_action(realm, snapshot, tab, FetchReason::Selected).map(|a| (rank, a))
         };
         match verdict {
-            Ok(action) => facet.actions.push(action),
+            Ok(fetch) => facet.fetches.push(fetch),
             Err(reason) => facet.skipped.push(SkippedTab {
                 id: tab.id.clone(),
                 name: tab.name.clone(),
@@ -2042,7 +2049,7 @@ fn select_characters(
     let mut facet = Facet::empty();
     // C76, as the tabs' listing: refreshed on every run
     let listing_alone = snapshot.character_listing.is_none();
-    facet.actions.push(RefreshAction::ListCharacters {
+    facet.listing = Some(RefreshAction::ListCharacters {
         realm,
         reason: if listing_alone {
             ListingReason::NeverListed
@@ -2050,7 +2057,7 @@ fn select_characters(
             ListingReason::Selected
         },
     });
-    for c in &snapshot.characters {
+    for (index, c) in snapshot.characters.iter().enumerate() {
         if !ids.contains(&c.id) {
             continue;
         }
@@ -2063,16 +2070,19 @@ fn select_characters(
         } else if listed_flag(c, "expired") {
             Err(CharacterSkipReason::Expired)
         } else {
-            Ok(RefreshAction::FetchCharacter {
-                realm,
-                league: snapshot.league.clone(),
-                id: c.id.clone(),
-                name: c.name.clone(),
-                reason: FetchReason::Selected,
-            })
+            Ok((
+                Evidence::of_character(c).rank(Of::Characters, index),
+                RefreshAction::FetchCharacter {
+                    realm,
+                    league: snapshot.league.clone(),
+                    id: c.id.clone(),
+                    name: c.name.clone(),
+                    reason: FetchReason::Selected,
+                },
+            ))
         };
         match verdict {
-            Ok(action) => facet.actions.push(action),
+            Ok(fetch) => facet.fetches.push(fetch),
             Err(reason) => facet.skipped.push(SkippedCharacter {
                 id: c.id.clone(),
                 name: c.name.clone(),
@@ -2112,9 +2122,8 @@ fn compile(
             })?;
     let max_age = i64::from(league_policy.max_age_seconds);
     // Each facet compiles on its own: an absent facet contributes no
-    // listing, no fetches, nothing skipped, nothing unknown. Tab work
-    // first, then character work — deterministic, nothing more (the
-    // daemon paces the two policies independently anyway).
+    // listing, no fetches, nothing skipped, nothing unknown; the two are
+    // then put in one order (`ranked`).
     let tabs = match &league_policy.tabs {
         Some(selection) => compile_tabs(realm, snapshot, selection, max_age, now),
         None => Facet::empty(),
@@ -2123,7 +2132,10 @@ fn compile(
         Some(selection) => compile_characters(realm, snapshot, selection, max_age, now),
         None => Facet::empty(),
     };
-    let actions: Vec<RefreshAction> = tabs.actions.into_iter().chain(characters.actions).collect();
+    let actions = ranked(
+        tabs.listing.into_iter().chain(characters.listing),
+        tabs.fetches.into_iter().chain(characters.fetches).collect(),
+    );
     let logical_requests = actions.len() as u64;
     let wire_sends = wire_estimate(logical_requests);
     Ok(RefreshPlan {
@@ -2155,10 +2167,12 @@ fn compile(
     })
 }
 
-/// One facet's compiled output: its actions (listing first), the covered
-/// entities it left out with why, and the policy ids the facts lack.
+/// One facet's compiled output: its listing, its fetches each with its
+/// [`Rank`], the covered entities it left out with why, and the policy
+/// ids the facts lack.
 struct Facet<S> {
-    actions: Vec<RefreshAction>,
+    listing: Option<RefreshAction>,
+    fetches: Vec<(Rank, RefreshAction)>,
     skipped: Vec<S>,
     unknown: Vec<String>,
 }
@@ -2166,9 +2180,167 @@ struct Facet<S> {
 impl<S> Facet<S> {
     fn empty() -> Facet<S> {
         Facet {
-            actions: Vec::new(),
+            listing: None,
+            fetches: Vec::new(),
             skipped: Vec::new(),
             unknown: Vec::new(),
+        }
+    }
+}
+
+/// C42 (a plan's actions are in one order, likeliest changed first): a
+/// plan's actions, of a policy plan and a selection plan alike, are the
+/// stash listing, then the character listing, then every fetch of both
+/// facets together, ranked: first those a listing newer than their fetch
+/// disputes, then those never fetched, then the rest; within each, the
+/// oldest fetch first; then tabs before characters; then the snapshot's
+/// order. A disputed target is proof of change, and one never fetched
+/// holds nothing at all; the oldest fetch has had the longest to drift.
+/// A budget keeps the first actions of this order, so what it keeps is
+/// what most likely changed.
+fn ranked(
+    listings: impl IntoIterator<Item = RefreshAction>,
+    mut fetches: Vec<(Rank, RefreshAction)>,
+) -> Vec<RefreshAction> {
+    fetches.sort_by_key(|(rank, _)| *rank);
+    listings
+        .into_iter()
+        .chain(fetches.into_iter().map(|(_, action)| action))
+        .collect()
+}
+
+/// Where a fetch stands in [`ranked`]'s order: its fields compare in
+/// that order, so the derived ordering is the rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Rank {
+    class: Class,
+    /// The fetch the target's facts hold; none for one never fetched,
+    /// the one class it is the same for.
+    fetched_at: Option<i64>,
+    of: Of,
+    /// The target's place in the snapshot's list of its facet.
+    index: usize,
+}
+
+/// What the facts say of a target, in [`ranked`]'s order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Class {
+    Disputed,
+    NeverFetched,
+    Fetched,
+}
+
+/// The facet a fetch is of, tabs first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Of {
+    Tabs,
+    Characters,
+}
+
+/// C42: the one reading of the evidence that gives a fetch its reason
+/// and its rank, of a tab or a character the checks before it let
+/// through (a folder, an empty page, a character deleted, expired or of
+/// no league stand first). A listing newer than the target's fetch
+/// disagrees with it (a tab's count; a character's experience, else its
+/// league), or it was never fetched, or it was fetched at a time. A
+/// policy plan fetches the first two and judges the third by its window
+/// ([`Evidence::by_window`]); a selection fetches all three, ranked the
+/// same.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Evidence {
+    Disputed {
+        fetched_at: i64,
+        reason: FetchReason,
+    },
+    NeverFetched,
+    FetchedAt(i64),
+}
+
+impl Evidence {
+    /// A tab's: a listing newer than our fetch counting differently is
+    /// proof of change. An agreeing count proves nothing either way.
+    fn of_tab(tab: &TabSnapshot) -> Evidence {
+        let Some(fetched_at) = tab.fetched_at else {
+            return Evidence::NeverFetched;
+        };
+        if listing_is_newer(tab.listed_at, tab.fetched_at)
+            && let Some(listed) = tab.metadata.get("items").and_then(Value::as_i64)
+            && listed != tab.item_count
+        {
+            return Evidence::Disputed {
+                fetched_at,
+                reason: FetchReason::ListedCountDisagrees {
+                    listed,
+                    held: tab.item_count,
+                },
+            };
+        }
+        Evidence::FetchedAt(fetched_at)
+    }
+
+    /// A character's (C62): a listing newer than our fetch reporting a
+    /// different `experience` proves play since — judged only when both
+    /// the entry and the fetched body carry it; else the listing's league
+    /// (the row's, listing-owned) differing from the fetched body's.
+    fn of_character(c: &CharacterSnapshot) -> Evidence {
+        let Some(fetched_at) = c.fetched_at else {
+            return Evidence::NeverFetched;
+        };
+        if listing_is_newer(c.listed_at, c.fetched_at) {
+            if let (Some(listed), Some(held)) = (
+                c.listed.get("experience").and_then(Value::as_i64),
+                c.fetched.get("experience").and_then(Value::as_i64),
+            ) && listed != held
+            {
+                return Evidence::Disputed {
+                    fetched_at,
+                    reason: FetchReason::ListedExperienceDisagrees { listed, held },
+                };
+            }
+            if let (Some(listed), Some(held)) = (
+                c.league.as_deref(),
+                c.fetched.get("league").and_then(Value::as_str),
+            ) && listed != held
+            {
+                return Evidence::Disputed {
+                    fetched_at,
+                    reason: FetchReason::ListedLeagueDisagrees {
+                        listed: listed.into(),
+                        held: held.into(),
+                    },
+                };
+            }
+        }
+        Evidence::FetchedAt(fetched_at)
+    }
+
+    /// Where the target stands in [`ranked`]'s order.
+    fn rank(&self, of: Of, index: usize) -> Rank {
+        let (class, fetched_at) = match self {
+            Evidence::Disputed { fetched_at, .. } => (Class::Disputed, Some(*fetched_at)),
+            Evidence::NeverFetched => (Class::NeverFetched, None),
+            Evidence::FetchedAt(at) => (Class::Fetched, Some(*at)),
+        };
+        Rank {
+            class,
+            fetched_at,
+            of,
+            index,
+        }
+    }
+
+    /// A policy plan's verdict: the disputed and the never fetched are
+    /// fetched, saying so, whatever their age; a fetch at a time is
+    /// fetched past the window (`Stale`), and inside it is `Err(age)`.
+    /// `fetched_at` is the store's word: `None` covers a location a
+    /// listing revived, whose old facts went with the retirement.
+    fn by_window(self, max_age: i64, now: i64) -> Result<FetchReason, i64> {
+        match self {
+            Evidence::Disputed { reason, .. } => Ok(reason),
+            Evidence::NeverFetched => Ok(FetchReason::NeverFetched),
+            Evidence::FetchedAt(at) => {
+                past_window(at, max_age, now).map(|age| FetchReason::Stale { age_seconds: age })
+            }
         }
     }
 }
@@ -2195,14 +2367,14 @@ fn compile_tabs(
 ) -> Facet<SkippedTab> {
     let mut facet = Facet::empty();
     let listing_alone = snapshot.stash_listing.is_none();
-    if let Some(reason) = listing_verdict(snapshot.stash_listing.as_ref(), max_age, now) {
-        facet.actions.push(RefreshAction::ListStashes {
+    facet.listing = listing_verdict(snapshot.stash_listing.as_ref(), max_age, now).map(|reason| {
+        RefreshAction::ListStashes {
             realm,
             league: snapshot.league.clone(),
             reason,
-        });
-    }
-    for tab in &snapshot.tabs {
+        }
+    });
+    for (index, tab) in snapshot.tabs.iter().enumerate() {
         if !covers_tab(selection, tab) {
             continue;
         }
@@ -2213,11 +2385,16 @@ fn compile_tabs(
         } else if is_empty_substash(snapshot, tab) {
             Err(SkipReason::EmptyStub)
         } else {
-            tab_verdict(tab, max_age, now)
+            let evidence = Evidence::of_tab(tab);
+            let rank = evidence.rank(Of::Tabs, index);
+            evidence
+                .by_window(max_age, now)
+                .map_err(|age| SkipReason::Fresh { age_seconds: age })
                 .and_then(|reason| fetch_action(realm, snapshot, tab, reason))
+                .map(|action| (rank, action))
         };
         match verdict {
-            Ok(action) => facet.actions.push(action),
+            Ok(fetch) => facet.fetches.push(fetch),
             Err(reason) => facet.skipped.push(SkippedTab {
                 id: tab.id.clone(),
                 name: tab.name.clone(),
@@ -2244,12 +2421,9 @@ fn compile_characters(
 ) -> Facet<SkippedCharacter> {
     let mut facet = Facet::empty();
     let listing_alone = snapshot.character_listing.is_none();
-    if let Some(reason) = listing_verdict(snapshot.character_listing.as_ref(), max_age, now) {
-        facet
-            .actions
-            .push(RefreshAction::ListCharacters { realm, reason });
-    }
-    for c in &snapshot.characters {
+    facet.listing = listing_verdict(snapshot.character_listing.as_ref(), max_age, now)
+        .map(|reason| RefreshAction::ListCharacters { realm, reason });
+    for (index, c) in snapshot.characters.iter().enumerate() {
         if !selection.covers_id(&c.id) {
             continue;
         }
@@ -2262,16 +2436,26 @@ fn compile_characters(
         } else if listed_flag(c, "expired") {
             Err(CharacterSkipReason::Expired)
         } else {
-            character_verdict(c, max_age, now).map(|reason| RefreshAction::FetchCharacter {
-                realm,
-                league: snapshot.league.clone(),
-                id: c.id.clone(),
-                name: c.name.clone(),
-                reason,
-            })
+            let evidence = Evidence::of_character(c);
+            let rank = evidence.rank(Of::Characters, index);
+            evidence
+                .by_window(max_age, now)
+                .map_err(|age| CharacterSkipReason::Fresh { age_seconds: age })
+                .map(|reason| {
+                    (
+                        rank,
+                        RefreshAction::FetchCharacter {
+                            realm,
+                            league: snapshot.league.clone(),
+                            id: c.id.clone(),
+                            name: c.name.clone(),
+                            reason,
+                        },
+                    )
+                })
         };
         match verdict {
-            Ok(action) => facet.actions.push(action),
+            Ok(fetch) => facet.fetches.push(fetch),
             Err(reason) => facet.skipped.push(SkippedCharacter {
                 id: c.id.clone(),
                 name: c.name.clone(),
@@ -2322,83 +2506,11 @@ pub(crate) fn past_window(at: i64, window: i64, now: i64) -> Result<i64, i64> {
     if age > window { Ok(age) } else { Err(age) }
 }
 
-/// The facet-blind half of the freshness rules for a fetch: never
-/// fetched → fetch; past the window → fetch. `Err(age)` is a fetch
-/// inside the window, handed to the facet's own disagreement check —
-/// the only thing that can still force a fetch. `fetched_at` is the
-/// store's word: `None` covers a location a listing revived, whose old
-/// facts went with the retirement.
-fn window_verdict(fetched_at: Option<i64>, max_age: i64, now: i64) -> Result<FetchReason, i64> {
-    let Some(fetched_at) = fetched_at else {
-        return Ok(FetchReason::NeverFetched);
-    };
-    past_window(fetched_at, max_age, now).map(|age| FetchReason::Stale { age_seconds: age })
-}
-
 /// Whether a listing is *newer* than the fetch it is being read against.
 /// The heuristics only read forward: a listing older than (or racing,
 /// same-second) our fetch says nothing about the fetch's contents.
 fn listing_is_newer(listed_at: Option<i64>, fetched_at: Option<i64>) -> bool {
     matches!((listed_at, fetched_at), (Some(l), Some(f)) if l > f)
-}
-
-/// Fetch or skip, for one covered non-folder tab. `Err` is the skip
-/// reason. The tab's own arm: a listing newer than our fetch counting
-/// differently → fetch (proof of change); fresh with no such proof →
-/// skip. An agreeing count is not proof of freshness and cannot skip
-/// anything on its own.
-fn tab_verdict(tab: &TabSnapshot, max_age: i64, now: i64) -> Result<FetchReason, SkipReason> {
-    let age = match window_verdict(tab.fetched_at, max_age, now) {
-        Ok(reason) => return Ok(reason),
-        Err(age) => age,
-    };
-    if listing_is_newer(tab.listed_at, tab.fetched_at)
-        && let Some(listed) = tab.metadata.get("items").and_then(Value::as_i64)
-        && listed != tab.item_count
-    {
-        return Ok(FetchReason::ListedCountDisagrees {
-            listed,
-            held: tab.item_count,
-        });
-    }
-    Err(SkipReason::Fresh { age_seconds: age })
-}
-
-/// Fetch or skip, for one covered, listed, league-bearing, live character.
-/// The character's own arms (C62): a listing newer
-/// than our fetch reporting a different `experience` proves play since —
-/// judged only when both the entry and the fetched body carry it; and
-/// the listing's league (the row's, listing-owned) differing from the
-/// fetched body's is the same arm. Fresh with no such proof → skip.
-fn character_verdict(
-    c: &CharacterSnapshot,
-    max_age: i64,
-    now: i64,
-) -> Result<FetchReason, CharacterSkipReason> {
-    let age = match window_verdict(c.fetched_at, max_age, now) {
-        Ok(reason) => return Ok(reason),
-        Err(age) => age,
-    };
-    if listing_is_newer(c.listed_at, c.fetched_at) {
-        if let (Some(listed), Some(held)) = (
-            c.listed.get("experience").and_then(Value::as_i64),
-            c.fetched.get("experience").and_then(Value::as_i64),
-        ) && listed != held
-        {
-            return Ok(FetchReason::ListedExperienceDisagrees { listed, held });
-        }
-        if let (Some(listed), Some(held)) = (
-            c.league.as_deref(),
-            c.fetched.get("league").and_then(Value::as_str),
-        ) && listed != held
-        {
-            return Ok(FetchReason::ListedLeagueDisagrees {
-                listed: listed.into(),
-                held: held.into(),
-            });
-        }
-    }
-    Err(CharacterSkipReason::Fresh { age_seconds: age })
 }
 
 /// A fetch action for `tab`: under its parent when the parent is a
