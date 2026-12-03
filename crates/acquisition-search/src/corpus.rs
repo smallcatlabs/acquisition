@@ -111,9 +111,14 @@
 //!   name what they are socketed in from its own items, and one whose
 //!   holder lies at another location from the whole corpus, through the
 //!   index of ids, which is made then or at its first use; its range and
-//!   its count are its block's length. The items are held as `Arc<Held>`,
-//!   each made once its price is joined and the basis checked, and
-//!   changed by nobody after.
+//!   its count are its block's length. Each item is made once, by the
+//!   one placement (`Placing`), into the `Arc<Held>` the corpus holds it
+//!   in, on the thread that reads its location's bytes: placed, and its
+//!   sockets named within its location, whole but its price. What is set
+//!   after — a socket named from another location, the price and
+//!   `public` — is set through `Arc::make_mut`: in place while the item
+//!   is the read's alone, on a clone where an earlier corpus shares it.
+//!   Nothing is changed through an `Arc` a corpus has handed out.
 //! - **The next corpus is made from the last** ([`Corpus::advance`], what
 //!   a [`Holder`] does when its corpus is no longer current). A live
 //!   corpus records how it made each holding, one of no items too: the
@@ -871,24 +876,29 @@ pub struct Split {
     /// The pricing's resolution: each item's listing state, read as a
     /// price.
     pub pricing_resolve: Duration,
-    /// The prices put on the items, and each item shared.
+    /// The prices put on the items: in place on one the read made, on a
+    /// clone of one an earlier corpus shares.
     pub pricing_put: Duration,
     /// The kept file's read: the store's call from its start to its
     /// return, less the time inside each hit it handed over, at any
     /// number of workers.
     pub kept_read: Duration,
-    /// The decode as the caller's thread pays for it, and a derived
-    /// location's written as bytes and read back. On the caller's thread
-    /// that is each hit decoded. On workers it is each hit's copy and its
-    /// hand-over, a wait for a worker to take one included, the workers'
-    /// making, and from the store's return to the last worker's end,
-    /// whether or not any had bytes left: what they decoded beside the
-    /// read is on no bucket, since it took none of the caller's time.
+    /// The decode as the caller's thread pays for it, a location's block
+    /// made with it (each item placed as it is read, and the sockets
+    /// within the location named), and a derived location's written as
+    /// bytes and read back into its block. On the caller's thread that is
+    /// each hit decoded and placed. On workers it is each hit's copy and
+    /// its hand-over, a wait for a worker to take one included, the
+    /// workers' making, and from the store's return to the last worker's
+    /// end, whether or not any had bytes left: what they decoded and
+    /// placed beside the read is on no bucket, since it took none of the
+    /// caller's time.
     pub kept_decode: Duration,
-    /// Each location's header read once, and whether an earlier corpus's
-    /// items stand for it; each location's items given their place under
-    /// this read's header, the locations ordered, their ranges, and the
-    /// socketed named.
+    /// What is left of placing on the caller's thread once each block is
+    /// made where it is decoded: each location's header read once, and
+    /// whether an earlier corpus's items stand for it; the locations
+    /// ordered, their ranges, and the items socketed in another
+    /// location's named.
     pub placing: Duration,
     /// What this read derived, kept.
     pub kept_write: Duration,
@@ -951,8 +961,9 @@ pub(crate) fn timed<T>(
 /// ([`laid`]). [`assemble`] reads none of the items.
 struct Gathered {
     /// The items in the corpus's order (the module doc, "The order"),
-    /// what each is socketed in named.
-    items: Vec<Making>,
+    /// what each is socketed in named: each whole but its price, made by
+    /// this read or carried from an earlier corpus that shares it.
+    items: Vec<Arc<Held>>,
     /// Under `removed`, the live items the read handed over: counted for
     /// the scope block and never derived.
     passed_over: usize,
@@ -971,40 +982,130 @@ struct Gathered {
     placed: Option<Vec<Placed>>,
 }
 
-/// An item of a corpus being made: one made by this read, whole but for
-/// its price, or one an earlier corpus's that is carried whole, and
-/// priced again from a clone where what its price rested on moved. The
-/// first is boxed, so that a corpus that carries most of its items lays
-/// out a pointer for each and never room for a whole item.
-#[derive(Debug)]
-enum Making {
-    Fresh(Box<Held>),
-    Carried(Arc<Held>),
-}
-
-impl Borrow<Held> for Making {
-    fn borrow(&self) -> &Held {
-        match self {
-            Making::Fresh(held) => held,
-            Making::Carried(held) => held,
-        }
-    }
-}
-
 /// An item as the join asks it: its facts, its raw note and whether the
 /// store could read it.
-fn asked_of(making: &Making) -> price::Asked<'_> {
-    let held: &Held = making.borrow();
+fn asked_of(held: &Arc<Held>) -> price::Asked<'_> {
     (&held.item.facts, held.note.as_deref(), held.note_unread)
 }
 
-impl Making {
-    /// The item, owned: a carried one's a clone of it.
-    fn into_held(self) -> Held {
-        match self {
-            Making::Fresh(held) => *held,
-            Making::Carried(held) => Arc::unwrap_or_clone(held),
+/// The one placement of a live read: a location's items, fed one at a
+/// time as they are read, each made into the `Arc<Held>` the corpus will
+/// hold — its place from the location's header reading, its cell, and
+/// the reason the tab's type adds to its unread — on the thread that
+/// reads them; and, once the block is whole ([`Placing::whole`]), what
+/// each is socketed in named from the block's own items.
+struct Placing<'a> {
+    location: &'a LocationPlace,
+    unread: Option<Unread>,
+    items: Vec<Arc<Held>>,
+    /// Where among `items` lie those socketed in another item.
+    socketed: Vec<usize>,
+}
+
+impl<'a> Placing<'a> {
+    /// The placement of a location the header reads as `location`, room
+    /// made for `reserve` items.
+    fn new(location: &'a LocationPlace, reserve: usize) -> Placing<'a> {
+        Placing {
+            location,
+            unread: tab_type_unread(&location.place(None, None)),
+            items: Vec::with_capacity(reserve),
+            socketed: Vec::new(),
         }
+    }
+
+    /// The next of the location's items, in the order they lie in, made
+    /// whole but its price and what it is socketed in by name.
+    fn place(&mut self, kept: Kept) {
+        let Kept {
+            mut item,
+            class,
+            category,
+            note,
+            note_unread,
+        } = kept;
+        let mut place = self
+            .location
+            .place(item.facts.container.clone(), item.facts.socketed_in.clone());
+        place.cell = cell_of(&item);
+        if place.socketed_in.is_some() {
+            self.socketed.push(self.items.len());
+        }
+        item.unread.extend(self.unread.clone());
+        self.items.push(Arc::new(Held {
+            category,
+            class,
+            item,
+            place,
+            // joined once the read is done
+            price: Priced::open(price::PriceGap::Uncovered, "not joined yet"),
+            note,
+            note_unread,
+        }));
+    }
+
+    /// The block, each item socketed in one of its own named by it, and
+    /// where lie those whose holder it does not hold, for the whole
+    /// corpus to name.
+    fn whole(self) -> Block {
+        let Placing {
+            mut items,
+            socketed,
+            ..
+        } = self;
+        let mut elsewhere = Vec::new();
+        if !socketed.is_empty() {
+            let holders = holders_in(&items);
+            for at in socketed {
+                // made here and shared with nothing yet: set in place
+                let Some(parent) = &mut Arc::make_mut(&mut items[at]).place.socketed_in else {
+                    continue;
+                };
+                match holders.get(parent.id.as_str()) {
+                    Some(name) => parent.name.clone_from(name),
+                    None => elsewhere.push(at),
+                }
+            }
+        }
+        Block { items, elsewhere }
+    }
+}
+
+/// A location's items as a live read lays them, in the order they lie
+/// in, each whole but its price: made by this read ([`Placing`]), with
+/// where among them lie those socketed in an item of another location;
+/// or carried from an earlier corpus, which named every socket within.
+struct Block {
+    items: Vec<Arc<Held>>,
+    elsewhere: Vec<usize>,
+}
+
+impl Block {
+    /// The block a location's kept bytes make under the header's reading
+    /// of it, read as a sequence (`kept::read_each`), each item placed
+    /// before the next is read: none, a miss, where the bytes do not read
+    /// whole, and what was placed of them is dropped.
+    fn read(location: &LocationPlace, bytes: &[u8]) -> Option<Block> {
+        kept::read_each(bytes, |count| Placing::new(location, count), Placing::place)
+            .map(Placing::whole)
+    }
+
+    /// The block derived items make under the header's reading of their
+    /// location, where the bytes they were written as do not read back.
+    fn of(location: &LocationPlace, items: Vec<Kept>) -> Block {
+        let mut placing = Placing::new(location, items.len());
+        for kept in items {
+            placing.place(kept);
+        }
+        placing.whole()
+    }
+
+    /// The least item id, which orders a tab's id in two leagues.
+    fn least(&self) -> Option<&str> {
+        self.items
+            .iter()
+            .map(|held| held.item.facts.id.as_str())
+            .min()
     }
 }
 
@@ -1022,30 +1123,6 @@ struct Placed {
     within: bool,
     range: std::ops::Range<usize>,
     was: Option<Option<price::Rested>>,
-}
-
-/// A location's items as a live read lays them: decoded or derived by
-/// this read, or carried from an earlier corpus.
-enum Lying {
-    Kept(Vec<Kept>),
-    Carried(Vec<Arc<Held>>),
-}
-
-impl Lying {
-    fn len(&self) -> usize {
-        match self {
-            Lying::Kept(items) => items.len(),
-            Lying::Carried(items) => items.len(),
-        }
-    }
-
-    /// The least item id, which orders a tab's id in two leagues.
-    fn least(&self) -> Option<&str> {
-        match self {
-            Lying::Kept(items) => items.iter().map(|kept| kept.item.facts.id.as_str()).min(),
-            Lying::Carried(items) => items.iter().map(|held| held.item.facts.id.as_str()).min(),
-        }
-    }
 }
 
 /// The realm a read is of: the one named, or the one the store holds, and
@@ -1070,20 +1147,20 @@ fn scoped(named: Option<Realm>, header: &CorpusHeader) -> Result<Realm, SearchEr
 }
 
 /// What a read hands out of the store's callback: the corpus but its
-/// items; the items it is to hold, those it made owned and shared with
-/// nothing, those it carried as the earlier corpus shares them; the
-/// leagues their prices are read for; and, under a live read, each
-/// holding as it was placed. Outside the read the prices are joined, the
-/// basis checked, and only then is each item made shared
-/// (`Corpus::read`).
-struct Unshared {
+/// items; the items it is to hold, each whole but its price, those it
+/// made shared with nothing and those it carried as the earlier corpus
+/// shares them; the leagues their prices are read for; and, under a
+/// live read, each holding as it was placed. Outside the read the prices
+/// are joined, the basis checked, and only then are the prices put and
+/// the items handed to the corpus (`Corpus::read`).
+struct Unpriced {
     corpus: Corpus,
-    items: Vec<Making>,
+    items: Vec<Arc<Held>>,
     leagues: price::Leagues,
     placed: Option<Vec<Placed>>,
 }
 
-/// The corpus of what a read gathered, its items apart ([`Unshared`]):
+/// The corpus of what a read gathered, its items apart ([`Unpriced`]):
 /// everything made from the header the rows were read under, and so made
 /// again at every read, the kept form's included (`kept.rs`). It reads
 /// none of the items: what is said of them the read gathered.
@@ -1097,7 +1174,7 @@ fn assemble(
     intent_revision: i64,
     gathered: Gathered,
     split: &mut Option<&mut Split>,
-) -> Unshared {
+) -> Unpriced {
     let Gathered {
         items,
         passed_over,
@@ -1187,7 +1264,7 @@ fn assemble(
         })
         .collect();
     let count = items.len();
-    let read = Unshared {
+    let read = Unpriced {
         corpus: Corpus {
             basis: Basis::of(store, header, intent_revision),
             account_name: header.account_name.clone(),
@@ -1226,7 +1303,7 @@ fn assemble(
             realm,
             membership,
             gone,
-            // shared once priced (`Corpus::read`)
+            // handed over once priced (`Corpus::read`)
             items: Vec::new(),
             order,
             ranges,
@@ -1250,7 +1327,12 @@ fn assemble(
 /// missed and of no other. What was derived is encoded and read back
 /// from its bytes, so the first read and the next hold what the same
 /// bytes say, and is pushed onto `keep` under its key, where it has one,
-/// for the caller to keep once the facts read has ended.
+/// for the caller to keep once the facts read has ended. Each location's
+/// items are made where its bytes are read, on the thread that reads
+/// them, by the one placement ([`Placing`]), each into the `Arc<Held>`
+/// the corpus will hold; what is left here is the order of locations,
+/// their ranges, and the names of the items socketed in another
+/// location's.
 ///
 /// Where `earlier` is a live corpus of this scope, store and account, a
 /// location is a candidate where it records one at the same coordinate,
@@ -1318,7 +1400,7 @@ fn gather_kept(
         })
         .unzip();
     stopped(split, |s| &mut s.placing, from);
-    let mut found: Vec<Option<Vec<Kept>>> = holdings.iter().map(|_| None).collect();
+    let mut found: Vec<Option<Block>> = holdings.iter().map(|_| None).collect();
     {
         // each location that has a key and no carried items is asked for
         // by its slot and that key: the store hands over the bytes kept
@@ -1338,11 +1420,14 @@ fn gather_kept(
         let workers = workers.unwrap_or_else(|| kept::workers_for(slots.len()));
         let from = started(split);
         // the store's call by its own ends, and the time inside each hit:
-        // the decode on the caller's thread, the copy and the hand-over
-        // on workers
+        // the decode and the placing on the caller's thread, the copy and
+        // the hand-over on workers
         let mut handing = Duration::ZERO;
         let mut reading = Duration::ZERO;
-        let make = |_, bytes: &[u8]| kept::decode(bytes);
+        // a hit is placed under the header's reading of the holding its
+        // slot was asked for: where a holding before it is carried, the
+        // hit's place among the slots is not that holding's
+        let make = |asked: usize, bytes: &[u8]| Block::read(&places[slots[asked].0], bytes);
         let (decoded, workers) = kept::decode_asked(slots.len(), workers, make, |hit| {
             let read_from = from.map(|_| Instant::now());
             store.kept(kept::KIND, asked, |asked, value| {
@@ -1360,8 +1445,8 @@ fn gather_kept(
             split.kept_read += read;
             split.kept_decode += from.elapsed().saturating_sub(read);
         }
-        for ((n, _), items) in slots.iter().zip(decoded) {
-            found[*n] = items;
+        for ((n, _), block) in slots.iter().zip(decoded) {
+            found[*n] = block;
         }
     }
     for (n, at) in holdings.iter().enumerate() {
@@ -1398,50 +1483,57 @@ fn gather_kept(
         timed(split, |s| &mut s.derive, || lie_in_place(&mut derived));
         let from = started(split);
         let bytes = kept::encode(&derived);
-        let read_back = kept::decode(&bytes);
-        stopped(split, |s| &mut s.kept_decode, from);
-        found[n] = Some(match (read_back, &keys[n]) {
-            (Some(read_back), Some(key)) => {
+        // read back through the one sequence into the one placement, so
+        // the first read and the next hold what the same bytes say
+        found[n] = Some(match (Block::read(&places[n], &bytes), &keys[n]) {
+            (Some(block), Some(key)) => {
                 keep.push(acquisition_store::derived::Kept {
                     slot: kept::slot(at),
                     key: key.clone(),
                     value: bytes,
                 });
-                read_back
+                block
             }
             // a location whose digest is not settled has no key, and
             // nothing of it is kept
-            (Some(read_back), None) => read_back,
-            // bytes this build cannot read back are kept by nobody
-            (None, _) => derived,
+            (Some(block), None) => block,
+            // bytes this build cannot read back are kept by nobody, and
+            // the derived items themselves are placed
+            (None, _) => Block::of(&places[n], derived),
         });
+        stopped(split, |s| &mut s.kept_decode, from);
     }
     // the whole read's order: by location and realm, and where one id is
     // a tab in two leagues, the one whose least item id is the lesser,
     // which is read only there
     let from = started(split);
-    let mut lying: Vec<(usize, Lying)> = (0..holdings.len())
+    let mut lying: Vec<(usize, Block)> = (0..holdings.len())
         .filter_map(|n| {
             let block = match (carried[n].take(), found[n].take()) {
-                (Some(items), _) => Lying::Carried(items),
-                (None, Some(items)) => Lying::Kept(items),
+                // carried whole: placed, ordered and named by the read
+                // that made them, under a header that reads it alike
+                (Some(items), _) => Block {
+                    items,
+                    elsewhere: Vec::new(),
+                },
+                (None, Some(block)) => block,
                 // each location is carried, found or derived
                 (None, None) => return None,
             };
-            (block.len() > 0).then_some((n, block))
+            (!block.items.is_empty()).then_some((n, block))
         })
         .collect();
-    lying.sort_by(|(a, a_items), (b, b_items)| {
+    lying.sort_by(|(a, a_block), (b, b_block)| {
         let (a, b) = (holdings[*a], holdings[*b]);
         (&a.kind, &a.id, &a.realm)
             .cmp(&(&b.kind, &b.id, &b.realm))
-            .then_with(|| a_items.least().cmp(&b_items.least()))
+            .then_with(|| a_block.least().cmp(&b_block.least()))
     });
     let mut items_at: HashMap<Coordinate, i64> = HashMap::with_capacity(lying.len());
     let mut ranges: HashMap<Coordinate, std::ops::Range<usize>> =
         HashMap::with_capacity(lying.len());
-    let mut items: Vec<Making> =
-        Vec::with_capacity(lying.iter().map(|(_, items)| items.len()).sum());
+    let mut items: Vec<Arc<Held>> =
+        Vec::with_capacity(lying.iter().map(|(_, block)| block.items.len()).sum());
     // where each holding's items lie, and whether each named its own
     // socketed items from within; a holding of none, as it stands
     let mut range_of: Vec<std::ops::Range<usize>> = vec![0..0; holdings.len()];
@@ -1450,68 +1542,16 @@ fn gather_kept(
     let mut elsewhere: Vec<usize> = Vec::new();
     for (n, block) in lying {
         let first = items.len();
+        let Block {
+            items: block,
+            elsewhere: outside,
+        } = block;
         items_at.insert(coordinates[n].clone(), block.len() as i64);
         range_of[n] = first..first + block.len();
         ranges.insert(coordinates[n].clone(), range_of[n].clone());
-        let block = match block {
-            // carried whole: placed, ordered and named by the read that
-            // made them, under a header that reads it alike
-            Lying::Carried(held) => {
-                items.extend(held.into_iter().map(Making::Carried));
-                continue;
-            }
-            Lying::Kept(block) => block,
-        };
-        // the header read once for the location, and its unread reason
-        let location = &places[n];
-        let unread = tab_type_unread(&location.place(None, None));
-        // the location's socketed items, by where they lie: met while
-        // placing, so a location that holds none costs no pass of its own
-        let mut socketed: Vec<usize> = Vec::new();
-        for kept in block {
-            let Kept {
-                mut item,
-                class,
-                category,
-                note,
-                note_unread,
-            } = kept;
-            let mut place =
-                location.place(item.facts.container.clone(), item.facts.socketed_in.clone());
-            place.cell = cell_of(&item);
-            if place.socketed_in.is_some() {
-                socketed.push(items.len());
-            }
-            item.unread.extend(unread.clone());
-            items.push(Making::Fresh(Box::new(Held {
-                category,
-                class,
-                item,
-                place,
-                // joined once the read is done
-                price: Priced::open(price::PriceGap::Uncovered, "not joined yet"),
-                note,
-                note_unread,
-            })));
-        }
-        if !socketed.is_empty() {
-            let holders = holders_in(&items[first..]);
-            for at in socketed {
-                let Making::Fresh(held) = &mut items[at] else {
-                    continue;
-                };
-                let Some(parent) = &mut held.place.socketed_in else {
-                    continue;
-                };
-                match holders.get(parent.id.as_str()) {
-                    Some(name) => parent.name.clone_from(name),
-                    None => {
-                        elsewhere.push(at);
-                        within[n] = false;
-                    }
-                }
-            }
-        }
+        within[n] = outside.is_empty();
+        elsewhere.extend(outside.into_iter().map(|at| first + at));
+        items.extend(block);
     }
     // an item whose holder lies at another location is named from the
     // whole corpus, through the index of ids, made here for it and kept
@@ -1519,18 +1559,17 @@ fn gather_kept(
     if !elsewhere.is_empty() {
         let by_id = ids.get_or_init(|| ids_of(&items));
         for at in elsewhere {
-            let socketed: &Held = items[at].borrow();
-            let name = socketed
+            let name = items[at]
                 .place
                 .socketed_in
                 .as_ref()
                 .and_then(|parent| by_id.get(&parent.id))
-                .map(|&holder| -> &Held { items[holder].borrow() })
+                .map(|&holder| &items[holder])
                 .filter(|holder| holder.place.socketed_in.is_none())
                 .and_then(|holder| holder_name(&holder.item));
-            if let Making::Fresh(held) = &mut items[at]
-                && let Some(parent) = &mut held.place.socketed_in
-            {
+            // this read's own item, never a carried one: a carried
+            // location named every socket within
+            if let Some(parent) = &mut Arc::make_mut(&mut items[at]).place.socketed_in {
                 parent.name = name;
             }
         }
@@ -1914,9 +1953,9 @@ impl Corpus {
             |s| &mut s.kept_write,
             || store.keep(kept::KIND, &keep),
         );
-        let Unshared {
+        let Unpriced {
             mut corpus,
-            items,
+            mut items,
             leagues,
             placed,
         } = read.map_err(SearchError::store)??;
@@ -1925,18 +1964,16 @@ impl Corpus {
             if !still_at(store, intent, &corpus.basis)? {
                 return Ok(None);
             }
-            corpus.items = items
-                .into_iter()
-                .map(|making| {
-                    let mut held = making.into_held();
-                    (held.price, held.place.public) = match held.item.facts.removed_at {
-                        // an item not in the stash has no listing state
-                        Some(_) => (Priced::removed(), None),
-                        None => price::of_item(&mut prices, &held.item.facts.id),
-                    };
-                    Arc::new(held)
-                })
-                .collect();
+            for held in &mut items {
+                // made by this read alone: set in place
+                let held = Arc::make_mut(held);
+                (held.price, held.place.public) = match held.item.facts.removed_at {
+                    // an item not in the stash has no listing state
+                    Some(_) => (Priced::removed(), None),
+                    None => price::of_item(&mut prices, &held.item.facts.id),
+                };
+            }
+            corpus.items = items;
             return Ok(Some(corpus));
         }
         let Some(placed) = placed else {
@@ -1949,15 +1986,12 @@ impl Corpus {
                 split,
                 |s| &mut s.pricing_put,
                 || {
-                    corpus.items = items
-                        .into_iter()
-                        .zip(prices)
-                        .map(|(making, (price, public))| {
-                            let mut held = making.into_held();
-                            (held.price, held.place.public) = (price, public);
-                            Arc::new(held)
-                        })
-                        .collect();
+                    for (held, (price, public)) in items.iter_mut().zip(prices) {
+                        // made by this read alone: set in place
+                        let held = Arc::make_mut(held);
+                        (held.price, held.place.public) = (price, public);
+                    }
+                    corpus.items = items;
                 },
             );
             return Ok(Some(corpus));
@@ -1999,26 +2033,21 @@ impl Corpus {
             carried: _,
             frames,
         } = joining;
-        // each item whole, and shared from here on: a carried one as the
-        // earlier corpus shares it, one priced again from its clone
+        // each item whole from here on: a carried one as the earlier
+        // corpus shares it; one this read made, priced in place; one the
+        // earlier corpus shares and whose price is joined again, priced on
+        // a clone, so that corpus says what it said
         timed(
             split,
             |s| &mut s.pricing_put,
             || {
-                corpus.items = items
-                    .into_iter()
-                    .zip(joined)
-                    .map(|(making, joined)| match (making, joined) {
-                        (Making::Carried(held), None) => held,
-                        (making, joined) => {
-                            let mut held = making.into_held();
-                            if let Some((price, public)) = joined {
-                                (held.price, held.place.public) = (price, public);
-                            }
-                            Arc::new(held)
-                        }
-                    })
-                    .collect();
+                for (held, joined) in items.iter_mut().zip(joined) {
+                    if let Some((price, public)) = joined {
+                        let held = Arc::make_mut(held);
+                        (held.price, held.place.public) = (price, public);
+                    }
+                }
+                corpus.items = items;
             },
         );
         corpus.made = Some(Made {
@@ -2486,10 +2515,7 @@ fn laid(mut items: Vec<Held>, passed_over: usize, items_at: HashMap<Coordinate, 
         .filter_map(|h| h.place.league.clone())
         .collect();
     Gathered {
-        items: items
-            .into_iter()
-            .map(|held| Making::Fresh(Box::new(held)))
-            .collect(),
+        items: items.into_iter().map(Arc::new).collect(),
         passed_over,
         items_at,
         ranges,
