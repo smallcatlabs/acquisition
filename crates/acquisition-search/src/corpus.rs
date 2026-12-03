@@ -1342,7 +1342,8 @@ fn gather_kept(
         // on workers
         let mut handing = Duration::ZERO;
         let mut reading = Duration::ZERO;
-        let (decoded, workers) = kept::decode_asked(slots.len(), workers, |hit| {
+        let make = |_, bytes: &[u8]| kept::decode(bytes);
+        let (decoded, workers) = kept::decode_asked(slots.len(), workers, make, |hit| {
             let read_from = from.map(|_| Instant::now());
             store.kept(kept::KIND, asked, |asked, value| {
                 let from = from.map(|_| Instant::now());
