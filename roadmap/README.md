@@ -8,28 +8,25 @@ rewrites this file, and it holds no history.
 
 ## Now
 
-Nothing is built yet. The branch holds the programme, the record of the
-investigation and its prototypes. It is local and unpushed, and no
-other session works in this repository (the owner, 2026-12-02), so the
-tree and the machine are this branch's.
+Stage 0 is closed: `python3 -I tools/ask-times.py` builds the synthetic
+worlds and times the asks, and what it printed is the baseline, the
+first block of `audits/hindsight-2026-12/ASK-TIMES.md`. Nothing of the
+programme's three changes is built yet. The branch is local and
+unpushed, and no other session works in this repository (the owner,
+2026-12-02), so the tree and the machine are this branch's.
 
 ## Next
 
 In order. A session takes the first item without a planning session.
 
-1. **Stage 0, ground.** One command in the tree that builds the
-   synthetic worlds and times the asks, and its baseline. The parts are
-   `audits/hindsight-2026-12/poc` (`gen_corpus.py`, `big-world.rs`,
-   `bench_orig.py`); the full gate is run once on the branch's tree
-   first, so the baseline is of a tree known green.
-2. **Stage 1, derive once.** Two blind designs of the kept form and its
+1. **Stage 1, derive once.** Two blind designs of the kept form and its
    key, the lead's brief, then the build. The search's own notes on a
    projection are `search/DIGEST.md` (the lines a `grep -n 'S146\|S151\|S153'`
    finds) and `audits/whole-review-2026-11/reports/performance.md`.
-3. **Stage 2, ordered plans that a budget cuts.**
-4. **The design of stage 4, attacked from outside, and the lock's
+2. **Stage 2, ordered plans that a budget cuts.**
+3. **The design of stage 4, attacked from outside, and the lock's
    spike on three platforms.** Stages 3 to 5 follow only if it stands.
-5. **Stage 3, the law as a library. Stage 4, a second way to send.
+4. **Stage 3, the law as a library. Stage 4, a second way to send.
    Stage 5, the flip.**
 
 ## Waiting on the owner
