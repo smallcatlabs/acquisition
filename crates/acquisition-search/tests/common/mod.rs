@@ -181,6 +181,34 @@ pub fn answer(corpus: &Corpus, request: &Request) -> Result<Answer, SearchError>
     acquisition_search::answer(corpus, &request)
 }
 
+/// The time an answer compared across counts of workers is aged at.
+pub const WORKERS_NOW: i64 = 1_800_000_000;
+
+/// The answer to `request` evaluated on each count of `workers`, every
+/// route asked, held whole as JSON to the answer on one worker, the one
+/// pass, all aged at [`WORKERS_NOW`]; a refusal is held as its JSON. The
+/// one pass's is returned, or what differs and at which count.
+pub fn on_workers(corpus: &Corpus, request: &Request, workers: &[usize]) -> Result<Value, String> {
+    let mut request = request.clone();
+    request.view.routes = true;
+    let at = |n: usize| -> Value {
+        match acquisition_search::answer::answer_on(corpus, &request, n, WORKERS_NOW) {
+            Ok(answer) => as_json(&answer),
+            Err(e) => json!({ "refused": e.to_json() }),
+        }
+    };
+    let one = at(1);
+    for &n in workers {
+        let many = at(n);
+        if many != one {
+            return Err(format!(
+                "{n} workers answer otherwise than one:\n{many}\n  against\n{one}"
+            ));
+        }
+    }
+    Ok(one)
+}
+
 /// An intent file of this test's own, in memory, bound to the store's
 /// account: what a corpus is loaded beside where no price is written.
 pub fn intent(s: &Store) -> Annotations {
