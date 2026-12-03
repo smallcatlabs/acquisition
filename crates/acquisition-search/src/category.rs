@@ -1351,12 +1351,17 @@ impl crate::kept::Keep for Category {
 
     fn kept(r: &mut crate::kept::Reader<'_>) -> Option<Category> {
         use crate::kept::Keep;
-        let yes = Keep::kept(r)?;
-        let open_by_class = Keep::kept(r)?;
-        let open_by_colour = Keep::kept(r)?;
-        let colour = Keep::kept(r)?;
         let names = ids();
+        // every id a mask holds is one this build's table names
+        let known = |ids: Ids| (names.len() >= 128 || ids.0 >> names.len() == 0).then_some(ids);
+        let yes = known(Keep::kept(r)?)?;
+        let open_by_class = known(Keep::kept(r)?)?;
+        let open_by_colour = known(Keep::kept(r)?)?;
+        let colour = Keep::kept(r)?;
         let count = r.count()?;
+        if count > names.len() {
+            return None;
+        }
         let mut listed = Vec::with_capacity(count);
         for _ in 0..count {
             listed.push(*names.get(usize::kept(r)?)?);
@@ -1474,5 +1479,38 @@ mod tests {
         let named_twice =
             COLOUR_TABLE_TOML.replacen("name = \"Barrow Ape\"", "name = \"Alpine Devil\"", 1);
         assert!(refused(ok, &named_twice).contains("named twice"));
+    }
+    /// A kept category whose ids name a place this build's table lacks
+    /// is a miss: no answer is made from an id nobody can name.
+    #[test]
+    fn a_kept_category_naming_an_id_the_table_lacks_is_a_miss() {
+        use crate::kept::{Keep, Reader, Writer};
+        let back = |category: &super::Category| {
+            let mut w = Writer::new();
+            category.keep(&mut w);
+            super::Category::kept(&mut Reader::new(&w.into_bytes()))
+        };
+        assert!(super::ids().len() < 127);
+        let held = super::Category {
+            yes: super::Ids::one(0),
+            ..super::Category::none()
+        };
+        assert_eq!(back(&held), Some(held));
+        for stray in [
+            super::Category {
+                yes: super::Ids::one(127),
+                ..super::Category::none()
+            },
+            super::Category {
+                open_by_class: super::Ids::one(super::ids().len()),
+                ..super::Category::none()
+            },
+            super::Category {
+                open_by_colour: super::Ids::one(127),
+                ..super::Category::none()
+            },
+        ] {
+            assert_eq!(back(&stray), None);
+        }
     }
 }

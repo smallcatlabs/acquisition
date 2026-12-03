@@ -17,9 +17,11 @@
 //!   there is no version, no field tag and no skipping.
 //! - **Bytes that do not decode are a miss, never an error and never a
 //!   panic** (C47, malformed input is no panic): every read answers
-//!   `None` at the first thing it cannot read, a count is never trusted
-//!   to size an allocation beyond the bytes that remain, and a decode
-//!   that leaves bytes over is a miss too.
+//!   `None` at the first thing it cannot read; a count that the bytes
+//!   left could not hold is refused, and one they could reserves no more
+//!   than `MOST_RESERVED` elements before any is read; no value is
+//!   followed deeper than its type goes; and a decode that leaves bytes
+//!   over is a miss too.
 //!
 //! The encoding: an unsigned integer is LEB128; a signed one is zigzag
 //! over that; a float is its eight bytes, so every value, a NaN's payload
@@ -32,11 +34,13 @@ use std::collections::BTreeMap;
 use crate::category::Category;
 use crate::class::Classed;
 use crate::corpus::Held;
-use crate::derive::Item;
+use crate::derive::{Item, Part};
 
 /// What is kept of one held item: what was derived from its row and its
 /// body. Its place, its price and whatever else a corpus makes from the
-/// header it was read under are made again at every load.
+/// header it was read under are made again at every load, the reason a
+/// place adds to the item's unread (`corpus::tab_type_unread`) among
+/// them: a listing changes it and moves no item row.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Kept {
     pub(crate) item: Item,
@@ -56,10 +60,13 @@ keep_struct!(Kept {
 });
 
 impl Kept {
-    /// What a held item holds of these.
+    /// What a held item holds of these: the item without the reason its
+    /// place added.
     pub fn of(held: &Held) -> Kept {
+        let mut item = held.item.clone();
+        item.unread.retain(|unread| unread.part != Part::TabType);
         Kept {
-            item: held.item.clone(),
+            item,
             class: held.class.clone(),
             category: held.category.clone(),
             note: held.note.clone(),
@@ -78,8 +85,11 @@ pub fn encode(items: &[Kept]) -> Vec<u8> {
     w.into_bytes()
 }
 
-/// The items the bytes hold, or `None` where they are not what
-/// [`encode`] wrote, whole and nothing after: a miss.
+/// The items the bytes hold, or `None` where they do not read as a
+/// location's items, whole and nothing after: a miss. What [`encode`]
+/// wrote reads back as it was; bytes it would not have written may read
+/// as items too, which is why they are found by a key and never trusted
+/// for themselves.
 pub fn decode(bytes: &[u8]) -> Option<Vec<Kept>> {
     let mut r = Reader::new(bytes);
     let items = Vec::<Kept>::kept(&mut r)?;
@@ -145,6 +155,11 @@ impl<'a> Reader<'a> {
         let (first, rest) = self.rest.split_first()?;
         self.rest = rest;
         Some(*first)
+    }
+
+    /// The next byte, left where it is.
+    pub(crate) fn peek(&self) -> Option<u8> {
+        self.rest.first().copied()
     }
 
     pub(crate) fn unsigned(&mut self) -> Option<u64> {
@@ -291,6 +306,11 @@ impl<T: Keep> Keep for Box<T> {
     }
 }
 
+/// The most elements a sequence reserves before it has read one: a
+/// count is a claim until its elements are read, and an element can be
+/// far larger in memory than the one byte a count is held to.
+pub(crate) const MOST_RESERVED: usize = 256;
+
 impl<T: Keep> Keep for Vec<T> {
     fn keep(&self, w: &mut Writer) {
         w.unsigned(self.len() as u64);
@@ -300,7 +320,7 @@ impl<T: Keep> Keep for Vec<T> {
     }
     fn kept(r: &mut Reader<'_>) -> Option<Vec<T>> {
         let count = r.count()?;
-        let mut values = Vec::with_capacity(count);
+        let mut values = Vec::with_capacity(count.min(MOST_RESERVED));
         for _ in 0..count {
             values.push(T::kept(r)?);
         }
@@ -706,6 +726,20 @@ mod tests {
             "v".to_string().keep(&mut w);
         }
         assert_eq!(read::<BTreeMap<String, String>>(&w.into_bytes()), None);
+    }
+
+    /// The classifier wraps a beast's class once. Bytes that open the
+    /// wrapper inside itself are a miss at the second, however many
+    /// follow: none is followed down.
+    #[test]
+    fn a_class_wrapped_in_itself_is_refused_at_the_second_wrapper() {
+        // `06 00`: the bestiary wrapper with no candidates, then its
+        // `otherwise`
+        let nested: Vec<u8> = [6u8, 0].repeat(1_000_000);
+        assert_eq!(read::<Classed>(&nested), None);
+        let mut twice = vec![6, 0, 6, 0];
+        twice.extend(written(&Classed::BaseUnread));
+        assert_eq!(read::<Classed>(&twice), None);
     }
 
     #[test]
