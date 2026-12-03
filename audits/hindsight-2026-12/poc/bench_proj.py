@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Whole-process timing of the projection PoC, start to exit, same method as bench_orig.py."""
+"""Whole-process timing of the projection PoC, start to exit, same method as tools/ask-times.py."""
 import os, subprocess, time, statistics, sys, json
 P=os.environ.get('HINDSIGHT_DIR', os.path.expanduser('~/.cache/acq-investigation')) + '/target-poc/release/proj'
 W=os.environ.get('HINDSIGHT_DIR', os.path.expanduser('~/.cache/acq-investigation')) + '/worlds'

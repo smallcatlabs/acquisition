@@ -49,7 +49,9 @@ new way answers as the old way did.
 
 0. **Ground.** The synthetic worlds and the ask timings of
    `audits/hindsight-2026-12/poc` become one command in the tree that
-   any session can run alone, and its first numbers are the baseline.
+   any session can run alone, `tools/ask-times.py`, and its first
+   numbers are the baseline. What it prints at each stage's close is
+   kept in `audits/hindsight-2026-12/ASK-TIMES.md`.
    *Done when* the command prints the baseline at 22,600, 44,000 and
    113,000 items.
 1. **Derive once.** What the search derives from a tab's bodies is
@@ -121,9 +123,9 @@ answer to the three-valued logic it would otherwise re-decide).
 - **One build, gate or measurement at a time on a machine.** Readers,
   designers and reviewers run beside it. A fresh worktree's target is
   about 15 GB, so a second builder is a second machine.
-- **A builder never reports its own bar.** A separate agent runs stage
-  0's command on the builder's commit and the close carries its
-  numbers.
+- **A builder never reports its own bar.** A separate agent runs
+  `tools/ask-times.py` on the builder's commit, and the close carries
+  its numbers.
 - **Review from outside the family**: Codex, read-only, over every
   range that changes behaviour (the cold-review skill's command and
   standing prompt). A finding taken becomes a failing test before its

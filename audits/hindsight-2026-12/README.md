@@ -105,17 +105,22 @@ programme:
 
 ## Running it again
 
+The worlds and the timing of `acq search` are `tools/ask-times.py`,
+which took the place of the investigation's generator, world writer and
+timing script (`audits/hindsight-2026-12/poc/gen_corpus.py`,
+`big-world.rs` and `bench_orig.py` at `34e4987c`). Its worlds are not
+the ones measured above: its generator draws its numbers in one order
+in every process, which the investigation's did not, and it prices an
+eighth of the items. What it printed at each stage's close is
+`ASK-TIMES.md`, beside this file.
+
 `HINDSIGHT_DIR` (default `~/.cache/acq-investigation`) holds the build
 outputs and worlds; the scripts are run with `python3 -I` from the
 repository's root.
 
 ```sh
 D=${HINDSIGHT_DIR:-$HOME/.cache/acq-investigation}; P=audits/hindsight-2026-12/poc
-CARGO_TARGET_DIR=$D/target-orig cargo build --release --locked -p acquisition-cli
-# big-world.rs is an example of acquisition-verbs: copy it to that crate's examples/ in a scratch copy of the tree, never here
-python3 -I $P/gen_corpus.py search/pseudo-stats/data/bodies.json $D/corpus-44000.jsonl 44000 100
-$D/target-orig/release/examples/big-world $D/worlds/w44000 $D/corpus-44000.jsonl
-python3 -I $P/bench_orig.py 44000
+python3 -I tools/ask-times.py 44000
 (cd $P/proj && CARGO_TARGET_DIR=$D/target-poc cargo build --release) && python3 -I $P/bench_proj.py 44000
 (cd $P/nolimit && CARGO_TARGET_DIR=$D/target-poc cargo build --release) && python3 -I $P/trial_limiter.py shared 18431
 python3 -I $P/sim_refresh.py
