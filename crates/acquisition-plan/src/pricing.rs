@@ -1204,7 +1204,7 @@ pub fn shop_render(
                 .refresh_snapshot(realm.as_str(), league, annotations)
                 .map_err(|e| e.to_string())
                 .and_then(|s| {
-                    plan_refresh(provider, &s, args.now)
+                    plan_refresh(provider, &s, args.now, None)
                         .map(|plan| plan.logical_requests)
                         .map_err(|e| e.to_string())
                 });

@@ -209,6 +209,7 @@ pub(crate) mod real_scale_fixture;
 pub mod shop;
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU64;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -234,7 +235,10 @@ use acquisition_store::{
 /// basis (`basis.character_listing`, beside `basis.stash_listing`),
 /// `skipped_characters` and `unknown_characters` beside `skipped_tabs` and
 /// `unknown_tabs`, and two character disagreement arms on `FetchReason`.
-pub const REFRESH_PLAN_SCHEMA: i64 = 6;
+/// Version 7 adds the optional `budget` ([`PlanBudget`], C42): a plan
+/// compiled under one carries it, and the order its actions are in is the
+/// one a budget keeps the first of.
+pub const REFRESH_PLAN_SCHEMA: i64 = 7;
 
 /// The sync-policy value schema this build reads ([`SyncPolicy::version`]).
 /// The store carries the row opaquely; its shape is this crate's business.
@@ -1297,6 +1301,23 @@ fn wire_estimate(logical_requests: u64) -> WireEstimate {
     }
 }
 
+/// C42 (a plan is cut to its budget where it is compiled): the budget a
+/// plan was compiled under, a count of requests, and how many actions of
+/// the plan it was cut from it left out. A plan given no budget carries
+/// none. The parse holds the two to the actions: never more actions than
+/// `max_requests`, and a plan that left any out holds exactly
+/// `max_requests`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanBudget {
+    /// The most requests the plan may hold, as given to its compile: at
+    /// least one.
+    pub max_requests: NonZeroU64,
+    /// The actions past the first `max_requests` of the plan compiled
+    /// without the budget, which this one does not hold.
+    pub left_out: u64,
+}
+
 /// A refresh authorization: the bounded work the user reviewed, derived
 /// from one snapshot of facts + intent. Immutable by convention — new
 /// facts produce a new plan, never an edit — and serializable so it can
@@ -1346,6 +1367,10 @@ pub struct RefreshPlan {
     /// Exact for a refresh: one logical request per action.
     pub logical_requests: u64,
     pub wire_sends: WireEstimate,
+    /// The budget the plan was cut to where it was compiled, and what it
+    /// left out ([`PlanBudget`], C42); none for a plan given no budget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget: Option<PlanBudget>,
     /// Optional enrichment: the daemon's quote for this plan's actions,
     /// with its own observation time inside. An observation, not a
     /// derivation — it cannot be recomputed at parse, only carried — so
@@ -1787,6 +1812,8 @@ struct RefreshPlanWire {
     logical_requests: u64,
     wire_sends: WireEstimate,
     #[serde(default)]
+    budget: Option<PlanBudget>,
+    #[serde(default)]
     quote: Option<Quote>,
 }
 
@@ -1861,6 +1888,22 @@ impl TryFrom<RefreshPlanWire> for RefreshPlan {
                 expected.prerequisites.len()
             ));
         }
+        // C42: a budget holds the actions to it — never more than its
+        // count, and all of it where any was left out
+        if let Some(budget) = &wire.budget {
+            if logical > budget.max_requests.get() {
+                return Err(format!(
+                    "the plan lists {logical} actions, over its budget of {}",
+                    budget.max_requests
+                ));
+            }
+            if budget.left_out > 0 && logical < budget.max_requests.get() {
+                return Err(format!(
+                    "the plan says its budget of {} left {} out, but it lists {logical} actions",
+                    budget.max_requests, budget.left_out
+                ));
+            }
+        }
         // A carried quote is an observation and cannot recompute, but it
         // must be *about* this plan — provider, account, and the plan's
         // own actions as its work basis.
@@ -1885,23 +1928,24 @@ impl TryFrom<RefreshPlanWire> for RefreshPlan {
             unknown_characters: wire.unknown_characters,
             logical_requests: wire.logical_requests,
             wire_sends: wire.wire_sends,
+            budget: wire.budget,
             quote: wire.quote,
         })
     }
 }
 
-/// Compile the snapshot's own sync-policy row into a plan. The one way
-/// in: plans always derive from stored intent and carry its revision —
-/// an ad-hoc selection that bypasses the policy waits for a consumer
-/// that demonstrably needs it.
+/// Compile the snapshot's own sync-policy row into a plan, cut to
+/// `budget` where one is given (C42, [`cut`]). Plans from stored intent
+/// carry its revision; an explicit selection is [`plan_selection`].
 pub fn plan_refresh(
     provider: &str,
     snapshot: &RefreshSnapshot,
     now: i64,
+    budget: Option<NonZeroU64>,
 ) -> Result<RefreshPlan, PlanError> {
     let row = snapshot.policy.as_ref().ok_or(PlanError::NoSyncPolicy)?;
     let policy = SyncPolicy::from_value(&row.value)?;
-    compile(provider, snapshot, &policy, row.revision, now)
+    compile(provider, snapshot, &policy, row.revision, now, budget)
 }
 
 /// C44: a plan compiled from an explicit selection over the
@@ -1914,12 +1958,14 @@ pub fn plan_refresh(
 /// it is listed first and the fetches wait; listed, it is fetched beside
 /// them, and a tab it newly lists takes the next plan. A folder and an
 /// empty page stub are skipped, and an id the facts lack is unknown. The
-/// basis carries the selection in place of a revision.
+/// basis carries the selection in place of a revision. Its actions are in
+/// a policy plan's order, and a `budget` cuts it as it cuts one (C42).
 pub fn plan_selection(
     provider: &str,
     snapshot: &RefreshSnapshot,
     selection: &PlanSelection,
     now: i64,
+    budget: Option<NonZeroU64>,
 ) -> Result<RefreshPlan, PlanError> {
     let realm = Realm::parse(&snapshot.realm).ok_or_else(|| PlanError::UnknownRealm {
         realm: snapshot.realm.clone(),
@@ -1936,9 +1982,12 @@ pub fn plan_selection(
     } else {
         select_characters(realm, snapshot, &selection.characters)
     };
-    let actions = ranked(
-        tabs.listing.into_iter().chain(characters.listing),
-        tabs.fetches.into_iter().chain(characters.fetches).collect(),
+    let (actions, budget) = cut(
+        ranked(
+            tabs.listing.into_iter().chain(characters.listing),
+            tabs.fetches.into_iter().chain(characters.fetches).collect(),
+        ),
+        budget,
     );
     let logical_requests = actions.len() as u64;
     let wire_sends = wire_estimate(logical_requests);
@@ -1967,6 +2016,7 @@ pub fn plan_selection(
         unknown_characters: characters.unknown,
         logical_requests,
         wire_sends,
+        budget,
         quote: None,
     })
 }
@@ -2104,6 +2154,7 @@ fn compile(
     policy: &SyncPolicy,
     policy_revision: i64,
     now: i64,
+    budget: Option<NonZeroU64>,
 ) -> Result<RefreshPlan, PlanError> {
     let realm = Realm::parse(&snapshot.realm).ok_or_else(|| PlanError::UnknownRealm {
         realm: snapshot.realm.clone(),
@@ -2132,9 +2183,12 @@ fn compile(
         Some(selection) => compile_characters(realm, snapshot, selection, max_age, now),
         None => Facet::empty(),
     };
-    let actions = ranked(
-        tabs.listing.into_iter().chain(characters.listing),
-        tabs.fetches.into_iter().chain(characters.fetches).collect(),
+    let (actions, budget) = cut(
+        ranked(
+            tabs.listing.into_iter().chain(characters.listing),
+            tabs.fetches.into_iter().chain(characters.fetches).collect(),
+        ),
+        budget,
     );
     let logical_requests = actions.len() as u64;
     let wire_sends = wire_estimate(logical_requests);
@@ -2163,6 +2217,7 @@ fn compile(
         unknown_characters: characters.unknown,
         logical_requests,
         wire_sends,
+        budget,
         quote: None,
     })
 }
@@ -2207,6 +2262,32 @@ fn ranked(
         .into_iter()
         .chain(fetches.into_iter().map(|(_, action)| action))
         .collect()
+}
+
+/// C42: a plan cut to its budget, made where it is compiled and before
+/// any quote: the first `budget` actions of [`ranked`]'s order, a listing
+/// counted like any other, and the count of the rest. What is skipped or
+/// unknown is said as without a budget. No budget, no cut, and no
+/// [`PlanBudget`].
+fn cut(
+    mut actions: Vec<RefreshAction>,
+    budget: Option<NonZeroU64>,
+) -> (Vec<RefreshAction>, Option<PlanBudget>) {
+    let Some(max_requests) = budget else {
+        return (actions, None);
+    };
+    let kept = usize::try_from(max_requests.get())
+        .unwrap_or(usize::MAX)
+        .min(actions.len());
+    let left_out = (actions.len() - kept) as u64;
+    actions.truncate(kept);
+    (
+        actions,
+        Some(PlanBudget {
+            max_requests,
+            left_out,
+        }),
+    )
 }
 
 /// Where a fetch stands in [`ranked`]'s order: its fields compare in
