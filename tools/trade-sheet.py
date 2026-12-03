@@ -3093,8 +3093,10 @@ def round_zh(earlier):
             filters[key] = {"disabled": False, "filters": group_filters}
         return batch_query([], filters, item_type)
 
-    # Darkness Enthroned is a unique Stygian Vise of two abyssal sockets; any other Vise has one.
-    lone = {"type_filters": {"rarity": {"option": "nonunique"}}}
+    # A Vise of one socket: Darkness Enthroned has two, and a corrupted one may have none. The Sockets filter counts
+    # an abyssal socket, and its `max` of 1 bounds (T36, zc01); its `max` of 0 would not (T38).
+    def lone(links):
+        return {"socket_filters": {"links": links, "sockets": {"min": 1, "max": 1}}}
 
     # 1. Quality's `max` of 0 (#309, `quality-max-zero`). zf01's chests mostly show no quality, so whether the 0
     # bounds or the filter is dropped is unread. A filter the site drops lists what the category lists first, so
@@ -3120,14 +3122,14 @@ def round_zh(earlier):
         "socket meets a Link Groups `max` of 0; read too whether a Stygian Vise is among the ten",
         "zb10, `min` 1 under belts, found the abyssal ones", bound("socket_filters", "links", {"max": 0},
                                                                    "accessory.belt"))
-    add("`socket_filters.links` `max` 0 on a non-unique `Stygian Vise`, one abyssal socket (the unique Darkness "
-        "Enthroned has two). Some: a lone abyssal socket meets a `max` of 0 as zg02's unlinked chests did, though "
+    add("`socket_filters.links` `max` 0 on a `Stygian Vise` of one socket, `sockets` 1..1 (Darkness Enthroned has "
+        "two, a corrupted Vise may have none). Some: a lone abyssal socket meets a `max` of 0 as zg02's unlinked chests did, though "
         "zb10 counted it a group at `min` 1; none, {next} finding Vises: it is a group of one and the `max` bounds "
         "it out", "{next}, the Vises at `min` 1",
-        bound("socket_filters", "links", {"max": 0}, None, "Stygian Vise", lone))
-    add("`socket_filters.links` `min` 1 on a non-unique `Stygian Vise`, the control of the search before it: must "
+        bound(None, None, None, None, "Stygian Vise", lone({"max": 0})))
+    add("`socket_filters.links` `min` 1 on a `Stygian Vise` of one socket, the control of the search before it: must "
         "find Vises, as zb10 found under belts", "the control: must find items",
-        bound("socket_filters", "links", {"min": 1}, None, "Stygian Vise", lone))
+        bound(None, None, None, None, "Stygian Vise", lone({"min": 1})))
     add("`socket_filters.links` `min` 1 `max` 1 under `armour.chest`. Some, the fetched with sockets none of them "
         "linked: an ordinary lone socket is a group of one, beside zg02's taking it at `max` 0; none, {next} "
         "finding unlinked chests: an ordinary lone socket is a group of none, and only an abyssal one counts",
@@ -3179,7 +3181,7 @@ def round_zh(earlier):
     def ring(*stats, item_type=None):
         return batch_query(list(stats), category("accessory.ring"), item_type)
 
-    add("rings under fire and cold total, each weighted 1, at `min` 60, the search #316 and the window's seat met. "
+    add("rings under fire and cold total, each weighted 1, at `min` 60, the search #316 asks to run. "
         "Must find; the "
         "ten fetched show the sum beside each item's lines, read against the two totals' rows",
         "the control: must find items", ring(weighted([fire, cold], {"min": 60})))
