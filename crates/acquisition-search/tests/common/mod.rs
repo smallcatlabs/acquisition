@@ -224,6 +224,14 @@ pub fn refused_as_fresh(
     e
 }
 
+/// The last live corpus [`held_to_fresh`] was given for a store's name
+/// and a realm, or the one it advanced from it: what the next it is
+/// given for them is also made from (`Corpus::advance`). A test's
+/// in-memory stores share one name, so one is advanced from another's
+/// corpus, which the key each location is carried by must tell apart.
+static LAST_LIVE: std::sync::Mutex<BTreeMap<(String, String), Corpus>> =
+    std::sync::Mutex::new(BTreeMap::new());
+
 /// The corpus an entry point returned — `Corpus::load`, `load_of`, a
 /// request's, an offer's, a holder's — held equal to the reference read
 /// fresh over the same store, intent and scope (`Corpus::derived_fresh`,
@@ -284,11 +292,33 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
             "a {which} load is not the reference's ({split:?})"
         );
         by_id(&again, which);
-        split
+        (split, again)
     };
-    let second = again(s, "second");
+    let (second, kept) = again(s, "second");
     if s.path() != std::path::Path::new(":memory:") {
         again(&Store::open_read_only(s.path()).unwrap(), "reopened");
+    }
+    // and a live corpus made from the last one this process was given
+    // for the store's name and the scope, whatever moved since, is the
+    // reference's, and is kept in that one's place; where there was none,
+    // the second load, equal to the one given, is kept
+    if held.membership == acquisition_search::answer::Membership::Live {
+        let scope = (held.basis.store.clone(), held.realm.as_str().to_string());
+        let mut last = LAST_LIVE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(earlier) = last.get(&scope) {
+            let advanced = earlier.advance(s, intent).unwrap();
+            assert!(
+                advanced == reference,
+                "a corpus advanced from the last one is not the reference's"
+            );
+            by_id(&advanced, "advanced");
+            last.insert(scope, advanced);
+        } else {
+            // the second load: the reference's, and made as the one given
+            last.insert(scope, kept);
+        }
     }
     // a live load after one that kept is handed no item row by the
     // store, unless a location's digest is not settled: no test here

@@ -51,6 +51,14 @@
 //!   do not belong to (C98). A join of whole pricing snapshots, one
 //!   `resolve` each, stands beside it as the reference every test's corpus
 //!   is held to (`join_by_snapshots`, `Corpus::derived_fresh`).
+//! - **A live corpus is priced a location at a time** (`join_blocks`): a
+//!   location's items are taken by one frame, read there as one container
+//!   (`listing::Container`), and each priced through it. What a location's
+//!   prices rested on — the frame and that reading — is handed back with
+//!   the rows each frame was read with, and a location the next corpus
+//!   would carry keeps its prices where all three stand, since an item's
+//!   price is a function of its id, its note, the reading and the rows
+//!   alone (the plan's property, `Frame::item_in`).
 //! - **`price.amount` is the number the price states**: a decimal price's
 //!   decimal, a bulk ratio's `wanted` (C67); `price.lot` is the ratio's
 //!   lot, and a decimal price lacks it — what the owner or the game wrote,
@@ -66,10 +74,12 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use acquisition_plan::listing::{Effective, Frame, GameSide, Listing, ListingError, resolve};
+use acquisition_plan::listing::{
+    Container, Effective, Frame, GameSide, Listing, ListingError, resolve,
+};
 use acquisition_plan::price::PriceTarget;
 use acquisition_store::corpus::LocationRow;
-use acquisition_store::{Annotations, PricingFrame, Store};
+use acquisition_store::{AnnotationRow, Annotations, PricingFrame, Store, UnreadableRow};
 use serde::Serialize;
 
 pub use acquisition_plan::currency::CURRENCY_TABLE_VERSION;
@@ -344,16 +354,8 @@ pub(crate) type Joined = (Priced, Option<bool>);
 pub(crate) type Asked<'a> = (&'a Facts, Option<&'a str>, bool);
 
 /// The price and tab `public` of each of `items`, in their order, each
-/// asked of through `asked` (the module doc). A removed item's is
-/// removed. The store's pricing frame of every pair of `leagues` is read
-/// in its order, each one made into the plan's maker — so a frame that
-/// cannot be read or made refuses the join as the whole snapshot of its
-/// league would, whatever is left to price — asked of the live items no
-/// earlier frame took, and released before the next is read: one frame,
-/// its rows and their index are held at a time, and a frame visits only
-/// the items still unpriced. One no frame takes is uncovered. The frames'
-/// reads are added to `split` where one is held as `pricing_read`, every
-/// price made, removed and uncovered ones included, as `pricing_resolve`.
+/// asked of through `asked` (the module doc): [`join_blocks`] with each
+/// item a block of its own and none carried.
 pub(crate) fn join<T>(
     store: &Store,
     intent: &Annotations,
@@ -362,25 +364,109 @@ pub(crate) fn join<T>(
     asked: impl Fn(&T) -> Asked<'_>,
     split: &mut Option<&mut Split>,
 ) -> Result<Vec<Joined>, SearchError> {
-    let (mut joined, mut open) = timed(
-        split,
-        |s| &mut s.pricing_resolve,
-        || {
-            let mut joined: Vec<Option<Joined>> = Vec::with_capacity(items.len());
-            let mut open = Vec::new();
-            for (at, item) in items.iter().enumerate() {
-                let (facts, _, _) = asked(item);
-                if facts.removed_at.is_some() {
-                    // an item not in the stash has no listing state
-                    joined.push(Some((Priced::removed(), None)));
-                } else {
-                    joined.push(None);
-                    open.push(at);
-                }
+    let blocks: Vec<Block<'_>> = items
+        .iter()
+        .enumerate()
+        .map(|(at, item)| {
+            let (facts, _, _) = asked(item);
+            Block {
+                realm: &facts.realm,
+                kind: &facts.location_kind,
+                id: &facts.location_id,
+                league: facts.league.as_deref(),
+                range: at..at + 1,
+                was: None,
             }
-            (joined, open)
-        },
-    );
+        })
+        .collect();
+    let joining = join_blocks(store, intent, leagues, items, &blocks, None, &asked, split)?;
+    Ok(joining
+        .joined
+        .into_iter()
+        // a block that was no candidate is never carried
+        .map(|joined| joined.unwrap_or_else(|| (Priced::uncovered(), None)))
+        .collect())
+}
+
+/// What a location's prices rested on (`corpus.rs`, how each holding was
+/// made): the frame that took it, by its realm and league, and the plan's
+/// reading of it there ([`Container`]). An item's price is a function of
+/// its id, its note, this and the frame's rows alone
+/// (`Frame::item_in`), so where this and the rows stand its prices do.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Rested {
+    pub(crate) frame: (String, String),
+    pub(crate) container: Container,
+}
+
+/// The rows one frame was read with, as values: the intent's, which a
+/// frame reads whole (`PricingFrame`). Its revision is no evidence that
+/// they stand, since two intent files can share one.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct FrameRows {
+    buyouts: Vec<AnnotationRow>,
+    unreadable: Vec<UnreadableRow>,
+}
+
+/// The rows each frame of a join was read with, by its realm and league.
+pub(crate) type Frames = HashMap<(String, String), FrameRows>;
+
+/// One location's items as a join is asked of them: the location by its
+/// coordinate, its items' place in the join's items, and, where an
+/// earlier corpus's items stand for it (`corpus.rs`, a candidate), what
+/// their prices rested on there.
+pub(crate) struct Block<'a> {
+    pub(crate) realm: &'a str,
+    pub(crate) kind: &'a str,
+    pub(crate) id: &'a str,
+    pub(crate) league: Option<&'a str>,
+    pub(crate) range: std::ops::Range<usize>,
+    pub(crate) was: Option<&'a Option<Rested>>,
+}
+
+/// What a join made: each item's price and tab `public`, none where its
+/// block was carried; what each block's prices rest on now, none where
+/// no frame takes it; and the rows each frame was read with.
+pub(crate) struct Joining {
+    pub(crate) joined: Vec<Option<Joined>>,
+    pub(crate) rested: Vec<Option<Rested>>,
+    pub(crate) carried: Vec<bool>,
+    pub(crate) frames: Frames,
+}
+
+/// The price and tab `public` of each of `items`, a block at a time
+/// (the module doc). The store's pricing frame of every pair of `leagues`
+/// is read in its order, each one made into the plan's maker — so a frame
+/// that cannot be read or made refuses the join as the whole snapshot of
+/// its league would, whatever is left to price — asked of the blocks no
+/// earlier frame took, and released before the next is read: one frame,
+/// its rows and their index are held at a time. A block a frame takes is
+/// read as its container there ([`Rested`]); a candidate block whose
+/// earlier prices rested on the same frame and reading, that frame's rows
+/// equal to the ones `earlier` records for it, is carried and none of its
+/// items asked; any other block's live items are each priced. A block no
+/// frame takes is uncovered, and carried where it was so before. A removed
+/// item's price is removed. The frames' reads are added to `split` where
+/// one is held as `pricing_read`, every price made and every reading
+/// compared as `pricing_resolve`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn join_blocks<T>(
+    store: &Store,
+    intent: &Annotations,
+    leagues: &Leagues,
+    items: &[T],
+    blocks: &[Block<'_>],
+    earlier: Option<&Frames>,
+    asked: impl Fn(&T) -> Asked<'_>,
+    split: &mut Option<&mut Split>,
+) -> Result<Joining, SearchError> {
+    let mut joining = Joining {
+        joined: (0..items.len()).map(|_| None).collect(),
+        rested: (0..blocks.len()).map(|_| None).collect(),
+        carried: vec![false; blocks.len()],
+        frames: Frames::new(),
+    };
+    let mut open: Vec<usize> = (0..blocks.len()).collect();
     for (realm, league) in leagues {
         let frame = timed(
             split,
@@ -393,28 +479,80 @@ pub(crate) fn join<T>(
             |s| &mut s.pricing_resolve,
             || -> Result<(), SearchError> {
                 let taker = Taker::of(&frame)?;
-                open.retain(|&at| {
-                    let (facts, note, note_unread) = asked(&items[at]);
-                    if !taker.takes(facts) {
+                // read once, and only where a candidate asks
+                let mut rows_stand: Option<bool> = None;
+                let mut stand = || {
+                    *rows_stand.get_or_insert_with(|| {
+                        earlier
+                            .and_then(|frames| frames.get(&(realm.clone(), league.clone())))
+                            .is_some_and(|rows| {
+                                rows.buyouts == frame.buyouts
+                                    && rows.unreadable == frame.unreadable_buyouts
+                            })
+                    })
+                };
+                open.retain(|&b| {
+                    let block = &blocks[b];
+                    if !taker.takes_at(block.realm, block.kind, block.league, block.id) {
                         return true;
                     }
-                    joined[at] = Some(taker.price(facts, note, note_unread));
+                    let now = Rested {
+                        frame: (realm.clone(), league.clone()),
+                        container: taker.maker.container(block.kind, block.id),
+                    };
+                    joining.carried[b] =
+                        matches!(block.was, Some(Some(was)) if *was == now) && stand();
+                    if !joining.carried[b] {
+                        for at in block.range.clone() {
+                            let (facts, note, note_unread) = asked(&items[at]);
+                            joining.joined[at] = Some(match facts.removed_at {
+                                // an item not in the stash has no listing state
+                                Some(_) => (Priced::removed(), None),
+                                None => taker.price(facts, &now.container, note, note_unread),
+                            });
+                        }
+                    }
+                    joining.rested[b] = Some(now);
                     false
                 });
                 Ok(())
             },
         )?;
+        let PricingFrame {
+            buyouts,
+            unreadable_buyouts,
+            ..
+        } = frame;
+        joining.frames.insert(
+            (realm.clone(), league.clone()),
+            FrameRows {
+                buyouts,
+                unreadable: unreadable_buyouts,
+            },
+        );
     }
-    Ok(timed(
+    timed(
         split,
         |s| &mut s.pricing_resolve,
         || {
-            joined
-                .into_iter()
-                .map(|j| j.unwrap_or_else(|| (Priced::uncovered(), None)))
-                .collect()
+            for b in open {
+                let block = &blocks[b];
+                // uncovered before, and uncovered now
+                joining.carried[b] = matches!(block.was, Some(None));
+                if joining.carried[b] {
+                    continue;
+                }
+                for at in block.range.clone() {
+                    let (facts, _, _) = asked(&items[at]);
+                    joining.joined[at] = Some(match facts.removed_at {
+                        Some(_) => (Priced::removed(), None),
+                        None => (Priced::uncovered(), None),
+                    });
+                }
+            }
         },
-    ))
+    );
+    Ok(joining)
 }
 
 /// One frame's listing state, the plan's maker over it with the tabs and
@@ -436,32 +574,29 @@ impl<'a> Taker<'a> {
         })
     }
 
-    /// Whether the frame's pricing read would list the item: its realm
-    /// the frame's, and a stash item's league the frame's and its tab
-    /// among the frame's tabs, or a character item's character among the
-    /// frame's characters.
-    fn takes(&self, facts: &Facts) -> bool {
-        facts.realm == self.frame.realm
-            && match facts.location_kind.as_str() {
-                "stash" => {
-                    facts.league.as_deref() == Some(self.frame.league.as_str())
-                        && self.tabs.contains(facts.location_id.as_str())
-                }
-                "character" => self.characters.contains(facts.location_id.as_str()),
+    /// Whether the frame's pricing read would list an item at the
+    /// location `kind` `id` of `realm` and `league`: its realm the
+    /// frame's, and a tab's league the frame's and the tab among the
+    /// frame's tabs, or the character among the frame's characters.
+    fn takes_at(&self, realm: &str, kind: &str, league: Option<&str>, id: &str) -> bool {
+        realm == self.frame.realm
+            && match kind {
+                "stash" => league == Some(self.frame.league.as_str()) && self.tabs.contains(id),
+                "character" => self.characters.contains(id),
                 _ => false,
             }
     }
 
     /// A live item's price and its tab's `public`, asked of its id, its
-    /// place and its raw note.
-    fn price(&self, facts: &Facts, note: Option<&str>, note_unread: bool) -> Joined {
-        let listed = self.maker.item(
-            &facts.id,
-            &facts.location_kind,
-            &facts.location_id,
-            note,
-            note_unread,
-        );
+    /// container's reading and its raw note.
+    fn price(
+        &self,
+        facts: &Facts,
+        container: &Container,
+        note: Option<&str>,
+        note_unread: bool,
+    ) -> Joined {
+        let listed = self.maker.item_in(&facts.id, container, note, note_unread);
         let judged = &listed.judged;
         let own = PriceTarget::Item {
             id: facts.id.clone(),

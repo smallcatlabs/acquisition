@@ -11,7 +11,8 @@
 //! lookup to the answer's text, and the whole less their sum; then how
 //! many item rows the store handed the load and how many locations it
 //! derived, both nothing where an earlier run kept every location
-//! (`acquisition_search::kept`): the first run over a world derives and
+//! (`acquisition_search::kept`), and how many locations it asked of the
+//! kept file: the first run over a world derives and
 //! keeps, and the next reads what it kept. The
 //! account's intent is opened through the same read-only door the facts
 //! are (`Annotations::open_read_only_for`), so the rows the CLI's ask
@@ -93,6 +94,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         kept_write,
         rows_read,
         locations_derived,
+        holdings_asked,
+        holdings_carried,
+        holdings_repriced,
     } = split;
     let buckets = [
         ("rows", rows),
@@ -118,6 +122,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     out.insert("rest".into(), json!(ms(whole.saturating_sub(sum))));
     out.insert("rows_read".into(), json!(rows_read));
     out.insert("locations_derived".into(), json!(locations_derived));
+    out.insert("holdings_asked".into(), json!(holdings_asked));
+    // a load from nothing carries none and prices none again
+    out.insert("holdings_carried".into(), json!(holdings_carried));
+    out.insert("holdings_repriced".into(), json!(holdings_repriced));
     println!("{}", serde_json::Value::Object(out));
     Ok(())
 }
