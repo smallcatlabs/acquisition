@@ -133,23 +133,46 @@ pub fn encode(items: &[Kept]) -> Vec<u8> {
 /// location's items, whole and nothing after: a miss. What [`encode`]
 /// wrote reads back as it was; bytes it would not have written may read
 /// as items too, which is why they are found by a key and never trusted
-/// for themselves.
+/// for themselves. Collected from `read_each`, the one reading of a
+/// location's bytes.
 pub fn decode(bytes: &[u8]) -> Option<Vec<Kept>> {
-    let mut r = Reader::new(bytes);
-    let items = Vec::<Kept>::kept(&mut r)?;
-    r.is_spent().then_some(items)
+    read_each(bytes, Vec::with_capacity, Vec::push)
 }
 
-/// What a load asked of the kept file, decoded: `read` is handed a hit
-/// to call for each place among the `places` asked that the kept file
-/// holds bytes for, a place at most once, with bytes it lends for that
-/// call alone (`Store::kept`'s callback). For every place asked, in
-/// order: the items, where a hit was handed and its bytes decode, a hit
-/// of no items included; and a miss, `None`, where no hit was handed or
-/// the bytes do not decode ([`decode`]). Beside them, the workers that
+/// A location's bytes read as a sequence of items: `start` is handed how
+/// many the bytes say they hold, once that count is held to the bytes
+/// left and capped at [`MOST_RESERVED`], which is as many as may be
+/// reserved before any is read; and each item is handed to `each`, with
+/// what `start` made, as it is read and before the next is. What was
+/// made, where the bytes read as a location's items whole and nothing
+/// after; `None`, a miss, where they end early, an item does not read or
+/// bytes are left over, and what was made of them so far is dropped.
+pub(crate) fn read_each<T>(
+    bytes: &[u8],
+    start: impl FnOnce(usize) -> T,
+    mut each: impl FnMut(&mut T, Kept),
+) -> Option<T> {
+    let mut r = Reader::new(bytes);
+    let count = r.count()?;
+    let mut made = start(count.min(MOST_RESERVED));
+    for _ in 0..count {
+        each(&mut made, Kept::kept(&mut r)?);
+    }
+    r.is_spent().then_some(made)
+}
+
+/// What a load asked of the kept file, each place's bytes made into what
+/// `make` makes of them: `read` is handed a hit to call for each place
+/// among the `places` asked that the kept file holds bytes for, a place
+/// at most once, with bytes it lends for that call alone (`Store::kept`'s
+/// callback), and `make` is handed the place and its bytes, on whichever
+/// thread decodes them, and gives `None` where they do not read. For
+/// every place asked, in order: what was made, where a hit was handed and
+/// its bytes read, a hit of no items included; and a miss, `None`, where
+/// no hit was handed or `make` gave none. Beside them, the workers that
 /// decoded: none where nothing was asked, which reads nothing.
 ///
-/// - **One worker** is the caller's thread: each hit is decoded as it is
+/// - **One worker** is the caller's thread: each hit is made as it is
 ///   handed, and nothing is copied or spawned.
 /// - **More** are threads of a scope that ends with this call, as many
 ///   as `workers` asks and no more than the places asked. A hit's bytes
@@ -166,22 +189,24 @@ pub fn decode(bytes: &[u8]) -> Option<Vec<Kept>> {
 ///   caller's at the join, as a panic of the decoder on the caller's
 ///   thread is.
 ///
-/// Each place's items are its own bytes' alone, so what this gives is
+/// Each place's is made of its own bytes alone, so what this gives is
 /// the same whatever the workers and however they were scheduled.
-pub(crate) fn decode_asked(
+pub(crate) fn decode_asked<T: Send>(
     places: usize,
     workers: usize,
+    make: impl Fn(usize, &[u8]) -> Option<T> + Sync,
     read: impl FnOnce(&mut dyn FnMut(usize, &[u8])),
-) -> (Vec<Option<Vec<Kept>>>, usize) {
-    let mut found: Vec<Option<Vec<Kept>>> = (0..places).map(|_| None).collect();
+) -> (Vec<Option<T>>, usize) {
+    let mut found: Vec<Option<T>> = (0..places).map(|_| None).collect();
     if places == 0 {
         return (found, 0);
     }
     let workers = workers.clamp(1, places);
     if workers == 1 {
-        read(&mut |place, bytes| found[place] = decode(bytes));
+        read(&mut |place, bytes| found[place] = make(place, bytes));
         return (found, 1);
     }
+    let make = &make;
     let used = std::thread::scope(|scope| {
         let (hand, handed) = mpsc::sync_channel::<(usize, Vec<u8>)>(workers * HELD_PER_WORKER);
         // each worker holds the receiving end, so that once every one is
@@ -192,18 +217,18 @@ pub(crate) fn decode_asked(
                 let handed = Arc::clone(&handed);
                 std::thread::Builder::new()
                     .name("kept-decode".into())
-                    .spawn_scoped(scope, move || decode_handed(&handed))
+                    .spawn_scoped(scope, move || decode_handed(&handed, make))
                     .ok()
             })
             .collect();
         drop(handed);
         if spawned.is_empty() {
-            read(&mut |place, bytes| found[place] = decode(bytes));
+            read(&mut |place, bytes| found[place] = make(place, bytes));
             return 1;
         }
         read(&mut |place, bytes| {
             if let Err(mpsc::SendError((place, bytes))) = hand.send((place, bytes.to_vec())) {
-                found[place] = decode(&bytes);
+                found[place] = make(place, &bytes);
             }
         });
         // the queue's end: each worker's next take finds it empty and done
@@ -246,10 +271,11 @@ pub(crate) fn workers_for(places: usize) -> usize {
 }
 
 /// A worker's part of [`decode_asked`]: each copy it takes from the
-/// hand-over, decoded, at its place, until the queue is ended and empty.
-fn decode_handed(
+/// hand-over, made, at its place, until the queue is ended and empty.
+fn decode_handed<T>(
     handed: &Mutex<mpsc::Receiver<(usize, Vec<u8>)>>,
-) -> Vec<(usize, Option<Vec<Kept>>)> {
+    make: &impl Fn(usize, &[u8]) -> Option<T>,
+) -> Vec<(usize, Option<T>)> {
     let mut decoded = Vec::new();
     loop {
         // the lock is held for the take alone, never the decode; a lock
@@ -258,7 +284,7 @@ fn decode_handed(
         let Ok((place, bytes)) = next else {
             return decoded;
         };
-        decoded.push((place, decode(&bytes)));
+        decoded.push((place, make(place, &bytes)));
     }
 }
 
@@ -992,7 +1018,18 @@ mod tests {
         workers: usize,
         hits: &[(usize, Vec<u8>)],
     ) -> (Vec<Option<Vec<Kept>>>, usize) {
-        decode_asked(places, workers, |hit| {
+        made(places, workers, hits, |_, bytes| decode(bytes))
+    }
+
+    /// What [`decode_asked`] gives over `places` places at `workers`,
+    /// handed `hits` in their order, each place's bytes made by `make`.
+    fn made<T: Send>(
+        places: usize,
+        workers: usize,
+        hits: &[(usize, Vec<u8>)],
+        make: impl Fn(usize, &[u8]) -> Option<T> + Sync,
+    ) -> (Vec<Option<T>>, usize) {
+        decode_asked(places, workers, make, |hit| {
             for (place, bytes) in hits {
                 hit(*place, bytes);
             }
@@ -1055,7 +1092,7 @@ mod tests {
     fn nothing_asked_gives_nothing() {
         for workers in COUNTS {
             let mut read = false;
-            let decoded = decode_asked(0, workers, |_| read = true);
+            let decoded = decode_asked(0, workers, |_, bytes| decode(bytes), |_| read = true);
             assert_eq!(decoded, (Vec::new(), 0), "at {workers} workers");
             assert!(!read, "nothing was asked, and the kept file was read");
         }
@@ -1098,7 +1135,8 @@ mod tests {
 
         /// At any count, the places asked come back as one worker gives
         /// them, each place's its own bytes' decode or a miss where it was
-        /// handed none, whatever the order the hits are handed in.
+        /// handed none, whatever the order the hits are handed in; and
+        /// what a place's bytes are made into is made knowing that place.
         #[test]
         fn every_count_gives_what_one_worker_gives((places, hits) in hits(), workers in 1usize..12) {
             let one = asked(places, 1, &hits);
@@ -1108,6 +1146,11 @@ mod tests {
             }
             prop_assert_eq!(&one, &(each, used(places, 1)));
             prop_assert_eq!(asked(places, workers, &hits), (one.0, used(places, workers)));
+            let (told, _) = made(places, workers, &hits, |place, _| Some(place));
+            let handed: Vec<Option<usize>> = (0..places)
+                .map(|place| hits.iter().any(|(at, _)| *at == place).then_some(place))
+                .collect();
+            prop_assert_eq!(told, handed);
         }
     }
 
