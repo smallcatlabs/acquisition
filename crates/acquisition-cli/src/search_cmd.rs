@@ -366,6 +366,18 @@ pub(crate) fn terminal_reading(o: &acquisition_search::error::Offered) -> String
     }
 }
 
+/// The corpus of an ask the process ends on, never dropped: `acq search`
+/// answers once and exits, and the system takes a process's memory back
+/// whole, where dropping the corpus frees it an item at a time, a tenth
+/// of an ask's time at 44,000 items. No resident frontend reads a corpus
+/// through here: each holds its own (`acquisition_search::Holder`) and
+/// drops it when the next is made.
+fn one_shots(
+    corpus: acquisition_search::Corpus,
+) -> std::mem::ManuallyDrop<acquisition_search::Corpus> {
+    std::mem::ManuallyDrop::new(corpus)
+}
+
 fn emit<T: Serialize>(value: &T, json: bool, text: impl FnOnce(&T) -> String) -> Result<()> {
     if json {
         println!("{}", serde_json::to_string_pretty(value)?);
@@ -456,10 +468,12 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
             None => sent = run,
         }
         let (store, intent) = open_as_asked(cx, &asked.request, &sent, json)?;
-        let corpus = asked
-            .request
-            .corpus(&store, &intent)
-            .map_err(|e| fail(e, json))?;
+        let corpus = one_shots(
+            asked
+                .request
+                .corpus(&store, &intent)
+                .map_err(|e| fail(e, json))?,
+        );
         let answered = asked.answer(&corpus).map_err(|e| fail(e, json))?;
         return emit(&answered, json, answer_text);
     }
@@ -476,7 +490,7 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
         request.check().map_err(|e| fail(e.into(), json))?;
         let sent = serde_json::to_value(&request)?;
         let (store, intent) = open_as_asked(cx, &request, &sent, json)?;
-        let corpus = request.corpus(&store, &intent).map_err(|e| fail(e, json))?;
+        let corpus = one_shots(request.corpus(&store, &intent).map_err(|e| fail(e, json))?);
         let answered = answer(&corpus, &request).map_err(|e| fail(e, json))?;
         return emit(&answered, json, answer_text);
     }
@@ -672,7 +686,7 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
     request.check().map_err(|e| fail(e.into(), json))?;
     let (store, intent) = open_store_and_intent(cx)?;
     // the request's own corpus, so that a refusal offers this request
-    let corpus = request.corpus(&store, &intent).map_err(|e| fail(e, json))?;
+    let corpus = one_shots(request.corpus(&store, &intent).map_err(|e| fail(e, json))?);
     if args.print_request {
         // the request as it was bound, its account and its realm
         // resolved by the store it would be run on; nothing is asked
