@@ -636,6 +636,211 @@ fn a_holder_renamed_while_its_gem_lies_in_another_tab_names_the_gem_anew() {
     assert_eq!(at_tab(&after, "t3"), at_tab(&before, "t3"));
 }
 
+/// Three tabs with items and one with none, in pc Standard: `t1` holds
+/// `a` and `b`, `t2` holds `c`, `t3` holds `d` and `e`, and `t4` was
+/// fetched empty.
+fn landing_world(mut s: Store) -> Store {
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        json!([
+            tab("t1", "One"),
+            { "id": "t2", "name": "Two", "type": "PremiumStash", "metadata": { "public": true } },
+            tab("t3", "Three"),
+            tab("t4", "Four"),
+        ]),
+        10,
+    );
+    let rings = |ids: &[&str]| -> Vec<Value> {
+        ids.iter()
+            .enumerate()
+            .map(|(x, id)| ring(id, "Rare", json!({ "x": x })))
+            .collect()
+    };
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t1",
+        "One",
+        rings(&["a", "b"]),
+        20,
+    );
+    fetch_tab(&mut s, "pc", "Standard", "t2", "Two", rings(&["c"]), 21);
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t3",
+        "Three",
+        rings(&["d", "e"]),
+        22,
+    );
+    fetch_tab(&mut s, "pc", "Standard", "t4", "Four", Vec::new(), 23);
+    s
+}
+
+/// `t1` recorded again in [`landing_world`]: `a` changed, `b` as it was.
+fn land(s: &mut Store) {
+    fetch_tab(
+        s,
+        "pc",
+        "Standard",
+        "t1",
+        "One",
+        vec![
+            ring("a", "Magic", json!({ "x": 0 })),
+            ring("b", "Rare", json!({ "x": 1 })),
+        ],
+        40,
+    );
+}
+
+/// Whether each item of `now` at the tab `tab` is `then`'s own, by id.
+fn shared(then: &Corpus, now: &Corpus, tab: &str) -> Vec<(String, bool)> {
+    now.items()
+        .iter()
+        .filter(|held| held.place.id == tab)
+        .map(|held| {
+            let id = &held.item.facts.id;
+            let own = then
+                .items()
+                .iter()
+                .any(|earlier| std::sync::Arc::ptr_eq(earlier, held));
+            (id.clone(), own)
+        })
+        .collect()
+}
+
+/// What an advance's split counts: the item rows read, the locations
+/// derived, asked of the kept file, carried and priced again.
+fn counted(split: &Split) -> (usize, usize, usize, usize, usize) {
+    (
+        split.rows_read,
+        split.locations_derived,
+        split.holdings_asked,
+        split.holdings_carried,
+        split.holdings_repriced,
+    )
+}
+
+fn priced(intent: &mut Annotations, target: &str, amount: &str) {
+    let target: PriceTarget = target.parse().unwrap();
+    let price = Buyout::Exact(Price {
+        amount: amount.parse().unwrap(),
+        currency: "chaos".into(),
+    });
+    set_buyout(intent, &target, &price, None, &Provenance::via("test")).unwrap();
+}
+
+/// One tab lands, the kept file emptied first so that a location asked
+/// of it is read as rows: the holder's next corpus holds the other tabs'
+/// items as the earlier corpus's own and the tab's anew, and the advance
+/// reads the tab's rows alone, asks the kept file for it alone and
+/// carries the other three, the empty one among them. A price row written
+/// then is no location read or asked, and every location priced again; a
+/// second intent file at the same revision with another price is priced
+/// by its own rows; and a copy of the store at another path shares
+/// nothing with the corpus of the first.
+#[test]
+fn a_landed_tab_is_read_alone_and_every_other_location_is_carried() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = landing_world(store_in(&dir));
+    let mut intent = intent(&s);
+    let holder = acquisition_search::Holder::new();
+    let before = held(&holder, &s, &intent);
+
+    assert!(s.forget_kept());
+    land(&mut s);
+    // held to the reference here and not by `held_to_fresh`, whose second
+    // load would find no bytes of what was carried: the kept file was
+    // emptied, and a carried location is asked of it for nothing
+    let pc = Realm::parse("pc").unwrap();
+    let fresh = || Corpus::derived_fresh(&s, &intent, Some(&pc), Membership::Live).unwrap();
+    let mut split = Split::default();
+    let advanced = before.advance_split(&s, &intent, &mut split).unwrap();
+    assert!(advanced == fresh(), "the advance is not the reference's");
+    assert_eq!(counted(&split), (2, 1, 1, 3, 0), "{split:?}");
+    let through_holder = holder.corpus(&request_in("pc"), &s, &intent).unwrap();
+    assert!(
+        *through_holder == fresh(),
+        "the holder's is not the reference's"
+    );
+    for now in [&advanced, &*through_holder] {
+        for tab in ["t2", "t3"] {
+            assert!(
+                shared(&before, now, tab).iter().all(|(_, own)| *own),
+                "{tab}: {:?}",
+                shared(&before, now, tab)
+            );
+        }
+        assert_eq!(
+            shared(&before, now, "t1"),
+            [("a".to_string(), false), ("b".to_string(), false)]
+        );
+        assert_eq!(by_id(now)["a"].item.rarity.as_deref(), Some("Magic"));
+    }
+
+    // a load keeps what was carried again, so a load after it reads none
+    Corpus::load(&s, &intent, Some(&pc)).unwrap();
+
+    // a price row: nothing asked of the kept file or read, all priced again
+    priced(&mut intent, "tab/pc/t2", "4");
+    let mut split = Split::default();
+    let repriced = held_to_fresh(
+        through_holder
+            .advance_split(&s, &intent, &mut split)
+            .unwrap(),
+        &s,
+        &intent,
+    );
+    assert_eq!(counted(&split), (0, 0, 0, 0, 4), "{split:?}");
+    assert_eq!(price_text(&repriced, "c").as_deref(), Some("4 chaos"));
+    for tab in ["t1", "t2", "t3"] {
+        assert!(
+            shared(&through_holder, &repriced, tab)
+                .iter()
+                .all(|(_, own)| !*own),
+            "{tab}"
+        );
+    }
+
+    // another intent file at the same revision, with another price
+    let mut other = common::intent(&s);
+    priced(&mut other, "tab/pc/t2", "5");
+    assert_eq!(other.revision().unwrap(), intent.revision().unwrap());
+    let mut split = Split::default();
+    let theirs = held_to_fresh(
+        repriced.advance_split(&s, &other, &mut split).unwrap(),
+        &s,
+        &other,
+    );
+    assert_eq!(counted(&split), (0, 0, 0, 0, 4), "{split:?}");
+    assert_eq!(price_text(&theirs, "c").as_deref(), Some("5 chaos"));
+
+    // the same store at another path: another store, read whole
+    let dir_b = tempfile::tempdir().unwrap();
+    let mut copy = landing_world(store_in(&dir_b));
+    land(&mut copy);
+    let mut split = Split::default();
+    let of_copy = held_to_fresh(
+        repriced.advance_split(&copy, &intent, &mut split).unwrap(),
+        &copy,
+        &intent,
+    );
+    assert_eq!(counted(&split), (5, 4, 4, 0, 0), "{split:?}");
+    assert_ne!(of_copy.basis.store, repriced.basis.store);
+    for tab in ["t1", "t2", "t3"] {
+        assert!(
+            shared(&repriced, &of_copy, tab)
+                .iter()
+                .all(|(_, own)| !*own),
+            "{tab}"
+        );
+    }
+}
+
 /// A page of a tab is fetched on its own, so when it was fetched is its
 /// own and not its tab's: an item on the page carries the page's, one in
 /// the tab the tab's, and each names the tab it is in.
@@ -730,6 +935,25 @@ fn a_location_whose_digest_is_not_settled_is_derived_at_every_load_and_never_kep
         .find(|h| h.item.facts.id == "a")
         .unwrap();
     assert_eq!(a.item.note.as_deref(), Some("~price 5 chaos"));
+    // the body edited again, its digest still not settled: a corpus made
+    // from the last reads the second body, two absent keys being no key
+    let older = rusqlite::Connection::open(s.path()).unwrap();
+    let body = ring("a", "Rare", json!({ "note": "~price 6 chaos" })).to_string();
+    assert_eq!(
+        older
+            .execute("UPDATE items SET json = ?1 WHERE id = 'a'", [&body])
+            .unwrap(),
+        1
+    );
+    drop(older);
+    assert!(unsettled(&s));
+    let advanced = held_to_fresh(corpus.advance(&s, &intent).unwrap(), &s, &intent);
+    let a = advanced
+        .items()
+        .iter()
+        .find(|h| h.item.facts.id == "a")
+        .unwrap();
+    assert_eq!(a.item.note.as_deref(), Some("~price 6 chaos"));
     // an ingest settles every digest in its transaction
     list_characters(
         &mut s,
@@ -1091,8 +1315,14 @@ fn apply(s: &mut Store, intent: &mut Annotations, op: &Op, at: i64) {
 
 /// Every realm and every membership loaded, each held to the reference
 /// (`held_to_fresh`: the load, a second and what is kept of each), and a
-/// refusal to the reference's.
-fn read_every_way(s: &Store, intent: &Annotations) {
+/// refusal to the reference's; and each realm's live corpus made from the
+/// one `held` keeps for it from the last read, held so too and kept in
+/// its place.
+fn read_every_way(
+    s: &Store,
+    intent: &Annotations,
+    held: &mut std::collections::BTreeMap<&'static str, Corpus>,
+) {
     for realm in ["pc", "xbox", "all"] {
         for membership in [Membership::Live, Membership::All, Membership::Removed] {
             let of = Realm::parse(realm).unwrap();
@@ -1103,6 +1333,18 @@ fn read_every_way(s: &Store, intent: &Annotations) {
                 Err(e) => {
                     refused_as_fresh(e, s, intent, Some(realm), membership);
                 }
+            }
+        }
+        let next = match held.get(realm) {
+            Some(earlier) => earlier.advance(s, intent),
+            None => Corpus::load(s, intent, Some(&Realm::parse(realm).unwrap())),
+        };
+        match next {
+            Ok(next) => {
+                held.insert(realm, held_to_fresh(next, s, intent));
+            }
+            Err(e) => {
+                refused_as_fresh(e, s, intent, Some(realm), Membership::Live);
             }
         }
     }
@@ -1119,7 +1361,8 @@ proptest! {
     /// location's bytes cut short, emptied or no items at all, its key
     /// another's, everything lost), a reader that loads after every step
     /// and one that loads only after some both hold the reference, in
-    /// every realm and under every membership.
+    /// every realm and under every membership; and so does a live corpus
+    /// of each realm made from the last one read, as a holder makes it.
     #[test]
     fn every_load_over_a_moving_store_is_the_reference_whatever_was_kept(
         ops in prop::collection::vec((op(), any::<bool>()), 1..12),
@@ -1127,12 +1370,13 @@ proptest! {
     ) {
         let mut s = store();
         let mut intent = intent(&s);
+        let mut held = std::collections::BTreeMap::new();
         for (n, (op, here)) in ops.iter().enumerate() {
             apply(&mut s, &mut intent, op, 100 + n as i64);
             if every || *here {
-                read_every_way(&s, &intent);
+                read_every_way(&s, &intent, &mut held);
             }
         }
-        read_every_way(&s, &intent);
+        read_every_way(&s, &intent, &mut held);
     }
 }
