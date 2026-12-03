@@ -227,8 +227,9 @@ pub(crate) enum Cmd {
     },
     /// Refresh tabs and characters. `--tabs`, `--all` and `--characters`
     /// name a selection, compiled into a plan, printed and applied at
-    /// once: each named tab or character fetched however fresh, under
-    /// `--deep` a map or unique tab's pages on record with it.
+    /// once: each named tab or character fetched however fresh (under
+    /// `--max-requests N`, the first N requests of them), under `--deep`
+    /// a map or unique tab's pages on record with it.
     /// Selection is explicit — there is no default. Keeping a league up to date is the
     /// plan path: `acq policy set` once, then `--plan` and `--apply` until
     /// the plan says nothing to do — the listings first, then the tabs,
@@ -259,7 +260,7 @@ summary.")]
         #[arg(long, value_delimiter = ',')]
         characters: Vec<String>,
         /// With --tabs or --all: a named map or unique tab's pages on record
-        /// are fetched with it.
+        /// are fetched with it, within --max-requests where it is given.
         #[arg(long)]
         deep: bool,
         /// Compile the stored sync policy (`acq policy`) into the explicit
@@ -1076,6 +1077,32 @@ mod tests {
             .is_err()
         );
         assert!(Cli::try_parse_from(["acq", "price", "set", "item/i1"]).is_err());
+    }
+
+    /// C42: under `--max-requests` a selection fetches its first N
+    /// requests, not every target it names, and `--deep`'s pages with
+    /// them: the help says so where it says what each fetches.
+    #[test]
+    fn the_refresh_help_qualifies_the_selection_and_its_pages_by_a_budget() {
+        let cmd = <Cli as clap::CommandFactory>::command();
+        let refresh = cmd.find_subcommand("refresh").expect("refresh");
+        let about = refresh
+            .get_long_about()
+            .or(refresh.get_about())
+            .expect("refresh's about")
+            .to_string();
+        let selection = about
+            .split(". ")
+            .find(|s| s.contains("fetched however fresh"))
+            .expect("the sentence on what a selection fetches");
+        assert!(selection.contains("--max-requests"), "{about}");
+        let deep = refresh
+            .get_arguments()
+            .find(|a| a.get_id() == "deep")
+            .and_then(|a| a.get_help())
+            .expect("--deep's help")
+            .to_string();
+        assert!(deep.contains("--max-requests"), "{deep}");
     }
 
     #[test]
