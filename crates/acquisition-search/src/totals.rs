@@ -930,6 +930,12 @@ impl Reading {
     }
 }
 
+// ---- the kept form (`kept.rs`) ------------------------------------------------------------------
+
+crate::kept::keep_enum!(TotalGap {
+    NoDefinitionForRealm = 0,
+});
+
 #[cfg(test)]
 mod tests {
     use super::{ReadingKind, TOTALS_TABLE_VERSION, TotalsTable, TotalsTableError, table};
