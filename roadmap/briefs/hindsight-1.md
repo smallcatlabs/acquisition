@@ -70,10 +70,10 @@ it is today.
    the rows of the locations that missed and no others; only a key and
    bytes read together are written, after it closes, in one immediate
    transaction, best effort. The file has its own version, and one at
-   another is emptied. `Store::rebuild` and the restore door clear it.
-   Who migrates is unchanged; C124 gains: any door may write the kept
-   derivation, which is no store. No checksum: the facts file has none
-   either, and `acq store rebuild` drops a damaged file.
+   another is emptied. `Store::rebuild` clears it; a restore need not,
+   since bytes are read only under a key the facts make. Who migrates
+   is unchanged; C124 gains: any door may write the kept derivation.
+   No checksum: the facts file has none either.
 6. **The holder.** `is_current` stays the check. On a moved revision
    `Corpus::advance` reads the header, rebuilds what decision 2 names,
    derives the locations whose key moved and prices again those whose
@@ -86,9 +86,8 @@ it is today.
    - `tests/common`'s loader loads fresh, kept and kept again from a
      reopened file, asserts all equal and returns the kept;
    - a reader over a populated file is handed no live row by the store;
-   - every query and value expression of `tests/language.toml` that
-     parses answers alike over a populated fresh and kept corpus, under
-     `live`, `all` and `removed`;
+   - corpora are compared, not answers: an answer is a function of
+     the corpus and the request alone;
    - a listing that changes a tab's type alone changes the answer over
      a warm blob;
    - an advance after an edit never seen reads rows for the missed

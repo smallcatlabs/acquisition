@@ -255,7 +255,45 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
         kept::decode(&kept::encode(&kept)).as_ref() == Some(&kept),
         "the corpus's items do not come back from the bytes kept of them"
     );
+    // and a load after it, which finds what an earlier one kept, is the
+    // reference's too; so is one through another handle on the file,
+    // where the store is a file
+    let again = |s: &Store, which: &str| {
+        let mut split = acquisition_search::corpus::Split::default();
+        let again =
+            Corpus::load_split(s, intent, Some(&held.realm), held.membership, &mut split).unwrap();
+        assert!(
+            again == reference,
+            "a {which} load is not the reference's ({split:?})"
+        );
+        split
+    };
+    let second = again(s, "second");
+    if s.path() != std::path::Path::new(":memory:") {
+        again(&Store::open_read_only(s.path()).unwrap(), "reopened");
+    }
+    // a live load after one that kept is handed no item row by the
+    // store, unless a location's digest is not settled: no test here
+    // leaves one so but says it (`unsettled`)
+    if held.membership == acquisition_search::answer::Membership::Live && !unsettled(s) {
+        assert_eq!(
+            (second.rows_read, second.locations_derived),
+            (0, 0),
+            "a second live load read rows: {second:?}"
+        );
+    }
     corpus
+}
+
+/// Whether a location of the store has no settled digest
+/// (`acquisition-store/src/digest.rs`): what a writer older than the
+/// digest leaves, and the one state under which a live load derives a
+/// location every time.
+pub fn unsettled(s: &Store) -> bool {
+    s.read_corpus_located(RealmScope::All, |_, holdings, _| {
+        Ok(holdings.iter().any(|at| at.items_digest.is_none()))
+    })
+    .unwrap()
 }
 
 /// `show` beside an empty intent file.

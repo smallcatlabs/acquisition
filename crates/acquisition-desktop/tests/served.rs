@@ -127,8 +127,10 @@ fn files_under(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 /// been stopped, every file of the world is there as it was before it
 /// ran, byte for byte. The only files beside them are SQLite's own, which
 /// it makes to read a file in WAL mode and a read-only connection cannot
-/// remove: a file's shared-memory index and its log, empty. A body that
-/// is no ask answers its kind and words, its status failing.
+/// remove: a file's shared-memory index and its log, empty; and what the
+/// search kept of what it derived, which is no fact (C212): one file
+/// under `derived`, by a facts file's name, with SQLite's own beside it.
+/// A body that is no ask answers its kind and words, its status failing.
 #[test]
 fn the_world_is_as_it_was_before_the_window_read_it() {
     let scratch = harness::world("unwritten");
@@ -192,6 +194,19 @@ fn the_world_is_as_it_was_before_the_window_read_it() {
     // what SQLite itself makes to read a file in WAL mode, which a
     // read-only connection cannot remove: its index and an empty log
     for (path, bytes) in after.iter().filter(|(path, _)| !before.contains_key(*path)) {
+        // what was kept of the derivation, beside the facts it is of
+        let kept_of = |path: &Path| {
+            let folder = path.parent()?;
+            let name = path.file_name()?.to_str()?;
+            let name = name
+                .strip_suffix("-wal")
+                .or_else(|| name.strip_suffix("-shm"))
+                .unwrap_or(name);
+            (folder.file_name()? == "derived").then(|| folder.parent().map(|dir| dir.join(name)))?
+        };
+        if kept_of(path).is_some_and(|facts| before.contains_key(&facts)) {
+            continue;
+        }
         let name = path.to_string_lossy();
         let of = |side: &str| {
             name.strip_suffix(side)
