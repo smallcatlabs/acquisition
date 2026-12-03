@@ -293,6 +293,16 @@ pub struct CorpusItem {
     pub removed_at: Option<i64>,
     /// `items.json` as stored, unparsed.
     pub body: String,
+    /// The body's `note`, verbatim, as the row's columns hold it (facts
+    /// v10), or as its body does where they are unmade: what the pricing
+    /// read hands over as [`crate::ItemSnapshot::note`], read by the same
+    /// maker (`snapshot::BodyFields`), so a caller that holds the item
+    /// prices it without reading the row again. `None` where the body
+    /// carries none or one that is no string.
+    pub note: Option<String>,
+    /// The body carries a `note` that is no string
+    /// ([`crate::ItemSnapshot::note_unread`]).
+    pub note_unread: bool,
 }
 
 /// The items of one [`Store::read_corpus`], one row at a time.
@@ -314,6 +324,9 @@ impl Iterator for CorpusItems<'_> {
 }
 
 fn corpus_item(r: &rusqlite::Row<'_>) -> rusqlite::Result<CorpusItem> {
+    let crate::snapshot::BodyFields {
+        note, note_unread, ..
+    } = crate::snapshot::BodyFields::of_row(r, 11)?;
     Ok(CorpusItem {
         id: r.get(0)?,
         realm: r.get(1)?,
@@ -326,6 +339,8 @@ fn corpus_item(r: &rusqlite::Row<'_>) -> rusqlite::Result<CorpusItem> {
         last_seen: r.get(8)?,
         body: r.get(9)?,
         removed_at: r.get(10)?,
+        note,
+        note_unread,
     })
 }
 
@@ -334,13 +349,15 @@ fn corpus_item(r: &rusqlite::Row<'_>) -> rusqlite::Result<CorpusItem> {
 /// its own time, or its location's where only that says so. A live
 /// character item's league is its character's today, as the live read
 /// joins it (S131); a removed one's is the league its last sighting
-/// stamped on it, as a removed stash item's is its tab's.
+/// stamped on it, as a removed stash item's is its tab's. Each row's note
+/// follows, as [`items_sql`] selects it.
 const ALL_ITEMS_SQL: &str = "SELECT i.id, i.realm,
         CASE WHEN i.location_kind = 'character' AND i.removed_at IS NULL AND c.removed_at IS NULL
              THEN c.league ELSE i.league END,
         i.location_kind, i.location_id, i.container, i.socketed_in, i.first_seen, i.last_seen, i.json,
         COALESCE(i.removed_at, t.removed_at, c.removed_at,
-                 (SELECT p.removed_at FROM tabs p WHERE p.realm = t.realm AND p.league = t.league AND p.id = t.parent))
+                 (SELECT p.removed_at FROM tabs p WHERE p.realm = t.realm AND p.league = t.league AND p.id = t.parent)),
+        {note}
    FROM items i
    LEFT JOIN tabs t ON i.location_kind = 'stash' AND t.realm = i.realm AND t.league = i.league
                    AND t.id = i.location_id
@@ -352,7 +369,8 @@ const ALL_ITEMS_SQL: &str = "SELECT i.id, i.realm,
 
 const ITEMS_SQL: &str = "SELECT i.id, i.realm,
         CASE WHEN i.location_kind = 'character' THEN c.league ELSE i.league END,
-        i.location_kind, i.location_id, i.container, i.socketed_in, i.first_seen, i.last_seen, i.json, NULL
+        i.location_kind, i.location_id, i.container, i.socketed_in, i.first_seen, i.last_seen, i.json, NULL,
+        {note}
    FROM items i
    LEFT JOIN tabs t ON i.location_kind = 'stash' AND t.realm = i.realm AND t.league = i.league
                    AND t.id = i.location_id AND t.removed_at IS NULL
@@ -361,6 +379,17 @@ const ITEMS_SQL: &str = "SELECT i.id, i.realm,
   WHERE i.removed_at IS NULL AND (?1 IS NULL OR i.realm = ?1)
     AND (t.id IS NOT NULL OR c.id IS NOT NULL)
   ORDER BY i.location_kind, i.location_id, i.realm, i.id";
+
+/// A membership's statement, each row's note after its eleven columns:
+/// the five [`crate::snapshot::body_fields_read_sql`] selects, which
+/// [`corpus_item`] reads through the pricing read's one maker.
+fn items_sql(membership: Membership) -> String {
+    let sql = match membership {
+        Membership::Live => ITEMS_SQL,
+        Membership::All => ALL_ITEMS_SQL,
+    };
+    sql.replace("{note}", &crate::snapshot::body_fields_read_sql("i"))
+}
 
 fn read_revision(tx: &rusqlite::Transaction) -> Result<Revision> {
     let (response, at) = tx
@@ -708,10 +737,7 @@ impl Store {
             },
         };
         let out = {
-            let mut stmt = tx.prepare(match membership {
-                Membership::Live => ITEMS_SQL,
-                Membership::All => ALL_ITEMS_SQL,
-            })?;
+            let mut stmt = tx.prepare(&items_sql(membership))?;
             let mut items = CorpusItems {
                 rows: stmt.query([realm])?,
             };
