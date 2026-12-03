@@ -8,39 +8,41 @@ rewrites this file, and it holds no history.
 
 ## Now
 
-Stage 1 is closed: what each location's rows derive to is kept beside
-the facts and read by whichever program asks next, and a program that
-holds a corpus makes its next one from it. At 44,000 items an ask is
-50 to 67 ms and one landed tab under 6 ms, every answer the one it was
-(`audits/hindsight-2026-12/ASK-TIMES.md`, the last block). Nothing of
-stage 2 is built. The branch is on `origin`, and a push follows each
-green gate. No other session works in this repository (the owner,
-2026-12-02), so the tree and the machine are this branch's; `main`
-moves on another machine.
+Stages 1 and 2 are closed. Stage 1: what each location's rows derive
+to is kept beside the facts, and an ask at 44,000 items is 50 to 67 ms
+(`audits/hindsight-2026-12/ASK-TIMES.md`). Stage 2: a plan's requests
+are in one order, likeliest changed first, and `--max-requests N`
+keeps the first N where the plan is compiled and says how many it
+left out (C42). Nothing of stage 3 is built. The branch is on
+`origin`, and a push follows each green gate. No other session works
+in this repository (the owner, 2026-12-02), so the tree and the
+machine are this branch's; `main` moves on another machine.
 
 ## Next
 
 In order. A session takes the first item without a planning session.
 
-1. **Stage 2, ordered plans that a budget cuts** (`briefs/hindsight.md`,
-   the stages). It starts by merging `origin/main`, and a brief of its
-   own. The plan crate's reference of the listing state's maker is
-   weighed at its close (#452).
-2. **The design of stage 4, attacked from outside, and the lock's
-   spike on three platforms.** Stages 3 to 5 follow only if it stands.
-3. **Stage 3, the law as a library. Stage 4, a second way to send.
-   Stage 5, the flip.**
+1. **The design of stage 4, attacked from outside, and the lock's
+   spike on three platforms** (`briefs/hindsight.md`, "Before stage 3
+   starts"). Two blind designs of the lock, the set and the lease come
+   first. Stages 3 to 5 follow only if the design stands.
+2. **Stage 3, the law as a library. Stage 4, a second way to send.
+   Stage 5, the flip.** Each starts by merging `origin/main`.
 
-Left by stage 1, each an issue and none in the way: what the
-evaluation's workers cost in memory (#453), and an ask at 113,000
-items, which is 105 to 135 ms.
+Left by the two stages, each an issue and none in the way: what the
+evaluation's workers cost in memory (#453); an ask at 113,000 items,
+which is 105 to 135 ms; a budget at `acq web` and the window (#454);
+the grouped plan view's bounds (#455). `acq`'s allocator is measured
+on Linux and macOS and not on Windows.
 
 ## Waiting on the owner
 
 - Merging the branch to `main`, once, at the programme's end (the
   owner, 2026-12-03). His own use meets none of it before then: stage 1
   gives `acq` another allocator (C213), a kept file beside each
-  account's facts (C212) and a facts file an older build refuses.
+  account's facts (C212) and a facts file an older build refuses, and
+  stage 2 moves `--max-requests` from the apply to the compile, which
+  his live-run driver no longer passes.
 - The live rung of stage 5, when it is asked for.
 - If he chooses, a read-only script over a copy of his store: how often
   a changed tab's listed count moved.
