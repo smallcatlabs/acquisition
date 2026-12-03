@@ -15,18 +15,21 @@ are in one order, likeliest changed first, and `--max-requests N`
 keeps the first N where the plan is compiled and says how many it
 left out (C42). Stages 3 to 5, sending with no daemon, are not built.
 Two designs stood no outside attack; the owner reopened the question
-(2026-12-03) and a third form is written: a takeover is a restart
-(`briefs/hindsight-4-design.md`). The branch is on `origin`, `main`
+(2026-12-03) and a third form is written and examined: a takeover is
+a restart (`briefs/hindsight-4-design.md`). The branch is on `origin`, `main`
 has nothing it lacks, and a push follows each green gate.
 
 ## Next
 
 In order. A session takes the first item without a planning session.
 
-1. **The third form, attacked from outside** by the owner's standard:
-   bugs and network hiccups, weighed by how likely each is.
-2. **If it stands: the spike** (a boot's identity, a clock through a
-   suspend, the lock held through an ingest, on three platforms).
+1. **The hand-over's prototype and its kill trial**, outside the
+   workspace under `audits/hindsight-2026-12/poc`, on Linux: the
+   design's third doubt. The third form was examined from outside by
+   the owner's standard and amended (`briefs/hindsight-4-design.md`,
+   its last section).
+2. **The spike on macOS and Windows** (a boot's identity, a clock
+   through a suspend, the lock held through an ingest).
 3. **Stage 3, the law as a library. Stage 4, a second way to send.
    Stage 5, the flip.**
 
@@ -35,6 +38,8 @@ Left, each an issue and none in the way: #453, #454, #455, and #457
 
 ## Waiting on the owner
 
+- **Who may start real sending with no daemon** (#458): today a person
+  starts a real daemon and an agent only joins it.
 - On his Mac, when a second keychain reader exists: that two programs
   signed under one identifier are one to the keychain.
 - Merging the branch to `main`, once (2026-12-03). His own use meets

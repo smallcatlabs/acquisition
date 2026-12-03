@@ -9,7 +9,9 @@ text and what each attack found). The owner reopened it on 2026-12-03:
 the code a separate process costs is worth another look, and what is
 defended against is bugs and network hiccups, weighed by how likely
 they are, not an adversary who kills at a chosen instant. This form is
-the lead's alone, from that conversation, and is not yet attacked.
+the lead's alone, from that conversation. It was examined from
+outside once by that standard, and the last section says what that
+changed.
 
 ## What the first two forms got wrong
 
@@ -37,29 +39,46 @@ has no ambiguity in it: nothing is in flight when it happens.
 A lifetime is a chain of clean hand-overs. It ends, and the next
 sender starts a new one, when any of these holds:
 
-- the last holder did not hand over (it died, or was cut, mid-hold);
+- the last holder did not hand over (it died mid-hold);
 - the machine has booted since;
-- nothing was sent for an hour (the daemon's idle hour, C3);
-- the lock's file was last written by a holder that left no
-  hand-over (a daemon, of any build, writes its pid there);
+- the lock's file names a holder the hand-over does not: each sender
+  reads the pid it finds there, under the lock and before writing its
+  own, and a daemon of any build writes its pid there too;
 - the hand-over is in a form this build does not know.
 
-Starting a lifetime is what a daemon's start is today, by the same
-code: an empty history, a probe owed on each route that takes one
-(C159, C32), open work judged by `restore_jobs`' rules, the halts of a
-lifetime (Cloudflare's 5xx, the ceiling) cleared, a new session at
-GGG. Every ruling that says "this lifetime" keeps its meaning, and
-probes are as frequent as they are now, one a route a lifetime (N16).
+Silence ends none. A daemon lives while anything is connected to it,
+however long nothing is sent, so a timer would probe more than the
+daemon does; and GGG's word is one HEAD as an application boots
+(N16), which fewer lifetimes serve better.
+
+**An interrupt is no death.** A sender told to stop (Ctrl-C, a
+hangup, a terminate) takes no more work, finishes the send it has
+admitted, records it and hands over, inside a bound, as the daemon
+drains (C133). Only a kill, a crash or a loss of power leaves `held`.
+
+**What a new lifetime restarts is the knowledge of GGG, and nothing
+else.** An empty history, a probe owed on each route that takes one
+(C159, C32), a new session at GGG: the daemon's start, by the same
+code. It does not restart the work. A daemon's start judges every
+open row, because every other owner of work died with it; here the
+other frontends are alive. One row at most is found running under a
+free lock, the dead holder's, and it alone is judged by
+`restore_jobs`' rule for a running row. Every other row, a login's
+profile fetch among them, is its owner's still.
 
 ## The pieces
 
 - **The lock**, as it is: `ggg.lock` an OS user (C132), `daemon.lock`
   a mock world (C83). Taken for each send, never across a wait.
-- **The hand-over**, new: one file beside the lock. The limiter's
-  state as the last holder left it, the halts of the lifetime, GGG's
-  anonymous session (N61; C205 amended, on disk), the boot it was
-  written in, a time on a clock that counts through a suspend, and
-  one word, `held` or `handed over`.
+- **The hand-over**, new: one file beside the lock, replaced whole.
+  It is everything a daemon holds in memory about GGG, as one value
+  of one type that stage 3's crate writes and reads, so nothing is
+  listed and nothing can be left off the list: the limiter, the rails
+  with their streaks and counts and the knobs they were started
+  under, GGG's anonymous session (N61; C205 amended, on disk). Beside
+  it: the boot it was written in, a time on a clock that counts
+  through a suspend, the pid that wrote it, and one word, `held` or
+  `handed over`.
 - **What already crosses a restart, unchanged in place and form:**
   the block and the trip (`rails.json`), the fault marker (C134), the
   jobs table, the keyring's item an account (both tokens, C135).
@@ -77,12 +96,18 @@ jobs and the keyring, since none of those changes; the daemon's pid
 in the lock's file ends the new sender's lifetime, and a daemon
 starts its own as always.
 
-**Tokens.** Read from the keyring under the lock, refreshed there
-when near expiry, saved before release. A logout takes the lock. One
-record, so no two can disagree; a death between GGG's answer and the
-save costs a login, as it does a daemon. No token is in any file, a
-headless process refreshes like any other, and no lease limits an
-agent's session.
+**Tokens.** A process reads an account's item once before its first
+hold, so a keychain prompt holds no lock. A refresh is under the
+lock: read the item again, refresh if it is still near expiry, save
+before release. A logout takes the lock. One record, so no two can
+disagree; a death between GGG's answer and the save costs a login, as
+it does a daemon, and a save the keyring refuses says so and costs
+one too. No token is in any file and no lease limits an agent's
+session.
+
+**The halt after Cloudflare's 5xx** lasts an hour or until
+`reset-tripwire`, in the hand-over, where a daemon's lasted until it
+idled out.
 
 **Work.** The jobs table stays. A process that waits on work sends
 it; a resident frontend sends while it lives; `submit` alone sends
@@ -133,13 +158,44 @@ link (stage 3).
 
 1. **A boot's identity and a suspend-proof clock on three
    platforms.** A spike.
-2. **One lock held through a body and its ingest** at 113,000 items.
-   The same spike.
-3. **How often a lifetime would begin in real use**, since each costs
-   a probe a route: a killed or interrupted sender starts one, where
-   a killed client does not today.
+2. **One lock held through a body and its ingest** at 113,000 items,
+   which holds every account's sends where the gate today holds to
+   the body's end. The same spike.
+3. **The hand-over under kills**: a prototype against the bucketed
+   mock, many processes, kills and interrupts mid-send. No violation,
+   a probe after each kill and none after an interrupt.
 4. **The keychain read from an agent host's process**, and the one
    identifier: the owner's Mac.
-5. **Who may start real sending.** Today a person starts a real
-   daemon (C88) and an agent only joins it; with no daemon that rule
-   needs another form.
+
+## Waiting on the owner's word
+
+**Who may start real sending.** Today a person starts a real daemon
+from a terminal (C88) and an agent can only join one that is running.
+With no daemon an agent's process that can read the keyring could
+send on its own. The rule needs another form, and which is his: for
+one, a mark a person's own `acq` leaves, without which a headless
+process sends nothing real.
+
+## What the examination changed
+
+Codex, read-only, at `9bc4d330`, by the owner's standard. It would
+still keep the daemon. The lead checked its two claims about the code
+(`Lock::acquire` overwrites the pid it found; the daemon's idle
+verdict counts connections) and both hold.
+
+- **Taken.** A restart of the limiter is not a recovery of the queue:
+  `restore_jobs` assumes every owner of open work is dead, and here
+  only one is. An interrupt mid-send became a death, a probe and the
+  same GET again, daily for a script with a timeout: it is a drain
+  now. The pid in the lock's file was already overwritten when read:
+  it is read first. An hour's silence probed three times a day where
+  a daemon with an agent attached probes once: the timer is gone.
+  "The halts" left out the streaks and counts that lead to one: the
+  hand-over is the whole value. A keychain prompt under the lock held
+  every account: the first read is outside it.
+- **Shared with the daemon, and left:** a block whose mark cannot be
+  written to a full disk is unknown to the next process, as to a
+  restarted daemon; a refresh whose answer is lost.
+- **His to rule:** who may start real sending.
+- **Not known, and said so by the examiner too:** that one identifier
+  makes three programs one to the keychain.
