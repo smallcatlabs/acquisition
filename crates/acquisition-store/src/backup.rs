@@ -6,7 +6,9 @@
 //! file where nothing stands: [`crate::annotations::Annotations::export`]
 //! and [`crate::Store::export`] are it for the intent files and the
 //! facts, and a restore is the same copy pointed back, from a backup's
-//! file opened through its read-only door to the store's path.
+//! file opened through its read-only door to the store's path; a
+//! backup's facts file through [`FactsCopy`], which takes it at any
+//! version the writing door migrates.
 //!
 //! A raw file copy under WAL is no backup, and neither is a file written
 //! beside another file's log: a `-wal` left by a file moved aside would be
@@ -142,6 +144,79 @@ fn copy_to(conn: &Connection, partial: &Path) -> std::io::Result<()> {
         .write(true)
         .open(partial)?
         .sync_all()
+}
+
+/// A backup's facts file, opened through the restore's door: read-only,
+/// as [`crate::Store::open_read_only`] opens a file, but at any version
+/// the store's writing door migrates (the released format to this
+/// build's), since a backup made by an earlier build is put back as it
+/// was made. Nothing is written to it. It holds only the reads a
+/// restore's checks make, each one every such version answers; the copy
+/// a restore puts back keeps the backup's version, and the writing door
+/// migrates it at its first open (C124: who migrates is unchanged).
+pub struct FactsCopy {
+    conn: Connection,
+}
+
+/// What a facts file holds of its history, counted: the items on record
+/// now, the items since removed, and the item events.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FactsHistory {
+    pub items: i64,
+    pub items_removed: i64,
+    pub events: i64,
+}
+
+impl FactsCopy {
+    /// The file at `path`, or the read-only door's refusal of it: a file
+    /// stamped below the released format, or newer than this build, or
+    /// unstamped beside tables, is refused and left as found.
+    pub fn open(path: &Path) -> anyhow::Result<FactsCopy> {
+        Ok(FactsCopy {
+            conn: crate::read_only_connection(path, crate::FACT_SCHEMA_FLOOR)?,
+        })
+    }
+
+    /// `PRAGMA quick_check`: `None` where it passes, what it found
+    /// otherwise.
+    pub fn quick_check(&self) -> anyhow::Result<Option<String>> {
+        Ok(quick_check(&self.conn)?)
+    }
+
+    /// The uuids of the accounts whose profile the file records, in order.
+    pub fn account_uuids(&self) -> anyhow::Result<Vec<String>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT uuid FROM account ORDER BY uuid")?;
+        let uuids = stmt
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<Vec<String>>>()?;
+        Ok(uuids)
+    }
+
+    /// What the file holds of its history, as `store status` counts it,
+    /// in one read.
+    pub fn history(&self) -> anyhow::Result<FactsHistory> {
+        Ok(self.conn.query_row(
+            "SELECT (SELECT count(*) FROM items WHERE removed_at IS NULL),
+                    (SELECT count(*) FROM items WHERE removed_at IS NOT NULL),
+                    (SELECT count(*) FROM item_events)",
+            [],
+            |r| {
+                Ok(FactsHistory {
+                    items: r.get(0)?,
+                    items_removed: r.get(1)?,
+                    events: r.get(2)?,
+                })
+            },
+        )?)
+    }
+
+    /// The file copied to `dest` through the one checked copy, at its own
+    /// version: refused where anything stands at `dest`.
+    pub fn export(&self, dest: &Path) -> anyhow::Result<()> {
+        Ok(copy_checked(&self.conn, dest)?)
+    }
 }
 
 /// `PRAGMA quick_check` on an open connection, `ok` or what it found:

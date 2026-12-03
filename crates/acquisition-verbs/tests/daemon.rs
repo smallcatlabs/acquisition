@@ -1670,6 +1670,69 @@ mod kept {
         assert_eq!(held_now(&s.mock), before);
     }
 
+    /// A facts file taken back to what a v9 build left (the store's own
+    /// tests' `AS_V9`): no digest triggers, no note columns, no digests.
+    const AS_V9: &str = "
+        DROP TRIGGER items_digest_on_insert; DROP TRIGGER items_digest_on_update;
+        DROP TRIGGER items_digest_on_delete; DROP TRIGGER tabs_digest_on_place;
+        DROP TRIGGER characters_digest_on_place;
+        ALTER TABLE items DROP COLUMN note; ALTER TABLE items DROP COLUMN note_unread;
+        ALTER TABLE items DROP COLUMN inventory_id; ALTER TABLE items DROP COLUMN inventory_id_unread;
+        ALTER TABLE tabs DROP COLUMN items_digest; ALTER TABLE characters DROP COLUMN items_digest;
+        PRAGMA user_version = 9;";
+
+    /// Every file in `dir` with its bytes, by name.
+    fn files_in(dir: &Path) -> Vec<(std::ffi::OsString, Vec<u8>)> {
+        let mut files: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| {
+                let e = e.unwrap();
+                (e.file_name(), std::fs::read(e.path()).unwrap())
+            })
+            .collect();
+        files.sort();
+        files
+    }
+
+    /// C201 — a backup an earlier build made (facts v9) restores under
+    /// this build: its facts file is checked and put back at its own
+    /// version, the backup's own files are left byte for byte as they
+    /// were, and the restored file, migrated at its first open, holds the
+    /// history the world held.
+    #[test]
+    fn c201_a_backup_an_earlier_build_made_restores_with_its_history_and_is_left_as_made() {
+        let (s, alice) = seeded_world(seeded::Seeded::owner());
+        let before = held_now(&s.mock);
+        let dir = s.mock.parent().unwrap().join("backup");
+        let made = kept::backup(&alice, &dir, KEPT_AT).unwrap();
+        let file = &made.manifest.facts.as_ref().unwrap().file;
+        rusqlite::Connection::open(dir.join(file))
+            .unwrap()
+            .execute_batch(AS_V9)
+            .unwrap();
+        let version = |path: &Path| -> i64 {
+            rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .unwrap()
+                .query_row("PRAGMA user_version", [], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!(version(&dir.join(file)), 9);
+        let as_made = files_in(&dir);
+        for file in kept_files(&s.mock) {
+            remove_with_logs(&file);
+        }
+        let restored = kept::restore(&alice, &dir, KEPT_AT + 60).unwrap();
+        assert_eq!(
+            restored.restored.iter().map(|p| p.file).collect::<Vec<_>>(),
+            [Held::Facts, Held::Intent, Held::Saved]
+        );
+        assert_eq!(files_in(&dir), as_made, "the restore wrote to the backup");
+        let facts = account_path(&s.mock, seeded::ALICE);
+        assert_eq!(version(&facts), 9, "put back as it was made");
+        drop(Store::open(&facts).unwrap());
+        assert_eq!(held_now(&s.mock), before);
+    }
+
     /// A world with no intent and no saved search: the manifest says the store
     /// had neither, and a restore makes neither file.
     #[test]
