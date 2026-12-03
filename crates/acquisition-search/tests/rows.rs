@@ -1440,7 +1440,7 @@ fn a_held_corpus_shows_an_item_by_id_as_show_does_with_no_store() {
             .iter()
             .find(|held| held.item.facts.id == *id)
             .unwrap();
-        assert!(std::ptr::eq(at, listed), "{id}");
+        assert!(std::ptr::eq(at, &**listed), "{id}");
         assert_eq!(
             serde_json::to_value(&at.place).unwrap(),
             serde_json::to_value(&listed.place).unwrap()

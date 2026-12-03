@@ -3107,7 +3107,8 @@ pub(crate) fn matched_at(
                     .iter()
                     .map(|(_, key)| Valued::of(key, held))
                     .collect(),
-                shown: categories.map(|tables| crate::show::ShownItem::of(held.clone(), tables)),
+                shown: categories
+                    .map(|tables| crate::show::ShownItem::of(Held::clone(held), tables)),
             }
         })
         .collect();

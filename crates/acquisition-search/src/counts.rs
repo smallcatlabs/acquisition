@@ -474,7 +474,7 @@ fn spellings<'a>(
     let spelled: HashSet<&str> = matches
         .scope
         .iter()
-        .map(|at| &corpus.items[*at])
+        .map(|at| &*corpus.items[*at])
         .flat_map(of)
         .collect();
     let mut folds: HashMap<String, Vec<&str>> = HashMap::new();
@@ -823,7 +823,7 @@ pub(crate) struct Matches<'a> {
 
 impl Matches<'_> {
     fn held(&self) -> impl Iterator<Item = &Held> {
-        self.at.iter().map(|at| &self.corpus.items[*at])
+        self.at.iter().map(|at| &*self.corpus.items[*at])
     }
 
     fn scalars(&self, sum: &Option<(String, SortKey)>) -> Option<Vec<Scalar>> {
