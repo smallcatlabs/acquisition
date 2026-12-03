@@ -697,3 +697,91 @@ fn c188_a_release_is_a_versions_first_two_numbers() {
         assert_eq!(release(none), None, "{none}");
     }
 }
+
+/// C108 — the read hands each item's note as the pricing read hands it,
+/// through the one maker: a string verbatim, a note that is no string
+/// unread, none absent, at a tab and at a character, and a row whose
+/// columns a writer outside `record` left unmade read from its body —
+/// under the live read and the read of all, a removed item's too.
+#[test]
+fn the_read_hands_each_items_note_as_the_pricing_read_does() {
+    let mut s = Store::open_memory().unwrap();
+    profile(&mut s);
+    list_tabs(&mut s, "pc", "Standard", json!([tab("t1")]), 10);
+    let mut priced = item("a", "Priced");
+    priced["note"] = json!("~price 5 chaos");
+    let mut odd = item("b", "Odd");
+    odd["note"] = json!(5);
+    let mut later = item("d", "Unmade");
+    later["note"] = json!("~b/o 1 divine");
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t1",
+        vec![
+            priced.clone(),
+            odd.clone(),
+            item("c", "Plain"),
+            later.clone(),
+        ],
+        20,
+    );
+    list_characters(
+        &mut s,
+        "pc",
+        json!([{ "id": "ch-1", "name": "Exile", "league": "Standard" }]),
+        30,
+    );
+    let mut worn = item("w", "Worn");
+    worn["note"] = json!("~price 2 chaos");
+    fetch_character(
+        &mut s,
+        "pc",
+        json!({ "id": "ch-1", "name": "Exile", "league": "Standard", "equipment": [ worn ], "inventory": [] }),
+        40,
+    );
+    // a write outside `record` leaves the row's columns unmade
+    s.conn
+        .execute(
+            "UPDATE items SET json = json_set(json, '$.note', '~b/o 2 divine') WHERE id = 'd'",
+            [],
+        )
+        .unwrap();
+    let intent = crate::Annotations::open_memory_for("u-1").unwrap();
+    let priced_by: std::collections::BTreeMap<String, (Option<String>, bool)> = s
+        .pricing_snapshot("pc", "Standard", &intent)
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|i| (i.id, (i.note, i.note_unread)))
+        .collect();
+    assert_eq!(priced_by["d"].0.as_deref(), Some("~b/o 2 divine"));
+    assert_eq!(priced_by["b"], (None, true));
+    let (_, live) = read_all(&s, RealmScope::All);
+    let read: std::collections::BTreeMap<String, (Option<String>, bool)> = live
+        .into_iter()
+        .map(|i| (i.id, (i.note, i.note_unread)))
+        .collect();
+    assert_eq!(read, priced_by);
+    // a later fetch without `a` removes it; the read of all keeps its note
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t1",
+        vec![odd, item("c", "Plain"), later],
+        50,
+    );
+    let all = s
+        .read_corpus_of(RealmScope::All, Membership::All, |_, items| {
+            items.collect::<Result<Vec<_>>>()
+        })
+        .unwrap();
+    let removed = all.iter().find(|i| i.id == "a").unwrap();
+    assert!(removed.removed_at.is_some());
+    assert_eq!(
+        (removed.note.as_deref(), removed.note_unread),
+        (Some("~price 5 chaos"), false)
+    );
+}
