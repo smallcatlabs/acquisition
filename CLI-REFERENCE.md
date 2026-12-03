@@ -23,7 +23,7 @@ Commands:
   store         The shared store itself (what the daemon writes; every frontend reads)
   stashes       List stash tabs for a league: a second rate-limit policy, paced in parallel with the character routes
   stash         Fetch one stash tab (or one substash of a map/unique tab)
-  refresh       Refresh tabs and characters. `--tabs`, `--all` and `--characters` name a selection, compiled into a plan, printed and applied at once: each named tab or character fetched however fresh, under `--deep` a map or unique tab's pages on record with it. Selection is explicit — there is no default. Keeping a league up to date is the plan path: `acq policy set` once, then `--plan` and `--apply` until the plan says nothing to do — the listings first, then the tabs, then the pages of the map and unique tabs those revealed (known only once their tab is fetched); each apply ends by saying what is left
+  refresh       Refresh tabs and characters. `--tabs`, `--all` and `--characters` name a selection, compiled into a plan, printed and applied at once: each named tab or character fetched however fresh (under `--max-requests N`, the first N requests of them), under `--deep` a map or unique tab's pages on record with it. Selection is explicit — there is no default. Keeping a league up to date is the plan path: `acq policy set` once, then `--plan` and `--apply` until the plan says nothing to do — the listings first, then the tabs, then the pages of the map and unique tabs those revealed (known only once their tab is fetched); each apply ends by saying what is left
   policy        The per-account sync policy: the declared coverage and freshness that `acq refresh --plan` compiles into requests
   submit        Submit any job kind by hand
   dash          One snapshot of the running daemon as JSON, with --json alone. It shows what `acq daemon status` only counts: every rate-limit policy's windows (hits against the limit), the routes with no policy or closed after a failed probe, the recent HTTP sends and the recent errors. It carries the jobs and the rails too, which `acq jobs` and `acq daemon status` say in words. Observes only, never spawning a daemon
@@ -405,7 +405,7 @@ Options:
 ## `acq refresh`
 
 ```text
-Refresh tabs and characters. `--tabs`, `--all` and `--characters` name a selection, compiled into a plan, printed and applied at once: each named tab or character fetched however fresh, under `--deep` a map or unique tab's pages on record with it. Selection is explicit — there is no default. Keeping a league up to date is the plan path: `acq policy set` once, then `--plan` and `--apply` until the plan says nothing to do — the listings first, then the tabs, then the pages of the map and unique tabs those revealed (known only once their tab is fetched); each apply ends by saying what is left
+Refresh tabs and characters. `--tabs`, `--all` and `--characters` name a selection, compiled into a plan, printed and applied at once: each named tab or character fetched however fresh (under `--max-requests N`, the first N requests of them), under `--deep` a map or unique tab's pages on record with it. Selection is explicit — there is no default. Keeping a league up to date is the plan path: `acq policy set` once, then `--plan` and `--apply` until the plan says nothing to do — the listings first, then the tabs, then the pages of the map and unique tabs those revealed (known only once their tab is fetched); each apply ends by saying what is left
 
 Usage: acq refresh [OPTIONS]
 
@@ -420,7 +420,7 @@ Options:
           Comma-separated character ids, as `acq store characters` lists them, with the realm's character listing fetched beside them; alone, or with --tabs or --all
 
       --deep
-          With --tabs or --all: a named map or unique tab's pages on record are fetched with it
+          With --tabs or --all: a named map or unique tab's pages on record are fetched with it, within --max-requests where it is given
 
       --plan[=<FILE>]
           Compile the stored sync policy (`acq policy`) into the explicit action set and print it — nothing is submitted or sent. A running daemon adds its read-only quote. With --json, prints the serializable plan envelope. `--plan=FILE` (or `=-` for stdin) renders a reviewed envelope instead, through the same renderer, with the quote it carries
