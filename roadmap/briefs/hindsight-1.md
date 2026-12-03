@@ -72,8 +72,8 @@ it is today.
    transaction, best effort. The file has its own version, and one at
    another is emptied. `Store::rebuild` clears it or is an error that
    names the file; a restore need not, since bytes are read only under
-   a key the facts make. A file not proven ours is never written or
-   removed. Who migrates
+   a key the facts make. A file not proven ours is never opened or
+   written. Who migrates
    is unchanged; C124 gains: any door may write the kept derivation.
    No checksum: the facts file has none either.
 6. **The holder.** `is_current` stays the check. On a moved revision

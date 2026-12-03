@@ -12,17 +12,18 @@
 //!   file that cannot be opened, read or written, a write that loses a
 //!   race. A file that could not be had at one call is asked for again
 //!   at the next. The facts file is whole without this one.
-//! - **Nothing is written to, and nothing is removed of, a file that is
-//!   not this one.** The file carries this module's application id, set
-//!   with its table in the transaction that makes it. What stands at
-//!   the path is first read through a connection that cannot write, so
-//!   that telling whose it is recovers no interrupted write of
-//!   another's. A file that holds anything and does not carry the id —
-//!   another program's, or the facts file itself, where `derived` is a
-//!   link to the folder it is in — is left as it stands, and is a miss
-//!   at every call; so is one that cannot be read. One that carries the
-//!   id in another shape, or without its table, is emptied and made
-//!   again.
+//! - **A file not proven this one is never opened as a database, never
+//!   written and never removed.** The file carries this module's
+//!   application id, set with its table in the transaction that makes
+//!   it. Whose a file at the path is, is read from its first hundred
+//!   bytes as plain bytes: no connection is opened on it, so nothing of
+//!   it is recovered, nothing is made beside it, and no pragma reaches
+//!   it. A file is made only where none stands or the one that stands
+//!   holds no byte. Anything else that does not carry the id —
+//!   another program's, a file of notes, or the facts file itself,
+//!   where the path is a link to it — is left as it stands and is a
+//!   miss at every call. One that carries the id in another shape, or
+//!   whose table is not this build's, is emptied and made again.
 //! - **Any door may write it** (C124, the read-only door, opens the
 //!   *facts* read-only): a reader that derived something keeps it whether
 //!   or not it may write a fact, which is what lets the next reader, of
@@ -33,10 +34,12 @@
 //!   for holds one of their values whole, under that value's key.
 //! - **`Store::rebuild` drops it, or says it could not**: the one
 //!   remedy for a kept file a reader should not trust. It deletes every
-//!   row of a file that is ours. Where it cannot — another writer holds
-//!   the file, or what stands at the path is not ours or cannot be read
-//!   — the rebuild is an error that names the file and says what to do:
-//!   run it again, or move the file aside. It removes no file.
+//!   row of a file that is ours. Where it cannot, the rebuild is an
+//!   error that names the file and says what is so: that another holds
+//!   it and the rebuild is to be run again, or that what stands there
+//!   is not this store's kept file, and searches keep nothing while it
+//!   does. It removes no file and prescribes nothing about one that is
+//!   not ours.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -67,26 +70,54 @@ pub(crate) fn path_beside(facts: &Path) -> Option<PathBuf> {
     Some(facts.parent()?.join("derived").join(facts.file_name()?))
 }
 
-/// Whether the kept file's path names the facts file itself: `derived`
-/// a link to the folder it is in.
-fn is_the_facts(path: &Path, facts: &Path) -> bool {
-    match (std::fs::canonicalize(path), std::fs::canonicalize(facts)) {
-        (Ok(path), Ok(facts)) => path == facts,
-        _ => false,
+/// Whose the file at `path` is, read as plain bytes: SQLite's header
+/// holds the application id at its byte 68.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Whose {
+    /// None stands, or one that holds no byte: ours to make.
+    Nobodys,
+    Ours,
+    Anothers,
+}
+
+fn whose(path: &Path) -> std::io::Result<Whose> {
+    use std::io::Read;
+    let mut header = Vec::with_capacity(100);
+    match std::fs::File::open(path) {
+        Ok(file) => file.take(100).read_to_end(&mut header)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Whose::Nobodys),
+        Err(e) => return Err(e),
+    };
+    if header.is_empty() {
+        return Ok(Whose::Nobodys);
     }
+    let id = header
+        .get(68..72)
+        .and_then(|id| <[u8; 4]>::try_from(id).ok())
+        .map(i32::from_be_bytes);
+    Ok(
+        match header.len() == 100
+            && header.starts_with(b"SQLite format 3\0")
+            && id.map(i64::from) == Some(APPLICATION_ID)
+        {
+            true => Whose::Ours,
+            false => Whose::Anothers,
+        },
+    )
 }
 
 pub(crate) struct Derived {
     conn: Connection,
 }
 
-/// What a file says it is: its application id, its version, how many
-/// things its schema holds, and whether the table is among them.
+/// What a file a connection is open on says it is.
 #[derive(Clone, Copy)]
 struct Stamp {
     application: i64,
     version: i64,
+    /// How many things its schema holds.
     things: i64,
+    /// Its `kept` table is this build's, as written.
     table: bool,
 }
 
@@ -97,8 +128,8 @@ impl Stamp {
             version: conn.query_row("PRAGMA user_version", [], |r| r.get(0))?,
             things: conn.query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))?,
             table: conn.query_row(
-                "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'kept'",
-                [],
+                "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'kept' AND sql = ?1",
+                [SCHEMA.trim_end_matches(';')],
                 |r| r.get::<_, i64>(0),
             )? == 1,
         })
@@ -123,8 +154,8 @@ impl Derived {
     /// The file beside the facts at `facts`, made where none is; in
     /// memory beside an in-memory store. `Ok(None)` where there is no
     /// place of ours: the facts have no folder, or what stands at the
-    /// path is another's file, which is left as it stands. An error
-    /// where it could not be had this time.
+    /// path is not ours ([`whose`]), which is left as it stands. An
+    /// error where it could not be had this time.
     pub(crate) fn beside(facts: &Path) -> anyhow::Result<Option<Derived>> {
         let conn = if facts == Path::new(":memory:") {
             Connection::open_in_memory()?
@@ -135,46 +166,22 @@ impl Derived {
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir)?;
             }
-            if path.try_exists()? {
-                if is_the_facts(&path, facts) {
-                    return Ok(None);
-                }
-                // whose it is, read through a connection that cannot
-                // write: another's file is not ours to recover either,
-                // and one that needs recovering fails this read
-                let probe = Connection::open_with_flags(
-                    &path,
-                    rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
-                        | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
-                )?;
-                probe.busy_timeout(WRITE_WAIT)?;
-                let found = Stamp::of(&probe)?;
-                if !found.ours() && !found.empty() {
-                    return Ok(None);
-                }
+            if whose(&path)? == Whose::Anothers {
+                return Ok(None);
             }
             Connection::open(path)?
         };
         Ok(Derived::prepared(conn)?)
     }
 
+    /// `conn`, on a file that is ours or holds nothing, made ready.
     fn prepared(mut conn: Connection) -> rusqlite::Result<Option<Derived>> {
         conn.busy_timeout(WRITE_WAIT)?;
-        // read before anything is written: a file that is not ours and
-        // not empty is left exactly as it stands
-        let found = Stamp::of(&conn)?;
-        if !found.ours() && !found.empty() {
-            return Ok(None);
-        }
-        if found.empty() {
-            // WAL: a reader never waits on a writer, and a frame torn by
-            // a crash fails its checksum and is not read. Persistent, so
-            // set where the file is made.
-            conn.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))?;
-        }
-        if !found.ready() {
+        if !Stamp::of(&conn)?.ready() {
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            // read again under the lock: another reader may have made it
+            // read under the lock: another reader may have made it, and
+            // what was no byte when its bytes were read may be another's
+            // by now
             let found = Stamp::of(&tx)?;
             if !found.ours() && !found.empty() {
                 return Ok(None);
@@ -187,12 +194,18 @@ impl Derived {
                 for table in tables {
                     tx.execute_batch(&format!("DROP TABLE \"{}\";", table.replace('"', "\"\"")))?;
                 }
-                tx.execute_batch(SCHEMA)?;
+                // the id first: from this commit on the file says whose
+                // it is
                 tx.pragma_update(None, "application_id", APPLICATION_ID)?;
+                tx.execute_batch(SCHEMA)?;
                 tx.pragma_update(None, "user_version", DERIVED_VERSION)?;
             }
             tx.commit()?;
         }
+        // WAL: a reader never waits on a writer, and a frame torn by a
+        // crash fails its checksum and is not read. After the file is
+        // ours, and a no-op where it is WAL already.
+        conn.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         Ok(Some(Derived { conn }))
     }
@@ -330,36 +343,24 @@ impl crate::Store {
     }
 
     /// [`Store::forget_kept`], with why not, in words that name the file
-    /// and say what to do. `Ok` where every row of a kept file that is
+    /// and say what is so. `Ok` where every row of a kept file that is
     /// ours was deleted, and where the store has no place for one.
-    /// Nothing is removed and nothing not ours is written: what stands
-    /// at the path and is not ours, or cannot be read, is the person's
-    /// to move aside.
+    /// Nothing is removed, and nothing is said of what to do with a
+    /// file that is not ours: it is the person's.
     pub(crate) fn dropped(&self) -> anyhow::Result<()> {
-        let at = || match path_beside(&self.path) {
-            Some(path) => path.display().to_string(),
-            None => "the kept file".to_string(),
+        let Some(path) = path_beside(&self.path).filter(|_| self.path != Path::new(":memory:"))
+        else {
+            return self.with_derived(Derived::forget).map(|_| ());
         };
         match self.with_derived(Derived::forget) {
             Ok(Some(())) => Ok(()),
-            Ok(None) if path_beside(&self.path).is_none() => Ok(()),
-            // never "move it aside": the path names the facts
-            Ok(None)
-                if path_beside(&self.path).is_some_and(|path| is_the_facts(&path, &self.path)) =>
-            {
-                Err(anyhow::anyhow!(
-                    "{} is this store's facts file, reached through a link: remove the link \
-                     named `derived` beside the facts, and run the rebuild again",
-                    at()
-                ))
-            }
             Ok(None) => Err(anyhow::anyhow!(
-                "{} is not a file this store keeps: move it aside, and run the rebuild again",
-                at()
+                "{} is not this store's kept file, and searches keep nothing while it stands there",
+                path.display()
             )),
             Err(e) => Err(e.context(format!(
-                "{} could not be emptied: run the rebuild again, and move it aside if it stays so",
-                at()
+                "{} could not be emptied: run the rebuild again",
+                path.display()
             ))),
         }
     }
