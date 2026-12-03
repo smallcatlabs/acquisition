@@ -114,8 +114,8 @@ it is today.
       by the measured split: decode in `std::thread::scope` workers
       (`hindsight-1e.md`); the corpus forgotten at exit, in `acq
       search` alone; an item made once, where it is held
-      (`hindsight-1f.md`); the tables checked lazily; evaluation in
-      chunks.
+      (`hindsight-1f.md`); `acq` on mimalloc (C213); evaluation on
+      workers (`hindsight-1g.md`); the tables checked lazily.
    Step 3 decides: above 4 µs an item on one thread, sharing repeated
    strings moves ahead of step 4, and that comes to the lead.
 
