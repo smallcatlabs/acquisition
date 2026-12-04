@@ -161,11 +161,26 @@ link (stage 3).
 2. **One lock held through a body and its ingest** at 113,000 items,
    which holds every account's sends where the gate today holds to
    the body's end. The same spike.
-3. **The hand-over under kills**: a prototype against the bucketed
-   mock, many processes, kills and interrupts mid-send. No violation,
-   a probe after each kill and none after an interrupt.
-4. **The keychain read from an agent host's process**, and the one
+3. **The keychain read from an agent host's process**, and the one
    identifier: the owner's Mac.
+
+**Settled on Linux: the hand-over under kills**
+(`audits/hindsight-2026-12/poc/handover`, 392 lines of Rust, one
+route, run by the lead on 2026-12-03). Against the mock that counts
+in GGG's buckets, three runs of twelve processes: six kills and six
+interrupts, each proved to land with a response in flight; 229 GETs,
+no violation, 30 of 30 in the worst window; nine lifetimes, the
+three first and one after each kill, none after an interrupt, and
+nine HEADs. A process that takes the lock as a daemon does and sends
+past the hand-over ends the lifetime after it. The arms with a
+defect: no padding of the bucket, three violations; a `held`
+hand-over trusted, so no probe after a kill, one violation in three
+random runs and three in three where the killed GET is the one that
+fills a window, which the design's arm passes each time. What the
+random runs show is that a kill leaves the next sender one hit short
+and the next answer's headers correct it: the probe is owed only for
+the send that filled a window. It shows nothing of the rails, the
+tokens, the jobs, a second route, a boot, or another platform.
 
 ## Waiting on the owner's word
 

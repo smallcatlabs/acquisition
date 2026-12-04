@@ -23,14 +23,12 @@ has nothing it lacks, and a push follows each green gate.
 
 In order. A session takes the first item without a planning session.
 
-1. **The hand-over's prototype and its kill trial**, outside the
-   workspace under `audits/hindsight-2026-12/poc`, on Linux: the
-   design's third doubt. The third form was examined from outside by
-   the owner's standard and amended (`briefs/hindsight-4-design.md`,
-   its last section).
-2. **The spike on macOS and Windows** (a boot's identity, a clock
-   through a suspend, the lock held through an ingest).
-3. **Stage 3, the law as a library. Stage 4, a second way to send.
+1. **The spike on macOS and Windows**: a boot's identity, a clock
+   through a suspend, the lock held through an ingest. The hand-over
+   holds under kills on Linux
+   (`audits/hindsight-2026-12/poc/handover`; the design's "Settled
+   on Linux").
+2. **Stage 3, the law as a library. Stage 4, a second way to send.
    Stage 5, the flip.**
 
 Left, each an issue and none in the way: #453, #454, #455, and #457
