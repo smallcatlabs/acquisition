@@ -1,0 +1,15 @@
+[package]
+name = "kcprobe"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+# The daemon's own crate and its macOS feature, so an item is made and
+# read the way `acqd` makes and reads one.
+keyring = { version = "3", features = ["apple-native"] }
+
+[profile.release]
+debug = false
+
+# Stands alone: never a member of the workspace above it.
+[workspace]

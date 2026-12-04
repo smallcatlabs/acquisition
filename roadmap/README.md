@@ -23,11 +23,12 @@ has nothing it lacks, and a push follows each green gate.
 
 In order. A session takes the first item without a planning session.
 
-1. **The spike on macOS and Windows**: a boot's identity, a clock
-   through a suspend, the lock held through an ingest. The hand-over
-   holds under kills on Linux
-   (`audits/hindsight-2026-12/poc/handover`; the design's "Settled
-   on Linux").
+1. **What the spike left**, each named in the design's "Least sure":
+   the keychain under one identifier (a script on the owner's Mac,
+   `audits/hindsight-2026-12/poc/keychain`), a suspend and a restart
+   on a Linux guest he is making, a restart on his Mac. Settled
+   already: the hand-over under kills, the ingest under the lock, the
+   clocks on Windows and macOS.
 2. **Stage 3, the law as a library. Stage 4, a second way to send.
    Stage 5, the flip.**
 
@@ -38,8 +39,9 @@ Left, each an issue and none in the way: #453, #454, #455, and #457
 
 - **Who may start real sending with no daemon** (#458): today a person
   starts a real daemon and an agent only joins it.
-- On his Mac, when a second keychain reader exists: that two programs
-  signed under one identifier are one to the keychain.
+- On his Mac, in Terminal: `~/spike-hindsight/keychain/run.sh`, which
+  asks whether two programs signed under one identifier are one to
+  the keychain. And `bootclock` once more after his next restart.
 - Merging the branch to `main`, once (2026-12-03). His own use meets
   none of it before then: stage 1 gives `acq` another allocator
   (C213), a kept file beside each account's facts (C212) and a facts
