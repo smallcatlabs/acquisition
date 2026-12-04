@@ -80,8 +80,11 @@ power log), from one reading and no sleep forced:
   sleep, and `Instant`'s clock (`clock_uptime_raw`) does not.
 - `clock_monotonic`, which was not known, follows the wall clock's
   corrections and is not wanted.
-- `kern.bootsessionuuid` read the same on both runs. A restart was
-  not forced on the owner's machine; it is read at his next one.
+- **Across a restart** (the owner's, the same evening):
+  `kern.bootsessionuuid` read `6B08C408…` on three runs before it and
+  `13D2F369…` after, and every clock started again (98 s on each,
+  92 s on `clock_monotonic`), as predicted. `kern.uuid` did not
+  change: it names the kernel, not the boot.
 
 **Linux**: not run through a suspend or a restart, as said above.
 

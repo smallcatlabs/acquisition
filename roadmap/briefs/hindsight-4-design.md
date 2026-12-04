@@ -167,8 +167,8 @@ link (stage 3).
 ## Least sure, and what would settle each
 
 1. **A boot's identity and the clock, on three platforms.** Mostly
-   settled, below. Open: a sleep on Windows, a restart on macOS, and
-   Linux, each resting on its vendor's documentation.
+   settled, below. Open: a sleep on Windows, and Linux, each resting
+   on its vendor's documentation.
 2. **One lock held through a body and its ingest**, which holds every
    account's sends where the gate today holds to the body's end.
    Settled on Linux, below; a disk slower than an NVMe is not.
@@ -229,7 +229,8 @@ night's sleep that a daemon would have idled out of.
 - **macOS:** the continuous clock counts a sleep (13.4 hours ahead of
   `Instant`'s clock after 24 days up); `CLOCK_MONOTONIC` there is the
   wall clock less the boot time and is not wanted. The boot's uuid is
-  `kern.bootsessionuuid`, not yet read across a restart.
+  `kern.bootsessionuuid`: a restart changed it and started every
+  clock again.
 - **Windows:** a restart starts every clock again and steps a boot
   counter in the registry by one. The kernel's boot time is no
   identity: it moved an hour when the wall clock was stepped. A sleep
