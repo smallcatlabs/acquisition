@@ -109,9 +109,21 @@ session.
 `reset-tripwire`, in the hand-over, where a daemon's lasted until it
 idled out.
 
-**Work.** The jobs table stays. A process that waits on work sends
-it; a resident frontend sends while it lives; `submit` alone sends
-nothing (the owner, 2026-12-03).
+**Work.** The jobs table stays, and with it every stored job: a row
+outlives the process that made it, a restart and a boot, as it does
+today. What goes is only a process that is always there to send it.
+A process that waits on work sends it; a resident frontend sends
+while it lives; `submit` alone sends nothing (the owner, 2026-12-03).
+
+**A frontend with no face** (the owner's idea, 2026-12-03): a verb
+that stays and sends whatever the table holds, for a refresh of ten
+hours or an agent whose call timed out. It is one more frontend, the
+loop every waiting frontend already runs with no job of its own to
+wait for: no socket, no protocol, never started for anyone, never
+the only sender, and nothing fails for want of it. It keeps its
+connection to GGG while it lives. What it asks of the design is the
+rule the two racing applies already ask: a row is claimed under the
+lock before it is sent, and a dead claimant's row is free.
 
 ## The keychain on macOS
 
