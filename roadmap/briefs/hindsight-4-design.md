@@ -171,9 +171,9 @@ link (stage 3).
    and the continuous clock; Windows the interrupt time and a boot's
    identity, for which no reader is chosen, a fast startup among the
    cases.
-2. **One lock held through a body and its ingest** at 113,000 items,
-   which holds every account's sends where the gate today holds to
-   the body's end. The same spike.
+2. **One lock held through a body and its ingest**, which holds every
+   account's sends where the gate today holds to the body's end.
+   Settled on Linux, below; a disk slower than an NVMe is not.
 3. **The keychain read from an agent host's process**, and the one
    identifier: the owner's Mac.
 4. **What stops a process on Windows**, where a host's timeout is a
@@ -198,6 +198,19 @@ random runs show is that a kill leaves the next sender one hit short
 and the next answer's headers correct it: the probe is owed only for
 the send that filled a window. It shows nothing of the rails, the
 tokens, the jobs, a second route, a boot, or another platform.
+
+**Settled on Linux: the ingest under the lock**
+(`audits/hindsight-2026-12/poc/ingest`, run by the lead on
+2026-12-03, an NVMe under btrfs, a warm cache). The prediction,
+written first, was a record well under 50 ms that does not grow with
+the store. `Store::record` of a tab of 100 items into a store of
+113,000: a median of 3.4 ms unchanged and 5.2 ms with every item
+changed, 13.4 ms at worst. A full quad tab of 576 items: 17 to 32 ms,
+40.5 ms at worst. From 22,600 items to 113,000 the medians move by a
+third at most: the cost is the tab's, not the store's. A process that
+opens the store, records one tab and closes it spends 10 ms.
+Beside a round trip to GGG that is a few parts in a hundred of a
+hold. A cold cache made a first record 13 to 36 ms.
 
 ## Waiting on the owner's word
 
