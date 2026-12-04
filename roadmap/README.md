@@ -39,8 +39,6 @@ Left, each an issue and none in the way: #453, #454, #455, and #457
 
 ## Waiting on the owner
 
-- **Who may start real sending with no daemon** (#458): today a person
-  starts a real daemon and an agent only joins it.
 - Merging the branch to `main`, once (2026-12-03). His own use meets
   none of it before then: stage 1 gives `acq` another allocator
   (C213), a kept file beside each account's facts (C212) and a facts

@@ -284,14 +284,21 @@ night's sleep that a daemon would have idled out of.
 - **Linux:** `boot_id` and `CLOCK_BOOTTIME`, as the prototype reads
   them; not run through a suspend or a restart.
 
-## Waiting on the owner's word
+## Ruled by the owner: who may start real sending
 
-**Who may start real sending.** Today a person starts a real daemon
-from a terminal (C88) and an agent can only join one that is running.
-With no daemon an agent's process that can read the keyring could
-send on its own. The rule needs another form, and which is his: for
-one, a mark a person's own `acq` leaves, without which a headless
-process sends nothing real.
+Today a person starts a real daemon from a terminal (C88) and an
+agent can only join one that is running. With no daemon an agent's
+process that can read the keyring could send on its own. The owner,
+2026-12-03 (#458): "No checkpoint for real sends for now. as long as
+we have sufficient confidence in our ability to avoid rate limit
+violations and handle them appropriately when we do, the well
+designed, tested, and verified rate limiting protects us."
+
+So no mark and no gate: a process that holds the lock and the tokens
+sends, and what protects GGG is the limiter and the rails. It makes
+that confidence the flip's condition, and C88 is amended by ruling at
+stage 5. It rules the product. The rule for a session building it
+stands: every `acq` an agent runs here is in a mock world.
 
 ## What the examination changed
 
@@ -313,7 +320,7 @@ verdict counts connections) and both hold.
 - **Shared with the daemon, and left:** a block whose mark cannot be
   written to a full disk is unknown to the next process, as to a
   restarted daemon; a refresh whose answer is lost.
-- **His to rule:** who may start real sending.
+- **His to rule:** who may start real sending. Ruled since, above.
 - **Not known then, and said so by the examiner too:** that one
   identifier makes three programs one to the keychain. Measured
   since: it does.
