@@ -252,8 +252,43 @@ random runs and three in three where the killed GET is the one that
 fills a window, which the design's arm passes each time. What the
 random runs show is that a kill leaves the next sender one hit short
 and the next answer's headers correct it: the probe is owed only for
-the send that filled a window. It shows nothing of the rails, the
-tokens, the jobs, a second route, a boot, or another platform.
+the send that filled a window.
+
+**Settled on Linux: the block, the token and a second route under
+kills** (the same prototype grown to 678 lines; six predictions
+written first; the lead's own run on 2026-12-03, 217 s, every kill
+and pause proved to land, every control arm failing as it must).
+
+- *The block.* When the process that receives a block lives, the
+  mock receives nothing after it: 0 in two runs, with kills around
+  it. Killed between the answer and the mark, exactly one more
+  request reaches the block, the next sender's, which then marks it:
+  1 and 1. A daemon that crashes there sends the same one.
+- *The rotating token.* With the item read again under the lock, no
+  spent token is presented in any run, kills and interrupts
+  included: 0 across 37 processes. A kill between the token
+  endpoint's rotation and the save costs one spent token and a
+  login, then nothing more is sent: 1 and 1, reached two ways.
+  Without the re-read a spent token is presented with no kill at all.
+- *Two routes.* No violation on either; each lifetime probes each
+  route it uses once: 6 lifetimes, 12 HEADs.
+- *A kill between the lock and `held`.* The next sender inherits and
+  no lifetime starts: 8 kills, 2 lifetimes in 2 runs, both firsts.
+
+What the building decided that this paper had not said:
+
+- A sender writes its pid to the lock's file after `held`, not as it
+  takes the lock. As first built the prediction above failed: a kill
+  in that gap read as another holder and cost a probe.
+- A hold that sends nothing writes nothing.
+- A refresh is a send, under `held`. The gap that costs a login
+  opens when GGG rotates, before its answer arrives.
+- The margin before expiry at which a token is refreshed is one
+  constant for every build that shares an item, or one build
+  presents a token another has had revoked.
+
+Not shown: the rails' streaks and the 5xx halt, the jobs, a logout,
+a save the keyring refuses, two accounts, a boot, another platform.
 
 **Settled on Linux: the ingest under the lock**
 (`audits/hindsight-2026-12/poc/ingest`, run by the lead on
