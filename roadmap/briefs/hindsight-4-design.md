@@ -147,6 +147,51 @@ the drain. Stays: the limiter, the rails, the grants, the routes, the
 jobs table and the restart's rules, moved into a crate the frontends
 link (stage 3).
 
+**Measured** (2026-12-03, lines before a file's test module): the
+files that go hold 7,207 production lines, the client 3,285, the
+protocol 1,667, the daemon's server side 2,255. Not all of it goes:
+`start.rs` also builds the rails and runs the restore, and the law
+names some of the protocol's types. The audit's 10,000 counted the
+queue, which this form keeps. What moves into the crate is about
+11,750 by the reader's count below. The tests that go are not counted yet.
+
+## What the daemon holds, read from its code
+
+The claim that the hand-over is one value was put to the code by a
+reader (2026-12-03). It holds: everything the daemon knows of GGG is
+plain data behind three locks, the limiter's, the rails' and the
+session's, and no running timer carries a meaning the data lacks. A
+cooldown, a hold, a closure and a token's expiry are each a deadline
+read when asked. Between two sends, with one send a hold, all of it
+is still. What the reading found the design had not said:
+
+- **The value is to be made.** Five of its fields are instants, two
+  past and three deadlines to come, and none can be written as it
+  is. The rails' state mixes what is handed over, what `rails.json`
+  already keeps and what is one process's own.
+- **The 5xx halt keeps no time**, only its cause. "An hour" needs one.
+- **Every write to that state takes the lock**, not a send's alone:
+  `reset-tripwire`, a login's completion, a route degraded with
+  nothing sent.
+- **Two things a process keeps to itself today:** that a probe is
+  already queued (a row a restore drops), and that a write to the
+  queue failed, after which a daemon dispatches nothing. Both are the
+  jobs table's, with the two still to draw below.
+- **The knobs** are each process's environment, and one decides
+  whether a recorded trip is honoured. Which wins when two processes
+  disagree is not said.
+- **A connection a process.** A daemon keeps its connections to GGG;
+  a short-lived frontend opens one, with its handshake, each time it
+  runs. Nothing GGG has said bears on it, and nothing here measures
+  it.
+- **The mock world.** The mock GGG runs inside the daemon, with its
+  windows, its issued codes and its sessions in memory. With no
+  daemon each process would start its own, empty, and no mock world
+  would count across processes as GGG does. Every test and every
+  agent's shell is a mock world. To draw before stage 3: the mock's
+  state as a file under the world's lock, or the mock as a process a
+  harness starts.
+
 ## The seventeen findings, under this form
 
 - **Gone with the shared history:** the stepped clock, the ledger's

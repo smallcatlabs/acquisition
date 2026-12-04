@@ -28,7 +28,10 @@ In order. A session takes the first item without a planning session.
    Settled already: the hand-over under kills,
    the ingest under the lock, the clocks on Windows and macOS, the
    keychain under one identifier.
-2. **Stage 3, the law as a library. Stage 4, a second way to send.
+2. **To draw before stage 3**, from the design's "What the daemon
+   holds": where the mock GGG lives with no daemon to host it, and
+   the hand-over's value as a type.
+3. **Stage 3, the law as a library. Stage 4, a second way to send.
    Stage 5, the flip.**
 
 Left, each an issue and none in the way: #453, #454, #455, and #457
