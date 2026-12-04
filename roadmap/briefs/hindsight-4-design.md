@@ -156,13 +156,30 @@ link (stage 3).
 
 ## Least sure, and what would settle each
 
-1. **A boot's identity and a suspend-proof clock on three
-   platforms.** A spike.
+1. **A boot's identity and the clock, on three platforms.** What is
+   required is less than a clock that counts through a suspend: a
+   reading that never runs ahead of real time within a boot, and one
+   boot told from the next. The daemon's clock (`Instant`) stops
+   through a suspend on Linux and macOS, so a daemon that sleeps with
+   its laptop takes old hits for young and waits longer than it must,
+   which wrongs nobody. Counting through a suspend saves that wait,
+   and it is worth more here, where the state outlives a night's
+   sleep that a daemon would have idled out of: wanted, not required.
+   A reader that errs toward "another boot" costs one HEAD. To test
+   by a reboot and a suspend on each: Linux `boot_id` and
+   `CLOCK_BOOTTIME` (the prototype's); macOS `kern.bootsessionuuid`
+   and the continuous clock; Windows the interrupt time and a boot's
+   identity, for which no reader is chosen, a fast startup among the
+   cases.
 2. **One lock held through a body and its ingest** at 113,000 items,
    which holds every account's sends where the gate today holds to
    the body's end. The same spike.
 3. **The keychain read from an agent host's process**, and the one
    identifier: the owner's Mac.
+4. **What stops a process on Windows**, where a host's timeout is a
+   kill and nothing like an interrupt reaches a child: how often a
+   stop lands inside a hold there, each one a HEAD and one row
+   judged.
 
 **Settled on Linux: the hand-over under kills**
 (`audits/hindsight-2026-12/poc/handover`, 392 lines of Rust, one
