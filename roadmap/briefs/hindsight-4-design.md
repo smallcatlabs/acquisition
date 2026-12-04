@@ -126,8 +126,18 @@ Three programs under three identifiers would be three prompts an
 account, once. Signed under one identifier they carry one
 requirement, and the keychain cannot tell one from a rebuild of
 another: no code is consolidated, and an item that trusts `acqd`
-today asks nothing at the flip. *Inferred* from the rebuild's result;
-confirmed by signing a second reader so, on the owner's Mac.
+today asks nothing at the flip. Measured on the owner's Mac
+(`audits/hindsight-2026-12/poc/keychain`, 2026-12-03): a second
+program of other code and another hash, signed by the team under the
+first's identifier, read the first's item in 8 ms with no prompt, and
+did so as another program's child; the same code under another
+identifier was asked. Every program that reads the keychain is
+therefore signed under one identifier, `com.smallcatlabs.acqd`.
+
+One cost: over ssh the keychain refuses everything ("User interaction
+is not allowed"), so a frontend started from an ssh session on a Mac
+keeps no token. A daemon started from one cannot either; what goes is
+joining, over ssh, a daemon a person started at the screen.
 
 ## What goes and what stays
 
@@ -162,8 +172,9 @@ link (stage 3).
 2. **One lock held through a body and its ingest**, which holds every
    account's sends where the gate today holds to the body's end.
    Settled on Linux, below; a disk slower than an NVMe is not.
-3. **The keychain read from an agent host's process**, and the one
-   identifier: the owner's Mac.
+3. **The keychain under one identifier.** Settled on the owner's
+   Mac, above. An agent host's real process was not the parent in the
+   test, another program was.
 4. **What stops a process on Windows**, where a host's timeout is a
    kill and nothing like an interrupt reaches a child: how often a
    stop lands inside a hold there, each one a HEAD and one row
@@ -257,5 +268,6 @@ verdict counts connections) and both hold.
   written to a full disk is unknown to the next process, as to a
   restarted daemon; a refresh whose answer is lost.
 - **His to rule:** who may start real sending.
-- **Not known, and said so by the examiner too:** that one identifier
-  makes three programs one to the keychain.
+- **Not known then, and said so by the examiner too:** that one
+  identifier makes three programs one to the keychain. Measured
+  since: it does.
