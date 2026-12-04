@@ -1,0 +1,12 @@
+[package]
+name = "bootclock"
+version = "0.0.0"
+edition = "2021"
+
+# No dependency at all: it must build on a machine with no registry.
+
+[profile.release]
+debug = false
+
+# Stands alone: never a member of the workspace above it.
+[workspace]
