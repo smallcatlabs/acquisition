@@ -28,17 +28,17 @@ In order. A session takes the first item without a planning session.
    Settled already: the hand-over under kills,
    the ingest under the lock, the clocks on Windows and macOS, the
    keychain under one identifier.
-2. **To draw before stage 3**, from the design's "What the daemon
-   holds": where the mock GGG lives with no daemon to host it, and
-   the hand-over's value as a type.
-3. **Stage 3, the law as a library. Stage 4, a second way to send.
-   Stage 5, the flip.**
+2. **The owner's choice among three ways** (the design's "Three ways
+   from here"): many engines under a lock per send, one engine at a
+   time hosted by a frontend, or the daemon as it is. Nothing is
+   built on any until he chooses.
 
 Left, each an issue and none in the way: #453, #454, #455, and #457
 (a block is recorded a world while the real lock is an OS user's).
 
 ## Waiting on the owner
 
+- The choice among the three ways, above.
 - Merging the branch to `main`, once (2026-12-03). His own use meets
   none of it before then: stage 1 gives `acq` another allocator
   (C213), a kept file beside each account's facts (C212) and a facts
