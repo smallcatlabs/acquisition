@@ -312,6 +312,82 @@ that confidence the flip's condition, and C88 is amended by ruling at
 stage 5. It rules the product. The rule for a session building it
 stands: every `acq` an agent runs here is in a mock world.
 
+## The engine and its shell
+
+Stage 3 was to lift the law out of the daemon's crate. Two readings
+of the code (2026-12-03) say the cut is on the other side.
+
+**Lifting the law is no move.** The choke point and the token code
+name each other; the limiter's 4,900 lines of tests hang on the mock
+and on seams a crate's boundary hides; a dozen rulings and four of
+the architecture's checks name the files by path. Followed to where
+a frontend could use it, the lift moves five lines in six of the
+crate.
+
+**The crate is already the library.** It is an engine (the `Daemon`
+value and all it needs, about 15,000 lines) and a shell (the socket,
+the frames, the connection loop, the idle exit, start-up: about
+2,000 to delete and 400 to rewrite). The engine names the shell in
+seven small places. A request is a function, `handle_request`, from
+the protocol's `Request` to its `Response`, and it takes nothing
+from a connection. The daemon's own tests run the engine in the
+caller's process with no socket, for every request kind: about 240
+tests. The client has one seam where a request goes out. Deleted
+with the shell would be about 5,600 production lines (the client's
+3,200, the shell's 2,000, the protocol's wire 400) and about 5,700
+lines of tests that are the shell's alone.
+
+**But the engine is written to be alone in its world**, and a second
+one at the same time, which is what this paper's form asks for,
+breaks it in these places, each read from the code:
+
+- job ids are counted in memory and written by `INSERT OR REPLACE`:
+  two engines overwrite each other's rows;
+- a restore takes every open row for a dead owner's;
+- the jobs are mirrored in memory, so one engine answers for
+  another's with stale rows;
+- `rails.json` is read once and written whole from memory: the second
+  engine never sees the first's block, and its next write erases it;
+- the gate and the limiter are a process's own (this paper's lock and
+  hand-over);
+- the tokens are read once and held (this paper's re-read);
+- `accounts.json` is loaded, changed and saved with no lock between
+  processes;
+- the log and the journal are rotated by whoever starts.
+
+The facts store alone is built for two writers. This form answered
+three of the eight and left the jobs "to draw". Each of the others
+is a place where a bug corrupts a record or sends twice.
+
+## Three ways from here
+
+The owner's to weigh; the lead has built on none of them.
+
+1. **Many engines, as this paper has it.** Each frontend hosts one;
+   the lock is per send; all eight places above are rewritten to
+   read and write under it. Deletes the most, about 5,600 lines,
+   adds the hand-over and the eight rewrites, and rests GGG's
+   protection on a new mechanism.
+2. **One engine at a time, hosted by a frontend.** The world's lock
+   stays a lifetime's, as today, so every assumption above holds
+   unchanged. The frontend that finds it free hosts the engine in
+   its own process and listens; one that finds it held connects, as
+   to a daemon; when a host ends, a connected frontend takes the
+   lock and restores, by the restart's own code. A clean exit may
+   leave the limiter's state for the next host, which then saves
+   probes and protects nothing: left out, everything is still right.
+   Deletes the second program, the lazy start, replacement and the
+   idle exit, and keeps the socket and the protocol: perhaps half as
+   many lines, not counted yet. The owner's frontend with no face is
+   a host that stays.
+3. **The daemon as it is**, the hand-over's and the spike's findings
+   kept for what they taught.
+
+What the measurements of this day say for each: the hand-over holds
+under kills, so the first is possible; the lines it saves have
+shrunk at each count, from 10,000 to 7,200 to 5,600 before what it
+adds; and every reading has added to what it must rewrite.
+
 ## What the examination changed
 
 Codex, read-only, at `9bc4d330`, by the owner's standard. It would
