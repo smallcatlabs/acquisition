@@ -377,16 +377,31 @@ The owner's to weigh; the lead has built on none of them.
    leave the limiter's state for the next host, which then saves
    probes and protects nothing: left out, everything is still right.
    Deletes the second program, the lazy start, replacement and the
-   idle exit, and keeps the socket and the protocol: perhaps half as
-   many lines, not counted yet. The owner's frontend with no face is
-   a host that stays.
+   idle exit, and keeps the socket and the protocol. The owner's
+   frontend with no face is a host that stays. **Costed from the code
+   since, and it is no simplification:** it deletes 1,700 to 2,000
+   production lines and asks for 1,100 to 2,000 written (a host that
+   lives inside a frontend, a new door, waits that resume across a
+   takeover, a check of the engine's build), and one question decides
+   its behaviour. If a one-shot `acq` may host, every command is a
+   lifetime: a script of a hundred calls makes a hundred HEADs a
+   route where the daemon's idle hour makes one, `league` is sent
+   blind each time, and the takeover is a path walked daily. If it
+   may not, this is the daemon with "start the host" where the lazy
+   start was. What it showed is what the daemon's lifecycle is for:
+   the idle hour is the limiter's memory between short runs, and
+   replacement is how a fix to the engine reaches every frontend at
+   once.
 3. **The daemon as it is**, the hand-over's and the spike's findings
    kept for what they taught.
 
 What the measurements of this day say for each: the hand-over holds
-under kills, so the first is possible; the lines it saves have
-shrunk at each count, from 10,000 to 7,200 to 5,600 before what it
-adds; and every reading has added to what it must rewrite.
+under kills, so the first is possible, and it alone keeps the
+limiter's memory between short runs with no process to hold it; the
+lines it saves have shrunk at each count, from 10,000 to 7,200 to
+5,600 before what it adds; every reading has added to what it must
+rewrite; and the second is a wash. So the choice is between the
+first and the third.
 
 ## What the examination changed
 
