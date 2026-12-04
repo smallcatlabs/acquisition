@@ -156,21 +156,9 @@ link (stage 3).
 
 ## Least sure, and what would settle each
 
-1. **A boot's identity and the clock, on three platforms.** What is
-   required is less than a clock that counts through a suspend: a
-   reading that never runs ahead of real time within a boot, and one
-   boot told from the next. The daemon's clock (`Instant`) stops
-   through a suspend on Linux and macOS, so a daemon that sleeps with
-   its laptop takes old hits for young and waits longer than it must,
-   which wrongs nobody. Counting through a suspend saves that wait,
-   and it is worth more here, where the state outlives a night's
-   sleep that a daemon would have idled out of: wanted, not required.
-   A reader that errs toward "another boot" costs one HEAD. To test
-   by a reboot and a suspend on each: Linux `boot_id` and
-   `CLOCK_BOOTTIME` (the prototype's); macOS `kern.bootsessionuuid`
-   and the continuous clock; Windows the interrupt time and a boot's
-   identity, for which no reader is chosen, a fast startup among the
-   cases.
+1. **A boot's identity and the clock, on three platforms.** Mostly
+   settled, below. Open: a sleep on Windows, a restart on macOS, and
+   Linux, each resting on its vendor's documentation.
 2. **One lock held through a body and its ingest**, which holds every
    account's sends where the gate today holds to the body's end.
    Settled on Linux, below; a disk slower than an NVMe is not.
@@ -211,6 +199,33 @@ third at most: the cost is the tab's, not the store's. A process that
 opens the store, records one tab and closes it spends 10 ms.
 Beside a round trip to GGG that is a few parts in a hundred of a
 hold. A cold cache made a first record 13 to 36 ms.
+
+**Mostly settled: the clock and the boot**
+(`audits/hindsight-2026-12/poc/bootclock`, no dependency, run by the
+lead on 2026-12-03 on a Windows 11 guest and the owner's Mac). What
+is required is less than the first doubt asked. The daemon's clock
+(`Instant`) stops through a suspend on Linux and macOS, so a daemon
+that sleeps with its laptop takes old hits for young and waits longer
+than it must, which wrongs nobody. And a clock that counts from boot
+errs the same way across a boot nobody noticed: the elapsed time
+comes out short by the gap between the boots, or negative, which is
+itself the sign of one. So the hand-over's reading needs only never
+to run ahead of real time, and a boot's identity is for one case: a
+loss of power, after which the file may be older than the last sends.
+Counting through a suspend is wanted, since the state outlives a
+night's sleep that a daemon would have idled out of.
+
+- **macOS:** the continuous clock counts a sleep (13.4 hours ahead of
+  `Instant`'s clock after 24 days up); `CLOCK_MONOTONIC` there is the
+  wall clock less the boot time and is not wanted. The boot's uuid is
+  `kern.bootsessionuuid`, not yet read across a restart.
+- **Windows:** a restart starts every clock again and steps a boot
+  counter in the registry by one. The kernel's boot time is no
+  identity: it moved an hour when the wall clock was stepped. A sleep
+  hung the guest on waking and was not measured; hibernation and fast
+  startup the guest does not offer.
+- **Linux:** `boot_id` and `CLOCK_BOOTTIME`, as the prototype reads
+  them; not run through a suspend or a restart.
 
 ## Waiting on the owner's word
 
