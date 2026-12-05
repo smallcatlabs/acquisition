@@ -1,16 +1,20 @@
 # Hindsight — the programme of branch `hindsight`
 
 Read this before any work on this branch. The evidence it rests on is
-`audits/hindsight-2026-12/README.md`.
+`audits/hindsight-2026-12/README.md`. **The programme is closed: it
+ended at stage 2 on 2026-12-05**, and what is left is the owner's
+merge.
 
 ## Goal
 
 The same Acquisition with two things changed: an ask no longer
 derives the corpus, and a refresh spends its requests where a change
-is most likely. A third, no separate daemon between a frontend and
-GGG, is stages 3 to 5: stopped after two designs, and reopened by the
-owner in a third. Every answer a user or an agent gets today stays the same unless a
-stage says otherwise in its close.
+is most likely. Both are built (stages 1 and 2). A third, no separate
+daemon between a frontend and GGG, was stages 3 to 5. It was designed
+in three forms, attacked or examined from outside each time, trialled
+under kills and costed from the code, and it is not built: the owner
+chose the daemon on 2026-12-05. Every answer a user or an agent gets
+today stays the same unless a stage says otherwise in its close.
 
 ## Who decides
 
@@ -29,6 +33,9 @@ because a mistake in them cannot be taken back:
   daemon or a real-mode send; every `acq` an agent runs is in a mock
   world (the mock-session skill).
 - His real store and his keyring. No agent reads or writes either.
+  For the spike of 2026-12-03 he opened his store to be read, and
+  his Mac's keychain to one test he ran himself; neither was leave to
+  send.
 - What reaches `main`. This branch is offered to it; he merges.
 
 ## What holds at every commit
@@ -74,29 +81,60 @@ new way answers as the old way did.
    the plan or less. *Oracle:* the planner's own plan, record, replan
    loop. *Done when* a plan cut at N holds the N first-ranked actions
    and the daemon is unchanged.
-3. **The law as a library.** The limiter, the rails, the token grants
-   and the routes move out of the daemon's binary into a crate it
-   links. *Oracle:* the existing tests, unedited but for paths.
-4. **A second way to send, beside the first.** A frontend's verbs gain
-   a backend with no daemon: one OS lock every sender takes, the
-   limiter's history and a durable set of wanted targets in the world,
-   a lease a person's login writes that lets a headless process send
-   until it lapses, and a mock provider whose state is a file. Mock
-   only, chosen by a knob. *Oracle:* the frontends' whole test corpus,
-   run against both backends, and the kill trial as a gate test (many
-   processes, SIGKILL mid-send, a mock that counts in buckets: no
-   violation, no spent token reused). *Done when* both pass on Linux,
-   Windows and macOS.
-5. **The flip.** The new backend becomes the mock's default; the owner
-   runs one live rung; then the daemon, the client and the protocol
-   crates are deleted. *Done when* the gate is green without them and
-   the close says how many lines went.
 
-**Stages 3 to 5 wait on stage 4's design** (`hindsight-4-design.md`).
-Two forms of it stood no outside attack and the lead stopped the
-stage; the owner reopened it on 2026-12-03, and its third form is
-weighed as he said: against bugs and network hiccups, by how likely
-each is, not against an adversary. Stages 0 to 2 stand without them.
+**Stages 3 to 5 are not built**, on this branch or any other (the
+owner, 2026-12-05). They were to lift the limiter, the rails, the
+token grants and the routes into a crate of their own; to give a
+frontend a second way to send, with no daemon, beside the first; and
+then to delete the daemon, the client and the protocol crates. What
+was learned in place of building them is
+`hindsight-4-design.md`, whose last sections say how it ended:
+
+- Two forms of the design shared the limiter's history among
+  processes and stood no outside attack. The lead stopped the stage
+  (`32f44337`) and the owner reopened it on 2026-12-03, to be weighed
+  against bugs and network hiccups by how likely each is.
+- The third form, a takeover is a restart, held: a prototype of its
+  hand-over passed every prediction under kills, on Linux.
+- Read from the code, what it would save shrank from 22,000 lines to
+  a net 2,500 to 3,900 production lines, and what it would rewrite
+  grew to eight places where the daemon assumes it is alone in its
+  world, five with no trial behind them. The lift of stage 3 is no
+  move: the choke point and the token code name each other.
+- The lead recommended the daemon and the owner chose it.
+
+## What a programme after this one takes from here
+
+The owner's next programme keeps the daemon and investigates a much
+simpler one. It is not this programme's to design; it starts from
+this branch's tip. So that its reader finds them:
+
+- **The kill trial and the mock that counts in buckets:**
+  `audits/hindsight-2026-12/poc/handover` (`trial_handover.py`,
+  `mock_handover.py`, the prototype and a README of every arm and
+  control), and the first of each beside it, `poc/trial_limiter.py`
+  and `poc/mock_ggg.py`.
+- **What the daemon holds in memory about GGG**, read from its code:
+  `hindsight-4-design.md`, "What the daemon holds, read from its
+  code".
+- **The engine and its shell:** the same paper's section of that
+  name, with the seven places the engine names its shell, each with
+  its file and line, and the eight places it assumes it is alone.
+- **Why the limiter does not lift into a crate as it stands:** there
+  too, with the cycle and the test seams by file and line.
+- **A check with no caller.** Stage 2 moved the request budget to
+  where a plan is compiled (C42). The daemon still judges
+  `max_requests` at an apply's admission
+  (`crates/acquisition-daemon/src/daemon/kinds.rs`, the `apply`
+  admission check), and no frontend sends it one any more.
+- **The measurements:** an ingest under a lock (`poc/ingest`), the
+  clocks and a boot's identity on Windows and macOS (`poc/bootclock`),
+  the keychain under one identifier (`poc/keychain`).
+- **The owner's word on who may start real sending**, and the
+  condition he accepted with it: the same paper, "Ruled by the
+  owner", and #458.
+- **#457** (a block is recorded a world while the real lock is an OS
+  user's) is in the daemon's area and passes to it.
 
 **Held, each with what would bring it in:** columns read in place of
 derived items (stage 1 missing its bar); a learned per-tab change rate
@@ -132,8 +170,10 @@ answer to the three-valued logic it would otherwise re-decide).
   standing prompt). A finding taken becomes a failing test before its
   fix; one not taken is named with its reason in the fix's message. The
   review's text is not committed: the test and the message are its
-  record. Three rounds that still find faults mean the step is too big,
-  and the lead cuts it.
+  record. The three examinations of stage 4's design are the
+  exception, saved under `roadmap/reviews/`, because the stage was
+  never built and no test carries them. Three rounds that still find
+  faults mean the step is too big, and the lead cuts it.
 - **Decisions live where they bind.** A property is a test and the doc
   comment beside the code; no new numbered ruling is written for a
   mechanism. A registry entry this branch makes false is amended or
@@ -150,4 +190,5 @@ answer to the three-valued logic it would otherwise re-decide).
 - If he chooses, one read-only script over a copy of his store that
   says how often a changed tab's listed count moved. Stage 2's order
   does not wait on it; the held change rate does.
-- Merging the branch to `main`, at the programme's end.
+- Merging the branch to `main`, once. The programme has ended, so it
+  waits on nothing else here.

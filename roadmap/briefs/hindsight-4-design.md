@@ -1,7 +1,11 @@
 # hindsight-4-design — Sending with no daemon
 
 The design of stage 4 of `roadmap/briefs/hindsight.md`, in its third
-form. It is no brief: each step built from it gets one.
+form. **It is not built and will not be.** The owner chose the daemon
+on 2026-12-05 ("The choice", near the end), and this paper is the
+record of what was designed, measured and read on the way there. A
+programme that follows keeps the daemon and looks for a much simpler
+one; what it takes from here is listed in `hindsight.md`.
 
 **Where it stands.** Two earlier forms were attacked from outside and
 the lead stopped the stage (`32f44337`, which holds both forms' last
@@ -114,6 +118,10 @@ outlives the process that made it, a restart and a boot, as it does
 today. What goes is only a process that is always there to send it.
 A process that waits on work sends it; a resident frontend sends
 while it lives; `submit` alone sends nothing (the owner, 2026-12-03).
+That was his answer for a design with no daemon, to whether it gave
+up jobs that outlive a restart. It decides nothing for a daemon that
+stays: whether such a daemon keeps its queue on disk or in memory is
+open, and his to rule (2026-12-05).
 
 **A frontend with no face** (the owner's idea, 2026-12-03): a verb
 that stays and sends whatever the table holds, for a refresh of ten
@@ -224,8 +232,10 @@ is still. What the reading found the design had not said:
 ## Least sure, and what would settle each
 
 1. **A boot's identity and the clock, on three platforms.** Mostly
-   settled, below. Open: a sleep on Windows, and Linux, each resting
-   on its vendor's documentation.
+   settled, below. Never run: a sleep on Windows, and a suspend and a
+   restart on Linux, each resting on its vendor's documentation. No
+   longer owed (2026-12-05): no hand-over will read a clock, and the
+   Linux guest the readings waited for need not be made.
 2. **One lock held through a body and its ingest**, which holds every
    account's sends where the gate today holds to the body's end.
    Settled on Linux, below; a disk slower than an NVMe is not.
@@ -235,7 +245,7 @@ is still. What the reading found the design had not said:
 4. **What stops a process on Windows**, where a host's timeout is a
    kill and nothing like an interrupt reaches a child: how often a
    stop lands inside a hold there, each one a HEAD and one row
-   judged.
+   judged. Never counted, and no longer owed (2026-12-05).
 
 **Settled on Linux: the hand-over under kills**
 (`audits/hindsight-2026-12/poc/handover`, 392 lines of Rust, one
@@ -347,6 +357,26 @@ that confidence the flip's condition, and C88 is amended by ruling at
 stage 5. It rules the product. The rule for a session building it
 stands: every `acq` an agent runs here is in a mock world.
 
+**Extended to the daemon that stays** (the owner's word, carried to
+the lead on 2026-12-05 in a message he sent from another of his
+sessions). The ruling above was given for a design with no daemon,
+and he now holds it for the daemon too: he wants no rule about who
+may start real sending. Logging in is the person's act of consent,
+and after it any frontend, the MCP among them, may start a real
+daemon; the limiter and the rails are what protect GGG. With it he
+accepted one condition: the rule that every `acq` a building session
+runs is in a mock world stands, and the programme that follows is to
+find a guard for it in the structure, one that does not lean on the
+terminal check.
+
+Nothing is changed by this record. No code moves and no ruling is
+amended here: the terminal check (C88) and the MCP's spawn rule (C13)
+stand as written until the following programme amends them, in the
+step that removes what they describe. Until then an agent's shell
+starts no real daemon and `acq-mcp` starts none in real mode. The
+work's home is #458, closed on 2026-12-03 when the first ruling was
+recorded and opened again at this close.
+
 ## The engine and its shell
 
 Stage 3 was to lift the law out of the daemon's crate. Two readings
@@ -358,6 +388,47 @@ and on seams a crate's boundary hides; a dozen rulings and four of
 the architecture's checks name the files by path. Followed to where
 a frontend could use it, the lift moves five lines in six of the
 crate.
+
+The owner had agreed to this step on 2026-12-03, before the reading:
+"i agree with you ridea to lift the rate limiting into it's own
+library". The lead had called it worth doing either way and the
+truest test of whether the state is one value. The reading came
+after, and the step is set aside with the rest (2026-12-05). Its
+evidence, under `crates/acquisition-daemon/src/`, lines as at
+`df8ecb68`:
+
+- *The cycle.* The choke point's `Bearer` trait names
+  `crate::auth::Secret` (`ratelimit/choke.rs:35,37`) and its sends
+  call `Secret::authorize` (`choke.rs:674,1163`); `auth.rs:15`
+  imports `ChokePoint`, `SendError` and `Wanted` to send its token
+  requests. Two modules of one crate may name each other, and two
+  crates may not. Moving `Secret` across with the choke point is no
+  way out: `auth.rs` reads a token's text through `expose`
+  (`auth.rs:62`), private to that file, and a public one ends the
+  property that one file alone reads a token, which invariant 5's
+  tests there pin. Every other production import of the set points
+  inside it, or at the protocol, the store or the transport.
+- *The tests.* `ratelimit/tests/spec.rs`, 4,871 lines, is a child
+  module of `ratelimit` and goes where the choke point goes. It
+  drives the mock (`crate::mockggg`, at `:94`, `:2809`, `:3057`),
+  the test transport and its parking clock (`:16`, `:17`), the rails
+  and the token code. The seams the daemon's builder and its tests
+  reach are `#[cfg(test)]` items (`ChokePoint::with_transport`,
+  `choke.rs:286`; `carried_by`, `:298`; `eta_for`, `:438`;
+  `PACING_FLOOR`, `ratelimit.rs:53`), and such an item is not there
+  for another crate. The usual remedy, a cargo feature for test
+  support, gives the test build another feature graph than the plain
+  build's, so a test run writes another `acqd`: the gate's `features`
+  stage refuses it, for what its `artifacts` stage holds, that a
+  test run leaves the executables the plain build writes (C84, the
+  artifact mismatch; `tools/gate.sh`).
+- *The routes.* `daemon/routes.rs` is one `impl Daemon`, so its
+  tables are rewritten as free items, not moved.
+- *The names.* About a dozen rulings' *Pinned* lines, and checks 5,
+  11, 12 and 15 of `tools/arch-check.sh`, name these files by path
+  (the reader's count; the lead did not recount it).
+- *The size.* Followed through, about 11,750 lines move and about
+  2,255 stay.
 
 **The crate is already the library.** It is an engine (the `Daemon`
 value and all it needs, about 15,000 lines) and a shell (the socket,
@@ -371,6 +442,43 @@ tests. The client has one seam where a request goes out. Deleted
 with the shell would be about 5,600 production lines (the client's
 3,200, the shell's 2,000, the protocol's wire 400) and about 5,700
 lines of tests that are the shell's alone.
+
+The seven places the engine names its shell, each small (paths under
+`crates/acquisition-daemon/src/`, lines as at `df8ecb68`, with the
+reader's word on how each would turn round):
+
+1. `daemon/queue.rs:1223`: a submit calls `refuse_while_stopping`
+   (`daemon/server.rs:575`), which reads `exit.begun()` and also
+   `connections.claimed()`, the idle exit's claim (`server.rs:578`).
+   The engine would own a "stopping" flag that the shell's claim
+   sets.
+2. `daemon/queue.rs:1238` and `daemon/entry.rs:223` call
+   `mark_activity` (`daemon.rs:1616`), a stamp only the idle verdict
+   reads. Dropped, or a hook.
+3. `daemon/dispatch.rs:69` and `:195` read `self.exit.begun()`.
+   `Exit` (`daemon.rs:239`) also carries the thread that ends the
+   process at the drain's bound and the channel to the life's
+   driver. Split into the engine's bit and the shell's rest.
+4. `daemon/queue.rs:264`: the fault marker has no path unless the
+   daemon has a world, and `Builder::world` (`daemon.rs:1277`) sets
+   the world, the store's folder and the socket together and asks
+   for a `BoundSocket`. The door binds a real listener only to have
+   a world (`daemon/tests/door.rs:870-876`).
+5. `handle_request`'s two status answers read the shell's state:
+   the idle knob (`server.rs:474`), the open connections (`:475`,
+   `:507`) and the process's id (`:469`, `:502`). They are fields of
+   the protocol's status.
+6. `Daemon.socket_path` is an `Option<BoundSocket>`
+   (`daemon.rs:1109`), a type of `endpoint.rs`; the exit removes the
+   socket by it (`server.rs:671`, `start.rs:245`).
+7. The rails' journal header names the executable's hash, set from
+   the shell's artifact (`start.rs:468`).
+
+Beside them: the engine has no public face. `Daemon::builder` and
+`Builder` are private (`daemon.rs:1181`, `:1208`), its methods are
+`pub(super)`, and the builder's transport knob exists only under
+`#[cfg(test)]`. The shell reads the engine's shared fields directly,
+not through methods.
 
 **But the engine is written to be alone in its world**, and a second
 one at the same time, which is what this paper's form asks for,
@@ -396,7 +504,8 @@ is a place where a bug corrupts a record or sends twice.
 
 ## Three ways from here
 
-The owner's to weigh; the lead has built on none of them.
+The owner's to weigh. He chose the third on 2026-12-05 ("The
+choice", below), and nothing was built on any of them.
 
 1. **Many engines, as this paper has it.** Each frontend hosts one;
    the lock is per send; all eight places above are rewritten to
@@ -437,6 +546,84 @@ lines it saves have shrunk at each count, from 10,000 to 7,200 to
 5,600 before what it adds; every reading has added to what it must
 rewrite; and the second is a wash. So the choice is between the
 first and the third.
+
+### The choice
+
+**The daemon stays** (the owner, carried to the lead on 2026-12-05 in
+a message he sent from another of his sessions). The third way.
+Stages 3 to 5 are not built, on this branch or any other.
+
+His reasons, as that message gives them: the lead's recommendation,
+next, and the other session's reading that the daemon's weight is in
+its guarantees, not in its being a process. A programme that follows
+this one keeps the daemon and investigates a much simpler one. That
+session estimated such a daemon removes about half of "the 27,000
+production lines of the daemon, client and protocol crates", and
+said the figure is an estimate from file sizes, not a count. By the
+lead's count at `df8ecb68` the three crates hold about 22,600
+production lines (the daemon 17,679, the client 3,295, the protocol
+1,671: lines outside a test folder and before a file's own test
+module) and 57,540 with their tests, so the half is of a smaller
+number than the message had.
+
+**What the lead recommended, and how it came there.** To keep the
+daemon. Asked on 2026-12-03 whether the form was simpler, better
+designed, faster and easier for agents, the lead had answered: simpler,
+with the caveat that the guarantee becomes an agreement over a file;
+a trade in design, background work lost for one program to ship;
+about the same speed; easier to build and mixed to use; and "enough
+to keep going", with the lift of the law first. That answer was
+given at about 7,000 lines saved and before the code was read for
+the cut. The reading superseded it. What the form saves shrank at
+each count: 22,000 lines by the audit when the owner reopened it,
+10,000 of them production; 7,207 production lines by the lead's
+count of the files that go; 5,600 once the engine was told from its
+shell. Against the 5,600 stand 1,700 to
+3,100 lines to write, the lead's estimate and never measured, so the
+net is 2,500 to 3,900 production lines. Its price is the eight
+rewrites above, in how jobs, the safety marks, tokens and the
+accounts' index are shared; the trials stand behind three of them
+and nothing stands behind five. And what protects GGG would have
+been a mechanism with a day of trials, where the daemon's has been
+reviewed many times.
+
+**"Let's see what the trial shows us before we make a decision"**
+(the owner, 2026-12-03, who wished too for "some clean way to take
+some of the best of both words"). The trial showed that the
+mechanism can be built: all six predictions held and every control
+failed as it must. The way between the two, the best of both, was
+costed and is a wash. He then chose the daemon. The trial answered
+whether the hand-over protects GGG under kills; what decided was the
+cost of everything around it.
+
+**The rulings the first way would have amended.** The four the lead
+named while drawing it: C205 (GGG's anonymous session, kept in a
+daemon's memory, would be on disk), C1 (the daemon its own artifact
+and the only sender, the keyring and the transport linked by it
+alone), C13 (the MCP never in one process with the daemon, never
+starting one in real mode) and C88 (a person at a terminal starts a
+real daemon). A report of the lead's called that the full list, and
+it is not one: the registry was never swept. Of the cross-cutting
+rulings alone, C2 (clients reach the daemon over IPC), C12 (a
+frontend's two surfaces, one the protocol), C14 (the daemon the one
+gate) and C34 (effects through the daemon) say the same and would
+have been reworded; invariants 1 and 5 are pinned by checks that
+name the daemon; and the rulings that are the shell's own (C84 the
+handshake's two values, C27 a client that disappears, C133 the one
+exit, among others) would have retired with it. None is amended:
+the form is not built.
+
+**No longer owed**, each closed by the choice: the suspend and the
+restart on a Linux guest; a sleep on Windows; the count of how often
+a stop on Windows lands inside a hold; and a measured count of what
+the first way adds, which the 1,700 to 3,100 above stood in for.
+
+**The outside examinations are kept whole**, since no test and no
+fix carries what they found. Under `roadmap/reviews/`:
+`hindsight-4-design-6b85dd1d.md` and `hindsight-4-design-1cd24d25.md`
+(the attacks on the first two forms) and
+`hindsight-4-design-9bc4d330.md` (the examination of this one), each
+with its prompt beside it.
 
 ## What the examination changed
 
