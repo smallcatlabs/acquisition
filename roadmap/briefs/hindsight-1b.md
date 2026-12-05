@@ -103,7 +103,7 @@ Each finds candidates to inspect.
   `public` and prices, and each item's price and `place.public` are
   its own league's.
 - The plan crate's tests pass unchanged, and
-  `git diff --name-only e7c6c8d8 HEAD -- ':(glob)**/goldens/**'`
+  `git diff --name-only b25da1e7 HEAD -- ':(glob)**/goldens/**'`
   prints nothing.
 - C108's entry is amended; `python3 -I tools/bothy.py check` passes.
 - `tools/gate.sh` exits 0 on the step's tree.

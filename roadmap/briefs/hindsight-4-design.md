@@ -8,7 +8,7 @@ programme that follows keeps the daemon and looks for a much simpler
 one; what it takes from here is listed in `hindsight.md`.
 
 **Where it stands.** Two earlier forms were attacked from outside and
-the lead stopped the stage (`32f44337`, which holds both forms' last
+the lead stopped the stage (`14a4b2e4`, which holds both forms' last
 text and what each attack found). The owner reopened it on 2026-12-03:
 the code a separate process costs is worth another look, and what is
 defended against is bugs and network hiccups, weighed by how likely
@@ -395,7 +395,7 @@ library". The lead had called it worth doing either way and the
 truest test of whether the state is one value. The reading came
 after, and the step is set aside with the rest (2026-12-05). Its
 evidence, under `crates/acquisition-daemon/src/`, lines as at
-`df8ecb68`:
+`b4e43fc5`:
 
 - *The cycle.* The choke point's `Bearer` trait names
   `crate::auth::Secret` (`ratelimit/choke.rs:35,37`) and its sends
@@ -444,7 +444,7 @@ with the shell would be about 5,600 production lines (the client's
 lines of tests that are the shell's alone.
 
 The seven places the engine names its shell, each small (paths under
-`crates/acquisition-daemon/src/`, lines as at `df8ecb68`, with the
+`crates/acquisition-daemon/src/`, lines as at `b4e43fc5`, with the
 reader's word on how each would turn round):
 
 1. `daemon/queue.rs:1223`: a submit calls `refuse_while_stopping`
@@ -560,7 +560,7 @@ this one keeps the daemon and investigates a much simpler one. That
 session estimated such a daemon removes about half of "the 27,000
 production lines of the daemon, client and protocol crates", and
 said the figure is an estimate from file sizes, not a count. By the
-lead's count at `df8ecb68` the three crates hold about 22,600
+lead's count at `b4e43fc5` the three crates hold about 22,600
 production lines (the daemon 17,679, the client 3,295, the protocol
 1,671: lines outside a test folder and before a file's own test
 module) and 57,540 with their tests, so the half is of a smaller
@@ -627,7 +627,8 @@ with its prompt beside it.
 
 ## What the examination changed
 
-Codex, read-only, at `9bc4d330`, by the owner's standard. It would
+Codex, read-only, at `57ad6511` (its saved review is named by the
+hash that commit had on the branch), by the owner's standard. It would
 still keep the daemon. The lead checked its two claims about the code
 (`Lock::acquire` overwrites the pid it found; the daemon's idle
 verdict counts connections) and both hold.

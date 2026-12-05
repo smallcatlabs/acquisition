@@ -17,8 +17,8 @@ moved into a `Box<Held>` as it is placed, and moved again into an
 ## Inputs
 
 - The measurements this trim was chosen by, and what they do and do
-  not attribute: `git show -s --format=%B b12cbae5`, `a2a7711d` and
-  `b70a5b51`. That the three storages are the cost is the lead's
+  not attribute: `git show -s --format=%B 65f48029`, `528e3a0a` and
+  `84f54fc1`. That the three storages are the cost is the lead's
   reading of them, which this trim tests.
 - C98 (what is kept and by what key; bytes that do not decode are a
   miss, and a location is then derived from its rows). C47 (bad input
@@ -91,7 +91,7 @@ moved into a `Box<Held>` as it is placed, and moved again into an
   decode.
 - `held_to_fresh` holds every corpus as before, its second load at
   three workers; and
-  `git diff --name-only a2a7711d HEAD -- ':(glob)**/goldens/**'` prints
+  `git diff --name-only 528e3a0a HEAD -- ':(glob)**/goldens/**'` prints
   nothing.
 - Mutants, each with its site, the test command and the tests that
   failed, in the message, each reverted: a hit placed by

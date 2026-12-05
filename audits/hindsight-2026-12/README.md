@@ -8,6 +8,11 @@ the machine held none. Every number below was taken on a 24-core Linux
 machine with other work running, release builds, and is a ratio to be
 re-measured, never a budget.
 
+The commit hashes cited here and under `poc/` are branch `hindsight`'s
+own. The branch landed on `main` with new ones, and some of the
+commits cited were folded into one there; the tag `hindsight-end`
+keeps them all.
+
 ## What was found
 
 - **GGG sets the pace, and nothing else does.** The stash policy is

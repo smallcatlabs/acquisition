@@ -17,7 +17,7 @@ corpus made from another equals the one read fresh.
 
 - The stage's bar, one landed tab in under 10 ms at 44,000 items, is
   measured at the stage's close by another agent, not here.
-- Where a load's time goes: `git show -s --format=%B d16f1dc0`.
+- Where a load's time goes: `git show -s --format=%B 7ad528ca`.
 - C98 (the holder, the basis, what is kept and by what key; a location
   with no key is derived from its rows). C46 (one maker of a price).
   C47 (bad input is a structured error, never a panic).
@@ -114,7 +114,7 @@ corpus made from another equals the one read fresh.
   its `LocationPlace`; whatever its container value; whatever the
   frame's rows; with a socket named from elsewhere; with neither key
   present; from another store's corpus.
-- `git diff --name-only d16f1dc0 HEAD -- ':(glob)**/goldens/**'` prints
+- `git diff --name-only 7ad528ca HEAD -- ':(glob)**/goldens/**'` prints
   nothing. `tools/gate.sh` exits 0 on the step's tree.
 - The last commit's message carries `landed-tab`'s and `ask-split`'s
   records whole, each with its command as run. A guide and no bar.

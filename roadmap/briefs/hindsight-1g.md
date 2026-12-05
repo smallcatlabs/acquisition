@@ -12,7 +12,7 @@ a run of consecutive items in scope, and what they found is joined
 into exactly what one pass gives. No answer changes, at any number of
 workers. One of the eight asks `tools/ask-times.py` times is still
 over the stage's 100 ms at 44,000 items, a computed total
-(`git show -s --format=%B 5e5e9fcc`), and what it costs over the empty
+(`git show -s --format=%B b4ccaade`), and what it costs over the empty
 query is its evaluation.
 
 ## Inputs
@@ -101,13 +101,13 @@ query is its evaluation.
   run; the parts counted over every run; a shared value's count taken
   from the later run; the last run dropped; a run's first item
   evaluated twice.
-- `git diff --name-only 5e5e9fcc HEAD -- ':(glob)**/goldens/**'` prints
+- `git diff --name-only b4ccaade HEAD -- ':(glob)**/goldens/**'` prints
   nothing. `tools/gate.sh` exits 0 on the step's tree.
 - The last commit's message carries, with each command as run and
   every variable defined: the world made by
   `python3 -I tools/ask-times.py 44000 --runs 2`, copied twice from
   `~/.cache/acq-investigation/worlds/w44000` to scratch; the release
-  `acq` of this tree and of 5e5e9fcc, each built into a target folder
+  `acq` of this tree and of b4ccaade, each built into a target folder
   of its own under scratch and each given one copy, which its first
   ask fills (the kept rows are keyed by the build, and one build's
   replace the other's); then, by turns, five asks each of

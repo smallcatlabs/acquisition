@@ -123,7 +123,7 @@ refuses it whole. What is fetched does not change, nor the daemon.
   the cut before the order; a selection in the snapshot's order; a
   selection's budget ignored; `left_out` one short; the next step
   without its budget.
-- `git diff --stat 7dd0e628 HEAD -- crates/acquisition-daemon crates/acquisition-protocol crates/acquisition-client crates/acquisition-transport`
+- `git diff --stat e3d0ebee HEAD -- crates/acquisition-daemon crates/acquisition-protocol crates/acquisition-client crates/acquisition-transport`
   prints nothing. `tools/tracer-rung-breakers.sh` holds, its last line
   in the message.
 - Help, both references and the README's line say the cut.

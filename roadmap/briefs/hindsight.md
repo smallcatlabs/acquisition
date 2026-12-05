@@ -1,9 +1,29 @@
 # Hindsight — the programme of branch `hindsight`
 
-Read this before any work on this branch. The evidence it rests on is
-`audits/hindsight-2026-12/README.md`. **The programme is closed: it
-ended at stage 2 on 2026-12-05**, and what is left is the owner's
-merge.
+The record of a closed programme. It ran on branch `hindsight`,
+**ended at stage 2 on 2026-12-05** and landed on `main` that day. The
+evidence it rests on is `audits/hindsight-2026-12/README.md`.
+
+**On `main` nothing here governs.** "Who decides" and "How the work
+runs here" below were the owner's grant to one branch's lead and that
+branch's way of working. Both ended with the branch, and
+`decisions/process.md` stands.
+
+**The hashes.** `main` takes linear history only, and the branch had
+merged `main` twice. So it landed with new hashes: its first seven
+commits as one (`63280e29`, which is stage 0), and the 97 after them
+replayed, each with the tree, the author and the message it had. This
+file, the briefs beside it and `HISTORY.md` cite the commits `main`
+holds. The records under `audits/hindsight-2026-12/`, the saved
+reviews under `roadmap/reviews/` and the commits' own messages cite
+the branch's hashes as they were, some of them commits that were
+folded. Those are kept by the tag `hindsight-end`.
+
+**What the owner's own use meets first**, none of which goes back:
+`acq` has another allocator (C213); each account's facts have a kept
+file beside them (C212), and an older build refuses the facts file;
+`--max-requests` is given where a plan is compiled, and his live-run
+driver no longer passes it to the apply.
 
 ## Goal
 
@@ -92,7 +112,7 @@ was learned in place of building them is
 
 - Two forms of the design shared the limiter's history among
   processes and stood no outside attack. The lead stopped the stage
-  (`32f44337`) and the owner reopened it on 2026-12-03, to be weighed
+  (`14a4b2e4`) and the owner reopened it on 2026-12-03, to be weighed
   against bugs and network hiccups by how likely each is.
 - The third form, a takeover is a restart, held: a prototype of its
   hand-over passed every prediction under kills, on Linux.
@@ -107,7 +127,7 @@ was learned in place of building them is
 
 The owner's next programme keeps the daemon and investigates a much
 simpler one. It is not this programme's to design; it starts from
-this branch's tip. So that its reader finds them:
+`main`, where this branch landed. So that its reader finds them:
 
 - **The kill trial and the mock that counts in buckets:**
   `audits/hindsight-2026-12/poc/handover` (`trial_handover.py`,
@@ -190,5 +210,4 @@ answer to the three-valued logic it would otherwise re-decide).
 - If he chooses, one read-only script over a copy of his store that
   says how often a changed tab's listed count moved. Stage 2's order
   does not wait on it; the held change rate does.
-- Merging the branch to `main`, once. The programme has ended, so it
-  waits on nothing else here.
+- Merging the branch to `main`, once. Done: it landed on 2026-12-05.

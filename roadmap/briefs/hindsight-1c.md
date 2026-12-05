@@ -18,8 +18,8 @@ price join, and the making of each `Arc`. No answer changes.
 ## Inputs
 
 - The stage brief's decisions 2, 6 and 7.
-- Where the time is: `git show -s --format=%B aecb9a2c` (the split at
-  44,000 items) and `git show -s --format=%B 779ae6ab` (what the lead
+- Where the time is: `git show -s --format=%B 51d345ac` (the split at
+  44,000 items) and `git show -s --format=%B d0ac9245` (what the lead
   timed inside "after rows").
 - C98 (what is kept, and by what key). C204 (a place named is read as a
   range of the corpus's items). C103 (place is the store's). C47 (no
@@ -102,7 +102,7 @@ price join, and the making of each `Arc`. No answer changes.
   that failed, in the message, each reverted: a location kept in id
   order; a parent outside its location left unnamed; a page's fetch
   time read from its tab.
-- `git diff --name-only 8b759803 HEAD -- ':(glob)**/goldens/**'` prints
+- `git diff --name-only c50ea830 HEAD -- ':(glob)**/goldens/**'` prints
   nothing.
 - `tools/gate.sh` exits 0 on the step's tree.
 - The last commit's message carries `ask-split`'s output with its

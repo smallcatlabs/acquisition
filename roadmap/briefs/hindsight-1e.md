@@ -16,9 +16,9 @@ on how many workers it had or how they were scheduled.
 
 ## Inputs
 
-- Where an ask's time goes: `git show -s --format=%B 6cb87855`. The
+- Where an ask's time goes: `git show -s --format=%B 20867c62`. The
   decode alone on one thread and on eight:
-  `git show -s --format=%B 4b8d3a72`. That example decodes blobs it
+  `git show -s --format=%B 5368e0f6`. That example decodes blobs it
   owns; here the store lends one blob for the length of one callback,
   which is the design question.
 - C98 (bytes that do not decode are a miss, derived from the rows).
