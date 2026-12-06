@@ -25,8 +25,10 @@ end (`git log --grep='^Step: '`). Standing while "Next" runs:
 Branch `hindsight` landed on 2026-12-05 (`briefs/hindsight.md`): what
 the search derives is kept beside the facts (C212), a plan is ordered
 and `--max-requests` cuts it where it is compiled (C42), and the
-daemon stays. It left #453, #454 and #455. This file is over its
-6,000 bytes by the owner's word, and #459 prunes it.
+daemon stays, as it is: the programme to shrink it ended at its
+investigation (`briefs/simpler-daemon.md`). They left #453, #454,
+#455, #457 and #458. This file is over its 6,000 bytes by the owner's
+word, and #459 prunes it.
 
 ## Next
 
@@ -83,11 +85,6 @@ when its step closes or the owner strikes it.
    on `origin/prep/poe2-stash` with its first-contact checklist. The
    contacts and the merge are the owner's, if GGG documents the
    endpoints.
-7. A simpler daemon (`briefs/simpler-daemon.md`): its investigation
-   is done (`audits/simpler-daemon-2026-12/README.md`), and its
-   design brief is next, for the owner to rule; it builds nothing
-   and can run beside the others. Its building steps are placed
-   after he rules on the brief. #457 and #458 are its.
 
 Issues labelled `trigger:step` are taken by the next step in their
 area, and an issue the owner names is its own step whatever its

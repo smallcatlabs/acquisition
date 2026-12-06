@@ -1,11 +1,22 @@
 # Simpler daemon — the programme
 
-Read this before any work on the road's item "A simpler daemon"
-(`roadmap/README.md`). It is no brief: each step built from it gets
-one. **Nothing here is ruled.** The owner agreed the direction on
-2026-12-05 as one to investigate, and each property it gives up is
-his to rule before its code (`decisions/process.md`, C170, who
-decides).
+**Ended at its investigation on 2026-12-05: the owner keeps the daemon
+as it is.** Nothing below was ruled and nothing was built. The
+investigation (`simpler-daemon-0.md`, its record
+`audits/simpler-daemon-2026-12/README.md`) found that give-ups 1 to 6
+name 1,080 of the three crates' 22,617 production lines and 2,125 of
+their 40,876 test lines, that most of what they touch would be
+rewritten and not removed, and that the queue on disk is also the
+daemon's only memory of a finished job. The decision is two lines of
+"Not doing" in `decisions/daemon.md`. A fault or an improvement in the
+daemon as it is stays a step of its own: #457, #458 (the owner's word
+on who starts real sending, with his condition), and what the record
+found of an apply's memory.
+
+What follows is the programme as it was proposed, kept as the record
+of what was weighed. It was no brief, and the owner had agreed the
+direction as one to investigate, each property it gives up his to
+rule before its code (`decisions/process.md`, C170, who decides).
 
 ## Goal
 
