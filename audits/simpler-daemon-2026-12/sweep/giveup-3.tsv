@@ -1,0 +1,79 @@
+3	crates/acquisition-client/src/client.rs	256	257	goes	field ConnectOptions::replace	With an idle mismatch replaced by any frontend no caller asks for a use door that never replaces, and the ACQ_NO_SPAWN refusal is the machine's own input.
+3	crates/acquisition-client/src/client.rs	271	279	goes	fn ConnectOptions::autonomous	Its only content is replace: false, the rule that an autonomous client (the MCP) never replaces a daemon (C10, C13).
+3	crates/acquisition-client/src/client.rs	560	561	goes	enum NotReplaced::NeverReplaces	The refusal reason of a frontend that may not replace, which no door would produce.
+3	crates/acquisition-client/src/door.rs	513	516	goes	const AUTONOMOUS	Test constant used only by the door table's row "use: an autonomous door never replaces".
+3	crates/acquisition-client/src/artifact.rs	86	112	may-stay	enum ArtifactVerdict	A (if the artifact is the value dropped): the verdict of the daemon's executable against the sibling, same file, same bytes, different, unhashable, no sibling, unreported.
+3	crates/acquisition-client/src/artifact.rs	114	168	may-stay	impl ArtifactVerdict	A (if the artifact is the value dropped): matches, relation and judge_against exist only for the artifact comparison; Sibling, sibling() and SiblingError above them stay for `acq version`.
+3	crates/acquisition-client/src/artifact.rs	175	223	may-stay	test c84_a_copy_is_the_same_artifact_and_other_bytes_are_another	A (if the artifact is the value dropped): it asserts the artifact comparison alone.
+3	crates/acquisition-client/src/artifact.rs	225	270	may-stay	test c84_the_sibling_is_judged_from_the_handle_that_was_identified	A (if the artifact is the value dropped): it asserts the single-handle rule of the artifact comparison.
+3	crates/acquisition-client/src/client.rs	689	689	may-stay	field Reported::artifact	A (if the artifact is the value dropped): the artifact as hello reported it.
+3	crates/acquisition-client/src/client.rs	711	714	may-stay	field DaemonId::artifact	A (if the artifact is the value dropped): the artifact kept with the identity.
+3	crates/acquisition-client/src/client.rs	737	737	may-stay	field Verdict::artifact	A (if the artifact is the value dropped): the artifact dimension of the verdict.
+3	crates/acquisition-client/src/client.rs	741	742	may-stay	field Verdict::sibling	A (if the artifact is the value dropped): the sibling as found in the one look, kept for the report's wanted.acqd.
+3	crates/acquisition-client/src/client.rs	856	860	may-stay	fn DaemonId::artifact	A (if the artifact is the value dropped): the accessor of the reported artifact.
+3	crates/acquisition-client/src/client.rs	942	966	may-stay	fn artifact_mismatch_reason	A (if the artifact is the value dropped): the sentence that says why the artifact dimension did not match.
+3	crates/acquisition-protocol/src/artifact.rs	1	86	may-stay	file	A (if the artifact is the value dropped): FileIdentity and Artifact as hello carries them; FileIdentity is also what the client's Sibling holds for `acq version --json` (path, len, mtime_ns), so part may be rewritten rather than deleted.
+3	crates/acquisition-protocol/src/lib.rs	24	24	may-stay	mod artifact	A (if the artifact is the value dropped): the declaration of the protocol crate's artifact module.
+3	crates/acquisition-protocol/src/protocol.rs	169	174	may-stay	field BootstrapReply::Hello::artifact	A (if the artifact is the value dropped): the artifact in the hello reply.
+3	crates/acquisition-protocol/tests/wire.rs	175	186	may-stay	fn artifact	A (if the artifact is the value dropped): test helper building the Artifact the hello_reply fixture carries.
+3	crates/acquisition-store/src/world.rs	499	514	may-stay	fn file_id	A (if the artifact is the value dropped): the file id FileIdentity carries; its only other reader is the test harness's same_file.
+3	crates/acquisition-store/src/world.rs	516	521	may-stay	fn sha256_of	A (if the artifact is the value dropped): the digest of a path, read only by the artifact tests and one contract test.
+3	crates/acquisition-store/src/world.rs	523	542	may-stay	fn sha256_of_open	A (if the artifact is the value dropped): the digest of an open file, called by the daemon of its own executable and by the client of the sibling.
+3	crates/acquisition-store/src/world_windows.rs	241	256	may-stay	fn file_id	A (if the artifact is the value dropped): the Windows half of the file id (volume serial and file index).
+3	crates/acquisition-daemon/src/artifact.rs	1	73	may-stay	file	A (if the artifact is the value dropped): the daemon identifies and hashes its own executable once at startup; the hash is also the journal header's `daemon` and the startup line's, which the live-run record reads, so it may stay for those.
+3	crates/acquisition-daemon/src/lib.rs	29	29	may-stay	mod artifact	A (if the artifact is the value dropped): the declaration of the daemon's artifact module.
+3	crates/acquisition-daemon/src/daemon.rs	1090	1093	may-stay	field Daemon::artifact	A (if the artifact is the value dropped): what hello reports of the executable.
+3	crates/acquisition-daemon/src/daemon.rs	1191	1191	may-stay	field Builder::artifact	A (if the artifact is the value dropped): the builder's copy of it.
+3	crates/acquisition-daemon/src/daemon.rs	1270	1274	may-stay	fn Builder::artifact	A (if the artifact is the value dropped): the builder's setter of it.
+3	crates/acquisition-daemon/src/rails.rs	105	109	may-stay	field RailsConfig::daemon_artifact	A (if the artifact is the value dropped): the executable's hash for the journal header, kept only if the run record still wants it.
+3	crates/acquisition-cli/tests/daemon_observe.rs	241	466	may-stay	test c84_the_artifact_dimension_is_the_sibling_acqd_this_client_would_start	A (if the artifact is the value dropped): it stages copies of acq beside other files named acqd and asserts same_file, same_bytes, different and no_sibling.
+3	crates/acquisition-client/tests/harness/mod.rs	391	408	may-stay	fn link_beside_this_test	A (if the artifact is the value dropped): placed because the in-process client judges the artifact against a sibling; four contract tests that spawn through the client need the sibling anyway.
+3	crates/acquisition-client/tests/harness/mod.rs	410	439	may-stay	fn place_link	A (if the artifact is the value dropped): helper of link_beside_this_test.
+3	crates/acquisition-client/tests/harness/mod.rs	441	449	may-stay	fn same_file	A (if the artifact is the value dropped): helper of link_beside_this_test, by file id.
+3	crates/acquisition-protocol/build.rs	1	56	may-stay	file	B (if the contract revision is the value dropped): the build script that computes ACQ_CONTRACT_REVISION; digest.rs beside it stays for the search crate's build name (C98).
+3	crates/acquisition-protocol/src/lib.rs	36	42	may-stay	const CONTRACT_REVISION	B (if the contract revision is the value dropped): the constant the handshake compares; it is also written to the journal header, the daemon's startup line, a backup's manifest, `acq version`, `diagnose`, daemon_status and the dashboard, so it may stay as a reported value.
+3	crates/acquisition-protocol/src/lib.rs	44	57	may-stay	const VERSION_WITH_CONTRACT	B (if the contract revision is the value dropped): the `<version> (contract <revision>)` string of `acq --version`.
+3	crates/acquisition-protocol/src/protocol.rs	110	112	may-stay	field Bootstrap::Hello::contract	B (if the contract revision is the value dropped): the client's revision in hello, which the daemon only logs when it differs.
+3	crates/acquisition-protocol/src/protocol.rs	166	168	may-stay	field BootstrapReply::Hello::contract	B (if the contract revision is the value dropped): the daemon's revision in the hello reply.
+3	crates/acquisition-protocol/src/protocol.rs	722	725	may-stay	field Response::DaemonStatus::contract	B (if the contract revision is the value dropped): the revision repeated in the status document.
+3	crates/acquisition-protocol/src/protocol.rs	763	764	may-stay	field Response::Dashboard::contract	B (if the contract revision is the value dropped): the revision repeated in the dashboard.
+3	crates/acquisition-client/src/client.rs	688	688	may-stay	field Reported::contract	B (if the contract revision is the value dropped): the revision as hello reported it.
+3	crates/acquisition-client/src/client.rs	709	710	may-stay	field DaemonId::contract	B (if the contract revision is the value dropped): the revision kept with the identity.
+3	crates/acquisition-client/src/client.rs	736	736	may-stay	field Verdict::contract	B (if the contract revision is the value dropped): the contract dimension of the verdict.
+3	crates/acquisition-client/src/client.rs	851	854	may-stay	fn DaemonId::contract	B (if the contract revision is the value dropped): the accessor of the reported revision.
+3	crates/acquisition-client/src/client.rs	867	870	may-stay	fn DaemonId::contract_matches	B (if the contract revision is the value dropped): the contract dimension as a predicate.
+3	crates/acquisition-client/src/client.rs	261	269	may-stay	fn ConnectOptions::interactive	Rewritten: with replace gone it only carries spawn, and its doc names contract, artifact and mode.
+3	crates/acquisition-client/src/client.rs	578	647	may-stay	impl Display for ConnectError	Loses the NeverReplaces arm and its words; a busy mismatch needs a new arm.
+3	crates/acquisition-client/src/client.rs	757	774	may-stay	fn Verdict::of	Rewritten to judge one identity value beside the provider and the world.
+3	crates/acquisition-client/src/client.rs	776	779	may-stay	fn Verdict::is_ours	Rewritten to one identity term.
+3	crates/acquisition-client/src/client.rs	798	825	may-stay	fn DaemonId::judged	Loses one of the two fields it moves.
+3	crates/acquisition-client/src/client.rs	892	939	may-stay	fn DaemonId::report	The observer's document loses contract_matches or artifact_matches, artifact_relation, artifact_mismatch and wanted.acqd, and keeps provider, world and socket.
+3	crates/acquisition-client/src/client.rs	968	1038	may-stay	impl Display for DaemonId	The mismatch sentence names each of the two values in its own clause ("another contract", "another artifact"); one clause stays.
+3	crates/acquisition-client/src/client.rs	1836	1910	may-stay	fn Client::handshake	Sends and reads one identity value where it handles two.
+3	crates/acquisition-client/src/client.rs	2527	2599	may-stay	test c147_a_winner_found_on_the_last_poll_is_handshaken	Asserts the look's winner is handshaken (C147), through an autonomous door and NeverReplaces.
+3	crates/acquisition-client/src/client.rs	2763	2783	may-stay	fn id	Test helper building a judged identity from a contract and a provider.
+3	crates/acquisition-client/src/client.rs	2785	2920	may-stay	test c84_a_daemon_of_another_contract_artifact_or_provider_is_not_this_clients	Asserts each dimension is named apart; the provider and world halves stay, the contract-against-artifact half is the property given up.
+3	crates/acquisition-client/src/door.rs	42	43	may-stay	enum Door::Use	Loses its replace field.
+3	crates/acquisition-client/src/door.rs	246	269	may-stay	fn Machine::new	Loses the caller's replace input.
+3	crates/acquisition-client/src/door.rs	417	457	may-stay	fn Machine::identified	Loses the NeverReplaces branch; the busy refusal would be decided here or by the daemon.
+3	crates/acquisition-client/src/door.rs	634	1166	may-stay	fn table	Loses the row "use: an autonomous door never replaces" (755-764); every replace row stays and a busy row would join.
+3	crates/acquisition-verbs/src/daemon.rs	68	83	may-stay	const IDENTITY_KEYS	The ten identity keys of a running daemon's report shrink with the report.
+3	crates/acquisition-verbs/src/diagnose.rs	139	158	may-stay	fn version_document	`acq version --json` prints contract and the sibling acqd; it keeps whichever the design keeps.
+3	crates/acquisition-verbs/src/frontend.rs	44	54	may-stay	enum Door	Joint with give-up 7: Human and Agent differ only by replace (this give-up) and spawn in real mode (give-up 7), so the type goes only if both are ruled.
+3	crates/acquisition-verbs/src/frontend.rs	63	64	may-stay	field Frontend::door	Joint with give-up 7: goes with enum Door.
+3	crates/acquisition-verbs/src/frontend.rs	172	175	may-stay	fn Frontend::agent	Joint with give-up 7: differs from Frontend::human by the door alone.
+3	crates/acquisition-verbs/src/frontend.rs	312	329	may-stay	fn Frontend::connect	Loses the match that picks interactive or autonomous options.
+3	crates/acquisition-verbs/tests/documents.rs	1179	1283	may-stay	test a_daemons_report_is_flat_whether_it_is_this_clients_or_another	Asserts the report's shape, listing the ten identity keys.
+3	crates/acquisition-cli/src/daemon_cmd.rs	10	16	may-stay	fn mismatch_remedy	Its doc and words say a job command replaces a mismatch; a busy one would be refused.
+3	crates/acquisition-cli/src/daemon_cmd.rs	18	25	may-stay	fn mismatch_words	Holds the sentence "a job command (`acq profile`, `acq refresh --apply`) replaces it".
+3	crates/acquisition-cli/src/daemon_cmd.rs	37	131	may-stay	fn daemon_text	Prints `(contract …)` and the `acqd:` line with its hash and its relation to the sibling.
+3	crates/acquisition-cli/tests/daemon_observe.rs	39	165	may-stay	test c10_observation_never_spawns_or_replaces_and_reports_the_mismatch	C10's named pin: the observation tier stays, and its assertions that a provider mismatch names neither "another contract" nor "another artifact" are rewritten.
+3	crates/acquisition-cli/tests/daemon_observe.rs	167	177	may-stay	fn stage	Test helper copying acq beside a chosen sibling, used by the partial-install test and the artifact test.
+3	crates/acquisition-cli/tests/daemon_observe.rs	179	239	may-stay	test c10_a_partial_install_refuses_and_leaves_no_daemon_bound	Asserts "still, after a respawn", which stays, but stages the mismatch through the artifact hash of a script.
+3	crates/acquisition-mcp/tests/daemon_status.rs	17	76	may-stay	test c84_daemon_status_reports_the_identity_and_the_sibling_it_is_judged_against	Asserts absence as a state, wanted.acqd and artifact_relation, and that a server wanting another provider never replaces.
+3	crates/acquisition-mcp/src/told.rs	69	103	may-stay	fn act	Holds "this server never replaces a daemon — a person stops it from a terminal".
+3	crates/acquisition-mcp/src/describe.rs	7	45	may-stay	const DAEMON	Its "real mode" and "another daemon" entries say the server never replaces one and list both values' keys.
+3	crates/acquisition-mcp/src/server.rs	955	963	may-stay	fn daemon_status	The tool's description names contract_matches and artifact_matches and "never replaced here".
+3	crates/acquisition-client/tests/contract.rs	159	244	may-stay	test c85_the_daemon_identifies_itself_and_stops_across_a_contract_mismatch	Asserts the bootstrap plane (C85), with the hello reply's seven keys, contract and artifact among them.
+3	crates/acquisition-client/tests/contract.rs	632	705	may-stay	test c85_a_client_identifies_and_stops_a_foreign_daemon_across_a_contract_mismatch	Asserts a foreign daemon is identified, refused and stopped (C85), by its contract and an unreadable artifact.
+3	crates/acquisition-protocol/tests/line_endings.rs	1	32	may-stay	file	Holds the digest's inputs to LF for the contract revision; the search's build name reads the same digest.rs, so it stays while that does.

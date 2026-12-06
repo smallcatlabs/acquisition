@@ -1,0 +1,31 @@
+7	crates/acquisition-client/src/client.rs	529	531	goes	enum NotSpawned::NoTerminal	The reason "no terminal on stderr" for a real-mode spawn not made (C88).
+7	crates/acquisition-client/src/client.rs	557	559	goes	enum NotReplaced::NoTerminal	The reason "no terminal on stderr" for a real-mode replace not made (C88).
+7	crates/acquisition-client/src/client.rs	1151	1158	goes	fn human_present	The terminal check itself: real mode spawns or replaces only with a terminal on stderr.
+7	crates/acquisition-client/src/door.rs	503	503	goes	field Row::human	The door table's input for the terminal check.
+7	crates/acquisition-cli/tests/provider_default.rs	88	134	goes	test c88_a_real_mode_daemon_is_started_from_a_terminal_and_the_mock_from_anywhere	It asserts the terminal rule through the binary; as written it would start a real daemon once the rule is gone.
+7	crates/acquisition-mcp/tests/ggg_refusal.rs	1	126	goes	file	Its one test asserts that acq-mcp never spawns a daemon in real mode (C13), with a helper and constants used by it alone; it is also the pin AGENTS.md names for C14, and as written it would start a real daemon once the rule is gone.
+7	crates/acquisition-mcp/tests/main.rs	11	11	goes	mod ggg_refusal	The declaration of that test module.
+7	crates/acquisition-client/src/client.rs	253	255	may-stay	field ConnectOptions::spawn	The only production caller that passes false is the MCP in real mode (verbs frontend.rs:319); tests pass false as a probe, and the mock-world guard may want it.
+7	crates/acquisition-client/src/client.rs	525	526	may-stay	enum NotSpawned::Policy	Produced in production only by the MCP in real mode; goes if ConnectOptions::spawn does.
+7	crates/acquisition-client/src/client.rs	578	647	may-stay	impl Display for ConnectError	Loses the two NoTerminal arms and their words, "started from a terminal (none is on stderr here)".
+7	crates/acquisition-client/src/client.rs	1623	1682	may-stay	fn Client::open_door	Loses the human_present() argument and the C88 sentence of its doc.
+7	crates/acquisition-client/src/client.rs	2922	2976	may-stay	test an_absent_daemon_names_why_it_was_not_started	Asserts the policy reason and the knob's reason; the policy half goes only if a use door that never spawns does.
+7	crates/acquisition-client/src/door.rs	246	269	may-stay	fn Machine::new	Loses its `human` parameter.
+7	crates/acquisition-client/src/door.rs	386	415	may-stay	fn Machine::nothing	Loses the NoTerminal arm of the not-spawned reasons.
+7	crates/acquisition-client/src/door.rs	417	457	may-stay	fn Machine::identified	Loses the NoTerminal arm of the not-replaced reasons.
+7	crates/acquisition-client/src/door.rs	518	529	may-stay	fn row	Test helper that sets human: true on every row.
+7	crates/acquisition-client/src/door.rs	634	1166	may-stay	fn table	Loses the rows "use: no terminal forbids a real-mode replace" (773-780) and "use: no terminal forbids a real-mode spawn" (801-808).
+7	crates/acquisition-client/src/door.rs	1168	1182	may-stay	test c157_the_door_is_a_table_of_event_scripts	Passes each row's human to Machine::new.
+7	crates/acquisition-client/src/door.rs	1195	1203	may-stay	test the_door_may_spawn_only_as_its_caller_and_the_policy_allow	One of its five assertions is the no-terminal case; the knob's and the observer's stay.
+7	crates/acquisition-verbs/src/frontend.rs	44	54	may-stay	enum Door	Joint with give-up 3: Human and Agent differ only by spawn in real mode (this give-up) and replace (give-up 3), so the type goes only if both are ruled.
+7	crates/acquisition-verbs/src/frontend.rs	63	64	may-stay	field Frontend::door	Joint with give-up 3: goes with enum Door.
+7	crates/acquisition-verbs/src/frontend.rs	166	170	may-stay	fn Frontend::human	Joint with give-up 3: one constructor is left when the door is.
+7	crates/acquisition-verbs/src/frontend.rs	172	175	may-stay	fn Frontend::agent	Joint with give-up 3: differs from Frontend::human by the door alone.
+7	crates/acquisition-verbs/src/frontend.rs	312	329	may-stay	fn Frontend::connect	Loses `self.provider != GGG`, the MCP's refusal to spawn in real mode.
+7	crates/acquisition-verbs/src/frontend.rs	359	370	may-stay	fn Frontend::start_command	Its doc gives C13, "a real-mode daemon is a human's act", as its reason; the printed command stays as a remedy under ACQ_NO_SPAWN.
+7	crates/acquisition-verbs/src/ways.rs	116	120	may-stay	enum Act::DaemonAbsent	Carries the door's reason so a surface can say "never starts one there"; the knob's reason stays.
+7	crates/acquisition-mcp/src/told.rs	69	103	may-stay	fn act	Loses the arm "no daemon running in real-GGG mode, and this server never starts one there".
+7	crates/acquisition-mcp/src/describe.rs	7	45	may-stay	const DAEMON	Its "real mode" entry says a human starts the daemon from the CLI and this server never spawns one there.
+7	crates/acquisition-mcp/src/server.rs	983	1007	may-stay	fn get_info	The instructions say "in real mode only a human starts one".
+7	crates/acquisition-mcp/tests/daemon_status.rs	78	152	may-stay	test a_job_tool_with_no_daemon_names_the_command_that_starts_one	Asserts the no_daemon refusal and its remedy under ACQ_NO_SPAWN, which stays; its comment rests on real mode forbidding a spawn.
+7	crates/acquisition-mcp/tests/daemon_status.rs	154	196	may-stay	test the_no_daemon_remedy_names_the_provider_and_store_the_server_runs_with	Starts a real-mode server and asserts no daemon appears; it sets ACQ_NO_SPAWN=1, so the knob and not the rule holds it.

@@ -1,0 +1,26 @@
+{
+ "children": 1000,
+ "applies": 100,
+ "children_landed_200": 1000,
+ "applies_succeeded": 100,
+ "every_child_succeeded": true,
+ "child_stash_bytes": 13384,
+ "idle_rss_kb": 11096,
+ "submitted_none_landed_rss_kb": null,
+ "seconds_submit_took": 0.39,
+ "seconds_to_first_landed": 0.02,
+ "peak_rss_kb": 21368,
+ "peak_at_seconds": 442,
+ "peak_landed": 960,
+ "parent_finished_at_seconds": 462.0,
+ "at_parent_end_rss_kb": 21368,
+ "a_minute_after_rss_kb": 21368,
+ "last_sample_rss_kb": 21368,
+ "vm_hwm_kb": 21368,
+ "daemon_status_after": {
+  "jobs_running": 0,
+  "jobs_waiting": 0,
+  "in_flight": 0,
+  "max_in_flight": 2
+ }
+}

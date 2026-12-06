@@ -1,0 +1,44 @@
+5	crates/acquisition-protocol/src/protocol.rs	566	571	goes	variant Request::Subscribe	The request that turns a connection into a subscription is the subscribe channel itself.
+5	crates/acquisition-protocol/src/protocol.rs	682	682	goes	variant Response::Subscribed	The answer to subscribe has no request left to answer.
+5	crates/acquisition-protocol/src/protocol.rs	794	798	goes	variant Response::Event	The unsolicited job event frame is written only on a subscribed connection.
+5	crates/acquisition-protocol/src/protocol.rs	799	804	goes	variant Response::ResyncRequired	The lag signal exists only for a subscriber the event channel overran.
+5	crates/acquisition-protocol/tests/fixtures/wire/request/subscribe.json	1	3	goes	file	Wire fixture of the subscribe request.
+5	crates/acquisition-protocol/tests/fixtures/wire/response/subscribed.json	1	3	goes	file	Wire fixture of the subscribed response.
+5	crates/acquisition-protocol/tests/fixtures/wire/response/event.json	1	21	goes	file	Wire fixture of the event frame.
+5	crates/acquisition-protocol/tests/fixtures/wire/response/resync_required.json	1	4	goes	file	Wire fixture of the resync_required frame.
+5	crates/acquisition-client/src/client.rs	1072	1083	goes	enum Signal	What a Subscription is told next: event or resync, both gone with the channel.
+5	crates/acquisition-client/src/client.rs	1085	1099	goes	struct Subscription	The client's subscription connection.
+5	crates/acquisition-client/src/client.rs	1101	1145	goes	impl Subscription	observe, observe_at, daemon and next of the subscription connection.
+5	crates/acquisition-client/src/client.rs	1912	1924	goes	fn Client::subscribe	Turns a request connection into a subscription; its one caller is Subscription::observe_at.
+5	crates/acquisition-daemon/src/daemon/server.rs	1204	1211	goes	enum Signal	What a subscribed connection is told next (event or lagged), read only by handle_conn's event arm.
+5	crates/acquisition-daemon/src/daemon/server.rs	1213	1226	goes	fn recv_event	Reads the connection's broadcast receiver for a subscribed connection; no connection holds one once subscribe goes.
+5	crates/acquisition-daemon/src/daemon/tests/door.rs	518	519	goes	field Door::events	The door's receiver slot exists because handle_request takes the connection's; only the Subscribe arm ever fills it.
+5	crates/acquisition-client/tests/contract.rs	69	76	goes	fn open_subscription	Test helper used only by the two subscription tests below.
+5	crates/acquisition-client/tests/contract.rs	1259	1340	goes	test c85_a_subscription_carries_events_only_and_lag_is_resync_required	Asserts the events-only discipline and the lag signal, which are the property.
+5	crates/acquisition-client/tests/contract.rs	1342	1402	goes	test c85_a_subscriber_sees_the_disconnect_and_subscribes_and_snapshots_again_after_a_restart	Asserts the subscriber's recovery after a disconnect; its other assertions (a result answered and ids continuing across a restart, C27) are give-up 1's, so it is shared with give-up 1.
+5	crates/acquisition-cli/tests/watch_recovery.rs	1	244	goes	file	One test binary holding one test, the watch's recovery from a lagged subscription (C8's pin); lines 205-223 inside it also read the bounded snapshot (C53) through the watch.
+5	crates/acquisition-protocol/tests/wire.rs	254	274	may-stay	fn request_name	Loses the subscribe arm and stays.
+5	crates/acquisition-protocol/tests/wire.rs	276	315	may-stay	fn requests	Loses the Subscribe sample and stays.
+5	crates/acquisition-protocol/tests/wire.rs	317	335	may-stay	fn response_name	Loses the subscribed, event and resync_required arms and stays.
+5	crates/acquisition-protocol/tests/wire.rs	337	459	may-stay	fn responses	Loses three samples and stays.
+5	crates/acquisition-client/src/client.rs	470	502	may-stay	fn asked	Loses the Subscribe arm (the observe class's words 'the subscription') and stays.
+5	crates/acquisition-client/src/client.rs	1040	1054	may-stay	enum Observed	Its type parameter exists so Subscription::observe can answer Observed<Subscription>; with one user left it could lose the parameter.
+5	crates/acquisition-client/src/client.rs	1948	1989	may-stay	fn Client::request	Loses the arm refusing an event frame on a request connection and stays.
+5	crates/acquisition-daemon/src/daemon/server.rs	114	274	may-stay	fn Daemon::handle_conn	Loses the events receiver, the refusal of a request on a subscribed connection and the select's event arm; the frame loop, the bootstrap plane and the bad_request answers stay (C85's other clauses).
+5	crates/acquisition-daemon/src/daemon/server.rs	276	539	may-stay	fn Daemon::handle_request	Loses its events parameter and the Subscribe arm and stays; about 25 call sites in the daemon's tests pass the slot (mostly `&mut None`).
+5	crates/acquisition-daemon/src/daemon.rs	1080	1080	may-stay	field Daemon::events	The broadcast sender also wakes wait_job_terminal (the login's profile fetch) and the door harness's waits, so its fate is the design's.
+5	crates/acquisition-daemon/src/daemon.rs	1196	1196	may-stay	field Builder::events_capacity	How far a subscriber may lag; a constant or nothing once no subscriber exists, if the broadcast stays at all.
+5	crates/acquisition-daemon/src/daemon.rs	1299	1304	may-stay	fn Builder::events_capacity	Test-only knob documented as the subscriber's lag bound (C85); one caller, tests/sessions.rs:148, which asserts nothing about lag.
+5	crates/acquisition-daemon/src/daemon.rs	1635	1638	may-stay	fn Daemon::emit	Logs the state change and sends the event; the log line stays, the send depends on whether an internal wake stays.
+5	crates/acquisition-daemon/src/daemon/login.rs	440	487	may-stay	fn Daemon::wait_job_terminal	The daemon's own consumer of the event broadcast (re-reads the job after each event); needs another wake if the broadcast goes.
+5	crates/acquisition-daemon/src/daemon/tests/door.rs	1011	1022	may-stay	fn Door::subscribe	Sends Request::Subscribe and hands out the receiver; its two callers (dispatch.rs:2927, bearer.rs:733) are scenarios that stay and need some other read of job ends.
+5	crates/acquisition-daemon/src/daemon/tests/door.rs	1173	1211	may-stay	fn Door::await_job	Waits on daemon.events directly (a hint, then a Status read), never a poll (C158); stays only if an internal wake stays.
+5	crates/acquisition-daemon/src/daemon/tests/door.rs	1238	1271	may-stay	fn Door::await_terminal_declaring	Same: waits on daemon.events, re-reads through the protocol.
+5	crates/acquisition-daemon/src/daemon/tests/dispatch.rs	2870	3166	may-stay	test c158_the_wire_table_through_the_door	Subscribes once and asserts every ended job published exactly one terminal event and none was lost; the table itself stays.
+5	crates/acquisition-daemon/src/daemon/tests/bearer.rs	802	828	may-stay	fn on_script	Reads a subscription's receiver to fail a scenario when a job ends off its script; the scenario stays.
+5	crates/acquisition-daemon/src/daemon/tests/evict.rs	93	179	may-stay	test an_evicted_tree_answers_from_the_table_as_memory_did	Reads daemon.events to compare an evicted parent's status with its last event; the eviction assertions stay (and are give-up 1's to judge).
+5	crates/acquisition-daemon/src/daemon/tests/queue.rs	1731	1770	may-stay	test a_response_that_cannot_be_serialized_is_answered_internal	Uses Response::ResyncRequired only as the sample next frame; needs another sample.
+5	crates/acquisition-daemon/src/daemon/tests/queue.rs	1772	1824	may-stay	test c166_an_answer_past_the_frame_bound_is_answered_internal	Uses Response::ResyncRequired only as the sample next frame; needs another sample.
+5	crates/acquisition-cli/src/jobs_cmd.rs	101	187	may-stay	fn watch_jobs	The one production consumer of the client's Subscription (acq jobs --watch); rewritten to poll.
+5	crates/acquisition-cli/src/cli.rs	405	409	may-stay	field Cmd::Jobs::watch	The flag stays; its help ('Subscribe ... a missed-events signal') is rewritten.
+5	crates/acquisition-client/tests/harness/mod.rs	1194	1220	may-stay	fn every_job	Shared harness helper whose only callers today are the two going subscription tests of contract.rs; a general list read (C166) a polling test would use, so not counted.

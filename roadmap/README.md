@@ -83,11 +83,11 @@ when its step closes or the owner strikes it.
    on `origin/prep/poe2-stash` with its first-contact checklist. The
    contacts and the merge are the owner's, if GGG documents the
    endpoints.
-7. A simpler daemon (`briefs/simpler-daemon.md`, then
-   `briefs/simpler-daemon-0.md`): an investigation and its design
-   brief for the owner to rule, which build nothing and can run
-   beside the others. Its building steps are placed after he rules
-   on the brief. #457 and #458 are its.
+7. A simpler daemon (`briefs/simpler-daemon.md`): its investigation
+   is done (`audits/simpler-daemon-2026-12/README.md`), and its
+   design brief is next, for the owner to rule; it builds nothing
+   and can run beside the others. Its building steps are placed
+   after he rules on the brief. #457 and #458 are its.
 
 Issues labelled `trigger:step` are taken by the next step in their
 area, and an issue the owner names is its own step whatever its

@@ -1,0 +1,80 @@
+4	crates/acquisition-protocol/src/protocol.rs	82	87	goes	const EXIT_BOUND	The 15 s the drain is bounded by, shared with the client; with no bound on the drain the daemon reads none, and the client's stop wait is rebuilt on another figure.
+4	crates/acquisition-daemon/src/daemon.rs	215	219	goes	const LEAVE_GRACE	The 3 s past the bound before the bound's own thread ends the process; no bound, no grace.
+4	crates/acquisition-daemon/src/daemon.rs	241	241	goes	field Exit.deadline	The drain's deadline, set at the swap; no deadline is armed.
+4	crates/acquisition-daemon/src/daemon.rs	242	242	goes	field Exit.bound	The drain's bound as a duration; no bound.
+4	crates/acquisition-daemon/src/daemon.rs	243	243	goes	field Exit.grace	The grace past the bound for the hard-exit thread; no bound, no grace.
+4	crates/acquisition-daemon/src/daemon.rs	1306	1313	goes	fn Builder::exit	Exists so a test can pass an Exit with a bound of its own (its one caller is the door's exit_bound).
+4	crates/acquisition-daemon/src/daemon/life.rs	48	49	goes	enum variant Timer::Drain	The lifecycle's timer for the drain's bound.
+4	crates/acquisition-daemon/src/daemon/life.rs	105	106	goes	enum variant Effect::Cut	The effect that logs what the bound cut; nothing is cut.
+4	crates/acquisition-daemon/src/daemon/server.rs	833	833	goes	field Driver.drain	The armed instant of the drain's deadline.
+4	crates/acquisition-daemon/src/daemon/server.rs	837	838	goes	field Driver.seen	The last snapshot of what is in flight, kept only to name what the bound cut.
+4	crates/acquisition-daemon/src/daemon/server.rs	839	840	goes	field Driver.cut	What the bound cut, carried to the leave.
+4	crates/acquisition-daemon/src/daemon/server.rs	1169	1201	goes	fn InFlight::describe	Words for what the bound cut; its one caller is the Cut effect's log line.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	419	460	goes	test exit_cuts_a_stuck_job_at_the_bound	Asserts a job whose task does not end is cut at the bound and left running, which is the bound itself.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	563	641	goes	test the_bound_ends_the_exit_though_every_worker_is_blocked	The one pin of the bound's own OS thread ending the process at the bound and its grace.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	1341	1376	goes	test c137_the_drain_bound_at_zero_cuts_what_is_in_flight	Forces the bound's expiry and asserts the cut, its log line and the row left running.
+4	crates/acquisition-daemon/src/daemon/tests/harness.rs	592	596	goes	const HELD	A bound far past anything the drain waits for, for tests that hold a drain open; with no bound there is nothing to set.
+4	crates/acquisition-daemon/src/daemon/tests/door.rs	510	510	goes	field DoorBuilder.exit_bound	The door's override of the exit's bound.
+4	crates/acquisition-daemon/src/daemon/tests/door.rs	698	703	goes	fn DoorBuilder::exit_bound	Sets the door's override of the exit's bound.
+4	crates/acquisition-daemon/src/daemon.rs	212	213	may-stay	const DRAIN_POLL	The pause between the drain's looks at what is in flight; whether a stop polls or awaits its one send is the design's (rests on give-up 6).
+4	crates/acquisition-daemon/src/daemon.rs	221	225	may-stay	type EndAtOnce	What ends the process at once; called by the bound's thread, which goes, and by the second signal, whose fate is the design's.
+4	crates/acquisition-daemon/src/daemon.rs	244	244	may-stay	field Exit.end	The installed at-once end; stays only if the second signal's forced end stays.
+4	crates/acquisition-daemon/src/daemon.rs	250	261	may-stay	fn Exit::with_bound	The exit's one constructor; it stays without its bound parameter and its grace.
+4	crates/acquisition-daemon/src/daemon.rs	279	305	may-stay	fn Exit::arm	The once-only swap stays; the deadline it sets and the acqd-exit-bound thread it spawns go.
+4	crates/acquisition-daemon/src/daemon.rs	307	315	may-stay	fn Exit::end_at_once	The second signal's forced end (Unix); it also covers a signal during the leave's checkpoints, so it does not exist only for the bound.
+4	crates/acquisition-daemon/src/daemon.rs	318	322	may-stay	impl Default for Exit	Builds the exit from EXIT_BOUND; rewritten with the constructor.
+4	crates/acquisition-daemon/src/daemon.rs	565	568	may-stay	field Sessions.exchanges	A count kept only so the exit's drain sees a login's code exchange; whether one send in flight needs it is the design's (give-up 6).
+4	crates/acquisition-daemon/src/daemon/life.rs	116	117	may-stay	enum variant State::Draining	The state stays while a stop waits for its send; its doc names the bound.
+4	crates/acquisition-daemon/src/daemon/life.rs	157	215	may-stay	fn Life::step	Loses the arms for the drain's deadline and the Cut effect; the rest of the table of transitions stays.
+4	crates/acquisition-daemon/src/daemon/life.rs	217	228	may-stay	fn Life::begun	Loses the effect that arms the drain's timer; the rest stays.
+4	crates/acquisition-daemon/src/daemon/server.rs	598	608	may-stay	fn begin_exit	Stays as the one beginning of the exit; its doc's reason for arming first is the bound.
+4	crates/acquisition-daemon/src/daemon/server.rs	722	789	may-stay	fn life	The lifecycle's driver loop stays; it stops handing the leave what the bound cut.
+4	crates/acquisition-daemon/src/daemon/server.rs	809	812	may-stay	type Leave	The leave's signature carries what the bound cut; it stays without that argument.
+4	crates/acquisition-daemon/src/daemon/server.rs	835	836	may-stay	field Driver.looking	When the quiet wait looks again; goes only if the stop awaits its send where today it polls.
+4	crates/acquisition-daemon/src/daemon/server.rs	844	867	may-stay	fn Driver::duration	Loses the drain timer's arm; the idle timer's stays.
+4	crates/acquisition-daemon/src/daemon/server.rs	905	970	may-stay	fn Driver::perform	Loses the arm and cancel of the drain's timer and the Cut effect; the rest stays.
+4	crates/acquisition-daemon/src/daemon/server.rs	972	988	may-stay	fn Driver::look	The look at what is in flight stays in some form; it stops keeping the snapshot for the cut.
+4	crates/acquisition-daemon/src/daemon/server.rs	990	1066	may-stay	fn Driver::next	Loses the drain deadline's turn of its select; the rest stays.
+4	crates/acquisition-daemon/src/daemon/server.rs	1091	1111	may-stay	struct InFlight	What the drain waits for: jobs past admission, held jobs, refreshes, exchanges, landings, a login; which of these one send in flight leaves is the design's.
+4	crates/acquisition-daemon/src/daemon/server.rs	1114	1158	may-stay	fn InFlight::of	Builds the snapshot; follows the struct.
+4	crates/acquisition-daemon/src/daemon/server.rs	1160	1167	may-stay	fn InFlight::is_empty	The quiet test; follows the struct.
+4	crates/acquisition-daemon/src/daemon/start.rs	202	233	may-stay	fn watch	The first signal's swap stays; the second signal's forced end is the design's.
+4	crates/acquisition-daemon/src/daemon/start.rs	235	251	may-stay	fn end_at_once	Builds the at-once end installed on the exit; follows the second signal.
+4	crates/acquisition-daemon/src/daemon/start.rs	413	586	may-stay	fn run_with_log	Installs the at-once end and passes a leave that ignores the cut; a few lines change (give-up 2's reader lists it too).
+4	crates/acquisition-client/src/client.rs	357	363	may-stay	const STOPPED_WITHIN	The client's wait for a stopped daemon to be gone, computed as EXIT_BOUND plus 5 s; the wait stays, on another figure.
+4	crates/acquisition-cli/src/cli.rs	1005	1013	may-stay	enum variant DaemonCmd::Stop	Its help says the daemon waits up to 15 seconds; the words change, the verb stays.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	24	27	may-stay	const BOUND	The 3 s bound the exit tests build their daemons with; used by tests that stay.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	29	39	may-stay	fn exit_daemon	Test constructor that takes a bound; stays without it.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	81	95	may-stay	fn exit_daemon_on	Test constructor that sets Exit::with_bound; stays without it.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	127	131	may-stay	fn spawn_drain	Returns what the bound cut; used by one going test and one that may stay.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	133	191	may-stay	test exit_waits_for_a_landed_body_to_persist	Asserts a GET on the wire lands and is recorded before the exit, which stays; it reads that through a bound of HELD.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	193	266	may-stay	test exit_waits_for_a_refresh_and_installs_the_token	Asserts a refresh on the wire lands and its token is installed, which stays; it reads that through a bound of HELD.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	268	282	may-stay	fn token_route_door	Test door that sets exit_bound(BOUND); used by two tests that stay.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	345	383	may-stay	test exit_turns_away_a_job_parked_past_running	Asserts C25's return to waiting at an exit, which stays; one assertion reads that nothing was cut.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	385	417	may-stay	test a_turned_away_job_is_not_picked_again_while_exiting	Asserts an exiting daemon starts nothing, which stays; it reads the leave's cut.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	462	492	may-stay	test a_submit_after_the_exit_begins_is_refused_as_stopping	Asserts the stopping refusal, which stays; it only sets exit_bound(BOUND).
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	511	543	may-stay	test a_submit_that_reaches_the_insert_after_the_exit_began_is_refused	Asserts the stopping refusal under the insert's lock, which stays; it only passes BOUND.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	545	561	may-stay	test a_second_begin_exit_returns_at_once	That the exit begins once stays; it is asserted by reading the armed deadline, which goes.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	643	719	may-stay	test exit_turns_away_a_job_held_at_the_limiter	Asserts C25 at the limiter's hold, which stays; it measures the leave against BOUND and reads the cut.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	721	822	may-stay	test exit_waits_for_a_login_code_exchange	Asserts a code exchange on the wire lands, which stays if an exchange is the one send; it reads that through a bound of HELD.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	824	888	may-stay	test c133_a_stop_between_the_profile_and_the_login_waits_for_the_login	Asserts the drain waits for a login whose profile landed to be recorded; whether recording a login is part of recording the send is the design's.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	890	912	may-stay	test a_login_whose_profile_job_waits_is_not_held_by_the_drain	Asserts InFlight does not count a login whose profile job waits; follows InFlight.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	927	1143	may-stay	fn table	The Life table: of its 19 rows two exist only for the bound (the drain's deadline cuts; done after a cut), one half does, and every row past the exit's beginning names the drain timer's arm or cancel.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	1145	1161	may-stay	test c157_the_lifecycle_is_a_table_of_event_scripts	Runs the table; stays while the lifecycle is a machine, over fewer rows.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	1181	1206	may-stay	test c137_the_idle_deadline_at_zero_leaves_a_quiet_daemon	Asserts the idle exit, which stays; it passes BOUND and reads the cut.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	1208	1232	may-stay	test c3_a_connection_holds_a_daemon_under_the_idle_knob_at_zero	Asserts the idle verdict, which stays; it only passes BOUND.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	1245	1279	may-stay	fn an_admission_before_the_claim_begins_no_exit	Body of the two idle-claim tests, which stay; it only passes BOUND.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	1291	1339	may-stay	test c157_a_connection_admitted_after_the_idle_claim_meets_the_exit	Asserts the stopping refusal around the idle claim, which stays; it passes BOUND and reads the cut.
+4	crates/acquisition-daemon/src/daemon/tests/exit.rs	1378	1452	may-stay	test c133_a_signal_stops_admission_while_shared_is_held	Asserts a signal stops admission behind no lock, which stays; it passes BOUND and drives the drain to a cut of none.
+4	crates/acquisition-daemon/src/daemon/tests/harness.rs	608	623	may-stay	fn spawn_life	Spawns the driver with a leave that records what the bound cut; stays without the cut.
+4	crates/acquisition-daemon/src/daemon/tests/harness.rs	625	637	may-stay	fn drain	Runs the driver to its leave and returns the cut; stays without the cut.
+4	crates/acquisition-daemon/src/daemon/tests/harness.rs	639	681	may-stay	fn drive_drain	Advances the test clock to the driver's next look and never to the drain's deadline, which it reads; rewritten or gone with the polling.
+4	crates/acquisition-daemon/src/daemon/tests/harness.rs	683	696	may-stay	fn await_a_look	Waits for the drain's first parked look; follows the polling.
+4	crates/acquisition-daemon/src/daemon/tests/harness.rs	698	707	may-stay	fn recorded_leave	A leave that records what the bound cut; stays without the cut.
+4	crates/acquisition-daemon/src/daemon/tests/door.rs	771	917	may-stay	fn DoorBuilder::build	Loses the three lines that pass the bound to the daemon's builder.
+4	crates/acquisition-daemon/src/daemon/tests/door.rs	1154	1171	may-stay	fn Door::await_leave	Returns what the bound cut; stays as the observed leave without it.
+4	crates/acquisition-daemon/src/daemon/tests/credentials.rs	320	393	may-stay	test c148_a_stop_waits_for_a_logout_whose_clear_is_held	Asserts the drain waits for a keyring write in flight (C148), which is no send; it sets Exit::with_bound and reads the cut.
+4	crates/acquisition-daemon/src/daemon/tests/credentials.rs	789	842	may-stay	test c148_the_dispatcher_the_idle_verdict_and_the_drain_hold_for_the_restore	Its drain third asserts the drain waits for the start's restore (C148); it reads the cut.
+4	crates/acquisition-daemon/src/daemon/tests/login.rs	1086	1143	may-stay	test an_out_of_range_expires_in_is_a_token_error	Asserts a refused token answer, which stays; it reads the exchange's count given back by a leave measured against a bound of HELD.
+4	crates/acquisition-cli/tests/daemon_signal_exit.rs	84	144	may-stay	test c133_a_sigterm_drains_the_running_job_checkpoints_and_leaves	Asserts a signal runs the one exit, a running job lands and the files are checkpointed, which stay; the job it waits for is a mock sleep, not a send.
+4	crates/acquisition-cli/tests/daemon_signal_exit.rs	146	180	may-stay	test c133_a_second_sigterm_during_the_drain_exits_at_once	Pins the second signal's forced end, with a 120 s sleep job holding the drain; stays only if the second signal does.

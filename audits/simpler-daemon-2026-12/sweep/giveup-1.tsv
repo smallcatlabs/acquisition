@@ -1,0 +1,218 @@
+1	crates/acquisition-cli/src/daemon_cmd.rs	37	131	may-stay	fn daemon_text	Stays; loses the absent report's 'on disk' line and 'no queue on disk'.
+1	crates/acquisition-cli/src/jobs_cmd.rs	24	61	goes	fn persisted_queue_text	The persisted queue as text: 'daemon is not running; on disk: ...'.
+1	crates/acquisition-cli/src/jobs_cmd.rs	63	83	goes	fn print_persisted_job	status <id> with no daemon: the row 'as the ledger on disk records it'.
+1	crates/acquisition-cli/src/jobs_cmd.rs	635	637	goes	enum variant Counted::Ledger	The summary line's case for the ledger read with no daemon.
+1	crates/acquisition-cli/src/jobs_cmd.rs	642	689	may-stay	fn summary_text	Stays; loses the Ledger case and its 'jobs on disk' words.
+1	crates/acquisition-cli/src/jobs_cmd.rs	874	892	may-stay	test a_deferred_parent_failure_keeps_its_words_beside_a_failed_childs_row	Stays if a deferred failure does; its doc names a restart as the source.
+1	crates/acquisition-cli/src/run.rs	93	834	may-stay	fn run	Stays; the jobs, status and result arms lose their no-daemon ledger branches.
+1	crates/acquisition-cli/src/web/mod.rs	3858	3950	may-stay	fn jobs	The page's handler stays; loses the absent ledger's case.
+1	crates/acquisition-cli/src/web/mod.rs	3952	3999	may-stay	fn opened_job	Stays; loses the job read from the ledger and the two disk faults.
+1	crates/acquisition-cli/src/web/page.rs	4844	4863	goes	fn JobRow::recorded	A jobs-page row built from a ledger row with no daemon.
+1	crates/acquisition-cli/src/web/page.rs	4920	4956	may-stay	fn failure_words	Loses the words for an interrupted failure.
+1	crates/acquisition-cli/src/web/page.rs	5024	5121	may-stay	fn jobs	The jobs page stays; loses 'No daemon is running. The queue on record ...' and the recorded rows.
+1	crates/acquisition-cli/tests/apply_loop.rs	309	389	may-stay	test a_failed_apply_counts_its_failed_requests_from_the_daemons_own_words	C23 stays; its second half reads the parent's result from the ledger with the daemon stopped.
+1	crates/acquisition-cli/tests/daemon_observe.rs	39	165	may-stay	test c10_observation_never_spawns_or_replaces_and_reports_the_mismatch	C10 stays; its absent document carries persisted: null.
+1	crates/acquisition-cli/tests/daemon_stop_checkpoint.rs	26	94	may-stay	test daemon_stop_checkpoints_the_facts_file_and_the_queue	Stays for the facts file; its queue half goes.
+1	crates/acquisition-cli/tests/diagnose.rs	78	166	may-stay	test a_diagnosis_with_no_daemon_prints_every_section_and_nothing_planted	Stays; one line is 'daemon is not running; no queue on disk'.
+1	crates/acquisition-cli/tests/error_kind.rs	11	51	may-stay	test c85_a_refusal_carries_its_kind_in_json_and_only_its_message_in_text	Stays; its last case is the ledger holding no such job.
+1	crates/acquisition-cli/tests/goldens/apply_loop/a_failed_applys_result_from_the_ledger.txt	1	11	may-stay	file	The transcript of acq result read with the daemon stopped; deleted or made again from a live daemon.
+1	crates/acquisition-cli/tests/goldens/persisted_queue/the_queue_read_from_the_ledger.txt	1	33	goes	file	The golden of the going test: jobs, daemon status and status read from the ledger.
+1	crates/acquisition-cli/tests/main.rs	24	24	goes	mod persisted_queue	The declaration of the test file that goes.
+1	crates/acquisition-cli/tests/persisted_queue.rs	1	129	goes	file	C45 through the CLI, and a previous daemon's result served by result --wait.
+1	crates/acquisition-cli/tests/seat_faults.rs	631	698	may-stay	test a_finished_jobs_result_is_answered_from_disk_with_no_daemon	Named for the property and mostly it; its tail asserts daemon status names the last log with no daemon, which stays.
+1	crates/acquisition-cli/tests/web.rs	5105	5284	may-stay	test the_jobs_page_opens_a_job_the_list_leaves_out_by_its_url	Every job in it is a ledger row seeded with no daemon; what it asserts of an opened job's words stays.
+1	crates/acquisition-cli/tests/world.rs	250	324	goes	test c6_a_daemon_that_cannot_read_its_queue_refuses_to_start	Asserts a daemon refuses to start on a daemon.db it cannot open or restore.
+1	crates/acquisition-cli/tests/world.rs	429	525	may-stay	test c83_a_shell_on_another_world_has_its_own_rendezvous_and_never_replaces_this_daemon	C83 stays; its absent documents carry persisted: null.
+1	crates/acquisition-client/tests/contract.rs	1342	1402	may-stay	test c85_a_subscriber_sees_the_disconnect_and_subscribes_and_snapshots_again_after_a_restart	C27's pin: the disconnect and re-subscribe stay, the old job's result after the restart and 'ids continue across the restart' go; also give-up 5's.
+1	crates/acquisition-daemon/src/daemon.rs	343	353	goes	fn job_state	Parses the state word daemon.db records a job by.
+1	crates/acquisition-daemon/src/daemon.rs	355	376	goes	fn listed_info	Turns a table row (ListedJob) into the JobInfo memory would have held.
+1	crates/acquisition-daemon/src/daemon.rs	436	446	goes	fn Refusal::unknown_state	C47's refusal for a table row whose state word this daemon cannot read.
+1	crates/acquisition-daemon/src/daemon.rs	448	457	goes	fn Refusal::unreadable_outcome	C47's refusal for a terminal row whose stored outcome no longer parses.
+1	crates/acquisition-daemon/src/daemon.rs	459	466	goes	fn Refusal::queue_failed	The refusal 'the persisted queue failed ... restart it once daemon.db is writable'.
+1	crates/acquisition-daemon/src/daemon.rs	803	805	goes	field Shared.first_id	The first id this lifetime issues after the table's next_id, used to read this daemon's finished rows.
+1	crates/acquisition-daemon/src/daemon.rs	806	809	goes	field Shared.restored	The ids the restore brought back, by which the list reads their finished rows.
+1	crates/acquisition-daemon/src/daemon.rs	810	816	may-stay	field Shared.evicted	The counts of jobs that left memory; fate as struct Evicted.
+1	crates/acquisition-daemon/src/daemon.rs	1126	1130	goes	field Daemon.jobs_db	The handle on the persisted queue.
+1	crates/acquisition-daemon/src/daemon.rs	1131	1136	goes	field Daemon.queue_failure	The sticky failure of the first failed queue write.
+1	crates/acquisition-daemon/src/daemon.rs	1187	1187	goes	field Builder.jobs_db	The builder's slot for the persisted queue.
+1	crates/acquisition-daemon/src/daemon.rs	1244	1248	goes	fn Builder::jobs_db	Installs the persisted queue on the builder.
+1	crates/acquisition-daemon/src/daemon.rs	1324	1390	may-stay	fn build	Stays; loses the in-memory JobDb default, the queue_failure slot, first_id and restored.
+1	crates/acquisition-daemon/src/daemon/dispatch.rs	61	126	may-stay	fn pick_runnable	Stays; loses the queue-failure stop and its comment on a job the queue restored.
+1	crates/acquisition-daemon/src/daemon/dispatch.rs	134	333	may-stay	fn process	Stays; loses the persist at each transition and the revert of a start that could not be written.
+1	crates/acquisition-daemon/src/daemon/dispatch.rs	335	365	may-stay	fn conclude	Stays; loses its persist handling.
+1	crates/acquisition-daemon/src/daemon/dispatch.rs	496	540	goes	fn evict_tree	C6's clause that a concluded tree leaves memory because the table answers for it: with no table a just-finished job would have no result, so eviction at the conclusion cannot stay as written (read the notes: the least sure row).
+1	crates/acquisition-daemon/src/daemon/dispatch.rs	542	559	may-stay	fn start_and_finish	Stays; loses its persist handling.
+1	crates/acquisition-daemon/src/daemon/entry.rs	19	19	goes	field Ended.landed	Whether the ended job's row write landed; no row is written.
+1	crates/acquisition-daemon/src/daemon/entry.rs	85	91	goes	fn revert_start	Undoes a start the queue could not write.
+1	crates/acquisition-daemon/src/daemon/entry.rs	106	109	goes	fn requeue	Re-queues a job a restart found running; called from the restore alone.
+1	crates/acquisition-daemon/src/daemon/entry.rs	142	165	goes	fn row	Builds the JobRow daemon.db holds for a job.
+1	crates/acquisition-daemon/src/daemon/entry.rs	167	174	goes	fn from_row_read	Reads a restored row, a state word this daemon cannot read being an error.
+1	crates/acquisition-daemon/src/daemon/entry.rs	176	204	goes	fn from_row	Builds an Entry from a restored row.
+1	crates/acquisition-daemon/src/daemon/entry.rs	208	239	may-stay	fn end	The one ending stays; it loses the persist, the landed flag and the eviction call.
+1	crates/acquisition-daemon/src/daemon/login.rs	440	487	may-stay	fn wait_job_terminal	Stays; loses the read of an evicted profile job's outcome from the table.
+1	crates/acquisition-daemon/src/daemon/queue.rs	63	64	may-stay	const FAULT_MARKER	Give-up 2's marker file name; under give-up 1 alone the marker would name a job id the next lifetime never holds, so its fate is the design's.
+1	crates/acquisition-daemon/src/daemon/queue.rs	66	68	goes	const FAULT_WORDS	The words the restore fails a faulted job with, said only in restore_jobs; also give-up 2's.
+1	crates/acquisition-daemon/src/daemon/queue.rs	70	74	may-stay	const PROBE_FAULT_WORDS	The route closure a probe's marker makes at the restore is give-up 2's and could outlive the stored queue.
+1	crates/acquisition-daemon/src/daemon/queue.rs	76	79	goes	const LOST_LOGIN_WORDS	C50's words for a login's profile fetch found open at the restore, said only in restore_jobs.
+1	crates/acquisition-daemon/src/daemon/queue.rs	81	87	goes	const NO_SUCH_ACCOUNT_WORDS	C210's words for a restored job filed under an account name, said only in restore_jobs.
+1	crates/acquisition-daemon/src/daemon/queue.rs	89	94	goes	const LIST_PAGE	The size of one read of finished rows from the jobs table; every use is a table read or the eviction test.
+1	crates/acquisition-daemon/src/daemon/queue.rs	116	123	may-stay	struct Evicted	Counts the jobs that left memory for the table (C166); stays only if a design still drops finished jobs from memory.
+1	crates/acquisition-daemon/src/daemon/queue.rs	125	136	may-stay	impl Evicted	As struct Evicted: the count of what the table holds and memory does not.
+1	crates/acquisition-daemon/src/daemon/queue.rs	139	171	may-stay	fn counts	Adds the evicted counts to memory's; shrinks to memory's counts alone.
+1	crates/acquisition-daemon/src/daemon/queue.rs	222	241	goes	fn persist	Mirrors one job to the jobs table at every state change; note it is the only caller of Entry::stamp, which stays.
+1	crates/acquisition-daemon/src/daemon/queue.rs	243	258	goes	fn trip_queue_failure	Makes a failed queue write sticky; no queue file, no write to fail.
+1	crates/acquisition-daemon/src/daemon/queue.rs	260	266	may-stay	fn fault_marker_path	Give-up 2's; it places the marker beside daemon.db and the restore reads it.
+1	crates/acquisition-daemon/src/daemon/queue.rs	268	293	may-stay	fn read_fault_marker	Give-up 2's; read only by restore_jobs, so it loses its one caller here.
+1	crates/acquisition-daemon/src/daemon/queue.rs	295	298	goes	fn queue_failed	Reads the sticky queue-write failure, which no longer exists.
+1	crates/acquisition-daemon/src/daemon/queue.rs	300	726	goes	fn restore_jobs	Reads the previous lifetime's open rows back at start (prune, load, replay, re-queue); also holds give-up 2's marker arm and the restore clauses of C50, C210 and C47.
+1	crates/acquisition-daemon/src/daemon/queue.rs	728	733	goes	fn stored_outcome	Reads a job's outcome from the table for an id memory does not hold.
+1	crates/acquisition-daemon/src/daemon/queue.rs	735	763	goes	fn stored_result	Reads a job's result and times from the table for Request::Result.
+1	crates/acquisition-daemon/src/daemon/queue.rs	765	782	goes	fn stored_job	Reads a job's row from the table for Request::Status.
+1	crates/acquisition-daemon/src/daemon/queue.rs	784	848	may-stay	fn job_list	The Dashboard's list joins memory with finished rows read from the table; it shrinks to memory's.
+1	crates/acquisition-daemon/src/daemon/queue.rs	850	888	may-stay	fn job_page	The paged list's entry; its doc and budget speak of table reads, the paging stays.
+1	crates/acquisition-daemon/src/daemon/queue.rs	890	1038	may-stay	fn job_page_within	Pages finished jobs from the table's sizes and rows; rewritten to page memory alone.
+1	crates/acquisition-daemon/src/daemon/queue.rs	1049	1061	goes	fn page_rows	Reads a list page's whole rows from the table by id.
+1	crates/acquisition-daemon/src/daemon/queue.rs	1160	1182	may-stay	fn submit_with_parent	Submission stays; it loses the queue-failure refusal it passes through.
+1	crates/acquisition-daemon/src/daemon/queue.rs	1184	1271	may-stay	fn submit_marked	Submission stays; it loses the persist of the new row and the id taken from the table's next_id.
+1	crates/acquisition-daemon/src/daemon/queue.rs	1273	1346	may-stay	fn cancel	Cancel stays; it loses its persist and the ended_elsewhere read for an id not in memory.
+1	crates/acquisition-daemon/src/daemon/queue.rs	1348	1369	goes	fn ended_elsewhere	Says how a job not in memory ended, from the table, for cancel and set_priority.
+1	crates/acquisition-daemon/src/daemon/queue.rs	1371	1397	may-stay	fn set_priority	Stays; loses its persist and the ended_elsewhere read.
+1	crates/acquisition-daemon/src/daemon/server.rs	276	539	may-stay	fn handle_request	Stays; Status and Result lose their table reads for an id not in memory, List and Dashboard their table errors.
+1	crates/acquisition-daemon/src/daemon/server.rs	621	675	may-stay	fn leave	Give-up 4's exit; it loses the checkpoint of the jobs table.
+1	crates/acquisition-daemon/src/daemon/server.rs	690	720	may-stay	fn judge	The idle verdict stays; it loses the queue-failure clause.
+1	crates/acquisition-daemon/src/daemon/server.rs	1079	1088	may-stay	fn has_live_jobs	Lets a halted daemon idle out over waiting jobs because 'they are on disk, and its successor holds them' (C25); the rule needs a new answer.
+1	crates/acquisition-daemon/src/daemon/server.rs	1169	1201	may-stay	fn InFlight::describe	The cut's log words 'left running on disk for the next daemon' and 'still waiting on disk' change; give-up 4's too.
+1	crates/acquisition-daemon/src/daemon/start.rs	95	115	goes	fn retention_from_env	Reads ACQ_JOB_RETENTION_DAYS and ACQ_FAILED_JOB_RETENTION_DAYS, the restore's prune ages.
+1	crates/acquisition-daemon/src/daemon/start.rs	413	586	may-stay	fn run_with_log	The start stays; it loses the open of daemon.db, its refusal 'will not run without its queue', the retention read and the restore.
+1	crates/acquisition-daemon/src/daemon/tests/dispatch.rs	1077	1143	goes	test c144_a_restart_after_a_failed_record_keeps_the_failure_and_replays_nothing	Asserts what a restart replays from the table after a failed record.
+1	crates/acquisition-daemon/src/daemon/tests/door.rs	492	492	may-stay	field DoorBuilder.jobs_db	The door's slot for the persisted queue; it can only be deleted, but staying tests set it.
+1	crates/acquisition-daemon/src/daemon/tests/door.rs	498	498	may-stay	field DoorBuilder.restore_jobs	The door's slot for a restore before the scenario; staying tests set it.
+1	crates/acquisition-daemon/src/daemon/tests/door.rs	604	608	may-stay	fn DoorBuilder::jobs_db	As the field: called by staying tests in login.rs, rails.rs and exit.rs.
+1	crates/acquisition-daemon/src/daemon/tests/door.rs	638	646	may-stay	fn DoorBuilder::restore_jobs	As the field: called by c127's test and exit.rs's fault door.
+1	crates/acquisition-daemon/src/daemon/tests/evict.rs	56	91	may-stay	test a_parent_with_one_slow_child_keeps_its_tree_in_memory_until_it_concludes	A child kept while its parent lives stays true; its last half asserts the tree leaves memory.
+1	crates/acquisition-daemon/src/daemon/tests/evict.rs	93	179	goes	test an_evicted_tree_answers_from_the_table_as_memory_did	Asserts status, result and list read from the table what memory held.
+1	crates/acquisition-daemon/src/daemon/tests/evict.rs	181	224	goes	test a_thousand_single_jobs_concluded_leave_none_in_memory	Asserts memory is empty while the table lists and answers all thousand.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	81	95	may-stay	fn exit_daemon_on	The exit tests' daemon stays; it installs a file-backed queue.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	109	113	may-stay	fn row_of	Reads a job's row from daemon.db; it can only be deleted, but tests of give-up 4 that stay call it.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	268	282	may-stay	fn token_route_door	The exit pair's door stays; it installs a queue file.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	345	383	may-stay	test exit_turns_away_a_job_parked_past_running	C133 with C25; it reads the turned-away job's row on disk.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	385	417	may-stay	test a_turned_away_job_is_not_picked_again_while_exiting	C133; built on the queue file's door.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	419	460	may-stay	test exit_cuts_a_stuck_job_at_the_bound	C133; the cut job is said to be left running on disk.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	643	719	may-stay	test exit_turns_away_a_job_held_at_the_limiter	C133 with C25; reads the row on disk.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	1341	1376	may-stay	test c137_the_drain_bound_at_zero_cuts_what_is_in_flight	C137 stays; it asserts the log's 'left running on disk' and the row's state.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	1456	1472	goes	fn world_daemon	A harness daemon restored from a world's daemon.db; used by one going test.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	1474	1489	may-stay	fn fault_door	Give-up 2's door; it restores the queue file.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	1491	1495	may-stay	fn stage_fault_marker	Give-up 2's.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	1497	1504	goes	fn listed_states	Used by a_fault_marker_fails_its_job_once alone.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	1506	1515	goes	fn failure_of	Used by a_fault_marker_fails_its_job_once alone.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	1517	1536	may-stay	fn sleep_row	Builds a JobRow; it can only be deleted, but seed_faulted_probe, whose fate is give-up 2's, calls it.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	1538	1603	goes	test a_fault_marker_fails_its_job_once	Asserts the restore fails the marked job and replays the others; also give-up 2's.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	1605	1624	may-stay	fn seed_faulted_probe	Seeds a queue file and a marker; the route closure it serves is give-up 2's.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	1626	1644	may-stay	fn assert_failed_on_the_closed_route	Used by a staying and a going test.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	1646	1678	may-stay	test a_faulted_probe_closes_its_route	Give-up 2's; the closure could be staged with no stored job.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	1680	1727	goes	test a_faulted_probe_fails_its_route_jobs_even_when_halted	Asserts restored jobs on a faulted probe's route fail at the restore; also give-up 2's.
+1	crates/acquisition-daemon/src/daemon/tests/exit.rs	1729	1830	goes	test a_fault_marker_outlives_a_failure_the_queue_could_not_write	Asserts the marker stays while the failed job's row could not be written; also give-up 2's.
+1	crates/acquisition-daemon/src/daemon/tests/harness.rs	475	478	may-stay	fn test_db_path	A daemon.db for one test; it can only be deleted, but exit tests that stay call it.
+1	crates/acquisition-daemon/src/daemon/tests/harness.rs	555	570	may-stay	fn held	Reads a job from memory or, once evicted, from the table; shrinks to memory.
+1	crates/acquisition-daemon/src/daemon/tests/harness.rs	1141	1150	may-stay	fn on_disk	Reads a job as an observer reads it from disk; it can only be deleted, but a rails test that stays calls it.
+1	crates/acquisition-daemon/src/daemon/tests/idle.rs	9	39	may-stay	test a_halted_daemon_with_only_waiting_jobs_is_idle	Asserts a halted daemon idles out over waiting jobs because 'the queue is on disk' (C25).
+1	crates/acquisition-daemon/src/daemon/tests/idle.rs	41	116	may-stay	test idle_verdict_follows_the_clock_the_connections_and_the_queue	C3's verdict stays; one clause is the halted daemon idling out over a queue that 'stays on disk'.
+1	crates/acquisition-daemon/src/daemon/tests/list.rs	208	338	may-stay	test c166_a_page_is_one_state_newest_first_and_the_counts_are_the_whole_lists	C166's paging stays; its finished rows are read from the table once they left memory.
+1	crates/acquisition-daemon/src/daemon/tests/list.rs	377	427	may-stay	test c166_no_row_past_a_page_is_built	C166 stays; it counts rows built from memory or read from the table.
+1	crates/acquisition-daemon/src/daemon/tests/login.rs	281	329	may-stay	fn login_fails_whole	One of its cases is a login whose evicted profile job's outcome cannot be read from the queue.
+1	crates/acquisition-daemon/src/daemon/tests/login.rs	2059	2127	may-stay	test a_login_and_a_refresh_leave_no_token_in_any_file_of_the_world	Invariant 5's pin stays; it counts daemon.db among the world's files it reads for tokens.
+1	crates/acquisition-daemon/src/daemon/tests/login.rs	2129	2225	may-stay	test c205_a_run_against_the_mock_is_issued_one_session_and_keeps_it_out_of_every_file	Stays; opens the world's queue as one of its files.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	1385	1395	may-stay	enum Said	Part of C127's restored-rows table, whose rows are seeded through a restore; the property (a row that never passed the door sends nothing) stays.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	1397	1410	may-stay	struct Restored	As enum Said: the table's row type.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	1412	1514	may-stay	fn restored_rows	As enum Said: the table's rows, each a stored row an earlier build could have left.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	1516	1604	may-stay	test c127_rows_that_never_passed_the_door_fail_in_its_words	Seeds each row through jobs_db and restore_jobs; C127's property stays but its only way in for such a row is the restore, so its fate is the design's.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	1840	1848	goes	fn persisting_daemon	A harness daemon on a file-backed daemon.db, restored; used by going tests alone.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	1850	1861	goes	fn break_queue	Makes every later statement on the daemon's queue file fail; used by going tests alone.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	1863	1941	goes	test c210_a_job_queued_under_its_accounts_name_fails_at_the_restore	Asserts the restore's arm for a row an earlier build filed under an account name.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	1943	1954	goes	fn queue_door	A door on the daemon.db under a directory; used by going tests alone.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	1956	1962	goes	fn refusal_of	Unwraps a refusal; every caller is a going test of the stored queue.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	1964	2081	goes	test the_queue_and_results_survive_a_daemon_restart	C6's property itself: the queue and its results across a restart.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	2083	2154	goes	test c50_a_lost_logins_profile_fetch_fails_at_restore_and_sends_nothing	C50's named pin for the clause 'a later lifetime fails it at restore'.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	2156	2294	goes	test restore_drops_probes_and_finishes_a_parent_whose_children_are_done	Asserts what the restore does with probes and a finished parent's rows.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	2295	2342	goes	test c6_a_probe_row_the_restore_cannot_delete_fails_the_queue	Asserts a failed delete at the restore is the sticky queue failure.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	2344	2372	goes	test a_failed_queue_write_refuses_new_jobs_and_stops_dispatch	Asserts the sticky queue-write failure.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	2374	2397	goes	test a_job_concluded_after_a_failed_queue_write_stays_in_memory	Asserts nothing is evicted once a queue write failed.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	2399	2414	goes	fn freeze_queue_row	Makes one row's later writes fail; used by one going test.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	2416	2486	goes	test a_job_parked_after_a_failed_queue_write_is_waiting_in_memory_and_running_on_disk	Asserts the residual between memory and the row after a failed write.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	2488	2509	goes	fn disk_row	A JobRow as a previous daemon left it; used by going tests alone.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	2511	2608	goes	test a_restored_tree_leaves_memory_and_the_list_skips_the_rows_between	Asserts a restored tree's eviction and the list's reads of the table by restored ids.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	2610	2621	goes	test a_broken_queue_is_fatal_to_restore	Asserts a queue the restore cannot read ends the start.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	2623	2662	goes	test a_transition_that_cannot_persist_does_not_run	Asserts waiting to running does not happen without its row's write.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	2664	2693	goes	test c6_the_queue_file_failing_through_the_door	Asserts the queue_failed refusal through the protocol.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	2695	2918	goes	test c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole	Asserts the restore's handling of rows this build cannot read.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	2920	2953	goes	test c47_a_finished_row_whose_outcome_no_longer_reads_is_refused_by_result_and_listed	Asserts the refusal for a stored outcome that no longer parses.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	2955	2997	goes	test cancel_and_reprioritize_report_a_failed_queue_write	Asserts cancel and set_priority report the failed queue write.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	2999	3062	goes	test a_waiting_row_on_disk_and_not_in_memory_is_never_acted_on	Asserts a table row memory does not hold is read and never acted on.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	3064	3138	may-stay	test c165_each_time_is_set_at_its_transition_and_the_result_and_row_carry_them	C165's times stay; it loses its read of the row on disk.
+1	crates/acquisition-daemon/src/daemon/tests/queue.rs	3140	3199	may-stay	test c165_a_requeued_job_keeps_its_first_start	C165 stays; it stages its transitions through a persist.
+1	crates/acquisition-daemon/src/daemon/tests/rails.rs	83	90	may-stay	fn assert_waiting_on_disk	Asserts C25's 'waiting on disk'; it can only be deleted, but its callers stay.
+1	crates/acquisition-daemon/src/daemon/tests/rails.rs	282	369	may-stay	test the_ceiling_turns_jobs_away_after_and_at_the_pick	C25 stays (a halt fails nothing); it also asserts the row waits on disk.
+1	crates/acquisition-daemon/src/daemon/tests/rails.rs	512	557	may-stay	test a_cancel_before_the_halt_parks_the_job_concludes_it_cancelled	C25; reads the cancelled job from disk.
+1	crates/acquisition-daemon/src/daemon/tests/rails.rs	559	589	may-stay	test a_blocked_token_post_leaves_the_job_waiting	C25; asserts the row waits on disk.
+1	crates/acquisition-daemon/src/daemon/tests/rails.rs	591	643	may-stay	test a_parked_whoami_is_not_picked_again_while_halted	C25; asserts the row waits on disk.
+1	crates/acquisition-mcp/tests/daemon_status.rs	17	76	may-stay	test c84_daemon_status_reports_the_identity_and_the_sibling_it_is_judged_against	C84 stays; its absent document carries persisted: null.
+1	crates/acquisition-mcp/tests/daemon_status.rs	78	152	may-stay	test a_job_tool_with_no_daemon_names_the_command_that_starts_one	The no_daemon remedy stays; its second half seeds a ledger row and reads job_status from it.
+1	crates/acquisition-mcp/tests/main.rs	14	14	goes	mod persisted_queue	The declaration of the test file that goes.
+1	crates/acquisition-mcp/tests/persisted_queue.rs	1	104	goes	file	C45 through the MCP binary: job_result and job_status read from disk.
+1	crates/acquisition-protocol/src/job.rs	280	282	goes	enum variant FailureKind::Interrupted	Every producer is an arm of restore_jobs; kept only if the design gives a daemon's end another way to say it.
+1	crates/acquisition-protocol/src/protocol.rs	288	290	goes	enum variant ErrorKind::QueueFailed	The closed kind for a failed read or write of the persisted queue; its lines in ALL, as_str and the wire fixture go with it.
+1	crates/acquisition-store/src/index.rs	302	304	may-stay	const RESERVED_STEMS	Reserves the stem 'daemon' so an account's facts file never meets daemon.db; worlds already written keep the file.
+1	crates/acquisition-store/src/jobs.rs	1	791	goes	file	The persisted job queue: JobDb, JobRow, the listed and persisted reads, Retention, the schema and daemon_db_path.
+1	crates/acquisition-store/src/lib.rs	1138	1138	goes	mod jobs	The declaration of the module that goes.
+1	crates/acquisition-store/unit/tests/index.rs	427	459	may-stay	test an_account_named_as_a_world_file_is_escaped_and_meets_no_other_name	Stays for user.db; one row is daemon.db by daemon_db_path.
+1	crates/acquisition-store/unit/tests/index.rs	461	529	may-stay	test an_account_named_user_or_daemon_leaves_the_world_file_what_it_is_in_either_order	Stays for user.db; opens the queue through JobDb.
+1	crates/acquisition-store/unit/tests/index.rs	531	597	may-stay	test a_world_file_holding_an_earlier_builds_account_facts_is_refused_naming_the_move	Stays for user.db; its daemon.db half opens JobDb and Persisted.
+1	crates/acquisition-store/unit/tests/jobs.rs	1	390	goes	file	The jobs module's unit tests (round trips, next_id, prune, open rows, the store wait on the queue file).
+1	crates/acquisition-verbs/src/daemon.rs	20	30	goes	struct PersistedSummary	What the ledger holds, counted, for daemon status with no daemon.
+1	crates/acquisition-verbs/src/daemon.rs	32	43	goes	impl PersistedSummary	Counts the ledger for the absent report.
+1	crates/acquisition-verbs/src/daemon.rs	51	51	goes	field DaemonReport::Absent.persisted	The absent report's ledger summary.
+1	crates/acquisition-verbs/src/daemon.rs	86	121	may-stay	fn document	Stays; loses the persisted key.
+1	crates/acquisition-verbs/src/daemon.rs	131	183	may-stay	fn daemon	Stays; loses the ledger read when no daemon answers.
+1	crates/acquisition-verbs/src/fault.rs	119	122	goes	enum variant Fault::NoJobOnDisk	No daemon and the ledger holds no such job.
+1	crates/acquisition-verbs/src/fault.rs	123	130	goes	enum variant Fault::Unfinished	No daemon and the ledger records the job unfinished.
+1	crates/acquisition-verbs/src/fault.rs	153	184	may-stay	fn kind	Loses two arms.
+1	crates/acquisition-verbs/src/fault.rs	186	218	may-stay	fn fields	Loses two arms.
+1	crates/acquisition-verbs/src/fault.rs	256	334	may-stay	fn fmt	Loses the two faults' sentences.
+1	crates/acquisition-verbs/src/jobs.rs	286	294	may-stay	enum Jobs	Its Absent variant carries the ledger's rows; with no ledger it says only that no daemon runs.
+1	crates/acquisition-verbs/src/jobs.rs	457	477	goes	struct PersistedJobs	The ledger's open rows as a document.
+1	crates/acquisition-verbs/src/jobs.rs	479	515	goes	impl PersistedJobs	Counts and bounds the ledger's rows.
+1	crates/acquisition-verbs/src/jobs.rs	517	526	may-stay	enum Job	Its Absent variant is a job as the ledger records it.
+1	crates/acquisition-verbs/src/jobs.rs	587	710	may-stay	fn way_on	Stays; loses its arm for FailureKind::Interrupted.
+1	crates/acquisition-verbs/src/jobs.rs	749	767	may-stay	fn child_error	Stays for the live read; its words for a row on disk go.
+1	crates/acquisition-verbs/src/jobs.rs	769	776	goes	fn disk_outcome	Parses a ledger row's outcome.
+1	crates/acquisition-verbs/src/jobs.rs	778	804	may-stay	impl Serialize for Jobs	Loses the persisted key of the absent document.
+1	crates/acquisition-verbs/src/jobs.rs	806	821	may-stay	impl Serialize for Job	Loses the persisted key of the absent document.
+1	crates/acquisition-verbs/src/jobs.rs	823	853	goes	fn job_info	Maps a ledger row to the live JobInfo shape.
+1	crates/acquisition-verbs/src/jobs.rs	855	866	goes	fn times_of	A ledger row's times as a job's.
+1	crates/acquisition-verbs/src/jobs.rs	894	914	may-stay	fn failed_children_live	Stays; its doc speaks of results across restarts.
+1	crates/acquisition-verbs/src/jobs.rs	964	979	may-stay	fn jobs	Stays; loses the ledger read when no daemon answers.
+1	crates/acquisition-verbs/src/jobs.rs	981	991	may-stay	fn job	Stays; loses the fall to job_on_disk.
+1	crates/acquisition-verbs/src/jobs.rs	993	1001	goes	fn job_on_disk	One job as the ledger on disk records it.
+1	crates/acquisition-verbs/src/jobs.rs	1003	1010	may-stay	fn result	Stays; loses the fall to result_on_disk.
+1	crates/acquisition-verbs/src/jobs.rs	1012	1065	goes	fn result_on_disk	A terminal job's outcome read from the ledger with no daemon.
+1	crates/acquisition-verbs/src/jobs.rs	1067	1071	goes	fn persisted	The ledger's open rows in this world.
+1	crates/acquisition-verbs/src/jobs.rs	1073	1080	goes	fn record	One ledger record by id.
+1	crates/acquisition-verbs/src/refusal.rs	443	558	may-stay	fn fault_ways	Loses the two faults' arm.
+1	crates/acquisition-verbs/src/ways.rs	143	277	may-stay	fn fault_words	Loses the two faults' words.
+1	crates/acquisition-verbs/src/ways.rs	299	330	may-stay	fn remedy	Loses the two faults' arm.
+1	crates/acquisition-verbs/src/ways.rs	377	512	may-stay	fn remedy_rows	Loses the two faults' rows.
+1	crates/acquisition-verbs/tests/daemon.rs	78	97	goes	fn row	A JobRow for the ledger tests; used by going tests alone.
+1	crates/acquisition-verbs/tests/daemon.rs	99	107	goes	fn ledger	Writes the ledger under the session's world; used by going tests alone.
+1	crates/acquisition-verbs/tests/daemon.rs	213	271	goes	test with_no_daemon_a_job_is_answered_from_the_ledger	C45's property and the retired ruling's reason comment.
+1	crates/acquisition-verbs/tests/daemon.rs	273	347	goes	test with_no_daemon_the_queue_and_its_counts_are_the_ledgers	C45's property for jobs and daemon status.
+1	crates/acquisition-verbs/tests/daemon.rs	421	504	may-stay	test a_parent_whose_child_failed_carries_its_childrens_tally	C23 stays; its tail reads the same result from the ledger once the daemon has stopped.
+1	crates/acquisition-verbs/tests/daemon.rs	569	579	goes	fn parent_failed	A failed parent's JobRow; used by one going test.
+1	crates/acquisition-verbs/tests/daemon.rs	581	625	goes	test a_failed_childs_unreadable_result_says_why_and_absence_alone_is_no_result	Asserts the words for failed children read from ledger rows on disk; the live twin beside it stays.
+1	crates/acquisition-verbs/tests/documents.rs	1091	1112	may-stay	fn persisted_job	Builds a PersistedJob; it can only be deleted, but staying document tests call it.
+1	crates/acquisition-verbs/tests/documents.rs	1114	1131	goes	test a_ledger_row_maps_to_the_live_shape_and_an_unknown_state_is_a_fault	Asserts job_info over a ledger row.
+1	crates/acquisition-verbs/tests/documents.rs	1133	1177	goes	test the_absent_documents_say_running_false_beside_what_the_ledger_holds	Asserts the absent documents carry the ledger.
+1	crates/acquisition-verbs/tests/documents.rs	1344	1486	may-stay	test c165_a_failures_way_on_follows_its_kind	Stays; loses FailureKind::Interrupted from one loop.
+1	crates/acquisition-verbs/tests/documents.rs	1703	1709	may-stay	fn job_row	A ledger row used to build live rows in a staying test.
+1	crates/acquisition-verbs/tests/documents.rs	1711	1832	may-stay	test c149_the_job_list_counts_every_job_beside_ten_open_and_ten_finished	C149 stays for the live list; its tail bounds the ledger's rows.
+1	crates/acquisition-verbs/tests/documents.rs	1863	1990	may-stay	test c149_every_document_a_verb_returns_is_one_json_object	Stays; loses the ledger's documents from its table.
+1	crates/acquisition-verbs/tests/documents.rs	3384	3920	may-stay	fn populated	The documents' corpus stays; loses the ledger's three documents.
