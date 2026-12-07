@@ -451,10 +451,10 @@ fn c113_the_catalogue_loader_refuses_what_a_reviewer_would() {
         ))
         .is_ok()
     );
-    // a maximum of 0 read the site's way: `no_bound` on a sockets row
-    // alone, `maximum_alone` on a row landing one field's bounds alone,
-    // and no other value; the Sockets and Quality rows carry theirs,
-    // Link Groups no row's
+    // a maximum of 0 read the site's way: `no_bound` and `unlinked` on a
+    // sockets row alone, `maximum_alone` on a row landing one field's
+    // bounds alone, and no other value; the Sockets, Quality and Link
+    // Groups rows carry theirs, Item Level none
     let sockets = "shape = \"sockets\"\ndisposition = \"exact\"\nlands = \"sockets{bounds}\"\nfields = [\"sockets\"]";
     let ilvl = "shape = \"minmax\"\ndisposition = \"exact\"\nlands = \"ilvl{bounds}\"\nfields = [\"ilvl\"]";
     for (body, read) in [
@@ -466,6 +466,10 @@ fn c113_the_catalogue_loader_refuses_what_a_reviewer_would() {
             format!("{ilvl}\nmax_zero = \"maximum_alone\""),
             MaxZero::MaximumAlone,
         ),
+        (
+            format!("{sockets}\nmax_zero = \"unlinked\""),
+            MaxZero::Unlinked,
+        ),
     ] {
         assert_eq!(
             Catalogue::parse(&one(&body)).unwrap().rows()[0].max_zero,
@@ -475,6 +479,7 @@ fn c113_the_catalogue_loader_refuses_what_a_reviewer_would() {
     }
     for body in [
         format!("{ilvl}\nmax_zero = \"no_bound\""),
+        format!("{ilvl}\nmax_zero = \"unlinked\""),
         "disposition = \"exact\"\nlands = \"ilvl{bounds}\"\nfields = [\"ilvl\"]\nmax_zero = \"no_bound\"".to_string(),
         format!("{sockets}\nmax_zero = \"bound\""),
         "shape = \"minmax\"\ndisposition = \"exact\"\nlands = \"ilvl{bounds} sockets>=1\"\nfields = [\"ilvl\", \"sockets\"]\nmax_zero = \"maximum_alone\"".to_string(),
@@ -485,7 +490,7 @@ fn c113_the_catalogue_loader_refuses_what_a_reviewer_would() {
     for (key, read) in [
         ("socket_filters.sockets", Some(MaxZero::NoBound)),
         ("misc_filters.quality", Some(MaxZero::MaximumAlone)),
-        ("socket_filters.links", None),
+        ("socket_filters.links", Some(MaxZero::Unlinked)),
         ("misc_filters.ilvl", None),
     ] {
         assert_eq!(c.row(key).unwrap().max_zero, read, "{key}");

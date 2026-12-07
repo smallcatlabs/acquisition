@@ -72,10 +72,17 @@
 #     zc02, T38);
 #   `maximum_alone`, on a row landing one field's `{bounds}` alone: the
 #     `max` bounds and a `min` beside it is left out, which the report
-#     says — the site's Quality filter (zf01, zh01; T43, T50).
+#     says — the site's Quality filter (zf01, zh01; T43, T50);
+#   `unlinked`, on a row of the shape `sockets`: the `max` is no two
+#     sockets linked, dropped from the row's text and `links<=1` written
+#     beside it, so a `min` above 1 runs backwards; the report says so,
+#     and where the `max` stands alone the clause is ambiguous, an item
+#     with no socket the case no capture shows, its other reading
+#     `({term} or -has:links)` — the site's Link Groups (zg02, zh04 to
+#     zh08; T43, T51).
 # A `max` of 0 on a filter row with none is compared as written and the
 # clause is ambiguous by its row, with a note: the site reads such a
-# maximum its own way on each filter asked (Link Groups zg02; #309).
+# maximum its own way on each filter asked (#309).
 # `note` is the row's evidence, its citations among it, kept in this file
 # alone, and every ambiguous or unsupported clause has one. `says` is what
 # the report and `--describe trade` print for the clause, in a reader's
@@ -407,8 +414,9 @@ text = "Link Groups"
 shape = "sockets"
 disposition = "exact"
 lands = "linked(size{bounds} red>={r} green>={g} blue>={b} white>={w} abyssal>={a})"
-note = "one link group holds every count named (S59); an abyssal socket is a link group of its own, of one, which `a` and `min` read (zb08 to zb10)"
-says = "One link group holds every count asked for."
+max_zero = "unlinked"
+note = "one link group holds every count named (S59); an abyssal socket is a link group of its own, of one, which `a` and `min` read (zb08 to zb10). A `max` of 0 is a bound no two linked sockets meet and a group of one socket, abyssal or not, does: under body armour it found 10,000, the ten fetched with one to three sockets and none linked (zg02), and with Sockets `min` 1 the same (zh08); under belts ten Stygian Vises of one abyssal socket (zh04), and on Vises held to one socket by Sockets 1..1 it found them as `min` 1 did (zh05, zh06); `min` 5 beside it found none (zf05; T43, T51). Whether an item with no socket meets it is not shown: zh04's first ten are Vises though most belts have none"
+says = "One link group holds every count asked for; a maximum of 0 is no two sockets linked, as on the site."
 
 # ---- req_filters --------------------------------------------------------
 

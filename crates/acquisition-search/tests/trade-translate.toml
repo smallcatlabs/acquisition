@@ -377,13 +377,34 @@ fidelity = "partial"
 statuses = { "socket_filters.sockets" = "unsupported" }
 
 [[case]]
-name = "a Link Groups maximum of 0 is compared as written and ambiguous: the site takes an unlinked socket under it (zg02, #309)"
+name = "a Link Groups maximum of 0 is no two sockets linked: a lone socket, abyssal or not, meets it, a linked pair beside a lone socket does not (zg02, zh04, T51); an item with no socket is the reading the site has not shown"
 query = '{"filters": {"socket_filters": {"filters": {"links": {"max": 0}}}}}'
-text = 'linked(size<=0)'
+text = 'links<=1'
 fidelity = "ambiguous"
 statuses = { "socket_filters.links" = "ambiguous" }
-notes = { "socket_filters.links" = ["a maximum of 0 is compared as written; the site reads a maximum of 0 its own way on each filter asked, and how it reads this one is not known"] }
-fails = ['{"baseType": "Stygian Vise", "typeLine": "Stygian Vise", "sockets": [{"group": 0, "attr": "A", "sColour": "A"}]}', '{"baseType": "Vaal Regalia", "typeLine": "Vaal Regalia", "sockets": [{"group": 0, "attr": "S", "sColour": "R"}, {"group": 0, "attr": "S", "sColour": "R"}, {"group": 0, "attr": "D", "sColour": "G"}, {"group": 0, "attr": "I", "sColour": "B"}, {"group": 0, "attr": "I", "sColour": "B"}, {"group": 0, "attr": "G", "sColour": "W"}]}']
+notes = { "socket_filters.links" = ["a maximum of 0 is no two sockets linked, as the site reads it on this filter: an item whose largest link group is one socket meets it", "whether an item with no socket meets a maximum of 0 the site has not shown: read the other way, it does"] }
+matches = ['{"baseType": "Stygian Vise", "typeLine": "Stygian Vise", "sockets": [{"group": 0, "attr": "A", "sColour": "A"}]}', '{"baseType": "Vaal Regalia", "typeLine": "Vaal Regalia", "sockets": [{"group": 0, "attr": "I", "sColour": "B"}]}', '{"baseType": "Vaal Regalia", "typeLine": "Vaal Regalia", "sockets": [{"group": 0, "attr": "S", "sColour": "R"}, {"group": 1, "attr": "D", "sColour": "G"}, {"group": 2, "attr": "I", "sColour": "B"}]}']
+fails = ['{"baseType": "Leather Belt", "typeLine": "Leather Belt"}', '{"baseType": "Vaal Regalia", "typeLine": "Vaal Regalia", "sockets": [{"group": 0, "attr": "S", "sColour": "R"}, {"group": 0, "attr": "D", "sColour": "G"}, {"group": 1, "attr": "I", "sColour": "B"}]}', '{"baseType": "Vaal Regalia", "typeLine": "Vaal Regalia", "sockets": [{"group": 0, "attr": "S", "sColour": "R"}, {"group": 0, "attr": "S", "sColour": "R"}, {"group": 0, "attr": "D", "sColour": "G"}, {"group": 0, "attr": "I", "sColour": "B"}, {"group": 0, "attr": "I", "sColour": "B"}, {"group": 0, "attr": "G", "sColour": "W"}]}']
+others = { "socket_filters.links" = { reading = 'links<=1 or -has:links', adds = ["f0"] } }
+
+[[case]]
+name = "a Link Groups maximum of 0 beside a minimum of 1: the minimum kept, a lone socket meeting both, and no item with no socket in question (zh05, zh06)"
+query = '{"filters": {"socket_filters": {"filters": {"links": {"min": 1, "max": 0}}}}}'
+text = 'linked(size>=1) links<=1'
+fidelity = "exact"
+statuses = { "socket_filters.links" = "exact" }
+notes = { "socket_filters.links" = ["a maximum of 0 is no two sockets linked, as the site reads it on this filter: an item whose largest link group is one socket meets it"] }
+matches = ['{"baseType": "Stygian Vise", "typeLine": "Stygian Vise", "sockets": [{"group": 0, "attr": "A", "sColour": "A"}]}', '{"baseType": "Vaal Regalia", "typeLine": "Vaal Regalia", "sockets": [{"group": 0, "attr": "S", "sColour": "R"}, {"group": 1, "attr": "D", "sColour": "G"}, {"group": 2, "attr": "I", "sColour": "B"}]}']
+fails = ['{"baseType": "Leather Belt", "typeLine": "Leather Belt"}', '{"baseType": "Vaal Regalia", "typeLine": "Vaal Regalia", "sockets": [{"group": 0, "attr": "S", "sColour": "R"}, {"group": 0, "attr": "D", "sColour": "G"}, {"group": 1, "attr": "I", "sColour": "B"}]}']
+
+[[case]]
+name = "a Link Groups maximum of 0 beside a minimum of 5 runs backwards and matches nothing, as the site found none (zf05)"
+query = '{"filters": {"socket_filters": {"filters": {"links": {"min": 5, "max": 0}}}}}'
+text = 'false()'
+fidelity = "exact"
+statuses = { "socket_filters.links" = "exact" }
+notes = { "socket_filters.links" = ["its minimum 5 is above its maximum 0", "a maximum of 0 is no two sockets linked, as the site reads it on this filter: an item whose largest link group is one socket meets it"] }
+fails = ['{"baseType": "Vaal Regalia", "typeLine": "Vaal Regalia", "sockets": [{"group": 0, "attr": "S", "sColour": "R"}, {"group": 0, "attr": "S", "sColour": "R"}, {"group": 0, "attr": "D", "sColour": "G"}, {"group": 0, "attr": "I", "sColour": "B"}, {"group": 0, "attr": "I", "sColour": "B"}, {"group": 0, "attr": "G", "sColour": "W"}]}', '{"baseType": "Stygian Vise", "typeLine": "Stygian Vise", "sockets": [{"group": 0, "attr": "A", "sColour": "A"}]}', '{"baseType": "Leather Belt", "typeLine": "Leather Belt"}']
 
 # ---- req_filters ------------------------------------------------------------------------------
 

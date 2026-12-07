@@ -339,9 +339,10 @@ drops out leaving the `min`, nor makes a range nothing meets. Whether
 Quality's `max` of 0 bounds at all, or the filter is dropped whole, is
 not settled: chests mostly show no quality. How Link Groups counts a
 lone socket is not settled either: its `max` 0 takes an unlinked one
-here, and its `min` 1 took a lone abyssal one (zb10, T36). The
-translation compares a `max` of 0 on any filter but Sockets as written,
-and calls the clause ambiguous (#309).
+here, and its `min` 1 took a lone abyssal one (zb10, T36). T50 and T51
+settle both, and the translation reads them so; on any other filter but
+Sockets it compares a `max` of 0 as written, and calls the clause
+ambiguous (#309).
 
 **T44. The site counts That Which Was Taken's `+# to Strength and
 Intelligence`, under the ordinary id since 3.30, in the four totals as

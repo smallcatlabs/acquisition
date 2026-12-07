@@ -193,12 +193,16 @@ pub enum MaxZero {
     /// `maximum_alone`: the `max` bounds, and a `min` beside it is left
     /// out.
     MaximumAlone,
+    /// `unlinked`: the `max` is no two sockets linked, the item's largest
+    /// link group one socket at most.
+    Unlinked,
 }
 
 impl MaxZero {
-    const ALL: [(&'static str, MaxZero); 2] = [
+    const ALL: [(&'static str, MaxZero); 3] = [
         ("no_bound", MaxZero::NoBound),
         ("maximum_alone", MaxZero::MaximumAlone),
+        ("unlinked", MaxZero::Unlinked),
     ];
 }
 
@@ -357,7 +361,7 @@ impl std::fmt::Display for CatalogueError {
             ),
             CatalogueError::MaxZero(key) => write!(
                 f,
-                "the trade catalogue gives {key:?} a `max_zero`, which is `no_bound` on a row of the shape `sockets`, or `maximum_alone` on a row landing one field's `{{bounds}}` alone"
+                "the trade catalogue gives {key:?} a `max_zero`, which is `no_bound` or `unlinked` on a row of the shape `sockets`, or `maximum_alone` on a row landing one field's `{{bounds}}` alone"
             ),
         }
     }
@@ -589,7 +593,9 @@ impl Catalogue {
                         .find(|(w, _)| *w == word)
                         .map(|(_, v)| *v);
                     let fits = match value {
-                        Some(MaxZero::NoBound) => row.shape.as_deref() == Some("sockets"),
+                        Some(MaxZero::NoBound | MaxZero::Unlinked) => {
+                            row.shape.as_deref() == Some("sockets")
+                        }
                         Some(MaxZero::MaximumAlone) => one_field,
                         None => false,
                     };

@@ -31,8 +31,8 @@
 # `undecided`, `clauses` the paths of the top-level clauses whose term alone
 # refuses the item (the translation's report, `path`).
 #
-# Measured by the test: 843 searches run, 7,912 items, 7,241 matched,
-# 671 missed in 75 rows, none undecided; y10, of twenty crucible ids, is
+# Measured by the test: 843 searches run, 7,912 items, 7,281 matched,
+# 631 missed in 71 rows, none undecided; y10, of twenty crucible ids, is
 # partial. A row of a search a sitting ran is a search that asked its
 # question, classified by the search; a row of another search is
 # classified by a script from each item's lines; every row's items are
@@ -99,12 +99,6 @@ key = "pair-mean"
 row = "stat.text.many"
 home = "build"
 cites = "y07 asked the heist weapon's `# to # added Fire Damage` and its minions' twin, one id of four numbers (stat_190652296), at `min` 19 `max` 19: the site found 29, and all ten fetched read `16 to 22` twice, the pair's mean 19 and no number of the line 19; y08, unbounded, showed other pairs (the sitting of 2026-11-17). The translation compares the first number, 16; the site compares the pair's mean, as on a text of exactly two `#` (round x, `stat.text.bounds`); the translation is fixed when the build is taken up. Which pair when an item's two differ cannot be asked: every four-number text the site lists is one roll shown twice. On a text of two `#` with no `# to #` beside a written digit the site compares the first number, as the translation does: Kitava's Thirst's `#% chance … at least # Mana … with a 0.1 second Cooldown`, every fetched line at 100 Mana, found items at 50..50 (zf19, each line 50%) and none at 75 or 100 (zf18, zf20; the sitting of 2026-11-24, T48). #283 builds it"
-
-[[finding]]
-key = "links-max-zero"
-row = "socket_filters.links"
-home = "build"
-cites = "zg02 asked `socket_filters.links` at `max` 0 alone under body armour (the sitting of 2026-11-24): the site found 10,000, and each of the ten fetched has no two sockets linked, one to three sockets each, where the ten of other body armour searches with no link bound have three or four such (zc02, zc03, zf01). The `min` 5 beside it found none (zf05), as the inverted 5..1 did (zg03), where `min` 5 alone found five- and six-links (zf06). So the site reads a Link Groups `max` of 0 as a bound, unlike Sockets' (T38), and an unlinked socket meets it; the translation's `linked(size<=0)` meets no item with a socket (T43, #309). The sitting of 2026-12-02 answered it: Link Groups `max` 0 under belts fetched ten Stygian Vises, each one abyssal socket (zh04); on Vises held to one socket by Sockets 1..1, `max` 0 found them (zh05) as `min` 1 did (zh06); body armour at 1..1 fetched ten whose sockets are none of them linked (zh07), as `max` 0 with Sockets `min` 1 did (zh08). A group of one socket, abyssal or not, meets `min` 1, `max` 1 and `max` 0; a group of two or more fails `max` 0 (zg02, zh08). Whether an item with no socket meets `max` 0 is not shown: belts are mostly socketless, and zh04's first ten are all Vises (T51). #309 builds it"
 
 [[finding]]
 key = "reworded-330"
@@ -612,31 +606,3 @@ items = [0]
 outcome = "missed"
 clauses = ["4"]
 finding = "scourge-in-sum"
-
-[[row]]
-search = "zg02"
-items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-outcome = "missed"
-clauses = ["2"]
-finding = "links-max-zero"
-
-[[row]]
-search = "zh04"
-items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-outcome = "missed"
-clauses = ["2"]
-finding = "links-max-zero"
-
-[[row]]
-search = "zh05"
-items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-outcome = "missed"
-clauses = ["3"]
-finding = "links-max-zero"
-
-[[row]]
-search = "zh08"
-items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-outcome = "missed"
-clauses = ["3"]
-finding = "links-max-zero"

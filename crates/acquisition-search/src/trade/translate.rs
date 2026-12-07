@@ -114,21 +114,27 @@
 //!   requirement meets any maximum (u061).
 //! - **A `max` of 0 read as the site reads it on its filter** (its row's
 //!   `max_zero`, [`MaxZero`], read before the bounds are read at all;
-//!   T38, T43, T50): `no_bound`, the Sockets filter's, drops it, so `min`
+//!   T38, T43, T50, T51): `no_bound`, the Sockets filter's, drops it, so `min`
 //!   2 with `max` 0 is `>=2` and never a range that runs backwards, and
 //!   the clause's report says so ([`MAX_ZERO`]); the site sends body
 //!   armour with six sockets under `max` 0 (zb14, zc02, #185).
 //!   `maximum_alone`, Quality's, keeps it and leaves a `min` beside it
 //!   out, which the report says ([`MAX_ZERO_ALONE`]): under `min` 20 with
 //!   `max` 0 each item the site fetched shows no quality (zf01), and the
-//!   row's `lacked` lets an item with none meet the maximum. A socket
-//!   filter's keys are the socket words' (`sockets::SOCKET_WORDS`), `a`
-//!   the abyssal count; `d`, a resonator's, is a key no row reads.
+//!   row's `lacked` lets an item with none meet the maximum. `unlinked`,
+//!   Link Groups', is no two sockets linked ([`MAX_ZERO_UNLINKED`]): the
+//!   `max` dropped from the row's text and `UNLINKED` beside it, so a
+//!   `min` above one runs backwards (zf05) and a group of one socket,
+//!   abyssal or not, meets it (zg02, zh04, zh08; T51). Where the `max`
+//!   stands alone the clause is ambiguous and carries its other reading,
+//!   `UNLINKED_OTHER`: whether an item with no socket meets it no
+//!   capture shows ([`MAX_ZERO_UNLINKED_OPEN`]). A socket filter's keys
+//!   are the socket words' (`sockets::SOCKET_WORDS`), `a` the abyssal
+//!   count; `d`, a resonator's, is a key no row reads.
 //! - **A `max` of 0 no row reads** (any other filter): compared as
-//!   written, and the clause ambiguous by its row ([`MAX_ZERO_UNREAD`]).
-//!   The site reads each filter asked its own way — Link Groups as a
-//!   bound an unlinked socket meets (zg02) — where an inverted pair with
-//!   no 0 in it finds nothing (zg01, zg03; T43, #309).
+//!   written, and the clause ambiguous by its row ([`MAX_ZERO_UNREAD`]):
+//!   the site reads each filter asked its own way, where an inverted pair
+//!   with no 0 in it finds nothing (zg01, zg03; T43, #309).
 //! - **The text is the product.** The clauses' nodes are the conjuncts of
 //!   the query in the report's order — the URL's league, then the query
 //!   object's `status`, `term`, `name`, `type`, its filters in the
@@ -156,7 +162,8 @@
 //!   inside `sum( … )`, which take no path. A query
 //!   that is one clause owns the root, written `""`.
 //! - **An ambiguous clause's other reading** (C119): its row's `other`,
-//!   filled as `lands` is, `{term}` the text of the node it stands in
+//!   or a `max` of 0's that its row reads (`unlinked`), filled as `lands`
+//!   is, `{term}` the text of the node it stands in
 //!   for, once the clause stands in the query (`readings`). It applies
 //!   where the clause has every property of the shape it was asked for,
 //!   the review checklist's rule: that node a conjunct of the query whole
@@ -281,6 +288,24 @@ pub const MAX_ZERO: &str =
 /// What the report says of a clause whose `max` of 0 its row reads as
 /// leaving a `min` beside it out (the module doc), where one was there.
 pub const MAX_ZERO_ALONE: &str = "a maximum of 0 leaves the minimum beside it out, as the site reads it on this filter: the maximum alone is compared";
+
+/// What the report says of a clause whose `max` of 0 its row reads as no
+/// two sockets linked (the module doc).
+pub const MAX_ZERO_UNLINKED: &str = "a maximum of 0 is no two sockets linked, as the site reads it on this filter: an item whose largest link group is one socket meets it";
+
+/// What the report says beside [`MAX_ZERO_UNLINKED`] where the `max` of 0
+/// stands alone, and an item with no socket is the one the site has not
+/// been asked about.
+pub const MAX_ZERO_UNLINKED_OPEN: &str = "whether an item with no socket meets a maximum of 0 the site has not shown: read the other way, it does";
+
+/// What a `max` of 0 its row reads as no two sockets linked writes beside
+/// the rest of the clause: the item's largest link group one socket at
+/// most (T51, `sockets.rs`: `links`), which an item with none lacks.
+const UNLINKED: &str = "links<=1";
+
+/// Its other reading where the `max` of 0 stands alone (C119): an item
+/// with no link group meets it too, which no capture shows either way.
+const UNLINKED_OTHER: &str = "({term} or -has:links)";
 
 /// What the report says of a clause with a `max` of 0 on a filter whose
 /// row gives no reading of it (the module doc): compared as written, and
@@ -1414,6 +1439,10 @@ impl Translator<'_> {
                     zero_notes.push(MAX_ZERO_ALONE);
                 }
             }
+            Some(MaxZero::Unlinked) => {
+                numbers.retain(|(name, _)| *name != "max");
+                zero_notes.push(MAX_ZERO_UNLINKED);
+            }
             None => {}
         }
         let n = |name: &str| {
@@ -1422,8 +1451,24 @@ impl Translator<'_> {
                 .find(|(n, _)| *n == name)
                 .and_then(|(_, v)| *v)
         };
-        if inverted(n("min"), n("max")) {
-            let mut landed = self.nothing(Self::bare(vec![key.to_string()]), n("min"), n("max"))?;
+        // no two sockets linked is a largest group of one at most, so a
+        // `min` above one beside it runs backwards (zf05: 5 and 0, none)
+        let unlinked = read_zero == Some(MaxZero::Unlinked);
+        let ceiling = if unlinked {
+            Some(Number::Int(1))
+        } else {
+            n("max")
+        };
+        if inverted(n("min"), ceiling) {
+            let shown = if unlinked {
+                Some(Number::Int(0))
+            } else {
+                n("max")
+            };
+            let mut landed = self.nothing(Self::bare(vec![key.to_string()]), n("min"), shown)?;
+            if unlinked {
+                landed.notes.push(MAX_ZERO_UNLINKED.to_string());
+            }
             if zero_unread {
                 unread_zero(&mut landed);
             }
@@ -1440,6 +1485,27 @@ impl Translator<'_> {
         landed
             .notes
             .extend(zero_notes.iter().map(|note| note.to_string()));
+        if unlinked && landed.status.runs() {
+            let largest = bind::parse_query(UNLINKED)
+                .map_err(|e| trade(format!("`{UNLINKED}` is refused: {}", e.message)))?
+                .tree()
+                .clone();
+            landed.node = Some(match landed.node.take() {
+                None | Some(Node::Const(true)) => largest,
+                Some(rest) => Node::All(vec![rest, largest]),
+            });
+            // the `max` of 0 alone: an item with no socket is the one case
+            // no capture shows (T51), which the other reading counts
+            if numbers.iter().all(|(_, n)| n.is_none()) {
+                landed.status = landed.status.worse(Status::Ambiguous);
+                landed.notes.push(MAX_ZERO_UNLINKED_OPEN.to_string());
+                landed.reading = Some(Pending {
+                    template: UNLINKED_OTHER.to_string(),
+                    fills: HashMap::new(),
+                    group: None,
+                });
+            }
+        }
         if zero_unread {
             unread_zero(&mut landed);
         }
