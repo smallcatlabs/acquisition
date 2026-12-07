@@ -72,7 +72,13 @@ impl AcqMcp {
     ) -> std::result::Result<(Store, Annotations, String), Refused> {
         self.account(selector)
             .and_then(|account| account.open())
-            .map(|opened| (opened.facts, opened.intent, opened.account.entry.username))
+            .map(|opened| {
+                (
+                    opened.facts,
+                    opened.intent,
+                    opened.account.username().to_string(),
+                )
+            })
             .map_err(|e| Box::new(refusing(refusal(&e.into(), named))))
     }
 
@@ -416,12 +422,9 @@ impl AcqMcp {
             let store = account.facts()?;
             let now = acquisition_store::now();
             Ok(match p.id {
-                Some(id) => serde_json::to_value(RefusedBodies::one(
-                    &store,
-                    id,
-                    now,
-                    &account.entry.username,
-                )?)?,
+                Some(id) => {
+                    serde_json::to_value(RefusedBodies::one(&store, id, now, account.username())?)?
+                }
                 None => serde_json::to_value(RefusedBodies::read(&store, p.limit, now)?)?,
             })
         })
@@ -751,7 +754,7 @@ impl AcqMcp {
             Err(e) => return Ok(refusing(refusal(&e.into(), "account"))),
         };
         let (mut intent, username) = match account.intent() {
-            Ok(intent) => (intent, account.entry.username.clone()),
+            Ok(intent) => (intent, account.username().to_string()),
             Err(e) => return Ok(refusing(refusal(&e.into(), "account"))),
         };
         // the facts where they can be read, never made: what a container's

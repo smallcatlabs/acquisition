@@ -324,7 +324,7 @@ fn write_backup(
     dir: &Path,
     now: i64,
 ) -> anyhow::Result<Manifest> {
-    let facts_at = account.entry.facts_path(store);
+    let facts_at = account.facts_path();
     let facts = match facts_at.try_exists()? {
         false => None,
         true => {
@@ -478,11 +478,7 @@ pub fn restore(account: &Account, dir: &Path, now: i64) -> anyhow::Result<Restor
                 path.display()
             )));
         }
-        sources.push((
-            Held::Facts,
-            account.entry.facts_path(&store),
-            Source::Facts(opened),
-        ));
+        sources.push((Held::Facts, account.facts_path(), Source::Facts(opened)));
     }
     if let Some(intent) = &manifest.intent {
         let path = dir.join(&intent.file);

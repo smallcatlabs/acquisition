@@ -257,7 +257,7 @@ fn several_to_pick_from_is_ambiguous_with_each_accounts_row() {
         );
     }
     let picked = f.account(Some("Alice#2")).unwrap();
-    assert_eq!(picked.entry.uuid.as_deref(), Some("u-2"));
+    assert_eq!(picked.id().ok(), Some("u-2"));
     login(&s.mock, "Alice#2", "u-1");
     let fault = f.account(Some("Alice#2")).unwrap_err();
     let rows = &fault.fields()["accounts"];
@@ -274,7 +274,7 @@ fn several_to_pick_from_is_ambiguous_with_each_accounts_row() {
             "{ways:?}"
         );
         let picked = f.account(Some(uuid)).unwrap();
-        assert_eq!(picked.entry.uuid.as_deref(), Some(uuid));
+        assert_eq!(picked.id().ok(), Some(uuid));
     }
     // two names differing only in case are one name to a selector
     // (C210): each is still its own entry, offered by its id
@@ -365,36 +365,34 @@ fn c51_a_job_names_its_account_picked_at_the_door() {
     assert_eq!(refused(None), "ambiguous_account");
     // an entry an earlier build wrote with no id: picked by its name,
     // and refused with the login that records its id
-    let path = s.mock.join("accounts.json");
-    let mut index: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    for entry in index["accounts"].as_array_mut().unwrap() {
-        if entry["username"] == "Bob#9" {
-            entry.as_object_mut().unwrap().shift_remove("uuid");
-        }
-    }
-    std::fs::write(&path, index.to_string()).unwrap();
+    without_id(&s.mock, "Bob#9");
     let fault = job_account(&f, "stashes", Some("bob")).unwrap_err();
     assert_eq!(fault.kind(), "not_logged_in", "{fault}");
     let next = fault.fields()["next"].as_str().unwrap().to_string();
     assert!(next.contains("acq auth`"), "{next}");
-    std::fs::write(&path, "not json").unwrap();
+    std::fs::write(s.mock.join("accounts.json"), "not json").unwrap();
     assert_eq!(refused(None), "store");
+}
+
+/// `username`'s entry in the index under `dir` as a build before
+/// uuid-at-login wrote it: no id.
+fn without_id(dir: &Path, username: &str) {
+    let path = dir.join("accounts.json");
+    let mut index: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    for entry in index["accounts"].as_array_mut().unwrap() {
+        if entry["username"] == username {
+            entry.as_object_mut().unwrap().shift_remove("uuid");
+        }
+    }
+    std::fs::write(&path, index.to_string()).unwrap();
 }
 
 #[test]
 fn an_entry_without_a_uuid_asked_for_intent_is_refused() {
     let s = scratch();
-    let account = Account {
-        frontend: frontend(&s.mock),
-        entry: AccountEntry {
-            username: USER.into(),
-            last_login: 1,
-            persisted: false,
-            uuid: None,
-            keyring_names: Vec::new(),
-            facts_file: None,
-        },
-    };
+    login(&s.mock, USER, UUID);
+    without_id(&s.mock, USER);
+    let account = frontend(&s.mock).account(None).unwrap();
     let fault = account.intent().err().expect("refused");
     assert!(matches!(fault, Fault::NoUuid { .. }), "{fault}");
     // the login of this frontend's world, as every person's act says it;
@@ -443,7 +441,7 @@ fn c124_the_read_only_door_reads_and_writes_makes_and_migrates_nothing() {
     account
         .set_policy(&policy(), Expect::Create, PolicyWrite::Replace)
         .unwrap();
-    let facts_file = account.entry.facts_path(&s.mock);
+    let facts_file = account.facts_path();
     let intent_file = annotations_path(&s.mock, UUID);
     let before = files(&s.mock);
     assert!(before.contains_key(&facts_file), "{:?}", before.keys());

@@ -245,7 +245,7 @@ pub fn tabs(
     json: bool,
 ) -> Result<()> {
     let account = cx.account()?;
-    let username = account.entry.username.clone();
+    let username = account.username().to_string();
     let store = account.facts()?;
     let now = acquisition_store::now();
     let (listed, holdings) = acquisition_search::tabs::Tabs::read(
@@ -450,7 +450,7 @@ pub fn characters(
         println!("{}", no_characters_text(realm, league, &store)?);
         return Ok(());
     }
-    print!("{}", characters_text(&listed, &account.entry.username, now));
+    print!("{}", characters_text(&listed, account.username(), now));
     Ok(())
 }
 
@@ -737,7 +737,7 @@ pub fn refused(cx: &Ctx, id: Option<i64>, limit: Option<usize>, json: bool) -> R
     let store = account.facts()?;
     if let Some(id) = id {
         let now = acquisition_store::now();
-        let row = acquisition_verbs::RefusedBodies::one(&store, id, now, &account.entry.username)?;
+        let row = acquisition_verbs::RefusedBodies::one(&store, id, now, account.username())?;
         if json {
             println!("{}", serde_json::to_string_pretty(&row)?);
         } else {
@@ -782,7 +782,7 @@ pub fn refused(cx: &Ctx, id: Option<i64>, limit: Option<usize>, json: bool) -> R
             "{} shown of {} on record; `acq store refused {} --limit {}` lists them all",
             bodies(listed.returned),
             listed.total,
-            crate::price_cmd::write_flags(&account.entry.username),
+            crate::price_cmd::write_flags(account.username()),
             listed.total
         )
     } else {
@@ -847,10 +847,7 @@ pub fn events(
             println!("{}", serde_json::to_string_pretty(&listed)?);
             return Ok(());
         }
-        print!(
-            "{}",
-            event_summary_text(&listed, &account.entry.username, now)
-        );
+        print!("{}", event_summary_text(&listed, account.username(), now));
         return Ok(());
     }
     if json {

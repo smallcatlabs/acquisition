@@ -55,7 +55,11 @@ use acquisition_search::words::plural;
 /// C12), and the account's name.
 fn opened(cx: &Ctx) -> Result<(Store, Annotations, String)> {
     let opened = cx.account()?.open()?;
-    Ok((opened.facts, opened.intent, opened.account.entry.username))
+    Ok((
+        opened.facts,
+        opened.intent,
+        opened.account.username().to_string(),
+    ))
 }
 
 /// `acq price status`.
@@ -1113,7 +1117,7 @@ pub fn set(
 /// which nothing (C53).
 pub fn clear(cx: &Ctx, target: &str, if_revision: Option<i64>, json: bool) -> Result<()> {
     let account = cx.account()?;
-    let username = &account.entry.username;
+    let username = account.username();
     let mut annotations = account.intent()?;
     let facts = account.facts_read();
     let receipt = pricing::clear(
@@ -1136,7 +1140,7 @@ pub fn clear(cx: &Ctx, target: &str, if_revision: Option<i64>, json: bool) -> Re
             None,
             None,
             Some((&receipt.covered, &receipt.uncounted)),
-            &account.entry.username
+            account.username()
         )
     );
     Ok(())

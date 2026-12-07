@@ -706,7 +706,7 @@ impl Web {
     /// The name of the account this server serves, none before one is
     /// found: what every page's nav bar names.
     fn account_name(&self) -> Option<&str> {
-        self.account.get().map(|a| a.entry.username.as_str())
+        self.account.get().map(Account::username)
     }
 
     fn page(&self, title: &str, head: Head, body: &str) -> Response {
@@ -959,9 +959,9 @@ impl Web {
     /// Whether `account` names the account this server serves, by its
     /// name or its uuid (a store's read names it by the uuid).
     fn serves(&self, account: &str) -> bool {
-        self.account.get().is_some_and(|served| {
-            served.entry.username == account || served.entry.uuid.as_deref() == Some(account)
-        })
+        self.account
+            .get()
+            .is_some_and(|served| served.username() == account || served.id().ok() == Some(account))
     }
 
     /// `path` on this server with `fields` as its query: a link a page
@@ -3919,7 +3919,7 @@ async fn jobs(
     // with none served yet, every job's account is named
     let served = web
         .served()
-        .map(|account| account.entry.uuid.clone().unwrap_or_default())
+        .map(|account| account.id().unwrap_or_default().to_string())
         .unwrap_or_default();
     let spell = |way: &acquisition_verbs::refusal::Way| {
         use acquisition_verbs::refusal::Surface as _;
@@ -4230,7 +4230,7 @@ async fn saved_set(
             realm: field("realm"),
             membership: field("membership"),
         };
-        let account = web.served()?.entry.username.clone();
+        let account = web.served()?.username().to_string();
         Ok(saved::set(
             &web.cx.frontend,
             Some(&account),

@@ -750,9 +750,7 @@ pub fn show_item(cx: &Ctx, args: ShowArgs, json: bool) -> Result<()> {
         None => show(&store, &intent, &args.id, args.body),
     }
     .map_err(|e| fail(e, json))?;
-    emit(&shown, json, |shown| {
-        shown_text(shown, &account.entry.username)
-    })
+    emit(&shown, json, |shown| shown_text(shown, account.username()))
 }
 
 /// The selected account's facts and its intent file, as `acq price` opens

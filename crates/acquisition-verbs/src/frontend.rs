@@ -5,9 +5,12 @@
 //! so a long-lived server holding several accounts fits the same shape
 //! as a one-shot CLI.
 //!
-//! Every field is public: a test builds a `Frontend` or an `Account` by
-//! hand over a fixture store with no environment; the environment-reading
-//! constructors are for the binaries.
+//! A `Frontend`'s fields are public: a test builds one by hand over a
+//! fixture store with no environment; the environment-reading
+//! constructors are for the binaries. An `Account`'s are the crate's:
+//! [`Frontend::account`] and [`Frontend::every_account`] make one from
+//! the world's index, a test as a program does, and the rest of the
+//! workspace reads it through its methods.
 //!
 //! C147, a door and a ledger read take the world they act on: the
 //! environment is read once, when [`Frontend::human`] or
@@ -467,19 +470,35 @@ pub fn list_state(word: &str) -> Result<ListState, String> {
         .ok_or_else(|| format!("unknown job state {word:?} (one of open, finished, all)"))
 }
 
-/// A resolved account (C121). Only [`Frontend::account`] makes one in
-/// the binaries; a test builds it by hand.
+/// A resolved account (C121): an entry of the world's index and the
+/// frontend that resolved it. Its fields are the crate's, so only
+/// [`Frontend::account`] and [`Frontend::every_account`] make one, from
+/// the index as it stands, and nothing outside the crate changes one
+/// after it is made.
 #[derive(Clone, Debug)]
 pub struct Account {
-    pub frontend: Frontend,
-    pub entry: AccountEntry,
+    pub(crate) frontend: Frontend,
+    pub(crate) entry: AccountEntry,
 }
 
 impl Account {
+    /// The account's name as the index holds it: what a text, a page and
+    /// a refusal call the account by.
+    pub fn username(&self) -> &str {
+        &self.entry.username
+    }
+
+    /// The account's facts file in its frontend's world, whether or not it
+    /// exists yet: the file its index entry names, kept across a rename
+    /// (C201).
+    pub fn facts_path(&self) -> PathBuf {
+        self.entry.facts_path(&self.frontend.dir())
+    }
+
     /// C12: the account's facts, read through the store's own API: the
     /// file its index entry names, kept across a rename (C201).
     pub fn facts(&self) -> Result<Store, Fault> {
-        Store::open(&self.entry.facts_path(&self.frontend.dir())).map_err(Fault::Unopened)
+        Store::open(&self.facts_path()).map_err(Fault::Unopened)
     }
 
     /// The account's facts opened read-only, never made nor migrated, or
@@ -487,8 +506,7 @@ impl Account {
     /// counts from them where it can (a price clear's receipt), and says
     /// why where it cannot.
     pub fn facts_read(&self) -> Result<Store, String> {
-        Store::open_read_only(&self.entry.facts_path(&self.frontend.dir()))
-            .map_err(|e| format!("{e:#}"))
+        Store::open_read_only(&self.facts_path()).map_err(|e| format!("{e:#}"))
     }
 
     /// C35 (intent is irreplaceable, one file per account uuid): the
@@ -548,7 +566,7 @@ impl Account {
         self.made(&intent_file, Unmade::Intent)?;
         let intent = Annotations::open_read_only_for(&dir, self.uuid()?)
             .map_err(|e| Fault::Unopened(e.into()))?;
-        let facts_file = self.entry.facts_path(&dir);
+        let facts_file = self.facts_path();
         self.made(&facts_file, Unmade::Facts)?;
         let facts = Store::open_read_only(&facts_file).map_err(Fault::Unopened)?;
         Ok(Opened {

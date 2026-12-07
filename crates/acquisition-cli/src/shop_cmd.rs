@@ -100,7 +100,7 @@ pub fn render_cmd(cx: &Ctx, realm: Realm, league: &str, args: &RenderArgs<'_>) -
                     &rendered,
                     now,
                     args.expand,
-                    &opened.account.entry.username,
+                    opened.account.username(),
                     &crate::leagues_cmd::held_line(&held.leagues_held)
                 ),
                 page_label(page)
@@ -128,7 +128,7 @@ pub fn render_cmd(cx: &Ctx, realm: Realm, league: &str, args: &RenderArgs<'_>) -
             &held.answer,
             now,
             args.expand,
-            &opened.account.entry.username,
+            opened.account.username(),
             &crate::leagues_cmd::held_line(&held.leagues_held)
         )
     );

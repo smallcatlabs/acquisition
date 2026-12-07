@@ -131,7 +131,7 @@ pub fn policy_show(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
         None => {
             println!(
                 "no sync policy is set — write one with `{}`",
-                policy_set_line(&account.entry.username, POLICY_EXAMPLE)
+                policy_set_line(account.username(), POLICY_EXAMPLE)
             )
         }
         Some(shown) => {
@@ -397,7 +397,7 @@ pub async fn refresh_plan(
         }
         None => {
             let account = cx.account()?;
-            let username = account.entry.username.clone();
+            let username = account.username().to_string();
             (
                 account.open()?.plan(realm, league, max_requests).await?,
                 username,
@@ -459,7 +459,7 @@ fn refuse_a_budget_beside_a_file(
 fn file_account(cx: &Ctx, plan: &RefreshPlan) -> String {
     cx.frontend
         .account(Some(&plan.account_uuid))
-        .map(|account| account.entry.username)
+        .map(|account| account.username().to_string())
         .unwrap_or_else(|_| plan.account_uuid.clone())
 }
 
@@ -527,7 +527,7 @@ pub async fn refresh_selection(
                 ages.at.unwrap_or_else(acquisition_store::now),
                 false,
                 None,
-                &opened.account.entry.username,
+                opened.account.username(),
                 None
             )
         );
@@ -545,7 +545,7 @@ async fn apply_plan(
 ) -> Result<()> {
     let plan = plan.clone();
     // every printed next step names the account this apply runs as
-    let account = opened.account.entry.username.clone();
+    let account = opened.account.username().to_string();
     let mut slot = None;
     let applied = opened.apply_to_land(&plan, &mut slot).await;
     if let Some(client) = &slot {

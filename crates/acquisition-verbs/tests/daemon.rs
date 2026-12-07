@@ -2016,7 +2016,7 @@ mod kept {
             .unwrap();
         let alicia = frontend(&s.mock).account(Some("Alicia#9")).unwrap();
         let file = account_path(&s.mock, seeded::ALICE);
-        assert_eq!(alicia.entry.facts_path(&s.mock), file);
+        assert_eq!(alicia.facts_path(), file);
         let before = held_now(&s.mock);
         let dir = s.mock.parent().unwrap().join("backup");
         let made = kept::backup(&alicia, &dir, KEPT_AT).unwrap();
