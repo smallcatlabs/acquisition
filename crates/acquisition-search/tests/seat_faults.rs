@@ -2021,6 +2021,32 @@ fn a_stack_whose_class_was_not_read_is_undecided_apart_from_a_known_one() {
             "{id}: {open}"
         );
     }
+    // `undecided(class)` gives the same advice of the same class, read
+    // from the one predicate: a fresh body for a base type absent, the
+    // table for a base it lacks with every body fact read
+    let class = asked(&s, "pc", "undecided(class)");
+    let class_hint = |id: &str| -> String {
+        class["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap_or_else(|| panic!("no row {id}: {class}"))["matched"][0]["shows"][0]["undecided"]
+            ["hint"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    for (id, advice) in [
+        ("bare", "a refresh may help"),
+        ("unknown", "a refresh will not help"),
+    ] {
+        assert!(class_hint(id).starts_with(advice), "{id}: {class}");
+        assert!(
+            why(id)["hint"].as_str().unwrap().starts_with(advice),
+            "{id}: {open}"
+        );
+    }
 }
 
 /// C117: a tab fetched before any listing of it was received has no
@@ -2083,13 +2109,63 @@ fn a_tab_no_listing_was_received_for_is_neither_public_nor_private() {
         problem.contains("no stash or character list received") && problem.contains("not known"),
         "{why}"
     );
-    assert!(
-        hint.starts_with("a refresh of the realm's stash list"),
-        "{why}"
-    );
-    assert!(hint.contains("whether the item's tab is public"), "{why}");
-    assert!(!hint.contains("character"), "{why}");
+    assert_eq!(hint, UNCOVERED_HINT, "{why}");
     assert_eq!(open["rows"][0]["site_undecided"], why["problem"]);
+}
+
+/// The hint where no listing of an item's tab was received, whole: it
+/// names the one fact a stash list supplies and promises no verdict.
+const UNCOVERED_HINT: &str = "a refresh of the realm's stash list may say whether the item's tab is public, one fact the answer needs; the rest of the rule still decides";
+
+/// C117: a listing that arrives for a tab fetched before it settles
+/// whether the tab is public and no more: a stack of divination cards
+/// there is undecided as uncovered, and after a listing says the tab is
+/// public, undecided still, now for the stack's own reason.
+#[test]
+fn a_listing_received_later_settles_the_flag_and_no_more() {
+    use acquisition_plan::site::Undecided;
+    let mut s = store();
+    let stack = json!({ "stackSize": 3, "maxStackSize": 6 });
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "x1",
+        "Cards",
+        vec![item("pile", "", "A Chilling Wind", "Normal", stack)],
+        20,
+    );
+    let why = |s: &FactsWriter| -> Value {
+        let open = asked(s, "pc", "undecided(site)");
+        assert_eq!(ids(&open), ["pile"], "{open}");
+        open["rows"][0]["matched"][0]["shows"][0]["undecided"].clone()
+    };
+    let before = why(&s);
+    assert!(
+        before["problem"]
+            .as_str()
+            .unwrap()
+            .starts_with("no stash or character list received"),
+        "{before}"
+    );
+    assert_eq!(before["hint"], UNCOVERED_HINT, "{before}");
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        json!([{ "id": "x1", "name": "Cards", "type": "PremiumStash", "metadata": { "public": true } }]),
+        30,
+    );
+    assert_eq!(ids(&asked(&s, "pc", "tab.public=true")), ["pile"]);
+    let after = why(&s);
+    assert_eq!(after["problem"], Undecided::Stack.reason(), "{after}");
+    assert!(
+        after["hint"]
+            .as_str()
+            .unwrap()
+            .starts_with("a refresh will not help"),
+        "{after}"
+    );
 }
 
 /// A row sorted by a total named one line (`total_ele_res: 32` beside the

@@ -667,6 +667,27 @@ impl Classed {
         }
     }
 
+    /// Whether a fresh body may settle the class: a body fact that could
+    /// class the item was absent or not read — its base type, its frame
+    /// where the frame decides, its bestiary line. False where every fact
+    /// was read and the table is what is silent. What a stack's `site`
+    /// says and the hint on `undecided(class)` both read this, through
+    /// [`ClassGap::from_body`] for an open class.
+    pub fn body_may_settle(&self) -> bool {
+        match self {
+            Classed::BaseUnread | Classed::FrameUnread { .. } | Classed::BestiaryUnread { .. } => {
+                true
+            }
+            Classed::Open(why) => match why.part {
+                Part::Class(gap) => gap.from_body(),
+                // the table opens a class with a class reason alone; any
+                // other is not a reading of a body that was read
+                _ => true,
+            },
+            Classed::Is(_) | Classed::All(_) | Classed::Among { .. } => false,
+        }
+    }
+
     /// The classes the base may be of, where the table lists several.
     pub fn candidates(&self) -> &[String] {
         match self {
@@ -694,6 +715,25 @@ pub enum ClassGap {
 }
 
 impl ClassGap {
+    /// Whether the reason is a body fact absent, so a fresh body may
+    /// settle it: no base type. The rest are the table's.
+    pub fn from_body(self) -> bool {
+        match self {
+            ClassGap::NoBase => true,
+            ClassGap::NotInTable | ClassGap::Several | ClassGap::NoTableForRealm => false,
+        }
+    }
+
+    /// The hint on the reason: a fresh body's where it may settle it, the
+    /// table's otherwise (C93: a hint, never a guarantee).
+    pub fn hint(self) -> &'static str {
+        if self.from_body() {
+            crate::eval::UNREAD_HINT
+        } else {
+            CLASS_HINT
+        }
+    }
+
     /// What was unread, as a reason and a tally name it (`eval::reason`).
     pub fn unread(self) -> &'static str {
         match self {

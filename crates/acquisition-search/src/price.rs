@@ -95,7 +95,7 @@ use serde::Serialize;
 pub use acquisition_plan::currency::CURRENCY_TABLE_VERSION;
 pub use acquisition_plan::game_side::NOTE_PARSER_VERSION;
 
-use crate::class::{ClassGap, Classed};
+use crate::class::Classed;
 use crate::corpus::{Split, timed};
 use crate::derive::{Facts, Item, Part, Unread};
 use crate::error::SearchError;
@@ -280,37 +280,20 @@ impl Sited {
 
 /// An item's stack as the plan's rule reads it: none where the body gives
 /// no stack size, unread where the size could not be read; and else a
-/// stack, each reading of its class decided here:
-/// - a class read: its names;
-/// - a body that did not say what the item is — its base absent or not
-///   read, its frame or its bestiary line not read — a class not known,
-///   never taken for one, which a fresh body may settle;
-/// - a base read that the table cannot class (not in it, or no table for
-///   the realm) or does not choose among: a stack of no established
-///   class, which a refresh does not change.
+/// stack: of a class not known where a fresh body may settle the class
+/// ([`Classed::body_may_settle`]), never taken for one; and else of the
+/// classes the table gives it, none where it establishes none from a
+/// body that was read.
 pub(crate) fn stack_of<'a>(item: &'a Item, class: &'a Classed) -> Stack<'a> {
     let size = Part::Field("stackSize".to_string());
     if item.unread_in(&size).next().is_some() {
-        return Stack::Unread;
-    }
-    if item.stack.is_none() {
-        return Stack::No;
-    }
-    match class {
-        Classed::Is(_) | Classed::All(_) => Stack::Of(class.names()),
-        Classed::BaseUnread | Classed::FrameUnread { .. } | Classed::BestiaryUnread { .. } => {
-            Stack::ClassUnread
-        }
-        Classed::Among { .. } => Stack::Of(Vec::new()),
-        Classed::Open(why) => match why.part {
-            Part::Class(ClassGap::NoBase) => Stack::ClassUnread,
-            Part::Class(ClassGap::NotInTable | ClassGap::NoTableForRealm | ClassGap::Several) => {
-                Stack::Of(Vec::new())
-            }
-            // the class table opens a class with a class reason alone; any
-            // other is not a reading of a body that was read
-            _ => Stack::ClassUnread,
-        },
+        Stack::Unread
+    } else if item.stack.is_none() {
+        Stack::No
+    } else if class.body_may_settle() {
+        Stack::ClassUnread
+    } else {
+        Stack::Of(class.names())
     }
 }
 

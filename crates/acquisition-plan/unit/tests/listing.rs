@@ -1183,7 +1183,9 @@ fn bare() -> PricingSnapshot {
 /// a price in its name or its item's note is neither the statement nor
 /// residue — residue says the site does not see the text, which is not
 /// known. The effective price and the relation stand as for a tab known
-/// not public beside it, words and all, until a ruling says otherwise.
+/// not public beside it; the words beside the price say the flag is not
+/// known where the other's say the index cannot see the text, with a
+/// hand price and without.
 #[test]
 fn c117_price_text_in_a_tab_no_listing_was_received_for_is_neither_statement_nor_residue() {
     let unlisted = TabSnapshot {
@@ -1205,6 +1207,12 @@ fn c117_price_text_in_a_tab_no_listing_was_received_for_is_neither_statement_nor
         items: vec![
             item("hidden", "stash", "n1", Some("~price 5 chaos")),
             item("unknown", "stash", "x1", Some("~price 5 chaos")),
+            item("hidden_hand", "stash", "n1", Some("~price 5 chaos")),
+            item("unknown_hand", "stash", "x1", Some("~price 5 chaos")),
+        ],
+        buyouts: vec![
+            row("item", "hidden_hand", exact("3", "chaos"), 1),
+            row("item", "unknown_hand", exact("3", "chaos"), 2),
         ],
         ..bare()
     };
@@ -1218,15 +1226,31 @@ fn c117_price_text_in_a_tab_no_listing_was_received_for_is_neither_statement_nor
             assert_eq!(l.game.residue, known, "{at}");
         }
     }
+    let unseen = "the price text in game is not where the index can see it";
+    let not_known =
+        "no listing of the tab was received, so whether the index sees its price text is not known";
     for (known, unknown) in [
         (tab_target("n1"), tab_target("x1")),
         (item_target("hidden"), item_target("unknown")),
+        (item_target("hidden_hand"), item_target("unknown_hand")),
     ] {
         let (known, unknown) = (get(&report, &known), get(&report, &unknown));
         assert_eq!(unknown.relation, known.relation);
-        assert_eq!(unknown.effective, known.effective);
+        let (k, u) = (&known.effective, &unknown.effective);
+        assert_eq!((&u.kind, &u.price, &u.side), (&k.kind, &k.price, &k.side));
+        assert!(
+            known.effective.why.ends_with(unseen),
+            "{}",
+            known.effective.why
+        );
     }
-    assert_eq!(report.counts.residue, 1);
+    let why = |id: &str| get(&report, &item_target(id)).effective.why.clone();
+    assert_eq!(why("unknown"), format!("nothing applies: {not_known}"));
+    assert_eq!(
+        why("unknown_hand"),
+        format!("3 chaos by hand (row on item/unknown_hand); {not_known}")
+    );
+    assert_eq!(report.counts.residue, 2);
 }
 
 fn character(id: &str, league: Option<&str>, fetched_at: Option<i64>) -> CharacterSnapshot {

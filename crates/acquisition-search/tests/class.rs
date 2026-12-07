@@ -182,6 +182,11 @@ fn c93_what_the_table_cannot_class_is_undecided_with_its_reason() {
         "a refresh will not help; a reference update may"
     );
     assert_eq!(why("blank")["undecided"]["unread"], "the class: no base");
+    // a base type absent is a body fact a fresh body may supply
+    assert_eq!(
+        why("blank")["undecided"]["hint"],
+        "a refresh may help; a body GGG really gives this way needs a build that reads it"
+    );
     // the base unread is the deriver's reason, said once
     assert_eq!(why("odd")["undecided"]["unread"], "`baseType`");
     assert_eq!(

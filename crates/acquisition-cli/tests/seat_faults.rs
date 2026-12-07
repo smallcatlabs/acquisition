@@ -2416,7 +2416,17 @@ fn price_text_in_a_tab_no_listing_was_received_for_is_no_residue() {
         said.contains("\"~price 4 chaos\" reads 4 chaos, not known whether public"),
         "{said}"
     );
-    assert!(!said.contains("cannot see"), "{said}");
+    let effective: Vec<&str> = said
+        .lines()
+        .filter(|l| l.starts_with("effective: "))
+        .collect();
+    assert_eq!(
+        effective,
+        [
+            "effective: none — nothing applies: no listing of the tab was received, so whether the index sees its price text is not known"
+        ],
+        "{said}"
+    );
     let grouped = stdout(&acq(
         &base,
         &["price", "list", "--in", "tab/pc/x1", "--relation", "none"],
@@ -2425,6 +2435,13 @@ fn price_text_in_a_tab_no_listing_was_received_for_is_no_residue() {
         grouped.contains("(not known whether public: no listing of the tab was received)"),
         "{grouped}"
     );
+    // nothing said of the ring claims the index does not see its text,
+    // in either of the two ways a residue is said
+    for out in [&said, &grouped] {
+        for claim in ["cannot see", "not where the index can see"] {
+            assert!(!out.contains(claim), "{claim}: {out}");
+        }
+    }
 }
 
 /// A public tab named `~b/o 5000/2 chaos` reads invalid, a ratio in a tab

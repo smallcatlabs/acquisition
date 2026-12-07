@@ -1386,16 +1386,23 @@ fn speaks(reading: &GamePrice) -> bool {
     )
 }
 
-/// Whether a text speaks that the statement did not take: residue, and a
-/// text whose tab is not known to be public. The effective price's words
-/// say of both that the index cannot see it, which of the second is more
-/// than is known; they stand as for a tab not public until that is ruled.
-fn left_aside(game: &GameSide) -> bool {
-    game.source.is_none()
+/// Why a text that speaks is no statement, where one is: residue, which
+/// the index is known not to see; or a text whose tab's flag is not
+/// known, no listing of it having been received, so whether the index
+/// sees it is not known either. None where no text is left aside.
+fn unseen(game: &GameSide) -> Option<&'static str> {
+    let left_aside = game.source.is_none()
         && [&game.note, &game.tab_name]
             .into_iter()
             .flatten()
-            .any(|text| speaks(&text.reading))
+            .any(|text| speaks(&text.reading));
+    match (game.residue, left_aside) {
+        (true, _) => Some("the price text in game is not where the index can see it"),
+        (false, true) => Some(
+            "no listing of the tab was received, so whether the index sees its price text is not known",
+        ),
+        (false, false) => None,
+    }
 }
 
 /// The tab half of a game side: the C80 tab's name read as a tab name,
@@ -1634,19 +1641,15 @@ fn effective(
             price: None,
             side: None,
             from: None,
-            why: if left_aside(game) {
-                "nothing applies: the price text in game is not where the index can see it".into()
-            } else {
-                "nothing applies".into()
+            why: match unseen(game) {
+                Some(unseen) => format!("nothing applies: {unseen}"),
+                None => "nothing applies".into(),
             },
         },
         (Some(m), None) => from_manual(
             m,
-            if left_aside(game) {
-                format!(
-                    "{} by hand (row on {}); the price text in game is not where the index can see it",
-                    m.value, m.from
-                )
+            if let Some(unseen) = unseen(game) {
+                format!("{} by hand (row on {}); {unseen}", m.value, m.from)
             } else {
                 format!(
                     "{} by hand (row on {}); the game states nothing",
