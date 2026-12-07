@@ -715,6 +715,28 @@ construct = "values.sum_several_refused"
 text = '''sum(stack, mod("x"))>=1'''
 error = "unexpected"
 
+# A reading replaces one term of a sum and keeps the rest, so it is offered only
+# where every other term passes: two terms each naming two rows beside a slot are
+# refused with none, one of them with the readings of its own.
+[[case]]
+construct = "values.sum_several_refused"
+text = '''sum(line("# to maximum Life" "#% to Cold Resistance").arg1, line("# to maximum Life" ("#% to Cold Resistance" "# to maximum Life")).arg1)>=0'''
+error = "slot_of_two_rows"
+readings = []
+
+[[case]]
+construct = "values.sum_several_refused"
+text = '''sum(line("# to maximum Life" "#% to Cold Resistance").arg1, 2*"# to maximum Life")>=0'''
+error = "slot_of_two_rows"
+readings = ['''sum(line("# to maximum Life" template:"#% to Cold Resistance").arg1, 2*line("# to maximum Life").arg1)>=0''', '''sum(line(template:"# to maximum Life" "#% to Cold Resistance").arg1, 2*line("# to maximum Life").arg1)>=0''']
+
+# The case a generated run drew: a group whose either branch names the rows.
+[[case]]
+construct = "values.sum_several_refused"
+text = '''line("# to maximum Life" arg1>=0) sum(line(("# to maximum Life" "#% to Cold Resistance") or "# to maximum Life").arg1, line("# to maximum Life" ("#% to Cold Resistance" "# to maximum Life")).arg1)>=0'''
+error = "slot_of_two_rows"
+readings = []
+
 [[case]]
 construct = "values.pseudo"
 text = '''pseudo.total_res>=60 pseudo.dps>=400.5 pseudo.pdps<300 pseudo.total_str=90..100'''

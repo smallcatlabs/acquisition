@@ -907,75 +907,92 @@ fn check_weighed_sum(
     }
     // every weight first, at every level, before any is multiplied
     weights_read(terms)?;
-    for (at, term) in terms.iter().enumerate() {
-        // the sum with this term's value replaced, printed where it stands
-        let with = |asked: ValueRef| {
-            let mut terms = terms.to_vec();
-            terms[at].value = asked;
-            ValueRef::WeighedSum(terms)
-        };
-        let inside = |asked: &ValueRef| shown(&with(asked.clone()));
-        if term.weight == Number::Int(0) {
-            let rest: Vec<Weighed> = terms
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| *i != at)
-                .map(|(_, t)| t.clone())
-                .collect();
+    // a reading replaces one term and keeps the rest, so a term's refusal
+    // offers its readings only where every other term passes
+    let mut refused = (0..terms.len()).filter_map(|at| check_term(terms, at, level, shown).err());
+    match (refused.next(), refused.next()) {
+        (None, _) => Ok(()),
+        (Some(e), None) => Err(e),
+        (Some(e), Some(_)) => Err(e.with_readings(Vec::new())),
+    }
+}
+
+/// One term of a sum of several values, each refusal with its readings
+/// printed as the whole sum with this term replaced.
+fn check_term(
+    terms: &[Weighed],
+    at: usize,
+    level: usize,
+    shown: &dyn Fn(&ValueRef) -> String,
+) -> Result<(), LanguageError> {
+    let term = &terms[at];
+    // the sum with this term's value replaced, printed where it stands
+    let with = |asked: ValueRef| {
+        let mut terms = terms.to_vec();
+        terms[at].value = asked;
+        ValueRef::WeighedSum(terms)
+    };
+    let inside = |asked: &ValueRef| shown(&with(asked.clone()));
+    if term.weight == Number::Int(0) {
+        let rest: Vec<Weighed> = terms
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != at)
+            .map(|(_, t)| t.clone())
+            .collect();
+        return Err(invalid(
+            ErrorKind::Unexpected,
+            "a weight of 0 adds nothing: leave the term out",
+        )
+        .with_readings(
+            (!rest.is_empty())
+                .then(|| shown(&sum_of(rest)))
+                .into_iter()
+                .collect(),
+        ));
+    }
+    match &term.value {
+        ValueRef::Field(_) | ValueRef::Pseudo { .. } | ValueRef::Sum { .. } => {
+            check_value_ref(&term.value, &inside)?;
+        }
+        ValueRef::Projection { lines, slot } => {
             return Err(invalid(
                 ErrorKind::Unexpected,
-                "a weight of 0 adds nothing: leave the term out",
+                "a term of a sum is a line's sum over the occurrences it selects, never one occurrence's number",
             )
-            .with_readings(
-                (!rest.is_empty())
-                    .then(|| shown(&sum_of(rest)))
-                    .into_iter()
-                    .collect(),
-            ));
+            .with_readings(vec![inside(&ValueRef::Sum {
+                lines: lines.clone(),
+                slot: slot.clone(),
+            })]));
         }
-        match &term.value {
-            ValueRef::Field(_) | ValueRef::Pseudo { .. } | ValueRef::Sum { .. } => {
-                check_value_ref(&term.value, &inside)?;
-            }
-            ValueRef::Projection { lines, slot } => {
-                return Err(invalid(
-                    ErrorKind::Unexpected,
-                    "a term of a sum is a line's sum over the occurrences it selects, never one occurrence's number",
-                )
-                .with_readings(vec![inside(&ValueRef::Sum {
-                    lines: lines.clone(),
-                    slot: slot.clone(),
-                })]));
-            }
-            ValueRef::WeighedSum(inner) if level < SUM_LEVELS => {
-                check_weighed_sum(inner, level + 1, &inside)?;
-            }
-            ValueRef::WeighedSum(inner) => {
-                // its terms written in the sum that holds it, each weight
-                // times its sum's — where every product is a weight the
-                // language reads and none is a sum of several again
-                let lifted: Option<Vec<Weighed>> = inner
-                    .iter()
-                    .map(|t| {
-                        let product = crate::exact::Exact::of(term.weight.as_f64())
-                            .times(crate::exact::Exact::of(t.weight.as_f64()))?;
-                        let weight = Number::from_f64(product.as_f64());
-                        (crate::exact::weight_reads(&print::number_text(weight))
-                            && !matches!(t.value, ValueRef::WeighedSum(_)))
-                        .then(|| Weighed {
-                            weight,
-                            value: t.value.clone(),
-                        })
+        ValueRef::WeighedSum(inner) if level < SUM_LEVELS => {
+            check_weighed_sum(inner, level + 1, &inside)?;
+        }
+        ValueRef::WeighedSum(inner) => {
+            // its terms written in the sum that holds it, each weight
+            // times its sum's — where every product is a weight the
+            // language reads and none is a sum of several again
+            let lifted: Option<Vec<Weighed>> = inner
+                .iter()
+                .map(|t| {
+                    let product = crate::exact::Exact::of(term.weight.as_f64())
+                        .times(crate::exact::Exact::of(t.weight.as_f64()))?;
+                    let weight = Number::from_f64(product.as_f64());
+                    (crate::exact::weight_reads(&print::number_text(weight))
+                        && !matches!(t.value, ValueRef::WeighedSum(_)))
+                    .then(|| Weighed {
+                        weight,
+                        value: t.value.clone(),
                     })
-                    .collect();
-                let reading = lifted.map(|lifted| {
-                    let mut flat = terms[..at].to_vec();
-                    flat.extend(lifted);
-                    flat.extend_from_slice(&terms[at + 1..]);
-                    shown(&sum_of(flat))
-                });
-                return Err(sum_in_sum_in_sum().with_readings(reading.into_iter().collect()));
-            }
+                })
+                .collect();
+            let reading = lifted.map(|lifted| {
+                let mut flat = terms[..at].to_vec();
+                flat.extend(lifted);
+                flat.extend_from_slice(&terms[at + 1..]);
+                shown(&sum_of(flat))
+            });
+            return Err(sum_in_sum_in_sum().with_readings(reading.into_iter().collect()));
         }
     }
     Ok(())
