@@ -40,16 +40,16 @@ $ acq search --realm pc --trade-file -
 trade   from the query JSON: PARTIAL — 11 clauses not run, so this is not the site's search
         over      the items the store has fetched, priced or not — what it never fetched is the scope's: the site shows public listings, a tab's being tab.public, so the search is the site's and the items are yours
         link      none — the search names no league, and a site link is one league's: a search id names none, and the query JSON names one as `league` beside its `query`
-        NOT RUN   stats.0.0   no row of the stat table is this filter's id
-        NOT RUN   stats.0.1   no row of the stat table is this filter's id
-        NOT RUN   stats.0.2   no row of the stat table is this filter's id
-        NOT RUN   stats.0.3   no row of the stat table is this filter's id
-        NOT RUN   stats.0.4   no row of the stat table is this filter's id
-        NOT RUN   stats.0.5   no row of the stat table is this filter's id
-        NOT RUN   stats.0.6   no row of the stat table is this filter's id
-        NOT RUN   stats.0.7   no row of the stat table is this filter's id
-        NOT RUN   stats.0.8   no row of the stat table is this filter's id
-        NOT RUN   stats.0.9   no row of the stat table is this filter's id
+        NOT RUN   stats.0.0   no row of the stat table is `explicit.stat_9999999900`
+        NOT RUN   stats.0.1   no row of the stat table is `explicit.stat_9999999901`
+        NOT RUN   stats.0.2   no row of the stat table is `explicit.stat_9999999902`
+        NOT RUN   stats.0.3   no row of the stat table is `explicit.stat_9999999903`
+        NOT RUN   stats.0.4   no row of the stat table is `explicit.stat_9999999904`
+        NOT RUN   stats.0.5   no row of the stat table is `explicit.stat_9999999905`
+        NOT RUN   stats.0.6   no row of the stat table is `explicit.stat_9999999906`
+        NOT RUN   stats.0.7   no row of the stat table is `explicit.stat_9999999907`
+        NOT RUN   stats.0.8   no row of the stat table is `explicit.stat_9999999908`
+        NOT RUN   stats.0.9   no row of the stat table is `explicit.stat_9999999909`
         NOT RUN   … and 1 more: the JSON's query.trade.clauses
 query   (every item in scope)
 scope   account Alice#1234 · pc · live · 10 items · 6 locations fetched

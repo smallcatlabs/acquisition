@@ -679,8 +679,11 @@ struct StatRead {
 /// search as lines of its own has no way to find, and which is not its
 /// line's where an empty group stands before it; nor by its id, which can
 /// be shaped like a place. Every note that speaks of another clause takes
-/// its words from here; a note of a clause about itself says "this
-/// filter", "this key" or "its value", its place printed on its line.
+/// its words from here. A note never names a clause's place: one about its
+/// own clause says "this filter", "this key" or "its value", its place
+/// printed on its line, and may echo a value the site sent in that same
+/// clause (a stat's id, a total's name, a text), which is the reader's
+/// own input and what they need to act on.
 enum Other<'r> {
     Filter(&'r StatRead),
     Group,
@@ -1866,15 +1869,15 @@ impl Translator<'_> {
             return Ok(read);
         }
         let Some((category, rest)) = id.split_once('.') else {
-            read.landed = self.stat_unknown()?;
+            read.landed = self.stat_unknown(id)?;
             return Ok(read);
         };
         if category == "pseudo" {
             let Some((total, _)) = self.total_named(rest) else {
                 let mut notes = self.note_of("stat.pseudo")?;
-                notes.push(
-                    "no total or reading of the search is the one this filter names".to_string(),
-                );
+                notes.push(format!(
+                    "no total or reading of the search is the site's `{rest}`"
+                ));
                 read.landed = Landed {
                     status: Status::Unsupported,
                     rows: vec!["stat.pseudo".to_string()],
@@ -1917,7 +1920,7 @@ impl Translator<'_> {
         }
         let key = format!("stat.{category}");
         let Some(row) = self.catalogue.row(&key) else {
-            read.landed = self.stat_unknown()?;
+            read.landed = self.stat_unknown(id)?;
             return Ok(read);
         };
         if !Status::of(row.disposition).runs() {
@@ -1931,7 +1934,7 @@ impl Translator<'_> {
             return Ok(read);
         }
         let Some(texts) = self.stats.texts(id) else {
-            read.landed = self.stat_unknown()?;
+            read.landed = self.stat_unknown(id)?;
             return Ok(read);
         };
         let mut status = Status::of(row.disposition);
@@ -2199,9 +2202,9 @@ impl Translator<'_> {
         Ok(read)
     }
 
-    fn stat_unknown(&self) -> Result<Landed, LanguageError> {
+    fn stat_unknown(&self, id: &str) -> Result<Landed, LanguageError> {
         let mut notes = self.note_of("stat.unknown")?;
-        notes.push("no row of the stat table is this filter's id".to_string());
+        notes.push(format!("no row of the stat table is `{id}`"));
         Ok(Landed {
             status: Status::Unsupported,
             rows: vec!["stat.unknown".to_string()],
