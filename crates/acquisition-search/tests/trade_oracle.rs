@@ -336,7 +336,7 @@ fn c113_every_item_the_site_returned_is_matched_or_a_named_row() {
         }
         translations.insert(search.name, t);
     }
-    assert_eq!((none.len(), ran, items, matched), (399, 843, 7912, 7211));
+    assert_eq!((none.len(), ran, items, matched), (399, 843, 7912, 7241));
     assert!(none.contains(&"q2b".to_string()));
     partial.sort();
     assert_eq!(
@@ -493,8 +493,8 @@ fn c113_every_item_the_site_returned_is_matched_or_a_named_row() {
 /// singular `Has 1 Abyssal Socket` one under a bound. Each of zb01
 /// to zb14, zc01, zc02 and ze01 to ze04 translates with no remainder,
 /// those with no item among them, and every item the site fetched for one
-/// matches its text; zc03's ten, a range's `max` of 0, are the
-/// `quality-max-zero` finding's (#309).
+/// matches its text; zc03, which asks Quality and no socket, is the test
+/// above's alone.
 #[test]
 fn abyssal_sockets_each_search_of_the_sitting_runs_and_its_items_match() {
     let asked: Vec<String> = (1..=14)
@@ -531,7 +531,7 @@ fn abyssal_sockets_each_search_of_the_sitting_runs_and_its_items_match() {
         fetched += search.bodies.len();
     }
     // zb02, zb03, zb09, zb13 and ze02 found nothing; the fifteen others
-    // fetched ten each (zc03 is the finding's)
+    // fetched ten each
     let empty: Vec<&str> = searches
         .iter()
         .filter(|s| s.bodies.is_empty())

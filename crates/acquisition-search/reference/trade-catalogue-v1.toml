@@ -65,12 +65,17 @@
 # on a row landing one field's `{bounds}` alone: an item lacking the field
 # meets a maximum, and a clause with a maximum and no minimum is
 # `(F<=max or -has:F)` — the site's requirement filters (u061).
-# `max_zero = "no_bound"`, on a row of the shape `sockets` alone: a `max`
-# of 0 is no bound, dropped before the clause's bounds are read, and the
-# report says so — the site's Sockets filter (zb14, zc02). A `max` of 0
-# on any other filter row is compared as written and the clause is
-# ambiguous by its row, with a note: the site reads such a maximum its
-# own way on each filter asked (Link Groups zg02, Quality zf01; #309).
+# `max_zero` is how the site reads a `max` of 0 on the row's filter,
+# read before the clause's bounds are, one of:
+#   `no_bound`, on a row of the shape `sockets`: the `max` is no bound,
+#     dropped, and the report says so — the site's Sockets filter (zb14,
+#     zc02, T38);
+#   `maximum_alone`, on a row landing one field's `{bounds}` alone: the
+#     `max` bounds and a `min` beside it is left out, which the report
+#     says — the site's Quality filter (zf01, zh01; T43, T50).
+# A `max` of 0 on a filter row with none is compared as written and the
+# clause is ambiguous by its row, with a note: the site reads such a
+# maximum its own way on each filter asked (Link Groups zg02; #309).
 # `note` is the row's evidence, its citations among it, kept in this file
 # alone, and every ambiguous or unsupported clause has one. `says` is what
 # the report and `--describe trade` print for the clause, in a reader's
@@ -818,8 +823,10 @@ shape = "minmax"
 disposition = "ambiguous"
 lands = "quality{bounds}"
 fields = ["quality"]
-note = "the displayed `Quality`, and a catalysed ring's `Quality (Resistance Modifiers)` and its kin, which the site folds in (t49, 10 of 10); a map's `Quality (Quantity)` is its own displayed name, which the field does not read and no sitting has asked"
-says = "Quality as displayed, a catalysed ring's included as on the site; a map's quantity quality is not read."
+lacked = "meets_maximum"
+max_zero = "maximum_alone"
+note = "the displayed `Quality`, and a catalysed ring's `Quality (Resistance Modifiers)` and its kin, which the site folds in (t49, 10 of 10); a map's `Quality (Quantity)` is its own displayed name, which the field does not read and no sitting has asked. An item showing no quality meets a `max` of 0, which bounds: under active gems `max` 0 fetched ten, none showing a quality, where the category alone the same minute showed one on two of ten (zh01, zh03; T50); a maximum above 0 is read the same way, as the requirement filters' lack is (u061), which no sitting has asked. Beside a `max` of 0 the site leaves a `min` out: `min` 20 with `max` 0 under body armour found 10,000, each of the ten fetched showing no quality, where `min` 20 alone found 20 % or more and 20..5 none (zf01, zf02, zg01; T43)"
+says = "Quality as displayed, a catalysed ring's included as on the site; an item showing no quality meets a maximum, and beside a maximum of 0 a minimum is left out, as on the site; a map's quantity quality is not read."
 
 [[row]]
 key = "misc_filters.ilvl"

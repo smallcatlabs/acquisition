@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use acquisition_search::parse_query;
 use acquisition_search::trade::catalogue::{
-    self, CATALOGUE_VERSION, Catalogue, CatalogueError, Disposition,
+    self, CATALOGUE_VERSION, Catalogue, CatalogueError, Disposition, MaxZero,
 };
 use serde_json::Value;
 
@@ -111,12 +111,14 @@ fn c113_the_shipped_catalogue_loads_and_is_its_headers_count() {
         let row = c.row(key).unwrap();
         assert_eq!(row.disposition, Disposition::Exact, "{key}");
     }
-    // no requirement meets a maximum (u061): the four requirement rows
+    // no requirement meets a maximum (u061): the four requirement rows;
+    // and an item showing no quality meets Quality's (T50)
     for key in [
         "req_filters.lvl",
         "req_filters.str",
         "req_filters.dex",
         "req_filters.int",
+        "misc_filters.quality",
     ] {
         assert!(c.row(key).unwrap().lacked_meets_maximum, "{key}");
     }
@@ -449,25 +451,45 @@ fn c113_the_catalogue_loader_refuses_what_a_reviewer_would() {
         ))
         .is_ok()
     );
-    // a maximum of 0 read as no bound is a sockets row's alone, and
-    // `no_bound` its one value; the Sockets row carries it, Link Groups not
+    // a maximum of 0 read the site's way: `no_bound` on a sockets row
+    // alone, `maximum_alone` on a row landing one field's bounds alone,
+    // and no other value; the Sockets and Quality rows carry theirs,
+    // Link Groups no row's
     let sockets = "shape = \"sockets\"\ndisposition = \"exact\"\nlands = \"sockets{bounds}\"\nfields = [\"sockets\"]";
-    assert!(
-        Catalogue::parse(&one(&format!("{sockets}\nmax_zero = \"no_bound\"")))
-            .unwrap()
-            .rows()[0]
-            .max_zero_no_bound
-    );
+    let ilvl = "shape = \"minmax\"\ndisposition = \"exact\"\nlands = \"ilvl{bounds}\"\nfields = [\"ilvl\"]";
+    for (body, read) in [
+        (
+            format!("{sockets}\nmax_zero = \"no_bound\""),
+            MaxZero::NoBound,
+        ),
+        (
+            format!("{ilvl}\nmax_zero = \"maximum_alone\""),
+            MaxZero::MaximumAlone,
+        ),
+    ] {
+        assert_eq!(
+            Catalogue::parse(&one(&body)).unwrap().rows()[0].max_zero,
+            Some(read),
+            "{body}"
+        );
+    }
     for body in [
-        "shape = \"minmax\"\ndisposition = \"exact\"\nlands = \"ilvl{bounds}\"\nfields = [\"ilvl\"]\nmax_zero = \"no_bound\"".to_string(),
+        format!("{ilvl}\nmax_zero = \"no_bound\""),
         "disposition = \"exact\"\nlands = \"ilvl{bounds}\"\nfields = [\"ilvl\"]\nmax_zero = \"no_bound\"".to_string(),
         format!("{sockets}\nmax_zero = \"bound\""),
+        "shape = \"minmax\"\ndisposition = \"exact\"\nlands = \"ilvl{bounds} sockets>=1\"\nfields = [\"ilvl\", \"sockets\"]\nmax_zero = \"maximum_alone\"".to_string(),
     ] {
         assert_eq!(refused(one(&body)), CatalogueError::MaxZero(key()), "{body}");
     }
     let c = catalogue::catalogue().unwrap();
-    assert!(c.row("socket_filters.sockets").unwrap().max_zero_no_bound);
-    assert!(!c.row("socket_filters.links").unwrap().max_zero_no_bound);
+    for (key, read) in [
+        ("socket_filters.sockets", Some(MaxZero::NoBound)),
+        ("misc_filters.quality", Some(MaxZero::MaximumAlone)),
+        ("socket_filters.links", None),
+        ("misc_filters.ilvl", None),
+    ] {
+        assert_eq!(c.row(key).unwrap().max_zero, read, "{key}");
+    }
     for broken in [
         "version = 1\n".to_string(),
         one("disposition = \"exact\"\nwhat = 1"),

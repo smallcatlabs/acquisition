@@ -112,21 +112,23 @@
 //!   "meets_maximum"` on its row): with a maximum and no minimum, an item
 //!   lacking the field meets the clause, `(F<=max or -has:F)` — no
 //!   requirement meets any maximum (u061).
-//! - **A `max` the site reads as no bound** (`max_zero = "no_bound"` on
-//!   its row, the Sockets filter's alone): a `max` of 0 is dropped before
-//!   the bounds are read at all, so `min` 2 with `max` 0 is `>=2` and never
-//!   a range that runs backwards, and the clause's report says so
-//!   ([`MAX_ZERO`]); the site sends body armour with six sockets under
-//!   `max` 0 (zb14, zc02, #185). A socket filter's keys are the socket
-//!   words' (`sockets::SOCKET_WORDS`), `a` the abyssal count; `d`, a
-//!   resonator's, is a key no row reads.
+//! - **A `max` of 0 read as the site reads it on its filter** (its row's
+//!   `max_zero`, [`MaxZero`], read before the bounds are read at all;
+//!   T38, T43, T50): `no_bound`, the Sockets filter's, drops it, so `min`
+//!   2 with `max` 0 is `>=2` and never a range that runs backwards, and
+//!   the clause's report says so ([`MAX_ZERO`]); the site sends body
+//!   armour with six sockets under `max` 0 (zb14, zc02, #185).
+//!   `maximum_alone`, Quality's, keeps it and leaves a `min` beside it
+//!   out, which the report says ([`MAX_ZERO_ALONE`]): under `min` 20 with
+//!   `max` 0 each item the site fetched shows no quality (zf01), and the
+//!   row's `lacked` lets an item with none meet the maximum. A socket
+//!   filter's keys are the socket words' (`sockets::SOCKET_WORDS`), `a`
+//!   the abyssal count; `d`, a resonator's, is a key no row reads.
 //! - **A `max` of 0 no row reads** (any other filter): compared as
 //!   written, and the clause ambiguous by its row ([`MAX_ZERO_UNREAD`]).
-//!   The site reads each filter's own way: Sockets as no bound, Link
-//!   Groups as a bound an unlinked socket meets (zg02), Quality beside a
-//!   `min` as leaving the `min` out (zf01, the ten showing no quality),
-//!   where an inverted pair with no 0 in it finds nothing (zg01, zg03;
-//!   T43, #309).
+//!   The site reads each filter asked its own way — Link Groups as a
+//!   bound an unlinked socket meets (zg02) — where an inverted pair with
+//!   no 0 in it finds nothing (zg01, zg03; T43, #309).
 //! - **The text is the product.** The clauses' nodes are the conjuncts of
 //!   the query in the report's order — the URL's league, then the query
 //!   object's `status`, `term`, `name`, `type`, its filters in the
@@ -177,7 +179,7 @@ use std::collections::{HashMap, HashSet};
 use serde::Serialize;
 use serde_json::{Map, Value as Json};
 
-use super::catalogue::{self, Catalogue, Disposition, Row};
+use super::catalogue::{self, Catalogue, Disposition, MaxZero, Row};
 use super::forms::{self, FormsTable, Kind};
 use super::stats::{self, StatTable};
 use super::{Decoded, Defences, Source};
@@ -275,6 +277,10 @@ pub const INVERTED: &str = "query.inverted";
 /// bound (the module doc).
 pub const MAX_ZERO: &str =
     "a maximum of 0 is no bound, as the site reads it on this filter: no maximum is compared";
+
+/// What the report says of a clause whose `max` of 0 its row reads as
+/// leaving a `min` beside it out (the module doc), where one was there.
+pub const MAX_ZERO_ALONE: &str = "a maximum of 0 leaves the minimum beside it out, as the site reads it on this filter: the maximum alone is compared";
 
 /// What the report says of a clause with a `max` of 0 on a filter whose
 /// row gives no reading of it (the module doc): compared as written, and
@@ -1386,21 +1392,30 @@ impl Translator<'_> {
                 Err(why) => return self.unknown_beside(key, value, &why),
             }
         }
-        // a `max` of 0 is no bound where the row says the site reads it so
-        // (`max_zero`), dropped before any other reading of the bounds
-        let max_zero = row.max_zero_no_bound
-            && numbers
-                .iter()
-                .any(|(name, n)| *name == "max" && n.is_some_and(|n| n.as_f64() == 0.0));
-        if max_zero {
-            numbers.retain(|(name, _)| *name != "max");
+        // a `max` of 0 read as the row says the site reads it (`max_zero`),
+        // before any other reading of the bounds; on any other filter it
+        // is compared as written, and the clause is not called the site's
+        // ([`MAX_ZERO_UNREAD`])
+        let zero = numbers
+            .iter()
+            .any(|(name, n)| *name == "max" && n.is_some_and(|n| n.as_f64() == 0.0));
+        let read_zero = row.max_zero.filter(|_| zero);
+        let zero_unread = zero && row.max_zero.is_none();
+        let mut zero_notes: Vec<&str> = Vec::new();
+        match read_zero {
+            Some(MaxZero::NoBound) => {
+                numbers.retain(|(name, _)| *name != "max");
+                zero_notes.push(MAX_ZERO);
+            }
+            Some(MaxZero::MaximumAlone) => {
+                let before = numbers.len();
+                numbers.retain(|(name, n)| *name != "min" || n.is_none());
+                if numbers.len() < before {
+                    zero_notes.push(MAX_ZERO_ALONE);
+                }
+            }
+            None => {}
         }
-        // a `max` of 0 on any other filter is compared as written, and
-        // the clause is not called the site's ([`MAX_ZERO_UNREAD`])
-        let zero_unread = !row.max_zero_no_bound
-            && numbers
-                .iter()
-                .any(|(name, n)| *name == "max" && n.is_some_and(|n| n.as_f64() == 0.0));
         let n = |name: &str| {
             numbers
                 .iter()
@@ -1422,9 +1437,9 @@ impl Translator<'_> {
         })?;
         // an item lacking the field meets a maximum alone (u061: no
         // requirement meets any maximum), and fails a minimum as ever
-        if max_zero {
-            landed.notes.push(MAX_ZERO.to_string());
-        }
+        landed
+            .notes
+            .extend(zero_notes.iter().map(|note| note.to_string()));
         if zero_unread {
             unread_zero(&mut landed);
         }

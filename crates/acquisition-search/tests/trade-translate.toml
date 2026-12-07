@@ -597,6 +597,25 @@ fails = [
 ]
 
 [[case]]
+name = "quality at most 0 bounds, and an item showing no quality meets it (zh01, T50)"
+query = '{"filters": {"misc_filters": {"filters": {"quality": {"max": 0}}}}}'
+text = 'quality<=0 or -has:quality'
+fidelity = "ambiguous"
+statuses = { "misc_filters.quality" = "ambiguous" }
+matches = ['{}']
+fails = ['{"properties": [{"name": "Quality", "values": [["+5%", 1]], "displayMode": 0}]}']
+
+[[case]]
+name = "quality at least 20 and at most 0: the minimum is left out and the maximum alone compared (zf01, T43)"
+query = '{"filters": {"misc_filters": {"filters": {"quality": {"min": 20, "max": 0}}}}}'
+text = 'quality<=0 or -has:quality'
+fidelity = "ambiguous"
+statuses = { "misc_filters.quality" = "ambiguous" }
+notes = { "misc_filters.quality" = ["a maximum of 0 leaves the minimum beside it out, as the site reads it on this filter: the maximum alone is compared"] }
+matches = ['{}']
+fails = ['{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}]}', '{"properties": [{"name": "Quality", "values": [["+5%", 1]], "displayMode": 0}]}']
+
+[[case]]
 name = "item level, both bounds"
 query = '{"filters": {"misc_filters": {"filters": {"ilvl": {"min": 80, "max": 85}}}}}'
 text = 'ilvl=80..85'

@@ -18,8 +18,9 @@
 //!   placeholder one the translation fills ([`PLACEHOLDERS`]), and none
 //!   inside quotes, where the printer's quoting of its value cannot reach,
 //!   a row's other reading's among them ([`READING_PLACEHOLDERS`]),
-//!   which an ambiguous row alone carries (C119); a `lacked` and a
-//!   `max_zero` only on the rows the header allows them; every field
+//!   which an ambiguous row alone carries (C119); a `lacked` and each
+//!   value of `max_zero` ([`MaxZero`]) only on the rows the header allows
+//!   them; every field
 //!   named written in the row's text, and **every field named one this
 //!   build knows** — a field of the language, a property field
 //!   (`properties.rs`, C114), a computed value, or the `is:` word — so a
@@ -162,9 +163,10 @@ pub struct Row {
     /// An item lacking the row's one field meets a maximum alone (the
     /// file's header: `lacked = "meets_maximum"`).
     pub lacked_meets_maximum: bool,
-    /// A `max` of 0 is no bound, and the clause drops it before any other
-    /// reading of its bounds (the file's header: `max_zero = "no_bound"`).
-    pub max_zero_no_bound: bool,
+    /// How the site reads a `max` of 0 on the filter, where the row says
+    /// (the file's header: `max_zero`); none where it is compared as
+    /// written.
+    pub max_zero: Option<MaxZero>,
     /// The row's evidence, its citations among it: the catalogue file's
     /// record, which neither the report nor `--describe trade` prints.
     pub note: Option<String>,
@@ -178,6 +180,26 @@ pub struct Row {
     /// translation fills where the clause has the shape the reading was
     /// asked for, and the answer counts what it would add and drop.
     pub other: Option<String>,
+}
+
+/// A `max` of 0 as the site reads it on a filter, one value of a row's
+/// `max_zero` (the file's header holds the table, each value's row and
+/// what the translation makes of it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MaxZero {
+    /// `no_bound`: the `max` is no bound, dropped before the clause's
+    /// bounds are read.
+    NoBound,
+    /// `maximum_alone`: the `max` bounds, and a `min` beside it is left
+    /// out.
+    MaximumAlone,
+}
+
+impl MaxZero {
+    const ALL: [(&'static str, MaxZero); 2] = [
+        ("no_bound", MaxZero::NoBound),
+        ("maximum_alone", MaxZero::MaximumAlone),
+    ];
 }
 
 /// The parsed, checked catalogue. Read-only; one per build.
@@ -252,8 +274,8 @@ pub enum CatalogueError {
     /// A `lacked` that is not `meets_maximum`, or on a row whose text is
     /// not one field's bounds.
     Lacked(String),
-    /// A `max_zero` that is not `no_bound`, or on a row whose shape is not
-    /// `sockets`.
+    /// A `max_zero` that is none of its values, or on a row the value's
+    /// reading does not fit.
     MaxZero(String),
 }
 
@@ -335,7 +357,7 @@ impl std::fmt::Display for CatalogueError {
             ),
             CatalogueError::MaxZero(key) => write!(
                 f,
-                "the trade catalogue gives {key:?} a `max_zero`, which is `no_bound` on a row of the shape `sockets` alone"
+                "the trade catalogue gives {key:?} a `max_zero`, which is `no_bound` on a row of the shape `sockets`, or `maximum_alone` on a row landing one field's `{{bounds}}` alone"
             ),
         }
     }
@@ -553,17 +575,29 @@ impl Catalogue {
                     key,
                 });
             }
+            let one_field = matches!(row.fields.as_slice(), [one] if row.lands.as_deref() == Some(format!("{one}{{bounds}}").as_str()));
             let lacked_meets_maximum = match row.lacked.as_deref() {
                 None => false,
-                Some("meets_maximum") if matches!(row.fields.as_slice(), [one] if row.lands.as_deref() == Some(format!("{one}{{bounds}}").as_str())) => {
-                    true
-                }
+                Some("meets_maximum") if one_field => true,
                 Some(_) => return Err(CatalogueError::Lacked(key)),
             };
-            let max_zero_no_bound = match row.max_zero.as_deref() {
-                None => false,
-                Some("no_bound") if row.shape.as_deref() == Some("sockets") => true,
-                Some(_) => return Err(CatalogueError::MaxZero(key)),
+            let max_zero = match row.max_zero.as_deref() {
+                None => None,
+                Some(word) => {
+                    let value = MaxZero::ALL
+                        .iter()
+                        .find(|(w, _)| *w == word)
+                        .map(|(_, v)| *v);
+                    let fits = match value {
+                        Some(MaxZero::NoBound) => row.shape.as_deref() == Some("sockets"),
+                        Some(MaxZero::MaximumAlone) => one_field,
+                        None => false,
+                    };
+                    if !fits {
+                        return Err(CatalogueError::MaxZero(key));
+                    }
+                    value
+                }
             };
             rows.push(Row {
                 key,
@@ -573,7 +607,7 @@ impl Catalogue {
                 lands: row.lands,
                 fields: row.fields,
                 lacked_meets_maximum,
-                max_zero_no_bound,
+                max_zero,
                 note: row.note,
                 says: row.says,
                 other: row.other,
