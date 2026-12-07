@@ -40,8 +40,10 @@
 //!   (`acquisition_window::Document::notice`), made once at the start by
 //!   the verbs in this program's world
 //!   (`acquisition_verbs::frontend::Frontend::no_league_held`): what the
-//!   store holds, and the two commands that fill it, each run as printed
-//!   from a terminal, as a refusal's `next` is. It is handed to every
+//!   store holds, what fills it in words, and the one command that shows
+//!   the account's sync policy, the first step, run as printed from a
+//!   terminal as a refusal's `next` is. It prints no argument the program
+//!   does not know (no league, realm or policy). It is handed to every
 //!   ask, as its time is.
 //! - **The tables are loaded as the program starts**
 //!   (`acquisition_window::find::warm`), on a thread beside the

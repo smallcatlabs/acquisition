@@ -392,28 +392,21 @@ impl Frontend {
     }
 
     /// What a reader says where the store lists no league of `username`'s
-    /// items (#480): what the store holds now, and the two steps that fill
-    /// it in their order, each a whole command naming the account and run
-    /// in this frontend's world as [`Frontend::act`]'s are: a first sync
-    /// policy ([`first_policy_words`], the line a refusal for want of one
-    /// prints), which names the leagues to keep, then a refresh of its
-    /// league ([`first_refresh_words`]), which fetches them. It claims
-    /// nothing about what was done before or which step is missing, so it
-    /// is true of an account with no policy, of one with a policy and no
-    /// refresh, and of one whose fetches found nothing a league holds.
+    /// items (#480): what the store holds now, what fills it in words,
+    /// and the first step as a person's act ([`Act::ShowPolicy`]), whose
+    /// answer is the account's policy as it stands or the line that
+    /// writes a first one. It prints no argument the window does not
+    /// know, only the account and its world: a league, a realm or a
+    /// policy printed here is a guess some account's policy makes false.
+    /// So it is true of an account with no policy, of one whose policy
+    /// keeps any league and was never refreshed, and of one whose fetches
+    /// found nothing a league holds.
     pub fn no_league_held(&self, username: &str) -> String {
-        let shell = Shell::of_environment();
-        let line = |words: Vec<String>| {
-            let words: Vec<String> = words.iter().map(|w| shell.quoted(w)).collect();
-            self.command_in(shell, &words.join(" "))
-        };
         format!(
-            "This store holds no league of items for {username}. A sync policy names the \
-             leagues to keep and a refresh fetches them, each a command from a terminal, in \
-             this order: `{}`, which writes a first policy keeping {FIRST_LEAGUE} where none is \
-             stored, then `{}`, which says when it ends what is left to fetch.",
-            line(first_policy_words(username)),
-            line(first_refresh_words(username)),
+            "This store holds no league of items for {username}. The account's sync policy \
+             names the leagues to keep, and a refresh of a league it names fetches that \
+             league's items (`acq refresh --help` says how). The first step: {}.",
+            self.act(Act::ShowPolicy { username }),
         )
     }
 
@@ -458,6 +451,13 @@ impl Frontend {
                 format!("acq policy --account {}", shell.quoted(username)),
                 " (showing the account's sync policy makes each of its files that is missing)",
             ),
+            Act::ShowPolicy { username } => (
+                "",
+                "shows the account's sync policy",
+                format!("acq policy --account {}", shell.quoted(username)),
+                ", whose answer is the policy stored, which names its leagues, or where none \
+                 is stored the line that writes a first one",
+            ),
         };
         format!(
             "{lead}a person {who} from a terminal: `{}`{kept}{after}",
@@ -467,15 +467,9 @@ impl Frontend {
 }
 
 /// The sync policy a first `acq policy set` printed for a person writes:
-/// [`FIRST_LEAGUE`] of [`FIRST_REALM`], every tab and character, kept an
-/// hour. A shape hint for humans; the planner's strict parse is the
-/// authority.
+/// Standard of pc, every tab and character, kept an hour. A shape hint
+/// for humans; the planner's strict parse is the authority.
 pub const POLICY_EXAMPLE: &str = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}"#;
-
-/// The realm and the league [`POLICY_EXAMPLE`] keeps, which a person's
-/// first refresh fetches ([`first_refresh_words`]).
-pub const FIRST_REALM: &str = "pc";
-pub const FIRST_LEAGUE: &str = "Standard";
 
 /// `name` and `value` as a command line's words: one word, `=` joined,
 /// where the value opens with a hyphen, so it is never read as a flag.
@@ -495,19 +489,6 @@ pub fn first_policy_words(account: &str) -> Vec<String> {
         vec!["acq".to_string(), "policy".into(), "set".into()],
         option_words("--account", account),
         vec!["--if-revision".into(), "0".into(), POLICY_EXAMPLE.into()],
-    ]
-    .concat()
-}
-
-/// The words of the refresh that fetches what [`first_policy_words`]
-/// keeps, as `account`: its policy compiled and applied now, the realm
-/// and the league named.
-pub fn first_refresh_words(account: &str) -> Vec<String> {
-    [
-        vec!["acq".to_string(), "refresh".into(), "--apply".into()],
-        option_words("--account", account),
-        option_words("--realm", FIRST_REALM),
-        option_words("--league", FIRST_LEAGUE),
     ]
     .concat()
 }
@@ -533,6 +514,11 @@ pub enum Act<'a> {
     /// the sync policy and the facts to count what is held, and needs no
     /// daemon.
     FirstRead { username: &'a str },
+    /// The account `username`'s sync policy shown in this world, the first
+    /// step where its store holds no league (#480): `acq policy`, whose
+    /// answer is the policy stored or the line that writes a first one,
+    /// and which needs no daemon.
+    ShowPolicy { username: &'a str },
 }
 
 /// The one refusal sentence for a word that names no realm (C58, the

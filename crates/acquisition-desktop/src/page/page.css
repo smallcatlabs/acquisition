@@ -282,7 +282,10 @@ main {
 .row.item[data-rarity="Magic"] .cell:first-child { color: #3b5bdb; }
 .row.item[data-rarity="Rare"] .cell:first-child { color: #9a7b00; }
 .row.item[data-rarity="Unique"] .cell:first-child { color: #b35400; }
-#choose { padding: 8px; }
+/* the chooser stands in the list's place: what it says wraps where a
+   word is longer than the pane, as the list's notice does, and it
+   scrolls where it is taller */
+#choose { flex: 1; min-height: 0; overflow: auto; padding: 8px; overflow-wrap: anywhere; }
 #choose button { display: block; margin: 4px 0; font: inherit; }
 
 /* the card: its head coloured by the item's frame, then the panel's

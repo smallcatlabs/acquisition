@@ -723,6 +723,10 @@ fn c147_the_printed_start_command_names_the_default_world_too() {
             acquisition_verbs::frontend::Act::FirstRead { username: "Alice" },
             "acq policy --account Alice",
         ),
+        (
+            acquisition_verbs::frontend::Act::ShowPolicy { username: "Alice" },
+            "acq policy --account Alice",
+        ),
     ] {
         let said = real.act(act);
         let line = shell.with_environment(
