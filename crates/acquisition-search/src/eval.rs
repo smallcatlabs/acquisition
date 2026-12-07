@@ -1385,8 +1385,9 @@ fn everything(term: &Term, held: &Held) -> Vec<Evidence> {
         .collect(),
         // what the field read, as its comparison shows it
         Atom::HasComputed(named) => pseudo::evidence(*named, held),
-        // the value by its text, then its terms (C215)
-        Atom::Scalar { key, .. } => sorted_by(key, held).0,
+        // the value by its text, then its terms (C215), whole: the
+        // comparison's own limit cuts it once and counts what it left out
+        Atom::Scalar { key, .. } => sorted_whole(key, held),
         _ => Vec::new(),
     }
 }
@@ -1726,7 +1727,16 @@ fn reason(unread: &Unread) -> Reason {
 /// where several tie — a sum's contributors, a computed value's inputs;
 /// bounded as a term's evidence is, the rest counted.
 pub(crate) fn sorted_by(key: &SortKey, held: &Held) -> (Vec<Evidence>, usize) {
-    let mut all: Vec<Evidence> = match key {
+    let mut all = sorted_whole(key, held);
+    let left_out = all.len().saturating_sub(SHOWN);
+    all.truncate(SHOWN);
+    (all, left_out)
+}
+
+/// What [`sorted_by`] shows before its bound: what a comparison on the
+/// value cuts by its own.
+fn sorted_whole(key: &SortKey, held: &Held) -> Vec<Evidence> {
+    match key {
         SortKey::Number(thing) => number(held, *thing)
             .map(|n| Evidence::Value {
                 name: crate::bind::field_name(*thing).to_string(),
@@ -1754,10 +1764,7 @@ pub(crate) fn sorted_by(key: &SortKey, held: &Held) -> (Vec<Evidence>, usize) {
         SortKey::Sum { group, .. } => satisfying(held, &group.whole).map(line_evidence).collect(),
         SortKey::Pseudo { named, slot } => pseudo::sorted_by(*named, slot.as_deref(), held),
         SortKey::WeighedSum { text, terms } => weighed_shown(text, terms, held),
-    };
-    let left_out = all.len().saturating_sub(SHOWN);
-    all.truncate(SHOWN);
-    (all, left_out)
+    }
 }
 
 /// What an item sorts by, and what a count sums (`counts.rs`): in units,

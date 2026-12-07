@@ -409,14 +409,29 @@ fn step_5_a_count_at_a_terminal_and_every_route_it_prints_returns_what_it_counte
         6 * 252,
         "{several}"
     );
-    // the help's example of one, as printed, runs under `--sort` and `--sum`
-    let example = r##"sum(pseudo.total_res, 2*"# to maximum Life")"##;
-    for argv in [
-        ["--json", "search", "--sort", example].as_slice(),
-        &["--json", "search", "--count", "tab", "--sum", example],
-    ] {
-        let out = acq(&base, argv);
-        assert!(out.status.success(), "{argv:?}: {}", text(&out));
+    // every value the `--sort` and `--sum` help gives runs as printed:
+    // read from the rendered help, each `…` span, its shell quotes off
+    let help = text(&acq(&base, &["search", "--help"]));
+    for flag in ["--sort", "--sum"] {
+        let entry = help
+            .lines()
+            .find(|line| line.trim_start().starts_with(&format!("{flag} <VALUE>")))
+            .unwrap_or_else(|| panic!("{flag} in the help: {help}"));
+        let values: Vec<&str> = entry
+            .split('`')
+            .skip(1)
+            .step_by(2)
+            .map(|span| span.trim_matches('\''))
+            .collect();
+        assert!(values.len() >= 5, "{flag}: {values:?}");
+        for value in values {
+            let argv = match flag {
+                "--sort" => vec!["--json", "search", "--sort", value],
+                _ => vec!["--json", "search", "--count", "tab", "--sum", value],
+            };
+            let out = acq(&base, &argv);
+            assert!(out.status.success(), "{argv:?}: {}", text(&out));
+        }
     }
 
     let shown = text(&acq(

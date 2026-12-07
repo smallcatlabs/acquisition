@@ -147,12 +147,13 @@ pub struct SearchArgs {
     /// 20 % quality.
     #[arg(long, value_name = "FILE|-", conflicts_with_all = ["query", "query_file", "trade"])]
     pub trade_file: Option<String>,
-    /// Order the rows by a value: `ilvl`, `stack`, `'line("T").arg1'`,
-    /// `'sum("T")'`, `pseudo.total_res`. A line's scalar is its largest
-    /// satisfying occurrence; an item with none sorts last either way. A
-    /// sum spans every source the line has — implicit and crafted with
-    /// explicit — as the row's `sorts by` shows; one source's is its
-    /// form, `'sum(line("T" source=explicit).arg1)'`, the filter's own.
+    /// Order the rows by a value: `ilvl`, `stack`, `'line("# to maximum
+    /// Life").arg1'`, `'sum("# to maximum Life")'`, `pseudo.total_res`. A
+    /// line's scalar is its largest satisfying occurrence; an item with
+    /// none sorts last either way. A sum spans every source the line has —
+    /// implicit and crafted with explicit — as the row's "sorts by" line
+    /// shows; one source's is its form, `'sum(line("# to maximum Life"
+    /// source=explicit).arg1)'`, the filter's own.
     /// A sum of several values adds each term's own value, under its
     /// weight where one is written: `'sum(pseudo.total_res, 2*"# to
     /// maximum Life")'`.
@@ -224,7 +225,8 @@ pub struct SearchArgs {
     #[arg(long, value_name = "KEY,KEY")]
     pub cross: Option<String>,
     /// Beside each count, the sum of one number over its items: `stack`,
-    /// `ilvl`, `'sum("T")'`, `pseudo.total_res`, `'sum(pseudo.total_res,
+    /// `ilvl`, `'sum("# to maximum Life")'`, `pseudo.total_res`,
+    /// `'sum(pseudo.total_res,
     /// 2*"# to maximum Life")'`. An item lacking the thing
     /// adds nothing and is counted beside the sum as lacking it, so the sum
     /// is over the items that have it; one unread leaves a subtotal marked

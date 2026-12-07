@@ -644,9 +644,14 @@ pub fn row_shows(a: &Answer, row: &crate::answer::Row) -> (Vec<RowPiece>, Vec<(u
             (false, true) => format!("last: {cell} ({key})"),
             (false, false) => format!("{key}: {cell}"),
         };
+        // the first evidence names the cell only where it is the cell
+        // itself, by its name or its number; else it stays as evidence (a
+        // sum of several with no subtotal shows its first term's value)
         let mut rest = valued.shows.iter();
         let named = match valued.shows.first() {
-            Some(crate::answer::Evidence::Value { name, .. }) => {
+            Some(crate::answer::Evidence::Value { name, value })
+                if name == key || valued.value.as_ref() == Some(value) =>
+            {
                 rest.next();
                 by.replacen("by ", &format!("by {name} "), 1)
             }

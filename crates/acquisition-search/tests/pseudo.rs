@@ -863,8 +863,9 @@ fn c215_a_sum_of_several_values_is_exact_or_undecided_with_its_reason() {
 
 /// The items a weighed sum's range and its row are asked of: `big`'s
 /// life of 4,999,999,999 and mana of 1, a shield of 1,000,000 that the
-/// largest weight takes to 9,999,999,900, and `twin`'s two identical
-/// lines of 10 life. Every item has an item level of 84.
+/// largest weight takes to 9,999,999,900, `twin`'s two identical lines
+/// of 10 life, and `six`'s six lines of life, 1 to 6. Every item has an
+/// item level of 84.
 fn weighed_stash() -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("t1", "T")]), 10);
@@ -892,6 +893,13 @@ fn weighed_stash() -> FactsWriter {
                 "Iron Ring",
                 "Rare",
                 json!({ "explicitMods": ["+10 to maximum Life", "+10 to maximum Life"] }),
+            ),
+            item(
+                "six",
+                "Six",
+                "Iron Ring",
+                "Rare",
+                json!({ "explicitMods": (1..=6).map(|n| format!("+{n} to maximum Life")).collect::<Vec<_>>() }),
             ),
         ],
         20,
@@ -936,6 +944,14 @@ fn c215_a_weighed_sum_is_a_number_the_language_reads_or_undecided() {
         typed.is_err(),
         "a bound of eighteen whole digits is refused"
     );
+    // each product within the rule, the finished sum exactly past it:
+    // 9,999,999,998 and 2 add to 10,000,000,000
+    let total = matched(r##"sum(2*"# to maximum Life", 2*"# to maximum Mana")>0"##);
+    assert_eq!(total["undecided"]["count"], 1, "{total}");
+    assert_eq!(
+        total["undecided_reasons"][0]["problem"],
+        r##"sum(2*line("# to maximum Life").arg1, 2*line("# to maximum Mana").arg1) is past ten whole digits, the most a number the search reads has"##
+    );
     let total = matched(r##"sum(3*"# to maximum Life")>0"##);
     assert_eq!(total["undecided"]["count"], 1, "{total}");
     assert_eq!(
@@ -968,6 +984,17 @@ fn c215_a_row_says_the_sum_by_its_text_and_each_occurrence_it_read() {
         shown("id:twin", json!({ "rows": { "sort": "sum(2*ilvl)" } })),
         ["sorts by sum(2*ilvl) 168", "ilvl 84"]
     );
+    // with no subtotal the cell names the sum, and the first term's value
+    // stays as evidence
+    let past = r##"sum(3*line("# to maximum Life").arg1)"##;
+    assert_eq!(
+        shown("id:big", json!({ "rows": { "sort": past } })),
+        [
+            format!("sorts last: incomplete ({past})"),
+            r##"sum(line("# to maximum Life").arg1) 4999999999"##.to_string(),
+            "+4999999999 to maximum Life (explicit)".to_string(),
+        ]
+    );
     assert_eq!(
         shown(r##"id:twin sum(2*"# to maximum Life")=40"##, json!({})),
         [
@@ -977,6 +1004,34 @@ fn c215_a_row_says_the_sum_by_its_text_and_each_occurrence_it_read() {
             "+10 to maximum Life (explicit)",
         ]
     );
+    // a compared sum's evidence is cut once, by the comparison's own
+    // limit, which says what it left out: the sum, its term and six lines
+    // are eight, seven shown
+    let six = r##"id:six sum(2*"# to maximum Life")>0"##;
+    let a = asked(&s, "pc", six);
+    let path = |list: &Value| {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["path"] == "1")
+            .cloned()
+            .unwrap()
+    };
+    let touched = path(&a["rows"][0]["matched"]);
+    assert_eq!(touched["shows"].as_array().unwrap().len(), 7, "{touched}");
+    assert_eq!(touched["left_out"], 1, "{touched}");
+    let query = acquisition_search::answer::QueryInput {
+        text: Some(six.to_string()),
+        tree: None,
+        trade: None,
+    };
+    let against = serde_json::to_value(
+        acquisition_search::show::against(&s, &intent(&s), "six", false, &query).unwrap(),
+    )
+    .unwrap();
+    let node = path(&against["against"]["nodes"]);
+    assert_eq!(node["shows"].as_array().unwrap().len(), 7, "{node}");
+    assert_eq!(node["left_out"], 1, "{node}");
     assert_eq!(
         shown(
             r##"id:twin sum("# to maximum Life", line("# to maximum Life").arg1)=40"##,
