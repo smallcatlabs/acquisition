@@ -67,7 +67,7 @@ Invoke-WebRequest -OutFile SHA256SUMS https://github.com/smallcatlabs/acquisitio
 Expand-Archive acquisition-1.0.0-alpha.1-x86_64-pc-windows-msvc.zip
 ```
 
-Keep the four binaries together: `acq` starts the `acqd` beside it.
+Keep the binaries together: `acq` starts the `acqd` beside it.
 Put the directory on your `PATH`, or symlink `acq` into a directory that
 is; the link is followed.
 
