@@ -12,6 +12,7 @@ Part of the decision registry (`AGENTS.md`, "Cross-cutting rulings", whose rules
 ## The line and the query
 
 - **C97 — The vocabulary is a read of this corpus and the same call as search.** Counting by `line` under the query in hand lists the templates the matching items carry, by kind (and by realm under an all-realms scope), ranked by how many items carry each, with the range per slot; several texts may be asked in one call, and every row carries the term that selects it, ready to paste. The closed lists (fields, kinds, flags, totals with their definitions) are printed by `--describe`. Autocomplete and an agent's schema discovery are this one read. *Why:* a human's autocomplete and an agent's discovery are one need. *Pinned:* `acquisition-search/tests/counts.rs`, `acquisition-search/tests/rows.rs`.
+- **C215 — A value may be the sum of an item's values, each term counted alone.** `sum(a, b …)` adds a number field, a computed value or a line's sum, each under an optional weight. A term the item lacks adds nothing; the sum is lacked only when every term is, incomplete when any is, and exact or undecided, never rounded. A line two terms select counts in each. *Why:* the trade site's weighted sum is the sum of each stat's value as the site counts that stat alone, which one sum over the lines' union cannot say, and a person's own sum of two totals otherwise waits for a reviewed total of each pair. *Pinned:* nothing yet.
 
 ## The corpus and the answer
 
