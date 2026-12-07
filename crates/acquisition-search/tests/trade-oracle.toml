@@ -83,12 +83,6 @@ row = "map_filters.map_tier"
 cites = "the site gives Shaper Guardian Map, whose base names no tier, tier 16 (u065); `map_tier` reads the base's `(Tier N)` alone; the owner, 2026-10-16: \"Let's do a tier table for maps, either now or parked for later based on your judgement\" — parked, no registered source holding tiers (decisions/trade.md); until it is built such a map is ambiguous under `map_tier`"
 
 [[finding]]
-key = "pair-mean"
-row = "stat.text.many"
-home = "build"
-cites = "y07 asked the heist weapon's `# to # added Fire Damage` and its minions' twin, one id of four numbers (stat_190652296), at `min` 19 `max` 19: the site found 29, and all ten fetched read `16 to 22` twice, the pair's mean 19 and no number of the line 19; y08, unbounded, showed other pairs (the sitting of 2026-11-17). The translation compares the first number, 16; the site compares the pair's mean, as on a text of exactly two `#` (round x, `stat.text.bounds`); the translation is fixed when the build is taken up. Which pair when an item's two differ cannot be asked: every four-number text the site lists is one roll shown twice. On a text of two `#` with no `# to #` beside a written digit the site compares the first number, as the translation does: Kitava's Thirst's `#% chance … at least # Mana … with a 0.1 second Cooldown`, every fetched line at 100 Mana, found items at 50..50 (zf19, each line 50%) and none at 75 or 100 (zf18, zf20; the sitting of 2026-11-24, T48). #283 builds it"
-
-[[finding]]
 key = "reworded-330"
 home = "patch"
 cites = "#276: 3.30 reworded the stat in place after the sitting's capture, and a stat translates to the text of the stats capture the table is made from and to no earlier text; the item, fetched before the patch, shows the old wording. Its stat is one the test finds moved between the captures of 2026-09-12 and 2026-11-17 (`stats_moved_at_330`)"
@@ -552,13 +546,6 @@ items = [0]
 outcome = "missed"
 clauses = ["1"]
 finding = "reworded-330"
-
-[[row]]
-search = "y07"
-items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-outcome = "missed"
-clauses = ["1"]
-finding = "pair-mean"
 
 [[row]]
 search = "zd04"

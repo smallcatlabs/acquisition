@@ -109,6 +109,8 @@ pub(crate) struct Slots {
     pub ranged: Option<(usize, usize)>,
     /// 1-based positions of the two numbers `avg` is the mean of.
     pub mean: Option<(usize, usize)>,
+    /// 1-based positions of the low number of each `# to #`, in order.
+    pub pairs: Vec<usize>,
 }
 
 pub(crate) fn slots(template: &str) -> Slots {
@@ -130,6 +132,7 @@ pub(crate) fn slots(template: &str) -> Slots {
         count,
         ranged,
         mean,
+        pairs,
     }
 }
 
@@ -148,6 +151,20 @@ pub(crate) fn compared_slot(template: &str, open: &[usize]) -> Option<String> {
         ([], _) => None,
         (_, Some(_)) => Some("avg".to_string()),
         ([first, ..], None) => Some(format!("arg{first}")),
+    }
+}
+
+/// The pair a bound on a display of two `# to #` or more compares the
+/// mean of (the trade catalogue's `stat.text.bounds`): its first, where
+/// both its numbers are among `open`; none on any other display. The
+/// site compares a pair's mean there (y07: `16 to 22` twice met at 19),
+/// and every such text it lists shows one roll twice, so the first is the
+/// choice made; a text of no pair compares its first number
+/// ([`compared_slot`]; T48).
+pub(crate) fn first_pair(template: &str, open: &[usize]) -> Option<(usize, usize)> {
+    match slots(template).pairs.as_slice() {
+        [low, _, ..] if open.contains(low) && open.contains(&(low + 1)) => Some((*low, low + 1)),
+        _ => None,
     }
 }
 

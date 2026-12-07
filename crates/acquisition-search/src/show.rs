@@ -360,9 +360,10 @@ pub struct ShownLine {
     /// The value a trade filter on this line's stat compares, which sorts
     /// by it: `sum(line("<template>" source=<source>).<slot>)`, its slot
     /// `avg` where the template's numbers are a mean pair and else `arg1`,
-    /// the sum over every line of the item its group selects
-    /// (`line_value`). Absent where that slot reads no number: a line with
-    /// none, or one unread.
+    /// the sum over every line of the item its group selects — on a text
+    /// of two `# to #`, the first pair's mean, `sum(0.5*… .argN, 0.5*…
+    /// .argM)` (`line_value`). Absent where a slot it reads holds no
+    /// number: a line with none, or one unread.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
     /// A limit this line meets, in the register's words (C102).
@@ -378,10 +379,11 @@ pub struct ShownLine {
 /// displays as no site stat is read by the same rule over its own group,
 /// `sum(line("<template>" source=<source>).<slot>)`, every number of it
 /// open, made by the translation's one maker of a stat's value
-/// (`translate::stat_value`). None where that slot reads no number of
-/// the line.
+/// (`translate::stat_value`). The value a sum over the line's group at
+/// one slot, or a pair's mean, a sum of two such at their halves (y07);
+/// none where a slot it reads holds no number of the line.
 fn line_value(line: &Line) -> Option<String> {
-    let (value, slot) = match trade_value(line) {
+    let value = match trade_value(line) {
         Some(found) => found,
         None => {
             let count = crate::template::slots(&line.template).count;
@@ -392,17 +394,31 @@ fn line_value(line: &Line) -> Option<String> {
                 crate::print::quoted_text(&line.source)
             );
             let query = crate::bind::parse_query(&group).ok()?;
-            let value = crate::trade::translate::stat_value(query.tree(), &line.template, &open)?;
-            let crate::tree::ValueRef::Sum { slot, .. } = &value else {
-                return None;
-            };
-            (crate::print::print_value(&value), slot.clone())
+            crate::trade::translate::stat_value(query.tree(), &line.template, &open)?
         }
     };
-    line.slots()
-        .iter()
-        .find(|(word, n)| *word == slot && n.is_some())?;
-    Some(value)
+    let read = line.slots();
+    for slot in slots_summed(&value)? {
+        read.iter().find(|(word, n)| *word == slot && n.is_some())?;
+    }
+    Some(crate::print::print_value(&value))
+}
+
+/// The slots a line's value reads: a sum's one, or each term's of a sum
+/// of such sums; none for any other value, which reads no line's slot.
+fn slots_summed(value: &crate::tree::ValueRef) -> Option<Vec<&str>> {
+    use crate::tree::ValueRef;
+    match value {
+        ValueRef::Sum { slot, .. } => Some(vec![slot.as_str()]),
+        ValueRef::WeighedSum(terms) if !terms.is_empty() => terms
+            .iter()
+            .map(|term| match &term.value {
+                ValueRef::Sum { slot, .. } => Some(slot.as_str()),
+                _ => None,
+            })
+            .collect(),
+        _ => None,
+    }
 }
 
 /// The site stat categories a line's source is filed under: an explicit
@@ -419,23 +435,21 @@ fn category_of(source: &str) -> Option<&'static str> {
 }
 
 /// The value the translation compares for a filter on the first site stat
-/// a line displays as (`translate::displayed_as`), with its slot: the
-/// entry's value ([`value_of`]), kept only where it is a sum over the
-/// stat's lines, whose slot a line reads; none where the line displays as
-/// no stat, or the value is none or of another kind.
+/// a line displays as (`translate::displayed_as`): the entry's value
+/// ([`value_of`]), kept only where it reads the stat's lines' slots
+/// (`slots_summed`); none where the line displays as no stat, or the
+/// value is none or of another kind.
 ///
 /// [`value_of`]: crate::trade::vocabulary::value_of
-fn trade_value(line: &Line) -> Option<(String, String)> {
+fn trade_value(line: &Line) -> Option<crate::tree::ValueRef> {
     let category = category_of(&line.source)?;
     let stat = format!(
         "{category}.{}",
         crate::trade::translate::displayed_as(category, &line.template).first()?
     );
     let one = crate::trade::vocabulary::compared_of(crate::trade::vocabulary::Valued::Stat(&stat))?;
-    match &one.value {
-        crate::tree::ValueRef::Sum { slot, .. } => Some((one.text, slot.clone())),
-        _ => None,
-    }
+    slots_summed(&one.value)?;
+    Some(one.value)
 }
 
 /// Each number field an item displays, where it is displayed, by its
@@ -893,6 +907,7 @@ mod tests {
         let stats = crate::trade::stats::table().unwrap();
         let mut first: HashMap<(&str, String), (String, String)> = HashMap::new();
         let mut checked = 0usize;
+        let mut pairs = 0usize;
         let mut collisions: Vec<String> = Vec::new();
         let mut wrong: Vec<String> = Vec::new();
         for (category, id, _) in stats.entries() {
@@ -913,8 +928,18 @@ mod tests {
             else {
                 continue;
             };
-            let ValueRef::Sum { lines, .. } = &compared.value else {
-                continue;
+            // a sum over the stat's lines, or a pair's mean, two such
+            // sums over the same lines
+            let lines = match &compared.value {
+                ValueRef::Sum { lines, .. } => lines,
+                ValueRef::WeighedSum(terms) => match terms.first().map(|t| &t.value) {
+                    Some(ValueRef::Sum { lines, .. }) => {
+                        pairs += 1;
+                        lines
+                    }
+                    _ => continue,
+                },
+                _ => continue,
             };
             for template in crate::template::named(lines) {
                 let key = (category, crate::bind::folded(&template));
@@ -938,6 +963,10 @@ mod tests {
             }
         }
         assert!(checked > 5_000, "{checked}");
+        // a pair's mean on each text of two `# to #` the categories a line
+        // is filed under list: the four elemental and physical `added
+        // Damage` stats under `explicit`
+        assert_eq!(pairs, 4);
         assert!(
             wrong.is_empty(),
             "{} of {checked} lines name another value than their stat's:\n{}",
@@ -951,6 +980,32 @@ mod tests {
         // stationary` and `Lose # Mana per second`; each line is the first
         // stat's
         assert_eq!(collisions.len(), 4, "{}", collisions.join("\n"));
+    }
+
+    /// y07's line, `16 to 22` twice: its value is the translation's, the
+    /// first pair's mean, which is 19 on it, as the site met it at 19..19.
+    #[test]
+    fn a_line_of_two_pairs_is_read_by_its_first_pairs_mean() {
+        let template =
+            "# to # added Fire Damage\nPlayers and their Minions have # to # added Fire Damage";
+        let mut line = line_of(template, "explicit");
+        line.numbers = [16.0, 22.0, 16.0, 22.0].into_iter().map(Some).collect();
+        let value = line_value(&line).expect("a value");
+        let filter = serde_json::json!({ "query": { "stats": [{ "type": "and", "filters": [
+            { "id": "explicit.stat_190652296", "value": { "min": 19, "max": 19 } } ] }] } });
+        let translation =
+            crate::trade::translate::translate(&crate::trade::decode(&filter.to_string()).unwrap())
+                .unwrap();
+        let compared = crate::values::compared(&translation.tree)
+            .into_iter()
+            .next()
+            .expect("the bound's value");
+        assert_eq!(value, compared.text);
+        assert!(value.starts_with("sum(0.5*line("), "{value}");
+        assert!(
+            value.contains(".arg1, 0.5*line(") && value.ends_with(".arg2)"),
+            "{value}"
+        );
     }
 
     /// These lines each pass through the stat they display as

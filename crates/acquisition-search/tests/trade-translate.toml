@@ -1122,6 +1122,24 @@ matches = ['{"explicitMods": ["15% chance to Trigger Socketed Spells when you Sp
 fails = ['{"explicitMods": ["5% chance to Trigger Socketed Spells when you Spend at least 100 Mana on an\nUpfront Cost to Use or Trigger a Skill, with a 0.1 second Cooldown"]}']
 
 [[case]]
+name = "two `# to #`: the first pair's mean compared, as the site met y07's `16 to 22` twice at 19..19; a text of no pair stays on its first number above (T48)"
+query = '{"stats": [{"type": "and", "filters": [{"id": "explicit.stat_190652296", "value": {"min": 19, "max": 19}}]}]}'
+text = 'line("# to # added Fire Damage\nPlayers and their Minions have # to # added Fire Damage" source=explicit) sum(0.5*line("# to # added Fire Damage\nPlayers and their Minions have # to # added Fire Damage" source=explicit).arg1, 0.5*line("# to # added Fire Damage\nPlayers and their Minions have # to # added Fire Damage" source=explicit).arg2)=19..19'
+fidelity = "exact"
+statuses = { "stats.0" = "exact", "stats.0.0" = "exact" }
+matches = ['{"explicitMods": ["16 to 22 added Fire Damage\nPlayers and their Minions have 16 to 22 added Fire Damage"]}']
+fails = ['{"explicitMods": ["16 to 23 added Fire Damage\nPlayers and their Minions have 16 to 23 added Fire Damage"]}', '{"explicitMods": ["19 to 25 added Fire Damage\nPlayers and their Minions have 19 to 25 added Fire Damage"]}', '{}']
+
+[[case]]
+name = "a pair's mean in a weighted sum is one term, weighed whole: 2 × 19 beside 10, a stat the item lacks counted 0"
+query = '{"stats": [{"type": "weight2", "value": {"min": 48}, "filters": [{"id": "explicit.stat_190652296", "value": {"weight": 2}}, {"id": "explicit.stat_3372524247"}]}]}'
+text = 'sum(2*sum(0.5*line("# to # added Fire Damage\nPlayers and their Minions have # to # added Fire Damage" source=explicit).arg1, 0.5*line("# to # added Fire Damage\nPlayers and their Minions have # to # added Fire Damage" source=explicit).arg2), line("#% to Fire Resistance" source=explicit).arg1)>=48'
+fidelity = "exact"
+statuses = { "stats.0" = "exact", "stats.0.0" = "exact", "stats.0.1" = "exact" }
+matches = ['{"explicitMods": ["16 to 22 added Fire Damage\nPlayers and their Minions have 16 to 22 added Fire Damage", "+10% to Fire Resistance"]}']
+fails = ['{"explicitMods": ["16 to 22 added Fire Damage\nPlayers and their Minions have 16 to 22 added Fire Damage", "+9% to Fire Resistance"]}', '{"explicitMods": ["+47% to Fire Resistance"]}']
+
+[[case]]
 name = "two numbers: their mean compared, as the site compares one (round x)"
 query = '{"stats": [{"type": "and", "filters": [{"id": "explicit.stat_3102860761", "value": {"min": 10}}]}]}'
 text = 'sum(line("#% increased Movement Speed for # seconds on Throwing a Trap" source=explicit).avg)>=10'

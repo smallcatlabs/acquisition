@@ -870,7 +870,8 @@ fn c215_a_sum_of_several_values_is_exact_or_undecided_with_its_reason() {
 /// The items a weighed sum's range and its row are asked of: `big`'s
 /// life of 4,999,999,999 and mana of 1, a shield of 1,000,000 that the
 /// largest weight takes to 9,999,999,900, `twin`'s two identical lines
-/// of 10 life, `six`'s six lines of life, 1 to 6, and `lantern`'s fire
+/// of 10 life, `six`'s six lines of life, 1 to 6, `pair`'s y07 line,
+/// `16 to 22` added fire damage twice, and `lantern`'s fire
 /// and cold totals of 18 each, its all-resistance line in both (zh16,
 /// T52). Every item has an item level of 84.
 fn weighed_stash() -> FactsWriter {
@@ -907,6 +908,15 @@ fn weighed_stash() -> FactsWriter {
                 "Iron Ring",
                 "Rare",
                 json!({ "explicitMods": (1..=6).map(|n| format!("+{n} to maximum Life")).collect::<Vec<_>>() }),
+            ),
+            item(
+                "pair",
+                "Pair",
+                "Rough Sharpening Stone",
+                "Rare",
+                json!({ "explicitMods": [
+                    "16 to 22 added Fire Damage\nPlayers and their Minions have 16 to 22 added Fire Damage",
+                ] }),
             ),
             item(
                 "lantern",
@@ -991,6 +1001,73 @@ fn c215_a_row_says_the_sum_by_its_text_and_each_occurrence_it_read() {
             .collect()
     };
     let shown = |query: &str, view: Value| shown_in(&s, query, view);
+    // a site's bound on a text of two `# to #`, translated (y07 at
+    // 19..19): the row names the pair's mean, an inner sum, by its text,
+    // its two halves' values, and the line both read once
+    let trade = json!({ "stats": [{ "type": "and", "filters": [
+        { "id": "explicit.stat_190652296", "value": { "min": 19, "max": 19 } } ] }] });
+    let request: Request = serde_json::from_value(json!({ "query": { "trade": trade } })).unwrap();
+    let a = answer(&load(&s, Some("pc")), &request).unwrap();
+    assert_eq!(a.total.matched, 1, "the pair alone");
+    let (pieces, _) = acquisition_search::words::row_shows(&a, &a.rows[0]);
+    let seen: Vec<String> = pieces
+        .into_iter()
+        .filter_map(|piece| match piece {
+            acquisition_search::words::RowPiece::Seen(text) => Some(text),
+            _ => None,
+        })
+        .collect();
+    let line = r##"line("# to # added Fire Damage\nPlayers and their Minions have # to # added Fire Damage" source=explicit)"##;
+    let mean = format!("sum(0.5*{line}.arg1, 0.5*{line}.arg2)");
+    assert_eq!(
+        seen,
+        [
+            format!("{mean} 19"),
+            format!("sum({line}.arg1) 16"),
+            "16 to 22 added Fire Damage / Players and their Minions have 16 to 22 added Fire Damage (explicit)".to_string(),
+            format!("sum({line}.arg2) 22"),
+        ]
+    );
+    // the same stat weighted 2 in a site's weighted sum: the pair's mean
+    // an inner sum, its value under the sum's and its halves' under it,
+    // the line once
+    let trade = json!({ "stats": [{ "type": "weight2", "value": { "min": 38 }, "filters": [
+        { "id": "explicit.stat_190652296", "value": { "weight": 2 } } ] }] });
+    let request: Request = serde_json::from_value(json!({ "query": { "trade": trade } })).unwrap();
+    let a = answer(&load(&s, Some("pc")), &request).unwrap();
+    assert_eq!(a.total.matched, 1, "the pair alone");
+    let (pieces, _) = acquisition_search::words::row_shows(&a, &a.rows[0]);
+    let seen: Vec<String> = pieces
+        .into_iter()
+        .filter_map(|piece| match piece {
+            acquisition_search::words::RowPiece::Seen(text) => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            format!("sum(2*{mean}) 38"),
+            format!("{mean} 19"),
+            format!("sum({line}.arg1) 16"),
+            "16 to 22 added Fire Damage / Players and their Minions have 16 to 22 added Fire Damage (explicit)".to_string(),
+            format!("sum({line}.arg2) 22"),
+        ]
+    );
+    // `show` gives the same line that value, which is 19 on it
+    let item = serde_json::to_value(
+        acquisition_search::show::show(&s, &intent(&s), "pair", false).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(item["lines"][0]["value"], json!(mean), "{item}");
+    assert_eq!(
+        asked(&s, "pc", &format!("id:pair {mean}=19"))["total"]["matched"],
+        1
+    );
+    assert_eq!(
+        asked(&s, "pc", &format!("id:pair {mean}=16"))["total"]["matched"],
+        0
+    );
     // a site's weighted sum of two totals, translated: the row names the
     // sum by its own text, and under it each total's value and the lines
     // it read, the all-resistance line, one occurrence both read, once

@@ -81,14 +81,15 @@
 //!   (C94).
 //! - **A stat filter has a value and a presence, made once** (`stat`):
 //!   its presence is the above; its value is what a bound on it compares
-//!   — a total's computed value, or a line's sum ([`stat_value`]) — and
+//!   — a total's computed value, or a line's sum (`stat_value`) — and
 //!   every reader of a stat's number takes it from there: the plain
 //!   bound, the weighted sum, and `show`'s value of a line, which asks
 //!   the translation (`show.rs`, `trade_value`).
 //! - **A bound is a sum** (`stat.text.bounds`): over the line of the text
 //!   and its plural forms alone, `sum(L.slot)` compared as the site's
 //!   `min` and `max` say, the slot the text's own `#` — `avg` on a ranged
-//!   pair of them or on a text of exactly two, the first of several — and
+//!   pair of them or on a text of exactly two, the first pair's mean on a
+//!   text of two `# to #` (`stat_value`), the first of several — and
 //!   none where the text has no `#`, which is presence alone and drops the
 //!   bound. Beside a maximum the line `L` itself, conjoined, since a sum
 //!   of nothing is zero and meets it where the site's stat of nothing
@@ -121,8 +122,8 @@
 //! - **Every number the site sends is held to the search's rule for a
 //!   number** (`exact::reads`): one outside it is the clause unsupported,
 //!   never rounded. A bound is written as the site sent it, so every
-//!   number the text holds is one the site sent or a weight the language
-//!   reads.
+//!   number the text holds is one the site sent, a weight the language
+//!   reads, or a pair's half (`stat_value`).
 //! - **A field the site's filter reads past a lack** (`lacked =
 //!   "meets_maximum"` on its row): with a maximum and no minimum, an item
 //!   lacking the field meets the clause, `(F<=max or -has:F)` — no
@@ -639,7 +640,7 @@ struct StatRead {
     /// The stat on the item at all — its line over every form, `has:` a
     /// value — for `if` and a weighted sum.
     presence: Option<Node>,
-    /// The stat's value, as a bound on it compares it ([`stat_value`]; a
+    /// The stat's value, as a bound on it compares it (`stat_value`; a
     /// total's computed value); none for a text with no `#`.
     value: Option<ValueRef>,
     /// What stands beside a bound that admits zero, since a sum of
@@ -1935,9 +1936,10 @@ impl Translator<'_> {
         // `#`, a template of two numbers: the site compares that line by
         // their average (x14 at 1250 to 1253, x15 none at 1254 to 2400)
         let slot = template::compared_slot(&own.template, &own.open);
-        // several numbers and no mean of them: the first, where the site
-        // compares a pair's mean on a text of two `# to #` (y07, `pair-mean`)
-        if own.open.len() > 1 && slot.as_deref() != Some("avg") {
+        // several numbers and no mean of them: the first (T48); a text of
+        // two `# to #` compares its first pair's mean (y07, `stat_value`)
+        let pair = template::first_pair(&own.template, &own.open);
+        if own.open.len() > 1 && slot.as_deref() != Some("avg") && pair.is_none() {
             rule(&mut rows, &mut notes, &mut status, "stat.text.many")?;
         }
         if slot.is_none() && read.bounded {
@@ -2759,13 +2761,28 @@ fn admits_zero(min: Option<Number>, max: Option<Number>) -> bool {
 /// A stat's value as a bound on it compares it (`stat.text.bounds`), the
 /// one maker of it for a line: the sum over `line`, the line its text and
 /// its plural forms select, at the slot its text's own `#` gives
-/// (`template::compared_slot`); none where the text leaves no number
-/// open. What a plain bound compares, each term of a weighted sum, and
-/// the value `show` gives a line (`show.rs`, `line_value`), which reaches
-/// it through the translation where the line displays as a site stat.
+/// (`template::compared_slot`) — or, on a text of two `# to #`, its first
+/// pair's mean, `sum(0.5*line(T).argN, 0.5*line(T).argM)`
+/// (`template::first_pair`), one value however it is weighed after —
+/// none where the text leaves no number open. What a plain bound
+/// compares, each term of a weighted sum, and the value `show` gives a
+/// line (`show.rs`, `line_value`), which reaches it through the
+/// translation where the line displays as a site stat.
 pub(crate) fn stat_value(line: &Node, template: &str, open: &[usize]) -> Option<ValueRef> {
+    if let Some((low, high)) = template::first_pair(template, open) {
+        let half = |n: usize| {
+            Some(Weighed {
+                weight: HALF,
+                value: tree::line_sum(line, &format!("arg{n}"))?,
+            })
+        };
+        return Some(tree::sum_of(vec![half(low)?, half(high)?]));
+    }
     tree::line_sum(line, &template::compared_slot(template, open)?)
 }
+
+/// The weight of each number of a pair whose mean is compared.
+const HALF: Number = Number::Float(0.5);
 
 /// What a bounded weighted sum compares (C99, C215; T52): the sum of
 /// each filter's value at its weight, a weight the site leaves blank 1,

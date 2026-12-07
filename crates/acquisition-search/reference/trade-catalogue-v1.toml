@@ -124,11 +124,11 @@
 # Every one of the capture's 94 filters, 14 categories and 8 group types
 # has a row (tests/trade_catalogue.rs). 60 fields named. Every one of the
 # stat table's 14,700 category and id pairs translates, alone and with a
-# bound (tests/trade_translate.rs): alone 13,669 exact, 811 ambiguous,
-# 220 unsupported — the two-text ids, every one; with a bound 9,408, 5,072
+# bound (tests/trade_translate.rs): alone 13,677 exact, 803 ambiguous,
+# 220 unsupported — the two-text ids, every one; with a bound 9,416, 5,064
 # and 220, 4,577 of them by `stat.text.forms`; 292 by `stat.text.wording`;
-# 14 by `stat.text.many`, a text of three numbers or more, its first
-# compared.
+# 6 by `stat.text.many`, a text of three numbers or more with no pair to
+# take the mean of, its first compared.
 
 version = 1
 filters = "2026-11-17"
@@ -1324,7 +1324,7 @@ says = "A crucible node is not read; not run."
 [[row]]
 key = "stat.text.bounds"
 disposition = "exact"
-note = "a bound compares the stat's sum over the lines its id admits, `sum(line(T …).arg1)`, as the site sums them (t17–t20); the text's `#` — `arg1` where it is the first number, `avg` on a ranged template, one `# to #` (S47), and on a text of exactly two `#`, their mean, as the site compares one (round x: on the Burning Ground line, 2500 for 4 seconds or 1, x14 at 1250 to 1253 found every item carrying it, x15 at 1254 to 2400 and every bracket a displayed number meets none, t28, x04–x07; the owner, 2026-10-18: \"accepted\"); where the bound admits zero — a maximum, or a minimum at or below it — the line's presence beside it, since a sum of nothing is zero (C95) and the site's stat of nothing meets no bound; a text with no `#` is presence alone, and a bound on it is dropped; `+#` is spelling and lowers"
+note = "a bound compares the stat's sum over the lines its id admits, `sum(line(T …).arg1)`, as the site sums them (t17–t20); the text's `#` — `arg1` where it is the first number, `avg` on a ranged template, one `# to #` (S47), and on a text of exactly two `#`, their mean, as the site compares one (round x: on the Burning Ground line, 2500 for 4 seconds or 1, x14 at 1250 to 1253 found every item carrying it, x15 at 1254 to 2400 and every bracket a displayed number meets none, t28, x04–x07; the owner, 2026-10-18: \"accepted\"); on a text of two `# to #` its first pair's mean, `sum(0.5*line(T).arg1, 0.5*line(T).arg2)`, one value however a weighted sum weighs it after: y07 asked the heist weapon's `# to # added Fire Damage` and its minions' twin (one id) at 19 to 19, and all ten fetched read `16 to 22` twice, the pair's mean 19 and no number of the line 19 (2026-11-17); which pair when an item's two differ cannot be asked, since every such text the site lists shows one roll twice, so the first is the choice made, and a text of no pair stays on its first number (`stat.text.many`); where the bound admits zero — a maximum, or a minimum at or below it — the line's presence beside it, since a sum of nothing is zero (C95) and the site's stat of nothing meets no bound; a text with no `#` is presence alone, and a bound on it is dropped; `+#` is spelling and lowers"
 says = "A bound compares the sum of the stat's lines, as the site sums them."
 
 [[row]]
@@ -1336,8 +1336,8 @@ says = "A number written into the stat's wording is a number of the line: the li
 [[row]]
 key = "stat.text.many"
 disposition = "ambiguous"
-note = "a text with three `#` or more and no single `# to #` among them, or two beside a number its text writes as a digit (a template of three numbers): the first is compared; a text of exactly two is compared by their mean, `stat.text.bounds` (round x). The site compares a pair's mean on a text of two `# to #`: y07 asked the heist weapon's `# to # added Fire Damage` and its minions' twin (one id) at 19 to 19, and all ten fetched read `16 to 22` twice (2026-11-17); this search compares 16 and misses them (`pair-mean`, tests/trade-oracle.toml). Which pair when an item's two differ cannot be asked: every four-number text the site lists is one roll shown twice. On two `#` that are no `# to #` pair beside a written digit the site compares the first, as here: Kitava's Thirst's `#% chance … at least # Mana … 0.1 second Cooldown` was found at 50 and not at 75 or 100, every line at 100 Mana (zf17 to zf20, 2026-11-24). A text of three `#` with no pair among them no sitting has asked"
-says = "A stat with three numbers or more: the first is compared, and the site may compare another, such as the mean of a range."
+note = "a text with three `#` or more and no single `# to #` among them nor two, or two beside a number its text writes as a digit (a template of three numbers): the first is compared; a text of exactly two is compared by their mean, a ranged pair by its mean, and a text of two `# to #` by its first pair's mean, `stat.text.bounds` (round x, y07). On two `#` that are no `# to #` pair beside a written digit the site compares the first, as here: Kitava's Thirst's `#% chance … at least # Mana … 0.1 second Cooldown` was found at 50 and not at 75 or 100, every line at 100 Mana (zf17 to zf20, 2026-11-24). A text of three `#` with no pair among them no sitting has asked"
+says = "A stat with three numbers or more and no range among them: the first is compared, and the site may compare another."
 
 [[row]]
 key = "stat.text.local"
