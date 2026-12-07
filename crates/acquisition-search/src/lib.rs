@@ -294,6 +294,5 @@ pub use show::show;
 pub use totals::{TOTALS_TABLE_VERSION, TotalGap, TotalsTable, TotalsTableError};
 pub use trade::translate::{Fidelity, Translation, translate};
 pub use trade::{Decoded, Defences, Source, decode, decode_json};
-pub use tree::{
-    Collection, Member, Node, Number, Op, Probe, Value, ValueRef, Weighed, check, sum_of,
-};
+pub use tree::{Collection, Member, Node, Number, Op, Probe, Value, ValueRef, check};
+pub use tree::{Weighed, sum_of};
