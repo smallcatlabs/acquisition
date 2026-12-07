@@ -65,14 +65,14 @@
 # neither is known to keep the display. Nothing else of the item opens it.
 #
 # The q20 rule against the site's own figure (`extended.ar|ev|es|ward` of a
-# fetched listing), measured when the table was written, by
-# tests/properties.rs: within one on every row — over the 4,819 items that
-# 864 captures fetched (search/pseudo-stats/data/captures.json),
-# 1,148 of 1,313 rows equal and 165 one off; over the owner's eight searches'
-# 70 (search/trade-query/data/fetch-census.json), 32 of 37 equal and 5 one
-# off. The site works from the roll, which the display has rounded, so the
-# display does not fix its figure; at 20 % quality or more, and under the
-# enchant, the site's figure is the display on all 164 rows.
+# fetched listing): within one on every row of the listings the sittings'
+# captures fetched (search/pseudo-stats/data/captures.json) and of the
+# owner's eight searches (search/trade-query/data/fetch-census.json), the
+# counts held by tests/properties.rs,
+# `s26_the_q20_fields_are_within_one_of_every_captured_figure`. The site
+# works from the roll, which the display has rounded, so the display does
+# not fix its figure; at 20 % quality or more, and under the enchant, the
+# site's figure is the display on every such row.
 #
 # Measured on the census's store copy (2026-09-13): `(Tier N)` on 1,105
 # maps over 35 bases — 634 normal, 69 magic, 354 rare, 48 unique — and on

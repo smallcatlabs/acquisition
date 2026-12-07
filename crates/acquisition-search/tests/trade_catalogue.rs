@@ -53,9 +53,10 @@ fn c113_the_shipped_catalogue_loads_and_is_its_headers_count() {
     // ambiguous: the four defence filters, by the q20 rule measured against
     // the site (`tests/properties.rs`); an eldritch form in a `not`, which
     // the site's captures let through (`tests/trade_oracle.rs`); the damage
-    // at 20 % quality, whose mean damage per hit is within one of the
-    // site's as `tests/trade_dps.rs` bins it, to half a point, and whose
-    // damage per second is that times the attack speed; a
+    // at 20 % quality, whose mean damage per hit, rounded to the nearest
+    // half point, is within one of the site's on the captured listings
+    // (`tests/trade_dps.rs`), and whose damage per second is that times
+    // the attack speed; a
     // stat a form of which no sum holds and a refused form (until a named
     // stat value, #46); a map whose base names no tier (u065); and another
     // wording the game data gives, never vouched for

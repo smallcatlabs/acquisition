@@ -324,7 +324,7 @@ shape = "minmax"
 disposition = "ambiguous"
 lands = "pseudo.dps_q20{bounds}"
 fields = ["pseudo.dps_q20"]
-note = "the site's figure puts 20 % quality in (t42, 8 of 10 met only so); `pseudo.dps_q20` puts it in the physical range by the q20 defences' rule; the site works from the roll the display has rounded. Over the weapons the sittings' captures fetched (search/pseudo-stats/data/captures.json), the difference in mean damage per hit at the range's mean, the figures' difference over the attacks per second rounded to half a point, is none on 906 of 1,109, a half on 191 and one on 12 (tests/trade_dps.rs, `dps_at_quality_the_q20_mean_rounds_to_within_one_of_every_captured_figure`). The figure is that mean times the attacks per second, so on a faster weapon it moves by more: no band of a fixed width holds what a bound puts at stake, and the row carries no other reading (#47)"
+note = "the site's figure puts 20 % quality in (t42, 8 of 10 met only so); `pseudo.dps_q20` puts it in the physical range by the q20 defences' rule; the site works from the roll the display has rounded. On the weapons the sittings' captures fetched, the difference in mean damage per hit at the range's mean, rounded to the nearest half point, is one at most (the counts: tests/trade_dps.rs, `dps_at_quality_the_q20_mean_rounds_to_within_one_of_every_captured_figure`). The figure is that mean times the attacks per second, so on a faster weapon it moves by more: no band of a fixed width holds what a bound puts at stake, and the row carries no other reading (#47)"
 says = "Damage per second at 20% quality, as the site figures it: the display's rounding can move it from the site's own figure, the further the faster the weapon."
 
 [[row]]
