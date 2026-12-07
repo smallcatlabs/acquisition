@@ -362,8 +362,10 @@ pub struct ShownLine {
     /// `avg` where the template's numbers are a mean pair and else `arg1`,
     /// the sum over every line of the item its group selects — on a text
     /// of two `# to #`, the first pair's mean, `sum(0.5*… .argN, 0.5*…
-    /// .argM)` (`line_value`). Absent where a slot it reads holds no
-    /// number: a line with none, or one unread.
+    /// .argM)`, and on a stat the game also shows with the opposite word,
+    /// less that word's lines, `sum(… .arg1, -1*… .arg1)` (`line_value`).
+    /// Absent where a slot it reads holds no number: a line with none, or
+    /// one unread.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
     /// A limit this line meets, in the register's words (C102).
@@ -380,8 +382,10 @@ pub struct ShownLine {
 /// `sum(line("<template>" source=<source>).<slot>)`, every number of it
 /// open, made by the translation's one maker of a stat's value
 /// (`translate::stat_value`). The value a sum over the line's group at
-/// one slot, or a pair's mean, a sum of two such at their halves (y07);
-/// none where a slot it reads holds no number of the line.
+/// one slot, or a pair's mean, a sum of two such at their halves (y07),
+/// or a stat's sum less the sum over its forms below nothing, a line of
+/// either word read by it; none where a slot it reads holds no number of
+/// the line.
 fn line_value(line: &Line) -> Option<String> {
     let value = match trade_value(line) {
         Some(found) => found,
@@ -394,7 +398,7 @@ fn line_value(line: &Line) -> Option<String> {
                 crate::print::quoted_text(&line.source)
             );
             let query = crate::bind::parse_query(&group).ok()?;
-            crate::trade::translate::stat_value(query.tree(), &line.template, &open)?
+            crate::trade::translate::stat_value(query.tree(), None, &line.template, &open)?
         }
     };
     let read = line.slots();
@@ -908,6 +912,7 @@ mod tests {
         let mut first: HashMap<(&str, String), (String, String)> = HashMap::new();
         let mut checked = 0usize;
         let mut pairs = 0usize;
+        let mut below = 0usize;
         let mut collisions: Vec<String> = Vec::new();
         let mut wrong: Vec<String> = Vec::new();
         for (category, id, _) in stats.entries() {
@@ -928,20 +933,31 @@ mod tests {
             else {
                 continue;
             };
-            // a sum over the stat's lines, or a pair's mean, two such
-            // sums over the same lines
-            let lines = match &compared.value {
-                ValueRef::Sum { lines, .. } => lines,
-                ValueRef::WeighedSum(terms) => match terms.first().map(|t| &t.value) {
-                    Some(ValueRef::Sum { lines, .. }) => {
+            // a sum over the stat's lines, or a sum of such sums: a pair's
+            // mean, two over the same lines at their halves, or the lines
+            // of its text less those of its forms below nothing, each
+            // line's value the stat's
+            let lines: Vec<_> = match &compared.value {
+                ValueRef::Sum { lines, .. } => vec![&**lines],
+                ValueRef::WeighedSum(terms) => {
+                    let weights: Vec<f64> = terms.iter().map(|t| t.weight.as_f64()).collect();
+                    if weights == [0.5, 0.5] {
                         pairs += 1;
-                        lines
                     }
-                    _ => continue,
-                },
+                    if weights == [1.0, -1.0] {
+                        below += 1;
+                    }
+                    terms
+                        .iter()
+                        .filter_map(|t| match &t.value {
+                            ValueRef::Sum { lines, .. } => Some(&**lines),
+                            _ => None,
+                        })
+                        .collect()
+                }
                 _ => continue,
             };
-            for template in crate::template::named(lines) {
+            for template in lines.into_iter().flat_map(crate::template::named) {
                 let key = (category, crate::bind::folded(&template));
                 let (winner, by) = first
                     .entry(key)
@@ -967,6 +983,10 @@ mod tests {
         // is filed under list: the four elemental and physical `added
         // Damage` stats under `explicit`
         assert_eq!(pairs, 4);
+        // a sum less its forms below nothing (`translate::stat_value`), a
+        // line of either word its value: every stat of those categories
+        // whose text leaves one number open and has such a form
+        assert_eq!(below, 3_103);
         assert!(
             wrong.is_empty(),
             "{} of {checked} lines name another value than their stat's:\n{}",
@@ -977,9 +997,13 @@ mod tests {
         // a support gem's `Socketed Gems are Supported by Level #`, which
         // 3.30 renamed to `… Support`): `Grants Level # Affliction`, a
         // map's Rogue Exiles, `#% reduced Elemental Damage Taken while
-        // stationary` and `Lose # Mana per second`; each line is the first
-        // stat's
-        assert_eq!(collisions.len(), 4, "{}", collisions.join("\n"));
+        // stationary` and `Lose # Mana per second`; and 5 more where two
+        // ids share a text once its digits are `#` and one id's forms hold
+        // a form below nothing the other's do not, so their values differ:
+        // that text's `increased` form, `#% increased Attack Speed per #
+        // Dexterity`, and `#% increased Damage per #` Strength,
+        // Intelligence and Dexterity; each line is the first stat's
+        assert_eq!(collisions.len(), 9, "{}", collisions.join("\n"));
     }
 
     /// These lines each pass through the stat they display as

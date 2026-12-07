@@ -39,7 +39,8 @@
 # key absent and one sent null are alike. A stat category's row lands the
 # line that selects the stat's occurrences: with no bound the clause is
 # that line over every display, the stat's presence; with one it is the
-# sum over the text and its plurals compared, `stat.text.bounds`. A pseudo
+# sum over the text and its plurals, less its forms below nothing,
+# compared, `stat.text.bounds`. A pseudo
 # with no bound is `has:` its value, `pseudo.{total}{bounds}` (C94: a total
 # of nothing is lacked, as the site shows no pseudo). Every node a group
 # composes is bound alone, as a clause's text is: one the binder refuses
@@ -96,8 +97,7 @@
 # unsupported by its name (C113), by `query.unknown`.
 # `other`, on an ambiguous row alone, is the clause's other reading
 # (C119): the fragment the clause would be read the other way, filled
-# as `lands` is, beside `{term}`, the clause's own text, `{forms}`, the
-# line of the stat's forms no sum holds, and
+# as `lands` is, beside `{term}`, the clause's own text, and
 # `{inside}` and `{outside}`, on a row landing one `.q20` field's
 # `{bounds}` alone with no `lacked`, the band of whole figures within one
 # of the bound on an item whose figure the q20 rule converts (under 20 %
@@ -106,19 +106,19 @@
 # meets the bound. A reading
 # applies where the clause has every property of the shape it was asked
 # for, and is none elsewhere, as is one holding a placeholder its clause
-# does not fill: the clause a conjunct of the query whole; `{forms}` a
-# bound with a minimum alone in an `and` group, every form no sum holds
-# the opposite word (an `increased Rarity` at 20). The answer counts the items in scope the
-# reading adds and drops against the query as run, each with its route
-# (`answer.rs`).
+# does not fill: the clause a conjunct of the query whole. No reading
+# leaves a stat's form below nothing out of its bound: the bound sums it,
+# against the text (`stat.text.bounds`). The answer counts the items in
+# scope the reading adds and drops against the query as run, each with its
+# route (`answer.rs`).
 #
 # Measured at writing (a script over this file, never a count by eye),
 # and held by tests/trade_catalogue.rs (the rows, their statuses, the
 # filters and the fields):
-# 150 rows — 4 for the URL, 11 for the query object's keys, the JSON,
+# 151 rows — 4 for the URL, 11 for the query object's keys, the JSON,
 # what no row names and a range that runs backwards, 93 filters and 6 option rows, 10 for the stat groups
-# (8 types, the disabled and the option-valued filter), 26 for the stats
-# (14 categories and 12 line rules); 91 exact, 16 ambiguous, 34
+# (8 types, the disabled and the option-valued filter), 27 for the stats
+# (14 categories and 13 line rules); 91 exact, 17 ambiguous, 34
 # unsupported, 9 listing-only.
 # Every one of the capture's 94 filters, 14 categories and 8 group types
 # has a row (tests/trade_catalogue.rs). 60 fields named. Every one of the
@@ -1321,8 +1321,8 @@ says = "A crucible node is not read; not run."
 [[row]]
 key = "stat.text.bounds"
 disposition = "exact"
-note = "a bound compares the stat's sum over the lines its id admits, `sum(line(T …).arg1)`, as the site sums them (t17–t20); the text's `#` — `arg1` where it is the first number, `avg` on a ranged template, one `# to #` (S47), and on a text of exactly two `#`, their mean, as the site compares one (round x: on the Burning Ground line, 2500 for 4 seconds or 1, x14 at 1250 to 1253 found every item carrying it, x15 at 1254 to 2400 and every bracket a displayed number meets none, t28, x04–x07; the owner, 2026-10-18: \"accepted\"); on a text of two `# to #` its first pair's mean, `sum(0.5*line(T).arg1, 0.5*line(T).arg2)`, one value however a weighted sum weighs it after: y07 asked the heist weapon's `# to # added Fire Damage` and its minions' twin (one id) at 19 to 19, and all ten fetched read `16 to 22` twice, the pair's mean 19 and no number of the line 19 (2026-11-17); which pair when an item's two differ cannot be asked, since every such text the site lists shows one roll twice, so the first is the choice made, and a text of no pair stays on its first number (`stat.text.many`); where the bound admits zero — a maximum, or a minimum at or below it — the line's presence beside it, since a sum of nothing is zero (C95) and the site's stat of nothing meets no bound; a text with no `#` is presence alone, and a bound on it is dropped; `+#` is spelling and lowers"
-says = "A bound compares the sum of the stat's lines, as the site sums them."
+note = "a bound compares the stat's sum over the lines its id admits, `sum(line(T …).arg1)`, as the site sums them (t17–t20), less the sum over its forms below nothing, `sum(line(T …).arg1, -1*line(R …).arg1)`, as the site reads `reduced` under an `increased` id (t01–t04; `stat.text.forms`, `stat.text.opposite`); the text's `#` — `arg1` where it is the first number, `avg` on a ranged template, one `# to #` (S47), and on a text of exactly two `#`, their mean, as the site compares one (round x: on the Burning Ground line, 2500 for 4 seconds or 1, x14 at 1250 to 1253 found every item carrying it, x15 at 1254 to 2400 and every bracket a displayed number meets none, t28, x04–x07; the owner, 2026-10-18: \"accepted\"); on a text of two `# to #` its first pair's mean, `sum(0.5*line(T).arg1, 0.5*line(T).arg2)`, one value however a weighted sum weighs it after: y07 asked the heist weapon's `# to # added Fire Damage` and its minions' twin (one id) at 19 to 19, and all ten fetched read `16 to 22` twice, the pair's mean 19 and no number of the line 19 (2026-11-17); which pair when an item's two differ cannot be asked, since every such text the site lists shows one roll twice, so the first is the choice made, and a text of no pair stays on its first number (`stat.text.many`); where the bound admits zero — a maximum, or a minimum at or below it — the line's presence beside it, since a sum of nothing is zero (C95) and the site's stat of nothing meets no bound, that presence the line of every form the sum reads, so a line of either word guards it; a text with no `#` is presence alone, and a bound on it is dropped; `+#` is spelling and lowers"
+says = "A bound compares the sum of the stat's lines, as the site sums them, a line of the opposite word, such as reduced for increased, counted as negative."
 
 [[row]]
 key = "stat.text.numbers"
@@ -1351,9 +1351,14 @@ says = "The site gives this wording more than one stat; the search matches all o
 [[row]]
 key = "stat.text.forms"
 disposition = "ambiguous"
-note = "a bound on a stat the game also displays another way (reference/trade-forms-v1.toml): the site reads the stat however displayed — `reduced` under an `increased` id below nothing (t01–t04), an elided 100 % as 100 (t10), `an` as one (t12), `No Physical Damage` at a number it hides (t07–t09, w01–w05) — and the language sums displayed lines with no sign; the bound sums the text and its plurals alone, never one moved onto a form, so the text means what it says after an edit; exact once the language can name a stat however displayed, a named stat value (#46)"
-says = "The game also shows this stat another way, such as reduced for increased; the bound counts the wording given alone, where the site counts every form."
-other = "({term}) -{forms}"
+note = "a bound on a stat the game also displays in a way no sum holds (reference/trade-forms-v1.toml): the site reads the stat however displayed — an elided 100 % as 100 (t10), `an` as one (t12), `No Physical Damage` at a number it hides (t07–t09, w01–w05) — and the language sums displayed lines; the bound sums the text, its plurals and, below nothing, its opposite forms (`stat.text.bounds`), never one moved onto a form no sum holds, so the text means what it says after an edit; a form below nothing is one no sum holds where its text leaves several numbers open or the form hides its number, since which number its word turns the table does not say; exact once a word names a stat however displayed (decisions/search.md, \"Not doing\")"
+says = "The game also shows this stat in a way the bound cannot count, such as with its number left out; the bound counts the other forms alone, where the site counts every form."
+
+[[row]]
+key = "stat.text.opposite"
+disposition = "ambiguous"
+note = "a bound on a stat with a form below nothing that is not its text with one `increased` or `reduced` turned into the other — `more` and `less`, the game's other words of opposite sense (`Lose` for `Gain`, `slower` for `faster`), two words turned at once, a hand row's other wording: the bound counts the form's number below nothing, as the forms table's kind says (reference/trade-forms-v1.toml, `opposite`: the game's own below-nothing spelling, or the table's pair of words), but the captures show the site counting so the `reduced` spelling under an `increased` id, and the inverse, alone (t01–t04)"
+says = "The game also shows this stat with words of the opposite sense; the bound counts that form as negative, as the site does with reduced for increased, though no search has shown it for these words."
 
 [[row]]
 key = "stat.text.refused"

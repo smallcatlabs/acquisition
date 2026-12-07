@@ -60,12 +60,6 @@ home = "ruling"
 cites = "`# to Level of Socketed Skill Gems`, which the site leaves out of `+# total to Level of Socketed Skill Gems` (e103, f030, f031) and the totals table counts — the owner, step 9c (search/LEDGER.md; search/pseudo-stats/data/table-changes.csv): \"yes, include the socketed skill gems\""
 
 [[finding]]
-key = "reduced-spelling"
-home = "ruling"
-row = "stat.text.forms"
-cites = "the site files a line's `reduced` spelling under its `increased` id and reads its number below nothing: The Anvil's `10% reduced Attack Speed` meets `max` -5 and not -11 (t01–t03), and The Blood Reaper's `increased Mana Cost` under the `reduced` text meets `max` -1 (t04) — a stat however displayed (round t, 2026-10-16); the owner, 2026-10-16, on the sitting's findings: \"I accept all your recommendations.\" Built at 7e under the choice before it (the owner, 2026-10-17): presence over every form, and a bound the sum of the text and its plurals, ambiguous by its row until a named stat value, the language naming a stat however displayed (#46)"
-
-[[finding]]
 key = "no-physical-damage"
 home = "ruling"
 row = "stat.text.forms"
@@ -409,20 +403,6 @@ clauses = ["2"]
 finding = "eldritch-not"
 
 [[row]]
-search = "h042"
-items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-outcome = "missed"
-clauses = ["2"]
-finding = "reduced-spelling"
-
-[[row]]
-search = "h044"
-items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-outcome = "missed"
-clauses = ["2"]
-finding = "reduced-spelling"
-
-[[row]]
 search = "h046"
 items = [2]
 outcome = "missed"
@@ -430,60 +410,11 @@ clauses = ["2"]
 finding = "no-physical-damage"
 
 [[row]]
-search = "h046"
-items = [0, 1, 3, 4, 5, 6, 7, 8, 9]
-outcome = "missed"
-clauses = ["2"]
-finding = "reduced-spelling"
-
-[[row]]
 search = "h047"
 items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 outcome = "missed"
 clauses = ["1"]
 finding = "no-physical-damage"
-
-[[row]]
-search = "h048"
-items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-outcome = "missed"
-clauses = ["2"]
-finding = "reduced-spelling"
-
-[[row]]
-search = "h050"
-items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-outcome = "missed"
-clauses = ["2"]
-finding = "reduced-spelling"
-
-[[row]]
-search = "h052"
-items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-outcome = "missed"
-clauses = ["2"]
-finding = "reduced-spelling"
-
-[[row]]
-search = "t02"
-items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-outcome = "missed"
-clauses = ["3"]
-finding = "reduced-spelling"
-
-[[row]]
-search = "t03"
-items = [0, 1, 2, 3, 4, 5, 6]
-outcome = "missed"
-clauses = ["3"]
-finding = "reduced-spelling"
-
-[[row]]
-search = "t04"
-items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-outcome = "missed"
-clauses = ["3"]
-finding = "reduced-spelling"
 
 [[row]]
 search = "t07"

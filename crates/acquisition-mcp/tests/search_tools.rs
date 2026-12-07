@@ -665,7 +665,7 @@ fn describe_is_as_large_as_its_text_says() {
             "the index, each entry's name and one line, some 39 KB",
         ),
         (Some("computed"), "computed some 84 KB"),
-        (Some("trade"), "trade 26 KB"),
+        (Some("trade"), "trade 27 KB"),
         (Some("fields"), "fields 23 KB"),
         (Some("categories"), "categories 12 KB"),
         (Some("pricing"), "pricing 9 KB"),

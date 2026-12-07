@@ -6,16 +6,17 @@
 # cited by version in the report of every answer a translation produced,
 # beside the catalogue's and the stat table's. The site's stat is the
 # item's stat however displayed (the sitting of 2026-10-16;
-# tests/trade-oracle.toml: `reduced-spelling`, `displayed-forms`,
-# `no-physical-damage`). The forms are first the game's own, generated
+# t01–t04, the `reduced` spelling under an `increased` id below nothing;
+# tests/trade-oracle.toml: `displayed-forms`, `no-physical-damage`). The forms are first the game's own, generated
 # beside this file (reference/trade-game-forms-v1.toml, from the PoE1
 # export's stat descriptions; the owner's choice, "Game data, rules
 # beside", since blanket rules name forms the game never shows); this file
 # holds what the export cannot say. What the
-# game displays and the site files under one id, never a judgment. A named
-# stat value, the language naming a stat however displayed (#46; its
-# design is `brainstorming-notes/37-the-stat-value.md` at `b6197a82`),
-# lifts both.
+# game displays and the site files under one id, never a judgment. A word
+# naming a stat however displayed, which the language declines until one
+# is asked for (decisions/search.md, "Not doing"; its design is
+# `brainstorming-notes/37-the-stat-value.md` at `b6197a82`), would lift
+# both.
 #
 # What a row means. A stat's site text (as the stat table lists it, its
 # ` (Local)` suffix dropped where it has one) displays as the text and as
@@ -55,10 +56,14 @@
 #
 # What the translation reads of it (src/trade/translate.rs): a stat's
 # presence is the line over its text and every form; a bound sums the
-# text and its `plural` forms alone, and a stat with any other form is
-# ambiguous with a note naming the park — the bound is never moved onto a
-# form, so the text means what it says after an edit. Only the kind is
-# read; `number` is data for the park.
+# text and its `plural` forms, less its `opposite` forms where the text
+# leaves one number open and the form that same one, and a stat with any
+# other form is ambiguous with a note saying so — the bound is never moved
+# onto a form, so the text means what it says after an edit. A form
+# below nothing that is not the text with one `increased` or `reduced`
+# turned into the other is summed so and labelled, since the captures
+# show that pair alone (t01–t04). Only the kind is read; `number` is data
+# for a word naming a stat however displayed.
 #
 # Measured at writing (tests/trade_forms.rs, which walks the stat table and
 # holds the captures to the forms): the rules' reach, the collisions

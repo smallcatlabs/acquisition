@@ -87,7 +87,8 @@
 //!   bound, the weighted sum, and `show`'s value of a line, which asks
 //!   the translation (`show.rs`, `trade_value`).
 //! - **A bound is a sum** (`stat.text.bounds`): over the line of the text
-//!   and its plural forms alone, `sum(L.slot)` compared as the site's
+//!   and its plural forms, less the same over its forms below nothing,
+//!   `sum(L.slot)` or `sum(L.slot, -1*R.slot)`, compared as the site's
 //!   `min` and `max` say, the slot the text's own `#` — `avg` on a ranged
 //!   pair of them or on a text of exactly two, the first pair's mean on a
 //!   text of two `# to #` (`stat_value`), the first of several — and
@@ -98,8 +99,15 @@
 //!   meaning — and beside a minimum at or below zero, which its number
 //!   decides: a person editing such a minimum above zero leaves a guard
 //!   that no longer changes the answer, and one editing a minimum down to
-//!   zero must add it. A form no sum can hold — opposite, numberless,
-//!   another wording — labels the bound `stat.text.forms`, a refused one
+//!   zero must add it. A form below nothing is summed against the text
+//!   (`stat_value`) where the text leaves one number open and the form
+//!   that same one (`Shown::sums`), and the bound's guard is then the line
+//!   of the text, its plurals and those forms, so a line of either word
+//!   guards it; one turned in words no capture shows the site summing so,
+//!   `reduced` and `increased` alone (`forms::captured`), labels the bound
+//!   `stat.text.opposite`. A form no sum can hold — numberless, another
+//!   wording, or below nothing where the text leaves several numbers open
+//!   or the form hides its one — labels the bound `stat.text.forms`, a refused one
 //!   the clause `stat.text.refused`, bounded or not, and another wording
 //!   the game data gives the clause `stat.text.wording`, bounded or not:
 //!   the line matches it, and that the site files it under the id is the
@@ -109,7 +117,8 @@
 //!   its category's row (five: exact, ambiguous, unsupported,
 //!   listing-only, disabled), worsened by each line rule that applies to its
 //!   text (a `(Local)` suffix, a text two ids share, several `#`, a form
-//!   no sum holds under a bound, a refused form) and, in a `not`, by an
+//!   no sum holds under a bound, one below nothing in words no capture
+//!   shows under a bound, a refused form) and, in a `not`, by an
 //!   eldritch form's text — a `not` with a value excludes the bound's
 //!   meeting, as the site does (t24): the site lets some items carrying
 //!   that form through a `not` on its id, a fact of the captures
@@ -189,10 +198,8 @@
 //!   where the clause has every property of the shape it was asked for,
 //!   the review checklist's rule: that node a conjunct of the query whole,
 //!   the clause's own, never one inside a `not`, a count, an `if` or a
-//!   weighted sum; `{forms}` a minimum alone on a filter of an `and`
-//!   group, every form no sum holds the opposite word, their line under
-//!   the category's source (`reduced` Rarity); and `{inside}` and
-//!   `{outside}` a bound on a row landing one `.q20`
+//!   weighted sum; and `{inside}` and `{outside}` a bound on a row
+//!   landing one `.q20`
 //!   field's bounds alone, the band of whole figures within one of it on
 //!   an item whose figure the q20 rule converts (`band`): the defences at
 //!   20 % quality, whose figure and the site's differ by one at most
@@ -211,7 +218,7 @@ use serde::Serialize;
 use serde_json::{Map, Value as Json};
 
 use super::catalogue::{self, Catalogue, Disposition, MaxZero, Row};
-use super::forms::{self, FormsTable, Kind};
+use super::forms::{self, FormsTable, Kind, Summed};
 use super::stats::{self, StatTable};
 use super::{Decoded, Defences, Source};
 use crate::error::{ErrorKind, LanguageError};
@@ -419,8 +426,8 @@ fn trade(message: impl Into<String>) -> LanguageError {
 
 /// The site stats an item's line under one hash category displays as:
 /// each stat whose group a bound on it sums selects the line — its one
-/// text, its ` (Local)` dropped, or a form of it the bound sums
-/// ([`Kind::summed`]) — each display read as a clause reads it
+/// text, its ` (Local)` dropped, or a form of it the bound sums, with the
+/// text or against it (`Shown::sums`) — each display read as a clause reads it
 /// ([`Shown::of`]: a digit its text writes a number of the line)
 /// and compared as the group compares a template, the sign before a `#`
 /// dropped (`template::unsigned`) and case aside (`bind::folded`); in the
@@ -447,11 +454,12 @@ pub(crate) fn displayed_as(category: &str, template: &str) -> Vec<&'static str> 
                 continue;
             };
             let own = site_text.strip_suffix(forms::LOCAL).unwrap_or(site_text);
+            let shown = Shown::of(own);
             let summed = forms
                 .of(site_text)
                 .known
                 .into_iter()
-                .filter(|form| form.kind.summed())
+                .filter(|form| shown.sums(form) != Summed::Not)
                 .map(|form| form.text);
             let mut keys: Vec<String> = std::iter::once(own.to_string())
                 .chain(summed)
@@ -990,6 +998,24 @@ impl Shown {
     /// Whether the text writes a number as a digit (`stat.text.numbers`).
     fn writes_a_digit(&self) -> bool {
         self.open.len() < template::slots(&self.template).count
+    }
+
+    /// How a bound on the stat whose text this is sums `form`: as its
+    /// kind says ([`Kind::summed`]), but a form below nothing is summed
+    /// against the text only where the text leaves one number open and
+    /// the form leaves open that same one. Which of several numbers a
+    /// word turns below nothing the forms table does not say, nor what a
+    /// form that hides the number stands for: there the form is one no
+    /// sum holds, as a numberless one is. The one reading of it, for a
+    /// stat's value (`Translator::stat`) and for the displays `show` finds
+    /// a stat by (`displayed_as`).
+    fn sums(&self, form: &forms::Form) -> Summed {
+        match form.kind.summed() {
+            Summed::Against if self.open.len() != 1 || Shown::of(&form.text).open != self.open => {
+                Summed::Not
+            }
+            how => how,
+        }
     }
 
     /// Displays as the conditions of one line's group: the one alone,
@@ -1962,14 +1988,16 @@ impl Translator<'_> {
             notes.push("a bound on a text with no `#` is dropped: presence alone".to_string());
         }
         // the stat's other displays (`forms.rs`): every one is its
-        // presence, and its plurals alone are summed with the text
+        // presence; its plurals are summed with the text and its forms
+        // below nothing against it (`Shown::sums`)
         let compared = own.clone();
         let mut every = vec![own.clone()];
         let mut summed = vec![own];
+        let mut against: Vec<Shown> = Vec::new();
         let mut unsummed: Vec<String> = Vec::new();
-        // the forms no sum holds, where every one is the opposite word: the
-        // other reading's line (C119)
-        let mut opposite: Option<Vec<Shown>> = Some(Vec::new());
+        // the forms summed below nothing in words no capture shows the
+        // site summing so (`forms::captured`)
+        let mut uncaptured: Vec<String> = Vec::new();
         let forms = self.forms.of(site_text);
         if !forms.refused.is_empty() {
             rule(&mut rows, &mut notes, &mut status, "stat.text.refused")?;
@@ -2005,31 +2033,40 @@ impl Translator<'_> {
         }
         for form in forms.known {
             let shown = Shown::of(&form.text);
-            if form.kind.summed() {
-                summed.push(shown.clone());
-            } else {
-                opposite = opposite
-                    .filter(|_| form.kind == Kind::Opposite)
-                    .map(|mut o| {
-                        o.push(shown.clone());
-                        o
-                    });
-                unsummed.push(format!(
-                    "{} ({})",
-                    print::quoted_text(&form.text),
-                    form.kind.word()
-                ));
+            match compared.sums(&form) {
+                Summed::With => summed.push(shown.clone()),
+                Summed::Against => {
+                    if !forms::captured(site_text, &form.text) {
+                        uncaptured.push(print::quoted_text(&form.text));
+                    }
+                    against.push(shown.clone());
+                }
+                Summed::Not => {
+                    unsummed.push(format!(
+                        "{} ({})",
+                        print::quoted_text(&form.text),
+                        form.kind.word()
+                    ));
+                }
             }
             every.push(shown);
         }
-        // a bound read on a stat a form of which no sum can hold: the
-        // filter's own, or a weighted sum's over it
+        // a bound read on a stat a form of which no sum can hold, or one
+        // summed below nothing in words no capture shows: the filter's
+        // own, or a weighted sum's over it
         let bound_read = slot.is_some() && (read.bounded || in_a_sum);
         if bound_read && !unsummed.is_empty() {
             rule(&mut rows, &mut notes, &mut status, "stat.text.forms")?;
             notes.push(format!(
-                "the bound sums the text and its plurals; not its forms {}",
+                "the bound counts every form of the stat but {}",
                 unsummed.join(", ")
+            ));
+        }
+        if bound_read && !uncaptured.is_empty() {
+            rule(&mut rows, &mut notes, &mut status, "stat.text.opposite")?;
+            notes.push(format!(
+                "the bound counts as negative its forms {}",
+                uncaptured.join(", ")
             ));
         }
         let line = |alternatives: &[Shown]| {
@@ -2044,12 +2081,22 @@ impl Translator<'_> {
             read.landed = presence;
             return Ok(read);
         }
+        // the value's lines, and its guard the line of every form it reads:
+        // a line of either word stands beside a bound that admits zero
+        let below = match against.as_slice() {
+            [] => None,
+            forms => line(forms)?.node,
+        };
+        let guard = match against.as_slice() {
+            [] => None,
+            forms => line(&[summed.as_slice(), forms].concat())?.node,
+        };
         let summed = line(&summed)?.node;
         read.presence = presence.node.clone();
-        read.value = summed
-            .as_ref()
-            .and_then(|lines| stat_value(lines, &compared.template, &compared.open));
-        read.guard = summed;
+        read.value = summed.as_ref().and_then(|lines| {
+            stat_value(lines, below.as_ref(), &compared.template, &compared.open)
+        });
+        read.guard = guard.or(summed);
         if backwards {
             let kept = Landed {
                 status,
@@ -2088,34 +2135,12 @@ impl Translator<'_> {
             read.landed = unknown;
             return Ok(read);
         }
-        // the other reading of a bound the opposite word may move (C119):
-        // the shape it was asked for, a minimum alone on a filter of
-        // an `and` group, every form no sum holds the opposite word — an
-        // item carrying one the site may put below the bound
-        let reading = match opposite {
-            Some(forms)
-                if kind == "and"
-                    && bound_read
-                    && !forms.is_empty()
-                    && min.is_some()
-                    && max.is_none() =>
-            {
-                match line(&forms)?.node {
-                    Some(forms) => Pending::of(
-                        self.row("stat.text.forms")?,
-                        [("forms", print::print(&forms))],
-                    ),
-                    None => None,
-                }
-            }
-            _ => None,
-        };
         read.landed = Landed {
             status,
             rows,
             notes,
             node,
-            reading,
+            reading: None,
         };
         Ok(read)
     }
@@ -2798,22 +2823,35 @@ fn admits_zero(min: Option<Number>, max: Option<Number>) -> bool {
 /// its plural forms select, at the slot its text's own `#` gives
 /// (`template::compared_slot`) — or, on a text of two `# to #`, its first
 /// pair's mean, `sum(0.5*line(T).argN, 0.5*line(T).argM)`
-/// (`template::first_pair`), one value however it is weighed after —
-/// none where the text leaves no number open. What a plain bound
-/// compares, each term of a weighted sum, and the value `show` gives a
-/// line (`show.rs`, `line_value`), which reaches it through the
-/// translation where the line displays as a site stat.
-pub(crate) fn stat_value(line: &Node, template: &str, open: &[usize]) -> Option<ValueRef> {
-    if let Some((low, high)) = template::first_pair(template, open) {
-        let half = |n: usize| {
-            Some(Weighed {
-                weight: HALF,
-                value: tree::line_sum(line, &format!("arg{n}"))?,
-            })
-        };
-        return Some(tree::sum_of(vec![half(low)?, half(high)?]));
+/// (`template::first_pair`) — less the same sum over `below`, the line
+/// of its forms below nothing where it has any (`Shown::sums`):
+/// `sum(line(T).arg1, -1*line(R).arg1)`. One sum of one level, each
+/// weight multiplied into its terms, `-0.5` a half below nothing, so the
+/// value is one term however it is weighed after (C215: a sum inside a
+/// sum, one level deep); none where the text leaves no number open. What
+/// a plain bound compares, each term of a weighted sum, and the value
+/// `show` gives a line (`show.rs`, `line_value`), which reaches it
+/// through the translation where the line displays as a site stat.
+pub(crate) fn stat_value(
+    line: &Node,
+    below: Option<&Node>,
+    template: &str,
+    open: &[usize],
+) -> Option<ValueRef> {
+    let slots = match template::first_pair(template, open) {
+        Some((low, high)) => vec![(HALF, format!("arg{low}")), (HALF, format!("arg{high}"))],
+        None => vec![(Weighed::ONE, template::compared_slot(template, open)?)],
+    };
+    let mut terms = Vec::with_capacity(slots.len() * 2);
+    for (lines, sign) in std::iter::once((line, 1.0)).chain(below.map(|b| (b, -1.0))) {
+        for (weight, slot) in &slots {
+            terms.push(Weighed {
+                weight: Number::from_f64(sign * weight.as_f64()),
+                value: tree::line_sum(lines, slot)?,
+            });
+        }
     }
-    tree::line_sum(line, &template::compared_slot(template, open)?)
+    Some(tree::sum_of(terms))
 }
 
 /// The weight of each number of a pair whose mean is compared.

@@ -1194,12 +1194,11 @@ fails = ['{"explicitMods": ["5% chance to gain Phasing for 4 seconds on Kill"]}'
 [[case]]
 name = "a written digit is never the number a bound compares: t30's minimum of 15 found 16 per 10 Strength, the 10 never"
 query = '{"stats": [{"type": "and", "filters": [{"id": "explicit.stat_2594215131", "value": {"min": 15}}]}]}'
-text = 'sum(line("#% increased Physical Weapon Damage per # Strength" source=explicit).arg1)>=15'
-fidelity = "ambiguous"
-statuses = { "stats.0" = "exact", "stats.0.0" = "ambiguous" }
+text = 'sum(line("#% increased Physical Weapon Damage per # Strength" source=explicit).arg1, -1*line("#% reduced Physical Weapon Damage per # Strength" source=explicit).arg1)>=15'
+fidelity = "exact"
+statuses = { "stats.0" = "exact", "stats.0.0" = "exact" }
 matches = ['{"explicitMods": ["16% increased Physical Weapon Damage per 10 Strength"]}', '{"explicitMods": ["30% increased Physical Weapon Damage per 10 Strength", "10% reduced Physical Weapon Damage per 10 Strength"]}']
-fails = ['{"explicitMods": ["12% increased Physical Weapon Damage per 10 Strength"]}', '{"explicitMods": ["10% increased Physical Weapon Damage per 16 Strength"]}']
-others = { "stats.0.0" = { reading = 'sum(line("#% increased Physical Weapon Damage per # Strength" source=explicit).arg1)>=15 -line("#% reduced Physical Weapon Damage per # Strength" source=explicit)', drops = ["m1"] } }
+fails = ['{"explicitMods": ["12% increased Physical Weapon Damage per 10 Strength"]}', '{"explicitMods": ["10% increased Physical Weapon Damage per 16 Strength"]}', '{"explicitMods": ["20% increased Physical Weapon Damage per 10 Strength", "10% reduced Physical Weapon Damage per 10 Strength"]}']
 
 [[case]]
 name = "a written digit is a number of the line: a Blight-ravaged map shows 9 where the site's text writes 3 (x01 and x03 at round x; the 3.30 wording, #276)"
@@ -1536,16 +1535,86 @@ fails = [
 ]
 
 [[case]]
-name = "a bound on a stat a form of which no sum can hold: the bound on the text alone, ambiguous (t02, t07, t10)"
-query = '{"stats": [{"type": "and", "filters": [{"id": "explicit.stat_681332047", "value": {"max": -5}}, {"id": "enchant.stat_620045439", "value": {"min": 100}}]}]}'
-text = '(line("#% increased Attack Speed" source=explicit) sum(line("#% increased Attack Speed" source=explicit).arg1)<=-5) sum(line("#% chance to Trigger Commandment of Ire when Hit" source=enchant).arg1)>=100'
-fidelity = "ambiguous"
-statuses = { "stats.0" = "exact", "stats.0.0" = "ambiguous", "stats.0.1" = "ambiguous" }
-matches = ['{"explicitMods": ["-10% increased Attack Speed"], "enchantMods": ["100% chance to Trigger Commandment of Ire when Hit"]}']
+name = "a form below nothing is the stat below nothing: The Anvil's `10% reduced Attack Speed` meets `max` -5 (t01, t02), a line of either word beside the bound, and an item of both words compares their difference"
+query = '{"stats": [{"type": "and", "filters": [{"id": "explicit.stat_681332047", "value": {"max": -5}}]}]}'
+text = 'line(("#% increased Attack Speed" or "#% reduced Attack Speed") source=explicit) sum(line("#% increased Attack Speed" source=explicit).arg1, -1*line("#% reduced Attack Speed" source=explicit).arg1)<=-5'
+fidelity = "exact"
+statuses = { "stats.0" = "exact", "stats.0.0" = "exact" }
+matches = [
+  '{"explicitMods": ["10% reduced Attack Speed"]}',
+  '{"explicitMods": ["5% increased Attack Speed", "12% reduced Attack Speed"]}',
+]
 fails = [
-  '{"explicitMods": ["10% reduced Attack Speed"], "enchantMods": ["100% chance to Trigger Commandment of Ire when Hit"]}',
-  '{"explicitMods": ["-10% increased Attack Speed"], "enchantMods": ["Trigger Commandment of Ire when Hit"]}',
-  '{"enchantMods": ["100% chance to Trigger Commandment of Ire when Hit"]}',
+  '{"explicitMods": ["30% increased Attack Speed", "10% reduced Attack Speed"]}',
+  '{"explicitMods": ["8% increased Attack Speed"]}',
+  '{"implicitMods": ["10% reduced Attack Speed"]}',
+  '{}',
+]
+
+[[case]]
+name = "a form below nothing meets no maximum below its own: The Anvil's `10% reduced Attack Speed` meets not `max` -11 (t03)"
+query = '{"stats": [{"type": "and", "filters": [{"id": "explicit.stat_681332047", "value": {"max": -11}}]}]}'
+text = 'line(("#% increased Attack Speed" or "#% reduced Attack Speed") source=explicit) sum(line("#% increased Attack Speed" source=explicit).arg1, -1*line("#% reduced Attack Speed" source=explicit).arg1)<=-11'
+fidelity = "exact"
+statuses = { "stats.0" = "exact", "stats.0.0" = "exact" }
+matches = ['{"explicitMods": ["12% reduced Attack Speed"]}']
+fails = ['{"explicitMods": ["10% reduced Attack Speed"]}', '{"explicitMods": ["2% increased Attack Speed", "12% reduced Attack Speed"]}']
+
+[[case]]
+name = "a form below nothing meets no minimum above nothing, nor does an item without the stat"
+query = '{"stats": [{"type": "and", "filters": [{"id": "explicit.stat_681332047", "value": {"min": 5}}]}]}'
+text = 'sum(line("#% increased Attack Speed" source=explicit).arg1, -1*line("#% reduced Attack Speed" source=explicit).arg1)>=5'
+fidelity = "exact"
+statuses = { "stats.0" = "exact", "stats.0.0" = "exact" }
+matches = ['{"explicitMods": ["8% increased Attack Speed"]}', '{"explicitMods": ["30% increased Attack Speed", "10% reduced Attack Speed"]}']
+fails = ['{"explicitMods": ["10% reduced Attack Speed"]}', '{"explicitMods": ["8% increased Attack Speed", "4% reduced Attack Speed"]}', '{}']
+
+[[case]]
+name = "The Blood Reaper's `increased Mana Cost` under the `reduced` text is below nothing on that text (t04)"
+query = '{"stats": [{"type": "and", "filters": [{"id": "explicit.stat_474294393", "value": {"max": -1}}]}]}'
+text = 'line(("#% reduced Mana Cost of Skills" or "#% increased Mana Cost of Skills") source=explicit) sum(line("#% reduced Mana Cost of Skills" source=explicit).arg1, -1*line("#% increased Mana Cost of Skills" source=explicit).arg1)<=-1'
+fidelity = "exact"
+statuses = { "stats.0" = "exact", "stats.0.0" = "exact" }
+matches = ['{"explicitMods": ["20% increased Mana Cost of Skills"]}']
+fails = ['{"explicitMods": ["8% reduced Mana Cost of Skills"]}', '{}']
+
+[[case]]
+name = "a weighted group weighs a stat's value whole, its form below nothing taken from its text before the weight"
+query = '{"stats": [{"type": "weight2", "value": {"min": 50}, "filters": [{"id": "explicit.stat_681332047", "value": {"weight": 2}}, {"id": "explicit.stat_3299347043"}]}]}'
+text = 'sum(2*sum(line("#% increased Attack Speed" source=explicit).arg1, -1*line("#% reduced Attack Speed" source=explicit).arg1), line("# to maximum Life" source=explicit).arg1)>=50'
+fidelity = "exact"
+statuses = { "stats.0" = "exact", "stats.0.0" = "exact", "stats.0.1" = "exact" }
+matches = [
+  '{"explicitMods": ["+70 to maximum Life", "10% reduced Attack Speed"]}',
+  '{"explicitMods": ["+40 to maximum Life", "5% increased Attack Speed"]}',
+  '{"explicitMods": ["+40 to maximum Life", "15% increased Attack Speed", "10% reduced Attack Speed"]}',
+]
+fails = [
+  '{"explicitMods": ["+69 to maximum Life", "10% reduced Attack Speed"]}',
+  '{"explicitMods": ["+40 to maximum Life", "10% reduced Attack Speed"]}',
+  '{"explicitMods": ["+60 to maximum Life", "10% reduced Attack Speed"]}',
+]
+
+[[case]]
+name = "a form below nothing in words no capture shows, `less` under a `more` text: counted below nothing, as the game's data writes it, and ambiguous"
+query = '{"stats": [{"type": "and", "filters": [{"id": "explicit.stat_3029185248", "value": {"max": -10}}]}]}'
+text = 'line(("#% more Maximum Physical Attack Damage" or "#% less Maximum Physical Attack Damage") source=explicit) sum(line("#% more Maximum Physical Attack Damage" source=explicit).arg1, -1*line("#% less Maximum Physical Attack Damage" source=explicit).arg1)<=-10'
+fidelity = "ambiguous"
+statuses = { "stats.0" = "exact", "stats.0.0" = "ambiguous" }
+matches = ['{"explicitMods": ["25% less Maximum Physical Attack Damage"]}']
+fails = ['{"explicitMods": ["25% more Maximum Physical Attack Damage"]}', '{"explicitMods": ["5% less Maximum Physical Attack Damage"]}', '{}']
+
+[[case]]
+name = "a bound on a stat a form of which no sum can hold: the bound on the text alone, ambiguous (t10)"
+query = '{"stats": [{"type": "and", "filters": [{"id": "enchant.stat_620045439", "value": {"min": 100}}]}]}'
+text = 'sum(line("#% chance to Trigger Commandment of Ire when Hit" source=enchant).arg1)>=100'
+fidelity = "ambiguous"
+statuses = { "stats.0" = "exact", "stats.0.0" = "ambiguous" }
+matches = ['{"enchantMods": ["100% chance to Trigger Commandment of Ire when Hit"]}']
+fails = [
+  '{"enchantMods": ["Trigger Commandment of Ire when Hit"]}',
+  '{"enchantMods": ["40% chance to Trigger Commandment of Ire when Hit"]}',
+  '{}',
 ]
 
 [[case]]

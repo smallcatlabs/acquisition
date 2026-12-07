@@ -3252,11 +3252,10 @@ fn a_count_holds_its_request_only_where_the_routes_are_asked() {
 /// C119: an ambiguous clause took three or four calls to measure by hand.
 /// The clause's line says what its other reading adds and drops, and the
 /// routes block carries the request for each it changes, unasked: here
-/// `increased Movement Speed` at 20, read the other way without its
-/// `reduced` form (not `increased Rarity`, which 3.30 spells in one
-/// word), beside a text two stats share, which has no other reading. (A
-/// Blight-ravaged maps clause carries none: a Blight-ravaged map reads as
-/// no blighted one.)
+/// Link Groups at a maximum of 0, read the other way with an item that
+/// has no socket, beside a text two stats share, which has no other
+/// reading. (A Blight-ravaged maps clause carries none: a Blight-ravaged
+/// map reads as no blighted one.)
 #[test]
 fn an_ambiguous_clauses_line_says_what_its_other_reading_adds_and_drops() {
     let scratch = harness::scratch("seat-trade-stake");
@@ -3286,11 +3285,7 @@ fn an_ambiguous_clauses_line_says_what_its_other_reading_adds_and_drops() {
         json!({ "league": "Standard" }),
         json!({ "stashes": [ { "id": "m1", "name": "Rings", "type": "PremiumStash", "index": 0 } ] }),
     );
-    let ring = |id: &str, rarity: &[&str]| {
-        let mut lines: Vec<&str> = rarity.to_vec();
-        lines.push("Recover 2% of Mana on Kill");
-        json!({ "id": id, "name": "", "typeLine": "Iron Ring", "baseType": "Iron Ring", "frameTypeId": 2, "x": 0, "y": 0, "explicitMods": lines })
-    };
+    let ring = |id: &str, sockets: Value| json!({ "id": id, "name": "", "typeLine": "Iron Ring", "baseType": "Iron Ring", "frameTypeId": 2, "x": 0, "y": 0, "sockets": sockets, "explicitMods": ["Recover 2% of Mana on Kill"] });
     record(
         Endpoint::Stash {
             realm: pc().0,
@@ -3300,18 +3295,18 @@ fn an_ambiguous_clauses_line_says_what_its_other_reading_adds_and_drops() {
         },
         json!({}),
         json!({ "stash": { "id": "m1", "name": "Rings", "type": "PremiumStash", "items": [
-            ring("plain", &["25% increased Movement Speed"]),
-            ring("both", &["30% increased Movement Speed", "10% reduced Movement Speed"]) ] } }),
+            ring("one", json!([{ "group": 0, "attr": "S", "sColour": "R" }])),
+            ring("none", json!([])) ] } }),
     );
     let mut t = Transcript::new(&base);
     let out = t.run_fed(
         &["search", "--realm", "pc", "--trade-file", "-"],
         Some(
-            r#"{"query": {"stats": [{"type": "and", "filters": [{"id": "explicit.stat_2250533757", "value": {"min": 20}}, {"id": "explicit.stat_1030153674"}]}]}}"#,
+            r#"{"query": {"filters": {"socket_filters": {"filters": {"links": {"max": 0}}}}, "stats": [{"type": "and", "filters": [{"id": "explicit.stat_1030153674"}]}]}}"#,
         ),
         &[
-            " · read the other way: adds 0, drops 1",
-            "  clause stats.0.0 read the other way, drops (1), over the scope:",
+            " · read the other way: adds 1, drops 0",
+            "  clause socket_filters.links read the other way, adds (1), over the scope:",
         ],
     );
     let shown = stdout(&out);
@@ -3326,17 +3321,19 @@ fn an_ambiguous_clauses_line_says_what_its_other_reading_adds_and_drops() {
     };
     // a clause with no other reading says nothing of one (C93)
     assert!(
-        !line("ambiguous stats.0.1").contains("other way"),
+        !line("ambiguous stats.0.0").contains("other way"),
         "{shown}"
     );
-    // the route under that heading runs as printed, and drops `both`
+    // the route under that heading runs as printed, and adds `none`
     let routes: Vec<&str> = shown
         .lines()
         .skip_while(|l| !l.starts_with("routes"))
         .collect();
     let at = routes
         .iter()
-        .position(|l| *l == "  clause stats.0.0 read the other way, drops (1), over the scope:")
+        .position(|l| {
+            *l == "  clause socket_filters.links read the other way, adds (1), over the scope:"
+        })
         .unwrap_or_else(|| panic!("{shown}"));
     let route = run_as_printed(&base, routes[at + 1].trim());
     assert!(route.status.success(), "{}", text(&route));
@@ -3345,7 +3342,7 @@ fn an_ambiguous_clauses_line_says_what_its_other_reading_adds_and_drops() {
         "{}",
         text(&route)
     );
-    assert!(!shown.contains("read the other way, adds"), "{shown}");
+    assert!(!shown.contains("read the other way, drops"), "{shown}");
 }
 
 /// `(Remove-only)` stood on tab names with nothing to say what it is.

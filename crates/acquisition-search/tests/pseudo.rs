@@ -1177,6 +1177,80 @@ fn c215_a_row_says_the_sum_by_its_text_and_each_occurrence_it_read() {
     );
 }
 
+/// A stat the game also shows with the opposite word, its form below
+/// nothing taken from its text (`translate::stat_value`): a row of a
+/// translated bound on it names the value by its text with the signed
+/// number the bound compared, The Anvil's -10, each term's value under it
+/// and the `reduced` line read; `show` gives that line the same value, and
+/// the language compares it as printed, an item of both words at their
+/// difference.
+#[test]
+fn a_row_says_a_stat_less_its_form_below_nothing_and_each_line_it_read() {
+    let mut s = store();
+    list_tabs(&mut s, "pc", "Standard", json!([tab("t1", "T")]), 10);
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t1",
+        "T",
+        vec![
+            item(
+                "anvil",
+                "The Anvil",
+                "Amber Amulet",
+                "Unique",
+                json!({ "explicitMods": ["10% reduced Attack Speed"] }),
+            ),
+            item(
+                "both",
+                "Both",
+                "Amber Amulet",
+                "Rare",
+                json!({ "explicitMods": ["30% increased Attack Speed", "10% reduced Attack Speed"] }),
+            ),
+        ],
+        20,
+    );
+    let trade = json!({ "stats": [{ "type": "and", "filters": [
+        { "id": "explicit.stat_681332047", "value": { "max": -5 } } ] }] });
+    let request: Request = serde_json::from_value(json!({ "query": { "trade": trade } })).unwrap();
+    let a = answer(&load(&s, Some("pc")), &request).unwrap();
+    assert_eq!(a.total.matched, 1, "the anvil alone");
+    let (pieces, _) = acquisition_search::words::row_shows(&a, &a.rows[0]);
+    let seen: Vec<String> = pieces
+        .into_iter()
+        .filter_map(|piece| match piece {
+            acquisition_search::words::RowPiece::Seen(text) => Some(text),
+            _ => None,
+        })
+        .collect();
+    let increased = r##"line("#% increased Attack Speed" source=explicit)"##;
+    let reduced = r##"line("#% reduced Attack Speed" source=explicit)"##;
+    let value = format!("sum({increased}.arg1, -1*{reduced}.arg1)");
+    assert_eq!(
+        seen,
+        [
+            format!("{value} -10"),
+            format!("sum({increased}.arg1) 0"),
+            format!("sum({reduced}.arg1) 10"),
+            "10% reduced Attack Speed (explicit)".to_string(),
+        ]
+    );
+    let item = serde_json::to_value(
+        acquisition_search::show::show(&s, &intent(&s), "anvil", false).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(item["lines"][0]["value"], json!(value), "{item}");
+    for (id, number) in [("anvil", -10), ("both", 20)] {
+        assert_eq!(
+            asked(&s, "pc", &format!("id:{id} {value}={number}"))["total"]["matched"],
+            1,
+            "{id}"
+        );
+    }
+}
+
 /// C97: `--describe` lists every computed value with its definition and
 /// the table's provenance; a name answers to itself without `pseudo.`.
 #[test]

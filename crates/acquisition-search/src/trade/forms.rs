@@ -2,10 +2,12 @@
 //! game displays a stat the trade site files under one id — the opposite
 //! word below nothing, a number the display leaves out, a plural, another
 //! wording — read by the translation alone ([`super::translate`]), for a
-//! stat's presence over every form and to say where a bound cannot be
-//! exact. The forms are data, once, so a named stat value, the language
-//! naming a stat however displayed (#46), lifts them rather than finds
-//! them again.
+//! stat's presence over every form, for what a bound on it sums, a form
+//! below nothing against its text ([`Kind::summed`]), and to say where a
+//! bound cannot be exact. The forms are data, once, so a word naming a
+//! stat however displayed, which the language declines until one is asked
+//! for (`decisions/search.md`, "Not doing"), would lift them rather than
+//! find them again.
 //!
 //! # As built
 //!
@@ -94,11 +96,18 @@ impl Kind {
         ("other", Kind::Other),
     ];
 
-    /// Whether a bound on the stat sums a form of this kind with its
-    /// text: a plural alone (the file's header). The translation's group
-    /// and the displays `show` finds a stat by are both this.
-    pub fn summed(self) -> bool {
-        self == Kind::Plural
+    /// How a bound on the stat sums a form of this kind (the file's
+    /// header): a plural with its text, a form below nothing against it,
+    /// and any other not at all. The translation reads it once, for a
+    /// stat's value and for the displays `show` finds a stat by, and holds
+    /// a form below nothing to its text's numbers before it sums one
+    /// (`translate`, `sums`).
+    pub fn summed(self) -> Summed {
+        match self {
+            Kind::Plural => Summed::With,
+            Kind::Opposite => Summed::Against,
+            Kind::Numberless | Kind::Other => Summed::Not,
+        }
     }
 
     /// The word the file spells it with.
@@ -108,6 +117,37 @@ impl Kind {
             .find(|(_, k)| *k == self)
             .map_or("", |(w, _)| w)
     }
+}
+
+/// How a bound on a stat sums one of its forms ([`Kind::summed`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Summed {
+    /// Added to the text's numbers: the same numbers in another spelling.
+    With,
+    /// Taken from them: the form's number is the stat's below nothing.
+    Against,
+    /// Not summed: a number the form leaves out, or another wording.
+    Not,
+}
+
+/// The two words the captures show the site reading below nothing under
+/// one id: `reduced` under an `increased` text and the inverse (t01–t04).
+/// No capture shows another pair's, or a form turning two words at once.
+pub const CAPTURED: [&str; 2] = ["increased", "reduced"];
+
+/// Whether `form` is the site text `site` with one word of [`CAPTURED`]
+/// turned into the other and nothing else changed, compared as the
+/// deriver compares two templates ([`key`]): the opposite form the
+/// captures show the site summing below nothing.
+pub fn captured(site: &str, form: &str) -> bool {
+    let text = written(site).to_lowercase();
+    let want = key(form);
+    let [a, b] = CAPTURED;
+    [(a, b), (b, a)].into_iter().any(|(from, to)| {
+        words_at(&text, from)
+            .into_iter()
+            .any(|at| key(&format!("{}{to}{}", &text[..at], &text[at + from.len()..])) == want)
+    })
 }
 
 /// One other display of a stat: the text as the site would write it, `#`

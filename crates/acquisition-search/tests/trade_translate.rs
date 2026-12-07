@@ -717,9 +717,11 @@ fn c113_every_stat_id_of_the_table_translates() {
         .subsec_nanos() as usize
         % stride;
     let share: Vec<&String> = ids.iter().skip(offset).step_by(stride).collect();
-    for (value, statuses, forms) in [
-        (json!({}), [13_677, 803, 220], 0),
-        (json!({ "min": 1 }), [9_416, 5_064, 220], 4_577),
+    // with a bound: the pairs a form no sum holds labels, and those a form
+    // counted below nothing in words no capture shows labels
+    for (value, statuses, forms, opposite) in [
+        (json!({}), [13_677, 803, 220], 0, 0),
+        (json!({ "min": 1 }), [12_546, 1_934, 220], 911, 321),
     ] {
         let filters: Vec<Value> = share
             .iter()
@@ -758,6 +760,7 @@ fn c113_every_stat_id_of_the_table_translates() {
         assert_eq!(read("stat.text.numbers"), 2_243);
         assert_eq!(read("stat.text.many"), 6);
         assert_eq!(read("stat.text.forms"), forms, "{value}");
+        assert_eq!(read("stat.text.opposite"), opposite, "{value}");
         assert_eq!(read("stat.text.refused"), 49);
         assert_eq!(read("stat.text.wording"), 292);
     }

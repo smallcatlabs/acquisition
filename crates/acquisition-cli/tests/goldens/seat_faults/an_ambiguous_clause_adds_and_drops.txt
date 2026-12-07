@@ -2,30 +2,27 @@
 
 $ acq search --realm pc --trade-file -
 --- stdin
-{"query": {"stats": [{"type": "and", "filters": [{"id": "explicit.stat_2250533757", "value": {"min": 20}}, {"id": "explicit.stat_1030153674"}]}]}}
-# holds " · read the other way: adds 0, drops 1"
-# holds "  clause stats.0.0 read the other way, drops (1), over the scope:"
+{"query": {"filters": {"socket_filters": {"filters": {"links": {"max": 0}}}}, "stats": [{"type": "and", "filters": [{"id": "explicit.stat_1030153674"}]}]}}
+# holds " · read the other way: adds 1, drops 0"
+# holds "  clause socket_filters.links read the other way, adds (1), over the scope:"
 --- stdout
 trade   from the query JSON: ambiguous — every clause ran, 2 as the site may not read them
         over      the items the store has fetched, priced or not — what it never fetched is the scope's: the site shows public listings, a tab's being tab.public, so the search is the site's and the items are yours
         link      none — the search names no league, and a site link is one league's: a search id names none, and the query JSON names one as `league` beside its `query`
-        ambiguous stats.0.0  the bound sums the text and its plurals; not its forms "#% reduced Movement Speed" (opposite) · read the other way: adds 0, drops 1
-        ambiguous stats.0.1  the text's other id: explicit.stat_1604736568
-query   sum(line("#% increased Movement Speed" source=explicit).arg1)>=20 line(("Recover #% of Mana on Kill" or "Lose #% of Mana on Kill") source=explicit)
+        ambiguous socket_filters.links  whether an item with no socket meets a maximum of 0 the site has not shown: read the other way, it does · read the other way: adds 1, drops 0
+        ambiguous stats.0.0             the text's other id: explicit.stat_1604736568
+query   links<=1 line(("Recover #% of Mana on Kill" or "Lose #% of Mana on Kill") source=explicit)
 scope   account Alice#1234 · pc · live · 2 items · 1 location fetched
         0 locations never fetched · location lists seen, the oldest <age> ago
-total   2 matches (fetched <age> ago, pc · Standard / Rings)
+total   1 match (fetched <age> ago, pc · Standard / Rings)
 rows    Iron Ring · Standard / Rings · x 0, y 0 · fetched <age> ago
-            sum(line("#% increased Movement Speed" source=explicit).arg1) 30 · 30% increased Movement Speed (explicit) · Recover 2% of Mana on Kill (explicit)
-            id both
-        Iron Ring · Standard / Rings · x 0, y 0 · fetched <age> ago
-            sum(line("#% increased Movement Speed" source=explicit).arg1) 25 · 25% increased Movement Speed (explicit) · Recover 2% of Mana on Kill (explicit)
-            id plain
-order   rows 1–2 of 2 shown, as they lie in their place, top row first and left to right (no sort asked)
+            links 1 · R (sockets) · Recover 2% of Mana on Kill (explicit)
+            id one
+order   rows 1–1 of 1 shown, as they lie in their place, top row first and left to right (no sort asked)
 terms   each term counted alone over all live pc items in all leagues, never over the matches
-  0    sum(line("#% increased Movement Speed" source=explicit).arg1)>=20  2 matched
+  0    links<=1                                                      1 matched · 1 lacked
   1    line(("Recover #% of Mana on Kill" or "Lose #% of Mana on Kill") source=explicit)  2 matched
-routes  each returns exactly the members counted (2 more: --routes)
-  clause stats.0.0 read the other way, drops (1), over the scope:
-    acq search --account 'Alice#1234' --realm pc 'sum(line("#% increased Movement Speed" source=explicit).arg1)>=20 line("#% reduced Movement Speed" source=explicit) line(("Recover #% of Mana on Kill" or "Lose #% of Mana on Kill") source=explicit)'
+routes  each returns exactly the members counted (3 more: --routes)
+  clause socket_filters.links read the other way, adds (1), over the scope:
+    acq search --account 'Alice#1234' --realm pc ' -has:links -links<=1 line(("Recover #% of Mana on Kill" or "Lose #% of Mana on Kill") source=explicit)'
 basis   store <store> · build <build> · snapshot 3 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2

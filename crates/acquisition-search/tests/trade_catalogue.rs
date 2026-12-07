@@ -39,7 +39,7 @@ fn the_shipped_filters_capture_is_the_manifests() {
 fn c113_the_shipped_catalogue_loads_and_is_its_headers_count() {
     let c = catalogue::catalogue().unwrap();
     assert_eq!(c.version(), CATALOGUE_VERSION);
-    assert_eq!(c.rows().len(), 150);
+    assert_eq!(c.rows().len(), 151);
     let count = |d: Disposition| c.rows().iter().filter(|r| r.disposition == d).count();
     assert_eq!(
         [
@@ -48,7 +48,7 @@ fn c113_the_shipped_catalogue_loads_and_is_its_headers_count() {
             count(Disposition::Unsupported),
             count(Disposition::ListingOnly)
         ],
-        [91, 16, 34, 9]
+        [91, 17, 34, 9]
     );
     // ambiguous: the four defence filters, by the q20 rule measured against
     // the site (`tests/properties.rs`); an eldritch form in a `not`, which
@@ -57,12 +57,16 @@ fn c113_the_shipped_catalogue_loads_and_is_its_headers_count() {
     // half point, is within one of the site's on the captured listings
     // (`tests/trade_dps.rs`), and whose damage per second is that times
     // the attack speed; a
-    // stat a form of which no sum holds and a refused form (until a named
-    // stat value, #46); a map whose base names no tier (u065); and another
-    // wording the game data gives, never vouched for
+    // stat a form of which no sum holds and a refused form (until a word
+    // names a stat however displayed, which `decisions/search.md`
+    // declines); a form summed below nothing in
+    // words no capture shows (t01–t04 show `reduced` and `increased`
+    // alone); a map whose base names no tier (u065); and another wording
+    // the game data gives, never vouched for
     for key in [
         "stat.text.eldritch",
         "stat.text.forms",
+        "stat.text.opposite",
         "stat.text.refused",
         "stat.text.wording",
         "armour_filters.ar",
@@ -133,7 +137,7 @@ fn c113_the_shipped_catalogue_loads_and_is_its_headers_count() {
             .unwrap()
             .rows()
             .len(),
-        150
+        151
     );
 }
 
@@ -533,7 +537,7 @@ fn c113_the_catalogue_loader_refuses_what_a_reviewer_would() {
 /// C119 (what an ambiguous clause risks; retired, its rule and reason at
 /// `trade_translate.rs`): an other reading is an ambiguous row's alone, its placeholders
 /// the ones the translation fills — a `lands` placeholder, the clause's
-/// `{term}` and `{forms}`, never inside quotes — and a
+/// `{term}`, never inside quotes — and a
 /// `lands` may not write a reading's own.
 #[test]
 fn c119_an_other_reading_is_an_ambiguous_rows_alone() {
@@ -543,7 +547,7 @@ fn c119_an_other_reading_is_an_ambiguous_rows_alone() {
     let ambiguous =
         "disposition = \"ambiguous\"\nnote = \"n\"\nsays = \"s\"\nlands = \"ilvl{bounds}\"";
     let read = Catalogue::parse(&one(&format!(
-        "{ambiguous}\nother = \"({{term}}) or ilvl{{bounds}} -{{forms}} {{inside}} {{outside}}\""
+        "{ambiguous}\nother = \"({{term}}) or ilvl{{bounds}} {{inside}} {{outside}}\""
     )))
     .unwrap();
     assert!(read.rows()[0].other.is_some());
@@ -567,6 +571,17 @@ fn c119_an_other_reading_is_an_ambiguous_rows_alone() {
         CatalogueError::UnknownPlaceholder {
             key: key(),
             placeholder: "without".to_string()
+        }
+    );
+    // a stat's value takes its forms below nothing from its text, and no
+    // reading leaves a line of one out
+    assert_eq!(
+        refused(one(&format!(
+            "{ambiguous}\nother = \"({{term}}) -{{forms}}\""
+        ))),
+        CatalogueError::UnknownPlaceholder {
+            key: key(),
+            placeholder: "forms".to_string()
         }
     );
     assert_eq!(

@@ -2692,7 +2692,7 @@ fn every_search_page_is_a_wording_golden() {
     // and its Clear carrying the removed membership (Decision 6)
     // and the switch ticked by its URL (Decision 3)
     let displayed = "search?realm=pc&membership=removed&league=Standard&defences=displayed&all_fields=true\
-        &group.type=and&stat.id=explicit.stat_3299347043&stat.id=explicit.stat_983749596";
+        &group.type=and&stat.id=explicit.stat_3299347043&stat.id=explicit.stat_1509134228";
     let unticked = web.get(displayed);
     assert_eq!(unticked.status, 200, "{}", unticked.body);
     pages.page(
@@ -2750,12 +2750,12 @@ fn every_search_page_is_a_wording_golden() {
             "<template><div class=\"filter stat-row\" data-item><input type=\"hidden\" name=\"stat.id\" value=\"pseudo.pseudo_total_life\">",
         ],
     );
-    let listing = web.get("stats?q=increased+maximum+life");
+    let listing = web.get("stats?q=increased+physical+damage");
     assert_eq!(listing.status, 200, "{}", listing.body);
     pages.page(
-        "GET stats?q=increased maximum life",
+        "GET stats?q=increased physical damage",
         &listing,
-        &["<li role=\"option\" data-add>#% increased maximum Life <span class=\"fate\">explicit \u{b7} alone exact \u{b7} with a bound ambiguous</span>"],
+        &["<li role=\"option\" data-add>#% increased Physical Damage <span class=\"fate\">explicit \u{b7} alone exact \u{b7} with a bound ambiguous</span>"],
     );
     let vocabulary = web.get_json("stats?q=pseudo+maximum+life");
     assert!(vocabulary["stats"].is_string(), "{vocabulary}");
@@ -3421,13 +3421,9 @@ fn the_ways_no_seeded_page_reaches_are_a_wording_golden() {
         ],
     );
 
-    // an ambiguous clause with what its other reading drops (the recipe
+    // an ambiguous clause with what its other reading adds (the recipe
     // of `seat_faults.rs`'s ambiguous clause, run through the trade box)
-    let ring = |id: &str, rarity: &[&str]| {
-        let mut lines: Vec<&str> = rarity.to_vec();
-        lines.push("Recover 2% of Mana on Kill");
-        json!({ "id": id, "name": "", "typeLine": "Iron Ring", "baseType": "Iron Ring", "frameTypeId": 2, "x": 0, "y": 0, "explicitMods": lines })
-    };
+    let ring = |id: &str, sockets: Value| json!({ "id": id, "name": "", "typeLine": "Iron Ring", "baseType": "Iron Ring", "frameTypeId": 2, "x": 0, "y": 0, "sockets": sockets, "explicitMods": ["Recover 2% of Mana on Kill"] });
     tabs.push(tab("m1", "Rarity"));
     record(
         listing("Standard"),
@@ -3439,8 +3435,8 @@ fn the_ways_no_seeded_page_reaches_are_a_wording_golden() {
         stash("m1"),
         "Standard",
         json!({ "stash": { "id": "m1", "name": "Rarity", "type": "PremiumStash", "items": [
-            ring("plain", &["25% increased Movement Speed"]),
-            ring("both", &["30% increased Movement Speed", "10% reduced Movement Speed"]) ] } }),
+            ring("one", json!([{ "group": 0, "attr": "S", "sColour": "R" }])),
+            ring("none", json!([])) ] } }),
         91,
     );
     check(
@@ -3452,13 +3448,13 @@ fn the_ways_no_seeded_page_reaches_are_a_wording_golden() {
                 ("realm", "pc"),
                 (
                     "trade",
-                    r#"{"query": {"stats": [{"type": "and", "filters": [{"id": "explicit.stat_2250533757", "value": {"min": 20}}, {"id": "explicit.stat_1030153674"}]}]}}"#
+                    r#"{"query": {"filters": {"socket_filters": {"filters": {"links": {"max": 0}}}}, "stats": [{"type": "and", "filters": [{"id": "explicit.stat_1030153674"}]}]}}"#
                 ),
             ])
         ),
         &[
-            "<td>ambiguous</td><td>stats.0.0</td>",
-            "read the other way: adds 0, drops <a class=\"way\" data-way=\"/query/trade/clauses/1/other/drops\" href=",
+            "<td>ambiguous</td><td>socket_filters.links</td>",
+            "read the other way: adds <a class=\"way\" data-way=\"/query/trade/clauses/0/other/adds\" href=",
         ],
     );
     // a row whose value sums eight Spirit lines: as a table, the sum
