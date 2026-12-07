@@ -58,7 +58,7 @@
 //!   select counts in each, as the site counts it (T46, T49, T52) — and
 //!   with none `(P1 or P2 …)`, one of its stats present (t38). A weight of
 //!   0 or below, or one the language does not read, is the group
-//!   unsupported, never rounded to fit. `if` is, per stat, not the stat's
+//!   unsupported. `if` is, per stat, not the stat's
 //!   presence or the stat with its bounds — `(-line(T) or line(T b))`,
 //!   `(-has:pseudo.X or pseudo.X>=v)` — and `true()` for a stat with none,
 //!   the site's own no-op; the presence is landed only for these two
@@ -2255,19 +2255,6 @@ impl Translator<'_> {
             .iter()
             .filter(|r| r.landed.status != Status::Disabled)
             .collect();
-        // a weighted group's weights, read once and first: one refused is
-        // the group unsupported, bounded or not
-        let weights = if matches!(kind, "weight" | "weight2") {
-            match weights(&active) {
-                Ok(weights) => weights,
-                Err(refused) => {
-                    why.get_or_insert(refused);
-                    Vec::new()
-                }
-            }
-        } else {
-            Vec::new()
-        };
         // a group's filters are those the site leaves enabled; with none,
         // `and`, `not` and `if` restrict nothing and write no node — and no
         // clause where none was posted, the page's own empty group — and a
@@ -2304,6 +2291,24 @@ impl Translator<'_> {
             let landed = self.nothing(Self::bare(vec![group_key.clone()]), min, max)?;
             return self.emptied(&at, &site, landed, reads);
         }
+        // a weighted group that can match something has its weights read
+        // once, before its presence branch and its bound: one refused is
+        // the group unsupported, bounded or not. The weights are those of
+        // the enabled filters that read; a filter whose own bound is
+        // malformed is reported for that bound, as before. A group whose
+        // own bounds run backwards matched nothing above, whatever its
+        // filters hold, their weights among them
+        let weights = if matches!(kind, "weight" | "weight2") {
+            match weights(&active) {
+                Ok(weights) => weights,
+                Err(refused) => {
+                    why.get_or_insert(refused);
+                    Vec::new()
+                }
+            }
+        } else {
+            Vec::new()
+        };
         if why.is_none() {
             why = active
                 .iter()
@@ -2809,15 +2814,16 @@ pub(crate) fn stat_value(line: &Node, template: &str, open: &[usize]) -> Option<
 /// The weight of each number of a pair whose mean is compared.
 const HALF: Number = Number::Float(0.5);
 
-/// A weighted group's weights, each enabled filter's in order, read once
-/// and before anything else of the group is decided, its presence branch
-/// and its bounds among them: a weight the site leaves blank is 1 (T52);
-/// one of 0 or below is refused, what the site makes of it unasked, and
-/// one outside the weight's rule (`exact::WEIGHT_RULE`), by its whole
-/// digits or its decimals, is refused, never rounded to fit. The literal
-/// is read by the weight's rule alone, never the number's first. A
-/// refusal names the filter by its text (#421), and is the group
-/// unsupported.
+/// A weighted group's weights, in order, of the enabled filters that read
+/// (a filter whose own bound is malformed is reported for that bound, and
+/// its weight is not read), read once, before the group's presence
+/// branch and its bound, in a group whose own bounds do not run
+/// backwards: a weight the site leaves blank is 1 (T52); one of 0 or
+/// below is refused, what the site makes of it unasked, and one outside
+/// the weight's rule (`exact::WEIGHT_RULE`), by its whole digits or its
+/// decimals, is refused. The literal is read by the weight's rule alone,
+/// never the number's first. A refusal names the filter by its text
+/// (#421), and is the group unsupported.
 fn weights(filters: &[&StatRead]) -> Result<Vec<Number>, String> {
     filters
         .iter()

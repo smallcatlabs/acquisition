@@ -1011,7 +1011,7 @@ matches = ['{"implicitMods": ["+5% to Fire Resistance"]}', '{"implicitMods": ["+
 fails = ['{}', '{"explicitMods": ["+5% to Fire Resistance"]}', '{"implicitMods": ["+6% to Fire Resistance", "+5% to Cold Resistance"]}']
 
 [[case]]
-name = "a weight of 0, and one past the language's rule for a weight, keep the group unsupported, each with its note: never rounded to fit"
+name = "a weight of 0, and one past the language's rule for a weight, keep the group unsupported, each with its note"
 query = '{"stats": [{"type": "weight", "value": {"min": 10}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 0}}, {"id": "implicit.stat_4220027924", "value": {"weight": 1}}]}, {"type": "weight", "value": {"min": 10}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 10000}}, {"id": "implicit.stat_4220027924", "value": {"weight": 1}}]}, {"type": "weight", "value": {"min": 10}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": -1}}]}]}'
 text = ''
 fidelity = "partial"
@@ -1359,6 +1359,22 @@ fails = ['{"explicitMods": ["+30 to maximum Life"]}', '{"explicitMods": ["+30 to
 [[case]]
 name = "a weighted sum whose bounds run backwards matches nothing, as the site answers it (#150), its filter owning no node"
 query = '{"stats": [{"type": "weight", "value": {"min": 1, "max": 0}, "filters": [{"id": "explicit.stat_3299347043", "value": {"weight": 1}}]}], "filters": {"misc_filters": {"filters": {"ilvl": {"min": 60}}}}}'
+text = 'ilvl>=60 false()'
+fidelity = "exact"
+statuses = { "misc_filters.ilvl" = "exact", "stats.0" = "exact", "stats.0.0" = "exact" }
+fails = ['{"ilvl": 60}', '{"ilvl": 60, "explicitMods": ["+1 to maximum Life"]}']
+
+[[case]]
+name = "a weighted sum whose bounds run backwards matches nothing whatever its filters hold, a weight of 0 among them (#150)"
+query = '{"stats": [{"type": "weight", "value": {"min": 1, "max": 0}, "filters": [{"id": "explicit.stat_3299347043", "value": {"weight": 0}}]}], "filters": {"misc_filters": {"filters": {"ilvl": {"min": 60}}}}}'
+text = 'ilvl>=60 false()'
+fidelity = "exact"
+statuses = { "misc_filters.ilvl" = "exact", "stats.0" = "exact", "stats.0.0" = "exact" }
+fails = ['{"ilvl": 60}', '{"ilvl": 60, "explicitMods": ["+1 to maximum Life"]}']
+
+[[case]]
+name = "a weighted sum whose bounds run backwards matches nothing whatever its filters hold, a weight of 10000 among them (#150)"
+query = '{"stats": [{"type": "weight", "value": {"min": 1, "max": 0}, "filters": [{"id": "explicit.stat_3299347043", "value": {"weight": 10000}}]}], "filters": {"misc_filters": {"filters": {"ilvl": {"min": 60}}}}}'
 text = 'ilvl>=60 false()'
 fidelity = "exact"
 statuses = { "misc_filters.ilvl" = "exact", "stats.0" = "exact", "stats.0.0" = "exact" }
