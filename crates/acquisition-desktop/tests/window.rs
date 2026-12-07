@@ -1408,7 +1408,8 @@ fn an_answer_the_page_cannot_draw_does_not_strand_the_text_typed_meanwhile() {
 /// Resistance`, explicit.
 const LIFE: &str = "explicit.stat_3299347043";
 const FIRE: &str = "explicit.stat_3372524247";
-/// A total, which a weighted sum reads and does not run.
+/// A total, which a weighted sum reads and runs at any weight but 0 and
+/// below.
 const FIRE_TOTAL: &str = "pseudo.pseudo_total_fire_resistance";
 /// A stat of the longest texts the site has.
 const LONG: &str = "explicit.stat_2119664154";
@@ -2572,7 +2573,7 @@ fn a_league_chosen_from_the_chooser_draws_the_rows_that_fill_the_view() {
 /// filter the search does not run, and a search that matches nothing,
 /// are said beside the list, never left to a list drawn without them or
 /// a blank one. A total picked into a group made a weighted sum, its
-/// bound typed (read, and not run): the notice
+/// bound typed and the total weighted 0 (read, and not run): the notice
 /// says what `POST /ask` says, in a told's colour, and stands whole in
 /// the list's pane with the long tab's list scrolled to its end; at
 /// 800 x 600 every pane still ends in the window and the list keeps rows
@@ -2597,6 +2598,9 @@ fn what_the_list_leaves_out_is_said_over_it_and_gone_with_the_line() {
         .until(&format!("{kind}.value === 'weight' && {bound} !== null"));
     page.cdp.click(bound);
     page.cdp.keys("60");
+    let weight = "document.querySelector('[data-input=\"2.weight\"]')";
+    page.cdp.click(weight);
+    page.cdp.keys("0");
     page.cdp.until(&format!(
         "!{SAYS}.hidden && {SAYS}.textContent.includes('is not run')"
     ));

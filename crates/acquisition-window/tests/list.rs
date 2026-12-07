@@ -813,22 +813,52 @@ fn a_list_says_what_the_search_leaves_out_and_that_no_item_matches() {
     }
 
     // a weighted sum over two totals, bounded, beside a line that runs:
-    // the group alone, by its kind's words and its own told
+    // the sum of the two totals runs, and nothing it tells is a refusal
+    let section_of = |document: &Document| {
+        document
+            .form
+            .iter()
+            .find_map(|group| group.stats.as_ref())
+            .expect("the stat section")
+            .clone()
+    };
     let totals = format!(
         r#"{{"group":{{"kind":"weight"}}}},
             {{"stat":{{"id":"{FIRE_TOTAL}","group":"1"}}}},
             {{"stat":{{"id":"{COLD_TOTAL}","group":"1"}}}},
             {{"edit":{{"input":"1.min","text":"60"}}}}"#
     );
-    let weighted = world.after(&standard(), &format!("[{runs},{totals}]"));
-    let section = weighted
-        .form
+    let summed = world.after(&standard(), &format!("[{runs},{totals}]"));
+    let group = &section_of(&summed).groups[0];
+    for told in group
+        .told
         .iter()
-        .find_map(|group| group.stats.as_ref())
-        .expect("the stat section");
+        .chain(group.lines.iter().filter_map(|line| line.told.as_ref()))
+    {
+        assert!(told.runs, "{told:?}");
+        assert!(
+            told.words.iter().all(|word| !word.contains("unsupported")),
+            "{told:?}"
+        );
+    }
+    assert!(
+        drawn(&summed)
+            .query
+            .contains("sum(pseudo.total_fire_res, pseudo.total_cold_res)>=60"),
+        "{}",
+        drawn(&summed).query
+    );
+    assert_eq!(says(&summed), Vec::<String>::new());
+
+    // the same group with a total weighted 0, which the site has not
+    // been asked: the group alone is said, by its kind's words and its
+    // own told
+    let totals = format!(r#"{totals}, {{"edit":{{"input":"2.weight","text":"0"}}}}"#);
+    let weighted = world.after(&standard(), &format!("[{runs},{totals}]"));
+    let section = section_of(&weighted);
     let group = &section.groups[0];
     let told = group.told.as_ref().expect("the group is told");
-    assert!(!told.runs, "the weighted sum over totals is not run");
+    assert!(!told.runs, "the weighted sum with a weight of 0 is not run");
     assert!(
         group
             .lines

@@ -234,20 +234,16 @@ fn disagreements(search: &Search, t: &Translation) -> Vec<Disagreement> {
         .collect()
 }
 
-/// The acceptance: over the captures with fetched items — the 529 of the
-/// pseudo track's sittings, the 260 of rounds t to w — and the owner's
-/// seven searches that fetched any, every one whose translation has no
-/// remainder runs, and every item the site returned that the text does not
-/// match is a row of the expected set, which is exactly what is found. The
-/// searches with no item (335, q2b, and 26 of rounds t to w) are excluded
-/// by name; so are the 31 whose translation has a remainder — 13 weighted
-/// groups of mixed weights, outside the brief, 15 crucible-node searches,
-/// and the questions the build leaves unsupported: two ids of two texts and
-/// the damage filter. Five ran partial (t37, t38, t55, t56, u059). Of the 31
-/// y searches, 11 have no item, y10 is a sixteenth crucible-node search,
-/// and 19 run. Of the 17 of rounds zb and zc, 4 have no item and 13 run,
-/// and of round ze's 4, ze02 has none and 3 run (the test below). Of the
-/// 23 of rounds zf and zg, 7 have no item and 16 run.
+/// The acceptance: over the captures with fetched items — the pseudo
+/// track's sittings, rounds t to zh — and the owner's searches that
+/// fetched any, every one whose translation has no remainder runs, and
+/// every item the site returned that the text does not match is a row of
+/// the expected set, which is exactly what is found. The searches with no
+/// item, q2b among them, are excluded by name; so are the 22 whose
+/// translation has a remainder: 16 crucible-node searches, and the
+/// questions the build leaves unsupported — two ids of two texts (t35,
+/// t36), the damage filter (t43) and Alternate Art (zh23 to zh25). Every
+/// weighted group among them runs, its weights mixed or not.
 #[test]
 fn c113_every_item_the_site_returned_is_matched_or_a_named_row() {
     let expected: Expected = toml::from_str(EXPECTED).unwrap();
@@ -336,16 +332,14 @@ fn c113_every_item_the_site_returned_is_matched_or_a_named_row() {
         }
         translations.insert(search.name, t);
     }
-    assert_eq!((none.len(), ran, items, matched), (399, 843, 7912, 7301));
+    assert_eq!((none.len(), ran, items, matched), (399, 862, 8078, 7450));
     assert!(none.contains(&"q2b".to_string()));
     partial.sort();
     assert_eq!(
         partial,
         [
-            "d01", "d02", "f011", "f012", "f017", "f018", "f019", "h004", "n01", "n02", "n03",
-            "n04", "n05", "n17", "n20", "n21", "n22", "n23", "t35", "t36", "t43", "v001", "v006",
-            "v013", "v023", "v029", "v036", "v040", "v041", "v049", "v050", "y10", "zh15", "zh16",
-            "zh17", "zh18", "zh19", "zh20", "zh23", "zh24", "zh25"
+            "n01", "n02", "n03", "n04", "n05", "t35", "t36", "t43", "v001", "v006", "v013", "v023",
+            "v029", "v036", "v040", "v041", "v049", "v050", "y10", "zh23", "zh24", "zh25"
         ]
     );
 

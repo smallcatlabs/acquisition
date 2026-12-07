@@ -51,12 +51,15 @@
 //!   `if` leave each filter a term of the query; `not` is `-(a or b …)`,
 //!   `-a` for one; `count` is `holds(a, b …)` with the group's bounds, and
 //!   with none `true()` for each filter (t37); a weighted sum is
-//!   `sum(line(… or …).slot)` against the group's bounds over its one
-//!   weight (C99), and with none `(P1 or P2 …)`, one of its stats present
-//!   (t38); the sum made by `tree::sum_of_lines`, since
-//!   a group's tree is named by the tree's own modules alone
-//!   (`tools/arch-check.sh` §7). `if` is, per stat, not the stat's presence or
-//!   the stat with its bounds — `(-line(T) or line(T b))`,
+//!   `sum(w1*V1, w2*V2 …)`, each filter's value at its weight, a weight
+//!   left blank 1 (T52), against the group's bounds as sent (C99, C215),
+//!   one of its stats present beside it where the bound admits zero, as
+//!   beside a filter's own (`weighted`) — so a line two of its filters
+//!   select counts in each, as the site counts it (T46, T49, T52) — and
+//!   with none `(P1 or P2 …)`, one of its stats present (t38). A weight of
+//!   0 or below, or one the language does not read, is the group
+//!   unsupported, never rounded to fit. `if` is, per stat, not the stat's
+//!   presence or the stat with its bounds — `(-line(T) or line(T b))`,
 //!   `(-has:pseudo.X or pseudo.X>=v)` — and `true()` for a stat with none,
 //!   the site's own no-op; the presence is landed only for these two
 //!   groups. The group
@@ -76,12 +79,17 @@
 //!   the line over every form, a pseudo's `has:pseudo.X` — the site shows
 //!   no pseudo for a total of nothing, which the search reads as lacked
 //!   (C94).
+//! - **A stat filter has a value and a presence, made once** (`stat`):
+//!   its presence is the above; its value is what a bound on it compares
+//!   — a total's computed value, or a line's sum ([`stat_value`]) — and
+//!   every reader of a stat's number takes it from there: the plain
+//!   bound, the weighted sum, and `show`'s value of a line, which asks
+//!   the translation (`show.rs`, `trade_value`).
 //! - **A bound is a sum** (`stat.text.bounds`): over the line of the text
 //!   and its plural forms alone, `sum(L.slot)` compared as the site's
-//!   `min` and `max` say, made by `tree::sum_of_lines` as a weighted
-//!   sum's is, the slot the text's own `#` — `avg` on a ranged pair of
-//!   them or on a text of exactly two, the first of several — and none
-//!   where the text has no `#`, which is presence alone and drops the
+//!   `min` and `max` say, the slot the text's own `#` — `avg` on a ranged
+//!   pair of them or on a text of exactly two, the first of several — and
+//!   none where the text has no `#`, which is presence alone and drops the
 //!   bound. Beside a maximum the line `L` itself, conjoined, since a sum
 //!   of nothing is zero and meets it where the site's stat of nothing
 //!   meets none — by the bound's side, so an edit of its number keeps the
@@ -112,8 +120,9 @@
 //!   one — is ambiguous until one has.
 //! - **Every number the site sends is held to the search's rule for a
 //!   number** (`exact::reads`): one outside it is the clause unsupported,
-//!   never rounded. A weighted sum's quotient is exact or the group is
-//!   unsupported.
+//!   never rounded. A bound is written as the site sent it, so every
+//!   number the text holds is one the site sent or a weight the language
+//!   reads.
 //! - **A field the site's filter reads past a lack** (`lacked =
 //!   "meets_maximum"` on its row): with a maximum and no minimum, an item
 //!   lacking the field meets the clause, `(F<=max or -has:F)` — no
@@ -173,14 +182,12 @@
 //!   is, `{term}` the text of the node it stands in
 //!   for, once the clause stands in the query (`readings`). It applies
 //!   where the clause has every property of the shape it was asked for,
-//!   the review checklist's rule: that node a conjunct of the query whole
-//!   — the clause's own, or the bounded weighted sum's it is a line of —
-//!   never one inside a `not`, a count or an `if`; `{forms}` a minimum
-//!   alone on a filter of an `and` group, every form no sum holds the
-//!   opposite word, their line under the category's source (`reduced`
-//!   Rarity); `{without}` a scourge line beside another of its sum,
-//!   the sum recomposed without it by the one maker of a weighted sum;
-//!   and `{inside}` and `{outside}` a bound on a row landing one `.q20`
+//!   the review checklist's rule: that node a conjunct of the query whole,
+//!   the clause's own, never one inside a `not`, a count, an `if` or a
+//!   weighted sum; `{forms}` a minimum alone on a filter of an `and`
+//!   group, every form no sum holds the opposite word, their line under
+//!   the category's source (`reduced` Rarity); and `{inside}` and
+//!   `{outside}` a bound on a row landing one `.q20`
 //!   field's bounds alone, the band of whole figures within one of it on
 //!   an item whose figure the q20 rule converts (`band`): the defences at
 //!   20 % quality, whose figure and the site's differ by one at most
@@ -206,7 +213,7 @@ use crate::error::{ErrorKind, LanguageError};
 use crate::exact::{self, Exact, Ratio};
 use crate::sockets::SOCKET_WORDS;
 use crate::totals::{self, TotalsTable};
-use crate::tree::{self, Node, Number, Op, Value, ValueRef};
+use crate::tree::{self, Node, Number, Op, Value, ValueRef, Weighed};
 use crate::{bind, print, template};
 
 /// A clause's status in the report (C113): the four a catalogue row gives,
@@ -348,8 +355,7 @@ impl Clause {
 
 /// An ambiguous clause's other reading (C119): the fragment the clause
 /// would be read as the other way, and the path of the conjunct of the
-/// query it stands in for — the clause's own, or the weighted sum's it is
-/// a line of.
+/// query it stands in for, the clause's own.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Reading {
     /// The fragment, as the canonical text prints it.
@@ -613,9 +619,6 @@ struct Landed {
 struct Pending {
     template: String,
     fills: HashMap<String, String>,
-    /// Whether it stands in for the clause's group's node — a weighted
-    /// sum's, the clause a line inside it — and not the clause's own.
-    group: Option<usize>,
 }
 
 impl Pending {
@@ -624,7 +627,6 @@ impl Pending {
         Some(Pending {
             template: row.other.clone()?,
             fills: fills.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
-            group: None,
         })
     }
 }
@@ -635,13 +637,18 @@ struct StatRead {
     site: Json,
     landed: Landed,
     /// The stat on the item at all — its line over every form, `has:` a
-    /// value — for `if`.
+    /// value — for `if` and a weighted sum.
     presence: Option<Node>,
-    /// The line a bound sums: the text and its plural forms (`forms.rs`);
-    /// for a weighted sum.
-    summed: Option<Node>,
-    /// The slot a bound compares; none for a text with no `#`.
-    slot: Option<String>,
+    /// The stat's value, as a bound on it compares it ([`stat_value`]; a
+    /// total's computed value); none for a text with no `#`.
+    value: Option<ValueRef>,
+    /// What stands beside a bound that admits zero, since a sum of
+    /// nothing is zero and the site's stat of nothing meets no bound: the
+    /// line its value sums, a total's `has:`.
+    guard: Option<Node>,
+    /// The site's text for its id, quoted, and its category, by which a
+    /// note names it: never its place in the site's query (#421).
+    named: String,
     bounded: bool,
     weight: Option<Number>,
 }
@@ -1164,11 +1171,10 @@ impl Translator<'_> {
             other: None,
         });
         self.own.push(own);
-        // a reading stands in for a node the clause, or its weighted sum,
-        // writes; a clause that does not run, or writes none, has none
-        self.pending.push(landed.reading.clone().filter(|p| {
-            landed.status.runs()
-                && (p.group.is_some() || landed.node.as_ref().is_some_and(|n| !is_const(n)))
+        // a reading stands in for a node the clause writes; a clause that
+        // does not run, or writes none, has none
+        self.pending.push(landed.reading.clone().filter(|_| {
+            landed.status.runs() && landed.node.as_ref().is_some_and(|n| !is_const(n))
         }));
         self.clauses.len() - 1
     }
@@ -1586,7 +1592,6 @@ impl Translator<'_> {
                 landed.reading = Some(Pending {
                     template: UNLINKED_OTHER.to_string(),
                     fills: HashMap::new(),
-                    group: None,
                 });
             }
         }
@@ -1715,8 +1720,12 @@ impl Translator<'_> {
                 reading: None,
             },
             presence: None,
-            summed: None,
-            slot: None,
+            value: None,
+            guard: None,
+            named: match filter.get("id") {
+                Some(Json::String(id)) => format!("`{id}`"),
+                _ => "a filter with no id".to_string(),
+            },
             bounded: false,
             weight: None,
         };
@@ -1792,7 +1801,7 @@ impl Translator<'_> {
             return Ok(read);
         };
         if category == "pseudo" {
-            let Some(total) = self.total_named(rest) else {
+            let Some((total, text)) = self.total_named(rest) else {
                 let mut notes = self.note_of("stat.pseudo")?;
                 notes.push(format!(
                     "no total or reading of the search is the site's `{rest}`"
@@ -1821,8 +1830,18 @@ impl Translator<'_> {
                 "stat.pseudo",
                 &with(made.clone().map_or(Fill::Presence, Fill::Made)),
             )?;
+            if let Some(text) = text {
+                read.named = format!("{} (pseudo)", print::quoted_text(&text));
+            }
+            // the computed value the row's `pseudo.{total}` names, and its
+            // presence, which is its guard
+            read.value = Some(ValueRef::Pseudo {
+                name: total.clone(),
+                slot: None,
+            });
             if presence_too(kind) && read.landed.status.runs() {
                 read.presence = self.land("stat.pseudo", &with(Fill::Presence))?.node;
+                read.guard = read.presence.clone();
             }
             if backwards && read.landed.status.runs() {
                 let kept = std::mem::replace(&mut read.landed, Self::bare(Vec::new()));
@@ -1883,6 +1902,7 @@ impl Translator<'_> {
             return Ok(read);
         }
         let site_text = &texts[0];
+        read.named = format!("{} ({category})", print::quoted_text(site_text));
         let mut text = site_text.as_str();
         if let Some(stripped) = text.strip_suffix(forms::LOCAL) {
             text = stripped;
@@ -1901,12 +1921,6 @@ impl Translator<'_> {
         if text.contains('\n') {
             rule(&mut rows, &mut notes, &mut status, "stat.text.rows")?;
         }
-        // a scourge line in a weighted sum: the site sums one (y15, y16),
-        // and counts a crafted line under its explicit id too, which lifted
-        // e043's ring under a wider sum (zf14, `scourge-in-sum`)
-        if in_a_sum && category == "scourge" {
-            rule(&mut rows, &mut notes, &mut status, "stat.scourge.summed")?;
-        }
         if kind == "not" && ELDRITCH.iter().any(|form| text.starts_with(form)) {
             rule(&mut rows, &mut notes, &mut status, "stat.text.eldritch")?;
         }
@@ -1920,18 +1934,19 @@ impl Translator<'_> {
         // the mean of a ranged pair of the site's `#` (S47), or of its two
         // `#`, a template of two numbers: the site compares that line by
         // their average (x14 at 1250 to 1253, x15 none at 1254 to 2400)
-        read.slot = template::compared_slot(&own.template, &own.open);
+        let slot = template::compared_slot(&own.template, &own.open);
         // several numbers and no mean of them: the first, where the site
         // compares a pair's mean on a text of two `# to #` (y07, `pair-mean`)
-        if own.open.len() > 1 && read.slot.as_deref() != Some("avg") {
+        if own.open.len() > 1 && slot.as_deref() != Some("avg") {
             rule(&mut rows, &mut notes, &mut status, "stat.text.many")?;
         }
-        if read.slot.is_none() && read.bounded {
+        if slot.is_none() && read.bounded {
             rule(&mut rows, &mut notes, &mut status, "stat.text.bounds")?;
             notes.push("a bound on a text with no `#` is dropped: presence alone".to_string());
         }
         // the stat's other displays (`forms.rs`): every one is its
         // presence, and its plurals alone are summed with the text
+        let compared = own.clone();
         let mut every = vec![own.clone()];
         let mut summed = vec![own];
         let mut unsummed: Vec<String> = Vec::new();
@@ -1992,7 +2007,7 @@ impl Translator<'_> {
         }
         // a bound read on a stat a form of which no sum can hold: the
         // filter's own, or a weighted sum's over it
-        let bound_read = read.slot.is_some() && (read.bounded || in_a_sum);
+        let bound_read = slot.is_some() && (read.bounded || in_a_sum);
         if bound_read && !unsummed.is_empty() {
             rule(&mut rows, &mut notes, &mut status, "stat.text.forms")?;
             notes.push(format!(
@@ -2014,7 +2029,10 @@ impl Translator<'_> {
         }
         let summed = line(&summed)?.node;
         read.presence = presence.node.clone();
-        read.summed = summed.clone();
+        read.value = summed
+            .as_ref()
+            .and_then(|lines| stat_value(lines, &compared.template, &compared.open));
+        read.guard = summed;
         if backwards {
             let kept = Landed {
                 status,
@@ -2026,16 +2044,17 @@ impl Translator<'_> {
             read.landed = self.nothing(kept, min, max)?;
             return Ok(read);
         }
-        let node = match (&read.slot, bounds_of(min, max), summed) {
-            (Some(slot), Some((op, rhs)), Some(lines)) => {
-                let Some(value) = tree::sum_of_lines(std::slice::from_ref(&lines), slot) else {
-                    return Err(trade(format!("`{}` lands no line to sum", read.at)));
+        let node = match (&read.value, bounds_of(min, max), &read.guard) {
+            (Some(value), Some((op, rhs)), Some(guard)) => {
+                let compare = Node::Compare {
+                    value: value.clone(),
+                    op,
+                    rhs,
                 };
-                let compare = Node::Compare { value, op, rhs };
                 // a sum of nothing is zero (C95): where the bound admits
                 // zero, the line's presence beside it
-                if max.is_some() || min.is_some_and(|m| m.as_f64() <= 0.0) {
-                    Some(Node::All(vec![lines, compare]))
+                if admits_zero(min, max) {
+                    Some(Node::All(vec![guard.clone(), compare]))
                 } else {
                     Some(compare)
                 }
@@ -2096,20 +2115,21 @@ impl Translator<'_> {
         })
     }
 
-    /// The total or reading the totals table names by the site's pseudo.
-    fn total_named(&self, site: &str) -> Option<String> {
+    /// The total or reading the totals table names by the site's pseudo,
+    /// and the site's text for it where the table has one.
+    fn total_named(&self, site: &str) -> Option<(String, Option<String>)> {
         let site = Some(site);
         self.totals
             .totals()
             .iter()
             .find(|t| t.site.as_deref() == site)
-            .map(|t| t.name.clone())
+            .map(|t| (t.name.clone(), t.text.clone()))
             .or_else(|| {
                 self.totals
                     .readings()
                     .iter()
                     .find(|r| r.site.as_deref() == site)
-                    .map(|r| r.name.clone())
+                    .map(|r| (r.name.clone(), r.text.clone()))
             })
     }
 
@@ -2356,7 +2376,7 @@ impl Translator<'_> {
                         Own::InsideSum
                     };
                     let mut landed = clone_landed(&read.landed);
-                    landed.reading = self.without(read, &active, gmin, gmax, g)?;
+                    landed.reading = None;
                     self.push(&read.at, &read.site, &landed, own);
                 }
                 self.pieces.push(Piece {
@@ -2401,47 +2421,6 @@ impl Translator<'_> {
             owners.push((i, path(m)));
             m += 1;
         }
-    }
-
-    /// The other reading of a scourge line in a bounded weighted sum
-    /// (C119): the sum with that line left out, against the group's
-    /// bounds, standing in for the group's node; none for any other line,
-    /// or where no other line is left to sum.
-    fn without(
-        &self,
-        read: &StatRead,
-        active: &[&StatRead],
-        min: Option<Number>,
-        max: Option<Number>,
-        group: usize,
-    ) -> Result<Option<Pending>, LanguageError> {
-        if !read.landed.rows.iter().any(|r| r == "stat.scourge.summed") {
-            return Ok(None);
-        }
-        let others: Vec<&StatRead> = active
-            .iter()
-            .copied()
-            .filter(|other| other.at != read.at)
-            .collect();
-        if others.is_empty() {
-            return Ok(None);
-        }
-        let Ok(Weighted { sum, op, rhs }) = weighted(&others, min, max) else {
-            return Ok(None);
-        };
-        let node = Node::Compare {
-            value: sum,
-            op,
-            rhs,
-        };
-        Ok(Pending::of(
-            self.row("stat.scourge.summed")?,
-            [("without", print::print(&node))],
-        )
-        .map(|p| Pending {
-            group: Some(group),
-            ..p
-        }))
     }
 
     /// A group that matches nothing (`query.inverted`): its node
@@ -2608,11 +2587,7 @@ impl Translator<'_> {
             let Some(pending) = self.pending[i].take() else {
                 continue;
             };
-            let path = match pending.group {
-                Some(g) => self.clauses[g].path.clone(),
-                None => self.clauses[i].path.clone(),
-            };
-            let Some(path) = path.filter(|p| !p.contains('.')) else {
+            let Some(path) = self.clauses[i].path.clone().filter(|p| !p.contains('.')) else {
                 continue;
             };
             let term = if path.is_empty() {
@@ -2720,13 +2695,7 @@ fn compose(
                 _ => Err(trade(format!("`{}` runs and writes no presence", read.at))),
             })
             .collect::<Result<Vec<_>, _>>()?),
-        _ => weighted(active, min, max).map(|Weighted { sum, op, rhs }| {
-            vec![Node::Compare {
-                value: sum,
-                op,
-                rhs,
-            }]
-        }),
+        _ => weighted(active, min, max)?.map(|node| vec![node]),
     })
 }
 
@@ -2780,88 +2749,94 @@ fn count_bounds(
     }
 }
 
-/// What a weighted sum compares: the sum over its lines, and the group's
-/// bounds over the weight.
-struct Weighted {
-    sum: ValueRef,
-    op: Op,
-    rhs: Value,
+/// Whether a bound admits zero — a maximum, or a minimum at or below
+/// it — so that a sum of nothing meets it where the site's stat of
+/// nothing meets none: such a bound has its stat's guard beside it.
+fn admits_zero(min: Option<Number>, max: Option<Number>) -> bool {
+    max.is_some() || min.is_some_and(|m| m.as_f64() <= 0.0)
 }
 
-/// A weighted sum's terms (C99): every filter a line, no filter bounded,
-/// one weight above nothing on every filter, one slot, and the group's
-/// bounds over the weight exact decimals.
+/// A stat's value as a bound on it compares it (`stat.text.bounds`), the
+/// one maker of it for a line: the sum over `line`, the line its text and
+/// its plural forms select, at the slot its text's own `#` gives
+/// (`template::compared_slot`); none where the text leaves no number
+/// open. What a plain bound compares, each term of a weighted sum, and
+/// the value `show` gives a line (`show.rs`, `line_value`), which reaches
+/// it through the translation where the line displays as a site stat.
+pub(crate) fn stat_value(line: &Node, template: &str, open: &[usize]) -> Option<ValueRef> {
+    tree::line_sum(line, &template::compared_slot(template, open)?)
+}
+
+/// What a bounded weighted sum compares (C99, C215; T52): the sum of
+/// each filter's value at its weight, a weight the site leaves blank 1,
+/// against the group's `min` and `max` as sent; where the bound admits
+/// zero, one of its stats present beside it, each by its guard. Why it
+/// cannot be written: a filter with a bound of its own, a filter with no
+/// number, a weight of 0 or below, which no sitting has asked, or one the
+/// language does not read, which is never rounded to fit; a build defect
+/// where a running filter writes no guard.
 fn weighted(
     filters: &[&StatRead],
     min: Option<Number>,
     max: Option<Number>,
-) -> Result<Weighted, String> {
-    let mut weight: Option<Number> = None;
-    let mut slots = std::collections::BTreeSet::new();
-    let mut lines = Vec::new();
+) -> Result<Result<Node, String>, LanguageError> {
+    let mut terms = Vec::with_capacity(filters.len());
+    let mut guards = Vec::with_capacity(filters.len());
     for read in filters {
-        let Some(line @ Node::Members { .. }) = &read.summed else {
-            return Err(format!("its filter `{}` is no line", read.at));
-        };
+        let named = &read.named;
         if read.bounded {
-            return Err(format!(
-                "its filter `{}` carries a bound of its own, a guard with no representation",
-                read.at
-            ));
+            return Ok(Err(format!(
+                "its filter {named} carries a bound of its own, a guard with no representation"
+            )));
         }
-        let Some(w) = read.weight else {
-            return Err(format!("its filter `{}` has no weight", read.at));
+        let Some(value) = &read.value else {
+            return Ok(Err(format!("its filter {named} has no number to sum")));
         };
-        match weight {
-            Some(seen) if seen != w => {
-                return Err("its filters carry different weights".to_string());
-            }
-            _ => weight = Some(w),
+        let weight = read.weight.unwrap_or(Weighed::ONE);
+        let written = print::number_text(weight);
+        if weight.as_f64() <= 0.0 {
+            return Ok(Err(format!(
+                "its filter {named} is weighted {written}, and what the site makes of a weight of 0 or below is unasked"
+            )));
         }
-        let Some(slot) = &read.slot else {
-            return Err(format!("its filter `{}` has no number to sum", read.at));
-        };
-        slots.insert(slot.clone());
-        lines.push(line.clone());
-    }
-    let Some(w) = weight else {
-        return Err("it has no filter".to_string());
-    };
-    if w.as_f64() <= 0.0 {
-        return Err(format!(
-            "its weight {} is not above zero",
-            print::number_text(w)
-        ));
-    }
-    let slot = match slots.into_iter().collect::<Vec<_>>().as_slice() {
-        [one] => one.clone(),
-        _ => return Err("its lines are ranged and not ranged together: no one slot".to_string()),
-    };
-    let sum =
-        tree::sum_of_lines(&lines, &slot).ok_or_else(|| "a filter of it is no line".to_string())?;
-    if min.is_none() && max.is_none() {
-        return Err(
-            "it has no bound, and what the site makes of a sum with none is unasked".to_string(),
+        if !exact::weight_reads(&written) {
+            return Ok(Err(format!(
+                "its filter {named} is weighted {written}, and a weight has {}",
+                exact::WEIGHT_RULE
+            )));
+        }
+        terms.push(Weighed {
+            weight,
+            value: value.clone(),
+        });
+        guards.push(
+            read.guard
+                .clone()
+                .ok_or_else(|| trade(format!("`{}` runs and writes no guard", read.at)))?,
         );
     }
-    let over = |n: Option<Number>| -> Result<Option<Number>, String> {
-        let Some(n) = n else { return Ok(None) };
-        let q = Ratio::of(Exact::of(n.as_f64()))
-            .over(Ratio::of(Exact::of(w.as_f64())))
-            .ok_or_else(|| "its bound over its weight overflows".to_string())?;
-        let cut = Exact::cut(q).ok_or_else(|| "its bound over its weight overflows".to_string())?;
-        if Ratio::of(cut) != q {
-            return Err(format!(
-                "its bound {} over its weight {} is no exact decimal",
-                print::number_text(n),
-                print::number_text(w)
-            ));
-        }
-        Ok(Some(Number::from_f64(cut.as_f64())))
+    let Some((op, rhs)) = bounds_of(min, max) else {
+        return Ok(Err(
+            "it has no bound, and what the site makes of a sum with none is unasked".to_string(),
+        ));
     };
-    let (op, rhs) =
-        bounds_of(over(min)?, over(max)?).ok_or_else(|| "it has no bound".to_string())?;
-    Ok(Weighted { sum, op, rhs })
+    if terms.is_empty() {
+        return Ok(Err("it has no filter".to_string()));
+    }
+    let compare = Node::Compare {
+        value: tree::sum_of(terms),
+        op,
+        rhs,
+    };
+    if !admits_zero(min, max) {
+        return Ok(Ok(compare));
+    }
+    let guard = if guards.len() == 1 {
+        guards.remove(0)
+    } else {
+        Node::Any(guards)
+    };
+    Ok(Ok(Node::All(vec![guard, compare])))
 }
 
 /// C113's guard over a translation (the module doc).

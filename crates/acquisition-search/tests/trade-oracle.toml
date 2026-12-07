@@ -50,7 +50,7 @@ cites = "search/pseudo-stats/README.md, 'Two things the searches could not do': 
 key = "twin-counted"
 differs = true
 home = "ruling"
-cites = "the twin id of `+# to Strength and Intelligence` on That Which Was Taken, which the site leaves out of total life, Strength and Intelligence (c3, b1, b2, e053, e057) and the totals table counts — the owner, step 9c (search/LEDGER.md): \"I believe this is a bug. Let's count the mod\"; the park in decisions/search.md. Since 3.30 no listed item carries the twin id (y20, y21, za02 found none, 2026-11-17), and the jewel's line sits under the ordinary id (za01's two that show it); these rows are items fetched before. The sitting of 2026-11-24 answered #34: the jewel with the line under the ordinary id and the four totals in a `not` found none (zf07), and with them shown (zf16) each of the ten shows the line counted at 1 in total Strength and Intelligence and at a half in total life and mana, as the ordinary line is elsewhere (T44)"
+cites = "the twin id of `+# to Strength and Intelligence` on That Which Was Taken, which the site leaves out of total life, Strength and Intelligence (c3, b1, b2, e053, e057), and of total mana (h004: each of its ten jewels carries the twin and was found beside a `not` on total mana, as each of d02's beside one on total life), and the totals table counts — the owner, step 9c (search/LEDGER.md): \"I believe this is a bug. Let's count the mod\"; the park in decisions/search.md. Since 3.30 no listed item carries the twin id (y20, y21, za02 found none, 2026-11-17), and the jewel's line sits under the ordinary id (za01's two that show it); these rows are items fetched before. The sitting of 2026-11-24 answered #34: the jewel with the line under the ordinary id and the four totals in a `not` found none (zf07), and with them shown (zf16) each of the ten shows the line counted at 1 in total Strength and Intelligence and at a half in total life and mana, as the ordinary line is elsewhere (T44)"
 
 [[finding]]
 key = "socketed-gems-counted"
@@ -83,12 +83,6 @@ row = "map_filters.map_tier"
 cites = "the site gives Shaper Guardian Map, whose base names no tier, tier 16 (u065); `map_tier` reads the base's `(Tier N)` alone; the owner, 2026-10-16: \"Let's do a tier table for maps, either now or parked for later based on your judgement\" — parked, no registered source holding tiers (decisions/trade.md); until it is built such a map is ambiguous under `map_tier`"
 
 [[finding]]
-key = "scourge-in-sum"
-row = "stat.scourge.summed"
-home = "build"
-cites = "e043 and f005 returned one item, crafted `+28% to Fire Resistance` and scourge `-28% to Fire Resistance`, under a weighted group naming both ids with `min` 0.5; the site showed its sum as 28 and its total as nothing (a sum of nothing, search/pseudo-stats/README.md). The sitting of 2026-11-17 asked the two lines alone: y14 found two items carrying a crafted Fire Resistance of 1 or more and a scourge one below nothing, the same Maelström Finger Unset Ring (+28%, -28%) and a belt (+34%, -17%); the two ids weighted 1 each found the ring at `max` 0 (y15) and the belt alone at `min` 1 (y16). The site counts the scourge line in a weighted sum, as this search does; what lifted the ring to `min` 0.5 under e043's wider group of 21 ids was unexplained. The sitting of 2026-11-24 answered it: the ring alone (zf12) and under e043's whole group at `min` 0.5 (zf13, its sum shown 28 again) were found, and under the explicit Fire Resistance id alone at `min` 0.5 (zf14) it was found with its sum shown 28, where the group's other 18 ids found none (zf15). The site counts the crafted line under the explicit id as well as the crafted, so a group naming both counts it twice, 28 + 28 - 28 (T46); the translation counts a line once, and is fixed when the build is taken up (#33). The sitting of 2026-12-02 asked two more stats on rings carrying the crafted line: with the explicit id in a `not`, crafted Cold Resistance found none (zh10) where the crafted line alone found rings (zh09), and crafted maximum Life none (zh13) beside zh12: the explicit id takes the stat's crafted line on each, as a plain filter too (T49, the catalogue's `source=explicit` reading). The rule is general, not one stat's; a weighted sum naming both ids counts a crafted line twice. #316 builds it, with what a weighted sum counts"
-
-[[finding]]
 key = "pair-mean"
 row = "stat.text.many"
 home = "build"
@@ -112,18 +106,18 @@ clauses = ["2"]
 finding = "twin-counted"
 
 [[row]]
+search = "d02"
+items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+outcome = "missed"
+clauses = ["2"]
+finding = "twin-counted"
+
+[[row]]
 search = "e038"
 items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 outcome = "missed"
 clauses = ["2"]
 finding = "eldritch-not"
-
-[[row]]
-search = "e043"
-items = [0]
-outcome = "missed"
-clauses = ["1"]
-finding = "scourge-in-sum"
 
 [[row]]
 search = "e053"
@@ -166,13 +160,6 @@ items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 outcome = "missed"
 clauses = ["2"]
 finding = "eldritch-not"
-
-[[row]]
-search = "f005"
-items = [0]
-outcome = "missed"
-clauses = ["1"]
-finding = "scourge-in-sum"
 
 [[row]]
 search = "f007"
@@ -341,6 +328,13 @@ items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 outcome = "missed"
 clauses = ["2"]
 finding = "eldritch-not"
+
+[[row]]
+search = "h004"
+items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+outcome = "missed"
+clauses = ["2"]
+finding = "twin-counted"
 
 [[row]]
 search = "h007"
@@ -579,10 +573,3 @@ items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 outcome = "missed"
 clauses = ["2"]
 finding = "displayed-forms"
-
-[[row]]
-search = "zf13"
-items = [0]
-outcome = "missed"
-clauses = ["4"]
-finding = "scourge-in-sum"

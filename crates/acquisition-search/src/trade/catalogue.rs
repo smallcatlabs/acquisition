@@ -83,10 +83,10 @@ pub const PLACEHOLDERS: [&str; 5 + SOCKET_WORDS.len()] = {
 
 /// What a row's `other`, the clause's other reading (C119), may be filled
 /// with beside a `lands` placeholder (the file's header): the clause's own
-/// text, the line of the stat's forms no sum holds, its weighted sum with
-/// its own line left out, and the band a bound on a defence at 20 %
-/// quality puts at stake: the items inside it, and those outside it.
-pub const READING_PLACEHOLDERS: [&str; 5] = ["term", "forms", "without", "inside", "outside"];
+/// text, the line of the stat's forms no sum holds, and the band a bound
+/// on a defence at 20 % quality puts at stake: the items inside it, and
+/// those outside it.
+pub const READING_PLACEHOLDERS: [&str; 4] = ["term", "forms", "inside", "outside"];
 
 /// A clause's status when it runs (C113). `disabled`, the fifth, is the
 /// site's own mark on a clause, never a row's.

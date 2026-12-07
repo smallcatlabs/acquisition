@@ -235,8 +235,8 @@ fn the_count_beside_the_button_follows_its_own_form() {
 /// search is the site's, the number of the search's clauses that would
 /// not run (the `count` route's remainder) shows where it is not zero and
 /// is hidden where it is, as the form's fields change. A line that runs
-/// shows none; a weighted sum of a pseudo total with a minimum, which the
-/// translation cannot run, shows its clauses; the group removed, none
+/// shows none; a weighted sum of a pseudo total weighted 0 with a
+/// minimum, which the translation does not run, shows its clauses; the group removed, none
 /// again. The site box's count marks its own search, and the query box,
 /// a query in the language, has no such part.
 #[test]
@@ -268,8 +268,9 @@ fn the_count_beside_search_says_how_many_clauses_would_not_run() {
     page.asks(&web, SEARCH_FORM);
     assert_eq!(page.marks(&web, SEARCH_FORM), 0);
 
-    // a weighted sum of a pseudo total, its weight and its minimum: each
-    // change's mark is the server's remainder, and the last is not none
+    // a weighted sum of a pseudo total, its weight of 0 and its minimum:
+    // each change's mark is the server's remainder, and the last is not
+    // none
     page.cdp.requests.clear();
     page.cdp
         .click("document.querySelector('.add-group > summary')");
@@ -289,7 +290,7 @@ fn the_count_beside_search_says_how_many_clauses_would_not_run() {
     page.asks(&web, SEARCH_FORM);
     page.marks(&web, SEARCH_FORM);
     for (box_, typed) in [
-        (field(&row(&second, 0), "stat.weight"), "1"),
+        (field(&row(&second, 0), "stat.weight"), "0"),
         (field(&second, "group.min"), "100"),
     ] {
         page.cdp.requests.clear();
@@ -303,7 +304,7 @@ fn the_count_beside_search_says_how_many_clauses_would_not_run() {
 
     // the site box: its own search's clauses, the search form's untouched
     page.cdp.click("document.getElementById('trade-text')");
-    let weighted = r#"{"query": {"stats": [{"type": "weight", "filters": [{"id": "pseudo.pseudo_total_life", "value": {"weight": 1}}], "value": {"min": 100}}]}}"#;
+    let weighted = r#"{"query": {"stats": [{"type": "weight", "filters": [{"id": "pseudo.pseudo_total_life", "value": {"weight": 0}}], "value": {"min": 100}}]}}"#;
     page.cdp.eval(&format!(
         "document.getElementById('trade-text').value = {}; true",
         json!(weighted)

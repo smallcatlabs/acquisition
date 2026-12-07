@@ -957,29 +957,76 @@ fidelity = "exact"
 statuses = { "socket_filters.sockets" = "exact" }
 
 [[case]]
-name = "weighted sum: one weight, one slot, the bound over the weight"
+name = "weighted sum: each stat's value at its weight, against the group's bound as sent"
 query = '{"stats": [{"type": "weight", "value": {"min": 60}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 1}}, {"id": "implicit.stat_4220027924", "value": {"weight": 1}}]}]}'
-text = 'sum(line(("#% to Fire Resistance" source=implicit) or ("#% to Cold Resistance" source=implicit)).arg1)>=60'
+text = 'sum(line("#% to Fire Resistance" source=implicit).arg1, line("#% to Cold Resistance" source=implicit).arg1)>=60'
 fidelity = "exact"
 statuses = { "stats.0" = "exact", "stats.0.0" = "exact", "stats.0.1" = "exact" }
 matches = ['{"implicitMods": ["+30% to Fire Resistance", "+30% to Cold Resistance"]}']
 fails = ['{"implicitMods": ["+30% to Fire Resistance", "+20% to Cold Resistance"]}', '{"explicitMods": ["+30% to Fire Resistance", "+30% to Cold Resistance"]}']
 
 [[case]]
-name = "weighted sum v2: a weight of two halves the bounds"
+name = "weighted sum v2: a weight of two doubles each value, the bounds as sent, and the maximum has one of its stats present beside it"
 query = '{"stats": [{"type": "weight2", "value": {"min": 60, "max": 81}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 2}}, {"id": "implicit.stat_4220027924", "value": {"weight": 2}}]}]}'
-text = 'sum(line(("#% to Fire Resistance" source=implicit) or ("#% to Cold Resistance" source=implicit)).arg1)=30..40.5'
+text = '(line("#% to Fire Resistance" source=implicit) or line("#% to Cold Resistance" source=implicit)) sum(2*line("#% to Fire Resistance" source=implicit).arg1, 2*line("#% to Cold Resistance" source=implicit).arg1)=60..81'
 fidelity = "exact"
 statuses = { "stats.0" = "exact", "stats.0.0" = "exact", "stats.0.1" = "exact" }
 matches = ['{"implicitMods": ["+20% to Fire Resistance", "+10% to Cold Resistance"]}', '{"implicitMods": ["+20% to Fire Resistance", "+20% to Cold Resistance"]}']
 fails = ['{"implicitMods": ["+20% to Fire Resistance", "+5% to Cold Resistance"]}', '{"implicitMods": ["+30% to Fire Resistance", "+20% to Cold Resistance"]}']
 
 [[case]]
-name = "weighted sums the language cannot say: a quotient no decimal, a per-stat bound"
-query = '{"stats": [{"type": "weight", "value": {"min": 10}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 3}}]}, {"type": "weight", "value": {"min": 10}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 1, "min": 5}}]}]}'
+name = "a weighted sum of the fire and the cold total (#316): each total as the site counts it alone, an all-resistance line in each (T52)"
+query = '{"stats": [{"type": "weight2", "value": {"min": 60}, "filters": [{"id": "pseudo.pseudo_total_fire_resistance", "value": {"weight": 1}}, {"id": "pseudo.pseudo_total_cold_resistance", "value": {"weight": 1}}]}]}'
+text = 'sum(pseudo.total_fire_res, pseudo.total_cold_res)>=60'
+fidelity = "exact"
+statuses = { "stats.0" = "exact", "stats.0.0" = "exact", "stats.0.1" = "exact" }
+matches = ['{"explicitMods": ["+30% to all Elemental Resistances"]}', '{"explicitMods": ["+20% to all Elemental Resistances", "+10% to Fire Resistance", "+10% to Cold Resistance"]}', '{"explicitMods": ["+60% to Fire Resistance"]}']
+fails = ['{"explicitMods": ["+29% to all Elemental Resistances"]}', '{"explicitMods": ["+20% to all Elemental Resistances", "+10% to Fire Resistance", "+9% to Cold Resistance"]}', '{}']
+
+[[case]]
+name = "a weight the site leaves blank is 1: zh16's 18 and 18, Lori's Lantern's all-resistance line in each total (T52)"
+query = '{"stats": [{"type": "weight2", "value": {"min": 36}, "filters": [{"id": "pseudo.pseudo_total_fire_resistance"}, {"id": "pseudo.pseudo_total_cold_resistance"}]}]}'
+text = 'sum(pseudo.total_fire_res, pseudo.total_cold_res)>=36'
+fidelity = "exact"
+statuses = { "stats.0" = "exact", "stats.0.0" = "exact", "stats.0.1" = "exact" }
+matches = ['{"explicitMods": ["+8% to all Elemental Resistances", "+10% to Fire Resistance", "+10% to Cold Resistance"]}']
+fails = ['{"explicitMods": ["+8% to all Elemental Resistances", "+10% to Fire Resistance", "+9% to Cold Resistance"]}']
+
+[[case]]
+name = "two stats at different weights run, each value at its own"
+query = '{"stats": [{"type": "weight", "value": {"min": 100}, "filters": [{"id": "explicit.stat_3372524247", "value": {"weight": 2}}, {"id": "explicit.stat_3299347043", "value": {"weight": 0.5}}]}]}'
+text = 'sum(2*line("#% to Fire Resistance" source=explicit).arg1, 0.5*line("# to maximum Life" source=explicit).arg1)>=100'
+fidelity = "exact"
+statuses = { "stats.0" = "exact", "stats.0.0" = "exact", "stats.0.1" = "exact" }
+matches = ['{"explicitMods": ["+30% to Fire Resistance", "+80 to maximum Life"]}', '{"explicitMods": ["+50% to Fire Resistance"]}']
+fails = ['{"explicitMods": ["+30% to Fire Resistance", "+78 to maximum Life"]}', '{"explicitMods": ["+80 to maximum Life", "+80 to maximum Life"]}']
+
+[[case]]
+name = "a weighted sum's maximum has one of its stats present beside it, as a stat's own maximum has its line: a sum of nothing meets no bound"
+query = '{"stats": [{"type": "weight", "value": {"max": 10}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 1}}, {"id": "implicit.stat_4220027924", "value": {"weight": 1}}]}]}'
+text = '(line("#% to Fire Resistance" source=implicit) or line("#% to Cold Resistance" source=implicit)) sum(line("#% to Fire Resistance" source=implicit).arg1, line("#% to Cold Resistance" source=implicit).arg1)<=10'
+fidelity = "exact"
+statuses = { "stats.0" = "exact", "stats.0.0" = "exact", "stats.0.1" = "exact" }
+matches = ['{"implicitMods": ["+5% to Fire Resistance"]}', '{"implicitMods": ["+5% to Cold Resistance", "+5% to Fire Resistance"]}']
+fails = ['{}', '{"explicitMods": ["+5% to Fire Resistance"]}', '{"implicitMods": ["+6% to Fire Resistance", "+5% to Cold Resistance"]}']
+
+[[case]]
+name = "a weight of 0, and one past the language's rule for a weight, keep the group unsupported, each with its note: never rounded to fit"
+query = '{"stats": [{"type": "weight", "value": {"min": 10}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 0}}, {"id": "implicit.stat_4220027924", "value": {"weight": 1}}]}, {"type": "weight", "value": {"min": 10}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 10000}}, {"id": "implicit.stat_4220027924", "value": {"weight": 1}}]}, {"type": "weight", "value": {"min": 10}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": -1}}]}]}'
 text = ''
 fidelity = "partial"
-statuses = { "stats.0" = "unsupported", "stats.0.0" = "unsupported", "stats.1" = "unsupported", "stats.1.0" = "unsupported" }
+statuses = { "stats.0" = "unsupported", "stats.0.0" = "unsupported", "stats.0.1" = "unsupported", "stats.1" = "unsupported", "stats.1.0" = "unsupported", "stats.1.1" = "unsupported", "stats.2" = "unsupported", "stats.2.0" = "unsupported" }
+notes = { "stats.0" = ['unsupported whole: its filter "+#% to Fire Resistance" (implicit) is weighted 0, and what the site makes of a weight of 0 or below is unasked'], "stats.1" = ['unsupported whole: its filter "+#% to Fire Resistance" (implicit) is weighted 10000, and a weight has at most four whole digits and four decimals, so between -10000 and 10000'], "stats.2" = ['unsupported whole: its filter "+#% to Fire Resistance" (implicit) is weighted -1, and what the site makes of a weight of 0 or below is unasked'] }
+
+[[case]]
+name = "a weight whose bound over it is no decimal runs, the bound as sent; a per-stat bound is still not run"
+query = '{"stats": [{"type": "weight", "value": {"min": 10}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 3}}]}, {"type": "weight", "value": {"min": 10}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 1, "min": 5}}]}]}'
+text = 'sum(3*line("#% to Fire Resistance" source=implicit).arg1)>=10'
+fidelity = "partial"
+statuses = { "stats.0" = "exact", "stats.0.0" = "exact", "stats.1" = "unsupported", "stats.1.0" = "unsupported" }
+notes = { "stats.1" = ['unsupported whole: its filter "+#% to Fire Resistance" (implicit) carries a bound of its own, a guard with no representation'] }
+matches = ['{"implicitMods": ["+4% to Fire Resistance"]}']
+fails = ['{"implicitMods": ["+3% to Fire Resistance"]}', '{"explicitMods": ["+4% to Fire Resistance"]}']
 
 [[case]]
 name = "the crucible and mercenary groups, a group type no row names, a disabled group"
@@ -1363,7 +1410,7 @@ statuses = { "stats.0" = "exact", "stats.0.0" = "ambiguous", "status" = "listing
 [[case]]
 name = "q4"
 url = "{q4}"
-text = 'category="armour.chest" rarity=rare pseudo.total_life>=50 sum(line(("#% to Fire Resistance" source=explicit) or ("#% to Cold Resistance" source=explicit) or ("#% to Lightning Resistance" source=explicit)).arg1)>=60 holds(line("#% to Fire Resistance" source=explicit), line("#% to Cold Resistance" source=explicit), line("#% to Lightning Resistance" source=explicit))>=2'
+text = 'category="armour.chest" rarity=rare pseudo.total_life>=50 sum(line("#% to Fire Resistance" source=explicit).arg1, line("#% to Cold Resistance" source=explicit).arg1, line("#% to Lightning Resistance" source=explicit).arg1)>=60 holds(line("#% to Fire Resistance" source=explicit), line("#% to Cold Resistance" source=explicit), line("#% to Lightning Resistance" source=explicit))>=2'
 fidelity = "exact"
 statuses = { "stats.1" = "exact", "stats.1.0" = "exact", "stats.2" = "exact", "stats.2.0" = "exact", "stats.2.1" = "exact", "stats.2.2" = "exact", "stats.3" = "exact", "stats.3.0" = "exact", "stats.3.1" = "exact", "stats.3.2" = "exact", "status" = "listing_only", "trade_filters.sale_type" = "disabled", "type_filters.category" = "exact", "type_filters.rarity" = "exact" }
 
@@ -1609,14 +1656,22 @@ matches = ['{"typeLine": "Blighted Map (Tier 13)", "baseType": "Blighted Map (Ti
 fails = ['{"typeLine": "Map (Tier 13)", "baseType": "Map (Tier 13)", "rarity": "Normal"}']
 
 [[case]]
-name = "a scourge stat in a weighted sum is ambiguous (e043, f005: scourge-in-sum)"
+name = "a scourge stat in a weighted sum is summed below nothing, as the site sums it (y15, y16)"
 query = '{"stats": [{"type": "weight2", "value": {"min": 0.5}, "filters": [{"id": "crafted.stat_3372524247", "value": {"weight": 1}}, {"id": "scourge.stat_3372524247", "value": {"weight": 1}}]}]}'
-text = 'sum(line(("#% to Fire Resistance" is:crafted) or ("#% to Fire Resistance" source=scourge)).arg1)>=0.5'
-fidelity = "ambiguous"
-statuses = { "stats.0" = "exact", "stats.0.0" = "exact", "stats.0.1" = "ambiguous" }
-matches = ['{"explicitMods": [{"description": "+10% to Fire Resistance", "flags": {"crafted": true}}]}', '{"scourgeMods": ["+20% to Fire Resistance"]}']
+text = 'sum(line("#% to Fire Resistance" is:crafted).arg1, line("#% to Fire Resistance" source=scourge).arg1)>=0.5'
+fidelity = "exact"
+statuses = { "stats.0" = "exact", "stats.0.0" = "exact", "stats.0.1" = "exact" }
+matches = ['{"explicitMods": [{"description": "+10% to Fire Resistance", "flags": {"crafted": true}}]}', '{"scourgeMods": ["+20% to Fire Resistance"]}', '{"explicitMods": [{"description": "+34% to Fire Resistance", "flags": {"crafted": true}}], "scourgeMods": ["-17% to Fire Resistance"]}']
 fails = ['{"explicitMods": [{"description": "+28% to Fire Resistance", "flags": {"crafted": true}}], "scourgeMods": ["-28% to Fire Resistance"]}']
-others = { "stats.0.1" = { reading = 'sum(line("#% to Fire Resistance" is:crafted).arg1)>=0.5', adds = ["f0"], drops = ["m1"] } }
+
+[[case]]
+name = "a crafted line under its explicit id and its crafted id counts in each, as the site counts it: e043's ring, 28 + 28 - 28 (zf13, zf14; T46, T49)"
+query = '{"stats": [{"type": "weight2", "value": {"min": 0.5}, "filters": [{"id": "explicit.stat_3372524247", "value": {"weight": 1}}, {"id": "crafted.stat_3372524247", "value": {"weight": 1}}, {"id": "scourge.stat_3372524247", "value": {"weight": 1}}]}]}'
+text = 'sum(line("#% to Fire Resistance" source=explicit).arg1, line("#% to Fire Resistance" is:crafted).arg1, line("#% to Fire Resistance" source=scourge).arg1)>=0.5'
+fidelity = "exact"
+statuses = { "stats.0" = "exact", "stats.0.0" = "exact", "stats.0.1" = "exact", "stats.0.2" = "exact" }
+matches = ['{"explicitMods": [{"description": "+28% to Fire Resistance", "flags": {"crafted": true}}], "scourgeMods": ["-28% to Fire Resistance"]}']
+fails = ['{"explicitMods": ["+28% to Fire Resistance"], "scourgeMods": ["-28% to Fire Resistance"]}']
 
 [[case]]
 name = "a key sent null is absent wherever it stands: the query's stats, a filter, a group (the outside review of 8f293ff3)"
@@ -1672,15 +1727,14 @@ matches = ['{"explicitMods": ["+25% to Item Rarity"]}', '{"explicitMods": ["+30%
 fails = ['{"explicitMods": ["+15% to Item Rarity"]}', '{"explicitMods": ["-25% to Item Rarity"]}', '{"explicitMods": ["25% increased Rarity of Items found"]}']
 
 [[case]]
-name = "the trade seat's T5: fire resistance summed at 30, read the other way without the scourge line, which adds and drops"
+name = "the trade seat's T5: fire resistance summed at 30, the scourge line in the sum below nothing as above it, as the site sums it (y15, y16)"
 url = "https://www.pathofexile.com/trade/search/Standard/H4sIAAAAAAAAE52OUQuCQBCE_8s8H1FqCPtXQuLyVlu4VLy1kuP-e5wU-Nzj7Mx8OxFBrS4BFDFOKuMAgh1WJLM5AXSJ0HXi7e5g0IlXnrPRJBN3MkIcCPyevLSih9y_lmVdnIuqqGoYPK1fOL96sfR3BZ2SgZNgb54dqLM-cGZunNCOy9zzv5jG_GZ_U7veQwZQeUypSR_2XspvAQEAAA"
 realm = "pc"
-text = 'league=Standard sum(line(("#% to Fire Resistance" source=explicit) or ("#% to Fire Resistance" source=scourge)).arg1)>=30'
-fidelity = "ambiguous"
-statuses = { "url.league" = "exact", "status" = "listing_only", "stats.1" = "exact", "stats.1.0" = "exact", "stats.1.1" = "ambiguous" }
+text = 'league=Standard sum(line("#% to Fire Resistance" source=explicit).arg1, line("#% to Fire Resistance" source=scourge).arg1)>=30'
+fidelity = "exact"
+statuses = { "url.league" = "exact", "status" = "listing_only", "stats.1" = "exact", "stats.1.0" = "exact", "stats.1.1" = "exact" }
 matches = ['{"explicitMods": ["+35% to Fire Resistance"]}', '{"explicitMods": ["+20% to Fire Resistance"], "scourgeMods": ["+15% to Fire Resistance"]}']
 fails = ['{"explicitMods": ["+35% to Fire Resistance"], "scourgeMods": ["-10% to Fire Resistance"]}', '{"explicitMods": ["+20% to Fire Resistance"]}']
-others = { "stats.1.1" = { reading = 'sum(line("#% to Fire Resistance" source=explicit).arg1)>=30', adds = ["f0"], drops = ["m1"] } }
 
 [[case]]
 name = "the trade seat's T6: blighted maps at tier 14 and up, a Blight-ravaged map at the tier bound no blighted one (x01, x02)"

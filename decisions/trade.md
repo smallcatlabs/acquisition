@@ -18,7 +18,6 @@ What someone would propose and the project declines, each until the trigger it n
 - The outbound translation of a query in the language, and PoE2 on the trade site: not until a user needs a search they typed or an agent wrote sent to the site, or PoE2 trade is in use. Outbound, several ids for one line go as a `count` of at least one (S106).
 - A map tier table for bases naming no tier: not until the owner registers a source (C79).
 - An other reading for a bound on damage per second at 20 % quality: not until a seat or a user measures that band by hand. The figure moves from the site's by more on a faster weapon, so a band of one would understate what the bound puts at stake (#47).
-- User-authored weighted sums beyond a weighted sum of named totals, which is to be built (#316): not until a recorded question that a named total, `sum` and such a sum cannot serve.
 
 ## Retired
 

@@ -39,7 +39,7 @@ fn the_shipped_filters_capture_is_the_manifests() {
 fn c113_the_shipped_catalogue_loads_and_is_its_headers_count() {
     let c = catalogue::catalogue().unwrap();
     assert_eq!(c.version(), CATALOGUE_VERSION);
-    assert_eq!(c.rows().len(), 151);
+    assert_eq!(c.rows().len(), 150);
     let count = |d: Disposition| c.rows().iter().filter(|r| r.disposition == d).count();
     assert_eq!(
         [
@@ -48,7 +48,7 @@ fn c113_the_shipped_catalogue_loads_and_is_its_headers_count() {
             count(Disposition::Unsupported),
             count(Disposition::ListingOnly)
         ],
-        [91, 17, 34, 9]
+        [91, 16, 34, 9]
     );
     // ambiguous: the four defence filters, by the q20 rule measured against
     // the site (`tests/properties.rs`); an eldritch form in a `not`, which
@@ -65,7 +65,6 @@ fn c113_the_shipped_catalogue_loads_and_is_its_headers_count() {
         "stat.text.forms",
         "stat.text.refused",
         "stat.text.wording",
-        "stat.scourge.summed",
         "armour_filters.ar",
         "armour_filters.ev",
         "armour_filters.es",
@@ -134,7 +133,7 @@ fn c113_the_shipped_catalogue_loads_and_is_its_headers_count() {
             .unwrap()
             .rows()
             .len(),
-        151
+        150
     );
 }
 
@@ -534,7 +533,7 @@ fn c113_the_catalogue_loader_refuses_what_a_reviewer_would() {
 /// C119 (what an ambiguous clause risks; retired, its rule and reason at
 /// `trade_translate.rs`): an other reading is an ambiguous row's alone, its placeholders
 /// the ones the translation fills — a `lands` placeholder, the clause's
-/// `{term}`, `{forms}` and `{without}`, never inside quotes — and a
+/// `{term}` and `{forms}`, never inside quotes — and a
 /// `lands` may not write a reading's own.
 #[test]
 fn c119_an_other_reading_is_an_ambiguous_rows_alone() {
@@ -544,7 +543,7 @@ fn c119_an_other_reading_is_an_ambiguous_rows_alone() {
     let ambiguous =
         "disposition = \"ambiguous\"\nnote = \"n\"\nsays = \"s\"\nlands = \"ilvl{bounds}\"";
     let read = Catalogue::parse(&one(&format!(
-        "{ambiguous}\nother = \"({{term}}) or ilvl{{bounds}} -{{forms}} {{without}} {{inside}} {{outside}}\""
+        "{ambiguous}\nother = \"({{term}}) or ilvl{{bounds}} -{{forms}} {{inside}} {{outside}}\""
     )))
     .unwrap();
     assert!(read.rows()[0].other.is_some());
@@ -559,6 +558,15 @@ fn c119_an_other_reading_is_an_ambiguous_rows_alone() {
         CatalogueError::UnknownPlaceholder {
             key: key(),
             placeholder: "least".to_string()
+        }
+    );
+    // a weighted sum is each stat's value, a scourge line among them, and
+    // no reading leaves a line of one out
+    assert_eq!(
+        refused(one(&format!("{ambiguous}\nother = \"{{without}}\""))),
+        CatalogueError::UnknownPlaceholder {
+            key: key(),
+            placeholder: "without".to_string()
         }
     );
     assert_eq!(

@@ -389,7 +389,7 @@ GET describe
 </table>
 </section>
 <section class="block">
-<p class="head"><a href="/<token>/describe?names=trade">trade</a> — each clause a site search can carry, 151 rows</p>
+<p class="head"><a href="/<token>/describe?names=trade">trade</a> — each clause a site search can carry, 150 rows</p>
 </section>
 <section class="block">
 <p class="head"><a href="/<token>/describe?names=not_built">not built, refused by name</a></p>

@@ -78,13 +78,14 @@ fn the_lists_key_is_equal_exactly_where_a_row_means_the_same_row() {
         "a pick moves no row"
     );
     // a line that is read and not run filters nothing, so it is the
-    // same list (a weighted sum over two totals); so does a group of the
-    // form opened
+    // same list (a weighted sum over two totals, one weighted 0); so does
+    // a group of the form opened
     for acts in [
         r#"[{"group":{"kind":"weight"}},
             {"stat":{"id":"pseudo.pseudo_total_fire_resistance","group":"1"}},
             {"stat":{"id":"pseudo.pseudo_total_cold_resistance","group":"1"}},
-            {"edit":{"input":"1.min","text":"60"}}]"#,
+            {"edit":{"input":"1.min","text":"60"}},
+            {"edit":{"input":"2.weight","text":"0"}}]"#,
         r#"[{"heading":{"group":"misc_filters"}}]"#,
     ] {
         assert_eq!(key(&mut world, acts), plain, "{acts}");

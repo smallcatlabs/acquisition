@@ -377,24 +377,26 @@ pub struct ShownLine {
 /// numbers the site's text leaves open all the translation's. A line that
 /// displays as no site stat is read by the same rule over its own group,
 /// `sum(line("<template>" source=<source>).<slot>)`, every number of it
-/// open (`template::compared_slot`, the translation's rule, made by its
-/// writer of a stat's sum, `tree::sum_of_lines`). None where that slot
-/// reads no number of the line.
+/// open, made by the translation's one maker of a stat's value
+/// (`translate::stat_value`). None where that slot reads no number of
+/// the line.
 fn line_value(line: &Line) -> Option<String> {
     let (value, slot) = match trade_value(line) {
         Some(found) => found,
         None => {
             let count = crate::template::slots(&line.template).count;
             let open: Vec<usize> = (1..=count).collect();
-            let slot = crate::template::compared_slot(&line.template, &open)?;
             let group = format!(
                 "line({} source={})",
                 crate::print::quoted_text(&line.template),
                 crate::print::quoted_text(&line.source)
             );
             let query = crate::bind::parse_query(&group).ok()?;
-            let value = crate::tree::sum_of_lines(std::slice::from_ref(query.tree()), &slot)?;
-            (crate::print::print_value(&value), slot)
+            let value = crate::trade::translate::stat_value(query.tree(), &line.template, &open)?;
+            let crate::tree::ValueRef::Sum { slot, .. } = &value else {
+                return None;
+            };
+            (crate::print::print_value(&value), slot.clone())
         }
     };
     line.slots()

@@ -870,8 +870,9 @@ fn c215_a_sum_of_several_values_is_exact_or_undecided_with_its_reason() {
 /// The items a weighed sum's range and its row are asked of: `big`'s
 /// life of 4,999,999,999 and mana of 1, a shield of 1,000,000 that the
 /// largest weight takes to 9,999,999,900, `twin`'s two identical lines
-/// of 10 life, and `six`'s six lines of life, 1 to 6. Every item has an
-/// item level of 84.
+/// of 10 life, `six`'s six lines of life, 1 to 6, and `lantern`'s fire
+/// and cold totals of 18 each, its all-resistance line in both (zh16,
+/// T52). Every item has an item level of 84.
 fn weighed_stash() -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("t1", "T")]), 10);
@@ -906,6 +907,17 @@ fn weighed_stash() -> FactsWriter {
                 "Iron Ring",
                 "Rare",
                 json!({ "explicitMods": (1..=6).map(|n| format!("+{n} to maximum Life")).collect::<Vec<_>>() }),
+            ),
+            item(
+                "lantern",
+                "Lantern",
+                "Iron Ring",
+                "Rare",
+                json!({ "explicitMods": [
+                    "+8% to all Elemental Resistances",
+                    "+10% to Fire Resistance",
+                    "+10% to Cold Resistance",
+                ] }),
             ),
         ],
         20,
@@ -979,6 +991,35 @@ fn c215_a_row_says_the_sum_by_its_text_and_each_occurrence_it_read() {
             .collect()
     };
     let shown = |query: &str, view: Value| shown_in(&s, query, view);
+    // a site's weighted sum of two totals, translated: the row names the
+    // sum by its own text, and under it each total's value and the lines
+    // it read, the all-resistance line, one occurrence both read, once
+    // (zh16's 18 and 18)
+    let trade = json!({ "stats": [{ "type": "weight2", "value": { "min": 36 }, "filters": [
+        { "id": "pseudo.pseudo_total_fire_resistance", "value": { "weight": 1 } },
+        { "id": "pseudo.pseudo_total_cold_resistance", "value": { "weight": 1 } } ] }] });
+    let request: Request = serde_json::from_value(json!({ "query": { "trade": trade } })).unwrap();
+    let a = answer(&load(&s, Some("pc")), &request).unwrap();
+    assert_eq!(a.total.matched, 1, "the lantern alone");
+    let (pieces, _) = acquisition_search::words::row_shows(&a, &a.rows[0]);
+    let seen: Vec<String> = pieces
+        .into_iter()
+        .filter_map(|piece| match piece {
+            acquisition_search::words::RowPiece::Seen(text) => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            "sum(pseudo.total_fire_res, pseudo.total_cold_res) 36",
+            "pseudo.total_fire_res 18",
+            "+8% to all Elemental Resistances (explicit)",
+            "+10% to Fire Resistance (explicit)",
+            "pseudo.total_cold_res 18",
+            "+10% to Cold Resistance (explicit)",
+        ]
+    );
     assert_eq!(
         shown("id:twin", json!({ "rows": { "sort": "sum(2*ilvl)" } })),
         ["sorts by sum(2*ilvl) 168", "ilvl 84"]
