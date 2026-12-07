@@ -1302,6 +1302,8 @@ struct TabInfo<'a> {
     /// The tab half of the game side of the tab and of every item in it,
     /// made once: the name and `public` of the tab C80 chooses.
     game: GameSide,
+    /// A substash's: its tab's GGG type, where its tab is on record.
+    parent_type: Option<String>,
 }
 
 fn tab_infos<'a>(tabs: &'a [PricingTab], realm: Realm, table: &CurrencyTable) -> Vec<TabInfo<'a>> {
@@ -1355,6 +1357,9 @@ fn tab_infos<'a>(tabs: &'a [PricingTab], realm: Realm, table: &CurrencyTable) ->
                 target,
                 chain,
                 game: tab_game_side(kind, tab, game_tab, table),
+                parent_type: (kind == TabKind::Substash)
+                    .then(|| game_tab.map(|p| p.r#type.clone()))
+                    .flatten(),
             }
         })
         .collect()
@@ -1777,6 +1782,10 @@ pub struct Container {
     /// A subject's `league_unknown`: a character whose listing gave no
     /// league.
     pub league_unknown: bool,
+    /// A substash's: its tab's GGG type (`UniqueStash`, `MapStash`, …),
+    /// where its tab is on record; none elsewhere. What the site shows of
+    /// an item in it turns on it ([`crate::site`]).
+    pub parent_type: Option<String>,
 }
 
 /// What the listing state says of one item ([`Frame::item`]): where it
@@ -1816,6 +1825,11 @@ pub struct Frame<'a> {
 }
 
 impl<'a> Frame<'a> {
+    /// The realm the frame is of.
+    pub fn realm(&self) -> Realm {
+        self.realm
+    }
+
     /// The frame of a [`PricingFrame`]: fails only on a currency table this
     /// build cannot load and a realm word it does not know.
     pub fn of(frame: &'a PricingFrame) -> Result<Frame<'a>, ListingError> {
@@ -1880,14 +1894,19 @@ impl<'a> Frame<'a> {
     /// The reading of the container `location_kind` (`stash` or
     /// `character`) `location_id`: what every item in it takes from it.
     pub fn container(&self, location_kind: &str, location_id: &str) -> Container {
-        let (location, chain, game) = if location_kind == "character" {
+        let (location, chain, game, parent_type) = if location_kind == "character" {
             let location = PriceTarget::Character {
                 id: location_id.into(),
             };
-            (location.clone(), vec![location], no_game_side())
+            (location.clone(), vec![location], no_game_side(), None)
         } else {
             match self.tab_by_id.get(location_id).map(|&at| &self.tabs[at]) {
-                Some(info) => (info.target.clone(), info.chain.clone(), info.game.clone()),
+                Some(info) => (
+                    info.target.clone(),
+                    info.chain.clone(),
+                    info.game.clone(),
+                    info.parent_type.clone(),
+                ),
                 // The snapshot's items are at its tabs by construction;
                 // an item that is not is reported, never dropped.
                 None => {
@@ -1895,7 +1914,7 @@ impl<'a> Frame<'a> {
                         realm: self.realm,
                         id: location_id.into(),
                     };
-                    (location.clone(), vec![location], no_game_side())
+                    (location.clone(), vec![location], no_game_side(), None)
                 }
             }
         };
@@ -1909,6 +1928,7 @@ impl<'a> Frame<'a> {
             chain,
             game,
             league_unknown,
+            parent_type,
         }
     }
 

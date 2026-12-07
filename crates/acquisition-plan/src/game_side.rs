@@ -154,15 +154,25 @@ const EXACT: &str = "~price";
 const NEGOTIABLE: &str = "~b/o";
 const SKIP: &str = "~skip";
 
-/// Read one note or tab name. Pure: the text, its source and the shipped
-/// currency table in; one [`GamePrice`] out. Never fails — a text this
-/// cannot read is an outcome, not an error.
-pub fn read(source: Source, text: &str, table: &CurrencyTable) -> GamePrice {
+/// A price text read as far as its amount: the prefix, whether it is
+/// negotiable, the amount as written and as read, and what follows it.
+struct Head<'a> {
+    prefix: &'a str,
+    negotiable: bool,
+    amount_text: &'a str,
+    amount: Amount,
+    after_amount: &'a str,
+}
+
+/// The grammar up to the amount: a [`Head`], or the outcome a text has
+/// before it reaches one — not a price note, `skip`, or invalid naming
+/// why.
+fn head(source: Source, text: &str) -> Result<Head<'_>, GamePrice> {
     let text = text.trim_end();
     if !text.starts_with('~') {
-        return GamePrice::None;
+        return Err(GamePrice::None);
     }
-    let invalid = |why: String| GamePrice::Invalid { why };
+    let invalid = |why: String| Err(GamePrice::Invalid { why });
 
     // The prefix is the text up to the first space (or all of it).
     let (prefix, rest) = match text.split_once(' ') {
@@ -171,9 +181,9 @@ pub fn read(source: Source, text: &str, table: &CurrencyTable) -> GamePrice {
     };
     if prefix == SKIP {
         return match rest {
-            None => GamePrice::Skip,
+            None => Err(GamePrice::Skip),
             Some(more) => match source {
-                Source::TabName => GamePrice::Skip,
+                Source::TabName => Err(GamePrice::Skip),
                 Source::Note => invalid(format!("`{SKIP}` takes nothing; found {more:?} after it")),
             },
         };
@@ -204,9 +214,46 @@ pub fn read(source: Source, text: &str, table: &CurrencyTable) -> GamePrice {
             "the amount is empty — what the dialog leaves after an invalid entry".into(),
         );
     }
-    let amount = match amount_text.parse::<Amount>() {
-        Ok(a) => a,
-        Err(e) => return invalid(e.to_string()),
+    match amount_text.parse::<Amount>() {
+        Ok(amount) => Ok(Head {
+            prefix,
+            negotiable,
+            amount_text,
+            amount,
+            after_amount,
+        }),
+        Err(e) => invalid(e.to_string()),
+    }
+}
+
+/// Whether a tab name's amount is a lot ratio (T11): the one reason
+/// [`read`] calls a tab name invalid for its amount's shape, told apart
+/// by type where [`GamePrice::Invalid`] carries it as words. A ratio is
+/// one whatever word follows it, as [`read`] refuses it before the word.
+pub fn tab_name_is_ratio(text: &str) -> bool {
+    matches!(
+        head(Source::TabName, text),
+        Ok(Head {
+            amount: Amount::Ratio { .. },
+            ..
+        })
+    )
+}
+
+/// Read one note or tab name. Pure: the text, its source and the shipped
+/// currency table in; one [`GamePrice`] out. Never fails — a text this
+/// cannot read is an outcome, not an error.
+pub fn read(source: Source, text: &str, table: &CurrencyTable) -> GamePrice {
+    let invalid = |why: String| GamePrice::Invalid { why };
+    let Head {
+        prefix,
+        negotiable,
+        amount_text,
+        amount,
+        after_amount,
+    } = match head(source, text) {
+        Ok(head) => head,
+        Err(outcome) => return outcome,
     };
     if source == Source::TabName && matches!(amount, Amount::Ratio { .. }) {
         return invalid(format!(

@@ -144,6 +144,23 @@ fn c69_a_ratio_is_a_price_in_a_note_and_invalid_in_a_tab_name() {
             matches!(&tab(text), GamePrice::Invalid { why } if why.contains("in a tab name is invalid")),
             "{text:?} as a tab name"
         );
+        // told apart by type, whatever word follows the ratio
+        assert!(tab_name_is_ratio(text), "{text:?}");
+        assert!(tab_name_is_ratio(&format!("{text} (Remove-only)")));
+        assert!(tab_name_is_ratio(&text.replace("chaos", "nosuchword")));
+    }
+    // a name that is no ratio is none, valid or invalid
+    for text in [
+        "~price 5 chaos",
+        "~b/o 1.5 divine",
+        "~skip",
+        "~price  chaos",
+        "~price 5/0 chaos",
+        "~c/o 5/2 chaos",
+        "Dump",
+        "",
+    ] {
+        assert!(!tab_name_is_ratio(text), "{text:?}");
     }
     // The grammar does not know that the dialog refuses a ratio for
     // `~b/o` (T12); what it means is the consumer's rule.

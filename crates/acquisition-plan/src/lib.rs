@@ -27,6 +27,8 @@
 //!   asks of the items it holds.
 //! - [`mod@pricing`]: the pricing verbs as every frontend asks them (C46).
 //! - [`mod@shop`]: `shop render` (C74, C72).
+//! - [`mod@site`]: what the seller's item search shows of an item from
+//!   its place (C117), which the search asks of each item it holds.
 //!
 //! # As built
 //!
@@ -207,6 +209,7 @@ pub use pricing::DEFAULT_LEAGUE;
 #[path = "../unit/tests/real_scale_fixture.rs"]
 pub(crate) mod real_scale_fixture;
 pub mod shop;
+pub mod site;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU64;
