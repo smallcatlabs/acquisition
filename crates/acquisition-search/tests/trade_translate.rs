@@ -495,8 +495,8 @@ fn worked_by_hand(case: &Case) {
 /// count's route returning exactly those items. The trade seat's T5 is a
 /// row of its own, the sum with and without its scourge line; T4's rarity
 /// carries none, 3.30 spelling its `reduced` form under a minimum in one
-/// word, t30's `per # Strength` holding that form; T6's blighted maps carry
-/// none, a Blight-ravaged map being no blighted one.
+/// word, t30's `per # Strength` holding that form; T6's tier bound carries
+/// one that moves none of its maps, each naming its tier.
 #[test]
 fn c119_an_ambiguous_clause_says_what_its_other_reading_adds_and_drops() {
     let mut read = 0;
