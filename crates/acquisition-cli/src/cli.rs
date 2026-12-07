@@ -877,8 +877,8 @@ pub(crate) enum StoreCmd {
     /// stopped with `acq daemon stop`, another command is let finish). A
     /// store whose files
     /// are all gone: log in (`acq auth`), `acq daemon stop`, move aside
-    /// the facts file the login made with its `-wal` and `-shm` (the
-    /// answer names them), then restore. `--json` is the document:
+    /// both files the login made, the facts and the intent, each with its
+    /// `-wal` and `-shm` (the answer names them), then restore. `--json` is the document:
     /// `restored`, `standing` with what to move aside, `absent` (what the
     /// backup holds none of) and the `manifest`.
     Restore {

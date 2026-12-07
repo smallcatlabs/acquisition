@@ -30,8 +30,9 @@
 //!   a copy written beside another file's log would take that log's
 //!   frames at its next open. Run again, a restore puts back what is still
 //!   lacking. It writes no index entry: a store whose files are all gone
-//!   is logged into first, and the facts file the login made is moved
-//!   aside before the restore.
+//!   is logged into first, and both files the login made, the facts and
+//!   the intent, are moved aside with their `-wal` and `-shm` before the
+//!   restore.
 //! - **C193** (a frontend's writes of the facts go through one door in
 //!   the verbs crate, which refuses while a daemon is live): a restore
 //!   writes facts, so for its whole length it holds the world lock a

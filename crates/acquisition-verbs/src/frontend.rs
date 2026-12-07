@@ -391,6 +391,32 @@ impl Frontend {
         shell.with_environment(&env, command)
     }
 
+    /// What a reader says where the store lists no league of `username`'s
+    /// items (#480): what the store holds now, and the two steps that fill
+    /// it in their order, each a whole command naming the account and run
+    /// in this frontend's world as [`Frontend::act`]'s are: a first sync
+    /// policy ([`first_policy_words`], the line a refusal for want of one
+    /// prints), which names the leagues to keep, then a refresh of its
+    /// league ([`first_refresh_words`]), which fetches them. It claims
+    /// nothing about what was done before or which step is missing, so it
+    /// is true of an account with no policy, of one with a policy and no
+    /// refresh, and of one whose fetches found nothing a league holds.
+    pub fn no_league_held(&self, username: &str) -> String {
+        let shell = Shell::of_environment();
+        let line = |words: Vec<String>| {
+            let words: Vec<String> = words.iter().map(|w| shell.quoted(w)).collect();
+            self.command_in(shell, &words.join(" "))
+        };
+        format!(
+            "This store holds no league of items for {username}. A sync policy names the \
+             leagues to keep and a refresh fetches them, each a command from a terminal, in \
+             this order: `{}`, which writes a first policy keeping {FIRST_LEAGUE} where none is \
+             stored, then `{}`, which says when it ends what is left to fetch.",
+            line(first_policy_words(username)),
+            line(first_refresh_words(username)),
+        )
+    }
+
     /// What a no-daemon refusal's `next` says ([`Act::StartDaemon`]).
     pub(crate) fn next(&self) -> String {
         self.act(Act::StartDaemon)
@@ -438,6 +464,52 @@ impl Frontend {
             self.command_in(shell, &command)
         )
     }
+}
+
+/// The sync policy a first `acq policy set` printed for a person writes:
+/// [`FIRST_LEAGUE`] of [`FIRST_REALM`], every tab and character, kept an
+/// hour. A shape hint for humans; the planner's strict parse is the
+/// authority.
+pub const POLICY_EXAMPLE: &str = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}"#;
+
+/// The realm and the league [`POLICY_EXAMPLE`] keeps, which a person's
+/// first refresh fetches ([`first_refresh_words`]).
+pub const FIRST_REALM: &str = "pc";
+pub const FIRST_LEAGUE: &str = "Standard";
+
+/// `name` and `value` as a command line's words: one word, `=` joined,
+/// where the value opens with a hyphen, so it is never read as a flag.
+pub fn option_words(name: &str, value: &str) -> Vec<String> {
+    match value.starts_with('-') {
+        true => vec![format!("{name}={value}")],
+        false => vec![name.to_string(), value.to_string()],
+    }
+}
+
+/// The words of a first `acq policy set` as `account`: the create-only
+/// form (`--if-revision 0`, which lands only where no policy is stored),
+/// then [`POLICY_EXAMPLE`] as one word. A line that names neither could
+/// replace a policy, and is refused with two accounts known.
+pub fn first_policy_words(account: &str) -> Vec<String> {
+    [
+        vec!["acq".to_string(), "policy".into(), "set".into()],
+        option_words("--account", account),
+        vec!["--if-revision".into(), "0".into(), POLICY_EXAMPLE.into()],
+    ]
+    .concat()
+}
+
+/// The words of the refresh that fetches what [`first_policy_words`]
+/// keeps, as `account`: its policy compiled and applied now, the realm
+/// and the league named.
+pub fn first_refresh_words(account: &str) -> Vec<String> {
+    [
+        vec!["acq".to_string(), "refresh".into(), "--apply".into()],
+        option_words("--account", account),
+        option_words("--realm", FIRST_REALM),
+        option_words("--league", FIRST_LEAGUE),
+    ]
+    .concat()
 }
 
 /// An act only a person may take, which a refusal's `next` says

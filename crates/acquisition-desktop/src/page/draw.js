@@ -14,7 +14,8 @@
 // types in is never replaced under them. A form that makes no query says
 // its refusal under the line of the input it names and dims the rows the
 // page keeps. What a list says of itself is one notice over it, out of
-// what scrolls: a drawn list's sentences, or the one a refusal carries. The list's rows are held under one key and let go when an
+// what scrolls: the store's own sentence where the document has one, then a
+// drawn list's sentences or the one a refusal carries. The list's rows are held under one key and let go when an
 // answer carries another; a row the answer reveals is scrolled into view
 // only where it is out of view.
 //
@@ -530,16 +531,17 @@ const Drawer = (() => {
   function list(doc) {
     const pane = $('list-pane');
     const body = doc.body;
-    $('choose').hidden = !body.choose;
-    $('list').hidden = Boolean(body.choose);
+    // what the store says of itself, whatever body stands: in the leagues'
+    // place where they are chosen, else first over the list
+    const notice = doc.notice === undefined ? [] : [doc.notice];
+    $('choose').hidden = body !== 'choose';
+    $('list').hidden = body === 'choose';
     pane.classList.toggle('refused', body.refused !== undefined);
-    if (body.choose) says([]);
-    if (body.refused) says([body.refused.says]);
-    if (body.drawn) says(body.drawn.says);
-    if (body.choose) {
-      // where the store lists no league, the document's sentence stands
-      // in the leagues' place
-      const head = body.choose.says ?? 'Choose a league:';
+    if (body === 'choose') says([]);
+    if (body.refused) says([...notice, body.refused.says]);
+    if (body.drawn) says([...notice, ...body.drawn.says]);
+    if (body === 'choose') {
+      const head = doc.notice ?? 'Choose a league:';
       $('choose').replaceChildren(make('p', null, head), ...doc.leagues.map((league) => {
         const button = make('button', null, leagueWords(league));
         button.type = 'button';
@@ -602,7 +604,7 @@ const Drawer = (() => {
   // asked for again with each answer.
   function card(doc) {
     const into = $('card');
-    if (doc.body.choose) {
+    if (doc.body === 'choose') {
       into.replaceChildren();
       cardDrawn = null;
       return;
@@ -645,7 +647,7 @@ const Drawer = (() => {
 
   function status(doc) {
     const drawn = doc.body.drawn;
-    if (doc.body.choose) {
+    if (doc.body === 'choose') {
       $('counted').textContent = '';
       $('query').textContent = '';
     } else if (drawn) {

@@ -425,46 +425,106 @@ fn a_picked_items_card_draws_its_blocks_by_kind_and_its_art_once_loaded() {
     );
 }
 
-/// The account a first run logs in as, and the sentence its window says
-/// where the store lists no league: the verbs' first step, in the
-/// program's own spelling.
+/// The account a first run logs in as.
 const NEWCOMER: &str = "Newcomer#1";
-const NOTHING_FETCHED: &str = "Nothing has been fetched for Newcomer#1 yet: a refresh fetches \
-                               the leagues a sync policy names, so declare one first with \
-                               `acq policy set`.";
+
+/// What the window over [`NEWCOMER`] says where the store under `root`
+/// lists no league of its items, its commands printed for a POSIX shell
+/// in that world: what the store holds, then the two steps that fill it,
+/// each a whole command naming the account.
+fn no_league_held(root: &std::path::Path) -> (String, [String; 2]) {
+    use acquisition_search::answer::posix_quoted;
+    let world = |command: &str| {
+        format!(
+            "ACQ_PROVIDER=mock ACQ_STORE_DIR={} {command}",
+            posix_quoted(&root.display().to_string())
+        )
+    };
+    let lines = [
+        world(
+            r#"acq policy set --account 'Newcomer#1' --if-revision 0 '{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}'"#,
+        ),
+        world("acq refresh --apply --account 'Newcomer#1' --realm pc --league Standard"),
+    ];
+    let sentence = format!(
+        "This store holds no league of items for Newcomer#1. A sync policy names the leagues \
+         to keep and a refresh fetches them, each a command from a terminal, in this order: \
+         `{}`, which writes a first policy keeping Standard where none is stored, then `{}`, \
+         which says when it ends what is left to fetch.",
+        lines[0], lines[1]
+    );
+    (sentence, lines)
+}
 
 /// A first run (#480): after a mock login and nothing else, the window
 /// opens over the account, and where the leagues to choose from would
-/// stand, its document and its page say that nothing has been fetched and
-/// what a person runs to fetch. An account with a league held says
-/// nothing there, and its page asks for a league to be chosen.
+/// stand, its document and its page say that the store holds no league of
+/// its items and the two steps that fill it, each a command that runs as
+/// printed: the first writes a policy, after which the store still holds
+/// no league and the window says the same, and the second fetches, after
+/// which the window lists the league and says nothing of the store. An
+/// account with a league held says nothing there, and its page asks for a
+/// league to be chosen. The commands are printed for a POSIX shell
+/// (`ACQ_SHELL`), and run by one where there is one.
 #[test]
-fn a_login_alone_opens_the_window_saying_nothing_is_fetched_and_what_fetches() {
+fn a_login_alone_opens_the_window_saying_what_the_store_holds_and_the_steps_that_fill_it() {
     let scratch = harness::scratch("login-alone");
     let base = scratch.0.clone();
+    let root = base.join("store");
     let acq = harness::sibling(harness::exe(), "acq");
     let (_daemon, _) = harness::start_daemon(&acq, &harness::acqd_beside(&acq), &base);
     harness::login(&acq, &base, Some(NEWCOMER), &[]);
-    let desk = harness::start_as(&base.join("store"), NEWCOMER, &[]);
+    let posix = [("ACQ_SHELL", "posix")];
+    let (sentence, lines) = no_league_held(&root);
+    let desk = harness::start_as(&root, NEWCOMER, &[], &posix);
     let document = desk.ask(&json!({ "address": "" }));
     assert_eq!(document["leagues"], json!([]), "{document}");
-    assert_eq!(
-        document["body"],
-        json!({ "choose": { "says": NOTHING_FETCHED } })
-    );
+    assert_eq!(document["body"], json!("choose"), "{document}");
+    assert_eq!(document["notice"], json!(sentence), "{document}");
     let chooser = "document.getElementById('choose')";
     let mut page = Page::blank(&harness::profile_of(&scratch));
     page.navigate(&desk.url);
     page.cdp.until(&format!("!{chooser}.hidden"));
     assert_eq!(
         page.cdp.eval(&format!("{chooser}.textContent")),
-        json!(NOTHING_FETCHED)
+        json!(sentence)
     );
+    drop(desk);
+
+    // each step as printed, by a POSIX shell with this build's `acq` first
+    // on its path: the policy written, the store still holding no league
+    // and the window saying so, then the fetch, after which it lists one
+    if cfg!(unix) {
+        let run = |line: &str| {
+            let out = harness::printed_posix(&base, line)
+                .output()
+                .expect("running sh");
+            assert_eq!(out.status.code(), Some(0), "{line}: {out:?}");
+        };
+        run(&lines[0]);
+        let desk = harness::start_as(&root, NEWCOMER, &[], &posix);
+        let document = desk.ask(&json!({ "address": "" }));
+        assert_eq!(document["leagues"], json!([]), "{document}");
+        assert_eq!(document["notice"], json!(sentence), "{document}");
+        drop(desk);
+        run(&lines[1]);
+        let desk = harness::start_as(&root, NEWCOMER, &[], &posix);
+        let document = desk.ask(&json!({ "address": "" }));
+        assert!(
+            document["leagues"]
+                .as_array()
+                .unwrap()
+                .contains(&json!({ "realm": "pc", "name": "Standard", "shown": false })),
+            "{document}"
+        );
+        assert!(document.get("notice").is_none(), "{document}");
+    }
 
     let held = harness::world("league-held");
     let desk = harness::start(&held.0, &[]);
     let document = desk.ask(&json!({ "address": "" }));
-    assert_eq!(document["body"], json!({ "choose": {} }));
+    assert_eq!(document["body"], json!("choose"));
+    assert!(document.get("notice").is_none(), "{document}");
     page.navigate(&desk.url);
     page.cdp.until(&format!(
         "!{chooser}.hidden && {chooser}.querySelectorAll('button').length > 0"

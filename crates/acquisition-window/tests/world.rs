@@ -13,8 +13,9 @@ pub mod seeded;
 pub const NOW: i64 = 1_800_000_000;
 
 /// The sentence every ask of a test is given for a store that lists no
-/// league: the program's words, which the window says as given.
-pub const NOTHING_FETCHED: &str = "Nothing <b>fetched</b> for this account: fetch first.";
+/// league of the account's items: the program's words, which the window
+/// says as given.
+pub const NO_LEAGUE_HELD: &str = "No league <b>held</b> for this account: fill it first.";
 
 pub struct World {
     _dir: tempfile::TempDir,
@@ -67,13 +68,31 @@ pub fn world_with(more: Vec<seeded::Response>) -> World {
 /// An account that has logged in and done nothing else, as a login
 /// leaves it: its facts holding its profile alone, and its intent file
 /// made and holding nothing; opened as [`world`]'s are.
-pub fn nothing_fetched() -> World {
+pub fn logged_in_alone() -> World {
+    alone_with(Vec::new())
+}
+
+/// An account whose one fetch after its login was a character listing
+/// that found none: the store holds a fetch and no league of its items.
+pub fn no_character_found() -> World {
+    alone_with(vec![seeded::Response {
+        endpoint: Endpoint::Characters {
+            realm: seeded::PC.into(),
+        },
+        body: serde_json::json!({ "characters": [] }),
+        age: 0,
+    }])
+}
+
+/// Alice alone, her facts her profile and `responses`, her intent file
+/// made and holding nothing.
+fn alone_with(responses: Vec<seeded::Response>) -> World {
     let dir = tempfile::tempdir().unwrap();
     let mut alone = seeded::Seeded::owner()
         .alone(seeded::ALICE)
         .without_intent()
         .without_saved();
-    alone.accounts[0].responses.clear();
+    alone.accounts[0].responses = responses;
     let mock = alone.write(dir.path(), NOW - 3600);
     drop(Annotations::open_for(&mock, seeded::ALICE_UUID).unwrap());
     let facts = account_path(&mock, seeded::ALICE);
@@ -91,7 +110,7 @@ impl World {
     pub fn ask(&mut self, ask: &str) -> Document {
         let ask: Ask = serde_json::from_str(ask).unwrap_or_else(|e| panic!("{ask}: {e}"));
         self.window
-            .ask(&self.store, &self.intent, &ask, NOW, NOTHING_FETCHED)
+            .ask(&self.store, &self.intent, &ask, NOW, NO_LEAGUE_HELD)
             .unwrap()
     }
 

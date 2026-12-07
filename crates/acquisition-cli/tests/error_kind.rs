@@ -355,10 +355,18 @@ fn a_login_makes_both_of_its_accounts_files_and_a_refused_open_leaves_it_standin
         .unwrap_or_else(|e| panic!("stdout after the link is not one document ({e}): {rest}"));
     assert_eq!(status["login_ok"], json!("Alice"), "{status}");
     assert_eq!(stderr.lines().count(), 1, "{stderr}");
+    // the note says the login stands, then the staged cause: the file of
+    // what is set by hand, named, could not be opened
+    let cause = stderr
+        .strip_prefix(
+            "note: the login stands, but the store of Alice was not opened to make its files: ",
+        )
+        .unwrap_or_else(|| panic!("{stderr}"));
     assert!(
-        stderr.starts_with(
-            "note: the login stands, but the store of Alice was not opened to make its files: "
-        ),
+        cause.starts_with(
+            "the file that keeps what you set by hand (prices, the sync policy, saved searches) \
+             could not be read or written ("
+        ) && cause.contains(&intent.display().to_string()),
         "{stderr}"
     );
     assert!(intent.is_dir(), "the refused open left what it found");

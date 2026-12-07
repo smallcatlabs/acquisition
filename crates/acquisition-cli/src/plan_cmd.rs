@@ -87,26 +87,6 @@ use acquisition_search::words::plural;
 /// The channel every intent write from this binary is stamped with (C65).
 pub(crate) const WRITTEN_VIA: &str = "cli";
 
-/// A shape hint for humans; the planner's strict parse is the authority.
-pub(crate) const POLICY_EXAMPLE: &str = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}"#;
-
-/// A printed first `acq policy set`: as `account`, the create-only form
-/// (`--if-revision 0`, which lands only where no policy is stored), then
-/// the JSON as one word, every word quoted for the shell it will be
-/// pasted into (C156; a pipe on Windows corrupts every character past
-/// ASCII under Windows PowerShell 5.1). A line that names neither could
-/// replace a policy, and is refused with two accounts known.
-pub(crate) fn policy_set_line(account: &str, json: &str) -> String {
-    crate::terminal::printed_line(
-        &[
-            vec!["acq".to_string(), "policy".into(), "set".into()],
-            crate::terminal::option_words("--account", account),
-            vec!["--if-revision".into(), "0".into(), json.to_string()],
-        ]
-        .concat(),
-    )
-}
-
 /// Groups of this many entities or fewer are listed one per line; larger
 /// groups are counted (the ruling's threshold; `--expand` lists every one).
 const LIST_UP_TO: usize = 10;
@@ -131,7 +111,9 @@ pub fn policy_show(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
         None => {
             println!(
                 "no sync policy is set — write one with `{}`",
-                policy_set_line(account.username(), POLICY_EXAMPLE)
+                crate::terminal::printed_line(&acquisition_verbs::frontend::first_policy_words(
+                    account.username()
+                ))
             )
         }
         Some(shown) => {
@@ -2025,7 +2007,7 @@ mod tests {
     };
 
     fn example() -> Value {
-        serde_json::from_str(POLICY_EXAMPLE).unwrap()
+        serde_json::from_str(acquisition_verbs::frontend::POLICY_EXAMPLE).unwrap()
     }
 
     /// A plan with no store behind it, compiled through the layer.

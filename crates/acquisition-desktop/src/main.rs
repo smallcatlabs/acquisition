@@ -35,11 +35,14 @@
 //!   window itself to stand there; with none it opens on the leagues to
 //!   choose from (no league is remembered: `decisions/frontends.md`, "Not
 //!   doing").
-//! - **Nothing fetched is said** (#480): where the store lists no league
-//!   for the account, a document carries one sentence in the leagues'
-//!   place, made once at the start from the verbs' first step in this
-//!   program's spelling (`acquisition_verbs::ways::nothing_fetched`,
-//!   [`Spelled`]) and handed to every ask, as its time is.
+//! - **What the store holds is said** (#480): where the store lists no
+//!   league of the account's items, every document carries one sentence
+//!   (`acquisition_window::Document::notice`), made once at the start by
+//!   the verbs in this program's world
+//!   (`acquisition_verbs::frontend::Frontend::no_league_held`): what the
+//!   store holds, and the two commands that fill it, each run as printed
+//!   from a terminal, as a refusal's `next` is. It is handed to every
+//!   ask, as its time is.
 //! - **The tables are loaded as the program starts**
 //!   (`acquisition_window::find::warm`), on a thread beside the
 //!   opening of the account: the first ask of a finder waits for none.
@@ -161,14 +164,13 @@ struct Held {
 }
 
 /// What the routes share: what every ask reads, whether a page is there
-/// ([`launch::Presence`]), and what a document says where the store lists
-/// no league for the account, made once at the start
-/// ([`acquisition_verbs::ways::nothing_fetched`], in this program's
-/// spelling, as its refusals are).
+/// ([`launch::Presence`]), and what a document says of the store where it
+/// lists no league of the account's items, made once at the start
+/// (`Frontend::no_league_held`).
 struct Shared {
     held: Mutex<Held>,
     presence: launch::Presence,
-    nothing_fetched: String,
+    no_league_held: String,
 }
 
 type Desk = Arc<Shared>;
@@ -181,7 +183,7 @@ async fn run(args: Args) -> Result<()> {
     let frontend = Frontend::human(VIA)?;
     let account = frontend.account(args.account.as_deref())?;
     let opened = account.open_read_only()?;
-    let nothing_fetched = acquisition_verbs::ways::nothing_fetched(account.username(), &Spelled);
+    let no_league_held = frontend.no_league_held(account.username());
     let league = match &args.league {
         Some(name) => Some(League::read(&args.realm, name).with_context(|| {
             format!(
@@ -209,7 +211,7 @@ async fn run(args: Args) -> Result<()> {
                     &opened.intent,
                     &ask,
                     acquisition_store::now(),
-                    &nothing_fetched,
+                    &no_league_held,
                 )?
                 .address
         }
@@ -218,7 +220,7 @@ async fn run(args: Args) -> Result<()> {
     let desk: Desk = Arc::new(Shared {
         held: Mutex::new(Held { window, opened }),
         presence: launch::Presence::new(),
-        nothing_fetched,
+        no_league_held,
     });
     let presence = desk.presence.clone();
     let listener = acquisition_loopback::bind().await?;
@@ -291,7 +293,7 @@ async fn ask(State(desk): State<Desk>, body: Bytes) -> Response {
             &opened.intent,
             &ask,
             acquisition_store::now(),
-            &desk.nothing_fetched,
+            &desk.no_league_held,
         )
     })
     .await;

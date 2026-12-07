@@ -13,7 +13,7 @@ use serde_json::json;
 
 use crate::cli::Cli;
 use crate::daemon_cmd::mismatch_words;
-use crate::{plan_cmd, saved_cmd, search_cmd};
+use crate::{saved_cmd, search_cmd};
 
 /// The failure was already printed in the command's own output format (a
 /// failed job's `--json` outcome); main only sets the exit code.
@@ -84,7 +84,7 @@ impl acquisition_verbs::ways::Spelling for Spelled {
             // the create-only example, every word quoted for the shell
             Verb::FirstPolicy { account } => format!(
                 ", e.g. `{}`",
-                plan_cmd::policy_set_line(account, plan_cmd::POLICY_EXAMPLE)
+                printed_line(&acquisition_verbs::frontend::first_policy_words(account))
             ),
         }
     }
@@ -294,13 +294,9 @@ pub(crate) fn policy_show_words(account: &str) -> Vec<String> {
 /// A scope option and its value as the words of a printed command: two
 /// words, or one, `--league=-L`, where the value starts with `-`, which
 /// the parser would otherwise read as an option of its own. Quoted after,
-/// as every word is ([`printed_line`]).
-pub(crate) fn option_words(name: &str, value: &str) -> Vec<String> {
-    match value.starts_with('-') {
-        true => vec![format!("{name}={value}")],
-        false => vec![name.to_string(), value.to_string()],
-    }
-}
+/// as every word is ([`printed_line`]). The verbs' one rule, which the
+/// lines they print for a person take too.
+pub(crate) use acquisition_verbs::frontend::option_words;
 
 /// C42: `--max-requests N` where a next step carries a budget, nothing
 /// where it carries none.

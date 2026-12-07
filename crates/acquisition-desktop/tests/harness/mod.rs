@@ -143,6 +143,26 @@ pub fn command(world: &Path, args: &[&str]) -> Command {
     cmd
 }
 
+/// A whole line the window prints for a person to run, as they paste it
+/// into a POSIX shell (`sh -c`, the line as written), with the `acq` this
+/// build wrote beside the program first on the path, under the isolation
+/// of `base` (the world at `base/store`): the line may set variables
+/// before `acq` (C156). The CLI's harness holds the other shells' runners;
+/// the window's lines are printed for POSIX where a test declares it.
+pub fn printed_posix(base: &Path, line: &str) -> Command {
+    let bin = sibling(exe(), "acq");
+    let bin = bin.parent().expect("acq has a directory");
+    let path = std::env::join_paths(std::iter::once(bin.to_path_buf()).chain(
+        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()),
+    ))
+    .expect("joining PATH");
+    let mut cmd = Command::new("sh");
+    cmd.arg("-c").arg(line);
+    isolate(&mut cmd, base);
+    cmd.env("PATH", path);
+    cmd
+}
+
 /// `acq-desktop` running `--no-window`, the test owning its process: the
 /// URL it printed first on stdout, and the address and token read from
 /// it.
@@ -158,15 +178,17 @@ pub struct Desktop {
 /// the world at `world`, and read the URL it prints: no wait but the hang
 /// ceiling (C137).
 pub fn start(world: &Path, more: &[&str]) -> Desktop {
-    start_as(world, ACCOUNT, more)
+    start_as(world, ACCOUNT, more, &[])
 }
 
-/// [`start`], the window over `account`.
-pub fn start_as(world: &Path, account: &str, more: &[&str]) -> Desktop {
+/// [`start`], the window over `account`, with `env` set last on its
+/// command.
+pub fn start_as(world: &Path, account: &str, more: &[&str], env: &[(&str, &str)]) -> Desktop {
     use std::io::BufRead as _;
     let mut args = vec!["--no-window", "--account", account];
     args.extend(more);
     let child = command(world, &args)
+        .envs(env.iter().copied())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
         .spawn()

@@ -1,21 +1,19 @@
 //! What each act leaves: the state, and the document of it.
 
 use acquisition_store::{Endpoint, FactsWriter};
-use acquisition_window::document::{Body, Choose, Control, Refused, Row};
+use acquisition_window::document::{Body, Control, Refused, Row};
 use serde_json::json;
 
-use crate::world::{NOTHING_FETCHED, NOW, drawn, list, seeded, standard, state, world};
+use crate::world::{NO_LEAGUE_HELD, NOW, drawn, list, seeded, standard, state, world};
 
 #[test]
 fn a_window_in_no_league_lists_the_leagues_and_draws_nothing_until_one_is_chosen() {
     let mut world = world();
     let opened = world.ask("{}");
-    // a store that lists a league says nothing in their place
-    assert!(
-        matches!(&opened.body, Body::Choose(Choose { says: None })),
-        "{:?}",
-        opened.body
-    );
+    assert!(matches!(opened.body, Body::Choose), "{:?}", opened.body);
+    // a store that lists a league says nothing of itself
+    let said = serde_json::to_value(&opened).unwrap();
+    assert!(said.get("notice").is_none(), "{said}");
     let leagues: Vec<(&str, &str, bool)> = opened
         .leagues
         .iter()
@@ -96,29 +94,48 @@ fn a_window_in_no_league_lists_the_leagues_and_draws_nothing_until_one_is_chosen
     }
 }
 
-/// An account that has logged in and done nothing else (#480): the store
-/// lists no league, so the window in no league says the sentence it is
-/// given in their place, as given, and one asked to stand in a league
-/// says it first over its empty list; an account with a league held says
-/// none (above).
+/// A store that lists no league of the account's items (#480): an
+/// account that has logged in and done nothing else, and one whose only
+/// fetch was a character listing that found none. Whatever stands in the
+/// list's place (the leagues to choose from, an empty list, a search
+/// refused for a text its input cannot read), the document says the
+/// sentence it is given, as given, once; an account with a league held
+/// says none (above).
 #[test]
-fn a_store_that_lists_no_league_says_the_sentence_given_in_their_place() {
-    let mut world = crate::world::nothing_fetched();
-    let opened = world.ask("{}");
-    assert!(opened.leagues.is_empty(), "{:?}", opened.leagues);
-    match &opened.body {
-        Body::Choose(choose) => assert_eq!(choose.says.as_deref(), Some(NOTHING_FETCHED)),
-        other => panic!("not in a league: {other:?}"),
+fn a_store_that_lists_no_league_says_the_sentence_given_whatever_stands_in_the_lists_place() {
+    use crate::world::{logged_in_alone, no_character_found};
+    let worlds = [
+        (logged_in_alone(), "a login alone"),
+        (no_character_found(), "a character listing that found none"),
+    ];
+    for (mut world, what) in worlds {
+        let opened = world.ask("{}");
+        assert!(opened.leagues.is_empty(), "{what}: {:?}", opened.leagues);
+        let stood = world.after(&standard(), "[]");
+        let refused = world.after(
+            &standard(),
+            r#"[{"edit":{"input":"misc_filters.ilvl.min","text":"seventy"}}]"#,
+        );
+        for (document, body) in [
+            (&opened, "choose"),
+            (&stood, "drawn"),
+            (&refused, "refused"),
+        ] {
+            let said = serde_json::to_value(document).unwrap();
+            let stands = match &said["body"] {
+                serde_json::Value::String(word) => word.as_str(),
+                serde_json::Value::Object(one) => one.keys().next().unwrap().as_str(),
+                other => panic!("{other}"),
+            };
+            assert_eq!(stands, body, "{what}: {said}");
+            assert_eq!(said["notice"], NO_LEAGUE_HELD, "{what}, {body}: {said}");
+            assert_eq!(
+                said.to_string().matches(NO_LEAGUE_HELD).count(),
+                1,
+                "{what}, {body}: said once: {said}"
+            );
+        }
     }
-    let stood = world.after(
-        &opened.address,
-        r#"[{"league":{"realm":"pc","name":"Standard"}}]"#,
-    );
-    assert!(stood.leagues.is_empty(), "{:?}", stood.leagues);
-    assert_eq!(
-        drawn(&stood).says,
-        [NOTHING_FETCHED, acquisition_window::window::NO_MATCH]
-    );
 }
 
 #[test]

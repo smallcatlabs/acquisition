@@ -43,6 +43,15 @@ pub struct Document {
     /// name order (`Store::leagues_held`): what a person chooses where
     /// the window stands from.
     pub leagues: Vec<LeagueChoice>,
+    /// What the store says of itself, whatever stands in the list's
+    /// place: where it lists no league of the account's items, the one
+    /// sentence the program that holds the window gives
+    /// ([`crate::Window::ask`]), which a page draws in place of the
+    /// leagues to choose from, or first over a list or a refused search.
+    /// Absent where a league is listed. It is the document's, not a
+    /// body's, so no body can be drawn without it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notice: Option<String>,
     /// The searches, in order.
     pub searches: Vec<SearchTab>,
     /// The key of the search shown. All a page holds between documents
@@ -63,23 +72,11 @@ pub struct Document {
 pub enum Body {
     /// The window stands in no league: nothing is listed until one is
     /// chosen.
-    Choose(Choose),
+    Choose,
     /// The form makes no query.
     Refused(Refused),
     /// The list.
     Drawn(Box<Drawn>),
-}
-
-/// A window in no league: what stands where a league is chosen.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Choose {
-    /// Where the store lists no league ([`Document::leagues`] empty), the
-    /// one sentence a page draws in place of the leagues to choose from:
-    /// that nothing has been fetched for the account, and what a person
-    /// runs to fetch, as the program that holds the window gives it
-    /// ([`crate::Window::ask`]). None where a league is listed.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub says: Option<String>,
 }
 
 /// A form that makes no query: why, and what the list says of itself
@@ -252,12 +249,11 @@ pub struct Drawn {
     /// league, open or not.
     pub items: usize,
     /// What the list says of itself, in order, which a page draws as one
-    /// notice beside the list: where the store lists no league, the
-    /// sentence [`Choose::says`] carries; then each line or stat group of
-    /// the form that holds a text or a stat and is not run, by the label
-    /// the form draws it under and with what it is told, so a list drawn
-    /// without it says so; then, where the list holds no item, that no
-    /// item matches.
+    /// notice beside the list, after the store's ([`Document::notice`]):
+    /// each line or stat group of the form that holds a text or a stat
+    /// and is not run, by the label the form draws it under and with what
+    /// it is told, so a list drawn without it says so; then, where the
+    /// list holds no item, that no item matches.
     /// Empty for a list that is the whole answer and holds an item.
     pub says: Vec<String>,
     pub list: List,
