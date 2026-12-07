@@ -22,14 +22,6 @@ end (`git log --grep='^Step: '`). Standing while "Next" runs:
 - The reading rule of `AGENTS.md`, "The workspace", is a trial until
   the sitting of `audits/reading-2026-11/README.md` is run again.
 
-Branch `hindsight` landed on 2026-12-05 (`briefs/hindsight.md`): what
-the search derives is kept beside the facts (C212), a plan is ordered
-and `--max-requests` cuts it where it is compiled (C42), and the
-daemon stays, as it is: the programme to shrink it ended at its
-investigation (`briefs/simpler-daemon.md`). They left #453, #454,
-#455, #457 and #458. This file is over its 6,000 bytes by the owner's
-word, and #459 prunes it.
-
 ## Next
 
 In order. A session takes the first item (C180), skipping one that
@@ -113,12 +105,6 @@ His queue is the open issues labelled `trigger:ruling`:
   id for a string with markup (#281).
 - After about 2026-12-18, his read of whether the plain question
   (C203) and one review of a brief (C176) work as standing rules.
-- What his own use meets first now that hindsight has landed, none
-  of which goes back: `acq` has another allocator (C213), each
-  account's facts have a kept file beside them (C212), an older
-  build refuses the facts file, and `--max-requests` is given where
-  a plan is compiled, which his live-run driver no longer passes to
-  the apply.
 - If he chooses, a read-only script over a copy of his store: how
   often a changed tab's listed count moved.
 
