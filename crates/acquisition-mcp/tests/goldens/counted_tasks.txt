@@ -46,7 +46,7 @@ task  door  calls  refused  bytes    polled  answer
             3300  tabs {"account":"Alice#1234"}
 
 ## 2 cli: Which items have at least 90 life in all? wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
-           12000  acq search --help
+           13000  acq search --help
            24000  acq search --describe fields
   refused    290  acq search 'pseudo.total_life>=90'
             2300  acq --account 'Alice#1234' search 'pseudo.total_life>=90'
@@ -60,7 +60,7 @@ task  door  calls  refused  bytes    polled  answer
 ## 3 cli: What is in my tab Rings? wanted: Doom Loop in Rings; Rune Coil in Rings
   refused    210  acq tabs
              940  acq --account 'Alice#1234' tabs
-           12000  acq search --help
+           13000  acq search --help
            24000  acq search --describe fields
   refused    180  acq --account 'Alice#1234' search tab=Rings
             1400  acq --account 'Alice#1234' search --realm pc tab=Rings
@@ -85,7 +85,7 @@ task  door  calls  refused  bytes    polled  answer
 
 ## 5 cli: Show me my Kaom's Heart whole wanted: Kaom's Heart, +500 to maximum Life; Kaom's Heart, its sockets R-R-G B
             2500  acq show --help
-           12000  acq search --help
+           13000  acq search --help
            24000  acq search --describe fields
   refused    180  acq --account 'Alice#1234' search 'name="Kaom'\''s Heart"'
             1200  acq --account 'Alice#1234' search --realm all 'name="Kaom'\''s Heart"'
@@ -129,7 +129,7 @@ task  door  calls  refused  bytes    polled  answer
             2600  price_status {}
 
 ## 8 cli: Which items have at least 90 life in all? I hold both games. wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
-           12000  acq search --help
+           13000  acq search --help
            24000  acq search --describe fields
   refused    290  acq search 'pseudo.total_life>=90'
   refused    180  acq --account 'Alice#1234' search 'pseudo.total_life>=90'
@@ -145,7 +145,7 @@ task  door  calls  refused  bytes    polled  answer
 ## 9 cli: Price my Doom Loop at 10 chaos wanted: Doom Loop at 10 chaos
             3300  acq price --help
             2800  acq price set --help
-           12000  acq search --help
+           13000  acq search --help
            24000  acq search --describe fields
   refused    180  acq --account 'Alice#1234' search 'name="Doom Loop"'
             1200  acq --account 'Alice#1234' search --realm all 'name="Doom Loop"'

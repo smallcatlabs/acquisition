@@ -94,7 +94,7 @@ inside linked( … )
   size                          number      how many sockets the link group holds; an item with no link group lacks every `linked( … )`
 values
   line(P).<slot>  value       one occurrence's number
-  sum             value       the item's sum of a slot over the occurrences P selects, exact in decimals; nothing sums to zero; with a possible contributor unread it is incomplete and its comparison undecided. A sum over lines a pattern selects is your arithmetic, never a reviewed total
+  sum             value       a line's sum, or a sum of several values each counted alone
 composition
   and             composition  whitespace or the word, at the level you are in; `a b or c` unparenthesised is an error showing both readings
   or              composition  either

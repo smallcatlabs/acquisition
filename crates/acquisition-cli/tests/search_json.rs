@@ -389,6 +389,26 @@ fn step_5_a_count_at_a_terminal_and_every_route_it_prints_returns_what_it_counte
     // eight items at ilvl 84 and 70: 6 × 84 + 2 × 70; the currency stacks
     // carry no item level
     assert_eq!(counts["sum"]["value"], 644);
+    // a sum of several values passes through the flag and the query whole:
+    // each term counted alone, so 3 × 84 is six items' and 3 × 70 the rest
+    let several = sole_json(&acq(
+        &base,
+        &[
+            "--json",
+            "search",
+            "sum(ilvl, 2*ilvl)>=252",
+            "--count",
+            "tab",
+            "--sum",
+            "sum(ilvl, 2*ilvl)",
+        ],
+    ));
+    assert_eq!(several["total"]["matched"], 6, "{several}");
+    assert_eq!(
+        several["view"]["counts"]["sum"]["value"],
+        6 * 252,
+        "{several}"
+    );
 
     let shown = text(&acq(
         &base,

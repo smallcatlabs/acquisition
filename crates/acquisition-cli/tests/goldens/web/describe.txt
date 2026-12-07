@@ -118,7 +118,7 @@ GET describe
 <table class="entries">
 <tr><th>Name</th><th>Kind</th><th>What it is</th></tr>
 <tr><td><a href="/<token>/describe?names=line%28P%29.%3Cslot%3E">line(P).&lt;slot&gt;</a></td><td>value</td><td>one occurrence&#39;s number</td></tr>
-<tr><td><a href="/<token>/describe?names=sum">sum</a></td><td>value</td><td>the item&#39;s sum of a slot over the occurrences P selects, exact in decimals; nothing sums to zero; with a possible contributor unread it is incomplete and its comparison undecided. A sum over lines a pattern selects is your arithmetic, never a reviewed total</td></tr>
+<tr><td><a href="/<token>/describe?names=sum">sum</a></td><td>value</td><td>a line&#39;s sum, or a sum of several values each counted alone</td></tr>
 </table>
 </section>
 <section class="block">

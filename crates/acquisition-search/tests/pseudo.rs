@@ -22,6 +22,8 @@
 //! `unread.rs`): a total the item lacks is false under every comparison,
 //! never zero, and one the realm has no recipe for is undecided.
 
+use std::collections::BTreeSet;
+
 use crate::common;
 
 use acquisition_search::{Request, TOTALS_TABLE_VERSION, describe};
@@ -674,7 +676,8 @@ fn c92_c95_a_computed_value_sorts_and_sums() {
 /// alone — a line two terms select counts in each, a term written twice
 /// twice — and is lacked only where every term is, undecided where one is
 /// open; a query, a sort, a row's value and a count's sum take it, one key
-/// and one judgement. Over the stash: `ring_a`'s fire total 72 and cold
+/// and one judgement, and `--describe sum` says both shapes. Over the
+/// stash: `ring_a`'s fire total 72 and cold
 /// 32 (its all-elemental 20 and fire-and-cold 12 in each), `ring_b`'s
 /// cold 30 beside an implicit array that is no array, and four items with
 /// no resistance at all.
@@ -761,6 +764,28 @@ fn c215_a_sum_of_several_values_counts_each_term_alone() {
     .unwrap();
     assert_eq!(a["rows"][0]["values"][0]["value"], 104);
     assert_eq!(a["rows"][0]["values"][1]["value"], 72);
+
+    // `--describe sum` shows both shapes, each example a query this
+    // build binds; its words are the describe golden's
+    let one = serde_json::to_value(describe(&["sum".to_string()]).unwrap()).unwrap();
+    let entry = &one["values"][0];
+    assert_eq!(entry["name"], "sum");
+    let shapes: BTreeSet<&str> = entry["examples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|example| {
+            let example = example.as_str().unwrap();
+            asked(&s, "pc", example);
+            let tree = acquisition_search::to_json(&acquisition_search::parse(example).unwrap());
+            if tree["value"].get("sum_of").is_some() {
+                "several"
+            } else {
+                "line"
+            }
+        })
+        .collect();
+    assert_eq!(shapes, BTreeSet::from(["line", "several"]));
 
     // a count's sum: 104 and ring_b's readable 30; the four others lack it
     let a = view(

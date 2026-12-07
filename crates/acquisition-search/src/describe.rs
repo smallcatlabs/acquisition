@@ -270,7 +270,7 @@ pub fn answer_keys() -> Vec<Named> {
         key(
             "view",
             &format!(
-                "the view as it ran: rows, the default, ten where no limit is given, sorted by the value named, or where none is {PLACE_ORDER_WORDS}, an item with no cell there after those with one, by id (`none` names that order too) — each row carrying `values`, the ones named or the default list (`values_from_query`), the ones the query compares and then `stack`, a stackable item's count, where a match carries one, at most 12 with a value's sort among them, the query's past them counted in `values_left_out`; counts, a table for each key and no rows, a sum's `value` over the items that have the value and its `lacking` counting the items without it, which add nothing; cross, one crossed table of two keys; explain, the total with one node forced true and forced false, the node named by its path as `terms[].path` gives it. A key is one entry of `keys`: a terminal's list `line:resist,life` is [\"line:resist\", \"line:life\"], and a comma inside an entry is part of its text; the counts section lists the keys. A sort's value is a field (reqlevel), a computed value (pseudo.total_res), a line's number (line(\"# to maximum Life\").arg1) or a sum of one (`sum(\"# to maximum Life\")`), spanning every source unless `source=` names one; an item that lacks it is last, ascending or descending. `name` orders by GGG's name and type line, case aside, ties as they lie, no name last; it is no value and joins none"
+                "the view as it ran: rows, the default, ten where no limit is given, sorted by the value named, or where none is {PLACE_ORDER_WORDS}, an item with no cell there after those with one, by id (`none` names that order too) — each row carrying `values`, the ones named or the default list (`values_from_query`), the ones the query compares and then `stack`, a stackable item's count, where a match carries one, at most 12 with a value's sort among them, the query's past them counted in `values_left_out`; counts, a table for each key and no rows, a sum's `value` over the items that have the value and its `lacking` counting the items without it, which add nothing; cross, one crossed table of two keys; explain, the total with one node forced true and forced false, the node named by its path as `terms[].path` gives it. A key is one entry of `keys`: a terminal's list `line:resist,life` is [\"line:resist\", \"line:life\"], and a comma inside an entry is part of its text; the counts section lists the keys. A sort's value is a field (reqlevel), a computed value (pseudo.total_res), a line's number (line(\"# to maximum Life\").arg1) or a sum, of one line (`sum(\"# to maximum Life\")`), spanning every source unless `source=` names one, or of several values (`sum(pseudo.total_fire_res, 2*stack)`); an item that lacks it is last, ascending or descending. `name` orders by GGG's name and type line, case aside, ties as they lie, no name last; it is no value and joins none"
             ),
         ),
         key(
@@ -584,11 +584,12 @@ pub fn describe(names: &[String]) -> Result<Describe, SearchError> {
             examples: vec![
                 "sum(\"# to maximum Life\")>=90",
                 "sum(line(template:resistance).arg1)>=60",
+                "sum(pseudo.total_fire_res, 2*\"# to maximum Life\")>=150",
             ],
             ..named(
                 "sum",
                 "value",
-                "the item's sum of a slot over the occurrences P selects, exact in decimals; nothing sums to zero; with a possible contributor unread it is incomplete and its comparison undecided. A sum over lines a pattern selects is your arithmetic, never a reviewed total: a line naming all three elements counts once in it and three times in pseudo.total_res",
+                "a line's sum, or a sum of several values each counted alone: sum(\"T\"), sum(\"T\".<slot>) or sum(line(P).<slot>) is the item's sum of a slot over the occurrences P selects, exact in decimals; nothing sums to zero; with a possible contributor unread it is incomplete and its comparison undecided. A sum over lines a pattern selects is your arithmetic, never a reviewed total: a line naming all three elements counts once in it and three times in pseudo.total_res. sum(a, b …) adds several values, each term a number field, a computed value, a line's sum or a sum of several inside it, one level deep, under an optional weight written before it (2*, -1*, 0.5*; at most four decimals), each counted alone, so a line two terms select counts in each: sum(line(template:fire).arg1, line(template:cold).arg1) counts a fire and cold line twice, where sum(line(template:fire or template:cold).arg1) counts it once. A term the item lacks adds nothing; the sum is lacked where every term is, incomplete where one is open, and a product needing more decimals than the search holds leaves the item undecided, never rounded",
             )
         },
     ];
@@ -706,7 +707,12 @@ pub fn describe(names: &[String]) -> Result<Describe, SearchError> {
             )
         },
         Named {
-            examples: vec!["stack", "ilvl", "sum(\"# to maximum Life\")"],
+            examples: vec![
+                "stack",
+                "ilvl",
+                "sum(\"# to maximum Life\")",
+                "sum(pseudo.total_res, 2*\"# to maximum Life\")",
+            ],
             ..named(
                 "sum",
                 "value",

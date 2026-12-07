@@ -662,7 +662,7 @@ fn describe_is_as_large_as_its_text_says() {
     let stated = [
         (
             None,
-            "the index, each entry's name and one line, some 40 KB",
+            "the index, each entry's name and one line, some 39 KB",
         ),
         (Some("computed"), "computed some 84 KB"),
         (Some("trade"), "trade 26 KB"),
@@ -1191,7 +1191,7 @@ fn the_scope_counts_the_never_fetched_by_tab_type_and_names_the_list() {
 /// `search` tool is the document `acq search --request` prints, a refusal
 /// on both or on neither, over the four kinds of request an agent sends:
 /// one it wrote, one refused, a continuation and an offer, each sent back
-/// as printed.
+/// as printed; and a sum of several values, compared and sorted.
 #[test]
 fn the_search_tool_is_acq_search_request() {
     let mut seat = Seat::new();
@@ -1213,6 +1213,19 @@ fn the_search_tool_is_acq_search_request() {
     assert_eq!(
         offered["total"]["matched"], ALICE_PC_STANDARD_ITEMS,
         "{offered}"
+    );
+    // a sum of several values passes whole, compared and sorted: an
+    // item's level less itself is 0 wherever it has one
+    let (several, refused) = seat.search_beside_the_cli(&json!({
+        "query": { "text": "sum(ilvl, -1*ilvl)=0" },
+        "view": { "rows": { "sort": "sum(ilvl, 2*ilvl)", "desc": true } },
+    }));
+    assert!(!refused, "{several}");
+    let (levelled, _) = seat.search(&json!({ "query": { "text": "has:ilvl" } }));
+    assert_eq!(several["total"]["matched"], levelled["total"]["matched"]);
+    assert!(
+        several["total"]["matched"].as_u64().unwrap() > 0,
+        "{several}"
     );
 }
 
