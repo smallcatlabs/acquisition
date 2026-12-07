@@ -1895,9 +1895,9 @@ fn rows_sorted_by_name_stand_in_the_order_a_person_reads_them() {
     assert!(answer(&corpus, &counted).is_err());
 }
 
-/// Each order word but the name's, either way, over the order words'
-/// world ([`orders`], under membership `all`): by base, by place and by
-/// when it was fetched as a row prints each, case aside then as written,
+/// Each order word, either way, over the order words' world
+/// ([`orders`], under membership `all`): by name, by base, by place and
+/// by when it was fetched as a row prints each, case aside then as written,
 /// what lacks it last either way; by price, the currencies in the
 /// currency table's order either way — chaos, divine, alch, which is
 /// neither the alphabet's order nor any worth — then the amount for one
@@ -1905,8 +1905,8 @@ fn rows_sorted_by_name_stand_in_the_order_a_person_reads_them() {
 /// unread last as they lie, and a price not read said so on its row and
 /// an unpriced item said nothing. Each joins no value, the answer says
 /// its order in the table's words, and `values` refuses it. The orders
-/// below are typed by hand; as the items lie they are w1 (the
-/// character), g1, m1, m2, then p1 to p8, locations by kind and id.
+/// below are typed by hand; the first assertion holds how the items lie
+/// unordered, locations by kind and id.
 #[test]
 fn rows_stand_in_each_order_words_order_either_way() {
     let s = orders();
@@ -1956,9 +1956,10 @@ fn rows_stand_in_each_order_words_order_either_way() {
             "place",
             // Standard / gone / Lost, Standard / Maps / Page, Standard /
             // Maps / page s1, Standard / maps / A, Standard / Rings; the
-            // character of no league last. The parent is settled, case
-            // aside then as written, before its page is looked at: Maps
-            // before maps both ways round, though A stands before Page
+            // character of no league last. Each parent is settled, case
+            // aside then as written, before its pages are looked at, either
+            // way: Maps' pages stand together on one side of maps' page,
+            // though A would stand before Page
             [
                 "g1", "m1", "m2", "m3", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "w1",
             ],

@@ -523,7 +523,7 @@ fn worked_from(mut s: FactsWriter) -> FactsWriter {
 
 // ---- the order words' world (`answer.rs`, `ORDER_WORDS`) -----------------------------------
 
-/// Eleven pc items, read under membership `all`, for the order words.
+/// Pc items, read under membership `all`, for the order words.
 ///
 /// `Rings` (t1), public, fetched at 20: `p1` doom loop and `p2` Doom
 /// Loop (two names one in case apart, base Iron Ring) at 2 and 1.5 chaos,
@@ -534,12 +534,14 @@ fn worked_from(mut s: FactsWriter) -> FactsWriter {
 /// at an amount of eleven whole digits, past the numbers the search
 /// reads, and `p7` Dusk (Jade Amulet), its note a number: two prices not
 /// read. `Maps` (t0), its pages `Page` (s0, fetched at 35, `m1` Map One)
-/// and a page with no name (s1, at 36, `m2` Map Two), both of the base
-/// map, written small. `gone`, written small (t9), its page `Lost` (g9,
-/// at 37, `g1` Lost Thing, Ring): the tab
-/// left the list at 50 and came back at 60, so `g1` was removed and its
-/// page has no fetch. `Wanderer`, a character of no league, fetched at
-/// 40, wears `w1` Ember, whose body names no base.
+/// and a page with no name (s1, at 36, `m2` Map Two); `maps` (t2), a
+/// parent named as `Maps` but for case, its page `A` (s2, at 38, `m3` Map
+/// Three), which would stand among `Maps`' pages were a parent compared
+/// after its pages; every map of the base map, written small. `gone`,
+/// written small (t9), its page `Lost` (g9, at 37, `g1` Lost Thing,
+/// Ring): the tab left the list at 50 and came back at 60, so `g1` was
+/// removed and its page has no fetch. `Wanderer`, a character of no
+/// league, fetched at 40, wears `w1` Ember, whose body names no base.
 pub fn orders() -> FactsWriter {
     let mut s = store();
     let tabs = |with_gone: bool| {

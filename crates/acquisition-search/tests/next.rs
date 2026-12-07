@@ -214,9 +214,9 @@ fn an_ids_index_is_the_place_answer_lists_its_row_at() {
 
 /// A price not read is said on its own row, on the page that holds it,
 /// as a sort by a value says a number not read: by price, two at a time,
-/// the first pages hold the read prices and the unpriced and say nothing
-/// of it, and the last holds the two not read, each saying it stands
-/// last. An unpriced row alone says nothing.
+/// the first page, which holds no such row, says nothing of it, and over
+/// every page each row whose price was not read is marked and no other
+/// row is, an unpriced one among them.
 #[test]
 fn a_price_not_read_is_said_with_its_row_on_the_page_that_holds_it() {
     let s = orders();
