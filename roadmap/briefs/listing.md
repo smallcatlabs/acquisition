@@ -13,8 +13,8 @@ build over T25 and T26 with no new sitting (#37, 2026-11-24). Closes
 ## Inputs
 - #37 (`gh issue view 37 --comments`); this brief's review,
   `roadmap/reviews/listing-brief-bea2d34e.md`, which it answers.
-- `docs/design/trade-ground-truth.md`: T1, T4, T6, T11, T18, T25, T26,
-  T29, T30, Q10.
+- `docs/design/trade-ground-truth.md`: T1, T4, T6, T11, T18, T19,
+  T25, T26, T29, T30, T32, Q10.
 - `crates/acquisition-plan/reference/site-listings-2026-09-09.json`:
   `grep -c '"base": "Obscured Incubator"'` finds a stacked item the
   item search showed from a stash.
@@ -40,7 +40,11 @@ build over T25 and T26 with no new sitting (#37, 2026-11-24). Closes
    note as read, with unread apart from absent; the tab's name as
    read, a ratio told apart by type (a variant or a predicate of
    `game_side`, never the words of `why`). Never a hand row or the
-   effective price. Its rules are the rows of one table, in order,
+   effective price. A fact not known is carried as not known, never
+   as its likelier value: no listing of the tab received, a class not
+   read. A price is one the site acts on only in a word the site
+   reads; the words it is recorded not to read (T32) are one constant,
+   and a price in one is read as a text that does not read. Its rules are the rows of one table, in order,
    each naming its claim, each a test case:
    1. realm `poe2`: undecided (that site was not read);
    2. on a character, or the tab not public: `none` (T1, T25);
@@ -53,7 +57,7 @@ build over T25 and T26 with no new sitting (#37, 2026-11-24). Closes
    6. any other stack: undecided (Q10);
    7. the item's note unread: undecided;
    8. the item's note a ratio, or `~skip`: undecided;
-   9. the tab's name a ratio: `none` where the item has no note
+   9. the tab's name a ratio that reads: `none` where the item has no note
       (T11), undecided where it has one the site shows as no price;
    10. the tab's name `~skip`, or a price that does not read and is
        no ratio: undecided (T11's "invalid" was seen for a ratio
