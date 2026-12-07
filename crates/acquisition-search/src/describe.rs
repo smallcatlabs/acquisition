@@ -219,8 +219,8 @@ fn order_words() -> String {
             format!(
                 "`{}` ({}; with `desc`, {}): {}",
                 word.word,
-                word.way(false),
-                word.way(true),
+                word.said(false),
+                word.said(true),
                 word.describe,
             )
         })

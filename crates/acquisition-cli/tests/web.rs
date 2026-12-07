@@ -1656,7 +1656,7 @@ fn a_head_orders_by_its_value_and_flips_and_the_box_keeps_what_was_named() {
         assert!(
             marked.contains(&format!(
                 "{text}<span class=\"sr\">, ordered {}</span>",
-                word.way(word.first_desc)
+                word.said(word.first_desc)
             )),
             "{}: {marked}",
             word.word
@@ -2232,8 +2232,9 @@ fn every_search_page_is_a_wording_golden() {
         &[
             "<p class=\"rows-shown\">2 matching items in the table, as they lie in their place, top row first and left to right (no sort asked)",
             "<div class=\"window\" data-row-height=\"24\" data-block-rows=\"50\">",
-            // every column sorts by its head through the language (stop 8
-            // of the owner's sitting): the fixed ones by their order words
+            // every head is a link that orders the rows through the
+            // search: a fixed column's by its order word, the way the
+            // word's row says first (`fetched` newest first)
             "<div class=\"r head\"><a class=\"head\" href=\"search?realm=pc&amp;league=Standard&amp;",
             "view.sort=name\">Name</a><a class=\"head\" href=\"search?",
             "view.sort=price\">Price</a><a class=\"head\" href=\"search?",
@@ -2293,8 +2294,8 @@ fn every_search_page_is_a_wording_golden() {
         "GET search?<the ring search by price, twelve values named>",
         &web.get(&format!("search?{}", query_string(&by_price))),
         &[
-            "2 matching items in the table, by price, by currency, then amount, smallest first</p>",
-            "view.value=quality&amp;view.sort=price&amp;view.desc=true\"><span class=\"mark\" aria-hidden=\"true\">\u{25b2}</span>Price<span class=\"sr\">, ordered by currency, then amount, smallest first</span></a>",
+            "2 matching items in the table, by price: its currency first, then the amount, smallest first</p>",
+            "view.value=quality&amp;view.sort=price&amp;view.desc=true\"><span class=\"mark\" aria-hidden=\"true\">\u{25b2}</span>Price<span class=\"sr\">, ordered by price: its currency first, then the amount, smallest first</span></a>",
             "view.value=quality&amp;view.sort=name\">Name</a>",
         ],
     );
@@ -3654,12 +3655,13 @@ fn the_ways_no_seeded_page_reaches_are_a_wording_golden() {
             ledger("lp", "Ledger Priced", 81, json!({ "note": "~price 5 chaos", "explicitMods": ["+90 to maximum Life"] })),
             ledger("lo", "Ledger Open", 82, json!({ "note": 5, "explicitMods": ["+60 to maximum Life"] })),
             ledger("li", "Ledger Unread", 83, json!({ "implicitMods": "unread", "explicitMods": ["+70 to maximum Life"] })),
+            ledger("lv", "Ledger Vast", 84, json!({ "note": "~price 12345678901 chaos", "explicitMods": ["+80 to maximum Life"] })),
         ] } }),
         111,
     );
     check(
         &mut pages,
-        "GET search?<a table of two values, priced three ways>",
+        "GET search?<a table of two values, priced four ways>",
         &format!(
             "search?{}",
             query_string(&[
@@ -3674,6 +3676,31 @@ fn the_ways_no_seeded_page_reaches_are_a_wording_golden() {
             "value=\"lp\">Ledger Priced Iron Ring · rare</button><span>Iron Ring</span><span>5 chaos",
             "value=\"lo\">Ledger Open Iron Ring · rare</button><span>Iron Ring</span><span>undecided: the note cannot be read",
             "<span>incomplete at 70</span>",
+            "<span>none (",
+            // unordered, a stated price the search cannot read is as stated
+            "value=\"lv\">Ledger Vast Iron Ring · rare</button><span>Iron Ring</span><span>12345678901 chaos",
+        ],
+    );
+    // ordered by the price: the price whose amount was not read stands
+    // last, its cell marked as a value's cell marks a number not read;
+    // the price not established keeps its words, the unpriced is unmarked
+    check(
+        &mut pages,
+        "GET search?<a table of two values, priced four ways, by price>",
+        &format!(
+            "search?{}",
+            query_string(&[
+                ("realm", "pc"),
+                ("text", "name:ledger ilvl>=80 \"# to maximum Life\">=50"),
+                ("view.fields", "icon"),
+                ("view.sort", "price"),
+            ])
+        ),
+        &[
+            "value=\"lv\">Ledger Vast Iron Ring · rare</button><span>Iron Ring</span><span>incomplete at ",
+            "12345678901 chaos · game</span><span>Standard / Ledger · x 0, y 0</span>",
+            "value=\"lo\">Ledger Open Iron Ring · rare</button><span>Iron Ring</span><span>undecided: the note cannot be read",
+            "value=\"lp\">Ledger Priced Iron Ring · rare</button><span>Iron Ring</span><span>5 chaos",
             "<span>none (",
         ],
     );
@@ -7508,10 +7535,60 @@ fn the_grouped_table_is_a_wording_golden() {
         "GET tabs?<rings, four places open, by fetched>",
         &newest,
         &[
-            "<span class=\"mark\" aria-hidden=\"true\">\u{25bc}</span>Fetched<span class=\"sr\">, ordered newest first</span></a>",
+            "<span class=\"mark\" aria-hidden=\"true\">\u{25bc}</span>Fetched<span class=\"sr\">, ordered by when its place was fetched, newest first</span></a>",
             "&amp;view.sort=fetched&amp;open=t1&amp;open=f1&amp;open=o1&amp;open=m1&amp;tab=t3\">",
         ],
     );
+    // a place page naming twelve values, a full list: a fixed column's
+    // head keeps all twelve, in order, beside the open places and the tick
+    let twelve = [
+        "ilvl",
+        "reqlevel",
+        "stack",
+        "sockets",
+        "links",
+        "sockets.red",
+        "sockets.green",
+        "sockets.blue",
+        "sockets.white",
+        "price.amount",
+        "price.lot",
+        "quality",
+    ];
+    let named: String = twelve.iter().map(|v| format!("&view.value={v}")).collect();
+    let full = web.get(&format!(
+        "tabs?realm=pc&league=Standard&{query}{named}&open=t1&open=f1&open=o1&open=m1&tab=t3"
+    ));
+    assert_eq!(full.status, 200, "{}", full.body);
+    let head = &full.body[at(&full.body, "<div class=\"r head\">")..];
+    let (_, by_price) = heads(&head[..head.find("</div>").unwrap()])
+        .into_iter()
+        .find(|(text, _)| text == "Price")
+        .unwrap_or_else(|| panic!("{}", full.body));
+    assert_eq!(
+        unescaped(&by_price),
+        format!(
+            "/{}/tabs?realm=pc&league=Standard&{query}{named}&view.sort=price&open=t1&open=f1&open=o1&open=m1&tab=t3",
+            web.token
+        )
+    );
+    let ordered = follow(&web, &unescaped(&by_price));
+    assert_eq!(ordered.status, 200, "{}", ordered.body);
+    let head = &ordered.body[at(&ordered.body, "<div class=\"r head\">")..];
+    let values: Vec<String> = heads(&head[..head.find("</div>").unwrap()])
+        .into_iter()
+        .skip(acquisition_search::answer::ORDER_WORDS.len())
+        .map(|(text, _)| text)
+        .collect();
+    assert_eq!(values, twelve, "{}", ordered.body);
+    assert!(
+        ordered
+            .body
+            .contains("<input type=\"hidden\" name=\"tab\" value=\"t3\">"),
+        "{}",
+        ordered.body
+    );
+
     // a value's head: the same page ordered by it the other way from the
     // order named (largest first), every open and tick kept, the
     // places in stash order and the rows inside each ordered

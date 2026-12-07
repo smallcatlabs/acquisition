@@ -483,7 +483,9 @@ const Drawer = (() => {
       const mark = column.ordered === 'asc' ? ' ▲' : column.ordered === 'desc' ? ' ▼' : '';
       const head = make('span', column.orders ? 'head orders' : 'head');
       head.append(make('span', 'words', column.head + mark));
-      head.title = column.head;
+      // the standing order in the search's words, where the document
+      // says them; else the head's own
+      head.title = column.said ?? column.head;
       head.dataset.column = column.name;
       if (column.added !== undefined) {
         head.classList.add('added');

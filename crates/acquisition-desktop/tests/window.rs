@@ -706,6 +706,26 @@ fn the_rows_in_view_are_those_the_window_answers() {
             .all(|row| row["cells"][2].as_str().unwrap().parse::<u64>().unwrap() >= 60),
         "each item row shows its item level: {view}"
     );
+    // the price's head clicked: the list ordered by the price's word, and
+    // the head's tooltip the order the document says, in the search's
+    // words for it; a head the list is not ordered by says its own words
+    let price = "document.querySelector('#heads > .head[data-column=\"price\"]')";
+    page.cdp.click(price);
+    page.cdp.until(&format!(
+        "{price}.querySelector('.words').textContent === 'Price \u{25b2}'"
+    ));
+    let document = desk.ask(&json!({ "address": address(&mut page) }));
+    let said = &document["body"]["drawn"]["list"]["columns"][1]["said"];
+    assert_eq!(
+        *said,
+        json!("by price: its currency first, then the amount, smallest first")
+    );
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "[{price}.title, document.querySelector('#heads > .head[data-column=\"name\"]').title]"
+        )),
+        json!([said, "Name"])
+    );
 }
 
 /// A reload draws the same search and pick, and the rows at the pick:

@@ -240,24 +240,18 @@ fn a_price_not_read_is_said_with_its_row_on_the_page_that_holds_it() {
             None => break,
         }
     }
-    let unread = Some(json!("incomplete"));
+    // the first page says nothing of rows it does not hold; the pages
+    // that hold the two unread prices say it on those rows alone
     let first = &said[0];
     assert_eq!(*first, [("p2".to_string(), None), ("p3".to_string(), None)]);
-    let last = said.last().unwrap();
-    assert_eq!(
-        *last,
-        [
-            ("p6".to_string(), unread.clone()),
-            ("p7".to_string(), unread)
-        ]
-    );
-    assert!(
-        said[..said.len() - 1]
-            .iter()
-            .flatten()
-            .all(|(_, status)| status.is_none()),
-        "{said:?}"
-    );
+    let marked: Vec<(&str, &Value)> = said
+        .iter()
+        .flatten()
+        .filter_map(|(id, status)| status.as_ref().map(|s| (id.as_str(), s)))
+        .collect();
+    let unread = json!("incomplete");
+    assert_eq!(marked, [("p6", &unread), ("p7", &unread)], "{said:?}");
+    assert_eq!(said.len(), 7, "{said:?}");
 }
 
 /// A request over the order words' world, under membership `all`, with

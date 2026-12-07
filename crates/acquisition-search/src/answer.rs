@@ -1361,23 +1361,15 @@ pub struct OrderWord {
     /// What it orders by, as `describe` says it.
     pub describe: &'static str,
     pub first_desc: bool,
-    ways: [&'static str; 2],
+    says: [&'static str; 2],
 }
 
 impl OrderWord {
-    /// Its direction in words: ascending, or `desc`.
-    pub fn way(&self, desc: bool) -> &'static str {
-        self.ways[usize::from(desc)]
-    }
-
-    /// The order an answer stands in by it, in words: the word, then
-    /// its direction, and for a text that its case is set aside.
-    pub fn said(&self, desc: bool) -> String {
-        let case = match self.by {
-            By::Name | By::Base | By::Place => ", case aside",
-            By::Fetched | By::Price => "",
-        };
-        format!("by {}, {}{case}", self.word, self.way(desc))
+    /// The order an answer stands in by it, ascending or `desc`, as one
+    /// phrase: what an answer's order line says, and what a frontend
+    /// says of a head the rows stand ordered by.
+    pub fn said(&self, desc: bool) -> &'static str {
+        self.says[usize::from(desc)]
     }
 
     /// Whether `held` stands last under it because what it compares of
@@ -1400,23 +1392,23 @@ pub const ORDER_WORDS: [OrderWord; 5] = [
         by: By::Name,
         describe: "the item's name, GGG's name and type line, case aside, then as written; no name last either way",
         first_desc: false,
-        ways: ["A to Z", "Z to A"],
+        says: ["by name, A to Z, case aside", "by name, Z to A, case aside"],
     },
     OrderWord {
         word: "base",
         by: By::Base,
         describe: "GGG's base type, case aside, then as written; no base last either way",
         first_desc: false,
-        ways: ["A to Z", "Z to A"],
+        says: ["by base, A to Z, case aside", "by base, Z to A, case aside"],
     },
     OrderWord {
         word: PRICE_ORDER,
         by: By::Price,
         describe: "the price's currency, in the currency table's order, then the amount for one item, a lot's wanted over its lot, so 3/2 and 1.5 tie; the currencies stand in that order either way, and no price is set against another currency's; an unpriced item last, and a price not read last and said so",
         first_desc: false,
-        ways: [
-            "by currency, then amount, smallest first",
-            "by currency, then amount, largest first",
+        says: [
+            "by price: its currency first, then the amount, smallest first",
+            "by price: its currency first, then the amount, largest first",
         ],
     },
     OrderWord {
@@ -1424,14 +1416,20 @@ pub const ORDER_WORDS: [OrderWord; 5] = [
         by: By::Place,
         describe: "where the item lies as a row prints it: its league, no league last either way, then the tab a page is of, then the tab, the page or the character, each by its name, or its id where it has none, case aside, then as written; a cell, a slot or what an item is socketed in breaks no tie",
         first_desc: false,
-        ways: ["A to Z", "Z to A"],
+        says: [
+            "by place, A to Z, case aside",
+            "by place, Z to A, case aside",
+        ],
     },
     OrderWord {
         word: "fetched",
         by: By::Fetched,
         describe: "when the item's place was last fetched; a place never fetched last either way",
         first_desc: true,
-        ways: ["oldest first", "newest first"],
+        says: [
+            "by when its place was fetched, oldest first",
+            "by when its place was fetched, newest first",
+        ],
     },
 ];
 
@@ -2645,8 +2643,7 @@ fn ordered(
 ) -> Vec<usize> {
     let mut order: Vec<usize> = (0..matches.len()).collect();
     let held = |m: &(usize, Vec<Outcome>)| &corpus.items[m.0];
-    // case aside, then as written
-    let text = |text: String| (text.to_lowercase(), text);
+    let text = Written::of;
     match sort {
         None => {}
         Some(Order::Value(key)) => {
@@ -2672,23 +2669,21 @@ fn ordered(
                 lacking_last(&mut order, &bases, desc);
             }
             By::Place => {
-                // the league, then the parts a row prints after it, as
-                // one text compared part by part (`words::place_parts`):
-                // whether it has no league, then the parts case aside, then
-                // as written
-                type Printed = (bool, (Vec<String>, Vec<String>));
-                let places: Vec<Printed> = matches
+                // whether it has no league, then the league and the parts a
+                // row prints after it (`words::place_parts`), part by part,
+                // each settled before the next is looked at
+                let places: Vec<(bool, Vec<Written>)> = matches
                     .iter()
                     .map(|m| {
                         let place = &held(m).place;
-                        let parts: Vec<String> = place
+                        let parts = place
                             .league
                             .iter()
                             .cloned()
                             .chain(crate::words::place_parts(place))
+                            .map(text)
                             .collect();
-                        let lowered = parts.iter().map(|p| p.to_lowercase()).collect();
-                        (place.league.is_none(), (lowered, parts))
+                        (place.league.is_none(), parts)
                     })
                     .collect();
                 directed(
@@ -2727,6 +2722,25 @@ fn ordered(
         },
     }
     order
+}
+
+/// A text as every text order compares it ([`ORDER_WORDS`]): case aside,
+/// then as written, one text settled before the next is looked at, so a
+/// list of them (a place's parts) compares part by part. The fields'
+/// order is the comparison's.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Written {
+    lowered: String,
+    text: String,
+}
+
+impl Written {
+    fn of(text: String) -> Written {
+        Written {
+            lowered: text.to_lowercase(),
+            text,
+        }
+    }
 }
 
 /// `order` sorted by `keys`, each an index's: an item with none after

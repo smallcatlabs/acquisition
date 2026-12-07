@@ -346,13 +346,14 @@ basis   store <store> · build <build> · snapshot 16 · facts v10 · prices and
 
 </main>
 
-GET search?<a table of two values, priced three ways>
+GET search?<a table of two values, priced four ways>
 # holds ">Fetched</a><a class=\"head\" href=\"search?"
 # holds "view.sort=ilvl&amp;view.desc=true\">ilvl</a><a class=\"head\" href=\"search?"
 # holds "value=\"lp\">Ledger Priced Iron Ring · rare</button><span>Iron Ring</span><span>5 chaos"
 # holds "value=\"lo\">Ledger Open Iron Ring · rare</button><span>Iron Ring</span><span>undecided: the note cannot be read"
 # holds "<span>incomplete at 70</span>"
 # holds "<span>none ("
+# holds "value=\"lv\">Ledger Vast Iron Ring · rare</button><span>Iron Ring</span><span>12345678901 chaos"
 <meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:18,&quot;at&quot;:111,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
 <main>
 <h1>Answer</h1>
@@ -368,31 +369,32 @@ GET search?<a table of two values, priced three ways>
 <h2 class="ran">The search that ran</h2>
 <p><a class="presentation" href="search?realm=pc&amp;text=name%3Aledger%20ilvl%3E%3D80%20%22%23%20to%20maximum%20Life%22%3E%3D50&amp;view.fields=icon%2Citem">as cards</a> · <a class="presentation" href="/<token>/tabs?realm=pc&amp;league=Standard&amp;text=name%3Aledger%20ilvl%3E%3D80%20line%28%22%23%20to%20maximum%20Life%22%20arg1%3E%3D50%29&amp;from=search%3Frealm%3Dpc%26text%3Dname%253Aledger%2520ilvl%253E%253D80%2520%2522%2523%2520to%2520maximum%2520Life%2522%253E%253D50%26view.fields%3Dicon">by stash tab</a> · <a class="presentation" href="/<token>/characters?realm=pc&amp;league=Standard&amp;text=name%3Aledger%20ilvl%3E%3D80%20line%28%22%23%20to%20maximum%20Life%22%20arg1%3E%3D50%29&amp;from=search%3Frealm%3Dpc%26text%3Dname%253Aledger%2520ilvl%253E%253D80%2520%2522%2523%2520to%2520maximum%2520Life%2522%253E%253D50%26view.fields%3Dicon">by character</a></p>
 <form class="table" method="get" action="search"><input type="hidden" name="realm" value="pc"><input type="hidden" name="text" value="name:ledger ilvl&gt;=80 &quot;# to maximum Life&quot;&gt;=50"><input type="hidden" name="view.fields" value="icon">
-<p class="rows-shown">3 matching items in the table, as they lie in their place, top row first and left to right (no sort asked) · press a column&#39;s head, or a number on an item&#39;s card, to order the rows by it</p>
+<p class="rows-shown">4 matching items in the table, as they lie in their place, top row first and left to right (no sort asked) · press a column&#39;s head, or a number on an item&#39;s card, to order the rows by it</p>
 <div class="window" data-row-height="24" data-block-rows="50">
 <div class="r head"><a class="head" href="search?realm=pc&amp;text=name%3Aledger%20ilvl%3E%3D80%20%22%23%20to%20maximum%20Life%22%3E%3D50&amp;view.fields=icon&amp;view.sort=name">Name</a><a class="head" href="search?realm=pc&amp;text=name%3Aledger%20ilvl%3E%3D80%20%22%23%20to%20maximum%20Life%22%3E%3D50&amp;view.fields=icon&amp;view.sort=base">Base</a><a class="head" href="search?realm=pc&amp;text=name%3Aledger%20ilvl%3E%3D80%20%22%23%20to%20maximum%20Life%22%3E%3D50&amp;view.fields=icon&amp;view.sort=price">Price</a><a class="head" href="search?realm=pc&amp;text=name%3Aledger%20ilvl%3E%3D80%20%22%23%20to%20maximum%20Life%22%3E%3D50&amp;view.fields=icon&amp;view.sort=place">Place</a><a class="head" href="search?realm=pc&amp;text=name%3Aledger%20ilvl%3E%3D80%20%22%23%20to%20maximum%20Life%22%3E%3D50&amp;view.fields=icon&amp;view.sort=fetched&amp;view.desc=true">Fetched</a><a class="head" href="search?realm=pc&amp;text=name%3Aledger%20ilvl%3E%3D80%20%22%23%20to%20maximum%20Life%22%3E%3D50&amp;view.fields=icon&amp;view.sort=ilvl&amp;view.desc=true">ilvl</a><a class="head" href="search?realm=pc&amp;text=name%3Aledger%20ilvl%3E%3D80%20%22%23%20to%20maximum%20Life%22%3E%3D50&amp;view.fields=icon&amp;view.sort=line%28%22%23%20to%20maximum%20Life%22%29.arg1&amp;view.desc=true">line(&quot;# to maximum Life&quot;).arg1</a></div>
-<div class="seg" data-route="/<token>/rows?next=acq1.<token>" data-count="3" data-base="0"><div class="block" data-block="0">
-<div class="r" id="i-lp" data-i="0" data-id="lp"><button type="submit" class="name rarity-rare" name="toggle_item" value="lp">Ledger Priced Iron Ring · rare</button><span>Iron Ring</span><span>5 chaos · game</span><span>Standard / Ledger · x 9, y 0</span><span><age> ago</span><span>81</span><span>90</span></div>
-<div class="r" id="i-lo" data-i="1" data-id="lo"><button type="submit" class="name rarity-rare" name="toggle_item" value="lo">Ledger Open Iron Ring · rare</button><span>Iron Ring</span><span>undecided: the note cannot be read: it is no string, and a note would decide</span><span>Standard / Ledger · x 10, y 0</span><span><age> ago</span><span>82</span><span>60</span></div>
-<div class="r" id="i-li" data-i="2" data-id="li"><button type="submit" class="name rarity-rare" name="toggle_item" value="li">Ledger Unread Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Ledger · x 11, y 0</span><span><age> ago</span><span>83</span><span>incomplete at 70</span></div>
+<div class="seg" data-route="/<token>/rows?next=acq1.<token>" data-count="4" data-base="0"><div class="block" data-block="0">
+<div class="r" id="i-lv" data-i="0" data-id="lv"><button type="submit" class="name rarity-rare" name="toggle_item" value="lv">Ledger Vast Iron Ring · rare</button><span>Iron Ring</span><span>12345678901 chaos · game</span><span>Standard / Ledger · x 0, y 0</span><span><age> ago</span><span>84</span><span>80</span></div>
+<div class="r" id="i-lp" data-i="1" data-id="lp"><button type="submit" class="name rarity-rare" name="toggle_item" value="lp">Ledger Priced Iron Ring · rare</button><span>Iron Ring</span><span>5 chaos · game</span><span>Standard / Ledger · x 9, y 0</span><span><age> ago</span><span>81</span><span>90</span></div>
+<div class="r" id="i-lo" data-i="2" data-id="lo"><button type="submit" class="name rarity-rare" name="toggle_item" value="lo">Ledger Open Iron Ring · rare</button><span>Iron Ring</span><span>undecided: the note cannot be read: it is no string, and a note would decide</span><span>Standard / Ledger · x 10, y 0</span><span><age> ago</span><span>82</span><span>60</span></div>
+<div class="r" id="i-li" data-i="3" data-id="li"><button type="submit" class="name rarity-rare" name="toggle_item" value="li">Ledger Unread Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Ledger · x 11, y 0</span><span><age> ago</span><span>83</span><span>incomplete at 70</span></div>
 </div></div>
 </div>
 </form>
-<details class="about"><summary>Its query, scope and total: 3 matches</summary>
-<p class="count">3 matches</p>
+<details class="about"><summary>Its query, scope and total: 4 matches</summary>
+<p class="count">4 matches</p>
 <table class="opening">
 <tr><th>Query</th><td>name:ledger ilvl&gt;=80 line(&quot;# to maximum Life&quot; arg1&gt;=50)</td></tr>
-<tr><th>Scope</th><td>account Alice#1234 · pc · live · 20 items · 6 locations fetched<br>3 locations never fetched: PremiumStash 3 of 9 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · <a class="way" data-way="tabs" href="/<token>/tabs?realm=pc&amp;league=Standard&amp;fetched=never">each tab of Standard never fetched</a> · 1 other league holds never-fetched tabs</td></tr>
-<tr><th>Total</th><td>3 matches (fetched <age> ago, pc · Standard / Ledger)<br>3 locations were never fetched: nothing here says what they hold</td></tr>
+<tr><th>Scope</th><td>account Alice#1234 · pc · live · 21 items · 6 locations fetched<br>3 locations never fetched: PremiumStash 3 of 9 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · <a class="way" data-way="tabs" href="/<token>/tabs?realm=pc&amp;league=Standard&amp;fetched=never">each tab of Standard never fetched</a> · 1 other league holds never-fetched tabs</td></tr>
+<tr><th>Total</th><td>4 matches (fetched <age> ago, pc · Standard / Ledger)<br>3 locations were never fetched: nothing here says what they hold</td></tr>
 </table>
 </details>
 <p class="terms-head">Terms: each term counted alone over all live pc items in all leagues, never over the matches</p>
 <table class="terms">
 <tr><th>Path</th><th>Term</th><th>Matched</th><th>Failed</th><th>Lacked</th><th>Undecided</th><th>Only together</th></tr>
-<tr><td>0</td><td>name:ledger</td><td>3</td><td>15</td><td>2</td><td>0</td><td></td></tr>
-<tr class="values"><td></td><td colspan="6">→ Ledger Open (1) · Ledger Priced (1) · Ledger Unread (1)</td></tr>
-<tr><td>1</td><td>ilvl&gt;=80</td><td>6</td><td>12</td><td>2</td><td>0</td><td></td></tr>
-<tr><td>2</td><td>line(&quot;# to maximum Life&quot; arg1&gt;=50)</td><td>4</td><td>1</td><td>15</td><td>0</td><td></td></tr>
+<tr><td>0</td><td>name:ledger</td><td>4</td><td>15</td><td>2</td><td>0</td><td></td></tr>
+<tr class="values"><td></td><td colspan="6">→ Ledger Open (1) · Ledger Priced (1) · Ledger Unread (1) · Ledger Vast (1)</td></tr>
+<tr><td>1</td><td>ilvl&gt;=80</td><td>7</td><td>12</td><td>2</td><td>0</td><td></td></tr>
+<tr><td>2</td><td>line(&quot;# to maximum Life&quot; arg1&gt;=50)</td><td>5</td><td>1</td><td>15</td><td>0</td><td></td></tr>
 </table>
 <p class="unrouted">9 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
@@ -400,6 +402,68 @@ basis   store <store> · build <build> · snapshot 18 · facts v10 · prices and
 </p>
 <div class="save">
 <form class="write" method="post" action="/<token>/saved"><input type="hidden" name="from" value="search?realm=pc&amp;text=name%3Aledger%20ilvl%3E%3D80%20%22%23%20to%20maximum%20Life%22%3E%3D50&amp;view.fields=icon"><input type="hidden" name="text" value="name:ledger ilvl&gt;=80 line(&quot;# to maximum Life&quot; arg1&gt;=50)"><input type="hidden" name="realm" value="pc"><input type="hidden" name="membership" value="live"><label class="filter-title">Name <input name="name" value="" aria-label="the search's name"></label> <button type="submit">Save this search</button></form>
+</div>
+</div>
+<p class="switch"><label><input type="checkbox" id="all-fields" name="all_fields" value="true" form="search-form" data-page> Show the fields this search does not run</label> <span class="fate">A field with no mark runs as the trade site's; a mark says it is read differently here, or not run.</span></p>
+
+</main>
+
+GET search?<a table of two values, priced four ways, by price>
+# holds "value=\"lv\">Ledger Vast Iron Ring · rare</button><span>Iron Ring</span><span>incomplete at "
+# holds "12345678901 chaos · game</span><span>Standard / Ledger · x 0, y 0</span>"
+# holds "value=\"lo\">Ledger Open Iron Ring · rare</button><span>Iron Ring</span><span>undecided: the note cannot be read"
+# holds "value=\"lp\">Ledger Priced Iron Ring · rare</button><span>Iron Ring</span><span>5 chaos"
+# holds "<span>none ("
+<meta name="basis" content="{&quot;answer&quot;:{&quot;store&quot;:&quot;<store>&quot;,&quot;account&quot;:&quot;u-web&quot;,&quot;build&quot;:&quot;<build>&quot;,&quot;snapshot&quot;:{&quot;response&quot;:18,&quot;at&quot;:111,&quot;facts_version&quot;:10},&quot;derivation&quot;:12,&quot;classes&quot;:1,&quot;categories&quot;:1,&quot;beast_colours&quot;:1,&quot;totals&quot;:6,&quot;defences&quot;:1,&quot;properties&quot;:1,&quot;intent&quot;:0,&quot;currency&quot;:1,&quot;notes&quot;:2}}">
+<main>
+<h1>Answer</h1>
+<form id="realm-form" method="get" action="."></form>
+<form id="trade-form" method="get" action="search#answer" data-count></form>
+<form id="search-form" method="get" action="search#answer" novalidate data-count>
+<the search form from its bar: golden web/search_form, filled with these lines>
+<input type="hidden" name="realm" value="pc"><label class="control">League <select name="league"><option value="Standard" selected>Standard — 8 tabs, 0 characters</option><option value="Hardcore">Hardcore — 1 tab, 0 characters</option><option value="Settlers">Settlers — nothing on disk</option><option value="">every league</option></select></label> <div class="filter" title="Online, available or securable is the seller&#39;s state, not the item&#39;s, so it means nothing in your stash." data-unrun><span class="filter-title">Status</span> <select name="query.status.option" disabled><option value="" selected>—</option><option value="available">Instant Buyout and In Person</option><option value="securable">Instant Buyout</option><option value="onlineleague">In Person (Online in League)</option><option value="online">In Person (Online)</option><option value="any">Any</option></select> <span class="fate fate-listing_only" title="Online, available or securable is the seller&#39;s state, not the item&#39;s, so it means nothing in your stash.">listing only</span></div>
+<div class="controls-right"></div>
+<input type="hidden" name="view.sort" value="price">
+<details class="query-details" open><summary>The query, in the language</summary><p class="index"><a href="/<token>/describe?from=search%3Frealm%3Dpc%26text%3Dname%253Aledger%2520ilvl%253E%253D80%2520%2522%2523%2520to%2520maximum%2520Life%2522%253E%253D50%26view.fields%3Dicon%26view.sort%3Dprice">The language&#39;s index: every entry by its name and one line</a></p><form class="query-box" method="get" action="search#answer" data-count><input type="hidden" name="realm" value="pc"><input type="hidden" name="membership" value="live"><input type="hidden" name="view.sort" value="price"><textarea id="query-text" aria-label="the query, in the language" name="text" rows="3">name:ledger ilvl&gt;=80 line(&quot;# to maximum Life&quot; arg1&gt;=50)</textarea><label class="control">Show <select name="view.limit"><option value="" selected>10</option><option value="20">20</option><option value="50">50</option><option value="100">100</option><option value="200">200</option></select></label> <label class="control">Results as <select name="view.fields"><option value="" selected>a table</option><option value="icon,item">cards</option></select></label> <button type="submit">Run this query</button> <span class="count">Matches as it stands: <output data-count="matched">–</output><span hidden> · <output data-count="undecided">–</output> undecided</span></span><div class="filter value-finder" data-finder="stats?values=true&amp;q="><input type="search" placeholder="Add a column" aria-label="Add a column" autocomplete="off"><ul class="finder-list" role="listbox"></ul></div></form></details>
+<form class="write" method="post" action="leagues"><input type="hidden" name="from" value="search?realm=pc&amp;text=name%3Aledger%20ilvl%3E%3D80%20%22%23%20to%20maximum%20Life%22%3E%3D50&amp;view.fields=icon&amp;view.sort=price"><button type="submit">Fetch the league list</button></form>
+<div id="answer">
+<h2 class="ran">The search that ran</h2>
+<p><a class="presentation" href="search?realm=pc&amp;text=name%3Aledger%20ilvl%3E%3D80%20%22%23%20to%20maximum%20Life%22%3E%3D50&amp;view.sort=price&amp;view.fields=icon%2Citem">as cards</a> · <a class="presentation" href="/<token>/tabs?realm=pc&amp;league=Standard&amp;text=name%3Aledger%20ilvl%3E%3D80%20line%28%22%23%20to%20maximum%20Life%22%20arg1%3E%3D50%29&amp;view.sort=price&amp;from=search%3Frealm%3Dpc%26text%3Dname%253Aledger%2520ilvl%253E%253D80%2520%2522%2523%2520to%2520maximum%2520Life%2522%253E%253D50%26view.fields%3Dicon%26view.sort%3Dprice">by stash tab</a> · <a class="presentation" href="/<token>/characters?realm=pc&amp;league=Standard&amp;text=name%3Aledger%20ilvl%3E%3D80%20line%28%22%23%20to%20maximum%20Life%22%20arg1%3E%3D50%29&amp;view.sort=price&amp;from=search%3Frealm%3Dpc%26text%3Dname%253Aledger%2520ilvl%253E%253D80%2520%2522%2523%2520to%2520maximum%2520Life%2522%253E%253D50%26view.fields%3Dicon%26view.sort%3Dprice">by character</a></p>
+<form class="table" method="get" action="search"><input type="hidden" name="realm" value="pc"><input type="hidden" name="text" value="name:ledger ilvl&gt;=80 &quot;# to maximum Life&quot;&gt;=50"><input type="hidden" name="view.fields" value="icon"><input type="hidden" name="view.sort" value="price">
+<p class="rows-shown">4 matching items in the table, by price: its currency first, then the amount, smallest first</p>
+<div class="window" data-row-height="24" data-block-rows="50">
+<div class="r head"><a class="head" href="search?realm=pc&amp;text=name%3Aledger%20ilvl%3E%3D80%20%22%23%20to%20maximum%20Life%22%3E%3D50&amp;view.fields=icon&amp;view.sort=name">Name</a><a class="head" href="search?realm=pc&amp;text=name%3Aledger%20ilvl%3E%3D80%20%22%23%20to%20maximum%20Life%22%3E%3D50&amp;view.fields=icon&amp;view.sort=base">Base</a><a class="head" href="search?realm=pc&amp;text=name%3Aledger%20ilvl%3E%3D80%20%22%23%20to%20maximum%20Life%22%3E%3D50&amp;view.fields=icon&amp;view.sort=price&amp;view.desc=true"><span class="mark" aria-hidden="true">▲</span>Price<span class="sr">, ordered by price: its currency first, then the amount, smallest first</span></a><a class="head" href="search?realm=pc&amp;text=name%3Aledger%20ilvl%3E%3D80%20%22%23%20to%20maximum%20Life%22%3E%3D50&amp;view.fields=icon&amp;view.sort=place">Place</a><a class="head" href="search?realm=pc&amp;text=name%3Aledger%20ilvl%3E%3D80%20%22%23%20to%20maximum%20Life%22%3E%3D50&amp;view.fields=icon&amp;view.sort=fetched&amp;view.desc=true">Fetched</a><a class="head" href="search?realm=pc&amp;text=name%3Aledger%20ilvl%3E%3D80%20%22%23%20to%20maximum%20Life%22%3E%3D50&amp;view.fields=icon&amp;view.sort=ilvl&amp;view.desc=true">ilvl</a><a class="head" href="search?realm=pc&amp;text=name%3Aledger%20ilvl%3E%3D80%20%22%23%20to%20maximum%20Life%22%3E%3D50&amp;view.fields=icon&amp;view.sort=line%28%22%23%20to%20maximum%20Life%22%29.arg1&amp;view.desc=true">line(&quot;# to maximum Life&quot;).arg1</a></div>
+<div class="seg" data-route="/<token>/rows?next=acq1.<token>" data-count="4" data-base="0"><div class="block" data-block="0">
+<div class="r" id="i-lp" data-i="0" data-id="lp"><button type="submit" class="name rarity-rare" name="toggle_item" value="lp">Ledger Priced Iron Ring · rare</button><span>Iron Ring</span><span>5 chaos · game</span><span>Standard / Ledger · x 9, y 0</span><span><age> ago</span><span>81</span><span>90</span></div>
+<div class="r" id="i-lv" data-i="1" data-id="lv"><button type="submit" class="name rarity-rare" name="toggle_item" value="lv">Ledger Vast Iron Ring · rare</button><span>Iron Ring</span><span>incomplete at 12345678901 chaos · game</span><span>Standard / Ledger · x 0, y 0</span><span><age> ago</span><span>84</span><span>80</span></div>
+<div class="r" id="i-lo" data-i="2" data-id="lo"><button type="submit" class="name rarity-rare" name="toggle_item" value="lo">Ledger Open Iron Ring · rare</button><span>Iron Ring</span><span>undecided: the note cannot be read: it is no string, and a note would decide</span><span>Standard / Ledger · x 10, y 0</span><span><age> ago</span><span>82</span><span>60</span></div>
+<div class="r" id="i-li" data-i="3" data-id="li"><button type="submit" class="name rarity-rare" name="toggle_item" value="li">Ledger Unread Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Ledger · x 11, y 0</span><span><age> ago</span><span>83</span><span>incomplete at 70</span></div>
+</div></div>
+</div>
+</form>
+<details class="about"><summary>Its query, scope and total: 4 matches</summary>
+<p class="count">4 matches</p>
+<table class="opening">
+<tr><th>Query</th><td>name:ledger ilvl&gt;=80 line(&quot;# to maximum Life&quot; arg1&gt;=50)</td></tr>
+<tr><th>Scope</th><td>account Alice#1234 · pc · live · 21 items · 6 locations fetched<br>3 locations never fetched: PremiumStash 3 of 9 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · <a class="way" data-way="tabs" href="/<token>/tabs?realm=pc&amp;league=Standard&amp;fetched=never">each tab of Standard never fetched</a> · 1 other league holds never-fetched tabs</td></tr>
+<tr><th>Total</th><td>4 matches (fetched <age> ago, pc · Standard / Ledger)<br>3 locations were never fetched: nothing here says what they hold</td></tr>
+</table>
+</details>
+<p class="terms-head">Terms: each term counted alone over all live pc items in all leagues, never over the matches</p>
+<table class="terms">
+<tr><th>Path</th><th>Term</th><th>Matched</th><th>Failed</th><th>Lacked</th><th>Undecided</th><th>Only together</th></tr>
+<tr><td>0</td><td>name:ledger</td><td>4</td><td>15</td><td>2</td><td>0</td><td></td></tr>
+<tr class="values"><td></td><td colspan="6">→ Ledger Open (1) · Ledger Priced (1) · Ledger Unread (1) · Ledger Vast (1)</td></tr>
+<tr><td>1</td><td>ilvl&gt;=80</td><td>7</td><td>12</td><td>2</td><td>0</td><td></td></tr>
+<tr><td>2</td><td>line(&quot;# to maximum Life&quot; arg1&gt;=50)</td><td>5</td><td>1</td><td>15</td><td>0</td><td></td></tr>
+</table>
+<p class="unrouted">9 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
+<p class="basis">
+basis   store <store> · build <build> · snapshot 18 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+</p>
+<div class="save">
+<p class="save-note">Saved without its order: a saved search is its query and its scope.</p>
+<form class="write" method="post" action="/<token>/saved"><input type="hidden" name="from" value="search?realm=pc&amp;text=name%3Aledger%20ilvl%3E%3D80%20%22%23%20to%20maximum%20Life%22%3E%3D50&amp;view.fields=icon&amp;view.sort=price"><input type="hidden" name="text" value="name:ledger ilvl&gt;=80 line(&quot;# to maximum Life&quot; arg1&gt;=50)"><input type="hidden" name="realm" value="pc"><input type="hidden" name="membership" value="live"><label class="filter-title">Name <input name="name" value="" aria-label="the search's name"></label> <button type="submit">Save this search</button></form>
 </div>
 </div>
 <p class="switch"><label><input type="checkbox" id="all-fields" name="all_fields" value="true" form="search-form" data-page> Show the fields this search does not run</label> <span class="fate">A field with no mark runs as the trade site's; a mark says it is read differently here, or not run.</span></p>
@@ -454,16 +518,16 @@ GET search?<a card whose numbers are links>
 <p class="count">1 match</p>
 <table class="opening">
 <tr><th>Query</th><td>name:kit sum(line(&quot;# to maximum Life&quot; source=explicit).arg1)&gt;=10</td></tr>
-<tr><th>Scope</th><td>account Alice#1234 · pc · live · 21 items · 7 locations fetched<br>3 locations never fetched: PremiumStash 3 of 10 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · <a class="way" data-way="tabs" href="/<token>/tabs?realm=pc&amp;league=Standard&amp;fetched=never">each tab of Standard never fetched</a> · 1 other league holds never-fetched tabs</td></tr>
+<tr><th>Scope</th><td>account Alice#1234 · pc · live · 22 items · 7 locations fetched<br>3 locations never fetched: PremiumStash 3 of 10 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · <a class="way" data-way="tabs" href="/<token>/tabs?realm=pc&amp;league=Standard&amp;fetched=never">each tab of Standard never fetched</a> · 1 other league holds never-fetched tabs</td></tr>
 <tr><th>Total</th><td>1 match (fetched <age> ago, pc · Standard / Kit)<br>3 locations were never fetched: nothing here says what they hold</td></tr>
 </table>
 </details>
 <p class="terms-head">Terms: each term counted alone over all live pc items in all leagues, never over the matches</p>
 <table class="terms">
 <tr><th>Path</th><th>Term</th><th>Matched</th><th>Failed</th><th>Lacked</th><th>Undecided</th><th>Only together</th></tr>
-<tr><td>0</td><td>name:kit</td><td>1</td><td>18</td><td>2</td><td>0</td><td></td></tr>
+<tr><td>0</td><td>name:kit</td><td>1</td><td>19</td><td>2</td><td>0</td><td></td></tr>
 <tr class="values"><td></td><td colspan="6">→ Kit Coat (1)</td></tr>
-<tr><td>1</td><td>sum(line(&quot;# to maximum Life&quot; source=explicit).arg1)&gt;=10</td><td>6</td><td>15</td><td>0</td><td>0</td><td></td></tr>
+<tr><td>1</td><td>sum(line(&quot;# to maximum Life&quot; source=explicit).arg1)&gt;=10</td><td>7</td><td>15</td><td>0</td><td>0</td><td></td></tr>
 </table>
 <p class="unrouted">5 counts have no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">
@@ -495,40 +559,41 @@ GET search?<a character fetched from a later release>
 <h2 class="ran">The search that ran</h2>
 <p><a class="presentation" href="search?realm=pc&amp;text=class%3Arings&amp;view.fields=icon%2Citem">as cards</a> · <a class="presentation" href="/<token>/tabs?realm=pc&amp;league=Standard&amp;text=class%3Arings&amp;from=search%3Frealm%3Dpc%26text%3Dclass%253Arings">by stash tab</a> · <a class="presentation" href="/<token>/characters?realm=pc&amp;league=Standard&amp;text=class%3Arings&amp;from=search%3Frealm%3Dpc%26text%3Dclass%253Arings">by character</a></p>
 <form class="table" method="get" action="search"><input type="hidden" name="realm" value="pc"><input type="hidden" name="text" value="class:rings">
-<p class="rows-shown">20 matching items in the table, as they lie in their place, top row first and left to right (no sort asked) · press a column&#39;s head, or a number on an item&#39;s card, to order the rows by it</p>
+<p class="rows-shown">21 matching items in the table, as they lie in their place, top row first and left to right (no sort asked) · press a column&#39;s head, or a number on an item&#39;s card, to order the rows by it</p>
 <div class="window" data-row-height="24" data-block-rows="50">
 <div class="r head"><a class="head" href="search?realm=pc&amp;text=class%3Arings&amp;view.sort=name">Name</a><a class="head" href="search?realm=pc&amp;text=class%3Arings&amp;view.sort=base">Base</a><a class="head" href="search?realm=pc&amp;text=class%3Arings&amp;view.sort=price">Price</a><a class="head" href="search?realm=pc&amp;text=class%3Arings&amp;view.sort=place">Place</a><a class="head" href="search?realm=pc&amp;text=class%3Arings&amp;view.sort=fetched&amp;view.desc=true">Fetched</a></div>
-<div class="seg" data-route="/<token>/rows?next=acq1.<token>" data-count="20" data-base="0"><div class="block" data-block="0">
+<div class="seg" data-route="/<token>/rows?next=acq1.<token>" data-count="21" data-base="0"><div class="block" data-block="0">
 <div class="r" id="i-kit" data-i="0" data-id="kit"><button type="submit" class="name rarity-rare" name="toggle_item" value="kit">Kit Coat Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kit · x 0, y 0</span><span><age> ago</span></div>
 <div class="r" id="i-none" data-i="1" data-id="none"><button type="submit" class="name rarity-" name="toggle_item" value="none">Iron Ring</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Rarity · x 0, y 0</span><span><age> ago</span></div>
 <div class="r" id="i-one" data-i="2" data-id="one"><button type="submit" class="name rarity-" name="toggle_item" value="one">Iron Ring</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Rarity · x 0, y 0</span><span><age> ago</span></div>
-<div class="r" id="i-lp" data-i="3" data-id="lp"><button type="submit" class="name rarity-rare" name="toggle_item" value="lp">Ledger Priced Iron Ring · rare</button><span>Iron Ring</span><span>5 chaos · game</span><span>Standard / Ledger · x 9, y 0</span><span><age> ago</span></div>
-<div class="r" id="i-lo" data-i="4" data-id="lo"><button type="submit" class="name rarity-rare" name="toggle_item" value="lo">Ledger Open Iron Ring · rare</button><span>Iron Ring</span><span>undecided: the note cannot be read: it is no string, and a note would decide</span><span>Standard / Ledger · x 10, y 0</span><span><age> ago</span></div>
-<div class="r" id="i-li" data-i="5" data-id="li"><button type="submit" class="name rarity-rare" name="toggle_item" value="li">Ledger Unread Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Ledger · x 11, y 0</span><span><age> ago</span></div>
-<div class="r" id="i-many" data-i="6" data-id="many"><button type="submit" class="name rarity-rare" name="toggle_item" value="many">Many Loop Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Spirit · x 0, y 0</span><span><age> ago</span></div>
-<div class="r" id="i-r1" data-i="7" data-id="r1"><button type="submit" class="name rarity-rare" name="toggle_item" value="r1">Doom Loop Two-Stone Ring · rare</button><span>Two-Stone Ring</span><span>none (nothing applies)</span><span>Standard / Rings · x 0, y 0</span><span><age> ago</span></div>
-<div class="r" id="i-mech" data-i="8" data-id="mech"><button type="submit" class="name rarity-rare" name="toggle_item" value="mech">Echo Seed Two-Stone Ring · rare</button><span>Two-Stone Ring</span><span>none (nothing applies)</span><span>Standard / Launch · x 0, y 0</span><span><age> ago</span></div>
-<div class="r" id="i-k01" data-i="9" data-id="k01"><button type="submit" class="name rarity-rare" name="toggle_item" value="k01">Kestrel 01 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 1, y 0</span><span><age> ago</span></div>
-<div class="r" id="i-k02" data-i="10" data-id="k02"><button type="submit" class="name rarity-rare" name="toggle_item" value="k02">Kestrel 02 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 2, y 0</span><span><age> ago</span></div>
-<div class="r" id="i-k03" data-i="11" data-id="k03"><button type="submit" class="name rarity-rare" name="toggle_item" value="k03">Kestrel 03 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 3, y 0</span><span><age> ago</span></div>
-<div class="r" id="i-k04" data-i="12" data-id="k04"><button type="submit" class="name rarity-rare" name="toggle_item" value="k04">Kestrel 04 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 4, y 0</span><span><age> ago</span></div>
-<div class="r" id="i-k05" data-i="13" data-id="k05"><button type="submit" class="name rarity-rare" name="toggle_item" value="k05">Kestrel 05 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 5, y 0</span><span><age> ago</span></div>
-<div class="r" id="i-k06" data-i="14" data-id="k06"><button type="submit" class="name rarity-rare" name="toggle_item" value="k06">Kestrel 06 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 6, y 0</span><span><age> ago</span></div>
-<div class="r" id="i-k07" data-i="15" data-id="k07"><button type="submit" class="name rarity-rare" name="toggle_item" value="k07">Kestrel 07 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 7, y 0</span><span><age> ago</span></div>
-<div class="r" id="i-k08" data-i="16" data-id="k08"><button type="submit" class="name rarity-rare" name="toggle_item" value="k08">Kestrel 08 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 8, y 0</span><span><age> ago</span></div>
-<div class="r" id="i-k09" data-i="17" data-id="k09"><button type="submit" class="name rarity-rare" name="toggle_item" value="k09">Kestrel 09 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 9, y 0</span><span><age> ago</span></div>
-<div class="r" id="i-k10" data-i="18" data-id="k10"><button type="submit" class="name rarity-rare" name="toggle_item" value="k10">Kestrel 10 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 10, y 0</span><span><age> ago</span></div>
-<div class="r" id="i-k11" data-i="19" data-id="k11"><button type="submit" class="name rarity-rare" name="toggle_item" value="k11">Kestrel 11 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 11, y 0</span><span><age> ago</span></div>
+<div class="r" id="i-lv" data-i="3" data-id="lv"><button type="submit" class="name rarity-rare" name="toggle_item" value="lv">Ledger Vast Iron Ring · rare</button><span>Iron Ring</span><span>12345678901 chaos · game</span><span>Standard / Ledger · x 0, y 0</span><span><age> ago</span></div>
+<div class="r" id="i-lp" data-i="4" data-id="lp"><button type="submit" class="name rarity-rare" name="toggle_item" value="lp">Ledger Priced Iron Ring · rare</button><span>Iron Ring</span><span>5 chaos · game</span><span>Standard / Ledger · x 9, y 0</span><span><age> ago</span></div>
+<div class="r" id="i-lo" data-i="5" data-id="lo"><button type="submit" class="name rarity-rare" name="toggle_item" value="lo">Ledger Open Iron Ring · rare</button><span>Iron Ring</span><span>undecided: the note cannot be read: it is no string, and a note would decide</span><span>Standard / Ledger · x 10, y 0</span><span><age> ago</span></div>
+<div class="r" id="i-li" data-i="6" data-id="li"><button type="submit" class="name rarity-rare" name="toggle_item" value="li">Ledger Unread Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Ledger · x 11, y 0</span><span><age> ago</span></div>
+<div class="r" id="i-many" data-i="7" data-id="many"><button type="submit" class="name rarity-rare" name="toggle_item" value="many">Many Loop Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Spirit · x 0, y 0</span><span><age> ago</span></div>
+<div class="r" id="i-r1" data-i="8" data-id="r1"><button type="submit" class="name rarity-rare" name="toggle_item" value="r1">Doom Loop Two-Stone Ring · rare</button><span>Two-Stone Ring</span><span>none (nothing applies)</span><span>Standard / Rings · x 0, y 0</span><span><age> ago</span></div>
+<div class="r" id="i-mech" data-i="9" data-id="mech"><button type="submit" class="name rarity-rare" name="toggle_item" value="mech">Echo Seed Two-Stone Ring · rare</button><span>Two-Stone Ring</span><span>none (nothing applies)</span><span>Standard / Launch · x 0, y 0</span><span><age> ago</span></div>
+<div class="r" id="i-k01" data-i="10" data-id="k01"><button type="submit" class="name rarity-rare" name="toggle_item" value="k01">Kestrel 01 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 1, y 0</span><span><age> ago</span></div>
+<div class="r" id="i-k02" data-i="11" data-id="k02"><button type="submit" class="name rarity-rare" name="toggle_item" value="k02">Kestrel 02 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 2, y 0</span><span><age> ago</span></div>
+<div class="r" id="i-k03" data-i="12" data-id="k03"><button type="submit" class="name rarity-rare" name="toggle_item" value="k03">Kestrel 03 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 3, y 0</span><span><age> ago</span></div>
+<div class="r" id="i-k04" data-i="13" data-id="k04"><button type="submit" class="name rarity-rare" name="toggle_item" value="k04">Kestrel 04 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 4, y 0</span><span><age> ago</span></div>
+<div class="r" id="i-k05" data-i="14" data-id="k05"><button type="submit" class="name rarity-rare" name="toggle_item" value="k05">Kestrel 05 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 5, y 0</span><span><age> ago</span></div>
+<div class="r" id="i-k06" data-i="15" data-id="k06"><button type="submit" class="name rarity-rare" name="toggle_item" value="k06">Kestrel 06 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 6, y 0</span><span><age> ago</span></div>
+<div class="r" id="i-k07" data-i="16" data-id="k07"><button type="submit" class="name rarity-rare" name="toggle_item" value="k07">Kestrel 07 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 7, y 0</span><span><age> ago</span></div>
+<div class="r" id="i-k08" data-i="17" data-id="k08"><button type="submit" class="name rarity-rare" name="toggle_item" value="k08">Kestrel 08 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 8, y 0</span><span><age> ago</span></div>
+<div class="r" id="i-k09" data-i="18" data-id="k09"><button type="submit" class="name rarity-rare" name="toggle_item" value="k09">Kestrel 09 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 9, y 0</span><span><age> ago</span></div>
+<div class="r" id="i-k10" data-i="19" data-id="k10"><button type="submit" class="name rarity-rare" name="toggle_item" value="k10">Kestrel 10 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 10, y 0</span><span><age> ago</span></div>
+<div class="r" id="i-k11" data-i="20" data-id="k11"><button type="submit" class="name rarity-rare" name="toggle_item" value="k11">Kestrel 11 Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies)</span><span>Standard / Kestrels · x 11, y 0</span><span><age> ago</span></div>
 </div></div>
 </div>
 </form>
-<details class="about"><summary>Its query, scope and total: 20 matches</summary>
-<p class="count">20 matches</p>
+<details class="about"><summary>Its query, scope and total: 21 matches</summary>
+<p class="count">21 matches</p>
 <p><span class="badge">1 undecided</span> <span class="badge">the class: base not in the table unread — e.g. Brood Lure Wombgift Chalice</span></p>
 <table class="opening">
 <tr><th>Query</th><td>class:rings</td></tr>
-<tr><th>Scope</th><td>account Alice#1234 · pc · live · 21 items · 8 locations fetched<br>3 locations never fetched: PremiumStash 3 of 10 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · <a class="way" data-way="tabs" href="/<token>/tabs?realm=pc&amp;league=Standard&amp;fetched=never">each tab of Standard never fetched</a> · 1 other league holds never-fetched tabs</td></tr>
-<tr><th>Total</th><td>20 matches (the oldest fetch <age> ago, pc · Standard / Launch; the newest <age> ago, pc · Standard / Kit) · <a class="way" data-way="/total/undecided" href="/<token>/search?realm=pc&amp;text=undecided%28class%3Arings%29">1 undecided</a><br>3 locations were never fetched: nothing here says what they hold<br>these tables read release 3.30 and a character here was fetched from 3.31 (<age> ago): an item of 3.31 may read undecided, or lack a line the tables do not know, until a newer acq</td></tr>
+<tr><th>Scope</th><td>account Alice#1234 · pc · live · 22 items · 8 locations fetched<br>3 locations never fetched: PremiumStash 3 of 10 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · <a class="way" data-way="tabs" href="/<token>/tabs?realm=pc&amp;league=Standard&amp;fetched=never">each tab of Standard never fetched</a> · 1 other league holds never-fetched tabs</td></tr>
+<tr><th>Total</th><td>21 matches (the oldest fetch <age> ago, pc · Standard / Launch; the newest <age> ago, pc · Standard / Kit) · <a class="way" data-way="/total/undecided" href="/<token>/search?realm=pc&amp;text=undecided%28class%3Arings%29">1 undecided</a><br>3 locations were never fetched: nothing here says what they hold<br>these tables read release 3.30 and a character here was fetched from 3.31 (<age> ago): an item of 3.31 may read undecided, or lack a line the tables do not know, until a newer acq</td></tr>
 </table>
 </details>
 <table class="reasons">
@@ -538,8 +603,8 @@ GET search?<a character fetched from a later release>
 <p class="terms-head">Terms: each term counted alone over all live pc items in all leagues, never over the matches</p>
 <table class="terms">
 <tr><th>Path</th><th>Term</th><th>Matched</th><th>Failed</th><th>Lacked</th><th>Undecided</th><th>Only together</th></tr>
-<tr><td>0</td><td>class:rings</td><td>20</td><td>0</td><td>0</td><td><a class="way" data-way="/terms/0/undecided" href="/<token>/search?realm=pc&amp;text=undecided%28class%3Arings%29">1</a></td><td></td></tr>
-<tr class="values"><td></td><td colspan="6">→ Rings (20)</td></tr>
+<tr><td>0</td><td>class:rings</td><td>21</td><td>0</td><td>0</td><td><a class="way" data-way="/terms/0/undecided" href="/<token>/search?realm=pc&amp;text=undecided%28class%3Arings%29">1</a></td><td></td></tr>
+<tr class="values"><td></td><td colspan="6">→ Rings (21)</td></tr>
 </table>
 <p class="unrouted">1 count has no link: a count&#39;s route is listed only when every route is asked for, which a page never does</p>
 <p class="basis">

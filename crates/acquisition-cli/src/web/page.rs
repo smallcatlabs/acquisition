@@ -2274,8 +2274,8 @@ pub(crate) type ViewLinks<'a> = &'a dyn Fn(&str) -> Option<ViewLink>;
 /// `text`, already HTML, marked where the rows are ordered by `by`
 /// (`Some(true)` with `desc`): an arrow before it the eye reads, hidden
 /// from a screen reader, and words after it that only a screen reader
-/// gets — a value's largest or smallest first, an order word's own words
-/// for its direction (`OrderWord::way`).
+/// gets — a value's largest or smallest first, an order word's own phrase
+/// for its direction (`OrderWord::said`), as the answer's line says it.
 fn ordered(text: &str, by: &str, order: Option<bool>) -> String {
     let Some(desc) = order else {
         return text.to_string();
@@ -2285,7 +2285,7 @@ fn ordered(text: &str, by: &str, order: Option<bool>) -> String {
         false => "\u{25b2}",
     };
     let way = match acquisition_search::answer::order_word(by) {
-        Some(word) => word.way(desc),
+        Some(word) => word.said(desc),
         None if desc => "largest first",
         None => "smallest first",
     };

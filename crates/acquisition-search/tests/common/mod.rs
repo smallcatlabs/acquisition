@@ -546,6 +546,7 @@ pub fn orders() -> FactsWriter {
         let mut tabs = vec![
             json!({ "id": "t1", "name": "Rings", "type": "PremiumStash", "metadata": { "public": true } }),
             json!({ "id": "t0", "name": "Maps", "type": "MapStash" }),
+            json!({ "id": "t2", "name": "maps", "type": "MapStash" }),
         ];
         if with_gone {
             tabs.push(json!({ "id": "t9", "name": "gone", "type": "MapStash" }));
@@ -614,6 +615,21 @@ pub fn orders() -> FactsWriter {
         Some("s1"),
         json!({ "id": "s1", "name": "", "type": "MapStash", "items": [map("m2", "Map Two")] }),
         36,
+    );
+    // a parent named as another but for case, whose page would stand
+    // before the other's pages were its name compared after theirs
+    stash(
+        "t2",
+        None,
+        json!({ "id": "t2", "name": "maps", "type": "MapStash", "items": [],
+            "children": [{ "id": "s2", "name": "A", "type": "MapStash" }] }),
+        32,
+    );
+    stash(
+        "t2",
+        Some("s2"),
+        json!({ "id": "s2", "name": "A", "type": "MapStash", "items": [map("m3", "Map Three")] }),
+        38,
     );
     stash(
         "t9",

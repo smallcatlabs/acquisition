@@ -35,8 +35,10 @@
 //! **What a column shows and what it orders by are one word.** A
 //! value's column is keyed by the value's canonical text: its cells are
 //! that value of each row, and a click on its head orders by that text.
-//! The name's column is keyed by the name's order. The price's orders
-//! nothing.
+//! The name's column and the price's are keyed by their order words
+//! (`acquisition_search::answer::ORDER_WORDS`), and a click on either
+//! orders by its word; the standing order of either is said in the
+//! search's words for it.
 //!
 //! **A head is said by one rule** ([`heads`]): the label of the form line
 //! that compares the value, else the text of a stat line the search
@@ -373,12 +375,19 @@ pub fn heads(values: &Values, search: &Search) -> Vec<ColumnHead> {
             Ordered::Asc
         })
     };
+    // the standing order in the search's words, where it is a word's
+    let said = |key: &str| {
+        order_word(key)
+            .filter(|_| order.sort() == Some(key))
+            .map(|word| word.said(order.desc()).to_string())
+    };
     let mut heads = vec![
         ColumnHead {
             name: NAME.to_string(),
             head: "Name".to_string(),
             orders: true,
             ordered: ordered(NAME),
+            said: said(NAME),
             added: None,
         },
         ColumnHead {
@@ -386,6 +395,7 @@ pub fn heads(values: &Values, search: &Search) -> Vec<ColumnHead> {
             head: "Price".to_string(),
             orders: true,
             ordered: ordered(PRICE),
+            said: said(PRICE),
             added: None,
         },
     ];
@@ -394,6 +404,7 @@ pub fn heads(values: &Values, search: &Search) -> Vec<ColumnHead> {
         head: head_of(value, label, &lines, added),
         orders: true,
         ordered: ordered(value),
+        said: None,
         added: added.reads(value).map(|c| c.id.clone()),
     }));
     heads

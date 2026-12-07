@@ -540,7 +540,11 @@ pub struct Line {
     /// item`), as `show`'s title says it after the rarity.
     pub frame: Option<String>,
     pub base: Option<String>,
-    /// The price in the card's words, where the row carries the item.
+    /// The price in the card's words, where the row carries the item;
+    /// where the rows' order stands it last because its amount was not
+    /// read (`Row::order_status`), the status before the stated price, as
+    /// [`value_cell`] marks a number not read. A price not established
+    /// already says so (`undecided: …`) and takes no mark.
     pub price: Option<String>,
     /// Where it lies ([`place_words`]), without how old that is.
     pub place: String,
@@ -564,10 +568,13 @@ impl Line {
                 .and_then(|shown| shown.item.frame.as_deref())
                 .map(str::to_lowercase),
             base: row.base.clone(),
-            price: row
-                .shown
-                .as_ref()
-                .map(|shown| price_words(&row.id, &shown.price)),
+            price: row.shown.as_ref().map(|shown| {
+                let words = price_words(&row.id, &shown.price);
+                match (&shown.price, row.order_status) {
+                    (Priced::Is(_), Some(status)) => format!("{status} at {words}"),
+                    _ => words,
+                }
+            }),
             place: place_words(&row.place),
             removed: row.removed_at.map(|at| ago(now, Some(at))),
             fetched: row.place.fetched_at.map(|at| ago(now, Some(at))),
@@ -806,7 +813,7 @@ pub fn order_words(rows: &crate::answer::RowsOut) -> Option<String> {
         Some(sort) if sort == crate::answer::PLACE_ORDER => {
             Some(format!("{PLACE_ORDER_WORDS}, as asked"))
         }
-        Some(sort) => crate::answer::order_word(sort).map(|word| word.said(rows.desc)),
+        Some(sort) => crate::answer::order_word(sort).map(|word| word.said(rows.desc).to_string()),
         None => Some(format!("{PLACE_ORDER_WORDS} (no sort asked)")),
     }
 }

@@ -336,7 +336,10 @@ fn a_rows_cells_say_its_name_its_price_where_it_has_one_and_each_value_as_the_cl
                 seeded::orb("i-noted", Some("~price 5 chaos")),
                 seeded::orb(seeded::PRICED_ITEM, None),
                 { "id": "i-open", "name": "", "typeLine": "Chaos Orb", "baseType": "Chaos Orb",
-                  "x": 1, "y": 0, "stackSize": 2, "note": 7 }] } }),
+                  "x": 1, "y": 0, "stackSize": 2, "note": 7 },
+                // a stated price whose amount is past what the search reads
+                { "id": "i-vast", "name": "", "typeLine": "Chaos Orb", "baseType": "Chaos Orb",
+                  "x": 2, "y": 0, "stackSize": 1, "note": "~price 12345678901 chaos" }] } }),
         age: 0,
     }]);
     let document = all_open(
@@ -386,6 +389,23 @@ fn a_rows_cells_say_its_name_its_price_where_it_has_one_and_each_value_as_the_cl
         "{by_price:?}"
     );
     assert_eq!(by_price.len(), rows.len());
+    // the stated price the order could not read stands last, marked as a
+    // value's cell marks a number not read; unordered, unmarked; a price
+    // not established keeps its own words
+    assert!(
+        cell(&rows, "i-vast", 1).starts_with("12345678901 chaos ·"),
+        "{rows:?}"
+    );
+    let rows = cells(&clicked);
+    assert!(
+        cell(&rows, "i-vast", 1).starts_with(&format!("incomplete at {}", "12345678901 chaos ·")),
+        "{rows:?}"
+    );
+    assert!(
+        cell(&rows, "i-open", 1).starts_with("undecided: "),
+        "{rows:?}"
+    );
+    assert_eq!(cell(&rows, "r1", 1), "", "{rows:?}");
 }
 
 #[test]
@@ -536,6 +556,25 @@ fn a_league_that_holds_no_place_asks_no_list_and_heads_the_orders_value_alone() 
     let price = &drawn(&clicked).list.columns[1];
     assert!(price.orders);
     assert_eq!(price.ordered, Some(Ordered::Asc));
+    // the standing order said in the search's words for it, each way;
+    // a column the list is not ordered by says none
+    assert_eq!(
+        price.said.as_deref(),
+        Some("by price: its currency first, then the amount, smallest first")
+    );
+    assert_eq!(drawn(&clicked).list.columns[0].said, None);
+    let turned = world.after(&clicked.address, r#"[{"order":{"column":"price"}}]"#);
+    assert_eq!(
+        drawn(&turned).list.columns[1].said.as_deref(),
+        Some("by price: its currency first, then the amount, largest first")
+    );
+    let named = world.after(&clicked.address, r#"[{"order":{"column":"name"}}]"#);
+    assert_eq!(
+        drawn(&named).list.columns[0].said.as_deref(),
+        Some("by name, A to Z, case aside")
+    );
+    // a value's column says no words: its arrow says largest or smallest
+    assert_eq!(drawn(&ordered).list.columns[2].said, None);
 }
 
 /// Entries of the value listing, by their ids: `+# to maximum Life`,

@@ -1921,46 +1921,49 @@ fn rows_stand_in_each_order_words_order_either_way() {
         answer(&corpus, &request).map(|a| as_json(&a))
     };
     let lying = [
-        "w1", "g1", "m1", "m2", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8",
+        "w1", "g1", "m1", "m2", "m3", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8",
     ];
     assert_eq!(ids_in_order(&ask(json!({ "limit": 100 })).unwrap()), lying);
     // each word, its order up and down, and its words each way
-    type Case<'a> = (&'a str, [&'a str; 12], [&'a str; 12], [&'a str; 2]);
+    type Case<'a> = (&'a str, [&'a str; 13], [&'a str; 13], [&'a str; 2]);
     let cases: [Case; 5] = [
         (
             "name",
             // apex, Ash Bane, Bloom, Cinder, Doom Loop before doom loop as
-            // written, Dusk, Ember, Fable, Lost Thing, Map One, Map Two
+            // written, Dusk, Ember, Fable, Lost Thing, Map One, Map Three,
+            // Map Two
             [
-                "p4", "p3", "p5", "p6", "p2", "p1", "p7", "w1", "p8", "g1", "m1", "m2",
+                "p4", "p3", "p5", "p6", "p2", "p1", "p7", "w1", "p8", "g1", "m1", "m3", "m2",
             ],
             [
-                "m2", "m1", "g1", "p8", "w1", "p7", "p1", "p2", "p6", "p5", "p3", "p4",
+                "m2", "m3", "m1", "g1", "p8", "w1", "p7", "p1", "p2", "p6", "p5", "p3", "p4",
             ],
             ["by name, A to Z, case aside", "by name, Z to A, case aside"],
         ),
         (
             "base",
             // Agate, Amethyst, Coral, Gold, Iron twice as they lie, Jade,
-            // map twice, Ring, Ruby; w1 has none
+            // map thrice, Ring, Ruby; w1 has none
             [
-                "p8", "p4", "p3", "p6", "p1", "p2", "p7", "m1", "m2", "g1", "p5", "w1",
+                "p8", "p4", "p3", "p6", "p1", "p2", "p7", "m1", "m2", "m3", "g1", "p5", "w1",
             ],
             [
-                "p5", "g1", "m1", "m2", "p7", "p1", "p2", "p6", "p3", "p4", "p8", "w1",
+                "p5", "g1", "m1", "m2", "m3", "p7", "p1", "p2", "p6", "p3", "p4", "p8", "w1",
             ],
             ["by base, A to Z, case aside", "by base, Z to A, case aside"],
         ),
         (
             "place",
             // Standard / gone / Lost, Standard / Maps / Page, Standard /
-            // Maps / page s1, Standard / Rings; the character of no
-            // league last
+            // Maps / page s1, Standard / maps / A, Standard / Rings; the
+            // character of no league last. The parent is settled, case
+            // aside then as written, before its page is looked at: Maps
+            // before maps both ways round, though A stands before Page
             [
-                "g1", "m1", "m2", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "w1",
+                "g1", "m1", "m2", "m3", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "w1",
             ],
             [
-                "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "m2", "m1", "g1", "w1",
+                "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "m3", "m2", "m1", "g1", "w1",
             ],
             [
                 "by place, A to Z, case aside",
@@ -1969,29 +1972,32 @@ fn rows_stand_in_each_order_words_order_either_way() {
         ),
         (
             "fetched",
-            // Rings at 20, the pages at 35 and 36, the character at 40;
-            // the page with no fetch last
+            // Rings at 20, the pages at 35, 36 and 38, the character at
+            // 40; the page with no fetch last
             [
-                "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "m1", "m2", "w1", "g1",
+                "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "m1", "m2", "m3", "w1", "g1",
             ],
             [
-                "w1", "m2", "m1", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "g1",
+                "w1", "m3", "m2", "m1", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "g1",
             ],
-            ["by fetched, oldest first", "by fetched, newest first"],
+            [
+                "by when its place was fetched, oldest first",
+                "by when its place was fetched, newest first",
+            ],
         ),
         (
             "price",
             // chaos: 1.5 and 3/2 as they lie, 2; divine; alch; then the
             // unpriced and the unread as they lie
             [
-                "p2", "p3", "p1", "p4", "p8", "w1", "g1", "m1", "m2", "p5", "p6", "p7",
+                "p2", "p3", "p1", "p4", "p8", "w1", "g1", "m1", "m2", "m3", "p5", "p6", "p7",
             ],
             [
-                "p1", "p2", "p3", "p4", "p8", "w1", "g1", "m1", "m2", "p5", "p6", "p7",
+                "p1", "p2", "p3", "p4", "p8", "w1", "g1", "m1", "m2", "m3", "p5", "p6", "p7",
             ],
             [
-                "by price, by currency, then amount, smallest first",
-                "by price, by currency, then amount, largest first",
+                "by price: its currency first, then the amount, smallest first",
+                "by price: its currency first, then the amount, largest first",
             ],
         ),
     ];
@@ -2026,7 +2032,7 @@ fn rows_stand_in_each_order_words_order_either_way() {
             };
             assert_eq!(
                 acquisition_search::words::rows_shown_words(&typed, view),
-                format!("rows 1–12 of 12 shown, {said}"),
+                format!("rows 1–13 of 13 shown, {said}"),
                 "{rows}"
             );
             // a price not read is said on its row, and only there
@@ -2059,11 +2065,25 @@ fn rows_stand_in_each_order_words_order_either_way() {
         &corpus,
         &serde_json::from_value(json!({
             "scope": { "membership": "all" },
-            "view": { "rows": { "limit": 100, "sort": "price" } },
+            "view": { "rows": { "limit": 100, "sort": "price", "fields": ["item"] } },
         }))
         .unwrap(),
     )
     .unwrap();
+    // the table's price cell, the web's and the window's (`Line::of`): a
+    // stated price the order could not read kept and marked as a value's
+    // cell marks a number not read; a price not established says so in
+    // its own words; a price read, and none, unmarked
+    let cell = |id: &str| {
+        let row = a.rows.iter().find(|r| r.id == id).unwrap();
+        acquisition_search::words::Line::of(row, 0).price.unwrap()
+    };
+    // the amount past ten whole digits, spelt apart from its "at"
+    let vast = "12345678901 chaos · game";
+    assert_eq!(cell("p6"), format!("incomplete at {vast}"));
+    assert!(cell("p7").starts_with("undecided: "), "{}", cell("p7"));
+    assert_eq!(cell("p2"), "1.5 chaos · game");
+    assert!(cell("p5").starts_with("none ("), "{}", cell("p5"));
     let shows = |id: &str| {
         let row = a.rows.iter().find(|r| r.id == id).unwrap();
         acquisition_search::words::row_shows(&a, row).0
