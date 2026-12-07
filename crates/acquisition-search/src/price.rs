@@ -95,7 +95,7 @@ use serde::Serialize;
 pub use acquisition_plan::currency::CURRENCY_TABLE_VERSION;
 pub use acquisition_plan::game_side::NOTE_PARSER_VERSION;
 
-use crate::class::Classed;
+use crate::class::{ClassGap, Classed};
 use crate::corpus::{Split, timed};
 use crate::derive::{Facts, Item, Part, Unread};
 use crate::error::SearchError;
@@ -279,11 +279,15 @@ impl Sited {
 }
 
 /// An item's stack as the plan's rule reads it: none where the body gives
-/// no stack size, unread where the size could not be read; a stack whose
-/// class is not known where the body did not say what it is (its base,
-/// its frame or its bestiary line unread), never taken for a class; and
-/// else a stack of the classes the class table gives it — none where the
-/// table establishes none from a body that was read.
+/// no stack size, unread where the size could not be read; and else a
+/// stack, each reading of its class decided here:
+/// - a class read: its names;
+/// - a body that did not say what the item is — its base absent or not
+///   read, its frame or its bestiary line not read — a class not known,
+///   never taken for one, which a fresh body may settle;
+/// - a base read that the table cannot class (not in it, or no table for
+///   the realm) or does not choose among: a stack of no established
+///   class, which a refresh does not change.
 pub(crate) fn stack_of<'a>(item: &'a Item, class: &'a Classed) -> Stack<'a> {
     let size = Part::Field("stackSize".to_string());
     if item.unread_in(&size).next().is_some() {
@@ -293,12 +297,20 @@ pub(crate) fn stack_of<'a>(item: &'a Item, class: &'a Classed) -> Stack<'a> {
         return Stack::No;
     }
     match class {
+        Classed::Is(_) | Classed::All(_) => Stack::Of(class.names()),
         Classed::BaseUnread | Classed::FrameUnread { .. } | Classed::BestiaryUnread { .. } => {
             Stack::ClassUnread
         }
-        Classed::Is(_) | Classed::All(_) | Classed::Among { .. } | Classed::Open(_) => {
-            Stack::Of(class.names())
-        }
+        Classed::Among { .. } => Stack::Of(Vec::new()),
+        Classed::Open(why) => match why.part {
+            Part::Class(ClassGap::NoBase) => Stack::ClassUnread,
+            Part::Class(ClassGap::NotInTable | ClassGap::NoTableForRealm | ClassGap::Several) => {
+                Stack::Of(Vec::new())
+            }
+            // the class table opens a class with a class reason alone; any
+            // other is not a reading of a body that was read
+            _ => Stack::ClassUnread,
+        },
     }
 }
 

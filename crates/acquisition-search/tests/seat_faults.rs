@@ -1936,8 +1936,9 @@ fn ggg_s_facts_about_a_tab_and_a_prices_side_are_fields() {
     );
 }
 
-/// C117: a stack whose body does not say what it is has a class not
-/// known, and is undecided for that, a refresh maybe settling it; apart
+/// C117: a stack whose body does not say what it is — its base type no
+/// string, or absent — has a class not known, and is undecided for that,
+/// a refresh maybe settling it; apart
 /// from a stack of a known class the evidence is silent on, which a
 /// refresh will not settle. Both through the join.
 #[test]
@@ -1955,13 +1956,31 @@ fn a_stack_whose_class_was_not_read_is_undecided_apart_from_a_known_one() {
     let mut blank = item("blank", "", "Scroll of Wisdom", "Normal", stack.clone());
     blank["baseType"] = json!(5);
     blank["typeLine"] = json!(5);
+    // a body with no base type at all says no more of what it is
+    let mut bare = item("bare", "", "Scroll of Wisdom", "Normal", stack.clone());
+    bare.as_object_mut().unwrap().shift_remove("baseType");
+    // a frame that decides among a base's classes and was not read
+    let mut frameless = item("frameless", "", "Energy Blade", "Normal", stack.clone());
+    frameless["frameTypeId"] = json!(5);
+    // a base read that the table does not class, and one it lists under
+    // several classes its frame picks none of: read, and silent
+    let unknown = item("unknown", "", "Made Up Shard", "Normal", stack.clone());
+    let mut several = item("several", "", "Energy Blade", "Normal", stack.clone());
+    several["frameTypeId"] = json!("Quest");
     fetch_tab(
         &mut s,
         "pc",
         "Standard",
         "s1",
         "Sale",
-        vec![item("pile", "", "A Chilling Wind", "Normal", stack), blank],
+        vec![
+            item("pile", "", "A Chilling Wind", "Normal", stack),
+            blank,
+            bare,
+            frameless,
+            unknown,
+            several,
+        ],
         20,
     );
     let open = asked(&s, "pc", "undecided(site)");
@@ -1974,25 +1993,30 @@ fn a_stack_whose_class_was_not_read_is_undecided_apart_from_a_known_one() {
             .unwrap_or_else(|| panic!("no row {id}: {open}"))["matched"][0]["shows"][0]["undecided"]
             .clone()
     };
-    assert_eq!(
-        why("blank")["problem"],
-        Undecided::StackClassUnread.reason()
-    );
-    assert!(
-        why("blank")["hint"]
-            .as_str()
-            .unwrap()
-            .starts_with("a refresh may help"),
-        "{open}"
-    );
-    assert_eq!(why("pile")["problem"], Undecided::Stack.reason());
-    assert!(
-        why("pile")["hint"]
-            .as_str()
-            .unwrap()
-            .starts_with("a refresh will not help"),
-        "{open}"
-    );
+    for id in ["blank", "bare", "frameless"] {
+        assert_eq!(
+            why(id)["problem"],
+            Undecided::StackClassUnread.reason(),
+            "{id}"
+        );
+        assert!(
+            why(id)["hint"]
+                .as_str()
+                .unwrap()
+                .starts_with("a refresh may help"),
+            "{id}: {open}"
+        );
+    }
+    for id in ["pile", "unknown", "several"] {
+        assert_eq!(why(id)["problem"], Undecided::Stack.reason(), "{id}");
+        assert!(
+            why(id)["hint"]
+                .as_str()
+                .unwrap()
+                .starts_with("a refresh will not help"),
+            "{id}: {open}"
+        );
+    }
 }
 
 /// C117: a tab fetched before any listing of it was received has no
