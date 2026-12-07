@@ -17,7 +17,7 @@ only (it reads each child's peak memory from `wait4`).
 What it builds, under `HINDSIGHT_DIR` (default `~/.cache/acq-investigation`)
 and never in the tree, so the gate's executables are not touched:
 
-  target/       the release's own build of its three programs, then the
+  target/       the release's own build of its four programs, then the
                 two examples, `responses-world` and `landed-tab`; each
                 is run from the path its build reports
   worlds/w<n>/  the world of n items and the responses it was written
@@ -77,7 +77,7 @@ SEED = 7
 # The release's own build line (`.github/workflows/release.yml`), so the
 # `acq` timed is the one a user runs: another set of packages can unify
 # other features into it.
-PROGRAMS = ["-p", "acquisition-cli", "-p", "acquisition-daemon", "-p", "acquisition-mcp"]
+PROGRAMS = ["-p", "acquisition-cli", "-p", "acquisition-daemon", "-p", "acquisition-mcp", "-p", "acquisition-desktop"]
 LIFE = '"# to maximum Life"'
 ASKS = [
     ("the empty query", []),

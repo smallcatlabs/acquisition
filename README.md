@@ -2,7 +2,7 @@
 
 This is an experimental rewrite of [acquisition-qt](https://github.com/smallcatlabs/acquisition-qt).
 
-This project is changing rapidly, but still incomplete. For example, there's no desktop app yet, only a few local web pages (`acq web`), and the documentation is mainly for agents. All you get right now are a CLI, an MCP, those pages, and the ability to run trade site searches against your own downloaded stash by copying and pasting search URLs as arguments. It will probably take several months of work to get this into a decent enough shape to seriously compete with the original acquisition, so I plan on maintaining both.
+This project is changing rapidly, but still incomplete. For example, the desktop app only shows your items so far, there are only a few local web pages (`acq web`), and the documentation is mainly for agents. All you get right now are a CLI, an MCP, that app, those pages, and the ability to run trade site searches against your own downloaded stash by copying and pasting search URLs as arguments. It will probably take several months of work to get this into a decent enough shape to seriously compete with the original acquisition, so I plan on maintaining both.
 
 --@gerwaric
 
@@ -14,13 +14,13 @@ Acquisition downloads your Path of Exile stash tabs and characters to
 your own machine, where you can search them offline, price what you
 want to sell, and render the forum shop pages that list it. This
 release is the command line `acq`, the MCP server `acq-mcp` that lets
-an AI agent do the same, and the daemon `acqd` that sends every request
-to Grinding Gear Games under their rate limits. It runs on macOS, Linux
+an AI agent do the same, the window `acq-desktop` that shows your items
+to search and read, and the daemon `acqd` that sends every request to
+Grinding Gear Games under their rate limits. It runs on macOS, Linux
 and Windows, for Path of Exile 1; Path of Exile 2 follows at its
-launch. The desktop app, [acquisition-qt](https://github.com/smallcatlabs/acquisition-qt),
-keeps working beside it. `acq web`, built from source and in no
-release yet, shows the stash and its searches as pages in your
-browser, and a desktop GUI for this build comes later.
+launch. The original desktop app, [acquisition-qt](https://github.com/smallcatlabs/acquisition-qt),
+keeps working beside it. `acq web` shows the stash and its searches as
+pages in your browser.
 
 You log in on GGG's own page. The tool keeps one refresh token in your
 operating system's keyring and sends it nowhere but GGG. It never reads
@@ -33,9 +33,10 @@ Development starts at `AGENTS.md`.
 
 Each [release](https://github.com/smallcatlabs/acquisition/releases)
 carries an archive per platform, holding `acq`, `acqd`, `acq-mcp`,
-the licences and the third-party notices, and `SHA256SUMS`. This one
-is a pre-release, so GitHub does not mark it latest. Every other file
-this page names is in the repository, not the archive.
+`acq-desktop`, the licences and the third-party notices, and
+`SHA256SUMS`. This one is a pre-release, so GitHub does not mark it
+latest. Every other file this page names is in the repository, not the
+archive.
 
 | Platform | Archive |
 | --- | --- |
@@ -65,7 +66,7 @@ Invoke-WebRequest -OutFile SHA256SUMS https://github.com/smallcatlabs/acquisitio
 Expand-Archive acquisition-1.0.0-alpha.1-x86_64-pc-windows-msvc.zip
 ```
 
-Keep the three binaries together: `acq` starts the `acqd` beside it.
+Keep the four binaries together: `acq` starts the `acqd` beside it.
 Put the directory on your `PATH`, or symlink `acq` into a directory that
 is; the link is followed.
 
@@ -103,6 +104,29 @@ made-up stashes and a login page that takes any name, for trying the
 tool or an agent with no account. Without a keyring, a login lasts as
 long as the daemon that holds it. A second login makes every verb
 that reads an account's store or submits a job need `--account`.
+
+## The window
+
+`acq-desktop` shows one account's items in a window of their own, laid
+out as acquisition-qt lays them out: the search form, the items listed
+by tab or by item, and the picked item's card. It reads what `acq` has
+fetched into the store on this computer and nothing else: it sends
+nothing to GGG, starts no daemon and writes nothing, so it does not
+refresh, price or render the shop; `acq` does. Log in and refresh a
+league first: where the store holds no league, the window says so and
+gives the two commands that fill it, a sync policy and a refresh.
+
+Run `acq-desktop` and it opens on the leagues the store holds;
+`--league <name>` opens it in one, and `--account` names the account
+where more than one has logged in. The window is an app window of a
+Chromium-family browser (Chrome, Brave, Edge or Chromium; Windows has
+Edge): the first it finds where it looks, or the one `--browser <path>`
+names, on a browser profile made for the window and removed when it
+ends. Closing the window ends the program. With none of those browsers
+found, it asks your system to open the window in your default browser,
+and serves it until Ctrl-C. `--no-window` opens nothing: it prints the
+window's address, for a browser of your own on this computer, and
+serves it until Ctrl-C. `acq-desktop --help` lists its options.
 
 ## Your agent
 

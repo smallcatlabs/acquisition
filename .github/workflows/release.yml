@@ -2,11 +2,12 @@ name: Release
 
 # The release archives: macOS aarch64 and x86_64 on an Apple-silicon
 # runner, Linux x86_64 and aarch64, Windows x86_64. Each archive holds
-# `acq`, `acqd` and `acq-mcp` side by side (C82), both licences and the
-# cargo-about notices, and is checked by `tools/release-smoke.sh` where
-# it was built — extracted, the sibling, a symlinked `acq` (macOS,
-# Linux), a mock login → status → stop. Nothing here talks to GGG (C88:
-# the smoke is mock-only).
+# `acq`, `acqd`, `acq-mcp` and `acq-desktop` side by side (C82), both
+# licences and the cargo-about notices, and is checked by
+# `tools/release-smoke.sh` where it was built — extracted, the sibling, a
+# symlinked `acq` (macOS, Linux), a mock login → status → stop, and
+# between them `acq-mcp` over stdio and the window served with no
+# browser. Nothing here talks to GGG (C88: the smoke is mock-only).
 #
 # Dispatched by hand, the archives are this run's artifacts; `sign`
 # also signs the macOS binaries. A `v*` tag always signs and drafts a
@@ -85,7 +86,7 @@ jobs:
         with:
           key: ${{ matrix.target }}
       - name: Build
-        run: cargo build --release --locked --target ${{ matrix.target }} -p acquisition-cli -p acquisition-daemon -p acquisition-mcp
+        run: cargo build --release --locked --target ${{ matrix.target }} -p acquisition-cli -p acquisition-daemon -p acquisition-mcp -p acquisition-desktop
       - uses: actions/download-artifact@v8
         with:
           name: notices
@@ -157,7 +158,7 @@ jobs:
           name=$(basename "$archive" .tar.gz)
           work=$(mktemp -d)
           tar -xzf "$archive" -C "$work"
-          for b in acq acqd acq-mcp; do
+          for b in acq acqd acq-mcp acq-desktop; do
             f=$work/$name/$b
             codesign --force --options runtime --timestamp \
               --identifier "com.smallcatlabs.$b" \
