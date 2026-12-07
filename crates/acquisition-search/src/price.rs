@@ -194,7 +194,9 @@ impl SiteGap {
     pub fn hint(self) -> &'static str {
         match self {
             SiteGap::StackUnread | SiteGap::NoteUnread => crate::eval::UNREAD_HINT,
-            SiteGap::Uncovered => PriceGap::Uncovered.hint(),
+            SiteGap::Uncovered => {
+                "a refresh of the realm's stash and character lists settles it: a stash list says whether each tab is public"
+            }
             SiteGap::Realm
             | SiteGap::Stack
             | SiteGap::NoteRatio
@@ -210,8 +212,9 @@ impl SiteGap {
 }
 
 /// Why `site` is undecided where no listing state covers the item: no
-/// frame takes its place, or its tab's `public` is not on record.
-const UNCOVERED: &str = "no stash or character list on record covers where the item lies, or says whether its tab is public";
+/// frame takes its place, or no listing of its tab was received, so
+/// whether the tab is public is not known.
+const UNCOVERED: &str = "no stash or character list received lists where the item lies, so whether its tab is public is not known";
 
 /// What the seller's item search on the trade site shows of an item
 /// (C117), as the plan's rule answered: `search`, `none`, undecided with

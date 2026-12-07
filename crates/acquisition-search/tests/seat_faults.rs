@@ -1925,6 +1925,59 @@ fn ggg_s_facts_about_a_tab_and_a_prices_side_are_fields() {
     );
 }
 
+/// C117: a tab fetched before any listing of it was received has no
+/// `public` to read, so it is not taken as not public: `tab.public` lacks
+/// it and `site` is undecided, saying the tab's listing was not received
+/// and that a refresh settles it, both from the one read of the listing
+/// state.
+#[test]
+fn a_tab_no_listing_was_received_for_is_neither_public_nor_private() {
+    let mut s = store();
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        json!([{ "id": "s1", "name": "Sale", "type": "PremiumStash", "metadata": { "public": true } }]),
+        10,
+    );
+    let ring = |id: &str| item(id, "Loop", "Iron Ring", "Rare", json!({}));
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "s1",
+        "Sale",
+        vec![ring("shown")],
+        20,
+    );
+    // fetched directly, never in a listing received
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "x1",
+        "Spare",
+        vec![ring("unlisted")],
+        21,
+    );
+    let ids_of = |text: &str| -> Vec<String> { ids(&asked(&s, "pc", text)) };
+    assert_eq!(ids_of("-has:tab.public"), ["unlisted"]);
+    assert!(ids_of("tab.public=false").is_empty());
+    assert_eq!(ids_of("site=search"), ["shown"]);
+    assert!(ids_of("site=none").is_empty());
+    let open = asked(&s, "pc", "undecided(site)");
+    assert_eq!(ids(&open), ["unlisted"]);
+    let why = &open["rows"][0]["matched"][0]["shows"][0]["undecided"];
+    let problem = why["problem"].as_str().unwrap();
+    let hint = why["hint"].as_str().unwrap();
+    assert!(
+        problem.contains("no stash or character list received") && problem.contains("not known"),
+        "{why}"
+    );
+    assert!(hint.starts_with("a refresh of the realm's stash"), "{why}");
+    assert_eq!(open["rows"][0]["site_undecided"], why["problem"]);
+}
+
 /// A row sorted by a total named one line (`total_ele_res: 32` beside the
 /// crafted fire line alone), so an agent could not see whether anything
 /// else counted. A sort's `shows` keeps every line that contributed: here

@@ -71,8 +71,10 @@
 //! or `skip` is marked `residue`, so a remove-only tab's old price is
 //! shown but never a side. Both texts ride verbatim with their parser
 //! readings beside the statement. `public` is the listing's
-//! `metadata.public` being exactly `true` (absent means not public); it
-//! is `None` where there is no stash to publish. A note
+//! `metadata.public` being exactly `true` (absent from a listing received
+//! means not public); it is `None` where there is no stash to publish,
+//! and where no listing of the tab was received, so not known is never
+//! read as not public (C117). A note
 //! the store could not read — the body carries one that is no string
 //! (`ItemSnapshot::note_unread`) — is a statement of unknown content at
 //! the most specific level there is, so where the game side can speak —
@@ -297,7 +299,8 @@ pub struct GameSide {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub substash_name: Option<String>,
     /// The listing's `metadata.public`, exactly `true`; `None` where
-    /// there is no stash to publish.
+    /// there is no stash to publish, and where no listing of the tab was
+    /// received (a tab fetched before it was ever listed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub public: Option<bool>,
     /// A note or tab name that reads as a price or `skip` where the
@@ -1418,7 +1421,9 @@ fn tab_game_side(
             text: t.name.clone(),
             reading,
         });
-        side.public = Some(public);
+        // not known where no listing of the tab was received: a tab
+        // fetched directly, never listed, carries no flag to read
+        side.public = (t.listed_at.is_some() || t.listed_response.is_some()).then_some(public);
     }
     side
 }
