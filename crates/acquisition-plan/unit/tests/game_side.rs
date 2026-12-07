@@ -123,8 +123,9 @@ fn c69_text_after_the_word_is_tolerated_by_a_tab_name_and_a_note_alike() {
 }
 
 /// C69, T2, T11 — a lot ratio is a price in a note (the owner's own
-/// `~price 22/10 chaos`, kept unreduced) and invalid in a tab name,
-/// where it unlists the whole tab.
+/// `~price 22/10 chaos`, kept unreduced) and invalid in a tab name, which
+/// takes none; its word is read first, so a word that does not read is
+/// said as for any price, and what the site lists is never said here.
 #[test]
 fn c69_a_ratio_is_a_price_in_a_note_and_invalid_in_a_tab_name() {
     for (text, wanted, lot) in [
@@ -140,10 +141,27 @@ fn c69_a_ratio_is_a_price_in_a_note_and_invalid_in_a_tab_name() {
             "{:?}",
             text
         );
-        assert!(
-            matches!(&tab(text), GamePrice::Invalid { why } if why.contains("in a tab name is invalid")),
+        let ratio = format!("{wanted}/{lot}");
+        assert_eq!(
+            tab(text),
+            GamePrice::Invalid {
+                why: format!("a tab's name takes no ratio ({ratio})")
+            },
             "{text:?} as a tab name"
         );
+        // a word that does not read is said as for any price with it
+        let unread = text
+            .replace(" chaos", " nosuchword")
+            .replace(" alch", " nosuchword");
+        assert_eq!(
+            tab(&unread),
+            tab("~price 5 nosuchword"),
+            "{unread:?} as a tab name"
+        );
+        let GamePrice::Invalid { why } = tab(&unread) else {
+            panic!("{unread:?} reads");
+        };
+        assert!(!why.contains("lists"), "{why}");
         // told apart by type, its word read by the table: a ratio whose
         // word the table does not read is a price that does not read
         let t = table().unwrap();
@@ -417,7 +435,7 @@ mod properties {
             prop_assert_eq!(read(Source::Note, &bare, t), want.clone(), "{:?}", bare);
             let as_tab = read(Source::TabName, &bare, t);
             if matches!(amount, Amount::Ratio { .. }) {
-                prop_assert!(matches!(&as_tab, GamePrice::Invalid { why } if why.contains("in a tab name is invalid")), "{:?} → {}", bare, as_tab);
+                prop_assert_eq!(&as_tab, &GamePrice::Invalid { why: format!("a tab's name takes no ratio ({amount})") }, "{:?}", bare);
             } else {
                 prop_assert_eq!(as_tab.clone(), want.clone(), "{:?}", bare);
             }

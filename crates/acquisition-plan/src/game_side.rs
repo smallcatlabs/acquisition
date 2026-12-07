@@ -31,7 +31,8 @@
 //! the grammar is [`GamePrice::Invalid`] naming why: the game's own
 //! residue `~price  <word>` (an empty amount, two spaces — what the
 //! dialog leaves after an invalid entry, T10), a ratio in a tab name
-//! (T11: it unlists the whole tab), an amount [`Amount`] refuses (a fifth
+//! whose word reads (T11: a tab's name takes none; what the site then
+//! lists is [`crate::site`]'s to say), an amount [`Amount`] refuses (a fifth
 //! decimal, a zero, a sign), a word the table does not know (spelled
 //! the table's way, case-sensitive — the indexer's loose matching is not
 //! modelled, C68), and a prefix the game does not write (`~c/o`, `~gb/o`:
@@ -282,18 +283,20 @@ pub fn read(source: Source, text: &str, table: &CurrencyTable) -> GamePrice {
         Ok(head) => head,
         Err(outcome) => return outcome,
     };
-    if source == Source::TabName && matches!(head.amount, Amount::Ratio { .. }) {
-        return GamePrice::Invalid {
-            why: format!(
-                "a ratio ({}) in a tab name is invalid and lists nothing",
-                head.amount_text
-            ),
-        };
-    }
-    match worded(head, table) {
-        Ok((true, price)) => GamePrice::Negotiable(price),
-        Ok((false, price)) => GamePrice::Exact(price),
-        Err(outcome) => outcome,
+    // a ratio in a tab's name is read for its word first, so a word that
+    // does not read is said as for any price; one that reads is said to
+    // be no price a tab's name takes. What the site lists is the site
+    // rule's to say (`crate::site`), never the parser's.
+    let ratio_in_tab_name = (source == Source::TabName
+        && matches!(head.amount, Amount::Ratio { .. }))
+    .then_some(head.amount_text);
+    match (worded(head, table), ratio_in_tab_name) {
+        (Err(outcome), _) => outcome,
+        (Ok(_), Some(ratio)) => GamePrice::Invalid {
+            why: format!("a tab's name takes no ratio ({ratio})"),
+        },
+        (Ok((true, price)), None) => GamePrice::Negotiable(price),
+        (Ok((false, price)), None) => GamePrice::Exact(price),
     }
 }
 
