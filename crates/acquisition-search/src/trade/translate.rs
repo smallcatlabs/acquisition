@@ -1055,16 +1055,22 @@ pub struct Between {
 pub const MATCHES_NOTHING: &str = "A minimum above its maximum matches nothing.";
 
 /// `field` between `min` and `max` ([`Between`]): none where the pair has
-/// neither. The field is bound first, whatever the pair, so a field the
-/// language does not bind is its error, a backwards pair's too; the term
-/// is the text `{bounds}` writes after the field, parsed and bound as a
+/// neither. A comparison of the field is bound first, whatever the pair —
+/// the minimum's as `{bounds}` writes it, else the maximum's, else one
+/// with 0 — so a field is taken exactly where an ordered comparison of
+/// it is, and one the language does not compare is that comparison's
+/// error, a backwards pair's and an empty one's too; the term is the
+/// text `{bounds}` writes after the field, parsed and bound as a
 /// clause's is.
 pub fn between(
     field: &str,
     min: Option<Number>,
     max: Option<Number>,
 ) -> Result<Option<Between>, LanguageError> {
-    bind::parse_query(&format!("has:{field}"))?;
+    let compared = bounds(min, None)
+        .or_else(|| bounds(None, max))
+        .unwrap_or_else(|| ">=0".to_string());
+    bind::parse_query(&format!("{field}{compared}"))?;
     if inverted(min, max) {
         return Ok(Some(Between {
             node: Node::Const(false),

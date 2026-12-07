@@ -2188,8 +2188,8 @@ fn step_9d_a_the_percentile_of_a_captured_hybrid_at_a_terminal() {
     );
 }
 
-/// A weapon's chaos damage per second at a terminal, as the brief prints
-/// the command: `acq search 'pseudo.cdps>=1'` finds the sword that shows
+/// A weapon's chaos damage per second at a terminal:
+/// `acq search 'pseudo.cdps>=1'` finds the sword that shows
 /// chaos damage, its row showing the value and what it read in the text
 /// and in `--json`; the sword that shows none lacks it, and is what
 /// `-has:pseudo.cdps has:pseudo.dps` finds. What the value is is the

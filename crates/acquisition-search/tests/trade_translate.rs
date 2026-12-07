@@ -414,7 +414,9 @@ fn the_vaal_filter_is_the_vaal_mark_not_the_name() {
 /// translation writes of the filter; neither is no term. It says nothing
 /// of a pair that bounds, and of one that runs backwards its own
 /// sentence, which claims nothing of the site, and the pair as the
-/// site's clause names it. Its field is bound whatever the pair.
+/// site's clause names it. A comparison of its field is bound whatever
+/// the pair, so a field is taken exactly where an ordered comparison of
+/// it is.
 #[test]
 fn a_ranged_line_of_its_own_bounds_its_value_as_a_site_filter_does() {
     use acquisition_search::trade::translate::between;
@@ -452,7 +454,7 @@ fn a_ranged_line_of_its_own_bounds_its_value_as_a_site_filter_does() {
             _ => assert!(made.notes.is_empty(), "{min:?} {max:?}: {:?}", made.notes),
         }
     }
-    // the backwards pair's words, whole: none of them the site's
+    // the backwards pair's words, whole
     let made = between(
         "pseudo.cdps",
         Some(Number::Int(200)),
@@ -467,8 +469,32 @@ fn a_ranged_line_of_its_own_bounds_its_value_as_a_site_filter_does() {
             "its minimum 200 is above its maximum 100.5",
         ]
     );
-    assert!(made.notes.iter().all(|note| !note.contains("site")));
     assert_eq!(between("pseudo.cdps", None, None).unwrap(), None);
+    // a field is taken where an ordered comparison of it is: a ranged
+    // total's slot, bounding and backwards (`tests/ranged.rs`) …
+    let avg = |min: i64, max: Option<i64>| {
+        between(
+            "pseudo.adds_fire.avg",
+            Some(Number::Int(min)),
+            max.map(Number::Int),
+        )
+    };
+    assert_eq!(
+        print(&avg(11, None).unwrap().unwrap().node),
+        "pseudo.adds_fire.avg>=11"
+    );
+    let backwards = avg(20, Some(11)).unwrap().unwrap();
+    assert_eq!(print(&backwards.node), "false()");
+    assert_eq!(
+        backwards.notes,
+        [
+            "A minimum above its maximum matches nothing.",
+            "its minimum 20 is above its maximum 11",
+        ]
+    );
+    // … and a presence alone, backwards, is the error its comparison is
+    let priced = between("priced", Some(Number::Int(200)), Some(Number::Int(100)));
+    assert_eq!(priced, Err(parse_query("priced>=200").unwrap_err()));
     // a value the language does not bind is its error, whatever the pair
     for (min, max) in [(None, None), (Some(1), None), (Some(200), Some(100))] {
         assert!(

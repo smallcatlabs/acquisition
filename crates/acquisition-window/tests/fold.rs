@@ -447,9 +447,8 @@ fn every_own_line_means_a_query_the_search_binds() {
 /// they hold as the site's ranged filters mean theirs: one bound, both,
 /// nothing for none, and a pair that runs backwards `false()`, its line
 /// told what the search says of such a pair on a line that is no filter
-/// of the site. A text either box
-/// cannot read as a number is a slip naming that box, the other read as
-/// it is alone. Chaos DPS is one, under Weapon Filters after the site's
+/// of the site. A text either box cannot read as a number is a slip
+/// naming that box, the other read as it is alone. Chaos DPS is one, under Weapon Filters after the site's
 /// lines.
 #[test]
 fn an_own_range_bounds_its_value_as_a_site_range_does() {
@@ -481,8 +480,8 @@ fn an_own_range_bounds_its_value_as_a_site_range_does() {
             means(&[(&min, "100"), (&max, "200")]),
             (printed(&format!("{value}=100..200")), none.clone())
         );
-        // backwards: nothing, told what the search says of the pair, in
-        // words that claim nothing of the site, which has no such filter
+        // backwards: nothing, told exactly what the search says of the
+        // pair (its words are the search's to pin)
         let (text, told) = means(&[(&min, "200"), (&max, "100")]);
         assert_eq!(text, "false()");
         let said = acquisition_search::trade::translate::between(
@@ -501,13 +500,6 @@ fn an_own_range_bounds_its_value_as_a_site_range_does() {
                     words: said.notes,
                 }
             )])
-        );
-        assert!(
-            told[row.name]
-                .words
-                .iter()
-                .all(|words| !words.contains("site")),
-            "{told:?}"
         );
         // a slip in either box names it, the other read as it is alone
         for (slipped, other, alone) in [
