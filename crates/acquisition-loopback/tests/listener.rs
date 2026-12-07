@@ -180,6 +180,27 @@ async fn c138_the_guard_refuses_another_host_origin_or_a_path_without_the_token(
     }
 }
 
+/// The default browser is opened by a program handed the address whole,
+/// as its last argument with no shell between, on each system: on
+/// Windows not `cmd`'s `start`, which ends a command at an `&` (#408).
+#[test]
+fn the_default_browser_is_opened_by_a_program_handed_the_address_whole() {
+    let url = "http://127.0.0.1:9/token/search?q=a%20b&league=Standard&x=^1#part";
+    for (os, program, before) in [
+        ("macos", "open", &[][..]),
+        ("windows", "rundll32", &["url.dll,FileProtocolHandler"][..]),
+        ("linux", "xdg-open", &[][..]),
+        ("freebsd", "xdg-open", &[][..]),
+    ] {
+        let command = acquisition_loopback::browser_opener(os, url);
+        let args: Vec<_> = command.get_args().collect();
+        let mut expected: Vec<&std::ffi::OsStr> = before.iter().map(|a| a.as_ref()).collect();
+        expected.push(url.as_ref());
+        assert_eq!(command.get_program(), program, "{os}");
+        assert_eq!(args, expected, "{os}");
+    }
+}
+
 /// Brave on Linux is known as its binary, never as the script on the
 /// PATH, which outlives the process spawned and ended (#322).
 #[test]

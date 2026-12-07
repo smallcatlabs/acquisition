@@ -254,20 +254,37 @@ async fn no_such_page() -> Response {
     refused(StatusCode::NOT_FOUND, "no such page")
 }
 
-/// Open `url` in the user's browser, by `open` on macOS and `xdg-open`
-/// elsewhere: whether the opener started.
+/// Open `url` in the user's default browser by the command
+/// [`browser_opener`] gives for this system: whether the opener started.
 pub fn open_browser(url: &str) -> bool {
-    let opener = if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-    std::process::Command::new(opener)
-        .arg(url)
+    browser_opener(std::env::consts::OS, url)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
         .is_ok()
+}
+
+/// The command that opens `url` in the default browser on `os`, named as
+/// [`std::env::consts::OS`] names it: `open` on macOS, `rundll32
+/// url.dll,FileProtocolHandler` on Windows, and `xdg-open` everywhere
+/// else. Each is a program handed the address as its last argument, with
+/// no shell between, so the program receives an `&` in a query, a `#`
+/// fragment, a `%` or a `^` as written: on Windows `cmd /c start` would
+/// end the command at the `&`. On Windows the program's command line is
+/// the arguments joined, an argument quoted only where it holds a space
+/// or a tab, which a percent-encoded address never does.
+pub fn browser_opener(os: &str, url: &str) -> std::process::Command {
+    let mut command = match os {
+        "macos" => std::process::Command::new("open"),
+        "windows" => {
+            let mut command = std::process::Command::new("rundll32");
+            command.arg("url.dll,FileProtocolHandler");
+            command
+        }
+        _ => std::process::Command::new("xdg-open"),
+    };
+    command.arg(url);
+    command
 }
 
 /// The Chromium-family browsers known by where they install, in the
