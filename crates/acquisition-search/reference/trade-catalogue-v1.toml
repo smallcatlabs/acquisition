@@ -97,7 +97,8 @@
 # unsupported by its name (C113), by `query.unknown`.
 # `other`, on an ambiguous row alone, is the clause's other reading
 # (C119): the fragment the clause would be read the other way, filled
-# as `lands` is, beside `{term}`, the clause's own text, and
+# as `lands` is, beside `{term}`, the clause's own text, `{forms}`, the
+# line of the stat's forms no sum holds, and
 # `{inside}` and `{outside}`, on a row landing one `.q20` field's
 # `{bounds}` alone with no `lacked`, the band of whole figures within one
 # of the bound on an item whose figure the q20 rule converts (under 20 %
@@ -106,9 +107,14 @@
 # meets the bound. A reading
 # applies where the clause has every property of the shape it was asked
 # for, and is none elsewhere, as is one holding a placeholder its clause
-# does not fill: the clause a conjunct of the query whole. No reading
-# leaves a stat's form below nothing out of its bound: the bound sums it,
-# against the text (`stat.text.bounds`). The answer counts the items in
+# does not fill: the clause a conjunct of the query whole; `{forms}` a
+# bound with a minimum alone in an `and` group, every form no sum holds
+# the opposite word. The bound sums, against the text, each opposite form
+# that carries the stat's one number (`stat.text.bounds`), and such a form
+# is no form no sum holds; an opposite form that hides the number, or one
+# of a text of more than one number, is left to the reading (`#% chance
+# to Sap Enemies in Chilling Areas` at a minimum, read without `Always Sap
+# Enemies in Chilling Areas`). The answer counts the items in
 # scope the reading adds and drops against the query as run, each with its
 # route (`answer.rs`).
 #
@@ -1351,8 +1357,9 @@ says = "The site gives this wording more than one stat; the search matches all o
 [[row]]
 key = "stat.text.forms"
 disposition = "ambiguous"
-note = "a bound on a stat the game also displays in a way no sum holds (reference/trade-forms-v1.toml): the site reads the stat however displayed — an elided 100 % as 100 (t10), `an` as one (t12), `No Physical Damage` at a number it hides (t07–t09, w01–w05) — and the language sums displayed lines; the bound sums the text, its plurals and, below nothing, its opposite forms (`stat.text.bounds`), never one moved onto a form no sum holds, so the text means what it says after an edit; a form below nothing is one no sum holds where its text leaves several numbers open or the form hides its number, since which number its word turns the table does not say; exact once a word names a stat however displayed (decisions/search.md, \"Not doing\")"
+note = "a bound on a stat the game also displays in a way no sum holds (reference/trade-forms-v1.toml): the site reads the stat however displayed — an elided 100 % as 100 (t10), `an` as one (t12), `No Physical Damage` at a number it hides (t07–t09, w01–w05) — and the language sums displayed lines; the bound sums the text, its plurals and, below nothing, its opposite forms (`stat.text.bounds`), never one moved onto a form no sum holds, so the text means what it says after an edit; a form below nothing is one no sum holds where its text leaves several numbers open or the form hides its number, since which number its word turns the table does not say, and where every form no sum holds is such a form, a minimum alone in an `and` group is read the other way without them, an item carrying one the site may put below the bound; exact once a word names a stat however displayed (decisions/search.md, \"Not doing\")"
 says = "The game also shows this stat in a way the bound cannot count, such as with its number left out; the bound counts the other forms alone, where the site counts every form."
+other = "({term}) -{forms}"
 
 [[row]]
 key = "stat.text.opposite"

@@ -691,13 +691,15 @@ struct Stat {
 /// C113: every one of the stat table's category and id pairs
 /// translates, alone and with a bound — each a filter of one `and` group —
 /// and holds what every translation holds; the statuses, counted here
-/// alone (the catalogue's header points here) — alone 13,677 exact, 803 ambiguous, 220 unsupported, the
-/// two-text ids every one; with a bound 9,416, 5,064 and 220, 4,577 of them
-/// a stat a form of which no sum holds — 49 pairs carry a refused form
-/// either way, 292 a wording the game data gives, 2,243 a number written as
-/// a digit, exact, and 6 a text of three numbers or more with neither one
-/// `# to #` nor two, which compares its first (the 8 of two `# to #`
-/// compare their first pair's mean). The counts are the stat table's of 2026-11-17. Every pair and
+/// alone (the catalogue's header and the forms table's point here), and
+/// with a bound how many pairs each line rule labels: a form no sum holds,
+/// and of those how many carry the other reading that leaves out their
+/// forms below nothing, every one of them a form the value does not sum; a
+/// form summed below nothing in words no capture shows; a refused form; a
+/// wording the game data gives; a number written as a digit, exact; and a
+/// text of three numbers or more with neither one `# to #` nor two, which
+/// compares its first (a text of two `# to #` compares its first pair's
+/// mean). The counts are the stat table's of 2026-11-17. Every pair and
 /// the counts where `ACQ_CASES=full` (CI); here a sixteenth of them, a
 /// fresh one each run, since a debug build binds the whole table's text in
 /// half a minute.
@@ -717,11 +719,12 @@ fn c113_every_stat_id_of_the_table_translates() {
         .subsec_nanos() as usize
         % stride;
     let share: Vec<&String> = ids.iter().skip(offset).step_by(stride).collect();
-    // with a bound: the pairs a form no sum holds labels, and those a form
-    // counted below nothing in words no capture shows labels
-    for (value, statuses, forms, opposite) in [
-        (json!({}), [13_677, 803, 220], 0, 0),
-        (json!({ "min": 1 }), [12_546, 1_934, 220], 911, 321),
+    // with a bound: the pairs a form no sum holds labels, those of them
+    // read the other way without it, and those a form counted below
+    // nothing in words no capture shows labels
+    for (value, statuses, forms, readings, opposite) in [
+        (json!({}), [13_677, 803, 220], 0, 0, 0),
+        (json!({ "min": 1 }), [12_546, 1_934, 220], 911, 11, 321),
     ] {
         let filters: Vec<Value> = share
             .iter()
@@ -760,6 +763,16 @@ fn c113_every_stat_id_of_the_table_translates() {
         assert_eq!(read("stat.text.numbers"), 2_243);
         assert_eq!(read("stat.text.many"), 6);
         assert_eq!(read("stat.text.forms"), forms, "{value}");
+        // the other reading is the forms row's alone, each leaving out
+        // forms below nothing the value does not sum
+        let read_otherwise: Vec<_> = each.iter().filter(|c| c.other.is_some()).collect();
+        assert!(
+            read_otherwise
+                .iter()
+                .all(|c| c.rows.iter().any(|r| r == "stat.text.forms")),
+            "{value}"
+        );
+        assert_eq!(read_otherwise.len(), readings, "{value}");
         assert_eq!(read("stat.text.opposite"), opposite, "{value}");
         assert_eq!(read("stat.text.refused"), 49);
         assert_eq!(read("stat.text.wording"), 292);

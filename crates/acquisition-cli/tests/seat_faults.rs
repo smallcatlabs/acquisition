@@ -3337,8 +3337,11 @@ fn an_ambiguous_clauses_line_says_what_its_other_reading_adds_and_drops() {
         .unwrap_or_else(|| panic!("{shown}"));
     let route = run_as_printed(&base, routes[at + 1].trim());
     assert!(route.status.success(), "{}", text(&route));
+    // the one item it returns is the socketless ring the reading adds
+    let returned = stdout(&route);
+    assert!(returned.contains("total   1 match"), "{}", text(&route));
     assert!(
-        stdout(&route).contains("total   1 match"),
+        returned.lines().any(|l| l.trim() == "id none"),
         "{}",
         text(&route)
     );

@@ -198,8 +198,11 @@
 //!   where the clause has every property of the shape it was asked for,
 //!   the review checklist's rule: that node a conjunct of the query whole,
 //!   the clause's own, never one inside a `not`, a count, an `if` or a
-//!   weighted sum; and `{inside}` and `{outside}` a bound on a row
-//!   landing one `.q20`
+//!   weighted sum; `{forms}` a minimum alone on a filter of an `and`
+//!   group, every form no sum holds the opposite word, their line under
+//!   the category's source — the forms below nothing the value does not
+//!   sum (`Shown::sums`), never one it sums; and `{inside}` and
+//!   `{outside}` a bound on a row landing one `.q20`
 //!   field's bounds alone, the band of whole figures within one of it on
 //!   an item whose figure the q20 rule converts (`band`): the defences at
 //!   20 % quality, whose figure and the site's differ by one at most
@@ -1998,6 +2001,9 @@ impl Translator<'_> {
         // the forms summed below nothing in words no capture shows the
         // site summing so (`forms::captured`)
         let mut uncaptured: Vec<String> = Vec::new();
+        // the forms no sum holds, where every one is the opposite word: the
+        // other reading's line (C119)
+        let mut opposite: Option<Vec<Shown>> = Some(Vec::new());
         let forms = self.forms.of(site_text);
         if !forms.refused.is_empty() {
             rule(&mut rows, &mut notes, &mut status, "stat.text.refused")?;
@@ -2042,6 +2048,12 @@ impl Translator<'_> {
                     against.push(shown.clone());
                 }
                 Summed::Not => {
+                    opposite = opposite
+                        .filter(|_| form.kind == Kind::Opposite)
+                        .map(|mut o| {
+                            o.push(shown.clone());
+                            o
+                        });
                     unsummed.push(format!(
                         "{} ({})",
                         print::quoted_text(&form.text),
@@ -2135,12 +2147,34 @@ impl Translator<'_> {
             read.landed = unknown;
             return Ok(read);
         }
+        // the other reading of a bound the opposite word may move (C119):
+        // the shape it was asked for, a minimum alone on a filter of
+        // an `and` group, every form no sum holds the opposite word — an
+        // item carrying one the site may put below the bound
+        let reading = match opposite {
+            Some(forms)
+                if kind == "and"
+                    && bound_read
+                    && !forms.is_empty()
+                    && min.is_some()
+                    && max.is_none() =>
+            {
+                match line(&forms)?.node {
+                    Some(forms) => Pending::of(
+                        self.row("stat.text.forms")?,
+                        [("forms", print::print(&forms))],
+                    ),
+                    None => None,
+                }
+            }
+            _ => None,
+        };
         read.landed = Landed {
             status,
             rows,
             notes,
             node,
-            reading: None,
+            reading,
         };
         Ok(read)
     }

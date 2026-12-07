@@ -59,15 +59,20 @@
 # text and its `plural` forms, less its `opposite` forms where the text
 # leaves one number open and the form that same one, and a stat with any
 # other form is ambiguous with a note saying so — the bound is never moved
-# onto a form, so the text means what it says after an edit. A form
-# below nothing that is not the text with one `increased` or `reduced`
-# turned into the other is summed so and labelled, since the captures
-# show that pair alone (t01–t04). Only the kind is read; `number` is data
-# for a word naming a stat however displayed.
+# onto a form, so the text means what it says after an edit. Where every
+# form no sum holds is `opposite` (one that hides the number, or of a
+# text of more numbers than one), a minimum alone in an `and` group has
+# the other reading without them. A form below nothing that is not the
+# text with one `increased` or `reduced` turned into the other is summed
+# so and labelled, since the captures show that pair alone (t01–t04).
+# Only the kind is read; `number` is data for a word naming a stat
+# however displayed.
 #
 # Measured at writing (tests/trade_forms.rs, which walks the stat table and
 # holds the captures to the forms): the rules' reach, the collisions
-# refused, the captured lines met, each pinned there.
+# refused, the captured lines met, each pinned there; how many of the
+# table's stats a bound labels, and reads the other way, is counted by
+# tests/trade_translate.rs, `c113_every_stat_id_of_the_table_translates`.
 
 version = 1
 stats = "2026-11-17"

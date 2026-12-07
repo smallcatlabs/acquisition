@@ -1535,13 +1535,14 @@ fails = [
 ]
 
 [[case]]
-name = "a form below nothing is the stat below nothing: The Anvil's `10% reduced Attack Speed` meets `max` -5 (t01, t02), a line of either word beside the bound, and an item of both words compares their difference"
+name = "a form below nothing is the stat below nothing: The Anvil's `10% reduced Attack Speed` meets `max` -5 (t01, t02), as the stat's own spelling with a minus does, a line of either word beside the bound, and an item of both words compares their difference"
 query = '{"stats": [{"type": "and", "filters": [{"id": "explicit.stat_681332047", "value": {"max": -5}}]}]}'
 text = 'line(("#% increased Attack Speed" or "#% reduced Attack Speed") source=explicit) sum(line("#% increased Attack Speed" source=explicit).arg1, -1*line("#% reduced Attack Speed" source=explicit).arg1)<=-5'
 fidelity = "exact"
 statuses = { "stats.0" = "exact", "stats.0.0" = "exact" }
 matches = [
   '{"explicitMods": ["10% reduced Attack Speed"]}',
+  '{"explicitMods": ["-10% increased Attack Speed"]}',
   '{"explicitMods": ["5% increased Attack Speed", "12% reduced Attack Speed"]}',
 ]
 fails = [
@@ -1603,6 +1604,16 @@ fidelity = "ambiguous"
 statuses = { "stats.0" = "exact", "stats.0.0" = "ambiguous" }
 matches = ['{"explicitMods": ["25% less Maximum Physical Attack Damage"]}']
 fails = ['{"explicitMods": ["25% more Maximum Physical Attack Damage"]}', '{"explicitMods": ["5% less Maximum Physical Attack Damage"]}', '{}']
+
+[[case]]
+name = "a form below nothing that hides the stat's number is one no sum holds: the bound on the text alone, ambiguous, read the other way without it"
+query = '{"stats": [{"type": "and", "filters": [{"id": "explicit.stat_3057853352", "value": {"min": 1}}]}]}'
+text = 'sum(line("#% chance to Sap Enemies in Chilling Areas" source=explicit).arg1)>=1'
+fidelity = "ambiguous"
+statuses = { "stats.0" = "exact", "stats.0.0" = "ambiguous" }
+matches = ['{"explicitMods": ["5% chance to Sap Enemies in Chilling Areas", "Always Sap Enemies in Chilling Areas"]}', '{"explicitMods": ["5% chance to Sap Enemies in Chilling Areas"]}']
+fails = ['{"explicitMods": ["Always Sap Enemies in Chilling Areas"]}']
+others = { "stats.0.0" = { reading = 'sum(line("#% chance to Sap Enemies in Chilling Areas" source=explicit).arg1)>=1 -line("Always Sap Enemies in Chilling Areas" source=explicit)', drops = ["m0"] } }
 
 [[case]]
 name = "a bound on a stat a form of which no sum can hold: the bound on the text alone, ambiguous (t10)"
