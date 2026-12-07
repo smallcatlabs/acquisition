@@ -15,6 +15,7 @@ use crate::common;
 
 use std::collections::BTreeSet;
 
+use acquisition_search::price::SiteGap;
 use acquisition_search::{Request, describe, parse_query};
 use acquisition_store::{FactsWriter, Store};
 use common::answer;
@@ -1813,8 +1814,8 @@ fn ggg_s_facts_about_a_tab_and_a_prices_side_are_fields() {
     assert_eq!(found("site=search"), set(&["noted", "plain"]));
     assert_eq!(found("site=none"), set(&["rowed", "worn"]));
     assert_eq!(found("undecided(site)"), set(&["paged", "pile"]));
-    // what `describe` says of it: each of its examples runs as printed,
-    // and every reason it can be undecided is named
+    // each example `describe` gives of it runs as printed; its words are
+    // the golden `seat_faults/a_rows_text_says_what_the_site_shows`
     let d = serde_json::to_value(describe(&["site".to_string()]).unwrap()).unwrap();
     let entry = d["fields"]
         .as_array()
@@ -1822,14 +1823,6 @@ fn ggg_s_facts_about_a_tab_and_a_prices_side_are_fields() {
         .iter()
         .find(|f| f["name"] == "site")
         .unwrap_or_else(|| panic!("site is not in describe: {d}"));
-    let what = entry["what"].as_str().unwrap();
-    for why in Undecided::ALL {
-        assert!(what.contains(why.reason()), "{why:?}: {what}");
-    }
-    // introduced as the reasons it can be undecided, never as a rule not
-    // read: some were seen once, some are a body's facts not read
-    assert!(what.contains("the reasons it can be undecided: "), "{what}");
-    assert!(!what.contains("rule was never read"), "{what}");
     let examples: Vec<(String, BTreeSet<String>)> = entry["examples"]
         .as_array()
         .unwrap()
@@ -1940,14 +1933,16 @@ fn ggg_s_facts_about_a_tab_and_a_prices_side_are_fields() {
     );
 }
 
-/// C117: a stack whose body does not say what it is — its base type no
-/// string, or absent — has a class not known, and is undecided for that,
-/// a refresh maybe settling it; apart
-/// from a stack of a known class the evidence is silent on, which a
-/// refresh will not settle. Both through the join.
+/// C117: a stack whose class is not established is undecided in `site`
+/// for that alone, one reason and one hint whatever the cause, and
+/// `undecided(class)` lists each such stack with the class's own account
+/// of why: a base not a string or absent, a frame or a bestiary line not
+/// read, a base the table lacks (its bestiary line read or not), a base
+/// under several classes its frame picks none of or with no frame.
 #[test]
-fn a_stack_whose_class_was_not_read_is_undecided_apart_from_a_known_one() {
+fn a_stack_whose_class_is_not_established_is_undecided_for_that_alone() {
     use acquisition_plan::site::Undecided;
+    use acquisition_search::class::ClassGap;
     let mut s = store();
     list_tabs(
         &mut s,
@@ -1956,96 +1951,83 @@ fn a_stack_whose_class_was_not_read_is_undecided_apart_from_a_known_one() {
         json!([{ "id": "s1", "name": "Sale", "type": "PremiumStash", "metadata": { "public": true } }]),
         10,
     );
-    let stack = json!({ "stackSize": 3, "maxStackSize": 6 });
-    let mut blank = item("blank", "", "Scroll of Wisdom", "Normal", stack.clone());
-    blank["baseType"] = json!(5);
-    blank["typeLine"] = json!(5);
-    // a body with no base type at all says no more of what it is
-    let mut bare = item("bare", "", "Scroll of Wisdom", "Normal", stack.clone());
-    bare.as_object_mut().unwrap().shift_remove("baseType");
-    // a frame that decides among a base's classes and was not read
-    let mut frameless = item("frameless", "", "Energy Blade", "Normal", stack.clone());
-    frameless["frameTypeId"] = json!(5);
-    // a base read that the table does not class, and one it lists under
-    // several classes its frame picks none of: read, and silent
-    let unknown = item("unknown", "", "Made Up Shard", "Normal", stack.clone());
-    let mut several = item("several", "", "Energy Blade", "Normal", stack.clone());
-    several["frameTypeId"] = json!("Quest");
-    fetch_tab(
-        &mut s,
-        "pc",
-        "Standard",
-        "s1",
-        "Sale",
-        vec![
-            item("pile", "", "A Chilling Wind", "Normal", stack),
-            blank,
-            bare,
-            frameless,
-            unknown,
-            several,
-        ],
-        20,
+    // a field given as null is left out of the body
+    let stack = |id: &str, base: &str, more: Value| {
+        let mut body = item(id, "", base, "Normal", more);
+        body["stackSize"] = json!(3);
+        body.as_object_mut().unwrap().retain(|_, v| !v.is_null());
+        body
+    };
+    let open = vec![
+        stack(
+            "blank",
+            "Scroll of Wisdom",
+            json!({ "baseType": 5, "typeLine": 5 }),
+        ),
+        stack("bare", "Scroll of Wisdom", json!({ "baseType": null })),
+        stack("framed", "Energy Blade", json!({ "frameTypeId": 5 })),
+        stack("beastly", "A Chilling Wind", json!({ "descrText": 7 })),
+        stack("unknown", "Made Up Shard", json!({})),
+        stack("unknown_beast", "Made Up Shard", json!({ "descrText": 7 })),
+        stack("several", "Energy Blade", json!({ "frameTypeId": "Quest" })),
+        stack("frameless", "Energy Blade", json!({ "frameTypeId": null })),
+    ];
+    let all: Vec<String> = ids(&json!({ "rows": open }));
+    fetch_tab(&mut s, "pc", "Standard", "s1", "Sale", open, 20);
+    let (site, class) = (
+        asked(&s, "pc", "undecided(site)"),
+        asked(&s, "pc", "undecided(class)"),
     );
-    let open = asked(&s, "pc", "undecided(site)");
-    let why = |id: &str| -> Value {
-        open["rows"]
-            .as_array()
-            .unwrap()
+    assert_eq!((ids(&site), ids(&class)), (all.clone(), all.clone()));
+    let why = |a: &Value, id: &str| -> Vec<Value> {
+        let row = a["rows"].as_array().unwrap().iter().find(|r| r["id"] == id);
+        let shows = row.unwrap()["matched"][0]["shows"].as_array().unwrap();
+        shows
             .iter()
-            .find(|r| r["id"] == id)
-            .unwrap_or_else(|| panic!("no row {id}: {open}"))["matched"][0]["shows"][0]["undecided"]
-            .clone()
+            .map(|shown| shown["undecided"].clone())
+            .collect()
     };
-    for id in ["blank", "bare", "frameless"] {
-        assert_eq!(
-            why(id)["problem"],
-            Undecided::StackClassUnread.reason(),
-            "{id}"
-        );
-        assert!(
-            why(id)["hint"]
-                .as_str()
-                .unwrap()
-                .starts_with("a refresh may help"),
-            "{id}: {open}"
-        );
+    let one = (Undecided::StackClassUnread, SiteGap::StackClassUnread);
+    let one = vec![(json!(one.0.reason()), json!(one.1.hint()))];
+    for id in &all {
+        let said = why(&site, id).into_iter();
+        let said: Vec<_> = said
+            .map(|w| (w["problem"].clone(), w["hint"].clone()))
+            .collect();
+        assert_eq!(said, one, "{id}");
     }
-    for id in ["pile", "unknown", "several"] {
-        assert_eq!(why(id)["problem"], Undecided::Stack.reason(), "{id}");
-        assert!(
-            why(id)["hint"]
-                .as_str()
-                .unwrap()
-                .starts_with("a refresh will not help"),
-            "{id}: {open}"
-        );
-    }
-    // `undecided(class)` gives the same advice of the same class, read
-    // from the one predicate: a fresh body for a base type absent, the
-    // table for a base it lacks with every body fact read
-    let class = asked(&s, "pc", "undecided(class)");
-    let class_hint = |id: &str| -> String {
-        class["rows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|r| r["id"] == id)
-            .unwrap_or_else(|| panic!("no row {id}: {class}"))["matched"][0]["shows"][0]["undecided"]
-            ["hint"]
-            .as_str()
-            .unwrap()
-            .to_string()
-    };
-    for (id, advice) in [
-        ("bare", "a refresh may help"),
-        ("unknown", "a refresh will not help"),
+    // the class gives the account of why, each cause its own: what was
+    // not read of the body, or the table's gap
+    let (field, gap) = (
+        |key: &str| format!("`{key}`"),
+        |gap: ClassGap| gap.unread().to_string(),
+    );
+    for (id, causes) in [
+        ("blank", vec![field("baseType")]),
+        ("bare", vec![gap(ClassGap::NoBase)]),
+        ("framed", vec![field("frameTypeId")]),
+        ("beastly", vec![field("descrText")]),
+        ("unknown", vec![gap(ClassGap::NotInTable)]),
+        (
+            "unknown_beast",
+            vec![field("descrText"), gap(ClassGap::NotInTable)],
+        ),
+        ("several", vec![gap(ClassGap::Several)]),
+        ("frameless", vec![gap(ClassGap::Several)]),
     ] {
-        assert!(class_hint(id).starts_with(advice), "{id}: {class}");
-        assert!(
-            why(id)["hint"].as_str().unwrap().starts_with(advice),
-            "{id}: {open}"
-        );
+        let said: Vec<Value> = why(&class, id)
+            .iter()
+            .map(|w| w["unread"].clone())
+            .collect();
+        assert_eq!(said, causes, "{id}: {class}");
+    }
+    // and its hint: a reference update for a base the table lacks, a
+    // fresh body for one absent
+    for (id, gap) in [
+        ("unknown", ClassGap::NotInTable),
+        ("bare", ClassGap::NoBase),
+    ] {
+        assert_eq!(why(&class, id)[0]["hint"], gap.hint(), "{id}: {class}");
     }
 }
 
@@ -2103,19 +2085,9 @@ fn a_tab_no_listing_was_received_for_is_neither_public_nor_private() {
     let open = asked(&s, "pc", "undecided(site)");
     assert_eq!(ids(&open), ["unlisted"]);
     let why = &open["rows"][0]["matched"][0]["shows"][0]["undecided"];
-    let problem = why["problem"].as_str().unwrap();
-    let hint = why["hint"].as_str().unwrap();
-    assert!(
-        problem.contains("no stash or character list received") && problem.contains("not known"),
-        "{why}"
-    );
-    assert_eq!(hint, UNCOVERED_HINT, "{why}");
+    assert_eq!(why["hint"], SiteGap::Uncovered.hint(), "{why}");
     assert_eq!(open["rows"][0]["site_undecided"], why["problem"]);
 }
-
-/// The hint where no listing of an item's tab was received, whole: it
-/// names the one fact a stash list supplies and promises no verdict.
-const UNCOVERED_HINT: &str = "a refresh of the realm's stash list may say whether the item's tab is public, one fact the answer needs; the rest of the rule still decides";
 
 /// C117: a listing that arrives for a tab fetched before it settles
 /// whether the tab is public and no more: a stack of divination cards
@@ -2141,14 +2113,7 @@ fn a_listing_received_later_settles_the_flag_and_no_more() {
         open["rows"][0]["matched"][0]["shows"][0]["undecided"].clone()
     };
     let before = why(&s);
-    assert!(
-        before["problem"]
-            .as_str()
-            .unwrap()
-            .starts_with("no stash or character list received"),
-        "{before}"
-    );
-    assert_eq!(before["hint"], UNCOVERED_HINT, "{before}");
+    assert_eq!(before["hint"], SiteGap::Uncovered.hint(), "{before}");
     list_tabs(
         &mut s,
         "pc",
@@ -2159,13 +2124,7 @@ fn a_listing_received_later_settles_the_flag_and_no_more() {
     assert_eq!(ids(&asked(&s, "pc", "tab.public=true")), ["pile"]);
     let after = why(&s);
     assert_eq!(after["problem"], Undecided::Stack.reason(), "{after}");
-    assert!(
-        after["hint"]
-            .as_str()
-            .unwrap()
-            .starts_with("a refresh will not help"),
-        "{after}"
-    );
+    assert_eq!(after["hint"], SiteGap::Stack.hint(), "{after}");
 }
 
 /// A row sorted by a total named one line (`total_ele_res: 32` beside the

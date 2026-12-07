@@ -29,7 +29,10 @@
 //!   stack whose every class is [`STACKABLE_CURRENCY`] is on the bulk exchange and
 //!   not the item search (T26); a stack of a class the committed capture
 //!   shows on the item search ([`SHOWN_STACKS`]) is taken as any item from
-//!   there on; any other stack is undecided (Q10).
+//!   there on; any other stack is undecided (Q10). A stack whose class is
+//!   not established is undecided for that alone, whatever the cause
+//!   ([`Stack::ClassOpen`]): the class's own reason says why, and what may
+//!   settle it, and this rule says neither.
 //! - **A text is read once, as what it says to the site** ([`Said`]),
 //!   where the facts are made: a ratio in a tab's name is told apart by
 //!   type ([`game_side::tab_name_ratio`]), never by the words of an
@@ -100,14 +103,14 @@ impl Site {
 pub enum Undecided {
     /// The item is in PoE2, for which no trade site was read (T4).
     Realm,
-    /// A stack of a class the item search was not seen to show or leave
-    /// out, or whose class is not established.
+    /// A stack of an established class the item search was not seen to
+    /// show or leave out.
     Stack,
     /// The item's stack size could not be read, so whether it is a stack
     /// is not known.
     StackUnread,
-    /// A stack whose body did not say what it is, so its class is not
-    /// known.
+    /// A stack whose class is not established, for any cause: the class's
+    /// own reason says which.
     StackClassUnread,
     /// The item's note could not be read.
     NoteUnread,
@@ -154,7 +157,7 @@ impl Undecided {
             }
             Undecided::StackUnread => "the item's stack size cannot be read",
             Undecided::StackClassUnread => {
-                "the item is a stack, and its body does not say what it is"
+                "the item is a stack whose class is not established, and undecided(class) says why"
             }
             Undecided::NoteUnread => "the item's note cannot be read",
             Undecided::NoteRatio => {
@@ -257,13 +260,28 @@ pub enum Stack<'a> {
     No,
     /// Its stack size could not be read.
     Unread,
-    /// A stack whose class could not be read: the body did not say what
-    /// it is (its base, its frame or its bestiary line unread). Not known,
-    /// never taken for a class.
-    ClassUnread,
-    /// A stack: the classes the item is, none where the class table does
-    /// not establish one from a body that was read.
-    Of(Vec<&'a str>),
+    /// A stack whose class is not established, whatever the cause: never
+    /// taken for a class, and never told apart here.
+    ClassOpen,
+    /// A stack of the classes the item is.
+    Of(Classes<'a>),
+}
+
+/// The classes a stack is, at least one: an empty list is no state of a
+/// stack, so none is built ([`Classes::new`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Classes<'a>(Vec<&'a str>);
+
+impl<'a> Classes<'a> {
+    /// The classes, none where `classes` is empty.
+    pub fn new(classes: Vec<&'a str>) -> Option<Classes<'a>> {
+        (!classes.is_empty()).then_some(Classes(classes))
+    }
+
+    /// Whether every class is one `f` holds of.
+    pub fn all(&self, f: impl Fn(&str) -> bool) -> bool {
+        self.0.iter().all(|class| f(class))
+    }
 }
 
 /// What the rule reads of one item.
@@ -404,25 +422,19 @@ impl Rule {
             },
             Rule::Socketed => facts.socketed.then_some(Step::Is(Site::None)),
             Rule::CurrencyStack => match &facts.stack {
-                Stack::Of(classes)
-                    if !classes.is_empty() && classes.iter().all(|c| *c == STACKABLE_CURRENCY) =>
-                {
-                    none
-                }
-                Stack::Of(_) | Stack::No | Stack::Unread | Stack::ClassUnread => None,
+                Stack::Of(classes) if classes.all(|c| c == STACKABLE_CURRENCY) => none,
+                Stack::Of(_) | Stack::No | Stack::Unread | Stack::ClassOpen => None,
             },
             Rule::ShownStack => match &facts.stack {
-                Stack::Of(classes)
-                    if !classes.is_empty() && classes.iter().all(|c| SHOWN_STACKS.contains(c)) =>
-                {
+                Stack::Of(classes) if classes.all(|c| SHOWN_STACKS.contains(&c)) => {
                     Some(Step::AsItem)
                 }
-                Stack::Of(_) | Stack::No | Stack::Unread | Stack::ClassUnread => None,
+                Stack::Of(_) | Stack::No | Stack::Unread | Stack::ClassOpen => None,
             },
             Rule::OtherStack => match facts.stack {
                 Stack::No => None,
                 Stack::Unread => undecided(Undecided::StackUnread),
-                Stack::ClassUnread => undecided(Undecided::StackClassUnread),
+                Stack::ClassOpen => undecided(Undecided::StackClassUnread),
                 Stack::Of(_) => undecided(Undecided::Stack),
             },
             Rule::NoteUnread => match facts.note {

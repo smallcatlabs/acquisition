@@ -667,27 +667,6 @@ impl Classed {
         }
     }
 
-    /// Whether a fresh body may settle the class: a body fact that could
-    /// class the item was absent or not read — its base type, its frame
-    /// where the frame decides, its bestiary line. False where every fact
-    /// was read and the table is what is silent. What a stack's `site`
-    /// says and the hint on `undecided(class)` both read this, through
-    /// [`ClassGap::from_body`] for an open class.
-    pub fn body_may_settle(&self) -> bool {
-        match self {
-            Classed::BaseUnread | Classed::FrameUnread { .. } | Classed::BestiaryUnread { .. } => {
-                true
-            }
-            Classed::Open(why) => match why.part {
-                Part::Class(gap) => gap.from_body(),
-                // the table opens a class with a class reason alone; any
-                // other is not a reading of a body that was read
-                _ => true,
-            },
-            Classed::Is(_) | Classed::All(_) | Classed::Among { .. } => false,
-        }
-    }
-
     /// The classes the base may be of, where the table lists several.
     pub fn candidates(&self) -> &[String] {
         match self {

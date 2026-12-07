@@ -8,6 +8,11 @@ use super::*;
 use crate::currency::table;
 use crate::game_side::{Source, read};
 
+/// The classes of a stack, at least one.
+fn classed(classes: &[&'static str]) -> Classes<'static> {
+    Classes::new(classes.to_vec()).expect("a case names a class")
+}
+
 /// What a text says to the site, read as the facts read it.
 fn said(source: Source, text: &str) -> Said {
     let t = table().unwrap();
@@ -84,7 +89,7 @@ fn cases<'a>(texts: &'a Texts) -> Vec<Case<'a>> {
         f(&mut facts);
         facts
     };
-    let stack = |classes: &[&'static str]| Stack::Of(classes.to_vec());
+    let stack = |classes: &[&'static str]| Stack::Of(classed(classes));
     let undecided = Site::Undecided;
     vec![
         // 1, T4: the site read was PoE1's; whether PoE2 has one was not read
@@ -178,13 +183,6 @@ fn cases<'a>(texts: &'a Texts) -> Vec<Case<'a>> {
         },
         Case {
             of: Rule::OtherStack,
-            what: "q10: a stack whose class is not established is undecided",
-            facts: with(public(plain_tab, Note::Absent), &|f| f.stack = stack(&[])),
-            site: undecided(Undecided::Stack),
-            rule: Rule::OtherStack,
-        },
-        Case {
-            of: Rule::OtherStack,
             what: "q10: an item whose stack size cannot be read is undecided",
             facts: with(public(plain_tab, Note::Absent), &|f| {
                 f.stack = Stack::Unread
@@ -194,9 +192,9 @@ fn cases<'a>(texts: &'a Texts) -> Vec<Case<'a>> {
         },
         Case {
             of: Rule::OtherStack,
-            what: "q10: a stack whose body does not say what it is is undecided, its class not known",
+            what: "a stack whose class is not established is undecided for that alone, whatever the cause",
             facts: with(public(plain_tab, Note::Absent), &|f| {
-                f.stack = Stack::ClassUnread
+                f.stack = Stack::ClassOpen
             }),
             site: undecided(Undecided::StackClassUnread),
             rule: Rule::OtherStack,
@@ -463,15 +461,15 @@ fn c117_the_rows_order_is_held_where_it_changes_an_answer() {
     };
     let socketed_stack = Facts {
         socketed: true,
-        stack: Stack::Of(vec!["Divination Cards"]),
+        stack: Stack::Of(classed(&["Divination Cards"])),
         ..public(plain_tab, Note::Absent)
     };
     let incubators = Facts {
-        stack: Stack::Of(vec!["Incubators"]),
+        stack: Stack::Of(classed(&["Incubators"])),
         ..public(plain_tab, Note::Absent)
     };
     let stack_unread_note = Facts {
-        stack: Stack::Of(vec!["Divination Cards"]),
+        stack: Stack::Of(classed(&["Divination Cards"])),
         ..public(plain_tab, Note::Unread)
     };
     let skip_note_ratio_tab = in_ratio_tab(Note::Read(texts.skip_note));
@@ -544,26 +542,12 @@ fn c117_the_rows_order_is_held_where_it_changes_an_answer() {
     }
 }
 
-/// C117: a reason claims no more than was seen. Where one case was seen
-/// (T19, a ratio note; T11, an invalid tab price seen only as a ratio),
-/// the reason says it does not establish this item, never that the site
-/// was not read; and the realm's says no PoE2 site was read, not that
-/// one exists.
+/// A stack's classes are never none: the empty list is no state, and a
+/// stack whose class is not established is its own.
 #[test]
-fn c117_a_reason_says_what_was_seen_and_no_more() {
-    for why in [Undecided::NoteRatio, Undecided::TabInvalid] {
-        let said = why.reason();
-        assert!(!said.contains("never read"), "{why:?}: {said}");
-        assert!(
-            said.contains("seen") && said.contains("establish"),
-            "{why:?}: {said}"
-        );
-    }
-    assert!(
-        !Undecided::Realm.reason().contains("whose trade site"),
-        "{}",
-        Undecided::Realm.reason()
-    );
+fn a_stack_of_no_class_is_not_built() {
+    assert_eq!(Classes::new(Vec::new()), None);
+    assert!(Classes::new(vec![STACKABLE_CURRENCY]).is_some());
 }
 
 /// C117, T30: two substashes alike but for their tab's type differ: a

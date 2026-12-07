@@ -3566,6 +3566,50 @@ fn a_rows_text_says_once_what_the_trade_sites_item_search_shows() {
     assert!(head("pile").contains(" · site undecided: "), "{shown}");
     assert!(!head("i-all").contains("site"), "{shown}");
     assert_eq!(shown.matches("site").count(), 2, "{shown}");
+
+    // every sentence the field says, whole: what `describe` says of it,
+    // and each hint, beside its reason, on a stack of a base the class
+    // table lacks, a note that cannot be read and a tab no listing named
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let a1 = json!([
+        { "id": "pile", "typeLine": "A Chilling Wind", "baseType": "A Chilling Wind", "stackSize": 3, "x": 1, "y": 0 },
+        { "id": "shard", "typeLine": "Made Up Shard", "baseType": "Made Up Shard", "stackSize": 3, "x": 2, "y": 0 },
+        { "id": "noted", "typeLine": "Iron Ring", "baseType": "Iron Ring", "note": 5, "x": 3, "y": 0 } ]);
+    let a9 = json!([{ "id": "hoard", "typeLine": "Iron Ring", "baseType": "Iron Ring", "x": 0, "y": 0 }]);
+    for (id, name, items) in [("a1", "Gear", a1), ("a9", "Hoard", a9)] {
+        let fetched =
+            json!({ "stash": { "id": id, "name": name, "type": "PremiumStash", "items": items } });
+        let (realm, league, id, sub) = ("pc".into(), "Standard".into(), id.into(), None);
+        let at = Endpoint::Stash {
+            realm,
+            league,
+            id,
+            sub,
+        };
+        store
+            .record(&at, &json!({}), 200, &fetched, harness::now())
+            .unwrap();
+    }
+    drop(store);
+    t.run(
+        &["search", "--describe", "site"],
+        &[
+            "the reasons it can be undecided",
+            "the item is a stack whose class is not established, and undecided(class) says why",
+            "one such item was seen not listed, which does not establish what the item search shows of this one",
+            "such a name was seen only as a bulk price, which lists nothing, so what the item search shows of this tab's items is not established",
+            "the item is in Path of Exile 2, and no trade site for it was read",
+        ],
+    );
+    t.run(
+        &["search", "--realm", "pc", "undecided(site)"],
+        &[
+            "undecided(class) gives it beside the class's reason",
+            "a refresh will not help: the captured evidence does not establish",
+            "whether the item's tab is public, one fact the answer needs",
+            "a refresh may help",
+        ],
+    );
     golden(file!(), "a_rows_text_says_what_the_site_shows", &t);
 }
 

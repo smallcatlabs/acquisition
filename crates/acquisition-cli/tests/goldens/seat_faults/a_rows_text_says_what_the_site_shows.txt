@@ -17,3 +17,43 @@ rows    Loop Iron Ring · rare · Standard / Gear · x 0, y 0 · fetched <age> a
             id i-all
 order   rows 1–3 of 3 shown, as they lie in their place, top row first and left to right (no sort asked)
 basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+
+$ acq search --describe site
+# holds "the reasons it can be undecided"
+# holds "the item is a stack whose class is not established, and undecided(class) says why"
+# holds "one such item was seen not listed, which does not establish what the item search shows of this one"
+# holds "such a name was seen only as a bulk price, which lists nothing, so what the item search shows of this tab's items is not established"
+# holds "the item is in Path of Exile 2, and no trade site for it was read"
+--- stdout
+fields
+  site            closed set  what the trade site's search of a seller's items shows of the item, from where it lies: `search`, shown, priced or not, or `none`, not shown — on a character, in a tab that is not public, socketed, a stack of currency alone (the bulk exchange's), or with no note in a tab named a bulk price such as `~price 1000/2 chaos`. The stash's side alone: an item in a forum post is never seen. The rule was read on the PC site's Standard league and is applied in every Path of Exile 1 realm to the tab and the item as last fetched; a removed item lacks it. It is undecided, with its reason, where the answer is not established; the reasons it can be undecided: the item is in Path of Exile 2, and no trade site for it was read; the item is a stack of a kind the item search was never seen to show or leave out; the item's stack size cannot be read; the item is a stack whose class is not established, and undecided(class) says why; the item's note cannot be read; the item's note is a bulk price; one such item was seen not listed, which does not establish what the item search shows of this one; the item's note is ~skip, and what the item search shows of such an item was never read; the tab's name is a bulk price, which lists nothing, and the item's note is one the site reads as no price; the tab's name is ~skip, and what the item search shows of its items was never read; the tab's name starts as a price the site cannot read; such a name was seen only as a bulk price, which lists nothing, so what the item search shows of this tab's items is not established; the item is in a page of a special tab, and the item search was read only for a unique tab priced in its name; no stash or character list received lists where the item lies, so whether its tab is public is not known
+                              one of: search, none
+                              e.g. site=search -has:priced   site=none has:priced   undecided(site)
+
+$ acq search --realm pc 'undecided(site)'
+# holds "undecided(class) gives it beside the class's reason"
+# holds "a refresh will not help: the captured evidence does not establish"
+# holds "whether the item's tab is public, one fact the answer needs"
+# holds "a refresh may help"
+--- stdout
+query   undecided(site)
+scope   account Alice#1234 · pc · live · 5 items · 3 locations fetched
+        0 locations never fetched · location lists seen, the oldest <age> ago
+total   4 matches (fetched <age> ago, pc · Standard / Gear)
+rows    A Chilling Wind · Standard / Gear · x 1, y 0 · fetched <age> ago · site undecided: the item is a stack of a kind the item search was never seen to show or leave out
+            stack 3 · term 0 undecided(site) is undecided: what the trade site's item search shows unread — the item is a stack of a kind the item search was never seen to show or leave out; a refresh will not help: the captured evidence does not establish what the site's item search shows of such an item
+            id pile
+        Made Up Shard · Standard / Gear · x 2, y 0 · fetched <age> ago · site undecided: the item is a stack whose class is not established, and undecided(class) says why
+            stack 3 · term 0 undecided(site) is undecided: what the trade site's item search shows unread — the item is a stack whose class is not established, and undecided(class) says why; the class's own hint applies: undecided(class) gives it beside the class's reason
+            id shard
+        Iron Ring · Standard / Gear · x 3, y 0 · fetched <age> ago · site undecided: the item's note cannot be read
+            term 0 undecided(site) is undecided: what the trade site's item search shows unread — the item's note cannot be read; a refresh may help; a body GGG really gives this way needs a build that reads it
+            id noted
+        Iron Ring · Standard / Hoard · x 0, y 0 · fetched <age> ago · site undecided: no stash or character list received lists where the item lies, so whether its tab is public is not known
+            term 0 undecided(site) is undecided: what the trade site's item search shows unread — no stash or character list received lists where the item lies, so whether its tab is public is not known; a refresh of the realm's stash list may say whether the item's tab is public, one fact the answer needs; the rest of the rule still decides
+            id hoard
+order   rows 1–4 of 4 shown, as they lie in their place, top row first and left to right (no sort asked)
+terms   each term counted alone over all live pc items in all leagues, never over the matches
+  0    undecided(site)  4 matched · 1 failed
+routes  each returns exactly the members counted (2 more: --routes)
+basis   store <store> · build <build> · snapshot 9 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2

@@ -76,7 +76,10 @@
 //!   item is priced, in both joins alike: the listing state's reading of
 //!   the item's place and its game side, and the item's own facts as the
 //!   search holds them — socketed or not, and its stack with the class
-//!   table's word for it (`stack_of`). The search decides none of it.
+//!   table's word for it (`stack_of`). The search decides none of it, and
+//!   of a stack whose class is not established says only that: the class's
+//!   own reason and hint, on `undecided(class)`, say why and what may
+//!   settle it.
 //!   An item no listing state covers is undecided as its price is, a
 //!   removed one lacks it, and a stash item whose tab's `public` the
 //!   listing state does not give is uncovered with that reason.
@@ -87,7 +90,7 @@ use acquisition_plan::listing::{
     Container, Effective, Frame, GameSide, Listing, ListingError, resolve,
 };
 use acquisition_plan::price::PriceTarget;
-use acquisition_plan::site::{self, Site, Stack, Undecided};
+use acquisition_plan::site::{self, Classes, Site, Stack, Undecided};
 use acquisition_store::corpus::LocationRow;
 use acquisition_store::{AnnotationRow, Annotations, PricingFrame, Store, UnreadableRow};
 use serde::Serialize;
@@ -193,11 +196,14 @@ impl SiteGap {
     /// What might resolve it — never a guarantee (C93): the body for what
     /// it could not read; for a place no listing state covers, the one
     /// fact a stash list supplies, whether the tab is public, with no
-    /// verdict promised; and for the rest nothing the store holds.
+    /// verdict promised; for a stack whose class is not established, the
+    /// class's own hint, never one of its own; and for the rest nothing
+    /// the store holds.
     pub fn hint(self) -> &'static str {
         match self {
-            SiteGap::StackUnread | SiteGap::NoteUnread | SiteGap::StackClassUnread => {
-                crate::eval::UNREAD_HINT
+            SiteGap::StackUnread | SiteGap::NoteUnread => crate::eval::UNREAD_HINT,
+            SiteGap::StackClassUnread => {
+                "the class's own hint applies: undecided(class) gives it beside the class's reason"
             }
             SiteGap::Uncovered => {
                 "a refresh of the realm's stash list may say whether the item's tab is public, one fact the answer needs; the rest of the rule still decides"
@@ -280,21 +286,26 @@ impl Sited {
 
 /// An item's stack as the plan's rule reads it: none where the body gives
 /// no stack size, unread where the size could not be read; and else a
-/// stack: of a class not known where a fresh body may settle the class
-/// ([`Classed::body_may_settle`]), never taken for one; and else of the
-/// classes the table gives it, none where it establishes none from a
-/// body that was read.
+/// stack of the classes the table gives it, or, where the class is not
+/// established for any cause, of no class, the causes never told apart.
 pub(crate) fn stack_of<'a>(item: &'a Item, class: &'a Classed) -> Stack<'a> {
     let size = Part::Field("stackSize".to_string());
     if item.unread_in(&size).next().is_some() {
-        Stack::Unread
-    } else if item.stack.is_none() {
-        Stack::No
-    } else if class.body_may_settle() {
-        Stack::ClassUnread
-    } else {
-        Stack::Of(class.names())
+        return Stack::Unread;
     }
+    if item.stack.is_none() {
+        return Stack::No;
+    }
+    let classes = match class {
+        Classed::Is(name) => Classes::new(vec![name.as_str()]),
+        Classed::All(names) => Classes::new(names.iter().map(String::as_str).collect()),
+        Classed::Among { .. }
+        | Classed::Open(_)
+        | Classed::BaseUnread
+        | Classed::FrameUnread { .. }
+        | Classed::BestiaryUnread { .. } => None,
+    };
+    classes.map_or(Stack::ClassOpen, Stack::Of)
 }
 
 /// What an item is priced as (C81), as the listing state answered.
