@@ -33,7 +33,6 @@ agent-friendly and agent-forward.
 - #309
 - #256
 - #222
-- #212
 - #43
 - #447
 - #461
