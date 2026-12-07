@@ -77,12 +77,14 @@ pub enum Fault {
         next: String,
     },
     /// C193 (a frontend's writes of the facts go through one door, which
-    /// refuses where a daemon could be hurt): the writing door found this
-    /// world's lock held, and wrote nothing ([`crate::facts_door`]).
-    /// `holder` is the pid the lock's holder recorded, where it had. Kind
-    /// `store` where a read was asked for and the account's file was to
-    /// be made or migrated first, `refused` for a rebuild; with `next`,
-    /// the daemon stopped from this frontend's world.
+    /// refuses where a daemon could be hurt): a write of the facts found
+    /// this world's lock held, and wrote nothing ([`crate::facts_door`],
+    /// [`crate::backup::restore`]). `holder` is the pid the lock's holder
+    /// recorded, where it had; the words say what the lock shows of it and
+    /// no more ([`WorldHeld`]). Kind `store` where a read was asked for
+    /// and the account's file was to be made or migrated first, `refused`
+    /// for a rebuild and a restore; with `next`, both ways on
+    /// ([`crate::frontend::Act::FreeStore`]).
     Held {
         write: FactsWrite,
         username: String,
@@ -184,16 +186,53 @@ pub enum Unmade {
     Intent,
 }
 
-/// What the frontends' writing door was asked to do to an account's
-/// facts file when it found the world held ([`Fault::Held`]).
+/// What was to be written of an account's facts when the world was
+/// found held ([`Fault::Held`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FactsWrite {
-    /// Make the file, where none stands or an empty one does.
+    /// Make the file, where none stands.
     Make,
+    /// Make the tables of a file that stands and holds nothing.
+    Fill,
     /// Migrate the file from an older format to this build's.
     Migrate,
     /// Re-extract its item columns.
     Rebuild,
+    /// Put back from a backup each file the store lacks.
+    Restore,
+}
+
+/// C193: what a held world lock shows of its holder, and no more:
+/// another process, by the pid the lock's file gives where it gives one,
+/// which is a daemon or a command that writes the store, since those are
+/// what take the lock (a daemon's start, a restore, a rebuild, the
+/// offline reset, and a command making or migrating an account's file).
+/// Which of them it is, the lock does not say, and so no sentence does.
+///
+/// The one maker of those words: every refusal a frontend gives because
+/// the world's lock is held is written over it ([`Fault::Held`], the
+/// offline reset's in the CLI), so none says a daemon runs where a
+/// command may hold the store. The daemon's start says the same of the
+/// same lock in its own words (`take_locks`): it links no frontend's
+/// crate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorldHeld {
+    /// The pid the holder wrote into the lock's file, where it had.
+    pub holder: Option<u32>,
+}
+
+impl std::fmt::Display for WorldHeld {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let pid = self
+            .holder
+            .map(|pid| format!(" (pid {pid})"))
+            .unwrap_or_default();
+        write!(
+            f,
+            "held by another process{pid}, a daemon or a command that writes the store (a \
+             restore, a rebuild, a reset, or one making or migrating an account's file)"
+        )
+    }
 }
 
 impl Fault {
@@ -219,7 +258,7 @@ impl Fault {
             Fault::AmbiguousAccount { .. } => "ambiguous_account",
             Fault::Unopened(_) | Fault::NotMadeYet { .. } => "store",
             Fault::Held {
-                write: FactsWrite::Rebuild,
+                write: FactsWrite::Rebuild | FactsWrite::Restore,
                 ..
             } => "refused",
             Fault::Held { .. } => "store",
@@ -361,36 +400,48 @@ impl fmt::Display for Fault {
                 "this store holds no prices and no sync policy for {username}, so there is no \
                  file of them to read, and a reader makes none"
             ),
-            // who may hold it, never the lock's path; and what was left
-            // untouched
+            // what the lock shows of its holder ([`WorldHeld`]), never its
+            // path, and what was left untouched. A file is made or migrated
+            // beside a daemon of this build alone, and the lock named for
+            // the build, not held, shows only that the holder is not known
+            // to be one.
             Fault::Held {
                 write,
                 username,
                 holder,
                 ..
             } => {
-                let pid = holder
-                    .map(|pid| format!(" (pid {pid})"))
-                    .unwrap_or_default();
-                let others = "a daemon of another build of Acquisition, or by a restore, a \
-                              rebuild or a reset";
+                let held = WorldHeld { holder: *holder };
+                let unknown = "and the holder is not known to be a daemon of this build, the \
+                               only one";
                 match write {
                     FactsWrite::Rebuild => write!(
                         f,
-                        "this store is held by a daemon, or by another command that writes \
-                         it{pid}, and a rebuild writes only where neither runs; nothing was \
-                         rebuilt"
+                        "this store is {held}, and a rebuild writes only where none runs; \
+                         nothing was rebuilt"
+                    ),
+                    FactsWrite::Restore => write!(
+                        f,
+                        "this store is {held}, and a restore writes only where none runs; \
+                         nothing was restored"
                     ),
                     FactsWrite::Make => write!(
                         f,
                         "this store has no file of {username}'s items, and one is made before \
-                         it is read, but the store is held{pid} by {others}; none was made"
+                         it is read, but the store is {held}, {unknown} a file is made beside; \
+                         none was made"
+                    ),
+                    FactsWrite::Fill => write!(
+                        f,
+                        "the file of {username}'s items holds nothing yet, and its tables are \
+                         made before it is read, but this store is {held}, {unknown} they are \
+                         made beside; the file was left as found"
                     ),
                     FactsWrite::Migrate => write!(
                         f,
                         "the file of {username}'s items is in an older format, and is migrated \
-                         before it is read, but this store is held{pid} by {others}; the file \
-                         was left as found"
+                         before it is read, but this store is {held}, {unknown} a file is \
+                         migrated beside; the file was left as found"
                     ),
                 }
             }

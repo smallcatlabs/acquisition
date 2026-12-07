@@ -1506,6 +1506,8 @@ enum Found {
     Current,
     /// Stamped one version ahead.
     Newer,
+    /// A directory where the file belongs: no file, and not absent.
+    Directory,
 }
 
 /// Who holds the world when the facts are asked for.
@@ -1542,11 +1544,11 @@ enum Answer {
 /// C193's table of the facts read through `Account::facts()`: a state of
 /// the file, and the answer under no holder, under this build's daemon,
 /// and under the world lock held alone.
-const FACTS_TABLE: [(Found, [Answer; 3]); 7] = {
+const FACTS_TABLE: [(Found, [Answer; 3]); 8] = {
     use Answer::{Held, Made, Migrated, Read, Writer};
     [
         (Found::Absent, [Made, Made, Held(FactsWrite::Make)]),
-        (Found::Empty, [Made, Made, Held(FactsWrite::Make)]),
+        (Found::Empty, [Made, Made, Held(FactsWrite::Fill)]),
         (
             Found::Unstamped,
             [Writer("has content but no schema version"); 3],
@@ -1561,6 +1563,7 @@ const FACTS_TABLE: [(Found, [Answer; 3]); 7] = {
         ),
         (Found::Current, [Read; 3]),
         (Found::Newer, [Writer("newer than this build's"); 3]),
+        (Found::Directory, [Writer("is a directory"); 3]),
     ]
 };
 
@@ -1575,6 +1578,7 @@ fn read_only_says(found: Found) -> Option<&'static str> {
         Found::Migratable => Some("a read-only open never migrates it"),
         Found::Current => None,
         Found::Newer => Some("newer than this build's version"),
+        Found::Directory => Some("is a directory"),
     }
 }
 
@@ -1584,10 +1588,15 @@ fn read_only_says(found: Found) -> Option<&'static str> {
 /// A current file is read under every holder, as found. A file to be
 /// made or migrated is, with no holder and beside this build's daemon,
 /// whose own open would do the same; under the world lock alone it is
-/// refused for the holder, by its pid and with the line that stops a
-/// daemon, in words that lead with no path and name no ruling, and the
+/// refused for the holder, in words that say what the two locks show and
+/// no more (a process by its pid, a daemon or a command that writes the
+/// store, not known to be this build's daemon), that call a file missing
+/// only where none stands, that lead with no path and name no ruling,
+/// and whose `next` names both ways on, the daemon's stop first; and the
 /// file is as found, an absent one absent. A file the writer refuses is
-/// refused in the writer's words whoever holds the world. The read-only
+/// refused in the writer's words whoever holds the world, and so is what
+/// stands there and is no file, a directory, which no door takes for an
+/// absent file: no holder is named for it and nothing is made. The read-only
 /// doors (`open_read_only`, `facts_read`) answer each state as they did
 /// before there was a writing door, under every holder, and change
 /// nothing. No row starts a daemon or ends the test's own.
@@ -1624,6 +1633,7 @@ async fn c193_the_facts_are_read_made_migrated_or_refused_by_what_the_file_is_an
         for file in acquisition_store::backup::sqlite_files(&path) {
             let _ = std::fs::remove_file(file);
         }
+        let _ = std::fs::remove_dir(&path);
         let stamped = |stamp: i64| {
             drop(acquisition_store::FactsWriter::open(&path).unwrap());
             rusqlite::Connection::open(&path)
@@ -1642,6 +1652,7 @@ async fn c193_the_facts_are_read_made_migrated_or_refused_by_what_the_file_is_an
             Found::Migratable => stamped(current - 1),
             Found::Current => stamped(current),
             Found::Newer => stamped(current + 1),
+            Found::Directory => std::fs::create_dir(&path).unwrap(),
         }
     };
     let bytes = || std::fs::read(&path).ok();
@@ -1707,6 +1718,7 @@ async fn c193_the_facts_are_read_made_migrated_or_refused_by_what_the_file_is_an
                     assert!(matches!(fault, Fault::Unopened(_)), "{row}: {fault:?}");
                     assert!(fault.to_string().contains(says), "{row}: {fault}");
                     assert_eq!(after, before, "{row}: a refused file changed");
+                    assert_eq!(path.is_dir(), found == Found::Directory, "{row}");
                 }
                 Answer::Held(write) => {
                     let fault = answered.err().unwrap_or_else(|| panic!("{row}: read"));
@@ -1718,18 +1730,51 @@ async fn c193_the_facts_are_read_made_migrated_or_refused_by_what_the_file_is_an
                     assert_eq!(fault.kind(), "store", "{row}");
                     let words = fault.to_string();
                     let untouched = match write {
-                        FactsWrite::Migrate => "the file was left as found",
-                        _ => "none was made",
+                        FactsWrite::Make => "none was made",
+                        _ => "the file was left as found",
                     };
+                    // the holder in the one maker's words, whole
+                    let held = acquisition_verbs::fault::WorldHeld {
+                        holder: Some(holder_pid),
+                    }
+                    .to_string();
                     let pid = format!("(pid {holder_pid})");
-                    for said in [untouched, pid.as_str(), "Alice#1234", "a daemon of another"] {
+                    // what the two locks show and no more: a process by
+                    // its pid, a daemon or a command that writes the
+                    // store, not known to be this build's daemon
+                    for said in [
+                        untouched,
+                        pid.as_str(),
+                        held.as_str(),
+                        "Alice#1234",
+                        "a daemon or a command that writes the store",
+                        "not known to be a daemon of this build",
+                    ] {
                         assert!(words.contains(said), "{row}: {said:?} is not in: {words}");
                     }
-                    for unsaid in [root.as_str(), "daemon.lock", ".db", "C193"] {
+                    // a file is missing only where none stands
+                    assert_eq!(
+                        words.contains("has no file"),
+                        found == Found::Absent,
+                        "{row}: {words}"
+                    );
+                    for unsaid in [
+                        root.as_str(),
+                        "daemon.lock",
+                        ".db",
+                        "C193",
+                        "a daemon of another",
+                    ] {
                         assert!(!words.contains(unsaid), "{row}: {unsaid:?} is in: {words}");
                     }
                     let fields = fault.fields();
+                    // both ways on, in an order true whichever holds it
                     let next = fields["next"].as_str().unwrap();
+                    let (daemon, command) = (
+                        next.find("if a daemon is running").expect(next),
+                        next.find("otherwise the other command").expect(next),
+                    );
+                    assert!(daemon < command, "{row}: {next}");
                     assert!(next.contains("acq daemon stop"), "{row}: {next}");
                     assert_eq!(after, before, "{row}: a refusal changed the file");
                     assert_eq!(path.exists(), found != Found::Absent, "{row}");
@@ -2175,9 +2220,14 @@ mod kept {
     }
 
     /// C193 — a restore holds the world lock a daemon's start takes, so it
-    /// refuses while one is held, and writes nothing.
+    /// refuses while one is held, and writes nothing. Its words say what
+    /// the lock shows of its holder, a daemon or a command that writes
+    /// the store, by its pid and with no path, never that a daemon runs;
+    /// its `next` names both ways on.
     #[test]
     fn c193_a_restore_under_a_held_world_lock_refuses_and_writes_nothing() {
+        use acquisition_verbs::Fault;
+        use acquisition_verbs::fault::{FactsWrite, WorldHeld};
         let (s, alice) = seeded_world(seeded::Seeded::owner());
         let dir = s.mock.parent().unwrap().join("backup");
         kept::backup(&alice, &dir, KEPT_AT).unwrap();
@@ -2186,7 +2236,31 @@ mod kept {
         let world = acquisition_store::world::World::observe_at(s.mock.parent().unwrap()).unwrap();
         let held = acquisition_store::world::Lock::acquire(&world.lock_path()).unwrap();
         let e = kept::restore(&alice, &dir, KEPT_AT).unwrap_err();
-        assert!(e.to_string().contains("stop the daemon"), "{e}");
+        let fault = e.downcast_ref::<Fault>().expect("a fault");
+        let holder = Some(std::process::id());
+        assert!(
+            matches!(fault, Fault::Held { write: FactsWrite::Restore, holder: by, .. }
+                if *by == holder),
+            "{fault:?}"
+        );
+        assert_eq!(fault.kind(), "refused");
+        let next = fault.fields()["next"].as_str().unwrap().to_string();
+        assert!(
+            next.contains("if a daemon is running") && next.contains("otherwise the other command"),
+            "{next}"
+        );
+        let words = e.to_string();
+        for said in [
+            format!("(pid {})", std::process::id()),
+            WorldHeld { holder }.to_string(),
+            "a daemon or a command that writes the store".into(),
+            "nothing was restored".into(),
+        ] {
+            assert!(words.contains(&said), "{said:?} is not in: {words}");
+        }
+        for unsaid in ["a daemon runs", "daemon.lock"] {
+            assert!(!words.contains(unsaid), "{unsaid:?} is in: {words}");
+        }
         assert!(!facts.exists());
         drop(held);
         assert_eq!(
@@ -2232,7 +2306,23 @@ mod kept {
             );
             assert_eq!(fault.kind(), "refused", "{under}");
             let words = fault.to_string();
-            assert!(words.contains("nothing was rebuilt"), "{under}: {words}");
+            let held = acquisition_verbs::fault::WorldHeld {
+                holder: Some(std::process::id()),
+            }
+            .to_string();
+            for said in [
+                "nothing was rebuilt",
+                held.as_str(),
+                "a daemon or a command that writes the store",
+            ] {
+                assert!(words.contains(said), "{under}: {words}");
+            }
+            let next = fault.fields()["next"].as_str().unwrap().to_string();
+            assert!(
+                next.contains("if a daemon is running")
+                    && next.contains("otherwise the other command"),
+                "{under}: {next}"
+            );
             assert!(
                 fault.fields()["next"]
                     .as_str()
@@ -2247,9 +2337,10 @@ mod kept {
             );
         };
         refused("the world lock alone");
-        let build =
-            BuildLock::acquire(&world.build_lock_path(acquisition_protocol::CONTRACT_REVISION))
-                .unwrap();
+        let build = world
+            .build_lock_path(acquisition_protocol::CONTRACT_REVISION)
+            .expect("a revision names a lock");
+        let build = BuildLock::acquire(&build).unwrap();
         refused("this build's daemon");
         drop(build);
         drop(held);

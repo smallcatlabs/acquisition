@@ -126,13 +126,10 @@ pub enum Act<'a> {
     /// Another daemon in this one's place: `world_matches` where it is
     /// this world's; `next` the person's line that stops it.
     ReplaceDaemon { world_matches: bool, next: &'a str },
-    /// A world held where `write` was to be done to an account's facts:
-    /// the daemon stopped, `next` the person's line that stops it, or,
-    /// for a file to be made or migrated, the other holder let finish.
-    FreeStore {
-        write: crate::fault::FactsWrite,
-        next: &'a str,
-    },
+    /// A world held where an account's facts were to be written: a
+    /// daemon, if one is running, stopped, and otherwise the command that
+    /// holds the store left to finish; `next`, both in a person's words.
+    FreeStore { next: &'a str },
 }
 
 /// The spellings a surface supplies the one maker of a fault's words,
@@ -183,13 +180,9 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
         Fault::NotMadeYet { next, .. } => {
             format!("{fault}{}", spelling.act(&Act::MakeFile { next }))
         }
-        Fault::Held { write, next, .. } => format!(
-            "{fault}{}",
-            spelling.act(&Act::FreeStore {
-                write: *write,
-                next
-            })
-        ),
+        Fault::Held { next, .. } => {
+            format!("{fault}{}", spelling.act(&Act::FreeStore { next }))
+        }
         Fault::NoSyncPolicy { username } => format!(
             "{fault} — declare one first{}",
             spelling.verb(&Verb::FirstPolicy {
@@ -480,13 +473,13 @@ pub fn remedy_rows() -> Vec<Fault> {
             write: crate::fault::FactsWrite::Migrate,
             username: account.clone(),
             holder: Some(4242),
-            next: "a person stops it from a terminal: `acq daemon stop`".into(),
+            next: "if a daemon is running, a person stops it from a terminal: `acq daemon stop`; otherwise the other command is left to finish".into(),
         },
         Fault::Held {
             write: crate::fault::FactsWrite::Rebuild,
             username: account.clone(),
             holder: None,
-            next: "a person stops it from a terminal: `acq daemon stop`".into(),
+            next: "if a daemon is running, a person stops it from a terminal: `acq daemon stop`; otherwise the other command is left to finish".into(),
         },
         Fault::NoSyncPolicy {
             username: account.clone(),

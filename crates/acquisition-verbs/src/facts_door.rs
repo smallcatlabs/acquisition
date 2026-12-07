@@ -11,7 +11,9 @@
 //!   it is older than this build's format, before a read. What the file
 //!   is, is the store's to say (`acquisition_store::FactsFile`): the door
 //!   asks it and judges no file itself, so a file at this build's format
-//!   is left to its reader with no writer opened on it and no lock taken.
+//!   is left to its reader with no writer opened on it and no lock taken,
+//!   and what stands there and is no file is refused as found, never
+//!   taken for a file to make.
 //! - [`rebuild`]: the item columns re-extracted from each row's own body
 //!   (`acq store rebuild`).
 //!
@@ -29,25 +31,44 @@
 //!
 //! - a rebuild is refused, whoever holds it: it rewrites every item row
 //!   in one transaction, under which a daemon's ingest of a response
-//!   already sent for would wait and fail;
+//!   already sent for would wait, and fail if its wait ran out;
 //! - a file to be made or migrated asks whether the lock named for this
 //!   build is held (`acquisition_store::world::BuildLock`, which a daemon
 //!   alone takes, after the world lock). Held, the holder is this build's
 //!   daemon, whose own open of the file would make or migrate it exactly
 //!   as this one does, the two serialized by SQLite's lock: the door goes
-//!   on. Free, the holder is a daemon of another build, which would go on
-//!   writing a format the file no longer has, or a restore, a rebuild or
-//!   a reset: refused, the file left as found.
+//!   on. Not held, the holder is not known to be one: it may be a daemon
+//!   of another build, which would go on writing a format the file no
+//!   longer has, a daemon of this build that could not have its build's
+//!   lock, or a command that writes the store. Refused, the file left as
+//!   found.
 //!
-//! A refusal is a [`Fault::Held`], whose `next` is the daemon stopped
-//! from the frontend's world.
+//! A refusal is a [`Fault::Held`]. Its words say what a held world lock
+//! shows of its holder and no more ([`crate::fault::WorldHeld`]), and its
+//! `next` names both ways on: a daemon, if one is running, stopped from
+//! the frontend's world, and otherwise the other command left to finish.
 //!
-//! Not closed: a holder that changes between the look and the write. A
-//! daemon of this build that ends, and one of another build that starts,
-//! between the door's look at the build's lock and its open of the
-//! writer, starts beside a file being migrated. That takes a second
-//! installation's daemon on this world, which is one installation's
-//! (C82).
+//! # Not closed
+//!
+//! The look at the build's lock is let go before the write it allows, so
+//! the world's holder can change between the two. Neither case of that is
+//! closed:
+//!
+//! - In one installation: a daemon of this build stops, and a restore
+//!   takes the world lock, between the door's look and its making of a
+//!   file that was absent. The door then makes the file under the
+//!   restore, which finds a file standing where it had one to put back,
+//!   leaves it and names it. The person moves the empty file aside and
+//!   restores again; nothing is lost, since a restore writes nothing to
+//!   its backup. Closing it would have the restore, the rebuild and the
+//!   reset each ask a second lock, for a moment few will meet and a harm
+//!   that is one retry.
+//! - With a second installation: a daemon of this build ends, and one of
+//!   another build starts, between the look and the open of the writer.
+//!   It starts beside a file being migrated, and would go on writing the
+//!   older format. That takes another installation's daemon on this
+//!   world, which is one installation's (C82, at most one installation
+//!   targets a world).
 
 use acquisition_protocol::CONTRACT_REVISION;
 use acquisition_store::world::{BuildLock, Lock, LockError, World};
@@ -59,24 +80,26 @@ use crate::frontend::{Account, Act};
 /// Make `account`'s facts file where none stands, and migrate one older
 /// than this build's format, as the writer's open does. A file at this
 /// build's format is left as it stands, with no lock taken; one the
-/// writer refuses is refused in the writer's words, as found; and one to
-/// be made or migrated in a world another holds, who is not this build's
-/// daemon, is refused as found ([`Fault::Held`]; the module doc).
+/// writer refuses, and what stands there and is no file, is refused in
+/// the store's words, as found; and one to be made or migrated in a world
+/// another holds, who is not known to be this build's daemon, is refused
+/// as found ([`Fault::Held`]; the module doc).
 pub fn make_current(account: &Account) -> Result<(), Fault> {
     let path = account.facts_path();
     let write = match FactsFile::at(&path).map_err(Fault::Unopened)? {
         FactsFile::Current => return Ok(()),
         FactsFile::Refused(why) => return Err(Fault::Unopened(why.refusal(&path))),
-        FactsFile::Behind(Behind::Absent | Behind::Empty) => FactsWrite::Make,
+        FactsFile::Behind(Behind::Absent) => FactsWrite::Make,
+        FactsFile::Behind(Behind::Empty) => FactsWrite::Fill,
         FactsFile::Behind(Behind::Older { .. }) => FactsWrite::Migrate,
     };
     let unwritten = |e: &dyn std::fmt::Display| {
         Fault::Unopened(anyhow::anyhow!(
-            "{e}; the file of {}'s items was not {}",
+            "{e}; the file of {}'s items was {}",
             account.username(),
             match write {
-                FactsWrite::Migrate => "migrated",
-                FactsWrite::Make | FactsWrite::Rebuild => "made",
+                FactsWrite::Make => "not made",
+                _ => "left as found",
             }
         ))
     };
@@ -86,7 +109,13 @@ pub fn make_current(account: &Account) -> Result<(), Fault> {
         Err(e) if e.io.is_some() => return Err(unwritten(&e)),
         // this build's daemon holds the world: its open and this one
         // serialize under SQLite's lock, and make the same file
-        Err(_) if BuildLock::held(&world.build_lock_path(CONTRACT_REVISION)) => None,
+        Err(_)
+            if world
+                .build_lock_path(CONTRACT_REVISION)
+                .is_some_and(|build| BuildLock::held(&build)) =>
+        {
+            None
+        }
         Err(e) => return Err(held(account, write, &e)),
     };
     FactsWriter::open(&path).map(drop).map_err(Fault::Unopened)
@@ -108,12 +137,12 @@ pub fn rebuild(account: &Account) -> anyhow::Result<usize> {
 }
 
 /// The refusal of `write` on `account`'s facts in a world `lock` says
-/// another holds.
-fn held(account: &Account, write: FactsWrite, lock: &LockError) -> Fault {
+/// another holds: the one maker of a [`Fault::Held`], the restore's too.
+pub(crate) fn held(account: &Account, write: FactsWrite, lock: &LockError) -> Fault {
     Fault::Held {
         write,
         username: account.username().to_string(),
         holder: lock.holder,
-        next: account.frontend.act(Act::StopDaemon),
+        next: account.frontend.act(Act::FreeStore),
     }
 }

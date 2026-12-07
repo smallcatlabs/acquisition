@@ -724,15 +724,22 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                         // the write: no daemon can start between them,
                         // load the state and have its marks overwritten.
                         // Taken, it is also the proof no daemon runs here.
-                        // Only a held lock means a daemon; a lock that
-                        // could not be opened says what failed.
+                        // Held, it shows a daemon or a command that
+                        // writes the store, in the words every refusal
+                        // on that lock is written over (`WorldHeld`),
+                        // and this command again is the way on under
+                        // either; a lock that could not be opened says
+                        // what failed.
                         let _lock = match &world {
                             Some(world) => Some(Lock::acquire(&world.lock_path()).map_err(|e| {
                                 if e.io.is_some() {
                                     anyhow::anyhow!("{e}; the reset cleared nothing")
                                 } else {
+                                    let held = acquisition_verbs::fault::WorldHeld {
+                                        holder: e.holder,
+                                    };
                                     anyhow::anyhow!(
-                                        "a daemon took this world while the reset ran: {e}; `acq daemon reset-tripwire` again asks it"
+                                        "this store is {held}, and the reset clears a halt on disk only where none runs; nothing was cleared — run `acq daemon reset-tripwire` again: it asks a daemon that is running, and clears the halt itself once the other command has finished"
                                     )
                                 }
                             })?),

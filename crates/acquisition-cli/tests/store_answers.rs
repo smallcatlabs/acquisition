@@ -919,7 +919,10 @@ fn a_store_whose_files_are_gone_is_logged_into_and_restored() {
     let doc = sole_json(&refused);
     assert_eq!(doc["kind"], "refused", "{doc}");
     assert!(
-        doc["error"].as_str().unwrap().contains("stop the daemon"),
+        doc["error"]
+            .as_str()
+            .unwrap()
+            .contains("if a daemon is running, stop it with `acq daemon stop`"),
         "{doc}"
     );
 

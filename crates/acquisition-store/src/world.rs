@@ -348,33 +348,37 @@ impl World {
 
     /// C193 (a frontend reads the facts through a type that cannot write
     /// them): `<root>/daemon.<build>.lock`, the file of the lock a daemon
-    /// holds for its build ([`BuildLock`]). `build` is a word the caller
-    /// gives that says which build it is, of letters and digits (the
-    /// daemon and the verbs give the contract revision; the store links
-    /// neither and knows none).
-    pub fn build_lock_path(&self, build: &str) -> PathBuf {
-        self.root.join(format!("daemon.{build}.lock"))
+    /// holds for its build ([`BuildLock`]). `build` is the word that says
+    /// which build it is, a contract revision (the daemon and the verbs
+    /// give theirs; the store links neither and knows only the form,
+    /// `build_named`). `None` for a word of any other form: the name is
+    /// made and then read back, so this makes no name the clean-up would
+    /// not know for a build's ([`World::forget_other_builds`]), and the
+    /// clean-up knows none this could not have made.
+    pub fn build_lock_path(&self, build: &str) -> Option<PathBuf> {
+        let name = format!("daemon.{build}.lock");
+        (build_named(&name) == Some(build)).then(|| self.root.join(name))
     }
 
     /// C193: remove from this world every build's lock file but
     /// `build`'s, each the leaving of a daemon of another build that no
     /// longer runs. For a daemon that holds the world lock, under which
-    /// no other daemon runs here. A file that cannot be removed is left,
-    /// and nothing is said of it: it is held by no one, so no reader of
-    /// another build is misled by it.
+    /// no other daemon runs here. Only a name [`World::build_lock_path`]
+    /// could have made is a build's: any other file is someone else's,
+    /// whatever it is called, and stays with what it holds. A file that
+    /// cannot be removed is left, and nothing is said of it: it is held
+    /// by no one, so no reader of another build is misled by it.
     pub fn forget_other_builds(&self, build: &str) {
         let Ok(entries) = std::fs::read_dir(&self.root) else {
             return;
         };
-        let kept = self.build_lock_path(build);
         for entry in entries.flatten() {
             let name = entry.file_name();
-            let other = name
+            if name
                 .to_str()
-                .and_then(|name| name.strip_prefix("daemon."))
-                .and_then(|rest| rest.strip_suffix(".lock"))
-                .is_some_and(|word| !word.is_empty());
-            if other && entry.path() != kept {
+                .and_then(build_named)
+                .is_some_and(|other| other != build)
+            {
                 let _ = std::fs::remove_file(entry.path());
             }
         }
@@ -924,6 +928,24 @@ pub fn log_base_dir() -> PathBuf {
         },
         None => PathBuf::from("logs"),
     }
+}
+
+/// C193: the build a lock file's name is of, where `name` is a build
+/// lock's: `daemon.<revision>.lock`, the revision twelve lowercase hex
+/// digits, which is what a contract revision is. `None` for every other
+/// name. The one statement of the form in this crate, which links no
+/// crate that knows a revision: [`World::build_lock_path`] makes a name
+/// through it and the daemon's clean-up reads one by it, and
+/// `acquisition-client/tests/contract.rs` holds it to the protocol
+/// crate's digest, where a started daemon's lock is looked for under
+/// this build's own revision.
+fn build_named(name: &str) -> Option<&str> {
+    let build = name.strip_prefix("daemon.")?.strip_suffix(".lock")?;
+    let revision = build.len() == 12
+        && build
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    revision.then_some(build)
 }
 
 /// An exclusive advisory lock on a file, held while this value lives; the

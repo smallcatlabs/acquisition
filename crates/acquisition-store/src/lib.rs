@@ -457,10 +457,40 @@ impl Unwritable {
     }
 }
 
+/// Whether a file stands at `path`: `false` only for a path that is
+/// certainly not there, the one case a door may make a file in or call a
+/// file missing. Anything else that is no file is an error that says what
+/// was found: a directory or another thing standing there, or a path that
+/// could not be looked at, of which nothing is known. So what stands in a
+/// file's place is never taken for an absent file, which a writing door
+/// would try to make and a refusal would tell a person to make way for.
+/// The look every door onto a facts file takes ([`FactsFile`],
+/// [`FactsWriter::open`]), and a frontend's before it opens a file
+/// read-only.
+pub fn file_stands(path: &Path) -> Result<bool> {
+    match std::fs::metadata(path) {
+        Ok(found) if found.is_file() => Ok(true),
+        Ok(found) if found.is_dir() => anyhow::bail!(
+            "{} is a directory, where a file of this store belongs; it was left as found",
+            path.display()
+        ),
+        Ok(_) => anyhow::bail!(
+            "{} is not a file, where a file of this store belongs; it was left as found",
+            path.display()
+        ),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => anyhow::bail!(
+            "{} could not be looked at ({e}), so whether a file of this store stands there is not known; nothing was read or made there",
+            path.display()
+        ),
+    }
+}
+
 impl FactsFile {
     /// What the file at `path` is, read and left as found: nothing is
     /// made, migrated or written. A WAL file's `-wal` and `-shm` may be
-    /// created beside it, as for any reader.
+    /// created beside it, as for any reader. [`Behind::Absent`] only for a
+    /// path that is certainly not there ([`file_stands`]).
     pub fn at(path: &Path) -> Result<FactsFile> {
         Ok(match Self::looked_at(path)? {
             Some((file, _)) => file,
@@ -469,11 +499,12 @@ impl FactsFile {
     }
 
     /// What the file at `path` is, with the read-only connection it was
-    /// read through: none where no file stands, and none is made. No
-    /// journal-mode switch and no pragma write, only the busy timeout (a
-    /// connection setting: a daemon may be writing).
+    /// read through: none where the path is certainly not there
+    /// ([`file_stands`]), and none is made. No journal-mode switch and no
+    /// pragma write, only the busy timeout (a connection setting: a daemon
+    /// may be writing).
     fn looked_at(path: &Path) -> Result<Option<(FactsFile, Connection)>> {
-        if !path.is_file() {
+        if !file_stands(path)? {
             return Ok(None);
         }
         let mut conn = Connection::open_with_flags(
@@ -1589,9 +1620,14 @@ impl Store {
 impl FactsWriter {
     /// The writing open: the file made where none stands, migrated from
     /// the released format where it is older, and refused, as found,
-    /// where it is newer than this build or older than that format.
+    /// where it is newer than this build or older than that format, and
+    /// where what stands there is no file ([`file_stands`]).
     pub fn open(path: &Path) -> Result<FactsWriter> {
-        if let Some(dir) = path.parent() {
+        // The look first, so a path whose folder cannot be made is said
+        // as what it is: only where no file stands is there one to make.
+        if !file_stands(path)?
+            && let Some(dir) = path.parent()
+        {
             std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
         }
         let conn = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;

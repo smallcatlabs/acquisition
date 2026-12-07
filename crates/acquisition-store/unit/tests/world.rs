@@ -67,7 +67,8 @@ fn c83_the_lock_is_exclusive_and_names_its_holder() {
     );
     // A second acquisition from this process is a second open file
     // description: flock refuses it, and the refusal names the holder.
-    // its words are the CLI's golden `world/world_lock_held` (C153)
+    // its words reach a person in a second daemon's refusal to start,
+    // where `acquisition-cli/tests/world.rs` holds them
     let err = Lock::acquire(&path).unwrap_err();
     assert_eq!(err.holder, Some(std::process::id()), "{err}");
     assert!(err.io.is_none(), "{err}");
@@ -90,8 +91,9 @@ fn c83_the_lock_is_exclusive_and_names_its_holder() {
 fn c193_a_build_lock_is_seen_held_by_a_shared_try_that_no_other_look_meets() {
     let temp = tempfile::tempdir().unwrap();
     let world = World::observe_at(temp.path()).unwrap();
-    let path = world.build_lock_path("abc123");
-    assert_eq!(path, world.root().join("daemon.abc123.lock"));
+    let path = world.build_lock_path("abcdef012345").expect("a revision");
+    assert_eq!(path, world.root().join("daemon.abcdef012345.lock"));
+    let another = world.build_lock_path("abcdef012346").expect("a revision");
     let at_once = |path: &Path| BuildLock::acquire_within(path, 1, std::time::Duration::ZERO);
 
     assert!(!BuildLock::held(&path), "no file is no holder");
@@ -101,7 +103,7 @@ fn c193_a_build_lock_is_seen_held_by_a_shared_try_that_no_other_look_meets() {
     assert_eq!(held.path(), path);
     assert!(BuildLock::held(&path));
     assert!(BuildLock::held(&path), "a look let the lock go");
-    assert!(!BuildLock::held(&world.build_lock_path("def456")));
+    assert!(!BuildLock::held(&another));
     assert!(at_once(&path).is_err(), "a second daemon took it");
     drop(held);
     assert!(!BuildLock::held(&path), "released when its holder goes");
@@ -123,19 +125,27 @@ fn c193_a_build_lock_is_seen_held_by_a_shared_try_that_no_other_look_meets() {
 }
 
 /// C193: a daemon that holds the world removes the lock files other
-/// builds left in it, and nothing else: its own build's, the world lock
-/// and the pid beside it, and a file that only looks like one all stay.
+/// builds left in it, and nothing else. A build's lock is named by a
+/// contract revision, twelve lowercase hex digits, and only a name of
+/// that form is removed: its own build's, the world lock and the pid
+/// beside it stay, and so does every near-match, with what it holds,
+/// since no build made it and a person may have.
 #[test]
 fn c193_other_builds_locks_are_removed_and_nothing_else_is() {
     let temp = tempfile::tempdir().unwrap();
     let world = World::observe_at(temp.path()).unwrap();
-    let names = |world: &World| {
-        let mut names: Vec<String> = std::fs::read_dir(world.root())
+    let files = |world: &World| {
+        let mut files: Vec<(String, String)> = std::fs::read_dir(world.root())
             .unwrap()
-            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .map(|entry| entry.unwrap())
+            .map(|entry| {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let held = std::fs::read_to_string(entry.path()).unwrap_or_default();
+                (name, held)
+            })
             .collect();
-        names.sort();
-        names
+        files.sort();
+        files
     };
     std::fs::create_dir(world.provider_dir("mock")).unwrap();
     for name in [
@@ -143,18 +153,44 @@ fn c193_other_builds_locks_are_removed_and_nothing_else_is() {
         "daemon.pid",
         "daemon.db",
         "daemon..lock",
-        "a.daemon.old.lock",
-        "daemon.old.lock.bak",
+        "a.daemon.0123456789ab.lock",
+        "daemon.0123456789ab.lock.bak",
+        // no revision's form: a word, two words, too few digits, too
+        // many, a letter past f, and capitals
+        "daemon.old.lock",
+        "daemon.previous.backup.lock",
+        "daemon.0123456789a.lock",
+        "daemon.0123456789abc.lock",
+        "daemon.0123456789ag.lock",
+        "daemon.0123456789AB.lock",
     ] {
-        std::fs::write(world.root().join(name), b"").unwrap();
+        std::fs::write(world.root().join(name), format!("kept in {name}")).unwrap();
     }
-    let _held = BuildLock::acquire(&world.build_lock_path("abc123")).unwrap();
-    let kept = names(&world);
-    for other in ["0000", "abc12", "abc1234"] {
-        std::fs::write(world.build_lock_path(other), b"").unwrap();
+    let own = world.build_lock_path("abcdef012345").expect("a revision");
+    let _held = BuildLock::acquire(&own).unwrap();
+    let kept = files(&world);
+    for other in ["000000000000", "abcdef012346", "fedcba987654"] {
+        let other = world.build_lock_path(other).expect("a revision");
+        std::fs::write(other, b"").unwrap();
     }
-    world.forget_other_builds("abc123");
-    assert_eq!(names(&world), kept);
+    assert_eq!(files(&world).len(), kept.len() + 3);
+    world.forget_other_builds("abcdef012345");
+    assert_eq!(files(&world), kept);
+
+    // the maker makes no name the clean-up would not know for a build's:
+    // the words of the near-matches above have no path
+    for word in [
+        "",
+        "old",
+        "previous.backup",
+        "0123456789a",
+        "0123456789abc",
+        "0123456789ag",
+        "0123456789AB",
+        "../01234567",
+    ] {
+        assert_eq!(world.build_lock_path(word), None, "{word:?}");
+    }
 }
 
 /// `path` at `mode` until this drops, then back at the mode it had, so

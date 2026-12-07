@@ -99,14 +99,7 @@ impl acquisition_verbs::ways::Spelling for Spoken<'_> {
                     ", or points ACQ_STORE_DIR at its world"
                 }
             ),
-            // this server rebuilds nothing; the arm is the table's
-            Act::FreeStore {
-                write: acquisition_verbs::fault::FactsWrite::Rebuild,
-                next,
-            } => format!(" — {next}"),
-            Act::FreeStore { next, .. } => {
-                format!(" — {next}, or the other command finishes; then ask again")
-            }
+            Act::FreeStore { next } => format!(" — {next}; then ask again"),
         }
     }
 }

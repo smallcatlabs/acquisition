@@ -1,8 +1,10 @@
 # golden world/world_lock_held: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
 
 $ acq daemon reset-tripwire
-# holds "daemon.lock is held by another process"
-# holds "is held by another process (pid "
+# holds "this store is held by another process (pid "
+# holds "a daemon or a command that writes the store"
+# holds "nothing was cleared"
+# holds "run `acq daemon reset-tripwire` again"
 --- stderr
-Error: a daemon took this world while the reset ran: <scratch>/store/daemon.lock is held by another process (pid <pid>); `acq daemon reset-tripwire` again asks it
+Error: this store is held by another process (pid <pid>), a daemon or a command that writes the store (a restore, a rebuild, a reset, or one making or migrating an account's file), and the reset clears a halt on disk only where none runs; nothing was cleared — run `acq daemon reset-tripwire` again: it asks a daemon that is running, and clears the halt itself once the other command has finished
 --- exit 1

@@ -252,9 +252,15 @@ async fn c85_the_daemon_identifies_itself_and_stops_across_a_contract_mismatch()
 async fn c193_a_started_daemon_holds_its_builds_lock_and_another_builds_file_is_gone() {
     let s = session("build-lock");
     let world = World::observe().expect("the session's world");
-    let build = world.build_lock_path(CONTRACT_REVISION);
-    let another = world.build_lock_path("0000000000000000");
+    let build = world
+        .build_lock_path(CONTRACT_REVISION)
+        .expect("this build's revision is of the form the store names a lock by");
+    let another = world
+        .build_lock_path("000000000000")
+        .expect("another revision");
+    let near = world.root().join("daemon.previous.backup.lock");
     std::fs::write(&another, b"").expect("another build's lock file");
+    std::fs::write(&near, b"a person's").expect("a file no build made");
     assert!(!BuildLock::held(&build), "held before any daemon started");
 
     let mut daemon = start_daemon_in_process(&s, &acqd_built()).await;
@@ -266,6 +272,11 @@ async fn c193_a_started_daemon_holds_its_builds_lock_and_another_builds_file_is_
     assert!(
         !another.exists(),
         "another build's lock file is still there"
+    );
+    assert_eq!(
+        std::fs::read(&near).ok().as_deref(),
+        Some(&b"a person's"[..]),
+        "a file no build made was touched"
     );
     let world_lock = Lock::acquire(&world.lock_path()).expect_err("the world lock, held");
     assert_eq!(world_lock.holder, Some(daemon.id()), "{world_lock}");
@@ -927,7 +938,7 @@ async fn c147_a_spawn_race_is_won_however_late_the_winner_starts() {
         // waited on, not a time.
         while !std::fs::read_to_string(&log)
             .unwrap_or_default()
-            .contains("another daemon holds this world")
+            .contains("another process holds this world")
             || !unreaped_daemons().is_empty()
         {
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -981,7 +992,7 @@ async fn c147_a_spawn_that_lost_the_world_lock_and_finds_no_winner_fails_naming_
         text.contains(&format!(
             "the world's lock names pid {}, and no daemon answered on its socket within 0s",
             std::process::id()
-        )) && text.contains("another daemon holds this world"),
+        )) && text.contains("another process holds this world"),
         "{text}"
     );
 }
@@ -1016,7 +1027,7 @@ async fn c137_the_startup_deadline_at_zero_fails_the_spawn_whatever_the_daemon_d
     // The spawned daemon's exit on the lock, waited as a state.
     while !std::fs::read_to_string(&log)
         .unwrap_or_default()
-        .contains("another daemon holds this world")
+        .contains("another process holds this world")
     {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }

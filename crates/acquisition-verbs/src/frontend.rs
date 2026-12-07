@@ -408,24 +408,33 @@ impl Frontend {
         } else {
             ""
         };
-        let (who, command, after) = match act {
+        let (lead, who, command, after) = match act {
             Act::StartDaemon => (
+                "",
                 "starts one",
                 "acq auth check".to_string(),
                 " (the README, \"Your agent\")",
             ),
-            Act::LogIn => ("logs in", "acq auth".to_string(), ""),
-            Act::StopDaemon => ("stops it", "acq daemon stop".to_string(), ""),
+            Act::LogIn => ("", "logs in", "acq auth".to_string(), ""),
+            Act::StopDaemon => ("", "stops it", "acq daemon stop".to_string(), ""),
+            // both ways on, in an order true whichever holds the store
+            Act::FreeStore => (
+                "if a daemon is running, ",
+                "stops it",
+                "acq daemon stop".to_string(),
+                "; otherwise the other command is left to finish",
+            ),
             // the account named always, so the line runs as printed in a
             // world of several accounts
             Act::FirstRead { username } => (
+                "",
                 "makes it",
                 format!("acq policy --account {}", shell.quoted(username)),
                 " (showing the account's sync policy makes each of its files that is missing)",
             ),
         };
         format!(
-            "a person {who} from a terminal: `{}`{kept}{after}",
+            "{lead}a person {who} from a terminal: `{}`{kept}{after}",
             self.command_in(shell, &command)
         )
     }
@@ -441,6 +450,11 @@ pub enum Act<'a> {
     LogIn,
     /// The daemon standing in this world's place stopped.
     StopDaemon,
+    /// C193: this world's store let go by whatever holds its lock, which
+    /// the lock does not tell apart (`fault::WorldHeld`): a daemon, if
+    /// one is running, stopped; otherwise the command that holds it left
+    /// to finish.
+    FreeStore,
     /// C124 (a reader makes no file): the account `username` opened once
     /// in this world through the writing door, which makes each of its
     /// files that is missing: `acq policy`, which opens the intent to read
@@ -584,12 +598,15 @@ impl Account {
         })
     }
 
-    /// [`Account::open_read_only`]'s look before it opens `path`:
-    /// [`Fault::NotMadeYet`] for a file absent for certain, and nothing
-    /// for a path whose existence could not be told, which the store's
-    /// own opener refuses in its words.
+    /// [`Account::open_read_only`]'s look before it opens `path`, the
+    /// store's one look ([`acquisition_store::file_stands`]), which the
+    /// writing door's reading of a facts file takes too:
+    /// [`Fault::NotMadeYet`] for a file absent for certain, and for what
+    /// stands there and is no file, or a path that could not be looked
+    /// at, the look's own refusal, which says what was found.
     fn made(&self, path: &std::path::Path, file: Unmade) -> Result<(), Fault> {
-        match path.try_exists() {
+        match acquisition_store::file_stands(path) {
+            Ok(true) => Ok(()),
             Ok(false) => Err(Fault::NotMadeYet {
                 username: self.entry.username.clone(),
                 file,
@@ -597,7 +614,7 @@ impl Account {
                     username: &self.entry.username,
                 }),
             }),
-            _ => Ok(()),
+            Err(e) => Err(Fault::Unopened(e)),
         }
     }
 

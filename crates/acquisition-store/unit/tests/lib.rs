@@ -2891,7 +2891,10 @@ fn c124_a_read_only_open_reads_a_current_file_and_writes_nothing() {
 /// either; one behind is refused by the read-only door, as found, and
 /// made current by the writer; one the writer refuses it refuses in the
 /// look's own refusal's words, as found, and the read-only door refuses
-/// it too.
+/// it too. Only a path that is certainly not there is an absent file:
+/// what stands there and is no file, and a path that could not be looked
+/// at, is refused by the look and by both openers in the look's words,
+/// which say what was found, and nothing is made there.
 #[test]
 fn c193_the_look_says_what_a_file_is_and_both_openers_do_as_it_says() {
     let temp = tempfile::tempdir().unwrap();
@@ -2975,6 +2978,55 @@ fn c193_the_look_says_what_a_file_is_and_both_openers_do_as_it_says() {
             }
         }
     }
+
+    let folder = dir.join("folder.db");
+    std::fs::create_dir(&folder).unwrap();
+    let mut no_files = vec![(folder.clone(), "is a directory")];
+    // a path below a file, which Unix answers as no directory to look in;
+    // Windows answers it as not found, and there it is an absent file
+    if cfg!(unix) {
+        let below_a_file = dir.join("current.db").join("below.db");
+        no_files.push((below_a_file, "could not be looked at"));
+    }
+    // a path under a directory this user cannot search; a superuser can
+    // search any, and has no such path
+    #[cfg(unix)]
+    let closed = {
+        use std::os::unix::fs::PermissionsExt;
+        let closed = dir.join("closed");
+        std::fs::create_dir(&closed).unwrap();
+        std::fs::write(closed.join("within.db"), b"").unwrap();
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::metadata(closed.join("within.db")).is_err() {
+            no_files.push((closed.join("within.db"), "could not be looked at"));
+        }
+        closed
+    };
+    // each door's answer first, and the folder opened again before any
+    // is judged, so a failure leaves nothing this test cannot remove
+    let answers: Vec<_> = no_files
+        .into_iter()
+        .map(|(path, says)| {
+            let said = |e: anyhow::Error| format!("{e:#}");
+            let look = FactsFile::at(&path).map_err(said);
+            let read = Store::open_read_only(&path).map(drop).map_err(said);
+            let written = FactsWriter::open(&path).map(drop).map_err(said);
+            (path.display().to_string(), says, look, read, written)
+        })
+        .collect();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(std::fs::read_dir(&closed).unwrap().count(), 1);
+    }
+    for (name, says, look, read, written) in answers {
+        let look = look.expect_err(&name);
+        assert!(look.contains(says) && look.contains(&name), "{look}");
+        assert_eq!(read.expect_err(&name), look, "the read-only door at {name}");
+        assert_eq!(written.expect_err(&name), look, "the writer at {name}");
+    }
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
 }
 
 /// C137's shape for a knob the process owns: unless this process has

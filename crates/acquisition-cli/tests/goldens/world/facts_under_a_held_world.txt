@@ -2,17 +2,20 @@
 
 $ acq --account 'Alice#1234' store status
 # holds "the file of Alice#1234's items is in an older format"
-# holds "this store is held (pid "
+# holds "this store is held by another process (pid "
+# holds "a daemon or a command that writes the store"
+# holds "the holder is not known to be a daemon of this build"
 # holds "the file was left as found"
-# holds "stop the daemon with `acq daemon stop`, or let the other command finish"
+# holds "if a daemon is running, stop it with `acq daemon stop`; otherwise let the other command finish; then run this one again"
 --- stderr
-Error: the file of Alice#1234's items is in an older format, and is migrated before it is read, but this store is held (pid <pid>) by a daemon of another build of Acquisition, or by a restore, a rebuild or a reset; the file was left as found — stop the daemon with `acq daemon stop`, or let the other command finish, then run this one again
+Error: the file of Alice#1234's items is in an older format, and is migrated before it is read, but this store is held by another process (pid <pid>), a daemon or a command that writes the store (a restore, a rebuild, a reset, or one making or migrating an account's file), and the holder is not known to be a daemon of this build, the only one a file is migrated beside; the file was left as found — if a daemon is running, stop it with `acq daemon stop`; otherwise let the other command finish; then run this one again
 --- exit 1
 
 $ acq --account 'Alice#1234' store rebuild
-# holds "this store is held by a daemon, or by another command that writes it (pid "
+# holds "this store is held by another process (pid "
+# holds "a daemon or a command that writes the store"
 # holds "nothing was rebuilt"
-# holds "stop the daemon with `acq daemon stop`, then rebuild again"
+# holds "if a daemon is running, stop it with `acq daemon stop`; otherwise let the other command finish; then run this one again"
 --- stderr
-Error: this store is held by a daemon, or by another command that writes it (pid <pid>), and a rebuild writes only where neither runs; nothing was rebuilt — stop the daemon with `acq daemon stop`, then rebuild again
+Error: this store is held by another process (pid <pid>), a daemon or a command that writes the store (a restore, a rebuild, a reset, or one making or migrating an account's file), and a rebuild writes only where none runs; nothing was rebuilt — if a daemon is running, stop it with `acq daemon stop`; otherwise let the other command finish; then run this one again
 --- exit 1

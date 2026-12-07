@@ -842,8 +842,8 @@ pub(crate) enum StoreCmd {
     ///
     /// Refused while a daemon runs on the store (`acq daemon stop` first),
     /// and nothing is rebuilt: it rewrites every item row at once, and a
-    /// daemon's write of a fetch already made would wait behind it and
-    /// fail.
+    /// daemon's write of a fetch already made would wait behind it, and
+    /// can fail when its wait for the file runs out.
     Rebuild,
     /// Back the account up into a directory this makes: its facts with
     /// their history, its intent and the world's saved searches.

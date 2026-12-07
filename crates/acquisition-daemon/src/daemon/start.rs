@@ -387,7 +387,9 @@ pub async fn run() -> Result<()> {
 /// anything sends; held for the daemon's lifetime by the caller,
 /// released by the kernel however the process ends. A
 /// second daemon on this root, or a second real-mode daemon for this OS
-/// user whatever its root, refuses here naming the holder.
+/// user whatever its root, refuses here naming the holder; so does a
+/// daemon started on a root a command that writes the store holds, which
+/// the world lock does not tell from a daemon.
 ///
 /// C193 (a frontend reads the facts through a type that cannot write
 /// them, and its writes go through one door that refuses where a daemon
@@ -402,18 +404,27 @@ pub async fn run() -> Result<()> {
 /// the lock files other builds left in it.
 fn take_locks(world: &World) -> Result<Locks> {
     let world_lock = Lock::acquire(&world.lock_path()).map_err(|e| {
+        // what the lock shows of its holder and no more, as a frontend's
+        // refusals on the same lock say it in their crate's words
+        // (`acquisition_verbs::fault::WorldHeld`)
         anyhow::anyhow!(
-            "another daemon holds this world: {e} — one daemon per world, so this one does not start: use the one running, or stop it first"
+            "another process holds this world: {e} — it is a daemon, or a command that writes the store (a restore, a rebuild, a reset, or one making or migrating an account's file), and a daemon starts beside neither, so this one does not start: if a daemon is running, use it or stop it first; otherwise let the command finish"
         )
     })?;
-    let build = world.build_lock_path(acquisition_protocol::CONTRACT_REVISION);
-    let build_lock = BuildLock::acquire(&build).map_err(|e| {
-        format!(
-            "the lock named for this build, {}, could not be had ({e}); this daemon runs without it, and until it is stopped a frontend that finds an account's facts file missing or in an older format refuses to make or migrate it",
-            build.display()
-        )
-    });
-    world.forget_other_builds(acquisition_protocol::CONTRACT_REVISION);
+    let revision = acquisition_protocol::CONTRACT_REVISION;
+    let without = "this daemon runs without it, and until it is stopped a frontend that has an account's facts file to make or to migrate refuses to";
+    let build_lock = match world.build_lock_path(revision) {
+        Some(path) => BuildLock::acquire(&path).map_err(|e| {
+            format!(
+                "the lock named for this build, {}, could not be had ({e}); {without}",
+                path.display()
+            )
+        }),
+        None => Err(format!(
+            "this build's contract revision, {revision}, is not of the form a lock is named by; {without}"
+        )),
+    };
+    world.forget_other_builds(revision);
     // Per OS user, whatever the root: two live-test roots cannot make
     // two GGG gates (C31).
     let real_mode_lock = if ggg_mode() {

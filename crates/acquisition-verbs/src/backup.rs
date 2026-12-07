@@ -37,10 +37,12 @@
 //!   writes facts, so for its whole length it holds the world lock a
 //!   daemon's start takes (`acquisition_store::world::Lock` on the
 //!   world's `daemon.lock`, as the offline tripwire reset holds it). A
-//!   live daemon holds it, so the restore refuses and says to stop the
-//!   daemon; while the restore holds it, no daemon starts and no second
-//!   restore runs. The lock is the kernel's: a restore that dies leaves
-//!   none held. A frontend writing intent directly (the pages) is not
+//!   live daemon holds it, and so does a command that writes the store,
+//!   so the restore refuses where it is held, in the words of every
+//!   refusal that follows from that lock ([`Fault::Held`]): what the lock
+//!   shows of its holder, and both ways on. While the restore holds it,
+//!   no daemon starts and no second restore runs. The lock is the
+//!   kernel's: a restore that dies leaves none held. A frontend writing intent directly (the pages) is not
 //!   held by it, but every copy is published by `hard_link`, which the
 //!   kernel refuses where a file appeared meanwhile, so such a race ends
 //!   with that file named as standing, never replaced.
@@ -60,7 +62,7 @@ use acquisition_store::{
 use serde::{Deserialize, Serialize};
 use serde_json::Map;
 
-use crate::fault::Fault;
+use crate::fault::{FactsWrite, Fault};
 use crate::frontend::Account;
 use crate::refusal::Pointed;
 
@@ -421,13 +423,7 @@ pub fn restore(account: &Account, dir: &Path, now: i64) -> anyhow::Result<Restor
     })?;
     let _held = Lock::acquire(&world.lock_path()).map_err(|e| match e.io {
         Some(_) => anyhow::anyhow!("{e}; nothing was restored"),
-        None => refused(
-            "refused",
-            format!(
-                "a daemon runs on this store ({e}), and a restore writes only where none \
-                 does: stop the daemon, then restore again; nothing was restored"
-            ),
-        ),
+        None => crate::facts_door::held(account, FactsWrite::Restore, &e).into(),
     })?;
     let manifest = read_manifest(dir)?;
     if manifest.account.uuid != uuid {

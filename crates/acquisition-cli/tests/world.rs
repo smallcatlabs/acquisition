@@ -180,12 +180,16 @@ fn c83_a_second_daemon_on_the_same_world_refuses_naming_the_holder() {
         "the incumbent's log was replaced"
     );
     assert!(
-        stderr.contains("another daemon holds this world")
-            && stderr.contains(&format!("pid {pid}"))
+        // what the lock shows of its holder and no more: a daemon, or a
+        // command that writes the store
+        stderr.contains("another process holds this world")
+            && stderr.contains(&format!("is held by another process (pid {pid})"))
             && stderr.contains("daemon.lock")
-            && stderr.contains("one daemon per world")
-            // a way on, in no frontend's words
-            && stderr.contains("use the one running, or stop it first"),
+            && stderr.contains("it is a daemon, or a command that writes the store")
+            && stderr.contains("a daemon starts beside neither")
+            // both ways on, in no frontend's words
+            && stderr.contains("if a daemon is running, use it or stop it first")
+            && stderr.contains("otherwise let the command finish"),
         "{stderr}"
     );
     // The refusal is at the end of a file that is mostly a hole: read
@@ -201,7 +205,7 @@ fn c83_a_second_daemon_on_the_same_world_refuses_naming_the_holder() {
         String::from_utf8_lossy(&tail).into_owned()
     };
     assert!(
-        log.contains("STARTUP: another daemon holds this world")
+        log.contains("STARTUP: another process holds this world")
             && log.contains(&format!("pid {pid}")),
         "the refusal reached the incumbent's log (appended, not rotated): {}",
         log.trim_start_matches('\0')
@@ -223,7 +227,7 @@ fn c83_a_second_daemon_on_the_same_world_refuses_naming_the_holder() {
     contender.env("ACQ_LOG_DIR", &other_logs);
     let (status, stderr) = refused_daemon(contender);
     assert!(
-        !status.success() && stderr.contains("another daemon holds this world"),
+        !status.success() && stderr.contains("another process holds this world"),
         "{stderr}"
     );
     assert!(
@@ -685,22 +689,30 @@ fn the_offline_reset_holds_the_world_lock() {
     let out = acq_in(base, "store", &["daemon", "reset-tripwire", "--json"], &[]);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert!(sole_json(&out)["error"].is_string(), "{out:?}");
-    // the refusal's words are the golden's (C153): the lock's path, that
-    // another process holds it, and its pid
+    // the refusal's words are the golden's (C153): what the lock shows
+    // of its holder and no more, a process by its pid that is a daemon
+    // or a command that writes the store, with no path, and this command
+    // again as the way on under either
     let mut t = Transcript::new(base);
     let refused = t.run(
         &["daemon", "reset-tripwire"],
         &[
-            "daemon.lock is held by another process",
-            "is held by another process (pid ",
+            "this store is held by another process (pid ",
+            "a daemon or a command that writes the store",
+            "nothing was cleared",
+            "run `acq daemon reset-tripwire` again",
         ],
     );
     // the pid is this test's own, the holder's: a golden normalises it,
     // so it is asserted here
+    let said = String::from_utf8_lossy(&refused.stderr).into_owned();
     assert!(
-        String::from_utf8_lossy(&refused.stderr).contains(&format!("(pid {})", std::process::id())),
-        "{refused:?}"
+        said.contains(&format!("(pid {})", std::process::id())),
+        "{said}"
     );
+    for unsaid in ["daemon.lock", "a daemon took"] {
+        assert!(!said.contains(unsaid), "{unsaid:?} is in: {said}");
+    }
     golden(file!(), "world_lock_held", &t);
     assert_eq!(std::fs::read_to_string(&current).unwrap(), staged);
     drop(held);
@@ -714,10 +726,11 @@ fn the_offline_reset_holds_the_world_lock() {
 /// refuses where a daemon could be hurt), as a person at a terminal reads
 /// the door's two refusals: with the world lock held and no daemon of
 /// this build holding it, a read whose file is to be migrated first, and
-/// `store rebuild`. Each exits 1 with its kind and the line that stops a
-/// daemon in its document; the words are the golden's, the holder by its
-/// pid and no path; the file is left byte for byte; and with the world
-/// free the same rebuild runs.
+/// `store rebuild`. Each exits 1 with its kind and, in its document's
+/// `next`, both ways on, the line that stops a daemon first; the words
+/// are the golden's, what the lock shows of its holder by its pid and no
+/// path, and a remedy true whichever holds it; the file is left byte for
+/// byte; and with the world free the same rebuild runs.
 #[test]
 fn c193_a_read_and_a_rebuild_where_the_world_is_held_say_what_to_stop() {
     use acquisition_store::index::account_path;
@@ -759,8 +772,9 @@ fn c193_a_read_and_a_rebuild_where_the_world_is_held_say_what_to_stop() {
         assert_eq!(out.status.code(), Some(1), "{out:?}");
         let doc = sole_json(&out);
         assert_eq!(doc["kind"], kind, "{doc}");
+        let next = doc["next"].as_str().unwrap();
         assert!(
-            doc["next"].as_str().unwrap().contains("acq daemon stop"),
+            next.contains("acq daemon stop") && next.contains("otherwise the other command"),
             "{doc}"
         );
     }
@@ -769,9 +783,11 @@ fn c193_a_read_and_a_rebuild_where_the_world_is_held_say_what_to_stop() {
         &["--account", USER, "store", "status"],
         &[
             "the file of Alice#1234's items is in an older format",
-            "this store is held (pid ",
+            "this store is held by another process (pid ",
+            "a daemon or a command that writes the store",
+            "the holder is not known to be a daemon of this build",
             "the file was left as found",
-            "stop the daemon with `acq daemon stop`, or let the other command finish",
+            "if a daemon is running, stop it with `acq daemon stop`; otherwise let the other command finish; then run this one again",
         ],
     );
     // the pid is this test's own, the holder's: a golden normalises it,
@@ -785,9 +801,10 @@ fn c193_a_read_and_a_rebuild_where_the_world_is_held_say_what_to_stop() {
     t.run(
         &["--account", USER, "store", "rebuild"],
         &[
-            "this store is held by a daemon, or by another command that writes it (pid ",
+            "this store is held by another process (pid ",
+            "a daemon or a command that writes the store",
             "nothing was rebuilt",
-            "stop the daemon with `acq daemon stop`, then rebuild again",
+            "if a daemon is running, stop it with `acq daemon stop`; otherwise let the other command finish; then run this one again",
         ],
     );
     golden(file!(), "facts_under_a_held_world", &t);
@@ -827,7 +844,7 @@ impl Drop for WithMode<'_> {
 }
 
 /// The offline reset names a lock it could not open for what failed,
-/// never as a daemon that took the world: a read-only world with no
+/// never as a lock another process holds: a read-only world with no
 /// daemon in it fails to create its lock file, and the file is left.
 #[cfg(unix)]
 #[test]
@@ -847,7 +864,7 @@ fn the_offline_reset_names_a_lock_it_could_not_open() {
     assert!(
         msg.contains("could not take the lock")
             && msg.contains("cleared nothing")
-            && !msg.contains("a daemon took this world"),
+            && !msg.contains("held by another process"),
         "{msg}"
     );
     assert_eq!(std::fs::read_to_string(&current).unwrap(), staged);
