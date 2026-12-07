@@ -465,7 +465,7 @@ pub fn describe(names: &[String]) -> Result<Describe, SearchError> {
                 // row says it (C117, `price.rs`)
                 Thing::Site => (
                     format!(
-                        "{}. It is undecided, with the reason, where the rule was never read: {}",
+                        "{}. It is undecided, with its reason, where the answer is not established; the reasons it can be undecided: {}",
                         f.what,
                         crate::price::site_reasons().join("; ")
                     ),

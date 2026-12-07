@@ -1826,6 +1826,10 @@ fn ggg_s_facts_about_a_tab_and_a_prices_side_are_fields() {
     for why in Undecided::ALL {
         assert!(what.contains(why.reason()), "{why:?}: {what}");
     }
+    // introduced as the reasons it can be undecided, never as a rule not
+    // read: some were seen once, some are a body's facts not read
+    assert!(what.contains("the reasons it can be undecided: "), "{what}");
+    assert!(!what.contains("rule was never read"), "{what}");
     let examples: Vec<(String, BTreeSet<String>)> = entry["examples"]
         .as_array()
         .unwrap()
