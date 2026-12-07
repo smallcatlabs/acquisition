@@ -24,6 +24,7 @@ agent-friendly and agent-forward.
 - #143
 - #316
 - #46
+- #484
 - #327
 - #283
 - #37
