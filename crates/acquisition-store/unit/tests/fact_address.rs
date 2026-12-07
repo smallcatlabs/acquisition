@@ -8,7 +8,7 @@ use serde_json::json;
 /// facts never saw does not.
 #[test]
 fn holds_answers_by_identity_across_leagues_and_removal() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let stashes = Endpoint::Stashes {
         realm: "pc".into(),
         league: "Standard".into(),

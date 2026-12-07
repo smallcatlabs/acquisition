@@ -1,5 +1,5 @@
 use super::*;
-use acquisition_store::{Annotations, Endpoint, SYNC_POLICY_KIND, Store};
+use acquisition_store::{Annotations, Endpoint, FactsWriter, SYNC_POLICY_KIND, Store};
 
 fn item(id: &str) -> Value {
     json!({ "id": id, "name": "Foo", "typeLine": "Imperial Bow", "baseType": "Imperial Bow", "x": 0, "y": 0 })
@@ -7,8 +7,8 @@ fn item(id: &str) -> Value {
 
 /// A store with its account identity on record, as every real store's
 /// is after one login.
-fn store() -> Store {
-    let mut s = Store::open_memory().unwrap();
+fn store() -> FactsWriter {
+    let mut s = FactsWriter::open_memory().unwrap();
     s.record(
         &Endpoint::Profile,
         &json!({}),
@@ -20,7 +20,7 @@ fn store() -> Store {
     s
 }
 
-fn list(s: &mut Store, stashes: Value, at: i64) {
+fn list(s: &mut FactsWriter, stashes: Value, at: i64) {
     s.record(
         &Endpoint::Stashes {
             realm: "pc".into(),
@@ -34,7 +34,7 @@ fn list(s: &mut Store, stashes: Value, at: i64) {
     .unwrap();
 }
 
-fn fetch(s: &mut Store, stash: Value, at: i64) {
+fn fetch(s: &mut FactsWriter, stash: Value, at: i64) {
     let id = stash["id"].as_str().unwrap().to_string();
     s.record(
         &Endpoint::Stash {
@@ -2363,7 +2363,7 @@ fn a_revived_parent_replans_its_substashes() {
 
 // ---- characters ------------------------------------------------------------
 
-fn list_characters(s: &mut Store, realm: &str, entries: Value, at: i64) {
+fn list_characters(s: &mut FactsWriter, realm: &str, entries: Value, at: i64) {
     s.record(
         &Endpoint::Characters {
             realm: realm.into(),
@@ -2376,7 +2376,7 @@ fn list_characters(s: &mut Store, realm: &str, entries: Value, at: i64) {
     .unwrap();
 }
 
-fn fetch_character(s: &mut Store, realm: &str, character: Value, at: i64) {
+fn fetch_character(s: &mut FactsWriter, realm: &str, character: Value, at: i64) {
     let name = character["name"].as_str().unwrap().to_string();
     s.record(
         &Endpoint::Character {
@@ -2953,7 +2953,7 @@ fn a_mixed_plan_closes_through_the_stores_vocabulary() {
             json!({ "character": body("c1", "Hero", "Standard", 100) })
         }
     };
-    let apply = |s: &mut Store, plan: &RefreshPlan, at: i64| {
+    let apply = |s: &mut FactsWriter, plan: &RefreshPlan, at: i64| {
         for action in &plan.actions {
             let (kind, params) = action.job();
             let endpoint = Endpoint::from_job(kind, &params).unwrap();
@@ -3973,7 +3973,7 @@ mod generated {
         }
 
         /// What the world answers one action with, recorded at `at`.
-        fn answer(&self, s: &mut Store, action: &RefreshAction, at: i64) {
+        fn answer(&self, s: &mut FactsWriter, action: &RefreshAction, at: i64) {
             let (kind, params) = action.job();
             let endpoint = Endpoint::from_job(kind, &params).unwrap();
             let body = match action {
@@ -3993,7 +3993,7 @@ mod generated {
 
     /// The store before the loop: each facet listed long before, then
     /// its fetches and its last listing in the order of their times.
-    pub(super) fn seeded(w: &World) -> Store {
+    pub(super) fn seeded(w: &World) -> FactsWriter {
         let mut s = store();
         enum Seed {
             Stashes,

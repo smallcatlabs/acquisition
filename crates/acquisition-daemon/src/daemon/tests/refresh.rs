@@ -39,6 +39,7 @@ use super::door::*;
 use super::harness::*;
 use crate::daemon::*;
 use acquisition_protocol::protocol::KeyringOutcome;
+use acquisition_store::Store;
 use acquisition_store::index::account_path;
 
 // ---- the token table ----------------------------------------------------
@@ -1850,7 +1851,7 @@ fn c201_a_renamed_account_keeps_its_history() {
     let dir = store_dir.to_path_buf();
     let old = account_path(&dir, "Old#1");
     // the history: the tab held an item the mock no longer answers
-    Store::open(&old)
+    FactsWriter::open(&old)
         .unwrap()
         .record(
             &Endpoint::Stash {

@@ -619,7 +619,13 @@ fi
 # pattern named `open_for` and missed `open_read_only_for` and
 # `open_read_only_at`). The crate of a window's rules is read with the
 # frontends: it is handed its handles and opens none (C208).
-doors='Index::load|Store::open|Annotations::open|User::open|plan_refresh|check_spendable|apply_params_of|\.quote\(|Persisted::observe|Client::connect'
+# The facts' writer is named whole (C193, a frontend reads the facts
+# through a type that cannot write them): the reader a frontend is handed
+# has no method that alters the file, so a frontend alters one only by
+# naming the writer, and its name anywhere in a frontend's source, a
+# comment's among them, is refused. A write of the facts a frontend needs
+# is asked of the verbs' writing door.
+doors='Index::load|Store::open|FactsWriter|Annotations::open|User::open|plan_refresh|check_spendable|apply_params_of|\.quote\(|Persisted::observe|Client::connect'
 if grep -rqE "$doors" crates/acquisition-cli/src crates/acquisition-mcp/src crates/acquisition-desktop/src crates/acquisition-window/src; then
   echo 'EDGE    crates/acquisition-{cli,mcp,desktop,window}/src    opens a door only the verbs crate opens — an index, a store, a plan, a quote, the ledger or the use door is the shared layer'"'"'s (C46)'
   fail=1; edge_bad=1

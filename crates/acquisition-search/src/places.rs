@@ -1173,7 +1173,7 @@ fn tab_tree(rows: Vec<TabRow>, now: i64, make: &dyn Fn(&TabRow) -> Request) -> V
 
 #[cfg(test)]
 mod tests {
-    use acquisition_store::{Annotations, Endpoint, Store};
+    use acquisition_store::{Annotations, Endpoint, FactsWriter};
     use serde_json::{Value, json};
 
     use super::{Reading, steady};
@@ -1182,7 +1182,7 @@ mod tests {
     use crate::error::SearchError;
 
     /// A tab of pc Standard fetched holding `items`, at `at`.
-    fn fetched(s: &mut Store, items: &[&str], at: i64) {
+    fn fetched(s: &mut FactsWriter, items: &[&str], at: i64) {
         let items: Vec<Value> = items
             .iter()
             .map(|id| {
@@ -1228,7 +1228,7 @@ mod tests {
     fn a_league_held_counts_its_tabs_and_characters_from_one_evaluation() {
         use super::{Asking, HeldPlaces, Places};
         use crate::answer::EVALUATIONS;
-        let mut s = Store::open_memory().unwrap();
+        let mut s = FactsWriter::open_memory().unwrap();
         s.record(
             &Endpoint::Profile,
             &json!({}),
@@ -1324,7 +1324,7 @@ mod tests {
     fn a_write_between_the_listing_and_the_check_reads_both_again() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("facts.db");
-        let mut writer = Store::open(&path).unwrap();
+        let mut writer = FactsWriter::open(&path).unwrap();
         writer
             .record(
                 &Endpoint::Profile,
@@ -1347,7 +1347,7 @@ mod tests {
             )
             .unwrap();
         fetched(&mut writer, &["a"], 3);
-        let reader = Store::open(&path).unwrap();
+        let reader = FactsWriter::open(&path).unwrap();
         let intent = Annotations::open_memory_for("u-1").unwrap();
         let holder = Holder::new();
         let at = Reading {

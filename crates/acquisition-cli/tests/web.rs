@@ -13,7 +13,7 @@
 use std::path::Path;
 
 use acquisition_store::index::account_path;
-use acquisition_store::{Endpoint, Index, Store};
+use acquisition_store::{Endpoint, FactsWriter, Index};
 use serde_json::{Value, json};
 
 use crate::harness;
@@ -41,7 +41,7 @@ fn seed(world: &Path) {
     std::fs::create_dir_all(&mock).unwrap();
     let mut index = Index::load(&mock).unwrap();
     index.record_login(USER, "u-web", false, 1, &[]).unwrap();
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     let mut record = |ep: Endpoint, body: Value, at: i64| {
         store
             .record(
@@ -158,7 +158,7 @@ fn an_abyssal_sockets_stat_is_found_and_its_form_row_runs() {
     let scratch = harness::scratch("webabyssal");
     seed(&scratch.0);
     let mock = scratch.0.join("mock");
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     let params = json!({ "realm": "pc", "league": "Standard" });
     let belt = |id: &str, more: Value| {
         let mut v = json!({ "id": id, "name": "Doom Clasp", "typeLine": "Stygian Vise",
@@ -263,7 +263,7 @@ fn a_store_with_no_league_list_moves_between_the_leagues_it_holds() {
     std::fs::create_dir_all(&mock).unwrap();
     let mut index = Index::load(&mock).unwrap();
     index.record_login(USER, "u-held", false, 1, &[]).unwrap();
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     store
         .record(
             &Endpoint::Profile,
@@ -1918,7 +1918,7 @@ fn a_value_picked_by_name_lands_where_its_head_would() {
     );
     // a place page that draws no item heads refuses it in words: no place
     // open, an open tab of no match, a folder alone open
-    let mut store = Store::open(&account_path(&scratch.0.join("mock"), USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&scratch.0.join("mock"), USER)).unwrap();
     let mut record = |ep: Endpoint, body: Value, at: i64| {
         store
             .record(
@@ -2867,7 +2867,7 @@ fn the_form_renders_the_realm_it_is_asked_for() {
     // listing apart from one never seen, and the listing where the table
     // would be
     let mock = scratch.0.join("mock");
-    Store::open(&account_path(&mock, USER))
+    FactsWriter::open(&account_path(&mock, USER))
         .unwrap()
         .record(
             &Endpoint::Stashes {
@@ -3295,7 +3295,7 @@ fn outside_attribute_values(line: &str) -> String {
 fn the_ways_no_seeded_page_reaches_are_a_wording_golden() {
     let (scratch, web) = offline_web("webways");
     let mut pages = Pages::new(&scratch.0, &web);
-    let mut store = Store::open(&account_path(&scratch.0.join("mock"), USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&scratch.0.join("mock"), USER)).unwrap();
     let mut record = |ep: Endpoint, league: &str, body: Value, at: i64| {
         store
             .record(
@@ -3756,7 +3756,7 @@ fn the_rows_route_answers_a_window_and_refuses_each_wrong_one() {
     }
 
     // a basis moved since the page: the search's refusal, with 409
-    Store::open(&account_path(&scratch.0.join("mock"), USER))
+    FactsWriter::open(&account_path(&scratch.0.join("mock"), USER))
         .unwrap()
         .record(
             &Endpoint::Stash {
@@ -4762,7 +4762,7 @@ fn the_refresh_loop_runs_through_the_pages() {
 #[test]
 fn a_place_page_ticks_one_leagues_places_and_each_navigation_entry_is_a_page() {
     let (scratch, web) = offline_web("webplaces");
-    let mut store = Store::open(&account_path(&scratch.0.join("mock"), USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&scratch.0.join("mock"), USER)).unwrap();
     for league in ["Standard", "Hardcore"] {
         store
             .record(
@@ -7189,7 +7189,7 @@ fn the_grouped_table_is_a_wording_golden() {
         body.find(words)
             .unwrap_or_else(|| panic!("{words}: {body}"))
     };
-    let mut store = Store::open(&account_path(&scratch.0.join("mock"), USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&scratch.0.join("mock"), USER)).unwrap();
     let mut record = |ep: Endpoint, body: Value, at: i64| {
         store
             .record(
@@ -7527,7 +7527,7 @@ fn the_grouped_table_is_a_wording_golden() {
     }
     // a currency tab open, its ids against its cells: its items as they
     // lie, the Stack column the value `stack`, empty on the gear row
-    let mut store = Store::open(&account_path(&scratch.0.join("mock"), USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&scratch.0.join("mock"), USER)).unwrap();
     let mut record = |ep: Endpoint, body: Value, at: i64| {
         store
             .record(

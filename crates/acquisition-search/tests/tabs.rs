@@ -14,8 +14,8 @@ use crate::common;
 
 use acquisition_search::places::Asking;
 use acquisition_search::tabs::{Selection, Tabs};
-use acquisition_store::Store;
 use acquisition_store::bound::LISTED;
+use acquisition_store::{FactsWriter, Store};
 use common::*;
 use serde_json::{Value, json};
 
@@ -26,7 +26,7 @@ const NOW: i64 = 3 * 86_400 + 20;
 
 /// Rings (`t1`, two items) and Dump (`t2`, three) fetched, and 39 tabs of
 /// `kind` never fetched.
-fn league(kind: &str) -> Store {
+fn league(kind: &str) -> FactsWriter {
     let mut s = store();
     let mut listed = vec![tab("t1", "Rings"), tab("t2", "Dump")];
     listed.extend(
@@ -510,7 +510,7 @@ fn doc_place<'a>(doc: &'a Value, id: &str) -> &'a Value {
 
 /// The stash tree: a folder, a map tab with pages, a page whose tab the
 /// store does not hold, a tab fetched empty and one never fetched.
-fn stash_tree() -> Store {
+fn stash_tree() -> FactsWriter {
     use acquisition_store::Endpoint;
     let mut s = store();
     list_tabs(

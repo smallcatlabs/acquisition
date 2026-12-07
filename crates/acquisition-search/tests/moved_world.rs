@@ -11,13 +11,13 @@ use crate::common;
 
 use acquisition_search::trade::translate::Fidelity;
 use acquisition_search::{Classed, Request};
-use acquisition_store::Store;
+use acquisition_store::{FactsWriter, Store};
 use common::*;
 use serde_json::{Value, json};
 
 /// A league's tab holding a ring, a base the class table lacks, and a
 /// mechanic's item whose line carries a flag that is no boolean.
-fn launch() -> Store {
+fn launch() -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("w1", "Launch")]), 10);
     fetch_tab(

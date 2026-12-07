@@ -44,6 +44,9 @@
 //!   a `--saved` runs.
 //! - [`backup`]: an account's files and the world's saved searches
 //!   copied out and put back (C35, C201).
+//! - [`facts_door`]: the frontends' writes of the facts, a file made,
+//!   migrated or rebuilt, through the one door that opens the writer
+//!   (C193).
 //! - [`words`]: words over a document that take the protocol's realm.
 //!
 //! Every field of a value a verb takes is public, so a test builds one
@@ -59,6 +62,7 @@ pub mod characters;
 pub mod daemon;
 pub mod diagnose;
 pub mod events;
+pub mod facts_door;
 pub mod fault;
 pub mod frontend;
 pub mod jobs;

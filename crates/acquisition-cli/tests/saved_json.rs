@@ -261,7 +261,7 @@ fn saved_searches_are_listed_shown_set_and_cleared_at_a_terminal() {
         .unwrap()
         .record_login("Bob#9", "u-bob", false, harness::now(), &[])
         .unwrap();
-    acquisition_store::Store::open(&acquisition_store::index::account_path(&mock, "Bob#9"))
+    acquisition_store::FactsWriter::open(&acquisition_store::index::account_path(&mock, "Bob#9"))
         .unwrap()
         .record(
             &acquisition_store::Endpoint::Stashes {
@@ -305,7 +305,7 @@ fn saved_searches_are_listed_shown_set_and_cleared_at_a_terminal() {
     for left in ["user.db-wal", "user.db-shm"] {
         assert!(!mock.join(left).exists(), "{left}");
     }
-    let mut legacy = acquisition_store::Store::open(&mock.join("user.db")).unwrap();
+    let mut legacy = acquisition_store::FactsWriter::open(&mock.join("user.db")).unwrap();
     legacy
         .record(
             &acquisition_store::Endpoint::Profile,

@@ -14,7 +14,7 @@ use crate::common;
 
 use acquisition_search::answer::{Membership, Request, ScopePlace};
 use acquisition_search::{Corpus, Realm};
-use acquisition_store::Store;
+use acquisition_store::{FactsWriter, Store};
 use common::answer;
 use common::*;
 use serde_json::{Value, json};
@@ -662,7 +662,7 @@ fn c98_a_held_corpus_answers_at_its_basis_and_the_check_sees_the_change() {
     let intent = intent(&s);
     let held = load_with(&s, &intent, Some("pc"));
     assert!(held.is_current(&s, &intent).unwrap());
-    let mut other = Store::open(&path).unwrap();
+    let mut other = FactsWriter::open(&path).unwrap();
     fetch_tab(
         &mut other,
         "pc",
@@ -707,7 +707,7 @@ fn c98_the_basis_names_the_store_and_the_check_tells_two_files_apart() {
     assert_ne!(of_a.basis.store, of_b.basis.store);
     assert!(of_a.is_current(&a, &intent).unwrap() && !of_a.is_current(&b, &intent).unwrap());
     // twelve hex digits, no path: the same file under another handle is the same store
-    let again = load(&Store::open(a.path()).unwrap(), Some("pc"));
+    let again = load(&FactsWriter::open(a.path()).unwrap(), Some("pc"));
     assert_eq!(again.basis, of_a.basis);
     assert!(
         of_a.basis.store.len() == 12 && of_a.basis.store.chars().all(|c| c.is_ascii_hexdigit())
@@ -744,7 +744,7 @@ fn c98_the_holder_reuses_one_corpus_while_its_basis_and_scope_hold() {
     let again = held_to_fresh(holder.corpus(&live, &s, &intent).unwrap(), &s, &intent);
     assert!(Arc::ptr_eq(&first, &again), "an unchanged store loads once");
 
-    let mut other = Store::open(s.path()).unwrap();
+    let mut other = FactsWriter::open(s.path()).unwrap();
     fetch_tab(
         &mut other,
         "pc",
@@ -1275,7 +1275,7 @@ fn asked_at(corpus: &Corpus, request: Value) -> Value {
 /// Standard's list seen at 500; `Old` (t3) fetched at 1,000 holding a
 /// magic ring; `Rings` (t1) two days later holding three rares; `Dump`
 /// (t2) five days later holding one.
-fn three_tabs() -> Store {
+fn three_tabs() -> FactsWriter {
     let mut s = store();
     list_tabs(
         &mut s,
@@ -1733,7 +1733,7 @@ fn c162_the_matches_lists_are_those_that_name_their_places() {
 /// league (`t1` in `standard`) and under two leagues (`t2` in Hardcore);
 /// one coordinate held in two realms (poe2 Standard's `t1`); and the
 /// character `ch1`, all with matching items outside any one place.
-fn scoped_world() -> Store {
+fn scoped_world() -> FactsWriter {
     use acquisition_store::Endpoint;
     let mut s = store();
     let at = |ilvl: u64| json!({ "ilvl": ilvl });

@@ -58,7 +58,7 @@
 //! unread (J33), which [`TermKind::Ruled`] says of its terms.
 //!
 //! Nothing here reads the crate's tree, binder or evaluator: a query is
-//! rendered to text and asked, and a body enters through `Store::record`;
+//! rendered to text and asked, and a body enters through `FactsWriter::record`;
 //! a row enters through the pricing area's one write.
 //!
 //! [`cases`] and [`config`], how a generated property runs, are the shape
@@ -74,7 +74,7 @@ use acquisition_plan::price::{Buyout, Price, PriceTarget, set_buyout};
 use acquisition_search::{Corpus, Request};
 
 use super::answer;
-use acquisition_store::{Annotations, Endpoint, Provenance, Store};
+use acquisition_store::{Annotations, Endpoint, FactsWriter, Provenance};
 use proptest::prelude::*;
 use serde_json::{Map, Value, json};
 
@@ -2505,8 +2505,8 @@ pub fn fixture_intent() -> Annotations {
 }
 
 /// The same, with the store it was loaded from: what `show` reads.
-pub fn fixture_with_store(bodies: Vec<Value>) -> (Store, Corpus, Ids) {
-    let mut store = Store::open_memory().unwrap();
+pub fn fixture_with_store(bodies: Vec<Value>) -> (FactsWriter, Corpus, Ids) {
+    let mut store = FactsWriter::open_memory().unwrap();
     store
         .record(
             &Endpoint::Profile,

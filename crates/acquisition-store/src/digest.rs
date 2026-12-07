@@ -25,7 +25,7 @@
 //!   restates every tab's `removed_at` as null), and the update that
 //!   settles a digest fires none of them.
 //! - **Settled in the writer's transaction.** [`settle`] recomputes every
-//!   null digest; `Store::record`, `Store::rebuild` and the migration call
+//!   null digest; `FactsWriter::record`, `FactsWriter::rebuild` and the migration call
 //!   it before they commit, after the note columns' fill
 //!   (`snapshot::BodyFields::fill`), whose writes null the digests of the
 //!   rows they make, so no committed state of theirs holds a null. A

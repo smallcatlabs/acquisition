@@ -620,7 +620,7 @@ impl Daemon {
 
     /// C133, the last of the exit. The daemon leaves by `process::exit`,
     /// so nothing is dropped: the store's and the queue's write-ahead logs
-    /// are checkpointed here first (`Store::checkpoint`: an exit without
+    /// are checkpointed here first (`FactsWriter::checkpoint`: an exit without
     /// it leaves every fact since the last automatic checkpoint in a `-wal`
     /// beside the file), then the socket is removed, then the process
     /// exits. A checkpoint a reader keeps from finishing is logged, never

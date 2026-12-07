@@ -16,7 +16,7 @@ use acquisition_plan::listing::ShowView;
 use acquisition_plan::price::PriceWrite;
 use acquisition_plan::shop::{Cell, ShopRender};
 use acquisition_store::index::account_path;
-use acquisition_store::{AnnotationRow, Endpoint, Index, Store};
+use acquisition_store::{AnnotationRow, Endpoint, FactsWriter, Index};
 use serde_json::{Value, json};
 
 use crate::harness;
@@ -97,8 +97,8 @@ fn seed(base: &Path) -> PathBuf {
     let at = harness::now();
     let mut index = Index::load(&mock).unwrap();
     index.record_login(USER, UUID, false, at, &[]).unwrap();
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
-    let record = |store: &mut Store, ep: Endpoint, params: Value, body: Value| {
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
+    let record = |store: &mut FactsWriter, ep: Endpoint, params: Value, body: Value| {
         store.record(&ep, &params, 200, &body, at).unwrap();
     };
     record(

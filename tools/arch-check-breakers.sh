@@ -376,6 +376,8 @@ DR='opens a door only the verbs crate opens'
 door_in() { printf '// breaker: a frontend opening a door itself\nfn f() { let _ = %s; }\n' "$2" >"crates/$1/src/zz_breaker.rs"; }   # <frontend> <expression>
 run_case 'the CLI loads the account index'                       refuse "$DR" door_in acquisition-cli 'Index::load(dir)'
 run_case 'the MCP opens a facts file'                            refuse "$DR" door_in acquisition-mcp 'Store::open(path)'
+run_case 'the CLI opens the facts'"'"' writer'                       refuse "$DR" door_in acquisition-cli 'FactsWriter::open(path)'
+run_case 'the MCP records through a writer it was handed'        refuse "$DR" door_in acquisition-mcp '|w: &mut acquisition_store::FactsWriter| w.rebuild()'
 run_case 'the CLI opens an intent file'                          refuse "$DR" door_in acquisition-cli 'Annotations::open_for(dir, uuid)'
 run_case 'the CLI opens an intent file read-only'                refuse "$DR" door_in acquisition-cli 'Annotations::open_read_only_for(dir, uuid)'
 run_case 'the MCP opens an intent file read-only by its path'    refuse "$DR" door_in acquisition-mcp 'Annotations::open_read_only_at(path)'

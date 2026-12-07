@@ -1,5 +1,5 @@
 use super::*;
-use crate::Store;
+use crate::{FactsWriter, Store};
 
 fn row(slot: &str, key: &[u8], value: &[u8]) -> Kept {
     Kept {
@@ -20,7 +20,7 @@ fn kept(s: &Store, kind: &str) -> (Vec<Kept>, bool) {
 
 #[test]
 fn a_value_is_kept_under_its_kind_and_slot_and_replaced_there() {
-    let s = Store::open_memory().unwrap();
+    let s = FactsWriter::open_memory().unwrap();
     assert_eq!(kept(&s, "search"), (Vec::new(), true));
     assert!(s.keep(
         "search",
@@ -48,7 +48,7 @@ fn a_value_is_kept_under_its_kind_and_slot_and_replaced_there() {
 fn the_kept_file_is_beside_the_facts_and_every_door_reads_and_writes_it() {
     let dir = tempfile::tempdir().unwrap();
     let facts = dir.path().join("mock").join("Alice_1234.db");
-    let first = Store::open(&facts).unwrap();
+    let first = FactsWriter::open(&facts).unwrap();
     assert!(first.keep("search", &[row("t1", b"k1", b"one")]));
     let file = dir
         .path()
@@ -78,7 +78,7 @@ fn the_kept_file_is_beside_the_facts_and_every_door_reads_and_writes_it() {
 fn nothing_asked_and_nothing_kept_opens_no_file() {
     let dir = tempfile::tempdir().unwrap();
     let facts = dir.path().join("a.db");
-    let s = Store::open(&facts).unwrap();
+    let s = FactsWriter::open(&facts).unwrap();
     let none: [(&str, &[u8]); 0] = [];
     assert!(s.kept("search", none, |_, _| panic!("nothing was asked")));
     assert!(s.keep("search", &[]));
@@ -90,12 +90,12 @@ fn nothing_asked_and_nothing_kept_opens_no_file() {
 fn a_rebuild_drops_what_was_kept() {
     let dir = tempfile::tempdir().unwrap();
     let facts = dir.path().join("a.db");
-    let mut s = Store::open(&facts).unwrap();
+    let mut s = FactsWriter::open(&facts).unwrap();
     assert!(s.keep("search", &[row("t1", b"k1", b"one")]));
     s.rebuild().unwrap();
     assert_eq!(kept(&s, "search"), (Vec::new(), true));
     assert_eq!(
-        kept(&Store::open(&facts).unwrap(), "search"),
+        kept(&FactsWriter::open(&facts).unwrap(), "search"),
         (Vec::new(), true)
     );
 }
@@ -107,7 +107,7 @@ fn a_kept_file_at_another_version_is_emptied() {
     let dir = tempfile::tempdir().unwrap();
     let facts = dir.path().join("a.db");
     {
-        let s = Store::open(&facts).unwrap();
+        let s = FactsWriter::open(&facts).unwrap();
         assert!(s.keep("search", &[row("t1", b"k1", b"one")]));
     }
     let file = path_beside(&facts).unwrap();
@@ -118,7 +118,7 @@ fn a_kept_file_at_another_version_is_emptied() {
              INSERT INTO kept VALUES ('t1', 5); PRAGMA user_version = 99;",
         )
         .unwrap();
-    let s = Store::open(&facts).unwrap();
+    let s = FactsWriter::open(&facts).unwrap();
     assert_eq!(kept(&s, "search"), (Vec::new(), true));
     assert!(s.keep("search", &[row("t1", b"k2", b"two")]));
     assert_eq!(kept(&s, "search").0, [row("t1", b"k2", b"two")]);
@@ -132,7 +132,7 @@ fn a_kept_file_that_cannot_be_opened_is_a_miss_and_never_an_error() {
     for spoil in [0, 1, 2] {
         let dir = tempfile::tempdir().unwrap();
         let facts = dir.path().join("a.db");
-        drop(Store::open(&facts).unwrap());
+        drop(FactsWriter::open(&facts).unwrap());
         let file = path_beside(&facts).unwrap();
         match spoil {
             0 => {
@@ -146,7 +146,7 @@ fn a_kept_file_that_cannot_be_opened_is_a_miss_and_never_an_error() {
             1 => std::fs::create_dir_all(&file).unwrap(),
             _ => std::fs::write(file.parent().unwrap(), b"a file where a folder goes").unwrap(),
         }
-        let s = Store::open(&facts).unwrap();
+        let s = FactsWriter::open(&facts).unwrap();
         assert_eq!(
             kept(&s, "search"),
             (Vec::new(), false),
@@ -164,7 +164,7 @@ fn a_kept_file_that_cannot_be_opened_is_a_miss_and_never_an_error() {
 /// over nothing, and asking for nothing reads nothing.
 #[test]
 fn a_value_is_handed_over_only_to_the_slot_and_key_asked() {
-    let s = Store::open_memory().unwrap();
+    let s = FactsWriter::open_memory().unwrap();
     assert!(s.keep(
         "search",
         &[
@@ -195,7 +195,7 @@ fn a_value_is_handed_over_only_to_the_slot_and_key_asked() {
 fn a_slot_not_asked_is_not_read() {
     let dir = tempfile::tempdir().unwrap();
     let facts = dir.path().join("a.db");
-    let s = Store::open(&facts).unwrap();
+    let s = FactsWriter::open(&facts).unwrap();
     assert!(s.keep("search", &[row("t1", b"k1", b"one")]));
     rusqlite::Connection::open(path_beside(&facts).unwrap())
         .unwrap()
@@ -237,7 +237,7 @@ fn files(dir: &std::path::Path) -> std::collections::BTreeMap<String, Vec<u8>> {
 fn a_kept_path_that_is_the_facts_file_is_never_written() {
     let dir = tempfile::tempdir().unwrap();
     let facts = dir.path().join("a.db");
-    drop(Store::open(&facts).unwrap());
+    drop(FactsWriter::open(&facts).unwrap());
     std::os::unix::fs::symlink(".", dir.path().join("derived")).unwrap();
     let before = files(dir.path());
     {
@@ -257,13 +257,13 @@ fn a_kept_path_that_is_the_facts_file_is_never_written() {
         );
     }
     // a rebuild says what is in the way, and never to move the facts
-    let mut s = Store::open(&facts).unwrap();
+    let mut s = FactsWriter::open(&facts).unwrap();
     let e = format!("{:#}", s.rebuild().unwrap_err());
     assert!(e.contains("is not this store's kept file"), "{e}");
     assert!(s.revision().is_ok());
     drop(s);
     std::fs::remove_file(dir.path().join("derived")).unwrap();
-    let mut s = Store::open(&facts).unwrap();
+    let mut s = FactsWriter::open(&facts).unwrap();
     s.rebuild().unwrap();
     assert!(s.keep("search", &[row("t1", b"k1", b"one")]));
 }
@@ -275,7 +275,7 @@ fn a_kept_path_that_is_the_facts_file_is_never_written() {
 fn a_kept_path_that_is_anothers_file_is_never_written() {
     let other = tempfile::tempdir().unwrap();
     let facts = other.path().join("a.db");
-    drop(Store::open(&facts).unwrap());
+    drop(FactsWriter::open(&facts).unwrap());
     let file = path_beside(&facts).unwrap();
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     rusqlite::Connection::open(&file)
@@ -285,7 +285,7 @@ fn a_kept_path_that_is_anothers_file_is_never_written() {
         )
         .unwrap();
     let theirs = std::fs::read(&file).unwrap();
-    let s = Store::open(&facts).unwrap();
+    let s = FactsWriter::open(&facts).unwrap();
     assert!(!s.keep("search", &[row("t1", b"k1", b"one")]));
     assert_eq!(std::fs::read(&file).unwrap(), theirs);
 }
@@ -298,7 +298,7 @@ fn a_kept_path_that_is_anothers_file_is_never_written() {
 fn a_rebuild_that_cannot_drop_what_was_kept_says_so() {
     let dir = tempfile::tempdir().unwrap();
     let facts = dir.path().join("a.db");
-    let mut s = Store::open(&facts).unwrap();
+    let mut s = FactsWriter::open(&facts).unwrap();
     assert!(s.keep("search", &[row("t1", b"k1", b"one")]));
     let holder = rusqlite::Connection::open(path_beside(&facts).unwrap()).unwrap();
     holder.execute_batch("BEGIN IMMEDIATE").unwrap();
@@ -351,12 +351,12 @@ fn a_rebuild_names_a_file_it_cannot_drop_and_leaves_it_as_it_stands() {
     for spoil in spoils {
         let dir = tempfile::tempdir().unwrap();
         let facts = dir.path().join("a.db");
-        drop(Store::open(&facts).unwrap());
+        drop(FactsWriter::open(&facts).unwrap());
         let file = path_beside(&facts).unwrap();
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         spoil(&file);
         let before = std::fs::read(&file).unwrap();
-        let mut s = Store::open(&facts).unwrap();
+        let mut s = FactsWriter::open(&facts).unwrap();
         assert!(!s.keep("search", &[row("t1", b"k1", b"one")]));
         let e = format!("{:#}", s.rebuild().unwrap_err());
         assert!(
@@ -383,7 +383,7 @@ fn a_kept_file_of_ours_without_its_table_is_made_again() {
     let dir = tempfile::tempdir().unwrap();
     let facts = dir.path().join("a.db");
     {
-        let s = Store::open(&facts).unwrap();
+        let s = FactsWriter::open(&facts).unwrap();
         assert!(s.keep("search", &[row("t1", b"k1", b"one")]));
     }
     for broken in [
@@ -394,7 +394,7 @@ fn a_kept_file_of_ours_without_its_table_is_made_again() {
             .unwrap()
             .execute_batch(broken)
             .unwrap();
-        let mut s = Store::open(&facts).unwrap();
+        let mut s = FactsWriter::open(&facts).unwrap();
         s.rebuild().unwrap();
         assert!(s.keep("search", &[row("t1", b"k2", b"two")]), "{broken}");
         assert_eq!(kept(&s, "search").0, [row("t1", b"k2", b"two")]);
@@ -413,7 +413,7 @@ fn a_kept_file_of_ours_without_its_table_is_made_again() {
 fn anothers_database_left_mid_write_is_not_recovered_by_a_reader() {
     let dir = tempfile::tempdir().unwrap();
     let facts = dir.path().join("a.db");
-    drop(Store::open(&facts).unwrap());
+    drop(FactsWriter::open(&facts).unwrap());
     let file = path_beside(&facts).unwrap();
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     // a database of another program, caught with its rollback journal
@@ -443,7 +443,7 @@ fn anothers_database_left_mid_write_is_not_recovered_by_a_reader() {
         std::fs::read(&file).unwrap(),
         std::fs::read(journal(&file)).unwrap(),
     );
-    let s = Store::open(&facts).unwrap();
+    let s = FactsWriter::open(&facts).unwrap();
     assert!(!s.keep("search", &[row("t1", b"k1", b"one")]));
     assert_eq!(kept(&s, "search").0, []);
     assert!(journal(&file).is_file(), "the journal was played back");
@@ -463,7 +463,7 @@ fn anothers_database_left_mid_write_is_not_recovered_by_a_reader() {
 fn a_kept_file_that_could_not_be_opened_once_is_opened_at_the_next_call() {
     let dir = tempfile::tempdir().unwrap();
     let facts = dir.path().join("a.db");
-    let s = Store::open(&facts).unwrap();
+    let s = FactsWriter::open(&facts).unwrap();
     let file = path_beside(&facts).unwrap();
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     let holder = rusqlite::Connection::open(&file).unwrap();

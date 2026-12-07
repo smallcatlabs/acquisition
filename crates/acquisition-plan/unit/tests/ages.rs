@@ -83,7 +83,7 @@ fn c126_a_league_the_list_holds_in_another_realm_is_noted() {
 /// before the plan's `generated_at`, as the note's text does.
 #[test]
 fn c53_the_no_characters_note_says_its_listings_age() {
-    let mut s = acquisition_store::Store::open_memory().unwrap();
+    let mut s = acquisition_store::FactsWriter::open_memory().unwrap();
     s.record(
         &acquisition_store::Endpoint::Profile,
         &serde_json::json!({}),

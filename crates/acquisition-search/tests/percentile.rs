@@ -16,7 +16,7 @@ use crate::common;
 use std::collections::{BTreeMap, BTreeSet};
 
 use acquisition_search::{Corpus, Request, describe};
-use acquisition_store::Store;
+use acquisition_store::{FactsWriter, Store};
 use common::answer;
 use common::*;
 use serde_json::{Value, json};
@@ -331,7 +331,7 @@ fn kind_of(cause: &str) -> &'static str {
 
 /// The fixture store of the table: every case an item, through the
 /// store's own ingest.
-fn table_store(cases: &[Case]) -> Store {
+fn table_store(cases: &[Case]) -> FactsWriter {
     let mut s = store();
     for realm in ["pc", "poe2"] {
         let of_realm: Vec<&Case> = cases.iter().filter(|c| c.realm == realm).collect();
@@ -574,7 +574,7 @@ fn armour(id: &str, base: &str, rarity: &str, properties: &[(&str, &str)], more:
     body
 }
 
-fn one_tab(items: Vec<Value>) -> Store {
+fn one_tab(items: Vec<Value>) -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("p1", "Armour")]), 10);
     fetch_tab(&mut s, "pc", "Standard", "p1", "Armour", items, 20);
@@ -599,7 +599,7 @@ fn one_tab(items: Vec<Value>) -> Store {
 ///   no roll shows 49 by the stated rule, and J5 admits 45.
 ///   100 × 7 / 12 = 58.33, 58.
 /// - `ring`: a Ruby Ring, which displays no defence and lacks the field.
-fn worked() -> Store {
+fn worked() -> FactsWriter {
     one_tab(vec![
         armour(
             "one",

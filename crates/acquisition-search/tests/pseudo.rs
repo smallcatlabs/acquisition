@@ -25,7 +25,7 @@
 use crate::common;
 
 use acquisition_search::{Request, TOTALS_TABLE_VERSION, describe};
-use acquisition_store::Store;
+use acquisition_store::{FactsWriter, Store};
 use common::answer;
 use common::*;
 use serde_json::{Value, json};
@@ -40,7 +40,7 @@ use serde_json::{Value, json};
 /// physical damage, elemental 38-71 at 1.4 — `dps` 76.3; `odd`, whose
 /// attacks per second reads `fast`. `Vault` (v1) in poe2: `p2ring`, 40
 /// fire, in a realm the totals table does not cover.
-fn stash() -> Store {
+fn stash() -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("g1", "Gear")]), 10);
     list_tabs(&mut s, "poe2", "Standard", json!([tab("v1", "Vault")]), 11);
@@ -856,7 +856,7 @@ fn a_computed_value_that_cannot_be_is_an_authoring_error() {
 /// whose Strength and Intelligence the site leaves out — life 18.5;
 /// `blade`, 1 to the level of socketed skill gems; `cancel`, 21 Strength
 /// and -21.
-fn site_stash() -> Store {
+fn site_stash() -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("s1", "Site")]), 10);
     let rare =
@@ -1034,7 +1034,7 @@ fn v6_a_total_counts_what_the_sites_pseudo_counts() {
 /// regeneration; `greaves`, an eldritch implicit's 9 movement speed;
 /// `plate`, 19.2 life regenerated a second and an implicit 3.4 — 22.6;
 /// `gamble`, 3.30's rarity lines, +31% and an implicit +14% — 45.
-fn other_stash() -> Store {
+fn other_stash() -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("o1", "Other")]), 10);
     let rare =
@@ -1274,7 +1274,7 @@ fn v6_the_other_totals_count_what_the_sites_pseudo_counts() {
 /// cold and a chaos line whose number has eleven digits; `wide`, 20 fire,
 /// 20 cold and such a lightning line; `lone`, such a chaos line alone;
 /// `first`, such a fire line and 20 cold. `Vault` (v1) in poe2: `p2ring`.
-fn reading_stash() -> Store {
+fn reading_stash() -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("r1", "Read")]), 10);
     list_tabs(&mut s, "poe2", "Standard", json!([tab("v1", "Vault")]), 11);

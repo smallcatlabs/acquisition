@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 use acquisition_plan::RefreshPlan;
 use acquisition_store::index::account_path;
-use acquisition_store::{Endpoint, Index, Store};
+use acquisition_store::{Endpoint, FactsWriter, Index};
 use serde_json::{Value, json};
 
 use crate::harness;
@@ -35,7 +35,7 @@ fn seed_store(base: &Path) -> PathBuf {
     let at = harness::now();
     let mut index = Index::load(&mock).unwrap();
     index.record_login(USER, UUID, false, at, &[]).unwrap();
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     store
         .record(
             &Endpoint::Profile,
@@ -272,7 +272,7 @@ fn json_stdout_is_the_contract_surface() {
     // the one tab through the store crate (as the daemon would record it),
     // and the compiled plan has nothing to do.
     let mock = base.join("mock");
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     store
         .record(
             &Endpoint::Stash {
@@ -308,7 +308,7 @@ fn refresh_characters_names_characters_by_id_in_a_selection() {
     let scratch = harness::scratch("e2e-characters");
     let base = scratch.0.clone();
     let mock = seed_store(&base);
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     store
         .record(
             &Endpoint::Characters { realm: "pc".into() },

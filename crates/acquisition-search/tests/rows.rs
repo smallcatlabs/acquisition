@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 use acquisition_search::{
     Collection, ErrorKind, Member, Node, Number, Op, Request, Value as TreeValue, check,
 };
-use acquisition_store::Store;
+use acquisition_store::{FactsWriter, Store};
 use common::answer;
 use common::*;
 use serde_json::{Value, json};
@@ -34,7 +34,7 @@ const LIFE: &str = "# to maximum Life";
 /// rows, life with five decimals and 5 cold resistance; `twice`, a mod
 /// whose two rows are life, 3 and 7, GGG's two spellings of it; `plain`,
 /// 95 life.
-fn stash() -> Store {
+fn stash() -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("w1", "Rows")]), 10);
     let rare = |id: &str, mods: Value| {
@@ -489,7 +489,7 @@ const COLD_LIFE_TYPED: &str = r#""Adds # to # Cold Damage\n# to maximum Life""#;
 /// Three items of one mod each, in pc Standard, `Both` (b1): `one`, cold
 /// damage 3 to 9 then 40 life; `other`, 40 life then cold damage 3 to 9;
 /// `ranged`, cold damage 3 to 9 then fire damage 5 to 7.
-fn both_stash() -> Store {
+fn both_stash() -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("b1", "Both")]), 10);
     let one = |id: &str, line: &str| {
@@ -789,7 +789,7 @@ fn what_a_slot_is_read_beside_costs_the_groups_size() {
 /// cold damage 3 to 9 and 40 life in one mod; `first`, 40 life and 5 cold
 /// resistance in one mod; `equal`, 40 life and 40 cold resistance in one
 /// mod; `alone`, 40 life.
-fn parts_stash() -> Store {
+fn parts_stash() -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("p1", "Parts")]), 10);
     let one = |id: &str, line: &str| {
@@ -1278,7 +1278,7 @@ fn show_gives_a_mod_its_rows() {
 /// `stash()`'s mods of several rows, beside an item priced by a price
 /// written to the intent file, an item whose base no class table holds,
 /// and an item that left: what a shown item is held to.
-fn shown_items() -> (Store, acquisition_store::Annotations) {
+fn shown_items() -> (FactsWriter, acquisition_store::Annotations) {
     use acquisition_plan::price::{Buyout, PriceTarget, set_buyout};
     let mut s = stash();
     list_tabs(
@@ -2365,7 +2365,7 @@ fn a_rows_values_are_twelve_at_most_however_the_list_is_filled() {
 /// `kit`, three lines — a `+` the site writes before a `#`, a digit its
 /// text writes as another number, a plural form the bound sums with the
 /// text.
-fn displayed() -> Store {
+fn displayed() -> FactsWriter {
     let mut s = stash();
     list_tabs(
         &mut s,

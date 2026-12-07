@@ -11,7 +11,7 @@ use crate::common;
 
 use acquisition_search::properties::{self, PropertyTable, PropertyTableError};
 use acquisition_search::{PROPERTY_TABLE_VERSION, Request, answer, describe};
-use acquisition_store::Store;
+use acquisition_store::{FactsWriter, Store};
 use common::*;
 use serde_json::{Value, json};
 
@@ -670,7 +670,7 @@ const SPECS: &[Spec] = &[
 ];
 
 /// The three items of one spec, in one tab.
-fn specs_store(spec: &Spec) -> Store {
+fn specs_store(spec: &Spec) -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("p1", "Props")]), 10);
     let rare =

@@ -1010,8 +1010,7 @@ pub(crate) fn event_summary_text(
 }
 
 pub fn rebuild(cx: &Ctx, json: bool) -> Result<()> {
-    let mut store = open(cx)?;
-    let n = store.rebuild()?;
+    let n = acquisition_verbs::facts_door::rebuild(&cx.account()?)?;
     if json {
         println!("{}", json!({ "reextracted": n }));
     } else {

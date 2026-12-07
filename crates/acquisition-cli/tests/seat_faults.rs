@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use acquisition_store::index::account_path;
-use acquisition_store::{Annotations, Endpoint, Index, IntentValue, Provenance, Store};
+use acquisition_store::{Annotations, Endpoint, FactsWriter, Index, IntentValue, Provenance};
 use serde_json::{Value, json};
 
 use crate::harness;
@@ -29,7 +29,7 @@ fn seed_two_leagues_at(base: &Path, at: i64) {
         .unwrap()
         .record_login(USER, UUID, false, at, &[])
         .unwrap();
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     let mut record = |ep: Endpoint, params: Value, body: Value| {
         store.record(&ep, &params, 200, &body, at).unwrap();
     };
@@ -298,7 +298,7 @@ fn an_account_that_cannot_be_picked_says_which_failure_and_lists_the_accounts() 
     // running as printed; past the store's bound of ten, the rest counted
     // with the command that lists them. The kind stays `ambiguous_account`
     // (C121).
-    drop(Store::open(&account_path(&base.join("store").join("mock"), "Bob#5678")).unwrap());
+    drop(FactsWriter::open(&account_path(&base.join("store").join("mock"), "Bob#5678")).unwrap());
     let mut t = Transcript::new(&base);
     let out = t.run(
         &["tabs", "--league", "Allflame"],
@@ -376,7 +376,7 @@ fn an_account_that_cannot_be_picked_says_which_failure_and_lists_the_accounts() 
         .unwrap()
         .record_login("Bob#5678", "u-bob", false, harness::now(), &[])
         .unwrap();
-    Store::open(&account_path(&mock, "Bob#5678"))
+    FactsWriter::open(&account_path(&mock, "Bob#5678"))
         .unwrap()
         .record(
             &Endpoint::Profile,
@@ -994,7 +994,7 @@ fn tabs_says_its_counts_first_and_that_its_items_are_the_tabs_alone() {
 
     // Forty more tabs listed and never fetched.
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     let stashes: Vec<Value> = (0..41)
         .map(|i| {
             if i == 0 {
@@ -1035,7 +1035,7 @@ fn tabs_says_its_counts_first_and_that_its_items_are_the_tabs_alone() {
 
     // The next commands keep the league shown: they named Standard's
     // defaults whatever league the summary was of.
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     store
         .record(
             &Endpoint::Stashes {
@@ -1059,7 +1059,7 @@ fn tabs_says_its_counts_first_and_that_its_items_are_the_tabs_alone() {
     // Twenty tabs, thirty or fewer: counted and the ten listed, like any
     // league over the bound; `--limit` lists more.
     let small: Vec<Value> = stashes[..20].to_vec();
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     store
         .record(
             &Endpoint::Stashes {
@@ -1114,7 +1114,7 @@ fn tabs_lists_the_never_fetched_of_one_type() {
     let base = scratch.0.clone();
     seed_two_leagues(&base);
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     let mut stashes: Vec<Value> =
         vec![json!({ "id": "a1", "name": "Gear", "type": "PremiumStash", "index": 0 })];
     stashes.extend((1..=40).map(
@@ -1524,7 +1524,7 @@ fn every_total_says_what_was_never_fetched_not_a_zeros_alone() {
     seed_two_leagues(&base);
     // a third tab, listed and never fetched
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     store
         .record(
             &Endpoint::Stashes {
@@ -1575,7 +1575,7 @@ fn the_total_says_when_the_tables_and_the_characters_are_from_different_releases
         format!("{major}.{}", minor - 1),
     );
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     for (realm, version) in [
         ("pc", format!("{ahead}.0")),
         ("xbox", format!("{behind}.2")),
@@ -1654,7 +1654,7 @@ fn the_scope_line_names_the_never_fetched_by_tab_type_and_the_lists_its_age_is_t
     let base = scratch.0.clone();
     seed_two_leagues(&base);
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     store
         .record(
             &Endpoint::Stashes {
@@ -1691,7 +1691,7 @@ fn the_scope_line_names_the_never_fetched_by_tab_type_and_the_lists_its_age_is_t
         .unwrap()
         .record_login("Bob#5678", "u-bare", false, harness::now(), &[])
         .unwrap();
-    Store::open(&account_path(&mock, "Bob#5678"))
+    FactsWriter::open(&account_path(&mock, "Bob#5678"))
         .unwrap()
         .record(
             &Endpoint::Profile,
@@ -1755,7 +1755,7 @@ fn the_tabs_pointer_names_the_league_its_never_fetched_tabs_are_in() {
     let base = scratch.0.clone();
     seed_two_leagues(&base);
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     for (league, tabs) in [
         (
             "Standard",
@@ -1879,7 +1879,7 @@ fn a_row_sorted_by_a_value_no_field_names_says_which_value() {
     let base = scratch.0.clone();
     seed_two_leagues(&base);
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     store
         .record(
             &Endpoint::Stash {
@@ -1965,7 +1965,7 @@ fn a_rows_place_says_how_long_ago_its_location_was_fetched() {
     seed_two_leagues(&base);
     // a tab fetched three days ago
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     let then = harness::now() - 3 * 86_400 - 60;
     store
         .record(
@@ -2031,7 +2031,7 @@ fn a_tab_named_by_the_remove_only_mark_alone_is_named_by_its_id_everywhere() {
     // ago. The listing owns the name (C54), so the mark is staged where
     // GGG says it, on the listed tab; the fetch spells it too.
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     let then = harness::now() - 3 * 86_400 - 60;
     store
         .record(
@@ -2104,7 +2104,7 @@ fn cli4_a_spans_location_names_its_realm() {
     let base = scratch.0.clone();
     seed_two_leagues(&base);
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     // a poe2 character fetched a day before pc's two tabs
     let then = harness::now() - 86_400 - 60;
     store
@@ -2181,7 +2181,7 @@ fn cli13_a_counts_heading_counts_every_line_it_prints() {
     // one tab, so the total's span is one location whatever second the
     // refetch took
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     let ring = |id: &str, rarity: Value| {
         json!({ "id": id, "name": "Doom Loop", "typeLine": "Ruby Ring", "baseType": "Ruby Ring",
                 "rarity": rarity, "identified": true, "ilvl": 80, "x": 1, "y": 0 })
@@ -2285,7 +2285,7 @@ fn cli10_the_skip_count_names_the_list_that_holds_them() {
         .unfetched(&["t1", "t2"])
         .write(&base, at);
     // the public tab refetched with three `~skip` notes beside its two
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     let orb = |id: &str, note: Option<&str>| {
         let mut v = json!({ "id": id, "name": "", "typeLine": "Chaos Orb", "baseType": "Chaos Orb",
                             "x": 0, "y": 0, "stackSize": 5 });
@@ -2359,7 +2359,7 @@ fn an_invalid_tab_name_is_counted_with_the_list_that_holds_its_items() {
     let at = harness::now();
     seed_two_leagues_at(&base, at);
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     let orb = |id: &str| json!({ "id": id, "name": "", "typeLine": "Chaos Orb", "baseType": "Chaos Orb", "x": 0, "y": 0 });
     store
         .record(
@@ -2444,7 +2444,7 @@ fn the_total_says_how_old_the_matches_are_and_the_scope_its_counts() {
         .unwrap()
         .record_login(USER, "u-seat", false, now, &[])
         .unwrap();
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     let mut record = |ep: Endpoint, body: Value, at: i64| {
         store.record(&ep, &json!({}), 200, &body, at).unwrap();
     };
@@ -2538,7 +2538,7 @@ fn a_count_of_none_says_which_none_and_what_to_do() {
     // newest's and never the oldest's
     let newer = harness::now() - 40 * 86_400;
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     store
         .record(
             &Endpoint::Stash {
@@ -2611,7 +2611,7 @@ fn a_count_of_none_says_which_none_and_what_to_do() {
         .unwrap()
         .record_login("Bob#5678", "u-empty", false, harness::now(), &[])
         .unwrap();
-    drop(Store::open(&account_path(&mock, "Bob#5678")).unwrap());
+    drop(FactsWriter::open(&account_path(&mock, "Bob#5678")).unwrap());
     t.run(
         &["store", "events", "--summary", "--account", "Bob#5678"],
         &["0 events in the last 24 h; none on record"],
@@ -2630,7 +2630,7 @@ fn a_count_of_none_says_which_none_and_what_to_do() {
 /// substash s1, then listed again without m1: s1's row stays, its parent
 /// retired (C54).
 fn retired_parent(mock: &Path, at: i64) {
-    let mut store = Store::open(&account_path(mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(mock, "Alice#1234")).unwrap();
     let maps = Endpoint::Stashes {
         realm: "pc".into(),
         league: "Maps".into(),
@@ -2672,7 +2672,7 @@ fn cli172_store_status_and_tabs_say_how_old_their_facts_are() {
     let at = harness::now() - 7200;
     seed_two_leagues_at(&base, at);
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     store
         .record(
             &Endpoint::Stashes {
@@ -2766,7 +2766,7 @@ fn cli172_store_status_and_tabs_say_how_old_their_facts_are() {
     );
     // a league with no tabs prints its facts line too, an empty listing
     // apart from one never seen
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     store
         .record(
             &Endpoint::Stashes {
@@ -2828,7 +2828,7 @@ fn store_status_says_what_its_league_and_tab_counts_count() {
     // the kept count names its set beside the latest list: a union of two
     // fetches, the latest of one
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     for ids in [&["Standard", "Allflame"][..], &["Standard"]] {
         store
             .record(
@@ -2877,7 +2877,7 @@ impl IntentValue for NewerPolicy {
 fn seed_held(base: &Path) {
     seed_two_leagues(base);
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     let at = harness::now();
     let tab = |id: &str| json!({ "id": id, "name": id, "type": "PremiumStash", "index": 0 });
     for (realm, league, tabs) in [
@@ -3002,7 +3002,7 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
     }
 
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     store
         .record(
             &Endpoint::Leagues,
@@ -3111,7 +3111,7 @@ fn a_tabs_page_with_no_name_is_said_to_be_its_page() {
     let base = scratch.0.clone();
     seed_two_leagues(&base);
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     let at = harness::now();
     let sub = |sub: Option<&str>| Endpoint::Stash {
         realm: "pc".into(),
@@ -3268,7 +3268,7 @@ fn an_ambiguous_clauses_line_says_what_its_other_reading_adds_and_drops() {
         .unwrap()
         .record_login("Alice#1234", "u-seat", false, at, &[])
         .unwrap();
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     let mut record = |ep: Endpoint, params: Value, body: Value| {
         store.record(&ep, &params, 200, &body, at).unwrap();
     };
@@ -3361,7 +3361,7 @@ fn the_tabs_list_says_once_what_the_remove_only_mark_is() {
     let plain = stdout(&acq(&base, &["tabs"]));
     assert!(!plain.contains("Remove-only"), "{plain}");
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     store
         .record(
             &Endpoint::Stashes {
@@ -3444,7 +3444,7 @@ fn show_prints_the_price_show_command_for_its_item() {
         .record_login("Bob#5678", "u-bob", false, harness::now(), &[])
         .unwrap();
     // and an Xbox item of Alice's, whose realm is not the default
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     let at = harness::now();
     store
         .record(
@@ -3512,7 +3512,7 @@ fn the_trade_headers_over_line_never_reads_as_full_coverage() {
     let base = scratch.0.clone();
     seed_two_leagues(&base);
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     store
         .record(
             &Endpoint::Stashes {
@@ -3821,7 +3821,7 @@ fn seed_one_account(base: &Path, user: &str, uuid: &str) -> PathBuf {
     index
         .record_login(user, uuid, false, harness::now(), &[])
         .unwrap();
-    Store::open(&account_path(&mock, user)).unwrap();
+    FactsWriter::open(&account_path(&mock, user)).unwrap();
     mock
 }
 

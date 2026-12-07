@@ -8,7 +8,7 @@
 use crate::common;
 
 use acquisition_search::{Request, sockets};
-use acquisition_store::Store;
+use acquisition_store::{FactsWriter, Store};
 use common::answer;
 use common::*;
 use serde_json::{Value, json};
@@ -38,7 +38,7 @@ fn sockets_of(each: &[(&str, i64)]) -> Value {
 /// `loose`, one red socket with no `group`; `notarray`, `sockets` a
 /// string. `Vault` (v1) in poe2: `p2bow`, two poe2 sockets `{group,
 /// type}` with no colour.
-fn stash() -> Store {
+fn stash() -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("g1", "Gear")]), 10);
     list_tabs(&mut s, "poe2", "Standard", json!([tab("v1", "Vault")]), 11);

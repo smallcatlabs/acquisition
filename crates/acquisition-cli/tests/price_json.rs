@@ -12,7 +12,7 @@ use std::process::Output;
 use acquisition_plan::listing::{ListView, ListingReport, ShowView};
 use acquisition_plan::price::{Buyout, PriceWrite};
 use acquisition_store::index::account_path;
-use acquisition_store::{Annotations, Endpoint, Index, IntentValue, Provenance, Store};
+use acquisition_store::{Annotations, Endpoint, FactsWriter, Index, IntentValue, Provenance};
 use serde_json::{Value, json};
 
 use crate::harness;
@@ -889,7 +889,7 @@ fn a_rows_refusal_in_another_league_prints_the_show_that_displays_it() {
         .unwrap()
         .record_login("Bob#5678", "u-bob", false, harness::now(), &[])
         .unwrap();
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     store
         .record(
             &Endpoint::Stashes {
@@ -1080,7 +1080,7 @@ fn a_named_limit_lists_the_items_it_bounds() {
     let scratch = harness::scratch("price-limit-lists");
     let base = scratch.0.clone();
     let mock = written(&base);
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     let at = harness::now();
     let item = |n: usize| {
         json!({ "id": format!("i-big-{n:02}"), "name": "", "typeLine": "Chaos Orb", "baseType": "Chaos Orb",
@@ -1130,8 +1130,8 @@ fn a_named_limit_lists_the_items_it_bounds() {
 /// — two sets past the read economy's bound of ten (C53).
 fn big_league(mock: &Path) {
     let at = harness::now();
-    let mut store = Store::open(&account_path(mock, USER)).unwrap();
-    let record = |store: &mut Store, ep: Endpoint, body: Value| {
+    let mut store = FactsWriter::open(&account_path(mock, USER)).unwrap();
+    let record = |store: &mut FactsWriter, ep: Endpoint, body: Value| {
         store.record(&ep, &json!({}), 200, &body, at).unwrap();
     };
     let items = |prefix: &str, n: usize| -> Vec<Value> {
@@ -1367,7 +1367,7 @@ fn every_printed_price_command_carries_its_scope_and_runs_as_printed() {
         .unwrap()
         .record_login("Bob#5678", "u-bob", false, at, &[])
         .unwrap();
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     let item = |id: String, x: usize, note: Option<&str>| {
         let mut v = json!({ "id": id, "name": "", "typeLine": "Chaos Orb", "baseType": "Chaos Orb", "x": x, "y": 0, "stackSize": 1 });
         if let Some(n) = note {
@@ -1672,7 +1672,7 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
         .unwrap()
         .record_login("Bob#5678", "u-bob", false, harness::now(), &[])
         .unwrap();
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     let at = harness::now();
     store
         .record(
@@ -1871,7 +1871,7 @@ fn two_accounts_and_xbox(base: &Path) {
         .unwrap()
         .record_login("Bob#5678", "u-bob", false, harness::now(), &[])
         .unwrap();
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     let at = harness::now();
     store
         .record(
@@ -2046,7 +2046,7 @@ fn a_request_read_whole_is_offered_as_itself_with_its_account_set() {
 fn bob_holds_items(base: &Path) {
     let mock = base.join("mock");
     let at = harness::now();
-    let mut store = Store::open(&account_path(&mock, "Bob#5678")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, "Bob#5678")).unwrap();
     store
         .record(
             &Endpoint::Profile,
@@ -2253,7 +2253,7 @@ fn a_request_offered_again_keeps_the_command_lines_routes() {
 /// listing gave no league, wearing one. Recorded at the seed's time.
 fn held_elsewhere(mock: &Path) {
     let at = harness::now();
-    let mut store = Store::open(&account_path(mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(mock, USER)).unwrap();
     let mut record = |ep: Endpoint, params: Value, body: Value| {
         store.record(&ep, &params, 200, &body, at).unwrap();
     };

@@ -3,7 +3,7 @@
 /// get the oldest).
 #[test]
 fn events_since_lists_the_newest_first() {
-    let s = crate::Store::open_memory().unwrap();
+    let s = crate::FactsWriter::open_memory().unwrap();
     for (at, id) in [(100, "a"), (300, "c"), (200, "b")] {
         s.conn
                 .execute(
@@ -26,7 +26,7 @@ fn events_since_lists_the_newest_first() {
 fn a_limit_past_i64_max_binds_as_the_largest() {
     assert_eq!(crate::sql_limit(usize::MAX), i64::MAX);
     assert_eq!(crate::sql_limit(7), 7);
-    let s = crate::Store::open_memory().unwrap();
+    let s = crate::FactsWriter::open_memory().unwrap();
     for (at, id) in [(100, "a"), (200, "b")] {
         s.conn
                 .execute(

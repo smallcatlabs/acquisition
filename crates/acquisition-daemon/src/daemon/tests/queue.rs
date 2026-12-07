@@ -799,7 +799,7 @@ fn c136_a_frontends_submit_of_the_same_fetch_is_admitted_and_sends_once() {
 #[test]
 fn c164_a_stash_job_for_a_tab_the_stored_listing_does_not_name_is_refused_and_sends_nothing() {
     let store_dir = TestPath::dir();
-    let mut store = Store::open(&account_path(&store_dir, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&store_dir, "Alice#1234")).unwrap();
     let listing = Endpoint::Stashes {
         realm: "pc".into(),
         league: "Standard".into(),
@@ -962,7 +962,7 @@ fn c164_a_stash_job_for_a_tab_the_stored_listing_does_not_name_is_refused_and_se
 #[test]
 fn c164_a_refused_substash_names_its_parents_fetch_which_lets_it_through() {
     let store_dir = TestPath::dir();
-    let mut store = Store::open(&account_path(&store_dir, "Alice#1234")).unwrap();
+    let mut store = FactsWriter::open(&account_path(&store_dir, "Alice#1234")).unwrap();
     let at = acquisition_store::now() - 7200;
     store
         .record(
@@ -1078,7 +1078,7 @@ fn c164_a_store_whose_presence_cannot_be_told_is_refused_and_sends_nothing() {
     }
     let store_dir = TestPath::dir();
     let file = account_path(&store_dir, "Alice#1234");
-    let mut store = Store::open(&file).unwrap();
+    let mut store = FactsWriter::open(&file).unwrap();
     store
         .record(
             &Endpoint::Stashes {

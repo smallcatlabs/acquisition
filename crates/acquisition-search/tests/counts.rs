@@ -34,7 +34,7 @@ use std::collections::BTreeSet;
 use acquisition_search::answer::Counts as CountsView;
 use acquisition_search::counts::count_keys;
 use acquisition_search::{Request, describe};
-use acquisition_store::{Endpoint, Store};
+use acquisition_store::{Endpoint, FactsWriter, Store};
 use common::answer;
 use common::*;
 use serde_json::{Value, json};
@@ -54,7 +54,7 @@ use serde_json::{Value, json};
 /// implicit life, its explicit lines unread) and `blank` (its explicit
 /// lines unread, nothing else).
 /// `r2` is named `Rune Coil` and `r3` `rune coil`.
-fn stash() -> Store {
+fn stash() -> FactsWriter {
     let mut s = store();
     let maps = json!({ "id": "m1", "name": "Maps", "type": "MapStash" });
     list_tabs(

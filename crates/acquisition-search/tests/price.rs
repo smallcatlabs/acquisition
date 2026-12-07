@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 
 use acquisition_plan::price::{Buyout, Price, PriceTarget, set_buyout};
 use acquisition_search::{Request, describe};
-use acquisition_store::{Annotations, IntentValue, Provenance, Store};
+use acquisition_store::{Annotations, FactsWriter, IntentValue, Provenance, Store};
 use common::answer;
 use common::*;
 use serde_json::{Value, json};
@@ -63,7 +63,7 @@ fn set(intent: &mut Annotations, target: &str, value: Buyout) {
 ///
 /// Priced: noted, bo, rowed, tied, hidden, dumped, worn (7). Not priced:
 /// bad, skipped, nop, plain (4). Not established: stuck, oddnote (2).
-fn stash() -> (Store, Annotations) {
+fn stash() -> (FactsWriter, Annotations) {
     let mut s = store();
     list_tabs(
         &mut s,
@@ -657,7 +657,7 @@ fn a_price_term_over_an_empty_intent_file_is_the_games_alone() {
 /// character in a realm with no league on record is priced by its row; a
 /// price past the search's rule for numbers is unread at its number,
 /// never a float that drops digits into another price's bucket.
-fn one_priced(public: bool, more: Value, amount: &str) -> (Store, Annotations) {
+fn one_priced(public: bool, more: Value, amount: &str) -> (FactsWriter, Annotations) {
     let mut s = store();
     list_tabs(
         &mut s,

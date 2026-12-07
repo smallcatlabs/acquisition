@@ -16,7 +16,7 @@ use crate::common;
 use std::collections::BTreeSet;
 
 use acquisition_search::{Request, describe, parse_query};
-use acquisition_store::Store;
+use acquisition_store::{FactsWriter, Store};
 use common::answer;
 use common::*;
 use serde_json::{Value, json};
@@ -82,7 +82,7 @@ fn bucket<'a>(table: &'a Value, value: &str) -> Vec<&'a Value> {
 /// Blade and one whose frame could not be read, two items named as beasts
 /// are with no bestiary line — bases the table lacks, as a beast was
 /// before its line was read (J9) — a plain map and a ring.
-fn seat_stash() -> Store {
+fn seat_stash() -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("g1", "Gear")]), 10);
     fetch_tab(
@@ -1339,7 +1339,7 @@ fn mcp4_a_tie_in_the_fetch_span_names_one_location_on_every_block() {
             json!([{ "id": "c1", "name": "Witch", "league": "Standard" }]),
             10,
         );
-        let tab_fetch = |s: &mut Store| {
+        let tab_fetch = |s: &mut FactsWriter| {
             fetch_tab(
                 s,
                 "pc",
@@ -1350,7 +1350,7 @@ fn mcp4_a_tie_in_the_fetch_span_names_one_location_on_every_block() {
                 50,
             );
         };
-        let character_fetch = |s: &mut Store| {
+        let character_fetch = |s: &mut FactsWriter| {
             fetch_character(
                 s,
                 "pc",

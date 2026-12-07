@@ -8,16 +8,17 @@
 //! gate: the input is a track's `raw/`.
 
 use acquisition_store::corpus::RealmScope;
-use acquisition_store::{Index, Store};
+use acquisition_store::{FactsWriter, Index};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let (Some(copy), Some(dir)) = (args.next(), args.next()) else {
         return Err("usage: copy-as-store <copy.db> <store-dir>".into());
     };
-    let (uuid, name) = Store::open(copy.as_ref())?.read_corpus(RealmScope::All, |header, _| {
-        Ok((header.account_uuid.clone(), header.account_name.clone()))
-    })?;
+    let (uuid, name) = FactsWriter::open(copy.as_ref())?
+        .read_corpus(RealmScope::All, |header, _| {
+            Ok((header.account_uuid.clone(), header.account_name.clone()))
+        })?;
     let name = name.unwrap_or_else(|| uuid.clone());
     let mock = std::path::Path::new(&dir).join("mock");
     std::fs::create_dir_all(&mock)?;

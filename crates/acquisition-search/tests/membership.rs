@@ -10,7 +10,7 @@ use crate::common;
 
 use acquisition_search::Corpus;
 use acquisition_search::answer::{Membership, Request};
-use acquisition_store::Store;
+use acquisition_store::{FactsWriter, Store};
 use common::answer;
 use common::*;
 use serde_json::{Value, json};
@@ -29,7 +29,7 @@ fn ring(id: &str, rarity: &str, life: i64) -> Value {
 /// fetch of `Rings` at 50 that has `a` alone, so `b` left at 50; then a
 /// listing at 60 that names `Rings` alone, so `Gone` is retired and `c`
 /// left with it at 60. One live item, two removed.
-fn left() -> Store {
+fn left() -> FactsWriter {
     let mut s = store();
     list_tabs(
         &mut s,

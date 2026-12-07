@@ -2,7 +2,7 @@
 //! ask is the same document, and a store that moved is never answered
 //! from what was kept.
 
-use acquisition_store::{Endpoint, Store};
+use acquisition_store::{Endpoint, FactsWriter};
 use serde_json::json;
 
 use crate::world::{drawn, list, seeded, standard, world};
@@ -41,7 +41,7 @@ fn c206_a_store_that_moved_is_answered_at_its_new_basis_with_nothing_kept_from_t
         id: seeded::NEVER_FETCHED_TAB.into(),
         sub: None,
     };
-    Store::open(&world.facts)
+    FactsWriter::open(&world.facts)
         .unwrap()
         .record(
             &endpoint,

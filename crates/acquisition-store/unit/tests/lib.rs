@@ -5,7 +5,7 @@ use super::*;
 /// and a fetch that listed none is a fetch, its count still none.
 #[test]
 fn the_league_list_is_never_fetched_until_a_fetch_even_one_that_lists_none() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let status = s.status().unwrap();
     assert_eq!(
         (status.leagues, status.league_list.as_str()),
@@ -38,7 +38,7 @@ fn leagues(ids: &[&str]) -> Value {
 /// follows.
 #[test]
 fn a_league_that_left_the_list_is_not_held() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     s.record(
         &Endpoint::Leagues,
         &json!({}),
@@ -82,7 +82,7 @@ fn a_league_that_left_the_list_is_not_held() {
 /// reads the later list.
 #[test]
 fn the_later_list_is_read_though_its_clock_ran_back() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     s.record(
         &Endpoint::Leagues,
         &json!({}),
@@ -113,7 +113,7 @@ fn the_later_list_is_read_though_its_clock_ran_back() {
 /// fetched, holding nothing.
 #[test]
 fn a_list_fetched_empty_is_a_fetched_list() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     assert_eq!(s.league_list().unwrap(), None);
     s.record(&Endpoint::Leagues, &json!({}), 200, &leagues(&[]), 70)
         .unwrap();
@@ -143,7 +143,7 @@ fn entries(ids: &[&str]) -> Vec<LeagueEntry> {
 /// one) matches by id in every realm.
 #[test]
 fn c126_the_list_holds_a_league_in_its_own_realm_and_a_realmless_entry_in_every_one() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     s.record(
         &Endpoint::Leagues,
         &json!({}),
@@ -181,7 +181,7 @@ fn c126_the_list_holds_a_league_in_its_own_realm_and_a_realmless_entry_in_every_
 /// fetch, `never` before one.
 #[test]
 fn status_says_the_latest_list_beside_the_union() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let never = s.status().unwrap().league_list_latest;
     assert_eq!(
         (never.count, never.fetched_at, never.fetched_at_age.as_str()),
@@ -274,7 +274,7 @@ fn item_from_rows(s: &Store, id: &str, gems: &[&str]) -> Value {
 /// the withheld fetch.
 #[test]
 fn stash_items_are_lifted_and_the_envelope_keeps_the_count() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let mut socketed = item("i1", "Foo", 0);
     socketed["socketedItems"] = json!([item("g1", "Gem", 0)]);
     let body = stash("a", vec![socketed, item("i2", "Bar", 2)]);
@@ -312,7 +312,7 @@ fn stash_items_are_lifted_and_the_envelope_keeps_the_count() {
 
 #[test]
 fn move_change_remove_become_events() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let p = json!({});
     s.record(
         &stash_ep("a"),
@@ -375,7 +375,7 @@ fn move_change_remove_become_events() {
 
 #[test]
 fn an_item_without_an_id_is_malformed_and_poisons_nothing() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let p = json!({});
     s.record(
         &stash_ep("a"),
@@ -501,7 +501,7 @@ fn an_item_without_an_id_is_malformed_and_poisons_nothing() {
 /// the evidence that cannot be kept.
 #[test]
 fn c145_a_present_key_of_the_wrong_type_is_malformed_and_retires_nothing() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let p = json!({});
     let hero = Endpoint::Character {
         realm: "pc".into(),
@@ -652,7 +652,7 @@ fn c145_a_present_key_of_the_wrong_type_is_malformed_and_retires_nothing() {
 /// `children` lists no substash, and a body with no `items` holds none.
 #[test]
 fn c145_an_absent_key_is_the_documented_empty() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let body = json!({ "stash": { "id": "f", "name": "Folder", "type": "Folder" } });
     let ing = s.record(&stash_ep("f"), &json!({}), 200, &body, 1).unwrap();
     assert_eq!(ing.items, 0);
@@ -665,7 +665,7 @@ fn c145_an_absent_key_is_the_documented_empty() {
 /// the character empty, where an explicit `equipment: []` retires it.
 #[test]
 fn c145_a_character_fetch_with_every_item_array_absent_retires_its_items() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let p = json!({});
     let ep = Endpoint::Character {
         realm: "pc".into(),
@@ -693,7 +693,7 @@ fn c145_a_character_fetch_with_every_item_array_absent_retires_its_items() {
 /// position of the item and the first-level gem it is under.
 #[test]
 fn c145_the_id_check_recurses_as_the_ingest_does() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let mut bow = item("bow", "Bow", 0);
     bow["socketedItems"] = json!([{ "id": "g1", "typeLine": "Gem",
             "socketedItems": [ { "typeLine": "Nameless" } ] }]);
@@ -720,7 +720,7 @@ fn c145_the_id_check_recurses_as_the_ingest_does() {
 /// the raw storage error the daemon would not recognise as a refusal.
 #[test]
 fn c145_a_refusal_whose_evidence_cannot_be_kept_stays_malformed() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     s.conn
             .execute_batch(
                 "CREATE TRIGGER no_evidence BEFORE INSERT ON refused BEGIN SELECT RAISE(ABORT, 'disk full'); END",
@@ -742,7 +742,7 @@ fn c145_a_refusal_whose_evidence_cannot_be_kept_stays_malformed() {
 
 #[test]
 fn volatile_fields_are_not_changes() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let p = json!({});
     let mut a = item("i1", "Veiled", 0);
     a["veiledMods"] = json!(["Prefix04"]);
@@ -774,7 +774,7 @@ fn volatile_fields_are_not_changes() {
 
 #[test]
 fn socketed_gems_are_rows_of_their_own() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let mut bow = item("bow", "Bow", 0);
     bow["socketedItems"] = json!([{ "id": "gem1", "typeLine": "Determination", "baseType": "Determination", "socket": 0 }]);
     let ing = s
@@ -808,7 +808,7 @@ fn socketed_gems_are_rows_of_their_own() {
 
 #[test]
 fn stash_list_and_substashes_fill_the_tabs_table() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let list = json!({ "stashes": [
         { "id": "f1", "name": "Folder", "type": "Folder", "index": 0, "children": [ { "id": "c1", "name": "In folder", "type": "PremiumStash", "index": 1 } ] },
         { "id": "m1", "name": "Maps", "type": "MapStash", "index": 2 },
@@ -855,7 +855,7 @@ fn stash_list_and_substashes_fill_the_tabs_table() {
 
 #[test]
 fn character_arrays_share_one_location() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let body = json!({ "character": { "id": "c-hero", "name": "Hero", "league": "Standard", "class": "Witch", "level": 90,
             "inventory": [ item("inv1", "Bag", 0) ], "equipment": [ item("eq1", "Helm", 0) ], "jewels": [] } });
     let ep = Endpoint::Character {
@@ -897,7 +897,7 @@ fn character_arrays_share_one_location() {
 
 #[test]
 fn leagues_profile_characters_list() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     s.record(
         &Endpoint::Leagues,
         &json!({}),
@@ -930,7 +930,7 @@ fn leagues_profile_characters_list() {
 
 #[test]
 fn characters_query_lists_live_rows_with_item_counts() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     s.record(
         &Endpoint::Characters { realm: "pc".into() },
         &json!({}),
@@ -980,7 +980,7 @@ fn characters_query_lists_live_rows_with_item_counts() {
 
 #[test]
 fn rebuild_reextracts_columns() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     s.record(
         &stash_ep("a"),
         &json!({}),
@@ -999,7 +999,7 @@ fn rebuild_reextracts_columns() {
 /// C35 — no fact-side event ever deletes intent; an orphaned annotation is kept and surfaceable.
 #[test]
 fn intent_survives_fact_removal_and_surfaces_as_orphaned() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let mut a = Annotations::open_memory().unwrap();
     s.record(
         &stash_ep("a"),
@@ -1133,7 +1133,7 @@ fn table_rows(
 fn v9_to_v10_fills_the_note_columns_and_settles_every_digest() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("facts.db");
-    let mut s = Store::open(&path).unwrap();
+    let mut s = FactsWriter::open(&path).unwrap();
     s.record(
         &Endpoint::Stashes {
             realm: "pc".into(),
@@ -1237,7 +1237,7 @@ fn v9_to_v10_fills_the_note_columns_and_settles_every_digest() {
     assert_eq!(held(&s.conn), rows, "the downgrade moved a row");
     drop(s);
     for _ in 0..2 {
-        let s = Store::open(&path).unwrap();
+        let s = FactsWriter::open(&path).unwrap();
         assert_eq!(s.revision().unwrap().facts_version, FACT_SCHEMA_VERSION);
         assert_eq!(held(&s.conn), rows);
         assert_eq!(made(&s.conn), columns);
@@ -1261,7 +1261,7 @@ fn v9_to_v10_fills_the_note_columns_and_settles_every_digest() {
 /// written.
 #[test]
 fn the_tables_a_backup_is_held_to_are_every_table_a_new_store_has() {
-    let s = Store::open_memory().unwrap();
+    let s = FactsWriter::open_memory().unwrap();
     let mut held: Vec<String> = s
         .conn
         .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
@@ -1305,7 +1305,7 @@ fn v8_to_v9_adds_the_live_indexes_and_moves_no_row() {
             .collect::<Result<_, _>>()
             .unwrap()
     };
-    let mut s = Store::open(&path).unwrap();
+    let mut s = FactsWriter::open(&path).unwrap();
     let fresh = live_index(&s);
     assert_eq!(fresh.len(), 2, "{fresh:?}");
     assert!(
@@ -1326,7 +1326,7 @@ fn v8_to_v9_adds_the_live_indexes_and_moves_no_row() {
     s.conn.execute_batch(AS_V8).unwrap();
     drop(s);
     for _ in 0..2 {
-        let s = Store::open(&path).unwrap();
+        let s = FactsWriter::open(&path).unwrap();
         assert_eq!(live_index(&s), fresh);
         assert_eq!(rows(&s), before);
         assert_eq!(s.revision().unwrap().facts_version, FACT_SCHEMA_VERSION);
@@ -1343,7 +1343,7 @@ fn a_current_file_opens_while_a_writer_holds_the_lock() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path().to_path_buf();
     let path = dir.join("facts.db");
-    drop(Store::open(&path).unwrap());
+    drop(FactsWriter::open(&path).unwrap());
     let writer = Connection::open(&path).unwrap();
     writer.execute_batch("BEGIN IMMEDIATE;").unwrap();
     // No wait, observed rather than timed: a busy handler
@@ -1356,7 +1356,7 @@ fn a_current_file_opens_while_a_writer_holds_the_lock() {
     }
     let mut conn = Connection::open(&path).unwrap();
     conn.busy_handler(Some(refuse)).unwrap();
-    let s = Store::init(conn, path.clone());
+    let s = FactsWriter::init(conn, path.clone());
     assert_eq!(
         REFUSED.load(std::sync::atomic::Ordering::SeqCst),
         0,
@@ -1394,7 +1394,7 @@ fn a_current_file_opens_while_a_writer_holds_the_lock() {
     let mut conn = Connection::open(&path).unwrap();
     conn.busy_handler(Some(noticed)).unwrap();
     let opened = std::thread::scope(|scope| {
-        let opener = scope.spawn(|| Store::init(conn, path.clone()).map(drop));
+        let opener = scope.spawn(|| FactsWriter::init(conn, path.clone()).map(drop));
         while WAITS.load(std::sync::atomic::Ordering::SeqCst) == 0 && !opener.is_finished() {
             std::thread::yield_now();
         }
@@ -1436,7 +1436,7 @@ fn a_writer_beside_the_ingest_makes_it_wait_never_fail_its_upgrade() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("facts.db");
     {
-        let mut s = Store::open(&path).unwrap();
+        let mut s = FactsWriter::open(&path).unwrap();
         s.record(
             &stash_ep("a"),
             &json!({}),
@@ -1482,8 +1482,8 @@ fn a_writer_beside_the_ingest_makes_it_wait_never_fail_its_upgrade() {
         std::thread::yield_now();
         true
     }
-    let mut s = Store::open(&path).unwrap();
-    s.conn.busy_handler(Some(noticed)).unwrap();
+    let mut s = FactsWriter::open(&path).unwrap();
+    s.store.conn.busy_handler(Some(noticed)).unwrap();
     let holder = Connection::open(&path).unwrap();
     for round in ["record", "rebuild"] {
         holder
@@ -1629,7 +1629,7 @@ fn a_file_this_build_refuses_is_refused_before_its_journal_mode_is_touched() {
             assert_eq!(mode, "delete", "staged in rollback-journal mode");
         }
         let before = file_hash(&path);
-        let refused = Store::open(&path).map(drop).unwrap_err();
+        let refused = FactsWriter::open(&path).map(drop).unwrap_err();
         match stamp {
             99 => assert_eq!(
                 refused.downcast_ref::<SchemaTooNew>(),
@@ -1672,7 +1672,7 @@ fn a_file_this_build_refuses_is_refused_before_its_journal_mode_is_touched() {
     }
     let empty = temp.path().join("empty.db");
     std::fs::write(&empty, b"").unwrap();
-    let s = Store::open(&empty).unwrap();
+    let s = FactsWriter::open(&empty).unwrap();
     assert_eq!(s.revision().unwrap().facts_version, FACT_SCHEMA_VERSION);
     let mut stmt = s
         .conn
@@ -1746,7 +1746,7 @@ fn endpoint_from_job_kinds() {
 /// observes how many transactions either took.
 #[test]
 fn a_large_tab_reingested_unchanged_reports_nothing() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let items: Vec<Value> = (0..10_000)
         .map(|i| item(&format!("i{i}"), "Chaos Orb", i % 24))
         .collect();
@@ -1785,7 +1785,7 @@ fn a_large_tab_reingested_unchanged_reports_nothing() {
 /// realm's rows.
 #[test]
 fn realms_keep_the_same_league_and_id_apart() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let list = |realm: &str| Endpoint::Stashes {
         realm: realm.into(),
         league: "Standard".into(),
@@ -1872,7 +1872,7 @@ fn realms_keep_the_same_league_and_id_apart() {
 /// id has no row to land on.
 #[test]
 fn the_character_key_is_the_id_and_the_name_is_the_address() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let list = Endpoint::Characters { realm: "pc".into() };
     let fetch = |name: &str| Endpoint::Character {
         realm: "pc".into(),
@@ -2036,7 +2036,7 @@ fn the_character_key_is_the_id_and_the_name_is_the_address() {
 /// drift counter stays at nought.
 #[test]
 fn container_is_an_ingest_fact_and_moving_between_arrays_is_a_change() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let ep = Endpoint::Character {
         realm: "pc".into(),
         name: "Hero".into(),
@@ -2138,7 +2138,7 @@ fn container_is_an_ingest_fact_and_moving_between_arrays_is_a_change() {
 /// malformed.
 #[test]
 fn an_item_granted_skill_stays_in_place_and_is_not_an_item() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let ep = Endpoint::Character {
         realm: "poe2".into(),
         name: "Necro".into(),
@@ -2252,7 +2252,7 @@ fn an_item_granted_skill_stays_in_place_and_is_not_an_item() {
 
 #[test]
 fn an_unknown_item_array_trips_the_drift_counter_without_failing() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let ep = Endpoint::Character {
         realm: "pc".into(),
         name: "Hero".into(),
@@ -2360,7 +2360,7 @@ fn an_unknown_item_array_trips_the_drift_counter_without_failing() {
 /// listing names it again; then the next fetch lands them.
 #[test]
 fn a_late_fetch_never_revives_a_location_a_listing_retired() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let list = Endpoint::Characters { realm: "pc".into() };
     let fetch = Endpoint::Character {
         realm: "pc".into(),
@@ -2463,7 +2463,7 @@ fn a_late_fetch_never_revives_a_location_a_listing_retired() {
 /// turns up under the other realm's tab has moved.
 #[test]
 fn the_same_tab_id_under_two_realms_is_two_locations() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let ep = |realm: &str| Endpoint::Stash {
         realm: realm.into(),
         league: "Standard".into(),
@@ -2554,7 +2554,7 @@ fn the_same_tab_id_under_two_realms_is_two_locations() {
 /// the planner's report) but their items are not live inventory.
 #[test]
 fn substash_membership_follows_the_parents_fetch_and_the_parents_fate() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let parent = |children: &[&str]| {
         json!({ "stash": { "id": "m1", "name": "Maps", "type": "MapStash", "items": [],
                 "children": children.iter().map(|c| json!({ "id": c, "name": "", "type": "MapStash", "parent": "m1", "metadata": { "items": 1 } })).collect::<Vec<_>>() } })
@@ -2644,7 +2644,7 @@ fn substash_membership_follows_the_parents_fetch_and_the_parents_fate() {
 /// later one.
 #[test]
 fn removal_events_come_from_the_update_not_the_clock() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let at = 10;
     for items in [
         vec![item("i1", "A", 0), item("i2", "B", 1), item("i3", "C", 2)],
@@ -2674,7 +2674,7 @@ fn removal_events_come_from_the_update_not_the_clock() {
 /// item is refused and nothing is written, not even the response row.
 #[test]
 fn a_withheld_fetch_is_marked_counted_exactly_and_still_validated() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let listing = Endpoint::Stashes {
         realm: "pc".into(),
         league: "Standard".into(),
@@ -2745,7 +2745,7 @@ fn file_hash(path: &Path) -> Vec<u8> {
 /// with `SchemaNotCurrent`, in words that name both versions and the
 /// remedy — to migrate from the floor, to move the file aside below it —
 /// and the file's bytes are the same after the attempt. The control:
-/// `Store::open` on the v9 file migrates it and its hash moves, so an
+/// `FactsWriter::open` on the v9 file migrates it and its hash moves, so an
 /// unchanged hash is the door's doing and not a hash blind to a
 /// migration. An unstamped file with content is refused as the writing
 /// door refuses it, naming the file; a missing file is refused and not
@@ -2763,7 +2763,7 @@ fn c124_a_read_only_open_refuses_another_version_and_leaves_the_file_unchanged()
         (FACT_SCHEMA_VERSION + 1, "", MIGRATE_REMEDY),
     ] {
         let path = dir.join(format!("v{stamp}.db"));
-        drop(Store::open(&path).unwrap());
+        drop(FactsWriter::open(&path).unwrap());
         {
             let c = Connection::open(&path).unwrap();
             c.execute_batch(ddl).unwrap();
@@ -2798,7 +2798,7 @@ fn c124_a_read_only_open_refuses_another_version_and_leaves_the_file_unchanged()
             "the refused v{stamp} file changed"
         );
         if stamp == FACT_SCHEMA_VERSION - 1 {
-            drop(Store::open(&path).unwrap());
+            drop(FactsWriter::open(&path).unwrap());
             assert_ne!(
                 file_hash(&path),
                 before,
@@ -2854,15 +2854,16 @@ fn c124_a_read_only_open_refuses_another_version_and_leaves_the_file_unchanged()
 }
 
 /// C124: a file at this build's version opens through the read-only
-/// door and reads; a write through the handle is SQLite's refusal;
-/// the file's bytes are the same after.
+/// door and reads, and the file's bytes are the same after. That no fact
+/// is written through the handle is the reader's type (C193): `Store`
+/// has no method that alters the file.
 #[test]
 fn c124_a_read_only_open_reads_a_current_file_and_writes_nothing() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path();
     let path = dir.join("current.db");
     {
-        let mut s = Store::open(&path).unwrap();
+        let mut s = FactsWriter::open(&path).unwrap();
         s.record(
             &stash_ep("a"),
             &json!({"league":"Standard","id":"a"}),
@@ -2873,19 +2874,8 @@ fn c124_a_read_only_open_reads_a_current_file_and_writes_nothing() {
         .unwrap();
     }
     let before = file_hash(&path);
-    let mut ro = Store::open_read_only(&path).unwrap();
+    let ro = Store::open_read_only(&path).unwrap();
     assert_eq!(ro.item("i1").unwrap().unwrap().name, "Foo");
-    assert!(
-        ro.record(
-            &stash_ep("a"),
-            &json!({"league":"Standard","id":"a"}),
-            200,
-            &stash("a", vec![]),
-            200,
-        )
-        .is_err(),
-        "a write through the read-only door landed"
-    );
     drop(ro);
     assert_eq!(file_hash(&path), before, "the current file changed");
 }
@@ -2945,7 +2935,7 @@ pub(crate) fn rollback_mode(path: &Path) {
 /// the fact file's lock is held from at once, as busy: the expiry
 /// forced, no real waiting, and no wall-clock bound asserted. The wait
 /// SQLite enforces is read back from the connection, so a knob unwired
-/// from [`Store::open`]'s busy timeout leaves the default's five and
+/// from [`FactsWriter::open`]'s busy timeout leaves the default's five and
 /// fails here. The knob is the process's, so the test runs itself again
 /// as a child with it set.
 #[test]
@@ -2958,7 +2948,7 @@ fn c137_the_store_wait_at_zero_refuses_a_held_writer_at_once() {
     }
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("facts.db");
-    let mut s = Store::open(&path).unwrap();
+    let mut s = FactsWriter::open(&path).unwrap();
     assert_eq!(
         annotations::enforced_wait(&s.conn),
         Some(std::time::Duration::ZERO),
@@ -2994,7 +2984,7 @@ fn c137_the_store_wait_at_zero_refuses_a_blocked_read_only_reader_at_once() {
     }
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("facts.db");
-    drop(Store::open(&path).unwrap());
+    drop(FactsWriter::open(&path).unwrap());
     rollback_mode(&path);
     let s = Store::open_read_only(&path).unwrap();
     assert_eq!(
@@ -3072,7 +3062,7 @@ fn c137_ensure_wal_at_zero_gives_up_on_a_held_writer_at_once() {
 /// last under no league, another realm's rows and a retired tab in none.
 #[test]
 fn leagues_held_counts_each_leagues_tabs_and_characters_in_one_realm() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let listing = |realm: &str, league: &str| Endpoint::Stashes {
         realm: realm.into(),
         league: league.into(),
@@ -3154,7 +3144,7 @@ fn leagues_held_counts_each_leagues_tabs_and_characters_in_one_realm() {
 fn a_documents_reads_are_one_snapshot_whatever_commits_between_them() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("facts.db");
-    let mut a = Store::open(&path).unwrap();
+    let mut a = FactsWriter::open(&path).unwrap();
     a.record(
         &Endpoint::Stashes {
             realm: "pc".into(),
@@ -3167,9 +3157,10 @@ fn a_documents_reads_are_one_snapshot_whatever_commits_between_them() {
     )
     .unwrap();
     // `b` fetches a1 the first time `a` prepares a read of `on`
-    let inject = |a: &mut Store, on: &'static str| {
-        let mut b = Some(Store::open(&path).unwrap());
-        a.conn
+    let inject = |a: &mut FactsWriter, on: &'static str| {
+        let mut b = Some(FactsWriter::open(&path).unwrap());
+        a.store
+            .conn
             .authorizer(Some(move |ctx: rusqlite::hooks::AuthContext<'_>| {
                 if let rusqlite::hooks::AuthAction::Read { table_name, .. } = ctx.action
                     && table_name == on
@@ -3194,15 +3185,17 @@ fn a_documents_reads_are_one_snapshot_whatever_commits_between_them() {
     let (rows, coverage, _) = a.tabs_document("pc", "Standard", 100).unwrap();
     let fetched = rows.iter().filter(|t| t.fetched_at.is_some()).count();
     assert_eq!(fetched, coverage.fetched, "{rows:?}\n{coverage:?}");
-    a.conn
+    a.store
+        .conn
         .authorizer(None::<fn(rusqlite::hooks::AuthContext<'_>) -> rusqlite::hooks::Authorization>)
         .unwrap();
 
     // `tabs`' holdings (`leagues_held`) are the document's too: a listing
     // that adds a tab, committed once the rows are read, is in neither the
     // rows nor the league's count beside them
-    let mut b = Some(Store::open(&path).unwrap());
-    a.conn
+    let mut b = Some(FactsWriter::open(&path).unwrap());
+    a.store
+        .conn
         .authorizer(Some(move |ctx: rusqlite::hooks::AuthContext<'_>| {
             if let rusqlite::hooks::AuthAction::Read { table_name, .. } = ctx.action
                 && table_name == "characters"
@@ -3231,13 +3224,14 @@ fn a_documents_reads_are_one_snapshot_whatever_commits_between_them() {
         .find(|h| h.league.as_deref() == Some("Standard"))
         .map(|h| h.tabs);
     assert_eq!(standard, Some(rows.len() as i64), "{rows:?}\n{held:?}");
-    a.conn
+    a.store
+        .conn
         .authorizer(None::<fn(rusqlite::hooks::AuthContext<'_>) -> rusqlite::hooks::Authorization>)
         .unwrap();
 
     // `store status`: its counts read first, the refused count after the
     // items count, then the facts
-    let mut c = Store::open(&temp.path().join("other.db")).unwrap();
+    let mut c = FactsWriter::open(&temp.path().join("other.db")).unwrap();
     c.record(
         &Endpoint::Stashes {
             realm: "pc".into(),
@@ -3251,9 +3245,10 @@ fn a_documents_reads_are_one_snapshot_whatever_commits_between_them() {
     .unwrap();
     drop(c);
     let path = temp.path().join("other.db");
-    let mut a = Store::open(&path).unwrap();
-    let mut b = Some(Store::open(&path).unwrap());
-    a.conn
+    let mut a = FactsWriter::open(&path).unwrap();
+    let mut b = Some(FactsWriter::open(&path).unwrap());
+    a.store
+        .conn
         .authorizer(Some(move |ctx: rusqlite::hooks::AuthContext<'_>| {
             if let rusqlite::hooks::AuthAction::Read { table_name, .. } = ctx.action
                 && table_name == "refused"
@@ -3283,7 +3278,7 @@ fn a_documents_reads_are_one_snapshot_whatever_commits_between_them() {
 /// coverage and in the leagues' holdings alike.
 #[test]
 fn a_substash_whose_parent_was_retired_is_gone_alike_in_tabs_and_the_facts() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     let listing = Endpoint::Stashes {
         realm: "pc".into(),
         league: "Standard".into(),

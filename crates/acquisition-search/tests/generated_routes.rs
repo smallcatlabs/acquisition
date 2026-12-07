@@ -1,7 +1,7 @@
 //! C92, C93, C100; surface invariant 4 and rule 5 of the crate.
 //! Generated count/route checks.
 //! Only Request -> answer -> JSON is inspected; fixture bodies enter by
-//! Store::record. No binder, evaluator, selector or route builder is an oracle.
+//! FactsWriter::record. No binder, evaluator, selector or route builder is an oracle.
 //!
 //! This checks consistency, not semantic equivalence or completion: an
 //! evaluator and its routes can agree on a wrong classification. The
@@ -13,7 +13,7 @@ use crate::common;
 use std::collections::{BTreeSet, HashMap};
 
 use acquisition_search::{Corpus, Request};
-use acquisition_store::{Endpoint, Store};
+use acquisition_store::{Endpoint, FactsWriter};
 use common::answer;
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -187,7 +187,7 @@ fn anchors() -> Vec<Value> {
 }
 
 fn fixture(bodies: Vec<Value>) -> (Corpus, Ids) {
-    let mut store = Store::open_memory().unwrap();
+    let mut store = FactsWriter::open_memory().unwrap();
     store
         .record(
             &Endpoint::Profile,

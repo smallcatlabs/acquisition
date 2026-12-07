@@ -7,7 +7,7 @@
 use crate::common;
 
 use acquisition_search::{CLASS_TABLE_VERSION, ClassTable, Request, answer, class};
-use acquisition_store::Store;
+use acquisition_store::{FactsWriter, Store};
 use common::*;
 use serde_json::{Value, json};
 
@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 /// number, so unread; `late`, a helmet whose `Level` requirement reads
 /// `soon`. `Vault` (v1) in poe2: `p2ring`, an Iron Ring the table has no
 /// realm for.
-fn stash() -> Store {
+fn stash() -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("g1", "Gear")]), 10);
     list_tabs(&mut s, "poe2", "Standard", json!([tab("v1", "Vault")]), 11);

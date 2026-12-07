@@ -10,7 +10,7 @@ use crate::common;
 use acquisition_plan::price::{Buyout, Price, PriceTarget, set_buyout};
 use acquisition_search::{Request, describe};
 use acquisition_store::Provenance;
-use acquisition_store::{Endpoint, Store};
+use acquisition_store::{Endpoint, FactsWriter, Store};
 use common::*;
 use serde_json::{Value, json};
 
@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 /// The character `Mover` wears `belt` (32 implicit and 110 explicit life)
 /// and `amu` (92 implicit life). `Maps` (m1) holds the substash `Tier 1`
 /// (s1) with `map1`. `Unopened` (n1) was never fetched.
-fn stash() -> Store {
+fn stash() -> FactsWriter {
     let mut s = store();
     let maps = json!({ "id": "m1", "name": "Maps", "type": "MapStash" });
     list_tabs(
@@ -944,7 +944,7 @@ fn c100_show_is_the_derived_item_and_the_stored_body_on_request() {
 
 /// OQ5's fixture, the class-spelled test's and the category-spelled
 /// one's: eight items in `Leveling` (l1) and `Odds` (l2).
-fn leveling() -> Store {
+fn leveling() -> FactsWriter {
     let mut s = store();
     list_tabs(
         &mut s,

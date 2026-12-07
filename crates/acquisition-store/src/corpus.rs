@@ -22,7 +22,8 @@
 //!   holds the live alone in that order, so it sorts nothing and passes
 //!   no removed row; the read of all items (**All**, below) walks
 //!   `items_location` with a sort per location. Every key is an ingest
-//!   fact or the id, so [`Store::rebuild`] cannot reorder a read.
+//!   fact or the id, so [`crate::FactsWriter::rebuild`] cannot reorder a
+//!   read.
 //! - **League is joined as `read_items` joins it** (S131): a stash item's
 //!   league is its tab's; a character item's is the character's current
 //!   listing-owned league — never the stamp the item took at ingest — and
@@ -81,13 +82,14 @@
 //! - **C108**, **C98** (the revision is the highest `responses.id`): no
 //!   schema change, with a stamped counter as the fallback. How each
 //!   writer of this file keeps it:
-//!   - [`Store::record`] is the one door that writes `items`, `tabs` or
+//!   - [`crate::FactsWriter::record`] is the one door that writes `items`,
+//!     `tabs` or
 //!     `characters` outside a migration, and every path through it that
 //!     commits has inserted exactly one `responses` row in that transaction;
 //!     every earlier exit is an error, which rolls back whole. A refused
 //!     body's row goes to `refused` alone, in a transaction of its own, and
 //!     the id it did not keep is the next record's — no reader ever saw it.
-//!   - [`Store::rebuild`] rewrites
+//!   - [`crate::FactsWriter::rebuild`] rewrites
 //!     the derived columns alone, none of which this read hands over or
 //!     orders by; a location's digest, which hashes them, moves where one
 //!     was re-extracted differently, under the same revision. No code

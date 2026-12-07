@@ -32,7 +32,7 @@
 //!   made it has ended**, and waits a short while for another writer,
 //!   then gives up: keeping is best effort, and a slot two readers race
 //!   for holds one of their values whole, under that value's key.
-//! - **`Store::rebuild` drops it, or says it could not**: the one
+//! - **`FactsWriter::rebuild` drops it, or says it could not**: the one
 //!   remedy for a kept file a reader should not trust. It deletes every
 //!   row of a file that is ours. Where it cannot, the rebuild is an
 //!   error that names the file and says what is so: that another holds

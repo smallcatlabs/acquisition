@@ -14,7 +14,7 @@ use acquisition_plan::price::Buyout;
 use acquisition_plan::shop::{Cell, Page, ShopRender, Verdict};
 use acquisition_plan::{PolicyWrite, SyncPolicy, put_sync_policy};
 use acquisition_store::index::account_path;
-use acquisition_store::{Annotations, Endpoint, Index, Provenance, Store};
+use acquisition_store::{Annotations, Endpoint, FactsWriter, Index, Provenance};
 use serde_json::{Value, json};
 
 use crate::harness;
@@ -40,8 +40,8 @@ fn seed(base: &Path) -> PathBuf {
     let at = harness::now();
     let mut index = Index::load(&mock).unwrap();
     index.record_login(USER, UUID, false, at, &[]).unwrap();
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
-    let record = |store: &mut Store, ep: Endpoint, params: Value, body: Value| {
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
+    let record = |store: &mut FactsWriter, ep: Endpoint, params: Value, body: Value| {
         store.record(&ep, &params, 200, &body, at).unwrap();
     };
     record(
@@ -360,9 +360,9 @@ fn the_shop_lists_hold_ten_and_the_text_counts_the_whole_past_ten_of_each() {
     let mock = seed(&base);
     let now = harness::now();
     let old = now - 7_200;
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     // the params name the league, which the listing's basis is read by
-    let record = |store: &mut Store, ep: Endpoint, body: Value, at: i64| {
+    let record = |store: &mut FactsWriter, ep: Endpoint, body: Value, at: i64| {
         store
             .record(&ep, &json!({ "league": "Wide" }), 200, &body, at)
             .unwrap();

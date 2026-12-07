@@ -14,7 +14,7 @@ use crate::common;
 use std::collections::{BTreeMap, BTreeSet};
 
 use acquisition_search::{Corpus, Request, describe};
-use acquisition_store::Store;
+use acquisition_store::{FactsWriter, Store};
 use common::answer;
 use common::*;
 use serde_json::{Value, json};
@@ -425,7 +425,7 @@ fn beast(id: &str, base: &str) -> Value {
 /// - `ghost`, an item named Dune Hellion with no bestiary line: no beast,
 ///   since a beast is known by its line and never by its name, and a base
 ///   the class table lacks.
-fn menagerie() -> Store {
+fn menagerie() -> FactsWriter {
     let mut s = store();
     list_tabs(
         &mut s,
@@ -680,7 +680,7 @@ fn j1_a_beast_is_found_by_its_category_and_its_colour_by_the_tables_row() {
 ///   `monster.beast` holds, the two colour leaves are open;
 /// - `ring`, an Iron Ring: `accessory.ring` and `accessory`;
 /// - `quest`, a quest-frame Polaric Invitation: Quest Items, no id.
-fn odds() -> Store {
+fn odds() -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("o1", "Odds")]), 10);
     fetch_tab(
@@ -1119,7 +1119,7 @@ fn body(id: &str, more: Value) -> Value {
 ///   beast is unread — and a beast's class is Stackable Currency too;
 /// - `tattoo`: an Honoured Tattoo of the Oak, a base the class table
 ///   lists under Stackable Currency.
-fn unread_stash() -> Store {
+fn unread_stash() -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("p1", "Unread")]), 10);
     fetch_tab(

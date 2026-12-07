@@ -17,7 +17,7 @@ use acquisition_search::answer::Membership;
 use acquisition_search::corpus::Split;
 use acquisition_search::{Corpus, Realm, kept};
 use acquisition_store::derived::Kept;
-use acquisition_store::{AnnotationError, Annotations, Endpoint, Provenance, Store};
+use acquisition_store::{AnnotationError, Annotations, Endpoint, FactsWriter, Provenance, Store};
 use common::*;
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -41,7 +41,7 @@ fn read(s: &Store, intent: &Annotations) -> (usize, usize) {
 
 /// Two tabs of two and one rings in Standard, and a character wearing a
 /// belt: four items at three locations.
-fn world(mut s: Store) -> Store {
+fn world(mut s: FactsWriter) -> FactsWriter {
     list_tabs(
         &mut s,
         "pc",
@@ -342,7 +342,7 @@ fn price_from(corpus: &Corpus, id: &str) -> Option<String> {
 /// folder: `One` (t1) holds `a`, noted `~price 5 chaos`, and `b`, with
 /// none; `Two` (t2) holds `c`, noted `~price 3 chaos`, and `e`, with
 /// none; `Three` (t3) holds `d`, with none.
-fn priced_world() -> Store {
+fn priced_world() -> FactsWriter {
     let mut s = store();
     list_tabs(
         &mut s,
@@ -676,7 +676,7 @@ fn a_holder_renamed_while_its_gem_lies_in_another_tab_names_the_gem_anew() {
 /// Three tabs with items and one with none, in pc Standard: `t1` holds
 /// `a` and `b`, `t2` holds `c`, `t3` holds `d` and `e`, and `t4` was
 /// fetched empty.
-fn landing_world(mut s: Store) -> Store {
+fn landing_world(mut s: FactsWriter) -> FactsWriter {
     list_tabs(
         &mut s,
         "pc",
@@ -719,7 +719,7 @@ fn landing_world(mut s: Store) -> Store {
 }
 
 /// `t1` recorded again in [`landing_world`]: `a` changed, `b` as it was.
-fn land(s: &mut Store) {
+fn land(s: &mut FactsWriter) {
     fetch_tab(
         s,
         "pc",
@@ -1066,7 +1066,7 @@ fn kept_bytes_that_cannot_be_read_and_a_file_that_cannot_be_opened_are_misses() 
         b"no database at all, and longer than one's header: ".repeat(40),
     )
     .unwrap();
-    let s = Store::open(&facts).unwrap();
+    let s = FactsWriter::open(&facts).unwrap();
     for _ in 0..2 {
         assert_eq!(read(&s, &intent), (4, 3));
     }
@@ -1204,7 +1204,7 @@ fn op() -> impl Strategy<Value = Op> {
     ]
 }
 
-fn apply(s: &mut Store, intent: &mut Annotations, op: &Op, at: i64) {
+fn apply(s: &mut FactsWriter, intent: &mut Annotations, op: &Op, at: i64) {
     let stash = |league: usize, id: &str, sub: Option<&str>| Endpoint::Stash {
         realm: "pc".into(),
         league: LEAGUES[league].into(),

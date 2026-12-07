@@ -1,6 +1,6 @@
 //! What each act leaves: the state, and the document of it.
 
-use acquisition_store::{Endpoint, Store};
+use acquisition_store::{Endpoint, FactsWriter};
 use acquisition_window::document::{Body, Control, Refused, Row};
 use serde_json::json;
 
@@ -64,7 +64,7 @@ fn a_window_in_no_league_lists_the_leagues_and_draws_nothing_until_one_is_chosen
     // a page GGG gives no name, or the remove-only mark alone, is named
     // by its id, as every answer names it
     for given in ["", " (Remove-only)"] {
-        Store::open(&world.facts)
+        FactsWriter::open(&world.facts)
             .unwrap()
             .record(
                 &Endpoint::Stash {

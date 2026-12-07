@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use acquisition_store::bound::LISTED;
 use acquisition_store::index::account_path;
-use acquisition_store::{Endpoint, Index, Store};
+use acquisition_store::{Endpoint, FactsWriter, Index, Store};
 use serde_json::{Value, json};
 
 use crate::harness;
@@ -23,13 +23,13 @@ const USER: &str = "Alice#1234";
 const UUID: &str = "u-answers";
 
 /// A world with one account whose facts `seed` writes.
-fn world(base: &Path, seed: impl FnOnce(&mut Store, i64)) -> PathBuf {
+fn world(base: &Path, seed: impl FnOnce(&mut FactsWriter, i64)) -> PathBuf {
     let mock = base.join("mock");
     std::fs::create_dir_all(&mock).unwrap();
     let at = harness::now();
     let mut index = Index::load(&mock).unwrap();
     index.record_login(USER, UUID, false, at, &[]).unwrap();
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     store
         .record(
             &Endpoint::Profile,

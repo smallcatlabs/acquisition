@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Endpoint, Store};
+use crate::{Endpoint, FactsWriter, Store};
 use proptest::prelude::*;
 use rusqlite::types::Value as Sql;
 use serde_json::{Value, json};
@@ -137,7 +137,7 @@ fn stored(conn: &rusqlite::Connection, location: &str) -> Option<String> {
 /// fails here.
 #[test]
 fn the_digest_hashes_every_column_of_items_but_removed_at() {
-    let s = Store::open_memory().unwrap();
+    let s = FactsWriter::open_memory().unwrap();
     let mut names: Vec<String> = {
         let mut stmt = s
             .conn
@@ -158,7 +158,7 @@ fn listing(tabs: &[&str]) -> Value {
         .collect::<Vec<_>>() })
 }
 
-fn fetch(s: &mut Store, league: &str, id: &str, items: Vec<Value>, at: i64) {
+fn fetch(s: &mut FactsWriter, league: &str, id: &str, items: Vec<Value>, at: i64) {
     s.record(
         &Endpoint::Stash {
             realm: "pc".into(),
@@ -179,8 +179,8 @@ fn item(id: &str) -> Value {
 }
 
 /// A small account: two tabs and a character, each holding an item.
-fn small() -> Store {
-    let mut s = Store::open_memory().unwrap();
+fn small() -> FactsWriter {
+    let mut s = FactsWriter::open_memory().unwrap();
     s.record(
         &Endpoint::Stashes {
             realm: "pc".into(),
@@ -515,7 +515,7 @@ fn a_record_makes_every_unmade_rows_note_however_many() {
 
 /// The digest of literal rows through the module's own hashing.
 fn digest_of(rows: &[Vec<Sql>]) -> String {
-    let s = Store::open_memory().unwrap();
+    let s = FactsWriter::open_memory().unwrap();
     let one = format!(
         "SELECT {}",
         (1..=COLUMNS.len())
@@ -706,7 +706,7 @@ fn op() -> impl Strategy<Value = Op> {
     ]
 }
 
-fn apply(s: &mut Store, op: &Op, at: i64) {
+fn apply(s: &mut FactsWriter, op: &Op, at: i64) {
     let stash = |league: usize, id: &str, sub: Option<&str>| Endpoint::Stash {
         realm: "pc".into(),
         league: LEAGUES[league].into(),
@@ -844,7 +844,7 @@ proptest! {
     fn every_commit_leaves_each_locations_digest_settled_and_its_own(
         ops in prop::collection::vec(op(), 1..14),
     ) {
-        let mut s = Store::open_memory().unwrap();
+        let mut s = FactsWriter::open_memory().unwrap();
         // the account a corpus read needs on record
         s.record(
             &Endpoint::Profile,

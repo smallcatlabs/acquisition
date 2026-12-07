@@ -3,7 +3,7 @@
 //! measurement runs alone): 400 tabs of pc Standard and 44,000 rings,
 //! spread unevenly so one tab holds the most.
 
-use acquisition_store::{Endpoint, Store};
+use acquisition_store::{Endpoint, FactsWriter};
 use serde_json::{Value, json};
 
 pub const TABS: usize = 400;
@@ -32,13 +32,13 @@ pub fn nth_ring(k: usize) -> Value {
 
 /// A new store at `dir/facts.db` holding the account, the tabs and the
 /// rings; refused where the directory already holds one.
-pub fn store(dir: &str) -> Result<Store, Box<dyn std::error::Error>> {
+pub fn store(dir: &str) -> Result<FactsWriter, Box<dyn std::error::Error>> {
     let path = std::path::Path::new(dir).join("facts.db");
     if path.exists() {
         return Err(format!("{} already holds a store", path.display()).into());
     }
     std::fs::create_dir_all(dir)?;
-    let mut store = Store::open(&path)?;
+    let mut store = FactsWriter::open(&path)?;
     store.record(
         &Endpoint::Profile,
         &json!({}),

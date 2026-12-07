@@ -1,10 +1,11 @@
 use super::*;
+use acquisition_store::FactsWriter;
 
 /// One account's facts in memory: pc Standard's tab `t1` fetched with
 /// two unpriced items, `i1` and `i2`; and its intent file, empty.
-fn priced() -> (Store, Annotations) {
+fn priced() -> (FactsWriter, Annotations) {
     use acquisition_store::Endpoint;
-    let mut store = Store::open_memory().unwrap();
+    let mut store = FactsWriter::open_memory().unwrap();
     let item = |id: &str, x: i64| {
         json!({ "id": id, "name": "", "typeLine": "Iron Ring", "baseType": "Iron Ring",
                     "frameType": 2, "x": x, "y": 0, "w": 1, "h": 1, "inventoryId": "Stash1" })
@@ -493,7 +494,7 @@ fn a_set_whose_facts_cannot_be_read_refuses_before_the_write() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path().to_path_buf();
     let path = dir.join("facts.db");
-    let store = Store::open(&path).unwrap();
+    let store = FactsWriter::open(&path).unwrap();
     // The facts made unreadable under the open store: their item table
     // gone, through a second connection.
     rusqlite::Connection::open(&path)

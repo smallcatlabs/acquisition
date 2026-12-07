@@ -13,7 +13,7 @@ use crate::harness;
 use std::path::{Path, PathBuf};
 
 use acquisition_store::index::account_path;
-use acquisition_store::{Endpoint, Store};
+use acquisition_store::{Endpoint, FactsWriter};
 use harness::seeded::{
     ALICE, ALICE_PC_STANDARD_ITEMS, BOB, EARLY, EXPLICIT_LIFE_70, PC, STANDARD, Seeded,
 };
@@ -46,7 +46,7 @@ fn item(id: &str, name: &str, base: &str, rarity: &str, more: Value) -> Value {
     v
 }
 
-fn record(store: &mut Store, ep: Endpoint, realm: &str, body: Value, at: i64) {
+fn record(store: &mut FactsWriter, ep: Endpoint, realm: &str, body: Value, at: i64) {
     store
         .record(
             &ep,
@@ -552,7 +552,7 @@ fn a_held_corpus_is_loaded_again_when_a_tab_or_a_price_is_written() {
         "{first}"
     );
 
-    let mut store = Store::open(&account_path(&stores(&seat.base), USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&stores(&seat.base), USER)).unwrap();
     record(
         &mut store,
         Endpoint::Stashes {
@@ -964,7 +964,7 @@ fn tabs_counts_first_and_lists_the_ten_with_the_most_items() {
     assert_eq!(printed, more);
 
     // twenty tabs of another league: ten listed, ten counted
-    let mut store = Store::open(&account_path(&stores(&seat.base), USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&stores(&seat.base), USER)).unwrap();
     let stashes: Vec<Value> = (0..20)
         .map(|i| json!({ "id": format!("s{i}"), "name": format!("S {i}"), "type": "QuadStash" }))
         .collect();
@@ -994,7 +994,7 @@ fn tabs_counts_first_and_lists_the_ten_with_the_most_items() {
 
     // a map tab the listing retired leaves its substash's row (C54), and
     // the leagues held beside the rows count it out as the rows do
-    let mut store = Store::open(&account_path(&stores(&seat.base), USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&stores(&seat.base), USER)).unwrap();
     let maps = Endpoint::Stashes {
         realm: "pc".into(),
         league: "Maps".into(),
@@ -1045,7 +1045,7 @@ fn tabs_counts_first_and_lists_the_ten_with_the_most_items() {
 /// Pc Standard listed again as 41 tabs: Rings and Dump, and 39 of `kind`
 /// never fetched.
 fn forty_one_tabs(base: &Path, kind: &str) {
-    let mut store = Store::open(&account_path(&stores(base), USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&stores(base), USER)).unwrap();
     let mut stashes = vec![
         json!({ "id": "t1", "name": "Rings", "type": "PremiumStash" }),
         json!({ "id": "t2", "name": "Dump", "type": "PremiumStash" }),
@@ -1268,7 +1268,7 @@ fn item_events_reads_back_its_hours_and_defaults_to_a_day() {
     written(&scratch.0);
     let now = harness::now();
     {
-        let mut store = Store::open(&account_path(&stores(&scratch.0), USER)).unwrap();
+        let mut store = FactsWriter::open(&account_path(&stores(&scratch.0), USER)).unwrap();
         for (tab, id, at) in [
             ("t8", "inside", now - 23 * 3600),
             ("t9", "outside", now - 25 * 3600),
@@ -1465,7 +1465,7 @@ fn the_leagues_tool_reads_the_stored_list_and_each_one_league_tool_says_what_els
     assert!(refused, "{e}");
     assert_eq!(e["kind"], "arguments", "{e}");
 
-    let mut store = Store::open(&account_path(&stores(&base), USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&stores(&base), USER)).unwrap();
     for n in 1..=11 {
         let league = format!("L{n:02}");
         store

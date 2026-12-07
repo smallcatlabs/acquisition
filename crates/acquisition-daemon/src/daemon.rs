@@ -128,7 +128,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use acquisition_store::jobs::{JobDb, JobRow, ListedJob, Retention};
 use acquisition_store::world::{Lock, World, app_runtime_dir};
-use acquisition_store::{Endpoint, FactsBinding, Index, Store};
+use acquisition_store::{Endpoint, FactsBinding, FactsWriter, Index};
 use anyhow::Result;
 use serde_json::{Value, json};
 use tokio::io::{AsyncWrite, AsyncWriteExt, BufReader};
@@ -1113,7 +1113,7 @@ pub struct Daemon {
     /// The open store, by its file: opened on first record and reopened
     /// when a job's account names another file (C201: the binding, not
     /// the username, says which). The daemon only ever writes it.
-    store: Mutex<Option<(PathBuf, Store)>>,
+    store: Mutex<Option<(PathBuf, FactsWriter)>>,
     /// C133: the exit, begun at most once. Outside every lock.
     exit: Exit,
     /// C148 — whether the start's restore has landed: `false` from the

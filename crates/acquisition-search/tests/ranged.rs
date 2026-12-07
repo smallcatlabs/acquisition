@@ -21,7 +21,7 @@ use crate::common;
 use std::collections::{BTreeMap, BTreeSet};
 
 use acquisition_search::{Corpus, Request, describe};
-use acquisition_store::Store;
+use acquisition_store::{FactsWriter, Store};
 use common::answer;
 use common::*;
 use serde_json::{Value, json};
@@ -443,7 +443,7 @@ fn follow(s: &Store, count: &Value) -> Vec<String> {
 /// The table's two worked cases of the fire line (`w-fire-on-a-weapon`,
 /// `w-fire-on-no-weapon`): `wand`, a Driftwood Wand, and `ring`, a Ruby
 /// Ring, each with `Adds 10 to 21 Fire Damage` and nothing else.
-fn fire() -> Store {
+fn fire() -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("f1", "Fire")]), 10);
     let line = json!({ "explicitMods": ["Adds 10 to 21 Fire Damage"] });
@@ -593,7 +593,7 @@ fn c94_adds_fire_damage_on_a_weapon_counts_toward_the_attacks_total_alone() {
 /// - `axe`, a crucible array that is no array and nothing else: lacks it;
 /// - `ring`, a `utilityMods` that is no array and an explicit `+30% to
 ///   Fire Resistance`: 30.
-fn arrays() -> Store {
+fn arrays() -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("a1", "Arrays")]), 10);
     fetch_tab(
@@ -928,7 +928,7 @@ fn c94_every_captured_item_entered_whole_answers_the_sites_number() {
 ///   row that reads the category names a line of it, so nothing is left
 ///   open — the attacks' total answers and the plain is lacked;
 /// - `bare`, such a base with a life line alone: every total lacked.
-fn sides() -> Store {
+fn sides() -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("s1", "Sides")]), 10);
     let fire = json!({ "explicitMods": ["Adds 5 to 10 Fire Damage"] });

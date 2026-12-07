@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Endpoint, annotations_path};
+use crate::{Endpoint, FactsWriter, annotations_path};
 use serde_json::json;
 
 fn listing_ep() -> Endpoint {
@@ -237,7 +237,7 @@ fn the_note_columns_read_as_todays_extraction_read_the_body() {
             (Some("~price 5 chaos"), true)
         );
         // An in-memory file is not opened twice: the file taken back to
-        // v9 is migrated on its own connection, as `Store::init` does.
+        // v9 is migrated on its own connection, as `FactsWriter::init` does.
         s.conn.execute_batch(crate::tests::AS_V9).unwrap();
         let tx = s.conn.unchecked_transaction().unwrap();
         crate::migrate(&tx).unwrap();
@@ -252,8 +252,8 @@ fn the_note_columns_read_as_todays_extraction_read_the_body() {
 
 /// A store whose account identity is on record, as every real store's
 /// is after one login (`/profile` lands at login).
-fn store() -> Store {
-    let mut s = Store::open_memory().unwrap();
+fn store() -> FactsWriter {
+    let mut s = FactsWriter::open_memory().unwrap();
     s.record(
         &Endpoint::Profile,
         &json!({}),
@@ -657,7 +657,7 @@ fn malformed_stored_listing_json_is_an_error_with_the_tab_address() {
 fn the_snapshot_binds_facts_and_intent_to_one_account() {
     let a = Annotations::open_memory_for("u-1").unwrap();
     // A facts file with no recorded account cannot bind intent.
-    let s = Store::open_memory().unwrap();
+    let s = FactsWriter::open_memory().unwrap();
     let err = s.refresh_snapshot("pc", "Standard", &a).unwrap_err();
     assert!(err.to_string().contains("no account identity"), "{err:#}");
     // A handle bound to another account's uuid is refused; a handle
@@ -747,7 +747,7 @@ fn characters_ep(realm: &str) -> Endpoint {
     }
 }
 
-fn list_characters(s: &mut Store, realm: &str, entries: Value, at: i64) {
+fn list_characters(s: &mut FactsWriter, realm: &str, entries: Value, at: i64) {
     s.record(
         &characters_ep(realm),
         &json!({ "realm": realm }),
@@ -758,7 +758,7 @@ fn list_characters(s: &mut Store, realm: &str, entries: Value, at: i64) {
     .unwrap();
 }
 
-fn fetch_character(s: &mut Store, realm: &str, character: Value, at: i64) {
+fn fetch_character(s: &mut FactsWriter, realm: &str, character: Value, at: i64) {
     let name = character["name"].as_str().unwrap().to_string();
     s.record(
         &Endpoint::Character {
@@ -1195,7 +1195,8 @@ fn the_pricing_frame_is_the_snapshot_but_its_items_and_reads_no_item_row() {
 
     let read: Arc<Mutex<Vec<String>>> = Arc::default();
     let into = read.clone();
-    s.conn
+    s.store
+        .conn
         .authorizer(Some(move |ctx: AuthContext<'_>| {
             if let AuthAction::Read { table_name, .. } = ctx.action {
                 into.lock().unwrap().push(table_name.to_string());

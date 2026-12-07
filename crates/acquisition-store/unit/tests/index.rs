@@ -470,7 +470,7 @@ fn an_account_named_user_or_daemon_leaves_the_world_file_what_it_is_in_either_or
     let saved = serde_json::json!({ "version": 2, "name": "rings",
         "scope": { "realm": "pc", "membership": "live" }, "query": { "text": "" } });
     let facts = |dir: &Path, username: &str| {
-        let mut store = crate::Store::open(&account_path(dir, username)).unwrap();
+        let mut store = crate::FactsWriter::open(&account_path(dir, username)).unwrap();
         store
             .record(
                 &crate::Endpoint::Profile,
@@ -495,7 +495,7 @@ fn an_account_named_user_or_daemon_leaves_the_world_file_what_it_is_in_either_or
             1,
             "{username}"
         );
-        let store = crate::Store::open(&account_path(dir, username)).unwrap();
+        let store = crate::FactsWriter::open(&account_path(dir, username)).unwrap();
         assert_eq!(
             store.status().unwrap().responses,
             1,
@@ -523,7 +523,7 @@ fn an_account_named_user_or_daemon_leaves_the_world_file_what_it_is_in_either_or
             crate::jobs::JobDb::open(&queue).unwrap();
         }
         crate::jobs::JobDb::open(&queue).unwrap();
-        let store = crate::Store::open(&account_path(dir, "daemon")).unwrap();
+        let store = crate::FactsWriter::open(&account_path(dir, "daemon")).unwrap();
         assert_eq!(store.status().unwrap().responses, 1, "daemon: the facts");
     }
 }
@@ -544,7 +544,7 @@ fn a_world_file_holding_an_earlier_builds_account_facts_is_refused_naming_the_mo
     let dir = temp.path();
     let legacy = |file: &str, username: &str| {
         let path = dir.join(file);
-        let mut store = crate::Store::open(&path).unwrap();
+        let mut store = crate::FactsWriter::open(&path).unwrap();
         store
             .record(
                 &crate::Endpoint::Profile,

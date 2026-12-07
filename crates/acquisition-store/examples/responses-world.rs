@@ -15,7 +15,7 @@
 use std::io::BufRead;
 use std::time::Instant;
 
-use acquisition_store::{Endpoint, Index, Store};
+use acquisition_store::{Endpoint, FactsWriter, Index};
 use serde_json::{Value, json};
 
 /// The account every such world holds.
@@ -39,7 +39,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .by_id(UUID)
         .ok_or("the index just written names no entry for the account")?
         .facts_path(&mock);
-    let mut store = Store::open(&facts)?;
+    let mut store = FactsWriter::open(&facts)?;
     store.record(
         &Endpoint::Profile,
         &json!({}),

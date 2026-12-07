@@ -38,6 +38,7 @@ use crate::daemon::login::wait_callback;
 use crate::daemon::*;
 use acquisition_protocol::protocol::KeyringOutcome;
 use acquisition_protocol::status::RailsStatus;
+use acquisition_store::Store;
 use acquisition_store::jobs::daemon_db_path;
 
 // ---- uuid-at-login (C50) ---------------------------------------------
@@ -1717,7 +1718,7 @@ fn c144_a_re_login_under_a_renamed_username_clears_the_old_names_entry() {
         .record_login("Old#1", "uuid-New#1", true, 1, &[])
         .unwrap();
     let old = acquisition_store::index::account_path(&store_dir, "Old#1");
-    Store::open(&old)
+    FactsWriter::open(&old)
         .unwrap()
         .record(
             &Endpoint::Profile,

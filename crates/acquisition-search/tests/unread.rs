@@ -21,12 +21,12 @@
 use crate::common;
 
 use acquisition_search::Corpus;
-use acquisition_store::Store;
+use acquisition_store::FactsWriter;
 use common::answer;
 use common::*;
 use serde_json::{Value, json};
 
-fn one_tab(items: Vec<Value>) -> Store {
+fn one_tab(items: Vec<Value>) -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("t1", "T")]), 10);
     fetch_tab(&mut s, "pc", "Standard", "t1", "T", items, 20);

@@ -16,8 +16,8 @@ use acquisition_protocol::realm::Realm;
 use acquisition_store::index::account_path;
 use acquisition_store::jobs::PersistedJob;
 use acquisition_store::{
-    AccountEntry, Annotations, Endpoint, Index, Provenance, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
-    SYNC_POLICY_SCOPE, Store, annotations_path,
+    AccountEntry, Annotations, Endpoint, FactsWriter, Index, Provenance, SYNC_POLICY_KEY,
+    SYNC_POLICY_KIND, SYNC_POLICY_SCOPE, annotations_path,
 };
 use acquisition_verbs::fault::Unmade;
 use acquisition_verbs::jobs::job_info;
@@ -90,7 +90,7 @@ fn policy() -> Value {
 /// One account logged in, its profile on record: no policy yet.
 fn profiled(dir: &Path) -> Account {
     login(dir, USER, UUID);
-    Store::open(&account_path(dir, USER))
+    FactsWriter::open(&account_path(dir, USER))
         .unwrap()
         .record(
             &Endpoint::Profile,
@@ -113,7 +113,14 @@ fn opened(dir: &Path) -> Opened {
     account.open().unwrap()
 }
 
-fn listing(store: &mut Store, at: i64, tabs: Value) {
+/// The facts' writer on `account`'s file, as a daemon's ingest holds one:
+/// how a test lands a response beside the reader a frontend holds (C193,
+/// a frontend reads the facts through a type that cannot write them).
+fn ingest(account: &Account) -> FactsWriter {
+    FactsWriter::open(&account.facts_path()).unwrap()
+}
+
+fn listing(store: &mut FactsWriter, at: i64, tabs: Value) {
     store
         .record(
             &Endpoint::Stashes {
@@ -431,9 +438,10 @@ fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 
 /// C124 (a read never migrates), the account's read-only door: reads
 /// through it leave every database file as it was and make none, a write
-/// through either handle is refused, and a missing file is refused, never
-/// made, as an empty one is never migrated: refused for what the account
-/// has not had yet, with the act that makes it.
+/// through the intent handle is refused (the facts handle has no method
+/// that writes, C193), and a missing file is refused, never made, as an
+/// empty one is never migrated: refused for what the account has not had
+/// yet, with the act that makes it.
 #[test]
 fn c124_the_read_only_door_reads_and_writes_makes_and_migrates_nothing() {
     let s = scratch();
@@ -457,17 +465,6 @@ fn c124_the_read_only_door_reads_and_writes_makes_and_migrates_nothing() {
     assert_eq!(row.revision, 1);
     assert_eq!(files(&s.mock), before, "a read changed or made a file");
 
-    let refused = opened
-        .facts
-        .record(
-            &Endpoint::Profile,
-            &json!({}),
-            200,
-            &json!({ "uuid": UUID, "name": USER }),
-            2_000,
-        )
-        .expect_err("a write through the facts");
-    assert!(format!("{refused:#}").contains("readonly"), "{refused:#}");
     let refused = put_sync_policy(
         &mut opened.intent,
         &policy(),
@@ -733,7 +730,7 @@ async fn a_budgeted_plan_whose_policy_moved_offers_its_plan_again_under_the_budg
 async fn an_empty_plan_is_nothing_with_its_skipped_and_no_daemon() {
     let s = scratch();
     let mut opened = opened(&s.mock);
-    listing(&mut opened.facts, 1_900, json!([]));
+    listing(&mut ingest(&opened.account), 1_900, json!([]));
     let plan = opened.compile(Realm::Pc, "Standard", 2_000, None).unwrap();
     assert!(plan.actions.is_empty(), "{plan:?}");
     let mut client = None;
@@ -765,10 +762,9 @@ fn c53_the_plan_note_and_its_wrapper_measure_the_character_listing_alike() {
             PolicyWrite::Replace,
         )
         .unwrap();
-    let mut opened = account.open().unwrap();
-    listing(&mut opened.facts, 1_900, json!([]));
-    opened
-        .facts
+    let opened = account.open().unwrap();
+    listing(&mut ingest(&opened.account), 1_900, json!([]));
+    ingest(&opened.account)
         .record(
             &Endpoint::Characters { realm: "pc".into() },
             &json!({}),
@@ -816,9 +812,9 @@ fn a_plans_spans_say_what_each_derivation_said_over_every_edge() {
     use acquisition_store::age::{ago, span, span_ago};
     use acquisition_verbs::refresh::{PlanAges, PlanSpans, Planned};
     let s = scratch();
-    let mut opened = opened(&s.mock);
+    let opened = opened(&s.mock);
     listing(
-        &mut opened.facts,
+        &mut ingest(&opened.account),
         1_000,
         json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
     );
@@ -895,9 +891,9 @@ fn c53_a_plans_ages_stand_beside_an_envelope_that_round_trips_unchanged() {
     use acquisition_protocol::protocol::{Quote, QuoteJob};
     use acquisition_verbs::refresh::{PlanAges, Planned};
     let s = scratch();
-    let mut opened = opened(&s.mock);
+    let opened = opened(&s.mock);
     listing(
-        &mut opened.facts,
+        &mut ingest(&opened.account),
         1_900,
         json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
     );
@@ -992,7 +988,7 @@ async fn a_plan_the_facts_have_spent_is_spent_with_its_remaining_count() {
         "{plan:?}"
     );
     listing(
-        &mut opened.facts,
+        &mut ingest(&opened.account),
         acquisition_store::now(),
         json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
     );
@@ -1032,15 +1028,15 @@ async fn a_plan_the_facts_have_spent_is_spent_with_its_remaining_count() {
 #[test]
 fn two_applies_in_one_second_do_not_count_each_others_events() {
     let s = scratch();
-    let mut opened = opened(&s.mock);
+    let opened = opened(&s.mock);
     let at = 5_000;
     listing(
-        &mut opened.facts,
+        &mut ingest(&opened.account),
         at,
         json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 },
                { "id": "t2", "name": "Two", "type": "PremiumStash", "index": 1 }]),
     );
-    let fetch = |store: &mut Store, id: &str, n: usize| {
+    let fetch = |store: &mut FactsWriter, id: &str, n: usize| {
         let items: Vec<Value> = (0..n)
             .map(|i| {
                 json!({ "id": format!("{id}-i{i}"), "name": "", "typeLine": "Chaos Orb",
@@ -1063,9 +1059,9 @@ fn two_applies_in_one_second_do_not_count_each_others_events() {
             .unwrap();
     };
     let first = opened.facts.status().unwrap();
-    fetch(&mut opened.facts, "t1", 2);
+    fetch(&mut ingest(&opened.account), "t1", 2);
     let second = opened.facts.status().unwrap();
-    fetch(&mut opened.facts, "t2", 3);
+    fetch(&mut ingest(&opened.account), "t2", 3);
 
     let changes = StoreChanges::since(&opened.facts, &second).unwrap();
     assert_eq!(
@@ -1548,7 +1544,7 @@ fn c165_a_failures_way_on_follows_its_kind() {
 #[test]
 fn c149_events_are_one_document_ten_by_default_with_the_limit_said() {
     let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::open(&dir.path().join("facts.db")).unwrap();
+    let mut store = FactsWriter::open(&dir.path().join("facts.db")).unwrap();
     let now = acquisition_store::now();
     let items: Vec<Value> = (0..12)
         .map(|n| {
@@ -1604,7 +1600,7 @@ fn an_events_window_is_bounded_where_both_frontends_read_it() {
     use acquisition_verbs::events::Events;
     use acquisition_verbs::refusal::{Arguments, document};
     let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::open(&dir.path().join("facts.db")).unwrap();
+    let mut store = FactsWriter::open(&dir.path().join("facts.db")).unwrap();
     let now = acquisition_store::now();
     let items: Vec<Value> = (0..3)
         .map(|n| {
@@ -1653,7 +1649,7 @@ fn an_events_window_is_bounded_where_both_frontends_read_it() {
 fn c53_the_events_the_refused_bodies_and_the_policy_shown_say_their_ages() {
     const AT: i64 = 1_000;
     let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::open(&dir.path().join("facts.db")).unwrap();
+    let mut store = FactsWriter::open(&dir.path().join("facts.db")).unwrap();
     let stash = |items: Value| json!({ "stash": { "id": "t1", "name": "One", "type": "PremiumStash", "items": items } });
     let endpoint = Endpoint::Stash {
         realm: "pc".into(),
@@ -1927,7 +1923,7 @@ fn c149_every_document_a_verb_returns_is_one_json_object() {
     use acquisition_verbs::events::{EventSummary, Events};
     let s = scratch();
     login(&s.mock, USER, UUID);
-    let store = Store::open(&s.mock.join("facts.db")).unwrap();
+    let store = FactsWriter::open(&s.mock.join("facts.db")).unwrap();
     let events = Events::read(&store, acquisition_store::now(), 24.0, None).unwrap();
     let documents: Vec<(&str, Value)> = vec![
         (
@@ -2050,7 +2046,7 @@ fn c149_every_document_a_verb_returns_is_one_json_object() {
 /// Allflame with one, Rehearsal with two characters and one character
 /// with no league; in xbox, Standard with one tab. The listings are
 /// recorded at `at`.
-fn three_leagues(store: &mut Store, at: i64) {
+fn three_leagues(store: &mut FactsWriter, at: i64) {
     let mut listing = |realm: &str, league: &str, tabs: Value| {
         store
             .record(
@@ -2121,7 +2117,7 @@ fn leagues_held_says_each_league_of_the_realm_beside_the_policys_word() {
     use acquisition_verbs::leagues::PolicyRead;
     let s = scratch();
     let account = profiled(&s.mock);
-    let mut store = account.facts().unwrap();
+    let mut store = ingest(&account);
     three_leagues(&mut store, 1_000);
     account
         .set_policy(&two_entries(), Expect::Create, PolicyWrite::Replace)
@@ -2222,7 +2218,7 @@ fn a_malformed_policy_row_is_unreadable_on_every_answer_that_carries_its_word() 
     use acquisition_verbs::leagues::PolicyRead;
     let s = scratch();
     let account = profiled(&s.mock);
-    let mut store = account.facts().unwrap();
+    let mut store = ingest(&account);
     three_leagues(&mut store, 1_000);
     account
         .set_policy(&two_entries(), Expect::Create, PolicyWrite::Replace)
@@ -2288,7 +2284,7 @@ fn a_malformed_policy_row_is_unreadable_on_every_answer_that_carries_its_word() 
 fn a_facts_file_this_build_cannot_read_leaves_the_policy_shown_and_its_leagues_unknown() {
     let s = scratch();
     let account = profiled(&s.mock);
-    three_leagues(&mut account.facts().unwrap(), 1_000);
+    three_leagues(&mut ingest(&account), 1_000);
     account
         .set_policy(&two_entries(), Expect::Create, PolicyWrite::Replace)
         .unwrap();
@@ -2349,7 +2345,7 @@ fn twelve_leagues_held_list_ten_with_the_one_read_first() {
 fn the_stored_league_list_reads_beside_the_policy_and_the_store() {
     let s = scratch();
     let account = profiled(&s.mock);
-    let mut store = account.facts().unwrap();
+    let mut store = ingest(&account);
     assert_eq!(
         serde_json::to_value(account.league_list(false).unwrap()).unwrap(),
         json!({ "fetched_at": null, "fetched_at_age": "never", "policy": "none",
@@ -2457,7 +2453,7 @@ fn the_stored_league_list_reads_beside_the_policy_and_the_store() {
 async fn a_policy_plan_counts_the_leagues_tabs_outside_the_policy() {
     let s = scratch();
     let account = profiled(&s.mock);
-    let mut store = account.facts().unwrap();
+    let mut store = ingest(&account);
     let tab = |id: &str| json!({ "id": id, "name": id, "type": "PremiumStash", "index": 0 });
     let folder = |id: &str, child: &str| json!({ "id": id, "name": id, "type": "Folder", "index": 0, "children": [tab(child)] });
     let mut tabs = vec![folder("f1", "c1"), folder("f2", "c2")];
@@ -3484,7 +3480,7 @@ async fn populated() -> Vec<(&'static str, Value)> {
     // folder's tab and the map tab's substash fetched, a character listed
     // and fetched stating its game (C188, the scope's `store_games`), a
     // body refused
-    let mut store = account.facts().unwrap();
+    let mut store = ingest(&account);
     listing(
         &mut store,
         t,
@@ -3536,7 +3532,7 @@ async fn populated() -> Vec<(&'static str, Value)> {
         json!({ "id": id, "name": "", "typeLine": "Iron Ring", "baseType": "Iron Ring",
                 "rarity": "Normal", "frameType": 0, "identified": true, "ilvl": 1, "x": x, "y": 0 })
     };
-    let fetch = |store: &mut Store, items: Value, at: i64| {
+    let fetch = |store: &mut FactsWriter, items: Value, at: i64| {
         store
             .record(
                 &Endpoint::Stash {
@@ -4920,7 +4916,7 @@ fn c167_a_creates_realm_is_named_or_resolved_as_a_search_resolves_one() {
     profiled(&s.mock);
     let empty = saved::set(&world, Some(USER), &create(None), &mut saved::mint).unwrap();
     assert_eq!(realm_of(&empty), "all", "a store of no realm");
-    let mut store = Store::open(&account_path(&s.mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&s.mock, USER)).unwrap();
     three_leagues(&mut store, 1_000);
     let e = saved::set(&world, Some(USER), &create(None), &mut no_mint).unwrap_err();
     assert_eq!(document(&e, &Plain)["kind"], "realm_needed");
@@ -4961,7 +4957,7 @@ fn c167_a_create_among_several_accounts_settles_its_realm_over_the_world() {
     };
     let tab = |id: &str| json!([{ "id": id, "name": id, "type": "PremiumStash", "index": 0 }]);
     let held = |dir: &Path, username: &str, realm: &str, id: &str| {
-        Store::open(&account_path(dir, username))
+        FactsWriter::open(&account_path(dir, username))
             .unwrap()
             .record(
                 &Endpoint::Stashes {
@@ -5546,7 +5542,7 @@ fn c167_a_name_none_holds_and_a_cleared_id_are_not_found() {
 /// a build before the account path's escape kept them, written through
 /// the store's facts door.
 fn legacy_user_facts(dir: &std::path::Path) {
-    let mut store = acquisition_store::Store::open(&dir.join("user.db")).unwrap();
+    let mut store = acquisition_store::FactsWriter::open(&dir.join("user.db")).unwrap();
     store
         .record(
             &acquisition_store::Endpoint::Profile,

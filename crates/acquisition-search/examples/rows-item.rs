@@ -14,7 +14,7 @@ use std::time::Instant;
 
 use acquisition_search::{Corpus, Realm, Request};
 use acquisition_store::corpus::RealmScope;
-use acquisition_store::{Annotations, Store};
+use acquisition_store::{Annotations, FactsWriter};
 use serde_json::json;
 
 fn median(mut v: Vec<f64>) -> f64 {
@@ -26,7 +26,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let Some(copy) = std::env::args().nth(1) else {
         return Err("usage: rows-item <copy.db>".into());
     };
-    let store = Store::open(copy.as_ref())?;
+    let store = FactsWriter::open(copy.as_ref())?;
     let uuid = store.read_corpus(RealmScope::All, |header, _| Ok(header.account_uuid.clone()))?;
     let intent = Annotations::open_memory_for(&uuid)?;
     let realm = Realm::parse("pc")?;

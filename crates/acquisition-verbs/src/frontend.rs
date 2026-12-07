@@ -496,9 +496,16 @@ impl Account {
     }
 
     /// C12: the account's facts, read through the store's own API: the
-    /// file its index entry names, kept across a rename (C201).
+    /// file its index entry names, kept across a rename (C201). C193 (a
+    /// frontend reads the facts through a type that cannot write them):
+    /// the handle reads and has no method that alters the file. The file
+    /// is made where none stands and migrated where it is older than this
+    /// build's format by the writing door first
+    /// ([`crate::facts_door::make_current`]), and one the writer refuses
+    /// is refused in the writer's words.
     pub fn facts(&self) -> Result<Store, Fault> {
-        Store::open(&self.facts_path()).map_err(Fault::Unopened)
+        crate::facts_door::make_current(self)?;
+        Store::open_read_only(&self.facts_path()).map_err(Fault::Unopened)
     }
 
     /// The account's facts opened read-only, never made nor migrated, or
@@ -553,8 +560,9 @@ impl Account {
     /// intent first as [`Account::open`] has them, each through the
     /// store's read-only door ([`Annotations::open_read_only_for`],
     /// [`Store::open_read_only`]). Neither file is made, migrated or
-    /// written, and a write through either handle is refused: a file this
-    /// build would migrate is refused until a writing door has opened it.
+    /// written, and a write through the intent handle is refused: a file
+    /// this build would migrate is refused until a writing door has
+    /// opened it.
     /// A file that is not there is [`Fault::NotMadeYet`], whose `next`
     /// is the account read once by a writing door, which makes it. Each
     /// file's absence is judged as that file is opened, in this order, so
@@ -993,8 +1001,10 @@ pub struct PolicyTarget {
 }
 
 /// An account's facts and intent, open together (C12): what the refresh
-/// flow reads. [`Account::open`]'s handles write;
-/// [`Account::open_read_only`]'s refuse every write.
+/// flow reads. The facts are a reader's through either opener (C193, a
+/// frontend reads the facts through a type that cannot write them);
+/// [`Account::open`]'s intent handle writes, and
+/// [`Account::open_read_only`]'s refuses every write.
 pub struct Opened {
     pub account: Account,
     pub facts: Store,

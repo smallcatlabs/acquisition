@@ -99,7 +99,7 @@ fn apply_fans_out_exactly_its_tuples_and_records_through_the_store() {
                 .iter()
                 .all(|(_, _, _, a)| a.as_deref() == Some(ALICE_ID))
         );
-        let store = Store::open(&account_path(&dir, "Alice#1234")).unwrap();
+        let store = FactsWriter::open(&account_path(&dir, "Alice#1234")).unwrap();
         assert_eq!(store.status().unwrap().responses, 2);
         drop(store);
         door.finish().await;

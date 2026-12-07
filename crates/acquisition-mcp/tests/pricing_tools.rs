@@ -16,8 +16,8 @@ use std::path::{Path, PathBuf};
 use acquisition_plan::price::Buyout;
 use acquisition_store::index::account_path;
 use acquisition_store::{
-    Annotations, Endpoint, Index, Provenance, SYNC_POLICY_KEY, SYNC_POLICY_KIND, SYNC_POLICY_SCOPE,
-    Store,
+    Annotations, Endpoint, FactsWriter, Index, Provenance, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
+    SYNC_POLICY_SCOPE,
 };
 use harness::seeded::{ALICE, ALICE_UUID, Seeded};
 use harness::{Mcp, acq, assert_spoken_as, no_daemon_appeared, scratch};
@@ -393,7 +393,7 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
     // named `~b/o 5000/2 chaos` recorded beside the seeded ones.
     {
         let mock = base.join("store").join("mock");
-        let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+        let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
         let at = harness::now();
         let stash = |id: &str| Endpoint::Stash {
             realm: "pc".into(),
@@ -485,7 +485,7 @@ fn the_shop_document_bounds_what_it_leaves_out_alike_on_both_surfaces() {
     let base = &dir.0;
     written(base);
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     let at = harness::now();
     store
         .record(
@@ -979,7 +979,7 @@ fn price_list_and_price_show_list_ten_and_expand_returns_every_item_past_ten() {
     let base = &dir.0;
     written(base);
     let mock = base.join("store").join("mock");
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     let at = harness::now();
     store
         .record(

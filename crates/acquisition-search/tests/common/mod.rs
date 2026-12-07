@@ -1,5 +1,5 @@
 //! Fixture stores for the search's boundary tests, built through the
-//! store's own ingest (`Store::record`), never by writing rows.
+//! store's own ingest (`FactsWriter::record`), never by writing rows.
 #![allow(dead_code)]
 
 pub mod generated;
@@ -11,25 +11,25 @@ use acquisition_search::places::Asking;
 use acquisition_search::show::Shown;
 use acquisition_search::{Answer, Corpus, Realm, Request, SearchError};
 use acquisition_store::corpus::RealmScope;
-use acquisition_store::{Annotations, Endpoint, Store};
+use acquisition_store::{Annotations, Endpoint, FactsWriter, Store};
 use serde_json::{Value, json};
 
 /// A store that knows its account and nothing else, in memory: the search
 /// reads the store and never its file, so a test leaves nothing on disk
 /// and opens nothing an earlier run left.
-pub fn store() -> Store {
-    knows_its_account(Store::open_memory().unwrap())
+pub fn store() -> FactsWriter {
+    knows_its_account(FactsWriter::open_memory().unwrap())
 }
 
 /// [`store`] in a facts file under `dir`, for a test whose subject is the
 /// file: a second handle, its tables, the store it names. The test holds
 /// `dir`, a `tempfile::TempDir`, for its whole body, and the file goes
 /// with it.
-pub fn store_in(dir: &tempfile::TempDir) -> Store {
-    knows_its_account(Store::open(&dir.path().join("facts.db")).unwrap())
+pub fn store_in(dir: &tempfile::TempDir) -> FactsWriter {
+    knows_its_account(FactsWriter::open(&dir.path().join("facts.db")).unwrap())
 }
 
-fn knows_its_account(mut s: Store) -> Store {
+fn knows_its_account(mut s: FactsWriter) -> FactsWriter {
     s.record(
         &Endpoint::Profile,
         &json!({}),
@@ -45,7 +45,7 @@ pub fn tab(id: &str, name: &str) -> Value {
     json!({ "id": id, "name": name, "type": "PremiumStash" })
 }
 
-pub fn list_tabs(s: &mut Store, realm: &str, league: &str, tabs: Value, at: i64) {
+pub fn list_tabs(s: &mut FactsWriter, realm: &str, league: &str, tabs: Value, at: i64) {
     s.record(
         &Endpoint::Stashes {
             realm: realm.into(),
@@ -60,7 +60,7 @@ pub fn list_tabs(s: &mut Store, realm: &str, league: &str, tabs: Value, at: i64)
 }
 
 pub fn fetch_tab(
-    s: &mut Store,
+    s: &mut FactsWriter,
     realm: &str,
     league: &str,
     id: &str,
@@ -83,7 +83,7 @@ pub fn fetch_tab(
     .unwrap();
 }
 
-pub fn list_characters(s: &mut Store, realm: &str, entries: Value, at: i64) {
+pub fn list_characters(s: &mut FactsWriter, realm: &str, entries: Value, at: i64) {
     s.record(
         &Endpoint::Characters {
             realm: realm.into(),
@@ -96,7 +96,7 @@ pub fn list_characters(s: &mut Store, realm: &str, entries: Value, at: i64) {
     .unwrap();
 }
 
-pub fn fetch_character(s: &mut Store, realm: &str, character: Value, at: i64) {
+pub fn fetch_character(s: &mut FactsWriter, realm: &str, character: Value, at: i64) {
     let name = character["name"].as_str().unwrap().to_string();
     s.record(
         &Endpoint::Character {
@@ -459,16 +459,16 @@ pub fn lines(life: &[i64], res: i64) -> Vec<String> {
 /// r6 (readable 95, implicit array unread, res subtotal 65 incomplete),
 /// r7 (no life line, 65); r4 a magic ring (95, 70); r5 rare, life 95, res
 /// 65, its base missing from the class table.
-pub fn worked() -> Store {
+pub fn worked() -> FactsWriter {
     worked_from(store())
 }
 
 /// [`worked`] in a facts file under `dir` ([`store_in`]).
-pub fn worked_in(dir: &tempfile::TempDir) -> Store {
+pub fn worked_in(dir: &tempfile::TempDir) -> FactsWriter {
     worked_from(store_in(dir))
 }
 
-fn worked_from(mut s: Store) -> Store {
+fn worked_from(mut s: FactsWriter) -> FactsWriter {
     list_tabs(
         &mut s,
         "pc",

@@ -24,7 +24,7 @@ use acquisition_plan::price::Buyout;
 use acquisition_plan::{PolicyWrite, put_sync_policy};
 use acquisition_store::index::account_path;
 use acquisition_store::{
-    Annotations, Endpoint, Index, Provenance, SAVED_SEARCH_SCOPE, SavedSearch, Store, User,
+    Annotations, Endpoint, FactsWriter, Index, Provenance, SAVED_SEARCH_SCOPE, SavedSearch, User,
 };
 use serde_json::{Value, json};
 
@@ -426,7 +426,7 @@ impl Seeded {
             index
                 .record_login(&a.name, &a.uuid, false, at, &[])
                 .unwrap();
-            let mut store = Store::open(&account_path(&mock, &a.name)).unwrap();
+            let mut store = FactsWriter::open(&account_path(&mock, &a.name)).unwrap();
             store
                 .record(
                     &Endpoint::Profile,

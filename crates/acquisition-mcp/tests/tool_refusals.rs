@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use acquisition_plan::{PolicyWrite, put_sync_policy};
 use acquisition_store::index::account_path;
-use acquisition_store::{Annotations, Endpoint, Index, Provenance, Store};
+use acquisition_store::{Annotations, Endpoint, FactsWriter, Index, Provenance};
 use harness::{Mcp, spawn_daemon};
 use serde_json::{Value, json};
 
@@ -28,7 +28,7 @@ fn seed(base: &std::path::Path) {
         .unwrap()
         .record_login(USER, UUID, false, at, &[])
         .unwrap();
-    Store::open(&account_path(&mock, USER))
+    FactsWriter::open(&account_path(&mock, USER))
         .unwrap()
         .record(
             &Endpoint::Profile,
@@ -72,7 +72,7 @@ fn a_tool_refusal_is_a_result_marked_is_error_with_its_kind() {
     // a string the spelling would rewrite, were the body prose
     let nameless = json!({ "hint": "--limit", "stash": { "id": "t1", "name": "One", "type": "PremiumStash",
         "items": [{ "typeLine": "Iron Ring", "baseType": "Iron Ring", "x": 0, "y": 0 }] } });
-    Store::open(&account_path(&base.join("store").join("mock"), USER))
+    FactsWriter::open(&account_path(&base.join("store").join("mock"), USER))
         .unwrap()
         .record(
             &Endpoint::Stash {
@@ -519,7 +519,7 @@ fn seed_two(base: &std::path::Path) {
             .unwrap()
             .record_login(name, uuid, false, at, &[])
             .unwrap();
-        Store::open(&account_path(&mock, name))
+        FactsWriter::open(&account_path(&mock, name))
             .unwrap()
             .record(
                 &Endpoint::Profile,
@@ -530,7 +530,7 @@ fn seed_two(base: &std::path::Path) {
             )
             .unwrap();
     }
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     store
         .record(
             &Endpoint::Stashes {
@@ -717,7 +717,7 @@ fn a_search_offered_again_as_another_account_keeps_its_route() {
 fn two_items(base: &std::path::Path, account: &str, prefix: &str) {
     let mock = base.join("store").join("mock");
     let at = harness::now();
-    let mut store = Store::open(&account_path(&mock, account)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, account)).unwrap();
     store
         .record(
             &Endpoint::Stashes {

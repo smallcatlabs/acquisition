@@ -282,7 +282,7 @@ fn malformed_listings_fail_the_job_not_just_the_store() {
         };
         assert!(error.contains("malformed stashes response"), "{error}");
         // Nothing recorded either way: no tabs retired, no false basis.
-        let store = Store::open(&account_path(&dir, "Alice#1234")).unwrap();
+        let store = FactsWriter::open(&account_path(&dir, "Alice#1234")).unwrap();
         assert_eq!(store.status().unwrap().responses, 0);
         drop(store);
         door.finish().await;
@@ -980,16 +980,26 @@ fn c144_a_store_that_cannot_record_fails_the_job_and_keeps_the_body() {
     );
     assert_eq!(payload, &json!({ "params": params, "body": body }));
 
-    // Unwritable after the open: the account's store is open read-only.
+    // Unwritable after the open: the daemon holds the account's store
+    // open, and its file then refuses the ingest's first write (a trigger
+    // set through a second connection, as `break_queue` breaks the queue).
     let path = acquisition_store::index::account_path(&dir, "B#2");
-    drop(Store::open(&path).unwrap());
-    *daemon.store.lock().unwrap() = Some((path.clone(), Store::open_read_only(&path).unwrap()));
+    *daemon.store.lock().unwrap() = Some((path.clone(), FactsWriter::open(&path).unwrap()));
+    let second = rusqlite::Connection::open(&path).unwrap();
+    second
+        .execute_batch(
+            "CREATE TRIGGER staged BEFORE INSERT ON responses
+             BEGIN SELECT RAISE(ABORT, 'staged: this file takes no response'); END;",
+        )
+        .unwrap();
     let failed = daemon
         .record(Some("u-b"), "stashes", &params, &body)
         .unwrap_err();
     let (error, payload) = kept_failure(&failed);
     assert!(error.contains("recording failed"), "{error}");
     assert_eq!(payload["body"], body);
+    second.execute_batch("DROP TRIGGER staged;").unwrap();
+    drop(second);
 
     // A malformed body stays the store's refusal, its evidence in `refused`.
     *daemon.store.lock().unwrap() = None;

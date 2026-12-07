@@ -273,7 +273,7 @@ fn holds(t: &Translation) -> Result<(), String> {
 }
 
 /// The fixture's items, each in its league's tab, ids `m<n>` and `f<n>`.
-fn store_of(case: &Case) -> acquisition_store::Store {
+fn store_of(case: &Case) -> acquisition_store::FactsWriter {
     let mut s = store();
     let mut by_league: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     for (prefix, bodies) in [("m", &case.matches), ("f", &case.fails)] {

@@ -274,8 +274,9 @@ impl JobDb {
         &self.path
     }
 
-    /// Checkpoint and truncate the queue's WAL ([`crate::Store::checkpoint`]
-    /// says why): the daemon calls it on its way out.
+    /// Checkpoint and truncate the queue's WAL
+    /// ([`crate::FactsWriter::checkpoint`] says why): the daemon calls it
+    /// on its way out.
     pub fn checkpoint(&self) -> Result<crate::Checkpoint> {
         crate::checkpoint(&self.conn)
     }

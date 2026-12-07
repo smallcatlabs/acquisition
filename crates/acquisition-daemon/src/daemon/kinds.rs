@@ -329,7 +329,7 @@ impl Daemon {
         &self,
         dir: &Path,
         account: &str,
-        f: impl FnOnce(&mut Store) -> R,
+        f: impl FnOnce(&mut FactsWriter) -> R,
     ) -> Result<R, String> {
         let Some(path) = self.facts_path(dir, account) else {
             return Err(format!(
@@ -339,7 +339,7 @@ impl Daemon {
         };
         let mut guard = self.store.lock().unwrap();
         if guard.as_ref().is_none_or(|(held, _)| *held != path) {
-            let store = Store::open(&path)
+            let store = FactsWriter::open(&path)
                 .map_err(|e| format!("could not open {}: {e:#}", path.display()))?;
             self.log(&format!("store: {} opened for {account}", path.display()));
             *guard = Some((path, store));

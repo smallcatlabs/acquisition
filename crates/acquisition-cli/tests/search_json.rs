@@ -12,7 +12,7 @@ use std::process::{Output, Stdio};
 
 use acquisition_search::answer::PLACE_ORDER_WORDS;
 use acquisition_store::index::account_path;
-use acquisition_store::{Endpoint, Index, Store};
+use acquisition_store::{Endpoint, FactsWriter, Index};
 use serde_json::{Value, json};
 
 use crate::harness;
@@ -232,7 +232,7 @@ fn rule_5_every_command_printed_runs_with_a_second_account_known() {
     index
         .record_login("Bob#5678", "u-other", false, 2, &[])
         .unwrap();
-    let mut other = Store::open(&account_path(&mock, "Bob#5678")).unwrap();
+    let mut other = FactsWriter::open(&account_path(&mock, "Bob#5678")).unwrap();
     other
         .record(
             &Endpoint::Profile,
@@ -350,7 +350,7 @@ fn step_5_a_count_at_a_terminal_and_every_route_it_prints_returns_what_it_counte
     let base = scratch.0.clone();
     written(&base);
     // the tab never fetched, fetched: a fire line GGG spelled two ways
-    let mut store = Store::open(&account_path(&base.join("mock"), USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&base.join("mock"), USER)).unwrap();
     let ring = |id: &str, line: &str| {
         json!({ "id": id, "name": "", "typeLine": "Ruby Ring", "baseType": "Ruby Ring", "rarity": "Magic",
                 "frameTypeId": "Magic", "identified": true, "ilvl": 70, "x": 0, "y": 0, "explicitMods": [line] })
@@ -450,7 +450,7 @@ fn keys_are_parsed_strictly_and_text_says_why_a_count_has_no_route() {
     let scratch = harness::scratch("search-cli");
     let base = scratch.0.clone();
     written(&base);
-    let mut store = Store::open(&account_path(&base.join("mock"), USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&base.join("mock"), USER)).unwrap();
     let stash = |id: &str| Endpoint::Stash {
         realm: "pc".into(),
         league: "Standard".into(),
@@ -537,7 +537,7 @@ fn step_5_review_a_continuations_key_is_encoded_and_a_quoted_text_is_kept_whole(
     let scratch = harness::scratch("search-cli");
     let base = scratch.0.clone();
     written(&base);
-    let mut store = Store::open(&account_path(&base.join("mock"), USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&base.join("mock"), USER)).unwrap();
     // twelve templates a pattern with a comma selects, each with a comma
     // and a backslash of its own
     let items: Vec<Value> = (0..12)
@@ -688,7 +688,7 @@ fn values_on_rows_at_a_terminal() {
 /// stack of chaos at the first cell, exalts beside it, and a rare ring on
 /// the row below.
 fn currency_tab(base: &Path) {
-    let mut store = Store::open(&account_path(&base.join("mock"), USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&base.join("mock"), USER)).unwrap();
     let mut record = |ep: Endpoint, body: Value, at: i64| {
         store
             .record(
@@ -1407,7 +1407,7 @@ fn oq6_a_price_set_by_hand_is_found_shown_and_named_in_the_basis() {
         &["show", "r2"],
         &["price   5 chaos · manual · from tab/pc/t1"],
     );
-    let mut store = Store::open(&account_path(&base.join("mock"), USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&base.join("mock"), USER)).unwrap();
     let pc = json!({ "realm": "pc", "league": "Standard" });
     store
         .record(
@@ -1696,7 +1696,7 @@ fn step_9c3_a_row_sorted_by_a_reading_says_so_by_its_own_name() {
     std::fs::create_dir_all(&mock).unwrap();
     let mut index = Index::load(&mock).unwrap();
     index.record_login(USER, "u-search", false, 1, &[]).unwrap();
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     let mut record = |ep: Endpoint, body: Value, at: i64| {
         store
             .record(
@@ -1791,7 +1791,7 @@ fn step_9c4_a_mod_is_found_by_a_row_and_show_prints_its_rows() {
     std::fs::create_dir_all(&mock).unwrap();
     let mut index = Index::load(&mock).unwrap();
     index.record_login(USER, "u-search", false, 1, &[]).unwrap();
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     let mut record = |ep: Endpoint, body: Value, at: i64| {
         store
             .record(
@@ -2006,7 +2006,7 @@ fn step_9d_c_the_ranged_family_and_a_flask_at_a_terminal() {
     let scratch = harness::scratch("search-cli");
     let base = scratch.0.clone();
     written(&base);
-    let mut store = Store::open(&account_path(&base.join("mock"), USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&base.join("mock"), USER)).unwrap();
     let item = |id: &str, base: &str, rarity: &str, more: Value| {
         let mut v = json!({ "id": id, "name": "", "typeLine": base, "baseType": base,
                             "rarity": rarity, "frameTypeId": rarity,
@@ -2082,7 +2082,7 @@ fn step_9d_a_the_percentile_of_a_captured_hybrid_at_a_terminal() {
     let scratch = harness::scratch("search-cli");
     let base = scratch.0.clone();
     written(&base);
-    let mut store = Store::open(&account_path(&base.join("mock"), USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&base.join("mock"), USER)).unwrap();
     let property =
         |name: &str, value: &str| json!({ "name": name, "values": [[value, 0]], "displayMode": 0 });
     store
@@ -2312,7 +2312,7 @@ fn step_10_membership_all_at_a_terminal() {
     written(&base);
     // a fetch of Rings that no longer has r2
     let mock = base.join("mock");
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     store
         .record(
             &Endpoint::Stash {
@@ -2421,7 +2421,7 @@ fn step_10_membership_all_at_a_terminal() {
     assert!(shown.lines().any(|l| l.starts_with("removed ")), "{shown}");
     // a tab that left the listing having held nothing: its id under all
     // says so, with no route
-    Store::open(&account_path(&mock, USER))
+    FactsWriter::open(&account_path(&mock, USER))
         .unwrap()
         .record(
             &Endpoint::Stashes {
@@ -2469,7 +2469,7 @@ fn membership_removed_at_a_terminal() {
     written(&base);
     // a fetch of Rings that no longer has r2
     let mock = base.join("mock");
-    let mut store = Store::open(&account_path(&mock, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     store
         .record(
             &Endpoint::Stash {

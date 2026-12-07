@@ -1,8 +1,8 @@
 use super::*;
-use crate::Endpoint;
+use crate::{Endpoint, FactsWriter};
 use serde_json::{Value, json};
 
-fn profile(s: &mut Store) {
+fn profile(s: &mut FactsWriter) {
     s.record(
         &Endpoint::Profile,
         &json!({}),
@@ -17,7 +17,7 @@ fn item(id: &str, name: &str) -> Value {
     json!({ "id": id, "name": name, "typeLine": "Imperial Bow", "baseType": "Imperial Bow", "x": 0, "y": 0 })
 }
 
-fn list_tabs(s: &mut Store, realm: &str, league: &str, tabs: Value, at: i64) {
+fn list_tabs(s: &mut FactsWriter, realm: &str, league: &str, tabs: Value, at: i64) {
     s.record(
         &Endpoint::Stashes {
             realm: realm.into(),
@@ -31,7 +31,7 @@ fn list_tabs(s: &mut Store, realm: &str, league: &str, tabs: Value, at: i64) {
     .unwrap();
 }
 
-fn fetch_tab(s: &mut Store, realm: &str, league: &str, id: &str, items: Vec<Value>, at: i64) {
+fn fetch_tab(s: &mut FactsWriter, realm: &str, league: &str, id: &str, items: Vec<Value>, at: i64) {
     s.record(
         &Endpoint::Stash {
             realm: realm.into(),
@@ -47,7 +47,7 @@ fn fetch_tab(s: &mut Store, realm: &str, league: &str, id: &str, items: Vec<Valu
     .unwrap();
 }
 
-fn list_characters(s: &mut Store, realm: &str, entries: Value, at: i64) {
+fn list_characters(s: &mut FactsWriter, realm: &str, entries: Value, at: i64) {
     s.record(
         &Endpoint::Characters {
             realm: realm.into(),
@@ -60,7 +60,7 @@ fn list_characters(s: &mut Store, realm: &str, entries: Value, at: i64) {
     .unwrap();
 }
 
-fn fetch_character(s: &mut Store, realm: &str, character: Value, at: i64) {
+fn fetch_character(s: &mut FactsWriter, realm: &str, character: Value, at: i64) {
     let name = character["name"].as_str().unwrap().to_string();
     s.record(
         &Endpoint::Character {
@@ -153,7 +153,7 @@ fn ids(items: &[CorpusItem]) -> Vec<&str> {
 /// out.
 #[test]
 fn all_hands_over_the_removed_with_when_each_left_and_live_is_unchanged() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     profile(&mut s);
     list_tabs(&mut s, "pc", "Standard", json!([tab("t1"), tab("t2")]), 10);
     fetch_tab(
@@ -224,7 +224,7 @@ fn all_hands_over_the_removed_with_when_each_left_and_live_is_unchanged() {
 fn a_fetch_landing_mid_read_is_the_next_reads_and_never_this_ones() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("facts.db");
-    let mut a = Store::open(&path).unwrap();
+    let mut a = FactsWriter::open(&path).unwrap();
     profile(&mut a);
     list_tabs(&mut a, "pc", "Standard", json!([tab("t1"), tab("t2")]), 10);
     fetch_tab(
@@ -236,7 +236,7 @@ fn a_fetch_landing_mid_read_is_the_next_reads_and_never_this_ones() {
         20,
     );
     let before = a.revision().unwrap();
-    let mut b = Store::open(&path).unwrap();
+    let mut b = FactsWriter::open(&path).unwrap();
 
     let (header, items) = a
         .read_corpus(RealmScope::All, |header, items| {
@@ -283,7 +283,7 @@ fn a_fetch_landing_mid_read_is_the_next_reads_and_never_this_ones() {
 /// stamp, and a league-less character's items carry none.
 #[test]
 fn a_character_items_league_is_the_listings_and_none_when_the_listing_gave_none() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     profile(&mut s);
     list_characters(
         &mut s,
@@ -346,7 +346,7 @@ fn a_character_items_league_is_the_listings_and_none_when_the_listing_gave_none(
 /// location each, every item read once at its own.
 #[test]
 fn only_live_items_at_live_locations_by_full_coordinate_in_the_scope_asked() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     profile(&mut s);
     list_tabs(&mut s, "pc", "Standard", json!([tab("t1"), tab("t2")]), 10);
     list_tabs(&mut s, "xbox", "Standard", json!([tab("t1")]), 11);
@@ -421,7 +421,7 @@ fn only_live_items_at_live_locations_by_full_coordinate_in_the_scope_asked() {
 
     // The same tab id under two leagues of one realm: two locations, each
     // item read once, at its own league.
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     profile(&mut s);
     for (league, id, at) in [("Standard", "std", 10), ("Hardcore", "hc", 11)] {
         list_tabs(&mut s, "pc", league, json!([tab("t1")]), at);
@@ -442,7 +442,7 @@ fn only_live_items_at_live_locations_by_full_coordinate_in_the_scope_asked() {
 /// list is carried, one that named nothing included.
 #[test]
 fn the_header_tells_folders_orphans_and_empty_listings_as_they_are() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     profile(&mut s);
     let folder = json!({ "id": "f1", "name": "Sale", "type": "Folder",
                              "children": [{ "id": "c1", "name": "Bows", "type": "PremiumStash" }] });
@@ -549,7 +549,7 @@ fn the_header_tells_folders_orphans_and_empty_listings_as_they_are() {
 fn the_revision_moves_with_every_record_and_with_nothing_else() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("facts.db");
-    let mut s = Store::open(&path).unwrap();
+    let mut s = FactsWriter::open(&path).unwrap();
     let empty = s.revision().unwrap();
     assert_eq!((empty.response, empty.facts_version), (0, 10));
     let mut last = empty.response;
@@ -585,7 +585,7 @@ fn the_revision_moves_with_every_record_and_with_nothing_else() {
     assert!(refused.is_err());
     s.rebuild().unwrap();
     drop(s);
-    let mut s = Store::open(&path).unwrap();
+    let mut s = FactsWriter::open(&path).unwrap();
     assert_eq!(s.revision().unwrap().response, last);
     assert_eq!(read_all(&s, RealmScope::All), held);
 
@@ -600,7 +600,7 @@ fn the_revision_moves_with_every_record_and_with_nothing_else() {
 /// outside `record` costs a derivation, never a stale answer).
 #[test]
 fn derived_columns_never_reach_the_read_and_a_bad_body_arrives_as_text() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     profile(&mut s);
     list_tabs(&mut s, "pc", "Standard", json!([tab("t1")]), 10);
     let at = |id: &str, x: i64| {
@@ -638,7 +638,7 @@ fn derived_columns_never_reach_the_read_and_a_bad_body_arrives_as_text() {
 /// snapshots refuse it: the basis names the account (C98).
 #[test]
 fn a_store_with_no_account_on_record_is_refused() {
-    let s = Store::open_memory().unwrap();
+    let s = FactsWriter::open_memory().unwrap();
     let err = s
         .read_corpus(RealmScope::All, |_, _| Ok(()))
         .unwrap_err()
@@ -669,7 +669,7 @@ fn a_store_with_no_account_on_record_is_refused() {
 /// body kept) are each left out and fail nothing. No body, no game.
 #[test]
 fn c188_the_header_gives_each_realms_newest_release_its_live_characters_state() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     profile(&mut s);
     let character = |id: &str, version: Value| json!({ "id": id, "name": id, "league": "Standard", "metadata": { "version": version } });
     let names = |ids: &[&str]| {
@@ -761,7 +761,7 @@ fn c188_a_release_is_a_versions_first_two_numbers() {
 /// under the live read and the read of all, a removed item's too.
 #[test]
 fn the_read_hands_each_items_note_as_the_pricing_read_does() {
-    let mut s = Store::open_memory().unwrap();
+    let mut s = FactsWriter::open_memory().unwrap();
     profile(&mut s);
     list_tabs(&mut s, "pc", "Standard", json!([tab("t1")]), 10);
     let mut priced = item("a", "Priced");

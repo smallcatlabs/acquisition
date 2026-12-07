@@ -119,16 +119,19 @@ async fn a_quote_with_no_daemon_is_the_one_note() {
         .unwrap()
         .record_login("Alice#1234", "u-q", false, 1, &[])
         .unwrap();
-    acquisition_store::Store::open(&acquisition_store::index::account_path(&dir, "Alice#1234"))
-        .unwrap()
-        .record(
-            &acquisition_store::Endpoint::Profile,
-            &json!({}),
-            200,
-            &json!({ "uuid": "u-q", "name": "Alice#1234" }),
-            1,
-        )
-        .unwrap();
+    acquisition_store::FactsWriter::open(&acquisition_store::index::account_path(
+        &dir,
+        "Alice#1234",
+    ))
+    .unwrap()
+    .record(
+        &acquisition_store::Endpoint::Profile,
+        &json!({}),
+        200,
+        &json!({ "uuid": "u-q", "name": "Alice#1234" }),
+        1,
+    )
+    .unwrap();
     let account = frontend.account(None).unwrap();
     account
         .set_policy(
@@ -894,7 +897,7 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
     let twin_file = twin_file.trim_end_matches(".db").to_string();
     assert_ne!(twin_file, "Alice_1234", "the twin has a file of its own");
     let store_file = acquisition_store::index::account_path(&mock, PLANTED_USER);
-    acquisition_store::Store::open(&store_file)
+    acquisition_store::FactsWriter::open(&store_file)
         .unwrap()
         .record(
             &acquisition_store::Endpoint::Profile,
@@ -1494,7 +1497,7 @@ mod kept {
     use acquisition_store::backup::sqlite_files;
     use acquisition_store::corpus::{Membership, RealmScope};
     use acquisition_store::index::account_path;
-    use acquisition_store::{Annotations, Index, Store};
+    use acquisition_store::{Annotations, FactsWriter, Index, Store};
     use acquisition_verbs::backup::{self as kept, Held};
     use acquisition_verbs::{Account, Door, Frontend};
     use serde_json::{Value, json};
@@ -1736,7 +1739,7 @@ mod kept {
         assert_eq!(files_in(&dir), as_made, "the restore wrote to the backup");
         let facts = account_path(&s.mock, seeded::ALICE);
         assert_eq!(version(&facts), 9, "put back as it was made");
-        drop(Store::open(&facts).unwrap());
+        drop(FactsWriter::open(&facts).unwrap());
         assert_eq!(held_now(&s.mock), before);
     }
 
@@ -2050,11 +2053,11 @@ fn over_the_seeded_world_each_place_counts_what_its_request_matches() {
     use acquisition_search::answer::{Request, Rows, Shape, View};
     use acquisition_search::places::{Asking, HeldPlaces, Kind, Place, Places, Reading};
     use acquisition_store::index::account_path;
-    use acquisition_store::{Annotations, Store};
+    use acquisition_store::{Annotations, FactsWriter};
     use serde_json::Value;
     let root = tempfile::tempdir().unwrap();
     let mock = seeded::Seeded::owner().write(root.path(), 1_000_000);
-    let store = Store::open(&account_path(&mock, seeded::ALICE)).unwrap();
+    let store = FactsWriter::open(&account_path(&mock, seeded::ALICE)).unwrap();
     let intent = Annotations::open_for(&mock, seeded::ALICE_UUID).unwrap();
     let holder = Holder::new();
     let at = Reading {

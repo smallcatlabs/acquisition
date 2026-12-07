@@ -24,7 +24,7 @@ use std::time::Instant;
 
 use acquisition_search::answer::{Request, Scope};
 use acquisition_search::{Holder, Realm};
-use acquisition_store::{Annotations, Endpoint, Index, Store};
+use acquisition_store::{Annotations, Endpoint, FactsWriter, Index};
 use serde_json::{Value, json};
 
 /// Even, so the last landing is the tab whole.
@@ -64,7 +64,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!("{} does not hold one account", mock.display()).into());
     };
     let uuid = account.uuid.as_deref().ok_or("the account has no uuid")?;
-    let mut store = Store::open(&account.facts_path(&mock))?;
+    let mut store = FactsWriter::open(&account.facts_path(&mock))?;
     let intent = Annotations::open_memory_for(uuid)?;
     let (id, whole) = first_tab(&responses)?;
     let mut short = whole.clone();

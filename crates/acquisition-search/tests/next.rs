@@ -502,7 +502,7 @@ fn a_file_deleted_and_refetched_to_the_same_revision_is_another_basis() {
         for suffix in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
         }
-        let mut s = acquisition_store::Store::open(&path).unwrap();
+        let mut s = acquisition_store::FactsWriter::open(&path).unwrap();
         s.record(
             &acquisition_store::Endpoint::Profile,
             &json!({}),

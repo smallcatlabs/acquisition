@@ -16,7 +16,7 @@ use std::path::Path;
 
 use acquisition_plan::RefreshPlan;
 use acquisition_store::index::account_path;
-use acquisition_store::{Endpoint, Index, Store};
+use acquisition_store::{Endpoint, FactsWriter, Index};
 use harness::Mcp;
 use serde_json::{Value, json};
 
@@ -35,7 +35,7 @@ fn seed_ggg_account(base: &Path) {
     let at = harness::now();
     let mut index = Index::load(&dir).unwrap();
     index.record_login(USER, UUID, false, at, &[]).unwrap();
-    let mut store = Store::open(&account_path(&dir, USER)).unwrap();
+    let mut store = FactsWriter::open(&account_path(&dir, USER)).unwrap();
     store
         .record(
             &Endpoint::Profile,

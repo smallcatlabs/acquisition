@@ -4777,7 +4777,7 @@ pub fn trade_realm(trade: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use acquisition_store::{Annotations, Endpoint, Store};
+    use acquisition_store::{Annotations, Endpoint, FactsWriter};
     use serde_json::{Value, json};
 
     use super::{Request, matching};
@@ -4792,7 +4792,7 @@ mod tests {
     /// part, and the middle run's after its match in none either.
     #[test]
     fn the_parts_are_counted_through_the_first_match_and_no_further() {
-        let mut s = Store::open_memory().unwrap();
+        let mut s = FactsWriter::open_memory().unwrap();
         s.record(
             &Endpoint::Profile,
             &json!({}),

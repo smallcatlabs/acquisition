@@ -5,7 +5,7 @@
 //!
 //! Rulings: `decisions/store.md`, `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
 //!
-//! The daemon's part in the facts is [`Store::record`] (endpoint, params,
+//! The daemon's part in the facts is [`FactsWriter::record`] (endpoint, params,
 //! status, body) and one read, the stored listing a stash job is judged
 //! against at submit (C164). It never looks inside a body. Inside this
 //! crate, a body is kept
@@ -20,7 +20,7 @@
 //!
 //! An item's columns (`name`, `type_line`, …) come from its row's own
 //! `json`, so a wrong extraction is repaired by re-extracting them
-//! ([`Store::rebuild`]), never by refetching. A tab's or a character's
+//! ([`FactsWriter::rebuild`]), never by refetching. A tab's or a character's
 //! columns are not re-extracted (issue #393).
 //!
 //! Facts are one of four layers (C34); intent, irreplaceable local state
@@ -57,7 +57,7 @@
 //!
 //! # Ingest
 //!
-//! What [`Store::record`] does with a response (the boundary properties
+//! What [`FactsWriter::record`] does with a response (the boundary properties
 //! are the registry's decisions; the tests are the spec):
 //!
 //! Item membership is per
@@ -236,7 +236,7 @@ const SCHEMA: &str = include_str!("schema.sql");
 /// (`snapshot::BodyFields`) and each location's digest of its live item
 /// rows, with the triggers that null it (`digest.rs`).
 ///
-/// The migration in `Store::init` reruns the schema's `CREATE ... IF NOT
+/// The migration in `FactsWriter::init` reruns the schema's `CREATE ... IF NOT
 /// EXISTS`, which adds no column to a table that exists: a new column is
 /// an entry of [`ADDED_COLUMNS`] and a bump of this version, and one that
 /// changes what a basis read returns keeps the revision's rules
@@ -1260,6 +1260,13 @@ pub(crate) fn parse_now(
     }
 }
 
+/// An account's facts, read: every method reads the facts file and none
+/// can alter it (C193, a frontend reads the facts through a type that
+/// cannot write them). What it writes is other files: the backup's
+/// [`Store::export`], and what readers keep beside the facts (C212,
+/// `derived.rs`). [`Store::open_read_only`] gives it a read-only
+/// connection as well; [`FactsWriter`] holds one over its own writing
+/// connection and reads through it.
 pub struct Store {
     conn: Connection,
     path: PathBuf,
@@ -1267,6 +1274,29 @@ pub struct Store {
     /// (`derived.rs`): opened by the first call that has it, and asked
     /// for again by the next where one could not.
     derived: std::cell::RefCell<Option<derived::Derived>>,
+}
+
+/// C193 (a frontend reads the facts through a type that cannot write
+/// them): the facts' writer, the one type whose methods alter a facts
+/// file. It makes the file and migrates it ([`FactsWriter::open`]),
+/// records a response into it ([`FactsWriter::record`]), re-extracts its
+/// columns ([`FactsWriter::rebuild`]) and checkpoints its log
+/// ([`FactsWriter::checkpoint`]). The daemon holds one for its ingest,
+/// and the verbs' writing door opens one to make, migrate or rebuild a
+/// file; no frontend's source names it (`tools/arch-check.sh`, the door
+/// grep). It reads as a [`Store`] does, through the one connection it
+/// writes on, so a memory store's reader is the database its writer
+/// filled.
+pub struct FactsWriter {
+    store: Store,
+}
+
+impl std::ops::Deref for FactsWriter {
+    type Target = Store;
+
+    fn deref(&self) -> &Store {
+        &self.store
+    }
 }
 
 /// What a WAL checkpoint did: whether a reader kept it from finishing,
@@ -1386,16 +1416,6 @@ pub(crate) fn checkpoint(conn: &Connection) -> Result<Checkpoint> {
 }
 
 impl Store {
-    pub fn open(path: &Path) -> Result<Store> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
-        }
-        let conn = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
-        // A connection setting, not a file write.
-        conn.busy_timeout(store_wait())?;
-        Self::init(conn, path.to_path_buf())
-    }
-
     /// C124 (a read never migrates): the store's read-only door, for a
     /// tool that presents itself as a read and is neither `acq` nor the
     /// daemon (the owner-run examples). The file is opened with SQLite's
@@ -1403,22 +1423,19 @@ impl Store {
     /// pragma write is made, only the busy timeout (a connection setting:
     /// a daemon may be writing). A file at any version but this build's
     /// is refused with [`SchemaNotCurrent`] and left as it was found;
-    /// migration is [`Store::open`]'s, which `acq` and the daemon use. A
-    /// WAL file's `-wal` and `-shm` may be created beside it, as for any
-    /// reader; the file itself is not written. Every write of a fact
-    /// through the handle fails as SQLite's read-only refusal. What a
-    /// reader derived it keeps through this door as through the other
-    /// (C212): the kept file is another file, beside this one.
+    /// migration is [`FactsWriter::open`]'s, which the daemon and the
+    /// verbs' writing door use. A WAL file's `-wal` and `-shm` may be
+    /// created beside it, as for any reader; the file itself is not
+    /// written: the handle has no method that writes a fact, and its
+    /// connection is SQLite's read-only one. What a reader derived it
+    /// keeps through this door as through the other (C212): the kept file
+    /// is another file, beside this one.
     pub fn open_read_only(path: &Path) -> Result<Store> {
         Ok(Store {
             conn: read_only_connection(path, FACT_SCHEMA_VERSION)?,
             path: path.to_path_buf(),
             derived: Default::default(),
         })
-    }
-
-    pub fn open_memory() -> Result<Store> {
-        Self::init(Connection::open_in_memory()?, PathBuf::from(":memory:"))
     }
 
     /// The facts' backup (C201, the history in an account's facts is state
@@ -1439,10 +1456,35 @@ impl Store {
         Ok(account_uuids_in(&self.conn)?)
     }
 
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl FactsWriter {
+    /// The writing open: the file made where none stands, migrated from
+    /// the released format where it is older, and refused, as found,
+    /// where it is newer than this build or older than that format.
+    pub fn open(path: &Path) -> Result<FactsWriter> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+        }
+        let conn = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
+        // A connection setting, not a file write.
+        conn.busy_timeout(store_wait())?;
+        Self::init(conn, path.to_path_buf())
+    }
+
+    /// A facts store in memory, made as [`FactsWriter::open`] makes a
+    /// file: a test's.
+    pub fn open_memory() -> Result<FactsWriter> {
+        Self::init(Connection::open_in_memory()?, PathBuf::from(":memory:"))
+    }
+
     /// The open on a connection whose busy policy the caller has set:
-    /// [`Store::open`]'s timeout, or a test's busy handler, which observes
-    /// the wait the migration's lock makes.
-    fn init(mut conn: Connection, path: PathBuf) -> Result<Store> {
+    /// [`FactsWriter::open`]'s timeout, or a test's busy handler, which
+    /// observes the wait the migration's lock makes.
+    fn init(mut conn: Connection, path: PathBuf) -> Result<FactsWriter> {
         // The version gate before any pragma that writes (as
         // `Annotations::prepare` orders it): a file stamped newer than
         // this build is refused exactly as found, where `ensure_wal`
@@ -1470,11 +1512,7 @@ impl Store {
         ensure_wal(&conn, store_wait())?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         if found == FACT_SCHEMA_VERSION {
-            return Ok(Store {
-                conn,
-                path,
-                derived: Default::default(),
-            });
+            return Ok(FactsWriter::over(conn, path));
         }
         // Creation and the one migration, from the released format,
         // serialize under one immediate transaction: two processes opening
@@ -1500,11 +1538,18 @@ impl Store {
             _ => migrate(&tx)?,
         }
         tx.commit()?;
-        Ok(Store {
-            conn,
-            path,
-            derived: Default::default(),
-        })
+        Ok(FactsWriter::over(conn, path))
+    }
+
+    /// The writer over an opened connection on the file at `path`.
+    fn over(conn: Connection, path: PathBuf) -> FactsWriter {
+        FactsWriter {
+            store: Store {
+                conn,
+                path,
+                derived: Default::default(),
+            },
+        }
     }
 
     /// Checkpoint the write-ahead log into the file and truncate it
@@ -1517,14 +1562,8 @@ impl Store {
     /// calls this on its way out. Best effort: a reader mid-transaction
     /// leaves pages behind, reported in the result, never an error.
     pub fn checkpoint(&self) -> Result<Checkpoint> {
-        checkpoint(&self.conn)
+        checkpoint(&self.store.conn)
     }
-
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-
-    // ---- the write side (daemon) ----------------------------------------
 
     /// Record one API response at time `at` (unix seconds). One transaction
     /// per response: the envelope, every lifted item, and the events the
@@ -1542,10 +1581,10 @@ impl Store {
     ) -> Result<Ingest> {
         // IMMEDIATE, as the annotations writer does: the write lock is
         // taken before the ingest's first read, so a second writer on the
-        // file (`acq store rebuild` or `import` beside a daemon) waits
-        // under the busy timeout instead of failing this one's upgrade
-        // from read to write.
+        // file waits under the busy timeout instead of failing this one's
+        // upgrade from read to write.
         let tx = self
+            .store
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         match Self::record_in(&tx, endpoint, params, status, body, at) {
@@ -1561,12 +1600,13 @@ impl Store {
                         // C145: a refusal whose evidence cannot be kept is
                         // still the refusal, never the storage error.
                         let kept = self
+                            .store
                             .conn
                             .execute(
                                 "INSERT INTO refused (endpoint, params, fetched_at, status, reason, body) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                                 params![endpoint.name(), params.to_string(), at, status, reason, body.to_string()],
                             )
-                            .map(|_| self.conn.last_insert_rowid());
+                            .map(|_| self.store.conn.last_insert_rowid());
                         Err(MalformedBody {
                             kept: kept.as_ref().ok().copied(),
                             not_kept: kept.is_err(),
@@ -2177,6 +2217,60 @@ impl Store {
         Ok(ingest)
     }
 
+    /// Re-extract the item columns from each item row's own `json`: the
+    /// nine (`name`, `type_line`, `base_type`, `rarity`, `stack_size`,
+    /// `x`, `y`, `w`, `h`), and the note's four, unmade on every row and
+    /// made again by the one fill (`snapshot::BodyFields`): the repair for
+    /// a wrong extraction, never a refetch. A tab's or a
+    /// character's columns are not re-extracted (issue #393). Every
+    /// location's digest is recomputed before the commit. It writes no
+    /// response, so the revision does not advance; none of these columns
+    /// is one the search read hands over (`corpus.rs`), though a digest
+    /// over a column it re-extracted differently moves.
+    pub fn rebuild(&mut self) -> Result<usize> {
+        // IMMEDIATE, as `record`: it reads every row before it writes.
+        let tx = self
+            .store
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let rows: Vec<(String, String)> = {
+            let mut stmt = tx.prepare("SELECT id, json FROM items")?;
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<Result<_, _>>()?
+        };
+        let n = rows.len();
+        for (id, json) in rows {
+            let v: Value = serde_json::from_str(&json)?;
+            let c = Columns::of(&v);
+            tx.execute(
+                "UPDATE items SET name = ?2, type_line = ?3, base_type = ?4, rarity = ?5, stack_size = ?6, x = ?7, y = ?8, w = ?9, h = ?10 WHERE id = ?1",
+                params![id, c.name, c.type_line, c.base_type, c.rarity, c.stack_size, c.x, c.y, c.w, c.h],
+            )?;
+        }
+        tx.execute_batch(
+            "UPDATE items SET note = NULL, note_unread = NULL, inventory_id = NULL, inventory_id_unread = NULL;",
+        )?;
+        snapshot::BodyFields::fill(&tx)?;
+        tx.execute_batch(
+            "UPDATE tabs SET items_digest = NULL; UPDATE characters SET items_digest = NULL;",
+        )?;
+        digest::settle(&tx)?;
+        tx.commit()?;
+        // what readers kept was derived from what this re-extracted
+        // (`derived.rs`): dropped, and derived again by whoever next
+        // reads; or the rebuild says that it could not, since dropping
+        // them is what a person runs it for
+        self.dropped().map_err(|e| {
+            e.context(format!(
+                "the columns of {n} items were re-extracted, but what searches kept of the items \
+                 could not be dropped"
+            ))
+        })?;
+        Ok(n)
+    }
+}
+
+impl Store {
     // ---- the read side (frontends) ---------------------------------------
 
     /// How many bodies `record` refused as malformed: every one on
@@ -2581,57 +2675,6 @@ impl Store {
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
-    }
-
-    /// Re-extract the item columns from each item row's own `json`: the
-    /// nine (`name`, `type_line`, `base_type`, `rarity`, `stack_size`,
-    /// `x`, `y`, `w`, `h`), and the note's four, unmade on every row and
-    /// made again by the one fill (`snapshot::BodyFields`): the repair for
-    /// a wrong extraction, never a refetch. A tab's or a
-    /// character's columns are not re-extracted (issue #393). Every
-    /// location's digest is recomputed before the commit. It writes no
-    /// response, so the revision does not advance; none of these columns
-    /// is one the search read hands over (`corpus.rs`), though a digest
-    /// over a column it re-extracted differently moves.
-    pub fn rebuild(&mut self) -> Result<usize> {
-        // IMMEDIATE, as `record`: it reads every row before it writes.
-        let tx = self
-            .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let rows: Vec<(String, String)> = {
-            let mut stmt = tx.prepare("SELECT id, json FROM items")?;
-            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
-            rows.collect::<Result<_, _>>()?
-        };
-        let n = rows.len();
-        for (id, json) in rows {
-            let v: Value = serde_json::from_str(&json)?;
-            let c = Columns::of(&v);
-            tx.execute(
-                "UPDATE items SET name = ?2, type_line = ?3, base_type = ?4, rarity = ?5, stack_size = ?6, x = ?7, y = ?8, w = ?9, h = ?10 WHERE id = ?1",
-                params![id, c.name, c.type_line, c.base_type, c.rarity, c.stack_size, c.x, c.y, c.w, c.h],
-            )?;
-        }
-        tx.execute_batch(
-            "UPDATE items SET note = NULL, note_unread = NULL, inventory_id = NULL, inventory_id_unread = NULL;",
-        )?;
-        snapshot::BodyFields::fill(&tx)?;
-        tx.execute_batch(
-            "UPDATE tabs SET items_digest = NULL; UPDATE characters SET items_digest = NULL;",
-        )?;
-        digest::settle(&tx)?;
-        tx.commit()?;
-        // what readers kept was derived from what this re-extracted
-        // (`derived.rs`): dropped, and derived again by whoever next
-        // reads; or the rebuild says that it could not, since dropping
-        // them is what a person runs it for
-        self.dropped().map_err(|e| {
-            e.context(format!(
-                "the columns of {n} items were re-extracted, but what searches kept of the items \
-                 could not be dropped"
-            ))
-        })?;
-        Ok(n)
     }
 
     /// Item annotations whose item this fact store no longer has live
