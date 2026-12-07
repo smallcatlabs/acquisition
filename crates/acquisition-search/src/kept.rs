@@ -733,6 +733,7 @@ mod tests {
                 SiteGap::NoteSkip,
                 SiteGap::TabRatio,
                 SiteGap::TabSkip,
+                SiteGap::TabInvalid,
                 SiteGap::Substash,
                 SiteGap::Uncovered,
             ]

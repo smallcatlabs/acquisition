@@ -130,6 +130,17 @@ fn cases<'a>(texts: &'a Texts) -> Vec<Case<'a>> {
             site: Site::None,
             rule: Rule::CurrencyStack,
         },
+        // a stack that is Stackable Currency and another class too (the
+        // Divine Vessel, a map fragment as well) goes on, undecided
+        Case {
+            of: Rule::CurrencyStack,
+            what: "t26: a stack of Stackable Currency and of another class too goes on to the other stacks",
+            facts: with(public(plain_tab, Note::Absent), &|f| {
+                f.stack = stack(&["Map Fragments", STACKABLE_CURRENCY])
+            }),
+            site: undecided(Undecided::Stack),
+            rule: Rule::OtherStack,
+        },
         // 5, the capture's incubator: taken as an item from here on
         Case {
             of: Rule::ShownStack,
@@ -229,11 +240,25 @@ fn cases<'a>(texts: &'a Texts) -> Vec<Case<'a>> {
         },
         // 10
         Case {
-            of: Rule::TabSkip,
+            of: Rule::TabSkipOrInvalid,
             what: "an item in a tab named ~skip is undecided",
             facts: public(&texts.skip_tab, Note::Absent),
             site: undecided(Undecided::TabSkip),
-            rule: Rule::TabSkip,
+            rule: Rule::TabSkipOrInvalid,
+        },
+        Case {
+            of: Rule::TabSkipOrInvalid,
+            what: "an item in a tab whose name is a price that does not read, and no ratio, is undecided",
+            facts: public(&texts.invalid_tab, Note::Absent),
+            site: undecided(Undecided::TabInvalid),
+            rule: Rule::TabSkipOrInvalid,
+        },
+        Case {
+            of: Rule::TabSkipOrInvalid,
+            what: "an item with its own valid note in a tab whose name is a price that does not read is undecided",
+            facts: public(&texts.invalid_tab, Note::Read(&texts.price_note)),
+            site: undecided(Undecided::TabInvalid),
+            rule: Rule::TabSkipOrInvalid,
         },
         // 11
         Case {
@@ -287,6 +312,7 @@ struct Texts {
     plain_tab: GamePrice,
     priced_tab: GamePrice,
     skip_tab: GamePrice,
+    invalid_tab: GamePrice,
     price_note: GamePrice,
     ratio_note: GamePrice,
     skip_note: GamePrice,
@@ -299,6 +325,7 @@ fn texts() -> Texts {
         plain_tab: name("Sale"),
         priced_tab: name("~price 4554 chaos"),
         skip_tab: name("~skip"),
+        invalid_tab: name("~price chaos"),
         price_note: note("~price 1999 chaos"),
         ratio_note: note("~price 3/1 chaos"),
         skip_note: note("~skip"),
@@ -388,6 +415,7 @@ fn c117_the_rows_order_is_held_where_it_changes_an_answer() {
     let skip_note_ratio_tab = in_ratio_tab(Note::Read(&texts.skip_note));
     let skip_named_unique = in_substash(UNIQUE_TAB, &texts.skip_tab);
     let map_page = in_substash("MapStash", &texts.priced_tab);
+    let invalid_named_unique = in_substash(UNIQUE_TAB, &texts.invalid_tab);
     let unread_in_ratio_tab = in_ratio_tab(Note::Unread);
     for (a, b, facts, site) in [
         (
@@ -421,10 +449,16 @@ fn c117_the_rows_order_is_held_where_it_changes_an_answer() {
             Site::Undecided(Undecided::NoteSkip),
         ),
         (
-            Rule::TabSkip,
+            Rule::TabSkipOrInvalid,
             Rule::Substash,
             &skip_named_unique,
             Site::Undecided(Undecided::TabSkip),
+        ),
+        (
+            Rule::TabSkipOrInvalid,
+            Rule::Substash,
+            &invalid_named_unique,
+            Site::Undecided(Undecided::TabInvalid),
         ),
         (
             Rule::Substash,
@@ -507,6 +541,36 @@ fn c117_the_facts_are_read_from_the_game_side() {
         }
     );
     assert_eq!(facts.note, Note::Absent);
+    // a ratio is a price the game side calls invalid, typed apart, so the
+    // ratio row answers it and the row of a name that does not read never
+    // meets it
+    assert_eq!(
+        of(&facts),
+        Ruled {
+            site: Site::None,
+            rule: Rule::TabRatio
+        }
+    );
+    let unreadable = side("~price chaos", Some(true), None, false);
+    let facts = Facts::of(Realm::Pc, &tab, None, &unreadable, false, Stack::No).unwrap();
+    assert!(
+        matches!(
+            facts.place,
+            Place::Tab {
+                name: TabName::Read(GamePrice::Invalid { .. }),
+                ..
+            }
+        ),
+        "{:?}",
+        facts.place
+    );
+    assert_eq!(
+        of(&facts),
+        Ruled {
+            site: Site::Undecided(Undecided::TabInvalid),
+            rule: Rule::TabSkipOrInvalid
+        }
+    );
     let unread = side("Sale", Some(true), None, true);
     let facts = Facts::of(Realm::Pc, &tab, None, &unread, false, Stack::No).unwrap();
     assert_eq!(facts.note, Note::Unread);

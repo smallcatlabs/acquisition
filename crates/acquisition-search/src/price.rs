@@ -160,6 +160,7 @@ pub enum SiteGap {
     NoteSkip,
     TabRatio,
     TabSkip,
+    TabInvalid,
     Substash,
     /// No listing state covers the item's place.
     Uncovered,
@@ -177,6 +178,7 @@ impl SiteGap {
             Undecided::NoteSkip => SiteGap::NoteSkip,
             Undecided::TabRatio => SiteGap::TabRatio,
             Undecided::TabSkip => SiteGap::TabSkip,
+            Undecided::TabInvalid => SiteGap::TabInvalid,
             Undecided::Substash => SiteGap::Substash,
         }
     }
@@ -199,6 +201,7 @@ impl SiteGap {
             | SiteGap::NoteSkip
             | SiteGap::TabRatio
             | SiteGap::TabSkip
+            | SiteGap::TabInvalid
             | SiteGap::Substash => {
                 "a refresh will not help: what the site's item search shows of such an item was never read"
             }
@@ -1083,4 +1086,5 @@ crate::kept::keep_enum!(SiteGap {
     TabSkip = 7,
     Substash = 8,
     Uncovered = 9,
+    TabInvalid = 10,
 });

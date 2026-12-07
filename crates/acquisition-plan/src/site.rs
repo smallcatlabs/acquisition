@@ -26,7 +26,7 @@
 //!   last fetched, and to PoE1's three realms alike, one site serving them
 //!   (T4). PoE2's site was not read.
 //! - **A stack is told by its class**, which the caller supplies: a
-//!   stack of the class [`STACKABLE_CURRENCY`] is on the bulk exchange and
+//!   stack whose every class is [`STACKABLE_CURRENCY`] is on the bulk exchange and
 //!   not the item search (T26); a stack of a class the committed capture
 //!   shows on the item search ([`SHOWN_STACKS`]) is taken as any item from
 //!   there on; any other stack is undecided (Q10).
@@ -106,6 +106,9 @@ pub enum Undecided {
     TabRatio,
     /// The tab's name is `~skip`.
     TabSkip,
+    /// The tab's name starts as a price and does not read, and is no
+    /// ratio.
+    TabInvalid,
     /// The item is in a substash whose tab is not a unique tab with a
     /// valid price in its name.
     Substash,
@@ -113,7 +116,7 @@ pub enum Undecided {
 
 impl Undecided {
     /// Every reason, in the order of the rows that give them.
-    pub const ALL: [Undecided; 9] = [
+    pub const ALL: [Undecided; 10] = [
         Undecided::Realm,
         Undecided::Stack,
         Undecided::StackUnread,
@@ -122,6 +125,7 @@ impl Undecided {
         Undecided::NoteSkip,
         Undecided::TabRatio,
         Undecided::TabSkip,
+        Undecided::TabInvalid,
         Undecided::Substash,
     ];
 
@@ -145,6 +149,9 @@ impl Undecided {
             }
             Undecided::TabSkip => {
                 "the tab's name is ~skip, and what the item search shows of its items was never read"
+            }
+            Undecided::TabInvalid => {
+                "the tab's name starts as a price the site cannot read, and what the item search shows of its items was never read"
             }
             Undecided::Substash => {
                 "the item is in a page of a special tab, and the item search was read only for a unique tab priced in its name"
@@ -270,8 +277,9 @@ pub enum Rule {
     NotPublic,
     /// 3. Socketed in another item: `none` (T26).
     Socketed,
-    /// 4. A stack of the class Stackable Currency: `none` (T26, the
-    ///    Scroll of Wisdom).
+    /// 4. A stack whose every class is Stackable Currency: `none` (T26,
+    ///    the Scroll of Wisdom). A stack that is another class too goes
+    ///    on, to the other stacks' row.
     CurrencyStack,
     /// 5. A stack of a class the capture shows on the item search: taken
     ///    as an item by the rows below.
@@ -285,8 +293,10 @@ pub enum Rule {
     /// 9. The tab's name a ratio: `none` where the item has no note,
     ///    undecided where it has one the site shows as no price (T11).
     TabRatio,
-    /// 10. The tab's name `~skip`: undecided.
-    TabSkip,
+    /// 10. The tab's name `~skip`, or a price that does not read and is
+    ///     no ratio: undecided, whatever the item's note (T11's invalid
+    ///     tab price was seen for a ratio alone).
+    TabSkipOrInvalid,
     /// 11. A substash whose tab is not a unique tab with a valid price in
     ///     its name: undecided.
     Substash,
@@ -305,7 +315,7 @@ pub const RULES: [Rule; 12] = [
     Rule::NoteUnread,
     Rule::NoteRatioOrSkip,
     Rule::TabRatio,
-    Rule::TabSkip,
+    Rule::TabSkipOrInvalid,
     Rule::Substash,
     Rule::Otherwise,
 ];
@@ -334,7 +344,11 @@ impl Rule {
             },
             Rule::Socketed => facts.socketed.then_some(Step::Is(Site::None)),
             Rule::CurrencyStack => match &facts.stack {
-                Stack::Of(classes) if classes.contains(&STACKABLE_CURRENCY) => none,
+                Stack::Of(classes)
+                    if !classes.is_empty() && classes.iter().all(|c| *c == STACKABLE_CURRENCY) =>
+                {
+                    none
+                }
                 Stack::Of(_) | Stack::No | Stack::Unread => None,
             },
             Rule::ShownStack => match &facts.stack {
@@ -380,11 +394,17 @@ impl Rule {
                 },
                 (Place::Tab { .. } | Place::Character, _) => None,
             },
-            Rule::TabSkip => match facts.place {
+            Rule::TabSkipOrInvalid => match facts.place {
                 Place::Tab {
                     name: TabName::Read(GamePrice::Skip),
                     ..
                 } => undecided(Undecided::TabSkip),
+                // a ratio is typed apart (`TabName::Ratio`), so what is
+                // invalid here is no ratio
+                Place::Tab {
+                    name: TabName::Read(GamePrice::Invalid { .. }),
+                    ..
+                } => undecided(Undecided::TabInvalid),
                 Place::Tab { .. } | Place::Character => None,
             },
             Rule::Substash => match &facts.place {
