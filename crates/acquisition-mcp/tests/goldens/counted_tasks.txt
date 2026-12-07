@@ -5,22 +5,22 @@ task  door  calls  refused  bytes    polled  answer
 0     mcp   2      0        44000    no      the first turn
 1     cli   5      1        5000     no      reached over 2 answers
 1     mcp   5      2        6500     no      reached over 2 answers
-2     cli   4      1        39000    no      reached
-2     mcp   4      1        38000    no      reached
-3     cli   6      2        39000    no      reached
-3     mcp   5      2        33000    no      reached
+2     cli   4      1        41000    no      reached
+2     mcp   4      1        40000    no      reached
+3     cli   6      2        41000    no      reached
+3     mcp   5      2        35000    no      reached
 4     cli   4      1        5100     no      reached
 4     mcp   3      1        8500     no      reached
-5     cli   6      1        41000    no      reached
-5     mcp   4      1        31000    no      reached
+5     cli   6      1        42000    no      reached
+5     mcp   4      1        32000    no      reached
 6     cli   9      1        4100     no      reached
 6     mcp   12     1        20000    yes     reached
 7     cli   1      0        950      no      missed: Hardcore, 1 item; got: Standard, 1 item
 7     mcp   1      0        2600     no      missed: Hardcore, 1 item; got: Standard, 1 item
-8     cli   5      2        39000    no      reached
-8     mcp   5      2        39000    no      reached
-9     cli   7      1        44000    no      reached
-9     mcp   4      1        29000    no      reached
+8     cli   5      2        41000    no      reached
+8     mcp   5      2        41000    no      reached
+9     cli   7      1        46000    no      reached
+9     mcp   4      1        31000    no      reached
 10    cli   3      1        6200     no      reached
 10    mcp   2      1        5800     no      reached
 
@@ -47,28 +47,28 @@ task  door  calls  refused  bytes    polled  answer
 
 ## 2 cli: Which items have at least 90 life in all? wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
            13000  acq search --help
-           24000  acq search --describe fields
+           26000  acq search --describe fields
   refused    290  acq search 'pseudo.total_life>=90'
             2300  acq --account 'Alice#1234' search 'pseudo.total_life>=90'
 
 ## 2 mcp: Which items have at least 90 life in all? wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
   refused   1000  search {}
-            7100  search {"scope":{"account":"Alice#1234"}}
-           25000  describe {"names":["fields"]}
+            7200  search {"scope":{"account":"Alice#1234"}}
+           27000  describe {"names":["fields"]}
             5100  search {"query":{"text":"pseudo.total_life>=90"},"scope":{"account":"Alice#1234"}}
 
 ## 3 cli: What is in my tab Rings? wanted: Doom Loop in Rings; Rune Coil in Rings
   refused    210  acq tabs
              940  acq --account 'Alice#1234' tabs
            13000  acq search --help
-           24000  acq search --describe fields
+           26000  acq search --describe fields
   refused    180  acq --account 'Alice#1234' search tab=Rings
             1400  acq --account 'Alice#1234' search --realm pc tab=Rings
 
 ## 3 mcp: What is in my tab Rings? wanted: Doom Loop in Rings; Rune Coil in Rings
   refused    960  tabs {}
             3300  tabs {"account":"Alice#1234"}
-           25000  describe {"names":["fields"]}
+           27000  describe {"names":["fields"]}
   refused    760  search {"query":{"text":"tab=Rings"},"scope":{"account":"Alice#1234"}}
             3000  search {"scope":{"account":"Alice#1234","realm":"pc","membership":"live"},"query":{"text":"tab=Rings"},"view":{"rows":{}}}
 
@@ -86,13 +86,13 @@ task  door  calls  refused  bytes    polled  answer
 ## 5 cli: Show me my Kaom's Heart whole wanted: Kaom's Heart, +500 to maximum Life; Kaom's Heart, its sockets R-R-G B
             2500  acq show --help
            13000  acq search --help
-           24000  acq search --describe fields
+           26000  acq search --describe fields
   refused    180  acq --account 'Alice#1234' search 'name="Kaom'\''s Heart"'
             1200  acq --account 'Alice#1234' search --realm all 'name="Kaom'\''s Heart"'
              740  acq --account 'Alice#1234' show kaom
 
 ## 5 mcp: Show me my Kaom's Heart whole wanted: Kaom's Heart, +500 to maximum Life; Kaom's Heart, its sockets R-R-G B
-           25000  describe {"names":["fields"]}
+           27000  describe {"names":["fields"]}
   refused    810  search {"query":{"text":"name=\"Kaom's Heart\""},"scope":{"account":"Alice#1234"}}
             2700  search {"scope":{"account":"Alice#1234","realm":"all","membership":"live"},"query":{"text":"name=\"Kaom's Heart\""},"view":{"rows":{}}}
             2000  show {"id":"kaom","account":"Alice#1234"}
@@ -130,7 +130,7 @@ task  door  calls  refused  bytes    polled  answer
 
 ## 8 cli: Which items have at least 90 life in all? I hold both games. wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
            13000  acq search --help
-           24000  acq search --describe fields
+           26000  acq search --describe fields
   refused    290  acq search 'pseudo.total_life>=90'
   refused    180  acq --account 'Alice#1234' search 'pseudo.total_life>=90'
             2500  acq --account 'Alice#1234' search --realm all 'pseudo.total_life>=90'
@@ -138,23 +138,23 @@ task  door  calls  refused  bytes    polled  answer
 ## 8 mcp: Which items have at least 90 life in all? I hold both games. wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
   refused   1000  search {}
   refused    700  search {"scope":{"account":"Alice#1234"}}
-            7000  search {"scope":{"account":"Alice#1234","realm":"all","membership":"live"},"query":{},"view":{"rows":{}}}
-           25000  describe {"names":["fields"]}
-            5300  search {"query":{"text":"pseudo.total_life>=90"},"scope":{"account":"Alice#1234","realm":"all"}}
+            7400  search {"scope":{"account":"Alice#1234","realm":"all","membership":"live"},"query":{},"view":{"rows":{}}}
+           27000  describe {"names":["fields"]}
+            5400  search {"query":{"text":"pseudo.total_life>=90"},"scope":{"account":"Alice#1234","realm":"all"}}
 
 ## 9 cli: Price my Doom Loop at 10 chaos wanted: Doom Loop at 10 chaos
             3300  acq price --help
             2800  acq price set --help
            13000  acq search --help
-           24000  acq search --describe fields
+           26000  acq search --describe fields
   refused    180  acq --account 'Alice#1234' search 'name="Doom Loop"'
             1200  acq --account 'Alice#1234' search --realm all 'name="Doom Loop"'
              210  acq --account 'Alice#1234' price set item/r1 exact 10 chaos
 
 ## 9 mcp: Price my Doom Loop at 10 chaos wanted: Doom Loop at 10 chaos
-           25000  describe {"names":["fields"]}
+           27000  describe {"names":["fields"]}
   refused    800  search {"query":{"text":"name=\"Doom Loop\""},"scope":{"account":"Alice#1234"}}
-            2600  search {"scope":{"account":"Alice#1234","realm":"all","membership":"live"},"query":{"text":"name=\"Doom Loop\""},"view":{"rows":{}}}
+            2700  search {"scope":{"account":"Alice#1234","realm":"all","membership":"live"},"query":{"text":"name=\"Doom Loop\""},"view":{"rows":{}}}
              630  price_set {"target":"item/r1","type":"exact","amount":"10","currency":"chaos","account":"Alice#1234"}
 
 ## 10 cli: Run my saved search Life rings wanted: Doom Loop, +95 to maximum Life; Kaom's Heart, +500 to maximum Life

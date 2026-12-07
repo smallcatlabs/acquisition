@@ -597,7 +597,7 @@ mod tests {
     use crate::class::{ClassGap, Classed};
     use crate::defences::PercentileGap;
     use crate::derive::{Cell, Facts, Item, Line, Part, Piece, Property, Row, Socket, Unread};
-    use crate::price::PriceGap;
+    use crate::price::{PriceGap, SiteGap};
     use crate::totals::TotalGap;
 
     /// The key is everything a location's bytes were derived from: this
@@ -686,7 +686,8 @@ mod tests {
                 | Part::TabType
                 | Part::Colour
                 | Part::Percentile(_)
-                | Part::Weight => {}
+                | Part::Weight
+                | Part::Site(_) => {}
             }
         }
         let mut parts = vec![
@@ -721,6 +722,21 @@ mod tests {
                 PriceGap::NumberUnread,
             ]
             .map(Part::Price),
+        );
+        parts.extend(
+            [
+                SiteGap::Realm,
+                SiteGap::Stack,
+                SiteGap::StackUnread,
+                SiteGap::NoteUnread,
+                SiteGap::NoteRatio,
+                SiteGap::NoteSkip,
+                SiteGap::TabRatio,
+                SiteGap::TabSkip,
+                SiteGap::Substash,
+                SiteGap::Uncovered,
+            ]
+            .map(Part::Site),
         );
         parts.extend(
             [

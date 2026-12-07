@@ -165,7 +165,7 @@ use serde_json::{Map, Value};
 
 pub use crate::class::ClassGap;
 pub use crate::defences::PercentileGap;
-pub use crate::price::PriceGap;
+pub use crate::price::{PriceGap, SiteGap};
 use crate::template;
 pub use crate::totals::TotalGap;
 use crate::tree::Number;
@@ -521,6 +521,10 @@ pub enum Part {
     /// The price, which the listing state could not establish
     /// (`price.rs`): only what asks the price.
     Price(PriceGap),
+    /// What the trade site's item search shows of the item, which the
+    /// plan's rule could not establish (`price.rs`, C117): only what asks
+    /// `site`.
+    Site(SiteGap),
     /// The tab's type, which the store's read handed over as none for a
     /// stash tab (`corpus::tab_type_unread`): only what asks `tab.type`.
     TabType,
@@ -1680,6 +1684,10 @@ impl Keep for Part {
                 gap.keep(w);
             }
             Part::Weight => w.byte(15),
+            Part::Site(gap) => {
+                w.byte(16);
+                gap.keep(w);
+            }
         }
     }
 
@@ -1701,6 +1709,7 @@ impl Keep for Part {
             13 => Part::Colour,
             14 => Part::Percentile(Keep::kept(r)?),
             15 => Part::Weight,
+            16 => Part::Site(Keep::kept(r)?),
             _ => return None,
         })
     }

@@ -1625,10 +1625,15 @@ fn the_scope_says_the_never_fetched_by_tab_type() {
 /// tab's; an item on a character lacks it), `tab.remove_only` (the mark
 /// GGG ends the name with, N47) — and so is `price.side`, the side that
 /// set the effective price; each is listed in `describe fields` in plain
-/// words, and none says what the site would list.
+/// words, and none says what the site would list. That is `site`, the
+/// plan's rule's answer: `search` or `none`, undecided with its reason
+/// where the rule is (here a stack of a class the site was never read on,
+/// and a substash), and lacked by a removed item, which a row and a count
+/// under membership `all` tell apart from the value `none`.
 #[test]
 fn ggg_s_facts_about_a_tab_and_a_prices_side_are_fields() {
     use acquisition_plan::price::{Buyout, Price, PriceTarget, set_buyout};
+    use acquisition_plan::site::Undecided;
     let mut s = store();
     list_tabs(
         &mut s,
@@ -1652,6 +1657,29 @@ fn ggg_s_facts_about_a_tab_and_a_prices_side_are_fields() {
         vec![
             ring("noted", json!({ "note": "~price 5 chaos" })),
             ring("plain", json!({})),
+            ring("gone", json!({})),
+        ],
+        19,
+    );
+    // a stack of divination cards, a class the site's item search was
+    // never read on; and `gone`, taken out since
+    let pile = item(
+        "pile",
+        "",
+        "A Chilling Wind",
+        "Normal",
+        json!({ "stackSize": 3, "maxStackSize": 6 }),
+    );
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "s1",
+        "Sale",
+        vec![
+            ring("noted", json!({ "note": "~price 5 chaos" })),
+            ring("plain", json!({})),
+            pile,
         ],
         20,
     );
@@ -1725,24 +1753,33 @@ fn ggg_s_facts_about_a_tab_and_a_prices_side_are_fields() {
     let set = |ids: &[&str]| -> BTreeSet<String> { ids.iter().map(|s| s.to_string()).collect() };
     // public is the listing's flag, a substash's its tab's; a character's
     // item lacks it, never false (C93)
-    assert_eq!(found("tab.public=true"), set(&["noted", "paged", "plain"]));
+    assert_eq!(
+        found("tab.public=true"),
+        set(&["noted", "paged", "pile", "plain"])
+    );
     assert_eq!(found("tab.public=false"), set(&["rowed"]));
     assert_eq!(found("-has:tab.public"), set(&["worn"]));
     // the mark on the name, a substash's its tab's
     assert_eq!(found("tab.remove_only=true"), set(&["paged", "rowed"]));
-    assert_eq!(found("tab.remove_only=false"), set(&["noted", "plain"]));
+    assert_eq!(
+        found("tab.remove_only=false"),
+        set(&["noted", "pile", "plain"])
+    );
     assert_eq!(found("-has:tab.remove_only"), set(&["worn"]));
     // the side that set the price; no price, no side
     assert_eq!(found("price.side=game"), set(&["noted"]));
     assert_eq!(found("price.side=manual"), set(&["rowed"]));
-    assert_eq!(found("-has:price.side"), set(&["paged", "plain", "worn"]));
+    assert_eq!(
+        found("-has:price.side"),
+        set(&["paged", "pile", "plain", "worn"])
+    );
     // a count by one: every item in a bucket, the character's under none
     let request: Request =
         serde_json::from_value(json!({ "view": { "counts": { "keys": ["tab.public"] } } }))
             .unwrap();
     let counted = as_json(&answer(&corpus, &request).unwrap());
     let table = &counted["view"]["counts"]["tables"][0];
-    assert_eq!(bucket(table, "true")[0]["count"], 3, "{table}");
+    assert_eq!(bucket(table, "true")[0]["count"], 4, "{table}");
     assert_eq!(bucket(table, "false")[0]["count"], 1, "{table}");
     // a row shows the fact a term asked, as any closed field's value
     let a = as_json(&ask(&corpus, "tab.public=false").unwrap());
@@ -1768,6 +1805,124 @@ fn ggg_s_facts_about_a_tab_and_a_prices_side_are_fields() {
             "{name}: {what}"
         );
     }
+
+    // what the seller's item search shows: both items of the public tab,
+    // the unpriced one among them; neither the private tab's priced item
+    // nor the character's; the stack and the substash undecided
+    assert_eq!(found("class=\"Divination Cards\""), set(&["pile"]));
+    assert_eq!(found("site=search"), set(&["noted", "plain"]));
+    assert_eq!(found("site=none"), set(&["rowed", "worn"]));
+    assert_eq!(found("undecided(site)"), set(&["paged", "pile"]));
+    // what `describe` says of it: each of its examples runs as printed,
+    // and every reason it can be undecided is named
+    let d = serde_json::to_value(describe(&["site".to_string()]).unwrap()).unwrap();
+    let entry = d["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["name"] == "site")
+        .unwrap_or_else(|| panic!("site is not in describe: {d}"));
+    let what = entry["what"].as_str().unwrap();
+    for why in Undecided::ALL {
+        assert!(what.contains(why.reason()), "{why:?}: {what}");
+    }
+    let examples: Vec<(String, BTreeSet<String>)> = entry["examples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            let text = e.as_str().unwrap();
+            (text.to_string(), found(text))
+        })
+        .collect();
+    assert_eq!(
+        examples,
+        [
+            // shown, with no price a buyer can read
+            ("site=search -has:priced", set(&["plain"])),
+            // priced, and never shown
+            ("site=none has:priced", set(&["rowed"])),
+            ("undecided(site)", set(&["paged", "pile"])),
+        ]
+        .map(|(text, ids)| (text.to_string(), ids))
+    );
+    // a term and a count's key, and no value a row carries
+    let valued: Request =
+        serde_json::from_value(json!({ "view": { "rows": { "values": ["site"] } } })).unwrap();
+    let refused = answer(&corpus, &valued).unwrap_err().to_string();
+    assert!(refused.contains("site"), "{refused}");
+    // a row says it once: the value, or why it is undecided
+    let rows = as_json(&ask(&corpus, "").unwrap());
+    let row = |id: &str| -> Value {
+        rows["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap_or_else(|| panic!("no row {id} in {rows}"))
+            .clone()
+    };
+    for (id, site) in [
+        ("noted", "search"),
+        ("plain", "search"),
+        ("rowed", "none"),
+        ("worn", "none"),
+    ] {
+        assert_eq!(row(id)["site"], site, "{id}");
+        assert!(row(id).get("site_undecided").is_none(), "{id}");
+    }
+    for (id, why) in [("pile", Undecided::Stack), ("paged", Undecided::Substash)] {
+        assert!(row(id).get("site").is_none(), "{id}");
+        assert_eq!(row(id)["site_undecided"], why.reason(), "{id}");
+    }
+    // under membership `all`, the item taken out lacks it: a count keys
+    // the value `none` and that absence apart, and each bucket's route
+    // returns its members
+    let all = common::all_of(&s);
+    let request: Request = serde_json::from_value(json!({
+        "scope": { "membership": "all" },
+        "view": { "counts": { "keys": ["site"] } } }))
+    .unwrap();
+    let counted = as_json(&answer(&all, &request).unwrap());
+    let table = &counted["view"]["counts"]["tables"][0];
+    let routed = |counted: &Value| -> BTreeSet<String> {
+        let n = counted["count"].as_u64().unwrap();
+        let mut route = counted["request"].clone();
+        route["view"]["rows"]["limit"] = json!(100);
+        let request: Request = serde_json::from_value(route.clone()).unwrap();
+        let ids: BTreeSet<String> = ids(&as_json(&answer(&all, &request).unwrap()))
+            .into_iter()
+            .collect();
+        assert_eq!(ids.len() as u64, n, "{route}");
+        ids
+    };
+    let apart = |which: &str| -> &Value {
+        table["buckets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["bucket"] == which)
+            .unwrap_or_else(|| panic!("no `{which}` bucket in {table}"))
+    };
+    assert_eq!(routed(bucket(table, "search")[0]), set(&["noted", "plain"]));
+    assert_eq!(routed(bucket(table, "none")[0]), set(&["rowed", "worn"]));
+    assert_eq!(routed(apart("undecided")), set(&["paged", "pile"]));
+    assert_eq!(routed(apart("none")), set(&["gone"]));
+    let removed = as_json(
+        &answer(
+            &all,
+            &serde_json::from_value(json!({
+                "scope": { "membership": "all" }, "query": { "text": "id:gone" } }))
+            .unwrap(),
+        )
+        .unwrap(),
+    );
+    let gone = &removed["rows"][0];
+    assert!(gone["removed_at"].is_number(), "{removed}");
+    assert!(
+        gone.get("site").is_none() && gone.get("site_undecided").is_none(),
+        "{removed}"
+    );
 }
 
 /// A row sorted by a total named one line (`total_ele_res: 32` beside the

@@ -1640,6 +1640,7 @@ fn describe_and_show_print_json_whole_and_text_from_it() {
             "tab.type",
             "tab.public",
             "tab.remove_only",
+            "site",
             "character",
             "container",
             "id",

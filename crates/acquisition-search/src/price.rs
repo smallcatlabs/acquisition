@@ -71,6 +71,15 @@
 //! - **The basis** carries the intent revision and the versions the
 //!   listing state was resolved under — the currency table's and the note
 //!   parser's — beside the class and totals tables' (C98).
+//! - **What the seller's item search shows of an item** (C117, `site`)
+//!   is the plan's rule's answer (`acquisition_plan::site`), asked once an
+//!   item is priced, in both joins alike: the listing state's reading of
+//!   the item's place and its game side, and the item's own facts as the
+//!   search holds them — socketed or not, and its stack with the class
+//!   table's word for it (`stack_of`). The search decides none of it.
+//!   An item no listing state covers is undecided as its price is, a
+//!   removed one lacks it, and a stash item whose tab's `public` the
+//!   listing state does not give is uncovered with that reason.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -78,6 +87,7 @@ use acquisition_plan::listing::{
     Container, Effective, Frame, GameSide, Listing, ListingError, resolve,
 };
 use acquisition_plan::price::PriceTarget;
+use acquisition_plan::site::{self, Site, Stack, Undecided};
 use acquisition_store::corpus::LocationRow;
 use acquisition_store::{AnnotationRow, Annotations, PricingFrame, Store, UnreadableRow};
 use serde::Serialize;
@@ -85,8 +95,9 @@ use serde::Serialize;
 pub use acquisition_plan::currency::CURRENCY_TABLE_VERSION;
 pub use acquisition_plan::game_side::NOTE_PARSER_VERSION;
 
+use crate::class::Classed;
 use crate::corpus::{Split, timed};
-use crate::derive::{Facts, Part, Unread};
+use crate::derive::{Facts, Item, Part, Unread};
 use crate::error::SearchError;
 
 /// C93's closed list of reasons: the kind a count tallies.
@@ -132,6 +143,142 @@ impl PriceGap {
                 "the search reads at most ten whole digits and four decimals; a price within them is read"
             }
         }
+    }
+}
+
+/// Why what the item search shows of an item is not established (C117,
+/// C93's closed list): the plan's rule's reasons, and an item no listing
+/// state covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SiteGap {
+    Realm,
+    Stack,
+    StackUnread,
+    NoteUnread,
+    NoteRatio,
+    NoteSkip,
+    TabRatio,
+    TabSkip,
+    Substash,
+    /// No listing state covers the item's place.
+    Uncovered,
+}
+
+impl SiteGap {
+    /// The rule's reason as the search's kind of one.
+    fn of(why: Undecided) -> SiteGap {
+        match why {
+            Undecided::Realm => SiteGap::Realm,
+            Undecided::Stack => SiteGap::Stack,
+            Undecided::StackUnread => SiteGap::StackUnread,
+            Undecided::NoteUnread => SiteGap::NoteUnread,
+            Undecided::NoteRatio => SiteGap::NoteRatio,
+            Undecided::NoteSkip => SiteGap::NoteSkip,
+            Undecided::TabRatio => SiteGap::TabRatio,
+            Undecided::TabSkip => SiteGap::TabSkip,
+            Undecided::Substash => SiteGap::Substash,
+        }
+    }
+
+    /// What was unread, as a reason and a tally name it (`eval::reason`).
+    pub fn unread(self) -> &'static str {
+        "what the trade site's item search shows"
+    }
+
+    /// What might resolve it — never a guarantee (C93): the body for what
+    /// it could not read, a refresh of the stash list for a place no
+    /// listing state covers, and for the rest nothing the store holds.
+    pub fn hint(self) -> &'static str {
+        match self {
+            SiteGap::StackUnread | SiteGap::NoteUnread => crate::eval::UNREAD_HINT,
+            SiteGap::Uncovered => PriceGap::Uncovered.hint(),
+            SiteGap::Realm
+            | SiteGap::Stack
+            | SiteGap::NoteRatio
+            | SiteGap::NoteSkip
+            | SiteGap::TabRatio
+            | SiteGap::TabSkip
+            | SiteGap::Substash => {
+                "a refresh will not help: what the site's item search shows of such an item was never read"
+            }
+        }
+    }
+}
+
+/// Why `site` is undecided where no listing state covers the item: no
+/// frame takes its place, or its tab's `public` is not on record.
+const UNCOVERED: &str = "no stash or character list on record covers where the item lies, or says whether its tab is public";
+
+/// What the seller's item search on the trade site shows of an item
+/// (C117), as the plan's rule answered: `search`, `none`, undecided with
+/// its reason, or nothing, where the item is no longer in the stash.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Sited {
+    Search,
+    None,
+    Open(Unread),
+    Removed,
+}
+
+impl Sited {
+    /// The field's value: `search` or `none`; none where undecided or
+    /// removed.
+    pub fn word(&self) -> Option<&'static str> {
+        match self {
+            Sited::Search => Site::Search.word(),
+            Sited::None => Site::None.word(),
+            Sited::Open(_) | Sited::Removed => None,
+        }
+    }
+
+    /// Why it is not established, when it is not.
+    pub fn unread(&self) -> Option<&Unread> {
+        match self {
+            Sited::Open(unread) => Some(unread),
+            Sited::Search | Sited::None | Sited::Removed => None,
+        }
+    }
+
+    fn open(gap: SiteGap, problem: &str) -> Sited {
+        Sited::Open(Unread {
+            part: Part::Site(gap),
+            problem: problem.to_string(),
+            line: None,
+            name: None,
+            socket: None,
+        })
+    }
+
+    /// An item no listing state covers.
+    pub(crate) fn uncovered() -> Sited {
+        Sited::open(SiteGap::Uncovered, UNCOVERED)
+    }
+
+    /// The plan's rule over `facts`, or uncovered where the listing state
+    /// gave none.
+    fn of(facts: Option<site::Facts<'_>>) -> Sited {
+        match facts.map(|facts| site::of(&facts).site) {
+            Some(Site::Search) => Sited::Search,
+            Some(Site::None) => Sited::None,
+            Some(Site::Undecided(why)) => Sited::open(SiteGap::of(why), why.reason()),
+            None => Sited::uncovered(),
+        }
+    }
+}
+
+/// An item's stack as the plan's rule reads it: none where the body gives
+/// no stack size, unread where the size could not be read, and else a
+/// stack of the classes the class table gives it — none where its class is
+/// not established.
+pub(crate) fn stack_of<'a>(item: &'a Item, class: &'a Classed) -> Stack<'a> {
+    let size = Part::Field("stackSize".to_string());
+    if item.unread_in(&size).next().is_some() {
+        Stack::Unread
+    } else if item.stack.is_some() {
+        Stack::Of(class.names())
+    } else {
+        Stack::No
     }
 }
 
@@ -418,14 +565,41 @@ pub(crate) fn leagues(locations: &[LocationRow]) -> Leagues {
     leagues
 }
 
-/// What the listing state says of one item: its price, and whether its
-/// tab is public — GGG's `metadata.public` as the listing state reads it,
-/// a substash's its tab's (C80), none on a character's item (C117).
-pub(crate) type Joined = (Priced, Option<bool>);
+/// What the listing state says of one item: its price; whether its tab
+/// is public — GGG's `metadata.public` as the listing state reads it, a
+/// substash's its tab's (C80), none on a character's item (C117); and
+/// what the seller's item search shows of it (C117).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Joined {
+    pub(crate) price: Priced,
+    pub(crate) public: Option<bool>,
+    pub(crate) site: Sited,
+}
+
+impl Joined {
+    /// An item no listing state covers.
+    pub(crate) fn uncovered() -> Joined {
+        Joined {
+            price: Priced::uncovered(),
+            public: None,
+            site: Sited::uncovered(),
+        }
+    }
+
+    /// An item no longer in the stash: no listing state prices it.
+    pub(crate) fn removed() -> Joined {
+        Joined {
+            price: Priced::removed(),
+            public: None,
+            site: Sited::Removed,
+        }
+    }
+}
 
 /// One item as the join asks it: its facts, its raw note and whether the
-/// store could read it.
-pub(crate) type Asked<'a> = (&'a Facts, Option<&'a str>, bool);
+/// store could read it, and its stack as the plan's rule reads it
+/// ([`stack_of`]).
+pub(crate) type Asked<'a> = (&'a Facts, Option<&'a str>, bool, Stack<'a>);
 
 /// The price and tab `public` of each of `items`, in their order, each
 /// asked of through `asked` (the module doc): [`join_blocks`] with none
@@ -441,7 +615,7 @@ pub(crate) fn join<T>(
 ) -> Result<Vec<Joined>, SearchError> {
     let mut blocks: Vec<Block<'_>> = Vec::new();
     for (at, item) in items.iter().enumerate() {
-        let (facts, _, _) = asked(item);
+        let (facts, _, _, _) = asked(item);
         match blocks.last_mut() {
             Some(run)
                 if (run.realm, run.kind, run.id, run.league)
@@ -469,7 +643,7 @@ pub(crate) fn join<T>(
         .joined
         .into_iter()
         // a block that was no candidate is never carried
-        .map(|joined| joined.unwrap_or_else(|| (Priced::uncovered(), None)))
+        .map(|joined| joined.unwrap_or_else(Joined::uncovered))
         .collect())
 }
 
@@ -591,11 +765,13 @@ pub(crate) fn join_blocks<T>(
                         matches!(block.was, Some(Some(was)) if *was == now) && stand();
                     if !joining.carried[b] {
                         for at in block.range.clone() {
-                            let (facts, note, note_unread) = asked(&items[at]);
+                            let (facts, note, note_unread, stack) = asked(&items[at]);
                             joining.joined[at] = Some(match facts.removed_at {
                                 // an item not in the stash has no listing state
-                                Some(_) => (Priced::removed(), None),
-                                None => taker.price(facts, &now.container, note, note_unread),
+                                Some(_) => Joined::removed(),
+                                None => {
+                                    taker.price(facts, &now.container, note, note_unread, stack)
+                                }
                             });
                         }
                     }
@@ -630,10 +806,10 @@ pub(crate) fn join_blocks<T>(
                     continue;
                 }
                 for at in block.range.clone() {
-                    let (facts, _, _) = asked(&items[at]);
+                    let (facts, _, _, _) = asked(&items[at]);
                     joining.joined[at] = Some(match facts.removed_at {
-                        Some(_) => (Priced::removed(), None),
-                        None => (Priced::uncovered(), None),
+                        Some(_) => Joined::removed(),
+                        None => Joined::uncovered(),
                     });
                 }
             }
@@ -674,67 +850,131 @@ impl<'a> Taker<'a> {
             }
     }
 
-    /// A live item's price and its tab's `public`, asked of its id, its
-    /// container's reading and its raw note.
+    /// A live item's price, its tab's `public` and what the item search
+    /// shows of it, asked of its id, its container's reading, its raw note
+    /// and its stack.
     fn price(
         &self,
         facts: &Facts,
         container: &Container,
         note: Option<&str>,
         note_unread: bool,
+        stack: Stack<'_>,
     ) -> Joined {
         let listed = self.maker.item_in(&facts.id, container, note, note_unread);
         let judged = &listed.judged;
         let own = PriceTarget::Item {
             id: facts.id.clone(),
         };
-        (
-            Priced::read(
+        Joined {
+            price: Priced::read(
                 &own,
                 &judged.effective,
                 &judged.game,
                 judged.manual_problem.as_deref(),
             ),
-            judged.game.public,
-        )
+            public: judged.game.public,
+            site: Sited::of(site::Facts::of(
+                self.maker.realm(),
+                &container.location,
+                container.parent_type.as_deref(),
+                &judged.game,
+                facts.socketed_in.is_some(),
+                stack,
+            )),
+        }
     }
+}
+
+/// What the reference join holds of one item the listing state lists:
+/// its price and tab's `public`, and the listing's reading of its place
+/// and game side, from which what the item search shows of it is asked
+/// once the item's own facts are beside it ([`of_item`]).
+pub(crate) struct Listed {
+    price: Priced,
+    realm: site::Realm,
+    location: Option<PriceTarget>,
+    parent_type: Option<String>,
+    game: GameSide,
 }
 
 /// The reference the tests hold every corpus to (`Corpus::derived_fresh`):
 /// the prices of every item the listing state of these leagues covers, by
-/// item id, each with its tab's `public`, from one whole pricing snapshot
-/// and one `resolve` per pair, read as the pricing CLI reads them. An item
-/// two snapshots list — a league-less character's — keeps the first
-/// answer, which is the same answer.
+/// item id, each with its tab's `public` and its listing's reading of its
+/// place, from one whole pricing snapshot and one `resolve` per pair, read
+/// as the pricing CLI reads them. An item two snapshots list — a
+/// league-less character's — keeps the first answer, which is the same
+/// answer.
 pub(crate) fn join_by_snapshots(
     store: &Store,
     intent: &Annotations,
     leagues: &Leagues,
-) -> Result<HashMap<String, Joined>, SearchError> {
+) -> Result<HashMap<String, Listed>, SearchError> {
     let mut prices = HashMap::new();
     for (realm, league) in leagues {
         let snapshot = store
             .pricing_snapshot(realm, league, intent)
             .map_err(SearchError::store)?;
         let report = resolve(&snapshot).map_err(listing_error)?;
+        // a substash's tab's type, by the tab's target, from the report's
+        // own listing of each tab
+        let types: std::collections::BTreeMap<&PriceTarget, &str> = report
+            .listings
+            .iter()
+            .filter_map(|l| Some((&l.subject.target, l.subject.tab_type.as_deref()?)))
+            .collect();
         for listing in report.listings.iter().filter(|l| l.subject.is_item()) {
             let PriceTarget::Item { id } = &listing.subject.target else {
                 continue;
             };
-            prices
-                .entry(id.clone())
-                .or_insert_with(|| (Priced::of(listing), listing.game.public));
+            let location = listing.subject.location.clone();
+            let parent_type = match &location {
+                Some(PriceTarget::Substash { realm, parent, .. }) => types
+                    .get(&PriceTarget::Tab {
+                        realm: *realm,
+                        id: parent.clone(),
+                    })
+                    .map(|t| t.to_string()),
+                _ => None,
+            };
+            prices.entry(id.clone()).or_insert_with(|| Listed {
+                price: Priced::of(listing),
+                realm: report.header.realm,
+                location,
+                parent_type,
+                game: listing.game.clone(),
+            });
         }
     }
     Ok(prices)
 }
 
 /// An item's price from the reference join, or the reason it has none,
-/// with its tab's `public` where the listing state lists it.
-pub(crate) fn of_item(prices: &mut HashMap<String, Joined>, id: &str) -> Joined {
-    prices
-        .remove(id)
-        .unwrap_or_else(|| (Priced::uncovered(), None))
+/// with its tab's `public` where the listing state lists it and what the
+/// item search shows of it, asked of the item's own facts and stack.
+pub(crate) fn of_item(
+    prices: &mut HashMap<String, Listed>,
+    facts: &Facts,
+    stack: Stack<'_>,
+) -> Joined {
+    let Some(listed) = prices.remove(&facts.id) else {
+        return Joined::uncovered();
+    };
+    let site = Sited::of(listed.location.as_ref().and_then(|location| {
+        site::Facts::of(
+            listed.realm,
+            location,
+            listed.parent_type.as_deref(),
+            &listed.game,
+            facts.socketed_in.is_some(),
+            stack,
+        )
+    }));
+    Joined {
+        price: listed.price,
+        public: listed.game.public,
+        site,
+    }
 }
 
 /// The intent file's revision, as the basis names it (C98).
@@ -773,6 +1013,22 @@ pub(crate) fn currency_tags() -> &'static [&'static str] {
 /// as the listing state words it (`Effective::side_word`).
 pub(crate) fn sides() -> &'static [&'static str] {
     &["game", "manual"]
+}
+
+/// The legal values of `site` (C117): what the seller's item search shows
+/// of an item, as the plan's rule words it (`Site::word`).
+pub(crate) fn sites() -> &'static [&'static str] {
+    &["search", "none"]
+}
+
+/// Every reason `site` is undecided, as a row says it: the plan's rule's,
+/// then an item no listing state covers.
+pub(crate) fn site_reasons() -> Vec<&'static str> {
+    Undecided::ALL
+        .iter()
+        .map(|why| why.reason())
+        .chain([UNCOVERED])
+        .collect()
 }
 
 /// Whether the currency table loads, said as `bind.rs` says it of a closed
@@ -814,4 +1070,17 @@ crate::kept::keep_enum!(PriceGap {
     NoteUnread = 1,
     Uncovered = 2,
     NumberUnread = 3,
+});
+
+crate::kept::keep_enum!(SiteGap {
+    Realm = 0,
+    Stack = 1,
+    StackUnread = 2,
+    NoteUnread = 3,
+    NoteRatio = 4,
+    NoteSkip = 5,
+    TabRatio = 6,
+    TabSkip = 7,
+    Substash = 8,
+    Uncovered = 9,
 });

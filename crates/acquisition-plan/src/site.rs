@@ -37,7 +37,9 @@
 //!   listing state covers its place: [`Facts::of`] gives no facts, and the
 //!   caller says so as it says it of an item no listing state lists.
 
-use acquisition_protocol::realm::Realm;
+/// The realm a fact names, as the listing state types it: re-exported so
+/// a caller fills [`Facts`] without linking the protocol crate.
+pub use acquisition_protocol::realm::Realm;
 
 use crate::game_side::{self, GamePrice};
 use crate::listing::GameSide;

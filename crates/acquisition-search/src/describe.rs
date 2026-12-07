@@ -461,6 +461,20 @@ pub fn describe(names: &[String]) -> Result<Describe, SearchError> {
                     vec!["tab.public=true", "tab.public=false", "-has:tab.public"],
                 ),
                 Thing::TabRemoveOnly => (f.what.to_string(), vec!["tab.remove_only=false"]),
+                // each reason the rule leaves it undecided, in the words a
+                // row says it (C117, `price.rs`)
+                Thing::Site => (
+                    format!(
+                        "{}. It is undecided, with the reason, where the rule was never read: {}",
+                        f.what,
+                        crate::price::site_reasons().join("; ")
+                    ),
+                    vec![
+                        "site=search -has:priced",
+                        "site=none has:priced",
+                        "undecided(site)",
+                    ],
+                ),
                 Thing::Text => (
                     f.what.to_string(),
                     vec!["text:life", "text~\"^Item Level\""],

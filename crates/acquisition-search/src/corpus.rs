@@ -450,6 +450,10 @@ pub struct Held {
     pub class: Classed,
     pub category: Category,
     pub price: Priced,
+    /// What the seller's item search on the trade site shows of it, as
+    /// the plan's rule answered over the listing state's reading of its
+    /// place and its own facts (C117, `price.rs`): the field `site`.
+    pub site: price::Sited,
     /// The body's raw note as the store's read handed it over (C108):
     /// what the listing state reads the price from (`price.rs`), kept
     /// beside the item and out of every answer, which says the note
@@ -457,6 +461,19 @@ pub struct Held {
     pub(crate) note: Option<String>,
     /// The body carries a `note` that is no string.
     pub(crate) note_unread: bool,
+}
+
+impl Held {
+    /// What the join made of the item set in place: its price, its tab's
+    /// `public` and what the item search shows of it.
+    pub(crate) fn joined(&mut self, joined: price::Joined) {
+        let price::Joined {
+            price,
+            public,
+            site,
+        } = joined;
+        (self.price, self.place.public, self.site) = (price, public, site);
+    }
 }
 
 impl Place {
@@ -985,7 +1002,12 @@ struct Gathered {
 /// An item as the join asks it: its facts, its raw note and whether the
 /// store could read it.
 fn asked_of(held: &Arc<Held>) -> price::Asked<'_> {
-    (&held.item.facts, held.note.as_deref(), held.note_unread)
+    (
+        &held.item.facts,
+        held.note.as_deref(),
+        held.note_unread,
+        price::stack_of(&held.item, &held.class),
+    )
 }
 
 /// The one placement of a live read: a location's items, fed one at a
@@ -1039,6 +1061,7 @@ impl<'a> Placing<'a> {
             place,
             // joined once the read is done
             price: Priced::open(price::PriceGap::Uncovered, "not joined yet"),
+            site: price::Sited::uncovered(),
             note,
             note_unread,
         }));
@@ -1925,6 +1948,7 @@ impl Corpus {
                         place,
                         // joined below, once the read is done
                         price: Priced::open(price::PriceGap::Uncovered, "not joined yet"),
+                        site: price::Sited::uncovered(),
                         note,
                         note_unread,
                     });
@@ -1967,11 +1991,16 @@ impl Corpus {
             for held in &mut items {
                 // made by this read alone: set in place
                 let held = Arc::make_mut(held);
-                (held.price, held.place.public) = match held.item.facts.removed_at {
+                let joined = match held.item.facts.removed_at {
                     // an item not in the stash has no listing state
-                    Some(_) => (Priced::removed(), None),
-                    None => price::of_item(&mut prices, &held.item.facts.id),
+                    Some(_) => price::Joined::removed(),
+                    None => price::of_item(
+                        &mut prices,
+                        &held.item.facts,
+                        price::stack_of(&held.item, &held.class),
+                    ),
                 };
+                held.joined(joined);
             }
             corpus.items = items;
             return Ok(Some(corpus));
@@ -1986,10 +2015,9 @@ impl Corpus {
                 split,
                 |s| &mut s.pricing_put,
                 || {
-                    for (held, (price, public)) in items.iter_mut().zip(prices) {
+                    for (held, joined) in items.iter_mut().zip(prices) {
                         // made by this read alone: set in place
-                        let held = Arc::make_mut(held);
-                        (held.price, held.place.public) = (price, public);
+                        Arc::make_mut(held).joined(joined);
                     }
                     corpus.items = items;
                 },
@@ -2042,9 +2070,8 @@ impl Corpus {
             |s| &mut s.pricing_put,
             || {
                 for (held, joined) in items.iter_mut().zip(joined) {
-                    if let Some((price, public)) = joined {
-                        let held = Arc::make_mut(held);
-                        (held.price, held.place.public) = (price, public);
+                    if let Some(joined) = joined {
+                        Arc::make_mut(held).joined(joined);
                     }
                 }
                 corpus.items = items;

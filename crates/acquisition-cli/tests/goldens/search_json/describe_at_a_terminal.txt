@@ -34,6 +34,7 @@ fields
   tab.type                   text        GGG's `type` of the stash tab the item is in, verbatim — MapStash, QuadStash, CurrencyStash, …
   tab.public                 closed set  whether the stash tab the item is in is public, as GGG's stash list says of it
   tab.remove_only            closed set  whether the stash tab the item is in is remove-only, which GGG marks by ending its name with ` (Remove-only)`
+  site                       closed set  what the trade site's search of a seller's items shows of the item, from where it lies
   character                  text        the name of the character the item is on
   container                  text        the array the item came in
   id                         id          any id an answer printed, whole

@@ -84,8 +84,12 @@
 //!   mark GGG ends the name with (N47) — are closed sets of `true` and
 //!   `false`, which an item on a character lacks (C93: lacked, never
 //!   false); `price.side` is `game` or `manual`, the listing state's word
-//!   (`Effective::side_word`), lacked where no price applies. None says
-//!   what the site would list: that inference is the reader's.
+//!   (`Effective::side_word`), lacked where no price applies. None of the
+//!   three says what the site would list: `site` does.
+//! - **What the seller's item search shows of an item is `site`** (C117):
+//!   a closed set of `search` and `none`, the plan's rule's answer joined
+//!   with the price (`price.rs`), undecided with its reason where the rule
+//!   is (C93), and lacked by a removed item, which no listing state lists.
 //! - **The price is four names** (`price.rs`, C81, C100): `priced` is
 //!   presence alone — `has:priced`, `-has:priced`, `undecided(priced)` —
 //!   and a comparison on it or a count by it is an authoring error that
@@ -264,6 +268,9 @@ pub(crate) enum Thing {
     TabPublic,
     /// GGG's ` (Remove-only)` mark on the tab's name (C117, N47).
     TabRemoveOnly,
+    /// What the seller's item search shows of the item: `search` or
+    /// `none` (C117).
+    Site,
     Character,
     Container,
     Id,
@@ -444,6 +451,12 @@ pub(crate) const FIELDS: &[FieldDef] = &[
         thing: Thing::TabRemoveOnly,
         kind: Kind::Closed(booleans),
         what: "whether the stash tab the item is in is remove-only, which GGG marks by ending its name with ` (Remove-only)`: `true` or `false`; a substash's is its tab's; an item on a character lacks it",
+    },
+    FieldDef {
+        name: "site",
+        thing: Thing::Site,
+        kind: Kind::Closed(crate::price::sites),
+        what: "what the trade site's search of a seller's items shows of the item, from where it lies: `search`, shown, priced or not, or `none`, not shown — on a character, in a tab that is not public, socketed, a stack of currency (the bulk exchange's), or with no note in a tab named a bulk price such as `~price 1000/2 chaos`. The stash's side alone: an item in a forum post is never seen. The rule was read on the PC site's Standard league and is applied in every Path of Exile 1 realm to the tab and the item as last fetched; a removed item lacks it",
     },
     FieldDef {
         name: "character",

@@ -23,7 +23,12 @@
 //! string, which the store carries as unread and the listing state leaves
 //! unresolved — and `has:priced`, `price.amount`, `price.currency`,
 //! `price.lot` join the composition as comparisons, `has:`, probes and
-//! sorts.
+//! sorts. So does `site` (C117), as a value, `has:` and a probe: the tab
+//! is public and its name no price, so an item there is `search`, or
+//! undecided where its note is a hole, a ratio or a `~skip` — the last
+//! two by the rule, on an item with nothing unread, as the percentile is
+//! ([`TermKind::Ruled`]) — and `site=none` asks a value no generated item
+//! has.
 //!
 //! They reach the readings of other totals (C101):
 //! `pseudo.count_ele_res` and `pseudo.total_all_ele_res` over the same
@@ -407,9 +412,10 @@ pub enum Q {
     /// A named total's comparison, `pseudo.total_res>=6`: a sum over the
     /// item's lines (C94), so it moves as a sum does.
     Total(String),
-    /// A term on the base defence percentile: a value a rule may leave
+    /// A term on the base defence percentile, a value a rule may leave
     /// open on an item with nothing unread (J33), and one that moves with
-    /// the item's lines as no sum does.
+    /// the item's lines as no sum does; or on `site`, which the plan's
+    /// rule may leave open so (C117), and which no line moves.
     Ruled(String),
     And(Vec<Q>),
     Or(Vec<Q>),
@@ -426,7 +432,8 @@ pub enum TermKind {
     Group,
     Sum,
     Probe,
-    /// The percentile's: open by rule on some item with nothing unread.
+    /// The percentile's or `site`'s: open by rule on some item with
+    /// nothing unread.
     Ruled,
 }
 
@@ -519,17 +526,26 @@ fn plain() -> BoxedStrategy<Q> {
             "base:vest",
             "is:searing",
             "is:synthesised",
-        ]),
+        ])
+        .prop_map(|text| Q::Plain(text.to_string())),
         // an authoring error: never evaluated, and the same error however
         // the rest is written
-        1 => proptest::sample::select(vec!["nosuch=1", "class:nosuch", "is:crafted", "ilvl:84"]),
+        1 => proptest::sample::select(vec!["nosuch=1", "class:nosuch", "is:crafted", "ilvl:84"])
+            .prop_map(|text| Q::Plain(text.to_string())),
+        // what the item search shows: open by its rule on an item with
+        // nothing unread
+        1 => proptest::sample::select(SITE.to_vec()).prop_map(|text| Q::Ruled(text.to_string())),
     ]
-    .prop_map(|text| Q::Plain(text.to_string()))
     .boxed()
 }
 
-/// The price's names (`price.rs`), as `undecided( … )` asks them.
-pub const PRICE: [&str; 3] = ["priced", "price.amount", "price.currency"];
+/// The terms on what the item search shows of an item (C117): a value
+/// the plan's rule may leave open on an item with nothing unread.
+pub const SITE: [&str; 4] = ["site=search", "site=none", "has:site", "-has:site"];
+
+/// The price's names (`price.rs`), and what the item search shows of an
+/// item, joined with it, as `undecided( … )` asks them.
+pub const PRICE: [&str; 4] = ["priced", "price.amount", "price.currency", "site"];
 
 /// The computed values (`pseudo.rs`): a total over the resistance lines,
 /// a count and a least of the three totals those lines feed, and the two

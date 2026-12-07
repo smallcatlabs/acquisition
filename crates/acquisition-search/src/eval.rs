@@ -263,6 +263,7 @@ fn body_key(thing: Thing) -> Option<&'static str> {
         | Thing::TabType
         | Thing::TabPublic
         | Thing::TabRemoveOnly
+        | Thing::Site
         | Thing::Character
         | Thing::Container
         | Thing::Id
@@ -341,6 +342,7 @@ fn unread_for(held: &Held, thing: Thing) -> Vec<Cow<'_, Unread>> {
                 | Part::Class(_)
                 | Part::Total(_)
                 | Part::Price(_)
+                | Part::Site(_)
                 | Part::TabType
                 | Part::Colour
                 | Part::Percentile(_)
@@ -392,6 +394,10 @@ fn unread_for(held: &Held, thing: Thing) -> Vec<Cow<'_, Unread>> {
         (Thing::TabPublic, _) if held.place.kind == "stash" && held.place.public.is_none() => {
             held.price.unread().into_iter().collect()
         }
+        // what the item search shows is the plan's rule's, joined with the
+        // price: what left it open is its own reason, made once there
+        // (`price.rs`)
+        (Thing::Site, _) => held.site.unread().into_iter().collect(),
         (Thing::PriceAmount, _) => held
             .price
             .unread()
@@ -461,6 +467,8 @@ pub(crate) fn texts(held: &Held, thing: Thing) -> Vec<&str> {
         // GGG's yes or no, as the closed set spells it (C117)
         Thing::TabPublic => place.public.map(yes_no).into_iter().collect(),
         Thing::TabRemoveOnly => place.remove_only.map(yes_no).into_iter().collect(),
+        // the plan's rule's word (C117); a removed item lacks it
+        Thing::Site => held.site.word().into_iter().collect(),
         Thing::PriceSide => held.price.price().map(|p| p.side).into_iter().collect(),
         Thing::Character if place.kind == "character" => one(&place.name),
         Thing::PriceCurrency => held
@@ -595,6 +603,7 @@ fn unread_lines<'a>(held: &'a Held, group: &Group) -> Vec<&'a Unread> {
             | Part::Class(_)
             | Part::Total(_)
             | Part::Price(_)
+            | Part::Site(_)
             | Part::TabType
             | Part::Colour
             | Part::Percentile(_)
@@ -1706,6 +1715,7 @@ fn reason(unread: &Unread) -> Reason {
             Part::Class(gap) => gap.unread().to_string(),
             Part::Total(gap) => gap.unread().to_string(),
             Part::Price(gap) => gap.unread().to_string(),
+            Part::Site(gap) => gap.unread().to_string(),
             Part::TabType => "the tab's type".to_string(),
             Part::Colour => crate::category::COLOUR_UNREAD.to_string(),
             Part::Percentile(gap) => gap.unread().to_string(),
@@ -1716,6 +1726,7 @@ fn reason(unread: &Unread) -> Reason {
             Part::Class(_) => crate::class::CLASS_HINT,
             Part::Total(_) => crate::totals::TOTAL_HINT,
             Part::Price(gap) => gap.hint(),
+            Part::Site(gap) => gap.hint(),
             Part::Colour => crate::category::COLOUR_HINT,
             Part::Percentile(gap) => gap.hint(),
             Part::Weight => WEIGHT_HINT,

@@ -290,6 +290,8 @@ impl ShownItem {
             category,
             price,
             place: _,
+            // a row says it, once (`answer::Row`): `show` takes the item
+            site: _,
             note: _,
             note_unread: _,
         } = held;
@@ -739,16 +741,25 @@ fn read_one(
             return Err(not_shown(store, location, live, &account, id));
         }
     };
+    let class = table.classify(&item);
     // priced as a corpus prices each of its items (`price.rs`)
-    let asked = [(&item.facts, note.as_deref(), note_unread)];
-    let mut joined = price::join(store, intent, &leagues, &asked, |a| *a, &mut None)?;
+    let asked = [(
+        &item.facts,
+        note.as_deref(),
+        note_unread,
+        price::stack_of(&item, &class),
+    )];
+    let mut joined = price::join(store, intent, &leagues, &asked, |a| a.clone(), &mut None)?;
     if !still_at(store, intent, &basis)? {
         return Ok(None);
     }
     // the join answers each item it is asked of: one here
-    let (priced, public) = joined.pop().unwrap_or_else(|| (Priced::uncovered(), None));
+    let price::Joined {
+        price: priced,
+        public,
+        site,
+    } = joined.pop().unwrap_or_else(price::Joined::uncovered);
     let place = Place { public, ..place };
-    let class = table.classify(&item);
     // the item held as a corpus holds each of its items
     let held = Held {
         category: categories.of(&item, &class),
@@ -756,6 +767,7 @@ fn read_one(
         item,
         place,
         price: priced,
+        site,
         note,
         note_unread,
     };

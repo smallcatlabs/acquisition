@@ -38,15 +38,17 @@
 //! No query here holds `undecided( … )`: it says something of the evidence
 //! and not of the item, so no completion is owed the same answer.
 //!
-//! **The one value a rule leaves open**: the base defence percentile is a
+//! **The values a rule leaves open**: the base defence percentile is a
 //! value only where what the item displays fixes one (J33), so it is
 //! undecided on some item with nothing unread — a twin text no mark
-//! tells, a display no roll gives. Such a completion says nothing of the
-//! stored item and is set aside, for the percentile's own terms, for the
-//! root of a query that holds one, and for its sort: what was decided as
-//! stored is held to every completion the rule decides. Which completions
-//! those are is asked of the build, `undecided( … )` of the field; that
-//! the probe is the sort's status is the cross-checks'.
+//! tells, a display no roll gives. So is `site` where the plan's rule is
+//! (C117): an item whose note is a bulk price or `~skip`. Such a
+//! completion says nothing of the stored item and is set aside, for the
+//! rule's own terms, for the root of a query that holds one, and for the
+//! percentile's sort: what was decided as stored is held to every
+//! completion the rule decides. Which completions those are is asked of
+//! the build, `undecided( … )` of each value; that the probe is the
+//! sort's status is the cross-checks'.
 
 use crate::common;
 
@@ -141,19 +143,25 @@ fn check(
     let said = |what: &str| format!("`{text}` over {stored}: {what}");
     let completions: Vec<&String> = scope.iter().filter(|id| *id != STORED).collect();
     let mut cache = HashMap::new();
-    // the completions the percentile's rule leaves open
-    let ruled: Ids = {
-        let probe = request(
-            &format!("undecided({PERCENTILE})"),
-            None,
-            false,
-            scope.len(),
-        );
+    // the completions each rule leaves open: the percentile's, and what
+    // the item search shows
+    let open_by = |value: &str| -> Result<Ids, String> {
+        let probe = request(&format!("undecided({value})"), None, false, scope.len());
         let answer = run(corpus, &probe).map_err(|e| said(&format!("the probe: {e}")))?;
-        common::ids(&answer)
+        Ok(common::ids(&answer)
             .into_iter()
             .filter(|id| id != STORED)
-            .collect()
+            .collect())
+    };
+    let ruled = open_by(PERCENTILE)?;
+    let sited = open_by("site")?;
+    // a ruled term's rule, by the value it names
+    let rule_of = |key: &str| {
+        if key.contains(PERCENTILE) {
+            &ruled
+        } else {
+            &sited
+        }
     };
 
     match run(corpus, &request(&text, None, false, scope.len())) {
@@ -167,7 +175,7 @@ fn check(
                     "the generator's terms and the answer's differ in number",
                 ));
             }
-            for (term, (_, kind)) in listed.iter().zip(&kinds) {
+            for (term, (key, kind)) in listed.iter().zip(&kinds) {
                 let mut of: HashMap<String, Outcome> = HashMap::new();
                 for (name, outcome) in [
                     ("matched", Outcome::Matched),
@@ -192,7 +200,7 @@ fn check(
                     let outcome = outcome(id)?;
                     let set_aside = *kind == TermKind::Ruled
                         && outcome == Outcome::Undecided
-                        && ruled.contains(*id);
+                        && rule_of(key).contains(*id);
                     if !set_aside {
                         each.push(outcome);
                     }
@@ -209,7 +217,8 @@ fn check(
                         let what = match kind {
                             TermKind::Group => "a line's group",
                             TermKind::Sum => "a sum's comparison",
-                            TermKind::Ruled => "the percentile",
+                            TermKind::Ruled if key.contains(PERCENTILE) => "the percentile",
+                            TermKind::Ruled => "what the item search shows",
                             _ => "a field, a flag or a phrase",
                         };
                         tally.open(what, &each, || format!("{asked} over {stored}"));
@@ -257,10 +266,15 @@ fn check(
                 (_, true) => None,
                 _ => Some(false),
             };
-            let holds_ruled = kinds.iter().any(|(_, kind)| *kind == TermKind::Ruled);
+            // a completion a rule of a term the query holds leaves open
+            let open = |id: &String| {
+                kinds
+                    .iter()
+                    .any(|(key, kind)| *kind == TermKind::Ruled && rule_of(key).contains(id))
+            };
             let each: Vec<Option<bool>> = completions
                 .iter()
-                .filter(|id| !(holds_ruled && ruled.contains(**id) && root(id).is_none()))
+                .filter(|id| !(open(id) && root(id).is_none()))
                 .map(|id| root(id))
                 .collect();
             if each.contains(&None) {

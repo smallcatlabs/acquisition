@@ -2372,6 +2372,15 @@ pub struct Row {
     /// left.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub removed_at_age: Option<String>,
+    /// What the trade site's search of a seller's items shows of the item
+    /// (C117, the field `site`): `search` or `none`. Absent where it is
+    /// undecided, which `site_undecided` says, and where the item left.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub site: Option<&'static str>,
+    /// Why `site` is undecided, in words, where it is; absent elsewhere,
+    /// so a row carries one of the two, or neither where the item left.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub site_undecided: Option<String>,
     pub matched: Vec<Touched>,
     /// The view's values, in the order `view.rows.values` names them,
     /// the sort's among them. Absent where the view has none.
@@ -3489,6 +3498,8 @@ fn matched_on(
                 place: held.place.clone(),
                 removed_at: held.item.facts.removed_at,
                 removed_at_age: None,
+                site: held.site.word(),
+                site_undecided: held.site.unread().map(|u| u.problem.clone()),
                 matched: touched
                     .into_iter()
                     .map(|i| {

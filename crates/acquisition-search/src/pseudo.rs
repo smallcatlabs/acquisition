@@ -1779,6 +1779,7 @@ mod tests {
                 kind: "none".to_string(),
                 why: String::new(),
             },
+            site: crate::price::Sited::uncovered(),
             place: Place {
                 realm: realm.to_string(),
                 league: Some("Standard".to_string()),
