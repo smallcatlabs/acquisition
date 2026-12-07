@@ -11,9 +11,9 @@ nothing else: it writes nothing and asks GitHub nothing.
 
 What an item needs said (what it waits on, what it is designed with,
 what is left of it) is said in its issue, which closes and takes its
-text with it. A title is GitHub's, read there (`gh issue view <n>`):
-none is kept here, so no line has room for a note. `check`, which
-`tools/docs-check.sh` runs, refuses any other line.
+text with it. A title is GitHub's and none is kept here, so no line
+has room for a note. `check`, which `tools/docs-check.sh` runs,
+refuses any other line.
 
 C214 (the road's prune; retired, its reason is this comment): while the
 road was prose under a byte cap, a close wrote it whole and a second
@@ -35,7 +35,6 @@ takes the first whose waits, which the issue's own text names, are met
 (C180, the road's order, in `decisions/process.md`). Nothing else is
 written here: what an item needs said is said in its issue.
 
-- An issue's title and text: `gh issue view <n>`.
 - What was done: `git log --grep='^Step: '`.
 - What only the owner can do: his decisions,
   `gh issue list --label trigger:ruling`, and his runs,
