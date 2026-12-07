@@ -69,7 +69,6 @@ what it does to the road is C180 (the road's order), both in
   closes, and write `- #<n>` at its place in the order for each issue
   the step opened that is next. Nothing else is written there: what an
   item waits on or what is left of it is said in its issue.
-  `python3 -I tools/road.py` prints the order with its titles.
 
 A decision in the owner's classes that the step needs or took is filed
 before the close, as C179 (what reaches him) says, and the close says

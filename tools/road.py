@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""road — prints and checks `roadmap/README.md`, the order of what is next.
+"""road — checks `roadmap/README.md`, the order of what is next.
 
-    python3 -I tools/road.py          print the road: each issue of the order with its title and labels, asked of GitHub
-    python3 -I tools/road.py check    exit 1 unless the file is the head below and issue lines alone; asks no network
+    python3 -I tools/road.py check    exit 1 unless the file is the head below and issue lines alone
 
 The file holds a fixed head and one line for each issue, `- #<n>`, in
 order, and nothing else (C180, the road's order). To add an issue,
 write its line at its place; to reorder, move lines; a close deletes
-the lines of the issues it closes. This script never writes the file.
+the lines of the issues it closes. This script reads the file and
+nothing else: it writes nothing and asks GitHub nothing.
 
 What an item needs said (what it waits on, what it is designed with,
 what is left of it) is said in its issue, which closes and takes its
-text with it. A title is GitHub's and is read when the road is
-printed: none is kept here, so no line has room for a note. `check`,
-which `tools/docs-check.sh` runs, refuses any other line.
+text with it. A title is GitHub's, read there (`gh issue view <n>`):
+none is kept here, so no line has room for a note. `check`, which
+`tools/docs-check.sh` runs, refuses any other line.
 
 C214 (the road's prune; retired, its reason is this comment): while the
 road was prose under a byte cap, a close wrote it whole and a second
@@ -22,10 +22,8 @@ pruned it, because a line trimmed before its commit is in no record and
 a closing session at the cap cut other sessions' standing lines to fit
 its own. The road now holds no sentence to trim.
 """
-import json
 import os
 import re
-import subprocess
 import sys
 
 ROAD = "roadmap/README.md"
@@ -37,7 +35,7 @@ takes the first whose waits, which the issue's own text names, are met
 (C180, the road's order, in `decisions/process.md`). Nothing else is
 written here: what an item needs said is said in its issue.
 
-- The road with its titles: `python3 -I tools/road.py`.
+- An issue's title and text: `gh issue view <n>`.
 - What was done: `git log --grep='^Step: '`.
 - What only the owner can do: his decisions,
   `gh issue list --label trigger:ruling`, and his runs,
@@ -50,9 +48,6 @@ agent-friendly and agent-forward.
 
 """
 ITEM = re.compile(r"- #([1-9][0-9]*)")
-# `gh issue list` stops at its limit without a word, so a full page is
-# read as a list cut short.
-LIMIT = 1000
 
 
 def read(text):
@@ -79,33 +74,12 @@ def read(text):
 
 def main(argv):
     os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    if argv not in ([], ["check"]):
+    if argv != ["check"]:
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     nums, bad = read(open(ROAD, encoding="utf-8").read())
-    if bad:
-        print("\n".join(bad))
-        return 1
-    if argv:
-        print(f"ok      {'road':<18} {len(nums)} issues in order, and no line of its own")
-        return 0
-    asked = subprocess.run(["gh", "issue", "list", "--state", "open", "--limit", str(LIMIT), "--json", "number,title,labels"],
-                           capture_output=True, text=True)
-    if asked.returncode != 0:
-        print(f"road: GitHub did not answer, so here is the order alone: {asked.stderr.strip()}", file=sys.stderr)
-        print("\n".join(f"#{n}" for n in nums))
-        return 1
-    issues = json.loads(asked.stdout)
-    if len(issues) >= LIMIT:
-        print(f"road: {LIMIT} open issues or more, which is where GitHub's list is cut: an issue past it reads as not open", file=sys.stderr)
-    by = {i["number"]: i for i in issues}
-    for n in nums:
-        if n in by:
-            labels = ", ".join(l["name"] for l in by[n]["labels"])
-            print(f"#{n:<5} {by[n]['title']}  [{labels}]")
-        else:
-            print(f"#{n:<5} is not open in the repository `gh` asked: if it is closed, delete its line")
-    return 0
+    print("\n".join(bad) if bad else f"ok      {'road':<18} {len(nums)} issues in order, and no line of its own")
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":
