@@ -495,10 +495,11 @@ fn c124_the_read_only_door_reads_and_writes_makes_and_migrates_nothing() {
         );
         fault
     };
-    // #410: a file not made yet says what the account has not had yet,
-    // in words and with no path, and its `next` names the account read
-    // once by a writing door in this world, which makes it; reading
-    // again is no remedy
+    // #410: a missing file says what this store holds for the account
+    // now, never its past (a file set and then lost reads the same), in
+    // words and with no path, and its `next` names the account read once
+    // by a writing door in this world, which makes it; reading again is
+    // no remedy
     let root = s.mock.parent().unwrap().display().to_string();
     let not_made = |fault: Fault, unmade: Unmade, says: &str| {
         assert!(
@@ -510,7 +511,7 @@ fn c124_the_read_only_door_reads_and_writes_makes_and_migrates_nothing() {
             assert!(words.contains(said), "{said:?} is not in: {words}");
         }
         let mock = s.mock.display().to_string();
-        for unsaid in [mock.as_str(), "run the command again", ".db"] {
+        for unsaid in [mock.as_str(), "run the command again", ".db", " yet"] {
             assert!(!words.contains(unsaid), "{unsaid:?} is in: {words}");
         }
         let next = fault.fields()["next"].as_str().unwrap().to_string();
@@ -522,13 +523,31 @@ fn c124_the_read_only_door_reads_and_writes_makes_and_migrates_nothing() {
     not_made(
         refused(&account),
         Unmade::Intent,
-        "nothing has been set by hand",
+        "this store holds no prices and no sync policy for",
     );
     drop(account.intent().unwrap());
     std::fs::remove_file(&facts_file).unwrap();
-    not_made(refused(&account), Unmade::Facts, "nothing fetched");
+    not_made(
+        refused(&account),
+        Unmade::Facts,
+        "this store holds nothing fetched for",
+    );
     std::fs::write(&facts_file, b"").unwrap();
     assert!(matches!(refused(&account), Fault::Unopened(_)));
+
+    // the intent's own refusal stands before a facts file's absence: an
+    // intent file bound to another account, and no facts file beside it,
+    // is refused for the intent, which the act `next` names would meet
+    // first
+    std::fs::remove_file(&facts_file).unwrap();
+    drop(Annotations::open_for(&s.mock, "u-other").unwrap());
+    std::fs::copy(annotations_path(&s.mock, "u-other"), &intent_file).unwrap();
+    let fault = refused(&account);
+    assert!(
+        matches!(&fault, Fault::Unopened(_))
+            && fault.to_string().contains("belongs to another account"),
+        "{fault:?}"
+    );
 }
 
 // ---- the policy write (C52, C35) ----------------------------------------

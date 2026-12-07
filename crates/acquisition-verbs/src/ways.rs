@@ -120,8 +120,8 @@ pub enum Act<'a> {
     },
     /// A job recorded unfinished, which a started daemon resumes.
     ResumeJob { next: &'a str },
-    /// An account file a reader found not made yet, which the account
-    /// read once by a writing door makes: `next`, the person's line.
+    /// An account file a reader found missing, which the account read
+    /// once by a writing door makes: `next`, the person's line.
     MakeFile { next: &'a str },
     /// Another daemon in this one's place: `world_matches` where it is
     /// this world's; `next` the person's line that stops it.

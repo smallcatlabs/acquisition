@@ -418,7 +418,7 @@ impl Frontend {
             Act::FirstRead { username } => (
                 "makes it",
                 format!("acq policy --account {}", shell.quoted(username)),
-                " (showing the account's sync policy makes each of its files not made yet)",
+                " (showing the account's sync policy makes each of its files that is missing)",
             ),
         };
         format!(
@@ -440,7 +440,7 @@ pub enum Act<'a> {
     StopDaemon,
     /// C124 (a reader makes no file): the account `username` opened once
     /// in this world through the writing door, which makes each of its
-    /// files not made yet: `acq policy`, which opens the intent to read
+    /// files that is missing: `acq policy`, which opens the intent to read
     /// the sync policy and the facts to count what is held, and needs no
     /// daemon.
     FirstRead { username: &'a str },
@@ -538,32 +538,41 @@ impl Account {
     /// written, and a write through either handle is refused: a file this
     /// build would migrate is refused until a writing door has opened it.
     /// A file that is not there is [`Fault::NotMadeYet`], whose `next`
-    /// is the account read once by a writing door, which makes it.
+    /// is the account read once by a writing door, which makes it. Each
+    /// file's absence is judged as that file is opened, in this order, so
+    /// the intent's own refusal is never hidden behind a missing facts
+    /// file: the act `next` names would meet it first.
     pub fn open_read_only(&self) -> Result<Opened, Fault> {
         let dir = self.frontend.dir();
         let intent_file = acquisition_store::annotations_path(&dir, self.uuid()?);
-        let facts_file = self.entry.facts_path(&dir);
-        // absent for certain, never a path whose existence could not be
-        // told: that is the store's own refusal, with its words
-        for (path, file) in [(&intent_file, Unmade::Intent), (&facts_file, Unmade::Facts)] {
-            if matches!(path.try_exists(), Ok(false)) {
-                return Err(Fault::NotMadeYet {
-                    username: self.entry.username.clone(),
-                    file,
-                    next: self.frontend.act(Act::FirstRead {
-                        username: &self.entry.username,
-                    }),
-                });
-            }
-        }
+        self.made(&intent_file, Unmade::Intent)?;
         let intent = Annotations::open_read_only_for(&dir, self.uuid()?)
             .map_err(|e| Fault::Unopened(e.into()))?;
+        let facts_file = self.entry.facts_path(&dir);
+        self.made(&facts_file, Unmade::Facts)?;
         let facts = Store::open_read_only(&facts_file).map_err(Fault::Unopened)?;
         Ok(Opened {
             account: self.clone(),
             facts,
             intent,
         })
+    }
+
+    /// [`Account::open_read_only`]'s look before it opens `path`:
+    /// [`Fault::NotMadeYet`] for a file absent for certain, and nothing
+    /// for a path whose existence could not be told, which the store's
+    /// own opener refuses in its words.
+    fn made(&self, path: &std::path::Path, file: Unmade) -> Result<(), Fault> {
+        match path.try_exists() {
+            Ok(false) => Err(Fault::NotMadeYet {
+                username: self.entry.username.clone(),
+                file,
+                next: self.frontend.act(Act::FirstRead {
+                    username: &self.entry.username,
+                }),
+            }),
+            _ => Ok(()),
+        }
     }
 
     /// C34 (intent through the annotation API alone): the stored sync
