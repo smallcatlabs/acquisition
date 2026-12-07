@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # docs-check-breakers.sh — proves docs-check.sh refuses what it claims to,
-# by breaking a document and watching it refuse: the state file's cap
+# by breaking a document and watching it refuse: the road's shape
 # (§1), the registry's count of cross-cutting rulings, its uncited
 # scan and its retired lines (§2), the registry's history scan (§2) and the cited commits (§2b), which read a commit written as
 # history through one matcher, and the history citations (§2b), each
@@ -104,11 +104,15 @@ run_case 'Ruled'                                                 refuse 'carries
 run_case 'a seat call number'                                    refuse 'carries a call number'   entry "$W" 'a fused read (cli-opus call 26). *Why:*'
 run_case 'a lowercase "ruled first" and a count are no history'  pass   'none carrying a history marker' entry "$W" 'a fused read, ruled first over 3,347 tabs. *Why:*'
 
-echo '== the state file passes at its cap and fails one byte over (C180, the state file)'
-# The sizes are written out, so a cap moved in the check alone fails here.
-pad_state_to() { head -c "$1" /dev/zero | tr '\0' x >roadmap/README.md; }
-run_case 'the state file at its cap'                             pass   '6000 /    6000 bytes'    pad_state_to 6000
-run_case 'the state file one byte over its cap'                  refuse 'over its cap'            pad_state_to 6001
+echo "== the road is an order of issues and holds no line of its own (C180, the road's order)"
+# Each case appends to the road as it stands, which the gate holds valid.
+road_lines() { printf '%s\n' "$@" >>roadmap/README.md; }
+road_head()  { sed -i.bak '3s/^/Now: /' roadmap/README.md && rm roadmap/README.md.bak; }
+run_case 'an issue added to the road by its number alone'        pass   'ok      road'            road_lines '- #999999'
+run_case 'a sentence in the road'                                refuse 'is no issue line'        road_lines 'The window ships in the next release.'
+run_case 'a note under an issue of the road'                     refuse 'is no issue line'        road_lines '- #999999' '  It waits on the next pin.'
+run_case 'an issue named twice in the road'                      refuse 'names #999999 a second time' road_lines '- #999999 its title' '- #999999'
+run_case 'a word added to the road'"'"'s head'                       refuse 'the head is not the one' road_head
 
 echo '== the registry: the count of cross-cutting rulings, and a ruling a workflow cites'
 # The ids are built here, so the citation scan of tools/ never reads them.

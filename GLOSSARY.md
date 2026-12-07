@@ -53,7 +53,7 @@ that says "door" says which it means.
   step or one run: its goal, what to read, what done means.
 - **close** (a step's): the commit that checks the brief's done-when
   against the tree, answers what the builder raised, carries the
-  `Step:` trailer and rewrites the road's state
+  `Step:` trailer and takes the step's issues off the road
   (`decisions/process.md`, C178).
 - **close** (a phase's): the commit that adds the phase's `HISTORY.md`
   line and retires the process text that something now holds.

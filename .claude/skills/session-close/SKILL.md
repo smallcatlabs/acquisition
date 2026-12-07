@@ -1,6 +1,6 @@
 ---
 name: session-close
-description: End a working session on the Acquisition workspace — run the gate bare, commit with the story in the message, and if the session closed a step or a phase, write its close commit and rewrite the road's state. Use before the last commit of any session.
+description: End a working session on the Acquisition workspace — run the gate bare, commit with the story in the message, and if the session closed a step or a phase, write its close commit and take its issues off the road. Use before the last commit of any session.
 ---
 
 # Session close
@@ -54,7 +54,7 @@ and the regenerated references. Nothing else needs a home.
 ## 3. A step's close
 
 What the close's message carries is C178 (the close commit), and
-what it does to the road is C180 (the state file), both in
+what it does to the road is C180 (the road's order), both in
 `decisions/process.md`: read them before writing it. The mechanics:
 
 - The trailer is `Step: <step id>`, above the `Co-Authored-By:` line,
@@ -65,21 +65,12 @@ what it does to the road is C180 (the state file), both in
 - The step's issue, if it has one, is closed naming the close's
   commit: `(closes #<n>)` in the subject does it when the commit
   reaches `main`.
-- In `roadmap/README.md`, "Now", "Next" and "Waiting on the owner" are
-  written as they stand after the step; where they already stood true,
-  the message says the road is unchanged.
-- The road is written whole, with no thought for its cap. Where
-  `wc -c roadmap/README.md` is then over the cap `tools/docs-check.sh`
-  prints, the close takes two commits (C214, the prune), in this
-  order:
-  1. Commit the close as it stands, after its own tests and before
-     the gate, which the road alone would fail: it is a part of the
-     step (C171, commit and push on green).
-  2. Launch a fresh agent with the file's path, the cap and C214's
-     text, which is its whole instruction, and nothing of your own.
-     It reports each item that left and where it lives.
-  3. Run the gate of section 1 on the pruned tree and commit the
-     prune, whose message is the pruner's report.
+- In `roadmap/README.md`, delete the line of each issue the step
+  closes, write `- #<n>` at its place in the order for each issue the
+  step opened that is next, and run `python3 -I tools/road.py`, which
+  writes the titles and drops what is closed. Nothing else is written
+  there: what an item waits on or what is left of it is said in its
+  issue.
 
 A decision in the owner's classes that the step needs or took is filed
 before the close, as C179 (what reaches him) says, and the close says

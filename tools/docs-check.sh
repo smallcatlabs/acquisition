@@ -4,10 +4,11 @@
 # Its checks, by number, all mechanical (P4 and P5, `AGENTS.md`,
 # "Principles": a rule that can be broken silently becomes a lint):
 #
-#   1. The state file's cap: `roadmap/README.md`, read first by every
-#      step, says what is now, what is next and what waits on the owner,
-#      and fails over its cap (C180, the state file). No other document
-#      has a byte budget (`decisions/process.md`, "Not doing").
+#   1. The road's shape: `roadmap/README.md` is the order of what is
+#      next, as issue lines, and holds no text of its own (C180, the
+#      road's order). `tools/road.py`, which writes the file, says what
+#      a line may be. No document has a byte budget
+#      (`decisions/process.md`, "Not doing").
 #   2. The decision registry: one bullet per decision with no history in
 #      it, a capped count of cross-cutting ones in `AGENTS.md`, every
 #      cited id an entry or a retired line, and the uncited entries
@@ -42,19 +43,9 @@ cd "$(dirname "$0")/.."
 
 fail=0
 
-# ---- 1. the state file's cap (bytes) --------------------------------------
-# Each close rewrites the file and git holds what it said before. A
-# close may leave it over between two commits of one push (C214, the
-# prune): this check judges the tree it is run on.
-STATE=roadmap/README.md
-STATE_CAP=6000
-size=$(wc -c <"$STATE" | tr -d ' ')
-if ((size > STATE_CAP)); then
-  printf 'STATE   %-18s %7d > %7d bytes — over its cap: commit it whole, then prune it in a second commit before the push, whole items out and no word cut from one that stays (the session-close skill says how)\n' "$STATE" "$size" "$STATE_CAP"
-  fail=1
-else
-  printf 'ok      %-18s %7d / %7d bytes\n' "$STATE" "$size" "$STATE_CAP"
-fi
+# ---- 1. the road's shape ---------------------------------------------------
+if ! road=$(python3 -I tools/road.py check); then fail=1; fi
+printf '%s\n' "$road"
 
 # ---- 2. the decision registry ------------------------------------------
 # Every decision is one bullet; every `C<n>` cited anywhere is an entry
