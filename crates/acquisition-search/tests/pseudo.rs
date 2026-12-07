@@ -800,14 +800,8 @@ fn c215_a_sum_of_several_values_counts_each_term_alone() {
     );
 }
 
-/// C215: a sum is exact — an inner sum weighed whole, its terms first —
-/// and where a product needs more decimals than the search holds, the
-/// item is undecided with a reason that says so, never a rounded number.
-/// `pair` carries a cold damage of 16 to 22, whose mean 19 under a weight
-/// of 0.0001 is 0.0019, and a leech of 0.25, which a weight of 0.0001
-/// makes 0.000025.
-#[test]
-fn c215_a_sum_of_several_values_is_exact_or_undecided_with_its_reason() {
+/// One item, `pair`: a cold damage of 16 to 22 and a leech of 0.25.
+fn pair_stash() -> FactsWriter {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("t1", "T")]), 10);
     fetch_tab(
@@ -825,6 +819,18 @@ fn c215_a_sum_of_several_values_is_exact_or_undecided_with_its_reason() {
         )],
         20,
     );
+    s
+}
+
+/// C215: a sum is exact — an inner sum weighed whole, its terms first —
+/// and where a product needs more decimals than the search holds, the
+/// item is undecided with a reason that says so, never a rounded number.
+/// `pair` carries a cold damage of 16 to 22, whose mean 19 under a weight
+/// of 0.0001 is 0.0019, and a leech of 0.25, which a weight of 0.0001
+/// makes 0.000025.
+#[test]
+fn c215_a_sum_of_several_values_is_exact_or_undecided_with_its_reason() {
+    let s = pair_stash();
     let mean = r##"sum(0.0001*sum(0.5*line("Adds # to # Cold Damage").arg1, 0.5*line("Adds # to # Cold Damage").arg2))"##;
     let a = asked(&s, "pc", &format!("{mean}=0.0019"));
     assert_eq!(a["total"]["matched"], 1);
@@ -941,13 +947,13 @@ fn c215_a_weighed_sum_is_a_number_the_language_reads_or_undecided() {
     assert_eq!(total["undecided"]["count"], 1, "{total}");
     assert_eq!(
         total["undecided_reasons"][0]["problem"],
-        r##"sum(2*line("# to maximum Life").arg1, 2*line("# to maximum Mana").arg1) is past ten whole digits, the most a number the search reads has"##
+        r##"sum(2*line("# to maximum Life").arg1, 2*line("# to maximum Mana").arg1) is past ten whole digits, the most a sum of several values may have"##
     );
     let total = matched(r##"sum(3*"# to maximum Life")>0"##);
     assert_eq!(total["undecided"]["count"], 1, "{total}");
     assert_eq!(
         total["undecided_reasons"][0]["problem"],
-        r##"sum(line("# to maximum Life").arg1) is 4999999999, and 3 times it is past ten whole digits, the most a number the search reads has"##
+        r##"sum(line("# to maximum Life").arg1) is 4999999999, and 3 times it is past ten whole digits, the most a sum of several values may have"##
     );
 }
 
@@ -958,10 +964,11 @@ fn c215_a_weighed_sum_is_a_number_the_language_reads_or_undecided() {
 #[test]
 fn c215_a_row_says_the_sum_by_its_text_and_each_occurrence_it_read() {
     let s = weighed_stash();
-    let shown = |query: &str, view: Value| -> Vec<String> {
+    let pair = pair_stash();
+    let shown_in = |s: &FactsWriter, query: &str, view: Value| -> Vec<String> {
         let request: Request =
             serde_json::from_value(json!({ "query": { "text": query }, "view": view })).unwrap();
-        let a = answer(&load(&s, Some("pc")), &request).unwrap();
+        let a = answer(&load(s, Some("pc")), &request).unwrap();
         let (pieces, _) = acquisition_search::words::row_shows(&a, &a.rows[0]);
         pieces
             .into_iter()
@@ -971,6 +978,7 @@ fn c215_a_row_says_the_sum_by_its_text_and_each_occurrence_it_read() {
             })
             .collect()
     };
+    let shown = |query: &str, view: Value| shown_in(&s, query, view);
     assert_eq!(
         shown("id:twin", json!({ "rows": { "sort": "sum(2*ilvl)" } })),
         ["sorts by sum(2*ilvl) 168", "ilvl 84"]
@@ -984,6 +992,18 @@ fn c215_a_row_says_the_sum_by_its_text_and_each_occurrence_it_read() {
             format!("sorts last: incomplete ({past})"),
             r##"sum(line("# to maximum Life").arg1) 4999999999"##.to_string(),
             "+4999999999 to maximum Life (explicit)".to_string(),
+        ]
+    );
+    // and a level below: the inner sum has no subtotal (0.000025 needs a
+    // sixth decimal), and its term's value and line are still shown
+    let nested =
+        r##"sum(2*sum(0.0001*line("#% of Physical Attack Damage Leeched as Life").arg1))"##;
+    assert_eq!(
+        shown_in(&pair, "", json!({ "rows": { "sort": nested } })),
+        [
+            format!("sorts last: incomplete ({nested})"),
+            r##"sum(line("#% of Physical Attack Damage Leeched as Life").arg1) 0.25"##.to_string(),
+            "0.25% of Physical Attack Damage Leeched as Life (explicit)".to_string(),
         ]
     );
     assert_eq!(

@@ -410,7 +410,9 @@ fn step_5_a_count_at_a_terminal_and_every_route_it_prints_returns_what_it_counte
         "{several}"
     );
     // every value the `--sort` and `--sum` help gives runs as printed:
-    // read from the rendered help, each `…` span, its shell quotes off
+    // read from the rendered help, each `…` span one shell argument — a
+    // bare word, or a single-quoted one, both quotes present and none
+    // inside — passed as the shell passes it
     let help = text(&acq(&base, &["search", "--help"]));
     for flag in ["--sort", "--sum"] {
         let entry = help
@@ -421,7 +423,22 @@ fn step_5_a_count_at_a_terminal_and_every_route_it_prints_returns_what_it_counte
             .split('`')
             .skip(1)
             .step_by(2)
-            .map(|span| span.trim_matches('\''))
+            .map(
+                |span| match span.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')) {
+                    Some(inner) => {
+                        assert!(!inner.contains('\''), "{flag}: one argument: {span}");
+                        inner
+                    }
+                    None => {
+                        assert!(
+                            span.chars()
+                                .all(|c| c.is_ascii_alphanumeric() || "._".contains(c)),
+                            "{flag}: one argument: {span}"
+                        );
+                        span
+                    }
+                },
+            )
             .collect();
         assert!(values.len() >= 5, "{flag}: {values:?}");
         for value in values {

@@ -1421,14 +1421,15 @@ fn weighed_shown(text: &str, terms: &[WeighedKey], held: &Held) -> Vec<Evidence>
         shown: &mut Vec<&'a Line>,
         out: &mut Vec<Evidence>,
     ) {
+        // every term of every level is visited: a term's value is
+        // printed where it has one, and its pieces shown whether or not
         for term in terms {
-            let (Scalar::Value(n) | Scalar::Incomplete(Some(n))) = scalar(&term.key, held) else {
-                continue;
-            };
-            out.push(Evidence::Value {
-                name: term.text.clone(),
-                value: number_json(n.as_f64()),
-            });
+            if let Scalar::Value(n) | Scalar::Incomplete(Some(n)) = scalar(&term.key, held) {
+                out.push(Evidence::Value {
+                    name: term.text.clone(),
+                    value: number_json(n.as_f64()),
+                });
+            }
             let pieces: Vec<Piece<'a>> = match &term.key {
                 SortKey::Sum { group, .. } => held
                     .item
@@ -1657,8 +1658,9 @@ fn weighed(text: &str, terms: &[WeighedKey], held: &Held) -> WeighedRead {
     read
 }
 
-/// Why a weighed sum's number is not one the language reads (C215).
-const PAST_THE_RULE: &str = "past ten whole digits, the most a number the search reads has";
+/// Why a weighed sum, or a product inside one, is past what a sum may
+/// hold (C215).
+const PAST_THE_RULE: &str = "past ten whole digits, the most a sum of several values may have";
 
 fn number_text(n: Exact) -> String {
     crate::print::number_text(Number::from_f64(n.as_f64()))
