@@ -1,0 +1,487 @@
+date	hash	size	bytes_added	bytes_removed	lines_added	lines_removed	subject
+2026-10-19	a987d02f	6018	6018	0	93	0	roadmap: the road after the alpha — a seven-audit assessment of the project, the phases it orders, and the briefs for the first ones
+2026-10-19	9ec14155	6402	561	177	8	3	roadmap: the outside review is one command the committing session runs — Codex non-interactive, read-only, with the project's prompt
+2026-10-19	0ccafbbf	9674	3933	661	43	6	roadmap: the plan reviewed from outside before any step runs — eleven findings, nine taken, the review mechanism itself corrected by its first use
+2026-10-19	6801225c	9696	118	96	2	2	roadmap: the policy merge rule has the owner's yes — 0b can start; the GUI notes are not read before phase 4
+2026-10-19	e7f279b5	10327	631	0	1	0	roadmap 0d: the stale and contradicting lines made true — brief roadmap/briefs/0d-stale-lines.md
+2026-10-20	362294b3	10902	575	0	1	0	roadmap 0b: a policy set writes the realms it names and keeps the rest — brief roadmap/briefs/0b-policy-merge.md
+2026-10-20	e8a229be	11622	720	0	1	0	roadmap 0c: a request acq-mcp cannot read gets a reply — brief roadmap/briefs/0c-mcp-unreadable-request.md
+2026-10-20	54f4ceea	12592	970	0	1	0	roadmap 0a: the M3 rows on both copies, and the step held open on its bound — brief roadmap/briefs/0a-store-age.md
+2026-10-20	2d2e9a58	13094	502	0	1	0	roadmap 0e: dependencies optimised and without debug info in the dev profile — brief roadmap/briefs/0e-dev-build.md
+2026-10-20	76917ee6	13313	337	118	5	2	roadmap 0e: its review saved — one finding, for the owner; phase 0 awaits the owner
+2026-10-20	3f80f0e9	13832	519	0	2	0	roadmap 0e, 0d: the reviews' fix round — the profile comment narrowed; both reviews deleted
+2026-10-20	5758193c	14567	735	0	1	0	roadmap 0b: the review's fix round — a first merge drops an empty realm too; the conflict finding filed
+2026-10-20	23d9af88	15279	712	0	1	0	roadmap 0c: the review's fix round — a line serde refuses never reaches rmcp; the writer awaited on every exit
+2026-10-20	6c1fb572	16021	1079	337	4	5	roadmap 0a: the review's fix round, and the step closed on the owner's ruling of its bound
+2026-10-20	b59d5ffe	16475	636	182	10	3	roadmap: a fix round that changes behaviour gets one review of its own, as a range, and no third
+2026-10-20	ff181fb0	16603	188	60	3	1	roadmap phase 0: the fix round's review saved — four findings, for the owner
+2026-10-20	55b41f06	16652	115	66	2	1	roadmap: a fix round's review range is written `<first>^..<last>`
+2026-10-20	cca73395	17897	1578	333	6	5	roadmap phase 0: the fix-round review answered — the early-EOF test bounded; three findings filed
+2026-10-20	c5535d52	18906	1544	535	9	6	roadmap phase 0 closed: its briefs and review files deleted, the raised items read together, the template amended
+2026-10-20	7470a3b8	19596	1429	739	8	8	roadmap phase 1: the governance reset designed — the drafts and every deletion list, for the owner's ruling
+2026-10-20	8f1964bf	20465	1803	934	8	7	roadmap phase 1: the design accepted and its fix round landed — eleven document edits from the review and the blind read
+2026-10-20	5862a1e2	21479	1014	0	1	0	roadmap phase 1: the second blind read answered — four fixes to the drafts and briefs, the owner's delegation written into AGENTS
+2026-10-20	58b0230a	23875	2769	373	11	6	roadmap phase 1: step 1b closed in the ledger — its review and fix round answered, three findings filed to 1c and 1e
+2026-10-20	828c6b74	26032	2726	569	12	9	roadmap phase 1: step 1c closed in the ledger — its two findings filed to 1d and 1e, six raised items answered
+2026-10-20	eb6f3547	28059	2371	344	8	5	roadmap phase 1: step 1d closed in the ledger — one finding fixed, one filed to 1e, the assessment's clone hash named with its repository
+2026-10-20	0704a8f7	30919	3402	542	10	8	roadmap 1e: the ledger rows, and the current step points at the phase close
+2026-10-20	cc6012db	32333	2421	1007	6	9	roadmap: phase 1 closed, the governance reset
+2026-10-21	05100056	33539	1439	233	8	4	roadmap 2a design: the shared function layer, its rulings approved
+2026-10-21	a1b95657	35485	2381	435	7	7	roadmap 2a build: the ledger row, and the review before the owner
+2026-10-21	a57a4c2c	37257	2174	402	8	6	roadmap 2a build fix: the ledger row, and "Current step" true
+2026-10-21	d232cf52	38858	2049	448	8	7	roadmap 2a build fix 2: the ledger row, and "Current step" true
+2026-10-21	3bc71a86	39887	1500	471	5	7	roadmap 2a closed: the step's row, and the fault shape it repeated
+2026-10-21	9501f750	41371	1764	280	8	4	roadmap 2b design: the tests, drawn before anything is built
+2026-10-21	ae50a054	42414	1456	413	8	7	roadmap 2b design: the review's row, and "Current step" true
+2026-10-21	04037cf1	44478	2496	432	8	7	roadmap 2b build: the ledger row and the current step
+2026-10-21	a03b72e7	46191	2135	394	8	6	roadmap 2b build: the fix round's ledger row and the current step
+2026-10-21	8c10cdbe	47615	1835	411	6	7	roadmap 2b closed: the tests are one harness, one layer each, goldens, one binary per crate, nextest
+2026-10-21	4d2932fb	49206	1926	335	7	5	roadmap 2c design: the journey test and real-shaped mock items
+2026-10-21	c04cb535	49570	1909	1545	1	1	roadmap 2c design: the fixture's bodies are the owner's own items
+2026-10-21	1c347053	50712	1523	381	7	6	roadmap 2c design: the review's seven findings taken
+2026-10-21	b57826d5	50640	1451	1523	6	7	roadmap 2c design: the owner's word, "R1 is approved."
+2026-10-21	fc6c48b7	53254	2923	309	7	5	roadmap 2c build: the ledger row and the current step
+2026-10-21	2b275eec	54840	1942	356	6	6	roadmap 2c closed: the journey test and the owner's items in the mock
+2026-10-21	dc993ddb	56186	1674	328	6	5	roadmap 2d design: the daemon and limiter file splits
+2026-10-21	ac98c488	56228	1417	1375	1	1	roadmap 2d design: the review's five findings taken
+2026-10-21	ea85fabd	56315	286	199	4	3	roadmap 2d design: the owner's word, "build it"
+2026-10-21	c670f112	57617	1688	386	7	6	roadmap 2d build: the daemon split into a root of its state and ten children
+2026-10-21	af5badde	59394	3414	1637	8	6	roadmap 2d: the review's two findings taken, and the step closed
+2026-10-21	e93017e8	59410	955	939	7	8	roadmap 2d-oracle: the brief, on the owner's word
+2026-10-21	e59ee842	61240	2229	399	5	6	roadmap 2d-oracle: the journal oracles over every journaling daemon
+2026-10-21	1f524d15	62540	3529	2229	8	5	roadmap 2d-oracle: the review's two findings taken, and the step closed
+2026-10-21	5acd9ea5	12665	11379	61254	150	159	roadmap: the plan folded to what a session needs, the triage retired
+2026-10-21	36f5e5fb	12699	805	771	12	11	roadmap fold: the review's three findings taken, and the prompt's checklist pointer
+2026-10-21	cb7db91c	12912	740	527	11	8	roadmap 2e design: the review's four findings taken, the roadmap's current step
+2026-10-21	53ec784f	12941	169	140	3	2	roadmap 2e build brief: the game-diff tool, a new-league rehearsal and the README line
+2026-10-21	4e543dd0	13154	982	769	14	12	2e documents, ledger: the README's new-league bullet, the driver writes a realm whole, the live-run paragraph
+2026-10-21	bb319873	13301	352	205	5	3	2e fixes: the note narrowed, and the log rule
+2026-10-21	fb8371e0	13435	281	147	4	2	2e fixes: the second round's three findings
+2026-10-21	64a6240c	13682	2510	2263	23	22	roadmap 2e: the step closed
+2026-10-21	3e53a45e	13966	958	674	9	5	roadmap: both remote gates green at 7b4793fe, the six fixes after 2e's close named
+2026-10-23	2aac17d7	14109	3519	3376	31	37	roadmap 2f: the step closed
+2026-10-24	e19838f2	14311	273	71	4	1	roadmap: #70, the Windows gate's deadline flakes, goes before 2g
+2026-10-24	54d9f957	15329	3014	1996	26	14	roadmap: the owner's reorder of 2026-10-24 — 4-lite before the league, the time seam before 4-full
+2026-10-24	3805037e	15588	752	493	7	5	roadmap #70: the fix round in the ledger, its review pending
+2026-10-25	18351a2a	16486	1668	770	12	4	roadmap 4a: closed — the 4-lite design, its ledger line, 4b current
+2026-10-25	fba1b03e	16797	1038	727	11	12	acq web: a loopback renderer over the verbs, the search and refresh pages
+2026-10-25	c48b9f73	17111	1119	805	9	7	roadmap 4b: the fix round is in, its own review pending
+2026-10-25	13e725ff	17186	1194	1119	8	9	acq web: the form's view is built by the shared view selection
+2026-10-25	d1bca992	17458	1699	1427	11	12	roadmap 4b: the sitting round is in; the sitting's run row
+2026-10-25	bc7a715a	17902	1612	1168	5	3	roadmap 4b: the sitting round's fix round closed; 4b's close awaits the owner
+2026-10-25	692356ae	18046	1622	1478	3	3	roadmap 4b: the sitting fix round's four fixes in; 4b's close is the coordinating session's
+2026-10-25	c3537ceb	19823	4670	2893	39	14	roadmap 4b: closed — acq web, the 4-lite renderer, in users' hands before the league
+2026-10-25	efc6e745	19935	609	497	4	3	rulings C144, C145: the daemon reports no success it did not earn; a wrong-typed key is malformed
+2026-10-26	9ff775ff	20409	474	0	7	0	roadmap h1: closed — the daemon reports no success it did not earn
+2026-10-26	18aa2112	21031	622	0	10	0	roadmap h2: closed — a count says what it counts
+2026-10-26	b3fc1ace	21732	701	0	11	0	roadmap h3: closed — the foundations a long-lived frontend sits on; the three groups done
+2026-10-26	79d57ccf	21689	163	206	3	3	ground truth N50: a substash body names its own id and its parent's — the C145 check refuses nothing GGG serves
+2026-10-26	0c69ae0e	24411	3493	771	49	12	roadmap: the readiness group before phase 3, the pull-forward order, the milestones
+2026-10-26	f1a29952	25417	1006	0	15	0	roadmap: the owner's four process rulings from p0's packet
+2026-10-26	8619b283	25567	1062	912	17	15	rulings (a) and (b) applied: reviews stay, the delegated class written after
+2026-10-26	fa1e6d62	26092	1051	526	15	8	roadmap: p0's review saved, its ledger line, the review pending
+2026-10-26	58a19cd2	26029	1177	1240	15	17	roadmap: p0 closed, the process round
+2026-10-26	34787ae7	25521	314	822	2	10	roadmap and session-close: p0's three open items placed, its notes retired
+2026-10-26	4c16eff0	25735	280	66	3	1	roadmap: r1 built, its push and review pending
+2026-10-26	10c40dc2	25908	592	419	7	5	roadmap: r1's review saved, the Windows lint in its ledger row
+2026-10-26	668b2e8f	25903	941	946	11	13	roadmap: r1 closed, the Windows gate decides again
+2026-10-26	193c2c21	26084	376	195	6	3	roadmap r2: the build brief, and the current step set to the build
+2026-10-26	19c8a759	26378	740	446	8	7	r2 registry: C148 built, its tests pinned; the review pending
+2026-10-26	d2cfdf70	26477	500	401	4	3	roadmap: r2's review saved, four findings for the owner's reading
+2026-10-27	c32c057e	26658	681	500	7	4	roadmap: r2's fix-round review saved, one finding for the owner
+2026-10-27	b7a72c5d	26692	1480	1446	15	19	roadmap: r2 closed, the credential I/O off the shared lock
+2026-10-27	0c04b6e3	26904	346	134	4	2	daemon: a concluded tree leaves memory, and the table answers for it (C6)
+2026-10-27	1e4c2547	28246	2071	729	22	10	roadmap: r3 closed, the hour idle default and finished trees out of memory
+2026-10-27	ecf2c89c	28554	784	476	10	7	cli: acq diagnose, the text to paste into an issue
+2026-10-27	62b6e9f4	28813	658	399	5	4	roadmap: r4's fix round built, its review pending
+2026-10-27	bed782e9	30115	2395	1093	24	12	roadmap: r4 closed, acq diagnose
+2026-10-27	19592b01	30486	717	346	8	5	mcp: `refresh_plan` takes a `selection` in place of the policy
+2026-10-27	c5a736db	31686	2122	922	26	11	roadmap: r5 closed, the five surface sentences; the readiness group's steps closed
+2026-10-27	f28e027e	31503	496	679	5	11	roadmap: the C135 round's ledger row, Do 2 to 4 built, review pending
+2026-10-27	7cb7bd7f	31716	709	496	4	5	roadmap: the C135 round's row, Do 5 to 7 built, review pending
+2026-10-27	ffc3db83	33203	2196	709	21	4	roadmap: the C135 round closed, the access token kept and the restore off the socket's path
+2026-10-27	10f24fd9	32535	0	668	0	10	briefs: a fix round's done-when is its own, and execution evidence lives in the report
+2026-10-27	bfd3a410	32522	496	509	6	8	mcp: `search` answers over the held corpus, measured as M8
+2026-10-27	6750b4ef	32742	1192	972	13	13	roadmap: #82 closed, the held corpus in acq-mcp
+2026-10-27	d2a588bc	33101	754	395	7	6	mcp: the tool texts cut to what a call needs, held to a length, measured
+2026-10-27	c2095319	34086	2019	1034	23	12	roadmap: #83 closed, the MCP surface trimmed
+2026-10-27	5df58a64	34263	442	265	4	4	seat: the readiness seat's run, the seat ledger and its first row (#84)
+2026-10-27	71b12c9a	35413	2114	964	24	13	roadmap: #84 closed, the seat and the first row of the seat ledger
+2026-10-27	f264866e	35834	937	516	9	8	roadmap: #88's words that follow from the tree, and its ledger row (Do 5)
+2026-10-27	e7653f87	37608	2983	1209	36	13	roadmap: #88 closed, one feature graph for the plain and the test build
+2026-10-27	f305248a	37676	667	599	10	9	roadmap: 2g's design brief committed, the owner's rulings next
+2026-10-27	a6a3b698	36052	262	1886	4	28	rules: the build-order rule's second half retired (#88, Do 6, the owner's word)
+2026-10-27	7b2e0801	35771	865	1146	14	18	roadmap: the rulings of ea0b0255 reflected; 2g's build brief next
+2026-10-27	08c1c571	35612	538	697	6	11	roadmap: 2g's ledger row, round 1 built and its review pending
+2026-10-27	d54e669e	35711	501	402	3	4	roadmap: 2g's ledger row, round 1 closed and round 2 building
+2026-10-27	ae151de2	35880	739	570	5	4	roadmap: 2g's ledger row, round 2 built and its review pending
+2026-10-27	a01e748e	35896	542	526	1	1	roadmap: 2g's ledger row, round 2's fix round built and its review pending
+2026-10-27	0a3ff0ca	36133	992	755	3	5	roadmap: 2g round 2 closed, its second fix round's review saved
+2026-10-27	4b6f71f6	36380	1169	922	2	2	store refused: its `--json` one document; C149 pinned on both surfaces and at the MCP's one door; round 3 built
+2026-10-27	e8d762a4	36587	1446	1239	3	3	roadmap: 2g round 3 closed, its fix round's review saved
+2026-10-27	545ba68e	36798	1588	1377	2	2	roadmap: 2g's ledger row, round 4 built and its review pending
+2026-10-27	145f09b7	37157	2016	1657	3	3	roadmap: 2g round 4 closed, its two fix rounds' reviews saved
+2026-10-27	a86158c1	37280	2070	1947	2	2	roadmap: 2g's ledger row, round 5 built and its review pending
+2026-10-27	e60ab401	37729	2588	2139	3	3	roadmap: 2g round 5 closed, its fix round's review saved
+2026-10-27	5a8a163d	38973	3697	2453	19	1	roadmap: #10 closed, the refusal and receipt bundle (2g rounds 4 and 5)
+2026-10-27	14af3ebb	39065	2669	2577	2	2	roadmap: 2g's ledger row, round 6 built and its review pending
+2026-10-27	ea5944d4	39465	3138	2738	3	3	roadmap: 2g round 6 closed — the ages beside epochs
+2026-10-27	9ce22d04	41288	5028	3205	28	4	roadmap: #9 closed, the read economy (2g rounds 1, 2, 3 and 6); 2g's building done
+2026-10-28	fb959ad8	41794	3956	3450	5	4	roadmap: 2g round 7 closed — the host hands the model one copy, so the MCP sends one
+2026-10-28	f3dd7d84	41781	3739	3752	3	2	roadmap 2g: round 8 measured — the seat's three largest calls, before and after
+2026-10-28	5f62d548	41859	4337	4259	9	11	roadmap: 2g closed — round 8 measured, the read economy and the bundle whole
+2026-10-28	64b7f505	42768	909	0	14	0	roadmap p1: the owner's answers to the packet, and their homes
+2026-10-28	d28ba359	30016	642	13394	13	209	roadmap p1: "Open" routed — twelve issues, six comments, two "Not doing" lines
+2026-10-28	b28815cd	14215	411	16212	6	47	roadmap p1: the ledger in its own file, every row a range and a date
+2026-10-28	74862c37	10296	5735	9654	82	111	roadmap p1: the README made true — the phases, the rulings, the rhythm
+2026-10-28	e3187de7	10261	299	334	5	5	roadmap p1: no rule stated twice — the template's rules and the roles
+2026-10-28	0f4f2f30	11225	1261	297	20	5	roadmap: the road reordered — the league group before the automation
+2026-10-28	509cafaf	11225	358	358	6	6	roadmap #87: the current step — built, the review pending
+2026-10-28	17de2934	11039	498	684	7	10	roadmap #87: closed — the gate refuses, one fix round
+2026-10-28	27ebe98c	11101	200	138	3	2	roadmap #90: the brief — a job kind the store cannot place fails its job
+2026-10-28	9712d2b1	11106	76	71	1	1	roadmap #90: the current step — built, the review pending
+2026-10-28	9a91ca53	11018	187	275	3	4	roadmap #90: closed — a kind the store cannot place fails its job
+2026-10-28	942d2ee7	11052	192	158	3	2	roadmap #68: the brief — the login callback trusts one connection and misreads a denial
+2026-10-28	f338faa5	11048	270	274	4	4	roadmap #68: the current step — built, the review pending
+2026-10-28	28362ba6	11332	600	316	9	6	roadmap #68: closed — the login callback trusts no one connection and reads a denial
+2026-10-28	1af8c861	11348	156	140	3	2	roadmap #103: the brief — a bound on every observe request
+2026-10-28	eb517586	11361	130	117	2	2	roadmap #103: the current step — built, the review pending
+2026-10-28	35de06b8	11305	366	422	6	7	roadmap #103: closed — every observe request a client sends has a bound
+2026-10-28	ca767d92	11397	246	154	4	2	roadmap #63: the brief — the two-writer pin, the index's lock as a type, five hygiene items
+2026-10-28	533cd19b	11415	264	246	4	4	roadmap #63: the current step — built, the review pending
+2026-10-28	0de34d1c	11425	212	202	3	3	roadmap #63: the current step — Do 1 and the fix round built, their review pending
+2026-10-28	5e0c2539	11375	294	344	5	5	roadmap #63: the current step — the second fix round built, the third review pending
+2026-10-28	a1d65095	11252	292	415	5	7	roadmap #63: closed — the store's remainder, and an unreadable annotation row named, never dropped, never a wall
+2026-10-28	b9cc4695	11288	105	69	2	1	roadmap #53: the brief — the defence extract's generator, restored
+2026-10-28	b4f8420e	11322	139	105	2	2	roadmap #53: the current step — built, the review pending
+2026-10-28	48989db0	11141	97	278	3	4	roadmap #53: closed — the defence extract's generator restored
+2026-10-28	d632d8fe	11194	122	69	2	1	roadmap #94: the brief — the rails status carries the journal's path as its own field
+2026-10-28	21e60379	11238	120	76	2	2	roadmap #94: the current step — built, the review pending
+2026-10-28	f5e270ba	11136	92	194	3	4	roadmap #94: closed — the rails status carries the journal's path as its own field
+2026-10-28	1ab4bc2f	11179	127	84	2	2	roadmap #96: the brief — the tour's daemon is stopped when its test ends, failure included
+2026-10-28	382a5431	11171	53	61	1	1	roadmap #96: built, its review pending
+2026-10-28	c308cf0d	11122	475	524	8	10	roadmap #96: closed — the tour's daemon is stopped when its test ends, failure included
+2026-10-28	acf39bde	11390	268	0	4	0	roadmap #85: the owner's ruling on Do 1 — (a), proptest properties in the crates' own tests
+2026-10-28	def14c78	11385	79	84	2	2	roadmap #85: built, its review pending
+2026-10-28	f0bfa17c	11415	109	79	2	2	roadmap #85: closed — generated input for the rate-limit header parse and the IPC frame decode
+2026-10-28	28359903	12161	746	0	11	0	roadmap #86: Do 1 settled — (a), a macOS keyring job in release.yml that the draft needs
+2026-10-29	b24fc549	12169	117	109	2	2	roadmap #86: built, its review pending
+2026-10-29	9adad710	12163	111	117	2	2	roadmap #86: closed — the weekly automation, its ledger row, #89 next
+2026-10-29	bc52b4ba	12186	73	50	2	1	roadmap #89: built, its review pending
+2026-10-29	a8c5c5be	12738	756	204	12	4	roadmap #89: closed — six tools a caller each or deleted, its ledger row, #125 next
+2026-10-29	7dff6442	12772	153	119	3	2	roadmap #125: built, its review pending
+2026-10-29	235b28a6	12917	368	223	6	4	roadmap #125: closed — the Windows red's causes in the tests, #120's group on main, the six PRs' fates, its ledger row, #115 next
+2026-10-29	b468de95	12824	182	275	3	4	roadmap #115: built, its review pending
+2026-10-29	9e251c80	12370	260	714	4	11	roadmap #115: closed — a harness login returns the guard that stops its daemon, #130 filed, #91 next
+2026-10-29	d01fe40b	12481	273	162	4	3	roadmap: #91 built, review pending
+2026-10-29	e521b2fc	12331	246	396	4	6	roadmap #91: closed — frontend hygiene, #109, #124's pin and the feature check; the words next, after the league build's first seat
+2026-10-29	68cc621b	12934	670	67	11	1	roadmap: a step reads the last push's CI before it starts (#128's item 1)
+2026-10-29	9f1d20d7	13049	184	69	3	1	roadmap: the clock-dependent tests are built, review pending
+2026-10-29	884e7ffd	13213	529	365	9	6	roadmap: clock-tests closed — the tests that hung on the clock, and #128's ruling
+2026-10-29	3668c786	13517	304	0	5	0	governance: a red CI run is a trigger, `trigger:ci`
+2026-10-29	3b22e8d7	13683	250	84	4	2	roadmap: daemon-safety built, its review pending
+2026-10-29	f9bf220b	13790	280	173	4	3	roadmap: touch nothing while the gate runs; a review is committed on its own
+2026-10-29	380ef102	13854	175	111	3	2	roadmap: daemon-safety closed — the log holds no token, a door stops what it respawned, a 401 narrows the entry
+2026-10-29	35f9195f	13879	136	111	2	2	roadmap: league-buildables built, its review pending
+2026-10-29	c7786936	13915	172	136	3	2	roadmap: league-buildables closed — a held keyring name reaches its account, the wrong-realm remedy runs, the repoe headers read the pin
+2026-10-29	4af4113c	14311	396	0	6	0	roadmap: the owner's ruling — the Windows-target clippy is a gate stage
+2026-10-29	68ae20de	14388	185	108	3	2	roadmap: tools hygiene built, review pending
+2026-10-29	87561f01	14325	258	321	4	5	roadmap: tools hygiene closed — the checks read what they claimed, the gate lints the Windows code
+2026-10-29	17afa446	14342	160	143	2	2	roadmap: the test-shape notes — the 2026-10-29 read of the build and test system
+2026-10-29	b29b6719	15006	715	51	11	1	roadmap: the test-shape group filed — #137 to #143 in two tranches, on the pull-forward list
+2026-10-29	9d3930d8	15460	575	121	9	2	roadmap: the test-shape group's orchestrator proceeds on its own judgment
+2026-10-29	d94fd1a4	15540	231	151	3	2	roadmap: t1's brief, stopped at Do 1 for the owner's three rulings
+2026-10-29	12a04b24	16436	959	63	14	1	rulings: C153 the stopping rule, C154 the retirement rule, the group's review rule
+2026-10-29	75c0bc44	16482	208	162	3	2	roadmap: t1 closed — the stopping and retirement rules stand
+2026-10-29	9e0ce617	17039	702	145	11	2	roadmap: t2's brief, with the owner's gate ruling
+2026-10-29	8b02f38b	17045	176	170	3	3	roadmap: t2 built, review pending — the gate's stage tables and the waits, before and after
+2026-10-29	d6a6a039	17552	917	410	14	6	roadmap: t2 closed — the doc stage to CI, fixtures retired, artifacts kept, two waits cut
+2026-10-30	ca933764	17799	527	280	9	4	roadmap: t3 (#139) closed undone — the breakers stay the checks' tests
+2026-10-30	52fe428f	17953	252	98	4	2	roadmap: t4 built, review pending — the compile cost, before and after
+2026-10-30	2dfffefb	18878	1177	252	18	4	roadmap: t4 closed — test edits rebuild one unit, incremental on, the binaries unfolded
+2026-10-30	38509751	19144	402	136	7	2	roadmap: the group's review rule kept at the first tranche's close
+2026-10-30	7b3daa57	19399	325	70	5	2	roadmap: map-before-seam closed — the module docs hold their file's mechanism, the scripts read the pin (#65, #134)
+2026-10-30	0a747d81	19881	867	385	13	6	roadmap: the words pulled ahead of the league seat, and their brief (#20, #11, #101, #16)
+2026-10-30	3adc7d82	20234	353	0	6	0	roadmap: #101's --if-revision 0 is delegated to Fable's recommendation (words, Do 1)
+2026-10-30	fd5f3d1f	20289	183	128	2	2	roadmap: words built, review pending
+2026-10-30	dda5c72c	20531	425	183	6	2	roadmap: words reviewed twice and answered, both gates green; the close waits for the owner
+2026-10-31	497c2e7b	20161	523	893	8	13	roadmap: words closed (#20, #11, #101, #16)
+2026-10-31	ba2b2660	21562	1866	465	24	3	roadmap: #146 now, then the time seam beside the league (the owner's word of 2026-10-31)
+2026-10-31	84d46ca9	22052	490	0	8	0	frontends: C156 amended, a declared shell over detection (#146, the owner's word)
+2026-10-31	9737c417	22425	440	67	7	1	roadmap: #146's Do 2 held on the Windows gate; Current step set
+2026-10-31	c3792c26	22585	261	101	4	2	roadmap: #146 built, its review pending
+2026-10-31	6893fc74	21935	544	1194	8	18	roadmap: #146 closed
+2026-10-31	e4e6b305	22964	1275	246	20	4	4-0 ruled: C157 (a lifecycle that waits is a value), C137 amended, the store's clock declined, the door brief
+2026-10-31	5c9cd487	23223	460	201	7	3	roadmap: 4-0 step 1 closed, the client's door as a machine (roadmap/briefs/4-0-door.md)
+2026-10-31	f280fbc3	23472	504	255	8	4	roadmap: 4-0 step 2 closed, the daemon's lifecycle as a machine (roadmap/briefs/4-0-life.md)
+2026-10-31	a4834369	23675	341	138	5	2	roadmap: 4-0 step 3 closed, the parking-clock spike (roadmap/briefs/4-0-spike.md)
+2026-10-31	ef7e4b3f	23800	337	212	5	4	roadmap: t5's design brief's three editorial residues, and the current step (t5-design.md, README)
+2026-10-31	c808b909	24503	909	206	14	3	t5's design ruled: C158 (a daemon scenario crosses the frontend boundary only), two Not doing lines, the exempt-route check
+2026-10-31	37275136	24636	271	138	4	2	roadmap: t5 round 1 closed, the clock and the door (roadmap/briefs/t5-r1.md)
+2026-10-31	000b104c	24810	313	139	5	2	roadmap: t5 round 2 closed, Life on the clock (roadmap/briefs/t5-r2.md)
+2026-10-31	e63ce2c7	25024	323	109	5	2	roadmap: t5 round 3 closed, the families as tables (roadmap/briefs/t5-r3.md)
+2026-10-31	9736bdcf	25333	553	244	8	4	roadmap: t5 round 4 closed, the login and the sessions as scenarios (roadmap/briefs/t5-r4.md)
+2026-10-31	72ca3330	25874	681	140	10	2	roadmap: t5 round 5a closed, the refresh and the bearer as scenarios (roadmap/briefs/t5-r5a.md)
+2026-10-31	1092c57b	26247	645	272	10	4	roadmap: t5 round 5b closed, the queue and the rails as scenarios (roadmap/briefs/t5-r5b.md)
+2026-11-01	e139e522	26626	605	226	9	4	roadmap: t5 round 5c closed, the sweep (roadmap/briefs/t5-r5c.md)
+2026-11-01	e24dabc9	27024	530	132	8	2	roadmap: t5 round 6 closed, and with it t5 (#141): the mutants against the baseline, the census, the HISTORY row
+2026-11-01	404cceaf	27797	773	0	13	0	seat: the league seat closed, Phase 3's first (audits/league-2026-11/seat/README.md)
+2026-11-01	fdbab0ce	28206	500	91	8	2	roadmap: #148 closed; the cold review of its fix round (41d09423), verbatim
+2026-11-01	453aa437	28648	442	0	7	0	decisions: C53 amended — bare describe is the index on every surface and in every format, the whole under `all` (the owner's word, 2026-11-01)
+2026-11-01	ea07ebfb	28750	126	24	2	1	search: describe slices by pattern, one document on both surfaces (#154); describe-slices built, review pending
+2026-11-01	ac53aec2	29178	623	195	10	3	roadmap: #153 and #154 closed, describe's index and slices (roadmap/briefs/describe-slices.md)
+2026-11-01	7287b42c	31078	1900	0	29	0	daemon: C160 entered, the criterion folded into C157, the owner's rulings of 2026-11-01 ("yes to all")
+2026-11-01	132a43ef	31232	225	71	1	1	roadmap: the stuck-verdict brief re-cut under its first review, C160 narrowed (roadmap/briefs/151-stuck-verdict.md, #151)
+2026-11-01	2e0fa403	31304	297	225	1	1	roadmap: the stuck-verdict brief's third cut under its second review, C160 qualified for the beside door (roadmap/briefs/151-stuck-verdict.md, #151)
+2026-11-01	0416ac1e	31500	633	437	6	3	roadmap: the stuck-verdict build landed, its cold review pending (roadmap/briefs/151-stuck-verdict.md)
+2026-11-01	8ad6030c	31643	380	237	6	3	roadmap: 151-stuck-verdict closed, the daemon's one clock and the stuck verdict (roadmap/briefs/151-stuck-verdict.md, #151)
+2026-11-01	e812a0d7	32755	1337	225	20	4	roadmap: time-residue closed, the seam's leftovers (roadmap/briefs/time-residue.md; #131's daemon and client rows, #152)
+2026-11-01	73f182bd	33789	1102	68	16	1	mutants, roadmap: the listed head exclusion at its moved line, and #151's compare read (run 41360883538 against t5-round6-after)
+2026-11-01	10d1dfc3	34845	1313	257	20	4	network, daemon, roadmap: C161 entered, the transport seam (the owner's word of 2026-11-01, "Accept as drafted")
+2026-11-01	aeebdeee	35058	414	201	6	3	roadmap: #151's remainder read as the ruled design reads it, a claim withdrawn (roadmap/README.md)
+2026-11-01	42c9a7b7	35403	388	43	6	1	docs: transport and fixture, the user-agent's wire half; the seam's step 1 built (transport seam step 1, Do 5)
+2026-11-01	baf625c9	36150	747	0	11	0	agents, tools, roadmap: C1 amended for the transport crate (the owner's word of 2026-11-01 on #160, "(b) Own crate")
+2026-11-01	65aca586	36494	383	39	6	1	roadmap: step 1's last round landed, where its module privacy and check 13 went; the re-export rule for review (#160)
+2026-11-01	ac4642f5	37132	788	150	12	3	roadmap: transport seam step 1 closed (briefs/transport-seam-1.md, briefs/transport-seam-1b.md)
+2026-11-02	1a6f1695	37421	594	305	9	5	transport seam step 2, Do 7: the counters after, the words, the census; the build landed (roadmap/briefs/transport-seam-2.md)
+2026-11-02	a76bc94f	37698	398	121	6	2	roadmap: transport seam step 2 closed (briefs/transport-seam-2.md)
+2026-11-02	3fc9f8d3	37955	457	200	7	3	transport seam step 3, Do 4: the words and the records (roadmap/briefs/transport-seam-3.md)
+2026-11-02	9fea3a30	38162	334	127	5	2	roadmap: transport seam step 3 closed (briefs/transport-seam-3.md)
+2026-11-02	a6e34e8e	38563	597	196	9	3	run ledger: the transport seam's rung, a stopped first attempt and the pass (2026-11-03)
+2026-11-02	f84960ff	38622	181	122	3	2	roadmap: the transport seam closed (the design's §6 item 4)
+2026-11-03	d5868340	39050	475	47	7	1	roadmap: 151-component-waits closed, the sixteen caught locally (roadmap/briefs/151-component-waits.md, #151 open until the Weekly)
+2026-11-03	3dcf4585	39106	184	128	3	2	roadmap: #151 closed on the Weekly after-run (41652559158, tag 151-component-waits-after)
+2026-11-03	3175dbb9	39846	787	47	12	1	roadmap: the answer-facts group opens, round 1 current
+2026-11-03	fb6c5c02	40038	192	0	3	0	store: coverage, the one derivation over a set of places (#155, round 1)
+2026-11-03	df1280a2	40229	723	532	12	8	roadmap: round 1 closed, the coverage fold (#155, round 1)
+2026-11-03	21a8a28c	40288	143	84	3	2	search: the matches' fetch span on the total, the clause on the total line (#155, round 2)
+2026-11-03	0864bb78	40795	704	197	11	4	roadmap: round 2 closed, the matches' fetch span (#155, round 2)
+2026-11-04	052e0fe4	41039	258	14	4	1	pricing: the shop render's and price status's own facts (#156)
+2026-11-04	c80caee6	41253	472	258	8	4	roadmap: round 4 closed, the shop render's and price status's facts (#156, round 4)
+2026-11-04	a6c2b121	41420	318	151	5	3	answer facts: what the store holds beyond the league an answer took (round 5, #157, #22)
+2026-11-04	24ad0bd3	41715	613	318	9	5	roadmap: round 5 closed, what the store holds beyond the league (#157, #22, round 5)
+2026-11-04	077c80c8	41868	358	205	6	3	answers: a count or an age names the extent it is taken over (round 6)
+2026-11-04	83a82205	42094	556	330	8	5	roadmap: round 6 closed, the words round
+2026-11-04	06a3f650	42147	150	97	3	2	answer facts: every time a document carries has its words beside it (round 3, #164)
+2026-11-04	2bed3ba5	42588	729	288	11	5	roadmap: round 3 closed, every time a document carries has its words (#164, round 3)
+2026-11-04	b3008e89	42870	455	173	7	3	shop: `oldest_stale_seconds` glossed as the age it is (seat run 1, MCP fault 5); the fix round landed
+2026-11-04	6483b9f6	43162	495	203	8	3	answer facts: a count of none says which none and what to do (seat fix round 3, run 2 cli fault 14)
+2026-11-04	a805e002	43208	204	158	3	3	answer facts: the scope line's no-list branch pinned (review of the seat's third round, finding 5)
+2026-11-04	20a16d25	43697	627	138	10	2	roadmap: the answer-facts seat and the group closed
+2026-11-04	1830e33a	44296	613	14	9	1	roadmap: round A of the seat's issues closed (#174, #173, #36)
+2026-11-04	4136c19a	44660	504	140	8	2	roadmap: round B of the seat's issues closed (#169, #171, #170, #167)
+2026-11-04	e9e0f9ec	45199	564	25	9	1	roadmap: round C of the seat's issues closed (#172, #168's text half)
+2026-11-04	9cf967f4	45741	644	102	10	2	roadmap: round D of the seat's issues closed (#166)
+2026-11-04	25e1af3c	46254	605	92	9	2	roadmap: round E of the seat's issues closed (#165, #168)
+2026-11-04	61884c9e	46584	330	0	6	0	roadmap: #18 closed, a store_refused MCP tool (roadmap/briefs/18-store-refused.md)
+2026-11-04	4e543c3e	46726	208	66	3	1	roadmap: #104 closed, the first turn measured, the trim declined (roadmap/briefs/104-schema-trim.md)
+2026-11-04	f06f34f0	46807	148	67	3	1	roadmap: #108 closed, the client's unit tests restore the environment and spawn no acqd (roadmap/briefs/108-client-env.md)
+2026-11-04	38aeb107	46864	68	11	1	1	roadmap: #44 closed, the store says folder once (roadmap/briefs/44-folder-once.md)
+2026-11-04	2a250c54	46927	131	68	2	1	roadmap: #102 closed, the daemon queue's four leftovers (roadmap/briefs/102-queue-leftovers.md)
+2026-11-04	4b4a1c03	47042	178	63	3	1	roadmap: #56's internal items closed, a cancel-safe frame read and a write that never panics (roadmap/briefs/56-frame-internals.md)
+2026-11-05	d970a9a0	47194	189	37	3	1	roadmap: #99 closed, acq web's no-account page and smaller page goldens (roadmap/briefs/99-web-leftovers.md)
+2026-11-05	4613d8fd	47372	227	49	4	1	roadmap: #97 closed for its four buildable items, each surface spells its own ways on (roadmap/briefs/97-own-terms.md)
+2026-11-05	45bff2e0	47429	98	41	2	1	roadmap: the night run's morning report (roadmap/reviews/night-run-2026-11-04.md)
+2026-11-05	3efeb5fd	47759	330	0	7	0	roadmap: #56's wire step closed on C166 and C85 (roadmap/briefs/56-list-paging.md)
+2026-11-05	c2d3cc6b	47838	155	76	3	2	roadmap: #102's sticky restore delete closed (roadmap/briefs/102-sticky-delete.md)
+2026-11-05	5be9c66b	47929	177	86	3	2	roadmap: #97's C143 round closed (roadmap/briefs/97-c143-reach.md)
+2026-11-05	79afed10	48092	163	0	3	0	roadmap: #175's one test clock closed (roadmap/briefs/175-one-test-clock.md)
+2026-11-06	5c6a8522	49305	1213	0	18	0	roadmap: 4-full's design prompt recut on the feature groups, in three parts
+2026-11-06	7a72de85	50122	817	0	12	0	roadmap: the owner's word on 4-full's three drafts, recorded in the prompt and the rulings list
+2026-11-06	30dfca70	51296	1174	0	17	0	roadmap: the owner's word on part 1's §8, and the id reframe of its §3
+2026-11-07	39f3b7dc	51592	296	0	6	0	saved search: user.db, the verbs, `acq saved` and `acq search --saved`
+2026-11-07	26ae36c1	52619	1185	158	18	3	roadmap: 4-full-1-saved closed; the ledger row, the current step, the day's words
+2026-11-07	96cf7146	53160	541	0	8	0	roadmap: 4-full-1-mcp Do 1 ruled, "Raise the bound"
+2026-11-07	7323ff6a	53449	492	203	8	3	roadmap: 4-full-1-mcp closed; the ledger row, the current step
+2026-11-07	174e1c65	54628	1338	159	20	3	roadmap: 4-full-1-pages's Do 1 ruled "Redirect to the list"
+2026-11-07	2ae2f345	54947	646	327	10	5	roadmap: 4-full-1-pages closed; the fix round's review saved verbatim
+2026-11-07	a4886d30	55578	631	0	9	0	roadmap: "Clear should ask first" (the owner, 2026-11-07)
+2026-11-07	2d2b5fc9	55875	578	281	9	5	roadmap: the pages' first sitting round recorded (README current step, LEDGER row)
+2026-11-08	d4633312	56226	592	241	9	4	roadmap: the trade site box recorded (README current step, LEDGER row); the blind seat started
+2026-11-08	35cf33a7	56414	327	139	5	2	seat: the page seat's close — the record's fate table, the page door in the skill, the ledger rows (#187)
+2026-11-08	098f70c6	56686	386	114	6	2	roadmap: step 4 building (its brief cut four times, 33258785; a fresh worker from 2026-11-08)
+2026-11-08	4b28dad1	56901	739	524	11	8	roadmap: 4-full-1 step 4 closed (LEDGER row; README current step is step 5, cards, its spike first)
+2026-11-08	247ab353	57466	821	256	12	4	roadmap: 4-full-1 step 5 closed (LEDGER row; README current step is the owner's morning, a page seat before it, step 6 after)
+2026-11-08	686263cf	57579	381	268	6	4	seat: the cards run's close — the second fate table, the ledger rows, the brief retired
+2026-11-09	5438b84f	58380	801	0	12	0	process: two trigger labels, `ruling` and `step`
+2026-11-09	9af73176	59040	660	0	10	0	arch-check, decisions: the TLS stack's check holds what C169 says (#204's review)
+2026-11-09	73e7e77c	59270	349	119	5	2	roadmap: C169's patch-release clause is the owner's word
+2026-11-09	8bd924bb	3671	3647	59246	76	914	governance: process rulings as a registry area, the road cut to state, briefs that carry commands
+2026-11-09	d1d0b27e	4461	1337	547	26	8	roadmap: "Now" says what the governance rebuild has done and what is next
+2026-11-09	70a6d65c	4576	271	156	4	3	decisions: C172 says who plans, and C185 takes the machine's rules
+2026-11-09	b6a72f13	4365	345	556	7	10	roadmap: the governance documents are approved and pushed
+2026-11-09	e901840b	4333	61	93	1	2	roadmap: the queue's size is the command's to say
+2026-11-09	2ab1bd04	4518	244	59	4	1	audits: the governance audit of 2026-11-09, its record kept until the rebuild closes
+2026-11-09	7569da68	4618	510	410	8	7	close: governance-tools-1, the registry's entry rule is a shape
+2026-11-09	268425e3	4696	653	575	12	10	close: governance-tools-2, the checks say what the process rulings say
+2026-11-10	5e8ba9d4	4754	71	13	1	1	audits: #228's sitting gets its prompt, its world and its record's form
+2026-11-10	8e04545a	4991	1309	1072	21	18	close: governance-seat, a cold agent sat at the instructions
+2026-11-10	7795a78f	3479	460	1972	7	33	close: process-229, the agent's memory brought under C183
+2026-11-10	2960d4bb	3452	108	135	2	2	close: network-216, a second HTTP path fails a check or a test
+2026-11-10	9ad33b7c	3428	84	108	2	2	close: daemon-217, a token on disk after a login fails a test
+2026-11-10	8ea8be80	3344	389	473	6	8	close: network-218, the mutation run reaches invariants 3 to 5
+2026-11-10	ab9d5726	3499	955	800	15	13	sitting: the owner's morning at acq web, and what step 6 starts from
+2026-11-10	5f1ba7bb	3390	634	743	10	11	close: frontends-243, the stat picker takes what the trade site's takes
+2026-11-10	7ee9c981	4216	1296	470	22	8	road: the re-triage's queue runs before step 6, in series
+2026-11-10	7c87c389	4210	37	43	1	1	close: process-232, every migrated issue states its own brief
+2026-11-10	74a50aac	4173	0	37	0	1	close: process-231, every unpinned ruling has its verdict
+2026-11-11	977319db	4167	44	50	1	1	close: frontends-203, the frontends' main files split at their seams
+2026-11-11	bd06abde	4161	38	44	1	1	close: process-236, pack --path answers a root file the workspace reads
+2026-11-11	400324c7	4123	0	38	0	1	close: process-230, clippy's lists can hold checks 10 and 12, not 9 or 14
+2026-11-11	8c347371	4117	64	70	1	1	close: store-205, a tab fetch keeps the listing's name and type
+2026-11-11	8a7ce633	4111	58	64	1	1	road: #200 leaves group C for the owner's word
+2026-11-11	434621eb	4122	185	174	3	3	close: process-214, the queue's part of the work no surface reads
+2026-11-11	bd4cf1e5	4116	57	63	1	1	close: frontends-211, a plan's ages derived once and said at one instant
+2026-11-11	fd666971	4062	125	179	2	3	close: store-200, a JSON document keeps its builder's key order
+2026-11-11	d3d022bc	3937	0	125	0	2	close: trade-150, a range whose minimum is above its maximum matches nothing, as the site answers it
+2026-11-11	48029ac6	3931	46	52	1	1	store: the world lock's refusal is held by a golden, not a literal (#239)
+2026-11-11	a9ecfc72	3925	40	46	1	1	close: store-234, a store error no verb words reaches a user as the file they know, and what to do next
+2026-11-11	bfb3c198	4057	132	0	2	0	frontends: ACQ_ACCOUNT is gone; the account is named each time (#246)
+2026-11-11	87f560aa	4017	67	107	1	2	close: frontends-246, the main account backed out, ACQ_ACCOUNT gone, and a job names its account among several
+2026-11-11	f07dd3de	4006	56	67	1	1	close: saved-247, a saved search's create asks for a realm, never an account
+2026-11-11	5a3fef0f	3997	47	56	1	1	close: daemon-178, the daemon's refusals speak the request's words and each frontend adds its way on
+2026-11-11	0f8f02d4	3950	0	47	0	1	close: plans-191, the pages line promises no pages a fetch may not bring
+2026-11-11	c84b88b1	4049	492	393	8	6	close: daemon-198, the lifecycle's step has no wildcard, so a new event is a compile error
+2026-11-11	c794ae54	4043	118	124	2	2	close: daemon-242, kinds.rs's seven session mutants each killed by a door scenario
+2026-11-11	32e2e2b9	4035	110	118	2	2	close: daemon-208, the idle hour runs from the last connection, submit or job's end
+2026-11-11	f8b01d5a	4103	178	110	3	2	daemon: the one ending, `end`, and `finish` built on it (#261)
+2026-11-11	e183558f	4048	123	178	2	3	close: daemon-261, a job becomes terminal in one place, held by the compiler
+2026-11-11	f19db25b	3693	132	487	2	9	close: daemon-209, the jobs mirror's silent edges each given a word, and the last of the re-triage's queue
+2026-11-11	74d8a058	3800	225	118	4	2	roadmap: step 6's view designed, values over places, for the owner's ruling
+2026-11-11	9b53759d	3846	271	225	4	4	roadmap: step 6's view is ruled, "Approved as designed."
+2026-11-11	5f79bf96	3910	268	204	4	3	close: 4-full-1-step6-values, values on rows and the query's own order (#38)
+2026-11-11	c0a0493c	3952	385	343	7	5	close: 4-full-1-step6-count, the count beside each search's button (#245)
+2026-11-11	5b74928b	4107	323	168	5	3	brief: step 6.3's spike in two, the window script and the check's driver
+2026-11-11	360093f8	4364	510	253	9	4	brief: the check's driver asked of a page main serves, and the window brief stopped (#264)
+2026-11-11	d77aad21	4376	363	351	6	6	brief: the window spike as a rig, built, watched and changed (#264)
+2026-11-12	e6c9c305	4489	473	360	7	6	road: the spike's two halves as they stand, the driver measured and the window awaiting the sitting
+2026-11-12	7d62c9ed	4473	1158	1174	18	19	close: 4-full-1-step6-spike, the window script holds the table in the owner's Brave (#264)
+2026-11-12	916ee9ec	4514	182	141	3	2	rulings: the rows route, and the browser-driven check as a gate stage (C187; #268, #266, #267)
+2026-11-12	69ff08aa	4715	588	387	9	6	close: 4-full-1-step6-check, the browser-driven check in the gate (#267)
+2026-11-12	de5d8247	4928	687	474	11	8	close: 4-full-1-step6-table, the windowed table
+2026-11-12	79069880	4950	164	142	4	2	brief: 4-full-1-step6-sort, heads that sort and a value from a card
+2026-11-17	f01d2ba0	5142	192	0	3	0	search-275: closed — 3.30's response shapes
+2026-11-17	3e449f1d	5396	566	312	10	6	search-276: closed — the 3.30 regeneration
+2026-11-17	5f02102e	5204	0	192	0	3	runs: 3.30, the Covens characters refetched after the wickerman lift
+2026-11-17	8bee2ab8	5399	419	224	7	4	sitting-282: closed — the sitting of 2026-11-17 landed: the Viscera sizes, the oracle's rows, the counts
+2026-11-18	07590d6f	4703	1126	1822	18	30	4-full-1-step6-sort: closed — heads that sort, and a value from a card
+2026-11-18	92f0be8e	5023	845	525	13	9	roadmap: the brief for step 6.5a, the places and their pages
+2026-11-18	882d7a66	5019	128	132	2	2	tracer rung: the owner's use is no live run, and the driver is the evidence run's alone (C189, #286)
+2026-11-18	f2d90e7e	5088	345	276	5	4	roadmap: the brief of step 6.5a answers its cold review
+2026-11-18	f73b8a12	5206	615	497	9	8	close 4-full-1-step6-places: "Stash tabs" and "Characters" replace "Refresh" (step 6.5a)
+2026-11-18	24773654	5255	115	66	1	1	search-292: closed — a padding beside a group is compared in the store's order where no sort is named
+2026-11-18	b205fa1a	5648	992	599	15	8	roadmap: step 6.5d closed — the plan and jobs pages render their documents
+2026-11-19	043726af	5866	826	608	13	9	roadmap: step 6.5b closed — the grouped table
+2026-11-19	9e367764	5345	1174	1695	17	26	roadmap: step 6.5c closed — an item under its row, and the row's ways
+2026-11-19	3618728f	5521	244	68	4	1	seat: the page seat after GUI step 6 — the fates taken, a ledger row, the road's pointer
+2026-11-20	6cc81c7d	5856	335	0	5	0	roadmap: #293 cut 4 closed — a quote over a closed route gives no estimate
+2026-11-20	4b3c1d8b	5940	220	136	4	2	roadmap: #293 cut 2 closed — `acq dash` is its JSON snapshot; the terminal dashboard and ratatui are gone
+2026-11-20	6879282e	5963	243	220	4	4	roadmap: #293 cut 3 closed — no order comes from the query
+2026-11-20	25e1ed31	5857	137	243	2	4	roadmap: #293 cut 1 closed — a stored shape older than the release is refused, never migrated
+2026-11-20	ebb7320f	5826	240	271	4	4	roadmap: #293 cut 5 closed — history lives in git and the records, and the current files say what is and why
+2026-11-20	d8852684	5960	1048	914	17	16	registry, roadmap: the owner's sitting of 2026-11-20 — the facts door (C193, C124), three declines, and the road as it now stands
+2026-11-21	199ae54e	5990	99	69	2	1	roadmap: the search form's design brief, drafted for the owner's ruling (4-full part 1)
+2026-11-21	22337d17	5978	442	454	8	7	registry, roadmap: the owner's ruling of the search form's design — the saved row keeps its source (C194), a search's way back to the trade site (C195), and the road as it stands
+2026-11-21	49adf439	5095	931	1814	14	27	4-full-1-form-source: closed — the saved search's row keeps its source (C194, #193)
+2026-11-21	44a4063c	5102	465	458	8	7	4-full-1-form-editor: closed — a search's page is its source's editor, filled, above its answer (#184, #188, #190, #193)
+2026-11-23	12eb180c	5143	516	475	9	8	4-full-1-form-rows: closed — stat rows and groups are added and removed on the page, each row the server's (closes #184)
+2026-11-23	b7b083d8	5272	645	516	11	9	4-full-1-form-rides: closed — the form carries its quality box, the switch, a fate only where not exact, the site box in its bar and Clear (closes #180, closes #181, closes #188)
+2026-11-23	6c515b9d	5218	457	511	8	9	4-full-1-form-landing: closed — a request that leaves a page carries that page as `from` and leads back to it (closes #190)
+2026-11-23	b1fe747a	5211	383	390	7	7	4-full-1-form-values: closed — "Add a column" orders a page by a value picked by name
+2026-11-23	e6d5fc11	5324	429	316	7	6	4-full-1-form-place: closed — with no sort asked a place's items stand as they lie, at every door, a stack's count a column and a line's rarity in words (closes #296)
+2026-11-23	3507969f	5479	578	423	10	7	4-full-1-form-abyssal: closed — an abyssal socket is asked by its word, by the form's A boxes and by its stat, each as the site reads it (closes #185)
+2026-11-23	d3649658	5518	552	513	9	9	4-full-1-form-index: closed — the language's words are read on a page, its index linked from the query box (closes #183)
+2026-11-23	eab18de8	5624	615	509	10	8	4-full-1-form-link: closed — a site search's answer carries its link back to the trade site, at every door (closes #303)
+2026-11-23	8283a752	5800	513	337	8	5	seat-web-form: closed — the page seat over the search form's series, sat twice, four faults fixed and the rest filed (closes #313, closes #314, closes #315, closes #319)
+2026-11-23	d10424b7	5818	338	320	6	5	registry, roadmap: a weighted sum of pseudo totals is to be built, not now (#316)
+2026-11-24	397364bf	5885	215	148	4	4	gate-four-rulings: closed — the gate builds the docs, keeps its artifacts stage and checks the generated tables, and the Keychain trip runs weekly as well (closes #257, closes #225)
+2026-11-24	97932e96	5703	1409	1591	23	27	roadmap: where the five issues the form's series left open are taken (#309, #311, #316, #317, #318)
+2026-11-24	931a8acc	5250	599	1052	11	17	roadmap: each fact of the first item stands once, and the road has room again
+2026-11-24	46de9aa2	5248	447	449	7	7	roadmap: round zf is the site sitting's sheet, taken with the pages sitting; #37 is built from T25 and T26
+2026-11-24	770403d4	5248	63	63	1	1	sheet: round zf answers its cold review — all four totals shown, and the text with a written digit asked (#34, #33)
+2026-11-24	178d51bb	4425	1028	1851	16	30	close: 4-full-1-sitting-round, what the owner's sitting at the pages found, with #317
+2026-11-24	c9927740	4376	149	198	3	3	search: the sitting of 2026-11-24, rounds zf and zg, landed — bounds of 0, the jewel in the totals, a plural, the ring (#309, #34, #318, #33)
+2026-11-24	94514399	4502	163	37	3	1	audits: the whole-project review, planned — fifteen scouting reads, their synthesis, and the orchestrator's charge
+2026-11-26	b5f6c904	5126	787	163	13	3	next-a3: closed — the send gate reads a busy policy from its live permits, and a search over its events holds it (closes #206)
+2026-11-26	efc89a08	5119	387	394	6	7	next-a1: closed — one seeded world shaped like the owner's store, and one command that writes it
+2026-11-26	710f130c	5187	326	258	5	4	next-a2: closed — ten things a player wants, counted through both doors in one golden
+2026-11-26	5ab5f9c6	5604	518	101	8	2	process: a builder reads its brief and the rulings its files cite, as a trial, and the process rulings stand in the order they are read
+2026-11-26	649e80ca	5771	362	195	6	3	process: a builder checks its diff against the reviewer's shapes, the checklist takes no new row, and the road's next step is said where it is read
+2026-11-27	a5fe0a57	5970	259	60	4	1	process-334: closed — C20, C73, C125 and C191 are cited at the code each binds, so `pack --path` on that file prints the ruling whole (closes #334)
+2026-11-27	447b988f	5988	213	195	4	3	process-333: closed — `pack --path` takes a step's files in one call and prints each ruling once, answers a file no area governs, and ends with its size (closes #333)
+2026-11-27	ab560733	5990	215	213	4	4	process-335: closed — the entry rule, search/README and two skills say what their rulings say or point at them (closes #335)
+2026-11-27	376d74c7	5982	340	348	6	6	process-340: closed — ten daemon rulings stand as comments at the tests that hold them, C27 stays (closes #340)
+2026-11-27	737aab73	5986	135	131	2	2	process-343: closed — fifteen search and trade rulings stand as comments at the tests that hold them (closes #343, closes #341)
+2026-11-27	bc006b8d	5995	264	255	4	4	process-345: closed — twenty pricing, plans, store, frontends and network rulings stand as comments at the tests that hold them (closes #345)
+2026-11-27	1a480c3a	5998	344	341	6	6	process-347: closed — ten daemon rulings shed the sentences that said how the code keeps them (closes #347)
+2026-11-27	744e6679	5975	223	246	4	4	process-349: closed — five network and ci rulings shed what said how the code keeps them; frontends' stay whole (closes #349)
+2026-11-27	b014da5d	5959	207	223	4	4	process-350: closed — four pricing, store and search rulings shed what said how the code keeps them; the shedding pass is done (closes #350)
+2026-11-27	abdda223	5976	1137	1120	18	19	next-a4-readme: closed — the README no longer says there is no UI
+2026-11-27	c6957e7a	5987	355	344	7	6	poe2-prep: closed — the PoE2 stash route waits on a branch, with the day's checklist
+2026-11-27	a75b7771	5991	328	324	6	6	desktop-spike: closed — the owner sat at a window over the engine, and it needs no native toolkit for what was asked
+2026-11-27	6e1b48ec	5947	342	386	5	6	next-b3: closed — the pages take their words from crates another frontend can link
+2026-11-27	4d0e823c	5999	367	315	7	6	store-backup: closed — a person can back up an account's history, prices and saved searches, and put them back
+2026-11-27	8e970329	5696	715	1018	12	17	desktop: the order of work is ruled, and new work on acq web's pages is parked (#354)
+2026-11-27	5b226d70	5827	131	0	2	0	process: a decision reaches the owner as one plain question with the options weighed (C203; #356)
+2026-11-28	7b0a0cdf	5908	713	632	12	11	next-b6: closed — a renamed account keeps its history
+2026-11-28	e12e7be3	5894	366	380	6	6	next-b2: closed — an answer carries its ways on, and a fault's remedy has one maker
+2026-11-28	e89d76c7	5852	434	476	7	8	tree-answers: closed — a search can be told where to look, and every place is counted in one pass (closes #362)
+2026-11-28	8756bbd9	5953	101	0	2	0	network-365: closed — a run starts one GGG session, not one per send (closes #365)
+2026-11-28	29c7574a	5449	2895	3399	50	57	roadmap: the road says what can be taken, in order, and only what is the owner's waits on him
+2026-11-28	09adc54a	5463	489	475	8	8	roadmap: the desktop GUI comes first (#370)
+2026-11-28	bd6feccc	5529	194	128	3	2	roadmap: the window's design does not wait on a list of what misbehaved in the prototype
+2026-11-28	871853cd	5597	236	168	4	3	briefs: the design of the desktop's read-only window
+2026-11-28	91367c28	5627	199	169	3	3	briefs: the read-only window's design answers its review
+2026-11-28	3298022a	5635	341	333	6	5	roadmap: G1 of the read-only window is closed (closes #401)
+2026-11-28	7a0266f3	5673	198	160	3	3	roadmap: G2 of the read-only window is closed (closes #400)
+2026-11-28	764c6ba1	5700	295	268	5	4	roadmap: W1 of the read-only window is closed
+2026-11-29	681216e1	5685	78	93	2	2	briefs: W2 of the read-only window, the program and its page
+2026-11-29	fe40fdb8	5730	123	78	2	2	roadmap: the desktop window ships in alpha.2
+2026-11-29	c86a3ead	5873	530	387	7	6	roadmap: W2 of the read-only window is closed
+2026-11-29	7fb48368	5870	388	391	5	5	briefs: W2b of the read-only window, its bar over the owner's stash
+2026-11-29	2b56bd0c	5997	716	589	12	8	roadmap: W2b closed; the window meets the spike's bar over the owner's stash
+2026-11-29	5e3e5895	5921	439	515	8	9	roadmap: the owner sat at the desktop window; W3 is next, the seat after it
+2026-11-29	fe9726f8	5999	211	133	3	2	briefs: W3 of the read-only window, its form made from the trade site's filters
+2026-11-29	2cac36c5	5974	457	482	7	7	roadmap: W3 closed; the window's search form is the trade site's filters
+2026-11-29	516ec151	5978	140	136	2	2	briefs: W3b of the read-only window, its columns following the search
+2026-11-29	05ba1f16	5987	470	461	7	7	close: W3b of the read-only window, its columns following the search
+2026-11-30	0d5de3d1	5999	149	137	2	2	briefs: W4a of the read-only window, stat filters picked by a finder
+2026-11-30	56258ddc	5993	423	429	7	7	close: W4a of the read-only window, stat filters picked by a finder
+2026-11-30	8df1dd09	5999	282	276	4	4	briefs: W4b of the read-only window, a column a person adds
+2026-11-30	fcc827de	5990	420	429	7	7	close: W4b of the read-only window, a column a person adds
+2026-12-01	2169f6ce	5991	273	272	4	4	briefs: W4c of the read-only window, searches added, renamed and closed
+2026-12-01	9f201e7b	5972	243	262	4	4	close: W4c of the read-only window, searches added, named and closed
+2026-12-01	f00a223a	5993	304	283	5	5	close: W5 of the read-only window, the item card in the game's order
+2026-12-01	63d339b9	5983	452	462	8	8	seat: the page seat at the desktop window closed, both runs' fates
+2026-12-01	99d6aac5	5977	127	133	2	2	close: the slip step of the read-only window, a text an input cannot read stops the search
+2026-12-02	47623554	5579	612	1010	10	16	process-331: closed — the gate says what it skipped, the toolchain names the target it lints for, and one table holds the dependencies one crate alone links (closes #331, closes #384, closes #250, closes #386)
+2026-12-02	42710b6a	5504	0	75	0	3	process-220: closed — the governance rebuild is re-measured: the guard holds, the road is a tenth its size, and P1 marks doubled (closes #220)
+2026-12-02	5c1098c1	5832	564	236	10	4	process-tools: closed — the checks' headers say what they check, the planner and libsqlite3-sys join check 5's rules, and a doc's path is matched whole
+2026-12-02	7268dbf2	5929	311	214	5	3	road: `alpha.2` comes after the window's seat and its speed check (closes #409)
+2026-12-02	7832d7c1	5993	147	83	3	2	account-id-design: closed — an account is its id on both sides of the socket (closes #360, closes #443)
+2026-12-02	4a4f80fc	5995	367	365	7	7	road: #447 comes before `alpha.2`, and #373 rides with A3's other half
+2026-12-02	7f7824a0	5819	159	335	3	6	search: the sitting of 2026-12-02, round zh, landed — bounds of 0, crafted lines under the explicit id, sums over totals, Alternate Art (#309, #316, #415, #33)
+2026-12-02	981e96c5	5813	121	127	2	2	window: the desktop window launched on Windows, in Edge — it opens, closing it ends the program, and its profile goes
+2026-12-05	63280e29	2057	1974	5730	33	98	hindsight: the programme, its evidence and stage 0, the ground
+2026-12-03	59b61cf4	2451	1436	1042	24	17	close: stage 1 of hindsight, derive once
+2026-12-03	b9d1371f	2286	0	165	0	3	decisions: a basis that tells two intent files apart is not doing (#451)
+2026-12-03	e3d0ebee	2419	268	135	4	2	roadmap: the branch reaches main once, at the programme's end
+2026-12-03	36b44b4c	2631	1485	1273	23	21	close: stage 2 of hindsight, ordered plans that a budget cuts
+2026-12-03	a32fd520	3114	877	394	14	6	briefs: stage 4's design after its first attack, in a second form
+2026-12-03	14a4b2e4	2329	1304	2089	22	35	close: the design of stage 4 did not stand, and hindsight ends at stage 2
+2026-12-03	57ad6511	2530	1505	1304	26	22	briefs: stage 4's design in a third form, a takeover is a restart
+2026-12-03	a6352b6d	2812	681	399	11	6	briefs: the third form after its examination by the owner's standard
+2026-12-03	5edcda0b	2647	314	479	6	8	audits: the hand-over's prototype holds under kills on Linux
+2026-12-03	52720161	2849	574	372	9	7	audits: the keychain test for one identifier, ready for the owner's Mac; the road after the spike
+2026-12-03	0dddfbdc	2639	295	505	5	8	audits: two programs under one identifier are one to the macOS keychain
+2026-12-03	20f78dad	2557	112	194	2	3	audits: a restart of the Mac changes its boot's uuid and starts every clock again
+2026-12-03	b133e2c6	2726	236	67	4	1	briefs: what the daemon holds in memory, read from its code, and the lines measured
+2026-12-03	70b642e2	2604	0	122	0	2	briefs: the owner rules no checkpoint for real sends with no daemon
+2026-12-03	c62c2614	2622	278	260	5	5	briefs: the daemon's crate is an engine and a shell, and the engine is written to be alone
+2026-12-03	88f0e3d3	2643	299	278	5	5	briefs: one engine hosted by a frontend is costed, and it is a wash
+2026-12-05	2c7c4937	2238	1519	1924	25	33	close: hindsight ends at stage 2, and the owner keeps the daemon
+2026-12-05	c3161a93	5997	5915	2156	102	35	hindsight on main: the entry file and the road are main's, and the papers cite the commits main holds
+2026-12-05	3c1e8018	6849	1036	184	18	3	road: every line hindsight brought, over the cap by the owner's word, and the cap at 7,000 until it is pruned
+2026-12-05	28b0c3fa	6881	291	259	5	4	road: a simpler daemon, as a programme paper and its investigation's brief
+2026-12-05	1d784fc7	6907	317	291	5	5	simpler-daemon-0: the ground under the seven give-ups, measured, and the design brief is next
+2026-12-05	0e01e843	6698	226	435	4	7	daemon: the owner keeps the daemon as it is, and the programme to shrink it ends at its investigation

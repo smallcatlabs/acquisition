@@ -1,0 +1,17 @@
+measure	bytes
+rust_code_bytes_all	8281794
+rust_code_bytes_prod	2982185
+rust_code_bytes_test	5299609
+rust_comment_bytes_all	3373730
+rust_comment_bytes_prod	1789291
+rust_comment_bytes_test	1584443
+crates_nonrs_fixtures_bytes	5847001
+tools_code_bytes	788453
+tools_comment_bytes	270280
+live_prose_bytes	448018
+always_read_bytes	29176
+generated_refs_bytes	116903
+archival_prose_md_bytes	9337775
+audits_all_bytes_incl_data	13583787
+commit_bodies_since_2026-08-10_bytes	5722112
+issues_bodies+comments_bytes	935200
