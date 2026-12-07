@@ -1,0 +1,12 @@
+`6cbd9ad3` — The brief’s done-when does not fully hold. The window test covers both requested cases, but the filter-name fallback, the corpus test, and the CLI golden each miss part of the brief.
+
+- **P2 · Shape 3** · [translate.rs:1787](crates/acquisition-search/src/trade/translate.rs#L1787) — A group can name an unsupported filter by its raw ID even when the catalogue has readable text. In a client-supplied `count` query, `explicit.stat_3299347043` with `value.option` set returns before the text lookup, so the group names the ID instead of `"+# to maximum Life" (explicit)`. An unknown ID such as `stats.0` can even put the group’s own place back into its note. Resolve the display name independently of whether the filter runs, and use “a filter of it” when there is no unique readable text.
+- **P2 · Shape 2** · [trade_translate.rs:917](crates/acquisition-search/tests/trade_translate.rs#L917) — The corpus test expressly permits a clause’s own place in its note and discards every lowercase-only place. The first exemption hides an actual case: an unknown client filter at `misc_filters.unlisted` gets the note ``no row names the filter `misc_filters.unlisted` ``. Check own-place references inside notes as well as references to siblings. For plain words such as `sort`, distinguish a quoted key from ordinary prose.
+- **P3 · Shape 2** · [a_site_search_url_labelled.txt:117](crates/acquisition-cli/tests/goldens/search_json/a_site_search_url_labelled.txt#L117) — For the client’s count with `min=2` and `max=1`, the golden shows only `stats.0`. Both children run, so the CLI summary omits their places and the changed words beside them. Keep the bounded summary and pin `stats.0.0` and `stats.0.1` beside their notes in the CLI’s full JSON report.
+- **P3 · Shape 2** · [stats.rs:192](crates/acquisition-window/tests/stats.rs#L192) — The refactored test takes `key` and `group.key` from the same document element. If adding the stats replaced the second group’s key, this assertion would still pass, whereas the previous assertion compared the key before and after the edit. Retain the pre-edit key for that comparison.
+
+**Not verified:** Gate status, test execution, mutation results, and before/after counts. The review was read-only.
+
+**Nitpicks:** Only the weakened window-key assertion. The CLI golden gap affects an explicitly requested case.
+
+**Brief:** Specify which CLI output must show every clause. The text summary intentionally omits running children, and adding transcripts for previously absent cases necessarily changes more than note wording.
