@@ -107,7 +107,7 @@ operators
   :               operator    contains, in any case; on a closed set, picks among its legal values
   =               operator    the whole value, in any case; with a..b, a number inside the range, a side may be blank
   ~               operator    a pattern
-  > >= < <=       operator    a number against a number
+  > >= < <=       operator    a number against a number; a number in a query is digits, at most ten whole and four decimal
 slots
   arg1 arg2 …     slot        every number of a template by position, counting from 1
   low high avg    slot        on a ranged line — a template with exactly one `# to #`

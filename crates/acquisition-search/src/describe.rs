@@ -659,7 +659,14 @@ pub fn describe(names: &[String]) -> Result<Describe, SearchError> {
             "operator",
             "a pattern: Rust regex syntax, unanchored, any case unless it says (?-i); ^ and $ are the ends of one displayed string. Patterns are for words, comparisons for numbers",
         ),
-        named("> >= < <=", "operator", "a number against a number"),
+        named(
+            "> >= < <=",
+            "operator",
+            &format!(
+                "a number against a number; a number in a query is {}",
+                crate::exact::NUMBER_RULE
+            ),
+        ),
     ];
     let slots = vec![
         named(

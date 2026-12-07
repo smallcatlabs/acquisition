@@ -739,21 +739,29 @@ fn c114_every_field_is_asked_every_way_a_number_is() {
         let v = number(spec.value);
         let s = specs_store(spec);
         let at = |op: &str| format!("{f}{op}{v}");
-        // a comparison: matched on `has`, failed where it does not hold,
-        // lacked on `plain`, open on `odd`
-        let a = view(&s, &at(">="), json!({}));
-        assert_eq!(counts(&a), [1, 0, 1, 1], "{}", at(">="));
-        assert_eq!(ids(&a), ["has"], "{}", at(">="));
-        // the row shows the field's value, then the property it read
-        let shows = &a["rows"][0]["matched"][0]["shows"];
-        assert_eq!(
-            shows[0],
-            json!({ "value": { "name": f, "value": v } }),
-            "{f}: {shows}"
-        );
-        assert_eq!(counts(&view(&s, &at(">"), json!({}))), [0, 1, 1, 1], "{f}");
-        assert_eq!(counts(&view(&s, &at("="), json!({}))), [1, 0, 1, 1], "{f}");
-        assert_eq!(counts(&view(&s, &at("<"), json!({}))), [0, 1, 1, 1], "{f}");
+        if acquisition_search::read_number(&v.to_string()).is_some() {
+            // a comparison: matched on `has`, failed where it does not
+            // hold, lacked on `plain`, open on `odd`
+            let a = view(&s, &at(">="), json!({}));
+            assert_eq!(counts(&a), [1, 0, 1, 1], "{}", at(">="));
+            assert_eq!(ids(&a), ["has"], "{}", at(">="));
+            // the row shows the field's value, then the property it read
+            let shows = &a["rows"][0]["matched"][0]["shows"];
+            assert_eq!(
+                shows[0],
+                json!({ "value": { "name": f, "value": v } }),
+                "{f}: {shows}"
+            );
+            assert_eq!(counts(&view(&s, &at(">"), json!({}))), [0, 1, 1, 1], "{f}");
+            assert_eq!(counts(&view(&s, &at("="), json!({}))), [1, 0, 1, 1], "{f}");
+            assert_eq!(counts(&view(&s, &at("<"), json!({}))), [0, 1, 1, 1], "{f}");
+        } else {
+            // a value cut to a fifth decimal is no number a query reads:
+            // the comparison typed with it is refused
+            let request: Request =
+                serde_json::from_value(json!({ "query": { "text": at(">=") } })).unwrap();
+            assert!(answer(&load(&s, Some("pc")), &request).is_err(), "{f}");
+        }
         // presence, and its not
         let has = view(&s, &format!("has:{f}"), json!({}));
         assert_eq!(counts(&has), [1, 0, 1, 1], "has:{f}");

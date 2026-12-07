@@ -1056,14 +1056,17 @@ fn c95_a_sum_of_item_sums_is_exact() {
         20,
     );
     let total = 229999999999.9931;
-    let by_item = as_json(
-        &ask(
-            &load(&s, Some("pc")),
-            &format!("sum(\"# to maximum Life\")={total}"),
-        )
-        .unwrap(),
-    );
+    let by_item = view(
+        &s,
+        "pc",
+        "sum(\"# to maximum Life\")>=1",
+        json!({ "rows": { "sort": "sum(\"# to maximum Life\")" } }),
+    )
+    .unwrap();
     assert_eq!(by_item["total"]["matched"], 2);
+    for row in by_item["rows"].as_array().unwrap() {
+        assert_eq!(sort_value(row)["value"], json!(total), "{row}");
+    }
     let a = view(
         &s,
         "pc",

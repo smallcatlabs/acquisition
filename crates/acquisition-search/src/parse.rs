@@ -308,7 +308,33 @@ impl<'a> Parser<'a> {
     /// A number, if one is next: an optional sign, digits, an optional
     /// fraction — and nothing word-like after it, or it is a word (`6L`, an
     /// id that starts with a digit). Never consumes the `..` of a range.
-    fn number(&mut self) -> Option<Number> {
+    /// One the search does not read ([`crate::exact::reads`]) is refused at
+    /// its span, never read as the nearest float.
+    fn number(&mut self) -> Result<Option<Number>, LanguageError> {
+        let Some((literal, end)) = self.number_text() else {
+            return Ok(None);
+        };
+        if !crate::exact::reads(literal) {
+            let refused = tree::number_refused(literal);
+            let start = self.pos;
+            self.pos = end;
+            return Err(self.error(refused.kind, refused.message, start));
+        }
+        // under the rule an i64 holds every whole literal
+        let number = if literal.contains('.') {
+            literal.parse().ok().map(Number::from_f64)
+        } else {
+            literal.parse().ok().map(Number::Int)
+        };
+        let Some(number) = number else {
+            return Ok(None);
+        };
+        self.pos = end;
+        Ok(Some(number))
+    }
+
+    /// A number's literal, if one is next, and where it ends.
+    fn number_text(&self) -> Option<(&'a str, usize)> {
         let start = self.pos;
         let rest = self.rest();
         let bytes = rest.as_bytes();
@@ -323,9 +349,7 @@ impl<'a> Parser<'a> {
         if i == digits {
             return None;
         }
-        let mut fraction = false;
         if bytes.get(i) == Some(&b'.') && bytes.get(i + 1).is_some_and(u8::is_ascii_digit) {
-            fraction = true;
             i += 1;
             while bytes.get(i).is_some_and(u8::is_ascii_digit) {
                 i += 1;
@@ -334,17 +358,7 @@ impl<'a> Parser<'a> {
         if rest[i..].chars().next().is_some_and(is_word_char) {
             return None;
         }
-        let literal = &rest[..i];
-        let number = if fraction {
-            Number::from_f64(literal.parse().ok()?)
-        } else {
-            match literal.parse::<i64>() {
-                Ok(n) => Number::Int(n),
-                Err(_) => Number::from_f64(literal.parse().ok()?),
-            }
-        };
-        self.pos = start + i;
-        Some(number)
+        Some((&rest[..i], start + i))
     }
 
     /// The right-hand side of `op`: a quoted string, a number, a range, or
@@ -355,19 +369,19 @@ impl<'a> Parser<'a> {
             Value::Text(self.string()?)
         } else if self.rest().starts_with("..") {
             self.pos += 2;
-            match self.number() {
+            match self.number()? {
                 Some(to) => Value::Range {
                     from: None,
                     to: Some(to),
                 },
                 None => return Err(self.unexpected("a number after `..`")),
             }
-        } else if let Some(from) = self.number() {
+        } else if let Some(from) = self.number()? {
             if self.rest().starts_with("..") {
                 self.pos += 2;
                 Value::Range {
                     from: Some(from),
-                    to: self.number(),
+                    to: self.number()?,
                 }
             } else {
                 Value::Number(from)
@@ -608,7 +622,7 @@ impl<'a> Parser<'a> {
         if self.peek() == Some('"') {
             return self.phrase_or_shorthand();
         }
-        if self.peek().is_some_and(|c| c.is_ascii_digit()) && self.number().is_some() {
+        if self.peek().is_some_and(|c| c.is_ascii_digit()) && self.number()?.is_some() {
             return Err(self.error(
                 ErrorKind::Unexpected,
                 "a number is not a term: compare something with it (ilvl>=84)",
@@ -1259,14 +1273,17 @@ impl<'a> Parser<'a> {
                 )
                 .with_readings(vec![reading]));
         }
-        let Some(n) = self.number() else {
-            return Ok(None);
-        };
-        let literal = &self.src[start..self.pos];
-        if !crate::exact::weight_reads(literal) {
+        // the weight's rule, narrower than a number's, says its own bound
+        if let Some((literal, end)) = self.number_text()
+            && !crate::exact::weight_reads(literal)
+        {
             let refused = tree::weight_refused(literal);
+            self.pos = end;
             return Err(self.error(refused.kind, refused.message, start));
         }
+        let Some(n) = self.number()? else {
+            return Ok(None);
+        };
         let end = self.pos;
         self.skip_ws();
         if self.eat('*') {
