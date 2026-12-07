@@ -114,7 +114,11 @@
 # is no form no sum holds; an opposite form that hides the number, or one
 # of a text of more than one number, is left to the reading (`#% chance
 # to Sap Enemies in Chilling Areas` at a minimum, read without `Always Sap
-# Enemies in Chilling Areas`). The answer counts the items in
+# Enemies in Chilling Areas`). How a summed bound is labelled is apart
+# from what it sums: exact where the opposite form is the text with one
+# `increased` or `reduced` turned into the other, as the captures show;
+# ambiguous where its words are ones no capture shows, every form summed
+# (`stat.text.opposite`). The answer counts the items in
 # scope the reading adds and drops against the query as run, each with its
 # route (`answer.rs`).
 #
@@ -1357,14 +1361,14 @@ says = "The site gives this wording more than one stat; the search matches all o
 [[row]]
 key = "stat.text.forms"
 disposition = "ambiguous"
-note = "a bound on a stat the game also displays in a way no sum holds (reference/trade-forms-v1.toml): the site reads the stat however displayed — an elided 100 % as 100 (t10), `an` as one (t12), `No Physical Damage` at a number it hides (t07–t09, w01–w05) — and the language sums displayed lines; the bound sums the text, its plurals and, below nothing, its opposite forms (`stat.text.bounds`), never one moved onto a form no sum holds, so the text means what it says after an edit; a form below nothing is one no sum holds where its text leaves several numbers open or the form hides its number, since which number its word turns the table does not say, and where every form no sum holds is such a form, a minimum alone in an `and` group is read the other way without them, an item carrying one the site may put below the bound; exact once a word names a stat however displayed (decisions/search.md, \"Not doing\")"
+note = "a bound on a stat the game also displays in a way no sum holds (reference/trade-forms-v1.toml): the site reads the stat however displayed — an elided 100 % as 100 (t10), `an` as one (t12), `No Physical Damage` at a number it hides (t07–t09, w01–w05) — and the language sums displayed lines; the bound sums the text, its plurals and, below nothing, each opposite form that carries the stat's one number (`stat.text.bounds`), never one moved onto a form no sum holds, so the text means what it says after an edit; a form below nothing is one no sum holds where its text leaves several numbers open or the form hides its number, since which number its word turns the table does not say, and where every form no sum holds is such a form, a minimum alone in an `and` group is read the other way without them, an item carrying one the site may put below the bound; exact once a word names a stat however displayed (decisions/search.md, \"Not doing\")"
 says = "The game also shows this stat in a way the bound cannot count, such as with its number left out; the bound counts the other forms alone, where the site counts every form."
 other = "({term}) -{forms}"
 
 [[row]]
 key = "stat.text.opposite"
 disposition = "ambiguous"
-note = "a bound on a stat with a form below nothing that is not its text with one `increased` or `reduced` turned into the other — `more` and `less`, the game's other words of opposite sense (`Lose` for `Gain`, `slower` for `faster`), two words turned at once, a hand row's other wording: the bound counts the form's number below nothing, as the forms table's kind says (reference/trade-forms-v1.toml, `opposite`: the game's own below-nothing spelling, or the table's pair of words), but the captures show the site counting so the `reduced` spelling under an `increased` id, and the inverse, alone (t01–t04)"
+note = "a bound on a stat with a form below nothing the bound sums, one that carries the stat's one number, which is not its text with one `increased` or `reduced` turned into the other — `more` and `less`, the game's other words of opposite sense (`Lose` for `Gain`, `slower` for `faster`), two words turned at once, a hand row's other wording: the bound counts the form's number below nothing, as the forms table's kind says (reference/trade-forms-v1.toml, `opposite`: the game's own below-nothing spelling, or the table's pair of words), but the captures show the site counting so the `reduced` spelling under an `increased` id, and the inverse, alone (t01–t04); the label is the words', not the sum's: such a bound is ambiguous with every form summed"
 says = "The game also shows this stat with words of the opposite sense; the bound counts that form as negative, as the site does with reduced for increased, though no search has shown it for these words."
 
 [[row]]

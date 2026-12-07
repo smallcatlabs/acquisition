@@ -55,24 +55,32 @@
 #                 ambiguous: an item's line may be filed under either.
 #
 # What the translation reads of it (src/trade/translate.rs): a stat's
-# presence is the line over its text and every form; a bound sums the
-# text and its `plural` forms, less its `opposite` forms where the text
-# leaves one number open and the form that same one, and a stat with any
-# other form is ambiguous with a note saying so — the bound is never moved
-# onto a form, so the text means what it says after an edit. Where every
-# form no sum holds is `opposite` (one that hides the number, or of a
-# text of more numbers than one), a minimum alone in an `and` group has
-# the other reading without them. A form below nothing that is not the
-# text with one `increased` or `reduced` turned into the other is summed
-# so and labelled, since the captures show that pair alone (t01–t04).
-# Only the kind is read; `number` is data for a word naming a stat
-# however displayed.
+# presence is the line over its text and every form. A bound sums the
+# text and its `plural` forms, less each `opposite` form that carries the
+# stat's one number: the text leaves one number open and the form that
+# same one. An `opposite` form that hides its number, or one of a text of
+# more numbers than one, is not summed; with a `numberless` or `other`
+# form it is a form no sum holds, the stat ambiguous with a note saying
+# so, and the bound is never moved onto it, so the text means what it
+# says after an edit. Where every form no sum holds is `opposite`, a
+# minimum alone in an `and` group has the other reading without them.
+#
+# How a summed bound is labelled is apart from what it sums: an
+# `opposite` form that is the text with one `increased` or `reduced`
+# turned into the other is exact, as the captures show the site summing
+# that pair (t01–t04); one in words no capture shows — `more` and
+# `less`, `Lose` and `Gain` — is summed the same way and labelled
+# ambiguous (`stat.text.opposite`). Only the kind is read; `number` is
+# data for a word naming a stat however displayed.
 #
 # Measured at writing (tests/trade_forms.rs, which walks the stat table and
 # holds the captures to the forms): the rules' reach, the collisions
-# refused, the captured lines met, each pinned there; how many of the
-# table's stats a bound labels, and reads the other way, is counted by
-# tests/trade_translate.rs, `c113_every_stat_id_of_the_table_translates`.
+# refused, the captured lines met, each pinned there. How many of the
+# stat table's category and id pairs, each a filter of `min` 1 in an
+# `and` group, a bound labels for a form no sum holds, how many of those
+# it reads the other way, and how many it labels for an opposite form in
+# words no capture shows, is counted by tests/trade_translate.rs,
+# `c113_every_stat_id_of_the_table_translates`.
 
 version = 1
 stats = "2026-11-17"
