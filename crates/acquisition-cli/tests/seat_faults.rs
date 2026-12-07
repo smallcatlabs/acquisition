@@ -3389,6 +3389,88 @@ fn the_tabs_list_says_once_what_the_remove_only_mark_is() {
     assert_eq!(found["total"]["matched"], 2, "{found}");
 }
 
+/// C117: a row's text says what the trade site's search of a seller's
+/// items shows of its item once, on its head — `site: search`, or why it
+/// is undecided — and nothing where the site does not show it.
+#[test]
+fn a_rows_text_says_once_what_the_trade_sites_item_search_shows() {
+    let scratch = harness::scratch("seat-site");
+    let base = scratch.0.clone();
+    seed_two_leagues(&base);
+    // `Gear` in Standard made public, holding a ring with no price and a
+    // stack of divination cards; Allflame's tab stays as it was
+    let mock = base.join("store").join("mock");
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let standard = |sub: bool| {
+        if sub {
+            Endpoint::Stash {
+                realm: "pc".into(),
+                league: "Standard".into(),
+                id: "a1".into(),
+                sub: None,
+            }
+        } else {
+            Endpoint::Stashes {
+                realm: "pc".into(),
+                league: "Standard".into(),
+            }
+        }
+    };
+    store
+        .record(
+            &standard(false),
+            &json!({ "league": "Standard" }),
+            200,
+            &json!({ "stashes": [ { "id": "a1", "name": "Gear", "type": "PremiumStash", "index": 0,
+                                    "metadata": { "public": true } } ] }),
+            harness::now(),
+        )
+        .unwrap();
+    store
+        .record(
+            &standard(true),
+            &json!({}),
+            200,
+            &json!({ "stash": { "id": "a1", "name": "Gear", "type": "PremiumStash", "items": [
+                { "id": "ring", "name": "Loop", "typeLine": "Iron Ring", "baseType": "Iron Ring",
+                  "rarity": "Rare", "identified": true, "x": 0, "y": 0 },
+                { "id": "pile", "name": "", "typeLine": "A Chilling Wind", "baseType": "A Chilling Wind",
+                  "stackSize": 3, "maxStackSize": 6, "x": 1, "y": 0 } ] } }),
+            harness::now(),
+        )
+        .unwrap();
+    drop(store);
+    let mut t = Transcript::new(&base);
+    let out = t.run(
+        &["search", "--realm", "pc"],
+        &[
+            "· site: search",
+            "· site undecided: the item is a stack of a kind",
+        ],
+    );
+    let shown = stdout(&out);
+    // each once, on its item's head; Allflame's orb, in a tab that is not
+    // public, says nothing of it
+    let head = |id: &str| -> String {
+        let lines: Vec<&str> = shown.lines().collect();
+        let at = lines
+            .iter()
+            .position(|l| l.trim() == format!("id {id}"))
+            .unwrap_or_else(|| panic!("no row {id}: {shown}"));
+        lines[..at]
+            .iter()
+            .rev()
+            .find(|l| l.starts_with("rows    ") || !l.starts_with("            "))
+            .map(|l| l.to_string())
+            .unwrap_or_default()
+    };
+    assert!(head("ring").ends_with(" · site: search"), "{shown}");
+    assert!(head("pile").contains(" · site undecided: "), "{shown}");
+    assert!(!head("i-all").contains("site"), "{shown}");
+    assert_eq!(shown.matches("site").count(), 2, "{shown}");
+    golden(file!(), "a_rows_text_says_what_the_site_shows", &t);
+}
+
 /// `--limit` beside `--count` showed a table and no rows without a word
 /// why: the one flag is a table's length there. Where the two meet, the
 /// answer says so; a count with no `--limit` typed says nothing of it.

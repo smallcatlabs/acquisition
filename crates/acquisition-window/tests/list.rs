@@ -318,20 +318,42 @@ fn the_columns_are_name_price_and_what_the_query_compares_one_list_in_every_stre
 }
 
 /// A row's cells. Its price in the words the CLI's row gives it, where it
-/// has one set or one not established; and blank where it is known to
-/// have none, so the column is not one sentence on nearly every row,
-/// cut short.
+/// has one set or one not established; and where it is known to have
+/// none, so the column is not one sentence on nearly every row, cut
+/// short, what the trade site's item search shows of it alone, blank
+/// where that says nothing.
 #[test]
 fn a_rows_cells_say_its_name_its_price_where_it_has_one_and_each_value_as_the_cli_row_does() {
-    // an orb whose note is no text in a public tab: its price is open
-    let mut world = crate::world::world_with(vec![seeded::Response {
-        endpoint: acquisition_store::Endpoint::Stash {
+    // the tab `Dump` made public, the rest of the listing as it was
+    let tab = |id: &str, name: &str, index: u64| serde_json::json!({ "id": id, "name": name, "type": "PremiumStash", "index": index });
+    let mut dump = tab("t2", "Dump", 4);
+    dump["metadata"] = serde_json::json!({ "public": true });
+    let listed = seeded::Response {
+        endpoint: acquisition_store::Endpoint::Stashes {
             realm: seeded::PC.into(),
             league: seeded::STANDARD.into(),
-            id: "c1".into(),
-            sub: None,
         },
-        body: serde_json::json!({ "stash": { "id": "c1", "name": "~price 3 chaos",
+        body: serde_json::json!({ "stashes": [
+            { "id": "f1", "name": "Sale", "type": "Folder", "index": 0,
+              "children": [ { "id": "c1", "name": "~price 3 chaos", "type": "PremiumStash", "index": 1, "metadata": { "public": true } } ] },
+            { "id": "m1", "name": "Maps", "type": "MapStash", "index": 2 },
+            tab("t1", seeded::RINGS_TAB_NAME, 3),
+            dump,
+            tab(seeded::NEVER_FETCHED_TAB, seeded::NEVER_FETCHED_NAME, 5),
+        ] }),
+        age: 0,
+    };
+    // an orb whose note is no text in a public tab: its price is open
+    let mut world = crate::world::world_with(vec![
+        listed,
+        seeded::Response {
+            endpoint: acquisition_store::Endpoint::Stash {
+                realm: seeded::PC.into(),
+                league: seeded::STANDARD.into(),
+                id: "c1".into(),
+                sub: None,
+            },
+            body: serde_json::json!({ "stash": { "id": "c1", "name": "~price 3 chaos",
             "type": "PremiumStash", "items": [
                 seeded::orb("i-noted", Some("~price 5 chaos")),
                 seeded::orb(seeded::PRICED_ITEM, None),
@@ -340,8 +362,9 @@ fn a_rows_cells_say_its_name_its_price_where_it_has_one_and_each_value_as_the_cl
                 // a stated price whose amount is past what the search reads
                 { "id": "i-vast", "name": "", "typeLine": "Chaos Orb", "baseType": "Chaos Orb",
                   "x": 2, "y": 0, "stackSize": 1, "note": "~price 12345678901 chaos" }] } }),
-        age: 0,
-    }]);
+            age: 0,
+        },
+    ]);
     let document = all_open(
         &mut world,
         &acts(
@@ -406,6 +429,15 @@ fn a_rows_cells_say_its_name_its_price_where_it_has_one_and_each_value_as_the_cl
         "{rows:?}"
     );
     assert_eq!(cell(&rows, "r1", 1), "", "{rows:?}");
+
+    // with no price, in a public tab: the trade site's item search shows
+    // it, and the cell says so; in a tab that is not public, blank
+    let sited = cells(&all_open(
+        &mut world,
+        &acts("item", "id=plain or id=r1", &[]),
+    ));
+    assert_eq!(cell(&sited, "plain", 1), "site: search", "{sited:?}");
+    assert_eq!(cell(&sited, "r1", 1), "", "{sited:?}");
 }
 
 #[test]

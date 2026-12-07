@@ -996,6 +996,7 @@ fn row_text(a: &Answer, row: &acquisition_search::answer::Row, first: bool, now:
         base: _,
         // the item under `item` prints it, after the head
         price: _,
+        site,
         place,
         removed,
         fetched,
@@ -1018,6 +1019,10 @@ fn row_text(a: &Answer, row: &acquisition_search::answer::Row, first: bool, now:
     head.push_str(&format!(" · {place} · {}", fetched_words(fetched)));
     if let Some(removed) = removed {
         head.push_str(&format!(" · removed {removed}"));
+    }
+    // what the trade site's item search shows of it, said once (C117)
+    if let Some(site) = site {
+        head.push_str(&format!(" · {site}"));
     }
     line(format!(
         "{}{head}",

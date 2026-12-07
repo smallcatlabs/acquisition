@@ -3677,6 +3677,9 @@ fn the_ways_no_seeded_page_reaches_are_a_wording_golden() {
             "value=\"lo\">Ledger Open Iron Ring · rare</button><span>Iron Ring</span><span>undecided: the note cannot be read",
             "<span>incomplete at 70</span>",
             "<span>none (",
+            // in a public tab, an item with no price is shown by the
+            // trade site's item search: its cell says so
+            "value=\"li\">Ledger Unread Iron Ring · rare</button><span>Iron Ring</span><span>none (nothing applies) · site: search</span>",
             // unordered, a stated price the search cannot read is as stated
             "value=\"lv\">Ledger Vast Iron Ring · rare</button><span>Iron Ring</span><span>12345678901 chaos",
         ],
@@ -3698,7 +3701,7 @@ fn the_ways_no_seeded_page_reaches_are_a_wording_golden() {
         ),
         &[
             "value=\"lv\">Ledger Vast Iron Ring · rare</button><span>Iron Ring</span><span>incomplete at ",
-            "12345678901 chaos · game</span><span>Standard / Ledger · x 0, y 0</span>",
+            "12345678901 chaos · game · site: search</span><span>Standard / Ledger · x 0, y 0</span>",
             "value=\"lo\">Ledger Open Iron Ring · rare</button><span>Iron Ring</span><span>undecided: the note cannot be read",
             "value=\"lp\">Ledger Priced Iron Ring · rare</button><span>Iron Ring</span><span>5 chaos",
             "<span>none (",

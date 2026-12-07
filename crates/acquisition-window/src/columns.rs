@@ -413,20 +413,31 @@ pub fn heads(values: &Values, search: &Search) -> Vec<ColumnHead> {
 /// A text for each column of `row`'s, in the order [`heads`] gives: its
 /// name and type line; its price in the words the CLI's row gives a row
 /// that carries its item, a price set and one not established
-/// (`Priced::Is`, `Priced::Open`) alike, and blank where the item is
-/// known to have none (`Priced::None`), the most rows of a list, whose
-/// words would fill the column with one sentence; and each value's cell,
-/// blank where the item lacks the value. `row.shown` is the item as
-/// `show` gives it, where the corpus holds it.
+/// (`Priced::Is`, `Priced::Open`) alike, with what the trade site's item
+/// search shows of the item after it; where the item is known to have no
+/// price (`Priced::None`), the most rows of a list, whose words would
+/// fill the column with one sentence, that mark alone, blank where it
+/// says nothing; and each value's cell, blank where the item lacks the
+/// value. `row.shown` is the item as `show` gives it, where the corpus
+/// holds it.
 pub fn cells(row: &Row, now: i64) -> Vec<String> {
-    let Line { price, values, .. } = Line::of(row, now);
+    let Line {
+        price,
+        site,
+        values,
+        ..
+    } = Line::of(row, now);
     let none = row
         .shown
         .as_ref()
         .is_some_and(|shown| matches!(shown.price, Priced::None { .. }));
+    let price = match none {
+        true => site,
+        false => price,
+    };
     let mut cells = vec![
         names(&row.name, &row.typeline).join(" "),
-        price.filter(|_| !none).unwrap_or_default(),
+        price.unwrap_or_default(),
     ];
     cells.extend(values);
     cells

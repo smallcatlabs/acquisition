@@ -544,8 +544,13 @@ pub struct Line {
     /// where the rows' order stands it last because its amount was not
     /// read (`Row::order_status`), the status before the stated price, as
     /// [`value_cell`] marks a number not read. A price not established
-    /// already says so (`undecided: …`) and takes no mark.
+    /// already says so (`undecided: …`) and takes no mark. What the trade
+    /// site's item search shows of the item ([`site_words`]) follows it,
+    /// where it says anything, an item with no price among them.
     pub price: Option<String>,
+    /// What the trade site's item search shows of the item, in words
+    /// ([`site_words`]): none where it is not shown or the item left.
+    pub site: Option<String>,
     /// Where it lies ([`place_words`]), without how old that is.
     pub place: String,
     /// When it left, as an age, where it was removed.
@@ -559,6 +564,7 @@ pub struct Line {
 
 impl Line {
     pub fn of(row: &crate::answer::Row, now: i64) -> Line {
+        let site = site_words(row);
         Line {
             name: title(row.name.as_deref(), row.typeline.as_deref()),
             rarity: row.rarity.as_deref().map(str::to_lowercase),
@@ -570,11 +576,16 @@ impl Line {
             base: row.base.clone(),
             price: row.shown.as_ref().map(|shown| {
                 let words = price_words(&row.id, &shown.price);
-                match (&shown.price, row.order_status) {
+                let words = match (&shown.price, row.order_status) {
                     (Priced::Is(_), Some(status)) => format!("{status} at {words}"),
                     _ => words,
+                };
+                match &site {
+                    Some(site) => format!("{words} · {site}"),
+                    None => words,
                 }
             }),
+            site,
             place: place_words(&row.place),
             removed: row.removed_at.map(|at| ago(now, Some(at))),
             fetched: row.place.fetched_at.map(|at| ago(now, Some(at))),
@@ -1500,6 +1511,19 @@ pub fn open_words(open: &crate::category::Open) -> String {
 /// Where a shown item lies: its realm, then its place.
 pub fn shown_place_words(place: &crate::corpus::Place, now: i64) -> String {
     format!("{} · {}", place.realm, place_text(place, now))
+}
+
+/// What the trade site's search of a seller's items shows of a row's item
+/// (C117), as a row says it once: `site: search`, or `site undecided:`
+/// with the reason; nothing where it is not shown, which adds no words,
+/// and nothing where the item left.
+pub fn site_words(row: &crate::answer::Row) -> Option<String> {
+    match (row.site, &row.site_undecided) {
+        (Some(word), _) if Some(word) == acquisition_plan::site::Site::None.word() => None,
+        (Some(word), _) => Some(format!("site: {word}")),
+        (None, Some(why)) => Some(format!("site undecided: {why}")),
+        (None, None) => None,
+    }
 }
 
 /// What the listing state prices the item at (C81): the price, its side,

@@ -2802,7 +2802,8 @@ fn item_heads(rows: &RowsOut, view: ViewLinks) -> String {
 /// made from the row's one line ([`words::Line`]), the CLI's row's
 /// too: the name in its rarity's colour, a link to the item, its rarity
 /// in words after it as the CLI's head joins it; its base; its price in
-/// the card's words, so one that is open or absent says so; its location
+/// the card's words, so one that is open or absent says so, with what the
+/// trade site's item search shows of the item after it; its location
 /// and, where it left, when; the location's age; then each value's cell,
 /// empty where the item lacks it — `stack`, a stack's count, among them
 /// wherever the default list carries it. A cell is one line, cut where it
@@ -2820,7 +2821,9 @@ pub(crate) fn window_rows(a: &Answer, now: i64) -> String {
             // `show`'s, on the item's card
             frame: _,
             base,
+            // the mark is part of the price cell, drawn there
             price,
+            site: _,
             mut place,
             removed,
             fetched,

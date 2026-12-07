@@ -2074,17 +2074,19 @@ fn rows_stand_in_each_order_words_order_either_way() {
     // the table's price cell, the web's and the window's (`Line::of`): a
     // stated price the order could not read kept and marked as a value's
     // cell marks a number not read; a price not established says so in
-    // its own words; a price read, and none, unmarked
+    // its own words; a price read, and none, unmarked; and what the trade
+    // site's item search shows after each, the tab being public
     let cell = |id: &str| {
         let row = a.rows.iter().find(|r| r.id == id).unwrap();
         acquisition_search::words::Line::of(row, 0).price.unwrap()
     };
     // the amount past ten whole digits, spelt apart from its "at"
     let vast = "12345678901 chaos · game";
-    assert_eq!(cell("p6"), format!("incomplete at {vast}"));
+    assert_eq!(cell("p6"), format!("incomplete at {vast} · site: search"));
     assert!(cell("p7").starts_with("undecided: "), "{}", cell("p7"));
-    assert_eq!(cell("p2"), "1.5 chaos · game");
+    assert_eq!(cell("p2"), "1.5 chaos · game · site: search");
     assert!(cell("p5").starts_with("none ("), "{}", cell("p5"));
+    assert!(cell("p5").ends_with(" · site: search"), "{}", cell("p5"));
     let shows = |id: &str| {
         let row = a.rows.iter().find(|r| r.id == id).unwrap();
         acquisition_search::words::row_shows(&a, row).0

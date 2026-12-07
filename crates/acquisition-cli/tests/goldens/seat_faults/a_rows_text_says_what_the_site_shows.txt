@@ -1,0 +1,19 @@
+# golden seat_faults/a_rows_text_says_what_the_site_shows: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
+
+$ acq search --realm pc
+# holds "· site: search"
+# holds "· site undecided: the item is a stack of a kind"
+--- stdout
+query   (every item in scope)
+scope   account Alice#1234 · pc · live · 3 items · 2 locations fetched
+        0 locations never fetched · location lists seen, the oldest <age> ago
+total   3 matches (fetched <age> ago, pc · Allflame / Gear)
+rows    Loop Iron Ring · rare · Standard / Gear · x 0, y 0 · fetched <age> ago · site: search
+            id ring
+        A Chilling Wind · Standard / Gear · x 1, y 0 · fetched <age> ago · site undecided: the item is a stack of a kind the item search was never seen to show or leave out
+            stack 3
+            id pile
+        Chaos Orb · Allflame / Gear · x 0, y 0 · fetched <age> ago
+            id i-all
+order   rows 1–3 of 3 shown, as they lie in their place, top row first and left to right (no sort asked)
+basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
