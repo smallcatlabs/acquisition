@@ -35,8 +35,9 @@ Each [release](https://github.com/smallcatlabs/acquisition/releases)
 carries an archive per platform, holding `acq`, `acqd`, `acq-mcp`,
 `acq-desktop`, the licences and the third-party notices, and
 `SHA256SUMS`. This one is a pre-release, so GitHub does not mark it
-latest. Every other file this page names is in the repository, not the
-archive.
+latest. The `alpha.1` archives named below hold `acq`, `acqd` and
+`acq-mcp`: `acq-desktop` and `acq web` arrive with `alpha.2`. Every
+other file this page names is in the repository, not the archive.
 
 | Platform | Archive |
 | --- | --- |
@@ -110,8 +111,8 @@ that reads an account's store or submits a job need `--account`.
 `acq-desktop` shows one account's items in a window of their own, laid
 out as acquisition-qt lays them out: the search form, the items listed
 by tab or by item, and the picked item's card. It reads what `acq` has
-fetched into the store on this computer and nothing else: it sends
-nothing to GGG, starts no daemon and writes nothing, so it does not
+fetched into the store on this computer: it writes nothing to the
+store, sends nothing to GGG and starts no daemon, so it does not
 refresh, price or render the shop; `acq` does. Log in and refresh a
 league first: where the store holds no league, the window says so and
 gives the command that shows the account's sync policy, the first step.

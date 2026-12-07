@@ -7,8 +7,9 @@
 #      `acq-mcp` and `acq-desktop` (`.exe` on Windows), both licences and
 #      the notices, and a `.tar.gz` lists no AppleDouble `._` entry.
 #   2. `acq version --json` names the `acqd` beside it — the extracted
-#      one, by file, not by spelling — and `acq-desktop --version` names
-#      the version `acq` does.
+#      one, by file, not by spelling — and the version `acq` and
+#      `acq-desktop` report is the one the archive's name carries
+#      (`acquisition-<version>-<target>`, as the packager names it).
 #   3. On macOS and Linux, `acq` symlinked from another directory names
 #      the same `acqd` (the locator canonicalises first). Not on Windows:
 #      a standard user's symlink is an untrusted mount point there
@@ -24,8 +25,9 @@
 #      account the login made, no browser started: the address it prints
 #      first answers with the window's page, and an interrupt, its Ctrl-C,
 #      ends it with success and closes the address. On Windows, where Git
-#      Bash's interrupt has not reached it, it is terminated, and the
-#      address closes.
+#      Bash's kill has delivered no Ctrl-C to a Windows program, a window
+#      the interrupt has not ended is killed as cleanup and its end is not
+#      checked: the line says so.
 #
 # Mock only (C88): ACQ_PROVIDER=mock, ACQ_NO_KEYRING=1, and a scratch
 # store and log directory — never the real provider, never a keychain.
@@ -46,18 +48,35 @@ exe=${windows:+.exe}
 native() { if [ -n "$windows" ]; then cygpath -u "$1"; else printf '%s\n' "$1"; fi; }
 fail() { echo "release-smoke: FAIL — $*" >&2; exit 1; }
 
+# What the cleanup reads, the daemon's world among it: each set here,
+# before the trap, so a value the caller's environment holds never
+# reaches it, and assigned after only from what the smoke itself makes
+# or starts.
+dir=
+desktop=
 work=$(mktemp -d)
+unset ACQ_GGG ACQ_TRIPWIRE ACQ_MAX_SENDS ACQ_IDLE_SHUTDOWN ACQ_NO_SPAWN
+export ACQ_PROVIDER=mock ACQ_NO_KEYRING=1
+export ACQ_STORE_DIR=$work/store ACQ_LOG_DIR=$work/logs
 cleanup() {
-    # an acq-desktop the smoke started and has not seen end
-    [ -z "${desktop:-}" ] || kill -9 "$desktop" 2>/dev/null || true
+    # an acq-desktop the smoke started and has not seen end, killed and
+    # given 5 s to be gone before its files are removed
+    if [ -n "$desktop" ]; then
+        kill -9 "$desktop" 2>/dev/null || true
+        for _ in $(seq 50); do kill -0 "$desktop" 2>/dev/null || break; sleep 0.1; done
+    fi
     "${dir:-/nonexistent}/acq$exe" daemon stop >/dev/null 2>&1 || true
     rm -rf "$work"
 }
 trap cleanup EXIT
 
-unset ACQ_GGG ACQ_TRIPWIRE ACQ_MAX_SENDS ACQ_IDLE_SHUTDOWN ACQ_NO_SPAWN
-export ACQ_PROVIDER=mock ACQ_NO_KEYRING=1
-export ACQ_STORE_DIR=$work/store ACQ_LOG_DIR=$work/logs
+# The version the archive's name carries: acquisition-<version>-<target>,
+# the target a triple as release.yml names one.
+base=$(basename "$archive")
+base=${base%.tar.gz}
+base=${base%.zip}
+built=$(sed -E -n 's/^acquisition-(.+)-[a-z0-9_]+-(apple|pc|unknown)-[a-z0-9]+(-[a-z0-9]+)?$/\1/p' <<<"$base")
+[ -n "$built" ] || fail "$(basename "$archive") is not named as the packager names an archive, acquisition-<version>-<target>"
 
 # 1. The archive's contents, under one top-level directory.
 mkdir "$work/x"
@@ -101,11 +120,13 @@ version=$("$dir/acq$exe" version --json) || fail "acq version: $version"
 named=$(jq -r '.acqd.path // empty' <<<"$version")
 [ -n "$named" ] || fail "acq version names no acqd: $version"
 [ "$(native "$named")" -ef "$dir/acqd$exe" ] || fail "acq names $named, not the acqd beside it"
-echo "release-smoke: sibling ok ($(jq -r .version <<<"$version"), contract $(jq -r .contract <<<"$version"))"
+[ "$(jq -r .version <<<"$version" | tr -d '\r')" = "$built" ] \
+    || fail "acq version reports another version than the archive's name, $built: $version"
+echo "release-smoke: sibling ok ($built, contract $(jq -r .contract <<<"$version"))"
 desktop_version=$("$dir/acq-desktop$exe" --version) || fail "acq-desktop --version: $desktop_version"
 desktop_version=$(tr -d '\r' <<<"$desktop_version")
-[ "$desktop_version" = "acq-desktop $(jq -r .version <<<"$version" | tr -d '\r')" ] \
-    || fail "acq-desktop --version says \"$desktop_version\", not the version acq names: $version"
+[ "$desktop_version" = "acq-desktop $built" ] \
+    || fail "acq-desktop --version says \"$desktop_version\", not the archive's version, $built"
 echo "release-smoke: acq-desktop's version ok ($desktop_version)"
 
 # 3. A symlinked acq resolves the same acqd.
@@ -174,14 +195,15 @@ echo "release-smoke: acq-mcp ok (daemon_status over stdio)"
 # line it prints is the window's address, which must answer with the
 # window's page (by the asker it loads, `assets/ask.js`, which no other
 # page here serves). Then the Ctrl-C its own words say stops it, sent as
-# an interrupt, must end it with success, and the address must answer no
-# more. On Windows the smoke cannot count on sending it a Ctrl-C: Git
-# Bash's kill, the builtin's and `kill -f`'s, delivered none to a Windows
-# program under Git for Windows 2.56.1, so one still running 5 s after
-# the interrupt is ended as Task Manager ends it, the line says so, and
-# what is checked is that it ended and its address closed. Each wait is
-# bounded, and a program still running when the smoke fails is killed by
-# the cleanup.
+# an interrupt: a program that ends by itself within the wait, on any
+# system, must exit with success, and its address must answer no more.
+# One that does not end fails the smoke, except on Windows: Git Bash's
+# kill, the builtin's and `kill -f`'s, delivered no Ctrl-C to a Windows
+# program under Git for Windows 2.56.1, so there a window still running
+# 5 s after the interrupt is left to the cleanup, which kills it; nothing
+# of its end is checked, and the line says the page was served and its
+# end by Ctrl-C not checked. Each wait is bounded, and a program still
+# running when the smoke fails is killed by the cleanup.
 account=$(sed 1d "$work/auth.out" | jq -r '.username // empty' 2>/dev/null | tr -d '\r') || account=
 [ -n "$account" ] || fail "acq auth named no account: $(cat "$work/auth.out")"
 "$dir/acq-desktop$exe" --no-window --account "$account" >"$work/desktop.out" 2>"$work/desktop.err" &
@@ -200,25 +222,23 @@ page=$(curl -sf --max-time 20 "$address") || fail "the window's address $address
 grep -qF 'src="assets/ask.js"' <<<"$page" || fail "$address answers with another page than the window's: $page"
 grep -qF 'Ctrl-C' "$work/desktop.out" || fail "acq-desktop does not say Ctrl-C stops it: $(cat "$work/desktop.out")"
 kill -INT "$desktop" || fail "acq-desktop could not be sent its Ctrl-C"
-ended="ended by its Ctrl-C"
 bound=100
 [ -z "$windows" ] || bound=50
 for _ in $(seq "$bound"); do kill -0 "$desktop" 2>/dev/null || break; sleep 0.1; done
-if kill -0 "$desktop" 2>/dev/null; then
-    [ -n "$windows" ] || fail "acq-desktop did not end within 10 s of its Ctrl-C: $(cat "$work/desktop.out" "$work/desktop.err")"
-    kill -9 "$desktop" 2>/dev/null || true
-    for _ in $(seq 100); do kill -0 "$desktop" 2>/dev/null || break; sleep 0.1; done
-    if kill -0 "$desktop" 2>/dev/null; then fail "acq-desktop did not end even when terminated"; fi
-    wait "$desktop" || true
-    ended="ended by termination, the interrupt Git Bash sent not ending it"
-else
+if ! kill -0 "$desktop" 2>/dev/null; then
     wait "$desktop" || fail "acq-desktop exited non-zero at its Ctrl-C: $(cat "$work/desktop.out" "$work/desktop.err")"
+    desktop=
+    if curl -s --max-time 5 -o /dev/null "$address"; then
+        fail "the window's address $address still answers after its program ended"
+    fi
+    echo "release-smoke: acq-desktop ok ($account's window served at its address with no browser, ended by its Ctrl-C)"
+elif [ -n "$windows" ]; then
+    # left to the cleanup, which kills it: a killed program's closed
+    # address would show nothing of its end
+    echo "release-smoke: acq-desktop served $account's window at its address with no browser; its end by Ctrl-C is not checked on this system: Git Bash's interrupt did not end it within 5 s, and the cleanup kills it"
+else
+    fail "acq-desktop did not end within 10 s of its Ctrl-C: $(cat "$work/desktop.out" "$work/desktop.err")"
 fi
-desktop=
-if curl -s --max-time 5 -o /dev/null "$address"; then
-    fail "the window's address $address still answers after its program ended"
-fi
-echo "release-smoke: acq-desktop ok ($account's window served at its address with no browser, $ended)"
 stopped=$("$dir/acq$exe" daemon stop --json)
 jq -e '.stopped == true' >/dev/null <<<"$stopped" || fail "the stop did not stop it: $stopped"
 echo "release-smoke: mock login, status and stop ok"
