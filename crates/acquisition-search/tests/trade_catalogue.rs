@@ -48,7 +48,7 @@ fn c113_the_shipped_catalogue_loads_and_is_its_headers_count() {
             count(Disposition::Unsupported),
             count(Disposition::ListingOnly)
         ],
-        [90, 18, 34, 9]
+        [91, 17, 34, 9]
     );
     // ambiguous: the four defence filters, by the q20 rule measured against
     // the site (`tests/properties.rs`); an eldritch form in a `not`, which
@@ -63,7 +63,6 @@ fn c113_the_shipped_catalogue_loads_and_is_its_headers_count() {
         "stat.text.refused",
         "stat.text.wording",
         "stat.scourge.summed",
-        "query.type.map",
         "armour_filters.ar",
         "armour_filters.ev",
         "armour_filters.es",
@@ -82,9 +81,11 @@ fn c113_the_shipped_catalogue_loads_and_is_its_headers_count() {
     // free text a whole name or base (w06, w07), the foil the relic mark
     // (t52), the weapon's crit no gem's (t44), a blighted map its prefix
     // (t55, t56), the site counting no Blight-ravaged map among them
-    // (x01–x03); and a written digit a number of the line, never the one a
+    // (x01–x03), and a map's Base read under its blighted names (t55, y18;
+    // T47); and a written digit a number of the line, never the one a
     // bound compares (t30, t31; x01, x03)
     for key in [
+        "query.type.map",
         "map_filters.map_blighted",
         "map_filters.map_blighted=true",
         "map_filters.map_blighted=false",
@@ -495,6 +496,28 @@ fn c113_the_catalogue_loader_refuses_what_a_reviewer_would() {
     ] {
         assert_eq!(c.row(key).unwrap().max_zero, read, "{key}");
     }
+    // a value read under prefixes is a row landing one term of `{value}`
+    // alone, each prefix a word; the map Base's row carries the two
+    let base = "disposition = \"exact\"\nlands = \"base={value}\"\nfields = [\"base\"]";
+    assert_eq!(
+        Catalogue::parse(&one(&format!("{base}\nprefixes = [\"Blighted \"]")))
+            .unwrap()
+            .rows()[0]
+            .prefixes,
+        ["Blighted "]
+    );
+    for body in [
+        format!("{base}\nprefixes = [\" \"]"),
+        "disposition = \"exact\"\nlands = \"(name={value} or base={value})\"\nfields = [\"name\", \"base\"]\nprefixes = [\"Blighted \"]".to_string(),
+        "shape = \"minmax\"\ndisposition = \"exact\"\nlands = \"ilvl{bounds}\"\nfields = [\"ilvl\"]\nprefixes = [\"Blighted \"]".to_string(),
+        "disposition = \"exact\"\nprefixes = [\"Blighted \"]".to_string(),
+    ] {
+        assert_eq!(refused(one(&body)), CatalogueError::Prefixes(key()), "{body}");
+    }
+    assert_eq!(
+        c.row("query.type.map").unwrap().prefixes,
+        ["Blighted ", "Blight-ravaged "]
+    );
     for broken in [
         "version = 1\n".to_string(),
         one("disposition = \"exact\"\nwhat = 1"),

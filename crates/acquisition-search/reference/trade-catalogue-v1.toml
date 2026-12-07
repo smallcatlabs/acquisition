@@ -83,6 +83,10 @@
 # A `max` of 0 on a filter row with none is compared as written and the
 # clause is ambiguous by its row, with a note: the site reads such a
 # maximum its own way on each filter asked (#309).
+# `prefixes`, on a row landing one term of `{value}` alone, are words the
+# clause's value is read under too: the term written for the value and
+# again with each prefix before it, one term of alternatives — a map's
+# Base, which the site reads under its blighted names (T47).
 # `note` is the row's evidence, its citations among it, kept in this file
 # alone, and every ambiguous or unsupported clause has one. `says` is what
 # the report and `--describe trade` print for the clause, in a reader's
@@ -111,7 +115,7 @@
 # 151 rows — 4 for the URL, 11 for the query object's keys, the JSON,
 # what no row names and a range that runs backwards, 93 filters and 6 option rows, 10 for the stat groups
 # (8 types, the disabled and the option-valued filter), 27 for the stats
-# (14 categories and 13 line rules); 90 exact, 18 ambiguous, 34
+# (14 categories and 13 line rules); 91 exact, 17 ambiguous, 34
 # unsupported, 9 listing-only.
 # Every one of the capture's 94 filters, 14 categories and 8 group types
 # has a row (tests/trade_catalogue.rs). 60 fields named. Every one of the
@@ -196,9 +200,12 @@ fields = ["base"]
 
 [[row]]
 key = "query.type.map"
-disposition = "ambiguous"
-note = "a Base naming a map's tier, ` (Tier N)`: the site returns the map's blighted form under it too, a base the body names `Blighted Map (Tier 13)` under `Map (Tier 13)` (t55), and its blight-ravaged form, `Blight-ravaged Map (Tier 16)` under `Map (Tier 16)` (y18, 2026-11-17), which `base=` does not match: the site's Base is the map's unprefixed name, and it refused a prefixed one as a search (y17, y19, the owner's word, no capture); the translation is not yet built to it (`blighted-base`, tests/trade-oracle.toml)"
-says = "A map base with its tier: the site also returns that tier's blighted and blight-ravaged maps under it, and this search does not."
+disposition = "exact"
+lands = "base={value}"
+fields = ["base"]
+prefixes = ["Blighted ", "Blight-ravaged "]
+note = "a Base naming a map's tier, ` (Tier N)`, read in place of `query.type`: the site's Base is the map's unprefixed name, and it returns the map's blighted and blight-ravaged forms under it — ten whose base the body names `Blighted Map (Tier 13)` under `Map (Tier 13)` (t55), ten `Blight-ravaged Map (Tier 16)` under `Map (Tier 16)` (y18) — so the base is read under both prefixes; the page refuses a prefixed Base before it sends a search (y17, y19; T47), and such a Base is read as written, by `query.type`"
+says = "A map base with its tier also names that tier's blighted and blight-ravaged maps, as the site's Base does."
 
 [[row]]
 key = "query.name.discriminator"

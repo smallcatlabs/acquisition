@@ -1490,11 +1490,31 @@ fidelity = "partial"
 statuses = { "stats.0" = "unsupported", "stats.0.0" = "unsupported" }
 
 [[case]]
-name = "a Base naming a map's tier is ambiguous: the site returns its blighted form under it (t55, blighted-base)"
+name = "a Base naming a map's tier is read under its blighted and blight-ravaged names, as the site reads it (t55, y18; T47)"
 query = '{"type": "Map (Tier 13)", "filters": {"map_filters": {"filters": {"map_blighted": {"option": "true"}}}}}'
-text = 'base="Map (Tier 13)" (category=map typeline~"^Blighted ")'
-fidelity = "ambiguous"
-statuses = { "type" = "ambiguous", "map_filters.map_blighted" = "exact" }
+text = '(base="Map (Tier 13)" or base="Blighted Map (Tier 13)" or base="Blight-ravaged Map (Tier 13)") (category=map typeline~"^Blighted ")'
+fidelity = "exact"
+statuses = { "type" = "exact", "map_filters.map_blighted" = "exact" }
+matches = ['{"typeLine": "Blighted Map (Tier 13)", "baseType": "Blighted Map (Tier 13)", "rarity": "Normal"}']
+fails = ['{"typeLine": "Map (Tier 13)", "baseType": "Map (Tier 13)", "rarity": "Normal"}', '{"typeLine": "Blight-ravaged Map (Tier 13)", "baseType": "Blight-ravaged Map (Tier 13)", "rarity": "Normal"}', '{"typeLine": "Blighted Map (Tier 14)", "baseType": "Blighted Map (Tier 14)", "rarity": "Normal"}']
+
+[[case]]
+name = "a Base naming a map's tier alone: the map and its two prefixed names, and no other tier"
+query = '{"type": "Map (Tier 13)"}'
+text = 'base="Map (Tier 13)" or base="Blighted Map (Tier 13)" or base="Blight-ravaged Map (Tier 13)"'
+fidelity = "exact"
+statuses = { "type" = "exact" }
+matches = ['{"typeLine": "Map (Tier 13)", "baseType": "Map (Tier 13)", "rarity": "Normal"}', '{"typeLine": "Blighted Map (Tier 13)", "baseType": "Blighted Map (Tier 13)", "rarity": "Normal"}', '{"typeLine": "Blight-ravaged Map (Tier 13)", "baseType": "Blight-ravaged Map (Tier 13)", "rarity": "Normal"}']
+fails = ['{"typeLine": "Map (Tier 3)", "baseType": "Map (Tier 3)", "rarity": "Normal"}', '{"typeLine": "Blighted Map (Tier 3)", "baseType": "Blighted Map (Tier 3)", "rarity": "Normal"}', '{"typeLine": "Blight-ravaged Map (Tier 16)", "baseType": "Blight-ravaged Map (Tier 16)", "rarity": "Normal"}']
+
+[[case]]
+name = "a prefixed map Base, which the site's page refuses (T47), is read as written"
+query = '{"type": "Blighted Map (Tier 13)"}'
+text = 'base="Blighted Map (Tier 13)"'
+fidelity = "exact"
+statuses = { "type" = "exact" }
+matches = ['{"typeLine": "Blighted Map (Tier 13)", "baseType": "Blighted Map (Tier 13)", "rarity": "Normal"}']
+fails = ['{"typeLine": "Map (Tier 13)", "baseType": "Map (Tier 13)", "rarity": "Normal"}']
 
 [[case]]
 name = "a scourge stat in a weighted sum is ambiguous (e043, f005: scourge-in-sum)"

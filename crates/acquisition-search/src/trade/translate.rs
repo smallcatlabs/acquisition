@@ -16,6 +16,12 @@
 //!   reach into another's and a text the binder refuses (an option no
 //!   closed set holds) is that clause unsupported by its name, with the
 //!   binder's words (`query.unknown`), never an error of the whole.
+//! - **A value read under its prefixes** (a row's `prefixes`): the row's
+//!   one term written for the value and again with each prefix before
+//!   it, one term of alternatives — a Base naming a map's tier, which the
+//!   site reads under the map's blighted and blight-ravaged names too
+//!   (T47, `query.type.map`); a Base that already begins with one is read
+//!   as written, by `query.type`.
 //! - **A site object is read where it stands** (`read`): each level names
 //!   the keys it reads — a filter's value by its row's `shape`, a filter
 //!   group, a stat group and its value, a stat filter and its value, the
@@ -279,6 +285,10 @@ pub struct Clause {
 /// The catalogue row of a clause that matches nothing, a range that runs
 /// backwards: what tells such a clause apart, never its term.
 pub const INVERTED: &str = "query.inverted";
+
+/// The catalogue row of a Base naming a map's tier (`tier_of`), which
+/// reads it in place of `query.type`.
+const MAP_BASE: &str = "query.type.map";
 
 /// What the report says of a clause whose `max` of 0 its row reads as no
 /// bound (the module doc).
@@ -1222,40 +1232,50 @@ impl Translator<'_> {
             Json::Null => None,
             _ => return self.unknown(at, value, &format!("`{at}` is {value}, not a text")),
         };
-        let landed = self.land(key, &|name| match name {
+        // a Base naming a map's tier, and none of its prefixes: the site
+        // reads it under the map's prefixed names too (T47), which the
+        // row's `prefixes` write
+        let key = match &text {
+            Some(base) if at == "type" && crate::properties::tier_of(base).is_some() => {
+                let map = self.row(MAP_BASE)?;
+                if map.prefixes.iter().any(|p| base.starts_with(p.as_str())) {
+                    key
+                } else {
+                    MAP_BASE
+                }
+            }
+            _ => key,
+        };
+        let mut landed = self.land(key, &|name| match name {
             "value" => text.clone().map(Fill::Text),
             _ => None,
         })?;
+        // each prefix the row reads the value under: its text again, the
+        // prefix written before the value, one term of alternatives
+        let prefixes = self.row(key)?.prefixes.clone();
+        if let (Some(text), Some(first)) = (&text, landed.node.clone())
+            && landed.status.runs()
+            && !prefixes.is_empty()
+        {
+            let mut nodes = vec![first];
+            for prefix in &prefixes {
+                let named = self.land(key, &|name| match name {
+                    "value" => Some(Fill::Text(format!("{prefix}{text}"))),
+                    _ => None,
+                })?;
+                if !named.status.runs() {
+                    self.conjunct(at, value, named);
+                    return Ok(());
+                }
+                nodes.extend(named.node);
+            }
+            landed.node = Some(Node::Any(nodes));
+        }
         self.conjunct(at, value, landed);
         Ok(())
     }
 
     fn top(&mut self, key: &str, value: &Json) -> Result<(), LanguageError> {
-        let at = self.clauses.len();
-        self.top_read(key, value)?;
-        // a Base naming a map's tier: the site returns its blighted and
-        // blight-ravaged forms under it too (t55, y18, `blighted-base`),
-        // which `base=` does not
-        let named = match value {
-            Json::Object(o) => o.get("option"),
-            other => Some(other),
-        };
-        if key == "type"
-            && let Some(Json::String(base)) = named
-            && crate::properties::tier_of(base).is_some()
-        {
-            let r = self.row("query.type.map")?;
-            let (disposition, note) = (r.disposition, r.says.clone());
-            if let Some(c) = self.clauses.get_mut(at).filter(|c| c.status.runs()) {
-                c.status = c.status.worse(Status::of(disposition));
-                c.rows.push("query.type.map".to_string());
-                c.notes.extend(note);
-            }
-        }
-        Ok(())
-    }
-
-    fn top_read(&mut self, key: &str, value: &Json) -> Result<(), LanguageError> {
         match key {
             "status" => self.reported("status", value, "query.status", None),
             "term" => self.input("term", "query.term", value),

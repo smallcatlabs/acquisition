@@ -31,8 +31,8 @@
 # `undecided`, `clauses` the paths of the top-level clauses whose term alone
 # refuses the item (the translation's report, `path`).
 #
-# Measured by the test: 843 searches run, 7,912 items, 7,281 matched,
-# 631 missed in 71 rows, none undecided; y10, of twenty crucible ids, is
+# Measured by the test: 843 searches run, 7,912 items, 7,301 matched,
+# 611 missed in 69 rows, none undecided; y10, of twenty crucible ids, is
 # partial. A row of a search a sitting ran is a search that asked its
 # question, classified by the search; a row of another search is
 # classified by a script from each item's lines; every row's items are
@@ -87,12 +87,6 @@ key = "scourge-in-sum"
 row = "stat.scourge.summed"
 home = "build"
 cites = "e043 and f005 returned one item, crafted `+28% to Fire Resistance` and scourge `-28% to Fire Resistance`, under a weighted group naming both ids with `min` 0.5; the site showed its sum as 28 and its total as nothing (a sum of nothing, search/pseudo-stats/README.md). The sitting of 2026-11-17 asked the two lines alone: y14 found two items carrying a crafted Fire Resistance of 1 or more and a scourge one below nothing, the same Maelström Finger Unset Ring (+28%, -28%) and a belt (+34%, -17%); the two ids weighted 1 each found the ring at `max` 0 (y15) and the belt alone at `min` 1 (y16). The site counts the scourge line in a weighted sum, as this search does; what lifted the ring to `min` 0.5 under e043's wider group of 21 ids was unexplained. The sitting of 2026-11-24 answered it: the ring alone (zf12) and under e043's whole group at `min` 0.5 (zf13, its sum shown 28 again) were found, and under the explicit Fire Resistance id alone at `min` 0.5 (zf14) it was found with its sum shown 28, where the group's other 18 ids found none (zf15). The site counts the crafted line under the explicit id as well as the crafted, so a group naming both counts it twice, 28 + 28 - 28 (T46); the translation counts a line once, and is fixed when the build is taken up (#33). The sitting of 2026-12-02 asked two more stats on rings carrying the crafted line: with the explicit id in a `not`, crafted Cold Resistance found none (zh10) where the crafted line alone found rings (zh09), and crafted maximum Life none (zh13) beside zh12: the explicit id takes the stat's crafted line on each, as a plain filter too (T49, the catalogue's `source=explicit` reading). The rule is general, not one stat's; a weighted sum naming both ids counts a crafted line twice. #316 builds it, with what a weighted sum counts"
-
-[[finding]]
-key = "blighted-base"
-row = "query.type.map"
-home = "build"
-cites = "t55 asked `map_blighted` `true` under the Base `Map (Tier 13)`, and the site returned ten maps whose base the body names `Blighted Map (Tier 13)` (search/pseudo-stats/data/bodies.json): its Base reads a blighted map's base without the prefix; `base=` is the whole base (step 7f, when t55 first ran). The sitting of 2026-11-17 answered it for the other prefix: y18 asked `map_uberblighted` `true` under `Map (Tier 16)` and found 3,427, the ten fetched each a `Blight-ravaged Map (Tier 16)`; the site refused as a search the Base `Blighted Map (Tier 13)` (y17) and `Blight-ravaged Map (Tier 16)` (y19), which no capture holds: the owner, 2026-11-17, \"y17 and y19 returned a ggg error about an invalid search, so nothing was saved\". The Base is the unprefixed name, under both prefixes; the translation is fixed when the build is taken up. The refusal cannot be captured: opened again on 2026-11-24, the page refused both before sending any search, the owner: \"return no results and raise an error: 'Failed to load search state. The search is no longer valid.'\" (T47). #283 builds it"
 
 [[finding]]
 key = "pair-mean"
@@ -559,13 +553,6 @@ clauses = ["3"]
 finding = "no-physical-damage"
 
 [[row]]
-search = "t55"
-items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-outcome = "missed"
-clauses = ["1"]
-finding = "blighted-base"
-
-[[row]]
 search = "g034"
 items = [0]
 outcome = "missed"
@@ -578,13 +565,6 @@ items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 outcome = "missed"
 clauses = ["1"]
 finding = "pair-mean"
-
-[[row]]
-search = "y18"
-items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-outcome = "missed"
-clauses = ["1"]
-finding = "blighted-base"
 
 [[row]]
 search = "zd04"

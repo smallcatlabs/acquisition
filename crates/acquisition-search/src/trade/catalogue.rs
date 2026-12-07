@@ -20,8 +20,8 @@
 //!   a row's other reading's among them ([`READING_PLACEHOLDERS`]),
 //!   which an ambiguous row alone carries (C119); a `lacked` and each
 //!   value of `max_zero` ([`MaxZero`]) only on the rows the header allows
-//!   them; every field
-//!   named written in the row's text, and **every field named one this
+//!   them, and `prefixes` on a row landing one term of `{value}`; every
+//!   field named written in the row's text, and **every field named one this
 //!   build knows** — a field of the language, a property field
 //!   (`properties.rs`, C114), a computed value, or the `is:` word — so a
 //!   catalogue naming a field the build lacks is a build defect, said
@@ -144,6 +144,8 @@ struct RowIn {
     fields: Vec<String>,
     lacked: Option<String>,
     max_zero: Option<String>,
+    #[serde(default)]
+    prefixes: Vec<String>,
     note: Option<String>,
     says: Option<String>,
     other: Option<String>,
@@ -167,6 +169,10 @@ pub struct Row {
     /// (the file's header: `max_zero`); none where it is compared as
     /// written.
     pub max_zero: Option<MaxZero>,
+    /// Words the clause's value is read under too, each written before
+    /// it, the row's text one term of alternatives (the file's header:
+    /// `prefixes`); none for most rows.
+    pub prefixes: Vec<String>,
     /// The row's evidence, its citations among it: the catalogue file's
     /// record, which neither the report nor `--describe trade` prints.
     pub note: Option<String>,
@@ -281,6 +287,9 @@ pub enum CatalogueError {
     /// A `max_zero` that is none of its values, or on a row the value's
     /// reading does not fit.
     MaxZero(String),
+    /// `prefixes` on a row whose text is not one term of `{value}`, or a
+    /// prefix empty.
+    Prefixes(String),
 }
 
 impl std::fmt::Display for CatalogueError {
@@ -362,6 +371,10 @@ impl std::fmt::Display for CatalogueError {
             CatalogueError::MaxZero(key) => write!(
                 f,
                 "the trade catalogue gives {key:?} a `max_zero`, which is `no_bound` or `unlinked` on a row of the shape `sockets`, or `maximum_alone` on a row landing one field's `{{bounds}}` alone"
+            ),
+            CatalogueError::Prefixes(key) => write!(
+                f,
+                "the trade catalogue gives {key:?} `prefixes`, which are words none empty on a row landing one term of `{{value}}` alone"
             ),
         }
     }
@@ -605,6 +618,16 @@ impl Catalogue {
                     value
                 }
             };
+            // a prefix is written before the value in the row's one term,
+            // whose alternatives the translation composes
+            if !row.prefixes.is_empty() {
+                let one_term = row.lands.as_deref().is_some_and(|l| {
+                    placeholders(l) == ["value"] && !l.contains(char::is_whitespace)
+                });
+                if !one_term || row.prefixes.iter().any(|p| p.trim().is_empty()) {
+                    return Err(CatalogueError::Prefixes(key));
+                }
+            }
             rows.push(Row {
                 key,
                 text: row.text,
@@ -614,6 +637,7 @@ impl Catalogue {
                 fields: row.fields,
                 lacked_meets_maximum,
                 max_zero,
+                prefixes: row.prefixes,
                 note: row.note,
                 says: row.says,
                 other: row.other,
