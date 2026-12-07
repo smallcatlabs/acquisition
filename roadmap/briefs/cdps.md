@@ -36,8 +36,11 @@ window's form has a Chaos DPS line that takes a range. Closes #416.
 3. **The window's form gains one own line, Chaos DPS, a range.** It
    stands under the capture's Weapon Filters heading beside the site's
    damage lines, takes a `min` and a `max` read as every number input
-   of the form is, and writes `pseudo.cdps>=min` and `pseudo.cdps<=max`
-   as the search's language. A range is a shape an own line has not
+   of the form is, and writes what the form's site ranges write: one
+   bound as `pseudo.cdps>=min` or `pseudo.cdps<=max`, both as
+   `pseudo.cdps=min..max`, a minimum above its maximum as a search
+   that matches nothing, told in words that claim nothing of the
+   site. A range is a shape an own line has not
    had: it is one more variant of `Asks`, naming the value it bounds,
    so the next ranged own line is a row and no code. The site's own
    ranged lines are untouched.
@@ -55,19 +58,21 @@ window's form has a Chaos DPS line that takes a range. Closes #416.
   reader of the own lines' table.
 
 ## Done when
-- `acq search 'pseudo.cdps>=1'` in a mock world finds a weapon with
-  chaos damage and its row shows the value; an item with none lacks
-  it; `--describe pseudo.cdps` defines it.
+- `acq search 'pseudo.cdps>=1'`, run by a CLI test over a world its
+  harness builds with one weapon that has chaos damage and one that
+  has none (the mock provider's items have neither), finds the first
+  and its row shows the value; the second lacks it; `--describe
+  pseudo.cdps` defines it.
 - The test of decision 2 passes, and breaking the chaos row's damage
   kind fails it.
 - The window's document shows the Chaos DPS line under Weapon Filters
   with two inputs; a `min` of 100 makes the search `pseudo.cdps>=100`;
   the table's test still holds every own row's term to the binder.
 - The record's row for cDPS (`audits/desktop-2026-11/window/
-  README.md`) is a record and is left; the form's golden shows the
-  line.
-- `--describe`, the references and each golden are regenerated, each
-  showing the new value or line and nothing else moved.
+  README.md`) is a record and is left; the form's document, asserted
+  in the window's tests, shows the line.
+- The two `--describe` goldens are regenerated, each gaining the
+  value's row and nothing else.
 - The gate is green on the step's tree.
 
 ## Not in scope
