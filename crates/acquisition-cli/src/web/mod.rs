@@ -368,9 +368,12 @@
 //!   ([`view_link`]): the same page ordered by one value, largest first or
 //!   the other way where the rows are ordered by it, the value joining the
 //!   answer's list where the list lacks it and no link where the list is
-//!   full; a value picked by name (the value finder, below) lands on that
-//!   same link. Each value's head of the table is that link, the ordered
-//!   one marked by an arrow and by words a screen reader gets. So is each
+//!   full; or by one of the search's order words, the way its row says
+//!   first, the list kept as it stands, full or not; a value picked by name
+//!   (the value finder, below) lands on that same link. Each head of the
+//!   table is that link, a fixed column's by its order word, the ordered
+//!   one marked by an arrow and by its direction's words a screen reader
+//!   gets. So is each
 //!   number of an answer's card that a value reads (`page::card`): a line
 //!   whole by its `value`, the value a trade filter on its stat compares,
 //!   so a stat the form filtered lands on its own column; a displayed row's
@@ -2222,7 +2225,9 @@ fn by_place(
 /// it. A value among the answer's values leaves the list as the page's URL
 /// names it; another names the answer's list with it added at its end,
 /// which the sort then orders by. A value outside a full list ([`VALUES`])
-/// gets no link, since the search refuses a list past it. Spelt as
+/// gets no link, since the search refuses a list past it. An order word
+/// (`acquisition_search::answer::order_word`) is no value: it changes the
+/// order and its direction alone, the list as it stands, full or not. Spelt as
 /// [`rows_links`] spells the other presentation: reached by the form's
 /// fields, the page's own URL, its fields as sent with the view's order and
 /// list replaced; reached by a continuation, the continued search from its
@@ -2302,7 +2307,9 @@ fn view_link(
 /// ordered by it, largest first or the other way where they are ordered
 /// by it so, and the list of values to name where the view lacks it —
 /// the answer's with it added at the end. None where the list is full
-/// ([`VALUES`]). [`view_link`] spells it for an answer, a place page
+/// ([`VALUES`]). By an order word, the rows ordered by it the way its row
+/// says first, or the other way where they are ordered by it so, and the
+/// list as it stands. [`view_link`] spells it for an answer, a place page
 /// for its own fields.
 ///
 /// [`VALUES`]: acquisition_search::answer::VALUES
@@ -2316,7 +2323,8 @@ struct ViewChange {
 
 fn view_change(rows: &acquisition_search::answer::RowsOut, value: &str) -> Option<ViewChange> {
     let held = rows.values.iter().any(|v| v == value);
-    if !held && rows.values.len() >= acquisition_search::answer::VALUES {
+    let word = acquisition_search::answer::order_word(value).is_some();
+    if !held && !word && rows.values.len() >= acquisition_search::answer::VALUES {
         return None;
     }
     Some(view_picked(rows, value))
@@ -2327,6 +2335,17 @@ fn view_change(rows: &acquisition_search::answer::RowsOut, value: &str) -> Optio
 /// than a row carries, so the page it lands on is the search's own
 /// refusal of that list (C143), never the page unchanged.
 fn view_picked(rows: &acquisition_search::answer::RowsOut, value: &str) -> ViewChange {
+    if let Some(word) = acquisition_search::answer::order_word(value) {
+        // no value: the order and its direction alone, the list kept
+        let ordered = (rows.sort.as_deref() == Some(word.word)).then_some(rows.desc);
+        return ViewChange {
+            sort: word.word.to_string(),
+            desc: ordered.map_or(word.first_desc, |desc| !desc),
+            values: None,
+            held: true,
+            ordered,
+        };
+    }
     let held = rows.values.iter().any(|v| v == value);
     let ordered = (rows.sort.as_deref() == Some(value)).then_some(rows.desc);
     ViewChange {

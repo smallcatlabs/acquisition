@@ -1593,12 +1593,14 @@ fn a_head_orders_by_its_value_and_flips_and_the_box_keeps_what_was_named() {
     let first = web.get_json(&format!("search?{}", query_string(&named)));
     assert_eq!(first["view"]["rows"]["values"], json!(["ilvl", life]));
     let page = web.get(&format!("search?{}", query_string(&named))).body;
-    let found = heads(&page);
+    // the heads: the fixed columns by their order words, then the values
+    let all = heads(&page);
     assert_eq!(
-        found.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>(),
-        ["ilvl", life],
+        all.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>(),
+        ["Name", "Base", "Price", "Place", "Fetched", "ilvl", life],
         "{page}"
     );
+    let found = all[acquisition_search::answer::ORDER_WORDS.len()..].to_vec();
     assert!(
         !page.contains("class=\"mark\""),
         "no order, no mark: {page}"
@@ -1620,7 +1622,7 @@ fn a_head_orders_by_its_value_and_flips_and_the_box_keeps_what_was_named() {
     );
     // the same head again: the other way, the list unchanged
     let again = heads(page);
-    let smallest = go(&web, &again[1].1, true);
+    let smallest = go(&web, &again[all.len() - 1].1, true);
     assert_eq!(smallest["view"]["rows"]["sort"], life);
     assert!(
         smallest["view"]["rows"]["desc"].is_null(),
@@ -1629,6 +1631,84 @@ fn a_head_orders_by_its_value_and_flips_and_the_box_keeps_what_was_named() {
     );
     assert_eq!(smallest["view"]["rows"]["values"], json!(["ilvl", life]));
     assert_eq!(ids(&smallest), ["new", "r2", "r1", "kaom"]);
+    // a fixed column's head orders by its order word, the way the
+    // search's table says first, and leaves the list as named; again,
+    // the other way, marked in its own words; the rows the same rows
+    for (word, (text, href)) in acquisition_search::answer::ORDER_WORDS.iter().zip(&all) {
+        let first = go(&web, href, true);
+        assert_eq!(
+            first["view"]["rows"]["sort"], word.word,
+            "{}",
+            first["view"]
+        );
+        assert_eq!(
+            first["view"]["rows"]["desc"].as_bool().unwrap_or(false),
+            word.first_desc,
+            "{}",
+            first["view"]
+        );
+        assert_eq!(first["view"]["rows"]["values"], json!(["ilvl", life]));
+        let mut rows = ids(&first);
+        rows.sort_unstable();
+        assert_eq!(rows, ["kaom", "new", "r1", "r2"], "{}", word.word);
+        let marked = go(&web, href, false);
+        let marked = marked.as_str().unwrap();
+        assert!(
+            marked.contains(&format!(
+                "{text}<span class=\"sr\">, ordered {}</span>",
+                word.way(word.first_desc)
+            )),
+            "{}: {marked}",
+            word.word
+        );
+        let (_, again) =
+            heads(marked).swap_remove(all.iter().position(|(t, _)| t == text).unwrap());
+        let other = go(&web, &again, true);
+        assert_eq!(other["view"]["rows"]["sort"], word.word);
+        assert_eq!(
+            other["view"]["rows"]["desc"].as_bool().unwrap_or(false),
+            !word.first_desc,
+            "{}",
+            other["view"]
+        );
+        assert_eq!(other["view"]["rows"]["values"], json!(["ilvl", life]));
+    }
+    // a full list is kept: a head of an order word changes the order alone
+    let mut full = vec![
+        ("realm", "pc"),
+        ("text", "line(\"# to maximum Life\")"),
+        ("view.fields", "icon"),
+    ];
+    for value in [
+        "ilvl",
+        "reqlevel",
+        "stack",
+        "sockets",
+        "links",
+        "sockets.red",
+        "sockets.green",
+        "sockets.blue",
+        "sockets.white",
+        "price.amount",
+        "price.lot",
+        "quality",
+    ] {
+        full.push(("view.value", value));
+    }
+    let listed = web.get_json(&format!("search?{}", query_string(&full)));
+    let values = listed["view"]["rows"]["values"].clone();
+    assert_eq!(
+        values.as_array().unwrap().len(),
+        acquisition_search::answer::VALUES
+    );
+    let full_page = web.get(&format!("search?{}", query_string(&full))).body;
+    let (_, price) = heads(&full_page)
+        .into_iter()
+        .find(|(text, _)| text == "Price")
+        .unwrap_or_else(|| panic!("{full_page}"));
+    let by_price = go(&web, &price, true);
+    assert_eq!(by_price["view"]["rows"]["sort"], "price");
+    assert_eq!(by_price["view"]["rows"]["values"], values);
     // the box carries what the URL named, hidden; an edited query run
     // from it keeps the sort and the values
     let carried = box_fields(page);
@@ -2152,11 +2232,12 @@ fn every_search_page_is_a_wording_golden() {
         &[
             "<p class=\"rows-shown\">2 matching items in the table, as they lie in their place, top row first and left to right (no sort asked)",
             "<div class=\"window\" data-row-height=\"24\" data-block-rows=\"50\">",
-            // every column sorts by its head through the language or says
-            // on hover why not (stop 8 of the owner's sitting)
-            "<span class=\"unsorted\" title=\"Not sortable here yet: the search orders rows by name, and this page does not ask it to\">Item</span>",
-            "<span class=\"unsorted\" title=\"Not sortable yet: each price is in its own currency, so an order by its amount would put 5 divines below 10 chaos, and the search holds no price in one currency\">Price</span>",
-            "Fetched</span><a class=\"head\" href=\"search?realm=pc&amp;league=Standard&amp;",
+            // every column sorts by its head through the language (stop 8
+            // of the owner's sitting): the fixed ones by their order words
+            "<div class=\"r head\"><a class=\"head\" href=\"search?realm=pc&amp;league=Standard&amp;",
+            "view.sort=name\">Name</a><a class=\"head\" href=\"search?",
+            "view.sort=price\">Price</a><a class=\"head\" href=\"search?",
+            "view.sort=fetched&amp;view.desc=true\">Fetched</a><a class=\"head\" href=\"search?realm=pc&amp;league=Standard&amp;",
             "/rows?next=acq1.",
             "data-count=\"2\"",
             "<div class=\"block\" data-block=\"0\">",
@@ -2186,6 +2267,36 @@ fn every_search_page_is_a_wording_golden() {
             < answer.body.find("<details class=\"about\">").unwrap(),
         "{}",
         answer.body
+    );
+    // ordered by a fixed column's order word, its list full: the head
+    // marked in the order word's own words, its link the other way with
+    // every value kept, and the line above the rows saying the order
+    let mut by_price = ring_search();
+    by_price.push(("view.sort", "price"));
+    for value in [
+        "ilvl",
+        "reqlevel",
+        "stack",
+        "sockets",
+        "links",
+        "sockets.red",
+        "sockets.green",
+        "sockets.blue",
+        "sockets.white",
+        "price.amount",
+        "price.lot",
+        "quality",
+    ] {
+        by_price.push(("view.value", value));
+    }
+    pages.page(
+        "GET search?<the ring search by price, twelve values named>",
+        &web.get(&format!("search?{}", query_string(&by_price))),
+        &[
+            "2 matching items in the table, by price, by currency, then amount, smallest first</p>",
+            "view.value=quality&amp;view.sort=price&amp;view.desc=true\"><span class=\"mark\" aria-hidden=\"true\">\u{25b2}</span>Price<span class=\"sr\">, ordered by currency, then amount, smallest first</span></a>",
+            "view.value=quality&amp;view.sort=name\">Name</a>",
+        ],
     );
     // a form search saves as the site's search, the form's envelope
     // kept as given (C194), and the note says so
@@ -2582,7 +2693,7 @@ fn every_search_page_is_a_wording_golden() {
     assert!(
         table
             .body
-            .contains("3 matching items in the table, as they lie in their place, top row first and left to right (no sort asked) · open an item by its name and press a number on its card to order the rows by it</p>"),
+            .contains("3 matching items in the table, as they lie in their place, top row first and left to right (no sort asked) · press a column&#39;s head, or a number on an item&#39;s card, to order the rows by it</p>"),
         "{}",
         table.body
     );
@@ -3558,7 +3669,7 @@ fn the_ways_no_seeded_page_reaches_are_a_wording_golden() {
             ])
         ),
         &[
-            ">Fetched</span><a class=\"head\" href=\"search?",
+            ">Fetched</a><a class=\"head\" href=\"search?",
             "view.sort=ilvl&amp;view.desc=true\">ilvl</a><a class=\"head\" href=\"search?",
             "value=\"lp\">Ledger Priced Iron Ring · rare</button><span>Iron Ring</span><span>5 chaos",
             "value=\"lo\">Ledger Open Iron Ring · rare</button><span>Iron Ring</span><span>undecided: the note cannot be read",
@@ -7283,7 +7394,7 @@ fn the_grouped_table_is_a_wording_golden() {
             "<input type=\"hidden\" name=\"tab\" value=\"t3\">",
             "1 page not shown, <a href=",
             // an open place's segment under the columns' heads, once
-            "<div class=\"r head\"><span class=\"unsorted\" title=\"",
+            "<div class=\"r head\"><a class=\"head\" href=\"",
             "<div class=\"seg\" data-route=\"",
             "data-count=\"2\" data-base=\"0\"",
             "ilvl<span class=\"sr\">, ordered largest first</span></a>",
@@ -7341,7 +7452,7 @@ fn the_grouped_table_is_a_wording_golden() {
         "GET tabs?<a place open, no query>",
         &plain,
         &[
-            "<p class=\"rows-shown\">Each place&#39;s items stand as they lie in their place, top row first and left to right: open one by its name and press a number on its card to order them by it.</p>",
+            "<p class=\"rows-shown\">Each place&#39;s items stand as they lie in their place, top row first and left to right: press a column&#39;s head, or a number on an item&#39;s card, to order them by it.</p>",
         ],
     );
 
@@ -7380,11 +7491,31 @@ fn the_grouped_table_is_a_wording_golden() {
     assert_eq!(doc["query"]["total"]["matched"], 8, "{doc}");
     assert_eq!(doc["folded"], json!({ "places": 1, "never_fetched": 1 }));
 
+    // a fixed column's head: the same page ordered by its order word, its
+    // first way, every open and tick kept
+    let head = &page.body[at(&page.body, "<div class=\"r head\">")..];
+    let found = heads(&head[..head.find("</div>").unwrap()]);
+    let fetched = &found.iter().find(|(text, _)| text == "Fetched").unwrap().1;
+    assert_eq!(
+        unescaped(fetched),
+        format!(
+            "/{}/tabs?realm=pc&league=Standard&text=class%3Arings%20ilvl%3E%3D60&view.sort=fetched&view.desc=true&open=t1&open=f1&open=o1&open=m1&tab=t3",
+            web.token
+        )
+    );
+    let newest = follow(&web, &unescaped(fetched));
+    pages.page(
+        "GET tabs?<rings, four places open, by fetched>",
+        &newest,
+        &[
+            "<span class=\"mark\" aria-hidden=\"true\">\u{25bc}</span>Fetched<span class=\"sr\">, ordered newest first</span></a>",
+            "&amp;view.sort=fetched&amp;open=t1&amp;open=f1&amp;open=o1&amp;open=m1&amp;tab=t3\">",
+        ],
+    );
     // a value's head: the same page ordered by it the other way from the
     // order named (largest first), every open and tick kept, the
     // places in stash order and the rows inside each ordered
-    let head = &page.body[at(&page.body, "<div class=\"r head\">")..];
-    let href = attribute(&head[head.find("<a class=\"head\"").unwrap()..], "href").unwrap();
+    let href = unescaped(&found.iter().find(|(text, _)| text == "ilvl").unwrap().1);
     assert_eq!(
         href,
         format!(

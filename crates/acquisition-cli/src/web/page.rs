@@ -2271,20 +2271,27 @@ pub(crate) struct ViewLink {
 /// link stands (a value outside a full list, a search the form cannot ask).
 pub(crate) type ViewLinks<'a> = &'a dyn Fn(&str) -> Option<ViewLink>;
 
-/// `text`, already HTML, marked where the rows are ordered by its value
-/// (`Some(true)` largest first): an arrow before it the eye reads, hidden
+/// `text`, already HTML, marked where the rows are ordered by `by`
+/// (`Some(true)` with `desc`): an arrow before it the eye reads, hidden
 /// from a screen reader, and words after it that only a screen reader
-/// gets.
-fn ordered(text: &str, order: Option<bool>) -> String {
+/// gets — a value's largest or smallest first, an order word's own words
+/// for its direction (`OrderWord::way`).
+fn ordered(text: &str, by: &str, order: Option<bool>) -> String {
     let Some(desc) = order else {
         return text.to_string();
     };
-    let (arrow, words) = match desc {
-        true => ("\u{25bc}", "ordered largest first"),
-        false => ("\u{25b2}", "ordered smallest first"),
+    let arrow = match desc {
+        true => "\u{25bc}",
+        false => "\u{25b2}",
+    };
+    let way = match acquisition_search::answer::order_word(by) {
+        Some(word) => word.way(desc),
+        None if desc => "largest first",
+        None => "smallest first",
     };
     format!(
-        "<span class=\"mark\" aria-hidden=\"true\">{arrow}</span>{text}<span class=\"sr\">, {words}</span>"
+        "<span class=\"mark\" aria-hidden=\"true\">{arrow}</span>{text}<span class=\"sr\">, ordered {}</span>",
+        esc(way)
     )
 }
 
@@ -2382,7 +2389,7 @@ pub(crate) fn card(
             "<a class=\"value{}\" href=\"{}\">{}</a>",
             if to.held { " valued" } else { "" },
             esc(&to.href),
-            ordered(&html, to.ordered)
+            ordered(&html, value.unwrap_or_default(), to.ordered)
         ),
         None => html,
     };
@@ -2680,11 +2687,11 @@ fn opened_card(
 }
 
 /// The table: every row of the answer in one
-/// scrolling page, at one row height. Its heads are the item, its base,
-/// its price, its location and when that was fetched, as text, then each
-/// value the answer carries by its own text, a link that orders the rows
-/// by it and flips where they are ([`ViewLink`]), the ordered
-/// one marked ([`ordered`]); its rows are one segment of the
+/// scrolling page, at one row height. Its heads ([`item_heads`]) are the
+/// item, its base, its price, its location and when that was fetched, each
+/// by its order word, then each value the answer carries by its own text,
+/// each a link that orders the rows by it and flips where they are
+/// ([`ViewLink`]), the ordered one marked ([`ordered`]); its rows are one segment of the
 /// answer's whole count, of which the server renders the first block and
 /// the window script asks the rest by the segment's route. Its line says
 /// how many items it holds, in what order and which values it left out;
@@ -2750,65 +2757,41 @@ fn order_way(rows: &RowsOut, shape: Presented) -> Option<String> {
     rows.sort.is_none().then(|| match shape {
         Presented::Cards => "press a number on a card to order the rows by it".to_string(),
         Presented::Table => {
-            "open an item by its name and press a number on its card to order the rows by it"
+            "press a column's head, or a number on an item's card, to order the rows by it"
                 .to_string()
         }
         Presented::Places => format!(
-            "Each place's items stand {PLACE_ORDER_WORDS}: open one by its name and press a number on its card to order them by it."
+            "Each place's items stand {PLACE_ORDER_WORDS}: press a column's head, or a number on an item's card, to order them by it."
         ),
     })
 }
 
-/// The table's fixed heads, each with why it does not order the rows
-/// (#327): the page sorts nothing itself, and the language's sort takes
-/// a number or an item's name. Said on hover, as the head's title; the
-/// item's name waits on the page asking for it, the rest on the
-/// language.
-const FIXED_HEADS: [(&str, &str); 5] = [
-    (
-        "Item",
-        "Not sortable here yet: the search orders rows by name, and this page does not ask it to",
-    ),
-    (
-        "Base",
-        "Not sortable yet: the search orders rows by a number or by name, and a base is neither",
-    ),
-    (
-        "Price",
-        "Not sortable yet: each price is in its own currency, so an order by its amount would put 5 divines below 10 chaos, and the search holds no price in one currency",
-    ),
-    (
-        "Location",
-        "Not sortable yet: the search orders rows by a number or by name, and a location is neither",
-    ),
-    (
-        "Fetched",
-        "Not sortable yet: when a place was fetched is no value the search orders rows by",
-    ),
-];
-
 /// A table's heads, one line: the item, its base, its price, its location
-/// and when that was fetched, as text, none a value the sort takes, each
-/// saying on hover why ([`FIXED_HEADS`]); then
-/// each value the rows carry by its own text, the link that orders the
-/// rows by it, the ordered one marked ([`ordered`]). The flat table's
+/// and when that was fetched, each by its order word in the search's
+/// table (`ORDER_WORDS`, in the order these columns stand), its word as
+/// its head; then each value the rows carry by its own text. Each is the
+/// link that orders the rows by it ([`ViewLink`]), the ordered one marked
+/// ([`ordered`]); a value outside a full list has none. The flat table's
 /// and a place page's, which stands once above its places.
 fn item_heads(rows: &RowsOut, view: ViewLinks) -> String {
-    let fixed = FIXED_HEADS.iter().map(|(h, why)| {
-        format!(
-            "<span class=\"unsorted\" title=\"{}\">{}</span>",
-            esc(why),
-            esc(h)
-        )
-    });
-    let valued = rows.values.iter().map(|value| match view(value) {
+    let head = |text: String, by: &str| match view(by) {
         Some(link) => format!(
             "<a class=\"head\" href=\"{}\">{}</a>",
             esc(&link.href),
-            ordered(&esc(value), link.ordered)
+            ordered(&text, by, link.ordered)
         ),
-        None => format!("<span>{}</span>", esc(value)),
+        None => format!("<span>{text}</span>"),
+    };
+    let fixed = acquisition_search::answer::ORDER_WORDS.iter().map(|word| {
+        // the word as a head: its first letter a capital
+        let mut letters = word.word.chars();
+        let titled: String = letters
+            .next()
+            .map(|first| first.to_uppercase().chain(letters).collect())
+            .unwrap_or_default();
+        head(esc(&titled), word.word)
     });
+    let valued = rows.values.iter().map(|value| head(esc(value), value));
     format!(
         "<div class=\"r head\">{}</div>\n",
         fixed.chain(valued).collect::<String>()
