@@ -2,145 +2,146 @@
 
 ## Goal
 
-A frontend holds the facts as a reader with no write method, and its
-three writes of them (making the file, migrating it, rebuilding it) go
+A frontend holds the facts as a reader that cannot alter the file, and
+its writes of them (making the file, migrating it, rebuilding it) go
 through one door in the verbs crate that refuses where a daemon could
-be hurt by them. Today a frontend's facts handle is the daemon's own
-writing handle: a rebuild can fail an ingest whose request was already
-sent, and a read from a newer build migrates under an older daemon
-that keeps writing.
+be hurt. Today a frontend holds the daemon's writing handle: a rebuild
+can fail an ingest already sent for, and a read from a newer build
+migrates under an older daemon that keeps writing.
 
 ## Inputs
 
-- Issue #212, whole, with the owner's ruling in its comments
-  (`gh issue view 212 --json body,comments`): his five points bind.
 - C193 (a frontend reads the facts through a type that cannot write
-  them; `decisions/store.md`) and C124 (a read never migrates), as
-  recorded. C34 (facts have one mutation path, the ingest) is unchanged.
-- `crates/acquisition-store/src/lib.rs`: `Store::open`, `init`,
-  `open_read_only`, `read_only_connection`, `record`, `rebuild`.
-- `crates/acquisition-store/src/world.rs`, `Lock`: what its file holds
-  and who reads it.
+  them) and C124 (a read never migrates), `decisions/store.md`: the
+  owner ruled C193's words as drafted. His reasons are issue #212's
+  comments (`gh issue view 212 --json body,comments`).
+- `crates/acquisition-store/src/lib.rs` (`Store::open`, `init`,
+  `open_read_only`, `read_only_connection`) and `src/world.rs`
+  (`World`, `Lock`).
 - `crates/acquisition-verbs/src/backup.rs`, `restore`: the door's one
-  built part. It holds the world lock for its length and refuses where
-  a daemon holds it; its words are the pattern for a rebuild's refusal.
-- `crates/acquisition-verbs/src/frontend.rs`, `Account`: the frontends'
-  door, as steps frontends-410 and frontends-472 left it.
-- `tools/arch-check.sh`, the door grep (`doors=`).
-- The last push's CI: run both commands of `TEMPLATE.md` and report
-  each run's id and conclusion. A red run is filed, not fixed here.
+  built part.
+- `crates/acquisition-verbs/src/frontend.rs`, `Account`.
+- `crates/acquisition-daemon/src/daemon/start.rs`, `take_locks`.
+  `tools/arch-check.sh`, the door grep (`doors=`).
+- The last push's CI (`TEMPLATE.md`): a red run is filed, not fixed.
 
 ## Decisions
 
-1. **The reader keeps the name `Store`, and the writer is a new type
-   that derefs to it.** `Store` loses `open`, `open_memory`, `record`
-   and `rebuild`, and is made only by `Store::open_read_only`, always on
-   a read-only connection. The writer (name it for what it is, the
-   facts' writer) takes those four and `Deref<Target = Store>`, so the
-   daemon, the tests and the examples that write hold it and pass it
-   where a reader is wanted. *Why this way round:* every reading
-   signature in the plan, the search, the verbs and the frontends stays
-   as it is, and the diff outside the store is constructors. It rules
-   out renaming the reader.
-2. **`Account::facts()` reads, and hands a file it cannot read to the
-   door first.** It opens read-only. Where that open refuses a file for
-   being absent, or for a version the writer migrates, it calls the
-   door's make-current, then opens read-only again. Every other refusal
-   is today's. `Account::open()` goes through it. `facts_read()` and
-   `open_read_only()` never call the door, as now. So a frontend's
-   answers do not change where no daemon of another build is live, and
-   the common read takes no lock.
-3. **The door is one module of the verbs crate with two entries now:
-   make-current and rebuild.** Prune (#43) will be the third; build no
-   stub for it. Both take the world's lock (`World::observe_at` on the
-   account's root, then the lock at `lock_path()`, as `restore` does)
-   and hold it while they write through the writer.
-   - Rebuild refuses where the lock is held by anyone: a daemon runs,
-     stop it, then rebuild again, nothing was rebuilt.
-   - Make-current, where the lock is held, goes on only if the holder is
-     of this build's contract revision (Decision 4): such a daemon's own
-     open would make or migrate the file the same way, and SQLite
-     serializes the two. Any other holder, or one that names no
-     revision, is refused: a daemon of another build runs on this store,
-     stop it, then run the command again, and the file is left as found.
-4. **The lock's file names its holder's contract revision beside its
-   pid.** The store links no workspace crate, so the holder passes the
-   word in: the daemon's start, the restore, the offline tripwire reset
-   and the door each give `acquisition_protocol::CONTRACT_REVISION`, and
-   a refused contender reads it back with the pid (on Windows from the
-   file beside the lock, as the pid is). A holder from a build before
-   this one writes a pid alone, which reads as no revision, so it is
-   refused: right, since such a build is another contract. *Why not the
-   handshake:* it is asynchronous and every facts open is not; an
-   observation over the socket would make each read verb async. It
-   rules out a runtime started in the verbs crate (C15, each program
-   starts its own).
-5. **The refusals are `Fault`s with a `next`, as the door's others
-   are.** The person's act is `Act::StopDaemon`, spelled by the frontend
-   that met it; an agent's door says it in words. No path leads the
-   sentence, no ruling id is in it (C116), and each says what was left
-   untouched.
-6. **The door grep gains the writer's name and loses nothing.** A
-   frontend links the store, so no type stops it naming the writer's
-   constructor; the grep does. No method name (`record`, `rebuild`) is
-   added: the type holds those. The issue's line 5 expected a
-   retirement; say in the commit that none was found, or name one with
-   its `retired X; held by Y` line if you find it.
-7. **C193's entry and C124's `Pinned` follow the build** in the commit
-   that builds it: `Unbuilt: issue #212` goes, the tests are named,
-   prune stays named as unbuilt with #43. Mechanism sentences go on the
-   code under the id, not in the entry (C192). Run
-   `python3 -I tools/bothy.py check`.
+1. **The split is by what can alter the facts file.** `Store` keeps its
+   name and every method that only reads, with the backup's export and
+   what readers keep beside the facts (C212), which write other files.
+   A new type, the facts' writer, takes `open`, `open_memory`, `init`,
+   `record`, `rebuild` and `checkpoint`. It holds one `Store` over its
+   own writing connection, privately, and derefs to it. `Store`
+   promises a reading API; `open_read_only` also gives it a read-only
+   connection. Signatures that bear a writer change with it.
+   *Why this way round:* no reading signature changes.
+2. **The store says what a file is, once.** One function of the store
+   reads the file at a path by its existing stamp, table and floor rules
+   and answers: current; one the writer would make or migrate (absent,
+   empty and unstamped, or from the floor up); or one the writer
+   refuses, with that refusal. `init` and `read_only_connection` are
+   written over it, and the door asks it and judges no file itself.
+3. **`Account::facts()` reads, and hands a file the writer would make
+   or migrate to the door first.** A current file is opened read-only
+   with no lock taken. One the writer would make or migrate goes to the
+   door's make-current, then is opened read-only. One the writer refuses
+   is refused in the writer's words, as today. `Account::open()` goes
+   through it; `facts_read()` and `open_read_only()` never do.
+4. **A daemon holds a second lock named for its build, and only a
+   daemon does.** After the world's lock, a starting daemon takes,
+   exclusively, a lock file in the world named by
+   `acquisition_protocol::CONTRACT_REVISION` (a path the `World` gives
+   for a word; the store links no workspace crate). It waits a bounded
+   instant for it and goes on without it, logged, where it cannot be
+   had. A reader asks whether it is held by a shared try, so two
+   readers never meet each other's look. `Lock::acquire`, the pid it
+   records, the real-mode lock and a backup's format do not change.
+   Holding the world, the daemon removes other builds' such files,
+   errors ignored. *Why a lock and not a word in the lock's file:* the
+   kernel says who holds it now, and a word can outlive its writer.
+   *Why not the handshake:* it is asynchronous and a facts open is not
+   (C15, the verbs start no runtime).
+5. **The door is one module of the verbs crate: make-current and
+   rebuild.** Prune (#43) will be the third; build no stub. Each takes
+   the world's lock (`World::observe_at` on the account's root, as
+   `restore` does) before it opens anything, and holds it while it
+   writes.
+   - Rebuild refuses where the world's lock is held by anyone: stop the
+     daemon, then rebuild again; nothing was rebuilt.
+   - Make-current, where the world's lock is held, asks whether this
+     build's lock is. Held: this build's daemon is live, whose own open would make
+     or migrate the file the same way under SQLite's lock, so it goes
+     on. Free: the holder is another build's daemon, or a restore, a
+     rebuild or a reset, and it is refused with the file left as found,
+     saying both: stop the daemon, or let the other finish, then run
+     the command again.
+   - Not closed, and said in the door's doc: a holder that changes
+     between the look and the write, which takes a second
+     installation's daemon (C82, one installation a world).
+6. **The refusals are `Fault`s with a `next`** (`Act::StopDaemon`,
+   spelled by the frontend that met it). No path leads, no ruling id
+   (C116), each says what was left untouched, and the door starts no
+   daemon.
+7. **Retired, each by its `retired X; held by Y` line (C154):** the
+   assertions that SQLite refuses a `record` through a read-only
+   handle, in the store's
+   `c124_a_read_only_open_reads_a_current_file_and_writes_nothing` and
+   the verbs' `c124_the_read_only_door_reads_and_writes_makes_and_migrates_nothing`,
+   held by the reader type; the rest of each stays. The door grep gains
+   the writer's name.
+8. **C193's entry follows the build** in its commit: `Unbuilt: issue
+   #212` goes, the tests are named, prune stays unbuilt with #43.
 
 ## Find first
 
-- `git grep -n -E 'Store::open(_memory)?\(' -- crates` : every
-  constructor that becomes the writer's.
-- `git grep -n -E '\.rebuild\(|\.record\(' -- 'crates/*/src/*'` : the
-  production writers; read which `record` is the store's.
-- `git grep -n -E '\.facts(_read)?\(\)|\.open\(\)|open_read_only\(\)' -- crates/acquisition-cli/src crates/acquisition-mcp/src crates/acquisition-desktop/src crates/acquisition-verbs/src` :
-  the door's callers.
-- `git grep -n 'Lock::acquire\|Lock::holder' -- crates` : every holder
-  and reader of the lock's file.
-- `git grep -rn 'newer than this build\|older than the released\|never migrates' -- crates '*.md'` :
-  the words a version refusal has today, and the goldens that hold them.
+- `git grep -n -E 'Store::(open|open_memory|init)\(|\.checkpoint\(\)|\.rebuild\(' -- crates`
+- `git grep -n -E '(&mut |-> |: )Store\b' -- crates` : read which
+  signatures bear a writer.
+- `git grep -n -E '\.record\(' -- crates` : read which are the store's.
+- `git grep -n -E '\.facts(_read)?\(|\.open\(\)|open_read_only\(\)' -- crates/acquisition-cli/src crates/acquisition-mcp/src crates/acquisition-desktop/src crates/acquisition-verbs/src`
+- `git grep -n -E 'Lock::(acquire|holder|pid_path)|lock_path\(\)' -- crates`
+- `git grep -n -E 'newer than this build|older than the released|carries no schema version|never migrates' -- crates`
+- `git grep -n 'import' -- crates/acquisition-store/src/lib.rs` : the
+  comment in `record` naming a removed verb.
 
 ## Done when
 
-- A frontend's source cannot call `record` or `rebuild` on what
-  `Account` hands it: the reader type has neither, and
-  `tools/arch-check.sh` refuses the writer's name in a frontend (its
-  breaker case in `tools/arch-check-breakers.sh`, run before the commit).
-- Tests at the verbs' boundary, each citing C193, in the file that
-  holds `c193_a_restore_under_a_held_world_lock_refuses_and_writes_nothing`:
-  a rebuild under a held lock refuses and the file's bytes are
-  unchanged; make-current under a holder of another revision, and under
-  one naming none, refuses and the file is unchanged; under a holder of
-  this revision, and under no holder, an older file is migrated and an
-  absent one made.
-- `acq store rebuild` runs through the door, and its refusal is one
-  golden.
-- No golden under `tests/goldens/` and neither reference changes
-  except for a new refusal; `git diff --stat` over them is in the
-  commit message with the reason for each changed file.
-- The comment above `record` no longer names `import`.
+- No frontend's source can alter the facts through what `Account`
+  hands it: the reader has no such method, and `tools/arch-check.sh`
+  refuses the writer's name in a frontend, with its case in
+  `tools/arch-check-breakers.sh`, run before the commit.
+- A table in the verbs' tests, citing C193, run through
+  `Account::facts()`: for each state Decision 2 names (absent, empty
+  and unstamped, unstamped with tables, below the floor, migratable,
+  current, newer) under each holder (none; this build's daemon; the
+  world's lock held alone), what is answered and whether the file's
+  bytes changed. A current file reads under every holder, a refusal
+  leaves an absent file absent, and no row leaves a daemon running.
+  The same states through `open_read_only()` answer as now.
+- A rebuild of a migratable file under a held world lock refuses and
+  leaves its bytes; `acq store rebuild` runs through the door, its
+  refusal one golden.
+- The store's tests of the look, and a daemon's: started, it holds
+  this build's lock, and another build's lock file is gone.
+- No golden and neither reference changes but for a new refusal;
+  the commit message has `git diff --stat` over them, each file's
+  reason beside it.
+- The comment the last find command shows no longer names `import`.
 - `tools/gate.sh` exits 0 on the step's tree.
 
 ## Not in scope
 
-- Prune (#43). The world's writes (the offline reset's `RailsState`
-  and `remove_file` in `crates/acquisition-cli/src/run.rs`): name what
-  you see in the report.
-- Making any verb async. Renaming read signatures. Splitting the store
-  crate.
-- `Account`'s fields (#472, done before this) and the release (#471).
-- The step's close and the road: the launching session writes them.
+- Prune (#43). A frontend's writes of the world (the offline reset in
+  `crates/acquisition-cli/src/run.rs`): report what you see.
+- Making any verb async, renaming a read signature, splitting the
+  store crate, the release (#471), the step's close and the road.
 
 ## Rules
 
-`TEMPLATE.md`. What differs: commit to `main` in two or more commits if
-the type split and the door separate cleanly (the split first, behaviour
-unchanged, then the door); do not push.
+`TEMPLATE.md`. What differs: two or more commits where they separate
+(the split with no behaviour changed, then the lock and the door); do
+not push.
 
 ## Report
 
