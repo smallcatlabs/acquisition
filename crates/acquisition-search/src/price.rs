@@ -155,6 +155,7 @@ pub enum SiteGap {
     Realm,
     Stack,
     StackUnread,
+    StackClassUnread,
     NoteUnread,
     NoteRatio,
     NoteSkip,
@@ -173,6 +174,7 @@ impl SiteGap {
             Undecided::Realm => SiteGap::Realm,
             Undecided::Stack => SiteGap::Stack,
             Undecided::StackUnread => SiteGap::StackUnread,
+            Undecided::StackClassUnread => SiteGap::StackClassUnread,
             Undecided::NoteUnread => SiteGap::NoteUnread,
             Undecided::NoteRatio => SiteGap::NoteRatio,
             Undecided::NoteSkip => SiteGap::NoteSkip,
@@ -193,7 +195,9 @@ impl SiteGap {
     /// listing state covers, and for the rest nothing the store holds.
     pub fn hint(self) -> &'static str {
         match self {
-            SiteGap::StackUnread | SiteGap::NoteUnread => crate::eval::UNREAD_HINT,
+            SiteGap::StackUnread | SiteGap::NoteUnread | SiteGap::StackClassUnread => {
+                crate::eval::UNREAD_HINT
+            }
             SiteGap::Uncovered => {
                 "a refresh of the realm's stash and character lists settles it: a stash list says whether each tab is public"
             }
@@ -274,17 +278,26 @@ impl Sited {
 }
 
 /// An item's stack as the plan's rule reads it: none where the body gives
-/// no stack size, unread where the size could not be read, and else a
-/// stack of the classes the class table gives it — none where its class is
-/// not established.
+/// no stack size, unread where the size could not be read; a stack whose
+/// class is not known where the body did not say what it is (its base,
+/// its frame or its bestiary line unread), never taken for a class; and
+/// else a stack of the classes the class table gives it — none where the
+/// table establishes none from a body that was read.
 pub(crate) fn stack_of<'a>(item: &'a Item, class: &'a Classed) -> Stack<'a> {
     let size = Part::Field("stackSize".to_string());
     if item.unread_in(&size).next().is_some() {
-        Stack::Unread
-    } else if item.stack.is_some() {
-        Stack::Of(class.names())
-    } else {
-        Stack::No
+        return Stack::Unread;
+    }
+    if item.stack.is_none() {
+        return Stack::No;
+    }
+    match class {
+        Classed::BaseUnread | Classed::FrameUnread { .. } | Classed::BestiaryUnread { .. } => {
+            Stack::ClassUnread
+        }
+        Classed::Is(_) | Classed::All(_) | Classed::Among { .. } | Classed::Open(_) => {
+            Stack::Of(class.names())
+        }
     }
 }
 
@@ -1097,4 +1110,5 @@ crate::kept::keep_enum!(SiteGap {
     Substash = 8,
     Uncovered = 9,
     TabInvalid = 10,
+    StackClassUnread = 11,
 });

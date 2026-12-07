@@ -1925,6 +1925,65 @@ fn ggg_s_facts_about_a_tab_and_a_prices_side_are_fields() {
     );
 }
 
+/// C117: a stack whose body does not say what it is has a class not
+/// known, and is undecided for that, a refresh maybe settling it; apart
+/// from a stack of a known class the evidence is silent on, which a
+/// refresh will not settle. Both through the join.
+#[test]
+fn a_stack_whose_class_was_not_read_is_undecided_apart_from_a_known_one() {
+    use acquisition_plan::site::Undecided;
+    let mut s = store();
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        json!([{ "id": "s1", "name": "Sale", "type": "PremiumStash", "metadata": { "public": true } }]),
+        10,
+    );
+    let stack = json!({ "stackSize": 3, "maxStackSize": 6 });
+    let mut blank = item("blank", "", "Scroll of Wisdom", "Normal", stack.clone());
+    blank["baseType"] = json!(5);
+    blank["typeLine"] = json!(5);
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "s1",
+        "Sale",
+        vec![item("pile", "", "A Chilling Wind", "Normal", stack), blank],
+        20,
+    );
+    let open = asked(&s, "pc", "undecided(site)");
+    let why = |id: &str| -> Value {
+        open["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap_or_else(|| panic!("no row {id}: {open}"))["matched"][0]["shows"][0]["undecided"]
+            .clone()
+    };
+    assert_eq!(
+        why("blank")["problem"],
+        Undecided::StackClassUnread.reason()
+    );
+    assert!(
+        why("blank")["hint"]
+            .as_str()
+            .unwrap()
+            .starts_with("a refresh may help"),
+        "{open}"
+    );
+    assert_eq!(why("pile")["problem"], Undecided::Stack.reason());
+    assert!(
+        why("pile")["hint"]
+            .as_str()
+            .unwrap()
+            .starts_with("a refresh will not help"),
+        "{open}"
+    );
+}
+
 /// C117: a tab fetched before any listing of it was received has no
 /// `public` to read, so it is not taken as not public: `tab.public` lacks
 /// it and `site` is undecided, saying the tab's listing was not received

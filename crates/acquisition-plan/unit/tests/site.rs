@@ -192,6 +192,15 @@ fn cases<'a>(texts: &'a Texts) -> Vec<Case<'a>> {
             site: undecided(Undecided::StackUnread),
             rule: Rule::OtherStack,
         },
+        Case {
+            of: Rule::OtherStack,
+            what: "q10: a stack whose body does not say what it is is undecided, its class not known",
+            facts: with(public(plain_tab, Note::Absent), &|f| {
+                f.stack = Stack::ClassUnread
+            }),
+            site: undecided(Undecided::StackClassUnread),
+            rule: Rule::OtherStack,
+        },
         // 7
         Case {
             of: Rule::NoteUnread,

@@ -728,6 +728,7 @@ mod tests {
                 SiteGap::Realm,
                 SiteGap::Stack,
                 SiteGap::StackUnread,
+                SiteGap::StackClassUnread,
                 SiteGap::NoteUnread,
                 SiteGap::NoteRatio,
                 SiteGap::NoteSkip,

@@ -106,6 +106,9 @@ pub enum Undecided {
     /// The item's stack size could not be read, so whether it is a stack
     /// is not known.
     StackUnread,
+    /// A stack whose body did not say what it is, so its class is not
+    /// known.
+    StackClassUnread,
     /// The item's note could not be read.
     NoteUnread,
     /// The item's note is a bulk ratio.
@@ -127,10 +130,11 @@ pub enum Undecided {
 
 impl Undecided {
     /// Every reason, in the order of the rows that give them.
-    pub const ALL: [Undecided; 10] = [
+    pub const ALL: [Undecided; 11] = [
         Undecided::Realm,
         Undecided::Stack,
         Undecided::StackUnread,
+        Undecided::StackClassUnread,
         Undecided::NoteUnread,
         Undecided::NoteRatio,
         Undecided::NoteSkip,
@@ -148,6 +152,9 @@ impl Undecided {
                 "the item is a stack of a kind the item search was never seen to show or leave out"
             }
             Undecided::StackUnread => "the item's stack size cannot be read",
+            Undecided::StackClassUnread => {
+                "the item is a stack, and its body does not say what it is"
+            }
             Undecided::NoteUnread => "the item's note cannot be read",
             Undecided::NoteRatio => {
                 "the item's note is a bulk price, and what the item search shows of such an item was never read"
@@ -249,8 +256,12 @@ pub enum Stack<'a> {
     No,
     /// Its stack size could not be read.
     Unread,
-    /// A stack: the classes the item is, none where its class is not
-    /// established.
+    /// A stack whose class could not be read: the body did not say what
+    /// it is (its base, its frame or its bestiary line unread). Not known,
+    /// never taken for a class.
+    ClassUnread,
+    /// A stack: the classes the item is, none where the class table does
+    /// not establish one from a body that was read.
     Of(Vec<&'a str>),
 }
 
@@ -397,7 +408,7 @@ impl Rule {
                 {
                     none
                 }
-                Stack::Of(_) | Stack::No | Stack::Unread => None,
+                Stack::Of(_) | Stack::No | Stack::Unread | Stack::ClassUnread => None,
             },
             Rule::ShownStack => match &facts.stack {
                 Stack::Of(classes)
@@ -405,11 +416,12 @@ impl Rule {
                 {
                     Some(Step::AsItem)
                 }
-                Stack::Of(_) | Stack::No | Stack::Unread => None,
+                Stack::Of(_) | Stack::No | Stack::Unread | Stack::ClassUnread => None,
             },
             Rule::OtherStack => match facts.stack {
                 Stack::No => None,
                 Stack::Unread => undecided(Undecided::StackUnread),
+                Stack::ClassUnread => undecided(Undecided::StackClassUnread),
                 Stack::Of(_) => undecided(Undecided::Stack),
             },
             Rule::NoteUnread => match facts.note {
