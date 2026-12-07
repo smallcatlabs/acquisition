@@ -349,3 +349,61 @@ skill already says to fix by the one rule beneath several findings.
 Nothing is asked of the owner here and no rule is added. What the
 session takes from it is how it answers a round: by what can be
 removed.
+
+## Where the road lives: a file, a Project, or sub-issues
+
+The owner asked, the day after, whether a GitHub mechanism could now
+hold the road. Three were weighed (#478 has the comparison):
+sub-issues under one parent, a Project, and milestones. Sub-issues
+and a Project both hold an order and show live titles; the file holds
+the order in git and under a gate check. What it turned on was who
+orders the work, so the owner had the history read.
+
+A read-only agent read his 336 typed messages in the 46 session
+transcripts on this machine (2026-10-30 to 2026-12-07), the subjects
+of all 492 commits that touched the road, and his 60 ruling issues.
+The transcripts are private and stay off the tree; no quote from them
+is here. None exists on this machine for the Rust road between
+2026-10-19 and 2026-12-02, so that stretch rests on commit messages,
+which quote him selectively.
+
+It found 44 times the order or scope of work changed:
+
+| Who started it | Count |
+| --- | --- |
+| The owner, unprompted | 13 |
+| The owner, answering a session's question | 22 |
+| His ruling, its prompt not seen | 5 |
+| A session alone | 5 |
+
+The routine move at each close, about 270 commits, is beside these.
+Of his own steering where the form could be read, 35 events:
+
+| Form | Count |
+| --- | --- |
+| Pure order, one item before another | 6 |
+| Order with a condition, a timing or a reason | 9 |
+| Scope: add, strike, park, what a release holds | 11 |
+| A whole programme or a change of process | 9 |
+
+- No commit that touched the road is his own hand.
+- He reversed no ordering a session made, and overrode one scope
+  call.
+- Three of his 60 ruling issues are about the order of work (#354,
+  #370, #409).
+- The placing is mostly a session's, which he approves; his largest
+  moves were whole programmes begun in conversation, outside any list.
+- Over the weeks his steering moved from single issues toward whole
+  programmes, and from order typed in a session toward answers to
+  one-question issues.
+
+For a board: some of his rulings are one-line moves of named items,
+he has told a session to take the road's first item, and in the C++
+repository, which has no road, 14 of 31 sessions open with him naming
+an issue. Against: six of 35 acts are what a drag can say, the rest
+need words, and a drag lands in no commit, where he has asked that a
+cut be on record. He had no board to drag on, so that he never
+dragged proves little.
+
+He ruled on 2026-12-07: keep the file. #478 stays open for his read
+after about ten closes.
