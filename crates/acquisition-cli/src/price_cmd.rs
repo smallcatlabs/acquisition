@@ -661,11 +661,14 @@ fn item_texts(l: &Listing) -> String {
     out
 }
 
+/// Whether a tab whose name was read is public: as its listing gave it,
+/// or not known where no listing of the tab was received. Asked only of
+/// a tab read, so `None` is never a character's.
 fn public_word(public: Option<bool>) -> &'static str {
     match public {
         Some(true) => "public",
         Some(false) => "not public",
-        None => "no stash to publish",
+        None => "not known whether public: no listing of the tab was received",
     }
 }
 
@@ -698,8 +701,10 @@ fn container_label(containers: &[Listing], c: &Listing) -> String {
     if c.game.reading != GamePrice::None {
         notes.push(game_cell(c));
     }
-    if let Some(public) = c.game.public {
-        notes.push(public_word(Some(public)).to_string());
+    // a tab read says whether it is public, known or not; a character
+    // has no tab to say it of
+    if c.game.tab_name.is_some() {
+        notes.push(public_word(c.game.public).to_string());
     }
     if c.subject.league_unknown {
         notes.push("league unknown".into());

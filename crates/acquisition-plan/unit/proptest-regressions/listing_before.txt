@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc ff8f5d4b45dd2ea541d82ad4c4de66d024b09ca6d4778908b807da8142e8878b # shrinks to snap = PricingSnapshot { account_uuid: "u-1", account_name: None, realm: "pc", league: "Standard", taken_at: 200, stash_listing: None, tabs: [TabSnapshot { id: "t0", parent: None, name: "~b/o 2 chaos", type: "MapStash", idx: Some(0), listed_at: None, listed_response: None, fetched_at: Some(110), metadata: Null, item_count: 0 }], character_listing: None, characters: [], items: [], buyouts: [], unreadable_buyouts: [] }
+cc 105bde9960c75a95fedb8d9dd9b9bebe8880916ececb3d5c3978f60db6ab4e8e # shrinks to snap = PricingSnapshot { account_uuid: "u-1", account_name: None, realm: "pc", league: "Standard", taken_at: 200, stash_listing: None, tabs: [], character_listing: None, characters: [], items: [ItemSnapshot { id: "i0", location_kind: "character", location_id: "c0", container: Some("items"), socketed_in: None, name: "", type_line: "Imperial Bow", stack_size: None, x: Some(0), y: Some(0), note: Some("~price 3 chaos"), note_unread: false, inventory_id: Some("Stash1"), inventory_id_unread: false, seen_response: Some(7), last_seen: 120 }], buyouts: [], unreadable_buyouts: [] }

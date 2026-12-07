@@ -1179,6 +1179,56 @@ fn bare() -> PricingSnapshot {
     }
 }
 
+/// C117: a tab no listing was received for has no `public` to read, so
+/// a price in its name or its item's note is neither the statement nor
+/// residue — residue says the site does not see the text, which is not
+/// known. The effective price and the relation stand as for a tab known
+/// not public beside it, words and all, until a ruling says otherwise.
+#[test]
+fn c117_price_text_in_a_tab_no_listing_was_received_for_is_neither_statement_nor_residue() {
+    let unlisted = TabSnapshot {
+        listed_at: None,
+        listed_response: None,
+        ..tab("x1", None, "~price 4 chaos", "PremiumStash", Value::Null)
+    };
+    let snap = PricingSnapshot {
+        tabs: vec![
+            tab(
+                "n1",
+                None,
+                "~price 4 chaos",
+                "PremiumStash",
+                json!({ "public": false }),
+            ),
+            unlisted,
+        ],
+        items: vec![
+            item("hidden", "stash", "n1", Some("~price 5 chaos")),
+            item("unknown", "stash", "x1", Some("~price 5 chaos")),
+        ],
+        ..bare()
+    };
+    let report = resolve(&snap).expect("resolves");
+    for (tab_id, item_id) in [("n1", "hidden"), ("x1", "unknown")] {
+        for at in [tab_target(tab_id), item_target(item_id)] {
+            let l = get(&report, &at);
+            assert_eq!(l.game.reading, GamePrice::None, "{at}");
+            let known = tab_id == "n1";
+            assert_eq!(l.game.public, known.then_some(false), "{at}");
+            assert_eq!(l.game.residue, known, "{at}");
+        }
+    }
+    for (known, unknown) in [
+        (tab_target("n1"), tab_target("x1")),
+        (item_target("hidden"), item_target("unknown")),
+    ] {
+        let (known, unknown) = (get(&report, &known), get(&report, &unknown));
+        assert_eq!(unknown.relation, known.relation);
+        assert_eq!(unknown.effective, known.effective);
+    }
+    assert_eq!(report.counts.residue, 1);
+}
+
 fn character(id: &str, league: Option<&str>, fetched_at: Option<i64>) -> CharacterSnapshot {
     CharacterSnapshot {
         id: id.into(),

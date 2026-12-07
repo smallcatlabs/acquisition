@@ -191,15 +191,16 @@ impl SiteGap {
     }
 
     /// What might resolve it — never a guarantee (C93): the body for what
-    /// it could not read, a refresh of the stash list for a place no
-    /// listing state covers, and for the rest nothing the store holds.
+    /// it could not read; for a place no listing state covers, the one
+    /// fact a stash list supplies, whether the tab is public, with no
+    /// verdict promised; and for the rest nothing the store holds.
     pub fn hint(self) -> &'static str {
         match self {
             SiteGap::StackUnread | SiteGap::NoteUnread | SiteGap::StackClassUnread => {
                 crate::eval::UNREAD_HINT
             }
             SiteGap::Uncovered => {
-                "a refresh of the realm's stash and character lists settles it: a stash list says whether each tab is public"
+                "a refresh of the realm's stash list may say whether the item's tab is public, one fact the answer needs; the rest of the rule still decides"
             }
             SiteGap::Realm
             | SiteGap::Stack

@@ -86,8 +86,9 @@ fn is_public(tab: &TabSnapshot) -> bool {
 }
 
 /// The tab half of a game side: the C80 tab's name read as a tab name,
-/// and its `public`. The name is a statement only when the tab is
-/// public (C81); otherwise it is residue at most.
+/// and its `public`, not known where no listing of the tab was received.
+/// The name is a statement only when the tab is known public (C81),
+/// residue where it is known not public, and neither where not known.
 fn tab_game_side(info: &TabInfo<'_>, table: &CurrencyTable) -> GameSide {
     let substash_name = (info.kind == TabKind::Substash).then(|| info.tab.name.clone());
     let mut side = GameSide {
@@ -103,13 +104,16 @@ fn tab_game_side(info: &TabInfo<'_>, table: &CurrencyTable) -> GameSide {
     };
     if let Some(t) = info.game_tab {
         let reading = game_side::read(Source::TabName, &t.name, table);
-        let public = is_public(t);
+        let listed = t.listed_at.is_some() || t.listed_response.is_some();
+        let public = listed.then(|| is_public(t));
         if speaks(&reading) {
-            if public {
-                side.reading = reading.clone();
-                side.source = Some(Source::TabName);
-            } else {
-                side.residue = true;
+            match public {
+                Some(true) => {
+                    side.reading = reading.clone();
+                    side.source = Some(Source::TabName);
+                }
+                Some(false) => side.residue = true,
+                None => {}
             }
         }
         side.tab = Some(t.id.clone());
@@ -117,7 +121,7 @@ fn tab_game_side(info: &TabInfo<'_>, table: &CurrencyTable) -> GameSide {
             text: t.name.clone(),
             reading,
         });
-        side.public = Some(public);
+        side.public = public;
     }
     side
 }
@@ -291,6 +295,7 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
                     residue: false,
                     note_unread: false,
                 },
+                Some(false),
                 item.note.as_deref(),
                 item.note_unread,
                 table,
@@ -302,12 +307,9 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
                     let mut chain = Vec::with_capacity(info.chain.len() + 1);
                     chain.push(own);
                     chain.extend(info.chain.iter().cloned());
-                    let game = with_note(
-                        tab_game_side(info, table),
-                        item.note.as_deref(),
-                        item.note_unread,
-                        table,
-                    );
+                    let side = tab_game_side(info, table);
+                    let seen = side.public;
+                    let game = with_note(side, seen, item.note.as_deref(), item.note_unread, table);
                     (info.target.clone(), chain, game)
                 }
                 None => {
@@ -330,6 +332,7 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
                             residue: false,
                             note_unread: false,
                         },
+                        None,
                         item.note.as_deref(),
                         item.note_unread,
                         table,
@@ -491,17 +494,25 @@ mod property {
         }
     }
 
+    /// A tab as a listing gave it, or — `public` past the listing's four
+    /// flags — one fetched before any listing of it was received, whose
+    /// store row carries no listing and so no metadata.
     fn tab(i: usize, parent: Option<usize>, r#type: usize, name: usize, public: u8) -> TabSnapshot {
+        let listed = public < 4;
         TabSnapshot {
             id: format!("t{i}"),
             parent: parent.map(|p| format!("t{p}")),
             name: TEXTS[name].into(),
             r#type: TYPES[r#type].into(),
             idx: Some(i as i64),
-            listed_at: Some(100),
-            listed_response: Some(2),
-            fetched_at: i.is_multiple_of(2).then_some(110),
-            metadata: metadata(public),
+            listed_at: listed.then_some(100),
+            listed_response: listed.then_some(2),
+            fetched_at: (i.is_multiple_of(2) || !listed).then_some(110),
+            metadata: if listed {
+                metadata(public)
+            } else {
+                Value::Null
+            },
             item_count: 0,
         }
     }
@@ -596,7 +607,7 @@ mod property {
                 prop::option::of(0usize..8),
                 0..TYPES.len(),
                 0..TEXTS.len(),
-                0u8..4,
+                0u8..5,
             ),
             0..7,
         );

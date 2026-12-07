@@ -1998,8 +1998,9 @@ fn a_stack_whose_class_was_not_read_is_undecided_apart_from_a_known_one() {
 /// C117: a tab fetched before any listing of it was received has no
 /// `public` to read, so it is not taken as not public: `tab.public` lacks
 /// it and `site` is undecided, saying the tab's listing was not received
-/// and that a refresh settles it, both from the one read of the listing
-/// state.
+/// and what a refresh of the stash list supplies, both from the one read
+/// of the listing state. A price in its name and in the ring's note is
+/// no statement there, as in a public tab it is.
 #[test]
 fn a_tab_no_listing_was_received_for_is_neither_public_nor_private() {
     let mut s = store();
@@ -2010,7 +2011,15 @@ fn a_tab_no_listing_was_received_for_is_neither_public_nor_private() {
         json!([{ "id": "s1", "name": "Sale", "type": "PremiumStash", "metadata": { "public": true } }]),
         10,
     );
-    let ring = |id: &str| item(id, "Loop", "Iron Ring", "Rare", json!({}));
+    let ring = |id: &str| {
+        item(
+            id,
+            "Loop",
+            "Iron Ring",
+            "Rare",
+            json!({ "note": "~price 5 chaos" }),
+        )
+    };
     fetch_tab(
         &mut s,
         "pc",
@@ -2026,11 +2035,13 @@ fn a_tab_no_listing_was_received_for_is_neither_public_nor_private() {
         "pc",
         "Standard",
         "x1",
-        "Spare",
+        "~price 4 chaos",
         vec![ring("unlisted")],
         21,
     );
     let ids_of = |text: &str| -> Vec<String> { ids(&asked(&s, "pc", text)) };
+    assert_eq!(ids_of("price.side=game"), ["shown"]);
+    assert_eq!(ids_of("-has:priced"), ["unlisted"]);
     assert_eq!(ids_of("-has:tab.public"), ["unlisted"]);
     assert!(ids_of("tab.public=false").is_empty());
     assert_eq!(ids_of("site=search"), ["shown"]);
@@ -2044,7 +2055,12 @@ fn a_tab_no_listing_was_received_for_is_neither_public_nor_private() {
         problem.contains("no stash or character list received") && problem.contains("not known"),
         "{why}"
     );
-    assert!(hint.starts_with("a refresh of the realm's stash"), "{why}");
+    assert!(
+        hint.starts_with("a refresh of the realm's stash list"),
+        "{why}"
+    );
+    assert!(hint.contains("whether the item's tab is public"), "{why}");
+    assert!(!hint.contains("character"), "{why}");
     assert_eq!(open["rows"][0]["site_undecided"], why["problem"]);
 }
 

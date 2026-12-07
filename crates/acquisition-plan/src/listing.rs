@@ -65,11 +65,13 @@
 //! text, the dialog's empty-amount residue, an unknown word, a ratio the
 //! site would refuse — has no effect and the tab applies (T18; the C++
 //! app substituted the tab for a broken note, and so does the site).
-//! Where there is no public tab — a non-public tab, a character's items,
-//! a folder, a substash whose parent is not on record — the statement is
-//! `none` whatever the texts say; a text that would have read as a price
-//! or `skip` is marked `residue`, so a remove-only tab's old price is
-//! shown but never a side. Both texts ride verbatim with their parser
+//! Where there is no tab known public — a non-public tab, a character's
+//! items, a tab no listing was received for, a folder, a substash whose
+//! parent is not on record — the statement is `none` whatever the texts
+//! say. A text that would have read as a price or `skip` is marked
+//! `residue` where the site is known not to see it — a tab known not
+//! public, a character — so a remove-only tab's old price is shown but
+//! never a side; where that is not known it is neither. Both texts ride verbatim with their parser
 //! readings beside the statement. `public` is the listing's
 //! `metadata.public` being exactly `true` (absent from a listing received
 //! means not public); it is `None` where there is no stash to publish,
@@ -1384,9 +1386,24 @@ fn speaks(reading: &GamePrice) -> bool {
     )
 }
 
+/// Whether a text speaks that the statement did not take: residue, and a
+/// text whose tab is not known to be public. The effective price's words
+/// say of both that the index cannot see it, which of the second is more
+/// than is known; they stand as for a tab not public until that is ruled.
+fn left_aside(game: &GameSide) -> bool {
+    game.source.is_none()
+        && [&game.note, &game.tab_name]
+            .into_iter()
+            .flatten()
+            .any(|text| speaks(&text.reading))
+}
+
 /// The tab half of a game side: the C80 tab's name read as a tab name,
-/// and its `public`. The name is a statement only when the tab is
-/// public (C81); otherwise it is residue at most.
+/// and its `public`, not known where no listing of the tab was received
+/// (a tab fetched directly carries no flag to read). A name that speaks
+/// is the statement where the tab is known public (C81), residue where
+/// it is known not public, and neither where that is not known: residue
+/// says the site does not see the text, which is not known either.
 fn tab_game_side(
     kind: TabKind,
     tab: &PricingTab,
@@ -1407,13 +1424,15 @@ fn tab_game_side(
     };
     if let Some(t) = game_tab {
         let reading = game_side::read(Source::TabName, &t.name, table);
-        let public = is_public(t);
+        let public = (t.listed_at.is_some() || t.listed_response.is_some()).then(|| is_public(t));
         if speaks(&reading) {
-            if public {
-                side.reading = reading.clone();
-                side.source = Some(Source::TabName);
-            } else {
-                side.residue = true;
+            match public {
+                Some(true) => {
+                    side.reading = reading.clone();
+                    side.source = Some(Source::TabName);
+                }
+                Some(false) => side.residue = true,
+                None => {}
             }
         }
         side.tab = Some(t.id.clone());
@@ -1421,21 +1440,22 @@ fn tab_game_side(
             text: t.name.clone(),
             reading,
         });
-        // not known where no listing of the tab was received: a tab
-        // fetched directly, never listed, carries no flag to read
-        side.public = (t.listed_at.is_some() || t.listed_response.is_some()).then_some(public);
+        side.public = public;
     }
     side
 }
 
 /// The note in front of the tab half (C69): a note that reads as a price
-/// or `skip` is the statement where the tab is public; any other note
-/// has no effect and the tab applies (T18). Where there is no public
-/// tab the note is residue at most. A note the store could not read
-/// states nothing here and is marked, so the effective price can say it
-/// is unresolved by it (the module doc).
+/// or `skip` is the statement where the site is known to see it (`seen`,
+/// a known public tab); any other note has no effect and the tab applies
+/// (T18). Where the site is known not to see it — a tab known not
+/// public, a character — the note is residue at most; where that is not
+/// known it is neither. A note the store could not read states nothing
+/// here and is marked, so the effective price can say it is unresolved
+/// by it (the module doc).
 fn with_note(
     mut side: GameSide,
+    seen: Option<bool>,
     note: Option<&str>,
     note_unread: bool,
     table: &CurrencyTable,
@@ -1444,11 +1464,13 @@ fn with_note(
     if let Some(text) = note {
         let reading = game_side::read(Source::Note, text, table);
         if speaks(&reading) {
-            if side.public == Some(true) {
-                side.reading = reading.clone();
-                side.source = Some(Source::Note);
-            } else {
-                side.residue = true;
+            match seen {
+                Some(true) => {
+                    side.reading = reading.clone();
+                    side.source = Some(Source::Note);
+                }
+                Some(false) => side.residue = true,
+                None => {}
             }
         }
         side.note = Some(Reading {
@@ -1612,7 +1634,7 @@ fn effective(
             price: None,
             side: None,
             from: None,
-            why: if game.residue {
+            why: if left_aside(game) {
                 "nothing applies: the price text in game is not where the index can see it".into()
             } else {
                 "nothing applies".into()
@@ -1620,7 +1642,7 @@ fn effective(
         },
         (Some(m), None) => from_manual(
             m,
-            if game.residue {
+            if left_aside(game) {
                 format!(
                     "{} by hand (row on {}); the price text in game is not where the index can see it",
                     m.value, m.from
@@ -1793,6 +1815,22 @@ pub struct Container {
     pub parent_type: Option<String>,
 }
 
+impl Container {
+    /// Whether the site sees an item's note here: known at a tab whose
+    /// listing gave its flag, known not at a character (no stash to
+    /// publish), and not known at a tab no listing was received for, a
+    /// folder, a substash whose parent is not on record or a tab the frame
+    /// does not hold.
+    fn seen(&self) -> Option<bool> {
+        match self.location {
+            PriceTarget::Character { .. } => Some(false),
+            PriceTarget::Tab { .. } | PriceTarget::Substash { .. } | PriceTarget::Item { .. } => {
+                self.game.public
+            }
+        }
+    }
+}
+
 /// What the listing state says of one item ([`Frame::item`]): where it
 /// sits and whether its character has no league, which its subject
 /// carries, and all its listing says but the subject and the basis.
@@ -1959,7 +1997,13 @@ impl<'a> Frame<'a> {
         let mut chain = Vec::with_capacity(container.chain.len() + 1);
         chain.push(own.clone());
         chain.extend(container.chain.iter().cloned());
-        let game = with_note(container.game.clone(), note, note_unread, self.table);
+        let game = with_note(
+            container.game.clone(),
+            container.seen(),
+            note,
+            note_unread,
+            self.table,
+        );
         ItemListing {
             location: container.location.clone(),
             league_unknown: container.league_unknown,

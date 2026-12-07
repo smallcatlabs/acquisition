@@ -2346,6 +2346,87 @@ fn cli10_the_skip_count_names_the_list_that_holds_them() {
     golden(file!(), "skip_count_names_its_list", &t);
 }
 
+/// C117: price text in a tab no listing was received for is neither the
+/// statement nor residue: residue says the site does not see the text,
+/// and whether that tab is public is not known. A tab known not public
+/// beside it holds the residue `price list --game-text residue` lists,
+/// and `price show` says of the other that whether it is public is not
+/// known.
+#[test]
+fn price_text_in_a_tab_no_listing_was_received_for_is_no_residue() {
+    let scratch = harness::scratch("seat-unlisted-residue");
+    let base = scratch.0.clone();
+    let at = harness::now();
+    seed_two_leagues_at(&base, at);
+    let mock = base.join("store").join("mock");
+    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
+    let ring = |id: &str| {
+        json!({ "id": id, "name": "", "typeLine": "Gold Ring", "baseType": "Gold Ring",
+                                  "x": 0, "y": 0, "note": "~price 5 chaos" })
+    };
+    store
+        .record(
+            &Endpoint::Stashes {
+                realm: "pc".into(),
+                league: "Standard".into(),
+            },
+            &json!({ "league": "Standard" }),
+            200,
+            &json!({ "stashes": [
+                { "id": "n1", "name": "~price 4 chaos", "type": "PremiumStash", "index": 0, "metadata": { "public": false } } ] }),
+            at,
+        )
+        .unwrap();
+    for (id, item) in [("n1", "hidden"), ("x1", "unlisted")] {
+        store
+            .record(
+                &Endpoint::Stash {
+                    realm: "pc".into(),
+                    league: "Standard".into(),
+                    id: id.into(),
+                    sub: None,
+                },
+                &json!({}),
+                200,
+                &json!({ "stash": { "id": id, "name": "~price 4 chaos", "type": "PremiumStash",
+                                    "items": [ ring(item) ] } }),
+                at,
+            )
+            .unwrap();
+    }
+    drop(store);
+    let status = sole_json(&acq(&base, &["price", "status", "--json"]));
+    assert_eq!(status["counts"]["residue"], 1, "{status}");
+    let out = acq(
+        &base,
+        &["price", "list", "--game-text", "residue", "--json"],
+    );
+    assert!(out.status.success(), "{}", text(&out));
+    let listed = sole_json(&out);
+    let ids: Vec<&str> = listed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|i| i["subject"]["target"]["id"].as_str())
+        .collect();
+    assert_eq!(ids, ["hidden"], "{listed}");
+    let shown = acq(&base, &["price", "show", "item/unlisted"]);
+    let said = stdout(&shown);
+    assert!(
+        said.contains("\"~price 4 chaos\" reads 4 chaos, not known whether public"),
+        "{said}"
+    );
+    assert!(!said.contains("cannot see"), "{said}");
+    let grouped = stdout(&acq(
+        &base,
+        &["price", "list", "--in", "tab/pc/x1", "--relation", "none"],
+    ));
+    assert!(
+        grouped.contains("(not known whether public: no listing of the tab was received)"),
+        "{grouped}"
+    );
+}
+
 /// A public tab named `~b/o 5000/2 chaos` reads invalid, a ratio in a tab
 /// name listing nothing, and `price status` counted it nowhere. A tab
 /// name that starts like a price and does not read as one is counted as
