@@ -1,0 +1,13 @@
+`8a30a35e..1cc5a964` — The search value and window filter landed, but the brief’s mock-world acceptance case is missing.
+
+- **P2 · Shape 2 · `crates/acquisition-search/tests/properties.rs:1038`** — The test finds its hand-built sword by calling the search library directly. The mock provider’s `mock-items.json` contains no `Chaos Damage` property, so a user who refreshes that fixture and runs `acq search 'pseudo.cdps>=1'` cannot see the promised match. Supply a reproducible mock world with a chaos weapon and exercise the printed command against it.
+- **P2 · Shapes 1 and 2 · `crates/acquisition-search/tests/generated_cross_checks.rs:233`** — The generated sum check can pass without checking every generated item. If the DPS sort omits an item, the loop skips it. If a component sort omits a physical-only weapon, its missing chaos row becomes `null` and counts as a legitimately absent value. Require all four sorts to return the IDs in `scope`, and count a component as absent only when its scalar explicitly says `no satisfying occurrence`.
+- **P3 · Shape 7 · `crates/acquisition-window/src/form.rs:681`** — A client edit such as `cdps.max=2,5` parses the same text twice. `read` returns the validated number, then the range arm discards it and calls `number(text)` again. Carry the first parsed number into the bound so the value used is the value validated.
+- **P3 · Shape 10 · `crates/acquisition-window/tests/fold.rs:495`** — The preceding assertion already checks that reversed bounds receive the same explanation as a site range, yet this assertion also hard-codes its wording. Rewording the catalogue would break the window test even if both controls still agreed. Keep the window’s comparison and hold the literal at the search layer.
+- **P3 · Shape 1 · `crates/acquisition-search/src/trade/translate.rs:1062`** — `between` promises an error for an unknown field, but `between("pseudo.nothing", Some(200), Some(100))`, with integer bounds, returns `false()` before binding the field. Qualify the documentation to describe when binding occurs, or enforce the promise for reversed bounds.
+
+**Not verified:** CLI and browser execution, the mutation checks, generated runs, fixture regeneration, and the gate. The review was read-only.
+
+**Nitpicks:** The repeated parse, duplicate wording assertion, and reversed-bound API documentation. The first two P2 findings leave acceptance claims unsupported.
+
+**Brief:** Name the mock fixture that supplies the weapon. The form has a document assertion in place of the requested golden, and neither reference enumerates derived values, so the brief should name the artifacts expected to change.
