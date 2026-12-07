@@ -12,6 +12,10 @@ pub mod seeded;
 /// The time every ask of a test is made at.
 pub const NOW: i64 = 1_800_000_000;
 
+/// The sentence every ask of a test is given for a store that lists no
+/// league: the program's words, which the window says as given.
+pub const NOTHING_FETCHED: &str = "Nothing <b>fetched</b> for this account: fetch first.";
+
 pub struct World {
     _dir: tempfile::TempDir,
     /// The account's facts file, for a test that moves the store.
@@ -60,12 +64,34 @@ pub fn world_with(more: Vec<seeded::Response>) -> World {
     }
 }
 
+/// An account that has logged in and done nothing else, as a login
+/// leaves it: its facts holding its profile alone, and its intent file
+/// made and holding nothing; opened as [`world`]'s are.
+pub fn nothing_fetched() -> World {
+    let dir = tempfile::tempdir().unwrap();
+    let mut alone = seeded::Seeded::owner()
+        .alone(seeded::ALICE)
+        .without_intent()
+        .without_saved();
+    alone.accounts[0].responses.clear();
+    let mock = alone.write(dir.path(), NOW - 3600);
+    drop(Annotations::open_for(&mock, seeded::ALICE_UUID).unwrap());
+    let facts = account_path(&mock, seeded::ALICE);
+    World {
+        store: Store::open_read_only(&facts).unwrap(),
+        facts,
+        intent: Annotations::open_read_only_for(&mock, seeded::ALICE_UUID).unwrap(),
+        window: Window::new(),
+        _dir: dir,
+    }
+}
+
 impl World {
     /// The document that answers `ask`, a page's JSON.
     pub fn ask(&mut self, ask: &str) -> Document {
         let ask: Ask = serde_json::from_str(ask).unwrap_or_else(|e| panic!("{ask}: {e}"));
         self.window
-            .ask(&self.store, &self.intent, &ask, NOW)
+            .ask(&self.store, &self.intent, &ask, NOW, NOTHING_FETCHED)
             .unwrap()
     }
 

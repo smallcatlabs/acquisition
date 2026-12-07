@@ -530,14 +530,17 @@ const Drawer = (() => {
   function list(doc) {
     const pane = $('list-pane');
     const body = doc.body;
-    $('choose').hidden = body !== 'choose';
-    $('list').hidden = body === 'choose';
+    $('choose').hidden = !body.choose;
+    $('list').hidden = Boolean(body.choose);
     pane.classList.toggle('refused', body.refused !== undefined);
-    if (body === 'choose') says([]);
+    if (body.choose) says([]);
     if (body.refused) says([body.refused.says]);
     if (body.drawn) says(body.drawn.says);
-    if (body === 'choose') {
-      $('choose').replaceChildren(make('p', null, 'Choose a league:'), ...doc.leagues.map((league) => {
+    if (body.choose) {
+      // where the store lists no league, the document's sentence stands
+      // in the leagues' place
+      const head = body.choose.says ?? 'Choose a league:';
+      $('choose').replaceChildren(make('p', null, head), ...doc.leagues.map((league) => {
         const button = make('button', null, leagueWords(league));
         button.type = 'button';
         button.dataset.realm = league.realm;
@@ -599,7 +602,7 @@ const Drawer = (() => {
   // asked for again with each answer.
   function card(doc) {
     const into = $('card');
-    if (doc.body === 'choose') {
+    if (doc.body.choose) {
       into.replaceChildren();
       cardDrawn = null;
       return;
@@ -642,7 +645,7 @@ const Drawer = (() => {
 
   function status(doc) {
     const drawn = doc.body.drawn;
-    if (doc.body === 'choose') {
+    if (doc.body.choose) {
       $('counted').textContent = '';
       $('query').textContent = '';
     } else if (drawn) {

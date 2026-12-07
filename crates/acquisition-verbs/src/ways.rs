@@ -289,6 +289,22 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
     }
 }
 
+/// What a surface says where the store holds nothing fetched for
+/// `username`, a whole sentence: that nothing has been, and the first
+/// step to a fetch, the verb a refusal for want of a sync policy names
+/// ([`Verb::FirstPolicy`], spelled by `spelling` as that refusal's is).
+/// It is said where a reader would otherwise show an empty list, and
+/// makes no claim about what the account's intent holds.
+pub fn nothing_fetched(username: &str, spelling: &dyn Spelling) -> String {
+    format!(
+        "Nothing has been fetched for {username} yet: a refresh fetches the leagues a sync \
+         policy names, so declare one first{}.",
+        spelling.verb(&Verb::FirstPolicy {
+            account: username.to_string()
+        })
+    )
+}
+
 /// `way` as a surface spelled it, between `before` and `after`; nothing
 /// where the surface sends none.
 fn said(before: &str, way: Option<String>, after: &str) -> String {

@@ -11,8 +11,8 @@ use acquisition_store::{Annotations, Store};
 
 use crate::columns::{self, Values};
 use crate::document::{
-    Body, Card, Control, Document, Drawn, FormGroup, FormInput, FormLine, LeagueChoice, List,
-    Refused, Row, SearchTab, StatGroup, StatSection,
+    Body, Card, Choose, Control, Document, Drawn, FormGroup, FormInput, FormLine, LeagueChoice,
+    List, Refused, Row, SearchTab, StatGroup, StatSection,
 };
 use crate::form::{self, Asks, Folded, Meant, Refusal, Takes, Told};
 use crate::kept::Kept;
@@ -52,7 +52,11 @@ impl Window {
     /// facts and intent are `store` and `intent`, opened read-only by
     /// the program that holds this window. A function of its arguments
     /// and of what the store holds: no clock is read here and no door
-    /// opened.
+    /// opened. `nothing_fetched` is the sentence a document says where
+    /// the store lists no league for the account, in the leagues' place
+    /// ([`crate::document::Choose`]) or first over a list
+    /// ([`Drawn::says`]): the program's words, as `now` is its time,
+    /// since this crate names no verb.
     ///
     /// 1. The state is the one `ask.address` names ([`crate::State::read`]).
     /// 2. Each act is applied in order (below). Every act leaves a
@@ -114,8 +118,9 @@ impl Window {
         intent: &Annotations,
         ask: &Ask,
         now: i64,
+        nothing_fetched: &str,
     ) -> Result<Document, SearchError> {
-        reread(|| self.answer(store, intent, ask, now))
+        reread(|| self.answer(store, intent, ask, now, nothing_fetched))
     }
 
     /// One reading of [`Window::ask`]'s answer.
@@ -125,6 +130,7 @@ impl Window {
         intent: &Annotations,
         ask: &Ask,
         now: i64,
+        nothing_fetched: &str,
     ) -> Result<Document, SearchError> {
         let Window {
             holder,
@@ -176,8 +182,16 @@ impl Window {
         // form drawn and what the list says of itself are all made of it
         let folded = state.search().fold();
         let drawn_form = form(state.search(), &folded);
+        let leagues = leagues(store, state.league())?;
+        // what stands for the leagues where the store lists none
+        let unfetched = leagues.is_empty().then(|| nothing_fetched.to_string());
+        let choose = || {
+            Body::Choose(Choose {
+                says: unfetched.clone(),
+            })
+        };
         let body = match (state.league(), &folded.meant) {
-            (None, _) => Body::Choose,
+            (None, _) => choose(),
             (Some(_), Err(refusal)) => Body::Refused(Refused {
                 says: refused_says(&drawn_form, refusal),
                 refusal: refusal.clone(),
@@ -185,15 +199,19 @@ impl Window {
             (Some(_), Ok(_)) => match lists.listed(&state, &folded)? {
                 Some(listed) => {
                     let mut drawn = listed.drawn(&state, ask.rows, reveal, now)?;
-                    drawn.says = says(&drawn_form, drawn.items);
+                    drawn.says = unfetched
+                        .clone()
+                        .into_iter()
+                        .chain(says(&drawn_form, drawn.items))
+                        .collect();
                     Body::Drawn(Box::new(drawn))
                 }
-                None => Body::Choose,
+                None => choose(),
             },
         };
         Ok(Document {
             address: state.address(),
-            leagues: leagues(store, state.league())?,
+            leagues,
             searches: state
                 .searches()
                 .iter()

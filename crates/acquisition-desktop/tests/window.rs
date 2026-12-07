@@ -425,6 +425,57 @@ fn a_picked_items_card_draws_its_blocks_by_kind_and_its_art_once_loaded() {
     );
 }
 
+/// The account a first run logs in as, and the sentence its window says
+/// where the store lists no league: the verbs' first step, in the
+/// program's own spelling.
+const NEWCOMER: &str = "Newcomer#1";
+const NOTHING_FETCHED: &str = "Nothing has been fetched for Newcomer#1 yet: a refresh fetches \
+                               the leagues a sync policy names, so declare one first with \
+                               `acq policy set`.";
+
+/// A first run (#480): after a mock login and nothing else, the window
+/// opens over the account, and where the leagues to choose from would
+/// stand, its document and its page say that nothing has been fetched and
+/// what a person runs to fetch. An account with a league held says
+/// nothing there, and its page asks for a league to be chosen.
+#[test]
+fn a_login_alone_opens_the_window_saying_nothing_is_fetched_and_what_fetches() {
+    let scratch = harness::scratch("login-alone");
+    let base = scratch.0.clone();
+    let acq = harness::sibling(harness::exe(), "acq");
+    let (_daemon, _) = harness::start_daemon(&acq, &harness::acqd_beside(&acq), &base);
+    harness::login(&acq, &base, Some(NEWCOMER), &[]);
+    let desk = harness::start_as(&base.join("store"), NEWCOMER, &[]);
+    let document = desk.ask(&json!({ "address": "" }));
+    assert_eq!(document["leagues"], json!([]), "{document}");
+    assert_eq!(
+        document["body"],
+        json!({ "choose": { "says": NOTHING_FETCHED } })
+    );
+    let chooser = "document.getElementById('choose')";
+    let mut page = Page::blank(&harness::profile_of(&scratch));
+    page.navigate(&desk.url);
+    page.cdp.until(&format!("!{chooser}.hidden"));
+    assert_eq!(
+        page.cdp.eval(&format!("{chooser}.textContent")),
+        json!(NOTHING_FETCHED)
+    );
+
+    let held = harness::world("league-held");
+    let desk = harness::start(&held.0, &[]);
+    let document = desk.ask(&json!({ "address": "" }));
+    assert_eq!(document["body"], json!({ "choose": {} }));
+    page.navigate(&desk.url);
+    page.cdp.until(&format!(
+        "!{chooser}.hidden && {chooser}.querySelectorAll('button').length > 0"
+    ));
+    assert_eq!(
+        page.cdp
+            .eval(&format!("{chooser}.querySelector('p').textContent")),
+        json!("Choose a league:")
+    );
+}
+
 /// The seeded world's hostile tab and its item's note, each drawn as its
 /// own characters: the tab's head, the league chosen in the bar, shows the
 /// name as written and no element of its markup; the item, picked by a

@@ -158,8 +158,13 @@ pub struct Desktop {
 /// the world at `world`, and read the URL it prints: no wait but the hang
 /// ceiling (C137).
 pub fn start(world: &Path, more: &[&str]) -> Desktop {
+    start_as(world, ACCOUNT, more)
+}
+
+/// [`start`], the window over `account`.
+pub fn start_as(world: &Path, account: &str, more: &[&str]) -> Desktop {
     use std::io::BufRead as _;
-    let mut args = vec!["--no-window", "--account", ACCOUNT];
+    let mut args = vec!["--no-window", "--account", account];
     args.extend(more);
     let child = command(world, &args)
         .stdout(Stdio::piped())

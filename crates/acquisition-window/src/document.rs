@@ -63,11 +63,23 @@ pub struct Document {
 pub enum Body {
     /// The window stands in no league: nothing is listed until one is
     /// chosen.
-    Choose,
+    Choose(Choose),
     /// The form makes no query.
     Refused(Refused),
     /// The list.
     Drawn(Box<Drawn>),
+}
+
+/// A window in no league: what stands where a league is chosen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Choose {
+    /// Where the store lists no league ([`Document::leagues`] empty), the
+    /// one sentence a page draws in place of the leagues to choose from:
+    /// that nothing has been fetched for the account, and what a person
+    /// runs to fetch, as the program that holds the window gives it
+    /// ([`crate::Window::ask`]). None where a league is listed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub says: Option<String>,
 }
 
 /// A form that makes no query: why, and what the list says of itself
@@ -240,10 +252,12 @@ pub struct Drawn {
     /// league, open or not.
     pub items: usize,
     /// What the list says of itself, in order, which a page draws as one
-    /// notice beside the list: each line or stat group of the form that
-    /// holds a text or a stat and is not run, by the label the form draws
-    /// it under and with what it is told, so a list drawn without it says
-    /// so; then, where the list holds no item, that no item matches.
+    /// notice beside the list: where the store lists no league, the
+    /// sentence [`Choose::says`] carries; then each line or stat group of
+    /// the form that holds a text or a stat and is not run, by the label
+    /// the form draws it under and with what it is told, so a list drawn
+    /// without it says so; then, where the list holds no item, that no
+    /// item matches.
     /// Empty for a list that is the whole answer and holds an item.
     pub says: Vec<String>,
     pub list: List,
