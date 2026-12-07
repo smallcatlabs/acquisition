@@ -2854,6 +2854,36 @@ fn c113_a_site_search_url_runs_labelled_and_its_printed_request_reads_back() {
         Some(&json!({ "query": { "stats": [{ "type": "and", "filters": unknown }] } }).to_string()),
         &["… and 1 more: the JSON's query.trade.clauses"],
     );
+    // a group's words to its stats name the stat at fault by its text or
+    // none, never a place (#421), and each clause's own place stands on
+    // its line: a weighted sum with a bound on one stat is not run; a
+    // count whose own bounds run backwards matches nothing, its stats
+    // running and so not listed here
+    let (life, fire) = ("explicit.stat_3299347043", "explicit.stat_3372524247");
+    t.run_fed(
+        &["search", "--realm", "pc", "--limit", "1", "--trade-file", "-"],
+        Some(
+            &json!({ "query": { "stats": [{ "type": "weight", "value": { "min": 10 }, "filters": [
+                { "id": life, "value": { "weight": 1, "min": 5 } },
+                { "id": fire, "value": { "weight": 1 } },
+            ] }] } })
+            .to_string(),
+        ),
+        &[
+            "stats.0    unsupported whole: its filter \"+# to maximum Life\" (explicit) carries a bound of its own",
+            "stats.0.1  its group translates whole or not at all, and is unsupported",
+        ],
+    );
+    t.run_fed(
+        &["search", "--realm", "pc", "--trade-file", "-"],
+        Some(
+            &json!({ "query": { "stats": [{ "type": "count", "value": { "min": 2, "max": 1 }, "filters": [
+                { "id": life }, { "id": fire },
+            ] }] } })
+            .to_string(),
+        ),
+        &["nothing   stats.0  its minimum 2 is above its maximum 1"],
+    );
     golden(file!(), "a_site_search_url_labelled", &t);
 
     // --print-request: the site search beside the text it translates to,

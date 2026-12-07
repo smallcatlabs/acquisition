@@ -662,13 +662,38 @@ struct StatRead {
     /// nothing is zero and the site's stat of nothing meets no bound: the
     /// line its value sums, a total's `has:`.
     guard: Option<Node>,
-    /// The site's text for its id, quoted, and its category, by which a
-    /// note names it: never its place in the site's query (#421).
-    named: String,
+    /// The site's text for its id, quoted, and its category; its id where
+    /// no one text reads; none where it has no id. A note names it by
+    /// [`Other`] alone.
+    named: Option<String>,
     bounded: bool,
     /// The weight as the site sent it, read in a weighted group alone and
     /// there by [`weights`], where `Translator::group` orders it.
     weight: Option<Json>,
+}
+
+/// Another clause of the search, as a note names it (#421): a filter by
+/// its text and category, its id where no one text reads, and as a filter
+/// of its group where it has no id; a group, from one of its own filters,
+/// as its group. Never by its place in the site's query, which a frontend
+/// that draws the search as lines of its own has no way to find, and which
+/// is not its line's where an empty group stands before it. Every note
+/// that speaks of another clause takes its words from here.
+enum Other<'r> {
+    Filter(&'r StatRead),
+    Group,
+}
+
+impl Other<'_> {
+    fn named(&self) -> String {
+        match self {
+            Other::Filter(StatRead {
+                named: Some(named), ..
+            }) => format!("its filter {named}"),
+            Other::Filter(_) => "a filter of it".to_string(),
+            Other::Group => "its group".to_string(),
+        }
+    }
 }
 
 /// How a line's two eldritch forms open: the line under an eldritch
@@ -1459,7 +1484,7 @@ impl Translator<'_> {
                     let key = format!("{group_id}.{id}");
                     let why = why
                         .as_ref()
-                        .map(|why| format!("its group `{group_id}` is unread: {why}"));
+                        .map(|why| format!("{} is unread: {why}", Other::Group.named()));
                     all.push((
                         order(&key),
                         key,
@@ -1759,8 +1784,8 @@ impl Translator<'_> {
             value: None,
             guard: None,
             named: match filter.get("id") {
-                Some(Json::String(id)) => format!("`{id}`"),
-                _ => "a filter with no id".to_string(),
+                Some(Json::String(id)) => Some(format!("`{id}`")),
+                _ => None,
             },
             bounded: false,
             weight: None,
@@ -1876,7 +1901,7 @@ impl Translator<'_> {
                 &with(made.clone().map_or(Fill::Presence, Fill::Made)),
             )?;
             if let Some(text) = text {
-                read.named = format!("{} (pseudo)", print::quoted_text(&text));
+                read.named = Some(format!("{} (pseudo)", print::quoted_text(&text)));
             }
             // the computed value the row's `pseudo.{total}` names, and its
             // presence, which is its guard
@@ -1947,7 +1972,7 @@ impl Translator<'_> {
             return Ok(read);
         }
         let site_text = &texts[0];
-        read.named = format!("{} ({category})", print::quoted_text(site_text));
+        read.named = Some(format!("{} ({category})", print::quoted_text(site_text)));
         let mut text = site_text.as_str();
         if let Some(stripped) = text.strip_suffix(forms::LOCAL) {
             text = stripped;
@@ -2377,7 +2402,7 @@ impl Translator<'_> {
             why = active
                 .iter()
                 .find(|r| r.landed.status == Status::Unsupported)
-                .map(|r| format!("its filter `{}` is unsupported", r.at));
+                .map(|r| format!("{} is unsupported", Other::Filter(r).named()));
         }
         let (gmin, gmax) = match (number(group_value, "min"), number(group_value, "max")) {
             (Ok(a), Ok(b)) => (a, b),
@@ -2539,7 +2564,8 @@ impl Translator<'_> {
             landed.reading = None;
             let own = if landed.status.runs() {
                 landed.notes.push(format!(
-                    "its group `{at}` matches nothing, whatever this filter holds"
+                    "{} matches nothing, whatever this filter holds",
+                    Other::Group.named()
                 ));
                 Own::Emptied
             } else {
@@ -2567,7 +2593,8 @@ impl Translator<'_> {
             if landed.status.runs() {
                 landed.status = Status::Unsupported;
                 landed.notes = vec![format!(
-                    "its group `{at}` translates whole or not at all, and is unsupported"
+                    "{} translates whole or not at all, and is unsupported",
+                    Other::Group.named()
                 )];
             }
             self.push(&read.at, &read.site, &landed, Own::Nothing);
@@ -2907,15 +2934,15 @@ fn weights(filters: &[&StatRead]) -> Result<Vec<Number>, String> {
     filters
         .iter()
         .map(|read| {
-            let named = &read.named;
             let literal = match &read.weight {
                 None => return Ok(Weighed::ONE),
                 Some(Json::Number(n)) => n.to_string(),
                 Some(other) => other.to_string(),
             };
+            let named = Other::Filter(read).named();
             if literal.parse::<f64>().is_ok_and(|w| w <= 0.0) {
                 return Err(format!(
-                    "its filter {named} is weighted {literal}, and what the site makes of a weight of 0 or below is unasked"
+                    "{named} is weighted {literal}, and what the site makes of a weight of 0 or below is unasked"
                 ));
             }
             match exact::weight_reads(&literal)
@@ -2924,7 +2951,7 @@ fn weights(filters: &[&StatRead]) -> Result<Vec<Number>, String> {
             {
                 Some(weight) => Ok(weight),
                 None => Err(format!(
-                    "its filter {named} is weighted {literal}, and a weight has {}",
+                    "{named} is weighted {literal}, and a weight has {}",
                     exact::WEIGHT_RULE
                 )),
             }
@@ -2955,14 +2982,14 @@ fn weighted(
     let mut terms = Vec::with_capacity(filters.len());
     let mut guards = Vec::with_capacity(filters.len());
     for (read, &weight) in filters.iter().zip(weights) {
-        let named = &read.named;
+        let named = Other::Filter(read).named();
         if read.bounded {
             return Ok(Err(format!(
-                "its filter {named} carries a bound of its own, a guard with no representation"
+                "{named} carries a bound of its own, a guard with no representation"
             )));
         }
         let Some(value) = &read.value else {
-            return Ok(Err(format!("its filter {named} has no number to sum")));
+            return Ok(Err(format!("{named} has no number to sum")));
         };
         terms.push(Weighed {
             weight,

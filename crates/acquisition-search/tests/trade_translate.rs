@@ -26,7 +26,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use acquisition_search::answer::QueryInput;
 use acquisition_search::trade::translate::{Status, Translation};
 use acquisition_search::tree::{self, Node};
-use acquisition_search::{ErrorKind, decode, from_json, parse_query, print, translate};
+use acquisition_search::{
+    ErrorKind, decode, decode_json, from_json, parse_query, print, translate,
+};
 use common::generated::{config, site_query};
 use common::*;
 use proptest::prelude::*;
@@ -887,6 +889,69 @@ fn the_reports_words_cite_no_record() {
             }
         }
     }
+}
+
+/// Each clause's note, as the report gives it, that holds the place of
+/// another clause of the same search: `(the clause's place, the note)`.
+/// A place is read as a word of the note, its dots and underscores its
+/// own, so `stats.0` is not read inside `stats.0.1`, nor a stat's id as a
+/// place. A place that is a plain word (`sort`, `name`, `type`, `league`)
+/// is a word a note says in English, and is not read; a clause's own
+/// place is the one the report prints on its line, and is not read either.
+fn places_in_notes(t: &Translation) -> Vec<(String, String)> {
+    let report = serde_json::to_value(t).unwrap();
+    let clauses = report["clauses"].as_array().unwrap();
+    let places: BTreeSet<&str> = clauses
+        .iter()
+        .map(|c| c["at"].as_str().unwrap())
+        .filter(|at| !at.chars().all(|c| c.is_ascii_lowercase()))
+        .collect();
+    let mut found = Vec::new();
+    for clause in clauses {
+        let own = clause["at"].as_str().unwrap();
+        for note in clause["notes"].as_array().into_iter().flatten() {
+            let note = note.as_str().unwrap();
+            let named = note
+                .split(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == '_'))
+                .map(|word| word.trim_end_matches('.'))
+                .any(|word| word != own && places.contains(word));
+            if named {
+                found.push((clause["at"].as_str().unwrap().to_string(), note.to_string()));
+            }
+        }
+    }
+    found
+}
+
+/// A note names a clause by its text or by what it is, never by its place
+/// in the site's query (#421): a frontend that draws the search as lines
+/// of its own has no place to find it by, and the place it would read is
+/// not its line's where an empty group stands before. Over every fixture
+/// and every search of the oracle, no note holds the place of another
+/// clause of its search ([`places_in_notes`]).
+#[test]
+fn a_note_names_no_clause_by_its_place() {
+    let mut searches: Vec<(String, Translation)> = cases()
+        .iter()
+        .map(|case| {
+            let t = translate(&decode(&input(case)).unwrap()).unwrap();
+            (case.name.clone(), t)
+        })
+        .collect();
+    for search in crate::trade_oracle::searches() {
+        let mut decoded = decode_json(&search.query).unwrap();
+        decoded.league = Some(search.league.clone());
+        searches.push((search.name, translate(&decoded).unwrap()));
+    }
+    let found: Vec<(String, String, String)> = searches
+        .iter()
+        .flat_map(|(name, t)| {
+            places_in_notes(t)
+                .into_iter()
+                .map(|(at, note)| (name.clone(), at, note))
+        })
+        .collect();
+    assert!(found.is_empty(), "{found:#?}");
 }
 
 proptest! {

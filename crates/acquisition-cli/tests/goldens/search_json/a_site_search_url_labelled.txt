@@ -9,7 +9,7 @@ trade   from a URL: PARTIAL — 2 clauses not run, so this is not the site's sea
         link      https://www.pathofexile.com/trade/search/Standard/H4sIAAAAAAAA_5XM0QrCMAyF4XfJdZFhB2N7FRlSuwiB2JYtFaXk3c0UvN9t_pyvwSZB6gZTg1yEcoIJcmJKCOq-0dqlgbwLWgppAQd3YsH1F2ixM74KUyQ57YOrP4-j74eu9_b7DFxx5x9k9tCpzur-XlxrpBvjIdSEWT8TZHM0ugAAAA
         note      the link carries the query as asked: the clauses not run here run there
         NOT RUN   stats.1    A crucible tree path is not read; not run.
-        NOT RUN   stats.1.0  its group `stats.1` translates whole or not at all, and is unsupported
+        NOT RUN   stats.1.0  its group translates whole or not at all, and is unsupported
         reported  status     Online, available or securable is the seller's state, not the item's, so it means nothing in your stash.
 query   league=Standard sum(line("# to maximum Life" source=explicit).arg1)>=70
 scope   account Alice#1234 · pc · live · 10 items · 6 locations fetched
@@ -81,4 +81,50 @@ rows    Chaos Orb · Standard / Exile (equipment) · fetched <age> ago
         Grim Knot Iron Ring · rare · Standard / Dump · x 0, y 0 · fetched <age> ago
             id str
 order   rows 1–10 of 10 shown, as they lie in their place, top row first and left to right (no sort asked)
+basis   store <store> · build <build> · snapshot 10 · facts v10 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+
+$ acq search --realm pc --limit 1 --trade-file -
+--- stdin
+{"query":{"stats":[{"type":"weight","value":{"min":10},"filters":[{"id":"explicit.stat_3299347043","value":{"weight":1,"min":5}},{"id":"explicit.stat_3372524247","value":{"weight":1}}]}]}}
+# holds "stats.0    unsupported whole: its filter \"+# to maximum Life\" (explicit) carries a bound of its own"
+# holds "stats.0.1  its group translates whole or not at all, and is unsupported"
+--- stdout
+trade   from the query JSON: PARTIAL — 3 clauses not run, so this is not the site's search
+        over      the items the store has fetched, priced or not — what it never fetched is the scope's: the site shows public listings, a tab's being tab.public, so the search is the site's and the items are yours
+        link      none — the search names no league, and a site link is one league's: a search id names none, and the query JSON names one as `league` beside its `query`
+        NOT RUN   stats.0    unsupported whole: its filter "+# to maximum Life" (explicit) carries a bound of its own, a guard with no representation
+        NOT RUN   stats.0.0  its group translates whole or not at all, and is unsupported
+        NOT RUN   stats.0.1  its group translates whole or not at all, and is unsupported
+query   (every item in scope)
+scope   account Alice#1234 · pc · live · 10 items · 6 locations fetched
+        1 location never fetched: PremiumStash 1 of 4 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · each tab: acq tabs --account 'Alice#1234' --realm pc --league Standard --never-fetched
+total   10 matches (the oldest fetch <age> ago, pc · Standard / Rings; the newest <age> ago, pc · Standard / ~price 3 chaos)
+            1 location was never fetched: nothing here says what it holds
+rows    Chaos Orb · Standard / Exile (equipment) · fetched <age> ago
+            stack 5
+            id i-worn
+more    rows 1–1 of 10 shown, as they lie in their place, top row first and left to right (no sort asked): acq search --account 'Alice#1234' --next acq1.<token>
+basis   store <store> · build <build> · snapshot 10 · facts v10 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+
+$ acq search --realm pc --trade-file -
+--- stdin
+{"query":{"stats":[{"type":"count","value":{"min":2,"max":1},"filters":[{"id":"explicit.stat_3299347043"},{"id":"explicit.stat_3372524247"}]}]}}
+# holds "nothing   stats.0  its minimum 2 is above its maximum 1"
+--- stdout
+trade   from the query JSON: exact — every clause with a stash meaning ran as the site reads it
+        over      the items the store has fetched, priced or not — what it never fetched is the scope's: the site shows public listings, a tab's being tab.public, so the search is the site's and the items are yours
+        link      none — the search names no league, and a site link is one league's: a search id names none, and the query JSON names one as `league` beside its `query`
+        nothing   stats.0  its minimum 2 is above its maximum 1
+query   false()
+scope   account Alice#1234 · pc · live · 10 items · 6 locations fetched
+        1 location never fetched: PremiumStash 1 of 4 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown) · location lists seen, the oldest <age> ago · each tab: acq tabs --account 'Alice#1234' --realm pc --league Standard --never-fetched
+total   0 matches
+            1 location was never fetched: nothing here says what it holds
+offers  each part of the query forced true and forced false, the part fewest items match first
+    acq search --account 'Alice#1234' --realm pc 'false()' --explain 0
+        every item in scope, this query set aside
+    acq search --account 'Alice#1234' --realm pc 'false()' --limit 10 --context corpus
+terms   each term counted alone over all live pc items in all leagues, never over the matches
+  0    false()  0 matched · 10 failed
+routes  each returns exactly the members counted (1 more: --routes)
 basis   store <store> · build <build> · snapshot 10 · facts v10 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2

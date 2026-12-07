@@ -83,14 +83,14 @@ struct Row {
 /// its items as sent. A search is its league and its query: the league is
 /// translated as the URL would name it, so a translation that writes
 /// another misses every item.
-struct Search {
-    name: String,
-    league: String,
-    query: Value,
+pub(crate) struct Search {
+    pub(crate) name: String,
+    pub(crate) league: String,
+    pub(crate) query: Value,
     bodies: Vec<Value>,
 }
 
-fn searches() -> Vec<Search> {
+pub(crate) fn searches() -> Vec<Search> {
     let captures: Value = serde_json::from_str(CAPTURES).unwrap();
     let bodies: Value = serde_json::from_str(BODIES).unwrap();
     let census: Value = serde_json::from_str(CENSUS).unwrap();

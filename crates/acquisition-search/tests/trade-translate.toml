@@ -1049,7 +1049,7 @@ query = '{"stats": [{"type": "weight", "value": {"min": 10}, "filters": [{"id": 
 text = 'sum(3*line("#% to Fire Resistance" source=implicit).arg1)>=10'
 fidelity = "partial"
 statuses = { "stats.0" = "exact", "stats.0.0" = "exact", "stats.1" = "unsupported", "stats.1.0" = "unsupported" }
-notes = { "stats.1" = ['unsupported whole: its filter "+#% to Fire Resistance" (implicit) carries a bound of its own, a guard with no representation'] }
+notes = { "stats.1" = ['unsupported whole: its filter "+#% to Fire Resistance" (implicit) carries a bound of its own, a guard with no representation'], "stats.1.0" = ['its group translates whole or not at all, and is unsupported'] }
 matches = ['{"implicitMods": ["+4% to Fire Resistance"]}']
 fails = ['{"implicitMods": ["+3% to Fire Resistance"]}', '{"explicitMods": ["+4% to Fire Resistance"]}']
 
@@ -1385,6 +1385,7 @@ query = '{"stats": [{"type": "count", "value": {"min": 2, "max": 1}, "filters": 
 text = 'ilvl>=60 false()'
 fidelity = "partial"
 statuses = { "misc_filters.ilvl" = "exact", "stats.0" = "exact", "stats.0.0" = "exact", "stats.0.1" = "exact", "stats.0.2" = "unsupported" }
+notes = { "stats.0.0" = ['its group matches nothing, whatever this filter holds'], "stats.0.1" = ['its group matches nothing, whatever this filter holds'] }
 fails = ['{"ilvl": 60, "implicitMods": ["+30 to maximum Life"]}', '{"ilvl": 60, "implicitMods": ["+30 to maximum Life", "+20% to Fire Resistance"]}']
 
 [[case]]

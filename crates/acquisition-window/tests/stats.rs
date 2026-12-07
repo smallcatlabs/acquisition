@@ -76,18 +76,23 @@ fn typed(text: &str) -> Value {
     json!(text.parse::<i64>().unwrap())
 }
 
+/// What fills a part of a group's own (at none) or of the stat at its
+/// index: its text, or none.
+type Fill<'f> = dyn Fn(Option<usize>, &str) -> Option<&'static str> + 'f;
+
 /// The group `group` of a document filled by `fill` (a part of the
-/// group's own, or of a stat's, to its text or to none), then held to
-/// the translation of the same site query, written here from the kind,
-/// the two stats and the texts alone: the query the list is drawn
-/// under, and what the group and each stat is told, at their own keys
-/// and nowhere else.
+/// group's own, at none, or of the stat at its index, to its text or to
+/// none), then held to the translation of the same site query, written
+/// here from the kind, the two stats and the texts alone: the query the
+/// list is drawn under, and what the group and each stat is told, at
+/// their own keys and nowhere else. The translation, and what the form
+/// tells, by key.
 fn means_the_site_query(
     world: &mut World,
     made: &Document,
     kind: &str,
-    fill: &dyn Fn(bool, &str) -> Option<&'static str>,
-) -> Translation {
+    fill: &Fill<'_>,
+) -> (Translation, BTreeMap<String, Told>) {
     let group: StatGroup = section(made)
         .groups
         .iter()
@@ -95,11 +100,11 @@ fn means_the_site_query(
         .expect("the group")
         .clone();
     let mut edits = Vec::new();
-    let mut value = |inputs: &[FormInput], of_group: bool| {
+    let mut value = |inputs: &[FormInput], line: Option<usize>| {
         let mut held = serde_json::Map::new();
         for input in inputs {
             let part = input.part.expect("a part");
-            if let Some(text) = fill(of_group, part) {
+            if let Some(text) = fill(line, part) {
                 edits.push(edit(&input.name, text));
                 held.insert(part.to_string(), typed(text));
             }
@@ -107,13 +112,13 @@ fn means_the_site_query(
         held
     };
     let mut site = json!({ "type": kind, "filters": [] });
-    let own = value(&group.inputs, true);
+    let own = value(&group.inputs, None);
     if !own.is_empty() {
         site["value"] = Value::Object(own);
     }
-    for (line, id) in group.lines.iter().zip([LIFE, FIRE]) {
+    for (m, (line, id)) in group.lines.iter().zip([LIFE, FIRE]).enumerate() {
         let mut filter = json!({ "id": id });
-        let held = value(&line.inputs, false);
+        let held = value(&line.inputs, Some(m));
         if !held.is_empty() {
             filter["value"] = Value::Object(held);
         }
@@ -143,43 +148,48 @@ fn means_the_site_query(
     // nothing is told at any other name: not at the empty group before
     // it, nor at a place among the site's `stats`
     assert_eq!(state(&filled).search().fold().told, told, "{kind}");
-    translation
+    (translation, told)
 }
 
-/// Each kind the catalogue runs, read from it: a group of it made by an
-/// act after an empty group that holds bounds of its own, two stats
-/// picked into it, and what it means held to the translation
-/// ([`means_the_site_query`]), once with every input the document draws
-/// filled and once as a query that runs and adds a term. The inputs
-/// drawn are the keys the translation takes for the kind, less `option`,
-/// whose row does not run.
+/// A group of `kind` made by an act after an empty group that holds a
+/// bound of its own, the two stats picked into it: the empty group is
+/// left out of the site's `stats`, so the group made is the site's first
+/// while it is the search's second.
+fn made_after_an_empty_group(world: &mut World, kind: &str) -> Document {
+    let made = act(
+        world,
+        &standard(),
+        json!([{ "group": { "kind": "count" } }, { "group": { "kind": kind } }]),
+    );
+    let (before, key) = match &section(&made).groups[..] {
+        [before, group] => (before.key.clone(), group.key.clone()),
+        other => panic!("{kind}: {other:?}"),
+    };
+    act(
+        world,
+        &made.address,
+        json!([
+            edit(&format!("{before}.min"), "1"),
+            { "stat": { "id": LIFE, "group": key } },
+            { "stat": { "id": FIRE, "group": key } },
+        ]),
+    )
+}
+
+/// Each kind the catalogue runs, read from it: a group of it made after
+/// an empty group ([`made_after_an_empty_group`]), and what it means held
+/// to the translation ([`means_the_site_query`]), once with every input
+/// the document draws filled and once as a query that runs and adds a
+/// term. The inputs drawn are the keys the translation takes for the
+/// kind, less `option`, whose row does not run.
 #[test]
 fn each_kind_the_catalogue_runs_means_what_the_translation_writes_of_its_site_query() {
     let kinds = kinds_run();
     assert!(kinds.len() >= 6, "{kinds:?}");
     for kind in &kinds {
         let mut world = world();
-        // an empty group stands before it, its own bound typed: it is
-        // left out of the site's `stats`, so the group under test is
-        // the site's first while it is the search's second
-        let made = act(
-            &mut world,
-            &standard(),
-            json!([{ "group": { "kind": "count" } }, { "group": { "kind": kind } }]),
-        );
-        let (before, key) = match &section(&made).groups[..] {
-            [before, group] => (before.key.clone(), group.key.clone()),
-            other => panic!("{kind}: {other:?}"),
-        };
-        let made = act(
-            &mut world,
-            &made.address,
-            json!([
-                edit(&format!("{before}.min"), "1"),
-                { "stat": { "id": LIFE, "group": key } },
-                { "stat": { "id": FIRE, "group": key } },
-            ]),
-        );
+        let made = made_after_an_empty_group(&mut world, kind);
+        let key = section(&made).groups[1].key.clone();
         let group = &section(&made).groups[1];
         assert_eq!(
             (group.key.as_str(), group.kind),
@@ -211,8 +221,8 @@ fn each_kind_the_catalogue_runs_means_what_the_translation_writes_of_its_site_qu
         }
 
         // every drawn input filled
-        means_the_site_query(&mut world, &made, kind, &|of_group, part| {
-            Some(match (of_group, part) {
+        means_the_site_query(&mut world, &made, kind, &|line, part| {
+            Some(match (line.is_none(), part) {
                 (true, "min") => "1",
                 (true, _) => "2",
                 (false, "min") => "10",
@@ -226,8 +236,10 @@ fn each_kind_the_catalogue_runs_means_what_the_translation_writes_of_its_site_qu
         // other kind by a bound on each stat, and its own where it
         // takes one
         let weighted = taken.contains(&"weight");
-        let runs = means_the_site_query(&mut world, &made, kind, &|of_group, part| match (
-            of_group, weighted, part,
+        let (runs, _) = means_the_site_query(&mut world, &made, kind, &|line, part| match (
+            line.is_none(),
+            weighted,
+            part,
         ) {
             (true, true, "min") => Some("100"),
             (false, true, "weight") => Some("1"),
@@ -242,6 +254,61 @@ fn each_kind_the_catalogue_runs_means_what_the_translation_writes_of_its_site_qu
             "{kind}: {:?}",
             runs.clauses
         );
+    }
+}
+
+/// What a group tells its stats, where it does not run as they read it,
+/// names the stat at fault by its text or no stat at all, and never a
+/// place in the site's query, which a person at the window has no way to
+/// find and which is not the line's where an empty group stands before
+/// (#421): a weighted sum with a bound on its first stat, which is
+/// unsupported whole, and a count whose own bounds run backwards, which
+/// matches nothing. What each line is told is the translation's
+/// ([`means_the_site_query`]).
+#[test]
+fn a_groups_words_to_its_stats_name_no_place() {
+    let shapes: [(&str, &Fill<'_>); 2] = [
+        ("weight", &|line, part| match (line, part) {
+            (None, "min") => Some("10"),
+            (Some(0), "min") => Some("5"),
+            (Some(_), "weight") => Some("1"),
+            _ => None,
+        }),
+        ("count", &|line, part| match (line, part) {
+            (None, "min") => Some("2"),
+            (None, "max") => Some("1"),
+            _ => None,
+        }),
+    ];
+    for (kind, fill) in shapes {
+        let mut world = world();
+        let made = made_after_an_empty_group(&mut world, kind);
+        let (translation, told) = means_the_site_query(&mut world, &made, kind, fill);
+        let lines = &section(&made).groups[1].lines;
+        assert!(
+            lines
+                .iter()
+                .all(|line| told.contains_key(line.key.as_ref().unwrap())),
+            "{kind}: a stat is told nothing: {told:?}"
+        );
+        let words: Vec<&String> = told.values().flat_map(|told| &told.words).collect();
+        for clause in &translation.clauses {
+            assert!(
+                words.iter().all(|w| !w.contains(&clause.at)),
+                "{kind}: {} in {words:?}",
+                clause.at
+            );
+        }
+        // the first stat, at fault in the sum, named by its text and
+        // category; the other named nowhere
+        for (line, at_fault) in lines.iter().zip([kind == "weight", false]) {
+            let named = format!("\"{}\" ({})", line.label, line.category.unwrap());
+            assert_eq!(
+                words.iter().any(|w| w.contains(&named)),
+                at_fault,
+                "{kind}: {named} in {words:?}"
+            );
+        }
     }
 }
 

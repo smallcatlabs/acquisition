@@ -383,7 +383,7 @@ GET search?<a trade site search's URL>
 <table class="clauses">
 <tr><th>Status</th><th>Clause</th><th>Says</th></tr>
 <tr><td>NOT RUN</td><td>stats.1</td><td>A crucible tree path is not read; not run.</td></tr>
-<tr><td>NOT RUN</td><td>stats.1.0</td><td>its group `stats.1` translates whole or not at all, and is unsupported</td></tr>
+<tr><td>NOT RUN</td><td>stats.1.0</td><td>its group translates whole or not at all, and is unsupported</td></tr>
 <tr><td>reported</td><td>status</td><td>Online, available or securable is the seller&#39;s state, not the item&#39;s, so it means nothing in your stash.</td></tr>
 </table>
 </section>
@@ -449,7 +449,7 @@ GET search?<an xbox URL from the pc page>
 <table class="clauses">
 <tr><th>Status</th><th>Clause</th><th>Says</th></tr>
 <tr><td>NOT RUN</td><td>stats.1</td><td>A crucible tree path is not read; not run.</td></tr>
-<tr><td>NOT RUN</td><td>stats.1.0</td><td>its group `stats.1` translates whole or not at all, and is unsupported</td></tr>
+<tr><td>NOT RUN</td><td>stats.1.0</td><td>its group translates whole or not at all, and is unsupported</td></tr>
 <tr><td>reported</td><td>status</td><td>Online, available or securable is the seller&#39;s state, not the item&#39;s, so it means nothing in your stash.</td></tr>
 </table>
 </section>
