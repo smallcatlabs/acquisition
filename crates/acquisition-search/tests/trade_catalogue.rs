@@ -114,19 +114,14 @@ fn c113_the_shipped_catalogue_loads_and_is_its_headers_count() {
         let row = c.row(key).unwrap();
         assert_eq!(row.disposition, Disposition::Exact, "{key}");
     }
-    // no requirement meets a maximum (u061): the four requirement rows;
-    // and an item showing no quality meets Quality's (T50), asked at a
-    // maximum of 0 alone and open above it
-    for (key, open) in [
-        ("req_filters.lvl", false),
-        ("req_filters.str", false),
-        ("req_filters.dex", false),
-        ("req_filters.int", false),
-        ("misc_filters.quality", true),
+    // no requirement meets a maximum (u061): the four requirement rows
+    for key in [
+        "req_filters.lvl",
+        "req_filters.str",
+        "req_filters.dex",
+        "req_filters.int",
     ] {
-        let row = c.row(key).unwrap();
-        assert!(row.lacked_meets_maximum, "{key}");
-        assert_eq!(row.lacked_open_above_zero, open, "{key}");
+        assert!(c.row(key).unwrap().lacked_meets_maximum, "{key}");
     }
     // the owner: "Unsupported until the sitting"
     assert_eq!(

@@ -693,18 +693,16 @@ matches = ['{}']
 fails = ['{"properties": [{"name": "Quality", "values": [["+5%", 1]], "displayMode": 0}]}']
 
 [[case]]
-name = "quality at most 5: an item showing no quality is read as meeting it, as at 0, which the site has not been asked above 0; the other reading, the bound alone, drops it"
+name = "quality at most 5 is compared as written: an item showing no quality fails it, the site unasked above 0"
 query = '{"filters": {"misc_filters": {"filters": {"quality": {"max": 5}}}}}'
-text = 'quality<=5 or -has:quality'
+text = 'quality<=5'
 fidelity = "ambiguous"
 statuses = { "misc_filters.quality" = "ambiguous" }
-notes = { "misc_filters.quality" = ["an item that does not show this value meets a maximum here; the site was shown meeting a maximum of 0 so and has not been asked above 0: read the other way, it fails"] }
-matches = ['{}', '{"properties": [{"name": "Quality", "values": [["+3%", 1]], "displayMode": 0}]}']
-fails = ['{"properties": [{"name": "Quality", "values": [["+8%", 1]], "displayMode": 0}]}']
-others = { "misc_filters.quality" = { reading = 'quality<=5', drops = ["m0"] } }
+matches = ['{"properties": [{"name": "Quality", "values": [["+3%", 1]], "displayMode": 0}]}']
+fails = ['{}', '{"properties": [{"name": "Quality", "values": [["+8%", 1]], "displayMode": 0}]}']
 
 [[case]]
-name = "quality at most -1: an item showing no quality is read at nothing, and fails it"
+name = "quality at most -1 is compared as written: an item showing no quality fails it"
 query = '{"filters": {"misc_filters": {"filters": {"quality": {"max": -1}}}}}'
 text = 'quality<=-1'
 fidelity = "ambiguous"
@@ -1502,12 +1500,13 @@ matches = ['{"explicitMods": ["30% increased Global Critical Strike Chance"]}', 
 fails = ['{"explicitMods": ["30% increased Critical Strike Chance"]}']
 
 [[case]]
-name = "a requirement's maximum below 0: an item with no requirement is read at nothing, and fails it"
+name = "no requirement meets any maximum, one below 0 too (u061)"
 query = '{"filters": {"req_filters": {"filters": {"lvl": {"max": -1}}}}}'
-text = 'reqlevel<=-1'
+text = 'reqlevel<=-1 or -has:reqlevel'
 fidelity = "exact"
 statuses = { "req_filters.lvl" = "exact" }
-fails = ['{}', '{"requirements": [{"name": "Level", "values": [["7", 0]], "displayMode": 0}]}']
+matches = ['{}']
+fails = ['{"requirements": [{"name": "Level", "values": [["7", 0]], "displayMode": 0}]}']
 
 [[case]]
 name = "no requirement meets a maximum, and fails a minimum (u061)"

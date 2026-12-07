@@ -65,24 +65,21 @@
 # on a row landing one field's `{bounds}` alone: an item lacking the field
 # meets a maximum, and a clause with a maximum and no minimum is
 # `(F<=max or -has:F)` — the site's requirement filters (u061).
-# `lacked = "meets_maximum_open_above_zero"` reads it so too, where the
-# site was asked at a maximum of 0 alone: above 0 the clause is
-# ambiguous, its other reading the bound alone — the site's Quality
-# filter (T50).
 # `max_zero` is how the site reads a `max` of 0 on the row's filter,
 # read before the clause's bounds are, one of:
 #   `no_bound`, on a row of the shape `sockets`: the `max` is no bound,
 #     dropped, and the report says so — the site's Sockets filter (zb14,
 #     zc02, T38);
 #   `maximum_alone`, on a row landing one field's `{bounds}` alone: the
-#     `max` bounds and a `min` beside it is left out, which the report
-#     says — the site's Quality filter (zf01, zh01; T43, T50);
+#     `max` bounds, an item lacking the field meets it, and a `min` beside
+#     it is left out, which the report says; any other maximum is compared
+#     as written — the site's Quality filter (zf01, zh01; T43, T50);
 #   `unlinked`, on a row of the shape `sockets`: the `max` is no two
 #     sockets linked, dropped from the row's text and `links<=1` written
 #     beside it, so a `min` above 1 runs backwards; the report says so,
 #     and where the `max` stands alone the clause is ambiguous, an item
 #     with no socket the case no capture shows, its other reading
-#     `({term} or -has:links)` — the site's Link Groups (zg02, zh04 to
+#     `(({term}) or -has:links)` — the site's Link Groups (zg02, zh04 to
 #     zh08; T43, T51).
 # A `max` of 0 on a filter row with none is compared as written and the
 # clause is ambiguous by its row, with a note: the site reads such a
@@ -327,7 +324,7 @@ shape = "minmax"
 disposition = "ambiguous"
 lands = "pseudo.dps_q20{bounds}"
 fields = ["pseudo.dps_q20"]
-note = "the site's figure puts 20 % quality in (t42, 8 of 10 met only so); `pseudo.dps_q20` puts it in the physical range by the q20 defences' rule; the site works from the roll the display has rounded. Over the weapons the sittings' captures fetched (search/pseudo-stats/data/captures.json), the difference in mean damage per hit at the range's mean, the figures' difference over the attacks per second rounded to half a point, is none on 906 of 1,109, a half on 191 and one on 12 (tests/trade_dps.rs, `dps_at_quality_the_q20_damage_is_within_one_of_every_captured_figure`). The figure is that mean times the attacks per second, so on a faster weapon it moves by more: no band of a fixed width holds what a bound puts at stake, and the row carries no other reading (#47)"
+note = "the site's figure puts 20 % quality in (t42, 8 of 10 met only so); `pseudo.dps_q20` puts it in the physical range by the q20 defences' rule; the site works from the roll the display has rounded. Over the weapons the sittings' captures fetched (search/pseudo-stats/data/captures.json), the difference in mean damage per hit at the range's mean, the figures' difference over the attacks per second rounded to half a point, is none on 906 of 1,109, a half on 191 and one on 12 (tests/trade_dps.rs, `dps_at_quality_the_q20_mean_rounds_to_within_one_of_every_captured_figure`). The figure is that mean times the attacks per second, so on a faster weapon it moves by more: no band of a fixed width holds what a bound puts at stake, and the row carries no other reading (#47)"
 says = "Damage per second at 20% quality, as the site figures it: the display's rounding can move it from the site's own figure, the further the faster the weapon."
 
 [[row]]
@@ -853,10 +850,9 @@ shape = "minmax"
 disposition = "ambiguous"
 lands = "quality{bounds}"
 fields = ["quality"]
-lacked = "meets_maximum_open_above_zero"
 max_zero = "maximum_alone"
-note = "the displayed `Quality`, and a catalysed ring's `Quality (Resistance Modifiers)` and its kin, which the site folds in (t49, 10 of 10); a map's `Quality (Quantity)` is its own displayed name, which the field does not read and no sitting has asked. An item showing no quality meets a `max` of 0, which bounds: under active gems `max` 0 fetched ten, none showing a quality, where the category alone the same minute showed one on two of ten (zh01, zh03; T50); a maximum above 0 is read the same way here, as the requirement filters' lack is (u061), which no sitting has asked: there the clause is ambiguous and its other reading is the bound alone. Beside a `max` of 0 the site leaves a `min` out: `min` 20 with `max` 0 under body armour found 10,000, each of the ten fetched showing no quality, where `min` 20 alone found 20 % or more and 20..5 none (zf01, zf02, zg01; T43)"
-says = "Quality as displayed, a catalysed ring's included as on the site; an item showing no quality meets a maximum of 0, and beside a maximum of 0 a minimum is left out, as on the site; under a higher maximum such an item is counted too, which the site has not been asked; a map's quantity quality is not read."
+note = "the displayed `Quality`, and a catalysed ring's `Quality (Resistance Modifiers)` and its kin, which the site folds in (t49, 10 of 10); a map's `Quality (Quantity)` is its own displayed name, which the field does not read and no sitting has asked. An item showing no quality meets a `max` of 0, which bounds: under active gems `max` 0 fetched ten, none showing a quality, where the category alone the same minute showed one on two of ten (zh01, zh03; T50); any other maximum, above 0 or below it, is compared as written, and an item showing no quality fails it, which no sitting has asked. Beside a `max` of 0 the site leaves a `min` out: `min` 20 with `max` 0 under body armour found 10,000, each of the ten fetched showing no quality, where `min` 20 alone found 20 % or more and 20..5 none (zf01, zf02, zg01; T43)"
+says = "Quality as displayed, a catalysed ring's included as on the site; an item showing no quality meets a maximum of 0, and beside a maximum of 0 a minimum is left out, as on the site; any other maximum is compared as written, which the site has not been asked; a map's quantity quality is not read."
 
 [[row]]
 key = "misc_filters.ilvl"

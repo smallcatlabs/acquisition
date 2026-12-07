@@ -117,12 +117,7 @@
 //! - **A field the site's filter reads past a lack** (`lacked =
 //!   "meets_maximum"` on its row): with a maximum and no minimum, an item
 //!   lacking the field meets the clause, `(F<=max or -has:F)` — no
-//!   requirement meets any maximum (u061) — where the maximum is 0 or
-//!   above: the lack is read at nothing, so a maximum below 0 is compared
-//!   as written. `meets_maximum_open_above_zero`
-//!   reads it so too, where the site was asked at a maximum of 0 alone:
-//!   above 0 the clause is ambiguous ([`LACKED_OPEN`]) and its other
-//!   reading is the bound alone (Quality, T50).
+//!   requirement meets any maximum (u061).
 //! - **A `max` of 0 read as the site reads it on its filter** (its row's
 //!   `max_zero`, [`MaxZero`], read before the bounds are read at all;
 //!   T38, T43, T50, T51): `no_bound`, the Sockets filter's, drops it, so `min`
@@ -131,8 +126,9 @@
 //!   armour with six sockets under `max` 0 (zb14, zc02, #185).
 //!   `maximum_alone`, Quality's, keeps it and leaves a `min` beside it
 //!   out, which the report says ([`MAX_ZERO_ALONE`]): under `min` 20 with
-//!   `max` 0 each item the site fetched shows no quality (zf01), and the
-//!   row's `lacked` lets an item with none meet the maximum. `unlinked`,
+//!   `max` 0 each item the site fetched shows no quality (zf01), and an
+//!   item with none meets that maximum (T50, zh01), where any other
+//!   maximum is compared as written. `unlinked`,
 //!   Link Groups', is no two sockets linked ([`MAX_ZERO_UNLINKED`]): the
 //!   `max` dropped from the row's text and `UNLINKED` beside it, so a
 //!   `min` above one runs backwards (zf05) and a group of one socket,
@@ -308,11 +304,6 @@ pub const MAX_ZERO: &str =
 /// What the report says of a clause whose `max` of 0 its row reads as
 /// leaving a `min` beside it out (the module doc), where one was there.
 pub const MAX_ZERO_ALONE: &str = "a maximum of 0 leaves the minimum beside it out, as the site reads it on this filter: the maximum alone is compared";
-
-/// What the report says of a clause whose row reads a lack past a
-/// maximum asked of the site at 0 alone, under a maximum above 0 (the
-/// module doc).
-pub const LACKED_OPEN: &str = "an item that does not show this value meets a maximum here; the site was shown meeting a maximum of 0 so and has not been asked above 0: read the other way, it fails";
 
 /// What the report says of a clause whose `max` of 0 its row reads as no
 /// two sockets linked (the module doc).
@@ -1615,27 +1606,15 @@ impl Translator<'_> {
             reading.fills.insert("inside".to_string(), inside);
             reading.fills.insert("outside".to_string(), outside);
         }
-        // an item lacking the field is read at nothing (u061: no
-        // requirement meets any maximum; T50, no quality meets a `max` of
-        // 0): it meets a maximum alone at 0 or above, fails one below 0,
-        // and fails a minimum as ever
-        if row.lacked_meets_maximum
+        // an item lacking the field meets a maximum alone: any maximum,
+        // where the row's `lacked` says so (u061: no requirement meets any
+        // maximum), and a `max` of 0 its row reads as the maximum alone
+        // (T50: an item showing no quality meets it); a minimum as ever
+        if (row.lacked_meets_maximum || read_zero == Some(MaxZero::MaximumAlone))
             && n("min").is_none()
-            && let Some(max) = n("max").filter(|max| max.as_f64() >= 0.0)
+            && n("max").is_some()
             && let (Some(node), [field]) = (landed.node.take(), row.fields.as_slice())
         {
-            // a maximum above the 0 the site was asked at, where the row
-            // says only that was asked: the lack read past is open, and
-            // the bound alone the other reading
-            if row.lacked_open_above_zero && max.as_f64() > 0.0 && landed.status.runs() {
-                landed.status = landed.status.worse(Status::Ambiguous);
-                landed.notes.push(LACKED_OPEN.to_string());
-                landed.reading = Some(Pending {
-                    template: print::print(&node),
-                    fills: HashMap::new(),
-                    group: None,
-                });
-            }
             landed.node = Some(Node::Any(vec![
                 node,
                 Node::Not(Box::new(Node::Has(field.clone()))),

@@ -166,9 +166,6 @@ pub struct Row {
     /// An item lacking the row's one field meets a maximum alone (the
     /// file's header: `lacked = "meets_maximum"`).
     pub lacked_meets_maximum: bool,
-    /// The lack read past was asked of the site at a maximum of 0 alone,
-    /// and is open above it (`lacked = "meets_maximum_open_above_zero"`).
-    pub lacked_open_above_zero: bool,
     /// How the site reads a `max` of 0 on the filter, where the row says
     /// (the file's header: `max_zero`); none where it is compared as
     /// written.
@@ -370,7 +367,7 @@ impl std::fmt::Display for CatalogueError {
             ),
             CatalogueError::Lacked(key) => write!(
                 f,
-                "the trade catalogue gives {key:?} a `lacked`, which is `meets_maximum` or `meets_maximum_open_above_zero` on a row landing one field's `{{bounds}}` alone"
+                "the trade catalogue gives {key:?} a `lacked`, which is `meets_maximum` on a row landing one field's `{{bounds}}` alone"
             ),
             CatalogueError::MaxZero(key) => write!(
                 f,
@@ -597,10 +594,9 @@ impl Catalogue {
                 });
             }
             let one_field = matches!(row.fields.as_slice(), [one] if row.lands.as_deref() == Some(format!("{one}{{bounds}}").as_str()));
-            let (lacked_meets_maximum, lacked_open_above_zero) = match row.lacked.as_deref() {
-                None => (false, false),
-                Some("meets_maximum") if one_field => (true, false),
-                Some("meets_maximum_open_above_zero") if one_field => (true, true),
+            let lacked_meets_maximum = match row.lacked.as_deref() {
+                None => false,
+                Some("meets_maximum") if one_field => true,
                 Some(_) => return Err(CatalogueError::Lacked(key)),
             };
             let max_zero = match row.max_zero.as_deref() {
@@ -641,7 +637,6 @@ impl Catalogue {
                 lands: row.lands,
                 fields: row.fields,
                 lacked_meets_maximum,
-                lacked_open_above_zero,
                 max_zero,
                 prefixes: row.prefixes,
                 note: row.note,

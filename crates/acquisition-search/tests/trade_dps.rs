@@ -8,8 +8,9 @@
 //! and each set against the site's.
 //!
 //! The site works from the rolls the display has rounded, as it does for a
-//! defence (S26; `tests/properties.rs`), so the physical range at 20 % is
-//! within one of its own at the mean, and never claims to be its number:
+//! defence (S26; `tests/properties.rs`), so the physical range's mean at
+//! 20 % stands to its own, the difference over the attack speed rounded to
+//! half a point, at one at most, and never claims to be its number:
 //! the catalogue calls the two filters ambiguous. Quality raises no
 //! elemental damage, and `pseudo.edps` is the site's figure exactly.
 
@@ -41,15 +42,15 @@ fn values(corpus: &acquisition_search::Corpus, field: &str) -> BTreeMap<String, 
 /// The acceptance for `dps-at-quality`: over every listing the
 /// sittings fetched that carries the site's dps — 1,209 weapons, 1,109 of
 /// them displaying physical damage and an attack speed — the build's
-/// physical mean at 20 % quality, the difference rounded to half a point,
-/// is the site's on 906, a half off on 191 and one off on 12, and never
-/// further (the site's figure over the attack speed); `dps_q20`, the
+/// physical mean at 20 % quality, the difference over the attack speed
+/// rounded to half a point, is the site's on 906, a half off on 191 and one
+/// off on 12, and never further in those bins; `dps_q20`, the
 /// elemental and chaos ranges as displayed, stands to the site's `dps`
 /// with the same spread; and `pseudo.edps` is the site's `edps` on every
 /// one of the 1,209, to the site's two decimals.
 /// Among them y04's bow, claw and mace: two equal and one a half off.
 #[test]
-fn dps_at_quality_the_q20_damage_is_within_one_of_every_captured_figure() {
+fn dps_at_quality_the_q20_mean_rounds_to_within_one_of_every_captured_figure() {
     let captures: Value = serde_json::from_str(CAPTURES).unwrap();
     let bodies: Value = serde_json::from_str(BODIES).unwrap();
     assert_eq!(captures["_raw"], bodies["_raw"], "one generation");
