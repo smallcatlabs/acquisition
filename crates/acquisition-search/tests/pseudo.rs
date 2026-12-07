@@ -923,12 +923,11 @@ fn c215_a_weighed_sum_is_a_number_the_language_reads_or_undecided() {
         matched(r##"sum(9999.9999*"# to maximum Energy Shield")=9999999900"##)["matched"],
         1
     );
-    // past ten whole digits, 499,900,009,900,019,998, the sum is never
-    // compared: undecided under any bound a query reads, and a bound typed
-    // for it is no number a query reads
+    // past ten whole digits: 499,900,009,900,019,998, which one more
+    // equals as a float; neither is compared
     let past = r##"sum(9999*sum(9999*"# to maximum Life"), "# to maximum Life")"##;
-    for bound in [">0", "<9999999999.9999"] {
-        let total = matched(&format!("{past}{bound}"));
+    for bound in ["499900009900019998", "499900009900019999"] {
+        let total = matched(&format!("{past}={bound}"));
         assert_eq!(total["matched"], 0, "{total}");
         assert_eq!(total["undecided"]["count"], 1, "{total}");
         assert_eq!(
@@ -936,14 +935,6 @@ fn c215_a_weighed_sum_is_a_number_the_language_reads_or_undecided() {
             "{total}"
         );
     }
-    let typed = ask(
-        &load(&s, Some("pc")),
-        &format!("id:big {past}=499900009900019998"),
-    );
-    assert!(
-        typed.is_err(),
-        "a bound of eighteen whole digits is refused"
-    );
     // each product within the rule, the finished sum exactly past it:
     // 9,999,999,998 and 2 add to 10,000,000,000
     let total = matched(r##"sum(2*"# to maximum Life", 2*"# to maximum Mana")>0"##);

@@ -411,11 +411,10 @@ fn c93_an_unread_number_is_unknown_to_what_asks_it_and_to_nothing_else() {
 }
 
 /// A sum past what a float holds exactly is still the decimal sum, read
-/// once: nineteen of the largest numbers the search reads sort by their
-/// decimal sum. A bound typed for it has twelve whole digits, no number
-/// a query reads, and is refused.
+/// once: nineteen of the largest numbers the search reads equal the bound
+/// typed for them.
 #[test]
-fn c92_a_sum_at_the_edge_of_what_is_read_is_its_decimal_sum() {
+fn c92_a_sum_at_the_edge_of_what_is_read_equals_its_typed_bound() {
     let nineteen: Vec<String> = (0..19)
         .map(|_| "9999999999.9997 to Spirit".to_string())
         .collect();
@@ -423,17 +422,11 @@ fn c92_a_sum_at_the_edge_of_what_is_read_is_its_decimal_sum() {
     let sum = "sum(\"# to Spirit\")";
     let a = run(
         &corpus,
-        &request(&format!("{sum}>=9999999999.9997"), Some(sum), false, 10),
+        &request(&format!("{sum}=189999999999.9943"), Some(sum), false, 10),
     )
     .unwrap();
     assert_eq!(a["total"]["matched"], 1);
     assert_eq!(sort_value(&a["rows"][0])["value"], json!(189999999999.9943));
-    let refused = run(
-        &corpus,
-        &request(&format!("{sum}=189999999999.9943"), None, false, 10),
-    )
-    .unwrap_err();
-    assert_eq!(refused["kind"], "unexpected", "{refused}");
 }
 
 /// An item "reaches a bound only together" when its occurrences' sum does —

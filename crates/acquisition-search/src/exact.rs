@@ -18,13 +18,10 @@
 //! number within the rule is a whole count of hundred-thousandths — four
 //! decimals, and one more for the half a ranged pair's mean may end in —
 //! which a float holds exactly; units add as integers, and the total is
-//! written out as the decimal it is and read as a float the way a typed
-//! bound is (dividing a total past 2^53 as a float rounds twice). A typed
-//! bound is a number under the rule — the parser and the check every tree
-//! passes refuse any other — so it has at most fifteen significant
-//! digits, which a float tells apart from any other such number; a total
-//! and a bound written as the same decimal are the same float, and a
-//! comparison needs nothing more.
+//! written out as the decimal it is and read by the parser a typed bound
+//! is read by, so the two are one float however large the total (dividing
+//! a total past 2^53 as a float rounds twice). A comparison needs none of
+//! this: two floats read from the same decimal are the same float.
 //!
 //! **Units are carried, never reconstructed.** A displayed number, or the
 //! mean of a ranged pair, becomes units once ([`Exact::of`]), read off the

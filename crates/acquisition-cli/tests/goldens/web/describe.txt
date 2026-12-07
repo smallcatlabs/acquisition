@@ -141,7 +141,7 @@ GET describe
 <tr><td><a href="/<token>/describe?names=%3A">:</a></td><td>operator</td><td>contains, in any case; on a closed set, picks among its legal values</td></tr>
 <tr><td><a href="/<token>/describe?names=%3D">=</a></td><td>operator</td><td>the whole value, in any case; with a..b, a number inside the range, a side may be blank</td></tr>
 <tr><td><a href="/<token>/describe?names=~">~</a></td><td>operator</td><td>a pattern</td></tr>
-<tr><td><a href="/<token>/describe?names=%3E%20%3E%3D%20%3C%20%3C%3D">&gt; &gt;= &lt; &lt;=</a></td><td>operator</td><td>a number against a number; a number in a query is digits, at most ten whole and four decimal</td></tr>
+<tr><td><a href="/<token>/describe?names=%3E%20%3E%3D%20%3C%20%3C%3D">&gt; &gt;= &lt; &lt;=</a></td><td>operator</td><td>a number against a number</td></tr>
 </table>
 </section>
 <section class="block">

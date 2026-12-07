@@ -278,39 +278,6 @@ construct = "item.number"
 text = '''ilvl>=84.0 stack=+5'''
 canonical = '''ilvl>=84 stack=5'''
 
-# A number is one the search reads, at most ten whole digits and four
-# decimals, at the edge as at the middle; past it the query is refused,
-# never compared as the nearest float.
-[[case]]
-construct = "item.number"
-text = '''stack>=9999999999.9999 stack<=-9999999999.9999'''
-canonical = '''stack>=9999999999.9999 stack<=-9999999999.9999'''
-
-[[case]]
-construct = "item.number_unread"
-text = '''ilvl=84.000000000000001'''
-error = "unexpected"
-
-[[case]]
-construct = "item.number_unread"
-text = '''sum(2*ilvl)=168.000000000000001'''
-error = "unexpected"
-
-[[case]]
-construct = "item.number_unread"
-text = '''sum(2*ilvl)<168.000000000000001'''
-error = "unexpected"
-
-[[case]]
-construct = "item.number_unread"
-text = '''stack>=12345678901'''
-error = "unexpected"
-
-[[case]]
-construct = "item.number_unread"
-text = '''ilvl=80..84.00001'''
-error = "unexpected"
-
 [[case]]
 construct = "item.range"
 text = '''ilvl=80..84 ilvl=..84 ilvl=80..'''
