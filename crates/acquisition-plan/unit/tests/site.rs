@@ -8,22 +8,28 @@ use super::*;
 use crate::currency::table;
 use crate::game_side::{Source, read};
 
-fn note(text: &str) -> GamePrice {
-    read(Source::Note, text, table().unwrap())
+/// What a text says to the site, read as the facts read it.
+fn said(source: Source, text: &str) -> Said {
+    let t = table().unwrap();
+    Said::of(source, text, &read(source, text, t), t)
 }
 
-fn name(text: &str) -> GamePrice {
-    read(Source::TabName, text, table().unwrap())
+fn note(text: &str) -> Said {
+    said(Source::Note, text)
+}
+
+fn name(text: &str) -> Said {
+    said(Source::TabName, text)
 }
 
 /// An item of PC in the public tab named `tab`, its note `note`, no
 /// stack, socketed in nothing.
-fn public<'a>(tab: &'a GamePrice, note: Note<'a>) -> Facts<'a> {
+fn public<'a>(tab: Said, note: Note) -> Facts<'a> {
     Facts {
         realm: Realm::Pc,
         place: Place::Tab {
             public: true,
-            name: TabName::Read(tab),
+            name: tab,
             substash_of: None,
         },
         socketed: false,
@@ -33,23 +39,23 @@ fn public<'a>(tab: &'a GamePrice, note: Note<'a>) -> Facts<'a> {
 }
 
 /// The same item in a ratio-named public tab.
-fn in_ratio_tab(note: Note<'_>) -> Facts<'_> {
+fn in_ratio_tab<'a>(note: Note) -> Facts<'a> {
     Facts {
         place: Place::Tab {
             public: true,
-            name: TabName::Ratio,
+            name: Said::Ratio,
             substash_of: None,
         },
-        ..public(&GamePrice::None, note)
+        ..public(Said::Plain, note)
     }
 }
 
 /// The same item in a substash of a tab of type `parent` named `tab`.
-fn in_substash<'a>(parent: &'a str, tab: &'a GamePrice) -> Facts<'a> {
+fn in_substash(parent: &str, tab: Said) -> Facts<'_> {
     Facts {
         place: Place::Tab {
             public: true,
-            name: TabName::Read(tab),
+            name: tab,
             substash_of: Some(parent),
         },
         ..public(tab, Note::Absent)
@@ -71,8 +77,8 @@ struct Case<'a> {
 /// row of [`RULES`] has at least one, and the cases of each row are
 /// listed under it in the table's order.
 fn cases<'a>(texts: &'a Texts) -> Vec<Case<'a>> {
-    let plain_tab = &texts.plain_tab;
-    let priced_tab = &texts.priced_tab;
+    let plain_tab = texts.plain_tab;
+    let priced_tab = texts.priced_tab;
     let with = |facts: Facts<'a>, f: &dyn Fn(&mut Facts<'a>)| {
         let mut facts = facts;
         f(&mut facts);
@@ -102,10 +108,10 @@ fn cases<'a>(texts: &'a Texts) -> Vec<Case<'a>> {
         Case {
             of: Rule::NotPublic,
             what: "t25: an item priced in a tab that is not public is none",
-            facts: with(public(priced_tab, Note::Read(&texts.price_note)), &|f| {
+            facts: with(public(priced_tab, Note::Read(texts.price_note)), &|f| {
                 f.place = Place::Tab {
                     public: false,
-                    name: TabName::Read(priced_tab),
+                    name: priced_tab,
                     substash_of: None,
                 }
             }),
@@ -124,7 +130,7 @@ fn cases<'a>(texts: &'a Texts) -> Vec<Case<'a>> {
         Case {
             of: Rule::CurrencyStack,
             what: "t26: a stack of Stackable Currency is none",
-            facts: with(public(plain_tab, Note::Read(&texts.price_note)), &|f| {
+            facts: with(public(plain_tab, Note::Read(texts.price_note)), &|f| {
                 f.stack = stack(&[STACKABLE_CURRENCY])
             }),
             site: Site::None,
@@ -154,7 +160,7 @@ fn cases<'a>(texts: &'a Texts) -> Vec<Case<'a>> {
         Case {
             of: Rule::ShownStack,
             what: "an incubator stack is taken as an item, so its ~skip note is undecided",
-            facts: with(public(plain_tab, Note::Read(&texts.skip_note)), &|f| {
+            facts: with(public(plain_tab, Note::Read(texts.skip_note)), &|f| {
                 f.stack = stack(&["Incubators"])
             }),
             site: undecided(Undecided::NoteSkip),
@@ -198,14 +204,14 @@ fn cases<'a>(texts: &'a Texts) -> Vec<Case<'a>> {
         Case {
             of: Rule::NoteRatioOrSkip,
             what: "an item whose note is a ratio is undecided",
-            facts: public(plain_tab, Note::Read(&texts.ratio_note)),
+            facts: public(plain_tab, Note::Read(texts.ratio_note)),
             site: undecided(Undecided::NoteRatio),
             rule: Rule::NoteRatioOrSkip,
         },
         Case {
             of: Rule::NoteRatioOrSkip,
             what: "an item whose note is ~skip is undecided",
-            facts: public(priced_tab, Note::Read(&texts.skip_note)),
+            facts: public(priced_tab, Note::Read(texts.skip_note)),
             site: undecided(Undecided::NoteSkip),
             rule: Rule::NoteRatioOrSkip,
         },
@@ -220,21 +226,28 @@ fn cases<'a>(texts: &'a Texts) -> Vec<Case<'a>> {
         Case {
             of: Rule::TabRatio,
             what: "t11: an item noted as no price in a ratio-named tab is undecided",
-            facts: in_ratio_tab(Note::Read(&texts.free_note)),
+            facts: in_ratio_tab(Note::Read(texts.free_note)),
             site: undecided(Undecided::TabRatio),
             rule: Rule::TabRatio,
         },
         Case {
             of: Rule::TabRatio,
             what: "t11: an item noted invalidly in a ratio-named tab is undecided",
-            facts: in_ratio_tab(Note::Read(&texts.invalid_note)),
+            facts: in_ratio_tab(Note::Read(texts.invalid_note)),
+            site: undecided(Undecided::TabRatio),
+            rule: Rule::TabRatio,
+        },
+        Case {
+            of: Rule::TabRatio,
+            what: "t11, t32: an item noted in a word the site does not read, in a ratio-named tab, is undecided",
+            facts: in_ratio_tab(Note::Read(texts.facetor_note)),
             site: undecided(Undecided::TabRatio),
             rule: Rule::TabRatio,
         },
         Case {
             of: Rule::Otherwise,
             what: "t11: an item with its own valid note in a ratio-named tab is search",
-            facts: in_ratio_tab(Note::Read(&texts.price_note)),
+            facts: in_ratio_tab(Note::Read(texts.price_note)),
             site: Site::Search,
             rule: Rule::Otherwise,
         },
@@ -242,21 +255,42 @@ fn cases<'a>(texts: &'a Texts) -> Vec<Case<'a>> {
         Case {
             of: Rule::TabSkipOrInvalid,
             what: "an item in a tab named ~skip is undecided",
-            facts: public(&texts.skip_tab, Note::Absent),
+            facts: public(texts.skip_tab, Note::Absent),
             site: undecided(Undecided::TabSkip),
             rule: Rule::TabSkipOrInvalid,
         },
         Case {
             of: Rule::TabSkipOrInvalid,
             what: "an item in a tab whose name is a price that does not read, and no ratio, is undecided",
-            facts: public(&texts.invalid_tab, Note::Absent),
+            facts: public(texts.invalid_tab, Note::Absent),
+            site: undecided(Undecided::TabInvalid),
+            rule: Rule::TabSkipOrInvalid,
+        },
+        Case {
+            of: Rule::TabSkipOrInvalid,
+            what: "t32: an item in a tab priced in a word the site does not read is undecided",
+            facts: public(texts.facetor_tab, Note::Absent),
+            site: undecided(Undecided::TabInvalid),
+            rule: Rule::TabSkipOrInvalid,
+        },
+        Case {
+            of: Rule::TabSkipOrInvalid,
+            what: "t11, t32: an item in a tab named a ratio in a word the site does not read is undecided, not none",
+            facts: public(texts.facetor_ratio_tab, Note::Absent),
+            site: undecided(Undecided::TabInvalid),
+            rule: Rule::TabSkipOrInvalid,
+        },
+        Case {
+            of: Rule::TabSkipOrInvalid,
+            what: "t11: an item in a tab named a ratio in a word the table does not read is undecided, not none",
+            facts: public(texts.unknown_ratio_tab, Note::Absent),
             site: undecided(Undecided::TabInvalid),
             rule: Rule::TabSkipOrInvalid,
         },
         Case {
             of: Rule::TabSkipOrInvalid,
             what: "an item with its own valid note in a tab whose name is a price that does not read is undecided",
-            facts: public(&texts.invalid_tab, Note::Read(&texts.price_note)),
+            facts: public(texts.invalid_tab, Note::Read(texts.price_note)),
             site: undecided(Undecided::TabInvalid),
             rule: Rule::TabSkipOrInvalid,
         },
@@ -293,14 +327,21 @@ fn cases<'a>(texts: &'a Texts) -> Vec<Case<'a>> {
         Case {
             of: Rule::Otherwise,
             what: "t29: an item noted with a price in a priced public tab is search",
-            facts: public(priced_tab, Note::Read(&texts.price_note)),
+            facts: public(priced_tab, Note::Read(texts.price_note)),
+            site: Site::Search,
+            rule: Rule::Otherwise,
+        },
+        Case {
+            of: Rule::Otherwise,
+            what: "t32: an item noted in a word the site does not read, in a public tab, is search: the site shows it with no price",
+            facts: public(plain_tab, Note::Read(texts.facetor_note)),
             site: Site::Search,
             rule: Rule::Otherwise,
         },
         Case {
             of: Rule::Otherwise,
             what: "t18: an item noted with no effect in a priced public tab is search",
-            facts: public(priced_tab, Note::Read(&texts.invalid_note)),
+            facts: public(priced_tab, Note::Read(texts.invalid_note)),
             site: Site::Search,
             rule: Rule::Otherwise,
         },
@@ -309,15 +350,19 @@ fn cases<'a>(texts: &'a Texts) -> Vec<Case<'a>> {
 
 /// The texts the cases read, each as the game side reads it.
 struct Texts {
-    plain_tab: GamePrice,
-    priced_tab: GamePrice,
-    skip_tab: GamePrice,
-    invalid_tab: GamePrice,
-    price_note: GamePrice,
-    ratio_note: GamePrice,
-    skip_note: GamePrice,
-    free_note: GamePrice,
-    invalid_note: GamePrice,
+    plain_tab: Said,
+    priced_tab: Said,
+    skip_tab: Said,
+    invalid_tab: Said,
+    facetor_tab: Said,
+    facetor_ratio_tab: Said,
+    unknown_ratio_tab: Said,
+    facetor_note: Said,
+    price_note: Said,
+    ratio_note: Said,
+    skip_note: Said,
+    free_note: Said,
+    invalid_note: Said,
 }
 
 fn texts() -> Texts {
@@ -326,6 +371,10 @@ fn texts() -> Texts {
         priced_tab: name("~price 4554 chaos"),
         skip_tab: name("~skip"),
         invalid_tab: name("~price chaos"),
+        facetor_tab: name("~price 999 facetors"),
+        facetor_ratio_tab: name("~price 1000/2 facetors"),
+        unknown_ratio_tab: name("~price 1000/2 nosuchword"),
+        facetor_note: note("~price 999 facetors"),
         price_note: note("~price 1999 chaos"),
         ratio_note: note("~price 3/1 chaos"),
         skip_note: note("~skip"),
@@ -383,7 +432,7 @@ fn c117_a_table_without_any_one_row_answers_that_rows_case_otherwise() {
 #[test]
 fn c117_the_rows_order_is_held_where_it_changes_an_answer() {
     let texts = texts();
-    let plain_tab = &texts.plain_tab;
+    let plain_tab = texts.plain_tab;
     let swapped = |a: Rule, b: Rule| -> Vec<Rule> {
         RULES
             .iter()
@@ -412,10 +461,10 @@ fn c117_the_rows_order_is_held_where_it_changes_an_answer() {
         stack: Stack::Of(vec!["Divination Cards"]),
         ..public(plain_tab, Note::Unread)
     };
-    let skip_note_ratio_tab = in_ratio_tab(Note::Read(&texts.skip_note));
-    let skip_named_unique = in_substash(UNIQUE_TAB, &texts.skip_tab);
-    let map_page = in_substash("MapStash", &texts.priced_tab);
-    let invalid_named_unique = in_substash(UNIQUE_TAB, &texts.invalid_tab);
+    let skip_note_ratio_tab = in_ratio_tab(Note::Read(texts.skip_note));
+    let skip_named_unique = in_substash(UNIQUE_TAB, texts.skip_tab);
+    let map_page = in_substash("MapStash", texts.priced_tab);
+    let invalid_named_unique = in_substash(UNIQUE_TAB, texts.invalid_tab);
     let unread_in_ratio_tab = in_ratio_tab(Note::Unread);
     for (a, b, facts, site) in [
         (
@@ -487,9 +536,16 @@ fn c117_the_rows_order_is_held_where_it_changes_an_answer() {
 #[test]
 fn c117_two_substashes_alike_but_for_their_tabs_type_differ() {
     let priced = name("~price 4554 chaos");
-    assert_eq!(of(&in_substash(UNIQUE_TAB, &priced)).site, Site::Search);
+    assert_eq!(of(&in_substash(UNIQUE_TAB, priced)).site, Site::Search);
+    // T32: a unique tab priced in a word the site does not read is no
+    // valid parent for row 11, whatever row 10 says first
+    let facetors = name("~price 999 facetors");
     assert_eq!(
-        of(&in_substash("MapStash", &priced)).site,
+        Rule::Substash.applies(&in_substash(UNIQUE_TAB, facetors)),
+        Some(Step::Is(Site::Undecided(Undecided::Substash)))
+    );
+    assert_eq!(
+        of(&in_substash("MapStash", priced)).site,
         Site::Undecided(Undecided::Substash)
     );
 }
@@ -531,12 +587,12 @@ fn c117_the_facts_are_read_from_the_game_side() {
         id: "p1".into(),
     };
     let ratio = side("~price 1000/2 chaos", Some(true), None, false);
-    let facts = Facts::of(Realm::Pc, &tab, None, &ratio, false, Stack::No).unwrap();
+    let facts = Facts::of(Realm::Pc, &tab, None, &ratio, t, false, Stack::No).unwrap();
     assert_eq!(
         facts.place,
         Place::Tab {
             public: true,
-            name: TabName::Ratio,
+            name: Said::Ratio,
             substash_of: None
         }
     );
@@ -552,12 +608,12 @@ fn c117_the_facts_are_read_from_the_game_side() {
         }
     );
     let unreadable = side("~price chaos", Some(true), None, false);
-    let facts = Facts::of(Realm::Pc, &tab, None, &unreadable, false, Stack::No).unwrap();
+    let facts = Facts::of(Realm::Pc, &tab, None, &unreadable, t, false, Stack::No).unwrap();
     assert!(
         matches!(
             facts.place,
             Place::Tab {
-                name: TabName::Read(GamePrice::Invalid { .. }),
+                name: Said::Unreadable,
                 ..
             }
         ),
@@ -571,8 +627,53 @@ fn c117_the_facts_are_read_from_the_game_side() {
             rule: Rule::TabSkipOrInvalid
         }
     );
+    // T32: a price in a word the game reads and the site does not is a
+    // text that does not read, in a tab's name and a note alike, a ratio
+    // among them; and a ratio in a word no table reads is one too
+    for (name_text, note_text, name, note) in [
+        ("~price 999 facetors", None, Said::Unreadable, Note::Absent),
+        (
+            "~price 1000/2 facetors",
+            None,
+            Said::Unreadable,
+            Note::Absent,
+        ),
+        (
+            "~price 1000/2 nosuchword",
+            None,
+            Said::Unreadable,
+            Note::Absent,
+        ),
+        (
+            "Sale",
+            Some("~price 999 facetors"),
+            Said::Plain,
+            Note::Read(Said::Unreadable),
+        ),
+        (
+            "Sale",
+            Some("~price 3/1 facetors"),
+            Said::Plain,
+            Note::Read(Said::Unreadable),
+        ),
+    ] {
+        let game = side(name_text, Some(true), note_text, false);
+        let facts = Facts::of(Realm::Pc, &tab, None, &game, t, false, Stack::No).unwrap();
+        assert_eq!(
+            (facts.place, facts.note),
+            (
+                Place::Tab {
+                    public: true,
+                    name,
+                    substash_of: None
+                },
+                note
+            ),
+            "{name_text:?} {note_text:?}"
+        );
+    }
     let unread = side("Sale", Some(true), None, true);
-    let facts = Facts::of(Realm::Pc, &tab, None, &unread, false, Stack::No).unwrap();
+    let facts = Facts::of(Realm::Pc, &tab, None, &unread, t, false, Stack::No).unwrap();
     assert_eq!(facts.note, Note::Unread);
     let unique = side(
         "~price 4554 chaos",
@@ -585,6 +686,7 @@ fn c117_the_facts_are_read_from_the_game_side() {
         &page,
         Some(UNIQUE_TAB),
         &unique,
+        t,
         false,
         Stack::No,
     )
@@ -596,15 +698,15 @@ fn c117_the_facts_are_read_from_the_game_side() {
             ..
         }
     ));
-    assert!(matches!(facts.note, Note::Read(GamePrice::Exact(_))));
+    assert!(matches!(facts.note, Note::Read(Said::Price)));
     // a page whose tab is not on record, and a tab with no `public`
     assert_eq!(
-        Facts::of(Realm::Pc, &page, None, &unique, false, Stack::No),
+        Facts::of(Realm::Pc, &page, None, &unique, t, false, Stack::No),
         None
     );
     let unknown = side("Sale", None, None, false);
     assert_eq!(
-        Facts::of(Realm::Pc, &tab, None, &unknown, false, Stack::No),
+        Facts::of(Realm::Pc, &tab, None, &unknown, t, false, Stack::No),
         None
     );
     // a character's item reads no tab
@@ -616,7 +718,7 @@ fn c117_the_facts_are_read_from_the_game_side() {
         ..unknown.clone()
     };
     assert_eq!(
-        Facts::of(Realm::Pc, &worn, None, &none, false, Stack::No)
+        Facts::of(Realm::Pc, &worn, None, &none, t, false, Stack::No)
             .unwrap()
             .place,
         Place::Character

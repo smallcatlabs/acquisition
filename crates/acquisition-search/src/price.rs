@@ -885,6 +885,7 @@ impl<'a> Taker<'a> {
                 &container.location,
                 container.parent_type.as_deref(),
                 &judged.game,
+                self.maker.table(),
                 facts.socketed_in.is_some(),
                 stack,
             )),
@@ -902,6 +903,8 @@ pub(crate) struct Listed {
     location: Option<PriceTarget>,
     parent_type: Option<String>,
     game: GameSide,
+    /// The currency table the listing state read its texts by.
+    table: &'static acquisition_plan::currency::CurrencyTable,
 }
 
 /// The reference the tests hold every corpus to (`Corpus::derived_fresh`):
@@ -917,6 +920,8 @@ pub(crate) fn join_by_snapshots(
     leagues: &Leagues,
 ) -> Result<HashMap<String, Listed>, SearchError> {
     let mut prices = HashMap::new();
+    let table = acquisition_plan::currency::table()
+        .map_err(|e| listing_error(ListingError::Currency(e)))?;
     for (realm, league) in leagues {
         let snapshot = store
             .pricing_snapshot(realm, league, intent)
@@ -949,6 +954,7 @@ pub(crate) fn join_by_snapshots(
                 location,
                 parent_type,
                 game: listing.game.clone(),
+                table,
             });
         }
     }
@@ -972,6 +978,7 @@ pub(crate) fn of_item(
             location,
             listed.parent_type.as_deref(),
             &listed.game,
+            listed.table,
             facts.socketed_in.is_some(),
             stack,
         )

@@ -1835,6 +1835,11 @@ impl<'a> Frame<'a> {
         self.realm
     }
 
+    /// The currency table the frame read its texts by.
+    pub fn table(&self) -> &'static CurrencyTable {
+        self.table
+    }
+
     /// The frame of a [`PricingFrame`]: fails only on a currency table this
     /// build cannot load and a realm word it does not know.
     pub fn of(frame: &'a PricingFrame) -> Result<Frame<'a>, ListingError> {

@@ -144,10 +144,20 @@ fn c69_a_ratio_is_a_price_in_a_note_and_invalid_in_a_tab_name() {
             matches!(&tab(text), GamePrice::Invalid { why } if why.contains("in a tab name is invalid")),
             "{text:?} as a tab name"
         );
-        // told apart by type, whatever word follows the ratio
-        assert!(tab_name_is_ratio(text), "{text:?}");
-        assert!(tab_name_is_ratio(&format!("{text} (Remove-only)")));
-        assert!(tab_name_is_ratio(&text.replace("chaos", "nosuchword")));
+        // told apart by type, its word read by the table: a ratio whose
+        // word the table does not read is a price that does not read
+        let t = table().unwrap();
+        assert!(tab_name_ratio(text, t).is_some(), "{text:?}");
+        assert!(tab_name_ratio(&format!("{text} (Remove-only)"), t).is_some());
+        assert_eq!(
+            tab_name_ratio(
+                &text
+                    .replace(" chaos", " nosuchword")
+                    .replace(" alch", " nosuchword"),
+                t
+            ),
+            None
+        );
     }
     // a name that is no ratio is none, valid or invalid
     for text in [
@@ -160,7 +170,7 @@ fn c69_a_ratio_is_a_price_in_a_note_and_invalid_in_a_tab_name() {
         "Dump",
         "",
     ] {
-        assert!(!tab_name_is_ratio(text), "{text:?}");
+        assert_eq!(tab_name_ratio(text, table().unwrap()), None, "{text:?}");
     }
     // The grammar does not know that the dialog refuses a ratio for
     // `~b/o` (T12); what it means is the consumer's rule.

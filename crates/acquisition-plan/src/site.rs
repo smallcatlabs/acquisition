@@ -30,9 +30,13 @@
 //!   not the item search (T26); a stack of a class the committed capture
 //!   shows on the item search ([`SHOWN_STACKS`]) is taken as any item from
 //!   there on; any other stack is undecided (Q10).
-//! - **A ratio in a tab's name is told apart by type**
-//!   ([`game_side::tab_name_is_ratio`]), never by the words of an invalid
-//!   reading.
+//! - **A text is read once, as what it says to the site** ([`Said`]),
+//!   where the facts are made: a ratio in a tab's name is told apart by
+//!   type ([`game_side::tab_name_ratio`]), never by the words of an
+//!   invalid reading, and only where its word reads; and a price is one
+//!   the site acts on only in a word the site reads, a price in a word it
+//!   is recorded not to read ([`SITE_UNREAD_WORDS`]) being a text that
+//!   does not read. No row asks either question itself.
 //! - **Where the listing state gives a stash item's tab no `public`**, no
 //!   listing state covers its place: [`Facts::of`] gives no facts, and the
 //!   caller says so as it says it of an item no listing state lists.
@@ -41,9 +45,16 @@
 /// a caller fills [`Facts`] without linking the protocol crate.
 pub use acquisition_protocol::realm::Realm;
 
-use crate::game_side::{self, GamePrice};
+use crate::currency::CurrencyTable;
+use crate::game_side::{self, GamePrice, Source};
 use crate::listing::GameSide;
 use crate::price::{Amount, PriceTarget};
+
+/// The currency words the game reads that the site is recorded not to
+/// read, as the currency table tags them: T32, `~price 999 facetors`
+/// listed as "No Price Set". A price in one is, for this rule, a text
+/// that does not read.
+pub const SITE_UNREAD_WORDS: [&str; 1] = ["facetors"];
 
 /// The class of a stack the item search does not show: the bulk
 /// exchange's (T26, the test tab's Scroll of Wisdom), as the class table
@@ -170,28 +181,65 @@ pub enum Place<'a> {
     /// tab's GGG type.
     Tab {
         public: bool,
-        name: TabName<'a>,
+        name: Said,
         substash_of: Option<&'a str>,
     },
 }
 
-/// The tab's name as the game side read it, a ratio told apart.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TabName<'a> {
-    /// A lot ratio, which in a tab's name lists nothing (T11).
+/// What a note or a tab's name says to the site, as the rule reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Said {
+    /// A price the site reads: a plain amount in a word it reads.
+    Price,
+    /// A lot ratio in a word the site reads; in a tab's name it lists
+    /// nothing (T11).
     Ratio,
-    /// Any other name, as read.
-    Read(&'a GamePrice),
+    /// `~skip`.
+    Skip,
+    /// A text that starts as a price and does not read: the game's
+    /// invalid reading, a ratio whose word does not read, or a price in a
+    /// word the site is recorded not to read ([`SITE_UNREAD_WORDS`]).
+    Unreadable,
+    /// No price at all: no leading `~`.
+    Plain,
+}
+
+impl Said {
+    /// What `text`, read by the game side as `reading` from `source`, says
+    /// to the site: the one place a price's word and a ratio are asked.
+    pub fn of(source: Source, text: &str, reading: &GamePrice, table: &CurrencyTable) -> Said {
+        let read = |currency: &str| !SITE_UNREAD_WORDS.contains(&currency);
+        match reading {
+            GamePrice::Exact(price) | GamePrice::Negotiable(price) => {
+                match (read(&price.currency), &price.amount) {
+                    (false, _) => Said::Unreadable,
+                    (true, Amount::Ratio { .. }) => Said::Ratio,
+                    (true, _) => Said::Price,
+                }
+            }
+            GamePrice::Skip => Said::Skip,
+            GamePrice::None => Said::Plain,
+            // a tab's name is the one source the game calls a ratio
+            // invalid in: told apart by type, where its word reads
+            GamePrice::Invalid { .. } => match source {
+                Source::TabName => match game_side::tab_name_ratio(text, table) {
+                    Some(price) if read(&price.currency) => Said::Ratio,
+                    Some(_) | None => Said::Unreadable,
+                },
+                Source::Note => Said::Unreadable,
+            },
+        }
+    }
 }
 
 /// The item's note as the game side read it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Note<'a> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Note {
     /// The item has none.
     Absent,
     /// The body carries one that could not be read.
     Unread,
-    Read(&'a GamePrice),
+    Read(Said),
 }
 
 /// Whether the item is a stack, and of what class.
@@ -214,20 +262,22 @@ pub struct Facts<'a> {
     /// The item is socketed in another item.
     pub socketed: bool,
     pub stack: Stack<'a>,
-    pub note: Note<'a>,
+    pub note: Note,
 }
 
 impl<'a> Facts<'a> {
     /// The facts of an item from the listing state's reading of it: the
     /// realm, its place's target (`Subject::location`), a substash's tab's
-    /// type, and its game side; with what the caller holds of the item
-    /// itself. None where the listing state gives a stash item's tab no
-    /// `public`: no listing state covers its place (the module doc).
+    /// type, and its game side, its texts read by `table` as the listing
+    /// state read them; with what the caller holds of the item itself.
+    /// None where the listing state gives a stash item's tab no `public`:
+    /// no listing state covers its place (the module doc).
     pub fn of(
         realm: Realm,
         location: &PriceTarget,
         parent_type: Option<&'a str>,
-        game: &'a GameSide,
+        game: &GameSide,
+        table: &CurrencyTable,
         socketed: bool,
         stack: Stack<'a>,
     ) -> Option<Facts<'a>> {
@@ -244,18 +294,16 @@ impl<'a> Facts<'a> {
                 };
                 Place::Tab {
                     public,
-                    name: if game_side::tab_name_is_ratio(&name.text) {
-                        TabName::Ratio
-                    } else {
-                        TabName::Read(&name.reading)
-                    },
+                    name: Said::of(Source::TabName, &name.text, &name.reading, table),
                     substash_of,
                 }
             }
         };
         let note = match (game.note_unread, &game.note) {
             (true, _) => Note::Unread,
-            (false, Some(note)) => Note::Read(&note.reading),
+            (false, Some(note)) => {
+                Note::Read(Said::of(Source::Note, &note.text, &note.reading, table))
+            }
             (false, None) => Note::Absent,
         };
         Some(Facts {
@@ -369,40 +417,38 @@ impl Rule {
                 Note::Absent | Note::Read(_) => None,
             },
             Rule::NoteRatioOrSkip => match facts.note {
-                Note::Read(GamePrice::Skip) => undecided(Undecided::NoteSkip),
-                Note::Read(GamePrice::Exact(price) | GamePrice::Negotiable(price))
-                    if matches!(price.amount, Amount::Ratio { .. }) =>
-                {
-                    undecided(Undecided::NoteRatio)
-                }
-                Note::Read(_) | Note::Absent | Note::Unread => None,
+                Note::Read(Said::Skip) => undecided(Undecided::NoteSkip),
+                Note::Read(Said::Ratio) => undecided(Undecided::NoteRatio),
+                Note::Read(Said::Price | Said::Unreadable | Said::Plain)
+                | Note::Absent
+                | Note::Unread => None,
             },
-            Rule::TabRatio => match (&facts.place, &facts.note) {
+            Rule::TabRatio => match (&facts.place, facts.note) {
                 (
                     Place::Tab {
-                        name: TabName::Ratio,
-                        ..
+                        name: Said::Ratio, ..
                     },
                     note,
                 ) => match note {
                     // T11: a ratio-named tab lists nothing of its own
                     Note::Absent => none,
                     // T11: an item's own valid note lists it there
-                    Note::Read(GamePrice::Exact(_) | GamePrice::Negotiable(_)) => None,
-                    Note::Read(GamePrice::Skip | GamePrice::Invalid { .. } | GamePrice::None)
+                    Note::Read(Said::Price) => None,
+                    // T32: a price in a word the site does not read is
+                    // one it shows as no price
+                    Note::Read(Said::Ratio | Said::Skip | Said::Unreadable | Said::Plain)
                     | Note::Unread => undecided(Undecided::TabRatio),
                 },
                 (Place::Tab { .. } | Place::Character, _) => None,
             },
             Rule::TabSkipOrInvalid => match facts.place {
                 Place::Tab {
-                    name: TabName::Read(GamePrice::Skip),
-                    ..
+                    name: Said::Skip, ..
                 } => undecided(Undecided::TabSkip),
-                // a ratio is typed apart (`TabName::Ratio`), so what is
-                // invalid here is no ratio
+                // a ratio whose word reads is typed apart (`Said::Ratio`),
+                // so what does not read here is no such ratio
                 Place::Tab {
-                    name: TabName::Read(GamePrice::Invalid { .. }),
+                    name: Said::Unreadable,
                     ..
                 } => undecided(Undecided::TabInvalid),
                 Place::Tab { .. } | Place::Character => None,
@@ -413,10 +459,7 @@ impl Rule {
                     name,
                     ..
                 } => {
-                    let priced = matches!(
-                        name,
-                        TabName::Read(GamePrice::Exact(_) | GamePrice::Negotiable(_))
-                    );
+                    let priced = *name == Said::Price;
                     (!(*parent == UNIQUE_TAB && priced))
                         .then_some(Step::Is(Site::Undecided(Undecided::Substash)))
                 }
