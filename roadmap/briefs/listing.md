@@ -45,8 +45,8 @@ build over T25 and T26 with no new sitting (#37, 2026-11-24). Closes
    1. realm `poe2`: undecided (that site was not read);
    2. on a character, or the tab not public: `none` (T1, T25);
    3. socketed in another item: `none` (T26);
-   4. a stack of the class Stackable Currency: `none` (T26, the Scroll
-      of Wisdom);
+   4. a stack whose every class is Stackable Currency: `none` (T26,
+      the Scroll of Wisdom);
    5. a stack of a class the committed capture shows on the item
       search, Incubators alone today, a constant that names its file:
       goes on to the rules below as an item;
@@ -55,7 +55,9 @@ build over T25 and T26 with no new sitting (#37, 2026-11-24). Closes
    8. the item's note a ratio, or `~skip`: undecided;
    9. the tab's name a ratio: `none` where the item has no note
       (T11), undecided where it has one the site shows as no price;
-   10. the tab's name `~skip`: undecided;
+   10. the tab's name `~skip`, or a price that does not read and is
+       no ratio: undecided (T11's "invalid" was seen for a ratio
+       alone);
    11. a substash whose parent is not a unique tab with a valid price
        in its name: undecided;
    12. otherwise: `search` (T30, T18, T11, T29), priced or not.
