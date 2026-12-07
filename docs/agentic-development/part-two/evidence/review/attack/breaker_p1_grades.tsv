@@ -1,0 +1,24 @@
+fid	literal	practice	holds	reason
+process-240-8be3a57d#1	Y	RARE	N	builder's work lost via a printed rebase; needs a merge-only edit in a rejected merge
+daemon-209-44139af6#1	Y	CONTRIVED	N	wrong success outcome; needs an unreadable (paused) persisted child row
+daemon-209-fixes-cc8db92f#1	Y	CONTRIVED	N	fault marker lost; needs one write to fail and one succeed in a specific tree
+daemon-209-fixes-dd5d3937#1	Y	CONTRIVED	N	wrong success; unreadable nonleaf plus a completion order
+daemon-261-de4a3814#1	WEAK	CONTRIVED	N	failure lacks child tally; unreadable child needed
+trade-150-b1bdc4dc#1	Y	RARE	BORDER	search labelled exact excludes an item on a stat collision; the cited input has inverted bounds under if
+273-4d0f824e#1	WEAK	CONTRIVED	N	different order only for a tree naming one field twice in two cases
+search-276-3409c037#1	Y	PLAUS	Y	search for two named stats misses real uniques while labelled exact
+process-286-fixes-a387d438#1	Y	CONTRIVED	N	driver can overwrite another client's intent; needs a concurrent write plus interruption
+process-286-fixes-aef881ea#1	Y	PLAUS	Y	driver leaves its temporary selection in place of the stored policy whenever the policy file is an older version; deterministic
+next-b6-88949f60#2	Y	RARE	BORDER	two accounts' data merge on a case-insensitive disk; needs a rename and a case-variant name in one store
+account-id-design-fixes-4b9332af#1	Y	CONTRIVED	N	wrong account's tokens; needs two accounts of one name and a legacy keyring entry
+frontends-300-f634853e#1	Y	CONTRIVED	N	job against another account; needs a replaced index with a same-name other UUID
+process-470-c38e66e2#1	Y	CONTRIVED	N	road tool deletes issue lines under GH_REPO set to an empty fork; recoverable from git
+facts-door-c942482c#3	Y	CONTRIVED	N	write outside the lock; needs an absolute path hand-placed in the index
+frontends-480-3eaf1e62#1	Y	RARE	N	page says nothing fetched for an account with no characters; a sentence
+trade-rows-fixes-7196902e#1	Y	CONTRIVED	N	level requirement max -1
+values-1-d50e9d93#1	Y	CONTRIVED	N	precision only at 1e16
+values-1-d50e9d93#2	Y	PLAUS	Y	an ordinary weighted sort prints the weighted value under the plain field's name (ilvl 160 for ilvl 80)
+values-1-d50e9d93#4	Y	CONTRIVED	N	overflow at 9e9 squared
+values-1-d50e9d93#5	Y	CONTRIVED	N	bucket overflow at 1e27 per term
+values-1-fixes-bfa29c60#1	Y	CONTRIVED	N	bound with 18 significant digits
+values-2-fixes-011e819b#1	Y	CONTRIVED	N	weight 0 on an inverted group

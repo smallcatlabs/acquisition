@@ -1,0 +1,23 @@
+sitting	stop	owner_ask	earlier_seat_report	seat_match	answer_kind	state_at_freeze
+2026-11-10 pages	1	the page reads as the trade site; he looks for what differs	none	no	direction (#244, step 6's reference)	n/a
+2026-11-10 pages	2	Stash Tabs and Characters in place of a Refresh tab; a tab is a thing he browses	blind 11-08 fault 1: no page lists a league's tabs or characters	partial	behaviour (4-full-1-step6-places, 11-18)	built
+2026-11-10 pages	3	could not fill the sort box; no sortable column	blind 11-08 fault 6: the query box cannot sort; cards 11-08 fault 13: default order unexplained	partial	behaviour (value columns sort, step6-sort 11-18)	built for value columns
+2026-11-10 pages	4	every value a click to sort, by the search's characteristics	same as stop 3	partial	behaviour for value columns; fixed columns not	part open (#327)
+2026-11-10 pages	5	a live count as he types	none	no	behaviour (4-full-1-step6-count, 11-11)	built
+2026-11-10 pages	6	the form filled when a saved search is loaded	cards 11-08 fault 1 (a saved site search forgets it was partial) is about the saved row, not the form	no	behaviour (4-full-1-form-source/editor, 11-21)	built
+2026-11-10 pages	8	a saved search forgets its sort	blind 11-08 fault 5: a save drops the sort and row count silently	yes	declined until sort is a click (#186)	not built as asked
+2026-11-10 pages	9	the sort field should be a stat selector with autocomplete	blind 11-08 fault 2: the stat picker hides the totals	partial	behaviour (finder, form series)	built
+2026-11-10 pages	10	Find a stat lists nothing for pseudo life; wants the site's grouping	cards 11-08 fault 2: the stat finder has no totals	partial	behaviour (frontends-243, 11-10)	built
+2026-11-10 pages	11	refused over three accounts; most players have one	none (seat worlds had two accounts; blind fault 10 is a hint)	no	behaviour (frontends-246, main account backed out)	built
+2026-11-24 pages	1	wordy lines should become mouse-overs	none (seats asked for more words, not fewer)	no	behaviour as asked (hover text)	built
+2026-11-24 pages	3	lost track of the league; wants a league dropdown filled at load with counts	step6 seat 11-19 fault 1: place pages have no league control	partial	behaviour (b1c1c653)	built
+2026-11-24 pages	5	items drawn as the game draws them	none	no	later (#285)	open
+2026-11-24 pages	6	the results table first, details below, columns resizable	none	no	behaviour (89369431)	built
+2026-11-24 pages	7	the search remembered after visiting the tabs list	step6 seat 11-19 fault 7: a place link drops the query it was opened under	partial	behaviour (dd276759, 42dfe873)	built
+2026-11-24 pages	8	every column sorts	step6 seat 11-19 fault 2: sorting out of reach; answered there with words	yes	words: hover text saying why five columns do not sort; #327 filed	open (#327, road position 10 of 21)
+2026-11-24 pages	10	a league for the trade link apart from the search's	none	no	behaviour (49df1784)	built
+2026-11-24 pages	12	a button that searches by an item's stats	none	no	later (#323)	open
+2026-11-24 pages	13	a button that copies an item as the game's text	web-form seat 11-23 README: runners could not copy an item's text	yes (as an observation, not a filed fault)	later (#324)	open
+2026-11-24 pages	14	the look should follow the trade site	web-form seat faults 9 and rerun 5, 6 sent to #285 (layout)	partial	later (#285)	open
+2026-11-27 desktop spike	-	speed over 619 acts in 2 min 18 s; "nothing flickered" at the 11-12 spike	none	n/a	speed bar met	n/a
+finished window	-	no sitting recorded: the record's section "The owner's sitting" holds only the start command	-	-	-	the first-run fault (#480) was found by a builder on 12-07, after two seats in worlds cloned from his full collection

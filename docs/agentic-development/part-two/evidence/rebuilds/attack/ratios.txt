@@ -1,0 +1,9 @@
+case's 'about seven times': 22,000 prod+test vs net prod midpoint                 22000 /   3200 =  6.9
+hindsight, prod vs prod gross                                                     10000 /   5600 =  1.8
+hindsight, prod vs prod net (low/high)                                            10000 /   3900 =  2.6
+                                                                                  10000 /   2500 =  4.0
+hindsight, prod+test vs prod+test gross                                           22000 /  11300 =  1.9
+hindsight, scope-matched: 10,000 less the kept queue (2,000) vs file total         8000 /   7207 =  1.1
+simpler daemon, a third vs goes (floor)                                            7539 /   1080 =  7.0
+simpler daemon, a third vs goes + may-stay (ceiling)                               7539 /   4417 =  1.7
+Faber, size of a part vs what one design deletes                                   9500 /   1431 =  6.6

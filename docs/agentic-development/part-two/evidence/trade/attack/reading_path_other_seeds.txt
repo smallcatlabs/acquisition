@@ -1,0 +1,26 @@
+== n seed: 20 7
+before: 20 sessions, 18.55 M chars, 26298 product+test lines committed
+  shares: autoload 4.0%; skills 0.0%; standing_rules 6.0%; step_docs 14.7%; records 6.3%; commit_msgs 2.0%; git_other 1.0%; code_output 66.1%
+  standing rules (autoload+skills+rules reads) 1856 kB = 10.0%; per session median 63 kB; per committed line 70.6 chars
+  step docs 2721 kB = 14.7%; per committed line 103.5
+  commit messages read 371 kB = 2.00%; sessions reading >1 kB of messages: 16 of 20
+  per-session median share of standing rules: 0.101
+after: 20 sessions, 16.50 M chars, 34173 product+test lines committed
+  shares: autoload 4.8%; skills 0.4%; standing_rules 8.6%; step_docs 9.1%; records 15.6%; commit_msgs 1.6%; git_other 0.4%; code_output 59.5%
+  standing rules (autoload+skills+rules reads) 2277 kB = 13.8%; per session median 71 kB; per committed line 66.6 chars
+  step docs 1501 kB = 9.1%; per committed line 43.9
+  commit messages read 260 kB = 1.58%; sessions reading >1 kB of messages: 17 of 20
+  per-session median share of standing rules: 0.145
+== n seed: 20 99
+before: 20 sessions, 14.26 M chars, 49427 product+test lines committed
+  shares: autoload 4.3%; skills 0.0%; standing_rules 6.7%; step_docs 13.4%; records 9.8%; commit_msgs 1.9%; git_other 0.4%; code_output 63.4%
+  standing rules (autoload+skills+rules reads) 1577 kB = 11.1%; per session median 48 kB; per committed line 31.9 chars
+  step docs 1911 kB = 13.4%; per committed line 38.7
+  commit messages read 276 kB = 1.94%; sessions reading >1 kB of messages: 16 of 20
+  per-session median share of standing rules: 0.122
+after: 20 sessions, 17.27 M chars, 20735 product+test lines committed
+  shares: autoload 5.2%; skills 0.3%; standing_rules 9.5%; step_docs 10.0%; records 14.5%; commit_msgs 2.2%; git_other 1.2%; code_output 57.0%
+  standing rules (autoload+skills+rules reads) 2602 kB = 15.1%; per session median 96 kB; per committed line 125.5 chars
+  step docs 1721 kB = 10.0%; per committed line 83.0
+  commit messages read 378 kB = 2.19%; sessions reading >1 kB of messages: 17 of 20
+  per-session median share of standing rules: 0.149

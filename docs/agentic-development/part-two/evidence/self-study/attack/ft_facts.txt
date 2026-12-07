@@ -1,0 +1,261 @@
+### 1 governance-2026-11/013
+  Proposal to limit an entry by its shape rather than its byte count was accepted and built by issue #226.
+  check: issue #226; tools/bothy.py check
+  #226: closed completed closed 2026-11-10 | The governance tools: the registry's entry shape, then the checks that say what the proces
+  path tools/bothy.py: exists
+### 4 governance-2026-11/017
+  Proposal that briefs carry rules and commands was ruled as C174.
+  check: C174; roadmap/briefs/TEMPLATE.md
+  C174: live
+  path roadmap/briefs/TEMPLATE.md: exists
+### 8 governance-2026-12/044
+  The road-as-issue-numbers change is to be judged after ten closes: right next item each time, and a plain answer to 'where are we'.
+  check: roadmap/README.md; issue #478
+  #478: open  closed  | Your read: has the road as a list of issue numbers served you?
+  path roadmap/README.md: exists
+### 11 process-460-review/003
+  The reviewer expected C214's main instruction to be bypassed quietly and recommended treating it as a trial with a measured end.
+  check: C214 under Retired in decisions/process.md
+  C214: live
+  path decisions/process.md: exists
+### 16 meta-2026-11/002
+  The answer: no change at the level of method beats starting the programme; three small adjustments are worth trying on its first steps.
+  check: 
+### 17 meta-2026-11/021
+  Trial for change 1: the programme's first three steps run as one series on one yes, counted by asks, asks that were his to decide, and whether he had to ask what was happening.
+  check: decisions/process.md C171
+  C171: live
+  path decisions/process.md: exists
+### 19 meta-2026-11/026
+  Sealed test: for the next four briefs with a second review, run it, leave its answer unread, and open it after the build's first review to see which items still stand.
+  check: decisions/process.md C176 (which cites 18 of 21 sealed items already met)
+  C176: live
+  path decisions/process.md: exists
+### 20 meta-2026-11/029
+  Question put to the owner: who owns the wording of the agents' rulebook; the session recommended agents own it.
+  check: decisions/process.md C170
+  C170: live
+  path decisions/process.md: exists
+### 21 meta-2026-11/034
+  For NEXT.md the session recommended starting with A1 and treating the second build lane's first use as a trial.
+  check: audits/whole-review-2026-11/NEXT.md
+  path NEXT.md: absent
+  path audits/whole-review-2026-11/NEXT.md: exists
+### 22 meta-2026-11/035
+  The session rewrote four of NEXT.md's seven decisions in plain words for the owner.
+  check: 
+  path NEXT.md: absent
+### 24 reading-2026-11/020
+  Change 1: one reading path, said once: the builder reads its brief or issue, process.md's first section and the module doc and runs pack on files it will change.
+  check: AGENTS.md 'The workspace'; commit 5ab5f9c6
+  path AGENTS.md: exists
+  path process.md: absent
+### 30 STATE-2026-10-19/006
+  Synthesis point 4: extract the duplicated refresh/apply orchestration between CLI and MCP into a shared function layer; it is also the GUI's foundation.
+  check: C46; crates/acquisition-verbs
+  C46: live
+  path crates/acquisition-verbs: exists
+### 31 STATE-2026-10-19/009
+  Synthesis point 7: every game table is frozen at 3.29.3.3 and nothing tells anyone what changed; the per-realm policy merge is a data-loss gotcha with a December deadline.
+  check: 
+### 33 STATE-2026-10-26/010
+  R1: a week of league-readiness work before 3.30, including fixing two Windows test defects, taking credential I/O off the shared lock, a one-hour idle default and an acq diagnose verb.
+  check: issues #77, #55; C3; acq diagnose in CLI-REFERENCE.md
+  #55: closed completed closed 2026-10-27 | Persist the access token in the keyring beside the refresh token
+  #77: closed completed closed 2026-10-26 | Windows gate: two tests red since 77771530
+  C3: live
+  path CLI-REFERENCE.md: exists
+### 34 STATE-2026-10-26/011
+  R2: retire mass by fixing roots: one gate script with an exit table, measure the feature-graph fix to retire C84's build-order rule, drop review choreography, record agent-facing design in the commit and relax the byte limits to notes.
+  check: tools/gate.sh; decisions/process.md C171 C178 C182
+  C171: live
+  C178: live
+  C182: live
+  C84: live
+  path decisions/process.md: exists
+  path tools/gate.sh: exists
+### 35 STATE-2026-10-26/012
+  R3: a seat ledger beside the run ledger, a seat after R1.5, a trim of the MCP surface (tool descriptions under about 600 bytes; tools/list is 41 KB), and a held corpus in acq-mcp.
+  check: SEAT-LEDGER.md; MCP-REFERENCE.md
+  path MCP-REFERENCE.md: exists
+  path SEAT-LEDGER.md: exists
+### 36 STATE-2026-10-26/013
+  R4: bound the backlog by three milestones across 63 open issues, with a rule that an item older than one phase becomes an issue or a Not-doing line.
+  check: 
+### 37 STATE-2026-10-26/014
+  R5: fuzz the rate-limit header parser and IPC frame decoder, weekly cargo-mutants over the limiter and gate, Dependabot, a weekly CI run, a macOS keyring round trip and a gate stage failing when ACQ_UPDATE_FIXTURES is set.
+  check: .cargo/mutants.toml; decisions/process.md C199
+  C199: live
+  path .cargo/mutants.toml: exists
+  path decisions/process.md: exists
+### 40 whole-review-2026-11/024
+  If the review can only do five tracks it should do D1, D2, D7, D3, D4.
+  check: 
+### 41 whole-review-2026-11/025
+  Where not to look: transport, Secret and keyring, wire fixtures, search core, ingest, gate speed, the road file, release and licensing, the language choice, history in comments.
+  check: 
+### 42 whole-review-2026-11/102
+  Derive 'this policy is busy' from live permits and delete the set; handle 'counted and not reconciled' once after the match; keep the search as a test (about 330 lines, five seconds); do not rewrite admission as one machine.
+  check: #206, #66
+  #206: closed completed closed 2026-11-26 | The gate's occupancy invariants live in debug_assert! alone
+  #66: open  closed  | Limiter and gate edge cases GGG doesn't present
+### 44 whole-review-2026-11/132
+  Page 7 direction: the road's own t6 (one world, the door's corpus) is the right next move, and the documents-with-words change would let it pay.
+  check: t6
+### 45 whole-review-2026-11/153
+  If the project began today: start from use as a number (a real-player-shaped world and ten player tasks counted in calls and bytes).
+  check: 
+### 46 whole-review-2026-11/154
+  If begun today: search the small machines (gate, limiter, job states, session) exhaustively from the first day.
+  check: 
+### 51 whole-review-2026-11/159
+  If begun today: bring the owner fewer, larger questions, each with something to sit at.
+  check: 
+### 52 whole-review-2026-11/167
+  The programme's thesis: build the reader's side to the standard of the sender's; instruments first, then shapes, then frontends' review and GUI parts.
+  check: 
+### 57 whole-review-2026-11/175
+  Reading the pack and opening an entry on need would cut the reading before a first edit by a third to a half; the record calls it a real trade and the owner's to decide.
+  check: A4
+### 58 whole-review-2026-11/176
+  B1: one rule for an unnamed realm or league: named, else the only one held, else a refusal listing what is held; 36 default sites become 3; needs a ruling and a design note first.
+  check: B1; git grep -n 'Realm::DEFAULT\|DEFAULT_LEAGUE' -- crates | grep /src/ | grep -v /tests/ | wc -l
+### 61 whole-review-2026-11/183
+  B4: a page's golden becomes a projection (status, forms, buttons with requests, links, facts); 795,121 bytes of markup goldens to under a tenth.
+  check: B4; cat crates/acquisition-cli/tests/goldens/web/*.txt | wc -c
+  path crates/acquisition-cli: exists
+### 62 whole-review-2026-11/187
+  B5: make Account's fields private and put every page route under one router at the token; the census found five of nine values a frontend can make or change where only review would notice.
+  check: B5; #212
+  #212: closed completed closed 2026-12-07 | The frontends' facts door: a reader type, and one writing door in the verbs with its two r
+### 63 whole-review-2026-11/188
+  B6: a rename keeps its history; waits on the owner deciding that history is kept state; a design note, a rehearsal in a mock world, and the build by Opus; includes the untested double-send inference.
+  check: B6; issues/a-rename-may-double-send.md
+  path issues/a-rename-may-double-send.md: absent
+### 64 whole-review-2026-11/195
+  Run three lanes: one builds in the main tree, a second in a copy-on-write clone (a minute, about 2.5 GB), a third builds nothing; crates must not overlap and only one lane at a time changes goldens.
+  check: next/lane-trial.md
+  path next/lane-trial.md: absent
+### 65 whole-review-2026-11/198
+  A fresh session for each step from its brief; a session that designed does not build; builds are sessions, reads are subagents.
+  check: 
+### 66 whole-review-2026-11/200
+  If, when B is done, the counted tasks have moved for no step and caught nothing, they are retired.
+  check: A2
+### 67 whole-review-2026-11/201
+  Retire as each lands (C154): the two fault_words, the default constants, the pages' imports from the CLI's command modules.
+  check: C154
+  C154: live
+### 71 assessment-6-5/004
+  Candidate 3: remove the query's own order (the default order from a query's one comparison); needs the owner's ruling because it is in the design he approved and #294 waits on him.
+  check: candidate 3; #294
+  #294: closed not_planned closed 2026-11-21 | A value the search compares is identified by its spelling, and a slot by its whole group's
+### 72 assessment-6-5/005
+  Candidate 4: a closed route is quoted with no estimate and its note, as an unlearned route is; no ruling needed.
+  check: candidate 4; C190
+  C190: live
+### 73 assessment-6-5/006
+  Candidate 5: cut comment lines that say when and in which round a thing was built; no ruling; a cut across many files so it is reviewed (C175).
+  check: candidate 5; C175
+  C175: live
+### 74 assessment-6-5/026
+  Candidate 7: remove job priority (the key, SetPriority, acq set-priority, MCP parameter): 98 source and 87 test lines; ruling yes (C4); decide before alpha.2.
+  check: candidate 7; C4
+  C4: live
+### 77 semantic-model-2026-11/026
+  Section 5 lists about 25 'provably equivalent' refactors (e.g. persist takes &mut Shared; derive job_state() from JobState; one parse_wait; one has_column; Basis::against iterates its fields; selector_tree pub(crate); lower-case field names at parse; remove the unread columns), each with what establ
+  check: verification.md reports none of nine sampled was taken
+  path verification.md: absent
+### 78 semantic-model-2026-11/027
+  Trust-me refactor: make a tab's name/type listing-owned (guard the fetch upsert with listed_response IS NULL); smallest breaking input is a listing then a fetch with an older name.
+  check: #205
+  #205: closed completed closed 2026-11-11 | A tab fetch overwrites the listing's name and type; the character upsert guards them (C54)
+### 81 semantic-model-2026-11/030
+  Trust-me refactor: stamp activity at job finish so a daemon leaves an hour after a long job ends rather than within 5 s.
+  check: #208
+  #208: closed completed closed 2026-11-11 | The idle hour is spent during a long job, so the next command re-probes every route (C3, C
+### 86 language-retrospective-2026-11-09/033
+  Carry forward: serde_json's preserve_order at workspace level would retire the key-order checklist row, if the features stage agrees.
+  check: 
+### 87 language-retrospective-2026-11-09/034
+  Carry forward: a release profile has never been tuned (LTO, one codegen unit, stripping, panic = abort); measure before the GUI phase adds a webview.
+  check: 
+### 89 test-shape-2026-10-29/016
+  The reframe: organise the suite by contract surface, one oracle and one corpus per surface, and let a finding become a row in a corpus rather than a file of its own; four surfaces (GGG side, facts and plans, search, doors); daemon scenarios 215 to about 120.
+  check: C122, C153; t6; #142
+  #142: open  closed  | The test-shape group, t6: one canonical mock world and the scenario corpus through both do
+  C122: live
+  C153: live
+### 91 test-shape-2026-10-29/018
+  P6 'retire what is proven' has no procedure and no evidence home; applied literally every deletion is a finding whose evidence is the structural guard now holding the property, recorded in the commit message.
+  check: C154
+  C154: live
+### 92 test-shape-2026-10-29/020
+  Order of value: now the stopping rule, the gate trims and the daemon's door collapse with the seam; after the league the canonical world and door scenario corpus; the search's case table last; measure incremental compilation and tests out of src before adopting either.
+  check: 
+### 94 hindsight-programme/010
+  The next programme was to keep the daemon and investigate a much simpler one, starting from main.
+  check: roadmap/briefs/simpler-daemon.md; audits/simpler-daemon-2026-12/
+  path roadmap/briefs/simpler-daemon.md: exists
+### 95 hindsight-programme/024
+  Stage 1 stated its stop rule: the prototype's 3-11 ms is the known floor; stop where the next step costs more than it buys.
+  check: 
+### 98 simpler-daemon-2026-12/004
+  Prediction P1: with one send in flight, every failing test is the gate's own or needs two sends, no pacing row fails and no CLI or MCP test fails.
+  check: 
+### 99 simpler-daemon-2026-12/008
+  Prediction P2: daemon memory grows with every landed child of a large apply and does not fall before the parent ends.
+  check: 
+### 100 simpler-daemon-2026-12/015
+  Prediction P3: give-ups 1 to 6 delete at least a third of the three crates' production lines and half their test lines.
+  check: 
+### 101 simpler-daemon-2026-12/019
+  Prediction P4: the sweep finds rulings beyond the twelve the proposer named.
+  check: 
+### 105 store-door-2026-12/009
+  P4 held: about 21 of 101 tokio use lines serve clients, so dropping the socket does not remove tokio.
+  check: 
+### 107 store-door-2026-12/020
+  The proposal reopens if a user meets an environment where a frontend can open the store but not reach a socket, or a door fault cannot be fixed inside the door.
+  check: 
+### 113 gui-notes/012
+  The notes predicted a page holding every row would be about 10-25 MB of JavaScript at 22,000 items and 'half a gigabyte or more and dead' at a million.
+  check: 
+### 115 whole-review-2026-11/334
+  The investigator estimates web.rs from 8.3k to about 3k lines, seat_faults.rs (4,393 lines) to corpus rows, and web goldens from about 800 KB to tens.
+  check: 
+  path seat_faults.rs: absent
+  path web.rs: absent
+### 120 web-2026-11/006
+  The bar for the window script was set before the runs: at most 1% late frames, every jump within 250 ms and 9 of 10 within 100 ms, at most 5,000 live elements and 250 rows.
+  check: 
+### 121 whole-review-2026-11/446
+  Draft issue: acq demo and set-priority have no test, tool or skill user and dash overlaps daemon status, jobs and diagnose; with raw endpoint verbs they are the tracer era's surface.
+  check: issues/unused-verbs.md
+  path issues/unused-verbs.md: absent
+### 122 whole-review-2026-11/444
+  Draft issue: an empty tabs offers acq stashes, a tracer-era raw endpoint verb, not the plan path.
+  check: issues/tabs-offers-a-raw-verb.md
+  path issues/tabs-offers-a-raw-verb.md: absent
+### 125 gui-notes/010
+  Move 7 of the foundation work: a persisted projection, last, as an experiment, whose real beneficiary is the CLI; moves 2 and 3 (held corpus, incremental refresh) come first.
+  check: hindsight stage 1 built a kept derived form (C212)
+  C212: live
+### 126 gui-notes/011
+  Move 3: incremental refresh of a held corpus (SR-11), re-deriving at most one tab (about 10 ms by proportion, inferred not measured).
+  check: SR-11; #32
+  #32: closed completed closed 2026-12-03 | An incremental update of a held corpus
+### 127 whole-review-2026-11/437
+  Draft issue: near() never offers pseudo.total_life for life, pseudo.life or res; seen on the owner's store by the orchestrator and two investigators.
+  check: issues/near-names-miss-the-total.md
+  path issues/near-names-miss-the-total.md: absent
+### 128 answer-facts-2026-11/010
+  Not fixed here (a protocol change): job_status and job_result carry no submitted, started or finished time and a failed 404 has no kind or offer; #165 filed by this seat.
+  check: #165
+  #165: closed completed closed 2026-11-05 | A job's record carries no time, and a failed fetch offers no way on
+### 130 whole-review-2026-11/249
+  Scope defaults to everything held and is shown in one world document (590 B for the owner's store); the MCP's refresh takes the CLI's shape; verb and tool lists generated from one table (30 tools to about 14; nine CLI verbs go).
+  check: 
+### 132 whole-review-2026-11/502
+  Advisor's evidence standard for a radical finding: carriers enumerated by command, the loss as smallest input, rulings touched, a spike's shortstat, a written dissent, one morning walked through, its reversibility window (before alpha.2, protocol keys are free).
+  check: 

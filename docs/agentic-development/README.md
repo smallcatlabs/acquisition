@@ -9,6 +9,15 @@ way before.
 
 Read the reader's guide first. The rest can be read in any order.
 
+The series has two parts. The nine reports below are **part one**,
+written on 27 October 2026 and frozen since. One change was made to
+them on 7 December 2026: a reader's name was replaced by a
+description throughout, and this branch's history was rewritten to
+match. **Part two**, in [`part-two/`](part-two/README.md), covers the
+six weeks that followed. It asks seven questions about them, tests
+part one's claims and advice against what happened, and says where
+part one was too kind.
+
 | # | Report | Question it answers | Status |
 | --- | --- | --- | --- |
 | 1 | `01-readers-guide.md` | What is this series, what is its thesis, what do the words mean? | first pass |

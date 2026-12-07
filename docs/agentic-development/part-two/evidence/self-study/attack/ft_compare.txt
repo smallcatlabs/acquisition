@@ -1,0 +1,37 @@
+items 66, exact agreement 51 (77%)
+Cohen kappa 0.69
+confusion (mine, investigator): count
+  ('NA', 'NA') 13
+  ('NA', 'done') 1
+  ('dnc', 'dnc') 1
+  ('dnc', 'lapsed') 1
+  ('done', 'NA') 1
+  ('done', 'done') 24
+  ('done', 'part') 1
+  ('filed', 'filed') 6
+  ('lapsed', 'NA') 2
+  ('lapsed', 'lapsed') 3
+  ('nottaken', 'done') 1
+  ('part', 'done') 7
+  ('part', 'filed') 1
+  ('part', 'part') 2
+  ('trial', 'trial') 2
+disagreements:
+  11 process-460-review/003: mine=nottaken inv=done | inv reason: C214 retired the same day (Retired list in decisions/process.md)
+  22 meta-2026-11/035: mine=NA inv=done | inv reason: decisions put in plain words; owner answered 2026-11-25
+  31 STATE-2026-10-19/009: mine=part inv=done | inv reason: game tables updated for 3.30 (PoE 3.30 support session 2026-11-17)
+  34 STATE-2026-10-26/011: mine=part inv=done | inv reason: tools/gate.sh; p0 process round
+  35 STATE-2026-10-26/012: mine=part inv=done | inv reason: readiness seat 2026-10-27 (SEAT-LEDGER)
+  36 STATE-2026-10-26/013: mine=part inv=done | inv reason: three milestones created; alpha.2's date then passed (milestones.tsv)
+  42 whole-review-2026-11/102: mine=part inv=done | inv reason: next-a3 closed #206 2026-11-26; limiter half still open in #66
+  52 whole-review-2026-11/167: mine=part inv=done | inv reason: programme A1-A3, B2, B3, B5, B6 closed
+  57 whole-review-2026-11/175: mine=dnc inv=lapsed | inv reason: reading-cut prediction never measured (reading audit's after-run not run)
+  64 whole-review-2026-11/195: mine=done inv=part | inv reason: meta changed it to one lane first; a second-lane trial ran in the series; not standing practice
+  65 whole-review-2026-11/198: mine=lapsed inv=NA | inv reason: standing practice statement
+  89 test-shape-2026-10-29/016: mine=part inv=filed | inv reason: t6 #142 and t7 #143 open; whole-review made it again (page 7, A1)
+  92 test-shape-2026-10-29/020: mine=part inv=done | inv reason: #137, #138 closed 2026-10-30
+  113 gui-notes/012: mine=lapsed inv=NA | inv reason: design estimate, superseded by server-windowed table
+  120 web-2026-11/006: mine=done inv=NA | inv reason: frame measurement taken in the spike
+mine: done 26 of 52 actionable (50%); done or part 36
+investigator: done 33 of 50 actionable (66%); done or part 36
+on items both call actionable: 49 mine done 25 inv done 32

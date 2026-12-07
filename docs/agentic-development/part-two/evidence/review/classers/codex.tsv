@@ -1,0 +1,101 @@
+item	class	second_class	likely	reason
+001	BUILDER		LIKELY	The sheet measures only life, so the reviewer cannot tell whether the other three totals count the line.
+002	GGG		UNLIKELY	A restart between rejection and refresh sends GGG a bearer token it already rejected.
+003	CONV		LIKELY	A player copying either weighted-sum example from CLI help gets a query that fails.
+004	CONV		LIKELY	A player opening an older plan sees the listing’s age at planning time presented as its current age.
+005	CONV		UNLIKELY	Clicking a stale toggle can leave another populated tab visibly open with no rows.
+006	AGENT		UNLIKELY	Replaying the JSON recovery offer silently drops the agent’s request for count routes.
+007	CONV		UNLIKELY	The saved-search page shows a blank query where the player needs to see the source error.
+008	AGENT		UNLIKELY	A fetch between reads can give an agent contradictory fetch history within one answer.
+009	DATA		UNLIKELY	A supposedly exact zero-link filter can put socketless items on the wrong side of a search.
+010	BUILDER		LIKELY	The probes admit two-socket belts, so their results cannot establish the rule for one socket.
+011	AGENT		LIKELY	An agent handling a removed tab gets CLI recovery flags without their MCP equivalents.
+012	BUILDER		LIKELY	A pruning agent can follow its handoff and remove an open next step that already has an issue.
+013	AGENT		UNLIKELY	The job’s machine-readable failure kind can hide a rate limit or misidentify an upstream parsing error.
+014	DATA		UNLIKELY	An overflowing Retry-After value can expose an echoed credential in the daemon log.
+015	CONV		LIKELY	A player following the installation commands downloads a release that lacks the advertised desktop window.
+016	CONV		UNLIKELY	After a save conflict, the player cannot see or edit the submitted name before retrying.
+017	CONV		UNLIKELY	A player whose database is unreadable gets an error without a recovery step.
+018	BUILDER		UNLIKELY	A panicking test can leave a read-only temporary directory that its cleanup cannot remove.
+019	BUILDER		LIKELY	A maintainer can remove either incomplete-run check without a regression test failing.
+020	BUILDER		LIKELY	The prune brief could lead a builder to settle migration behavior from a refresh that never observed the destination.
+021	AGENT		UNLIKELY	A main-account change between reads can make a saved-search refusal attribute Bob’s failure to Alice.
+022	NOBODY		UNLIKELY	The demonstrated overflow needs a persisted login timestamp far outside the range of actual logins.
+023	BUILDER		LIKELY	The audit log omits the data revisions needed to identify what an ordinary scroll displayed.
+024	BUILDER		LIKELY	A slow runner can fail the daemon queue test even when it lists every job correctly.
+025	BUILDER		LIKELY	A warm Cargo build can overlook a newly added source file and embed a stale revision.
+026	BUILDER		UNLIKELY	The dependency check can mistake a same-named external package for the approved workspace transport.
+027	BUILDER		LIKELY	Ordinary multiline Rust exports can expose a restricted client without triggering the architecture check.
+028	BUILDER		UNLIKELY	The replacement check lets a developer expose a client through a re-export and bypass request admission.
+029	BUILDER		LIKELY	CPU contention can fail a correct 10,000-item ingest solely for taking over five seconds.
+030	BUILDER		LIKELY	The replacement tests pass even if one form updates another form’s undecided count.
+031	CONV		LIKELY	Opening a folder shows nested rows without indentation, making the stash hierarchy hard to read.
+032	CONV		LIKELY	A player can see different ages for the same fresh plan when the daemon quote takes time.
+033	AGENT		UNLIKELY	The job answer reports a child result as absent when the daemon or database could not return it.
+034	BUILDER		UNLIKELY	A developer with a fork selected can see the fork’s title and labels beside the project’s issue number.
+035	AGENT		UNLIKELY	A submitting client can receive an acceptance for work the shutting-down daemon cannot start.
+036	NOBODY		UNLIKELY	Overflow requires an implausibly amplified price expression repeated across thousands of high-priced items.
+037	CONV		LIKELY	A player correcting an account typo gets either no recovery command or one that fails again.
+038	BUILDER		LIKELY	A developer can use ordinary Tokio deadline APIs without triggering the transport timer check.
+039	CONV		LIKELY	A player with two accounts can paste the suggested saved-search command and get an ambiguous-account error.
+040	CONV		UNLIKELY	After an account rename, commands printed from a saved plan still use the unresolvable old name.
+041	CONV		UNLIKELY	Stalled account-index reads for concurrent requests can leave unrelated player requests waiting.
+042	BUILDER		LIKELY	The digest tests still pass if Cargo stops noticing files added after a warm build.
+043	BUILDER		LIKELY	The plan documentation omits the stored-item count that explains why an apparently empty substash gets fetched.
+044	AGENT		UNLIKELY	The CLI recovery envelope loses the prior count and timestamp an agent needs to compare routes.
+045	BUILDER		LIKELY	Including smooth pauses in the scroll measurement can turn a failed performance audit into a pass.
+046	CONV		LIKELY	A narrow desktop window clips the policy command the player needs to read.
+047	DATA		UNLIKELY	Daemon startup can delete a player’s unrelated backup file if its name resembles a lock file.
+048	DATA		UNLIKELY	A diagnostic report can disclose a private journal directory when the frontend and daemon use different settings.
+049	BUILDER		LIKELY	The task checks accept missing sockets or a status attached to the wrong item.
+050	BUILDER		UNLIKELY	A malformed token request can crash the fixture handler before the test records that a request occurred.
+051	CONV		LIKELY	Opening a stash tab through the form discards the search the player expects to return to.
+052	AGENT		LIKELY	Existing JSON consumers lose the totals field when they request a narrowed description.
+053	AGENT		LIKELY	A PoE2 character pricing receipt silently omits counts that an agent could otherwise read from stored facts.
+054	BUILDER		LIKELY	The apply test kills the client too early to detect a regression that makes it quit after reporting progress.
+055	BUILDER		LIKELY	On a checkout without the GitHub CLI, the project’s issue helper crashes before showing its fallback.
+056	NOBODY		UNLIKELY	The demonstrated false match needs nested hundred-million weights and a bound differing by one at ten quadrillion.
+057	BUILDER		LIKELY	The component tests leave their journals unchecked, so a synthetic request that violates the contract passes.
+058	DATA		UNLIKELY	A damaged item-specific price lets an inherited price win, giving the player the wrong listing value.
+059	CONV		UNLIKELY	A player pasting the login remedy into a mock-configured shell leaves the real account unauthenticated.
+060	BUILDER		LIKELY	Following the checklist builds before daemon cleanup and pushes the evidence commit before checking it.
+061	AGENT		UNLIKELY	After restart, a parent job can report success even though its unreadable child never finished.
+062	BUILDER		LIKELY	A building agent still faces conflicting instructions about which issue to start despite the recorded fixes.
+063	AGENT		LIKELY	MCP returns a PoE2 stash plan that the daemon will refuse, including any character work bundled with it.
+064	BUILDER		UNLIKELY	A crate alias lets a developer introduce a production timer that the architecture check fails to detect.
+065	DATA		LIKELY	The translation wrongly moves fully qualified armour items across the player’s minimum-defence threshold.
+066	CONV		LIKELY	A player backing up to a bare filename gets a failure after the backup exists, and retrying also fails.
+067	BUILDER		LIKELY	A valid single-quoted Python entry can change the probe exemptions without the consistency check noticing.
+068	BUILDER		UNLIKELY	A developer’s exported mock timing setting can invalidate tests that assume the original rate windows.
+069	BUILDER		LIKELY	The desktop test can reveal controls programmatically even when a player cannot scroll to them.
+070	BUILDER		UNLIKELY	The registry checker accepts a nonexistent holder when it appears outside backticks in the holder list.
+071	CONV		LIKELY	The suggested refresh leaves the substash listing stale, so the player’s retry fails again.
+072	BUILDER		LIKELY	The queue test counts returned rows and misses excess rows materialized and discarded in memory.
+073	BUILDER		UNLIKELY	The release smoke test misses regressions that touch an inherited process or directory after an early failure.
+074	DATA		LIKELY	A search labeled exact misses real unique items whose displayed modifier uses the plural form.
+075	AGENT		LIKELY	An agent receiving a realm or store refusal cannot tell which main account the tool selected.
+076	DATA		LIKELY	Running the tracer against a version-2 policy can leave its temporary tab selection in the player’s settings.
+077	BUILDER		LIKELY	The moved-ID exemption skips current modifier wording, allowing a matching regression to pass both tests.
+078	BUILDER		LIKELY	A maintainer relying on the store documentation would expect replay of a job that restart actually fails.
+079	BUILDER		LIKELY	The ordinary login test leaves its daemon running and can prevent scratch cleanup on Windows.
+080	BUILDER		LIKELY	The audit can pass a click that displays the previous same-named item with different modifiers or notes.
+081	BUILDER		LIKELY	The replacement refresh tests no longer verify which session and token generations advance.
+082	AGENT		LIKELY	An agent saving a search without a realm receives no attribution for the automatically selected account.
+083	CONV		UNLIKELY	With duplicate usernames, the player’s suggested recovery command cannot select the account already chosen by UUID.
+084	BUILDER		LIKELY	The backup rehearsal can pass without overlapping a refresh or detecting changes to restored document contents.
+085	BUILDER		UNLIKELY	The audit can count a visibly misplaced row as merely missing and accept the run.
+086	BUILDER		UNLIKELY	The audit can mistake an intermediate page for the latest reload and omit the latter’s rendering gap.
+087	BUILDER		LIKELY	The fixture checks hashing directly, so it misses a warm Cargo build ignoring a newly added file.
+088	BUILDER		LIKELY	The committed rehearsal never stages the four recovery failures, leaving maintainers unable to detect their return.
+089	BUILDER		LIKELY	A building agent following the skill can skip a required review of a large documentation move.
+090	DATA	BUILDER	UNLIKELY	A restoration timeout leaves the player’s temporary policy stored while the audit driver reports a pass.
+091	BUILDER		LIKELY	A building agent closing an over-cap road gets contradictory instructions about when to commit and run checks.
+092	CONV		UNLIKELY	A player starting a second daemon gets the lock error without guidance on using the existing daemon.
+093	BUILDER		UNLIKELY	The sheet verifier can accept a committed control URL as experimental because it compares only decoded queries.
+094	AGENT		UNLIKELY	An agent receives a confirmed-empty holdings list when the facts database could not be read.
+095	DATA		UNLIKELY	Undo rewrites a previously unreadable stored price into a different, readable representation.
+096	CONV		UNLIKELY	A failed local fetch leaves a visible table block blank with no way to retry by scrolling.
+097	BUILDER		UNLIKELY	An unresponsive Chrome connection can hang the audit runner beyond its stated deadline.
+098	AGENT		UNLIKELY	A search marks a retired tab as unheld while returning matching items from that tab’s retained pages.
+099	AGENT		UNLIKELY	A concurrent logout can make an authentication check certify a different account from the one verified.
+100	DATA		UNLIKELY	Pasting the suggested policy write can change the same account’s settings in a different store.

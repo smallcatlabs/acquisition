@@ -1,0 +1,62 @@
+step_id	class	reason
+4-full-1-form-index	T	page goldens and greps written in the step
+gate-321	T	a new check and its breaker cases
+search-179	O	CI's generated seeds failed a property written before the step; reproduced, then the property corrected
+desktop-window-w4a	T	window tests at the boundary, written in the step
+process-337	T	bothy check and 58 breaker cases, written in the step
+process-349	R	ruling text moved to comments; judged by reading and quoting
+frontends-246	T	tests in the step; the owner reversed the design after the third review
+daemon-198	T	the compiler (exhaustive match) and tests
+4-full-1-form-rides	T	page goldens
+simpler-daemon-0	O	measurements against predictions P1-P4 written first
+frontends-394	R	help and instruction text, read against the tree
+network-365	T	a daemon test against the mock
+governance-seat	O	a blind agent at the instructions, bytes per task against a baseline
+network-291	T	tests and a grep
+hindsight	X	decision close, nothing built
+process-343	R	ruling text; grep for a phrase
+frontends-408	O	a real Windows desktop, Edge opened by the owner's probe
+plans-280	T	fixture comparison tests
+desktop-window-w2b	O	timed runs over the owner's stash against the spike's bar
+frontends-433	O	real Chrome on macOS, no copy left
+governance-tools-1	T	bothy check and 42 breaker cases
+desktop-window-w4b	T	window tests
+hindsight-4-design	X	decision close: the design did not stand after outside attacks; nothing built
+seat-web-form	O	a blind agent at the pages, sat twice
+governance-tools-2	T	docs-check and its breakers
+hindsight-2	T	a property test over generated snapshots
+store-200	T	goldens, each read
+daemon-449	T	tests and greps
+process-236	T	tool output on the tree
+store-239	T	a golden
+process-220	O	same commands re-run against a recorded baseline
+desktop-window-w4c	T	window tests
+4-full-1-step6-places	T	search and page tests
+daemon-380	T	tests and a line count
+next-a1	T	a seeded world and the tests that read it
+desktop-window-slip	T	boundary table tests
+process-470	R	the road's text; the close says its done-when was unmet
+process-240	T	a hook and its breaker cases
+window-412	O	a launch on real Windows in Edge
+cut-293-5	R	history comments removed; reading and CI green
+process-331	T	gate and trade-check output
+store-279	T	store tests
+search-382	O	the counted agent tasks re-run; their path got shorter
+cut-293-2	T	deletion under the existing tests
+daemon-214	T	existing limiter tests untouched and green; a line count
+gate-four-rulings	T	gate stages and a CI dispatch run
+search-307	O	a timing measured alone on the machine
+hindsight-0	O	a baseline taken by an agent that built none of it
+process-333	T	breaker cases
+desktop-window-w3b	T	window tests and a grep
+process-335	R	text of the entry rule, a readme and two skills
+desktop-window-g1	T	existing C98 tests unchanged and a grep
+tree-answers	T	a test over the seeded world
+process-231	R	a verdict per ruling posted on the issue
+process-229	R	memory files read for contradictions
+4-full-1-step6-sort	T	tests and goldens
+trade-150	O	the owner's answer at the trade site (provisional, no capture)
+frontends-480	T	a desktop test that failed before the fix
+frontends-471	O	five release archives built and smoked on CI's machines; signing not run
+4-full-1-sitting-round	T	fixes after the owner's sitting, judged by tests and goldens
+trade-rows	O	the trade-site oracle: 7,301 matched of 7,912 against 7,211 before

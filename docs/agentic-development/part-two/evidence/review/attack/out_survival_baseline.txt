@@ -1,0 +1,5 @@
+commits with code lines, 30+ days before freeze: 513
+  all      lines  91325  still there at +30d  63331 (69%)
+  product  lines  28019  still there at +30d  18408 (66%)
+  test     lines  60528  still there at +30d  42845 (71%)
+  tool     lines   2778  still there at +30d   2078 (75%)

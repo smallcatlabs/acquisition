@@ -1,0 +1,48 @@
+id	advice (short)	status at 10c40dc2	after part one	trace	later evidence on whether it was right	reason (one line)
+001	short entry file, 3-5 properties, who decides, safety, where things live	practice	kept	AGENTS.md	held, but the file grew 15,231 -> 22,691 bytes	the entry file still has five invariants, a who-decides section and a where-things-live section; it did not stay short
+002	make every rule you can a check	practice	kept	arch-check checks 5,15,16 added; C200 check 16 (11-24)	held for the invariants; rulings marked 'Pinned: nothing yet' rose 14 -> 27	new checks keep being added; so do rules held by no check
+003	a brief per unit of work, read nothing else	practice	changed: an issue may be the brief (63 of 150 closed steps have a brief file)	steps.tsv brief_file; REVIEW-PROMPT 'or against the issue'	held	the unit kept a written goal and done-when; the brief file became optional
+004	gate before every commit, result in message, never retry a flaky test	practice	kept	C171, C122 (nextest, never retried); flaky test filed #312	held	no retries; flaky tests filed as issues
+005	review with a different model, no author explanation	practice	kept	cold-review skill: Codex, read-only, 'The commit: <sha>'	no test of the counterfactual; C++ PRs also got outside reviews sometimes	practice continued unchanged
+006	test the tool's words with a blind agent	practice	kept, then moved to pages, window and the rule book; no CLI/MCP seat after 11-04	seats.tsv	partly: the instrument kept working on new surfaces; the agent surfaces stopped being sat	see 6c
+007	record the owner's decisions verbatim with the reason	practice	kept	close 8283a752 quotes 'Yes, as split'	held	owner words still quoted in closes
+008	ask every worker what got in the way, and answer	practice	kept and widened	TEMPLATE.md Report item 6 at both commits	no measure of effect	item 6 now also asks for risks accepted and changes not made
+009	measure the prose; when it outgrows the code, retire something	practice (P6) but not applied	adopted in the form of a census and one retirement wave (W48), then budgets refused	registry.tsv: live rulings 177 -> 139 (W48), decisions bytes 142,049 -> 133,126 -> 146,599 (W50)	went against: the wave removed about 9 KB and the rule book was larger ten days later; prose moved to commit messages and issues (all_prose.tsv)	retiring did not reduce the mass; changing the step's shape moved it
+010	keep production, money, third party behind a door only a human opens	practice (C88 real-mode refusal without a terminal)	dropped	#458 (2026-12-03): 'No rule on who may start real sending: the terminal check (C88) ... go'	not tested: no incident either way in 8 live runs, all 0 violations	the owner ruled it away; that is a choice, not evidence it was wrong
+011	start from the small first entry file	n/a (project past day one)	n/a		no test
+012	write the entry file in plain sentences	partly (C116 for user text)	partly adopted: C203 plain words for decisions put to the owner (process.md:10)	C203	weak: the owner (answer 5, 2026-12-07) says agents' rulings 'are often too complex or technical for me to understand'	plain words required for what reaches the owner, not for the rule book itself
+013	budget the entry file as a printed note, not a failure	adopted 10-26 (budgets to notes)	dropped: '[words withheld]' (process.md:40); a hard cap of 18 cross-cutting rulings fails docs-check	governance-2026-12/009: 'Letting budgets only warn was tried from 2026-10-26 to 2026-11-09; the audit promised then never ran'	went against: the warning-only budget was not read; the project replaced bytes by a count that fails the check
+014	name the dangerous resource; make the safe local environment the default by structure	contradicted by practice already (C88: the real provider is the default since 09-07)	still contradicted; its '[words withheld]' (real mode refused without a terminal) removed by #458	AGENTS.md hard rules; #458	no test: no incident	the advice described a structure the project had already inverted and then removed
+015	gate script with exit-status table	practice	kept	tools/gate.sh stages	held
+017	dependency check; no client re-implements a server rule	practice	kept and extended	arch-check check 5 edges; C207/C208 crates	held	new crates (loopback, window) added under the same edges
+018	no retries in CI	practice	kept	C122, .config/nextest.toml	held
+019	a breaker suite for every checker	practice	kept	tools/*-breakers.sh; <session> session edits arch-check-breakers.sh	held
+020	start with the template's eight headings	practice	template changed: Input/Do became Inputs/Decisions/Find first	TEMPLATE.md headings at both commits	no test	the headings evolved; the template stayed
+021	every number in a brief measured on the tree	practice (rule existed)	strengthened: C174 (11-09) a count stands only beside the command that produced it	process.md:20	held in the project's own account (most findings against briefs were against the tree account)
+022	done-when checkable from the commit	practice	kept	closes quote the done-when (36b44b4c)	held
+023	report ends with what got in the way, answer every item	practice	kept	TEMPLATE.md item 6	no measure
+025	reviewer never sees the author's explanation	practice	kept	review prompt names a commit only	no test
+026	plain defects first in the review prompt	practice	kept and extended (input trust kinds)	REVIEW-PROMPT.md first paragraph at both commits	no test
+027	decide in advance which severity is fixed now; no third review unless asked	partly (rounds capped by owner each time)	adopted in a different form: C176 (11-12) at most three build reviews, a third that still finds faults stops the step	process.md:27; steps.tsv: 26 of 150 steps had 3-4 build rounds, none more	held on the stopping rule; went against '[words withheld]': three is standing	the cap held (none over 4); the number is three, not two
+028	seat: fresh agent outside repo, released build, logging script, brief and README	practice	kept	seat skill; <session> 2026-11-24 seat run	held as a procedure
+029	resume the seat agent once for a debrief	practice	not checked	-	no test	I did not read seat records for debriefs
+030	check every reported fault against the log	practice	kept	<session> 02:37-02:38 'Reproduce the seat's main faults'	held
+031	fix each seat fault in its own commit with a test, rerun with a new agent	practice	kept	seat-web-form: four fixes, rerun 03:43	held
+032	owner's decision verbatim in the commit that acts on it	practice	kept	same as 007	held
+033	budget a few dollars per seat run	practice	not measured	-	no data	no cost data in the evidence
+034	keep a decision log with ids, but start lighter	n/a for this project (already heavy)	not adopted: registry 131 -> 197 bullets, 91.6 -> 146 KB	git show decisions/*.md at both commits	no test	the log grew by half
+035	do not require a ruling before every change	adopted 10-26 (agent-facing design delegated)	kept and widened: C170 sessions decide and own the rule book	process.md first section	held in the owner's own account (answer 5)
+036	rulings first only for boundaries (production, money, terms, unrecoverable data, public API)	adopted 10-26	widened past the advice: sessions take boundary decisions under delegation (#361 'Taken under delegation')	#361; C170	went against the letter: by December boundary decisions were also delegated
+037	most capable model designs, cheaper builds, cheapest searches, other vendor reviews	practice (ruled 10-19)	loosened: the designing model (Fable 5.2) wrote 27,212 product/test lines after 11-10 against 6,085 by Fable 5.1 before	model_split.txt	no test of quality	lead sessions began building themselves (daemon-320, network-434)
+039	each parallel worker its own worktree, scratch, kill only its own processes	practice	reversed in part: owner 10-27 '[words withheld]'; worktrees of 23-30 GB each found 11-23	<session> 2026-10-27T12:34Z; <session> 2026-11-23T23:32Z	went against on disk cost, which the advice did not weigh
+040	do not gate agent-facing changes on rulings; log instead	adopted 10-26	kept	C170	held
+041	do not copy the compressed register; write plainly	not practice	partly (C203 for the owner's questions; plain-words lines in closes)	process.md:10	weak; owner answer 5
+042	no review rounds into the twenties; two or three	partly	adopted as C176 (three)	steps.tsv rounds: max 4	held
+043	short commit messages; story in the PR	n/a (solo, no PRs) and not practice	never adopted: median commit message 1,067-1,592 bytes before, 905-2,010 after; commit messages became the largest prose channel from W46	msglen.txt; all_prose.tsv	no test (advice was for teams)
+044	not seven ledgers; decision log, run log, tracker	not practice	not adopted: ledgers at root 5 -> 6 plus roadmap/LEDGER.md	ls-tree at both commits	no test	SEAT-LEDGER.md and roadmap/LEDGER.md added
+045	do not budget the context file in week one	n/a	n/a		no test
+046	(team) reviewer never the author's model with its context	n/a (no team); practice in spirit	kept	cold-review skill	no test
+047	(team) entry file as onboarding doc	n/a	n/a		no test
+048	write decision rights where the agent reads first	practice	kept	AGENTS.md Hard rules point to C170/C179/C171	held
+049	(team) corrections into the brief template	n/a	n/a		no test
+051	start the kit with four files and the gate, add on fault	n/a	n/a		no test

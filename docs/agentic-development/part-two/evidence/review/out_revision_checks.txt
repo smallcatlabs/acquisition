@@ -1,0 +1,11 @@
+serious marks since 11-09: 46 Counter({'build': 31, 'fixes': 14, 'design': 1})
+survival at 30 days: all 69.3%, fix rounds 68.8%, all less fix rounds ~69.4% (78294 lines), builds 78.8%
+typed unpasted in range: 934 with a review word: 66 of which before 11-09: 33
+pasted or relayed in range: 35 looking like a review answer: 0
+week 2026-W44 briefs+reviews 2.01 MB
+week 2026-W45 briefs+reviews 1.27 MB
+week 2026-W46 briefs+reviews 0.22 MB
+week 2026-W47 briefs+reviews 0.21 MB
+week 2026-W48 briefs+reviews 0.54 MB
+week 2026-W49 briefs+reviews 0.34 MB
+week 2026-W50 briefs+reviews 0.10 MB

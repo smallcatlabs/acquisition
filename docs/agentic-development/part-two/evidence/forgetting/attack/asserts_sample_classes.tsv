@@ -1,0 +1,13 @@
+hash	net_assert_lines	class	reason (one line)
+771eb616	-101	consolidation, holders named	tests folded into the wire table; each retirement names its row
+8e02bd58	-9	own addition reverted	a refusal added in a fix round taken back out
+fff1881b	-2	feature removed (owner's choice)	tick boxes and their pins go
+a5daa7d1	-3	consolidation	a second route for account refusals removed; one maker
+fd7fc5fb	-71	feature removed (owner)	main account backed out
+015ccce1	-53	consolidation, holders named	token tests become one table through the door
+011e819b	-3	rewrite	weights read once by one function
+320f9e6a	-4	consolidation, holders named	fault-marker tests through the door
+60cb22e7	-2	consolidation	pin moved to the login scenario
+6934d92c	-14	rewrite (tighter tie, looser band)	sizes read from one table; a size holds within a quarter of the stated number
+5c69a099	-2	rewrite	writer split into its own type
+fafa4969	-6	LOOSENED, no replacement	six wall-clock upper bounds removed (C137); "A return of that shape now shows as a printed time, not a red test"

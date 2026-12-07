@@ -1,0 +1,19 @@
+GRANT
+  in flight >=1 n= 9 hours=   67 commits= 211 commits/h=3.13 median/abs=4.39
+  in flight 0   n=0
+  batch msg     n= 7 hours=   40 commits= 208 commits/h=5.16 median/abs=4.77
+  no batch msg  n= 2 hours=   27 commits=   3 commits/h=0.11 median/abs=0.13
+  in flight >=2 n= 4 hours=   21 commits= 122 commits/h=5.77 median/abs=4.77
+no grant
+  in flight >=1 n=64 hours=  385 commits= 495 commits/h=1.29 median/abs=0.74
+  in flight 0   n=23 hours=  186 commits=   5 commits/h=0.03 median/abs=0.00
+  batch msg     n=31 hours=  197 commits= 155 commits/h=0.79 median/abs=0.25
+  no batch msg  n=56 hours=  373 commits= 345 commits/h=0.92 median/abs=0.45
+  in flight >=2 n=34 hours=  205 commits= 267 commits/h=1.30 median/abs=1.30
+
+non-grant absences with in-flight >= 2 AND batch message: n=14 hours=  103 commits=  87 commits/h=0.85 median/abs=1.26
+
+grant absences:
+
+top non-grant absences by commits:
+

@@ -1,0 +1,25 @@
+hash	rem_pt	class	who_started	reason (one line)
+b2c9dd6e	40	rewrite	session (step r5 under owner's 10-27 grant)	hand lists replaced by one generated list
+55d15697	6621	move	session (t4, owner-ordered test-shape look)	inline test modules moved byte for byte; 129 tests before and after
+d9f33157	8574	move	same	same, plan crate
+e9b8c40e	15120	move	same	same modules moved again (rename-aware: -6 lines)
+c45b4c19	46	rewrite	session (#146)	one test retired for a table test that holds every old case
+a2f67417	416	rewrite	session (4-0 brief)	door lifecycle rewritten as a state machine; no user-facing word changes
+fe331c45	610	rewrite	session (t5)	rails tests rewritten through the door, each keeping its name
+983a88c7	156	rewrite	session (t5)	harness duplicates merged
+709f23e0	77	rewrite	session (transport seam)	client moved behind a seam
+a91658a5	92	rewrite	session (transport seam)	deadline race moved; behaviour kept
+f562ca83	234	rewrite	session (4-full step 5)	answer rows become cards
+4c93aa5f	100	rewrite	session (#216, governance audit)	checks tightened; one test renamed and widened
+6f03e67e	2396	move	session (#203)	main.rs split into files, items moved whole
+1ee23513	808	rewrite	session (4-full step 6.5a)	Refresh page replaced by Stash tabs and Characters; route `refresh` answers 404
+9ca22041	919	let go	owner (concern raised; a pasted session analysis named the item; "Yes, strip it")	closed-for-good state removed
+cd4c96c1	1108	let go (text)	owner-ordered sweep (#293), session named items	history taken out of code comments
+4ac04110	2139	let go (text)	same	same, search crate
+be588b1b	271	rewrite	session (form-rides brief)	marks shown only where a fate is not exact
+943576cd	441	rewrite	session (form-rides brief)	site box moved into the bar; golden cut moved
+86a63c9f	447	rewrite	session (form-landing brief)	landing rule; jobs page's realm/league fields and PlaceLinks gone
+a09bdbdb	125	let go (own addition)	session, on a review finding	re-key added in the same step removed
+179b790f	735	rewrite	session (window W3)	hand-written form replaced by one made from the capture; old shapes gone
+90746763	110	rewrite	session (window W5)	card sections replaced by blocks
+7196902e	31	let go (own addition)	session, on a review finding, under the 12-07 grant	a printed promise removed, not qualified

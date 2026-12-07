@@ -1,0 +1,33 @@
+id	class	removed_lines_product_tests	removed_lines_rulings_entry_road
+R01	self-study proposal (owner ordered the look)	0	369
+R02	self-study proposal (owner ordered the look)	11	0
+R03	self-study proposal (owner ordered the look)	0	14
+R04	self-study proposal (owner ordered the look)	4462	0
+R05	session on a review finding (origin not traced)	219	0
+R06	owner answering a session	210	1
+R07	session alone	160	0
+R08	self-study proposal (owner ordered the look)	0	952
+R09	owner unprompted	1963	5
+R10	session alone	290	0
+R11	owner unprompted	0	12
+R12	owner unprompted	1088	0
+R13	self-study proposal (owner ordered the look)	9028	142
+R14	owner unprompted	0	11
+R15	self-study proposal (owner ordered the look)	180	60
+R16	owner answering a session	63	0
+R17	session alone (inside an owner-ordered sweep)	56	0
+R18	owner answering a session	0	0
+R19	self-study proposal (owner ordered the look)	0	100
+R20	owner unprompted	0	14
+R21	self-study proposal (owner ordered the look)	0	130
+R22	session alone	238	0
+R23	session alone	93	0
+R24	session alone	676	3
+
+class	events	removed_lines_product_tests	removed_lines_rulings_entry_road
+self-study proposal (owner ordered the look)	9	13681	1767
+session alone	5	1457	3
+owner unprompted	5	3051	42
+owner answering a session	3	273	1
+session on a review finding (origin not traced)	1	219	0
+session alone (inside an owner-ordered sweep)	1	56	0

@@ -1,0 +1,48 @@
+item	sub	what the faulty test, check or tool protects
+001	TOOLING	research sheet for the owner's trade-site sittings
+010	TOOLING	research sheet for the owner's trade-site sittings
+012	TOOLING	session-close skill (process)
+018	TOOLING	test hygiene: temp directory cleanup after a panic
+019	TOOLING	mutation-run comparison script
+023	TOOLING	spike measurement rig
+024	TOOLING	test hygiene: elapsed-time bound in a test
+025	TOOLING	build-name digest of the build (reproducible build identity)
+026	GGG-GUARD	arch-check holding the single HTTP client (invariant 1)
+027	GGG-GUARD	arch-check holding the single HTTP client (invariant 1)
+028	GGG-GUARD	check 15 / review row: a send could bypass admission and the gate (invariant 1)
+029	TOOLING	test hygiene: elapsed-time bound in a test
+030	USER-GUARD	web page count output isolation, held by tests
+034	TOOLING	road tool
+038	GGG-GUARD	timer check: an independent send deadline (C161, invariant 1)
+042	TOOLING	build-name digest test
+043	DOC	module doc omits a condition the code has
+045	TOOLING	spike measurement rig
+049	USER-GUARD	task predicates checking MCP answers an agent reads
+050	GGG-GUARD	test harness's token-endpoint fixture can lose an unexpected request
+054	USER-GUARD	apply keeps waiting through a reset, as a client sees it
+055	TOOLING	road tool
+057	GGG-GUARD	journal teardown: the contract oracle for what is sent to GGG left unread
+060	GGG-GUARD-WEAK	live first-contact checklist ordering (gate before push, daemon lifetime)
+064	GGG-GUARD	tokio timer check under an alias (door's clock accounting)
+067	GGG-GUARD	the no-probe exempt route set (which routes may send without a HEAD probe)
+068	GGG-GUARD-WEAK	rate-limit window divisor leaking into in-process tests
+069	USER-GUARD	window scroll strip reachable by a user
+070	TOOLING	retired-line checker (governance)
+072	USER-GUARD	list paging memory bound (daemon memory under a large queue)
+073	USER-GUARD	release smoke test of the archive a user downloads
+076	TOOLING	live-run driver's cleanup of the owner's stored policy
+077	USER-GUARD	trade translation presence check for a current game line
+078	DOC	two doc comments contradict on restart replay
+079	TOOLING	test hygiene: daemon left running after a test
+080	TOOLING	window bar measurement rig
+081	GGG-GUARD	refresh-token session generation assertions retired without holder
+084	USER-GUARD	backup and restore of the player's documents under a concurrent refresh
+085	TOOLING	spike measurement rig
+086	TOOLING	window bar measurement rig
+087	TOOLING	build-name digest test
+088	TOOLING	live-run driver lacks regression tests
+089	TOOLING	cold-review skill exemption (process)
+090	TOOLING	live-run driver's restoration lifecycle
+091	TOOLING	session-close skill (process)
+093	TOOLING	research sheet for the owner's trade-site sittings
+097	TOOLING	spike measurement rig

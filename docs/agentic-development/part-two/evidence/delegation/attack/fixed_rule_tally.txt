@@ -1,0 +1,3 @@
+P1 54 - 5 (9%, ~0.30/agent-h)  his 7 (13%, ~0.42/agent-h)  session 35 (65%, ~2.12/agent-h)  unclear 7 (13%, ~0.42/agent-h)
+P2 41 - 5 (12%, ~0.45/agent-h)  his 10 (24%, ~0.91/agent-h)  session 19 (46%, ~1.72/agent-h)  unclear 7 (17%, ~0.63/agent-h)
+P3 35 - 8 (23%, ~0.63/agent-h)  his 10 (29%, ~0.78/agent-h)  session 13 (37%, ~1.02/agent-h)  unclear 4 (11%, ~0.31/agent-h)

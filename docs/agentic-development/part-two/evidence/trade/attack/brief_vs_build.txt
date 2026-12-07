@@ -1,0 +1,11 @@
+unmatched briefs (no build review under the same key): {'before': 36, 'after': 23}
+
+before: 56 briefs with build reviews; spearman(bytes, rounds) = 0.31; spearman(bytes, P0-P2) = 0.13; spearman(bytes, round-1 P0-P2) = 0.09
+  <6K: n=16 rounds mean 1.38 median 1.0; P0-P2 mean 1.31 median 1.0; share with >=3 rounds 0.00; round-1 P0-P2 mean 1.12
+  6-8K: n=6 rounds mean 1.67 median 2.0; P0-P2 mean 4.00 median 4.5; share with >=3 rounds 0.00; round-1 P0-P2 mean 3.00
+  >8K: n=34 rounds mean 1.94 median 2.0; P0-P2 mean 1.44 median 1.0; share with >=3 rounds 0.12; round-1 P0-P2 mean 1.12
+
+after: 59 briefs with build reviews; spearman(bytes, rounds) = 0.18; spearman(bytes, P0-P2) = 0.11; spearman(bytes, round-1 P0-P2) = 0.11
+  <6K: n=7 rounds mean 1.57 median 1; P0-P2 mean 1.29 median 1; share with >=3 rounds 0.14; round-1 P0-P2 mean 1.00
+  6-8K: n=51 rounds mean 1.86 median 2; P0-P2 mean 2.08 median 1; share with >=3 rounds 0.25; round-1 P0-P2 mean 1.43
+  >8K: n=1 rounds mean 1.00 median 1; P0-P2 mean 7.00 median 7; share with >=3 rounds 0.00; round-1 P0-P2 mean 7.00

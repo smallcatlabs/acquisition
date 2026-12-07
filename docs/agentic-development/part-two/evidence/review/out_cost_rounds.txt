@@ -1,0 +1,5 @@
+reviewed commit -> answer committed	n=418	median=4 min	p25=3	p75=7	share<=30min=97%	share>6h=0%
+round N commit -> round N+1 commit (all)	n=171	median=12 min	p25=9	p75=18	share<=30min=87%	share>6h=1%
+  ... rounds added before 11-25	n=129	median=12 min	p25=9	p75=17	share<=30min=90%	share>6h=1%
+  ... rounds added from 11-25	n=42	median=14 min	p25=6	p75=27	share<=30min=76%	share>6h=2%
+  ... rounds added from 12-03	n=16	median=9 min	p25=4	p75=22	share<=30min=94%	share>6h=0%

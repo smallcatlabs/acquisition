@@ -1,0 +1,25 @@
+hash	date	rem_pt	add_pt	subject
+b2c9dd6e	2026-10-27T09:57	40	140	kinds: one list of the kinds a client may submit, read by every surface
+55d15697	2026-10-30T07:03	6621	6605	store: the inline test modules move beside their files, unchanged
+d9f33157	2026-10-30T07:04	8574	8535	plan: the inline test modules move beside their files, unchanged
+e9b8c40e	2026-10-30T07:48	15120	15143	store, plan: the unit tests leave `src/` for `unit/tests/`
+c45b4c19	2026-10-31T08:43	46	108	daemon: the retry word takes the declared shell, its cases the one table (#146, Do 3)
+a2f67417	2026-10-31T12:35	416	1719	client: the door as a machine, its driver, and c86's wait retired (roadmap/briefs/4-0-door.md)
+fe331c45	2026-10-31T23:31	610	628	daemon tests: the rails through the door (t5-r5b)
+983a88c7	2026-11-01T00:29	156	88	daemon tests: the harness's duplicates are one, and the exempt-route set has one source under a check (t5-r5c)
+709f23e0	2026-11-01T21:33	77	411	daemon: the transport seam, the one client behind it (transport seam step 1, Do 2)
+a91658a5	2026-11-02T08:16	92	348	transport seam step 3, Do 1: the send's deadline on the choke point's clock (roadmap/briefs/transport-seam-3.md)
+f562ca83	2026-11-08T12:41	234	1355	web: the answer page's rows are cards by default, the item page one card
+4c93aa5f	2026-11-10T15:45	100	151	network: a second HTTP path fails a check or a test (#216)
+6f03e67e	2026-11-11T06:56	2396	2471	mcp: main.rs splits into the tool table, its arguments and how an answer is told (#203)
+1ee23513	2026-11-18T08:26	808	1508	web: "Stash tabs" and "Characters" replace "Refresh", each a page of places (4-full-1-step6-places)
+9ca22041	2026-11-18T20:35	919	386	network: C190 loses its closed-for-good state; a closed route's cooldown doubles to a cap and stays (#291)
+cd4c96c1	2026-11-20T19:31	1108	989	store, verbs, client, protocol, transport: history out of the comments, and the plan's three version ledgers (#293 cut 5, batch 1)
+4ac04110	2026-11-20T20:17	2139	1908	search: history out of the comments, the generated tables' headers with their generators (#293 cut 5, batch 4)
+be588b1b	2026-11-23T09:13	271	390	web: a fate is said where it is not exact (4-full-1-form-rides, Decision 2)
+943576cd	2026-11-23T09:21	441	298	web: the site box in the search form's bar, and the golden's cut from the bar (4-full-1-form-rides, Decisions 5 and 7)
+86a63c9f	2026-11-23T10:52	447	1822	web: the landing rule — every leaving request carries its page as `from` and leads back to it (4-full-1-form-landing)
+a09bdbdb	2026-11-28T10:44	125	375	next-b6: a job keeps the name it was submitted under; a file name is taken case aside
+179b790f	2026-11-29T19:04	735	1645	window: the search form is the trade site's filters, made from the capture
+90746763	2026-12-01T10:32	110	418	window: the card is the picked item's panel, drawn by kind and frame
+7196902e	2026-12-07T10:11	31	42	trade-rows: a lack is read at nothing, the band's enchant by its one spelling (#47, #309)

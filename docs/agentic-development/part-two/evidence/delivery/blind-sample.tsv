@@ -1,0 +1,41 @@
+unit	date	text_for_reader	your_class	your_meets	your_reason
+gate-321	2026-11-24	gate-321: closed — the gate says when an excluded mutant's line has moved or its code changed (C200, closes #321)			
+56-frame-internals	2026-11-04	56-frame-internals, the night run's sixth (`briefs/56-frame-internals.md`; C47, C85; built at the owner's word of 2026-11-04, `trigger:gui` waived; an Opus session worker): #56's internal items. `FrameReader` holds the buffered reader, the bound, the partial line and the discard flag, so a read dropped by a `select!` resumes its line whole; `read_frame` gone, the daemon's connection loop and the c			
+desktop-window-w2b	2026-11-29	roadmap: W2b closed; the window meets the spike's bar over the owner's stash			
+process-232	2026-11-10	close: process-232, every migrated issue states its own brief			
+daemon-449	2026-12-02	daemon-449: closed — a session's id is a plain value, and the by-name index writes are gone (closes #449)			
+process-347	2026-11-27	process-347: closed — ten daemon rulings shed the sentences that said how the code keeps them (closes #347)			
+window-412	2026-12-02	window-412: closed — the desktop window has been launched on Windows, in Edge (closes #412)			
+frontends-480	2026-12-07	frontends-480: closed — a login makes both of its account's files, and a window with no league says what the store holds and the first step (closes #480)			
+frontends-260	2026-11-27	frontends-260: closed — a minted id PowerShell quotes reads in a golden as any other, and the gate shows it on every platform (closes #260)			
+4-full-1-step6-grouped	2026-11-19	roadmap: step 6.5b closed — the grouped table			
+87-gate-refuses	2026-10-28	#87 the gate refuses: a set fixture switch, a tree its stages changed, a test spawn past the isolation list			
+frontends-408	2026-12-07	frontends-408: closed — on Windows the default browser opens at the address whole, seen at a desktop (closes #408)			
+4-full-1-step6-check	2026-11-12	close: 4-full-1-step6-check, the browser-driven check in the gate (#267)			
+frontends-433	2026-12-01	frontends-433: closed — acq-desktop asks the browser it started to end before it kills it, and leaves no copy of it on macOS (closes #433)			
+44-folder-once	2026-11-04	44-folder-once, the night run's fourth (`briefs/44-folder-once.md`; C1, P4; built at the owner's word of 2026-11-04, `trigger:consumer` waived; a Sonnet session worker): the store's `FOLDER_TAB_TYPE` and `is_folder_type`, GGG's grouping tab said once; every consumer asks it (the plan's two private constants gone, the plan's skips, the search's tabs, the verbs' refresh, the daemon's queue, the CLI'			
+process-470	2026-12-06	process-470: closed — the road is an order of issue numbers and nothing else (closes #470)			
+94-journal-path	2026-10-28	#94 the rails status carries the journal's path as its own field: C152, `journal_path` present whenever a journal is configured, the failure's words naming no path; the diagnosis redacts every journal it was told about, the daemon's field and this shell's knob; `ACQ_JOURNAL` read absolute; the CLI's rails line names a journal not written by its path			
+t5-r5a	2026-10-31	t5 round 5a, the refresh and the bearer as scenarios (#141 round 5a; round 5 split into 5a, 5b and 5c at the brief's commit, the design's §4): what the token endpoint answers is one table through the door (`c158_the_token_table_through_the_door`, eight rows: a script of token answers, the checks a frontend sends and what each is answered, the rails' marks through `DaemonStatus`, the journal with i			
+map-before-seam	2026-10-30	map-before-seam, #65 and #134, group A of the owner's 2026-10-30 open-issues review: the 39 "Decisions as recorded" blocks cut to each file's mechanism under `# Rulings held here`, a ruling cited by id; the five `CONTEXT invariant` cites read as `AGENTS.md` invariants; #65's single lines fixed, and eight more docs found stale corrected to the code; the eight research scripts under `search/` (three			
+process-241	2026-11-10	close: process-241, CI reports a Claude committer on main (C186)			
+4-full-1-step6-spike	2026-11-12	close: 4-full-1-step6-spike, the window script holds the table in the owner's Brave (#264)			
+hindsight-2	2026-12-03	close: stage 2 of hindsight, ordered plans that a budget cuts			
+4-full-1-step6-count	2026-11-11	close: 4-full-1-step6-count, the count beside each search's button (#245)			
+cut-293-3	2026-11-20	roadmap: #293 cut 3 closed — no order comes from the query			
+t2	2026-10-29	t2, #138, the gate trims and the real-time waits: the doc stage leaves the local full gate for the Linux gate's `doc` job (`--only doc` kept); `fixtures` retired, the unset before every stage holding it; `artifacts` kept, not retired, the review having shown `features` holds feature-graph equality and `artifacts` executable equality (a profile split, a binary crate with no integration-test target)			
+4-full-1-form-index	2026-11-23	4-full-1-form-index: closed — the language's words are read on a page, its index linked from the query box (closes #183)			
+process-220	2026-12-02	process-220: closed — the governance rebuild is re-measured: the guard holds, the road is a tenth its size, and P1 marks doubled (closes #220)			
+83-mcp-trim	2026-10-27	#83 the MCP surface trimmed			
+tree-answers	2026-11-28	tree-answers: closed — a search can be told where to look, and every place is counted in one pass (closes #362)			
+156-facts-blocks	2026-11-04	156-facts-blocks, the answer-facts group's round 4 (the map's S3; C118 as amended and C162; `briefs/156-facts-blocks.md`, cut three times under two cold reviews, the JSON shape and the text's words the session's agent-facing design, listed here for the owner's re-read; built by a parked Opus worker handed the brief by message, the owner's experiment of 2026-11-03): the plan crate's `listing::Facts			
+daemon-261	2026-11-11	close: daemon-261, a job becomes terminal in one place, held by the compiler			
+175-one-test-clock	2026-11-05	175-one-test-clock (`briefs/175-one-test-clock.md`; C122, C47, C154, P4; built at the owner's word of 2026-11-05, his acceptance of the issue's proposal, the knob in release binaries included; an Opus session worker): every process a test spawns reads one instant. `acquisition_store::now()` reads `ACQ_NOW` (whole seconds, once per process; a malformed value refused at the start of `acq`, `acq-mcp`			
+151-stuck-verdict	2026-11-01	151-stuck-verdict, the daemon's one clock and the stuck verdict (#151; `briefs/151-stuck-verdict.md`, cut three times under cold reviews; C160 the owner's word of 2026-11-01, "yes to all", its words narrowed at the first review and qualified at the second under his grant of that day): every tokio timer in the daemon's production sources sleeps through its one `Clock` (the sleep kind's slices, the 			
+desktop-window-w5	2026-12-01	close: W5 of the read-only window, the item card in the game's order			
+daemon-178	2026-11-11	close: daemon-178, the daemon's refusals speak the request's words and each frontend adds its way on			
+search-382	2026-12-02	search-382: closed — the fields a reader starts from name the totals, and a corpse's level row says Monster Level (closes #382, closes #422)			
+desktop-window-w4c	2026-12-01	close: W4c of the read-only window, searches added, named and closed			
+125-windows-red	2026-10-29	#125 the Windows gate red on `main`, and Dependabot's first six PRs: the red's two causes in the tests, not the product (four diagnosis tests asserting a Unix path spelling, two test-only items whose one caller is Unix's), red since `f305248a`; #120's cargo group on `main` with what it broke (rmcp's `ServerInfo` renamed, `chacha20` off its yanked release, getrandom 0.4's features compiled into `ac			
+4-0-spike	2026-10-31	4-0 step 3, the parking-clock spike (#147 step 3; one day, on its branch, nothing on `main` but the brief's Answer): `ParkingClock` behind the daemon's `Clock` drives the 429 hold through the daemon in virtual time, the same three sends in the same order as the system clock's 61 s, in 4 ms; the design's door count ("sleepers equal the tasks the door knows wait") is refuted, right with one task par			
+daemon-320	2026-11-24	daemon-320: closed — the weekly's seven missed mutants are caught or out of scope, and the build's cold review is saved whole (closes #320)			

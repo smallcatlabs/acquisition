@@ -1,0 +1,36 @@
+hash	author_date	subject	d_tests	d_arch	d_gate	d_hooks	d_workflows	d_breakers	d_breaker_files	d_skills	d_rulings	d_tool_files
+5d434a2727	2026-10-27T08:44:11-05:00	daemon: the list is this daemon's work and what it restored, nothing between	-1	0	0	0	0	0	0	0	0	0
+e91da86b3d	2026-10-29T06:24:15-05:00	tools: census.py and notes-check.py deleted, the pricing slice's reads done (#89)	0	0	0	0	0	0	0	0	0	-2
+8dae890a48	2026-10-29T06:25:02-05:00	tools: windows-checks.ps1 deleted, the platforms study closed (#89)	0	0	0	0	0	0	0	0	0	-1
+4b54e8c763	2026-10-29T23:10:22-05:00	gate: the doc stage leaves the local full gate for the Linux gate's doc job	0	0	-1	0	0	1	0	0	0	0
+6e7610c649	2026-10-29T23:11:34-05:00	gate: the fixtures stage retired; the unset before every stage holds its property	0	0	-1	0	0	-3	0	0	0	0
+7177329c2f	2026-10-29T23:13:03-05:00	gate: the artifacts stage retired; features holds the artifact property at its cause	0	0	-1	0	0	0	0	0	0	0
+c520c88edd	2026-10-30T07:49:02-05:00	digest, docs-check, no_ids: back to their fc7a98f7 form	0	0	0	0	0	-1	0	0	0	0
+771eb616ef	2026-10-31T19:42:20-05:00	daemon tests: the rest of the families, the wire twins and the retirements (t5-r3)	-13	0	0	0	0	0	0	0	0	0
+015ccce131	2026-10-31T22:30:46-05:00	daemon tests: the door's additions and the token table (t5-r5a)	-6	0	0	0	0	0	0	0	0	0
+34c4f4bc80	2026-10-31T22:35:03-05:00	daemon tests: bearer.rs through the door (t5-r5a)	-2	0	0	0	0	0	0	0	0	0
+971d764217	2026-10-31T23:19:09-05:00	daemon tests: the door's real-named mode, live sessions and the admission table (t5-r5b)	-9	0	0	0	0	0	0	0	0	0
+92bd081632	2026-10-31T23:25:04-05:00	daemon tests: the restored rows, the queue file and the restores through the door (t5-r5b)	-3	0	0	0	0	0	0	0	0	0
+fe331c4516	2026-10-31T23:31:03-05:00	daemon tests: the rails through the door (t5-r5b)	-2	0	0	0	0	0	0	0	0	0
+bb10f0fd8a	2026-11-01T00:09:07-05:00	daemon tests: the apply fan-out, the auth wait, route knowledge, malformed listings and the quote through the door (t5-r5c)	-1	0	0	0	0	0	0	0	0	0
+24052df03c	2026-11-01T22:33:55-06:00	transport: the one HTTP client in its own crate, check 5's edges, check 13 retired (#160)	0	-1	0	0	0	5	0	0	0	0
+60cb22e796	2026-11-04T22:58:54-06:00	daemon: the login wait's broken-queue read is pinned through the login (roadmap/briefs/102-queue-leftovers.md, item 4)	-1	0	0	0	0	0	0	0	0	0
+69602ff14f	2026-11-11T10:53:13-06:00	decisions: the main account backed out, ACQ_ACCOUNT declined, and a job names its account among several (#246)	0	0	0	0	0	0	0	0	-1	0
+fd7fc5fb1c	2026-11-11T10:57:59-06:00	frontends: back out the main account (#246)	-4	0	0	0	0	0	0	0	0	0
+e9bcae0712	2026-11-18T20:04:10-06:00	network-288 fix round 1: a parent is held with its children, and nothing held for good promises a start (C190)	-1	0	0	0	0	0	0	0	0	0
+9ca22041a8	2026-11-18T20:35:43-06:00	network: C190 loses its closed-for-good state; a closed route's cooldown doubles to a cap and stays (#291)	-2	0	0	0	0	0	0	0	0	0
+27d5286b8c	2026-11-20T09:36:33-06:00	network: a quote over a closed route gives no estimate (C190, #293 cut 4)	-2	0	0	0	0	0	0	0	0	0
+24d60fea08	2026-11-20T09:49:42-06:00	cli: `acq dash` is its JSON snapshot alone; the terminal dashboard and ratatui go (#293 cut 2)	-1	0	0	0	0	0	0	0	0	0
+c140f64f40	2026-11-20T12:16:33-06:00	store, plan, cli: a stored shape older than the release is refused, never migrated (#293 cut 1)	-3	0	0	0	0	0	0	0	0	0
+51f2e4f9b7	2026-11-26T23:18:33-06:00	process: the seven rulings a hook, a gate stage or a workflow holds retire to their holders (#337)	0	0	0	0	0	0	0	0	-7	0
+c40c4569d8	2026-11-27T11:07:55-06:00	daemon: ten rulings retire to the tests that hold them (#340)	0	0	0	0	0	0	0	0	-10	0
+65fd28c8bf	2026-11-27T11:38:56-06:00	search: twelve rulings retire to the tests that hold them (#343)	0	0	0	0	0	0	0	0	-12	0
+459dbba461	2026-11-27T11:40:44-06:00	trade: three rulings retire to the tests that hold them (#343)	0	0	0	0	0	0	0	0	-3	0
+69e509b7cf	2026-11-27T12:45:55-06:00	pricing: four rulings retire to the tests that hold them (#345)	0	0	0	0	0	0	0	0	-4	0
+be45385349	2026-11-27T12:48:04-06:00	plans: five rulings retire to the tests that hold them (#345)	0	0	0	0	0	0	0	0	-5	0
+29a0131372	2026-11-27T12:50:33-06:00	store: eight rulings retire to the tests that hold them (#345)	0	0	0	0	0	0	0	0	-8	0
+6e839064d4	2026-11-27T12:51:18-06:00	frontends: C163 retires to the list its walk reads (#345)	0	0	0	0	0	0	0	0	-1	0
+6e37a5e4a5	2026-11-27T12:52:02-06:00	network: C17 and C161 retire to the limiter's doc and the seam's tests (#345)	0	0	0	0	0	0	0	0	-2	0
+a5daa7d10b	2026-12-02T01:00:49-06:00	verbs: an account that cannot be picked has one maker, the frontend's door, and a job meets it too (part of #300, #339, #374)	-1	0	0	0	0	0	0	0	0	0
+c38e66e273	2026-12-06T22:14:23-06:00	road: the road is written by a tool as an order of issues, and the cap, its check and the prune are gone (C180)	0	0	0	0	0	3	0	0	-1	1
+011e819b2b	2026-12-07T12:14:52-06:00	values-2: a weighted group's weights are read once, first, by the weight's rule	-1	0	0	0	0	0	0	0	0	0

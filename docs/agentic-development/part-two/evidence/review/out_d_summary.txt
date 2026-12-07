@@ -1,0 +1,7 @@
+round 1 (builds)	units 246	product +110657/-66208	tests +83213/-27357	tools +7002/-2249	net(prod+test) +100305	net-deletion units 20/206	added code lines checked at +30d 53456, still there 42106 (79%)
+rounds 2+ (fixes)	units 171	product +12592/-5767	tests +16001/-4214	tools +1856/-706	net(prod+test) +18612	net-deletion units 8/142	added code lines checked at +30d 13031, still there 8962 (69%)
+fixes before 11-25	units 129	product +10037/-4465	tests +11068/-2689	tools +1316/-377	net(prod+test) +13951	net-deletion units 6/110	added code lines checked at +30d 13031, still there 8962 (69%)
+fixes from 11-25	units 42	product +2555/-1302	tests +4933/-1525	tools +540/-329	net(prod+test) +4661	net-deletion units 2/32	added code lines checked at +30d 0, still there 0 (0%)
+fixes 11-09..11-24	units 46	product +2697/-1400	tests +2673/-506	tools +548/-125	net(prod+test) +3464	net-deletion units 1/37	added code lines checked at +30d 0, still there 0 (0%)
+builds: n=246 median added 296.5 median removed 63.0 tests share of added 43%
+fixes: n=171 median added 102 median removed 28 tests share of added 56%
