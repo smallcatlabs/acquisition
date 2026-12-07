@@ -270,3 +270,82 @@ headlines leaked from an audit table.
 Where the session wants the owner: his read of the generated "where
 are we" when item 3 lands, and his word before anything touches the
 gate's stages or the count of reviews.
+
+## After the choice, the same day
+
+The owner asked that everything along these lines be done before the
+roadmap's work goes on. Two things were.
+
+**The road** (item 3 above). `roadmap/README.md` is now a fixed head
+and one line per issue that is next, by its number alone: 774 bytes
+where 5,818 bytes of prose stood (C180; #470). Seven issues were
+opened first so every item had a number. The cap, its check, its
+breaker cases, the skill's prune and C214 went with the prose; C214
+stood for one day and was used once. `tools/road.py check` refuses
+any line that is not the head's or a number's, and does nothing else.
+
+It was built three times. First the tool wrote each issue's title
+into the file: the outside review found six faults, five of them the
+writer's (`roadmap/reviews/process-470-c38e66e2.md`). The writer was
+removed and the tool printed the titles instead: the second review
+found three faults, all in the print
+(`roadmap/reviews/process-470-fixes-8b28220e.md`). The print was
+removed, and the third review faulted the one line that then taught
+a command to read an issue; that line went too. Each round was
+answered by taking the faulty part out and patching nothing, and each
+time the part was a copy of what GitHub holds, or a way to it. It is the day's finding met twice more by the session on its
+own work: a view that is kept, or even made, is where the faults are.
+
+**The second rewrite** (item 4 above). A cold Opus agent wrote
+`decisions/store.md` again without seeing it; its file and notes are
+in `rebuild-store/`. By the same one reader:
+
+- All 15 live rulings came back under their ids, with all eight
+  retired lines and the three "Not doing" lines.
+- Of 50 clauses before a *Why:*, 34 came back whole, 11 in part and 5
+  not at all, in 8,903 bytes against 15,221.
+- The writer put its sources at about 45% doc comments in the code,
+  30% commit messages, 10% tests, 10% issues and 5% checks. Five
+  commit messages quote an entry almost whole, all for rulings of the
+  last weeks.
+- The reasons did not come back as the rules did. Of 15 *Why:* lines
+  about nine say what the original says. Six say something else that
+  reads as well: two the writer marked unsure, four it did not. The
+  oldest rulings (C28, C30, C55, C108), which no commit message
+  quotes, lost the most, and C108 lost its third property, the
+  digest, which the code holds and the writer did not find.
+
+**What the two rewrites say together.** A ruling's rule is in the
+tree two or three times: the entry, the doc comment under its id, and
+often the commit that entered it. Its reason is in the entry alone,
+and in the commit message for as long as someone thinks to look. So
+the registry is not rebuilt in place of being amended, which item 4
+had proposed if the second rewrite came back as whole as the first: a
+rebuilt file would carry plausible reasons nobody ruled, and a wrong
+reason is worse than a missing rule, since the next ruling is argued
+from it. The registry stays as it is. A cold rewrite is an audit to
+run when an area is doubted: its misses are the clauses only the
+entry holds, and its additions are what the code does that no entry
+says.
+
+**What is left as it was, on purpose.** The registry's form, the
+count of cross-cutting rulings, `HISTORY.md`, the briefs and the
+saved reviews. None is on a builder's reading path but the rulings a
+file cites, and the measurements found the cost in what each step
+writes, never in what the tree keeps. #468 (comments that retell) and
+#469 (the sealed test) wait as steps.
+
+**The reviews, read again after a second step.** About half of all
+commits are governance alone, and the rulings named most often in
+commit messages are the two that count reviews. The day's first step
+took three outside reviews and a fourth read to learn that it was
+done at the first, and that read proposed a rule for stopping. The
+second step took three as well, and its first two each found real
+faults in what had just been built. So the count is not what cost the
+first step: its fixes were, each the nearest patch, each a new thing
+to fault. C176 already says a round is followed by another only when
+it found something that changes what gets built, and the cold-review
+skill already says to fix by the one rule beneath several findings.
+Nothing is asked of the owner here and no rule is added. What the
+session takes from it is how it answers a round: by what can be
+removed.
