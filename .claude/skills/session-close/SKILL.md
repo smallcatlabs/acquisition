@@ -69,14 +69,22 @@ what it does to the road is C180 (the state file), both in
   the message says the road is unchanged.
 - The road is written whole, with no thought for its cap. Where
   `wc -c roadmap/README.md` is then over the cap `tools/docs-check.sh`
-  prints, the close is committed as it stands, a part of the step
-  (C171, commit and push on green), and the prune is the step's last
-  commit (C214, the prune). Launch a fresh agent with the file's path,
-  the cap and C214's text, and nothing of your own. It removes whole
-  items, done and stale ones first, and never a word from one that
-  stays; it gives an item with no other home an issue before the item
-  leaves; and it reports each item that left and where it lives,
-  which is the prune's message. The gate runs on the pruned tree.
+  prints, the close takes two commits (C214, the prune), in this
+  order:
+  1. Commit the close as it stands, after its own tests and before
+     the gate, which the road alone would fail: it is a part of the
+     step (C171, commit and push on green).
+  2. Launch a fresh agent with the file's path, the cap and C214's
+     text, and nothing of your own. It removes whole items, done and
+     stale ones first, and never a word from one that stays. It takes
+     no open item out of "Next", whose order the road alone holds:
+     where the cap cannot be met without one, it stops, and what is
+     not next is put to the owner. It gives an item with no other
+     home an issue before the item leaves, and reports each item that
+     left and where it lives.
+  3. Run the gate of section 1 on the pruned tree and commit the
+     prune. Its message is the pruner's report and the gate's result,
+     with what its table says was skipped.
 
 A decision in the owner's classes that the step needs or took is filed
 before the close, as C179 (what reaches him) says, and the close says

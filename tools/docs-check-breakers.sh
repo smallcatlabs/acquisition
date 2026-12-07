@@ -104,9 +104,11 @@ run_case 'Ruled'                                                 refuse 'carries
 run_case 'a seat call number'                                    refuse 'carries a call number'   entry "$W" 'a fused read (cli-opus call 26). *Why:*'
 run_case 'a lowercase "ruled first" and a count are no history'  pass   'none carrying a history marker' entry "$W" 'a fused read, ruled first over 3,347 tabs. *Why:*'
 
-echo '== the state file fails over its cap (C180, the state file)'
-pad_state() { printf '\n%s\n' "$(printf 'x%.0s' {1..6000})" >>roadmap/README.md; }
-run_case 'the state file over its cap'                           refuse 'over its cap'            pad_state
+echo '== the state file passes at its cap and fails one byte over (C180, the state file)'
+# The sizes are written out, so a cap moved in the check alone fails here.
+pad_state_to() { local cur; cur=$(wc -c <roadmap/README.md); head -c $(($1 - cur)) /dev/zero | tr '\0' x >>roadmap/README.md; }
+run_case 'the state file at its cap'                             pass   '6000 /    6000 bytes'    pad_state_to 6000
+run_case 'the state file one byte over its cap'                  refuse 'over its cap'            pad_state_to 6001
 
 echo '== the registry: the count of cross-cutting rulings, and a ruling a workflow cites'
 # The ids are built here, so the citation scan of tools/ never reads them.

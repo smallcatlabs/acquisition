@@ -43,11 +43,9 @@ cd "$(dirname "$0")/.."
 fail=0
 
 # ---- 1. the state file's cap (bytes) --------------------------------------
-# Each close rewrites the file and git holds what it said before, so
-# growth past the cap is history or done work left in it. A close may
-# leave it over between two commits of one push (C214, the prune): this
-# check judges the tree it is run on, and the refusal says so, since a
-# line cut before its commit is in no record.
+# Each close rewrites the file and git holds what it said before. A
+# close may leave it over between two commits of one push (C214, the
+# prune): this check judges the tree it is run on.
 STATE=roadmap/README.md
 STATE_CAP=6000
 size=$(wc -c <"$STATE" | tr -d ' ')
