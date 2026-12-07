@@ -96,8 +96,11 @@
 # `other`, on an ambiguous row alone, is the clause's other reading
 # (C119): the fragment the clause would be read the other way, filled
 # as `lands` is, beside `{term}`, the clause's own text, `{forms}`, the
-# line of the stat's forms no sum holds, and `{without}`, its weighted
-# sum with its own line left out against the group's bound. A reading
+# line of the stat's forms no sum holds, `{without}`, its weighted
+# sum with its own line left out against the group's bound, and
+# `{within}`, on a row landing one field's `{bounds}` alone with no
+# `lacked`, the field compared with the clause's bounds and every value
+# within one of a bound read the other way. A reading
 # applies where the clause has every property of the shape it was asked
 # for, and is none elsewhere, as is one holding a placeholder its clause
 # does not fill: the clause, or the weighted sum it is a line of, a
@@ -317,8 +320,8 @@ shape = "minmax"
 disposition = "ambiguous"
 lands = "pseudo.dps_q20{bounds}"
 fields = ["pseudo.dps_q20"]
-note = "the site's figure puts 20 % quality in (t42, 8 of 10 met only so); `pseudo.dps_q20` puts it in the physical range by the q20 defences' rule, within one of the site's own figure at the range's mean, which works from the roll the display has rounded (tests/trade_dps.rs)"
-says = "Damage per second at 20% quality, as the site figures it: within one of the site's own figure, which the display's rounding can move."
+note = "the site's figure puts 20 % quality in (t42, 8 of 10 met only so); `pseudo.dps_q20` puts it in the physical range by the q20 defences' rule, within one of the site's own figure at the range's mean, which works from the roll the display has rounded: equal on 906 of the captures' 1,109 weapons, a half off on 191 and one off on 12 (tests/trade_dps.rs). The figure is that mean times the attacks per second, so it may be off by up to one times the weapon's speed, past one on any weapon faster than one attack a second: no band of a fixed width holds what a bound puts at stake, and the row carries no other reading (#47)"
+says = "Damage per second at 20% quality, as the site figures it: the display's rounding can move it from the site's own figure by up to the weapon's attacks per second."
 
 [[row]]
 key = "weapon_filters.pdps"
@@ -327,8 +330,8 @@ shape = "minmax"
 disposition = "ambiguous"
 lands = "pseudo.pdps_q20{bounds}"
 fields = ["pseudo.pdps_q20"]
-note = "as `weapon_filters.dps` (t41: 347 displayed, 416 at 20 %, meets `min` 400)"
-says = "Physical damage per second at 20% quality, as the site figures it: within one of the site's own figure."
+note = "as `weapon_filters.dps`, its band too (t41: 347 displayed, 416 at 20 %, meets `min` 400)"
+says = "Physical damage per second at 20% quality, as the site figures it: the display's rounding can move it from the site's own figure by up to the weapon's attacks per second."
 
 [[row]]
 key = "weapon_filters.edps"
@@ -349,8 +352,9 @@ shape = "minmax"
 disposition = "ambiguous"
 lands = "armour.q20{bounds}"
 fields = ["armour.q20"]
-note = "the site's tip: base value, local modifiers and maximum quality; the field is the displayed Armour with the item's quality taken out and 20 % put in (S26) — within one of the site's own figure, which works from the roll the display has rounded: equal on 1,148 of the captures' 1,313 defence rows and one off on 165, equal on all 164 at 20 % quality or more or under the enchant (step 3, tests/properties.rs); the owner on ambiguous, 2026-10-15, verbatim: \"confirmed\""
+note = "the site's tip: base value, local modifiers and maximum quality; the field is the displayed Armour with the item's quality taken out and 20 % put in (S26) — within one of the site's own figure, which works from the roll the display has rounded: equal on 1,148 of the captures' 1,313 defence rows and one off on 165, equal on all 164 at 20 % quality or more or under the enchant (step 3, tests/properties.rs); the owner on ambiguous, 2026-10-15, verbatim: \"confirmed\". Both figures are whole numbers, the field the rule rounded half up, so an item's figure and the site's differ by one at most, either way: an item within one of a bound may fall on its other side, and the other reading reads each such item so — under a minimum `m` it adds those at `m-1` up to `m` and drops those from `m` up to `m+1`, under a maximum the mirror (#47)"
 says = "Armour at 20% quality, as the site figures it: within one of the site's own figure, which the display's rounding can move."
+other = "{within}"
 
 [[row]]
 key = "armour_filters.ev"
@@ -361,6 +365,7 @@ lands = "evasion_rating.q20{bounds}"
 fields = ["evasion_rating.q20"]
 note = "as `armour_filters.ar`"
 says = "Evasion at 20% quality, as the site figures it: within one of the site's own figure, which the display's rounding can move."
+other = "{within}"
 
 [[row]]
 key = "armour_filters.es"
@@ -371,6 +376,7 @@ lands = "energy_shield.q20{bounds}"
 fields = ["energy_shield.q20"]
 note = "as `armour_filters.ar`"
 says = "Energy shield at 20% quality, as the site figures it: within one of the site's own figure, which the display's rounding can move."
+other = "{within}"
 
 [[row]]
 key = "armour_filters.ward"
@@ -381,6 +387,7 @@ lands = "ward.q20{bounds}"
 fields = ["ward.q20"]
 note = "as `armour_filters.ar`; 15 items of the census carry Ward"
 says = "Ward at 20% quality, as the site figures it: within one of the site's own figure, which the display's rounding can move."
+other = "{within}"
 
 [[row]]
 key = "armour_filters.block"

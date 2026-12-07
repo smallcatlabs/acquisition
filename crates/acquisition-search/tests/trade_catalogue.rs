@@ -543,7 +543,7 @@ fn c119_an_other_reading_is_an_ambiguous_rows_alone() {
     let ambiguous =
         "disposition = \"ambiguous\"\nnote = \"n\"\nsays = \"s\"\nlands = \"ilvl{bounds}\"";
     let read = Catalogue::parse(&one(&format!(
-        "{ambiguous}\nother = \"({{term}}) or ilvl{{bounds}} -{{forms}} {{without}}\""
+        "{ambiguous}\nother = \"({{term}}) or ilvl{{bounds}} -{{forms}} {{without}} {{within}}\""
     )))
     .unwrap();
     assert!(read.rows()[0].other.is_some());

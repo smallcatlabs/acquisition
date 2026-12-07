@@ -177,8 +177,12 @@
 //!   never one inside a `not`, a count or an `if`; `{forms}` a minimum
 //!   alone on a filter of an `and` group, every form no sum holds the
 //!   opposite word, their line under the category's source (`reduced`
-//!   Rarity); and `{without}` a scourge line beside another of its sum,
-//!   the sum recomposed without it by the one maker of a weighted sum. A
+//!   Rarity); `{without}` a scourge line beside another of its sum,
+//!   the sum recomposed without it by the one maker of a weighted sum;
+//!   and `{within}` a bound on a row landing one field's bounds alone,
+//!   every value within one of a bound read the other way (`within`): the
+//!   defences at 20 % quality, whose figure and the site's differ by one
+//!   at most (S26, #47). A
 //!   reading with a placeholder its clause leaves unfilled, or on a
 //!   clause that states nothing, is none, never a reading equal to the
 //!   clause. What it changes is the answer's to count (`answer.rs`).
@@ -885,6 +889,51 @@ fn bounds_of(min: Option<Number>, max: Option<Number>) -> Option<(Op, Value)> {
     }
 }
 
+/// `{within}` (C119): `field` compared with the bounds as the clause does,
+/// but every value within one of a bound read the other way, as on a
+/// figure the site's may differ from by one at most, either way (S26).
+/// For a minimum `m` the values in `[m-1, m)` are added and those in
+/// `[m, m+1)` dropped; for a maximum `M` those in `(M, M+1]` added and
+/// those in `(M-1, M]` dropped; a range keeps what lies further than one
+/// inside both. None
+/// where the clause has no bound, or a number a step of one would take
+/// past the search's rule for a number (`exact::reads`).
+fn within(field: &str, min: Option<Number>, max: Option<Number>) -> Option<String> {
+    let step = |n: Number, by: f64| {
+        let moved = Number::from_f64(Exact::sum([Exact::of(n.as_f64()), Exact::of(by)]).as_f64());
+        let text = print::number_text(moved);
+        exact::reads(&text).then_some((moved, text))
+    };
+    let n = print::number_text;
+    let mut parts = Vec::new();
+    match (min, max) {
+        (None, None) => return None,
+        (Some(m), None) => {
+            parts.push(format!("{field}>={}", step(m, 1.0)?.1));
+        }
+        (None, Some(top)) => {
+            parts.push(format!("{field}<={}", step(top, -1.0)?.1));
+        }
+        (Some(m), Some(top)) => {
+            let ((inner_low, low), (inner_high, high)) = (step(m, 1.0)?, step(top, -1.0)?);
+            if inner_low.as_f64() <= inner_high.as_f64() {
+                parts.push(format!("{field}={low}..{high}"));
+            }
+        }
+    }
+    if let Some(m) = min {
+        parts.push(format!("({field}>={} {field}<{})", step(m, -1.0)?.1, n(m)));
+    }
+    if let Some(top) = max {
+        parts.push(format!(
+            "({field}>{} {field}<={})",
+            n(top),
+            step(top, 1.0)?.1
+        ));
+    }
+    Some(parts.join(" or "))
+}
+
 /// Whether a pair runs backwards: a minimum above its maximum, which the
 /// site answers with no results (`query.inverted`, T35).
 fn inverted(min: Option<Number>, max: Option<Number>) -> bool {
@@ -1528,6 +1577,17 @@ impl Translator<'_> {
         }
         if zero_unread {
             unread_zero(&mut landed);
+        }
+        // `{within}`, on a row landing one field's bounds alone and with
+        // no lack read past: the comparison with every value within one of
+        // a bound read the other way (C119)
+        if let (Some(reading), [field]) = (landed.reading.as_mut(), row.fields.as_slice())
+            && reading.template.contains("{within}")
+            && !row.lacked_meets_maximum
+            && row.lands.as_deref() == Some(format!("{field}{{bounds}}").as_str())
+            && let Some(band) = within(field, n("min"), n("max"))
+        {
+            reading.fills.insert("within".to_string(), band);
         }
         if row.lacked_meets_maximum
             && n("min").is_none()

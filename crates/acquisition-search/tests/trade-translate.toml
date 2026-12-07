@@ -208,40 +208,44 @@ fails = ['{"properties": [{"name": "Elemental Damage", "values": [["10-20", 4]],
 # ---- armour_filters ---------------------------------------------------------------------------
 
 [[case]]
-name = "armour at 20 % quality"
+name = "armour at 20 % quality, its band of one: an item at 99 may be the site's 100, and one at 100 its 99"
 query = '{"filters": {"armour_filters": {"filters": {"ar": {"min": 100}}}}}'
 text = 'armour.q20>=100'
 fidelity = "ambiguous"
 statuses = { "armour_filters.ar" = "ambiguous" }
-matches = ['{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Armour", "values": [["100", 1]], "displayMode": 0}]}']
-fails = ['{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Armour", "values": [["50", 1]], "displayMode": 0}]}']
+matches = ['{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Armour", "values": [["100", 1]], "displayMode": 0}]}', '{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Armour", "values": [["101", 1]], "displayMode": 0}]}']
+fails = ['{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Armour", "values": [["50", 1]], "displayMode": 0}]}', '{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Armour", "values": [["99", 1]], "displayMode": 0}]}', '{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Armour", "values": [["98", 1]], "displayMode": 0}]}']
+others = { "armour_filters.ar" = { reading = 'armour.q20>=101 or (armour.q20>=99 armour.q20<100)', adds = ["f1"], drops = ["m0"] } }
 
 [[case]]
-name = "evasion at 20 % quality"
+name = "evasion at 20 % quality, at most, its band of one: an item at 101 may be the site's 100, and one at 100 its 101"
 query = '{"filters": {"armour_filters": {"filters": {"ev": {"max": 100}}}}}'
 text = 'evasion_rating.q20<=100'
 fidelity = "ambiguous"
 statuses = { "armour_filters.ev" = "ambiguous" }
-matches = ['{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Evasion Rating", "values": [["90", 1]], "displayMode": 0}]}']
-fails = ['{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Evasion Rating", "values": [["150", 1]], "displayMode": 0}]}']
+matches = ['{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Evasion Rating", "values": [["90", 1]], "displayMode": 0}]}', '{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Evasion Rating", "values": [["100", 1]], "displayMode": 0}]}']
+fails = ['{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Evasion Rating", "values": [["150", 1]], "displayMode": 0}]}', '{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Evasion Rating", "values": [["101", 1]], "displayMode": 0}]}', '{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Evasion Rating", "values": [["102", 1]], "displayMode": 0}]}']
+others = { "armour_filters.ev" = { reading = 'evasion_rating.q20<=99 or (evasion_rating.q20>100 evasion_rating.q20<=101)', adds = ["f1"], drops = ["m1"] } }
 
 [[case]]
-name = "energy shield at 20 % quality"
-query = '{"filters": {"armour_filters": {"filters": {"es": {"min": 100}}}}}'
-text = 'energy_shield.q20>=100'
+name = "energy shield at 20 % quality, a range of one value: each side's band, and nothing further inside"
+query = '{"filters": {"armour_filters": {"filters": {"es": {"min": 100, "max": 100}}}}}'
+text = 'energy_shield.q20=100..100'
 fidelity = "ambiguous"
 statuses = { "armour_filters.es" = "ambiguous" }
-matches = ['{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Energy Shield", "values": [["120", 1]], "displayMode": 0}]}']
-fails = ['{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Energy Shield", "values": [["80", 1]], "displayMode": 0}]}']
+matches = ['{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Energy Shield", "values": [["100", 1]], "displayMode": 0}]}']
+fails = ['{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Energy Shield", "values": [["80", 1]], "displayMode": 0}]}', '{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Energy Shield", "values": [["99", 1]], "displayMode": 0}]}', '{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Energy Shield", "values": [["101", 1]], "displayMode": 0}]}', '{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Energy Shield", "values": [["102", 1]], "displayMode": 0}]}']
+others = { "armour_filters.es" = { reading = '(energy_shield.q20>=99 energy_shield.q20<100) or (energy_shield.q20>100 energy_shield.q20<=101)', adds = ["f1", "f2"], drops = ["m0"] } }
 
 [[case]]
-name = "ward at 20 % quality"
-query = '{"filters": {"armour_filters": {"filters": {"ward": {"min": 100}}}}}'
-text = 'ward.q20>=100'
+name = "ward at 20 % quality, a range: what lies further than one inside it kept, each edge's band read the other way"
+query = '{"filters": {"armour_filters": {"filters": {"ward": {"min": 100, "max": 110}}}}}'
+text = 'ward.q20=100..110'
 fidelity = "ambiguous"
 statuses = { "armour_filters.ward" = "ambiguous" }
-matches = ['{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Ward", "values": [["120", 1]], "displayMode": 0}]}']
-fails = ['{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Ward", "values": [["80", 1]], "displayMode": 0}]}']
+matches = ['{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Ward", "values": [["105", 1]], "displayMode": 0}]}', '{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Ward", "values": [["100", 1]], "displayMode": 0}]}', '{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Ward", "values": [["110", 1]], "displayMode": 0}]}']
+fails = ['{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Ward", "values": [["80", 1]], "displayMode": 0}]}', '{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Ward", "values": [["99", 1]], "displayMode": 0}]}', '{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Ward", "values": [["111", 1]], "displayMode": 0}]}', '{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Ward", "values": [["112", 1]], "displayMode": 0}]}']
+others = { "armour_filters.ward" = { reading = 'ward.q20=101..109 or (ward.q20>=99 ward.q20<100) or (ward.q20>110 ward.q20<=111)', adds = ["f1", "f2"], drops = ["m1", "m2"] } }
 
 # The envelope's `defences: displayed` (C142, tests/trade_translate.rs's
 # `c142_` for Armour): each other defence filter lands its displayed
