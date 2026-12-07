@@ -154,7 +154,8 @@ pub struct SearchArgs {
     /// explicit — as the row's `sorts by` shows; one source's is its
     /// form, `'sum(line("T" source=explicit).arg1)'`, the filter's own.
     /// A sum of several values adds each term's own value, under its
-    /// weight where one is written: `'sum(pseudo.total_res, 2*"T")'`.
+    /// weight where one is written: `'sum(pseudo.total_res, 2*"# to
+    /// maximum Life")'`.
     /// `name` orders by the item's name, GGG's name and its type line,
     /// with case aside, equal names as they lie. None named, the rows
     /// stand as they lie in their place, top row first and left to
@@ -224,7 +225,7 @@ pub struct SearchArgs {
     pub cross: Option<String>,
     /// Beside each count, the sum of one number over its items: `stack`,
     /// `ilvl`, `'sum("T")'`, `pseudo.total_res`, `'sum(pseudo.total_res,
-    /// 2*"T")'`. An item lacking the thing
+    /// 2*"# to maximum Life")'`. An item lacking the thing
     /// adds nothing and is counted beside the sum as lacking it, so the sum
     /// is over the items that have it; one unread leaves a subtotal marked
     /// incomplete.

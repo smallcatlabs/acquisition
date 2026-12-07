@@ -489,6 +489,25 @@ fn c215_a_sum_of_several_values_reads_back_from_its_text_and_its_json() {
                 { "weight": 2, "value": inner } ] } } ] })),
         &["sum(stack, sum(ilvl, ilvl, stack))>=60"],
     );
+    // every weight, at any level, is read before any is multiplied: a
+    // weight past four whole digits is refused for itself, where a third
+    // level would otherwise multiply it into a reading
+    let past = serde_json::json!({ "sum_of": [
+        { "weight": 1e34, "value": { "field": "ilvl" } },
+        { "value": { "field": "stack" } } ] });
+    let e = from_json(&compared(serde_json::json!({ "sum_of": [
+        { "value": { "field": "stack" } },
+        { "weight": 2, "value": { "sum_of": [
+            { "value": { "field": "ilvl" } },
+            { "weight": 2, "value": past } ] } } ] })))
+    .unwrap_err();
+    assert!(e.message.contains("four whole digits"), "{e:?}");
+    assert!(e.readings.is_empty(), "{e:?}");
+    for weight in ["10000", "-10000", "12345.6", "0.00001"] {
+        let e = parse(&format!("sum(stack, {weight}*ilvl)>=1")).unwrap_err();
+        assert!(e.message.contains("four whole digits"), "{weight}: {e:?}");
+    }
+    parse("sum(stack, 9999.9999*ilvl, -9999.9999*stack)>=1").unwrap();
     // strict as every node is: a key that is not a term's
     assert!(
         from_json(&compared(serde_json::json!({ "sum_of": [

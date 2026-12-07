@@ -58,6 +58,43 @@ const UNITS: f64 = 100_000.0;
 /// nothing else: `1e34` is no number the game displays, and read as one
 /// it overflowed the units.
 pub(crate) fn reads(literal: &str) -> bool {
+    reads_within(literal, WHOLE)
+}
+
+/// The most whole digits a weight of a sum of several values has (C215).
+const WEIGHT_WHOLE: usize = 4;
+
+/// Whether a weight of a sum of several values (C215) is one the search
+/// takes, as written: a number [`reads`] reads, of at most four whole
+/// digits — strictly between -10000 and 10000 — and four decimals. The
+/// one test of a weight, asked of every weight of a tree at every level,
+/// by the parser and by the check every tree passes, before anything
+/// multiplies one.
+///
+/// Why the units never leave `i128` (at most 1.7 × 10^38) under it. A
+/// weight is under 10^9 units. A term's value is a field's number, a
+/// computed value or a line's sum: under 10^15 units for a number the
+/// deriver reads (ten whole digits), and an item's sum of k of them under
+/// k × 10^15. A weighed product is made from the two whole counts before
+/// the scale is removed, so its intermediate is under 10^9 × k × 10^15 =
+/// k × 10^24 units, within `i128` for any k under 10^14 occurrences on
+/// one item. A sum of several values is a number the language reads or
+/// the item is undecided (`eval::weighed`), so a sum inside a sum is
+/// under 10^15 units when it is weighed again: an intermediate under
+/// 10^24. A finished sum, and each product in it, is held to under
+/// 10^15 units; m terms add to under m × 10^15, within `i128` for any m
+/// a query could be written with. So no product, intermediate or sum
+/// over terms overflows, and a bucket of `--sum` over weighed sums adds
+/// numbers no larger than a number field's.
+pub(crate) fn weight_reads(literal: &str) -> bool {
+    reads_within(literal, WEIGHT_WHOLE)
+}
+
+/// [`weight_reads`]'s rule in a person's words.
+pub const WEIGHT_RULE: &str =
+    "at most four whole digits and four decimals, so between -10000 and 10000";
+
+fn reads_within(literal: &str, most_whole: usize) -> bool {
     let digits = literal
         .strip_prefix('+')
         .or_else(|| literal.strip_prefix('-'))
@@ -71,7 +108,7 @@ pub(crate) fn reads(literal: &str) -> bool {
     !whole.is_empty()
         && all_digits(whole)
         && all_digits(decimals)
-        && whole.trim_start_matches('0').len() <= WHOLE
+        && whole.trim_start_matches('0').len() <= most_whole
         && decimals.len() <= DECIMALS
 }
 
@@ -141,10 +178,16 @@ impl Exact {
         (product % units == 0).then_some(Exact(product / units))
     }
 
-    /// The sum of two, and none where the units cannot hold it: a sum of
-    /// weighed values (C215) may reach past what displayed numbers do.
+    /// The sum of two, and none where the units cannot hold it.
     pub fn plus(self, other: Exact) -> Option<Exact> {
         self.0.checked_add(other.0).map(Exact)
+    }
+
+    /// Whether this is a number the language reads: at most ten whole
+    /// digits ([`reads`]), the most a weighed sum or its product may be
+    /// (C215).
+    pub fn within_rule(self) -> bool {
+        self.0.unsigned_abs() < 10u128.pow((WHOLE + 5) as u32)
     }
 }
 
@@ -387,6 +430,16 @@ mod tests {
         // a sum past the units is none, never a wrapped number
         assert_eq!(Exact::of(0.1).plus(Exact::of(0.2)), Some(Exact::of(0.3)));
         assert_eq!(Exact(i128::MAX).plus(Exact::of(0.00001)), None);
+        // the largest weight times the largest whole number the rule reads
+        // is decided, its intermediate far inside `i128` (`weight_reads`)
+        assert_eq!(
+            Exact::of(9999.9999).times(Exact::of(9999999999.0)),
+            Some(Exact(9_999_999_899_000_000_010))
+        );
+        assert!(!Exact(9_999_999_899_000_000_010).within_rule());
+        assert!(Exact::of(9999999999.9999).within_rule());
+        assert!(Exact::of(-9999999999.9999).within_rule());
+        assert!(!Exact::of(10000000000.0).within_rule());
     }
 
     /// A fraction is exact where a float is not: the product the field's

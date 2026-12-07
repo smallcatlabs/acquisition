@@ -914,6 +914,8 @@ fn check_weighed_sum(
         }
         _ => {}
     }
+    // every weight first, at every level, before any is multiplied
+    weights_read(terms)?;
     for (at, term) in terms.iter().enumerate() {
         // the sum with this term's value replaced, printed where it stands
         let with = |asked: ValueRef| {
@@ -922,17 +924,6 @@ fn check_weighed_sum(
             ValueRef::WeighedSum(terms)
         };
         let inside = |asked: &ValueRef| shown(&with(asked.clone()));
-        check_numbers(std::iter::once(&term.weight))?;
-        if !crate::exact::reads(&print::number_text(term.weight)) {
-            return Err(invalid(
-                ErrorKind::Unexpected,
-                format!(
-                    "a weight is a number the search reads, {}, and `{}` is not one",
-                    crate::exact::NUMBER_RULE,
-                    print::number_text(term.weight)
-                ),
-            ));
-        }
         if term.weight == Number::Int(0) {
             let rest: Vec<Weighed> = terms
                 .iter()
@@ -978,7 +969,7 @@ fn check_weighed_sum(
                         let product = crate::exact::Exact::of(term.weight.as_f64())
                             .times(crate::exact::Exact::of(t.weight.as_f64()))?;
                         let weight = Number::from_f64(product.as_f64());
-                        (crate::exact::reads(&print::number_text(weight))
+                        (crate::exact::weight_reads(&print::number_text(weight))
                             && !matches!(t.value, ValueRef::WeighedSum(_)))
                         .then(|| Weighed {
                             weight,
@@ -997,6 +988,36 @@ fn check_weighed_sum(
         }
     }
     Ok(())
+}
+
+/// Every weight of a sum of several values, and of each sum inside it
+/// however deep, canonical and one the search takes
+/// ([`crate::exact::weight_reads`]): read before any weight is multiplied,
+/// as a lifted reading of a third level does.
+fn weights_read(terms: &[Weighed]) -> Result<(), LanguageError> {
+    for term in terms {
+        check_numbers(std::iter::once(&term.weight))?;
+        let written = print::number_text(term.weight);
+        if !crate::exact::weight_reads(&written) {
+            return Err(weight_refused(&written));
+        }
+        if let ValueRef::WeighedSum(inner) = &term.value {
+            weights_read(inner)?;
+        }
+    }
+    Ok(())
+}
+
+/// The refusal of a weight the search does not take: one maker, for the
+/// text and for the tree.
+pub(crate) fn weight_refused(written: &str) -> LanguageError {
+    invalid(
+        ErrorKind::Unexpected,
+        format!(
+            "a weight has {}, and `{written}` does not",
+            crate::exact::WEIGHT_RULE
+        ),
+    )
 }
 
 /// A member group, and what its slot words read (`template.rs`;

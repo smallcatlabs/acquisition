@@ -663,11 +663,9 @@ pub(crate) enum Atom {
     },
     /// A value compared by its sort key, decided from what it sorts by
     /// (`eval::scalar`): a number tested, none lacked, incomplete
-    /// undecided. A sum of several values (C215) is compared so; `name`
-    /// as printed.
+    /// undecided. A sum of several values (C215) is compared so.
     Scalar {
         key: SortKey,
-        name: String,
         test: NumTest,
     },
     /// A computed value compared (`pseudo.rs`): `name` as printed,
@@ -778,8 +776,12 @@ pub(crate) enum SortKey {
     },
     /// A sum of several values (C215), each term its own key under its
     /// weight: one key for a sort, a row's value, `--sum` and a
-    /// comparison, evaluated once (`eval::scalar`).
-    WeighedSum(Vec<WeighedKey>),
+    /// comparison, evaluated once (`eval::scalar`). `text` is its
+    /// canonical text, by which a row names it.
+    WeighedSum {
+        text: String,
+        terms: Vec<WeighedKey>,
+    },
 }
 
 /// A term of [`SortKey::WeighedSum`]: its weight in units, its key, and
@@ -991,8 +993,9 @@ fn bind_value(field: &str, value: &ValueRef) -> Result<SortKey, LanguageError> {
         // a term is refused by its own kind and as it reads alone: a field
         // that is no number in the words above, an unknown total or slot
         // as its own binding says
-        ValueRef::WeighedSum(terms) => Ok(SortKey::WeighedSum(
-            terms
+        ValueRef::WeighedSum(terms) => Ok(SortKey::WeighedSum {
+            text: print::print_value(value),
+            terms: terms
                 .iter()
                 .map(|term| {
                     Ok(WeighedKey {
@@ -1002,7 +1005,7 @@ fn bind_value(field: &str, value: &ValueRef) -> Result<SortKey, LanguageError> {
                     })
                 })
                 .collect::<Result<_, LanguageError>>()?,
-        )),
+        }),
     }
 }
 
@@ -1211,14 +1214,10 @@ impl Binder {
                     })
                 }
                 // one key and one judgement with the sort's (`eval::scalar`)
-                ValueRef::WeighedSum(_) => {
-                    let name = print::print_value(value);
-                    Ok(Atom::Scalar {
-                        key: bind_sort(value)?,
-                        test: num_test(&name, *op, rhs)?,
-                        name,
-                    })
-                }
+                ValueRef::WeighedSum(_) => Ok(Atom::Scalar {
+                    key: bind_sort(value)?,
+                    test: num_test(&print::print_value(value), *op, rhs)?,
+                }),
                 // `tree::check` has refused both
                 ValueRef::Field(_) | ValueRef::Projection { .. } => Err(LanguageError::new(
                     ErrorKind::Tree,

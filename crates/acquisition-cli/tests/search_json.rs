@@ -409,6 +409,15 @@ fn step_5_a_count_at_a_terminal_and_every_route_it_prints_returns_what_it_counte
         6 * 252,
         "{several}"
     );
+    // the help's example of one, as printed, runs under `--sort` and `--sum`
+    let example = r##"sum(pseudo.total_res, 2*"# to maximum Life")"##;
+    for argv in [
+        ["--json", "search", "--sort", example].as_slice(),
+        &["--json", "search", "--count", "tab", "--sum", example],
+    ] {
+        let out = acq(&base, argv);
+        assert!(out.status.success(), "{argv:?}: {}", text(&out));
+    }
 
     let shown = text(&acq(
         &base,

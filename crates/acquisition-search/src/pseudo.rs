@@ -645,6 +645,16 @@ fn names_a_line(row: &totals::Row, held: &Held) -> bool {
 /// total's rows named on the item, the totals a reading read that the
 /// item shows, or the properties the derived field read.
 pub(crate) fn evidence(named: Named, held: &Held) -> Vec<Evidence> {
+    pieces(named, held)
+        .into_iter()
+        .map(eval::Piece::evidence)
+        .collect()
+}
+
+/// What [`evidence`] gives, each line as the occurrence it is, so that a
+/// sum of several values shows an occurrence two terms read once (C215).
+pub(crate) fn pieces(named: Named, held: &Held) -> Vec<eval::Piece<'_>> {
+    use eval::Piece;
     match named {
         Named::Total { total, .. } => {
             let mut lines: Vec<&crate::derive::Line> = Vec::new();
@@ -662,15 +672,15 @@ pub(crate) fn evidence(named: Named, held: &Held) -> Vec<Evidence> {
                 }
             }
             lines.sort_by_key(|line| held.item.lines.iter().position(|l| std::ptr::eq(l, *line)));
-            lines.into_iter().map(eval::line_evidence).collect()
+            lines.into_iter().map(Piece::Line).collect()
         }
         Named::Reading { table, reading } => table
             .read_by(reading)
             .filter_map(|total| match total_of(table, total, None, held) {
-                Valued::Value(n) => Some(Evidence::Value {
+                Valued::Value(n) => Some(Piece::Other(Evidence::Value {
                     name: format!("pseudo.{}", total.name),
                     value: eval::number_json(n.as_f64()),
-                }),
+                })),
                 Valued::Incomplete(_) | Valued::Lacked => None,
             })
             .collect(),
@@ -679,13 +689,17 @@ pub(crate) fn evidence(named: Named, held: &Held) -> Vec<Evidence> {
             Ok(read) => read
                 .shown
                 .into_iter()
-                .map(shown_evidence)
-                .chain(read.lines.into_iter().map(eval::line_evidence))
+                .map(|shown| Piece::Other(shown_evidence(shown)))
+                .chain(read.lines.into_iter().map(Piece::Line))
                 .collect(),
             Err(_) => Vec::new(),
         },
         Named::Derived(derived) => match inputs(derived, held) {
-            Ok(read) => read.shown.into_iter().map(shown_evidence).collect(),
+            Ok(read) => read
+                .shown
+                .into_iter()
+                .map(|shown| Piece::Other(shown_evidence(shown)))
+                .collect(),
             Err(_) => Vec::new(),
         },
     }

@@ -1263,15 +1263,9 @@ impl<'a> Parser<'a> {
             return Ok(None);
         };
         let literal = &self.src[start..self.pos];
-        if !crate::exact::reads(literal) {
-            return Err(self.error(
-                ErrorKind::Unexpected,
-                format!(
-                    "a weight is a number the search reads, {}, and `{literal}` is not one",
-                    crate::exact::NUMBER_RULE
-                ),
-                start,
-            ));
+        if !crate::exact::weight_reads(literal) {
+            let refused = tree::weight_refused(literal);
+            return Err(self.error(refused.kind, refused.message, start));
         }
         let end = self.pos;
         self.skip_ws();

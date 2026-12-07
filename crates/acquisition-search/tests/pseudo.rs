@@ -848,9 +848,9 @@ fn c215_a_sum_of_several_values_is_exact_or_undecided_with_its_reason() {
     assert_eq!(
         a["total"]["undecided_reasons"][0],
         json!({
-            "unread": "a weighed term's product",
-            "problem": "0.0001 times sum(line(\"#% of Physical Attack Damage Leeched as Life\").arg1) at 0.25 is a number the search does not hold exactly",
-            "hint": "a refresh will not help: a weight of fewer decimals gives a product the search holds",
+            "unread": "a weighed sum's arithmetic",
+            "problem": "sum(line(\"#% of Physical Attack Damage Leeched as Life\").arg1) is 0.25, and 0.0001 times it is a number the search does not hold exactly",
+            "hint": "a refresh will not help: the query's weights make the number; a smaller weight, or one of fewer decimals, gives one the search holds",
             "example": a["total"]["undecided_reasons"][0]["example"],
         })
     );
@@ -858,6 +858,129 @@ fn c215_a_sum_of_several_values_is_exact_or_undecided_with_its_reason() {
     assert_eq!(
         scalar(sort_value(&a["rows"][0])),
         json!({ "status": "incomplete" })
+    );
+}
+
+/// The items a weighed sum's range and its row are asked of: `big`'s
+/// life of 4,999,999,999 and mana of 1, a shield of 1,000,000 that the
+/// largest weight takes to 9,999,999,900, and `twin`'s two identical
+/// lines of 10 life. Every item has an item level of 84.
+fn weighed_stash() -> FactsWriter {
+    let mut s = store();
+    list_tabs(&mut s, "pc", "Standard", json!([tab("t1", "T")]), 10);
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t1",
+        "T",
+        vec![
+            item(
+                "big",
+                "Big",
+                "Iron Ring",
+                "Rare",
+                json!({ "explicitMods": [
+                    "+4999999999 to maximum Life",
+                    "+1 to maximum Mana",
+                    "+1000000 to maximum Energy Shield",
+                ] }),
+            ),
+            item(
+                "twin",
+                "Twin",
+                "Iron Ring",
+                "Rare",
+                json!({ "explicitMods": ["+10 to maximum Life", "+10 to maximum Life"] }),
+            ),
+        ],
+        20,
+    );
+    s
+}
+
+/// C215: a weighed sum is a number the language reads — at most ten
+/// whole digits — or the item is undecided with its reason, never
+/// compared as a float past them; within them two whole numbers one
+/// apart are told apart, and the largest weight's product is decided.
+#[test]
+fn c215_a_weighed_sum_is_a_number_the_language_reads_or_undecided() {
+    let s = weighed_stash();
+    let matched = |text: &str| asked(&s, "pc", &format!("id:big {text}"))["total"].clone();
+    let edge = r##"sum(2*"# to maximum Life", "# to maximum Mana")"##;
+    assert_eq!(matched(&format!("{edge}=9999999999"))["matched"], 1);
+    assert_eq!(matched(&format!("{edge}=9999999998"))["matched"], 0);
+    assert_eq!(matched(&format!("{edge}<9999999999"))["matched"], 0);
+    assert_eq!(
+        matched(r##"sum(9999.9999*"# to maximum Energy Shield")=9999999900"##)["matched"],
+        1
+    );
+    // past ten whole digits: 499,900,009,900,019,998, which one more
+    // equals as a float; neither is compared
+    let past = r##"sum(9999*sum(9999*"# to maximum Life"), "# to maximum Life")"##;
+    for bound in ["499900009900019998", "499900009900019999"] {
+        let total = matched(&format!("{past}={bound}"));
+        assert_eq!(total["matched"], 0, "{total}");
+        assert_eq!(total["undecided"]["count"], 1, "{total}");
+        assert_eq!(
+            total["undecided_reasons"][0]["unread"], "a weighed sum's arithmetic",
+            "{total}"
+        );
+    }
+    let total = matched(r##"sum(3*"# to maximum Life")>0"##);
+    assert_eq!(total["undecided"]["count"], 1, "{total}");
+    assert_eq!(
+        total["undecided_reasons"][0]["problem"],
+        r##"sum(line("# to maximum Life").arg1) is 4999999999, and 3 times it is past ten whole digits, the most a number the search reads has"##
+    );
+}
+
+/// C215: a row says a weighed sum by its own text, the sort's and a
+/// compared one's alike, each term's value after it as evidence, and
+/// shows each occurrence a term reads: two identical lines one term
+/// reads are two, and a line two terms read is shown once.
+#[test]
+fn c215_a_row_says_the_sum_by_its_text_and_each_occurrence_it_read() {
+    let s = weighed_stash();
+    let shown = |query: &str, view: Value| -> Vec<String> {
+        let request: Request =
+            serde_json::from_value(json!({ "query": { "text": query }, "view": view })).unwrap();
+        let a = answer(&load(&s, Some("pc")), &request).unwrap();
+        let (pieces, _) = acquisition_search::words::row_shows(&a, &a.rows[0]);
+        pieces
+            .into_iter()
+            .filter_map(|piece| match piece {
+                acquisition_search::words::RowPiece::Seen(text) => Some(text),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(
+        shown("id:twin", json!({ "rows": { "sort": "sum(2*ilvl)" } })),
+        ["sorts by sum(2*ilvl) 168", "ilvl 84"]
+    );
+    assert_eq!(
+        shown(r##"id:twin sum(2*"# to maximum Life")=40"##, json!({})),
+        [
+            r##"sum(2*line("# to maximum Life").arg1) 40"##,
+            r##"sum(line("# to maximum Life").arg1) 20"##,
+            "+10 to maximum Life (explicit)",
+            "+10 to maximum Life (explicit)",
+        ]
+    );
+    assert_eq!(
+        shown(
+            r##"id:twin sum("# to maximum Life", line("# to maximum Life").arg1)=40"##,
+            json!({})
+        ),
+        [
+            r##"sum(line("# to maximum Life").arg1, line("# to maximum Life").arg1) 40"##,
+            r##"sum(line("# to maximum Life").arg1) 20"##,
+            "+10 to maximum Life (explicit)",
+            "+10 to maximum Life (explicit)",
+            // the second term's value; its lines are the first's
+            r##"sum(line("# to maximum Life").arg1) 20"##,
+        ]
     );
 }
 

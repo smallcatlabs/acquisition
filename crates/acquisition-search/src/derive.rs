@@ -532,7 +532,7 @@ pub enum Part {
     /// asks that field.
     Percentile(PercentileGap),
     /// A weighed term of a sum of several values whose product, or the
-    /// sum it joins, the search's units cannot hold (`eval.rs`, C215):
+    /// sum itself, is no number the language reads (`eval.rs`, C215):
     /// only what asks that sum. Made where the sum is evaluated, never by
     /// the deriver.
     Weight,
