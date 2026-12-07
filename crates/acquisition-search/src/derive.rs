@@ -531,6 +531,11 @@ pub enum Part {
     /// defence table do not fix (`pseudo.rs`, `defences.rs`): only what
     /// asks that field.
     Percentile(PercentileGap),
+    /// A weighed term of a sum of several values whose product, or the
+    /// sum it joins, the search's units cannot hold (`eval.rs`, C215):
+    /// only what asks that sum. Made where the sum is evaluated, never by
+    /// the deriver.
+    Weight,
 }
 
 /// What a slot word names on one occurrence.
@@ -1674,6 +1679,7 @@ impl Keep for Part {
                 w.byte(14);
                 gap.keep(w);
             }
+            Part::Weight => w.byte(15),
         }
     }
 
@@ -1694,6 +1700,7 @@ impl Keep for Part {
             12 => Part::TabType,
             13 => Part::Colour,
             14 => Part::Percentile(Keep::kept(r)?),
+            15 => Part::Weight,
             _ => return None,
         })
     }

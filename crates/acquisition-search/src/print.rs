@@ -275,5 +275,29 @@ fn value_ref(value: &ValueRef, out: &mut String) {
             out.push('.');
             out.push_str(slot);
         }
+        // each term as one-argument `sum` takes a line's — `line(P).slot`
+        // — and every other value as itself, a weight before it where one
+        // is written
+        ValueRef::WeighedSum(terms) => {
+            out.push_str("sum(");
+            for (i, term) in terms.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                if term.weighed() {
+                    number(term.weight, out);
+                    out.push('*');
+                }
+                match &term.value {
+                    ValueRef::Sum { lines, slot } => {
+                        members(Collection::Lines, lines, out);
+                        out.push('.');
+                        out.push_str(slot);
+                    }
+                    other => value_ref(other, out),
+                }
+            }
+            out.push(')');
+        }
     }
 }

@@ -670,6 +670,172 @@ fn c92_c95_a_computed_value_sorts_and_sums() {
     );
 }
 
+/// C215: a sum of several values adds each term's own value, counted
+/// alone — a line two terms select counts in each, a term written twice
+/// twice — and is lacked only where every term is, undecided where one is
+/// open; a query, a sort, a row's value and a count's sum take it, one key
+/// and one judgement. Over the stash: `ring_a`'s fire total 72 and cold
+/// 32 (its all-elemental 20 and fire-and-cold 12 in each), `ring_b`'s
+/// cold 30 beside an implicit array that is no array, and four items with
+/// no resistance at all.
+#[test]
+fn c215_a_sum_of_several_values_counts_each_term_alone() {
+    let s = stash();
+    let both = "sum(pseudo.total_fire_res, pseudo.total_cold_res)";
+    let a = asked(&s, "pc", &format!("{both}>=100"));
+    let term = &a["terms"][0];
+    assert_eq!(counts(term), [1, 0, 4, 1]);
+    assert_eq!(follow(&s, "pc", &term["matched"]), ["ring_a"]);
+    assert_eq!(follow(&s, "pc", &term["undecided"]), ["ring_b"]);
+    assert_eq!(
+        follow(&s, "pc", &term["lacked"]),
+        ["odd", "ring_c", "sword", "wand"]
+    );
+    assert_eq!(
+        a["total"]["undecided_reasons"][0]["unread"],
+        "implicit lines"
+    );
+    // the sum by its text, then each term's value and what it read, a
+    // line two terms select shown once
+    assert_eq!(
+        a["rows"][0]["matched"][0]["shows"],
+        json!([
+            { "value": { "name": both, "value": 104 } },
+            { "value": { "name": "pseudo.total_fire_res", "value": 72 } },
+            { "line": { "source": "explicit", "text": "+40% to Fire Resistance" } },
+            { "line": { "source": "explicit", "text": "+20% to all Elemental Resistances" } },
+            { "line": { "source": "explicit", "text": "+12% to Fire and Cold Resistances" } },
+            { "value": { "name": "pseudo.total_cold_res", "value": 32 } },
+        ])
+    );
+    let matched =
+        |text: &str| asked(&s, "pc", &format!("id:ring_a {text}"))["total"]["matched"].clone();
+    // the fire-and-cold line counts in each term: 52 and 12, where one
+    // group over both selects it once
+    assert_eq!(
+        matched("sum(line(template:Fire).arg1, line(template:Cold).arg1)=64"),
+        1
+    );
+    assert_eq!(
+        matched("sum(line(template:Fire or template:Cold).arg1)=52"),
+        1
+    );
+    assert_eq!(
+        matched(r##"sum("#% to Fire Resistance", "#% to Fire Resistance")=80"##),
+        1
+    );
+    assert_eq!(
+        matched(r##"sum("#% to Fire Resistance", -2*pseudo.total_cold_res)=-24"##),
+        1
+    );
+
+    // the sort and a row's value: one key, the lacking last
+    let a = view(
+        &s,
+        "rarity=rare",
+        json!({ "rows": { "sort": both, "desc": true } }),
+    )
+    .unwrap();
+    let rows: Vec<(&str, Value)> = a["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["id"].as_str().unwrap(), scalar(sort_value(r))))
+        .collect();
+    assert_eq!(rows[0], ("ring_a", json!({ "value": 104 })));
+    // then what is not a value: ring_b with what was readable, and the
+    // four that lack every term
+    assert_eq!(rows.len(), 6);
+    for (id, sort) in &rows[1..] {
+        if *id == "ring_b" {
+            assert_eq!(*sort, json!({ "value": 30, "status": "incomplete" }));
+        } else {
+            assert_eq!(sort["status"], "no satisfying occurrence", "{id}");
+        }
+    }
+    let a = view(
+        &s,
+        "id:ring_a",
+        json!({ "rows": { "values": [both, "pseudo.total_fire_res"] } }),
+    )
+    .unwrap();
+    assert_eq!(a["rows"][0]["values"][0]["value"], 104);
+    assert_eq!(a["rows"][0]["values"][1]["value"], 72);
+
+    // a count's sum: 104 and ring_b's readable 30; the four others lack it
+    let a = view(
+        &s,
+        "",
+        json!({ "counts": { "keys": ["rarity"], "sum": both } }),
+    )
+    .unwrap();
+    assert_eq!(
+        a["view"]["counts"]["sum"],
+        json!({ "name": both, "value": 134, "lacking": 4, "incomplete": true, "unread": 1 })
+    );
+}
+
+/// C215: a sum is exact — an inner sum weighed whole, its terms first —
+/// and where a product needs more decimals than the search holds, the
+/// item is undecided with a reason that says so, never a rounded number.
+/// `pair` carries a cold damage of 16 to 22, whose mean 19 under a weight
+/// of 0.0001 is 0.0019, and a leech of 0.25, which a weight of 0.0001
+/// makes 0.000025.
+#[test]
+fn c215_a_sum_of_several_values_is_exact_or_undecided_with_its_reason() {
+    let mut s = store();
+    list_tabs(&mut s, "pc", "Standard", json!([tab("t1", "T")]), 10);
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t1",
+        "T",
+        vec![item(
+            "pair",
+            "Pair",
+            "Iron Ring",
+            "Rare",
+            json!({ "explicitMods": ["Adds 16 to 22 Cold Damage", "0.25% of Physical Attack Damage Leeched as Life"] }),
+        )],
+        20,
+    );
+    let mean = r##"sum(0.0001*sum(0.5*line("Adds # to # Cold Damage").arg1, 0.5*line("Adds # to # Cold Damage").arg2))"##;
+    let a = asked(&s, "pc", &format!("{mean}=0.0019"));
+    assert_eq!(a["total"]["matched"], 1);
+    let a = view(&s, "", json!({ "rows": { "sort": mean } })).unwrap();
+    assert_eq!(
+        scalar(sort_value(&a["rows"][0])),
+        json!({ "value": 0.0019 })
+    );
+    assert_eq!(
+        asked(
+            &s,
+            "pc",
+            r##"sum("Adds # to # Cold Damage".high, -1*"Adds # to # Cold Damage".low)=6"##
+        )["total"]["matched"],
+        1
+    );
+
+    let leech = r##"sum(0.0001*"#% of Physical Attack Damage Leeched as Life")"##;
+    let a = asked(&s, "pc", &format!("{leech}>0"));
+    assert_eq!(a["total"]["undecided"]["count"], 1);
+    assert_eq!(
+        a["total"]["undecided_reasons"][0],
+        json!({
+            "unread": "a weighed term's product",
+            "problem": "0.0001 times sum(line(\"#% of Physical Attack Damage Leeched as Life\").arg1) at 0.25 is a number the search does not hold exactly",
+            "hint": "a refresh will not help: a weight of fewer decimals gives a product the search holds",
+            "example": a["total"]["undecided_reasons"][0]["example"],
+        })
+    );
+    let a = view(&s, "", json!({ "rows": { "sort": leech } })).unwrap();
+    assert_eq!(
+        scalar(sort_value(&a["rows"][0])),
+        json!({ "status": "incomplete" })
+    );
+}
+
 /// C97: `--describe` lists every computed value with its definition and
 /// the table's provenance; a name answers to itself without `pseudo.`.
 #[test]

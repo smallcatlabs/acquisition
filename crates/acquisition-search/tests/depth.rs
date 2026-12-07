@@ -147,7 +147,8 @@ fn c109_a_tree_nested_past_the_limit_is_refused_as_the_text_is() {
     }
 }
 
-/// A line's own group, a link group's and a sum are terms, never levels:
+/// A line's own group, a link group's and a sum — of one line or of
+/// several values, one inside another — are terms, never levels:
 /// the commonest term, a template compared, costs nothing, so the limit is
 /// the count of what was typed around it.
 #[test]
@@ -159,6 +160,7 @@ fn c109_a_line_or_a_sum_is_a_term_and_never_a_level() {
         "line(\"# to maximum Life\" arg1>=90 source=explicit)",
         "linked(red>=3 green>=1)",
         "sum(\"# to maximum Life\")>=90",
+        "sum(0.5*sum(pseudo.total_res, \"# to maximum Life\"), 2*ilvl)>=90",
         "pseudo.total_res>=60",
     ] {
         let at = format!("{}{leaf}", "-".repeat(LIMIT));

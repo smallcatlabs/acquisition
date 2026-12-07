@@ -36,8 +36,8 @@
 //! are terms, and a realm is no term, as text or as a tree.
 
 use acquisition_search::{
-    Collection, LanguageError, Member, Node, Number, Op, Probe, Value, ValueRef, check, from_json,
-    parse, parse_value, print, print_value, to_json,
+    Collection, LanguageError, Member, Node, Number, Op, Probe, Value, ValueRef, Weighed, check,
+    from_json, parse, parse_value, print, print_value, to_json,
 };
 use proptest::prelude::*;
 use serde::Deserialize;
@@ -134,6 +134,8 @@ const CONSTRUCTS: &[&str] = &[
     "values.group_shorthand",
     "values.sum",
     "values.sum_slotless",
+    "values.sum_several",
+    "values.sum_several_refused",
     "values.pseudo",
     "values.pseudo_unbuilt",
     "values.pseudo_slot",
@@ -147,6 +149,7 @@ const CONSTRUCTS: &[&str] = &[
     "sort.slotless",
     "sort.field",
     "sort.computed",
+    "sort.sum_several",
     // The worked example, and the acceptance set
     "worked_example",
     "acceptance.OQ1",
@@ -410,6 +413,91 @@ fn c104_a_tree_the_language_cannot_say_is_refused() {
     );
 }
 
+/// C215 — a sum of several values has one tree per meaning: its text and
+/// its JSON each print to and read from it, a weight of 1 is no weight
+/// wherever it is written, and the JSON reader holds every rule the
+/// parser does, each refusal with the reading the text's shows.
+#[test]
+fn c215_a_sum_of_several_values_reads_back_from_its_text_and_its_json() {
+    let life = serde_json::json!({ "sum": {
+        "lines": { "attr": "template", "op": "=", "value": "# to maximum Life" },
+        "slot": "arg1" } });
+    let compared =
+        |sum: serde_json::Value| serde_json::json!({ "value": sum, "op": ">=", "number": 60 });
+    let canonical = compared(serde_json::json!({ "sum_of": [
+        { "value": { "pseudo": "total_fire_res" } },
+        { "weight": 2, "value": life } ] }));
+    let tree = parse(r##"sum(pseudo.total_fire_res, 2*"# to maximum Life")>=60"##).unwrap();
+    assert_eq!(to_json(&tree), canonical);
+    assert_eq!(
+        serde_json::to_string(&to_json(&tree)).unwrap(),
+        serde_json::to_string(&canonical).unwrap(),
+        "the weight before the value"
+    );
+    assert_eq!(from_json(&canonical), Ok(tree.clone()));
+    // a weight of 1, whole or not, is read as none
+    for one in [serde_json::json!(1), serde_json::json!(1.0)] {
+        let mut weighed = canonical.clone();
+        weighed["value"]["sum_of"][0]["weight"] = one;
+        assert_eq!(from_json(&weighed), Ok(tree.clone()));
+    }
+    // a lone line weighed by 1 is the line's sum, as text and as JSON
+    assert_eq!(
+        parse(r##"sum(1*"# to maximum Life")>=60"##),
+        parse(r##"sum("# to maximum Life")>=60"##)
+    );
+    let refused = |json: serde_json::Value, readings: &[&str]| {
+        let e = from_json(&json).expect_err(&json.to_string());
+        assert_eq!(e.readings, readings, "the readings of {json}");
+    };
+    refused(
+        compared(serde_json::json!({ "sum_of": [ { "weight": 1, "value": life } ] })),
+        &[r##"sum(line("# to maximum Life").arg1)>=60"##],
+    );
+    refused(
+        compared(serde_json::json!({ "sum_of": [ { "value": { "pseudo": "total_life" } } ] })),
+        &["pseudo.total_life>=60"],
+    );
+    refused(compared(serde_json::json!({ "sum_of": [] })), &[]);
+    refused(
+        compared(serde_json::json!({ "sum_of": [
+            { "weight": 0, "value": { "field": "stack" } },
+            { "value": { "pseudo": "total_life" } } ] })),
+        &["pseudo.total_life>=60"],
+    );
+    refused(
+        compared(serde_json::json!({ "sum_of": [
+            { "weight": 0.00001, "value": { "field": "stack" } },
+            { "value": { "pseudo": "total_life" } } ] })),
+        &[],
+    );
+    // one occurrence's number is no term: the line's sum is
+    refused(
+        compared(serde_json::json!({ "sum_of": [
+            { "weight": 2, "value": { "lines": life["sum"]["lines"], "slot": "arg1" } } ] })),
+        &[r##"sum(2*line("# to maximum Life").arg1)>=60"##],
+    );
+    // a third level, its terms lifted into the second
+    let inner = serde_json::json!({ "sum_of": [
+        { "weight": 0.5, "value": { "field": "ilvl" } },
+        { "weight": 0.5, "value": { "field": "stack" } } ] });
+    refused(
+        compared(serde_json::json!({ "sum_of": [
+            { "value": { "field": "stack" } },
+            { "value": { "sum_of": [
+                { "value": { "field": "ilvl" } },
+                { "weight": 2, "value": inner } ] } } ] })),
+        &["sum(stack, sum(ilvl, ilvl, stack))>=60"],
+    );
+    // strict as every node is: a key that is not a term's
+    assert!(
+        from_json(&compared(serde_json::json!({ "sum_of": [
+            { "value": { "field": "stack" }, "times": 2 },
+            { "value": { "field": "ilvl" } } ] })))
+        .is_err()
+    );
+}
+
 /// A whole number is an `Int` exactly when an i64 holds it, which is what
 /// the parser reads such digits as: the edge a generated f64 rarely lands on.
 #[test]
@@ -624,7 +712,42 @@ fn lines() -> impl Strategy<Value = (Member, String)> {
     prop_oneof![quoted, (member(SLOTS), pick(SLOTS))]
 }
 
+/// A weight as an author writes one (`exact::reads`), 1 most often,
+/// which is none, and never 0.
+fn weight() -> impl Strategy<Value = Number> {
+    prop_oneof![
+        3 => Just(Weighed::ONE),
+        2 => (-100_000_000i64..100_000_000)
+            .prop_filter("a weight of 0 is refused", |n| *n != 0)
+            .prop_map(|n| Number::from_f64(n as f64 / 10_000.0)),
+    ]
+}
+
+/// A sum of several values over `terms` (C215): two terms at least, or
+/// one weighed.
+fn weighed_sum(terms: impl Strategy<Value = ValueRef>) -> impl Strategy<Value = ValueRef> {
+    proptest::collection::vec((weight(), terms), 1..4).prop_filter_map(
+        "a lone term with no weight is itself",
+        |terms| {
+            let terms: Vec<Weighed> = terms
+                .into_iter()
+                .map(|(weight, value)| Weighed { weight, value })
+                .collect();
+            (terms.len() > 1 || terms[0].weighed()).then_some(ValueRef::WeighedSum(terms))
+        },
+    )
+}
+
 fn value_ref() -> impl Strategy<Value = ValueRef> {
+    let term = || prop_oneof![one_value(), pick(FIELDS).prop_map(ValueRef::Field),];
+    prop_oneof![
+        3 => one_value(),
+        1 => weighed_sum(prop_oneof![3 => term(), 1 => weighed_sum(term())]),
+    ]
+}
+
+/// A value of one thing: a computed value, or a line's sum.
+fn one_value() -> impl Strategy<Value = ValueRef> {
     prop_oneof![
         ("[a-z][a-z0-9_]{0,8}", proptest::option::of(pick(SLOTS)))
             .prop_filter("a name is never a word of the grammar", |(name, _)| {

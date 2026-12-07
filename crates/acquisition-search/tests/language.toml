@@ -616,6 +616,105 @@ construct = "values.sum_slotless"
 text = '''sum(line(template:resistance))>=60'''
 error = "slot_missing"
 
+# A sum of several values (C215): each a field, a computed value, a line's sum
+# as one argument takes it, or a sum of several one level down, an optional
+# weight and `*` before it. A weight of 1 is no weight.
+[[case]]
+construct = "values.sum_several"
+text = '''sum(pseudo.total_fire_res, pseudo.total_cold_res)>=60'''
+canonical = '''sum(pseudo.total_fire_res, pseudo.total_cold_res)>=60'''
+
+[[case]]
+construct = "values.sum_several"
+text = '''sum(pseudo.total_fire_res, 2*"+# to maximum Life")>=60'''
+canonical = '''sum(pseudo.total_fire_res, 2*line("# to maximum Life").arg1)>=60'''
+
+[[case]]
+construct = "values.sum_several"
+text = '''sum( "#% increased Attack Speed" , -1 * "#% reduced Attack Speed" )>=10'''
+canonical = '''sum(line("#% increased Attack Speed").arg1, -1*line("#% reduced Attack Speed").arg1)>=10'''
+
+[[case]]
+construct = "values.sum_several"
+text = '''sum(0.0001*sum(0.5*"Adds # to # Cold Damage".arg1, 0.5*line("Adds # to # Cold Damage").arg2), +2*ilvl)>0'''
+canonical = '''sum(0.0001*sum(0.5*line("Adds # to # Cold Damage").arg1, 0.5*line("Adds # to # Cold Damage").arg2), 2*ilvl)>0'''
+
+# A term written twice stays twice; a one-argument sum inside is a line's sum.
+[[case]]
+construct = "values.sum_several"
+text = '''sum("# to maximum Life", sum("# to maximum Life"), pseudo.adds_cold.low)=10..20'''
+canonical = '''sum(line("# to maximum Life").arg1, line("# to maximum Life").arg1, pseudo.adds_cold.low)=10..20'''
+
+[[case]]
+construct = "values.sum_several"
+text = '''sum(1*"# to maximum Life")>=120 sum(2*"# to maximum Life")>=1'''
+canonical = '''sum(line("# to maximum Life").arg1)>=120 sum(2*line("# to maximum Life").arg1)>=1'''
+
+[[case]]
+construct = "values.sum_several"
+text = '''undecided(sum(pseudo.total_res, stack))'''
+canonical = '''undecided(sum(pseudo.total_res, stack))'''
+
+# One value with no weight is that value; a mistyped shape shows its reading.
+[[case]]
+construct = "values.sum_several_refused"
+text = '''sum(1*pseudo.total_life)>=50'''
+error = "unexpected"
+readings = ['''pseudo.total_life>=50''']
+
+[[case]]
+construct = "values.sum_several_refused"
+text = '''undecided(sum(stack))'''
+error = "unexpected"
+readings = ['''undecided(stack)''']
+
+[[case]]
+construct = "values.sum_several_refused"
+text = '''sum(stack, 2 "# to maximum Life")>=1'''
+error = "unexpected"
+readings = ['''sum(stack, 2*"# to maximum Life")>=1''']
+
+[[case]]
+construct = "values.sum_several_refused"
+text = '''sum(stack, -"# to maximum Life")>=1'''
+error = "unexpected"
+readings = ['''sum(stack, -1*"# to maximum Life")>=1''']
+
+[[case]]
+construct = "values.sum_several_refused"
+text = '''sum(0*stack, "# to maximum Life")>=1'''
+error = "unexpected"
+readings = ['''sum(line("# to maximum Life").arg1)>=1''']
+
+[[case]]
+construct = "values.sum_several_refused"
+text = '''sum(stack, 0.00005*ilvl)>=1'''
+error = "unexpected"
+
+[[case]]
+construct = "values.sum_several_refused"
+text = '''sum(stack, 2)>=1'''
+error = "unexpected"
+
+[[case]]
+construct = "values.sum_several_refused"
+text = '''sum(stack, "Adds # to # Cold Damage")>=1'''
+error = "slot_missing"
+readings = ['''sum(stack, "Adds # to # Cold Damage".low)>=1''', '''sum(stack, "Adds # to # Cold Damage".high)>=1''', '''sum(stack, "Adds # to # Cold Damage".avg)>=1''', '''sum(stack, "Adds # to # Cold Damage".arg1)>=1''', '''sum(stack, "Adds # to # Cold Damage".arg2)>=1''']
+
+# A sum inside a sum holds no sum of several: its terms join the sum that holds
+# it, each weight times its sum's.
+[[case]]
+construct = "values.sum_several_refused"
+text = '''sum(stack, sum(ilvl, 2*sum(0.5*ilvl, 0.5*stack)))>=1'''
+error = "unexpected"
+readings = ['''sum(stack, sum(ilvl, ilvl, stack))>=1''']
+
+[[case]]
+construct = "values.sum_several_refused"
+text = '''sum(stack, mod("x"))>=1'''
+error = "unexpected"
+
 [[case]]
 construct = "values.pseudo"
 text = '''pseudo.total_res>=60 pseudo.dps>=400.5 pseudo.pdps<300 pseudo.total_str=90..100'''
@@ -714,6 +813,17 @@ canonical = '''price.amount'''
 construct = "sort.computed"
 text = '''pseudo.adds_cold.avg'''
 canonical = '''pseudo.adds_cold.avg'''
+
+[[value]]
+construct = "sort.sum_several"
+text = '''sum(pseudo.total_res, 2*stack, "# to maximum Life")'''
+canonical = '''sum(pseudo.total_res, 2*stack, line("# to maximum Life").arg1)'''
+
+[[value]]
+construct = "sort.sum_several"
+text = '''sum(1*pseudo.total_life)'''
+error = "unexpected"
+readings = ['''pseudo.total_life''']
 
 [[value]]
 construct = "sort.computed"

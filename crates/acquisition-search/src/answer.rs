@@ -155,9 +155,13 @@
 //!   `or undecided(line(<selector>))` where the selector asks a flag, which
 //!   an occurrence with unread flags leaves open; a `linked( … )` lacks
 //!   with `-has:links`, an item with no link group, and fails with
-//!   `has:links -term` (`sockets.rs`); a term
-//!   that cannot lack fails by `-term`. The together count's is the failed
-//!   route and the selector's sum against the bound.
+//!   `has:links -term` (`sockets.rs`); a sum of several values (C215)
+//!   lacks with `-(has:a or has:b …)`, `has:` of each term and of a sum
+//!   inside it each of its own, and fails with `(has:a or has:b …) -term`,
+//!   and a line's sum among its terms, which nothing sums to zero, leaves
+//!   it never lacked; a term that cannot lack fails by `-term`. The
+//!   together count's is the failed route and the selector's sum against
+//!   the bound.
 //! - **The routes an answer carries** (C115): unasked, the ones a next
 //!   step hangs on — what is undecided, at the root and of each term;
 //!   what holds only together; what each term matched where nothing
@@ -3928,6 +3932,24 @@ fn routes(term: &Term) -> Routes {
                 None,
             )
         }
+        // a sum of several values (C215) is had where a term is, each as
+        // its own route asks it, and lacked where none is; a term that is
+        // never lacked — a line's sum, which sums nothing to zero — leaves
+        // the sum never lacked
+        (
+            Atom::Scalar { .. },
+            Node::Compare {
+                value: ValueRef::WeighedSum(terms),
+                ..
+            },
+        ) => match had(terms) {
+            Some(has) => (
+                Some(Node::All(vec![has.clone(), not(node.clone())])),
+                Some(not(has)),
+                None,
+            ),
+            None => (Some(not(node.clone())), None, None),
+        },
         (
             Atom::Text { thing, .. } | Atom::Closed { thing, .. } | Atom::Number { thing, .. },
             Node::Test { field, .. },
@@ -3947,6 +3969,26 @@ fn routes(term: &Term) -> Routes {
         undecided,
         together,
     }
+}
+
+/// Whether an item has a sum of several values, as a query: `has:` of
+/// each term that is a field or a computed value — of the value, never a
+/// number of it, as a computed value's own route asks — or of each term of
+/// a sum inside it, any of them; none where a term is a line's sum.
+fn had(terms: &[crate::tree::Weighed]) -> Option<Node> {
+    let mut each = terms
+        .iter()
+        .map(|term| match &term.value {
+            ValueRef::Field(name) => Some(Node::Has(name.clone())),
+            ValueRef::Pseudo { name, .. } => Some(Node::Has(format!("pseudo.{name}"))),
+            ValueRef::WeighedSum(inner) => had(inner),
+            ValueRef::Sum { .. } | ValueRef::Projection { .. } => None,
+        })
+        .collect::<Option<Vec<Node>>>()?;
+    Some(match each.len() {
+        1 => each.remove(0),
+        _ => Node::Any(each),
+    })
 }
 
 // ---- what a selector resolved to ------------------------------------------------------------

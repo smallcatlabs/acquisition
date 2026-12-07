@@ -140,6 +140,12 @@ impl Exact {
         let product = self.0.checked_mul(other.0)?;
         (product % units == 0).then_some(Exact(product / units))
     }
+
+    /// The sum of two, and none where the units cannot hold it: a sum of
+    /// weighed values (C215) may reach past what displayed numbers do.
+    pub fn plus(self, other: Exact) -> Option<Exact> {
+        self.0.checked_add(other.0).map(Exact)
+    }
 }
 
 /// A fraction of whole numbers, in lowest terms, its denominator above
@@ -378,6 +384,9 @@ mod tests {
         // the rule's largest number squared is within i128 and exact
         assert_eq!(times(9999999999.9999, 2.0), Some(19999999999.9998));
         assert!(times(9999999999.9999, 9999999999.9999).is_none());
+        // a sum past the units is none, never a wrapped number
+        assert_eq!(Exact::of(0.1).plus(Exact::of(0.2)), Some(Exact::of(0.3)));
+        assert_eq!(Exact(i128::MAX).plus(Exact::of(0.00001)), None);
     }
 
     /// A fraction is exact where a float is not: the product the field's

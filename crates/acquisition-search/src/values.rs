@@ -9,7 +9,8 @@
 //!   the query compares one, in the order the query is written, each
 //!   once by its canonical text (`print::print_value`):
 //!   - `field op number` on a number field: the field;
-//!   - a comparison on a computed value or a `sum( … )`: that value;
+//!   - a comparison on a computed value or a `sum( … )`: that value, a
+//!     sum of several values one value and never its terms (C215);
 //!   - inside `line( … )`, each slot compared: `line(S).<slot>`, S the
 //!     whole group's selector, its slot comparisons favoured away
 //!     (`group::slots_compared`): the occurrences any of the group's

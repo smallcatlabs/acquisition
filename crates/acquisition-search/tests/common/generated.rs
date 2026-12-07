@@ -395,6 +395,9 @@ pub enum Q {
     Linked(G),
     /// `sum(line(G).slot)` and its comparison.
     Sum(G, String, String),
+    /// `sum(a, 2*b …)`, a sum of several values (C215), and its
+    /// comparison.
+    Several(Addends, String),
     /// `line(G).slot` and its comparison: lowers into the group.
     Proj(G, String, String),
     /// `undecided(line(G).slot)`, or of the sum when `true`.
@@ -711,11 +714,113 @@ fn alt() -> BoxedStrategy<Q> {
         .boxed()
 }
 
+/// A term of a sum of several values (C215), under its weight where one
+/// is written: a line's sum, a field or a computed value by name, or a
+/// sum of several one level down.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Addend {
+    Line(G, String),
+    Named(&'static str),
+    Sum(Addends),
+}
+
+pub type Addends = Vec<(Option<&'static str>, Addend)>;
+
+/// The weights a sum's term takes: none of them leaves a product of the
+/// generated numbers — tenths, their means, the totals' halves — more
+/// decimals than the search holds, which would leave an item with nothing
+/// unread open by the arithmetic.
+const WEIGHTS: [&str; 3] = ["2", "-1", "0.5"];
+
+/// The values a sum's term names: fields and computed values the
+/// generated items have, lack or leave open, and none a rule leaves open
+/// on an item with nothing unread.
+const ADDED: [&str; 9] = [
+    "ilvl",
+    "stack",
+    "sockets",
+    "links",
+    "price.amount",
+    "pseudo.total_res",
+    "pseudo.count_ele_res",
+    "pseudo.dps",
+    RANGED[0],
+];
+
+fn addends(term: BoxedStrategy<Addend>) -> BoxedStrategy<Addends> {
+    let weight = prop_oneof![
+        2 => Just(None),
+        1 => proptest::sample::select(WEIGHTS.to_vec()).prop_map(Some),
+    ];
+    proptest::collection::vec((weight, term), 1..4)
+        .prop_map(|mut terms| {
+            // one term with no weight is that term: a lone one is weighed
+            if let [(weight @ None, _)] = terms.as_mut_slice() {
+                *weight = Some(WEIGHTS[0]);
+            }
+            terms
+        })
+        .boxed()
+}
+
+/// The terms of a sum of several values, one of which may be a sum of
+/// several itself.
+pub fn several() -> BoxedStrategy<Addends> {
+    let leaf = || {
+        prop_oneof![
+            2 => (group(), slot_word()).prop_map(|(g, s)| Addend::Line(g, s)),
+            1 => proptest::sample::select(ADDED.to_vec()).prop_map(Addend::Named),
+        ]
+        .boxed()
+    };
+    addends(
+        prop_oneof![
+            4 => leaf(),
+            1 => addends(leaf()).prop_map(Addend::Sum),
+        ]
+        .boxed(),
+    )
+}
+
+fn several_text(terms: &Addends, spelling: Spelling) -> String {
+    let each: Vec<String> = terms
+        .iter()
+        .map(|(weight, term)| {
+            let value = match term {
+                Addend::Line(g, slot) => format!("{}.{slot}", line_text(g, spelling)),
+                Addend::Named(name) => name.to_string(),
+                Addend::Sum(inner) => several_text(inner, spelling),
+            };
+            match weight {
+                Some(weight) => format!("{weight}*{value}"),
+                None => value,
+            }
+        })
+        .collect();
+    format!("sum({})", each.join(", "))
+}
+
+/// The terms with each line's group rewritten by `f`.
+fn addends_map(terms: &Addends, f: &mut dyn FnMut(&G) -> G) -> Addends {
+    terms
+        .iter()
+        .map(|(weight, term)| {
+            let term = match term {
+                Addend::Line(g, slot) => Addend::Line(f(g), slot.clone()),
+                Addend::Named(name) => Addend::Named(name),
+                Addend::Sum(inner) => Addend::Sum(addends_map(inner, f)),
+            };
+            (*weight, term)
+        })
+        .collect()
+}
+
 fn q_leaf(probes: bool) -> BoxedStrategy<Q> {
     let open = if probes { 2 } else { 0 };
     prop_oneof![
         6 => group().prop_map(Q::Line),
         3 => (group(), slot_word(), comparison()).prop_map(|(g, s, c)| Q::Sum(g, s, c)),
+        2 => (several(), comparison()).prop_map(|(t, c)| Q::Several(t, c)),
         2 => (group(), slot_word(), comparison()).prop_map(|(g, s, c)| Q::Proj(g, s, c)),
         open => (group(), slot_word(), any::<bool>()).prop_map(|(g, s, sum)| Q::Open(g, s, sum)),
         // one arm: past ten the macro refuses a weight of nothing
@@ -763,6 +868,7 @@ pub enum Sort {
     Field(&'static str),
     Proj(G, String),
     Sum(G, String),
+    Several(Addends),
 }
 
 pub fn sort() -> BoxedStrategy<Sort> {
@@ -772,6 +878,7 @@ pub fn sort() -> BoxedStrategy<Sort> {
         1 => proptest::sample::select(PSEUDO.to_vec()).prop_map(Sort::Field),
         2 => (group(), slot_word()).prop_map(|(g, s)| Sort::Proj(g, s)),
         2 => (group(), slot_word()).prop_map(|(g, s)| Sort::Sum(g, s)),
+        1 => several().prop_map(Sort::Several),
     ]
     .boxed()
 }
@@ -810,6 +917,7 @@ pub fn sort_text(sort: &Sort, spelling: Spelling) -> Option<String> {
         Sort::Field(name) => Some(name.to_string()),
         Sort::Proj(g, slot) => Some(format!("{}.{slot}", line_text(g, spelling))),
         Sort::Sum(g, slot) => Some(format!("sum({}.{slot})", line_text(g, spelling))),
+        Sort::Several(terms) => Some(several_text(terms, spelling)),
     }
 }
 
@@ -837,6 +945,7 @@ fn text(q: &Q, top: bool, spelling: Spelling) -> String {
         Q::Line(g) => line_text(g, spelling),
         Q::Linked(g) => format!("linked({})", g_text(g, true, spelling.group_and())),
         Q::Sum(g, slot, cmp) => format!("sum({}.{slot}){cmp}", line_text(g, spelling)),
+        Q::Several(terms, cmp) => format!("{}{cmp}", several_text(terms, spelling)),
         Q::Proj(g, slot, cmp) => match spelling {
             Spelling::Authored => format!("{}.{slot}{cmp}", line_text(g, spelling)),
             // what the projection lowers to: the comparison inside the group
@@ -863,6 +972,7 @@ pub fn normal(q: &Q) -> Q {
         Q::Line(g) => Q::Line(g_normal(g)),
         Q::Linked(g) => Q::Linked(g_normal(g)),
         Q::Sum(g, slot, cmp) => Q::Sum(g_normal(g), slot.clone(), cmp.clone()),
+        Q::Several(terms, cmp) => Q::Several(addends_map(terms, &mut g_normal), cmp.clone()),
         Q::Proj(g, slot, cmp) => Q::Proj(g_normal(g), slot.clone(), cmp.clone()),
         Q::Open(g, slot, sum) => Q::Open(g_normal(g), slot.clone(), *sum),
         Q::And(children) => {
@@ -898,6 +1008,7 @@ pub fn sort_normal(sort: &Sort) -> Sort {
     match sort {
         Sort::Proj(g, slot) => Sort::Proj(g_normal(g), slot.clone()),
         Sort::Sum(g, slot) => Sort::Sum(g_normal(g), slot.clone()),
+        Sort::Several(terms) => Sort::Several(addends_map(terms, &mut g_normal)),
         other => other.clone(),
     }
 }
@@ -916,6 +1027,9 @@ pub fn shuffled(q: &Q, seed: u64) -> Q {
             Q::Line(g) => Q::Line(g_shuffled(g, rng)),
             Q::Linked(g) => Q::Linked(g_shuffled(g, rng)),
             Q::Sum(g, slot, cmp) => Q::Sum(g_shuffled(g, rng), slot.clone(), cmp.clone()),
+            Q::Several(terms, cmp) => {
+                Q::Several(addends_map(terms, &mut |g| g_shuffled(g, rng)), cmp.clone())
+            }
             Q::Proj(g, slot, cmp) => Q::Proj(g_shuffled(g, rng), slot.clone(), cmp.clone()),
             Q::Open(g, slot, sum) => Q::Open(g_shuffled(g, rng), slot.clone(), *sum),
             Q::And(children) => Q::And(each(children, rng)),
@@ -933,6 +1047,7 @@ pub fn sort_shuffled(sort: &Sort, seed: u64) -> Sort {
     match sort {
         Sort::Proj(g, slot) => Sort::Proj(g_shuffled(g, &mut rng), slot.clone()),
         Sort::Sum(g, slot) => Sort::Sum(g_shuffled(g, &mut rng), slot.clone()),
+        Sort::Several(terms) => Sort::Several(addends_map(terms, &mut |g| g_shuffled(g, &mut rng))),
         other => other.clone(),
     }
 }
@@ -959,6 +1074,9 @@ pub fn padded(q: &Q, seed: u64) -> Q {
             }
             Q::Line(g) => Q::Line(g_padded(g, rng)),
             Q::Sum(g, slot, cmp) => Q::Sum(g_padded(g, rng), slot.clone(), cmp.clone()),
+            Q::Several(terms, cmp) => {
+                Q::Several(addends_map(terms, &mut |g| g_padded(g, rng)), cmp.clone())
+            }
             Q::Proj(g, slot, cmp) => Q::Proj(g_padded(g, rng), slot.clone(), cmp.clone()),
             Q::Open(g, slot, sum) => Q::Open(g_padded(g, rng), slot.clone(), *sum),
             Q::And(children) => Q::And(each(children, rng)),
@@ -976,6 +1094,7 @@ pub fn sort_padded(sort: &Sort, seed: u64) -> Sort {
     match sort {
         Sort::Proj(g, slot) => Sort::Proj(g_padded(g, &mut rng), slot.clone()),
         Sort::Sum(g, slot) => Sort::Sum(g_padded(g, &mut rng), slot.clone()),
+        Sort::Several(terms) => Sort::Several(addends_map(terms, &mut |g| g_padded(g, &mut rng))),
         other => other.clone(),
     }
 }
@@ -1061,6 +1180,7 @@ fn sorted(q: &Q) -> Q {
         Q::Line(g) => Q::Line(g_sorted(g)),
         Q::Linked(g) => Q::Linked(g_sorted(g)),
         Q::Sum(g, slot, cmp) => Q::Sum(g_sorted(g), slot.clone(), cmp.clone()),
+        Q::Several(terms, cmp) => Q::Several(addends_map(terms, &mut g_sorted), cmp.clone()),
         // a projection's comparison is one more conjunct of its group
         Q::Proj(g, slot, cmp) => Q::Line(g_sorted(&g_normal(&G::And(vec![
             g.clone(),
@@ -1088,7 +1208,7 @@ pub fn terms(q: &Q) -> Vec<(String, TermKind)> {
             Q::Plain(_) => out.push((key(q), TermKind::Plain)),
             Q::Alt(_, _, kind) => out.push((key(q), *kind)),
             Q::Line(_) | Q::Linked(_) | Q::Proj(..) => out.push((key(q), TermKind::Group)),
-            Q::Sum(..) | Q::Total(_) => out.push((key(q), TermKind::Sum)),
+            Q::Sum(..) | Q::Several(..) | Q::Total(_) => out.push((key(q), TermKind::Sum)),
             Q::Open(..) | Q::Probe(_) => out.push((key(q), TermKind::Probe)),
             Q::Ruled(_) => out.push((key(q), TermKind::Ruled)),
             Q::And(children) | Q::Or(children) | Q::Holds(children, _) => {

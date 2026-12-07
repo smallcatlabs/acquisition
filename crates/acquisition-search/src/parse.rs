@@ -58,9 +58,12 @@ use crate::error::{ErrorKind, LanguageError};
 use crate::print;
 use crate::template;
 use crate::tree::{
-    self, Collection, Member, Node, Number, Op, Probe, Value, ValueRef, is_keyword, is_slot_word,
-    is_word_char,
+    self, Collection, Member, Node, Number, Op, Probe, Value, ValueRef, Weighed, is_keyword,
+    is_slot_word, is_word_char,
 };
+
+/// What a term of a sum is, as a refusal says it.
+const SUM_TERMS: &str = "a term is a field, pseudo.<name>, a line's sum (\"T\", line( … ).<slot>) or sum( … ), a weight before it where one is written (2*…)";
 
 /// The calls of the language, as an unknown one is answered with.
 const CALLS: [&str; 7] = [
@@ -889,7 +892,7 @@ impl<'a> Parser<'a> {
                 Ok(Node::Undecided(probe))
             }
             "sum" => {
-                let value = self.sum()?;
+                let value = self.sum(1)?;
                 self.comparison(value, start)
             }
             other => Err(self.unknown_call(other, start)),
@@ -1150,7 +1153,7 @@ impl<'a> Parser<'a> {
         }
         if self.peek() == Some('(') {
             return match word {
-                "sum" => self.sum(),
+                "sum" => self.sum(1),
                 "line" => {
                     let where_ = self.group(Collection::Lines)?;
                     let quoted = template::selected(&where_).map(str::to_string);
@@ -1195,37 +1198,171 @@ impl<'a> Parser<'a> {
         Ok(ValueRef::Projection { lines, slot })
     }
 
-    /// `sum("T")` or `sum(line(P).<slot>)`; `sum` is already read.
-    fn sum(&mut self) -> Result<ValueRef, LanguageError> {
-        let start = self.pos;
+    /// `sum( … )`, `sum` already read and `(` next (C215): a list of
+    /// terms, each an optional weight, `<number>*`, and a value — a line's
+    /// sum as one argument has always been written (`"T"`, `"T".slot`,
+    /// `line(P).slot`), a computed value, a field, or a sum of several.
+    /// `level` counts the sums this one stands in, the first 1. A lone
+    /// line with no weight is the line's sum, the tree `sum("T")` has
+    /// always given; a lone value of another kind with no weight is held
+    /// as written, for [`tree::check`] to refuse with the value itself as
+    /// its reading, printed where it stands — compared, or asked by
+    /// `undecided( … )`.
+    fn sum(&mut self, level: usize) -> Result<ValueRef, LanguageError> {
         self.bump();
+        let mut terms: Vec<Weighed> = Vec::new();
+        loop {
+            self.skip_ws();
+            let several = !terms.is_empty();
+            terms.push(self.weighed(level, several)?);
+            self.skip_ws();
+            if self.eat(',') {
+                continue;
+            }
+            self.expect(')', "`,` and another value, or `)`")?;
+            break;
+        }
+        match terms.as_slice() {
+            [lone] if !lone.weighed() && !matches!(lone.value, ValueRef::Sum { .. }) => {
+                Ok(ValueRef::WeighedSum(terms))
+            }
+            _ => Ok(tree::sum_of(terms)),
+        }
+    }
+
+    /// One term of a sum: its weight, where `<number>*` is written, and
+    /// its value. `several`: a term has been read before it.
+    fn weighed(&mut self, level: usize, several: bool) -> Result<Weighed, LanguageError> {
+        let weight = self.weight()?;
+        let value = self.term_value(level, several || weight.is_some())?;
+        Ok(Weighed {
+            weight: weight.unwrap_or(Weighed::ONE),
+            value,
+        })
+    }
+
+    /// A term's weight, where a number is next: one the language reads
+    /// (`exact::reads`), signed or not, and `*` after it.
+    fn weight(&mut self) -> Result<Option<Number>, LanguageError> {
+        let start = self.pos;
+        if self.peek() == Some('-') && !self.peek_at(1).is_some_and(|c| c.is_ascii_digit()) {
+            let reading = format!(
+                "{}-1*{}",
+                &self.src[..start],
+                self.src[start + 1..].trim_start()
+            );
+            return Err(self
+                .error(
+                    ErrorKind::Unexpected,
+                    "a term of a sum is a value, and a value taken away is weighed by -1: -1*…",
+                    start,
+                )
+                .with_readings(vec![reading]));
+        }
+        let Some(n) = self.number() else {
+            return Ok(None);
+        };
+        let literal = &self.src[start..self.pos];
+        if !crate::exact::reads(literal) {
+            return Err(self.error(
+                ErrorKind::Unexpected,
+                format!(
+                    "a weight is a number the search reads, {}, and `{literal}` is not one",
+                    crate::exact::NUMBER_RULE
+                ),
+                start,
+            ));
+        }
+        let end = self.pos;
         self.skip_ws();
+        if self.eat('*') {
+            self.skip_ws();
+            return Ok(Some(n));
+        }
+        if matches!(self.peek(), None | Some(',' | ')')) {
+            return Err(self.error(
+                ErrorKind::Unexpected,
+                "a number alone is no value of a sum: a weight stands before a value, 2*…",
+                start,
+            ));
+        }
+        Err(self
+            .error(
+                ErrorKind::Unexpected,
+                "a weight is joined to its value by `*`: 2*…",
+                start,
+            )
+            .with_readings(vec![format!(
+                "{}*{}",
+                &self.src[..end],
+                &self.src[self.pos..]
+            )]))
+    }
+
+    /// A term's value. A line's group with no slot named takes its
+    /// template's one number, as one-argument `sum` does; in a sum of
+    /// several, a template of several numbers offers each.
+    fn term_value(&mut self, level: usize, several: bool) -> Result<ValueRef, LanguageError> {
+        let start = self.pos;
         let (lines, quoted) = if self.peek() == Some('"') {
             let text = self.string()?;
             let text = template::unsigned(&text).map_err(|e| e.at(start, self.pos))?;
             (template_test(&text), Some(text))
         } else {
-            let at = self.pos;
             let word = self.word();
-            if word != "line" || self.peek() != Some('(') {
-                return Err(self.error(
-                    ErrorKind::Unexpected,
-                    "`sum` adds up a line: sum(\"T\") or sum(line( … ).<slot>)",
-                    at,
-                ));
+            if word.is_empty() {
+                return Err(self.unexpected(SUM_TERMS));
             }
-            let where_ = self.group(Collection::Lines)?;
-            let quoted = template::selected(&where_).map(str::to_string);
-            (where_, quoted)
+            if self.peek() != Some('(') {
+                let name = self.dotted(start)?;
+                if name == "realm" {
+                    return Err(tree::realm_is_scope().at(start, self.pos));
+                }
+                if tree::is_computed(name) {
+                    return pseudo(name).map_err(|e| e.at(start, self.pos));
+                }
+                return Ok(ValueRef::Field(tree::spelled(name)));
+            }
+            match word {
+                "line" => {
+                    let where_ = self.group(Collection::Lines)?;
+                    let quoted = template::selected(&where_).map(str::to_string);
+                    (where_, quoted)
+                }
+                "sum" if level > tree::SUM_LEVELS => {
+                    return Err(tree::sum_in_sum_in_sum().at(start, self.pos));
+                }
+                "sum" => return self.sum(level + 1),
+                other => {
+                    return Err(self.error(
+                        ErrorKind::Unexpected,
+                        format!("`{other}( … )` is no value of a sum: {SUM_TERMS}"),
+                        start,
+                    ));
+                }
+            }
         };
         let slot = if self.peek() == Some('.') {
             self.bump();
             self.slot_word()?
         } else {
-            slot_of(quoted.as_deref()).map_err(|e| e.at(start, self.pos))?
+            let several = several || self.rest().trim_start().starts_with(',');
+            slot_of(quoted.as_deref()).map_err(|e| {
+                let e = e.at(start, self.pos);
+                match quoted.as_deref() {
+                    Some(template) if several => {
+                        let (before, after) = self.src.split_at(self.pos);
+                        e.with_readings(
+                            template::slot_words(template)
+                                .iter()
+                                .map(|slot| format!("{before}.{slot}{after}"))
+                                .collect(),
+                        )
+                    }
+                    _ => e,
+                }
+            })?
         };
-        self.skip_ws();
-        self.expect(')', "`)`")?;
         Ok(ValueRef::Sum {
             lines: Box::new(lines),
             slot,
@@ -1569,6 +1706,15 @@ fn retyped_value(value: &ValueRef, that_value: bool) -> ValueRef {
             lines: Box::new(retyped_group(lines, that_value)),
             slot: slot.clone(),
         },
+        ValueRef::WeighedSum(terms) => ValueRef::WeighedSum(
+            terms
+                .iter()
+                .map(|term| Weighed {
+                    weight: term.weight,
+                    value: retyped_value(&term.value, that_value),
+                })
+                .collect(),
+        ),
         other => other.clone(),
     }
 }

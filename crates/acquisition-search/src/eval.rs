@@ -100,6 +100,17 @@
 //!   nothing is zero; with a possible contributor unread it is an
 //!   incomplete subtotal, and a comparison on it is undecided whatever
 //!   the subtotal already reaches.
+//! - **A sum of several values** (C215; [`weighed`]) adds each term's own
+//!   value as that term's sort scalar reads it — a line's sum, a field, a
+//!   computed value, a sum inside it first — under its weight, exactly in
+//!   units: a term the item lacks adds nothing, so the sum is lacked only
+//!   where every term is, and incomplete, at what was read, where one is.
+//!   A product the units cannot hold, or a sum past them, leaves the item
+//!   undecided with a reason of its own (`Part::Weight`), never a rounded
+//!   number. Its comparison is decided from that scalar (`Atom::Scalar`),
+//!   so its four outcomes, a sort, a row's value and `--sum` are one
+//!   judgement; a row shows the sum by its text, then each term's value
+//!   and what it read, a line two terms select shown once.
 //! - **The sort scalar** of `line(P).<slot>` is the largest value of the
 //!   slot over the occurrences that satisfy `P`, in either direction; an
 //!   item with none has no scalar and sorts last either way. So does one
@@ -136,7 +147,7 @@ use std::borrow::Cow;
 
 use serde::Serialize;
 
-use crate::bind::{Atom, BProbe, Bound, NumTest, SortKey, Term, Thing};
+use crate::bind::{Atom, BProbe, Bound, NumTest, SortKey, Term, Thing, WeighedKey};
 use crate::category::Holds;
 use crate::corpus::Held;
 use crate::derive::{Line, NumberAt, Part, Shown, Slot, Unread};
@@ -174,6 +185,11 @@ pub struct Reason {
     pub problem: String,
     pub hint: &'static str,
 }
+
+/// What may help a product a sum of several values could not hold
+/// (`Part::Weight`): the arithmetic is the query's, never the item's.
+pub(crate) const WEIGHT_HINT: &str =
+    "a refresh will not help: a weight of fewer decimals gives a product the search holds";
 
 pub(crate) const UNREAD_HINT: &str =
     "a refresh may help; a body GGG really gives this way needs a build that reads it";
@@ -325,7 +341,8 @@ fn unread_for(held: &Held, thing: Thing) -> Vec<Cow<'_, Unread>> {
                 | Part::Price(_)
                 | Part::TabType
                 | Part::Colour
-                | Part::Percentile(_) => false,
+                | Part::Percentile(_)
+                | Part::Weight => false,
             })
             .collect(),
         // the base, the bestiary line or the body unread leaves the class
@@ -578,7 +595,8 @@ fn unread_lines<'a>(held: &'a Held, group: &Group) -> Vec<&'a Unread> {
             | Part::Price(_)
             | Part::TabType
             | Part::Colour
-            | Part::Percentile(_) => false,
+            | Part::Percentile(_)
+            | Part::Weight => false,
         })
         .collect()
 }
@@ -865,6 +883,12 @@ pub(crate) fn outcome(atom: &Atom, held: &Held, earlier: &[Outcome]) -> Outcome 
         Atom::Pseudo {
             named, slot, test, ..
         } => pseudo::compared(*named, slot.as_deref(), test, held),
+        // one judgement with the sort's
+        Atom::Scalar { key, test, .. } => match scalar(key, held) {
+            Scalar::Value(n) => decided(test.holds(n.as_f64()), true, false),
+            Scalar::None => Outcome::Lacked,
+            Scalar::Incomplete(_) => Outcome::Undecided,
+        },
         Atom::Undecided(probe) => {
             let open = match probe {
                 BProbe::Field(thing) => open(held, *thing),
@@ -1359,8 +1383,66 @@ fn everything(term: &Term, held: &Held) -> Vec<Evidence> {
         .collect(),
         // what the field read, as its comparison shows it
         Atom::HasComputed(named) => pseudo::evidence(*named, held),
+        // the value by its text, then its terms (C215)
+        Atom::Scalar { key, name, .. } => {
+            let value = match scalar(key, held) {
+                Scalar::Value(n) | Scalar::Incomplete(Some(n)) => Some(Evidence::Value {
+                    name: name.clone(),
+                    value: number_json(n.as_f64()),
+                }),
+                Scalar::None | Scalar::Incomplete(None) => None,
+            };
+            let terms = match key {
+                SortKey::WeighedSum(terms) => terms_shown(terms, held),
+                _ => Vec::new(),
+            };
+            value.into_iter().chain(terms).collect()
+        }
         _ => Vec::new(),
     }
+}
+
+/// What a row shows of a sum of several values' terms (C215): each in
+/// its order, where the item has it, its value by its own text, then what
+/// it read — a line's sum the occurrences it selects, a computed value
+/// its inputs, a sum inside it its own terms — a line shown once where
+/// two terms select it.
+fn terms_shown(terms: &[WeighedKey], held: &Held) -> Vec<Evidence> {
+    fn each(terms: &[WeighedKey], held: &Held, out: &mut Vec<Evidence>) {
+        for term in terms {
+            let (Scalar::Value(n) | Scalar::Incomplete(Some(n))) = scalar(&term.key, held) else {
+                continue;
+            };
+            out.push(Evidence::Value {
+                name: term.text.clone(),
+                value: number_json(n.as_f64()),
+            });
+            match &term.key {
+                SortKey::Sum { group, .. } => {
+                    out.extend(satisfying(held, &group.whole).map(line_evidence));
+                }
+                SortKey::Pseudo { named, .. } => out.extend(pseudo::evidence(*named, held)),
+                SortKey::WeighedSum(inner) => each(inner, held, out),
+                // a field's value is its evidence; a projection is no term
+                // (`tree::check`)
+                SortKey::Number(_) | SortKey::Projection { .. } => {}
+            }
+        }
+    }
+    let mut all = Vec::new();
+    each(terms, held, &mut all);
+    let mut lines: Vec<Evidence> = Vec::new();
+    all.retain(|shown| {
+        if !matches!(shown, Evidence::Line { .. }) {
+            return true;
+        }
+        let first = !lines.contains(shown);
+        if first {
+            lines.push(shown.clone());
+        }
+        first
+    });
+    all
 }
 
 /// What a sum over a group's occurrences rests on that was unread: a
@@ -1425,15 +1507,110 @@ fn unread_of<'a>(atom: &Atom, held: &'a Held) -> Vec<Cow<'a, Unread>> {
         Atom::Lines(group) => borrowed(unread_of_sum(held, group, None)),
         Atom::Sum { group, slot, .. } => borrowed(unread_of_sum(held, group, Some(slot.as_str()))),
         Atom::Pseudo { named, .. } | Atom::HasComputed(named) => pseudo::unread_of(*named, held),
-        Atom::Undecided(BProbe::Value(key)) => match key.as_ref() {
-            SortKey::Projection { group, slot } | SortKey::Sum { group, slot } => {
-                borrowed(unread_of_sum(held, group, Some(slot.as_str())))
-            }
-            SortKey::Number(thing) => unread_for(held, *thing),
-            SortKey::Pseudo { named, .. } => pseudo::unread_of(*named, held),
-        },
+        Atom::Undecided(BProbe::Value(key)) => unread_of_key(key, held),
+        Atom::Scalar { key, .. } => unread_of_key(key, held),
         Atom::Id(_) | Atom::Const(_) | Atom::Undecided(BProbe::Term(_)) => Vec::new(),
     }
+}
+
+/// What left a value open on an item, as `--sort` takes it: of a sum of
+/// several (C215), what each term left open that is open, and each
+/// product the units could not hold, a reason of its own.
+fn unread_of_key<'a>(key: &SortKey, held: &'a Held) -> Vec<Cow<'a, Unread>> {
+    match key {
+        SortKey::Projection { group, slot } | SortKey::Sum { group, slot } => {
+            unread_of_sum(held, group, Some(slot.as_str()))
+                .into_iter()
+                .map(Cow::Borrowed)
+                .collect()
+        }
+        SortKey::Number(thing) => unread_for(held, *thing),
+        SortKey::Pseudo { named, .. } => pseudo::unread_of(*named, held),
+        SortKey::WeighedSum(terms) => {
+            let mut out: Vec<Cow<'a, Unread>> = Vec::new();
+            for term in terms {
+                if !matches!(scalar(&term.key, held), Scalar::Incomplete(_)) {
+                    continue;
+                }
+                for unread in unread_of_key(&term.key, held) {
+                    let seen = out.iter().any(|met| match (met, &unread) {
+                        (Cow::Borrowed(a), Cow::Borrowed(b)) => std::ptr::eq(*a, *b),
+                        (a, b) => a == b,
+                    });
+                    if !seen {
+                        out.push(unread);
+                    }
+                }
+            }
+            out.extend(weighed(terms, held).unheld.into_iter().map(Cow::Owned));
+            out
+        }
+    }
+}
+
+/// A sum of several values on one item (C215): what its terms read,
+/// weighed and added in units.
+struct WeighedRead {
+    total: Exact,
+    /// Whether any term read a number, complete or not.
+    read: bool,
+    /// Whether every term is lacked.
+    lacked: bool,
+    /// Whether a term is open, or a product could not be held.
+    open: bool,
+    /// Each product the units could not hold, or the sum it would join:
+    /// the item's reason, made here.
+    unheld: Vec<Unread>,
+}
+
+/// A term the item lacks adds nothing; the sum is lacked only where every
+/// term is, and open where any is, its subtotal what was read. A product
+/// the units cannot hold, or a sum past them, leaves the item open with
+/// a reason that says so — never a rounded number.
+fn weighed(terms: &[WeighedKey], held: &Held) -> WeighedRead {
+    let mut read = WeighedRead {
+        total: Exact::default(),
+        read: false,
+        lacked: true,
+        open: false,
+        unheld: Vec::new(),
+    };
+    for term in terms {
+        let value = match scalar(&term.key, held) {
+            Scalar::None => continue,
+            Scalar::Value(n) => Some(n),
+            Scalar::Incomplete(n) => {
+                read.open = true;
+                n
+            }
+        };
+        read.lacked = false;
+        let Some(value) = value else {
+            continue;
+        };
+        match term.weight.times(value).and_then(|p| read.total.plus(p)) {
+            Some(total) => {
+                read.total = total;
+                read.read = true;
+            }
+            None => {
+                read.open = true;
+                read.unheld.push(Unread {
+                    part: Part::Weight,
+                    problem: format!(
+                        "{} times {} at {} is a number the search does not hold exactly",
+                        crate::print::number_text(Number::from_f64(term.weight.as_f64())),
+                        term.text,
+                        crate::print::number_text(Number::from_f64(value.as_f64()))
+                    ),
+                    line: None,
+                    name: None,
+                    socket: None,
+                });
+            }
+        }
+    }
+    read
 }
 
 /// What left a term open on an item, by what was unread: the kinds the
@@ -1467,6 +1644,7 @@ fn reason(unread: &Unread) -> Reason {
             Part::TabType => "the tab's type".to_string(),
             Part::Colour => crate::category::COLOUR_UNREAD.to_string(),
             Part::Percentile(gap) => gap.unread().to_string(),
+            Part::Weight => "a weighed term's product".to_string(),
         },
         problem: unread.problem.clone(),
         hint: match &unread.part {
@@ -1475,6 +1653,7 @@ fn reason(unread: &Unread) -> Reason {
             Part::Price(gap) => gap.hint(),
             Part::Colour => crate::category::COLOUR_HINT,
             Part::Percentile(gap) => gap.hint(),
+            Part::Weight => WEIGHT_HINT,
             _ => UNREAD_HINT,
         },
     }
@@ -1512,6 +1691,7 @@ pub(crate) fn sorted_by(key: &SortKey, held: &Held) -> (Vec<Evidence>, usize) {
         }
         SortKey::Sum { group, .. } => satisfying(held, &group.whole).map(line_evidence).collect(),
         SortKey::Pseudo { named, slot } => pseudo::sorted_by(*named, slot.as_deref(), held),
+        SortKey::WeighedSum(terms) => terms_shown(terms, held),
     };
     let left_out = all.len().saturating_sub(SHOWN);
     all.truncate(SHOWN);
@@ -1572,6 +1752,17 @@ pub(crate) fn scalar(key: &SortKey, held: &Held) -> Scalar {
             Valued::Value(n) => Scalar::Value(n),
             Valued::Incomplete(n) => Scalar::Incomplete(n),
             Valued::Lacked => Scalar::None,
+        },
+        // each term's own scalar, an inner sum's first (`weighed`)
+        SortKey::WeighedSum(terms) => match weighed(terms, held) {
+            WeighedRead { lacked: true, .. } => Scalar::None,
+            WeighedRead {
+                open: true,
+                read,
+                total,
+                ..
+            } => Scalar::Incomplete(read.then_some(total)),
+            WeighedRead { total, .. } => Scalar::Value(total),
         },
     }
 }

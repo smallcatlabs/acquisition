@@ -223,6 +223,43 @@ pub enum ValueRef {
         lines: Box<Member>,
         slot: String,
     },
+    /// `sum(a, 2*b …)`: the item's values added, each under its weight
+    /// (C215). Made by [`sum_of`], held to [`check`]'s rules: two terms at
+    /// least, or one weighed; each a field, a computed value, a line's
+    /// sum, or — under a sum that stands alone — a sum of several itself.
+    WeighedSum(Vec<Weighed>),
+}
+
+/// One term of a [`ValueRef::WeighedSum`]: a value and its weight, which
+/// is [`Weighed::ONE`] where none is written — never printed, and absent
+/// from the JSON — so that a weight of 1 is no weight wherever it was
+/// written, and the tree is one per meaning.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Weighed {
+    pub weight: Number,
+    pub value: ValueRef,
+}
+
+impl Weighed {
+    pub const ONE: Number = Number::Int(1);
+
+    /// Whether a weight is written: any but [`Weighed::ONE`].
+    pub fn weighed(&self) -> bool {
+        self.weight != Weighed::ONE
+    }
+}
+
+/// A value from a sum's terms (C215; the module doc's rule that a tree is
+/// one per meaning): a lone term with no weight is itself, so
+/// `sum(1*"T")` is the tree `sum("T")` gives; any other list is a
+/// [`ValueRef::WeighedSum`] of its terms in their order. What a lone
+/// term of another kind is to a person's text is the parser's to say: it
+/// refuses `sum(pseudo.total_life)`, which is `pseudo.total_life`.
+pub fn sum_of(mut terms: Vec<Weighed>) -> ValueRef {
+    if terms.len() == 1 && !terms[0].weighed() {
+        return terms.remove(0).value;
+    }
+    ValueRef::WeighedSum(terms)
 }
 
 // ---- names ---------------------------------------------------------------
@@ -547,6 +584,12 @@ fn depth_of_term(node: &Node) -> usize {
 fn depth_of_value(value: &ValueRef) -> usize {
     match value {
         ValueRef::Sum { lines, .. } | ValueRef::Projection { lines, .. } => depth_of_members(lines),
+        // a sum is a term and no level, of several values as of one line
+        ValueRef::WeighedSum(terms) => terms
+            .iter()
+            .map(|term| depth_of_value(&term.value))
+            .max()
+            .unwrap_or(0),
         ValueRef::Field(_) | ValueRef::Pseudo { .. } => 0,
     }
 }
@@ -650,7 +693,7 @@ fn check_node(node: &Node) -> Result<(), LanguageError> {
         }),
         Node::Compare { value, op, rhs } => {
             match value {
-                ValueRef::Pseudo { .. } | ValueRef::Sum { .. } => {}
+                ValueRef::Pseudo { .. } | ValueRef::Sum { .. } | ValueRef::WeighedSum(_) => {}
                 ValueRef::Field(_) => {
                     return Err(invalid(
                         ErrorKind::Tree,
@@ -825,7 +868,135 @@ fn check_value_ref(
                 })
             })
         }
+        ValueRef::WeighedSum(terms) => check_weighed_sum(terms, 1, shown),
     }
+}
+
+/// How many sums of several values stand one inside another, at most
+/// (C215): a sum may hold one, which keeps its own weight — a pair's
+/// mean under a group's weight, `sum(0.0001*sum(0.5*"T".arg1,
+/// 0.5*"T".arg2))`, where one flat list would need a weight of 0.00005
+/// the language does not read — and that one holds none, so a sum is a
+/// term and no level of [`MAX_DEPTH`].
+pub(crate) const SUM_LEVELS: usize = 2;
+
+/// The refusal of a sum of several values inside a sum inside a sum
+/// ([`SUM_LEVELS`]): one maker, for the text and for the tree, which adds
+/// the reading where it can make one.
+pub(crate) fn sum_in_sum_in_sum() -> LanguageError {
+    invalid(
+        ErrorKind::Unexpected,
+        "a sum inside a sum holds no sum of several values: write its terms in the sum that holds it, each weight times its sum's weight",
+    )
+}
+
+/// A sum of several values (the variant's doc), at `level` of
+/// [`SUM_LEVELS`]; each refusal shows its reading as `shown` prints the
+/// value where it stands — alone, compared, or asked by `undecided( … )`.
+fn check_weighed_sum(
+    terms: &[Weighed],
+    level: usize,
+    shown: &dyn Fn(&ValueRef) -> String,
+) -> Result<(), LanguageError> {
+    match terms {
+        [] => {
+            return Err(invalid(
+                ErrorKind::Unexpected,
+                "`sum( … )` adds values, and this one names none",
+            ));
+        }
+        [lone] if !lone.weighed() => {
+            return Err(invalid(
+                ErrorKind::Unexpected,
+                "a sum of one value with no weight is that value: ask it alone, or weigh it (2*…)",
+            )
+            .with_readings(vec![shown(&lone.value)]));
+        }
+        _ => {}
+    }
+    for (at, term) in terms.iter().enumerate() {
+        // the sum with this term's value replaced, printed where it stands
+        let with = |asked: ValueRef| {
+            let mut terms = terms.to_vec();
+            terms[at].value = asked;
+            ValueRef::WeighedSum(terms)
+        };
+        let inside = |asked: &ValueRef| shown(&with(asked.clone()));
+        check_numbers(std::iter::once(&term.weight))?;
+        if !crate::exact::reads(&print::number_text(term.weight)) {
+            return Err(invalid(
+                ErrorKind::Unexpected,
+                format!(
+                    "a weight is a number the search reads, {}, and `{}` is not one",
+                    crate::exact::NUMBER_RULE,
+                    print::number_text(term.weight)
+                ),
+            ));
+        }
+        if term.weight == Number::Int(0) {
+            let rest: Vec<Weighed> = terms
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| *i != at)
+                .map(|(_, t)| t.clone())
+                .collect();
+            return Err(invalid(
+                ErrorKind::Unexpected,
+                "a weight of 0 adds nothing: leave the term out",
+            )
+            .with_readings(
+                (!rest.is_empty())
+                    .then(|| shown(&sum_of(rest)))
+                    .into_iter()
+                    .collect(),
+            ));
+        }
+        match &term.value {
+            ValueRef::Field(_) | ValueRef::Pseudo { .. } | ValueRef::Sum { .. } => {
+                check_value_ref(&term.value, &inside)?;
+            }
+            ValueRef::Projection { lines, slot } => {
+                return Err(invalid(
+                    ErrorKind::Unexpected,
+                    "a term of a sum is a line's sum over the occurrences it selects, never one occurrence's number",
+                )
+                .with_readings(vec![inside(&ValueRef::Sum {
+                    lines: lines.clone(),
+                    slot: slot.clone(),
+                })]));
+            }
+            ValueRef::WeighedSum(inner) if level < SUM_LEVELS => {
+                check_weighed_sum(inner, level + 1, &inside)?;
+            }
+            ValueRef::WeighedSum(inner) => {
+                // its terms written in the sum that holds it, each weight
+                // times its sum's — where every product is a weight the
+                // language reads and none is a sum of several again
+                let lifted: Option<Vec<Weighed>> = inner
+                    .iter()
+                    .map(|t| {
+                        let product = crate::exact::Exact::of(term.weight.as_f64())
+                            .times(crate::exact::Exact::of(t.weight.as_f64()))?;
+                        let weight = Number::from_f64(product.as_f64());
+                        (crate::exact::reads(&print::number_text(weight))
+                            && !matches!(t.value, ValueRef::WeighedSum(_)))
+                        .then(|| Weighed {
+                            weight,
+                            value: t.value.clone(),
+                        })
+                    })
+                    .collect();
+                let reading = lifted.map(|lifted| {
+                    let mut flat = terms[..at].to_vec();
+                    flat.extend(lifted);
+                    flat.extend_from_slice(&terms[at + 1..]);
+                    shown(&sum_of(flat))
+                });
+                return Err(sum_in_sum_in_sum().with_readings(reading.into_iter().collect()));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A member group, and what its slot words read (`template.rs`;

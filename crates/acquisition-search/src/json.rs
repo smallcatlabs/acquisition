@@ -3,8 +3,10 @@
 //! The shapes are the worked example's (`answer.rs`): `{"all": […]}`,
 //! `{"field", "op", "value"}`, `{"exists": "lines", "where": …}` with
 //! `{"attr", "op", "value"}` inside,
-//! `{"value": {"pseudo": …}, "op", "number"}`. Reading is strict — an
-//! unknown key or a missing one is an error that names its path, and a
+//! `{"value": {"pseudo": …}, "op", "number"}`; a sum of several values is
+//! `{"sum_of": [{"weight", "value"}, …]}`, a weight of 1 absent (C215).
+//! Reading is strict — an unknown key or a missing one is an error that
+//! names its path, and a
 //! tree that is read re-serializes to what was read, its every key and
 //! node kept, a field's and a computed value's name spelled as the
 //! language spells it (`tree::spelled`: `"SOCKETS.Red"` comes back
@@ -14,7 +16,7 @@
 use serde_json::{Map, Value as Json, json};
 
 use crate::error::{ErrorKind, LanguageError};
-use crate::tree::{self, Collection, Member, Node, Number, Op, Probe, Value, ValueRef};
+use crate::tree::{self, Collection, Member, Node, Number, Op, Probe, Value, ValueRef, Weighed};
 
 pub fn to_json(node: &Node) -> Json {
     match node {
@@ -106,6 +108,18 @@ pub fn value_ref_to_json(value: &ValueRef) -> Json {
         ValueRef::Projection { lines, slot } => {
             json!({ "lines": member_to_json(lines), "slot": slot })
         }
+        // a weight of 1 is no weight, and absent (`tree::Weighed`)
+        ValueRef::WeighedSum(terms) => json!({ "sum_of": terms
+            .iter()
+            .map(|term| {
+                let mut map = Map::new();
+                if term.weighed() {
+                    map.insert("weight".into(), number_to_json(term.weight));
+                }
+                map.insert("value".into(), value_ref_to_json(&term.value));
+                Json::Object(map)
+            })
+            .collect::<Vec<_>>() }),
     }
 }
 
@@ -396,6 +410,14 @@ fn value_ref_from(json: &Json, path: &str) -> Result<ValueRef, LanguageError> {
             slot: string(&inner["slot"], &at("sum.slot"))?.to_string(),
         });
     }
+    if let Some(terms) = map.get("sum_of") {
+        object(json, path, &["sum_of"], &[])?;
+        return Ok(ValueRef::WeighedSum(list(
+            terms,
+            &at("sum_of"),
+            weighed_from,
+        )?));
+    }
     if map.contains_key("lines") {
         let map = object(json, path, &["lines", "slot"], &[])?;
         return Ok(ValueRef::Projection {
@@ -405,8 +427,23 @@ fn value_ref_from(json: &Json, path: &str) -> Result<ValueRef, LanguageError> {
     }
     Err(bad(
         path,
-        "not a value: expected one of field, pseudo, sum, lines",
+        "not a value: expected one of field, pseudo, sum, sum_of, lines",
     ))
+}
+
+/// A term of `sum_of`: its value, and its weight where one is given — a
+/// weight of 1 read as none (`tree::Weighed`), and every other rule of
+/// the text held by the check the tree is read into.
+fn weighed_from(json: &Json, path: &str) -> Result<Weighed, LanguageError> {
+    let map = object(json, path, &["value"], &["weight"])?;
+    Ok(Weighed {
+        weight: map
+            .get("weight")
+            .map(|n| number_from(n, &format!("{path}.weight")))
+            .transpose()?
+            .unwrap_or(Weighed::ONE),
+        value: value_ref_from(&map["value"], &format!("{path}.value"))?,
+    })
 }
 
 impl serde::Serialize for Node {

@@ -685,7 +685,8 @@ mod tests {
                 | Part::Price(_)
                 | Part::TabType
                 | Part::Colour
-                | Part::Percentile(_) => {}
+                | Part::Percentile(_)
+                | Part::Weight => {}
             }
         }
         let mut parts = vec![
@@ -701,6 +702,7 @@ mod tests {
             Part::Total(TotalGap::NoDefinitionForRealm),
             Part::TabType,
             Part::Colour,
+            Part::Weight,
         ];
         parts.extend(
             [

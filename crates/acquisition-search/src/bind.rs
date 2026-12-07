@@ -661,6 +661,15 @@ pub(crate) enum Atom {
         slot: String,
         test: NumTest,
     },
+    /// A value compared by its sort key, decided from what it sorts by
+    /// (`eval::scalar`): a number tested, none lacked, incomplete
+    /// undecided. A sum of several values (C215) is compared so; `name`
+    /// as printed.
+    Scalar {
+        key: SortKey,
+        name: String,
+        test: NumTest,
+    },
     /// A computed value compared (`pseudo.rs`): `name` as printed,
     /// `pseudo.total_res`.
     Pseudo {
@@ -767,6 +776,19 @@ pub(crate) enum SortKey {
         named: crate::pseudo::Named,
         slot: Option<String>,
     },
+    /// A sum of several values (C215), each term its own key under its
+    /// weight: one key for a sort, a row's value, `--sum` and a
+    /// comparison, evaluated once (`eval::scalar`).
+    WeighedSum(Vec<WeighedKey>),
+}
+
+/// A term of [`SortKey::WeighedSum`]: its weight in units, its key, and
+/// its value's canonical text, by which a row shows it.
+#[derive(Debug, Clone)]
+pub(crate) struct WeighedKey {
+    pub weight: crate::exact::Exact,
+    pub key: SortKey,
+    pub text: String,
 }
 
 /// Parse and bind a query's text.
@@ -966,6 +988,21 @@ fn bind_value(field: &str, value: &ValueRef) -> Result<SortKey, LanguageError> {
             group: Group::bind(lines)?,
             slot: slot.clone(),
         }),
+        // a term is refused by its own kind and as it reads alone: a field
+        // that is no number in the words above, an unknown total or slot
+        // as its own binding says
+        ValueRef::WeighedSum(terms) => Ok(SortKey::WeighedSum(
+            terms
+                .iter()
+                .map(|term| {
+                    Ok(WeighedKey {
+                        weight: crate::exact::Exact::of(term.weight.as_f64()),
+                        key: bind_value("sum", &term.value)?,
+                        text: print::print_value(&term.value),
+                    })
+                })
+                .collect::<Result<_, LanguageError>>()?,
+        )),
     }
 }
 
@@ -1173,6 +1210,15 @@ impl Binder {
                         slot,
                     })
                 }
+                // one key and one judgement with the sort's (`eval::scalar`)
+                ValueRef::WeighedSum(_) => {
+                    let name = print::print_value(value);
+                    Ok(Atom::Scalar {
+                        key: bind_sort(value)?,
+                        test: num_test(&name, *op, rhs)?,
+                        name,
+                    })
+                }
                 // `tree::check` has refused both
                 ValueRef::Field(_) | ValueRef::Projection { .. } => Err(LanguageError::new(
                     ErrorKind::Tree,
@@ -1186,7 +1232,8 @@ impl Binder {
                 Probe::Thing(
                     value @ (ValueRef::Sum { .. }
                     | ValueRef::Projection { .. }
-                    | ValueRef::Pseudo { .. }),
+                    | ValueRef::Pseudo { .. }
+                    | ValueRef::WeighedSum(_)),
                 ) => BProbe::Value(Box::new(bind_sort(value)?)),
                 Probe::Term(inner) => {
                     BProbe::Term(Box::new(self.node(inner, tree::sole_path(path))?))
