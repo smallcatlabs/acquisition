@@ -106,8 +106,7 @@ run_case 'a lowercase "ruled first" and a count are no history'  pass   'none ca
 
 echo '== the state file passes at its cap and fails one byte over (C180, the state file)'
 # The sizes are written out, so a cap moved in the check alone fails here.
-# The road is cut or padded to the size named, whatever size it starts at.
-pad_state_to() { python3 -Ic 'import sys; n = int(sys.argv[1]); b = open("roadmap/README.md", "rb").read()[:n]; open("roadmap/README.md", "wb").write(b + b"x" * (n - len(b)))' "$1"; }
+pad_state_to() { head -c "$1" /dev/zero | tr '\0' x >roadmap/README.md; }
 run_case 'the state file at its cap'                             pass   '6000 /    6000 bytes'    pad_state_to 6000
 run_case 'the state file one byte over its cap'                  refuse 'over its cap'            pad_state_to 6001
 
