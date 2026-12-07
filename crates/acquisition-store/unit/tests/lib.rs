@@ -1545,9 +1545,9 @@ fn a_writer_beside_the_ingest_makes_it_wait_never_fail_its_upgrade() {
 /// stages its own: a connection to an empty facts file carries an
 /// authorizer that fires when the table check is prepared, after the
 /// stamp was read; there another connection creates the schema, stamps
-/// it and tries to commit. `stamp`, the gate both doors read, holds one
-/// snapshot across the two reads, so that commit waits and gives up and
-/// the reader sees an empty file (0, no tables). Read in two snapshots,
+/// it and tries to commit. `FactsFile::on`, the look both doors read,
+/// holds one snapshot across the two reads, so that commit waits and
+/// gives up and the reader sees an empty file (0, no tables). Read in two snapshots,
 /// it would see stamp 0 beside the new tables, and both doors would tell
 /// the owner to delete a store being created.
 #[test]
@@ -1588,14 +1588,18 @@ fn the_gates_two_facts_are_one_snapshot_so_a_create_between_them_cannot_be_refus
             Authorization::Allow
         }))
         .unwrap();
-    let read = stamp(&mut reader).unwrap();
+    let read = FactsFile::on(&mut reader).unwrap();
     assert!(fired.load(Ordering::SeqCst), "the staging never fired");
     assert_eq!(
         committed.load(Ordering::SeqCst),
         0,
         "the create committed between the gate's two reads"
     );
-    assert_eq!(read, (0, false), "an empty file, read as one snapshot");
+    assert_eq!(
+        read,
+        FactsFile::Behind(Behind::Empty),
+        "an empty file, read as one snapshot"
+    );
 }
 
 /// C124: the version is read before anything is written. A facts file in
@@ -2878,6 +2882,99 @@ fn c124_a_read_only_open_reads_a_current_file_and_writes_nothing() {
     assert_eq!(ro.item("i1").unwrap().unwrap().name, "Foo");
     drop(ro);
     assert_eq!(file_hash(&path), before, "the current file changed");
+}
+
+/// C193 (a frontend reads the facts through a type that cannot write
+/// them), the store's one reading of a facts file: the look names each
+/// state a file can be in and leaves the file as found, an absent one
+/// absent, and both openers do as it says. A current file opens by
+/// either; one behind is refused by the read-only door, as found, and
+/// made current by the writer; one the writer refuses it refuses in the
+/// look's own refusal's words, as found, and the read-only door refuses
+/// it too.
+#[test]
+fn c193_the_look_says_what_a_file_is_and_both_openers_do_as_it_says() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let stamped = |name: &str, stamp: i64| {
+        let path = dir.join(name);
+        drop(FactsWriter::open(&path).unwrap());
+        Connection::open(&path)
+            .unwrap()
+            .pragma_update(None, "user_version", stamp)
+            .unwrap();
+        path
+    };
+    let empty = dir.join("empty.db");
+    std::fs::write(&empty, b"").unwrap();
+    let unstamped = dir.join("unstamped.db");
+    Connection::open(&unstamped)
+        .unwrap()
+        .execute_batch("CREATE TABLE tabs (id TEXT);")
+        .unwrap();
+    let below = FACT_SCHEMA_FLOOR - 1;
+    let behind = FACT_SCHEMA_VERSION - 1;
+    let newer = FACT_SCHEMA_VERSION + 1;
+    let rows = [
+        (dir.join("absent.db"), FactsFile::Behind(Behind::Absent)),
+        (empty, FactsFile::Behind(Behind::Empty)),
+        (unstamped, FactsFile::Refused(Unwritable::Unstamped)),
+        (
+            stamped("below.db", below),
+            FactsFile::Refused(Unwritable::BelowFloor { found: below }),
+        ),
+        (
+            stamped("floor.db", FACT_SCHEMA_FLOOR),
+            FactsFile::Behind(Behind::Older {
+                found: FACT_SCHEMA_FLOOR,
+            }),
+        ),
+        (
+            stamped("behind.db", behind),
+            FactsFile::Behind(Behind::Older { found: behind }),
+        ),
+        (
+            stamped("current.db", FACT_SCHEMA_VERSION),
+            FactsFile::Current,
+        ),
+        (
+            stamped("newer.db", newer),
+            FactsFile::Refused(Unwritable::Newer { found: newer }),
+        ),
+    ];
+    for (path, is) in rows {
+        let name = path.display();
+        let found = std::fs::read(&path).ok();
+        assert_eq!(FactsFile::at(&path).unwrap(), is, "{name}");
+        assert_eq!(std::fs::read(&path).ok(), found, "the look changed {name}");
+        let read = Store::open_read_only(&path).map(drop);
+        assert_eq!(read.is_ok(), is == FactsFile::Current, "{name}: {read:?}");
+        assert_eq!(
+            std::fs::read(&path).ok(),
+            found,
+            "the read-only door changed {name}"
+        );
+        let written = FactsWriter::open(&path).map(drop);
+        match is {
+            FactsFile::Refused(why) => {
+                let refused = written.expect_err("a file the writer refuses");
+                assert_eq!(
+                    format!("{refused:#}"),
+                    format!("{:#}", why.refusal(&path)),
+                    "{name}"
+                );
+                assert_eq!(
+                    std::fs::read(&path).ok(),
+                    found,
+                    "the writer changed {name}, which it refused"
+                );
+            }
+            FactsFile::Current | FactsFile::Behind(_) => {
+                written.unwrap_or_else(|e| panic!("{name}: {e:#}"));
+                assert_eq!(FactsFile::at(&path).unwrap(), FactsFile::Current, "{name}");
+            }
+        }
+    }
 }
 
 /// C137's shape for a knob the process owns: unless this process has

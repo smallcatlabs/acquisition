@@ -498,11 +498,11 @@ impl Account {
     /// C12: the account's facts, read through the store's own API: the
     /// file its index entry names, kept across a rename (C201). C193 (a
     /// frontend reads the facts through a type that cannot write them):
-    /// the handle reads and has no method that alters the file. The file
-    /// is made where none stands and migrated where it is older than this
-    /// build's format by the writing door first
-    /// ([`crate::facts_door::make_current`]), and one the writer refuses
-    /// is refused in the writer's words.
+    /// the handle reads and has no method that alters the file. A file at
+    /// this build's format is opened read-only and nothing else is done
+    /// to it; one the writer would make or migrate is handed to the
+    /// writing door first ([`crate::facts_door::make_current`]); and one
+    /// the writer refuses is refused in the writer's words.
     pub fn facts(&self) -> Result<Store, Fault> {
         crate::facts_door::make_current(self)?;
         Store::open_read_only(&self.facts_path()).map_err(Fault::Unopened)

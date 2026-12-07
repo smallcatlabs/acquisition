@@ -388,6 +388,131 @@ impl std::fmt::Display for SchemaNotCurrent {
 
 impl std::error::Error for SchemaNotCurrent {}
 
+/// C193 (a frontend reads the facts through a type that cannot write
+/// them), what a facts file is to this build: the store's one reading of
+/// a file by its stamp, whether it holds a table, and the floor. Both
+/// openers are written over it ([`FactsWriter::open`] and
+/// [`Store::open_read_only`]), and the verbs' writing door asks it
+/// ([`FactsFile::at`]) and judges no file itself, so no two of them read
+/// one file two ways.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FactsFile {
+    /// Stamped at this build's version: either opener reads it as it
+    /// stands.
+    Current,
+    /// One the writer makes current as it opens it, and a read-only open
+    /// refuses.
+    Behind(Behind),
+    /// One the writer refuses, as found, and a read-only open with it.
+    Refused(Unwritable),
+}
+
+/// Why a facts file the writer would open is not current
+/// ([`FactsFile::Behind`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Behind {
+    /// No file stands at the path: the writer makes one.
+    Absent,
+    /// A file with no stamp and no table: the writer builds its schema in
+    /// it.
+    Empty,
+    /// Stamped from the released format up and below this build's
+    /// version: the writer migrates it.
+    Older { found: i64 },
+}
+
+/// Why the writer refuses a facts file ([`FactsFile::Refused`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unwritable {
+    /// No stamp beside a table: a file from before versioning, or a
+    /// foreign one.
+    Unstamped,
+    /// Stamped below the released format: a development build's.
+    BelowFloor { found: i64 },
+    /// Stamped above this build's version: a newer build's.
+    Newer { found: i64 },
+}
+
+impl Unwritable {
+    /// The writer's refusal of the file at `path`, in its words:
+    /// [`SchemaTooNew`] or [`SchemaTooOld`], which a caller downcasts to.
+    pub fn refusal(self, path: &Path) -> anyhow::Error {
+        match self {
+            Unwritable::Newer { found } => SchemaTooNew {
+                found,
+                supported: FACT_SCHEMA_VERSION,
+            }
+            .into(),
+            Unwritable::Unstamped => SchemaTooOld {
+                found: 0,
+                path: path.to_path_buf(),
+            }
+            .into(),
+            Unwritable::BelowFloor { found } => SchemaTooOld {
+                found,
+                path: path.to_path_buf(),
+            }
+            .into(),
+        }
+    }
+}
+
+impl FactsFile {
+    /// What the file at `path` is, read and left as found: nothing is
+    /// made, migrated or written. A WAL file's `-wal` and `-shm` may be
+    /// created beside it, as for any reader.
+    pub fn at(path: &Path) -> Result<FactsFile> {
+        Ok(match Self::looked_at(path)? {
+            Some((file, _)) => file,
+            None => FactsFile::Behind(Behind::Absent),
+        })
+    }
+
+    /// What the file at `path` is, with the read-only connection it was
+    /// read through: none where no file stands, and none is made. No
+    /// journal-mode switch and no pragma write, only the busy timeout (a
+    /// connection setting: a daemon may be writing).
+    fn looked_at(path: &Path) -> Result<Option<(FactsFile, Connection)>> {
+        if !path.is_file() {
+            return Ok(None);
+        }
+        let mut conn = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .with_context(|| format!("opening {} read-only", path.display()))?;
+        conn.busy_timeout(store_wait())?;
+        let file = Self::on(&mut conn)?;
+        Ok(Some((file, conn)))
+    }
+
+    /// What the file `conn` is open on is, its stamp and its tables from
+    /// one snapshot: a deferred transaction that writes nothing and takes
+    /// no write lock, so a create committing between the two reads cannot
+    /// show its tables beside a stamp read before it, and a reader never
+    /// waits behind an ingest.
+    fn on(conn: &mut Connection) -> Result<FactsFile> {
+        let gate = conn.transaction_with_behavior(TransactionBehavior::Deferred)?;
+        let file = Self::read(&gate)?;
+        gate.rollback()?;
+        Ok(file)
+    }
+
+    /// The reading itself, inside the caller's transaction: the stamp,
+    /// and under a stamp of 0 whether the file holds any table.
+    fn read(conn: &Connection) -> Result<FactsFile> {
+        let found: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        Ok(match found {
+            FACT_SCHEMA_VERSION => FactsFile::Current,
+            0 if has_tables(conn)? => FactsFile::Refused(Unwritable::Unstamped),
+            0 => FactsFile::Behind(Behind::Empty),
+            v if v > FACT_SCHEMA_VERSION => FactsFile::Refused(Unwritable::Newer { found: v }),
+            v if v < FACT_SCHEMA_FLOOR => FactsFile::Refused(Unwritable::BelowFloor { found: v }),
+            v => FactsFile::Behind(Behind::Older { found: v }),
+        })
+    }
+}
+
 /// Malformed external input at the record boundary: a 2xx body that lacks
 /// the identity-bearing shape ingest depends on. A stable kind (downcast
 /// target) per C47 (malformed input is a structured error); no fact is written when
@@ -1497,45 +1622,28 @@ impl FactsWriter {
         // A stamp below the floor, or 0 beside tables (a file from before
         // versioning, or a foreign one), is refused here too, as found;
         // both facts from one snapshot, as the annotation file reads them.
-        let (found, tables) = stamp(&mut conn)?;
-        if found > FACT_SCHEMA_VERSION {
-            return Err(SchemaTooNew {
-                found,
-                supported: FACT_SCHEMA_VERSION,
-            }
-            .into());
-        }
-        if found < FACT_SCHEMA_FLOOR && (found != 0 || tables) {
-            return Err(SchemaTooOld { found, path }.into());
+        // What the file is, is the one reading's to say ([`FactsFile`]).
+        let file = FactsFile::on(&mut conn)?;
+        if let FactsFile::Refused(why) = file {
+            return Err(why.refusal(&path));
         }
         // WAL: the daemon writes while any number of frontends read.
         ensure_wal(&conn, store_wait())?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
-        if found == FACT_SCHEMA_VERSION {
+        if file == FactsFile::Current {
             return Ok(FactsWriter::over(conn, path));
         }
         // Creation and the one migration, from the released format,
         // serialize under one immediate transaction: two processes opening
         // one file wait here, and the loser reads the winner's stamp.
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let found: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        match found {
-            v if v > FACT_SCHEMA_VERSION => {
-                return Err(SchemaTooNew {
-                    found: v,
-                    supported: FACT_SCHEMA_VERSION,
-                }
-                .into());
-            }
-            FACT_SCHEMA_VERSION => {}
-            // Tables landed between the gate and the lock with no stamp:
-            // a foreign writer, refused here.
-            0 if has_tables(&tx)? => return Err(SchemaTooOld { found: 0, path }.into()),
-            v if v != 0 && v < FACT_SCHEMA_FLOOR => {
-                return Err(SchemaTooOld { found: v, path }.into());
-            }
+        match FactsFile::read(&tx)? {
+            // A newer build's stamp, or tables with none (a foreign
+            // writer), landed between the gate and the lock: refused here.
+            FactsFile::Refused(why) => return Err(why.refusal(&path)),
+            FactsFile::Current => {}
             // A fresh file, or one from v8 or v9.
-            _ => migrate(&tx)?,
+            FactsFile::Behind(_) => migrate(&tx)?,
         }
         tx.commit()?;
         Ok(FactsWriter::over(conn, path))
@@ -2745,41 +2853,34 @@ fn history_in(conn: &Connection) -> rusqlite::Result<backup::FactsHistory> {
 /// door migrates. Any other stamp is refused as the door refuses it,
 /// and the file is left as found.
 fn read_only_connection(path: &Path, oldest: i64) -> Result<Connection> {
-    if !path.is_file() {
+    let Some((file, conn)) = FactsFile::looked_at(path)? else {
         anyhow::bail!(
             "no store file at {}: a read-only open never creates one",
             path.display()
         );
-    }
-    let mut conn = Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
-    .with_context(|| format!("opening {} read-only", path.display()))?;
-    conn.busy_timeout(store_wait())?;
-    // A file with content and no stamp is the writing door's refusal
-    // too, with the same remedy; an empty one is no store at all.
-    let (found, tables) = stamp(&mut conn)?;
-    if tables {
-        return Err(SchemaTooOld {
-            found,
-            path: path.to_path_buf(),
+    };
+    let found = match file {
+        FactsFile::Current => return Ok(conn),
+        FactsFile::Behind(Behind::Older { found }) if oldest <= found => return Ok(conn),
+        // A file with content and no stamp is the writing door's refusal
+        // too, with the same remedy; an empty one is no store at all.
+        FactsFile::Refused(why @ Unwritable::Unstamped) => return Err(why.refusal(path)),
+        FactsFile::Behind(Behind::Absent | Behind::Empty) => 0,
+        FactsFile::Behind(Behind::Older { found })
+        | FactsFile::Refused(Unwritable::BelowFloor { found } | Unwritable::Newer { found }) => {
+            found
         }
-        .into());
-    }
-    if !(oldest..=FACT_SCHEMA_VERSION).contains(&found) {
-        return Err(anyhow::Error::new(SchemaNotCurrent {
-            file: "the facts file",
-            found,
-            supported: FACT_SCHEMA_VERSION,
-            remedy: match found < FACT_SCHEMA_FLOOR {
-                true => FACTS_BELOW_FLOOR_REMEDY,
-                false => MIGRATE_REMEDY,
-            },
-        })
-        .context(format!("{} was not opened", path.display())));
-    }
-    Ok(conn)
+    };
+    Err(anyhow::Error::new(SchemaNotCurrent {
+        file: "the facts file",
+        found,
+        supported: FACT_SCHEMA_VERSION,
+        remedy: match found < FACT_SCHEMA_FLOOR {
+            true => FACTS_BELOW_FLOOR_REMEDY,
+            false => MIGRATE_REMEDY,
+        },
+    })
+    .context(format!("{} was not opened", path.display())))
 }
 
 /// One item array of a response and where its items live: the realm and
@@ -3015,19 +3116,6 @@ fn count_granted(items: Option<&Value>) -> usize {
 /// un-lifted array in a character envelope.
 fn is_item_shaped(v: &Value) -> bool {
     v.as_object().is_some_and(|o| o.contains_key("typeLine"))
-}
-
-/// A file's stamp and, where it is 0, whether it holds any table (a file
-/// from before versioning, or a foreign one, which both doors refuse):
-/// both from one snapshot, a deferred transaction that writes nothing, so
-/// a create committing between the two reads cannot show its tables
-/// beside a stamp read before it. Both doors read the gate here.
-fn stamp(conn: &mut Connection) -> Result<(i64, bool)> {
-    let gate = conn.transaction_with_behavior(TransactionBehavior::Deferred)?;
-    let found: i64 = gate.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    let tables = found == 0 && has_tables(&gate)?;
-    gate.rollback()?;
-    Ok((found, tables))
 }
 
 /// Creation, and the one migration from the released format, inside the
