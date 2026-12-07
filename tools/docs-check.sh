@@ -47,12 +47,9 @@ fail=0
 # growth past the cap is history or done work left in it. A close may
 # leave it over between two commits of one push (C214, the prune): this
 # check judges the tree it is run on, and the refusal says so, since a
-# line cut before its commit is in no record. The cap is
-# 6000 bytes and stands at 7000 while #459 is open: the owner had the
-# road hold everything a landing brought and be pruned afterwards, in
-# a commit whose diff says what left.
+# line cut before its commit is in no record.
 STATE=roadmap/README.md
-STATE_CAP=7000
+STATE_CAP=6000
 size=$(wc -c <"$STATE" | tr -d ' ')
 if ((size > STATE_CAP)); then
   printf 'STATE   %-18s %7d > %7d bytes — over its cap: commit it whole, then prune it in a second commit before the push, whole items out and no word cut from one that stays (the session-close skill says how)\n' "$STATE" "$size" "$STATE_CAP"

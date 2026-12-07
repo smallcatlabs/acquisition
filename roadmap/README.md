@@ -92,19 +92,17 @@ His queue is the open issues labelled `trigger:ruling`:
   then. His first noted nothing, and the window's design does not
   wait on a list.
 - The league run under the rails, at his word: count the undecided
-  classes and the untranslated mods.
+  classes and the untranslated mods (#463).
 - A live refresh under the rails: every send is now paced under its
-  account's id (C211).
+  account's id (C211; #464).
 - At the next live login, deny once: whether GGG's authorize page
   echoes `state` on a denial is a fact for
-  `docs/design/network-ground-truth.md`.
+  `docs/design/network-ground-truth.md` (#67).
 - At the next live run, `tools/tracer-rung.sh`: rewritten (C189) and
-  run against the mock alone. `tools/persist-check.sh` is not his to
-  run until #287 is settled: its mock rehearsal aborts.
+  run against the mock alone (#465). `tools/persist-check.sh` is not
+  his to run until #287 is settled: its mock rehearsal aborts.
 - Whether to tell the RePoE fork that its 3.30 export joins no trade
   id for a string with markup (#281).
-- After about 2026-12-18, his read of whether the plain question
-  (C203) and one review of a brief (C176) work as standing rules.
 - If he chooses, a read-only script over a copy of his store: how
   often a changed tab's listed count moved.
 
