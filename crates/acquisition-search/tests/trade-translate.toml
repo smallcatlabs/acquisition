@@ -208,7 +208,7 @@ fails = ['{"properties": [{"name": "Elemental Damage", "values": [["10-20", 4]],
 # ---- armour_filters ---------------------------------------------------------------------------
 
 [[case]]
-name = "armour at 20 % quality, its band of one: at 10 % quality an item at 99 may be the site's 100 and one at 100 its 99; at 20 %, or under the enchant, the display stands and the item keeps its side"
+name = "armour at 20 % quality, its band of one: at 10 % quality an item at 99 may be the site's 100 and one at 100 its 99; at 20 %, or under the enchant, the display stands and the item keeps its side; the enchant in another case is not the enchant, as the defence reads it"
 query = '{"filters": {"armour_filters": {"filters": {"ar": {"min": 100}}}}}'
 text = 'armour.q20>=100'
 fidelity = "ambiguous"
@@ -217,6 +217,7 @@ matches = [
   '{"properties": [{"name": "Quality", "values": [["+10%", 1]], "displayMode": 0}, {"name": "Armour", "values": [["92", 1]], "displayMode": 0}]}',
   '{"properties": [{"name": "Quality", "values": [["+10%", 1]], "displayMode": 0}, {"name": "Armour", "values": [["93", 1]], "displayMode": 0}]}',
   '{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Armour", "values": [["100", 1]], "displayMode": 0}]}',
+  '{"enchantMods": ["quality does not increase defences"], "properties": [{"name": "Quality", "values": [["+10%", 1]], "displayMode": 0}, {"name": "Armour", "values": [["92", 1]], "displayMode": 0}]}'
 ]
 fails = [
   '{"properties": [{"name": "Quality", "values": [["+10%", 1]], "displayMode": 0}, {"name": "Armour", "values": [["50", 1]], "displayMode": 0}]}',
@@ -225,7 +226,7 @@ fails = [
   '{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Armour", "values": [["99", 1]], "displayMode": 0}]}',
   '{"enchantMods": ["Quality does not increase Defences"], "properties": [{"name": "Quality", "values": [["+10%", 1]], "displayMode": 0}, {"name": "Armour", "values": [["99", 1]], "displayMode": 0}]}',
 ]
-others = { "armour_filters.ar" = { reading = '(armour.q20>=100 -(-quality>=20 -line("Quality does not increase Defences") armour.q20=100)) or (-quality>=20 -line("Quality does not increase Defences") armour.q20=99)', adds = ["f1"], drops = ["m0"] } }
+others = { "armour_filters.ar" = { reading = '(armour.q20>=100 -(-quality>=20 -line(template~"(?-i)^Quality does not increase Defences$") armour.q20=100)) or (-quality>=20 -line(template~"(?-i)^Quality does not increase Defences$") armour.q20=99)', adds = ["f1"], drops = ["m0", "m3"] } }
 
 [[case]]
 name = "evasion at 20 % quality, at most, its band of one: at 10 % quality an item at 101 may be the site's 100 and one at 100 its 101; at 20 % the display stands"
@@ -244,7 +245,7 @@ fails = [
   '{"properties": [{"name": "Quality", "values": [["+10%", 1]], "displayMode": 0}, {"name": "Evasion Rating", "values": [["94", 1]], "displayMode": 0}]}',
   '{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Evasion Rating", "values": [["101", 1]], "displayMode": 0}]}',
 ]
-others = { "armour_filters.ev" = { reading = '(evasion_rating.q20<=100 -(-quality>=20 -line("Quality does not increase Defences") evasion_rating.q20=100)) or (-quality>=20 -line("Quality does not increase Defences") evasion_rating.q20=101)', adds = ["f1"], drops = ["m1"] } }
+others = { "armour_filters.ev" = { reading = '(evasion_rating.q20<=100 -(-quality>=20 -line(template~"(?-i)^Quality does not increase Defences$") evasion_rating.q20=100)) or (-quality>=20 -line(template~"(?-i)^Quality does not increase Defences$") evasion_rating.q20=101)', adds = ["f1"], drops = ["m1"] } }
 
 [[case]]
 name = "energy shield at 20 % quality, a range of one value: each side's band, at 10 % quality"
@@ -262,7 +263,7 @@ fails = [
   '{"properties": [{"name": "Quality", "values": [["+10%", 1]], "displayMode": 0}, {"name": "Energy Shield", "values": [["94", 1]], "displayMode": 0}]}',
   '{"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}, {"name": "Energy Shield", "values": [["101", 1]], "displayMode": 0}]}',
 ]
-others = { "armour_filters.es" = { reading = '(energy_shield.q20=100..100 -(-quality>=20 -line("Quality does not increase Defences") energy_shield.q20=100)) or (-quality>=20 -line("Quality does not increase Defences") (energy_shield.q20=99 or energy_shield.q20=101))', adds = ["f1", "f2"], drops = ["m0"] } }
+others = { "armour_filters.es" = { reading = '(energy_shield.q20=100..100 -(-quality>=20 -line(template~"(?-i)^Quality does not increase Defences$") energy_shield.q20=100)) or (-quality>=20 -line(template~"(?-i)^Quality does not increase Defences$") (energy_shield.q20=99 or energy_shield.q20=101))', adds = ["f1", "f2"], drops = ["m0"] } }
 
 [[case]]
 name = "ward at 20 % quality, a range: what lies further than one inside it kept, each edge's band read the other way, at 10 % quality"
@@ -281,7 +282,7 @@ fails = [
   '{"properties": [{"name": "Quality", "values": [["+10%", 1]], "displayMode": 0}, {"name": "Ward", "values": [["102", 1]], "displayMode": 0}]}',
   '{"properties": [{"name": "Quality", "values": [["+10%", 1]], "displayMode": 0}, {"name": "Ward", "values": [["103", 1]], "displayMode": 0}]}',
 ]
-others = { "armour_filters.ward" = { reading = '(ward.q20=100..110 -(-quality>=20 -line("Quality does not increase Defences") (ward.q20=100 or ward.q20=110))) or (-quality>=20 -line("Quality does not increase Defences") (ward.q20=99 or ward.q20=111))', adds = ["f1", "f2"], drops = ["m1", "m2"] } }
+others = { "armour_filters.ward" = { reading = '(ward.q20=100..110 -(-quality>=20 -line(template~"(?-i)^Quality does not increase Defences$") (ward.q20=100 or ward.q20=110))) or (-quality>=20 -line(template~"(?-i)^Quality does not increase Defences$") (ward.q20=99 or ward.q20=111))', adds = ["f1", "f2"], drops = ["m1", "m2"] } }
 
 [[case]]
 name = "armour at 20 % quality between bounds no whole figure meets: the site's figure is whole too, so nothing is at stake"
@@ -701,6 +702,14 @@ notes = { "misc_filters.quality" = ["an item that does not show this value meets
 matches = ['{}', '{"properties": [{"name": "Quality", "values": [["+3%", 1]], "displayMode": 0}]}']
 fails = ['{"properties": [{"name": "Quality", "values": [["+8%", 1]], "displayMode": 0}]}']
 others = { "misc_filters.quality" = { reading = 'quality<=5', drops = ["m0"] } }
+
+[[case]]
+name = "quality at most -1: an item showing no quality is read at nothing, and fails it"
+query = '{"filters": {"misc_filters": {"filters": {"quality": {"max": -1}}}}}'
+text = 'quality<=-1'
+fidelity = "ambiguous"
+statuses = { "misc_filters.quality" = "ambiguous" }
+fails = ['{}', '{"properties": [{"name": "Quality", "values": [["+5%", 1]], "displayMode": 0}]}']
 
 [[case]]
 name = "quality at least 20 and at most 0: the minimum is left out and the maximum alone compared (zf01, T43)"
@@ -1491,6 +1500,14 @@ fidelity = "ambiguous"
 statuses = { "stats.0" = "exact", "stats.0.0" = "ambiguous" }
 matches = ['{"explicitMods": ["30% increased Global Critical Strike Chance"]}', '{"explicitMods": ["10% reduced Global Critical Strike Chance"]}']
 fails = ['{"explicitMods": ["30% increased Critical Strike Chance"]}']
+
+[[case]]
+name = "a requirement's maximum below 0: an item with no requirement is read at nothing, and fails it"
+query = '{"filters": {"req_filters": {"filters": {"lvl": {"max": -1}}}}}'
+text = 'reqlevel<=-1'
+fidelity = "exact"
+statuses = { "req_filters.lvl" = "exact" }
+fails = ['{}', '{"requirements": [{"name": "Level", "values": [["7", 0]], "displayMode": 0}]}']
 
 [[case]]
 name = "no requirement meets a maximum, and fails a minimum (u061)"

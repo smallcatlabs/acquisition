@@ -117,7 +117,9 @@
 //! - **A field the site's filter reads past a lack** (`lacked =
 //!   "meets_maximum"` on its row): with a maximum and no minimum, an item
 //!   lacking the field meets the clause, `(F<=max or -has:F)` — no
-//!   requirement meets any maximum (u061). `meets_maximum_open_above_zero`
+//!   requirement meets any maximum (u061) — where the maximum is 0 or
+//!   above: the lack is read at nothing, so a maximum below 0 is compared
+//!   as written. `meets_maximum_open_above_zero`
 //!   reads it so too, where the site was asked at a maximum of 0 alone:
 //!   above 0 the clause is ambiguous ([`LACKED_OPEN`]) and its other
 //!   reading is the bound alone (Quality, T50).
@@ -942,11 +944,11 @@ fn band(field: &str, min: Option<Number>, max: Option<Number>) -> Option<(String
     };
     // converted: under 20 % quality, and under no enchant that drops it
     let mut converted = vec![format!("-quality>={}", crate::properties::Q20)];
-    converted.extend(
-        crate::defences::quality_droppers()
-            .into_iter()
-            .map(|text| format!("-line({})", print::quoted_text(text))),
-    );
+    // the enchant as the q20 rule finds it, by its one spelling
+    converted.extend(crate::defences::quality_droppers().into_iter().map(|text| {
+        let line = crate::group::line_exactly(text, true, crate::group::LineKind::Any);
+        format!("-{}", print::print(&line))
+    }));
     let converted = converted.join(" ");
     Some((
         format!("({converted} ({}))", equal(&inside)?),
@@ -1569,8 +1571,6 @@ impl Translator<'_> {
             "bounds" => made.clone().map(Fill::Made),
             _ => n(name).map(Fill::Number),
         })?;
-        // an item lacking the field meets a maximum alone (u061: no
-        // requirement meets any maximum), and fails a minimum as ever
         landed
             .notes
             .extend(zero_notes.iter().map(|note| note.to_string()));
@@ -1615,9 +1615,13 @@ impl Translator<'_> {
             reading.fills.insert("inside".to_string(), inside);
             reading.fills.insert("outside".to_string(), outside);
         }
+        // an item lacking the field is read at nothing (u061: no
+        // requirement meets any maximum; T50, no quality meets a `max` of
+        // 0): it meets a maximum alone at 0 or above, fails one below 0,
+        // and fails a minimum as ever
         if row.lacked_meets_maximum
             && n("min").is_none()
-            && let Some(max) = n("max")
+            && let Some(max) = n("max").filter(|max| max.as_f64() >= 0.0)
             && let (Some(node), [field]) = (landed.node.take(), row.fields.as_slice())
         {
             // a maximum above the 0 the site was asked at, where the row

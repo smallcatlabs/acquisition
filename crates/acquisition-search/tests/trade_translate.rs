@@ -594,28 +594,18 @@ fn c119_an_ambiguous_clause_says_what_its_other_reading_adds_and_drops() {
 /// and asked on two workers, on three and on one an item, the answer is
 /// the one pass's, whole. A fixture's items lie by id, its fails before
 /// its matches, so its runs hold truths that differ: one run's taken for
-/// another's would count an add or a drop on the wrong item. Each
-/// fixture C119 asks of its items holds both.
+/// another's would count an add or a drop on the wrong item, a count of
+/// none included. A fixture of matches alone or fails alone holds one
+/// truth, nothing a run could take for another's, and is passed over.
 #[test]
 fn c119_an_other_reading_on_several_workers_is_the_one_pass() {
     let mut asked = 0;
     let mut moved = 0;
     for case in &cases() {
-        // a fixture whose readings move nothing has no truths to split
-        if case.others.is_empty()
-            || (case.matches.is_empty() && case.fails.is_empty())
-            || case
-                .others
-                .values()
-                .all(|o| o.adds.is_empty() && o.drops.is_empty())
-        {
+        // both truths among the stored items, or nothing to split
+        if case.others.is_empty() || case.matches.is_empty() || case.fails.is_empty() {
             continue;
         }
-        assert!(
-            !case.matches.is_empty() && !case.fails.is_empty(),
-            "{}: a fixture of matches alone or fails alone",
-            case.name
-        );
         let corpus = load(&store_of(case), Some("pc"));
         let request: acquisition_search::Request = serde_json::from_value(json!({
             "scope": { "realm": "pc" },

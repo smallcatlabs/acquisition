@@ -327,8 +327,8 @@ shape = "minmax"
 disposition = "ambiguous"
 lands = "pseudo.dps_q20{bounds}"
 fields = ["pseudo.dps_q20"]
-note = "the site's figure puts 20 % quality in (t42, 8 of 10 met only so); `pseudo.dps_q20` puts it in the physical range by the q20 defences' rule, whose mean damage per hit stands within one of the site's, which works from the roll the display has rounded: over the weapons the sittings' captures fetched (search/pseudo-stats/data/captures.json), the difference over the attacks per second, rounded to half a point, is none on 906 of 1,109, a half on 191 and one on 12 (tests/trade_dps.rs, `dps_at_quality_the_q20_damage_is_within_one_of_every_captured_figure`). The figure is that mean times the attacks per second, so it may be off by about one per hit times the weapon's speed (under one and a quarter, as the half-point bins hold it), past one on a weapon faster than one attack a second: no band of a fixed width holds what a bound puts at stake, and the row carries no other reading (#47)"
-says = "Damage per second at 20% quality, as the site figures it: the display's rounding can move it from the site's own figure by up to the weapon's attacks per second."
+note = "the site's figure puts 20 % quality in (t42, 8 of 10 met only so); `pseudo.dps_q20` puts it in the physical range by the q20 defences' rule; the site works from the roll the display has rounded. Over the weapons the sittings' captures fetched (search/pseudo-stats/data/captures.json), the difference in mean damage per hit at the range's mean, the figures' difference over the attacks per second rounded to half a point, is none on 906 of 1,109, a half on 191 and one on 12 (tests/trade_dps.rs, `dps_at_quality_the_q20_damage_is_within_one_of_every_captured_figure`). The figure is that mean times the attacks per second, so on a faster weapon it moves by more: no band of a fixed width holds what a bound puts at stake, and the row carries no other reading (#47)"
+says = "Damage per second at 20% quality, as the site figures it: the display's rounding can move it from the site's own figure, the further the faster the weapon."
 
 [[row]]
 key = "weapon_filters.pdps"
@@ -337,8 +337,8 @@ shape = "minmax"
 disposition = "ambiguous"
 lands = "pseudo.pdps_q20{bounds}"
 fields = ["pseudo.pdps_q20"]
-note = "as `weapon_filters.dps`, its band too (t41: 347 displayed, 416 at 20 %, meets `min` 400)"
-says = "Physical damage per second at 20% quality, as the site figures it: the display's rounding can move it from the site's own figure by up to the weapon's attacks per second."
+note = "as `weapon_filters.dps`, its precision too (t41: 347 displayed, 416 at 20 %, meets `min` 400)"
+says = "Physical damage per second at 20% quality, as the site figures it: the display's rounding can move it from the site's own figure, the further the faster the weapon."
 
 [[row]]
 key = "weapon_filters.edps"
