@@ -554,7 +554,10 @@ pub const PRICE: [&str; 4] = ["priced", "price.amount", "price.currency", "site"
 /// time in fifteen — `has:` of a total, which asks its presence (C94).
 /// And the ranged family's three totals of cold damage, a bare name being
 /// its `avg`, and the base defence percentile, compared within the bounds
-/// of `percent()`.
+/// of `percent()`. `pseudo.edps` and `pseudo.cdps` are not drawn: each
+/// reads one damage property by the path `pseudo.pdps` reads its own, and
+/// the cross-checks read both on every generated item (a weapon's damage
+/// adds up; the chaos part's probe is its sort status).
 pub const PSEUDO: [&str; 9] = [
     "pseudo.total_res",
     "pseudo.count_ele_res",

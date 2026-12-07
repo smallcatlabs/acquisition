@@ -202,6 +202,7 @@ computed values — totals v6, 82 totals and 4 readings of them over pc, xbox, s
   pseudo.dps                                derived       damage per second
   pseudo.pdps                               derived       physical damage per second
   pseudo.edps                               derived       elemental damage per second
+  pseudo.cdps                               derived       chaos damage per second
   pseudo.dps_q20                            derived       damage per second at 20 % quality, as the trade site's Damage per Second states it
   pseudo.pdps_q20                           derived       physical damage per second at 20 % quality, as the trade site's Physical DPS states it
   pseudo.defence_pct                        derived       the trade site's Base Percentile, by the site's own rule — "The percentile of all base defence rolls, averaged (0-100%)"

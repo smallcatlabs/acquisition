@@ -408,6 +408,63 @@ pub fn scalar(sort: &Value) -> Value {
     scalar
 }
 
+/// Whether a weapon's damage adds up (`pseudo.rs`, C101), each of the
+/// four a sort's scalar ([`scalar`]): where `pseudo.dps` and its parts
+/// `pseudo.pdps`, `pseudo.edps` and `pseudo.cdps` are each a value or
+/// lacked, the whole is the parts' sum, a lacked part adding nothing, and
+/// lacked where every part is. Compared in the hundred-thousandths the
+/// search adds in (`exact.rs`), each value read off the decimal it is
+/// printed as, never as floats. `Ok(false)` where one of the four is
+/// undecided, which says nothing of the sum; the four, where they
+/// disagree.
+pub fn damage_adds_up(whole: &Value, parts: [&Value; 3]) -> Result<bool, String> {
+    // none for lacked, the units for a value, and `Err` for undecided
+    let read = |scalar: &Value| -> Result<Option<i128>, ()> {
+        if scalar["status"] == "incomplete" {
+            return Err(());
+        }
+        Ok(scalar["value"].as_number().map(units))
+    };
+    let (Ok(whole_read), Ok(a), Ok(b), Ok(c)) =
+        (read(whole), read(parts[0]), read(parts[1]), read(parts[2]))
+    else {
+        return Ok(false);
+    };
+    let sum = match [a, b, c].into_iter().flatten().collect::<Vec<i128>>() {
+        held if held.is_empty() => None,
+        held => Some(held.into_iter().sum()),
+    };
+    match whole_read == sum {
+        true => Ok(true),
+        false => Err(format!(
+            "dps {whole}, and its parts pdps {}, edps {}, cdps {}",
+            parts[0], parts[1], parts[2]
+        )),
+    }
+}
+
+/// A printed number in hundred-thousandths, read off its decimal: exact
+/// for every number the search prints, which has at most five decimals.
+fn units(number: &serde_json::Number) -> i128 {
+    let text = number.to_string();
+    let (sign, digits) = match text.strip_prefix('-') {
+        Some(digits) => (-1, digits),
+        None => (1, text.as_str()),
+    };
+    let (whole, decimals) = digits.split_once('.').unwrap_or((digits, ""));
+    assert!(
+        decimals.len() <= 5
+            && !whole.is_empty()
+            && (whole.to_owned() + decimals)
+                .bytes()
+                .all(|b| b.is_ascii_digit()),
+        "{text} is no decimal of at most five places"
+    );
+    let whole: i128 = whole.parse().unwrap();
+    let decimals: i128 = format!("{decimals:0<5}").parse().unwrap();
+    sign * (whole * 100_000 + decimals)
+}
+
 /// A row's one value, where the view orders by it and the query compares
 /// none other; a row carrying more than one is a test that must name
 /// which.

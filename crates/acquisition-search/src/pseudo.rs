@@ -36,14 +36,17 @@
 //!   nothing is lacked (above).
 //! - **C101** (the derived fields): listed with its definition under
 //!   `pseudo.` by `--describe` (C97). Built here: `pseudo.dps`,
-//!   `pseudo.pdps` and `pseudo.edps`, each attacks per second times the
-//!   mean of a damage range (S22), read from the properties as the game
-//!   displays them — `Physical Damage: 59-88`, `Attacks per Second: 1.25`
-//!   — quality applied as GGG has already applied it to what it displays.
-//!   `pdps` is the physical range's mean times the attacks per second;
-//!   `edps` the elemental ranges' means, summed, times it;
+//!   `pseudo.pdps`, `pseudo.edps` and `pseudo.cdps`, each attacks per
+//!   second times the mean of a damage range (S22), read from the
+//!   properties as the game displays them — `Physical Damage: 59-88`,
+//!   `Attacks per Second: 1.25` — quality applied as GGG has already
+//!   applied it to what it displays. `pdps` is the physical range's mean
+//!   times the attacks per second; `edps` the elemental ranges' means,
+//!   summed, times it; `cdps` the chaos range's mean times it;
 //!   `dps` is the sum of the physical, every elemental and the chaos
-//!   range's means, times the attacks per second. An item with no
+//!   range's means, times the attacks per second, so where all four are
+//!   decided `dps` is `pdps + edps + cdps`, a part the item lacks adding
+//!   nothing (`tests/trade_dps.rs`). An item with no
 //!   `Attacks per Second` property, or none of the damage properties a
 //!   field reads, *lacks* the field — known absence, false and never zero
 //!   (C93) — where a property the field reads is unread, or is displayed
@@ -330,6 +333,8 @@ pub(crate) enum Derived {
     Pdps,
     /// Elemental damage per second.
     Edps,
+    /// Chaos damage per second.
+    Cdps,
     /// `dps` and `pdps` at 20 % quality, as the trade site's filters state
     /// them (t41, t42).
     DpsQ20,
@@ -339,10 +344,11 @@ pub(crate) enum Derived {
 }
 
 impl Derived {
-    const ALL: [Derived; 6] = [
+    const ALL: [Derived; 7] = [
         Derived::Dps,
         Derived::Pdps,
         Derived::Edps,
+        Derived::Cdps,
         Derived::DpsQ20,
         Derived::PdpsQ20,
         Derived::DefencePct,
@@ -353,6 +359,7 @@ impl Derived {
             Derived::Dps => "dps",
             Derived::Pdps => "pdps",
             Derived::Edps => "edps",
+            Derived::Cdps => "cdps",
             Derived::DpsQ20 => "dps_q20",
             Derived::PdpsQ20 => "pdps_q20",
             Derived::DefencePct => "defence_pct",
@@ -369,6 +376,9 @@ impl Derived {
             }
             Derived::Edps => {
                 "elemental damage per second: the attacks per second times the mean of `Elemental Damage`, each of its ranges' means summed; an item lacking either property lacks it".to_string()
+            }
+            Derived::Cdps => {
+                "chaos damage per second: the attacks per second times the mean of `Chaos Damage`, which quality does not raise; an item lacking either property lacks it".to_string()
             }
             Derived::DpsQ20 => {
                 "damage per second at 20 % quality, as the trade site's Damage per Second states it: `pseudo.dps` with the physical range as `pseudo.pdps_q20` reads it — elemental and chaos damage, which quality does not raise, as displayed".to_string()
@@ -396,9 +406,12 @@ impl Derived {
     /// One text, which [`Derived::definition`] prints whole and adds to.
     pub fn own_definition(self) -> String {
         match self {
-            Derived::Dps | Derived::Pdps | Derived::Edps | Derived::DpsQ20 | Derived::PdpsQ20 => {
-                self.definition()
-            }
+            Derived::Dps
+            | Derived::Pdps
+            | Derived::Edps
+            | Derived::Cdps
+            | Derived::DpsQ20
+            | Derived::PdpsQ20 => self.definition(),
             Derived::DefencePct => format!(
                 "the trade site's Base Percentile, by the site's own rule — \"{SITE_TIP}\": each of `Armour`, `Evasion Rating`, `Energy Shield` and `Ward` that the item's base ranges is worked back from the number displayed to the roll behind it, a roll being any whole number whose display is the item's — (the roll + what the item's own lines add) × (1 + the item's own increases) × (1 + the quality displayed), rounded half up — and the value is each roll's place in the base's range as a percentage, averaged over the defences and rounded half up to a whole number. One departure from the site's words: a display at an exact half admits both whole numbers as rolls. Under `Quality does not increase Defences` the quality is dropped. A line whose text a global stat displays too, a twin text, is told by where it sits: an explicit is the item's own; an implicit on an eldritch item, `searing` or `tangled`, is the global stat and left out; an implicit on a synthesised item is the item's own; a crucible node's line is the item's own, as the site reads it. A roll out of the base's range still reads, over 100 above its maximum and below 0 under its minimum, which no capture has shown: a line misread can show a number out of range. An item displaying none of the four defences lacks it. It is undecided, with the reason, wherever what the item shows does not give one value from lines whose side is established: in a realm with no table, on every item; a base the table lacks, holds more than once with nothing telling which, or no row of which fits what is displayed; a property, an array or a line unread; a twin implicit on an item of neither mark, of both, or whose mark is unread; a twin text in any other array; no roll giving the display; a base whose minimum is its maximum; several rolls giving different values. A defence bound on the trade site is inexact."
             ),
@@ -408,9 +421,12 @@ impl Derived {
     /// The bound a printed example compares the field with.
     fn example(self) -> u32 {
         match self {
-            Derived::Dps | Derived::Pdps | Derived::Edps | Derived::DpsQ20 | Derived::PdpsQ20 => {
-                300
-            }
+            Derived::Dps
+            | Derived::Pdps
+            | Derived::Edps
+            | Derived::Cdps
+            | Derived::DpsQ20
+            | Derived::PdpsQ20 => 300,
             Derived::DefencePct => 80,
         }
     }
@@ -874,9 +890,12 @@ enum Inputs<'a> {
 fn derived_of(derived: Derived, held: &Held) -> Valued {
     let read = match derived {
         Derived::DefencePct => percentile(held).map(|read| read.value),
-        Derived::Dps | Derived::Pdps | Derived::Edps | Derived::DpsQ20 | Derived::PdpsQ20 => {
-            inputs(derived, held).map(|read| read.value)
-        }
+        Derived::Dps
+        | Derived::Pdps
+        | Derived::Edps
+        | Derived::Cdps
+        | Derived::DpsQ20
+        | Derived::PdpsQ20 => inputs(derived, held).map(|read| read.value),
     };
     match read {
         Ok(value) => Valued::Value(value),
@@ -891,6 +910,7 @@ fn damage(derived: Derived) -> &'static [&'static str] {
     match derived {
         Derived::Pdps | Derived::PdpsQ20 => &[PHYSICAL],
         Derived::Edps => &[ELEMENTAL],
+        Derived::Cdps => &[CHAOS],
         Derived::Dps | Derived::DpsQ20 => &[PHYSICAL, ELEMENTAL, CHAOS],
         Derived::DefencePct => &[],
     }

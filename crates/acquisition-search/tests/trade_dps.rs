@@ -13,6 +13,10 @@
 //! half a point, at one at most, and never claims to be its number:
 //! the catalogue calls the two filters ambiguous. Quality raises no
 //! elemental damage, and `pseudo.edps` is the site's figure exactly.
+//!
+//! Over the same weapons, the build's own damage adds up: `pseudo.dps` is
+//! `pseudo.pdps + pseudo.edps + pseudo.cdps`, the site having no chaos
+//! figure to set `pseudo.cdps` against.
 
 use crate::common;
 
@@ -39,24 +43,18 @@ fn values(corpus: &acquisition_search::Corpus, field: &str) -> BTreeMap<String, 
         .collect()
 }
 
-/// The acceptance for `dps-at-quality`: over every listing the
-/// sittings fetched that carries the site's dps — 1,209 weapons, 1,109 of
-/// them displaying physical damage and an attack speed — the build's
-/// physical mean at 20 % quality, the difference over the attack speed
-/// rounded to half a point, is the site's on 906, a half off on 191 and one
-/// off on 12, and never further in those bins; `dps_q20`, the
-/// elemental and chaos ranges as displayed, stands to the site's `dps`
-/// with the same spread; and `pseudo.edps` is the site's `edps` on every
-/// one of the 1,209, to the site's two decimals.
-/// Among them y04's bow, claw and mace: two equal and one a half off.
-#[test]
-fn dps_at_quality_the_q20_mean_rounds_to_within_one_of_every_captured_figure() {
+/// Every listing the sittings fetched that carries the site's dps,
+/// entered as the site sent it, and the site's three figures for each by
+/// the listing's id: pdps, dps and edps.
+fn captured() -> (
+    acquisition_search::Corpus,
+    BTreeMap<String, (f64, f64, f64)>,
+) {
     let captures: Value = serde_json::from_str(CAPTURES).unwrap();
     let bodies: Value = serde_json::from_str(BODIES).unwrap();
     assert_eq!(captures["_raw"], bodies["_raw"], "one generation");
     let mut s = store();
     let mut by_league: BTreeMap<String, Vec<Value>> = BTreeMap::new();
-    // the site's three figures and the attack speed, by the listing's id
     let mut site: BTreeMap<String, (f64, f64, f64)> = BTreeMap::new();
     for (name, search) in captures["searches"].as_object().unwrap() {
         // a search that fetched nothing has no bodies
@@ -86,12 +84,27 @@ fn dps_at_quality_the_q20_mean_rounds_to_within_one_of_every_captured_figure() {
             by_league.entry(league).or_default().push(body);
         }
     }
-    assert_eq!(site.len(), 1209);
     for (league, items) in by_league {
         list_tabs(&mut s, "pc", &league, json!([tab("t", "Fetched")]), 10);
         fetch_tab(&mut s, "pc", &league, "t", "Fetched", items, 20);
     }
-    let corpus = load(&s, Some("pc"));
+    (load(&s, Some("pc")), site)
+}
+
+/// The acceptance for `dps-at-quality`: over every listing the
+/// sittings fetched that carries the site's dps — 1,209 weapons, 1,109 of
+/// them displaying physical damage and an attack speed — the build's
+/// physical mean at 20 % quality, the difference over the attack speed
+/// rounded to half a point, is the site's on 906, a half off on 191 and one
+/// off on 12, and never further in those bins; `dps_q20`, the
+/// elemental and chaos ranges as displayed, stands to the site's `dps`
+/// with the same spread; and `pseudo.edps` is the site's `edps` on every
+/// one of the 1,209, to the site's two decimals.
+/// Among them y04's bow, claw and mace: two equal and one a half off.
+#[test]
+fn dps_at_quality_the_q20_mean_rounds_to_within_one_of_every_captured_figure() {
+    let (corpus, site) = captured();
+    assert_eq!(site.len(), 1209);
     let (pdps, dps, edps, aps) = (
         values(&corpus, "pseudo.pdps_q20"),
         values(&corpus, "pseudo.dps_q20"),
@@ -147,6 +160,40 @@ fn dps_at_quality_the_q20_mean_rounds_to_within_one_of_every_captured_figure() {
     };
     assert_eq!(spread(&off), [906, 191, 12, 0], "pdps {off:?}");
     assert_eq!(spread(&dps_off), [906, 191, 12, 0], "dps {dps_off:?}");
+}
+
+/// C101: a weapon's damage adds up. On every captured weapon whose four
+/// values are each decided — a value, or lacked where the weapon displays
+/// none of the damage a part reads — `pseudo.dps` is `pseudo.pdps +
+/// pseudo.edps + pseudo.cdps` exactly, as the search's own numbers
+/// (`common::damage_adds_up`). Among them the weapons that display chaos
+/// damage, each with its chaos part a value above nothing, and the rest
+/// lacking it: so a chaos part that read another damage, or a `dps` that
+/// left chaos out, fails here.
+#[test]
+fn a_weapons_damage_per_second_is_its_physical_elemental_and_chaos_parts() {
+    let (corpus, site) = captured();
+    let [dps, pdps, edps, cdps] =
+        ["pseudo.dps", "pseudo.pdps", "pseudo.edps", "pseudo.cdps"].map(|f| values(&corpus, f));
+    let (mut added, mut chaos, mut lacked) = (0, 0, 0);
+    let mut faults: Vec<String> = Vec::new();
+    for id in site.keys() {
+        match damage_adds_up(&dps[id], [&pdps[id], &edps[id], &cdps[id]]) {
+            Ok(true) => added += 1,
+            Ok(false) => {}
+            Err(fault) => faults.push(format!("{id}: {fault}")),
+        }
+        match cdps[id]["value"].as_f64() {
+            Some(value) if value > 0.0 => chaos += 1,
+            Some(value) => faults.push(format!("{id}: cdps {value}")),
+            None if cdps[id] == json!({ "status": "no satisfying occurrence" }) => lacked += 1,
+            None => faults.push(format!("{id}: cdps {}", cdps[id])),
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    // every one of the 1,209 decided and adding up; 47 display chaos
+    // damage, the rest lack it
+    assert_eq!((added, chaos, lacked), (1209, 47, 1162));
 }
 
 /// The enchant `Quality does not increase Physical Damage`: under it the

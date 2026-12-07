@@ -425,14 +425,17 @@ fn audit_the_vocabulary_lists_the_computed_values_a_narrowing_matches() {
         .map(|b| (b["value"].as_str().unwrap(), b["count"].as_u64().unwrap()))
         .collect();
     // `pseudo.edps` among them, the sword and the wand displaying
-    // `Elemental Damage` and attacks per second, and the damage at 20 %
-    // quality beside each displayed one; ranked by the count, as every row of the vocabulary is
+    // `Elemental Damage` and attacks per second, `pseudo.cdps` the one
+    // displaying `Chaos Damage`, and the damage at 20 % quality beside
+    // each displayed one; ranked by the count, as every row of the
+    // vocabulary is
     assert_eq!(
         computed,
         [
             ("pseudo.dps", 2),
             ("pseudo.dps_q20", 2),
             ("pseudo.edps", 2),
+            ("pseudo.cdps", 1),
             ("pseudo.pdps", 1),
             ("pseudo.pdps_q20", 1)
         ]
@@ -1252,12 +1255,13 @@ fn a_row_says_a_stat_less_its_form_below_nothing_and_each_line_it_read() {
 }
 
 /// C97: `--describe` lists every computed value with its definition and
-/// the table's provenance; a name answers to itself without `pseudo.`.
+/// the table's provenance, and every example it prints runs as printed; a
+/// name answers to itself without `pseudo.`, and with it.
 #[test]
 fn c97_describe_lists_every_computed_value_with_its_definition() {
     let whole = serde_json::to_value(describe(&["all".to_string()]).unwrap()).unwrap();
     let computed = whole["computed"].as_array().unwrap();
-    assert_eq!(computed.len(), 92);
+    assert_eq!(computed.len(), 93);
     assert_eq!(computed[0]["name"], "pseudo.total_cold_res");
     // the ranged family where the table's changes name it, before the
     // totals that follow it
@@ -1274,14 +1278,16 @@ fn c97_describe_lists_every_computed_value_with_its_definition() {
     assert_eq!(computed[85]["name"], "pseudo.total_all_attributes");
     assert_eq!(computed[86]["name"], "pseudo.dps");
     assert_eq!(computed[87]["kind"], "derived");
-    // elemental damage per second beside the other two, the damage at 20 %
-    // quality after them, then the base defence percentile, the last
-    // derived field
+    // elemental and chaos damage per second beside the other two, the
+    // damage at 20 % quality after them, then the base defence
+    // percentile, the last derived field
     assert_eq!(computed[88]["name"], "pseudo.edps");
-    assert_eq!(computed[89]["name"], "pseudo.dps_q20");
-    assert_eq!(computed[90]["name"], "pseudo.pdps_q20");
-    assert_eq!(computed[91]["name"], "pseudo.defence_pct");
-    assert_eq!(computed[91]["kind"], "derived");
+    assert_eq!(computed[89]["name"], "pseudo.cdps");
+    assert_eq!(computed[89]["kind"], "derived");
+    assert_eq!(computed[90]["name"], "pseudo.dps_q20");
+    assert_eq!(computed[91]["name"], "pseudo.pdps_q20");
+    assert_eq!(computed[92]["name"], "pseudo.defence_pct");
+    assert_eq!(computed[92]["kind"], "derived");
     assert!(
         whole["totals"].as_str().unwrap().starts_with(
             "totals v6, 82 totals and 4 readings of them over pc, xbox, sony: the trade site’s pseudo stats"
@@ -1306,8 +1312,27 @@ fn c97_describe_lists_every_computed_value_with_its_definition() {
             "undecided(pseudo.total_res)"
         ])
     );
+    // the chaos part, by its name with `pseudo.`: what it reads, and
+    // that an item lacking either property lacks it
+    let chaos = serde_json::to_value(describe(&["pseudo.cdps".to_string()]).unwrap()).unwrap();
+    assert_eq!(
+        chaos["computed"],
+        json!([{
+            "name": "pseudo.cdps",
+            "kind": "derived",
+            "what": "chaos damage per second: the attacks per second times the mean of `Chaos Damage`, which quality does not raise; an item lacking either property lacks it",
+            "examples": ["pseudo.cdps>=300", "-has:pseudo.cdps", "undecided(pseudo.cdps)"],
+        }])
+    );
+    // and every example a computed value prints runs as printed
+    let s = stash();
+    for entry in computed {
+        for example in entry["examples"].as_array().unwrap() {
+            asked(&s, "pc", example.as_str().unwrap());
+        }
+    }
     let block = serde_json::to_value(describe(&["pseudo".to_string()]).unwrap()).unwrap();
-    assert_eq!(block["computed"].as_array().unwrap().len(), 92);
+    assert_eq!(block["computed"].as_array().unwrap().len(), 93);
     // the fields, where a reader starts, name the totals asked for most,
     // each one of the computed values (#382)
     let fields = serde_json::to_value(describe(&["fields".to_string()]).unwrap()).unwrap();

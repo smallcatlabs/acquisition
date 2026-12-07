@@ -41,6 +41,10 @@
 //!   an array that is no array, every total and every reading sorts by
 //!   the same value with the same status. The percentile, which reads
 //!   both, is not asked.
+//! - **A weapon's damage adds up** (C101): where `pseudo.dps` and its
+//!   parts `pseudo.pdps`, `pseudo.edps` and `pseudo.cdps` are each a value
+//!   or lacked, the whole is the parts' sum as the search's own numbers,
+//!   and lacked where every part is (`common::damage_adds_up`).
 //! - **A count by what the base decides accounts for every match**
 //!   (C105): by category and by class, the buckets' terms return what
 //!   they counted, and together the matches, each once — the generated
@@ -212,6 +216,25 @@ fn a_reading_is_what_its_totals_make(corpus: &Corpus, scope: &Ids) -> Result<(),
                 "`{other}` is undecided on {open_other:?} and `{reading}` on {open:?}"
             ));
         }
+    }
+    Ok(())
+}
+
+/// The four damage values sorted over every item, and each item's held to
+/// [`common::damage_adds_up`]. A value whose sort is refused is no fault
+/// of the sum.
+fn a_weapons_damage_adds_up(corpus: &Corpus, scope: &Ids) -> Result<(), String> {
+    let [Some(dps), Some(pdps), Some(edps), Some(cdps)] =
+        ["pseudo.dps", "pseudo.pdps", "pseudo.edps", "pseudo.cdps"]
+            .map(|value| scalars(corpus, scope, value))
+    else {
+        return Err("a damage value's sort is refused".to_string());
+    };
+    for (id, whole) in &dps {
+        let part = |of: &HashMap<String, Value>| of.get(id).cloned().unwrap_or(Value::Null);
+        let parts = [part(&pdps), part(&edps), part(&cdps)];
+        common::damage_adds_up(whole, [&parts[0], &parts[1], &parts[2]])
+            .map_err(|fault| format!("{id}: {fault}"))?;
     }
     Ok(())
 }
@@ -760,6 +783,7 @@ fn agrees(
         "pseudo.total_all_ele_res",
         "pseudo.dps",
         "pseudo.pdps",
+        "pseudo.cdps",
         "links",
         "sockets.red",
         RANGED[0],
@@ -792,6 +816,7 @@ fn agrees(
     }
     a_reading_is_what_its_totals_make(&corpus, &scope).map_err(TestCaseError::fail)?;
     a_ranged_total_is_what_its_rows_make(&corpus, &scope).map_err(TestCaseError::fail)?;
+    a_weapons_damage_adds_up(&corpus, &scope).map_err(TestCaseError::fail)?;
     what_no_total_reads_moves_no_total(&bodies, &TOTALS).map_err(TestCaseError::fail)?;
     a_count_by_what_the_base_decides_accounts_for_every_match(&corpus, &scope, &text)
         .map_err(TestCaseError::fail)?;

@@ -3,9 +3,10 @@
 //! way a number is — a comparison, `has:` and its not, `undecided( … )`,
 //! the sort, a count's sum and a count's key — on an item that displays
 //! its property, one that lacks it and one that displays it as no number;
-//! the q20 rule's arithmetic; `map_tier`; `pseudo.edps`; and the q20 rule
-//! against the trade site's own figures, every captured row of it. Every
-//! count and value is worked by hand from the spec beside it.
+//! the q20 rule's arithmetic; `map_tier`; `pseudo.edps` and
+//! `pseudo.cdps`; and the q20 rule against the trade site's own figures,
+//! every captured row of it. Every count and value is worked by hand from
+//! the spec beside it.
 
 use crate::common;
 
@@ -956,9 +957,12 @@ fn s26_the_q20_rule_rounds_a_fraction_half_up() {
 /// C101, C114: `map_tier` is the number a base's ` (Tier N)` carries, a
 /// unique map's whose base carries one among them, and lacked on a base
 /// with none; `pseudo.edps` is the attacks per second times the mean of
-/// `Elemental Damage`, each range's mean summed.
+/// `Elemental Damage`, each range's mean summed, and `pseudo.cdps` the
+/// attacks per second times the mean of `Chaos Damage`, which a matched
+/// row shows with what it read; a weapon displaying no chaos damage lacks
+/// it, as one displaying no elemental damage lacks `pseudo.edps`.
 #[test]
-fn c114_the_tier_is_the_bases_and_edps_the_elemental_ranges() {
+fn c114_the_tier_is_the_bases_and_edps_and_cdps_the_damage_ranges() {
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("m1", "Maps")]), 10);
     fetch_tab(
@@ -985,7 +989,8 @@ fn c114_the_tier_is_the_bases_and_edps_the_elemental_ranges() {
             ),
             item("other", "", "Shaper Guardian Map", "Normal", json!({})),
             item("not", "", "Map (Tier x)", "Normal", json!({})),
-            // 38-71 and 57-108 at 1.25: 1.25 × (54.5 + 82.5) = 171.25
+            // 38-71 and 57-108 at 1.25: 1.25 × (54.5 + 82.5) = 171.25;
+            // chaos 10-21 at 1.25: 1.25 × 15.5 = 19.375
             item(
                 "sword",
                 "Edge",
@@ -994,10 +999,11 @@ fn c114_the_tier_is_the_bases_and_edps_the_elemental_ranges() {
                 props(vec![
                     prop("Physical Damage", &["59-88"], 0),
                     prop("Elemental Damage", &["38-71", "57-108"], 0),
+                    prop("Chaos Damage", &["10-21"], 0),
                     prop("Attacks per Second", &["1.25"], 0),
                 ]),
             ),
-            // physical alone: no edps
+            // physical alone: no edps and no cdps
             item(
                 "club",
                 "Club",
@@ -1027,6 +1033,21 @@ fn c114_the_tier_is_the_bases_and_edps_the_elemental_ranges() {
         json!({ "value": 171.25 })
     );
     assert_eq!(ids(&view(&s, "-has:pseudo.edps", json!({}))).len(), 6);
+    // the chaos part: the sword alone, its row showing the value and the
+    // two properties it read; the club and the maps lack it
+    let a = view(&s, "pseudo.cdps>=1", json!({}));
+    assert_eq!(ids(&a), ["sword"]);
+    assert_eq!(counts(&a), [1, 0, 6, 0]);
+    assert_eq!(
+        a["rows"][0]["matched"][0]["shows"],
+        json!([
+            { "value": { "name": "pseudo.cdps", "value": 19.375 } },
+            { "shown": { "part": "properties", "text": "Chaos Damage: 10-21" } },
+            { "shown": { "part": "properties", "text": "Attacks per Second: 1.25" } },
+        ]),
+        "{a}"
+    );
+    assert_eq!(ids(&view(&s, "-has:pseudo.cdps", json!({}))).len(), 6);
 }
 
 /// S26, rule 8: the q20 rule's display stands at 20 % or more or under
@@ -1128,6 +1149,58 @@ fn rule_10_the_damage_fields_and_attacks_per_second_read_one_attack_speed() {
         );
     }
     assert_eq!(sort_of("attacks_per_second", more), json!({ "value": 1 }));
+    // the elemental and the chaos part alike: its own property displayed
+    // twice, or as no number, leaves it open with the same reason, and
+    // the other part, which reads neither, decided
+    for (field, name, other) in [
+        ("pseudo.edps", "Elemental Damage", "pseudo.cdps"),
+        ("pseudo.cdps", "Chaos Damage", "pseudo.edps"),
+    ] {
+        let both = |own: Vec<Value>| {
+            let mut list = vec![
+                prop("Attacks per Second", &["1"], 0),
+                prop("Elemental Damage", &["10-20"], 0),
+                prop("Chaos Damage", &["10-20"], 0),
+            ];
+            list.retain(|p| p["name"] != name);
+            list.extend(own);
+            props(list)
+        };
+        let twice = both(vec![prop(name, &["1-3"], 0), prop(name, &["5-7"], 0)]);
+        for field in [field, "pseudo.dps"] {
+            assert_eq!(
+                sort_of(field, twice.clone()),
+                json!({ "status": "incomplete" }),
+                "{field}"
+            );
+        }
+        assert_eq!(sort_of(other, twice), json!({ "value": 15 }), "{other}");
+        let mut s = store();
+        list_tabs(&mut s, "pc", "Standard", json!([tab("a1", "A")]), 10);
+        let fast = both(vec![prop(name, &["fast"], 0)]);
+        fetch_tab(
+            &mut s,
+            "pc",
+            "Standard",
+            "a1",
+            "A",
+            vec![item("x", "X", "Base", "Rare", fast)],
+            20,
+        );
+        let a = view(&s, &format!("undecided({field})"), json!({}));
+        assert_eq!(ids(&a), ["x"], "{field}");
+        let shown = &a["rows"][0]["matched"][0]["shows"][0]["undecided"];
+        assert_eq!(
+            (&shown["unread"], &shown["problem"]),
+            (
+                &json!("`properties`"),
+                &json!(format!(
+                    "`{name}` is `fast`: no number and no range of two the search reads"
+                ))
+            ),
+            "{field}: {a}"
+        );
+    }
     // once each, read: 1.5 × 15
     assert_eq!(
         sort_of(
