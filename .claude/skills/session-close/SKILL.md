@@ -67,6 +67,16 @@ what it does to the road is C180 (the state file), both in
 - In `roadmap/README.md`, "Now", "Next" and "Waiting on the owner" are
   written as they stand after the step; where they already stood true,
   the message says the road is unchanged.
+- The road is written whole, with no thought for its cap. Where
+  `wc -c roadmap/README.md` is then over the cap `tools/docs-check.sh`
+  prints, the close is committed as it stands, a part of the step
+  (C171, commit and push on green), and the prune is the step's last
+  commit (C214, the prune). Launch a fresh agent with the file's path,
+  the cap and C214's text, and nothing of your own. It removes whole
+  items, done and stale ones first, and never a word from one that
+  stays; it gives an item with no other home an issue before the item
+  leaves; and it reports each item that left and where it lives,
+  which is the prune's message. The gate runs on the pruned tree.
 
 A decision in the owner's classes that the step needs or took is filed
 before the close, as C179 (what reaches him) says, and the close says

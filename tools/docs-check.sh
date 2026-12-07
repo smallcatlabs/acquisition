@@ -44,7 +44,10 @@ fail=0
 
 # ---- 1. the state file's cap (bytes) --------------------------------------
 # Each close rewrites the file and git holds what it said before, so
-# growth past the cap is history or done work left in it. The cap is
+# growth past the cap is history or done work left in it. A close may
+# leave it over between two commits of one push (C214, the prune): this
+# check judges the tree it is run on, and the refusal says so, since a
+# line cut before its commit is in no record. The cap is
 # 6000 bytes and stands at 7000 while #459 is open: the owner had the
 # road hold everything a landing brought and be pruned afterwards, in
 # a commit whose diff says what left.
@@ -52,7 +55,7 @@ STATE=roadmap/README.md
 STATE_CAP=7000
 size=$(wc -c <"$STATE" | tr -d ' ')
 if ((size > STATE_CAP)); then
-  printf 'STATE   %-18s %7d > %7d bytes — over its cap: it says what is now, what is next and what waits on the owner; move the rest out (git holds what it said before)\n' "$STATE" "$size" "$STATE_CAP"
+  printf 'STATE   %-18s %7d > %7d bytes — over its cap: commit it whole, then prune it in a second commit before the push, whole items out and no word cut from one that stays (the session-close skill says how)\n' "$STATE" "$size" "$STATE_CAP"
   fail=1
 else
   printf 'ok      %-18s %7d / %7d bytes\n' "$STATE" "$size" "$STATE_CAP"
