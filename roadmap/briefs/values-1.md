@@ -41,8 +41,9 @@ not repeat.
 2. **The parser reads a list where it read one argument.** A term is
    an optional weight (`<number>*`), then what one-argument `sum`
    takes, or a computed value, or a field name. One unweighted line
-   term gives today's tree, byte for byte. A weight is a number the
-   language reads (`exact::reads`), signed. Each mistyped shape is an
+   term gives today's tree, byte for byte. A weight is a small
+   number, signed: at most four whole digits and four decimals
+   (`exact::weight_reads`), so no product leaves the units. Each mistyped shape is an
    error with its reading: one unweighted term that is no line; a
    `line(P)` with no slot where its template has several; a sum of
    several three levels deep; a weight with no `*`; a weight of 0.

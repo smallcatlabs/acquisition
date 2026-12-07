@@ -53,7 +53,10 @@ value. Closes #316 and #283.
 3. **A weighted group is the sum of its filters' values**, each at its
    weight, the group's `min` and `max` compared as sent. A weight the
    site leaves blank is 1 (T52). A weight of 0 or below keeps the group
-   unsupported, with a note that what the site makes of one is unasked.
+   unsupported, with a note that what the site makes of one is unasked,
+   and so does a weight the language does not read (it holds a weight
+   to four whole digits and four decimals), with a note that says the
+   bound: the translation refuses, it never rounds a weight to fit.
    The bound is no longer divided by the weight, so the refusals for a
    quotient that is no exact decimal, for two weights and for "no one
    slot" go, with their notes and the fixtures that pinned each refusal
@@ -106,7 +109,10 @@ value. Closes #316 and #283.
   to the translation exercises a pair and no longer skips a value that
   is not a lone sum.
 - Two filters at different weights run, and the same pair under a
-  weight of 0 is unsupported with its note.
+  weight of 0, and under a weight of 10000, is unsupported with its
+  note.
+- One rendered text row of a translated weighted sum shows the sum by
+  its own text and each filter's value under it.
 - The catalogue's header states its counts as the full test measures
   them, and `--describe trade`, the references and each golden a row's
   words reach are regenerated, each diff read.

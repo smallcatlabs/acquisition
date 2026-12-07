@@ -40,7 +40,8 @@ word).
    each term's own value: a number field, a computed value, a line's
    sum written as one-argument `sum` takes it (`"T"`, `"T".slot`,
    `line(P).slot`), or a `sum( … )` of several values. A term may carry
-   a weight, a number and `*` before it:
+   a weight, a number of at most four whole digits and four decimals
+   and `*` before it:
    `sum(2*pseudo.total_life, "# to maximum Mana")`,
    `sum("#% increased X", -1*"#% reduced X")`. No new word: a person
    already reads `sum` as the item's arithmetic. Ruled out: infix `+`
