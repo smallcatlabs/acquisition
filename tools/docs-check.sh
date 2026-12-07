@@ -6,8 +6,8 @@
 #
 #   1. The road's shape: `roadmap/README.md` is the order of what is
 #      next, as issue lines, and holds no text of its own (C180, the
-#      road's order). `tools/road.py`, which writes the file, says what
-#      a line may be. No document has a byte budget
+#      road's order). `tools/road.py`, which prints the road with its
+#      titles, says what a line may be. No document has a byte budget
 #      (`decisions/process.md`, "Not doing").
 #   2. The decision registry: one bullet per decision with no history in
 #      it, a capped count of cross-cutting ones in `AGENTS.md`, every

@@ -66,11 +66,10 @@ what it does to the road is C180 (the road's order), both in
   commit: `(closes #<n>)` in the subject does it when the commit
   reaches `main`.
 - In `roadmap/README.md`, delete the line of each issue the step
-  closes, write `- #<n>` at its place in the order for each issue the
-  step opened that is next, and run `python3 -I tools/road.py`, which
-  writes the titles and drops what is closed. Nothing else is written
-  there: what an item waits on or what is left of it is said in its
-  issue.
+  closes, and write `- #<n>` at its place in the order for each issue
+  the step opened that is next. Nothing else is written there: what an
+  item waits on or what is left of it is said in its issue.
+  `python3 -I tools/road.py` prints the order with its titles.
 
 A decision in the owner's classes that the step needs or took is filed
 before the close, as C179 (what reaches him) says, and the close says

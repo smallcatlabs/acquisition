@@ -107,12 +107,12 @@ run_case 'a lowercase "ruled first" and a count are no history'  pass   'none ca
 echo "== the road is an order of issues and holds no line of its own (C180, the road's order)"
 # Each case appends to the road as it stands, which the gate holds valid.
 road_lines() { printf '%s\n' "$@" >>roadmap/README.md; }
-road_head()  { sed -i.bak '3s/^/Now: /' roadmap/README.md && rm roadmap/README.md.bak; }
-run_case 'an issue added to the road by its number alone'        pass   'ok      road'            road_lines '- #999999'
+road_head()  { { echo 'Now: nothing is in flight.'; cat "$scratch/keep/roadmap/README.md"; } >roadmap/README.md; }
+run_case 'an issue added to the road by its number'              pass   'ok      road'            road_lines '- #999999'
 run_case 'a sentence in the road'                                refuse 'is no issue line'        road_lines 'The window ships in the next release.'
-run_case 'a note under an issue of the road'                     refuse 'is no issue line'        road_lines '- #999999' '  It waits on the next pin.'
-run_case 'an issue named twice in the road'                      refuse 'names #999999 a second time' road_lines '- #999999 its title' '- #999999'
-run_case 'a word added to the road'"'"'s head'                       refuse 'the head is not the one' road_head
+run_case 'words after an issue'"'"'s number'                         refuse 'is no issue line'        road_lines '- #999999 skip this until the release'
+run_case 'an issue named twice in the road'                      refuse 'names #999999 a second time' road_lines '- #999999' '- #999999'
+run_case 'a line above the road'"'"'s head'                          refuse "is not the head's"       road_head
 
 echo '== the registry: the count of cross-cutting rulings, and a ruling a workflow cites'
 # The ids are built here, so the citation scan of tools/ never reads them.
