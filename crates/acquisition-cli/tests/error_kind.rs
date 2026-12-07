@@ -1,7 +1,9 @@
 //! A daemon refusal through the binary carries its closed kind beside
 //! the message under `--json` (C85; additive under C53), and the text
 //! mode prints the message alone: the kind is for a program to branch on,
-//! never a prefix on prose.
+//! never a prefix on prose. And the login's own ends: its words where it
+//! fails, and what it leaves where it succeeds and a step after it does
+//! not.
 
 use crate::harness;
 
@@ -302,6 +304,64 @@ fn the_login_ends_with_the_daemons_words_not_a_bound_of_its_own() {
     );
     assert!(stderr.contains("run `acq auth` again"), "{stderr}");
     assert!(!stderr.contains("5 minutes"), "{stderr}");
+}
+
+/// Where a login ends (#480), the account it logged in is opened once
+/// through the writing door, so both of its files stand after `acq auth`
+/// alone. Where that open is refused (here, a directory standing where
+/// the file of prices and the sync policy goes), the login still stands
+/// and exits 0, `--json` prints the login's document and nothing else on
+/// stdout, and the refusal is one note on stderr in this terminal's words.
+#[test]
+fn a_login_makes_both_of_its_accounts_files_and_a_refused_open_leaves_it_standing() {
+    use std::io::{BufRead as _, Read as _};
+    let scratch = harness::scratch("both-files");
+    let base = scratch.0.clone();
+    let _daemon = harness::login(&base, "Alice");
+    let mock = base.join("store").join("mock");
+    let index = acquisition_store::Index::load(&mock).unwrap();
+    let entry = index.resolve(Some("Alice")).unwrap();
+    let facts = entry.facts_path(&mock);
+    let intent = acquisition_store::annotations_path(&mock, entry.uuid.as_deref().expect("its id"));
+    assert!(facts.is_file(), "{facts:?}");
+    assert!(intent.is_file(), "{intent:?}");
+
+    for made in std::fs::read_dir(&mock).unwrap() {
+        let made = made.unwrap().path();
+        if made
+            .to_string_lossy()
+            .starts_with(&*intent.to_string_lossy())
+        {
+            std::fs::remove_file(&made).unwrap();
+        }
+    }
+    std::fs::create_dir(&intent).unwrap();
+    let mut child = harness::command(&base, &["auth", "--no-browser", "--json"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawning acq auth");
+    let mut stdout = std::io::BufReader::new(child.stdout.take().unwrap());
+    let mut first = String::new();
+    stdout.read_line(&mut first).unwrap();
+    let first: serde_json::Value = serde_json::from_str(&first).unwrap();
+    harness::approve(first["authorize_url"].as_str().unwrap(), Some("Alice"));
+    let mut rest = String::new();
+    stdout.read_to_string(&mut rest).unwrap();
+    let out = child.wait_with_output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{stderr}");
+    let status: serde_json::Value = serde_json::from_str(&rest)
+        .unwrap_or_else(|e| panic!("stdout after the link is not one document ({e}): {rest}"));
+    assert_eq!(status["login_ok"], json!("Alice"), "{status}");
+    assert_eq!(stderr.lines().count(), 1, "{stderr}");
+    assert!(
+        stderr.starts_with(
+            "note: the login stands, but the store of Alice was not opened to make its files: "
+        ),
+        "{stderr}"
+    );
+    assert!(intent.is_dir(), "the refused open left what it found");
 }
 
 /// C156 — every word of the quoting's one table (the search crate's

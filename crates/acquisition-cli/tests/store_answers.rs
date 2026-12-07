@@ -841,10 +841,10 @@ fn apply_in_flight(base: &Path) -> Option<(u64, usize, usize)> {
 /// starts, and still running when it ends (the mock's stash policy, 15
 /// fetches in 10 s, holds the third refresh's later fetches). A restore
 /// under the live daemon is refused, nothing written. Then the person's
-/// sequence: log in, stop the daemon, a restore that puts back the intent
-/// and the saved searches and names the facts file the login made as
-/// standing, that file moved aside, and the restore again, which puts it
-/// back. The restored store's documents are then the backup's own, read
+/// sequence: log in, stop the daemon, a restore that puts back the saved
+/// searches and names the two files the login made, the facts and the
+/// intent (#480), as standing, those files moved aside, and the restore
+/// again, which puts both back. The restored store's documents are then the backup's own, read
 /// from its files: every item with its first-seen time, the removed items,
 /// every event, the intent and the saved searches.
 #[test]
@@ -942,12 +942,13 @@ fn a_store_whose_files_are_gone_is_logged_into_and_restored() {
     ] {
         move_aside(&file, &gone);
     }
-    // log in, stop the daemon: the login made the facts file
+    // log in, stop the daemon: the login made both of the account's files
     let daemon = harness::login(&base, "alice");
     let stopped = harness::acq(&base, &["daemon", "stop"]);
     assert!(stopped.status.success(), "{stopped:?}");
     drop(daemon);
     assert!(facts.exists(), "the login made the facts file");
+    assert!(intent.exists(), "the login made the intent file");
     let first = restore(&base);
     assert!(first.status.success(), "{first:?}");
     let first = sole_json(&first);
@@ -958,29 +959,37 @@ fn a_store_whose_files_are_gone_is_logged_into_and_restored() {
             .iter()
             .map(|p| p["file"].clone())
             .collect::<Vec<_>>(),
-        [json!("intent"), json!("saved")],
+        [json!("saved")],
         "{first}"
     );
     let standing = first["standing"].as_array().unwrap();
-    assert_eq!(standing.len(), 1, "{first}");
-    assert_eq!(standing[0]["file"], "facts", "{first}");
-    assert_eq!(
-        standing[0]["move_aside"],
-        json!(
-            acquisition_store::backup::standing(&facts)
-                .iter()
-                .map(|p| p.display().to_string())
-                .collect::<Vec<_>>()
-        ),
-        "{first}"
-    );
-    move_aside(&facts, &base.join("login"));
+    assert_eq!(standing.len(), 2, "{first}");
+    for (stands, (file, path)) in standing
+        .iter()
+        .zip([("facts", &facts), ("intent", &intent)])
+    {
+        assert_eq!(stands["file"], file, "{first}");
+        assert_eq!(
+            stands["move_aside"],
+            json!(
+                acquisition_store::backup::standing(path)
+                    .iter()
+                    .map(|p| p.display().to_string())
+                    .collect::<Vec<_>>()
+            ),
+            "{first}"
+        );
+        move_aside(path, &base.join("login"));
+    }
     let second = restore(&base);
     assert!(second.status.success(), "{second:?}");
     let second = sole_json(&second);
     assert_eq!(
         second["restored"],
-        json!([{ "file": "facts", "path": facts.display().to_string() }]),
+        json!([
+            { "file": "facts", "path": facts.display().to_string() },
+            { "file": "intent", "path": intent.display().to_string() },
+        ]),
         "{second}"
     );
 

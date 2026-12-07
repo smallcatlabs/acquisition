@@ -9,6 +9,7 @@ use acquisition_client::client::DaemonError;
 use acquisition_loopback::open_browser;
 use acquisition_protocol::protocol::{Request, Response};
 use acquisition_protocol::provider::GGG;
+use acquisition_verbs::Fault;
 use anyhow::{Result, bail};
 use serde_json::json;
 
@@ -72,15 +73,40 @@ pub(crate) async fn login(cx: &Ctx, no_browser: bool, json: bool) -> Result<()> 
         let Some(user) = login_ok else {
             bail!("login did not complete (see daemon log)");
         };
+        let unopened = open_once(cx, user).err();
         if json {
-            return print_auth(&status, true);
+            print_auth(&status, true)?;
+        } else {
+            println!("logged in as {user}");
+            if keyring != "ok" {
+                println!("warning: keyring {keyring}; session will not survive a daemon restart");
+            }
         }
-        println!("logged in as {user}");
-        if keyring != "ok" {
-            println!("warning: keyring {keyring}; session will not survive a daemon restart");
+        if let Some(fault) = unopened {
+            eprintln!("{}", unopened_note(user, &fault.into()));
         }
         return Ok(());
     }
+}
+
+/// Where a login ends, the account it logged in, named by the login's
+/// own answer, opened once through the verbs' writing door, which makes
+/// each of its two files that is missing (#480): the daemon's login makes
+/// the facts file with its profile and not the file of prices and the
+/// sync policy, and a reader (the desktop window) makes neither, so a
+/// login alone would leave a reader refused. A login is a person's act
+/// through this program alone (C13), so this is the one place it is made.
+fn open_once(cx: &Ctx, user: &str) -> std::result::Result<(), Fault> {
+    cx.frontend.account(Some(user))?.open().map(drop)
+}
+
+/// What a login says on stderr where its account was not opened: the
+/// login stands, and the refusal in this terminal's words.
+fn unopened_note(user: &str, refused: &anyhow::Error) -> String {
+    format!(
+        "note: the login stands, but the store of {user} was not opened to make its files: {}",
+        crate::terminal::failure_words(refused)
+    )
 }
 
 pub(crate) fn print_auth(status: &Response, json: bool) -> Result<()> {
