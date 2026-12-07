@@ -29,7 +29,7 @@
 //! and the query box is parsed whole and joined as a tree. An own range
 //! bounds its value as the site's ranged filters bound theirs
 //! (`trade::translate::between`), so a pair that runs backwards matches
-//! nothing and says so as theirs does.
+//! nothing, told in words of its own that claim nothing of the site.
 //!
 //! **An input's text is read as its kind, in one place, before anything
 //! is translated** (`read`). A number box's text is a number the
@@ -584,7 +584,8 @@ pub struct Refusal {
 /// not of it at [`NO`]; an [`Asks::Range`] line its value between the
 /// numbers it holds, as the search makes a site range's term
 /// (`trade::translate::between`): a pair that runs backwards is
-/// `false()`, and the line is told what the site's line would be told.
+/// `false()`, and the line is told what the search says of such a pair
+/// on a line that is no filter of the site.
 ///
 /// The site lines and the stat lines add one tree together. Each site
 /// line that holds a text is written into the site's query object at
@@ -678,8 +679,9 @@ pub fn fold(texts: &Texts, stats: &Stats) -> Folded {
                     if text.is_empty() {
                         continue;
                     }
-                    let read = match read(&input.name, &input.takes, text) {
-                        Ok(_) => number(text),
+                    // an own range's inputs are number boxes (`made`)
+                    let read = match read_number(&input.name, text) {
+                        Ok(read) => Some(read),
                         Err(slip) => {
                             slipped.get_or_insert(slip);
                             continue;
@@ -794,7 +796,41 @@ const STATS: &str = "stats";
 /// naming the input, whose words say what it takes and what it holds,
 /// with no key of the site's query in them.
 pub(crate) fn read(name: &str, takes: &Takes, text: &str) -> Result<Json, Refusal> {
-    let slip = |kind: ErrorKind, takes: &str| Refusal {
+    match takes {
+        Takes::Text | Takes::Query => Ok(Json::String(text.to_string())),
+        Takes::Number => read_number(name, text).and_then(|read| {
+            json_number(read).ok_or_else(|| slip(name, text, ErrorKind::OperatorMismatch, &rule()))
+        }),
+        Takes::OneOf(choices) => choices
+            .iter()
+            .find(|choice| !choice.value.is_empty() && choice.value == text)
+            .map(|choice| Json::String(choice.value.clone()))
+            .ok_or_else(|| {
+                slip(
+                    name,
+                    text,
+                    ErrorKind::UnknownValue,
+                    "one of its list's choices",
+                )
+            }),
+    }
+}
+
+/// A number box's text read as [`read`] reads it, as the number itself:
+/// what an own range bounds its value by, the number validated.
+fn read_number(name: &str, text: &str) -> Result<Number, Refusal> {
+    number(text).ok_or_else(|| slip(name, text, ErrorKind::OperatorMismatch, &rule()))
+}
+
+/// What a number box takes, in a slip's words.
+fn rule() -> String {
+    format!("a number written as {NUMBER_RULE}")
+}
+
+/// The slip of the input `name` holding `text`, which it cannot read as
+/// what it `takes`.
+fn slip(name: &str, text: &str, kind: ErrorKind, takes: &str) -> Refusal {
+    Refusal {
         input: name.to_string(),
         error: LanguageError {
             kind,
@@ -802,20 +838,6 @@ pub(crate) fn read(name: &str, takes: &Takes, text: &str) -> Result<Json, Refusa
             span: None,
             readings: Vec::new(),
         },
-    };
-    match takes {
-        Takes::Text | Takes::Query => Ok(Json::String(text.to_string())),
-        Takes::Number => number(text).and_then(json_number).ok_or_else(|| {
-            slip(
-                ErrorKind::OperatorMismatch,
-                &format!("a number written as {NUMBER_RULE}"),
-            )
-        }),
-        Takes::OneOf(choices) => choices
-            .iter()
-            .find(|choice| !choice.value.is_empty() && choice.value == text)
-            .map(|choice| Json::String(choice.value.clone()))
-            .ok_or_else(|| slip(ErrorKind::UnknownValue, "one of its list's choices")),
     }
 }
 

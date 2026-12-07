@@ -186,7 +186,7 @@ fn a_weapons_damage_per_second_is_its_physical_elemental_and_chaos_parts() {
         match cdps[id]["value"].as_f64() {
             Some(value) if value > 0.0 => chaos += 1,
             Some(value) => faults.push(format!("{id}: cdps {value}")),
-            None if cdps[id] == json!({ "status": "no satisfying occurrence" }) => lacked += 1,
+            None if cdps[id] == json!({ "status": LACKED }) => lacked += 1,
             None => faults.push(format!("{id}: cdps {}", cdps[id])),
         }
     }

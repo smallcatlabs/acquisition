@@ -1029,13 +1029,6 @@ fn inverted(min: Option<Number>, max: Option<Number>) -> bool {
     matches!((min, max), (Some(a), Some(b)) if a.as_f64() > b.as_f64())
 }
 
-/// The catalogue's row `key`, which a key the translation names has.
-fn row_in<'a>(catalogue: &'a Catalogue, key: &str) -> Result<&'a Row, LanguageError> {
-    catalogue
-        .row(key)
-        .ok_or_else(|| trade(format!("the trade catalogue has no row `{key}`")))
-}
-
 /// What the report says of a pair that runs backwards, after its row's
 /// sentence: the pair.
 fn backwards(min: Option<Number>, max: Option<Number>) -> String {
@@ -1044,35 +1037,38 @@ fn backwards(min: Option<Number>, max: Option<Number>) -> String {
 }
 
 /// A value bounded by a pair as a ranged filter of the site bounds the
-/// value its row lands (`{bounds}`, `inverted`), for a ranged line that
-/// is no filter of the site, a window's own, so that it bounds as the
-/// site's lines do.
+/// value its row lands (`{bounds}`), for a ranged line that is no filter
+/// of the site, a window's own, so that it bounds as the site's lines do.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Between {
     /// The term, bound: `field>=min`, `field<=max` or `field=min..max`,
-    /// and `false()` where the pair runs backwards.
+    /// and `false()` where the pair runs backwards (`inverted`).
     pub node: Node,
-    /// What the report would say of the clause: nothing, or, where the
-    /// pair runs backwards, `query.inverted`'s sentence and the pair.
+    /// What is said of the line: nothing, or, where the pair runs
+    /// backwards, [`MATCHES_NOTHING`] and the pair. Never the site's
+    /// sentence for such a pair, which the site has no filter to say.
     pub notes: Vec<String>,
 }
 
+/// What [`between`] says of a pair that runs backwards, before the pair:
+/// the line's own, which claims nothing of the site.
+pub const MATCHES_NOTHING: &str = "A minimum above its maximum matches nothing.";
+
 /// `field` between `min` and `max` ([`Between`]): none where the pair has
-/// neither. The term is the text `{bounds}` writes after the field,
-/// parsed and bound as a clause's is, so a field the language does not
-/// bind is its error; a catalogue that does not load is a trade error.
+/// neither. The field is bound first, whatever the pair, so a field the
+/// language does not bind is its error, a backwards pair's too; the term
+/// is the text `{bounds}` writes after the field, parsed and bound as a
+/// clause's is.
 pub fn between(
     field: &str,
     min: Option<Number>,
     max: Option<Number>,
 ) -> Result<Option<Between>, LanguageError> {
+    bind::parse_query(&format!("has:{field}"))?;
     if inverted(min, max) {
-        let catalogue = catalogue::catalogue().map_err(|e| trade(e.to_string()))?;
-        let mut notes: Vec<String> = row_in(catalogue, INVERTED)?.says.iter().cloned().collect();
-        notes.push(backwards(min, max));
         return Ok(Some(Between {
             node: Node::Const(false),
-            notes,
+            notes: vec![MATCHES_NOTHING.to_string(), backwards(min, max)],
         }));
     }
     let Some(bounds) = bounds(min, max) else {
@@ -1244,7 +1240,9 @@ pub fn stat_value_keys(kind: &str) -> &'static [&'static str] {
 
 impl Translator<'_> {
     fn row(&self, key: &str) -> Result<&Row, LanguageError> {
-        row_in(self.catalogue, key)
+        self.catalogue
+            .row(key)
+            .ok_or_else(|| trade(format!("the trade catalogue has no row `{key}`")))
     }
 
     fn note_of(&self, key: &str) -> Result<Vec<String>, LanguageError> {

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use acquisition_search::sockets::SOCKET_WORDS;
 use acquisition_search::trade::catalogue::{self, FILTERS_JSON};
-use acquisition_search::{Node, Translation};
+use acquisition_search::{Node, Number, Translation};
 use acquisition_window::document::{Control, FormGroup};
 use acquisition_window::form::{Asks, Folded, NO, OWN, Takes, Texts, Told, YES, fold};
 use serde_json::{Value, json};
@@ -446,7 +446,8 @@ fn every_own_line_means_a_query_the_search_binds() {
 /// its line's name and `min` and `max`, and means its value between what
 /// they hold as the site's ranged filters mean theirs: one bound, both,
 /// nothing for none, and a pair that runs backwards `false()`, its line
-/// told what a site line holding that pair is told. A text either box
+/// told what the search says of such a pair on a line that is no filter
+/// of the site. A text either box
 /// cannot read as a number is a slip naming that box, the other read as
 /// it is alone. Chaos DPS is one, under Weapon Filters after the site's
 /// lines.
@@ -480,28 +481,33 @@ fn an_own_range_bounds_its_value_as_a_site_range_does() {
             means(&[(&min, "100"), (&max, "200")]),
             (printed(&format!("{value}=100..200")), none.clone())
         );
-        // backwards: nothing, told as a site range holding the pair is
+        // backwards: nothing, told what the search says of the pair, in
+        // words that claim nothing of the site, which has no such filter
         let (text, told) = means(&[(&min, "200"), (&max, "100")]);
         assert_eq!(text, "false()");
-        let site = form(&[
-            ("misc_filters.ilvl.min", "200"),
-            ("misc_filters.ilvl.max", "100"),
-        ]);
-        assert_eq!(site.meant.unwrap().text(), "false()");
+        let said = acquisition_search::trade::translate::between(
+            value,
+            Some(Number::Int(200)),
+            Some(Number::Int(100)),
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(
             told,
-            BTreeMap::from([(row.name.to_string(), site.told["misc_filters.ilvl"].clone())])
+            BTreeMap::from([(
+                row.name.to_string(),
+                Told {
+                    runs: true,
+                    words: said.notes,
+                }
+            )])
         );
-        assert_eq!(
-            told[row.name],
-            Told {
-                runs: true,
-                words: vec![
-                    "A minimum above its maximum matches nothing on the site, so it matches nothing here."
-                        .to_string(),
-                    "its minimum 200 is above its maximum 100".to_string(),
-                ],
-            }
+        assert!(
+            told[row.name]
+                .words
+                .iter()
+                .all(|words| !words.contains("site")),
+            "{told:?}"
         );
         // a slip in either box names it, the other read as it is alone
         for (slipped, other, alone) in [

@@ -414,20 +414,34 @@ pub fn scalar(sort: &Value) -> Value {
 /// lacked, the whole is the parts' sum, a lacked part adding nothing, and
 /// lacked where every part is. Compared in the hundred-thousandths the
 /// search adds in (`exact.rs`), each value read off the decimal it is
-/// printed as, never as floats. `Ok(false)` where one of the four is
+/// printed as, never as floats. A scalar is lacked only where its status
+/// says so in the row's own words, [`LACKED`]: a scalar that is no value,
+/// not undecided and not lacked — a row missing, read as null — is a
+/// fault, never an absent part. `Ok(false)` where one of the four is
 /// undecided, which says nothing of the sum; the four, where they
-/// disagree.
+/// disagree or one is none of the three.
 pub fn damage_adds_up(whole: &Value, parts: [&Value; 3]) -> Result<bool, String> {
-    // none for lacked, the units for a value, and `Err` for undecided
-    let read = |scalar: &Value| -> Result<Option<i128>, ()> {
-        if scalar["status"] == "incomplete" {
-            return Err(());
-        }
-        Ok(scalar["value"].as_number().map(units))
+    let fault = || {
+        format!(
+            "dps {whole}, and its parts pdps {}, edps {}, cdps {}",
+            parts[0], parts[1], parts[2]
+        )
     };
-    let (Ok(whole_read), Ok(a), Ok(b), Ok(c)) =
-        (read(whole), read(parts[0]), read(parts[1]), read(parts[2]))
-    else {
+    // `Some(None)` lacked, `Some(Some(units))` a value, `None` undecided
+    let read = |scalar: &Value| -> Result<Option<Option<i128>>, String> {
+        match (scalar["value"].as_number(), scalar["status"].as_str()) {
+            (_, Some("incomplete")) => Ok(None),
+            (Some(value), _) => Ok(Some(Some(units(value)))),
+            (None, Some(LACKED)) => Ok(Some(None)),
+            _ => Err(fault()),
+        }
+    };
+    let (Some(whole_read), Some(a), Some(b), Some(c)) = (
+        read(whole)?,
+        read(parts[0])?,
+        read(parts[1])?,
+        read(parts[2])?,
+    ) else {
         return Ok(false);
     };
     let sum = match [a, b, c].into_iter().flatten().collect::<Vec<i128>>() {
@@ -436,12 +450,12 @@ pub fn damage_adds_up(whole: &Value, parts: [&Value; 3]) -> Result<bool, String>
     };
     match whole_read == sum {
         true => Ok(true),
-        false => Err(format!(
-            "dps {whole}, and its parts pdps {}, edps {}, cdps {}",
-            parts[0], parts[1], parts[2]
-        )),
+        false => Err(fault()),
     }
 }
+
+/// What a sort's scalar says of a value the item lacks.
+pub const LACKED: &str = "no satisfying occurrence";
 
 /// A printed number in hundred-thousandths, read off its decimal: exact
 /// for every number the search prints, which has at most five decimals.

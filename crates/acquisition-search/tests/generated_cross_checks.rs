@@ -220,20 +220,27 @@ fn a_reading_is_what_its_totals_make(corpus: &Corpus, scope: &Ids) -> Result<(),
     Ok(())
 }
 
-/// The four damage values sorted over every item, and each item's held to
-/// [`common::damage_adds_up`]. A value whose sort is refused is no fault
-/// of the sum.
+/// The four damage values sorted over every item, each sort holding
+/// exactly the items in scope, and each item's held to
+/// [`common::damage_adds_up`]. A sort refused, or one that leaves out an
+/// item or names one out of scope, is a fault: a part missing is never a
+/// part the item lacks.
 fn a_weapons_damage_adds_up(corpus: &Corpus, scope: &Ids) -> Result<(), String> {
-    let [Some(dps), Some(pdps), Some(edps), Some(cdps)] =
-        ["pseudo.dps", "pseudo.pdps", "pseudo.edps", "pseudo.cdps"]
-            .map(|value| scalars(corpus, scope, value))
-    else {
-        return Err("a damage value's sort is refused".to_string());
-    };
-    for (id, whole) in &dps {
-        let part = |of: &HashMap<String, Value>| of.get(id).cloned().unwrap_or(Value::Null);
-        let parts = [part(&pdps), part(&edps), part(&cdps)];
-        common::damage_adds_up(whole, [&parts[0], &parts[1], &parts[2]])
+    let sorted = ["pseudo.dps", "pseudo.pdps", "pseudo.edps", "pseudo.cdps"].map(|value| {
+        let sorted =
+            scalars(corpus, scope, value).ok_or(format!("`{value}`: its sort is refused"))?;
+        let ids: Ids = sorted.keys().cloned().collect();
+        match &ids == scope {
+            true => Ok(sorted),
+            false => Err(format!(
+                "`{value}` sorts {ids:?}, and the scope is {scope:?}"
+            )),
+        }
+    });
+    let [dps, pdps, edps, cdps] = sorted;
+    let (dps, pdps, edps, cdps) = (dps?, pdps?, edps?, cdps?);
+    for id in scope {
+        common::damage_adds_up(&dps[id], [&pdps[id], &edps[id], &cdps[id]])
             .map_err(|fault| format!("{id}: {fault}"))?;
     }
     Ok(())

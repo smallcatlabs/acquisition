@@ -2188,6 +2188,98 @@ fn step_9d_a_the_percentile_of_a_captured_hybrid_at_a_terminal() {
     );
 }
 
+/// A weapon's chaos damage per second at a terminal, as the brief prints
+/// the command: `acq search 'pseudo.cdps>=1'` finds the sword that shows
+/// chaos damage, its row showing the value and what it read in the text
+/// and in `--json`; the sword that shows none lacks it, and is what
+/// `-has:pseudo.cdps has:pseudo.dps` finds. What the value is is the
+/// search crate's (`properties.rs`, `trade_dps.rs`); here, the command.
+#[test]
+fn the_chaos_damage_per_second_at_a_terminal() {
+    let scratch = harness::scratch("search-cli");
+    let base = scratch.0.clone();
+    written(&base);
+    let mut store = FactsWriter::open(&account_path(&base.join("mock"), USER)).unwrap();
+    let property =
+        |name: &str, value: &str| json!({ "name": name, "values": [[value, 0]], "displayMode": 0 });
+    let sword = |id: &str, x: u32, chaos: bool| {
+        let mut properties = vec![property("Physical Damage", "59-88")];
+        if chaos {
+            properties.push(property("Chaos Damage", "10-21"));
+        }
+        properties.push(property("Attacks per Second", "1.25"));
+        json!({ "id": id, "name": "", "typeLine": "Rusted Sword", "baseType": "Rusted Sword",
+                "rarity": "Rare", "frameTypeId": "Rare", "identified": true, "ilvl": 0,
+                "x": x, "y": 0, "properties": properties })
+    };
+    store
+        .record(
+            &Endpoint::Stash {
+                realm: "pc".into(),
+                league: "Standard".into(),
+                id: "t3".into(),
+                sub: None,
+            },
+            &json!({ "realm": "pc", "league": "Standard" }),
+            200,
+            &json!({ "stash": { "id": "t3", "name": "Never", "type": "PremiumStash", "items": [
+                sword("venom", 0, true), sword("plain_edge", 2, false) ] } }),
+            40,
+        )
+        .unwrap();
+    drop(store);
+    // 1.25 × the mean of 10-21, 15.5: 19.375
+    let out = acq(&base, &["search", "pseudo.cdps>=1"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let shown = text(&out);
+    let row: Vec<&str> = shown
+        .lines()
+        .filter(|line| line.trim_start().starts_with("pseudo.cdps "))
+        .collect();
+    assert_eq!(
+        row,
+        [
+            "            pseudo.cdps 19.375 · Chaos Damage: 10-21 (properties) · Attacks per Second: 1.25 (properties)"
+        ],
+        "{shown}"
+    );
+    assert!(shown.contains("id venom"), "{shown}");
+    let answer = sole_json(&acq(&base, &["--json", "search", "pseudo.cdps>=1"]));
+    let ids: Vec<&str> = answer["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["venom"], "{answer}");
+    assert_eq!(
+        answer["rows"][0]["values"][0]["value"],
+        json!(19.375),
+        "{answer}"
+    );
+    assert_eq!(
+        answer["rows"][0]["matched"][0]["shows"][0],
+        json!({ "value": { "name": "pseudo.cdps", "value": 19.375 } }),
+        "{answer}"
+    );
+    // the sword with no chaos damage lacks it, a weapon all the same
+    let lacking = sole_json(&acq(
+        &base,
+        &["--json", "search", " -has:pseudo.cdps has:pseudo.dps"],
+    ));
+    let ids: Vec<&str> = lacking["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["plain_edge"], "{lacking}");
+}
+
 /// A query that starts with the language's not is taken after
 /// `--against` as it is typed: a zero answer's query, printed after `--`,
 /// is what a reader carries to `show --against`.
