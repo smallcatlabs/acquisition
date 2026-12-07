@@ -1,0 +1,13 @@
+crates/acquisition-cli/src/auth_cmd.rs	17	81	65	8	fn login
+crates/acquisition-cli/src/auth_cmd.rs	83	93	11	1	fn print_auth
+crates/acquisition-cli/src/auth_cmd.rs	101	147	47	1	fn auth_text
+crates/acquisition-cli/src/auth_cmd.rs	153	176	24	1	fn auth_status_while_the_restore_reads_says_so
+crates/acquisition-cli/src/daemon_cmd.rs	10	16	7	2	fn mismatch_remedy
+crates/acquisition-cli/src/daemon_cmd.rs	27	35	9	3	fn daemon_log_path
+crates/acquisition-cli/src/daemon_cmd.rs	37	131	95	3	fn daemon_text
+crates/acquisition-cli/src/daemon_cmd.rs	294	357	64	4	fn c146_daemon_status_says_its_counts_are_this_daemons_lifetimes
+crates/acquisition-cli/src/dash.rs	14	24	11	2	fn run
+crates/acquisition-cli/src/jobs_cmd.rs	101	187	87	8	fn watch_jobs
+crates/acquisition-cli/src/main.rs	55	81	27	2	fn noting_the_spawn
+crates/acquisition-cli/src/run.rs	93	834	742	36	fn run
+crates/acquisition-cli/src/web/mod.rs	3858	3950	93	1	fn jobs

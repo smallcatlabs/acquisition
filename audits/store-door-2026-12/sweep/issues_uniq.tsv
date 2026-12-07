@@ -1,0 +1,143 @@
+1	OPEN	area:daemon,trigger:gui	A keeper for frontends that never spawn
+2	OPEN	area:daemon,trigger:gui	Correlation ids and multiplexed requests on one connection
+3	OPEN	area:daemon,trigger:gui	`spawned_by` in `hello` and `daemon status`
+5	OPEN	area:daemon,trigger:user	An elevated daemon serves the same user's unelevated clients
+6	CLOSED	area:daemon,trigger:user	A job verb spawns a daemon that then refuses for want of a login
+7	CLOSED	area:daemon,trigger:user	A GGG error handed on in the daemon's words gets a verb-level hint
+8	OPEN	area:daemon,trigger:consumer	`world.rs` out of the store crate
+9	CLOSED	area:frontends,trigger:seat	The read economy: summary by default, filters, bounded detail
+10	CLOSED	area:frontends,trigger:seat	One refusal and receipt shape across the MCP's tools
+11	CLOSED	area:frontends,area:pricing,area:search,area:store,trigger:seat	The words nobody understood
+15	OPEN	area:frontends,trigger:gui	A watch that waits for the daemon to return
+18	CLOSED	area:frontends,trigger:user	A `store_refused` MCP tool
+19	CLOSED	area:frontends,trigger:step	An answer that read Standard by default names the other leagues the store holds state for
+21	CLOSED	area:plans,trigger:gui	The explicit-selection door (C76)
+27	OPEN	area:pricing,trigger:live	PoE2 currencies and per-realm tags
+33	OPEN	area:search,trigger:live	What no sitting has asked the site
+37	OPEN	area:search,trigger:step	Whether the site can list an item, as a field and a row's mark
+43	OPEN	area:store,trigger:live	Retention: `acq store prune`
+45	OPEN	area:store,trigger:live	Realm segment semantics per endpoint; PoE2 on the character endpoints; `inventoryId`
+48	OPEN	area:pricing,trigger:consumer	The price plan and its receipt (C71, C78)
+49	CLOSED	area:frontends,trigger:gui	One source for the world: the client's and the ledger's reads take the frontend's world
+51	CLOSED	area:daemon,area:network,trigger:seat	Invariants 4 and 5 have no pin at the boundary GGG sees
+52	CLOSED	area:store,trigger:user	A read of the store should never migrate it: a read-only open for the owner-run examples
+56	CLOSED	area:daemon,trigger:gui	The daemon's connection: answers past the frame bound, and a reader that assumes its own invariants
+64	CLOSED	area:daemon,trigger:gui	The daemon's in-crate tests run outside the one harness
+66	OPEN	area:network,trigger:live	Limiter and gate edge cases GGG doesn't present
+68	CLOSED	area:daemon,trigger:user	The login callback trusts one connection and misreads a denial
+69	CLOSED	area:daemon,trigger:gui	The client's doors judge the daemon from one observation
+70	CLOSED	area:frontends,trigger:gui	Windows gate: handshake and annotation-lock deadlines fail tests on a starved runner
+71	CLOSED	area:daemon,trigger:user	A client's profile job during a login runs on the login's staged token
+75	CLOSED	area:daemon,trigger:gui	The client's startup polling budget is a liveness deadline with no knob
+81	CLOSED	area:daemon,trigger:user	The keyring and account-index I/O leave the shared lock; hello is answered ahead of it
+84	CLOSED		A seat ledger beside the run ledger
+85	CLOSED	area:daemon,area:network	Fuzz the rate-limit header parser and the IPC frame decoder
+87	CLOSED	area:frontends	The gate refuses a set `ACQ_UPDATE_FIXTURES` and a dirty tree after tests; two spawns run outside the isolation list
+90	CLOSED	area:daemon,area:store,trigger:user	A job kind the store's `from_job` does not know records nothing and reports success
+92	CLOSED	area:daemon,trigger:live	The start's keyring read prompts before the socket serves: hello waits on it
+97	CLOSED	area:frontends,area:search,trigger:seat	The MCP and the web still speak in CLI commands
+100	OPEN	area:daemon,area:store,trigger:consumer	The daemon's architecture rows deferred past 2f
+103	CLOSED	area:daemon,trigger:user	A bound on every observe request: acq daemon status waits forever on a stalled peer
+108	CLOSED	area:daemon,trigger:gui	The client's unit tests restore the environment and need no built acqd
+111	CLOSED	area:store,trigger:user	The migrating-open pin proves its wait with a 300 ms sleep
+115	CLOSED	area:frontends,trigger:user	The harness's login returns the guard that stops its daemon, so no test can forget it
+116	CLOSED	area:daemon,trigger:user	A respawned daemon judged another contract is left running for the hour
+128	CLOSED	area:process	A step starts blind to the last push's CI, and the gate's words for a feature split name no package
+130	CLOSED	area:daemon,trigger:live	On Windows a stopped daemon's pipe can outlive the stop's reply
+131	CLOSED	area:daemon,trigger:ci	Wall-clock bounds and sleeps that prove a wait, left in the daemon and client tests
+133	CLOSED	area:daemon,trigger:user	daemon status and the dashboard show GGG's policy names, which reach acq diagnose
+136	CLOSED	area:daemon,trigger:ci	On Windows, daemon stop returned with the daemon's endpoint still there
+141	CLOSED	area:daemon,trigger:gui	The test-shape group, t5: the daemon tests onto the five-call door, inside the time seam
+142	OPEN	area:frontends,trigger:gui	The test-shape group, t6: one canonical mock world and the scenario corpus through both doors
+144	CLOSED	area:daemon,trigger:ci	A c137 contract test's fake peer reads a hang-up as a reset and fails
+146	CLOSED	enhancement,area:frontends	A declared shell for printed commands, and argv beside them in JSON
+147	CLOSED	area:daemon,trigger:gui	4-0, the time seam: the client's door and the daemon's lifecycle as machines (C157)
+151	CLOSED	area:daemon,trigger:ci	The weekly mutants run: 48 mutants moved from caught to timeout at t5's close (107 of 416)
+152	CLOSED	area:daemon,trigger:gui	C158 test by test: 54 daemon tests neither enter by the door nor say their boundary in their own doc
+153	CLOSED	area:frontends,area:search,trigger:seat	The MCP's describe has no index form; the CLI's bare --describe is a 49 KB index
+154	CLOSED	area:frontends,area:search,trigger:user	A slice of describe the size of a question: a pattern over the entries, between the index and a block
+155	CLOSED	area:search,trigger:seat	A search answer's oldest and newest fetch are the scope's; the matches' stand nowhere
+156	CLOSED	area:pricing,trigger:seat	shop_render's freshness says nothing of the positions' age without a sync policy
+157	CLOSED	area:frontends,trigger:seat	A read of the stored league list, marking the league the account has not synced
+159	OPEN	area:frontends,area:search,trigger:seat	describe: derived groups, a trade-site filter group as the entries its clauses become
+164	CLOSED	area:frontends,trigger:seat	Every time a document carries has its words beside it (C163)
+166	CLOSED	area:daemon,trigger:seat	A stash job for a tab the stored listing does not name is sent
+167	CLOSED	area:pricing,trigger:seat	A create's undo goes stale after a replace; no receipt offers the way back to before the first write
+168	CLOSED	area:frontends,trigger:seat	A name never seen is refused as not_logged_in, and a refusal naming several accounts gives no ready command in text
+169	CLOSED	area:pricing,trigger:seat	shop_render with page drops freshness, left_out and policy
+170	CLOSED	area:pricing,trigger:seat	price status does not count invalid price text in tab names
+171	CLOSED	area:pricing,trigger:seat	A tab price's receipt does not say how many items take it
+175	CLOSED	area:frontends,trigger:ci	Process tests compare two runs read at two clocks: the age flake's class, a third time
+177	OPEN	area:daemon,trigger:user	Answers still whole after C166: the dashboard and the MCP's list_jobs expand
+185	CLOSED	area:frontends,area:search,trigger:user	Abyssal sockets in the socket group: a fifth socket word over the item and within a link group
+187	CLOSED	trigger:seat,area:process	The page seat: a blind run through the browser pane, then the procedure in the seat skill
+196	OPEN	area:daemon,area:frontends,trigger:step	Structural holds as clippy disallowed-methods, not source greps (checks 10, 12 and the door grep)
+203	CLOSED	area:frontends,trigger:step	Split the CLI's and the MCP's main files at their seams
+208	CLOSED	area:daemon,trigger:live	The idle hour is spent during a long job, so the next command re-probes every route (C3, C20)
+210	CLOSED	area:daemon,area:process,trigger:step	C85 and C147: two registry sentences wider than the code, to be worded as built
+212	OPEN	area:frontends,area:store,trigger:step	The frontends' facts door: a reader type, and one writing door in the verbs with its two refusals (C193, C124)
+214	OPEN	area:daemon,area:frontends,area:store,trigger:step	Work that never reaches the screen: a retirement list (C153, C154)
+217	CLOSED	area:daemon,trigger:step	Invariant 5: no test reads the disk for a token after a login
+221	CLOSED	area:process,trigger:ruling	Registry words changed under delegation: eleven entries for your read
+224	CLOSED	area:frontends,trigger:ruling	Parked frontend decisions: four left for your ruling
+230	CLOSED	area:process,trigger:step	Spike: can clippy's disallowed lists hold the checks that read source by spelling?
+242	CLOSED	area:daemon,trigger:step	kinds.rs: seven session mutants the weekly run lists against this issue
+246	CLOSED	area:frontends,area:store,trigger:ruling	Ruling: a main account, taken where several are known and none is named
+252	OPEN	area:network,trigger:step	C120: a test over every method and path the daemon can send
+253	OPEN	area:network,trigger:step	C150: the proxy variables honoured, pinned by a transport test
+256	OPEN	area:frontends,trigger:step	acq refresh --plan --json prints the plan document the MCP and the page print, the envelope under plan
+258	CLOSED	area:frontends,trigger:step	The CLI's --json carries main_account on every answer that took the main account
+268	CLOSED	area:frontends,trigger:ruling	web: the route that serves a window of a table's rows
+275	CLOSED	area:search,area:store,trigger:step	3.30's response shapes: the wickerman array, two frames, a flag and Atlas Drops
+277	CLOSED	area:search,area:store,trigger:step	An answer says when the tables are older than the items' game
+282	CLOSED	area:search,trigger:step	The sitting of 2026-11-17 landed: the Lesser and Greater Viscera, the oracle's rows, the four counts
+284	CLOSED	area:frontends,trigger:ruling	Taken under delegation: the place pages' listing actions are POST on their own routes (tabs, characters)
+288	CLOSED	area:network,trigger:step	A run of invalid answers closes a route for a cooldown, and it reopens by itself (C190)
+289	CLOSED	area:network,trigger:step	A token route closed for good parks and re-picks a job that needs a refresh (C190)
+296	CLOSED	area:frontends	acq web: a place's line — the stack size, rarity in words, and the tab's own order
+300	CLOSED	area:daemon,area:frontends,trigger:step	A job verb with no account known is refused at the door and starts no daemon (C3)
+309	OPEN	area:search,trigger:step	A filter's bound of 0: the site reads a Sockets max of 0 as no bound; a range's is not asked
+311	OPEN	area:search,trigger:user	An unidentified unique is found by name on the trade site and not here: its body carries no name
+314	CLOSED	area:frontends,trigger:seat	An empty search form asks for 20 rows where every other door's default is 10
+315	CLOSED	area:search,area:trade,trigger:seat	The abyssal stat with a bound skips "Has 1 Abyssal Socket": min 1 finds 0 implicit and 5 explicit of 71
+317	CLOSED	area:frontends,trigger:step	The page seat's smaller asks: a column's head in the language's word, the saved list's two kinds, the finder's order of a line's variants
+318	OPEN	area:search,area:trade,trigger:live	The forms table's plural reader misses some plurals, so a bound leaves their forms out of the sum
+322	CLOSED	area:process,trigger:ci	The gate's browser tests do not find Brave on Linux
+326	OPEN	area:frontends,trigger:gui	acq web: the saved list cannot tell a form search from a pasted one
+337	CLOSED	area:process,trigger:step	A ruling can retire: a Retired line the checkers accept, and the seven a hook or a gate stage holds retired as its first use
+338	CLOSED	area:frontends,trigger:step	acq demo writes cursor escapes to a pipe: its table redraw checks no terminal
+342	CLOSED	area:network,trigger:ruling	Ruling: after a probe comes back without its headers, may the daemon probe that route again a minute later?
+348	CLOSED	area:daemon,trigger:step	Four daemon rulings say something the code does not bear out: C147, C137, C132, C31
+352	CLOSED	area:frontends,trigger:ruling	Ruling: the desktop GUI is its own program, built in the prototype's shape
+354	CLOSED	area:frontends,trigger:ruling	Ruling: the order of work toward the desktop GUI
+356	CLOSED	area:process,trigger:ruling	Ruling: a decision reaches the owner as one plain question with the options weighed, as a standing rule
+358	CLOSED	area:search,trigger:ruling	Ruling: may a search be told which tabs to look in, so the window opens a tab without reading the whole stash?
+363	CLOSED	area:daemon,trigger:ci	A daemon scenario that reads a landing's effect right after a job ends can race the start's late dispatcher wake
+365	CLOSED	area:network,trigger:ruling	The daemon sends no cookie, so GGG creates a new anonymous session for every send
+366	OPEN	area:frontends,trigger:step	An answer's other ways on are still spelled by hand, verb by verb
+369	OPEN	area:daemon,trigger:step	C27's Windows half: a closed console or a Ctrl-C leaves the daemon running, pinned by a test
+394	CLOSED	area:frontends,area:plans,trigger:seat	The `refresh` help says a first sync takes two rounds; both doors took three applies
+395	OPEN	area:frontends,area:search,trigger:gui	Opening one item takes 187 ms: `show` reads every row to find one id
+396	CLOSED	area:frontends,trigger:step	`tabs` with nothing on disk offers `acq stashes`, a raw endpoint verb
+397	OPEN	area:frontends,trigger:gui	`demo` and `set-priority` have no user; `dash` overlaps three verbs
+398	CLOSED	area:frontends,trigger:ruling	Ruling: may the desktop window remember the current search's per-tab counts between clicks?
+399	CLOSED	area:frontends,trigger:ruling	Ruling: should the web server's safety checks live in one shared piece that both `acq web` and the desktop window use?
+400	CLOSED	area:frontends,trigger:step	Build G2 of the desktop window: the loopback listener in a crate of its own, the browser test client in the shared harness, a read-only door for the intent
+404	CLOSED	area:frontends,trigger:step	The frontend door check misses three read-only openers, and nothing refuses a frontend that serves a listener of its own
+408	OPEN	area:frontends,trigger:user	loopback: the default-browser opener has no Windows command
+410	OPEN	area:frontends,trigger:step	verbs: the read-only door's refusal for an account with no file yet names a remedy that cannot work
+422	CLOSED	area:frontends,trigger:user	The desktop card names a corpse's item level as the site does, "Monster Level"
+424	OPEN	area:frontends,trigger:step	The window's card shows no sockets, links or influence, and a worn item's slot is not said
+435	CLOSED	area:process,trigger:ruling	Taken under delegation: registry entries the cleanup sweep found stale now say what the code does
+438	CLOSED	area:network,trigger:ruling	Ruling: should the daemon file an account's rate-limit memory under its name, or under its permanent id?
+440	CLOSED	area:daemon,trigger:ruling	Taken under delegation: the time a daemon may take to stop is one constant in the protocol crate
+441	CLOSED	area:frontends,trigger:ruling	Ruling: should `acq demo` be removed?
+443	CLOSED	area:daemon,area:frontends,trigger:step	A job names its account to the daemon by username, so the door's uuid is lost at the socket
+446	OPEN	area:frontends,trigger:ci	The Windows gate failed once in a browser test: the page's request met net::ERR_NO_BUFFER_SPACE
+447	OPEN	area:daemon,trigger:user	Keyring entries are filed under a username, so two accounts of one name share one
+448	CLOSED	area:daemon,trigger:user	An auth check of one account answers the whole status, whose headline name is the last login's
+449	CLOSED	area:daemon,trigger:step	A session's id is still optional, and each optional has a by-name fallback only tests reach
+451	CLOSED	area:search,trigger:ruling	A held corpus is taken as current when a different intent file stands at the same revision
+452	CLOSED	area:plans,trigger:step	The plan's reference resolve stays past stage 1: no test is named that holds what it holds
+453	OPEN	area:search,trigger:step	Evaluation on workers: its peak memory, its least run and its count's rule are unmeasured or unpinned
+458	OPEN	area:daemon,trigger:step	No rule on who may start real sending: the terminal check (C88) and the MCP's spawn rule (C13) go, and a building session's mock world gets a structural guard

@@ -1,0 +1,312 @@
+async fn	crates/acquisition-daemon/src/auth.rs:232	pub async fn exchange_code(
+.await	crates/acquisition-daemon/src/auth.rs:256	.await
+async fn	crates/acquisition-daemon/src/auth.rs:261	pub async fn refresh(
+.await	crates/acquisition-daemon/src/auth.rs:277	.await
+async fn	crates/acquisition-daemon/src/auth.rs:280	async fn token_request(
+.await	crates/acquisition-daemon/src/auth.rs:296	.await
+net/io	crates/acquisition-daemon/src/daemon.rs:134	use tokio::io::{AsyncWrite, AsyncWriteExt, BufReader};
+net/io	crates/acquisition-daemon/src/daemon.rs:135	use tokio::net::TcpListener;
+Notify	crates/acquisition-daemon/src/daemon.rs:136	use tokio::sync::{Notify, broadcast, watch};
+mpsc/oneshot	crates/acquisition-daemon/src/daemon.rs:245	ingress: tokio::sync::mpsc::UnboundedSender<life::Event>,
+mpsc/oneshot	crates/acquisition-daemon/src/daemon.rs:246	driver: Mutex<Option<tokio::sync::mpsc::UnboundedReceiver<life::Event>>>,
+mpsc/oneshot	crates/acquisition-daemon/src/daemon.rs:251	let (ingress, driver) = tokio::sync::mpsc::unbounded_channel();
+mpsc/oneshot	crates/acquisition-daemon/src/daemon.rs:271	fn take_ingress(&self) -> Option<tokio::sync::mpsc::UnboundedReceiver<life::Event>> {
+sleep	crates/acquisition-daemon/src/daemon.rs:300	std::thread::sleep(at.saturating_duration_since(std::time::Instant::now()));
+watch	crates/acquisition-daemon/src/daemon.rs:500	result: watch::Sender<Option<AccessTokenResult>>,
+Notify	crates/acquisition-daemon/src/daemon.rs:1076	auth_changed: Notify,
+broadcast	crates/acquisition-daemon/src/daemon.rs:1080	events: broadcast::Sender<JobInfo>,
+Notify	crates/acquisition-daemon/src/daemon.rs:1081	work: Notify,
+watch	crates/acquisition-daemon/src/daemon.rs:1125	restore: watch::Sender<bool>,
+mpsc/oneshot	crates/acquisition-daemon/src/daemon.rs:1156	tokio::sync::oneshot::Sender<()>,
+mpsc/oneshot	crates/acquisition-daemon/src/daemon.rs:1157	tokio::sync::oneshot::Receiver<()>,
+Notify	crates/acquisition-daemon/src/daemon.rs:1362	auth_changed: Notify::new(),
+broadcast	crates/acquisition-daemon/src/daemon.rs:1364	events: broadcast::channel(self.events_capacity).0,
+Notify	crates/acquisition-daemon/src/daemon.rs:1365	work: Notify::new(),
+watch	crates/acquisition-daemon/src/daemon.rs:1379	restore: watch::channel(self.restore_landed).0,
+async fn	crates/acquisition-daemon/src/daemon.rs:1500	async fn spawn_landing<T: Send + 'static>(
+.await	crates/acquisition-daemon/src/daemon.rs:1504	self.start_landing(landing).await
+spawn_blocking	crates/acquisition-daemon/src/daemon.rs:1564	let raw = tokio::task::spawn_blocking(f);
+spawn	crates/acquisition-daemon/src/daemon.rs:1565	tokio::spawn(async move {
+.await	crates/acquisition-daemon/src/daemon.rs:1566	let done = raw.await;
+.await	crates/acquisition-daemon/src/daemon.rs:1574	let _ = go.await;
+async fn	crates/acquisition-daemon/src/daemon.rs:1588	async fn within<T>(
+.await	crates/acquisition-daemon/src/daemon.rs:1593	within_on(&*self.choke.clock(), bound, future).await
+async fn	crates/acquisition-daemon/src/daemon.rs:1606	async fn await_restore(&self) {
+.await	crates/acquisition-daemon/src/daemon.rs:1610	let _ = landed.wait_for(|landed| *landed).await;
+async fn	crates/acquisition-daemon/src/daemon.rs:1776	pub(super) async fn judged(self: &Arc<Self>, refusal: Refusal) -> Refusal {
+.await	crates/acquisition-daemon/src/daemon.rs:1782	.await
+async fn	crates/acquisition-daemon/src/daemon/dispatch.rs:51	pub(super) async fn dispatcher(self: Arc<Self>) {
+spawn	crates/acquisition-daemon/src/daemon/dispatch.rs:55	tokio::spawn(self.clone().run_active(id));
+.await	crates/acquisition-daemon/src/daemon/dispatch.rs:57	self.work.notified().await;
+async fn	crates/acquisition-daemon/src/daemon/dispatch.rs:128	async fn run_active(self: Arc<Self>, id: JobId) {
+.await	crates/acquisition-daemon/src/daemon/dispatch.rs:129	RUNNING_JOB.scope(id, self.process(id)).await;
+async fn	crates/acquisition-daemon/src/daemon/dispatch.rs:134	async fn process(self: &Arc<Self>, id: JobId) {
+sleep	crates/acquisition-daemon/src/daemon/dispatch.rs:228	Err(d) => self.choke.sleep(d.min(Duration::from_secs(1))).await,
+.await	crates/acquisition-daemon/src/daemon/dispatch.rs:228	Err(d) => self.choke.sleep(d.min(Duration::from_secs(1))).await,
+.await	crates/acquisition-daemon/src/daemon/dispatch.rs:259	.await
+async fn	crates/acquisition-daemon/src/daemon/dispatch.rs:563	pub(super) async fn execute(
+.await	crates/acquisition-daemon/src/daemon/dispatch.rs:576	.await
+net/io	crates/acquisition-daemon/src/daemon/endpoint.rs:11	pub(super) type Stream = tokio::net::UnixStream;
+net/io	crates/acquisition-daemon/src/daemon/endpoint.rs:13	pub(super) type Stream = tokio::net::windows::named_pipe::NamedPipeServer;
+net/io	crates/acquisition-daemon/src/daemon/endpoint.rs:30	pub(super) struct Listener(tokio::net::UnixListener);
+async fn	crates/acquisition-daemon/src/daemon/endpoint.rs:39	pub(super) async fn bind(path: &Path) -> Result<(Listener, BoundSocket)> {
+net/io	crates/acquisition-daemon/src/daemon/endpoint.rs:42	if tokio::net::UnixStream::connect(path).await.is_ok() {
+.await	crates/acquisition-daemon/src/daemon/endpoint.rs:42	if tokio::net::UnixStream::connect(path).await.is_ok() {
+net/io	crates/acquisition-daemon/src/daemon/endpoint.rs:47	let listener = tokio::net::UnixListener::bind(path)
+async fn	crates/acquisition-daemon/src/daemon/endpoint.rs:56	pub(super) async fn bind(path: &Path) -> Result<(Listener, BoundSocket)> {
+net/io	crates/acquisition-daemon/src/daemon/endpoint.rs:83	tokio::net::windows::named_pipe::ServerOptions::new()
+async fn	crates/acquisition-daemon/src/daemon/endpoint.rs:92	pub(super) async fn accept(&mut self) -> std::io::Result<Stream> {
+.await	crates/acquisition-daemon/src/daemon/endpoint.rs:95	Ok(self.0.accept().await?.0)
+.await	crates/acquisition-daemon/src/daemon/endpoint.rs:110	if let Err(e) = self.next.connect().await {
+async fn	crates/acquisition-daemon/src/daemon/kinds.rs:447	async fn render_then_authenticate(
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:478	.await
+async fn	crates/acquisition-daemon/src/daemon/kinds.rs:492	pub(super) async fn execute_inner(
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:510	.await
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:516	let (v, rate) = self.api_get(id, account, route, &url, auth, ready).await?;
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:543	.await
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:550	let (v, rate) = self.api_get(id, account, route, &url, auth, ready).await?;
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:603	.await
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:614	let (v, rate) = self.api_get(id, account, route, &url, auth, ready).await?;
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:642	.await
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:648	let (v, rate) = self.api_get(id, account, route, &url, auth, ready).await?;
+sleep	crates/acquisition-daemon/src/daemon/kinds.rs:757	self.choke.sleep(Duration::from_millis(200)).await;
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:757	self.choke.sleep(Duration::from_millis(200)).await;
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:777	.await?;
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:801	match self.valid_access_token(account, false, Some(id)).await {
+sleep	crates/acquisition-daemon/src/daemon/kinds.rs:805	self.choke.sleep(Duration::from_millis(300)).await;
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:805	self.choke.sleep(Duration::from_millis(300)).await;
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:842	match self.valid_access_token(account, false, Some(id)).await {
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:876	.await;
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:881	self.land_rejection(key, *generations).await;
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:890	match self.valid_access_token(account, false, Some(id)).await {
+async fn	crates/acquisition-daemon/src/daemon/kinds.rs:988	async fn api_get(
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:1007	.await;
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:1010	self.land_rejection(key, *generations).await;
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:1017	.await,
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:1020	Auth::None => (self.choke.get(route, url, ready, &wanted).await, None),
+.await	crates/acquisition-daemon/src/daemon/kinds.rs:1028	match self.valid_access_token(account, false, Some(id)).await {
+net/io	crates/acquisition-daemon/src/daemon/login.rs:12	use tokio::net::TcpStream;
+async fn	crates/acquisition-daemon/src/daemon/login.rs:21	pub(super) async fn auth_start(self: &Arc<Self>) -> Result<String, Refusal> {
+.await	crates/acquisition-daemon/src/daemon/login.rs:24	.await
+spawn	crates/acquisition-daemon/src/daemon/login.rs:47	tokio::spawn(async move {
+.await	crates/acquisition-daemon/src/daemon/login.rs:53	.await;
+.await	crates/acquisition-daemon/src/daemon/login.rs:71	.await;
+.await	crates/acquisition-daemon/src/daemon/login.rs:84	daemon.login_with_profile(flow_generation, staged).await;
+async fn	crates/acquisition-daemon/src/daemon/login.rs:230	pub(super) async fn login_with_profile(self: &Arc<Self>, generation: u64, username: String) {
+.await	crates/acquisition-daemon/src/daemon/login.rs:233	Ok(id) => match self.wait_job_terminal(id, LOGIN_PROFILE_TIMEOUT).await {
+.await	crates/acquisition-daemon/src/daemon/login.rs:264	.await;
+async fn	crates/acquisition-daemon/src/daemon/login.rs:445	pub(super) async fn wait_job_terminal(
+.await	crates/acquisition-daemon/src/daemon/login.rs:479	match rx.recv().await {
+broadcast	crates/acquisition-daemon/src/daemon/login.rs:480	Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
+broadcast	crates/acquisition-daemon/src/daemon/login.rs:481	Err(broadcast::error::RecvError::Closed) => std::future::pending().await,
+.await	crates/acquisition-daemon/src/daemon/login.rs:481	Err(broadcast::error::RecvError::Closed) => std::future::pending().await,
+.await	crates/acquisition-daemon/src/daemon/login.rs:485	.await
+async fn	crates/acquisition-daemon/src/daemon/login.rs:583	pub(super) async fn logout_blocking(
+.await	crates/acquisition-daemon/src/daemon/login.rs:588	.await
+async fn	crates/acquisition-daemon/src/daemon/login.rs:940	pub(super) async fn wait_callback(
+mpsc/oneshot	crates/acquisition-daemon/src/daemon/login.rs:946	let (ended, mut ends) = mpsc::channel::<Result<auth::Secret, String>>(1);
+select	crates/acquisition-daemon/src/daemon/login.rs:949	tokio::select! {
+spawn	crates/acquisition-daemon/src/daemon/login.rs:952	tokio::spawn(answer_callback(
+async fn	crates/acquisition-daemon/src/daemon/login.rs:968	async fn answer_callback(
+mpsc/oneshot	crates/acquisition-daemon/src/daemon/login.rs:973	ended: mpsc::Sender<Result<auth::Secret, String>>,
+.await	crates/acquisition-daemon/src/daemon/login.rs:975	let Ok(Some(req)) = within_on(&*clock, read_within, mockggg::read_request(&mut stream)).await
+.await	crates/acquisition-daemon/src/daemon/login.rs:980	mockggg::respond(&mut stream, "404 Not Found", "text/plain", "not found").await;
+.await	crates/acquisition-daemon/src/daemon/login.rs:992	.await;
+.await	crates/acquisition-daemon/src/daemon/login.rs:1003	.await;
+.await	crates/acquisition-daemon/src/daemon/login.rs:1014	.await;
+.await	crates/acquisition-daemon/src/daemon/login.rs:1031	.await;
+watch	crates/acquisition-daemon/src/daemon/refresh.rs:37	result: Option<watch::Sender<Option<AccessTokenResult>>>,
+async fn	crates/acquisition-daemon/src/daemon/refresh.rs:46	async fn finish(mut self, refresh: Result<auth::TokenResponse, Refusal>) -> AccessTokenResult {
+.await	crates/acquisition-daemon/src/daemon/refresh.rs:58	.await
+async fn	crates/acquisition-daemon/src/daemon/refresh.rs:280	pub(super) async fn land_rejection(
+.await	crates/acquisition-daemon/src/daemon/refresh.rs:290	.await;
+async fn	crates/acquisition-daemon/src/daemon/refresh.rs:366	pub(super) async fn valid_access_token(
+.await	crates/acquisition-daemon/src/daemon/refresh.rs:375	.await;
+async fn	crates/acquisition-daemon/src/daemon/refresh.rs:384	async fn valid_access_token_once(
+watch	crates/acquisition-daemon/src/daemon/refresh.rs:395	result: watch::Sender<Option<AccessTokenResult>>,
+watch	crates/acquisition-daemon/src/daemon/refresh.rs:397	Waiter(watch::Receiver<Option<AccessTokenResult>>),
+watch	crates/acquisition-daemon/src/daemon/refresh.rs:441	let (result, _) = watch::channel(None);
+.await	crates/acquisition-daemon/src/daemon/refresh.rs:457	Decision::Waiter(result) => wait_for_refresh(result).await,
+.await	crates/acquisition-daemon/src/daemon/refresh.rs:475	auth::refresh(&self.choke, &self.provider, &refresh_token, &wanted).await;
+.await	crates/acquisition-daemon/src/daemon/refresh.rs:529	owner.finish(refresh).await
+watch	crates/acquisition-daemon/src/daemon/refresh.rs:556	sender: &watch::Sender<Option<AccessTokenResult>>,
+watch	crates/acquisition-daemon/src/daemon/refresh.rs:710	fn finish_stale(sender: &watch::Sender<Option<AccessTokenResult>>) -> AccessTokenResult {
+async fn	crates/acquisition-daemon/src/daemon/refresh.rs:716	async fn wait_for_refresh(
+watch	crates/acquisition-daemon/src/daemon/refresh.rs:717	mut result: watch::Receiver<Option<AccessTokenResult>>,
+.await	crates/acquisition-daemon/src/daemon/refresh.rs:723	if result.changed().await.is_err() {
+async fn	crates/acquisition-daemon/src/daemon/server.rs:127	pub(super) async fn handle_conn(self: Arc<Self>, stream: Stream) {
+net/io	crates/acquisition-daemon/src/daemon/server.rs:131	let (read, mut write) = tokio::io::split(stream);
+broadcast	crates/acquisition-daemon/src/daemon/server.rs:133	let mut events: Option<broadcast::Receiver<JobInfo>> = None;
+select	crates/acquisition-daemon/src/daemon/server.rs:140	tokio::select! {
+.await	crates/acquisition-daemon/src/daemon/server.rs:152	if write_line(&mut write, &Response::from(response)).await.is_err() {
+.await	crates/acquisition-daemon/src/daemon/server.rs:203	if write_line(&mut write, &hello).await.is_err() {
+.await	crates/acquisition-daemon/src/daemon/server.rs:213	let _ = write_line(&mut write, &BootstrapReply::Stopping).await;
+.await	crates/acquisition-daemon/src/daemon/server.rs:216	std::future::pending().await;
+.await	crates/acquisition-daemon/src/daemon/server.rs:235	Ok(req) => self.handle_request(req, &mut events).await,
+.await	crates/acquisition-daemon/src/daemon/server.rs:254	if write_line(&mut write, &response).await.is_err() {
+.await	crates/acquisition-daemon/src/daemon/server.rs:263	if write_line(&mut write, &response).await.is_err() {
+async fn	crates/acquisition-daemon/src/daemon/server.rs:276	pub(super) async fn handle_request(
+broadcast	crates/acquisition-daemon/src/daemon/server.rs:279	events: &mut Option<broadcast::Receiver<JobInfo>>,
+.await	crates/acquisition-daemon/src/daemon/server.rs:301	self.restored().await.map(|_| ())
+.await	crates/acquisition-daemon/src/daemon/server.rs:317	let refusal = self.judged(refusal).await;
+.await	crates/acquisition-daemon/src/daemon/server.rs:397	Request::AuthStart {} => match self.restored().await {
+.await	crates/acquisition-daemon/src/daemon/server.rs:399	Ok(daemon) => match daemon.auth_start().await {
+.await	crates/acquisition-daemon/src/daemon/server.rs:408	.await
+.await	crates/acquisition-daemon/src/daemon/server.rs:411	Err(refusal) => self.judged(refusal).await.into(),
+.await	crates/acquisition-daemon/src/daemon/server.rs:419	self.valid_access_token(Some(&id), true, None).await?;
+.await	crates/acquisition-daemon/src/daemon/server.rs:422	match verified.await {
+.await	crates/acquisition-daemon/src/daemon/server.rs:438	Request::AuthLogout { account } => match self.restored().await {
+.await	crates/acquisition-daemon/src/daemon/server.rs:440	Ok(daemon) => match daemon.logout_blocking(account).await {
+.await	crates/acquisition-daemon/src/daemon/server.rs:450	.await
+.await	crates/acquisition-daemon/src/daemon/server.rs:454	Err(refusal) => self.judged(refusal).await.into(),
+async fn	crates/acquisition-daemon/src/daemon/server.rs:566	async fn restored(self: &Arc<Self>) -> Result<&Arc<Self>, Refusal> {
+.await	crates/acquisition-daemon/src/daemon/server.rs:568	self.await_restore().await;
+async fn	crates/acquisition-daemon/src/daemon/server.rs:741	pub(super) async fn life(self: Arc<Self>, knob: Duration, leave: Leave) {
+.await	crates/acquisition-daemon/src/daemon/server.rs:768	Effect::Begin => Some(driver.begin().await),
+.await	crates/acquisition-daemon/src/daemon/server.rs:774	None => driver.next(&mut ingress).await,
+Notify	crates/acquisition-daemon/src/daemon/server.rs:800	pub(super) judging: tokio::sync::Notify,
+Notify	crates/acquisition-daemon/src/daemon/server.rs:801	pub(super) busy: tokio::sync::Notify,
+Notify	crates/acquisition-daemon/src/daemon/server.rs:802	pub(super) idle: tokio::sync::Notify,
+Notify	crates/acquisition-daemon/src/daemon/server.rs:804	pub(super) claimed: tokio::sync::Notify,
+Notify	crates/acquisition-daemon/src/daemon/server.rs:806	pub(super) go: tokio::sync::Notify,
+async fn	crates/acquisition-daemon/src/daemon/server.rs:886	async fn begin(&mut self) -> life::Event {
+.await	crates/acquisition-daemon/src/daemon/server.rs:897	probe.go.notified().await;
+async fn	crates/acquisition-daemon/src/daemon/server.rs:997	async fn next(
+mpsc/oneshot	crates/acquisition-daemon/src/daemon/server.rs:999	ingress: &mut tokio::sync::mpsc::UnboundedReceiver<life::Event>,
+.await	crates/acquisition-daemon/src/daemon/server.rs:1009	Some(judging) => judging.await,
+.await	crates/acquisition-daemon/src/daemon/server.rs:1010	None => std::future::pending().await,
+select	crates/acquisition-daemon/src/daemon/server.rs:1020	let turn = tokio::select! {
+.await	crates/acquisition-daemon/src/daemon/server.rs:1042	probe.go.notified().await;
+async fn	crates/acquisition-daemon/src/daemon/server.rs:1071	async fn until(daemon: &Daemon, at: Option<Instant>) {
+sleep	crates/acquisition-daemon/src/daemon/server.rs:1073	Some(at) => daemon.choke.sleep_until(at).await,
+.await	crates/acquisition-daemon/src/daemon/server.rs:1073	Some(at) => daemon.choke.sleep_until(at).await,
+.await	crates/acquisition-daemon/src/daemon/server.rs:1074	None => std::future::pending().await,
+broadcast	crates/acquisition-daemon/src/daemon/server.rs:1213	async fn recv_event(rx: &mut Option<broadcast::Receiver<JobInfo>>) -> Signal {
+async fn	crates/acquisition-daemon/src/daemon/server.rs:1213	async fn recv_event(rx: &mut Option<broadcast::Receiver<JobInfo>>) -> Signal {
+.await	crates/acquisition-daemon/src/daemon/server.rs:1215	Some(rx) => match rx.recv().await {
+broadcast	crates/acquisition-daemon/src/daemon/server.rs:1221	Err(broadcast::error::RecvError::Lagged(missed)) => Signal::Lagged(missed),
+broadcast	crates/acquisition-daemon/src/daemon/server.rs:1222	Err(broadcast::error::RecvError::Closed) => std::future::pending().await,
+.await	crates/acquisition-daemon/src/daemon/server.rs:1222	Err(broadcast::error::RecvError::Closed) => std::future::pending().await,
+.await	crates/acquisition-daemon/src/daemon/server.rs:1224	None => std::future::pending().await,
+net/io	crates/acquisition-daemon/src/daemon/server.rs:1248	pub(super) async fn write_line<W: AsyncWrite + Unpin, T: serde::Serialize>(
+async fn	crates/acquisition-daemon/src/daemon/server.rs:1248	pub(super) async fn write_line<W: AsyncWrite + Unpin, T: serde::Serialize>(
+.await	crates/acquisition-daemon/src/daemon/server.rs:1252	write_line_within(write, response, MAX_FRAME_BYTES).await
+net/io	crates/acquisition-daemon/src/daemon/server.rs:1258	pub(super) async fn write_line_within<W: AsyncWrite + Unpin, T: serde::Serialize>(
+async fn	crates/acquisition-daemon/src/daemon/server.rs:1258	pub(super) async fn write_line_within<W: AsyncWrite + Unpin, T: serde::Serialize>(
+.await	crates/acquisition-daemon/src/daemon/server.rs:1268	write.write_all(line.as_bytes()).await
+signal	crates/acquisition-daemon/src/daemon/start.rs:146	use tokio::signal::unix::{SignalKind, signal};
+signal	crates/acquisition-daemon/src/daemon/start.rs:155	int: signal(SignalKind::interrupt())?,
+signal	crates/acquisition-daemon/src/daemon/start.rs:156	term: signal(SignalKind::terminate())?,
+signal	crates/acquisition-daemon/src/daemon/start.rs:157	hup: signal(SignalKind::hangup())?,
+signal	crates/acquisition-daemon/src/daemon/start.rs:184	int: tokio::signal::unix::Signal,
+signal	crates/acquisition-daemon/src/daemon/start.rs:185	term: tokio::signal::unix::Signal,
+signal	crates/acquisition-daemon/src/daemon/start.rs:186	hup: tokio::signal::unix::Signal,
+async fn	crates/acquisition-daemon/src/daemon/start.rs:192	async fn next(&mut self) -> (&'static str, i32) {
+select	crates/acquisition-daemon/src/daemon/start.rs:193	tokio::select! {
+.await	crates/acquisition-daemon/src/daemon/start.rs:197	else => std::future::pending().await,
+async fn	crates/acquisition-daemon/src/daemon/start.rs:206	async fn watch(mut streams: Streams, attached: Arc<OnceLock<Arc<Daemon>>>) {
+.await	crates/acquisition-daemon/src/daemon/start.rs:207	let (first, number) = streams.next().await;
+.await	crates/acquisition-daemon/src/daemon/start.rs:226	let (second, number) = streams.next().await;
+async fn	crates/acquisition-daemon/src/daemon/start.rs:307	pub async fn run() -> Result<()> {
+.await	crates/acquisition-daemon/src/daemon/start.rs:378	let result = run_with_log(world, locks, log_name, log.try_clone()?, signals).await;
+async fn	crates/acquisition-daemon/src/daemon/start.rs:413	async fn run_with_log(
+.await	crates/acquisition-daemon/src/daemon/start.rs:441	let (listener, bound) = Listener::bind(&path).await?;
+.await	crates/acquisition-daemon/src/daemon/start.rs:454	Provider::mock(&mockggg::start().await?)
+spawn	crates/acquisition-daemon/src/daemon/start.rs:577	tokio::spawn(daemon.clone().dispatcher());
+spawn	crates/acquisition-daemon/src/daemon/start.rs:580	tokio::spawn(daemon.clone().life(
+.await	crates/acquisition-daemon/src/daemon/start.rs:585	daemon.serve(listener, ACCEPT_PAUSE_CAP).await
+async fn	crates/acquisition-daemon/src/daemon/start.rs:678	pub(super) async fn serve(
+.await	crates/acquisition-daemon/src/daemon/start.rs:686	match listener.accept().await {
+spawn	crates/acquisition-daemon/src/daemon/start.rs:689	tokio::spawn(self.clone().handle_conn(stream));
+sleep	crates/acquisition-daemon/src/daemon/start.rs:699	self.choke.sleep(pause).await;
+.await	crates/acquisition-daemon/src/daemon/start.rs:699	self.choke.sleep(pause).await;
+net/io	crates/acquisition-daemon/src/frame.rs:20	use tokio::io::{AsyncBufRead, AsyncBufReadExt};
+async fn	crates/acquisition-daemon/src/frame.rs:71	pub async fn next(&mut self) -> std::io::Result<Frame> {
+.await	crates/acquisition-daemon/src/frame.rs:73	let buf = self.reader.fill_buf().await?;
+mpsc/oneshot	crates/acquisition-daemon/src/gate.rs:59	ready: oneshot::Sender<()>,
+async fn	crates/acquisition-daemon/src/gate.rs:95	pub(crate) async fn acquire(&self, policy: impl Into<String>) -> SendPermit {
+.await	crates/acquisition-daemon/src/gate.rs:99	.await
+async fn	crates/acquisition-daemon/src/gate.rs:106	pub(crate) async fn acquire_head(&self) -> SendPermit {
+.await	crates/acquisition-daemon/src/gate.rs:107	self.acquire_kind(Kind::Head).await
+async fn	crates/acquisition-daemon/src/gate.rs:136	async fn acquire_kind(&self, kind: Kind) -> SendPermit {
+.await	crates/acquisition-daemon/src/gate.rs:144	.await
+mpsc/oneshot	crates/acquisition-daemon/src/gate.rs:189	fn enqueue(&self, kind: Kind) -> (u64, oneshot::Receiver<()>) {
+mpsc/oneshot	crates/acquisition-daemon/src/gate.rs:190	let (ready, receiver) = oneshot::channel();
+async fn	crates/acquisition-daemon/src/main.rs:22	async fn main() -> Result<()> {
+.await	crates/acquisition-daemon/src/main.rs:45	acquisition_daemon::daemon::run().await
+net/io	crates/acquisition-daemon/src/mockggg.rs:14	use tokio::io::{AsyncReadExt, AsyncWriteExt};
+net/io	crates/acquisition-daemon/src/mockggg.rs:15	use tokio::net::{TcpListener, TcpStream};
+async fn	crates/acquisition-daemon/src/mockggg.rs:658	pub async fn start() -> Result<String> {
+.await	crates/acquisition-daemon/src/mockggg.rs:660	start_with_clock(Arc::new(SystemClock), divisor).await
+async fn	crates/acquisition-daemon/src/mockggg.rs:669	pub(crate) async fn start_with_clock(clock: Arc<dyn Clock>, divisor: u64) -> Result<String> {
+.await	crates/acquisition-daemon/src/mockggg.rs:670	let listener = TcpListener::bind("127.0.0.1:0").await?;
+spawn	crates/acquisition-daemon/src/mockggg.rs:673	tokio::spawn(async move {
+.await	crates/acquisition-daemon/src/mockggg.rs:675	let Ok((stream, _)) = listener.accept().await else {
+spawn	crates/acquisition-daemon/src/mockggg.rs:678	tokio::spawn(handle(stream, mock.clone()));
+async fn	crates/acquisition-daemon/src/mockggg.rs:685	async fn handle(mut stream: TcpStream, mock: Mock) {
+.await	crates/acquisition-daemon/src/mockggg.rs:686	let Some(req) = read_request(&mut stream).await else {
+.await	crates/acquisition-daemon/src/mockggg.rs:690	let _ = stream.write_all(answer.text().as_bytes()).await;
+async fn	crates/acquisition-daemon/src/mockggg.rs:1109	pub async fn read_request(stream: &mut TcpStream) -> Option<HttpRequest> {
+.await	crates/acquisition-daemon/src/mockggg.rs:1113	let n = stream.read(&mut tmp).await.ok()?;
+.await	crates/acquisition-daemon/src/mockggg.rs:1140	let n = stream.read(&mut tmp).await.ok()?;
+async fn	crates/acquisition-daemon/src/mockggg.rs:1164	pub async fn respond(stream: &mut TcpStream, status: &str, content_type: &str, body: &str) {
+.await	crates/acquisition-daemon/src/mockggg.rs:1165	respond_with(stream, status, content_type, "", body).await;
+async fn	crates/acquisition-daemon/src/mockggg.rs:1169	pub async fn respond_with(
+.await	crates/acquisition-daemon/src/mockggg.rs:1177	let _ = stream.write_all(response.as_bytes()).await;
+sleep	crates/acquisition-daemon/src/ratelimit.rs:85	fn sleep(&self, duration: Duration) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
+sleep	crates/acquisition-daemon/src/ratelimit.rs:93	fn sleep_until(&self, deadline: Instant) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+sleep	crates/acquisition-daemon/src/ratelimit.rs:94	self.sleep(deadline.saturating_duration_since(self.now()))
+sleep	crates/acquisition-daemon/src/ratelimit.rs:117	fn sleep(&self, duration: Duration) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+sleep	crates/acquisition-daemon/src/ratelimit.rs:118	Box::pin(tokio::time::sleep(duration))
+sleep	crates/acquisition-daemon/src/ratelimit.rs:124	fn sleep_until(&self, deadline: Instant) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+sleep	crates/acquisition-daemon/src/ratelimit.rs:125	Box::pin(tokio::time::sleep_until(deadline.into()))
+async fn	crates/acquisition-daemon/src/ratelimit.rs:139	pub(crate) async fn within_on<T>(
+sleep	crates/acquisition-daemon/src/ratelimit.rs:144	race(future, clock.sleep(bound)).await
+.await	crates/acquisition-daemon/src/ratelimit.rs:144	race(future, clock.sleep(bound)).await
+async fn	crates/acquisition-daemon/src/ratelimit.rs:150	pub(crate) async fn by_on<T>(
+sleep	crates/acquisition-daemon/src/ratelimit.rs:155	race(future, clock.sleep_until(deadline)).await
+.await	crates/acquisition-daemon/src/ratelimit.rs:155	race(future, clock.sleep_until(deadline)).await
+async fn	crates/acquisition-daemon/src/ratelimit.rs:165	async fn race<T>(
+select	crates/acquisition-daemon/src/ratelimit.rs:169	tokio::select! {
+sleep	crates/acquisition-daemon/src/ratelimit/choke.rs:357	pub(crate) async fn sleep(&self, duration: Duration) {
+async fn	crates/acquisition-daemon/src/ratelimit/choke.rs:357	pub(crate) async fn sleep(&self, duration: Duration) {
+sleep	crates/acquisition-daemon/src/ratelimit/choke.rs:358	self.clock.sleep(duration).await;
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:358	self.clock.sleep(duration).await;
+sleep	crates/acquisition-daemon/src/ratelimit/choke.rs:362	pub(crate) async fn sleep_until(&self, deadline: Instant) {
+async fn	crates/acquisition-daemon/src/ratelimit/choke.rs:362	pub(crate) async fn sleep_until(&self, deadline: Instant) {
+sleep	crates/acquisition-daemon/src/ratelimit/choke.rs:363	self.clock.sleep_until(deadline).await;
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:363	self.clock.sleep_until(deadline).await;
+async fn	crates/acquisition-daemon/src/ratelimit/choke.rs:380	async fn carry(
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:395	.await
+async fn	crates/acquisition-daemon/src/ratelimit/choke.rs:406	async fn body_by(
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:413	.await
+async fn	crates/acquisition-daemon/src/ratelimit/choke.rs:488	async fn acquire_send(&self, route: &str, wanted: Wanted<'_>) -> Result<SendPermit, SendError> {
+sleep	crates/acquisition-daemon/src/ratelimit/choke.rs:502	self.sleep(wait.clamp(PACING_FLOOR, HALT_POLL)).await;
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:502	self.sleep(wait.clamp(PACING_FLOOR, HALT_POLL)).await;
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:507	let permit = self.gate.acquire(serial_key.clone()).await;
+sleep	crates/acquisition-daemon/src/ratelimit/choke.rs:522	self.sleep(wait.clamp(PACING_FLOOR, HALT_POLL)).await;
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:522	self.sleep(wait.clamp(PACING_FLOOR, HALT_POLL)).await;
+async fn	crates/acquisition-daemon/src/ratelimit/choke.rs:532	async fn acquire_head(&self, route: &str, wanted: Wanted<'_>) -> Result<SendPermit, SendError> {
+sleep	crates/acquisition-daemon/src/ratelimit/choke.rs:541	self.sleep(wait.clamp(PACING_FLOOR, HALT_POLL)).await;
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:541	self.sleep(wait.clamp(PACING_FLOOR, HALT_POLL)).await;
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:545	let permit = self.gate.acquire_head().await;
+sleep	crates/acquisition-daemon/src/ratelimit/choke.rs:558	self.sleep(wait.clamp(PACING_FLOOR, HALT_POLL)).await;
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:558	self.sleep(wait.clamp(PACING_FLOOR, HALT_POLL)).await;
+async fn	crates/acquisition-daemon/src/ratelimit/choke.rs:635	pub async fn head(
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:653	.await
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:680	Ok(()) => self.carry(&permit, request, deadline).await,
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:714	self.body_by(&permit, answer.body, deadline).await,
+async fn	crates/acquisition-daemon/src/ratelimit/choke.rs:911	async fn finish_send(
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:961	let body = self.body_by(permit, answer.body, deadline).await;
+async fn	crates/acquisition-daemon/src/ratelimit/choke.rs:1118	pub async fn post_form(
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:1126	let permit = self.acquire_send(route, wanted).await?;
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:1136	let result = self.carry(&permit, request, deadline).await;
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:1140	.await
+async fn	crates/acquisition-daemon/src/ratelimit/choke.rs:1147	pub async fn get_bearer(
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:1156	let permit = self.acquire_send(route, wanted).await?;
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:1164	Ok(()) => self.carry(&permit, request, deadline).await,
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:1171	.await;
+async fn	crates/acquisition-daemon/src/ratelimit/choke.rs:1185	pub async fn get(
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:1192	let permit = self.acquire_send(route, wanted).await?;
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:1196	let result = self.carry(&permit, request, deadline).await;
+.await	crates/acquisition-daemon/src/ratelimit/choke.rs:1200	.await
