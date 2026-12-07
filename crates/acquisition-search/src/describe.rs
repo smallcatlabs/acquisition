@@ -210,6 +210,24 @@ pub const LIMITS: &[Limit] = &[
     },
 ];
 
+/// Each order word `sort` takes ([`crate::answer::ORDER_WORDS`]), by its
+/// word and what it orders by, and its direction each way.
+fn order_words() -> String {
+    crate::answer::ORDER_WORDS
+        .iter()
+        .map(|word| {
+            format!(
+                "`{}` ({}; with `desc`, {}): {}",
+                word.word,
+                word.way(false),
+                word.way(true),
+                word.describe,
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 /// An answer's keys, in the order an answer prints them, each with the
 /// fact a reader of the answer needs of it, here rather than in the MCP's
 /// `search` text (`acquisition-mcp/tests/search_tools.rs` reads them
@@ -265,12 +283,13 @@ pub fn answer_keys() -> Vec<Named> {
         ),
         key(
             "rows",
-            "id, name, base, rarity, place by name and id — a tab's page with no name of its own has `name` null and its tab in `parent` — with the cell the item sits in (`place.cell`, GGG's x and y, in a tab or an inventory) and when that place was last fetched (`place.fetched_at`, in words `place.fetched_at_age`), and under membership all and removed when the item left (`removed_at`, in words `removed_at_age`), and the lines each term touched with their values, the term named by its `path` in `terms`, never the item's body, which is `show`; and `values`, the item's number for each of `view.rows.values` in that order, what it is, or why it has none; under `item`, a line's `value` and each `number_fields` key are texts `sort` takes",
+            "id, name, base, rarity, place by name and id — a tab's page with no name of its own has `name` null and its tab in `parent` — with the cell the item sits in (`place.cell`, GGG's x and y, in a tab or an inventory) and when that place was last fetched (`place.fetched_at`, in words `place.fetched_at_age`), and under membership all and removed when the item left (`removed_at`, in words `removed_at_age`), and the lines each term touched with their values, the term named by its `path` in `terms`, never the item's body, which is `show`; and `values`, the item's number for each of `view.rows.values` in that order, what it is, or why it has none; under `item`, a line's `value` and each `number_fields` key are texts `sort` takes; under an order word, `order_status` `incomplete` where what it orders by was not read, a price, and the row stands last",
         ),
         key(
             "view",
             &format!(
-                "the view as it ran: rows, the default, ten where no limit is given, sorted by the value named, or where none is {PLACE_ORDER_WORDS}, an item with no cell there after those with one, by id (`none` names that order too) — each row carrying `values`, the ones named or the default list (`values_from_query`), the ones the query compares and then `stack`, a stackable item's count, where a match carries one, at most 12 with a value's sort among them, the query's past them counted in `values_left_out`; counts, a table for each key and no rows, a sum's `value` over the items that have the value and its `lacking` counting the items without it, which add nothing; cross, one crossed table of two keys; explain, the total with one node forced true and forced false, the node named by its path as `terms[].path` gives it. A key is one entry of `keys`: a terminal's list `line:resist,life` is [\"line:resist\", \"line:life\"], and a comma inside an entry is part of its text; the counts section lists the keys. A sort's value is a field (reqlevel), a computed value (pseudo.total_res), a line's number (line(\"# to maximum Life\").arg1) or a sum, of one line (`sum(\"# to maximum Life\")`), spanning every source unless `source=` names one, or of several values (`sum(pseudo.total_fire_res, 2*stack)`); an item that lacks it is last, ascending or descending. `name` orders by GGG's name and type line, case aside, ties as they lie, no name last; it is no value and joins none"
+                "the view as it ran: rows, the default, ten where no limit is given, sorted by the value named, or where none is {PLACE_ORDER_WORDS}, an item with no cell there after those with one, by id (`none` names that order too) — each row carrying `values`, the ones named or the default list (`values_from_query`), the ones the query compares and then `stack`, a stackable item's count, where a match carries one, at most 12 with a value's sort among them, the query's past them counted in `values_left_out`; counts, a table for each key and no rows, a sum's `value` over the items that have the value and its `lacking` counting the items without it, which add nothing; cross, one crossed table of two keys; explain, the total with one node forced true and forced false, the node named by its path as `terms[].path` gives it. A key is one entry of `keys`: a terminal's list `line:resist,life` is [\"line:resist\", \"line:life\"], and a comma inside an entry is part of its text; the counts section lists the keys. A sort's value is a field (reqlevel), a computed value (pseudo.total_res), a line's number (line(\"# to maximum Life\").arg1) or a sum, of one line (`sum(\"# to maximum Life\")`), spanning every source unless `source=` names one, or of several values (`sum(pseudo.total_fire_res, 2*stack)`); an item that lacks it is last, ascending or descending. An order word is a sort and no value: it joins no row's values, `values` refuses it, ties stand as they lie, and `desc` turns it round — {}",
+                order_words()
             ),
         ),
         key(

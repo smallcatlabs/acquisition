@@ -175,6 +175,54 @@ pub struct PriceOf {
     pub from: Option<String>,
     /// The listing state's sentence naming the winner and the rule.
     pub why: String,
+    /// What the order `price` compares of it, kept from the typed amount
+    /// where the price is joined ([`Priced::read`]); none where its amount
+    /// or its lot is past the search's rule for numbers, and the price is
+    /// unread to the order as to `price.amount`. Out of every answer, and
+    /// a function of the amount `text` prints, so two prices are equal
+    /// or not as they were without it.
+    #[serde(skip)]
+    pub(crate) order: Option<PriceOrder>,
+}
+
+/// A price as the order `price` compares it (`answer.rs`,
+/// [`crate::answer::ORDER_WORDS`]): its currency's place among the
+/// currency table's rows, then the amount for one item as a fraction of
+/// whole numbers — a decimal's ten-thousandths over ten thousand, a
+/// lot's `wanted` over its `lot` — so `1.5` and `3/2` are one amount.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PriceOrder {
+    currency: usize,
+    num: u64,
+    den: u64,
+}
+
+impl PriceOrder {
+    /// The currency's place among the currency table's rows, past every
+    /// row where the table lacks it.
+    pub(crate) fn currency(&self) -> usize {
+        self.currency
+    }
+
+    /// The two amounts for one item compared by cross-products. A price
+    /// is ordered only within the search's rule for numbers
+    /// (`exact::reads`: ten whole digits and four decimals), so a
+    /// numerator is under 10^14 and a denominator under 10^10, and each
+    /// product under 10^24; any two `u64` multiply within `u128` all the
+    /// same, so no product wraps.
+    pub(crate) fn amount_cmp(&self, other: &PriceOrder) -> std::cmp::Ordering {
+        (u128::from(self.num) * u128::from(other.den))
+            .cmp(&(u128::from(other.num) * u128::from(self.den)))
+    }
+}
+
+/// What an item gives the order `price`: its price as compared, none, or
+/// one not read — a price not established, or an amount or a lot past
+/// the rule for numbers.
+pub(crate) enum PriceRank {
+    Read(PriceOrder),
+    Unpriced,
+    Unread,
 }
 
 fn unread(gap: PriceGap, problem: impl Into<String>) -> Unread {
@@ -290,6 +338,19 @@ impl Priced {
                 },
             ),
         };
+        // the order's key, from the typed amount and within the rule alone
+        let (num, den) = match price.amount {
+            Amount::Decimal { ten_thousandths } => (ten_thousandths, 10_000),
+            Amount::Ratio { wanted, lot } => (wanted, lot),
+        };
+        let order = (amount_unread.is_none() && lot_unread.is_none()).then(|| PriceOrder {
+            currency: currency_tags()
+                .iter()
+                .position(|tag| *tag == price.currency)
+                .unwrap_or(usize::MAX),
+            num,
+            den,
+        });
         Priced::Is(Box::new(PriceOf {
             kind: effective.kind.clone(),
             amount,
@@ -301,6 +362,7 @@ impl Priced {
             side: effective.side_word(),
             from: effective.from.as_ref().map(ToString::to_string),
             why: effective.why.clone(),
+            order,
         }))
     }
 
@@ -308,6 +370,18 @@ impl Priced {
         match self {
             Priced::Is(price) => Some(price.as_ref()),
             Priced::None { .. } | Priced::Open(_) => None,
+        }
+    }
+
+    /// What the order `price` compares of the item ([`PriceRank`]).
+    pub(crate) fn rank(&self) -> PriceRank {
+        match self {
+            Priced::Is(price) => match price.order {
+                Some(order) => PriceRank::Read(order),
+                None => PriceRank::Unread,
+            },
+            Priced::None { .. } => PriceRank::Unpriced,
+            Priced::Open(_) => PriceRank::Unread,
         }
     }
 

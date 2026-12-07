@@ -54,7 +54,8 @@ use std::sync::LazyLock;
 
 use acquisition_search::SearchError;
 use acquisition_search::answer::{
-    NAME_ORDER, QueryInput, Request, Row, Rows, Scope, Shape, VALUES, View, ViewOut,
+    NAME_ORDER, PRICE_ORDER, QueryInput, Request, Row, Rows, Scope, Shape, VALUES, View, ViewOut,
+    order_word,
 };
 use acquisition_search::corpus::Corpus;
 use acquisition_search::price::Priced;
@@ -71,9 +72,8 @@ use crate::stats;
 /// The key of the name's column: the name's order.
 pub const NAME: &str = NAME_ORDER;
 
-/// The key of the price's column, which orders nothing: no rows view
-/// takes it as a sort.
-pub const PRICE: &str = "price";
+/// The key of the price's column: the price's order.
+pub const PRICE: &str = PRICE_ORDER;
 
 /// The most columns a search holds added: a row carries [`VALUES`], the
 /// order's value among them, so every added value is drawn whatever the
@@ -262,8 +262,12 @@ impl Values {
             .sort()
             .filter(|sort| added.reads(sort).is_none())
             .map(str::to_string);
+        // an order word is no value, and heads no column of its own
         if counted.every().is_empty() {
-            return Ok(sort.into_iter().filter(|sort| sort != NAME).collect());
+            return Ok(sort
+                .into_iter()
+                .filter(|sort| order_word(sort).is_none())
+                .collect());
         }
         let asked = Request {
             scope: Scope {
@@ -380,8 +384,8 @@ pub fn heads(values: &Values, search: &Search) -> Vec<ColumnHead> {
         ColumnHead {
             name: PRICE.to_string(),
             head: "Price".to_string(),
-            orders: false,
-            ordered: None,
+            orders: true,
+            ordered: ordered(PRICE),
             added: None,
         },
     ];
@@ -434,9 +438,9 @@ mod tests {
     use crate::state::orderable;
 
     #[test]
-    fn the_name_orders_and_the_price_orders_nothing() {
+    fn the_name_and_the_price_each_order_by_its_word() {
         assert_eq!(orderable(super::NAME).as_deref(), Some(super::NAME));
-        assert_eq!(orderable(PRICE), None);
+        assert_eq!(orderable(PRICE).as_deref(), Some(PRICE));
     }
 
     #[test]

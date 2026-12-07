@@ -521,6 +521,155 @@ fn worked_from(mut s: FactsWriter) -> FactsWriter {
     s
 }
 
+// ---- the order words' world (`answer.rs`, `ORDER_WORDS`) -----------------------------------
+
+/// Eleven pc items, read under membership `all`, for the order words.
+///
+/// `Rings` (t1), public, fetched at 20: `p1` doom loop and `p2` Doom
+/// Loop (two names one in case apart, base Iron Ring) at 2 and 1.5 chaos,
+/// `p3` Ash Bane (Coral Ring) at 3/2 chaos, a lot whose amount for one
+/// ties 1.5, `p4` apex (Amethyst Ring) at 1 divine, `p8` Fable (Agate
+/// Amulet) at 5 alch — the currency table has chaos, then divine, then
+/// alch — `p5` Bloom (Ruby Ring) with no price, `p6` Cinder (Gold Ring)
+/// at an amount of eleven whole digits, past the numbers the search
+/// reads, and `p7` Dusk (Jade Amulet), its note a number: two prices not
+/// read. `Maps` (t0), its pages `Page` (s0, fetched at 35, `m1` Map One)
+/// and a page with no name (s1, at 36, `m2` Map Two), both of the base
+/// map, written small. `gone`, written small (t9), its page `Lost` (g9,
+/// at 37, `g1` Lost Thing, Ring): the tab
+/// left the list at 50 and came back at 60, so `g1` was removed and its
+/// page has no fetch. `Wanderer`, a character of no league, fetched at
+/// 40, wears `w1` Ember, whose body names no base.
+pub fn orders() -> FactsWriter {
+    let mut s = store();
+    let tabs = |with_gone: bool| {
+        let mut tabs = vec![
+            json!({ "id": "t1", "name": "Rings", "type": "PremiumStash", "metadata": { "public": true } }),
+            json!({ "id": "t0", "name": "Maps", "type": "MapStash" }),
+        ];
+        if with_gone {
+            tabs.push(json!({ "id": "t9", "name": "gone", "type": "MapStash" }));
+        }
+        Value::Array(tabs)
+    };
+    list_tabs(&mut s, "pc", "Standard", tabs(true), 10);
+    let priced = |id: &str, name: &str, base: &str, note: Value| {
+        item(id, name, base, "Rare", json!({ "note": note }))
+    };
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t1",
+        "Rings",
+        vec![
+            priced("p1", "doom loop", "Iron Ring", json!("~price 2 chaos")),
+            priced("p2", "Doom Loop", "Iron Ring", json!("~price 1.5 chaos")),
+            priced("p3", "Ash Bane", "Coral Ring", json!("~price 3/2 chaos")),
+            priced("p4", "apex", "Amethyst Ring", json!("~price 1 divine")),
+            item("p5", "Bloom", "Ruby Ring", "Rare", json!({})),
+            priced(
+                "p6",
+                "Cinder",
+                "Gold Ring",
+                json!("~price 12345678901 chaos"),
+            ),
+            priced("p7", "Dusk", "Jade Amulet", json!(5)),
+            priced("p8", "Fable", "Agate Amulet", json!("~price 5 alch")),
+        ],
+        20,
+    );
+    let mut stash = |id: &str, sub: Option<&str>, body: Value, at: i64| {
+        s.record(
+            &Endpoint::Stash {
+                realm: "pc".into(),
+                league: "Standard".into(),
+                id: id.into(),
+                sub: sub.map(str::to_string),
+            },
+            &json!({}),
+            200,
+            &json!({ "stash": body }),
+            at,
+        )
+        .unwrap();
+    };
+    let map = |id: &str, name: &str| item(id, name, "map", "Normal", json!({}));
+    stash(
+        "t0",
+        None,
+        json!({ "id": "t0", "name": "Maps", "type": "MapStash", "items": [],
+            "children": [{ "id": "s0", "name": "Page", "type": "MapStash" },
+                         { "id": "s1", "name": "", "type": "MapStash" }] }),
+        30,
+    );
+    stash(
+        "t0",
+        Some("s0"),
+        json!({ "id": "s0", "name": "Page", "type": "MapStash", "items": [map("m1", "Map One")] }),
+        35,
+    );
+    stash(
+        "t0",
+        Some("s1"),
+        json!({ "id": "s1", "name": "", "type": "MapStash", "items": [map("m2", "Map Two")] }),
+        36,
+    );
+    stash(
+        "t9",
+        None,
+        json!({ "id": "t9", "name": "gone", "type": "MapStash", "items": [],
+            "children": [{ "id": "g9", "name": "Lost", "type": "MapStash" }] }),
+        31,
+    );
+    stash(
+        "t9",
+        Some("g9"),
+        json!({ "id": "g9", "name": "Lost", "type": "MapStash",
+            "items": [item("g1", "Lost Thing", "Ring", "Rare", json!({}))] }),
+        37,
+    );
+    let mut wanderer = item(
+        "w1",
+        "Ember",
+        "Ring",
+        "Rare",
+        json!({ "inventoryId": "Ring" }),
+    );
+    wanderer.as_object_mut().unwrap().shift_remove("baseType");
+    list_characters(
+        &mut s,
+        "pc",
+        json!([{ "id": "c1", "name": "Wanderer" }]),
+        10,
+    );
+    fetch_character(
+        &mut s,
+        "pc",
+        json!({ "id": "c1", "name": "Wanderer", "equipment": [wanderer] }),
+        40,
+    );
+    list_tabs(&mut s, "pc", "Standard", tabs(false), 50);
+    list_tabs(&mut s, "pc", "Standard", tabs(true), 60);
+    s
+}
+
+/// `s` under membership `all`, in pc: the live items and the removed.
+pub fn all_of(s: &Store) -> Corpus {
+    let intent = intent(s);
+    held_to_fresh(
+        Corpus::load_of(
+            s,
+            &intent,
+            Some(&Realm::parse("pc").unwrap()),
+            acquisition_search::answer::Membership::All,
+        )
+        .unwrap(),
+        s,
+        &intent,
+    )
+}
+
 pub const WORKED: &str =
     r##"league=Standard class=Rings rarity=rare "+# to maximum Life">=90 pseudo.total_res>=60"##;
 

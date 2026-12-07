@@ -90,6 +90,30 @@ use acquisition_search::words::{
     together_words, total_words, trade_said, undecided_words, unmatched_words,
 };
 
+/// `--sort`'s help: a value, with examples, then the order words as the
+/// search's table lists them, so the help names every word `--sort`
+/// takes and no other.
+fn sort_help() -> String {
+    let words: Vec<String> = acquisition_search::answer::ORDER_WORDS
+        .iter()
+        .map(|word| format!("`{}`", word.word))
+        .collect();
+    format!(
+        "Order the rows by a value: `ilvl`, `stack`, `'line(\"# to maximum Life\").arg1'`, \
+         `'sum(\"# to maximum Life\")'`, `pseudo.total_res`. A line's scalar is its largest \
+         satisfying occurrence; an item with none sorts last either way. A sum spans every \
+         source the line has — implicit and crafted with explicit — as the row's \"sorts by\" \
+         line shows; one source's is its form, \
+         `'sum(line(\"# to maximum Life\" source=explicit).arg1)'`, the filter's own. A sum of \
+         several values adds each term's own value, under its weight where one is written: \
+         `'sum(pseudo.total_res, 2*\"# to maximum Life\")'`. Or by an order word, which is no \
+         value and orders by what each row shows: {}, and --describe answer says how each \
+         orders. None named, the rows stand as they lie in their place, top row first and left \
+         to right, which `none` names too",
+        words.join(", ")
+    )
+}
+
 /// What `acq search` was typed with.
 #[derive(clap::Args)]
 pub struct SearchArgs {
@@ -147,27 +171,15 @@ pub struct SearchArgs {
     /// 20 % quality.
     #[arg(long, value_name = "FILE|-", conflicts_with_all = ["query", "query_file", "trade"])]
     pub trade_file: Option<String>,
-    /// Order the rows by a value: `ilvl`, `stack`, `'line("# to maximum
-    /// Life").arg1'`, `'sum("# to maximum Life")'`, `pseudo.total_res`. A
-    /// line's scalar is its largest satisfying occurrence; an item with
-    /// none sorts last either way. A sum spans every source the line has —
-    /// implicit and crafted with explicit — as the row's "sorts by" line
-    /// shows; one source's is its form, `'sum(line("# to maximum Life"
-    /// source=explicit).arg1)'`, the filter's own.
-    /// A sum of several values adds each term's own value, under its
-    /// weight where one is written: `'sum(pseudo.total_res, 2*"# to
-    /// maximum Life")'`.
-    /// `name` orders by the item's name, GGG's name and its type line,
-    /// with case aside, equal names as they lie. None named, the rows
-    /// stand as they lie in their place, top row first and left to
-    /// right, which `none` names too.
-    #[arg(long, value_name = "VALUE")]
+    // the help is `sort_help`'s, which names the order words from the
+    // search's table
+    #[arg(long, value_name = "VALUE", help = sort_help())]
     pub sort: Option<String>,
-    /// Largest first; of `name`, Z to A.
+    /// Largest first; an order word the other way round.
     #[arg(long, requires = "sort")]
     pub desc: bool,
-    /// A value each row carries, as `--sort` takes one, `name` aside,
-    /// which is an order and no value; given again, the next. None given,
+    /// A value each row carries, as `--sort` takes one, an order word
+    /// aside, which is no value; given again, the next. None given,
     /// the rows carry the values the query compares, and `stack`, a
     /// stack's count, where a match has one: at most 12. A sort by a value
     /// the list lacks joins it.

@@ -368,6 +368,24 @@ fn a_rows_cells_say_its_name_its_price_where_it_has_one_and_each_value_as_the_cl
     assert_eq!(cell(&rows, "r1", 2), seeded::DOOM_LOOP_LIFE.to_string());
     assert_eq!(cell(&rows, seeded::HEX_BAND_ID, 2), "incomplete at 40");
     assert_eq!(cell(&rows, "i-open", 4), "2", "its stack");
+    // the price's head orders the list as the search orders by price:
+    // the amount within one currency, smallest first, then turned round,
+    // the open price and the unpriced after the priced either way
+    let clicked = world.after(&document.address, r#"[{"order":{"column":"price"}}]"#);
+    let by_price: Vec<String> = cells(&clicked).into_iter().map(|(id, _)| id).collect();
+    assert_eq!(
+        by_price[..2],
+        [seeded::PRICED_ITEM, "i-noted"],
+        "{by_price:?}"
+    );
+    let turned = world.after(&clicked.address, r#"[{"order":{"column":"price"}}]"#);
+    let by_price: Vec<String> = cells(&turned).into_iter().map(|(id, _)| id).collect();
+    assert_eq!(
+        by_price[..2],
+        ["i-noted", seeded::PRICED_ITEM],
+        "{by_price:?}"
+    );
+    assert_eq!(by_price.len(), rows.len());
 }
 
 #[test]
@@ -506,9 +524,18 @@ fn a_league_that_holds_no_place_asks_no_list_and_heads_the_orders_value_alone() 
         r#"[{"edit":{"input":"query","text":"reqlevel>=1"}},{"order":{"column":"ilvl"}}]"#,
     );
     assert_eq!(keys(&ordered), ["name", "price", "ilvl"]);
-    // the price orders nothing: a click on its head leaves the order
+    // the price orders by its word, smallest first, its head marked, and
+    // is no value: its column stands once
     let clicked = world.after(&ordered.address, r#"[{"order":{"column":"price"}}]"#);
-    assert_eq!(clicked.address, ordered.address);
+    assert!(
+        clicked.address.contains(r#""sort":"price"}"#),
+        "{}",
+        clicked.address
+    );
+    assert_eq!(keys(&clicked), ["name", "price"]);
+    let price = &drawn(&clicked).list.columns[1];
+    assert!(price.orders);
+    assert_eq!(price.ordered, Some(Ordered::Asc));
 }
 
 /// Entries of the value listing, by their ids: `+# to maximum Life`,

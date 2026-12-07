@@ -75,7 +75,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use acquisition_search::corpus::Realm;
 use serde::{Deserialize, Serialize};
 
-use acquisition_search::answer::{NAME_ORDER, PLACE_ORDER, Request, Rows, Shape, View};
+use acquisition_search::answer::{PLACE_ORDER, Request, Rows, Shape, View, order_word};
 
 use crate::columns::Added;
 use crate::form::{self, Group, Texts};
@@ -124,8 +124,9 @@ pub enum By {
     Item,
 }
 
-/// The order of the items inside each stretch of the list: by the name
-/// or a value, or as they lie in their place.
+/// The order of the items inside each stretch of the list: by an order
+/// word, the name's or the price's, or a value, or as they lie in their
+/// place.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Order {
     /// The `sort` a rows view takes ([`orderable`]).
@@ -134,23 +135,24 @@ pub struct Order {
 }
 
 impl Order {
-    /// The `sort` a rows view takes, where the list is ordered: the
-    /// name's order or a value's canonical text.
+    /// The `sort` a rows view takes, where the list is ordered: an order
+    /// word or a value's canonical text.
     pub fn sort(&self) -> Option<&str> {
         self.sort.as_deref()
     }
 
-    /// Largest first, or from Z.
+    /// Largest first, or an order word the other way from its first.
     pub fn desc(&self) -> bool {
         self.desc
     }
 
     /// A click on the head of the column ordered by `sort`: a first
-    /// click orders by it, a value's largest first and the name's from
-    /// A; a second turns the order round; a third lets the items stand
-    /// as they lie again.
+    /// click orders by it, a value's largest first and an order word the
+    /// way its row in the search's table says (the name's from A, the
+    /// price's smallest first); a second turns the order round; a third
+    /// lets the items stand as they lie again.
     fn click(&mut self, sort: String) {
-        let first = sort != NAME_ORDER;
+        let first = order_word(&sort).is_none_or(|word| word.first_desc);
         *self = match &self.sort {
             Some(by) if *by == sort && self.desc == first => Order {
                 sort: Some(sort),
@@ -176,14 +178,14 @@ impl Source for &Order {
 }
 
 /// What an order keeps of `text`, a column's key or an address's sort:
-/// the name's order, or a value the search takes as a rows view's sort,
-/// by its canonical text (`Request::check`, which binds it: `typeline`
-/// parses as a value and orders nothing). Any other text, the order the
-/// items lie in among them, is none.
+/// an order word, by the search's own test of one, or a value the search
+/// takes as a rows view's sort, by its canonical text (`Request::check`,
+/// which binds it: `typeline` parses as a value and orders nothing). Any
+/// other text, the order the items lie in among them, is none.
 pub fn orderable(text: &str) -> Option<String> {
     let text = text.trim();
-    if text.eq_ignore_ascii_case(NAME_ORDER) {
-        return Some(NAME_ORDER.to_string());
+    if let Some(word) = order_word(text) {
+        return Some(word.word.to_string());
     }
     if text.eq_ignore_ascii_case(PLACE_ORDER) {
         return None;
@@ -1079,9 +1081,20 @@ mod tests {
             (by("quality"), false),
             "a value's two spellings are one column"
         );
-        // the price, a text field, the order items lie in and a text that
-        // is no value order nothing
-        for nothing in ["price", "typeline", "none", "no_such_column", ""] {
+        // the price: its word, smallest first, then turned round
+        search.order_by(" Price ");
+        assert_eq!(
+            sorts(&search),
+            (by("price"), false),
+            "the price, smallest first"
+        );
+        search.order_by("price");
+        assert_eq!(sorts(&search), (by("price"), true));
+        search.order_by("quality");
+        search.order_by("quality");
+        // a text field, the order items lie in and a text that is no
+        // value order nothing
+        for nothing in ["typeline", "none", "no_such_column", ""] {
             search.order_by(nothing);
             assert_eq!(sorts(&search), (by("quality"), false), "{nothing}");
         }

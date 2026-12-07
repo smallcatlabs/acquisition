@@ -1895,6 +1895,188 @@ fn rows_sorted_by_name_stand_in_the_order_a_person_reads_them() {
     assert!(answer(&corpus, &counted).is_err());
 }
 
+/// Each order word but the name's, either way, over the order words'
+/// world ([`orders`], under membership `all`): by base, by place and by
+/// when it was fetched as a row prints each, case aside then as written,
+/// what lacks it last either way; by price, the currencies in the
+/// currency table's order either way — chaos, divine, alch, which is
+/// neither the alphabet's order nor any worth — then the amount for one
+/// item, 1.5 and 3/2 tied as they lie both ways, the unpriced and the
+/// unread last as they lie, and a price not read said so on its row and
+/// an unpriced item said nothing. Each joins no value, the answer says
+/// its order in the table's words, and `values` refuses it. The orders
+/// below are typed by hand; as the items lie they are w1 (the
+/// character), g1, m1, m2, then p1 to p8, locations by kind and id.
+#[test]
+fn rows_stand_in_each_order_words_order_either_way() {
+    let s = orders();
+    let corpus = all_of(&s);
+    let ask = |rows: Value| {
+        let request: Request = serde_json::from_value(json!({
+            "scope": { "membership": "all" },
+            "query": { "text": "" },
+            "view": { "rows": rows },
+        }))
+        .unwrap();
+        answer(&corpus, &request).map(|a| as_json(&a))
+    };
+    let lying = [
+        "w1", "g1", "m1", "m2", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8",
+    ];
+    assert_eq!(ids_in_order(&ask(json!({ "limit": 100 })).unwrap()), lying);
+    // each word, its order up and down, and its words each way
+    type Case<'a> = (&'a str, [&'a str; 12], [&'a str; 12], [&'a str; 2]);
+    let cases: [Case; 5] = [
+        (
+            "name",
+            // apex, Ash Bane, Bloom, Cinder, Doom Loop before doom loop as
+            // written, Dusk, Ember, Fable, Lost Thing, Map One, Map Two
+            [
+                "p4", "p3", "p5", "p6", "p2", "p1", "p7", "w1", "p8", "g1", "m1", "m2",
+            ],
+            [
+                "m2", "m1", "g1", "p8", "w1", "p7", "p1", "p2", "p6", "p5", "p3", "p4",
+            ],
+            ["by name, A to Z, case aside", "by name, Z to A, case aside"],
+        ),
+        (
+            "base",
+            // Agate, Amethyst, Coral, Gold, Iron twice as they lie, Jade,
+            // map twice, Ring, Ruby; w1 has none
+            [
+                "p8", "p4", "p3", "p6", "p1", "p2", "p7", "m1", "m2", "g1", "p5", "w1",
+            ],
+            [
+                "p5", "g1", "m1", "m2", "p7", "p1", "p2", "p6", "p3", "p4", "p8", "w1",
+            ],
+            ["by base, A to Z, case aside", "by base, Z to A, case aside"],
+        ),
+        (
+            "place",
+            // Standard / gone / Lost, Standard / Maps / Page, Standard /
+            // Maps / page s1, Standard / Rings; the character of no
+            // league last
+            [
+                "g1", "m1", "m2", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "w1",
+            ],
+            [
+                "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "m2", "m1", "g1", "w1",
+            ],
+            [
+                "by place, A to Z, case aside",
+                "by place, Z to A, case aside",
+            ],
+        ),
+        (
+            "fetched",
+            // Rings at 20, the pages at 35 and 36, the character at 40;
+            // the page with no fetch last
+            [
+                "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "m1", "m2", "w1", "g1",
+            ],
+            [
+                "w1", "m2", "m1", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "g1",
+            ],
+            ["by fetched, oldest first", "by fetched, newest first"],
+        ),
+        (
+            "price",
+            // chaos: 1.5 and 3/2 as they lie, 2; divine; alch; then the
+            // unpriced and the unread as they lie
+            [
+                "p2", "p3", "p1", "p4", "p8", "w1", "g1", "m1", "m2", "p5", "p6", "p7",
+            ],
+            [
+                "p1", "p2", "p3", "p4", "p8", "w1", "g1", "m1", "m2", "p5", "p6", "p7",
+            ],
+            [
+                "by price, by currency, then amount, smallest first",
+                "by price, by currency, then amount, largest first",
+            ],
+        ),
+    ];
+    for (word, up, down, said) in cases {
+        for (desc, order, said) in [(false, up, said[0]), (true, down, said[1])] {
+            let rows = json!({ "limit": 100, "sort": word.to_uppercase(), "desc": desc });
+            let a = ask(rows.clone()).unwrap();
+            assert_eq!(ids_in_order(&a), order, "{rows}");
+            assert_eq!(a["view"]["rows"]["sort"], word, "{rows}");
+            // no value joined: none on the view and none on a row
+            let none = |values: &Value| values.is_null() || *values == json!([]);
+            assert!(none(&a["view"]["rows"]["values"]), "{rows}: {a}");
+            assert!(
+                a["rows"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|r| none(&r["values"])),
+                "{a}"
+            );
+            let typed: acquisition_search::Answer = answer(
+                &corpus,
+                &serde_json::from_value(json!({
+                    "scope": { "membership": "all" },
+                    "view": { "rows": rows },
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+            let acquisition_search::answer::ViewOut::Rows(view) = &typed.view else {
+                panic!("a rows view");
+            };
+            assert_eq!(
+                acquisition_search::words::rows_shown_words(&typed, view),
+                format!("rows 1–12 of 12 shown, {said}"),
+                "{rows}"
+            );
+            // a price not read is said on its row, and only there
+            let status: Vec<(&str, &Value)> = a["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|r| r.get("order_status").is_some())
+                .map(|r| (r["id"].as_str().unwrap(), &r["order_status"]))
+                .collect();
+            let unread = json!("incomplete");
+            match word {
+                "price" => assert_eq!(status, [("p6", &unread), ("p7", &unread)], "{rows}"),
+                _ => assert_eq!(status, [], "{rows}"),
+            }
+        }
+        // an order, and no value: refused as one, saying `sort` takes it
+        let refused = ask(json!({ "values": [word] })).unwrap_err().to_json();
+        assert_eq!(
+            refused["error"],
+            format!(
+                "`{word}` orders the rows and is no value a row carries: name it as `sort`, and name values a row carries as `values`"
+            ),
+            "{word}"
+        );
+    }
+    // the row says why it stands last, in the words a value's sort says
+    // an unread number in; an unpriced row says nothing of the order
+    let a = answer(
+        &corpus,
+        &serde_json::from_value(json!({
+            "scope": { "membership": "all" },
+            "view": { "rows": { "limit": 100, "sort": "price" } },
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let shows = |id: &str| {
+        let row = a.rows.iter().find(|r| r.id == id).unwrap();
+        acquisition_search::words::row_shows(&a, row).0
+    };
+    assert!(
+        shows("p6").contains(&acquisition_search::words::RowPiece::Seen(
+            "sorts last: incomplete (price)".to_string()
+        )),
+        "p6"
+    );
+    assert!(shows("p5").is_empty(), "an unpriced row says nothing");
+}
+
 // ---- values on rows -----------------------------------------------------
 
 /// The values a query compares, in its order, each once (`values.rs`):

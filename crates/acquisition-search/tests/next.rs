@@ -6,7 +6,7 @@
 
 use crate::common;
 
-use acquisition_search::answer::{Asked, Request};
+use acquisition_search::answer::{Asked, ORDER_WORDS, Request};
 use acquisition_search::{Corpus, answer};
 use common::generated::*;
 use common::*;
@@ -80,6 +80,28 @@ fn the_pages_of_an_answer_are_the_answer_at_a_limit_past_the_total() {
         assert_eq!(asks, 3, "{sort}");
         assert_eq!(rows, rows_of(&whole), "{sort}");
     }
+    // every order word either way, over the order words' world: the pages
+    // joined are the whole, the set of rows the unordered answer's
+    let s = orders();
+    let every = all_of(&s);
+    let unordered = {
+        let mut ids = in_order(&asked(&every, &all_view(json!({ "limit": 100 }))).unwrap());
+        ids.sort();
+        ids
+    };
+    for word in &ORDER_WORDS {
+        for desc in [false, true] {
+            let view =
+                |limit: u64| all_view(json!({ "limit": limit, "sort": word.word, "desc": desc }));
+            let whole = asked(&every, &view(100)).unwrap();
+            let (rows, asks) = pages(&every, &view(5));
+            assert_eq!(asks, 3, "{} {desc}", word.word);
+            assert_eq!(rows, rows_of(&whole), "{} {desc}", word.word);
+            let mut ids = in_order(&whole);
+            ids.sort();
+            assert_eq!(ids, unordered, "{} {desc}", word.word);
+        }
+    }
     // the first page, as it says how to go on
     let first = asked(
         &corpus,
@@ -110,31 +132,54 @@ fn the_pages_of_an_answer_are_the_answer_at_a_limit_past_the_total() {
 
 /// Each id's index in a rows request's whole order: asked of `answer`
 /// with `after` that index and `limit` one, it is that row, as the
-/// items lie, under a sort either way, by name either way, and with the query's values as
+/// items lie, under a sort either way, by each order word either way
+/// (over the order words' world), and with the query's values as
 /// columns, as they lie still; an id outside the order has
 /// none, whatever the request's own `after` and `limit`.
 #[test]
 fn an_ids_index_is_the_place_answer_lists_its_row_at() {
     let s = worked();
-    let corpus = load(&s, Some("pc"));
-    for (text, rows) in [
-        ("", json!({})),
-        ("", json!({ "sort": "none" })),
-        ("", json!({ "sort": "pseudo.total_res" })),
-        ("", json!({ "sort": "pseudo.total_res", "desc": true })),
-        ("", json!({ "sort": "name" })),
-        ("", json!({ "sort": "name", "desc": true })),
-        ("pseudo.total_res>=0", json!({})),
-    ] {
+    let worked = load(&s, Some("pc"));
+    let o = orders();
+    let every = all_of(&o);
+    let words = ORDER_WORDS.iter().flat_map(|word| {
+        [false, true].map(|desc| {
+            (
+                &every,
+                "all",
+                "",
+                json!({ "sort": word.word, "desc": desc }),
+            )
+        })
+    });
+    for (corpus, membership, text, rows) in [
+        (&worked, "live", "", json!({})),
+        (&worked, "live", "", json!({ "sort": "none" })),
+        (&worked, "live", "", json!({ "sort": "pseudo.total_res" })),
+        (
+            &worked,
+            "live",
+            "",
+            json!({ "sort": "pseudo.total_res", "desc": true }),
+        ),
+        (&worked, "live", "pseudo.total_res>=0", json!({})),
+    ]
+    .into_iter()
+    .chain(words)
+    {
         let view = |after: Option<u64>, limit: u64| {
             let mut rows = rows.clone();
             rows["limit"] = json!(limit);
             if let Some(after) = after {
                 rows["after"] = json!(after);
             }
-            json!({ "query": { "text": text }, "view": { "rows": rows } })
+            json!({
+                "scope": { "membership": membership },
+                "query": { "text": text },
+                "view": { "rows": rows },
+            })
         };
-        let whole = asked(&corpus, &view(None, 100)).unwrap();
+        let whole = asked(corpus, &view(None, 100)).unwrap();
         let order = in_order(&whole);
         assert!(order.len() > 3, "{whole}");
         let mut ids: Vec<&str> = order.iter().map(String::as_str).collect();
@@ -144,14 +189,16 @@ fn an_ids_index_is_the_place_answer_lists_its_row_at() {
         let mut window = view(Some(2), 1);
         window["basis"] = whole["basis"].clone();
         let window: Request = serde_json::from_value(window).unwrap();
-        let at = acquisition_search::indices(&corpus, &window, &ids).unwrap();
+        let at = acquisition_search::indices(corpus, &window, &ids).unwrap();
         assert_eq!(at.last(), Some(&None), "{rows}");
         for (id, at) in ids.iter().zip(&at).filter(|(id, _)| **id != "not-an-item") {
             let n = at.unwrap_or_else(|| panic!("{id} has no index under {rows}"));
             let mut one = view(Some(n as u64), 1);
             one["basis"] = whole["basis"].clone();
-            let one = asked(&corpus, &one).unwrap();
+            let one = asked(corpus, &one).unwrap();
             assert_eq!(in_order(&one), [id.to_string()], "{text} {rows}");
+            // and the index is the row's place in the whole order
+            assert_eq!(order[n], *id, "{text} {rows}");
         }
     }
     // a view that lists no rows holds no order
@@ -160,9 +207,63 @@ fn an_ids_index_is_the_place_answer_lists_its_row_at() {
     }))
     .unwrap();
     assert_eq!(
-        acquisition_search::indices(&corpus, &counts, &["r1"]).unwrap(),
+        acquisition_search::indices(&worked, &counts, &["r1"]).unwrap(),
         [None]
     );
+}
+
+/// A price not read is said on its own row, on the page that holds it,
+/// as a sort by a value says a number not read: by price, two at a time,
+/// the first pages hold the read prices and the unpriced and say nothing
+/// of it, and the last holds the two not read, each saying it stands
+/// last. An unpriced row alone says nothing.
+#[test]
+fn a_price_not_read_is_said_with_its_row_on_the_page_that_holds_it() {
+    let s = orders();
+    let every = all_of(&s);
+    let mut request = all_view(json!({ "limit": 2, "sort": "price" }));
+    let mut said = Vec::new();
+    loop {
+        let a = asked(&every, &request).unwrap();
+        let page: Vec<(String, Option<Value>)> = rows_of(&a)
+            .iter()
+            .map(|r| {
+                (
+                    r["id"].as_str().unwrap().to_string(),
+                    r.get("order_status").cloned(),
+                )
+            })
+            .collect();
+        said.push(page);
+        match a["view"]["rows"].get("next") {
+            Some(next) => request = next["request"].clone(),
+            None => break,
+        }
+    }
+    let unread = Some(json!("incomplete"));
+    let first = &said[0];
+    assert_eq!(*first, [("p2".to_string(), None), ("p3".to_string(), None)]);
+    let last = said.last().unwrap();
+    assert_eq!(
+        *last,
+        [
+            ("p6".to_string(), unread.clone()),
+            ("p7".to_string(), unread)
+        ]
+    );
+    assert!(
+        said[..said.len() - 1]
+            .iter()
+            .flatten()
+            .all(|(_, status)| status.is_none()),
+        "{said:?}"
+    );
+}
+
+/// A request over the order words' world, under membership `all`, with
+/// `rows` its rows view.
+fn all_view(rows: Value) -> Value {
+    json!({ "scope": { "membership": "all" }, "query": { "text": "" }, "view": { "rows": rows } })
 }
 
 /// A continuation of rows whose values the query gave unasked goes on

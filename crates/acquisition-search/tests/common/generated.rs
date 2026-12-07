@@ -876,6 +876,11 @@ pub fn sort() -> BoxedStrategy<Sort> {
         3 => Just(Sort::None),
         1 => proptest::sample::select(vec!["ilvl", "stack", "reqlevel", "sockets", "links", "sockets.red", "price.amount", "price.lot"]).prop_map(Sort::Field),
         1 => proptest::sample::select(PSEUDO.to_vec()).prop_map(Sort::Field),
+        // an order word, no value: drawn where a sort is, and never where a
+        // value is, which refuses it
+        1 => proptest::sample::select(
+            acquisition_search::answer::ORDER_WORDS.iter().map(|word| word.word).collect::<Vec<_>>()
+        ).prop_map(Sort::Field),
         2 => (group(), slot_word()).prop_map(|(g, s)| Sort::Proj(g, s)),
         2 => (group(), slot_word()).prop_map(|(g, s)| Sort::Sum(g, s)),
         1 => several().prop_map(Sort::Several),

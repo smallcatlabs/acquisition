@@ -129,18 +129,9 @@ pub fn place_words(place: &crate::corpus::Place) -> String {
         .league
         .clone()
         .unwrap_or_else(|| "no league".to_string());
-    if let Some(parent) = &place.parent {
-        out.push_str(&format!(
-            " / {}",
-            parent.name.as_deref().unwrap_or(&parent.id)
-        ));
+    for part in place_parts(place) {
+        out.push_str(&format!(" / {part}"));
     }
-    // a tab's page with no name of its own is the tab's page, by its id
-    out.push_str(&match (&place.name, &place.parent) {
-        (Some(name), _) => format!(" / {name}"),
-        (None, Some(_)) => format!(" / page {}", place.id),
-        (None, None) => format!(" / {}", place.id),
-    });
     if place.kind == "character" {
         out.push_str(&format!(
             " ({})",
@@ -157,6 +148,26 @@ pub fn place_words(place: &crate::corpus::Place) -> String {
         ));
     }
     out
+}
+
+/// The parts of a place [`place_words`] prints after its league, in
+/// its order: the tab a page is of, by its name or its id, then the tab,
+/// the page or the character, by its name — a page with no name of its
+/// own the tab's page by its id, anything else with none by its id. The
+/// order `place` compares these (`answer.rs`), so it orders by what a row
+/// prints.
+pub(crate) fn place_parts(place: &crate::corpus::Place) -> Vec<String> {
+    let mut parts = Vec::with_capacity(2);
+    if let Some(parent) = &place.parent {
+        parts.push(parent.name.as_deref().unwrap_or(&parent.id).to_string());
+    }
+    // a tab's page with no name of its own is the tab's page, by its id
+    parts.push(match (&place.name, &place.parent) {
+        (Some(name), _) => name.clone(),
+        (None, Some(_)) => format!("page {}", place.id),
+        (None, None) => place.id.clone(),
+    });
+    parts
 }
 
 /// One piece of a row's evidence, as a term's or a sort's.
@@ -677,6 +688,14 @@ pub fn row_shows(a: &Answer, row: &crate::answer::Row) -> (Vec<RowPiece>, Vec<(u
             false => parts.push(part),
         }
     }
+    // a row an order word stands last because its key is unread says so
+    // first, as a sort by a value says an unread number
+    if let (Some(status), Some(sort)) = (row.order_status, sort) {
+        parts.insert(
+            0,
+            vec![RowPiece::Seen(format!("sorts last: {status} ({sort})"))],
+        );
+    }
     for touched in &row.matched {
         parts.push(
             touched
@@ -778,39 +797,36 @@ pub fn rows_shown_words(a: &Answer, rows: &crate::answer::RowsOut) -> String {
 }
 
 /// The order rows stand in where no value orders them: as they lie in
-/// their place (`answer.rs`, "Rows"), or by name, said so a reader does
-/// not look for one. None where a value was named, which each row says
-/// it sorts by.
+/// their place (`answer.rs`, "Rows"), or by an order word, in its words
+/// ([`crate::answer::OrderWord::said`]), said so a reader does not look
+/// for a value. None where a value was named, which each row says it
+/// sorts by.
 pub fn order_words(rows: &crate::answer::RowsOut) -> Option<String> {
     match rows.sort.as_deref() {
         Some(sort) if sort == crate::answer::PLACE_ORDER => {
             Some(format!("{PLACE_ORDER_WORDS}, as asked"))
         }
-        Some(sort) if sort == crate::answer::NAME_ORDER => Some(
-            match rows.desc {
-                false => "by name, A to Z, case aside",
-                true => "by name, Z to A, case aside",
-            }
-            .to_string(),
-        ),
-        Some(_) => None,
+        Some(sort) => crate::answer::order_word(sort).map(|word| word.said(rows.desc)),
         None => Some(format!("{PLACE_ORDER_WORDS} (no sort asked)")),
     }
 }
 
 /// The values the query compares past the most a row carries, where
-/// there are any: counted, never dropped unsaid. The order by name is
-/// no value, and is never said to be among them.
+/// there are any: counted, never dropped unsaid. An order word is no
+/// value, and is never said to be among them.
 pub fn values_left_out_words(rows: &crate::answer::RowsOut) -> Option<String> {
     let n = rows.values_left_out;
-    let by_name = rows.sort.as_deref() == Some(crate::answer::NAME_ORDER);
+    let by_word = rows
+        .sort
+        .as_deref()
+        .is_some_and(|sort| crate::answer::order_word(sort).is_some());
     (n > 0).then(|| {
         format!(
             "{n} more value{} the query compares {} carried: a row carries at most {}{}",
             if n == 1 { "" } else { "s" },
             if n == 1 { "is not" } else { "are not" },
             crate::answer::VALUES,
-            if by_name { "" } else { ", the sort among them" }
+            if by_word { "" } else { ", the sort among them" }
         )
     })
 }

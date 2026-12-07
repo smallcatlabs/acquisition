@@ -114,6 +114,19 @@ pub(crate) struct CharactersParams {
 #[serde(transparent)]
 pub(crate) struct RequestParams(pub(crate) serde_json::Map<String, Value>);
 
+/// What `view` holds, the order words as the search's table lists them,
+/// so the text names every word `sort` takes and no other.
+fn view_description() -> String {
+    let words: Vec<&str> = acquisition_search::answer::ORDER_WORDS
+        .iter()
+        .map(|word| word.word)
+        .collect();
+    format!(
+        "{{\"rows\": {{\"limit\": N, \"sort\": a value or {}, \"desc\": true, \"values\": [values]}}}} (default); {{\"counts\": {{\"keys\": [keys], \"sum\": a value}}}}; {{\"cross\": {{\"keys\": [two keys]}}}}; {{\"explain\": {{\"path\": a node's path}}}}; \"routes\": true beside any. `describe` [\"answer\"] says each.",
+        words.join("|")
+    )
+}
+
 impl schemars::JsonSchema for RequestParams {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "SearchRequest".into()
@@ -137,7 +150,7 @@ impl schemars::JsonSchema for RequestParams {
                 },
                 "view": {
                     "type": "object",
-                    "description": "{\"rows\": {\"limit\": N, \"sort\": a value or \"name\", \"desc\": true, \"values\": [a value, …]}}, the default; {\"counts\": {\"keys\": [a key, …], \"sum\": a value}}; {\"cross\": {\"keys\": [two keys]}}; or {\"explain\": {\"path\": a node's path}}; \"routes\": true beside any. `describe` [\"answer\"] says what each gives."
+                    "description": view_description()
                 },
                 "context": {
                     "type": "string",

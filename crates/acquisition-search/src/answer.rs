@@ -232,8 +232,9 @@
 //! - **Rows** are the matching items in the corpus's order, as they lie
 //!   in their place ([`PLACE_ORDER_WORDS`]; `corpus.rs`, "The order"), or
 //!   by the sort scalar with items that have none last either way, ties
-//!   in the corpus's order, or by name (`sort: name`, [`NAME_ORDER`]),
-//!   which is no value and joins none; past the limit they are counted, and the way
+//!   in the corpus's order, or by an order word ([`ORDER_WORDS`]: the
+//!   name, the base, the price, the place, when it was fetched), which is
+//!   no value and joins none; past the limit they are counted, and the way
 //!   on is the answer's `next`. No order comes from the query: where no
 //!   sort is named the rows stand as they lie, and `sort: none`
 //!   ([`PLACE_ORDER`]) names that order too. A counts
@@ -1284,12 +1285,12 @@ enum BoundView {
     Explain(String),
 }
 
-/// What a rows view orders by: a value, or the item's name
-/// ([`NAME_ORDER`]), which is no value and joins none.
+/// What a rows view orders by: a value, or an order word
+/// ([`ORDER_WORDS`]), which is no value and joins none.
 #[derive(Clone)]
 enum Order {
     Value(Box<bind::SortKey>),
-    Name,
+    Word(&'static OrderWord),
 }
 
 /// What a rows view named of its values and its order.
@@ -1324,22 +1325,143 @@ fn is_place_order(text: &str) -> bool {
     text.trim().eq_ignore_ascii_case(PLACE_ORDER)
 }
 
-/// The sort word for the order of the items' names: the name a person
-/// reads an item by — GGG's name and its type line, or the one it has —
-/// compared with case aside, then as written; equal names as they lie
-/// in their place, ascending and descending; an item with no name last.
-/// An order and no value: a row carries its name already.
+/// The order word of the items' names ([`ORDER_WORDS`]).
 pub const NAME_ORDER: &str = "name";
 
-fn is_name_order(text: &str) -> bool {
-    text.trim().eq_ignore_ascii_case(NAME_ORDER)
+/// The order word of the items' prices ([`ORDER_WORDS`]).
+pub const PRICE_ORDER: &str = "price";
+
+/// What an order word compares, each read from what a row prints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum By {
+    /// The name a person reads an item by: GGG's name and its type
+    /// line, or the one it has.
+    Name,
+    /// GGG's base type.
+    Base,
+    /// The place as a row prints it (`words::place_parts`): its league,
+    /// then the tab a page is of, then the tab, the page or the
+    /// character, each by its name or the id that stands in for one.
+    Place,
+    /// When the item's place was last fetched.
+    Fetched,
+    /// The price (`price.rs`, `PriceOrder`).
+    Price,
 }
+
+/// A word `sort` takes that orders the rows by what each row shows and
+/// is no value: no row carries it among its values, and `values` refuses
+/// it. Its words for each direction are the ones a reader is told the
+/// standing order in, ascending first, and `first_desc` is the direction
+/// a person's first choice of it takes.
+#[derive(Debug)]
+pub struct OrderWord {
+    pub word: &'static str,
+    by: By,
+    /// What it orders by, as `describe` says it.
+    pub describe: &'static str,
+    pub first_desc: bool,
+    ways: [&'static str; 2],
+}
+
+impl OrderWord {
+    /// Its direction in words: ascending, or `desc`.
+    pub fn way(&self, desc: bool) -> &'static str {
+        self.ways[usize::from(desc)]
+    }
+
+    /// The order an answer stands in by it, in words: the word, then
+    /// its direction, and for a text that its case is set aside.
+    pub fn said(&self, desc: bool) -> String {
+        let case = match self.by {
+            By::Name | By::Base | By::Place => ", case aside",
+            By::Fetched | By::Price => "",
+        };
+        format!("by {}, {}{case}", self.word, self.way(desc))
+    }
+
+    /// Whether `held` stands last under it because what it compares of
+    /// the item was not read (C93): an unread price, as a sort by a value
+    /// says an unread number. An item that lacks it stands last unsaid.
+    fn unread(&self, held: &Held) -> bool {
+        self.by == By::Price && matches!(held.price.rank(), crate::price::PriceRank::Unread)
+    }
+}
+
+/// The order words, in the order the columns of a table of rows stand
+/// (`words::Line`: the name, the base, the price, the place, when it was
+/// fetched): every place that asks whether a text is an order word asks
+/// [`order_word`], and every text that lists them lists this. A text compares with case aside,
+/// then as written; an item that lacks what a word compares stands last
+/// either way, and ties stand as the items lie, either way.
+pub const ORDER_WORDS: [OrderWord; 5] = [
+    OrderWord {
+        word: NAME_ORDER,
+        by: By::Name,
+        describe: "the item's name, GGG's name and type line, case aside, then as written; no name last either way",
+        first_desc: false,
+        ways: ["A to Z", "Z to A"],
+    },
+    OrderWord {
+        word: "base",
+        by: By::Base,
+        describe: "GGG's base type, case aside, then as written; no base last either way",
+        first_desc: false,
+        ways: ["A to Z", "Z to A"],
+    },
+    OrderWord {
+        word: PRICE_ORDER,
+        by: By::Price,
+        describe: "the price's currency, in the currency table's order, then the amount for one item, a lot's wanted over its lot, so 3/2 and 1.5 tie; the currencies stand in that order either way, and no price is set against another currency's; an unpriced item last, and a price not read last and said so",
+        first_desc: false,
+        ways: [
+            "by currency, then amount, smallest first",
+            "by currency, then amount, largest first",
+        ],
+    },
+    OrderWord {
+        word: "place",
+        by: By::Place,
+        describe: "where the item lies as a row prints it: its league, no league last either way, then the tab a page is of, then the tab, the page or the character, each by its name, or its id where it has none, case aside, then as written; a cell, a slot or what an item is socketed in breaks no tie",
+        first_desc: false,
+        ways: ["A to Z", "Z to A"],
+    },
+    OrderWord {
+        word: "fetched",
+        by: By::Fetched,
+        describe: "when the item's place was last fetched; a place never fetched last either way",
+        first_desc: true,
+        ways: ["oldest first", "newest first"],
+    },
+];
+
+/// The order word `text` is, with case aside: the one test of whether a
+/// text is one.
+pub fn order_word(text: &str) -> Option<&'static OrderWord> {
+    let text = text.trim();
+    ORDER_WORDS
+        .iter()
+        .find(|word| text.eq_ignore_ascii_case(word.word))
+}
+
+/// What a row's value says of a number not read, and a row an order word
+/// stands last for the same reason ([`Row::order_status`]).
+const INCOMPLETE: &str = "incomplete";
 
 /// The values a request names, each by its canonical text and once;
 /// their bound is held on the resolved list ([`BoundView::filled`]).
 fn bound_values(texts: &[String]) -> Result<Vec<(String, bind::SortKey)>, LanguageError> {
     let mut out: Vec<(String, bind::SortKey)> = Vec::new();
     for text in texts {
+        if let Some(word) = order_word(text) {
+            return Err(LanguageError::new(
+                crate::error::ErrorKind::View,
+                format!(
+                    "`{0}` orders the rows and is no value a row carries: name it as `sort`, and name values a row carries as `values`",
+                    word.word
+                ),
+            ));
+        }
         let value = parse::parse_value(text)?;
         let printed = print::print_value(&value);
         if !out.iter().any(|(seen, _)| *seen == printed) {
@@ -1379,7 +1501,7 @@ impl BoundView {
                 *values_from_query = !values.is_empty();
             }
             // the sort among them, at their end where they lack it: a
-            // value's, never the name's, which is no value
+            // value's, never an order word's, which is no value
             if let Some((text, Order::Value(key))) = sort.as_ref()
                 && !values.iter().any(|(seen, _)| seen == text)
             {
@@ -1392,10 +1514,10 @@ impl BoundView {
             // sort kept
             if values.len() > VALUES {
                 if named {
-                    // the name's order is no value and joins none: the
+                    // an order word is no value and joins none: the
                     // values named alone come past the bound
                     let message = match sort {
-                        Some((_, Order::Name)) => format!(
+                        Some((_, Order::Word(_))) => format!(
                             "`values` come to {} values, and a row carries at most {VALUES}: name fewer",
                             values.len()
                         ),
@@ -1588,16 +1710,16 @@ impl Shape {
             Shape::Rows(rows) => BoundView::Rows {
                 sort: match &rows.sort {
                     Some(text) if is_place_order(text) => None,
-                    Some(text) if is_name_order(text) => {
-                        Some((NAME_ORDER.to_string(), Order::Name))
-                    }
-                    Some(text) => {
-                        let value = parse::parse_value(text)?;
-                        Some((
-                            print::print_value(&value),
-                            Order::Value(Box::new(bind::bind_sort(&value)?)),
-                        ))
-                    }
+                    Some(text) => match order_word(text) {
+                        Some(word) => Some((word.word.to_string(), Order::Word(word))),
+                        None => {
+                            let value = parse::parse_value(text)?;
+                            Some((
+                                print::print_value(&value),
+                                Order::Value(Box::new(bind::bind_sort(&value)?)),
+                            ))
+                        }
+                    },
                     None => None,
                 },
                 desc: match rows.sort.as_deref().is_some_and(is_place_order) && rows.desc {
@@ -2257,6 +2379,13 @@ pub struct Row {
     /// the sort's among them. Absent where the view has none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub values: Vec<Valued>,
+    /// Under an order word, `incomplete` where what it compares of the
+    /// item was not read — a price not read — so the row stands last, as
+    /// a value's `status` says a number not read; absent elsewhere, and
+    /// where the item lacks it, which a sort by a value leaves unsaid in
+    /// the order as well.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order_status: Option<&'static str>,
     /// The item as `show` gives it, where the view asked `item`: five
     /// keys flat after the row's own — `item`, `class`, `category`,
     /// `price`, `lines` — made by `show`'s one maker; absent where it was
@@ -2308,7 +2437,7 @@ impl Valued {
         let (value, status) = match eval::scalar(key, held) {
             Scalar::Value(n) => (Some(eval::number_json(n.as_f64())), None),
             Scalar::None => (None, Some("no satisfying occurrence")),
-            Scalar::Incomplete(n) => (n.map(|n| eval::number_json(n.as_f64())), Some("incomplete")),
+            Scalar::Incomplete(n) => (n.map(|n| eval::number_json(n.as_f64())), Some(INCOMPLETE)),
         };
         Valued {
             value,
@@ -2503,10 +2632,11 @@ fn subject(corpus: &Corpus, at: impl Iterator<Item = usize>) -> (usize, Option<F
 }
 
 /// The matches' order, each an index into `matches`: by `sort`'s value,
-/// largest first where `desc`, or by name ([`NAME_ORDER`]), last first
-/// where `desc`; an item lacking the value or a name after every item
-/// that has it, ties in the corpus's order; with none, the corpus's
-/// order, as items lie in their places (`corpus.rs`, "The order").
+/// largest first where `desc`, or by an order word ([`ORDER_WORDS`]),
+/// turned round where `desc`; an item lacking the value, or what the word
+/// compares, after every item that has it either way, ties in the
+/// corpus's order; with none, the corpus's order, as items lie in their
+/// places (`corpus.rs`, "The order").
 fn ordered(
     corpus: &Corpus,
     matches: &[(usize, Vec<Outcome>)],
@@ -2514,38 +2644,123 @@ fn ordered(
     desc: bool,
 ) -> Vec<usize> {
     let mut order: Vec<usize> = (0..matches.len()).collect();
-    if let Some(Order::Name) = sort {
-        // each name once, case aside and as written ([`NAME_ORDER`])
-        let names: Vec<Option<(String, String)>> = matches
-            .iter()
-            .map(|(at, _)| label(&corpus.items[*at]).map(|name| (name.to_lowercase(), name)))
-            .collect();
-        order.sort_by(|a, b| match (&names[*a], &names[*b]) {
-            (Some(x), Some(y)) => {
-                let by = x.cmp(y);
-                if desc { by.reverse() } else { by }
+    let held = |m: &(usize, Vec<Outcome>)| &corpus.items[m.0];
+    // case aside, then as written
+    let text = |text: String| (text.to_lowercase(), text);
+    match sort {
+        None => {}
+        Some(Order::Value(key)) => {
+            let scalars: Vec<Option<crate::exact::Exact>> = matches
+                .iter()
+                .map(|m| match eval::scalar(key, held(m)) {
+                    Scalar::Value(x) => Some(x),
+                    Scalar::None | Scalar::Incomplete(_) => None,
+                })
+                .collect();
+            lacking_last(&mut order, &scalars, desc);
+        }
+        Some(Order::Word(word)) => match word.by {
+            By::Name => {
+                let names: Vec<_> = matches.iter().map(|m| label(held(m)).map(text)).collect();
+                lacking_last(&mut order, &names, desc);
             }
-            (Some(_), None) => std::cmp::Ordering::Less,
-            (None, Some(_)) => std::cmp::Ordering::Greater,
-            (None, None) => std::cmp::Ordering::Equal,
-        });
-    }
-    if let Some(Order::Value(key)) = sort {
-        let scalars: Vec<Scalar> = matches
-            .iter()
-            .map(|(at, _)| eval::scalar(key, &corpus.items[*at]))
-            .collect();
-        order.sort_by(|a, b| match (scalars[*a], scalars[*b]) {
-            (Scalar::Value(x), Scalar::Value(y)) => {
-                let by = x.cmp(&y);
-                if desc { by.reverse() } else { by }
+            By::Base => {
+                let bases: Vec<_> = matches
+                    .iter()
+                    .map(|m| held(m).item.base.clone().map(text))
+                    .collect();
+                lacking_last(&mut order, &bases, desc);
             }
-            (Scalar::Value(_), _) => std::cmp::Ordering::Less,
-            (_, Scalar::Value(_)) => std::cmp::Ordering::Greater,
-            _ => std::cmp::Ordering::Equal,
-        });
+            By::Place => {
+                // the league, then the parts a row prints after it, as
+                // one text compared part by part (`words::place_parts`):
+                // whether it has no league, then the parts case aside, then
+                // as written
+                type Printed = (bool, (Vec<String>, Vec<String>));
+                let places: Vec<Printed> = matches
+                    .iter()
+                    .map(|m| {
+                        let place = &held(m).place;
+                        let parts: Vec<String> = place
+                            .league
+                            .iter()
+                            .cloned()
+                            .chain(crate::words::place_parts(place))
+                            .collect();
+                        let lowered = parts.iter().map(|p| p.to_lowercase()).collect();
+                        (place.league.is_none(), (lowered, parts))
+                    })
+                    .collect();
+                directed(
+                    &mut order,
+                    &places,
+                    |(x, _), (y, _)| x.cmp(y),
+                    |(_, x), (_, y)| x.cmp(y),
+                    desc,
+                );
+            }
+            By::Fetched => {
+                let fetched: Vec<Option<i64>> =
+                    matches.iter().map(|m| held(m).place.fetched_at).collect();
+                lacking_last(&mut order, &fetched, desc);
+            }
+            By::Price => {
+                use crate::price::PriceRank;
+                let prices: Vec<PriceRank> = matches.iter().map(|m| held(m).price.rank()).collect();
+                // the currencies in the table's order either way, an
+                // unpriced and an unread price after them all
+                let currency = |rank: &PriceRank| match rank {
+                    PriceRank::Read(price) => (false, price.currency()),
+                    PriceRank::Unpriced | PriceRank::Unread => (true, 0),
+                };
+                directed(
+                    &mut order,
+                    &prices,
+                    |x, y| currency(x).cmp(&currency(y)),
+                    |x, y| match (x, y) {
+                        (PriceRank::Read(x), PriceRank::Read(y)) => x.amount_cmp(y),
+                        _ => std::cmp::Ordering::Equal,
+                    },
+                    desc,
+                );
+            }
+        },
     }
     order
+}
+
+/// `order` sorted by `keys`, each an index's: an item with none after
+/// every item with one, either way, ties as they stood.
+fn lacking_last<K: Ord>(order: &mut [usize], keys: &[Option<K>], desc: bool) {
+    directed(
+        order,
+        keys,
+        |x, y| x.is_none().cmp(&y.is_none()),
+        |x, y| match (x, y) {
+            (Some(x), Some(y)) => x.cmp(y),
+            _ => std::cmp::Ordering::Equal,
+        },
+        desc,
+    );
+}
+
+/// `order` sorted, stably, by `keys`, each an index's: by `fixed` the
+/// same way either way, then by `by`, turned round where `desc`; ties as
+/// they stood, which is the corpus's order.
+fn directed<K>(
+    order: &mut [usize],
+    keys: &[K],
+    fixed: impl Fn(&K, &K) -> std::cmp::Ordering,
+    by: impl Fn(&K, &K) -> std::cmp::Ordering,
+    desc: bool,
+) {
+    order.sort_by(|a, b| {
+        let (x, y) = (&keys[*a], &keys[*b]);
+        fixed(x, y).then_with(|| match desc {
+            true => by(x, y).reverse(),
+            false => by(x, y),
+        })
+    });
 }
 
 /// Each id's index in the whole order of a rows request: the place
@@ -3277,6 +3492,10 @@ fn matched_on(
                     .iter()
                     .map(|(_, key)| Valued::of(key, held))
                     .collect(),
+                order_status: match sort {
+                    Some((_, Order::Word(word))) if word.unread(held) => Some(INCOMPLETE),
+                    _ => None,
+                },
                 shown: categories
                     .map(|tables| crate::show::ShownItem::of(Held::clone(held), tables)),
             }
