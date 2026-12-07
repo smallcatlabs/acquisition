@@ -53,7 +53,9 @@ fn c113_the_shipped_catalogue_loads_and_is_its_headers_count() {
     // ambiguous: the four defence filters, by the q20 rule measured against
     // the site (`tests/properties.rs`); an eldritch form in a `not`, which
     // the site's captures let through (`tests/trade_oracle.rs`); the damage
-    // at 20 % quality, within one of the site's (`tests/trade_dps.rs`); a
+    // at 20 % quality, whose mean damage per hit is within one of the
+    // site's as `tests/trade_dps.rs` bins it, to half a point, and whose
+    // damage per second is that times the attack speed; a
     // stat a form of which no sum holds and a refused form (until a named
     // stat value, #46); a map whose base names no tier (u065); and another
     // wording the game data gives, never vouched for
@@ -113,15 +115,18 @@ fn c113_the_shipped_catalogue_loads_and_is_its_headers_count() {
         assert_eq!(row.disposition, Disposition::Exact, "{key}");
     }
     // no requirement meets a maximum (u061): the four requirement rows;
-    // and an item showing no quality meets Quality's (T50)
-    for key in [
-        "req_filters.lvl",
-        "req_filters.str",
-        "req_filters.dex",
-        "req_filters.int",
-        "misc_filters.quality",
+    // and an item showing no quality meets Quality's (T50), asked at a
+    // maximum of 0 alone and open above it
+    for (key, open) in [
+        ("req_filters.lvl", false),
+        ("req_filters.str", false),
+        ("req_filters.dex", false),
+        ("req_filters.int", false),
+        ("misc_filters.quality", true),
     ] {
-        assert!(c.row(key).unwrap().lacked_meets_maximum, "{key}");
+        let row = c.row(key).unwrap();
+        assert!(row.lacked_meets_maximum, "{key}");
+        assert_eq!(row.lacked_open_above_zero, open, "{key}");
     }
     // the owner: "Unsupported until the sitting"
     assert_eq!(
@@ -543,7 +548,7 @@ fn c119_an_other_reading_is_an_ambiguous_rows_alone() {
     let ambiguous =
         "disposition = \"ambiguous\"\nnote = \"n\"\nsays = \"s\"\nlands = \"ilvl{bounds}\"";
     let read = Catalogue::parse(&one(&format!(
-        "{ambiguous}\nother = \"({{term}}) or ilvl{{bounds}} -{{forms}} {{without}} {{within}}\""
+        "{ambiguous}\nother = \"({{term}}) or ilvl{{bounds}} -{{forms}} {{without}} {{inside}} {{outside}}\""
     )))
     .unwrap();
     assert!(read.rows()[0].other.is_some());

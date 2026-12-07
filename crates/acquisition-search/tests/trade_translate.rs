@@ -601,7 +601,14 @@ fn c119_an_other_reading_on_several_workers_is_the_one_pass() {
     let mut asked = 0;
     let mut moved = 0;
     for case in &cases() {
-        if case.others.is_empty() || (case.matches.is_empty() && case.fails.is_empty()) {
+        // a fixture whose readings move nothing has no truths to split
+        if case.others.is_empty()
+            || (case.matches.is_empty() && case.fails.is_empty())
+            || case
+                .others
+                .values()
+                .all(|o| o.adds.is_empty() && o.drops.is_empty())
+        {
             continue;
         }
         assert!(

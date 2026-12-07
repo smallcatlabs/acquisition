@@ -117,7 +117,10 @@
 //! - **A field the site's filter reads past a lack** (`lacked =
 //!   "meets_maximum"` on its row): with a maximum and no minimum, an item
 //!   lacking the field meets the clause, `(F<=max or -has:F)` — no
-//!   requirement meets any maximum (u061).
+//!   requirement meets any maximum (u061). `meets_maximum_open_above_zero`
+//!   reads it so too, where the site was asked at a maximum of 0 alone:
+//!   above 0 the clause is ambiguous ([`LACKED_OPEN`]) and its other
+//!   reading is the bound alone (Quality, T50).
 //! - **A `max` of 0 read as the site reads it on its filter** (its row's
 //!   `max_zero`, [`MaxZero`], read before the bounds are read at all;
 //!   T38, T43, T50, T51): `no_bound`, the Sockets filter's, drops it, so `min`
@@ -179,10 +182,11 @@
 //!   opposite word, their line under the category's source (`reduced`
 //!   Rarity); `{without}` a scourge line beside another of its sum,
 //!   the sum recomposed without it by the one maker of a weighted sum;
-//!   and `{within}` a bound on a row landing one field's bounds alone,
-//!   every value within one of a bound read the other way (`within`): the
-//!   defences at 20 % quality, whose figure and the site's differ by one
-//!   at most (S26, #47). A
+//!   and `{inside}` and `{outside}` a bound on a row landing one `.q20`
+//!   field's bounds alone, the band of whole figures within one of it on
+//!   an item whose figure the q20 rule converts (`band`): the defences at
+//!   20 % quality, whose figure and the site's differ by one at most
+//!   (S26, #47). A
 //!   reading with a placeholder its clause leaves unfilled, or on a
 //!   clause that states nothing, is none, never a reading equal to the
 //!   clause. What it changes is the answer's to count (`answer.rs`).
@@ -303,6 +307,11 @@ pub const MAX_ZERO: &str =
 /// leaving a `min` beside it out (the module doc), where one was there.
 pub const MAX_ZERO_ALONE: &str = "a maximum of 0 leaves the minimum beside it out, as the site reads it on this filter: the maximum alone is compared";
 
+/// What the report says of a clause whose row reads a lack past a
+/// maximum asked of the site at 0 alone, under a maximum above 0 (the
+/// module doc).
+pub const LACKED_OPEN: &str = "an item that does not show this value meets a maximum here; the site was shown meeting a maximum of 0 so and has not been asked above 0: read the other way, it fails";
+
 /// What the report says of a clause whose `max` of 0 its row reads as no
 /// two sockets linked (the module doc).
 pub const MAX_ZERO_UNLINKED: &str = "a maximum of 0 is no two sockets linked, as the site reads it on this filter: an item whose largest link group is one socket meets it";
@@ -319,7 +328,7 @@ const UNLINKED: &str = "links<=1";
 
 /// Its other reading where the `max` of 0 stands alone (C119): an item
 /// with no link group meets it too, which no capture shows either way.
-const UNLINKED_OTHER: &str = "({term} or -has:links)";
+const UNLINKED_OTHER: &str = "(({term}) or -has:links)";
 
 /// What the report says of a clause with a `max` of 0 on a filter whose
 /// row gives no reading of it (the module doc): compared as written, and
@@ -889,49 +898,60 @@ fn bounds_of(min: Option<Number>, max: Option<Number>) -> Option<(Op, Value)> {
     }
 }
 
-/// `{within}` (C119): `field` compared with the bounds as the clause does,
-/// but every value within one of a bound read the other way, as on a
-/// figure the site's may differ from by one at most, either way (S26).
-/// For a minimum `m` the values in `[m-1, m)` are added and those in
-/// `[m, m+1)` dropped; for a maximum `M` those in `(M, M+1]` added and
-/// those in `(M-1, M]` dropped; a range keeps what lies further than one
-/// inside both. None
-/// where the clause has no bound, or a number a step of one would take
-/// past the search's rule for a number (`exact::reads`).
-fn within(field: &str, min: Option<Number>, max: Option<Number>) -> Option<String> {
-    let step = |n: Number, by: f64| {
-        let moved = Number::from_f64(Exact::sum([Exact::of(n.as_f64()), Exact::of(by)]).as_f64());
-        let text = print::number_text(moved);
-        exact::reads(&text).then_some((moved, text))
+/// The band a bound on a defence at 20 % quality puts at stake (C119):
+/// `{inside}`, the items the bound holds that the site's figure may put
+/// outside it, and `{outside}`, those it leaves out that the site's may
+/// put in. The site's figure and the field are whole numbers, one apart at
+/// most, and equal where the q20 rule reads the display — at 20 % quality
+/// or more, or under the enchant that takes quality out of defences
+/// (`properties.rs`, S26) — so the band is the whole figures that can meet
+/// the bound, on an item whose figure is converted: a minimum `m` holds
+/// `ceil(m)` inside and `ceil(m)-1` outside, a maximum `M` `floor(M)` and
+/// `floor(M)+1`; where no whole figure meets the bounds (`min` 100.2 with
+/// `max` 100.8) nothing is at stake, and both are `false()`. None where the
+/// clause has no bound, or where a step of one would leave the search's
+/// rule for a number.
+fn band(field: &str, min: Option<Number>, max: Option<Number>) -> Option<(String, String)> {
+    let whole = |n: Number, up: bool| {
+        let r = Ratio::of(Exact::of(n.as_f64()));
+        if up { r.ceil() } else { r.floor() }
     };
-    let n = print::number_text;
-    let mut parts = Vec::new();
-    match (min, max) {
-        (None, None) => return None,
-        (Some(m), None) => {
-            parts.push(format!("{field}>={}", step(m, 1.0)?.1));
-        }
-        (None, Some(top)) => {
-            parts.push(format!("{field}<={}", step(top, -1.0)?.1));
-        }
-        (Some(m), Some(top)) => {
-            let ((inner_low, low), (inner_high, high)) = (step(m, 1.0)?, step(top, -1.0)?);
-            if inner_low.as_f64() <= inner_high.as_f64() {
-                parts.push(format!("{field}={low}..{high}"));
-            }
-        }
+    let (low, high) = (min.map(|m| whole(m, true)), max.map(|m| whole(m, false)));
+    if low.is_none() && high.is_none() {
+        return None;
     }
-    if let Some(m) = min {
-        parts.push(format!("({field}>={} {field}<{})", step(m, -1.0)?.1, n(m)));
+    if matches!((low, high), (Some(a), Some(b)) if a > b) {
+        return Some(("false()".to_string(), "false()".to_string()));
     }
-    if let Some(top) = max {
-        parts.push(format!(
-            "({field}>{} {field}<={})",
-            n(top),
-            step(top, 1.0)?.1
-        ));
-    }
-    Some(parts.join(" or "))
+    let mut inside: Vec<i128> = low.into_iter().chain(high).collect();
+    inside.dedup();
+    let outside: Vec<i128> = low
+        .map(|a| a - 1)
+        .into_iter()
+        .chain(high.map(|b| b + 1))
+        .collect();
+    let equal = |values: &[i128]| -> Option<String> {
+        let terms = values
+            .iter()
+            .map(|v| {
+                let text = v.to_string();
+                exact::reads(&text).then(|| format!("{field}={text}"))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(terms.join(" or "))
+    };
+    // converted: under 20 % quality, and under no enchant that drops it
+    let mut converted = vec![format!("-quality>={}", crate::properties::Q20)];
+    converted.extend(
+        crate::defences::quality_droppers()
+            .into_iter()
+            .map(|text| format!("-line({})", print::quoted_text(text))),
+    );
+    let converted = converted.join(" ");
+    Some((
+        format!("({converted} ({}))", equal(&inside)?),
+        format!("({converted} ({}))", equal(&outside)?),
+    ))
 }
 
 /// Whether a pair runs backwards: a minimum above its maximum, which the
@@ -1563,9 +1583,13 @@ impl Translator<'_> {
                 None | Some(Node::Const(true)) => largest,
                 Some(rest) => Node::All(vec![rest, largest]),
             });
-            // the `max` of 0 alone: an item with no socket is the one case
-            // no capture shows (T51), which the other reading counts
-            if numbers.iter().all(|(_, n)| n.is_none()) {
+            // nothing beside the `max` of 0 asks for a socket — no `min` and
+            // no count of one or more: an item with no socket is the one
+            // case no capture shows (T51), which the other reading counts
+            if numbers
+                .iter()
+                .all(|(_, n)| n.is_none_or(|n| n.as_f64() <= 0.0))
+            {
                 landed.status = landed.status.worse(Status::Ambiguous);
                 landed.notes.push(MAX_ZERO_UNLINKED_OPEN.to_string());
                 landed.reading = Some(Pending {
@@ -1578,22 +1602,36 @@ impl Translator<'_> {
         if zero_unread {
             unread_zero(&mut landed);
         }
-        // `{within}`, on a row landing one field's bounds alone and with
-        // no lack read past: the comparison with every value within one of
-        // a bound read the other way (C119)
+        // `{inside}` and `{outside}`, on a row landing one `.q20` field's
+        // bounds alone with no lack read past: the band a bound puts at
+        // stake (C119, `band`)
         if let (Some(reading), [field]) = (landed.reading.as_mut(), row.fields.as_slice())
-            && reading.template.contains("{within}")
+            && (reading.template.contains("{inside}") || reading.template.contains("{outside}"))
+            && field.ends_with(".q20")
             && !row.lacked_meets_maximum
             && row.lands.as_deref() == Some(format!("{field}{{bounds}}").as_str())
-            && let Some(band) = within(field, n("min"), n("max"))
+            && let Some((inside, outside)) = band(field, n("min"), n("max"))
         {
-            reading.fills.insert("within".to_string(), band);
+            reading.fills.insert("inside".to_string(), inside);
+            reading.fills.insert("outside".to_string(), outside);
         }
         if row.lacked_meets_maximum
             && n("min").is_none()
-            && n("max").is_some()
+            && let Some(max) = n("max")
             && let (Some(node), [field]) = (landed.node.take(), row.fields.as_slice())
         {
+            // a maximum above the 0 the site was asked at, where the row
+            // says only that was asked: the lack read past is open, and
+            // the bound alone the other reading
+            if row.lacked_open_above_zero && max.as_f64() > 0.0 && landed.status.runs() {
+                landed.status = landed.status.worse(Status::Ambiguous);
+                landed.notes.push(LACKED_OPEN.to_string());
+                landed.reading = Some(Pending {
+                    template: print::print(&node),
+                    fills: HashMap::new(),
+                    group: None,
+                });
+            }
             landed.node = Some(Node::Any(vec![
                 node,
                 Node::Not(Box::new(Node::Has(field.clone()))),

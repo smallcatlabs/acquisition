@@ -1273,9 +1273,9 @@ fn against_the_site(fetched: Vec<&Value>) -> (usize, usize, usize, usize) {
 }
 
 /// S26 against the trade site (the table's header): every row of the
-/// site's `extended.ar|ev|es|ward` over the listings the sittings' 1,248
+/// site's `extended.ar|ev|es|ward` over the 8,228 listings the sittings'
 /// captures fetched, each listing entered whole, is within one of the
-/// field — 2,255 of 2,587 equal and 332 one off — and equal on all 476
+/// field — 2,300 of 2,637 equal and 337 one off — and equal on all 482
 /// rows at 20 % quality or more or under the enchant, where the display
 /// stands. Over the owner's eight searches, 32 of 37 equal and 5 one off.
 #[test]

@@ -78,7 +78,7 @@ pub const PROPERTY_TABLE_VERSION: u32 = 1;
 pub const ARRAYS: [&str; 3] = ["properties", "additionalProperties", "requirements"];
 
 /// The quality the q20 rule puts in, in percent (S26).
-const Q20: i128 = 20;
+pub(crate) const Q20: i128 = 20;
 
 /// Words the language reads where a field's name may stand, each with a
 /// meaning of its own: a field so named would be shadowed by it, or

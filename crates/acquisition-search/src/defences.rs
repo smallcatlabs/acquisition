@@ -272,6 +272,24 @@ pub(crate) fn drops_quality(template: &str) -> bool {
         .is_some_and(|row| row.does == Does::DropQuality)
 }
 
+/// The texts of the enchant under which quality does not multiply (J6),
+/// in order: what the trade translation names where it asks which items
+/// the q20 rule reads as displayed (`trade/translate.rs`).
+pub(crate) fn quality_droppers() -> Vec<&'static str> {
+    let mut texts: Vec<&'static str> = table()
+        .ok()
+        .map(|t| {
+            t.lines
+                .iter()
+                .filter(|(_, row)| row.does == Does::DropQuality)
+                .map(|(text, _)| text.as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    texts.sort_unstable();
+    texts
+}
+
 /// Why the percentile could not be established on an item, this field's
 /// part of C93's closed list of reasons: the kind a count tallies. One
 /// for each thing that can fail beyond what the deriver says unread (J33:

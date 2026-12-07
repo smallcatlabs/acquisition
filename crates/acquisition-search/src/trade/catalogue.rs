@@ -84,9 +84,9 @@ pub const PLACEHOLDERS: [&str; 5 + SOCKET_WORDS.len()] = {
 /// What a row's `other`, the clause's other reading (C119), may be filled
 /// with beside a `lands` placeholder (the file's header): the clause's own
 /// text, the line of the stat's forms no sum holds, its weighted sum with
-/// its own line left out, and its comparison with every value within one
-/// of a bound read the other way.
-pub const READING_PLACEHOLDERS: [&str; 4] = ["term", "forms", "without", "within"];
+/// its own line left out, and the band a bound on a defence at 20 %
+/// quality puts at stake: the items inside it, and those outside it.
+pub const READING_PLACEHOLDERS: [&str; 5] = ["term", "forms", "without", "inside", "outside"];
 
 /// A clause's status when it runs (C113). `disabled`, the fifth, is the
 /// site's own mark on a clause, never a row's.
@@ -166,6 +166,9 @@ pub struct Row {
     /// An item lacking the row's one field meets a maximum alone (the
     /// file's header: `lacked = "meets_maximum"`).
     pub lacked_meets_maximum: bool,
+    /// The lack read past was asked of the site at a maximum of 0 alone,
+    /// and is open above it (`lacked = "meets_maximum_open_above_zero"`).
+    pub lacked_open_above_zero: bool,
     /// How the site reads a `max` of 0 on the filter, where the row says
     /// (the file's header: `max_zero`); none where it is compared as
     /// written.
@@ -367,7 +370,7 @@ impl std::fmt::Display for CatalogueError {
             ),
             CatalogueError::Lacked(key) => write!(
                 f,
-                "the trade catalogue gives {key:?} a `lacked`, which is `meets_maximum` on a row landing one field's `{{bounds}}` alone"
+                "the trade catalogue gives {key:?} a `lacked`, which is `meets_maximum` or `meets_maximum_open_above_zero` on a row landing one field's `{{bounds}}` alone"
             ),
             CatalogueError::MaxZero(key) => write!(
                 f,
@@ -594,9 +597,10 @@ impl Catalogue {
                 });
             }
             let one_field = matches!(row.fields.as_slice(), [one] if row.lands.as_deref() == Some(format!("{one}{{bounds}}").as_str()));
-            let lacked_meets_maximum = match row.lacked.as_deref() {
-                None => false,
-                Some("meets_maximum") if one_field => true,
+            let (lacked_meets_maximum, lacked_open_above_zero) = match row.lacked.as_deref() {
+                None => (false, false),
+                Some("meets_maximum") if one_field => (true, false),
+                Some("meets_maximum_open_above_zero") if one_field => (true, true),
                 Some(_) => return Err(CatalogueError::Lacked(key)),
             };
             let max_zero = match row.max_zero.as_deref() {
@@ -637,6 +641,7 @@ impl Catalogue {
                 lands: row.lands,
                 fields: row.fields,
                 lacked_meets_maximum,
+                lacked_open_above_zero,
                 max_zero,
                 prefixes: row.prefixes,
                 note: row.note,
