@@ -16,7 +16,8 @@ tracked: the search's build name digests crate sources at build time
 and again at test time, so an edit mid-run fails the run
 (`acquisition-search/tests/build_name.rs`); draft the next change in
 scratch. A gate whose last line is green with checks skipped passed
-without them: the close commit names what its table says was skipped.
+without them: the commit it gates names what its table says was
+skipped.
 
 ### Why build order matters
 
@@ -75,16 +76,10 @@ what it does to the road is C180 (the state file), both in
      the gate, which the road alone would fail: it is a part of the
      step (C171, commit and push on green).
   2. Launch a fresh agent with the file's path, the cap and C214's
-     text, and nothing of your own. It removes whole items, done and
-     stale ones first, and never a word from one that stays. It takes
-     no open item out of "Next", whose order the road alone holds:
-     where the cap cannot be met without one, it stops, and what is
-     not next is put to the owner. It gives an item with no other
-     home an issue before the item leaves, and reports each item that
-     left and where it lives.
+     text, which is its whole instruction, and nothing of your own.
+     It reports each item that left and where it lives.
   3. Run the gate of section 1 on the pruned tree and commit the
-     prune. Its message is the pruner's report and the gate's result,
-     with what its table says was skipped.
+     prune, whose message is the pruner's report.
 
 A decision in the owner's classes that the step needs or took is filed
 before the close, as C179 (what reaches him) says, and the close says
