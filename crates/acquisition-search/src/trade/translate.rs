@@ -56,9 +56,10 @@
 //!   one of its stats present beside it where the bound admits zero, as
 //!   beside a filter's own (`weighted`) — so a line two of its filters
 //!   select counts in each, as the site counts it (T46, T49, T52) — and
-//!   with none `(P1 or P2 …)`, one of its stats present (t38). A weight of
-//!   0 or below, or one the language does not read, is the group
-//!   unsupported. `if` is, per stat, not the stat's
+//!   with none `(P1 or P2 …)`, one of its stats present (t38). Which
+//!   weights refuse the group is `weights`' doc, and the order a weighted
+//!   group is decided in is stated once, at `Translator::group`. `if` is,
+//!   per stat, not the stat's
 //!   presence or the stat with its bounds — `(-line(T) or line(T b))`,
 //!   `(-has:pseudo.X or pseudo.X>=v)` — and `true()` for a stat with none,
 //!   the site's own no-op; the presence is landed only for these two
@@ -123,7 +124,10 @@
 //!   number** (`exact::reads`): one outside it is the clause unsupported,
 //!   never rounded. A bound is written as the site sent it, so every
 //!   number the text holds is one the site sent, a weight the language
-//!   reads, or a pair's half (`stat_value`).
+//!   reads, or a pair's half (`stat_value`). A number the site sent is the
+//!   number the pasted search's JSON decodes to, and every rule here is of
+//!   that number: a literal with more digits than a number holds is read
+//!   as the number it rounds to before any rule sees it (#484).
 //! - **A field the site's filter reads past a lack** (`lacked =
 //!   "meets_maximum"` on its row): with a maximum and no minimum, an item
 //!   lacking the field meets the clause, `(F<=max or -has:F)` — no
@@ -652,7 +656,7 @@ struct StatRead {
     named: String,
     bounded: bool,
     /// The weight as the site sent it, read in a weighted group alone and
-    /// there by [`weights`], before anything else of the group is decided.
+    /// there by [`weights`], where `Translator::group` orders it.
     weight: Option<Json>,
 }
 
@@ -2291,13 +2295,14 @@ impl Translator<'_> {
             let landed = self.nothing(Self::bare(vec![group_key.clone()]), min, max)?;
             return self.emptied(&at, &site, landed, reads);
         }
-        // a weighted group that can match something has its weights read
-        // once, before its presence branch and its bound: one refused is
-        // the group unsupported, bounded or not. The weights are those of
-        // the enabled filters that read; a filter whose own bound is
-        // malformed is reported for that bound, as before. A group whose
-        // own bounds run backwards matched nothing above, whatever its
-        // filters hold, their weights among them
+        // the order a weighted group is decided in, stated here alone: a
+        // group with no enabled filter has its note above; one whose own
+        // bounds run backwards matches nothing above, whatever its filters
+        // hold, their weights among them; then the weights are read, once,
+        // before the presence branch and the bound, and one refused is the
+        // group unsupported, bounded or not. The weights are those of the
+        // enabled filters that read; a filter whose own bound is malformed
+        // is reported for that bound, as before
         let weights = if matches!(kind, "weight" | "weight2") {
             match weights(&active) {
                 Ok(weights) => weights,
@@ -2816,14 +2821,16 @@ const HALF: Number = Number::Float(0.5);
 
 /// A weighted group's weights, in order, of the enabled filters that read
 /// (a filter whose own bound is malformed is reported for that bound, and
-/// its weight is not read), read once, before the group's presence
-/// branch and its bound, in a group whose own bounds do not run
-/// backwards: a weight the site leaves blank is 1 (T52); one of 0 or
-/// below is refused, what the site makes of it unasked, and one outside
-/// the weight's rule (`exact::WEIGHT_RULE`), by its whole digits or its
-/// decimals, is refused. The literal is read by the weight's rule alone,
-/// never the number's first. A refusal names the filter by its text
-/// (#421), and is the group unsupported.
+/// its weight is not read), read once, where `Translator::group` orders
+/// it: a weight the site leaves blank is 1 (T52); one of 0 or below is
+/// refused, what the site makes of it unasked, and one outside the
+/// weight's rule (`exact::WEIGHT_RULE`), by its whole digits or its
+/// decimals, is refused. The rule is of the number the pasted search's
+/// JSON decodes to, its literal as `serde_json` prints it: a literal with
+/// more digits than a number holds is read as the number it rounds to
+/// before this sees it (#484). That literal is read by the weight's rule
+/// alone, never the number's first. A refusal names the filter by its
+/// text (#421), and is the group unsupported.
 fn weights(filters: &[&StatRead]) -> Result<Vec<Number>, String> {
     filters
         .iter()
