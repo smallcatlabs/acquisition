@@ -448,13 +448,13 @@ impl Frontend {
             Act::FirstRead { username } => (
                 "",
                 "makes it",
-                format!("acq policy --account {}", shell.quoted(username)),
+                policy_line(shell, username),
                 " (showing the account's sync policy makes each of its files that is missing)",
             ),
             Act::ShowPolicy { username } => (
                 "",
                 "shows the account's sync policy",
-                format!("acq policy --account {}", shell.quoted(username)),
+                policy_line(shell, username),
                 ", whose answer is the policy stored, which names its leagues, or where none \
                  is stored the line that writes a first one",
             ),
@@ -464,6 +464,22 @@ impl Frontend {
             self.command_in(shell, &command)
         )
     }
+}
+
+/// `acq policy` as `account`, the one line [`Act::FirstRead`] and
+/// [`Act::ShowPolicy`] print, each word quoted for `shell`: the account
+/// through [`option_words`], so a name that opens with a hyphen is the
+/// option's value and never a flag.
+fn policy_line(shell: Shell, account: &str) -> String {
+    [
+        vec!["acq".to_string(), "policy".into()],
+        option_words("--account", account),
+    ]
+    .concat()
+    .iter()
+    .map(|w| shell.quoted(w))
+    .collect::<Vec<_>>()
+    .join(" ")
 }
 
 /// The sync policy a first `acq policy set` printed for a person writes:

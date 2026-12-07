@@ -709,6 +709,9 @@ fn c147_the_printed_start_command_names_the_default_world_too() {
     // Windows, `ACQ_PROVIDER=ggg …` here
     let shell = Shell::of_environment();
     let root_text = default_root().display().to_string();
+    // an account whose name opens with a hyphen is its option's value in
+    // one word, never a flag of the line
+    let hyphened = format!("acq policy {}", shell.quoted("--account=-Alice"));
     for (act, command) in [
         (
             acquisition_verbs::frontend::Act::StartDaemon,
@@ -726,6 +729,14 @@ fn c147_the_printed_start_command_names_the_default_world_too() {
         (
             acquisition_verbs::frontend::Act::ShowPolicy { username: "Alice" },
             "acq policy --account Alice",
+        ),
+        (
+            acquisition_verbs::frontend::Act::FirstRead { username: "-Alice" },
+            hyphened.as_str(),
+        ),
+        (
+            acquisition_verbs::frontend::Act::ShowPolicy { username: "-Alice" },
+            hyphened.as_str(),
         ),
     ] {
         let said = real.act(act);
