@@ -25,8 +25,11 @@
 //! --describe` prints it. The search's parser is the one authority on
 //! what a term is, and the table's test asks it to bind each row. A
 //! person's free text never enters a text that is parsed: words become a
-//! value of the tree, and the query box is parsed whole and joined as a
-//! tree.
+//! value of the tree, a range's numbers are read before its term is made,
+//! and the query box is parsed whole and joined as a tree. An own range
+//! bounds its value as the site's ranged filters bound theirs
+//! (`trade::translate::between`), so a pair that runs backwards matches
+//! nothing and says so as theirs does.
 //!
 //! **An input's text is read as its kind, in one place, before anything
 //! is translated** (`read`). A number box's text is a number the
@@ -92,6 +95,11 @@ pub enum Asks {
     /// Any, Yes or No. Yes means the term, No the not of it, Any
     /// nothing.
     Flag(&'static str),
+    /// A minimum and a maximum, each a number. It means the value named
+    /// between them, as a ranged filter of the site bounds its value:
+    /// `>=min`, `<=max`, `=min..max`, and no term where neither holds a
+    /// text; a pair that runs backwards matches nothing.
+    Range(&'static str),
     /// The search's own language, as typed.
     Query,
     /// A filter of the trade site. It means what the translation makes
@@ -112,7 +120,8 @@ pub struct Input {
     /// site line's name, a dot and the key.
     pub name: String,
     /// The key of the site filter's value it fills: `option`, `min`,
-    /// `max`, a socket word's. None for an own line's one input.
+    /// `max`, a socket word's; an own range's `min` or `max`. None for an
+    /// own line's one input.
     pub key: Option<&'static str>,
     pub takes: Takes,
 }
@@ -171,6 +180,12 @@ pub static OWN: &[Own] = &[
         label: "Query",
         heading: None,
         asks: Asks::Query,
+    },
+    Own {
+        name: "cdps",
+        label: "Chaos DPS",
+        heading: Some("Weapon Filters"),
+        asks: Asks::Range("pseudo.cdps"),
     },
     Own {
         name: "priced",
@@ -328,27 +343,40 @@ pub fn made(capture: &str, own: &'static [Own]) -> Vec<Group> {
         }
     }
     for row in own {
+        let one = |takes: Takes| {
+            vec![Input {
+                name: row.name.to_string(),
+                key: None,
+                takes,
+            }]
+        };
         let line = Line {
             name: row.name.to_string(),
             label: row.label.to_string(),
             asks: row.asks.clone(),
-            inputs: vec![Input {
-                name: row.name.to_string(),
-                key: None,
-                takes: match &row.asks {
-                    Asks::Words(_) | Asks::Site { .. } => Takes::Text,
-                    Asks::Query => Takes::Query,
-                    Asks::Flag(_) => Takes::OneOf(
-                        [("", "Any"), (YES, "Yes"), (NO, "No")]
-                            .into_iter()
-                            .map(|(value, label)| Choice {
-                                value: value.to_string(),
-                                label: label.to_string(),
-                            })
-                            .collect(),
-                    ),
-                },
-            }],
+            inputs: match &row.asks {
+                Asks::Words(_) | Asks::Site { .. } => one(Takes::Text),
+                Asks::Query => one(Takes::Query),
+                Asks::Flag(_) => one(Takes::OneOf(
+                    [("", "Any"), (YES, "Yes"), (NO, "No")]
+                        .into_iter()
+                        .map(|(value, label)| Choice {
+                            value: value.to_string(),
+                            label: label.to_string(),
+                        })
+                        .collect(),
+                )),
+                // a site filter's range keys, so its inputs are named and
+                // drawn as a site range's are
+                Asks::Range(_) => [MIN, MAX]
+                    .into_iter()
+                    .map(|key| Input {
+                        name: format!("{}.{key}", row.name),
+                        key: Some(key),
+                        takes: Takes::Number,
+                    })
+                    .collect(),
+            },
         };
         let heading = row.heading.map(str::to_string);
         match groups.iter_mut().find(|group| group.title == heading) {
@@ -391,10 +419,14 @@ fn keys(filter: &CapturedFilter) -> Vec<(&'static str, Takes)> {
         keys.extend(SOCKET_WORDS.iter().map(|word| (word.key, Takes::Number)));
     }
     if filter.min_max {
-        keys.extend([("min", Takes::Number), ("max", Takes::Number)]);
+        keys.extend([(MIN, Takes::Number), (MAX, Takes::Number)]);
     }
     keys
 }
+
+/// The keys of a range's two numbers, a site filter's and an own line's.
+const MIN: &str = "min";
+const MAX: &str = "max";
 
 /// The input of that name, with its line and its group, where the form
 /// has one.
@@ -549,7 +581,10 @@ pub struct Refusal {
 /// trimmed. Each own line that holds a text adds a tree, in the form's
 /// order: an [`Asks::Words`] line one term, any of its fields holding
 /// the text; an [`Asks::Flag`] line its term's tree at [`YES`] and the
-/// not of it at [`NO`].
+/// not of it at [`NO`]; an [`Asks::Range`] line its value between the
+/// numbers it holds, as the search makes a site range's term
+/// (`trade::translate::between`): a pair that runs backwards is
+/// `false()`, and the line is told what the site's line would be told.
 ///
 /// The site lines and the stat lines add one tree together. Each site
 /// line that holds a text is written into the site's query object at
@@ -633,6 +668,44 @@ pub fn fold(texts: &Texts, stats: &Stats) -> Folded {
                 match acquisition_search::parse(term) {
                     Ok(tree) if negated => trees.push(Node::Not(Box::new(tree))),
                     Ok(tree) => trees.push(tree),
+                    Err(error) => refuse(error),
+                }
+            }
+            Asks::Range(value) => {
+                let (mut min, mut max) = (None, None);
+                for input in &line.inputs {
+                    let text = texts.get(&input.name).trim();
+                    if text.is_empty() {
+                        continue;
+                    }
+                    let read = match read(&input.name, &input.takes, text) {
+                        Ok(_) => number(text),
+                        Err(slip) => {
+                            slipped.get_or_insert(slip);
+                            continue;
+                        }
+                    };
+                    // an own range's inputs are its two keys alone (`made`)
+                    match input.key {
+                        Some(MIN) => min = read,
+                        Some(MAX) => max = read,
+                        _ => {}
+                    }
+                }
+                match acquisition_search::trade::translate::between(value, min, max) {
+                    Ok(None) => {}
+                    Ok(Some(between)) => {
+                        if !between.notes.is_empty() {
+                            told.insert(
+                                line.name.clone(),
+                                Told {
+                                    runs: true,
+                                    words: between.notes,
+                                },
+                            );
+                        }
+                        trees.push(between.node);
+                    }
                     Err(error) => refuse(error),
                 }
             }

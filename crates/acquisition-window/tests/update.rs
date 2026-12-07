@@ -225,6 +225,7 @@ fn a_text_an_input_cannot_read_as_its_kind_stops_the_search_naming_that_input() 
             "misc_filters.ilvl.min",
             "Item Level min",
         ),
+        ("an own range's box", json!([]), "cdps.max", "Chaos DPS max"),
         (
             "a stat's min",
             stat("and"),

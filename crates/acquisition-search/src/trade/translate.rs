@@ -1029,6 +1029,62 @@ fn inverted(min: Option<Number>, max: Option<Number>) -> bool {
     matches!((min, max), (Some(a), Some(b)) if a.as_f64() > b.as_f64())
 }
 
+/// The catalogue's row `key`, which a key the translation names has.
+fn row_in<'a>(catalogue: &'a Catalogue, key: &str) -> Result<&'a Row, LanguageError> {
+    catalogue
+        .row(key)
+        .ok_or_else(|| trade(format!("the trade catalogue has no row `{key}`")))
+}
+
+/// What the report says of a pair that runs backwards, after its row's
+/// sentence: the pair.
+fn backwards(min: Option<Number>, max: Option<Number>) -> String {
+    let n = |b: Option<Number>| b.map(print::number_text).unwrap_or_default();
+    format!("its minimum {} is above its maximum {}", n(min), n(max))
+}
+
+/// A value bounded by a pair as a ranged filter of the site bounds the
+/// value its row lands (`{bounds}`, `inverted`), for a ranged line that
+/// is no filter of the site, a window's own, so that it bounds as the
+/// site's lines do.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Between {
+    /// The term, bound: `field>=min`, `field<=max` or `field=min..max`,
+    /// and `false()` where the pair runs backwards.
+    pub node: Node,
+    /// What the report would say of the clause: nothing, or, where the
+    /// pair runs backwards, `query.inverted`'s sentence and the pair.
+    pub notes: Vec<String>,
+}
+
+/// `field` between `min` and `max` ([`Between`]): none where the pair has
+/// neither. The term is the text `{bounds}` writes after the field,
+/// parsed and bound as a clause's is, so a field the language does not
+/// bind is its error; a catalogue that does not load is a trade error.
+pub fn between(
+    field: &str,
+    min: Option<Number>,
+    max: Option<Number>,
+) -> Result<Option<Between>, LanguageError> {
+    if inverted(min, max) {
+        let catalogue = catalogue::catalogue().map_err(|e| trade(e.to_string()))?;
+        let mut notes: Vec<String> = row_in(catalogue, INVERTED)?.says.iter().cloned().collect();
+        notes.push(backwards(min, max));
+        return Ok(Some(Between {
+            node: Node::Const(false),
+            notes,
+        }));
+    }
+    let Some(bounds) = bounds(min, max) else {
+        return Ok(None);
+    };
+    let query = bind::parse_query(&format!("{field}{bounds}"))?;
+    Ok(Some(Between {
+        node: query.tree().clone(),
+        notes: Vec::new(),
+    }))
+}
+
 /// One display of a stat, as a line's group names it: its template, a
 /// number its text writes as a digit a `#` of it like any other
 /// (`stat.text.numbers`: a written digit is a number of the line), and the
@@ -1188,9 +1244,7 @@ pub fn stat_value_keys(kind: &str) -> &'static [&'static str] {
 
 impl Translator<'_> {
     fn row(&self, key: &str) -> Result<&Row, LanguageError> {
-        self.catalogue
-            .row(key)
-            .ok_or_else(|| trade(format!("the trade catalogue has no row `{key}`")))
+        row_in(self.catalogue, key)
     }
 
     fn note_of(&self, key: &str) -> Result<Vec<String>, LanguageError> {
@@ -1215,14 +1269,9 @@ impl Translator<'_> {
             notes: mut kept_notes,
             ..
         } = kept;
-        let n = |b: Option<Number>| b.map(print::number_text).unwrap_or_default();
         kept_notes.extend(self.note_of(INVERTED)?);
         let mut notes = kept_notes;
-        notes.push(format!(
-            "its minimum {} is above its maximum {}",
-            n(min),
-            n(max)
-        ));
+        notes.push(backwards(min, max));
         rows.push(INVERTED.to_string());
         Ok(Landed {
             status,

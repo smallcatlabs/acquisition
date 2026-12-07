@@ -407,6 +407,78 @@ fn the_vaal_filter_is_the_vaal_mark_not_the_name() {
     sat("a vaal gem, and not");
 }
 
+/// A ranged line that is no filter of the site bounds its value as the
+/// site's ranged filters do (`translate::between`): on the site's
+/// Elemental DPS, for each pair — a minimum, a maximum, both, both
+/// backwards, both equal — the term `between` makes is the one the
+/// translation writes of the filter, and its notes the clause's but the
+/// filter's own sentence; neither is no term.
+#[test]
+fn a_ranged_line_of_its_own_bounds_its_value_as_a_site_filter_does() {
+    use acquisition_search::trade::translate::between;
+    use acquisition_search::tree::Number;
+    let pairs = [
+        (Some(50), None, "pseudo.edps>=50"),
+        (None, Some(80), "pseudo.edps<=80"),
+        (Some(50), Some(80), "pseudo.edps=50..80"),
+        (Some(80), Some(50), "false()"),
+        (Some(50), Some(50), "pseudo.edps=50..50"),
+    ];
+    for (min, max, term) in pairs {
+        let mut value = serde_json::Map::new();
+        value.extend(min.map(|n| ("min".to_string(), json!(n))));
+        value.extend(max.map(|n| ("max".to_string(), json!(n))));
+        let site = translate(
+            &decode_json(
+                &json!({ "query": { "filters": { "weapon_filters": { "filters": {
+                "edps": value } } } } }),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let made = between("pseudo.edps", min.map(Number::Int), max.map(Number::Int))
+            .unwrap()
+            .unwrap();
+        assert_eq!(print(&made.node), term);
+        assert_eq!(print(&made.node), site.text, "{min:?} {max:?}");
+        // the filter's own sentence aside, which a line of no row has not
+        let says = acquisition_search::trade::catalogue::catalogue()
+            .unwrap()
+            .row("weapon_filters.edps")
+            .unwrap()
+            .says
+            .clone();
+        let notes: Vec<&String> = site.clauses[0]
+            .notes
+            .iter()
+            .filter(|note| Some(*note) != says.as_ref())
+            .collect();
+        assert_eq!(
+            made.notes.iter().collect::<Vec<_>>(),
+            notes,
+            "{min:?} {max:?}"
+        );
+    }
+    // the backwards pair's words, whole
+    let made = between(
+        "pseudo.cdps",
+        Some(Number::Int(200)),
+        Some(Number::Float(100.5)),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        made.notes,
+        [
+            "A minimum above its maximum matches nothing on the site, so it matches nothing here.",
+            "its minimum 200 is above its maximum 100.5",
+        ]
+    );
+    assert_eq!(between("pseudo.cdps", None, None).unwrap(), None);
+    // a value the language does not bind is its error
+    assert!(between("pseudo.nothing", Some(Number::Int(1)), None).is_err());
+}
+
 /// One fixture: its text, scope, statuses and fidelity, the guard, and
 /// its items asked the text.
 fn worked_by_hand(case: &Case) {

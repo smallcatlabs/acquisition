@@ -394,6 +394,17 @@ const MEANS: &[(&[(&str, &str)], &str)] = &[
         &[("query", "ilvl>=80 or ilvl<=2"), ("enchanted", "false")],
         "-line(source=enchant) (ilvl>=80 or ilvl<=2)",
     ),
+    // a range's minimum, its maximum, and both, read as a number box reads
+    (&[("cdps.min", "100")], "pseudo.cdps>=100"),
+    (&[("cdps.max", " 2,5 ")], "pseudo.cdps<=2.5"),
+    (
+        &[("cdps.min", "100"), ("cdps.max", "200")],
+        "pseudo.cdps=100..200",
+    ),
+    (
+        &[("cdps.min", "100"), ("cdps.max", "100")],
+        "pseudo.cdps=100..100",
+    ),
 ];
 
 #[test]
@@ -412,13 +423,15 @@ fn the_fold_makes_of_the_own_lines_the_query_their_rows_mean() {
 #[test]
 fn every_own_line_means_a_query_the_search_binds() {
     for row in OWN {
-        let text = match row.asks {
-            Asks::Words(_) => "2",
-            Asks::Flag(_) => YES,
-            Asks::Query => "ilvl>=1",
+        let min = format!("{}.min", row.name);
+        let (input, text) = match row.asks {
+            Asks::Words(_) => (row.name, "2"),
+            Asks::Flag(_) => (row.name, YES),
+            Asks::Query => (row.name, "ilvl>=1"),
+            Asks::Range(_) => (min.as_str(), "2"),
             Asks::Site { .. } => panic!("{}: an own line is no site filter", row.name),
         };
-        let folded = form(&[(row.name, text)]);
+        let folded = form(&[(input, text)]);
         assert!(folded.told.is_empty(), "{}", row.name);
         let meant = folded
             .meant
@@ -427,6 +440,105 @@ fn every_own_line_means_a_query_the_search_binds() {
         acquisition_search::parse_query(meant.text())
             .unwrap_or_else(|e| panic!("{}: {} does not bind: {e}", row.name, meant.text()));
     }
+}
+
+/// An own range is drawn as a site range is, two number boxes named by
+/// its line's name and `min` and `max`, and means its value between what
+/// they hold as the site's ranged filters mean theirs: one bound, both,
+/// nothing for none, and a pair that runs backwards `false()`, its line
+/// told what a site line holding that pair is told. A text either box
+/// cannot read as a number is a slip naming that box, the other read as
+/// it is alone. Chaos DPS is one, under Weapon Filters after the site's
+/// lines.
+#[test]
+fn an_own_range_bounds_its_value_as_a_site_range_does() {
+    let mut ranges = 0;
+    for row in OWN {
+        let Asks::Range(value) = row.asks else {
+            continue;
+        };
+        ranges += 1;
+        let (min, max) = (format!("{}.min", row.name), format!("{}.max", row.name));
+        let means = |texts: &[(&str, &str)]| {
+            let folded = form(texts);
+            let meant = folded
+                .meant
+                .unwrap_or_else(|refusal| panic!("{texts:?}: {refusal:?}"));
+            (meant.text().to_string(), folded.told)
+        };
+        let none = BTreeMap::new();
+        assert_eq!(means(&[]), (String::new(), none.clone()), "{}", row.name);
+        assert_eq!(
+            means(&[(&min, "100")]),
+            (printed(&format!("{value}>=100")), none.clone())
+        );
+        assert_eq!(
+            means(&[(&max, "200")]),
+            (printed(&format!("{value}<=200")), none.clone())
+        );
+        assert_eq!(
+            means(&[(&min, "100"), (&max, "200")]),
+            (printed(&format!("{value}=100..200")), none.clone())
+        );
+        // backwards: nothing, told as a site range holding the pair is
+        let (text, told) = means(&[(&min, "200"), (&max, "100")]);
+        assert_eq!(text, "false()");
+        let site = form(&[
+            ("misc_filters.ilvl.min", "200"),
+            ("misc_filters.ilvl.max", "100"),
+        ]);
+        assert_eq!(site.meant.unwrap().text(), "false()");
+        assert_eq!(
+            told,
+            BTreeMap::from([(row.name.to_string(), site.told["misc_filters.ilvl"].clone())])
+        );
+        assert_eq!(
+            told[row.name],
+            Told {
+                runs: true,
+                words: vec![
+                    "A minimum above its maximum matches nothing on the site, so it matches nothing here."
+                        .to_string(),
+                    "its minimum 200 is above its maximum 100".to_string(),
+                ],
+            }
+        );
+        // a slip in either box names it, the other read as it is alone
+        for (slipped, other, alone) in [
+            (&min, &max, format!("{value}<=200")),
+            (&max, &min, format!("{value}>=200")),
+        ] {
+            for slip in ["abc", "-", "1,000", "1e999", "12345678901"] {
+                let folded = form(&[(slipped, slip), (other, "200")]);
+                assert_eq!(folded.meant.unwrap_err().input, *slipped, "{slip:?}");
+                assert!(folded.told.is_empty(), "{slipped} {slip:?}");
+            }
+            assert_eq!(means(&[(other, "200")]).0, printed(&alone));
+        }
+    }
+    assert!(ranges > 0);
+    // Chaos DPS, as drawn: the last line of Weapon Filters, two numbers
+    let form = opened_form();
+    let weapons = form
+        .iter()
+        .find(|group| group.title.as_deref() == Some("Weapon Filters"))
+        .unwrap();
+    let last = weapons.lines.last().unwrap();
+    let drawn: Vec<(&str, Option<&str>, Control)> = last
+        .inputs
+        .iter()
+        .map(|input| (input.name.as_str(), input.part, input.control))
+        .collect();
+    assert_eq!(
+        (last.label.as_str(), drawn),
+        (
+            "Chaos DPS",
+            vec![
+                ("cdps.min", Some("min"), Control::Number),
+                ("cdps.max", Some("max"), Control::Number),
+            ]
+        )
+    );
 }
 
 #[test]
