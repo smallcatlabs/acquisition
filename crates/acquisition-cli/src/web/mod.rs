@@ -599,16 +599,9 @@ pub(crate) async fn web(account: Option<String>, no_browser: bool, json: bool) -
     // as `auth` does: `--json` changes what is printed, never whether the
     // browser opens; stdout under `--json` is the one document
     if !no_browser {
-        let opened = acquisition_loopback::open_browser(&url);
+        let started = acquisition_loopback::open_browser(&url);
         if !json {
-            println!(
-                "({} Ctrl-C stops the server)",
-                if opened {
-                    "opened in your browser;"
-                } else {
-                    "open it in your browser;"
-                }
-            );
+            println!("{}", handed_words(started));
             std::io::stdout().flush().ok();
         }
     }
@@ -4427,9 +4420,35 @@ async fn count_script() -> Response {
         .into_response()
 }
 
+/// What `acq web` says after handing its address to the browser opener:
+/// that it was handed, never that a page opened, since the opener
+/// starting is all that is known, and the address printed above it is the
+/// way by hand.
+fn handed_words(started: bool) -> &'static str {
+    if started {
+        "(asked your system to open it in your default browser; if no page appears, open the address above yourself; Ctrl-C stops the server)"
+    } else {
+        "(no browser could be started: open the address above in your browser; Ctrl-C stops the server)"
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The server says it handed its address to the system to open, never
+    /// that a page opened, and either way says to open the address above
+    /// where no page appears, and how it stops (#408).
+    #[test]
+    fn the_server_says_it_asked_for_a_browser_never_that_one_opened() {
+        let (started, failed) = (handed_words(true), handed_words(false));
+        assert!(started.contains("asked your system"), "{started}");
+        for words in [started, failed] {
+            assert!(!words.contains("opened"), "{words}");
+            assert!(words.contains("open the address above"), "{words}");
+            assert!(words.contains("Ctrl-C stops the server"), "{words}");
+        }
+    }
 
     /// A way on to the language round-trips through the link a page
     /// writes: its names as fields, read back as the route reads them

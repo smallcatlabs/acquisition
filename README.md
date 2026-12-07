@@ -92,7 +92,7 @@ session. From source: `cargo build --release`.
 ## Log in
 
 ```sh
-acq auth   # opens GGG's login page in your browser; --no-browser prints the link
+acq auth   # prints GGG's login link and asks your system to open it in your browser; --no-browser prints it alone
 acq auth status   # who is logged in, and whether the keyring holds the login
 ```
 

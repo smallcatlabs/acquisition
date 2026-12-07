@@ -16,9 +16,9 @@
 //! every page that came has left and none has come within [`GRACE`],
 //! and then ends the browser it started ([`Presence`]). The profile is removed as the
 //! program ends, so no launch leaves one, and none is ever the person's
-//! own. With no browser found it opens the default browser
-//! (`acquisition_loopback::open_browser`), says so, and serves until
-//! Ctrl-C.
+//! own. With no browser found it asks the system to open the default
+//! browser (`acquisition_loopback::open_browser`), says it asked, and
+//! serves until Ctrl-C.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -156,6 +156,21 @@ impl Opener {
     }
 }
 
+/// What the program says after handing its address to the default
+/// browser's opener, no browser found where it looks: that it was handed,
+/// never that a window opened, since the opener starting is all that is
+/// known, and the address printed above it is the way by hand.
+fn handed_words(started: bool) -> &'static str {
+    if started {
+        "(no browser was found where this program looks, so it asked your system to open \
+         the window in your default browser; if no page appears, open the address above \
+         yourself; Ctrl-C stops the window's server)"
+    } else {
+        "(no browser was found where this program looks and none could be started: open \
+         the address above in your browser; Ctrl-C stops the window's server)"
+    }
+}
+
 /// Print `line` on stdout at once: a launcher reads the URL as it comes.
 fn say(line: &str) {
     println!("{line}");
@@ -175,14 +190,7 @@ pub async fn serve(app: Guarded, url: &str, opener: Opener, presence: Presence) 
             app.serve(ctrl_c).await?;
         }
         Opener::Default => {
-            let words = if acquisition_loopback::open_browser(url) {
-                "(no browser was found where this program looks, so the window opened in your \
-                 default browser; Ctrl-C stops its server)"
-            } else {
-                "(no browser was found where this program looks and none could be opened: \
-                 open that address in your browser; Ctrl-C stops the window's server)"
-            };
-            say(words);
+            say(handed_words(acquisition_loopback::open_browser(url)));
             app.serve(ctrl_c).await?;
         }
         Opener::App(browser) => {
@@ -329,6 +337,29 @@ impl Profile {
             eprintln!(
                 "acq-desktop: the window's browser profile {} could not be removed: {e}",
                 self.0.display()
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// With no browser found, the program says it handed its address to
+    /// the system to open, never that a window opened, and either way says
+    /// to open the address above where no page appears, and how it stops
+    /// (#408).
+    #[test]
+    fn the_window_says_it_asked_for_a_browser_never_that_one_opened() {
+        let (started, failed) = (handed_words(true), handed_words(false));
+        assert!(started.contains("asked your system"), "{started}");
+        for words in [started, failed] {
+            assert!(!words.contains("opened"), "{words}");
+            assert!(words.contains("open the address above"), "{words}");
+            assert!(
+                words.contains("Ctrl-C stops the window's server"),
+                "{words}"
             );
         }
     }

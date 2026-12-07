@@ -254,8 +254,12 @@ async fn no_such_page() -> Response {
     refused(StatusCode::NOT_FOUND, "no such page")
 }
 
-/// Open `url` in the user's default browser by the command
-/// [`browser_opener`] gives for this system: whether the opener started.
+/// Hand `url` to the system's opener for the user's default browser, the
+/// command [`browser_opener`] gives for this system: whether the opener
+/// started. `true` says the address was handed on, never that a page
+/// opened: an opener can start where no browser can, as in a session with
+/// no desktop, so a caller prints the address before it calls and says it
+/// asked, not that the page is open.
 pub fn open_browser(url: &str) -> bool {
     browser_opener(std::env::consts::OS, url)
         .stdout(std::process::Stdio::null())

@@ -38,8 +38,11 @@ pub(crate) async fn login(cx: &Ctx, no_browser: bool, json: bool) -> Result<()> 
     } else {
         println!("To log in, open:\n\n  {url}\n");
     }
-    if !no_browser && open_browser(&url) && !json {
-        println!("(opened in your browser)");
+    if !no_browser {
+        let started = open_browser(&url);
+        if !json {
+            println!("{}", handed_words(started));
+        }
     }
     if !json {
         println!("waiting for login to complete...");
@@ -146,9 +149,33 @@ fn auth_text(status: &Response) -> Result<String> {
     Ok(out)
 }
 
+/// What a login says after handing its link to the browser opener: that
+/// it was handed, never that a page opened, since the opener starting is
+/// all that is known, and the link printed above it is the way by hand.
+fn handed_words(started: bool) -> &'static str {
+    if started {
+        "(asked your system to open it in your default browser; if no page appears, open the link above yourself)"
+    } else {
+        "(no browser could be started: open the link above in your browser)"
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A login says it handed its link to the system to open, never that a
+    /// page opened, and either way says to open the link above where no
+    /// page appears (#408).
+    #[test]
+    fn a_login_says_it_asked_for_a_browser_never_that_one_opened() {
+        let (started, failed) = (handed_words(true), handed_words(false));
+        assert!(started.contains("asked your system"), "{started}");
+        for words in [started, failed] {
+            assert!(!words.contains("opened"), "{words}");
+            assert!(words.contains("open the link above"), "{words}");
+        }
+    }
 
     /// `auth status` while the daemon's start restores its sessions from
     /// the keyring: no session yet, and the text says the restore is
