@@ -457,29 +457,63 @@ impl Unwritable {
     }
 }
 
-/// Whether a file stands at `path`: `false` only for a path that is
-/// certainly not there, the one case a door may make a file in or call a
-/// file missing. Anything else that is no file is an error that says what
-/// was found: a directory or another thing standing there, or a path that
-/// could not be looked at, of which nothing is known. So what stands in a
-/// file's place is never taken for an absent file, which a writing door
-/// would try to make and a refusal would tell a person to make way for.
-/// The look every door onto a facts file takes ([`FactsFile`],
-/// [`FactsWriter::open`]), and a frontend's before it opens a file
-/// read-only.
-pub fn file_stands(path: &Path) -> Result<bool> {
+/// What stands at a path, by the store's one look ([`stands_at`]).
+pub(crate) enum Stands {
+    /// Nothing: no entry has the name.
+    Nothing,
+    /// A file.
+    File,
+    /// Something that is no file, said as what the path is: "is a
+    /// directory".
+    NoFile(&'static str),
+    /// The path could not be looked at, so nothing is known of it.
+    Unknown(std::io::Error),
+}
+
+/// The store's one look at a path. [`Stands::Nothing`] only where no
+/// entry has the name: a link whose target is missing is an entry, and
+/// what opens the name to make a file would make the link's target.
+pub(crate) fn stands_at(path: &Path) -> Stands {
+    use std::io::ErrorKind::NotFound;
     match std::fs::metadata(path) {
-        Ok(found) if found.is_file() => Ok(true),
-        Ok(found) if found.is_dir() => anyhow::bail!(
-            "{} is a directory, where a file of this store belongs; it was left as found",
+        Ok(found) if found.is_file() => Stands::File,
+        Ok(found) if found.is_dir() => Stands::NoFile("is a directory"),
+        Ok(_) => Stands::NoFile("is not a file"),
+        // nothing where the name leads: the name itself, without
+        // following it
+        Err(e) if e.kind() == NotFound => match std::fs::symlink_metadata(path) {
+            Ok(found) if found.file_type().is_symlink() => Stands::NoFile("is a link to nothing"),
+            Err(e) if e.kind() == NotFound => Stands::Nothing,
+            // an entry made between the two looks, or one that cannot
+            // be read: not known
+            Ok(_) => Stands::Unknown(e),
+            Err(e) => Stands::Unknown(e),
+        },
+        Err(e) => Stands::Unknown(e),
+    }
+}
+
+/// Whether a file stands at `path`: `false` only for a name with nothing
+/// at it, the one case a door may make a file in or call a file missing.
+/// Anything else that is no file is an error that says what was found: a
+/// directory, a link whose target is missing or another thing standing
+/// there, or a path that could not be looked at, of which nothing is
+/// known. So what stands in a file's place is never taken for an absent
+/// file, which a writing door would try to make and a refusal would tell
+/// a person to make way for. The look every door onto a file of the
+/// store takes: the facts' ([`FactsFile`], [`FactsWriter::open`]), the
+/// intent's and the user file's read-only openers, a frontend's before
+/// it opens a file read-only, and a lock's where its file would not open
+/// ([`world::Lock::acquire`]).
+pub fn file_stands(path: &Path) -> Result<bool> {
+    match stands_at(path) {
+        Stands::File => Ok(true),
+        Stands::Nothing => Ok(false),
+        Stands::NoFile(what) => anyhow::bail!(
+            "{} {what}, where a file of this store belongs; it was left as found",
             path.display()
         ),
-        Ok(_) => anyhow::bail!(
-            "{} is not a file, where a file of this store belongs; it was left as found",
-            path.display()
-        ),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(e) => anyhow::bail!(
+        Stands::Unknown(e) => anyhow::bail!(
             "{} could not be looked at ({e}), so whether a file of this store stands there is not known; nothing was read or made there",
             path.display()
         ),

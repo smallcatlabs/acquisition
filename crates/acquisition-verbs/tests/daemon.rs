@@ -1508,6 +1508,9 @@ enum Found {
     Newer,
     /// A directory where the file belongs: no file, and not absent.
     Directory,
+    /// A link whose target is missing: something at the name, and no
+    /// file. Planted on Unix alone, where a test may make a link.
+    LinkToNothing,
 }
 
 /// Who holds the world when the facts are asked for.
@@ -1544,7 +1547,7 @@ enum Answer {
 /// C193's table of the facts read through `Account::facts()`: a state of
 /// the file, and the answer under no holder, under this build's daemon,
 /// and under the world lock held alone.
-const FACTS_TABLE: [(Found, [Answer; 3]); 8] = {
+const FACTS_TABLE: [(Found, [Answer; 3]); 9] = {
     use Answer::{Held, Made, Migrated, Read, Writer};
     [
         (Found::Absent, [Made, Made, Held(FactsWrite::Make)]),
@@ -1564,6 +1567,7 @@ const FACTS_TABLE: [(Found, [Answer; 3]); 8] = {
         (Found::Current, [Read; 3]),
         (Found::Newer, [Writer("newer than this build's"); 3]),
         (Found::Directory, [Writer("is a directory"); 3]),
+        (Found::LinkToNothing, [Writer("is a link to nothing"); 3]),
     ]
 };
 
@@ -1579,6 +1583,7 @@ fn read_only_says(found: Found) -> Option<&'static str> {
         Found::Current => None,
         Found::Newer => Some("newer than this build's version"),
         Found::Directory => Some("is a directory"),
+        Found::LinkToNothing => Some("is a link to nothing"),
     }
 }
 
@@ -1595,8 +1600,9 @@ fn read_only_says(found: Found) -> Option<&'static str> {
 /// and whose `next` names both ways on, the daemon's stop first; and the
 /// file is as found, an absent one absent. A file the writer refuses is
 /// refused in the writer's words whoever holds the world, and so is what
-/// stands there and is no file, a directory, which no door takes for an
-/// absent file: no holder is named for it and nothing is made. The read-only
+/// stands there and is no file, a directory or a link whose target is
+/// missing, which no door takes for an absent file: no holder is named
+/// for it and nothing is made, the link's target least of all. The read-only
 /// doors (`open_read_only`, `facts_read`) answer each state as they did
 /// before there was a writing door, under every holder, and change
 /// nothing. No row starts a daemon or ends the test's own.
@@ -1629,6 +1635,7 @@ async fn c193_the_facts_are_read_made_migrated_or_refused_by_what_the_file_is_an
     };
     drop(acquisition_store::FactsWriter::open(&path).unwrap());
     let current = version();
+    let nowhere = path.with_file_name("nowhere.db");
     let plant = |found: Found| {
         for file in acquisition_store::backup::sqlite_files(&path) {
             let _ = std::fs::remove_file(file);
@@ -1653,9 +1660,17 @@ async fn c193_the_facts_are_read_made_migrated_or_refused_by_what_the_file_is_an
             Found::Current => stamped(current),
             Found::Newer => stamped(current + 1),
             Found::Directory => std::fs::create_dir(&path).unwrap(),
+            Found::LinkToNothing => {
+                #[cfg(unix)]
+                std::os::unix::fs::symlink(&nowhere, &path).unwrap();
+            }
         }
     };
     let bytes = || std::fs::read(&path).ok();
+    let is_link = || {
+        path.symlink_metadata()
+            .is_ok_and(|found| found.file_type().is_symlink())
+    };
     let world = World::observe().expect("the session's world");
     let root = world.name();
 
@@ -1676,6 +1691,9 @@ async fn c193_the_facts_are_read_made_migrated_or_refused_by_what_the_file_is_an
         };
         for (found, answers) in FACTS_TABLE {
             let row = format!("{found:?} under {holder:?}");
+            if found == Found::LinkToNothing && !cfg!(unix) {
+                continue;
+            }
 
             plant(found);
             let before = bytes();
@@ -1719,6 +1737,8 @@ async fn c193_the_facts_are_read_made_migrated_or_refused_by_what_the_file_is_an
                     assert!(fault.to_string().contains(says), "{row}: {fault}");
                     assert_eq!(after, before, "{row}: a refused file changed");
                     assert_eq!(path.is_dir(), found == Found::Directory, "{row}");
+                    assert_eq!(is_link(), found == Found::LinkToNothing, "{row}");
+                    assert!(!nowhere.exists(), "{row}: a link's target was made");
                 }
                 Answer::Held(write) => {
                     let fault = answered.err().unwrap_or_else(|| panic!("{row}: read"));

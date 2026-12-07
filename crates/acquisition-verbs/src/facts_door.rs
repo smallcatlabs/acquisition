@@ -71,7 +71,7 @@
 //!   targets a world).
 
 use acquisition_protocol::CONTRACT_REVISION;
-use acquisition_store::world::{BuildLock, Lock, LockError, World};
+use acquisition_store::world::{BuildLock, Lock, NotTaken, World};
 use acquisition_store::{Behind, FactsFile, FactsWriter};
 
 use crate::fault::{FactsWrite, Fault};
@@ -106,17 +106,19 @@ pub fn make_current(account: &Account) -> Result<(), Fault> {
     let world = World::observe_at(&account.frontend.root).map_err(|e| unwritten(&e))?;
     let _held = match Lock::acquire(&world.lock_path()) {
         Ok(held) => Some(held),
-        Err(e) if e.io.is_some() => return Err(unwritten(&e)),
-        // this build's daemon holds the world: its open and this one
-        // serialize under SQLite's lock, and make the same file
-        Err(_)
-            if world
-                .build_lock_path(CONTRACT_REVISION)
-                .is_some_and(|build| BuildLock::held(&build)) =>
-        {
-            None
-        }
-        Err(e) => return Err(held(account, write, &e)),
+        Err(e) => match e.why {
+            NotTaken::Unopened { .. } => return Err(unwritten(&e)),
+            // this build's daemon holds the world: its open and this one
+            // serialize under SQLite's lock, and make the same file
+            NotTaken::Held { .. }
+                if world
+                    .build_lock_path(CONTRACT_REVISION)
+                    .is_some_and(|build| BuildLock::held(&build)) =>
+            {
+                None
+            }
+            NotTaken::Held { holder } => return Err(held(account, write, holder)),
+        },
     };
     FactsWriter::open(&path).map(drop).map_err(Fault::Unopened)
 }
@@ -128,21 +130,23 @@ pub fn make_current(account: &Account) -> Result<(), Fault> {
 pub fn rebuild(account: &Account) -> anyhow::Result<usize> {
     let world = World::observe_at(&account.frontend.root)
         .map_err(|e| anyhow::anyhow!("{e}; nothing was rebuilt"))?;
-    let _held = Lock::acquire(&world.lock_path()).map_err(|e| match e.io {
-        Some(_) => anyhow::anyhow!("{e}; nothing was rebuilt"),
-        None => held(account, FactsWrite::Rebuild, &e).into(),
+    let _held = Lock::acquire(&world.lock_path()).map_err(|e| match e.why {
+        NotTaken::Unopened { .. } => anyhow::anyhow!("{e}; nothing was rebuilt"),
+        NotTaken::Held { holder } => held(account, FactsWrite::Rebuild, holder).into(),
     })?;
     let mut facts = FactsWriter::open(&account.facts_path()).map_err(Fault::Unopened)?;
     facts.rebuild()
 }
 
-/// The refusal of `write` on `account`'s facts in a world `lock` says
-/// another holds: the one maker of a [`Fault::Held`], the restore's too.
-pub(crate) fn held(account: &Account, write: FactsWrite, lock: &LockError) -> Fault {
+/// The refusal of `write` on `account`'s facts in a world whose lock was
+/// found held (`NotTaken::Held`, by `holder` where it wrote its pid): the
+/// one maker of a [`Fault::Held`], the restore's too. A lock that could
+/// not be tried has no holder, and is never this fault.
+pub(crate) fn held(account: &Account, write: FactsWrite, holder: Option<u32>) -> Fault {
     Fault::Held {
         write,
         username: account.username().to_string(),
-        holder: lock.holder,
+        holder,
         next: account.frontend.act(Act::FreeStore),
     }
 }

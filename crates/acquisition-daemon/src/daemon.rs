@@ -127,7 +127,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use acquisition_store::jobs::{JobDb, JobRow, ListedJob, Retention};
-use acquisition_store::world::{BuildLock, Lock, World, app_runtime_dir};
+use acquisition_store::world::{BuildLock, Lock, NotTaken, World, app_runtime_dir};
 use acquisition_store::{Endpoint, FactsBinding, FactsWriter, Index};
 use anyhow::Result;
 use serde_json::{Value, json};

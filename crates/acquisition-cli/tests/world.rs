@@ -141,15 +141,16 @@ fn wait_stopped(base: &Path, store: &str, env: &[(&str, &str)]) {
 
 /// C83, C6: a second daemon on the same world refuses to start, naming
 /// the holder by pid and the lock by path, in its stderr and in the
-/// world's log; the first daemon is untouched.
+/// world's log; the first daemon is untouched. The words of a held lock
+/// are said only where the lock was found held: a daemon whose world's
+/// lock could not be opened says that cause and names no holder.
 #[test]
 fn c83_a_second_daemon_on_the_same_world_refuses_naming_the_holder() {
     let scratch = scratch("lock");
     let base = &scratch.0;
     let (_first, pid) = start_daemon(base, "store", &[]);
-    let lock = base
-        .join("store")
-        .canonicalize()
+    // the lock by the path a report spells it at, as a person types it
+    let lock = acquisition_store::world::canonical(&base.join("store"))
         .unwrap()
         .join("daemon.lock");
     assert!(lock.is_file(), "the world lock file exists");
@@ -183,8 +184,12 @@ fn c83_a_second_daemon_on_the_same_world_refuses_naming_the_holder() {
         // what the lock shows of its holder and no more: a daemon, or a
         // command that writes the store
         stderr.contains("another process holds this world")
-            && stderr.contains(&format!("is held by another process (pid {pid})"))
-            && stderr.contains("daemon.lock")
+            // the lock's own sentence whole: this world's lock by its
+            // path, joined to its holder's pid
+            && stderr.contains(&format!(
+                "{} is held by another process (pid {pid})",
+                lock.display()
+            ))
             && stderr.contains("it is a daemon, or a command that writes the store")
             && stderr.contains("a daemon starts beside neither")
             // both ways on, in no frontend's words
@@ -249,6 +254,30 @@ fn c83_a_second_daemon_on_the_same_world_refuses_naming_the_holder() {
     );
     let out = acq(base, "store", &["daemon", "stop", "--json"]);
     assert!(out.status.success(), "{out:?}");
+
+    // A world whose lock could not be opened, no one holding it (a
+    // directory stands at the lock's path): refused for that cause, with
+    // what stands there, and with no holder and no holder's remedy, since
+    // no daemon stopped and no command finished would free it.
+    let blocked = base.join("blocked");
+    std::fs::create_dir_all(blocked.join("daemon.lock")).unwrap();
+    let (status, stderr) = refused_daemon(daemon_command(base, "blocked"));
+    assert!(!status.success(), "a daemon started: {stderr}");
+    for said in ["could not take the lock", "daemon.lock", "is a directory"] {
+        assert!(stderr.contains(said), "{said:?} is not in: {stderr}");
+    }
+    for unsaid in [
+        "another process",
+        "is held",
+        "if a daemon is running",
+        "let the command finish",
+    ] {
+        assert!(!stderr.contains(unsaid), "{unsaid:?} is in: {stderr}");
+    }
+    assert!(
+        blocked.join("daemon.lock").is_dir(),
+        "the directory is gone"
+    );
 }
 
 /// C6 (the job queue persists; retired, its rule and reason at
@@ -710,7 +739,14 @@ fn the_offline_reset_holds_the_world_lock() {
         said.contains(&format!("(pid {})", std::process::id())),
         "{said}"
     );
-    for unsaid in ["daemon.lock", "a daemon took"] {
+    // and no promise of what the command does when run again, which
+    // depends on what it then finds
+    for unsaid in [
+        "daemon.lock",
+        "a daemon took",
+        "it asks",
+        "clears the halt itself",
+    ] {
         assert!(!said.contains(unsaid), "{unsaid:?} is in: {said}");
     }
     golden(file!(), "world_lock_held", &t);

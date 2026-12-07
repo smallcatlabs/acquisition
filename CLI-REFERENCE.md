@@ -327,7 +327,7 @@ Options:
 ```text
 Re-extract derived columns from each item's own JSON, and drop what searches kept of the items.
 
-Refused while a daemon runs on the store (`acq daemon stop` first), and nothing is rebuilt: it rewrites every item row at once, and a daemon's write of a fetch already made would wait behind it, and can fail when its wait for the file runs out.
+Refused while a daemon, or another command that writes the store, holds it (a daemon is stopped with `acq daemon stop`, another command is let finish), and nothing is rebuilt: it rewrites every item row at once, and a daemon's write of a fetch already made would wait behind it, and can fail when its wait for the file runs out.
 
 Usage: acq store rebuild [OPTIONS]
 
@@ -361,7 +361,7 @@ Options:
 ```text
 Put back from a backup each file the store lacks, naming each that stands.
 
-Everything is checked before anything is written: the manifest, that the backup is this account's, and each file, sound and holding what the manifest counts. A file the store holds stands, and is named, never overwritten: it stands while it or its `-wal` or `-shm` does, and is moved aside, all three, before it can be restored; run again, a restore puts back what is still lacking. Refused while a daemon runs on the store (`acq daemon stop` first). A store whose files are all gone: log in (`acq auth`), `acq daemon stop`, move aside the facts file the login made with its `-wal` and `-shm` (the answer names them), then restore. `--json` is the document: `restored`, `standing` with what to move aside, `absent` (what the backup holds none of) and the `manifest`.
+Everything is checked before anything is written: the manifest, that the backup is this account's, and each file, sound and holding what the manifest counts. A file the store holds stands, and is named, never overwritten: it stands while it or its `-wal` or `-shm` does, and is moved aside, all three, before it can be restored; run again, a restore puts back what is still lacking. Refused while a daemon, or another command that writes the store, holds it (a daemon is stopped with `acq daemon stop`, another command is let finish). A store whose files are all gone: log in (`acq auth`), `acq daemon stop`, move aside the facts file the login made with its `-wal` and `-shm` (the answer names them), then restore. `--json` is the document: `restored`, `standing` with what to move aside, `absent` (what the backup holds none of) and the `manifest`.
 
 Usage: acq store restore [OPTIONS] <DIR>
 

@@ -279,7 +279,7 @@ async fn c193_a_started_daemon_holds_its_builds_lock_and_another_builds_file_is_
         "a file no build made was touched"
     );
     let world_lock = Lock::acquire(&world.lock_path()).expect_err("the world lock, held");
-    assert_eq!(world_lock.holder, Some(daemon.id()), "{world_lock}");
+    assert_eq!(world_lock.holder(), Some(daemon.id()), "{world_lock}");
 
     Client::stop_any().await.expect("stop").expect("a daemon");
     daemon.wait_exit(HANG);

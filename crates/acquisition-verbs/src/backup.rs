@@ -54,7 +54,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use acquisition_store::backup::{FactsCopy, standing};
-use acquisition_store::world::{Lock, World};
+use acquisition_store::world::{Lock, NotTaken, World};
 use acquisition_store::{
     Annotations, BUYOUT_KIND, SAVED_SEARCH_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
     SYNC_POLICY_SCOPE, Store, User, annotations_path, user_path,
@@ -421,9 +421,11 @@ pub fn restore(account: &Account, dir: &Path, now: i64) -> anyhow::Result<Restor
             format!("there is no store to restore into: {e}; log in first, then restore"),
         )
     })?;
-    let _held = Lock::acquire(&world.lock_path()).map_err(|e| match e.io {
-        Some(_) => anyhow::anyhow!("{e}; nothing was restored"),
-        None => crate::facts_door::held(account, FactsWrite::Restore, &e).into(),
+    let _held = Lock::acquire(&world.lock_path()).map_err(|e| match e.why {
+        NotTaken::Unopened { .. } => anyhow::anyhow!("{e}; nothing was restored"),
+        NotTaken::Held { holder } => {
+            crate::facts_door::held(account, FactsWrite::Restore, holder).into()
+        }
     })?;
     let manifest = read_manifest(dir)?;
     if manifest.account.uuid != uuid {

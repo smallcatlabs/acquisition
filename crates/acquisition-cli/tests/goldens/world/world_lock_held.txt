@@ -6,5 +6,5 @@ $ acq daemon reset-tripwire
 # holds "nothing was cleared"
 # holds "run `acq daemon reset-tripwire` again"
 --- stderr
-Error: this store is held by another process (pid <pid>), a daemon or a command that writes the store (a restore, a rebuild, a reset, or one making or migrating an account's file), and the reset clears a halt on disk only where none runs; nothing was cleared — run `acq daemon reset-tripwire` again: it asks a daemon that is running, and clears the halt itself once the other command has finished
+Error: this store is held by another process (pid <pid>), a daemon or a command that writes the store (a restore, a rebuild, a reset, or one making or migrating an account's file), and the reset clears a halt on disk only where none runs; nothing was cleared — run `acq daemon reset-tripwire` again
 --- exit 1

@@ -956,26 +956,55 @@ pub struct Lock {
     path: PathBuf,
 }
 
-/// The lock is held by another process, or could not be taken.
+/// The lock at `path` was not taken, and why.
 #[derive(Debug, Clone)]
 pub struct LockError {
     pub path: PathBuf,
-    /// The pid the holder wrote, when the file could be read and parsed.
-    pub holder: Option<u32>,
-    /// An I/O failure other than the lock being held.
-    pub io: Option<String>,
+    pub why: NotTaken,
+}
+
+/// Why a lock was not taken: the one telling of a lock another holds
+/// from a lock that could not be tried. A caller's words follow it: what
+/// is said of a holder, and a remedy that frees the lock from one, only
+/// for [`NotTaken::Held`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotTaken {
+    /// Another process holds it: the pid it wrote, when the file could
+    /// be read and parsed.
+    Held { holder: Option<u32> },
+    /// The lock's file could not be opened or locked, for a cause that
+    /// is no holder: what stands at the path where that is no file (the
+    /// store's one look, [`crate::file_stands`]), and the system's error.
+    Unopened { cause: String },
+}
+
+impl LockError {
+    /// The holder's pid, where the lock was found held and its holder
+    /// had written one.
+    pub fn holder(&self) -> Option<u32> {
+        match self.why {
+            NotTaken::Held { holder } => holder,
+            NotTaken::Unopened { .. } => None,
+        }
+    }
 }
 
 impl std::fmt::Display for LockError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match (&self.io, self.holder) {
-            (Some(io), _) => write!(f, "could not take the lock {}: {io}", self.path.display()),
-            (None, Some(pid)) => write!(
+        match &self.why {
+            NotTaken::Unopened { cause } => {
+                write!(
+                    f,
+                    "could not take the lock {}: {cause}",
+                    self.path.display()
+                )
+            }
+            NotTaken::Held { holder: Some(pid) } => write!(
                 f,
                 "{} is held by another process (pid {pid})",
                 self.path.display()
             ),
-            (None, None) => write!(
+            NotTaken::Held { holder: None } => write!(
                 f,
                 "{} is held by another process (its pid is not recorded yet)",
                 self.path.display()
@@ -1009,13 +1038,18 @@ impl Lock {
             .ok()
     }
 
-    /// Take the lock at `path` (created if missing), or say who holds it.
-    /// Never blocks.
+    /// Take the lock at `path` (created if missing), or say why it was
+    /// not taken: who holds it, or what kept its file from being opened
+    /// or locked ([`NotTaken`]). Never blocks.
     pub fn acquire(path: &Path) -> Result<Lock, LockError> {
         let io_error = |e: std::io::Error| LockError {
             path: path.to_path_buf(),
-            holder: None,
-            io: Some(e.to_string()),
+            why: NotTaken::Unopened {
+                cause: match crate::stands_at(path) {
+                    crate::Stands::NoFile(what) => format!("it {what} ({e})"),
+                    _ => e.to_string(),
+                },
+            },
         };
         let mut file = OpenOptions::new()
             .read(true)
@@ -1036,8 +1070,7 @@ impl Lock {
                 };
                 return Err(LockError {
                     path: path.to_path_buf(),
-                    holder,
-                    io: None,
+                    why: NotTaken::Held { holder },
                 });
             }
             Err(TryLockError::Error(e)) => return Err(io_error(e)),

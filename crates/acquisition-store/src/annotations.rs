@@ -801,14 +801,25 @@ impl Annotations {
     /// is the handle's, unverified: the caller that addresses a file by an
     /// account holds it to that account.
     pub fn open_read_only_at(path: &Path) -> Result<Annotations, AnnotationError> {
-        if !path.is_file() {
-            return Err(AnnotationError::Io(std::io::Error::new(
-                std::io::ErrorKind::NotFound,
-                format!(
-                    "no annotation file at {}: a read-only open never creates one",
-                    path.display()
-                ),
-            )));
+        // the store's one look: only a name with nothing at it is an
+        // absent file, and what stands there and is no file is said as
+        // what it is
+        match crate::file_stands(path) {
+            Ok(true) => {}
+            Ok(false) => {
+                return Err(AnnotationError::Io(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    format!(
+                        "no annotation file at {}: a read-only open never creates one",
+                        path.display()
+                    ),
+                )));
+            }
+            Err(found) => {
+                return Err(AnnotationError::Io(std::io::Error::other(format!(
+                    "{found:#}"
+                ))));
+            }
         }
         let conn = Connection::open_with_flags(
             path,

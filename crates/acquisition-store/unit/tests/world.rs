@@ -49,7 +49,8 @@ fn c83_a_world_is_a_canonical_root_and_its_paths_derive_from_it() {
 }
 
 /// C83: the world lock is exclusive and names its holder; it is
-/// released when the `Lock` is dropped, however that happens.
+/// released when the `Lock` is dropped, however that happens. A lock
+/// that could not be tried is another answer than a lock that is held.
 #[test]
 fn c83_the_lock_is_exclusive_and_names_its_holder() {
     let temp = tempfile::tempdir().unwrap();
@@ -70,11 +71,31 @@ fn c83_the_lock_is_exclusive_and_names_its_holder() {
     // its words reach a person in a second daemon's refusal to start,
     // where `acquisition-cli/tests/world.rs` holds them
     let err = Lock::acquire(&path).unwrap_err();
-    assert_eq!(err.holder, Some(std::process::id()), "{err}");
-    assert!(err.io.is_none(), "{err}");
+    let holder = Some(std::process::id());
+    assert_eq!(err.why, NotTaken::Held { holder }, "{err}");
+    assert_eq!(err.holder(), holder, "{err}");
     drop(held);
     let again = Lock::acquire(&path).expect("released on drop");
     drop(again);
+
+    // A lock whose file cannot be opened is no held lock: a directory at
+    // its path is told apart by the error's type, says what stands there
+    // with the system's cause, and names no holder.
+    let folder = base.join("folder.lock");
+    std::fs::create_dir(&folder).unwrap();
+    let err = Lock::acquire(&folder).unwrap_err();
+    assert!(matches!(err.why, NotTaken::Unopened { .. }), "{err}");
+    assert_eq!(err.holder(), None);
+    let words = err.to_string();
+    for said in [
+        "could not take the lock",
+        folder.to_str().unwrap(),
+        "it is a directory (",
+    ] {
+        assert!(words.contains(said), "{said:?} is not in: {words}");
+    }
+    assert!(!words.contains("held"), "{words}");
+    assert!(folder.is_dir());
 }
 
 /// C193 (a frontend reads the facts through a type that cannot write

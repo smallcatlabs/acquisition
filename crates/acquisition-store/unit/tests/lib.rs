@@ -2891,10 +2891,11 @@ fn c124_a_read_only_open_reads_a_current_file_and_writes_nothing() {
 /// either; one behind is refused by the read-only door, as found, and
 /// made current by the writer; one the writer refuses it refuses in the
 /// look's own refusal's words, as found, and the read-only door refuses
-/// it too. Only a path that is certainly not there is an absent file:
-/// what stands there and is no file, and a path that could not be looked
-/// at, is refused by the look and by both openers in the look's words,
-/// which say what was found, and nothing is made there.
+/// it too. Only a name with nothing at it is an absent file: what stands
+/// there and is no file (a directory, a link whose target is missing),
+/// and a path that could not be looked at, is refused by the look and by
+/// both openers in the look's words, which say what was found, and
+/// nothing is made there.
 #[test]
 fn c193_the_look_says_what_a_file_is_and_both_openers_do_as_it_says() {
     let temp = tempfile::tempdir().unwrap();
@@ -2988,6 +2989,15 @@ fn c193_the_look_says_what_a_file_is_and_both_openers_do_as_it_says() {
         let below_a_file = dir.join("current.db").join("below.db");
         no_files.push((below_a_file, "could not be looked at"));
     }
+    // a link whose target is not there: something stands at the name,
+    // and a door that took it for an absent file would make the target
+    #[cfg(unix)]
+    let link = {
+        let link = dir.join("link.db");
+        std::os::unix::fs::symlink(dir.join("nowhere.db"), &link).unwrap();
+        no_files.push((link.clone(), "is a link to nothing"));
+        link
+    };
     // a path under a directory this user cannot search; a superuser can
     // search any, and has no such path
     #[cfg(unix)]
@@ -3027,6 +3037,12 @@ fn c193_the_look_says_what_a_file_is_and_both_openers_do_as_it_says() {
         assert_eq!(written.expect_err(&name), look, "the writer at {name}");
     }
     assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
+    #[cfg(unix)]
+    {
+        let found = link.symlink_metadata().expect("the link");
+        assert!(found.file_type().is_symlink(), "the link was replaced");
+        assert!(!dir.join("nowhere.db").exists(), "a door made its target");
+    }
 }
 
 /// C137's shape for a knob the process owns: unless this process has

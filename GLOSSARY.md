@@ -37,7 +37,10 @@ that says "door" says which it means.
   frontend's writes of the facts go, a file made, migrated or rebuilt
   (`crates/acquisition-verbs/src/facts_door.rs`). It refuses a rebuild
   where anyone holds the world, and a file to be made or migrated where
-  any but this build's daemon does; it starts no daemon.
+  the holder is not known to be this build's daemon. A refusal says what
+  the world's lock shows of its holder, a daemon or another command that
+  writes the store, and both ways on: a daemon is stopped, another
+  command is let finish. It starts no daemon.
 - **the seat's logger** (the seat skill's "door"): the script a seat's
   blind agent issues every command through, which logs it and prints
   only the head of a long output.

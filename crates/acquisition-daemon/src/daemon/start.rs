@@ -389,7 +389,9 @@ pub async fn run() -> Result<()> {
 /// second daemon on this root, or a second real-mode daemon for this OS
 /// user whatever its root, refuses here naming the holder; so does a
 /// daemon started on a root a command that writes the store holds, which
-/// the world lock does not tell from a daemon.
+/// the world lock does not tell from a daemon. A lock that could not be
+/// opened or tried is refused for that cause, with no holder named
+/// (`NotTaken`, the lock's one telling of the two).
 ///
 /// C193 (a frontend reads the facts through a type that cannot write
 /// them, and its writes go through one door that refuses where a daemon
@@ -403,13 +405,18 @@ pub async fn run() -> Result<()> {
 /// the side that writes nothing. Holding the world, the daemon removes
 /// the lock files other builds left in it.
 fn take_locks(world: &World) -> Result<Locks> {
-    let world_lock = Lock::acquire(&world.lock_path()).map_err(|e| {
+    let world_lock = Lock::acquire(&world.lock_path()).map_err(|e| match e.why {
         // what the lock shows of its holder and no more, as a frontend's
         // refusals on the same lock say it in their crate's words
         // (`acquisition_verbs::fault::WorldHeld`)
-        anyhow::anyhow!(
+        NotTaken::Held { .. } => anyhow::anyhow!(
             "another process holds this world: {e} — it is a daemon, or a command that writes the store (a restore, a rebuild, a reset, or one making or migrating an account's file), and a daemon starts beside neither, so this one does not start: if a daemon is running, use it or stop it first; otherwise let the command finish"
-        )
+        ),
+        // no holder, so no holder's remedy: the cause, and what stands
+        // at the lock's path
+        NotTaken::Unopened { .. } => anyhow::anyhow!(
+            "{e}; a daemon runs only while it holds its world's lock, so this one does not start"
+        ),
     })?;
     let revision = acquisition_protocol::CONTRACT_REVISION;
     let without = "this daemon runs without it, and until it is stopped a frontend that has an account's facts file to make or to migrate refuses to";
@@ -430,10 +437,13 @@ fn take_locks(world: &World) -> Result<Locks> {
     let real_mode_lock = if ggg_mode() {
         let path = acquisition_store::world::real_mode_lock_path()
             .map_err(|e| anyhow::anyhow!("resolving the real-mode lock: {e}"))?;
-        Some(Lock::acquire(&path).map_err(|e| {
-            anyhow::anyhow!(
+        Some(Lock::acquire(&path).map_err(|e| match e.why {
+            NotTaken::Held { .. } => anyhow::anyhow!(
                 "another real-mode daemon is running for this OS user: {e} — one real-mode daemon per OS user, whatever its world; `acq daemon stop` it first"
-            )
+            ),
+            NotTaken::Unopened { .. } => anyhow::anyhow!(
+                "{e}; a real-mode daemon runs only while it holds its OS user's real-mode lock, so this one does not start"
+            ),
         })?)
     } else {
         None

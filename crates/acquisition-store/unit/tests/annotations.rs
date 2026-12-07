@@ -1370,10 +1370,27 @@ fn file_hash(path: &Path) -> Vec<u8> {
 fn c124_a_read_only_open_refuses_another_version_and_leaves_the_file_unchanged() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path().to_path_buf();
-    assert!(Annotations::open_read_only_for(&dir, "u-0").is_err());
+    let missing = Annotations::open_read_only_for(&dir, "u-0")
+        .err()
+        .expect("a missing file");
+    assert!(
+        missing.to_string().contains("no annotation file at"),
+        "{missing}"
+    );
     assert!(
         !annotations_path(&dir, "u-0").exists(),
         "a read-only open created the file"
+    );
+    // what stands there and is no file is no missing file: said as what
+    // it is, by the store's one look
+    std::fs::create_dir(annotations_path(&dir, "u-folder")).unwrap();
+    let folder = Annotations::open_read_only_for(&dir, "u-folder")
+        .err()
+        .expect("a directory");
+    let words = folder.to_string();
+    assert!(
+        words.contains("is a directory") && !words.contains("no annotation file at"),
+        "{words}"
     );
     for stamp in (1..SCHEMA_VERSION).chain([SCHEMA_VERSION + 1]) {
         let uuid = format!("u-{stamp}");
@@ -1627,6 +1644,14 @@ fn c167_the_user_opener_binds_no_uuid_and_the_account_opener_still_binds_its_own
     let dir = temp.path().to_path_buf();
     assert!(User::open_read_only_for(&dir).is_err());
     assert!(!user_path(&dir).exists(), "a read-only open created it");
+    // what stands there and is no file is refused as what it is by both
+    // openers, by the store's one look, and left
+    std::fs::create_dir(user_path(&dir)).unwrap();
+    for refused in [User::open_read_only_for(&dir), User::open_for(&dir)] {
+        let words = refused.err().expect("a directory").to_string();
+        assert!(words.contains("is a directory"), "{words}");
+    }
+    std::fs::remove_dir(user_path(&dir)).unwrap();
     let mut user = User::open_for(&dir).unwrap();
     assert_eq!(user.inner().uuid(), None);
     user.put::<SavedSearch>(

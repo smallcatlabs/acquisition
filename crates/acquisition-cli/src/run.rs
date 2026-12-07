@@ -9,7 +9,7 @@ use acquisition_client::client::{Client, DaemonError, Observed};
 use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{ErrorKind, KeyringOutcome, Request, Response};
 use acquisition_protocol::realm::Realm;
-use acquisition_store::world::{Lock, RailsState, World};
+use acquisition_store::world::{Lock, NotTaken, RailsState, World};
 use acquisition_verbs::jobs::result_live;
 use acquisition_verbs::{Account, DaemonReport, Fault, Frontend, Job, Jobs};
 use anyhow::{Result, bail};
@@ -728,21 +728,24 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                         // writes the store, in the words every refusal
                         // on that lock is written over (`WorldHeld`),
                         // and this command again is the way on under
-                        // either; a lock that could not be opened says
-                        // what failed.
+                        // either, with no word of what it will then
+                        // find; a lock that could not be tried says
+                        // what failed (`NotTaken`, the lock's telling
+                        // of the two).
                         let _lock = match &world {
-                            Some(world) => Some(Lock::acquire(&world.lock_path()).map_err(|e| {
-                                if e.io.is_some() {
-                                    anyhow::anyhow!("{e}; the reset cleared nothing")
-                                } else {
-                                    let held = acquisition_verbs::fault::WorldHeld {
-                                        holder: e.holder,
-                                    };
-                                    anyhow::anyhow!(
-                                        "this store is {held}, and the reset clears a halt on disk only where none runs; nothing was cleared — run `acq daemon reset-tripwire` again: it asks a daemon that is running, and clears the halt itself once the other command has finished"
-                                    )
-                                }
-                            })?),
+                            Some(world) => Some(Lock::acquire(&world.lock_path()).map_err(
+                                |e| match e.why {
+                                    NotTaken::Unopened { .. } => {
+                                        anyhow::anyhow!("{e}; the reset cleared nothing")
+                                    }
+                                    NotTaken::Held { holder } => {
+                                        let held = acquisition_verbs::fault::WorldHeld { holder };
+                                        anyhow::anyhow!(
+                                            "this store is {held}, and the reset clears a halt on disk only where none runs; nothing was cleared — run `acq daemon reset-tripwire` again"
+                                        )
+                                    }
+                                },
+                            )?),
                             None => None,
                         };
                         let cleared: Option<(std::path::PathBuf, bool)> = match world

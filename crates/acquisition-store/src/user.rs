@@ -60,10 +60,18 @@ const USER_STEM: &str = "user";
 
 /// A `user.db` at `path` holding an account's facts is refused; one that
 /// does not exist, or that read-only SQLite cannot open, is left to the
-/// opener, which creates the one and reports the other in its own words.
+/// opener, which creates the one and reports the other in its own words;
+/// and what stands there and is no file is refused as what it is, by
+/// the store's one look ([`crate::file_stands`]).
 fn refuse_account_facts(path: &Path) -> Result<(), AnnotationError> {
-    if !path.is_file() {
-        return Ok(());
+    match crate::file_stands(path) {
+        Ok(true) => {}
+        Ok(false) => return Ok(()),
+        Err(found) => {
+            return Err(AnnotationError::Io(std::io::Error::other(format!(
+                "{found:#}"
+            ))));
+        }
     }
     let Ok(conn) = rusqlite::Connection::open_with_flags(
         path,

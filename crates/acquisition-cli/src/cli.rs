@@ -840,10 +840,12 @@ pub(crate) enum StoreCmd {
     /// Re-extract derived columns from each item's own JSON, and drop
     /// what searches kept of the items.
     ///
-    /// Refused while a daemon runs on the store (`acq daemon stop` first),
-    /// and nothing is rebuilt: it rewrites every item row at once, and a
-    /// daemon's write of a fetch already made would wait behind it, and
-    /// can fail when its wait for the file runs out.
+    /// Refused while a daemon, or another command that writes the store,
+    /// holds it (a daemon is stopped with `acq daemon stop`, another
+    /// command is let finish), and nothing is rebuilt: it rewrites every
+    /// item row at once, and a daemon's write of a fetch already made
+    /// would wait behind it, and can fail when its wait for the file runs
+    /// out.
     Rebuild,
     /// Back the account up into a directory this makes: its facts with
     /// their history, its intent and the world's saved searches.
@@ -870,8 +872,10 @@ pub(crate) enum StoreCmd {
     /// manifest counts. A file the store holds stands, and is named, never
     /// overwritten: it stands while it or its `-wal` or `-shm` does, and
     /// is moved aside, all three, before it can be restored; run again, a
-    /// restore puts back what is still lacking. Refused while a daemon
-    /// runs on the store (`acq daemon stop` first). A store whose files
+    /// restore puts back what is still lacking. Refused while a daemon,
+    /// or another command that writes the store, holds it (a daemon is
+    /// stopped with `acq daemon stop`, another command is let finish). A
+    /// store whose files
     /// are all gone: log in (`acq auth`), `acq daemon stop`, move aside
     /// the facts file the login made with its `-wal` and `-shm` (the
     /// answer names them), then restore. `--json` is the document:
