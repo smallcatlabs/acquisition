@@ -710,6 +710,98 @@ fn the_offline_reset_holds_the_world_lock() {
     assert!(!current.exists());
 }
 
+/// C193 (a frontend's writes of the facts go through one door, which
+/// refuses where a daemon could be hurt), as a person at a terminal reads
+/// the door's two refusals: with the world lock held and no daemon of
+/// this build holding it, a read whose file is to be migrated first, and
+/// `store rebuild`. Each exits 1 with its kind and the line that stops a
+/// daemon in its document; the words are the golden's, the holder by its
+/// pid and no path; the file is left byte for byte; and with the world
+/// free the same rebuild runs.
+#[test]
+fn c193_a_read_and_a_rebuild_where_the_world_is_held_say_what_to_stop() {
+    use acquisition_store::index::account_path;
+    use acquisition_store::{Endpoint, FactsWriter, Index};
+    const USER: &str = "Alice#1234";
+    let scratch = scratch("facts-held");
+    let base = &scratch.0;
+    let mock = base.join("store").join("mock");
+    std::fs::create_dir_all(&mock).unwrap();
+    Index::load(&mock)
+        .unwrap()
+        .record_login(USER, "u-held", false, harness::now(), &[])
+        .unwrap();
+    let facts = account_path(&mock, USER);
+    FactsWriter::open(&facts)
+        .unwrap()
+        .record(
+            &Endpoint::Profile,
+            &serde_json::json!({}),
+            200,
+            &serde_json::json!({ "uuid": "u-held", "name": USER }),
+            harness::now(),
+        )
+        .unwrap();
+    // one version behind: a file this build migrates as it opens it
+    {
+        let raw = rusqlite::Connection::open(&facts).unwrap();
+        let version: i64 = raw
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        raw.pragma_update(None, "user_version", version - 1)
+            .unwrap();
+    }
+    let before = std::fs::read(&facts).unwrap();
+    let world = acquisition_store::world::World::observe_at(&base.join("store")).unwrap();
+    let held = acquisition_store::world::Lock::acquire(&world.lock_path()).unwrap();
+    for (leaf, kind) in [("status", "store"), ("rebuild", "refused")] {
+        let out = acq(base, "store", &["--account", USER, "store", leaf, "--json"]);
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        let doc = sole_json(&out);
+        assert_eq!(doc["kind"], kind, "{doc}");
+        assert!(
+            doc["next"].as_str().unwrap().contains("acq daemon stop"),
+            "{doc}"
+        );
+    }
+    let mut t = Transcript::new(base);
+    let refused = t.run(
+        &["--account", USER, "store", "status"],
+        &[
+            "the file of Alice#1234's items is in an older format",
+            "this store is held (pid ",
+            "the file was left as found",
+            "stop the daemon with `acq daemon stop`, or let the other command finish",
+        ],
+    );
+    // the pid is this test's own, the holder's: a golden normalises it,
+    // so it is asserted here; and no path leads
+    let said = String::from_utf8_lossy(&refused.stderr).into_owned();
+    assert!(
+        said.contains(&format!("(pid {})", std::process::id())),
+        "{said}"
+    );
+    assert!(!said.contains("daemon.lock"), "{said}");
+    t.run(
+        &["--account", USER, "store", "rebuild"],
+        &[
+            "this store is held by a daemon, or by another command that writes it (pid ",
+            "nothing was rebuilt",
+            "stop the daemon with `acq daemon stop`, then rebuild again",
+        ],
+    );
+    golden(file!(), "facts_under_a_held_world", &t);
+    assert_eq!(std::fs::read(&facts).unwrap(), before, "a refusal wrote");
+    drop(held);
+    let out = acq(base, "store", &["--account", USER, "store", "rebuild"]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        text(&out).contains("re-extracted columns for 0 items"),
+        "{out:?}"
+    );
+    assert_ne!(std::fs::read(&facts).unwrap(), before, "migrated as opened");
+}
+
 /// `path` at `mode` until this drops, then back at the mode it had, so
 /// the folder can go however the test ends. The daemon harness's
 /// `with_mode`, which this crate's tests cannot reach.

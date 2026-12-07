@@ -126,6 +126,13 @@ pub enum Act<'a> {
     /// Another daemon in this one's place: `world_matches` where it is
     /// this world's; `next` the person's line that stops it.
     ReplaceDaemon { world_matches: bool, next: &'a str },
+    /// A world held where `write` was to be done to an account's facts:
+    /// the daemon stopped, `next` the person's line that stops it, or,
+    /// for a file to be made or migrated, the other holder let finish.
+    FreeStore {
+        write: crate::fault::FactsWrite,
+        next: &'a str,
+    },
 }
 
 /// The spellings a surface supplies the one maker of a fault's words,
@@ -176,6 +183,13 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
         Fault::NotMadeYet { next, .. } => {
             format!("{fault}{}", spelling.act(&Act::MakeFile { next }))
         }
+        Fault::Held { write, next, .. } => format!(
+            "{fault}{}",
+            spelling.act(&Act::FreeStore {
+                write: *write,
+                next
+            })
+        ),
         Fault::NoSyncPolicy { username } => format!(
             "{fault} — declare one first{}",
             spelling.verb(&Verb::FirstPolicy {
@@ -321,7 +335,8 @@ pub fn remedy(fault: &Fault) -> Vec<Remedy> {
         Fault::NoAccounts { .. }
         | Fault::NoUuid { .. }
         | Fault::NoSession { .. }
-        | Fault::NotMadeYet { .. } => vec![Next],
+        | Fault::NotMadeYet { .. }
+        | Fault::Held { .. } => vec![Next],
         Fault::UnknownAccount { .. } => vec![Offer],
         Fault::AmbiguousAccount { .. } => vec![Offer, Words],
         Fault::NoSyncPolicy { .. } => vec![Words],
@@ -461,6 +476,18 @@ pub fn remedy_rows() -> Vec<Fault> {
             file: crate::fault::Unmade::Intent,
             next: "a person makes it from a terminal: `acq policy --account Alice#1234`".into(),
         },
+        Fault::Held {
+            write: crate::fault::FactsWrite::Migrate,
+            username: account.clone(),
+            holder: Some(4242),
+            next: "a person stops it from a terminal: `acq daemon stop`".into(),
+        },
+        Fault::Held {
+            write: crate::fault::FactsWrite::Rebuild,
+            username: account.clone(),
+            holder: None,
+            next: "a person stops it from a terminal: `acq daemon stop`".into(),
+        },
         Fault::NoSyncPolicy {
             username: account.clone(),
         },
@@ -537,6 +564,6 @@ mod tests {
     fn the_rows_hold_every_cause() {
         let causes: std::collections::HashSet<_> =
             remedy_rows().iter().map(std::mem::discriminant).collect();
-        assert_eq!(causes.len(), 24);
+        assert_eq!(causes.len(), 25);
     }
 }

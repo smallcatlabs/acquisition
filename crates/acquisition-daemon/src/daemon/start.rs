@@ -388,12 +388,32 @@ pub async fn run() -> Result<()> {
 /// released by the kernel however the process ends. A
 /// second daemon on this root, or a second real-mode daemon for this OS
 /// user whatever its root, refuses here naming the holder.
-fn take_locks(world: &World) -> Result<(Lock, Option<Lock>)> {
+///
+/// C193 (a frontend reads the facts through a type that cannot write
+/// them, and its writes go through one door that refuses where a daemon
+/// could be hurt): after the world lock, the lock named for this build
+/// ([`BuildLock`], by the contract revision), which says to a frontend's
+/// writing door that the daemon holding this world would make or migrate
+/// a facts file exactly as the frontend would. It is waited for a bounded
+/// instant, since a frontend's look holds it shared for a moment, and a
+/// daemon that cannot have it starts all the same, saying so in its log:
+/// a frontend then refuses to make or migrate a file beside this daemon,
+/// the side that writes nothing. Holding the world, the daemon removes
+/// the lock files other builds left in it.
+fn take_locks(world: &World) -> Result<Locks> {
     let world_lock = Lock::acquire(&world.lock_path()).map_err(|e| {
         anyhow::anyhow!(
             "another daemon holds this world: {e} — one daemon per world, so this one does not start: use the one running, or stop it first"
         )
     })?;
+    let build = world.build_lock_path(acquisition_protocol::CONTRACT_REVISION);
+    let build_lock = BuildLock::acquire(&build).map_err(|e| {
+        format!(
+            "the lock named for this build, {}, could not be had ({e}); this daemon runs without it, and until it is stopped a frontend that finds an account's facts file missing or in an older format refuses to make or migrate it",
+            build.display()
+        )
+    });
+    world.forget_other_builds(acquisition_protocol::CONTRACT_REVISION);
     // Per OS user, whatever the root: two live-test roots cannot make
     // two GGG gates (C31).
     let real_mode_lock = if ggg_mode() {
@@ -407,18 +427,31 @@ fn take_locks(world: &World) -> Result<(Lock, Option<Lock>)> {
     } else {
         None
     };
-    Ok((world_lock, real_mode_lock))
+    Ok(Locks {
+        _world: world_lock,
+        build: build_lock,
+        real_mode: real_mode_lock,
+    })
+}
+
+/// What [`take_locks`] took, held as long as the daemon runs: the world
+/// lock, the lock named for this build or why it could not be had (which
+/// the log says once it is open), and in real mode the real-mode lock.
+struct Locks {
+    _world: Lock,
+    build: std::result::Result<BuildLock, String>,
+    real_mode: Option<Lock>,
 }
 
 async fn run_with_log(
     world: World,
-    locks: (Lock, Option<Lock>),
+    locks: Locks,
     log_path: String,
     log: std::fs::File,
     signals: Signals,
 ) -> Result<()> {
     // The locks live here, as long as the daemon does.
-    let (_world_lock, real_mode_lock) = locks;
+    let real_mode_lock = &locks.real_mode;
     let provider_name = acquisition_protocol::provider::wanted();
     // The rendezvous (C112): the world's endpoint, derived from the world
     // and the user. On Unix a socket in the private per-user runtime
@@ -526,13 +559,16 @@ async fn run_with_log(
             "world: {} (lock {}{}) | log: {} | rails state: {}",
             world.name(),
             world.lock_path().display(),
-            match &real_mode_lock {
+            match real_mode_lock {
                 Some(lock) => format!("; real-mode lock {}", lock.path().display()),
                 None => String::new(),
             },
             log_path,
             rails_state.display(),
         ));
+        if let Err(why) = &locks.build {
+            daemon.log(why);
+        }
         if let Some(what) = journal_rotated {
             daemon.log(&format!("journal: {what}"));
         }

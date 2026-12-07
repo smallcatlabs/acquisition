@@ -32,6 +32,12 @@ that says "door" says which it means.
 - **the write gate** and **the read-only open**: the store's two ways
   in for intent, the one where an annotation is typed and refused, and
   the one that never migrates.
+- **the facts' writing door** (C193, a frontend reads the facts through
+  a type that cannot write them): the one module through which a
+  frontend's writes of the facts go, a file made, migrated or rebuilt
+  (`crates/acquisition-verbs/src/facts_door.rs`). It refuses a rebuild
+  where anyone holds the world, and a file to be made or migrated where
+  any but this build's daemon does; it starts no daemon.
 - **the seat's logger** (the seat skill's "door"): the script a seat's
   blind agent issues every command through, which logs it and prints
   only the head of a long output.

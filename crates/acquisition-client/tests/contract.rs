@@ -46,7 +46,7 @@ use acquisition_client::frame::{Frame, FrameReader};
 use acquisition_protocol::job::JobState;
 use acquisition_protocol::protocol::{ErrorKind, MAX_FRAME_BYTES, Request, Response};
 use acquisition_protocol::{CONTRACT_REVISION, VERSION};
-use acquisition_store::world::{Lock, World};
+use acquisition_store::world::{BuildLock, Lock, World};
 use harness::{
     HANG, acqd_built, compatible_client, every_job, indexed_id, login_in_process, open_list,
     session, start_daemon_in_process, wait_all_terminal,
@@ -241,6 +241,38 @@ async fn c85_the_daemon_identifies_itself_and_stops_across_a_contract_mismatch()
         !endpoint::exists(&session_socket()),
         "the socket is removed on exit"
     );
+}
+
+/// C193 (a frontend's writes of the facts go through one door, which
+/// refuses where a daemon could be hurt), the daemon's side of it: a
+/// started daemon holds the lock named for its build beside the world
+/// lock, which another process sees by a shared try, and has removed the
+/// lock file another build left in the world; gone, it holds neither.
+#[tokio::test]
+async fn c193_a_started_daemon_holds_its_builds_lock_and_another_builds_file_is_gone() {
+    let s = session("build-lock");
+    let world = World::observe().expect("the session's world");
+    let build = world.build_lock_path(CONTRACT_REVISION);
+    let another = world.build_lock_path("0000000000000000");
+    std::fs::write(&another, b"").expect("another build's lock file");
+    assert!(!BuildLock::held(&build), "held before any daemon started");
+
+    let mut daemon = start_daemon_in_process(&s, &acqd_built()).await;
+    assert!(
+        BuildLock::held(&build),
+        "the daemon does not hold its build's lock"
+    );
+    assert!(BuildLock::held(&build), "a look let the daemon's lock go");
+    assert!(
+        !another.exists(),
+        "another build's lock file is still there"
+    );
+    let world_lock = Lock::acquire(&world.lock_path()).expect_err("the world lock, held");
+    assert_eq!(world_lock.holder, Some(daemon.id()), "{world_lock}");
+
+    Client::stop_any().await.expect("stop").expect("a daemon");
+    daemon.wait_exit(HANG);
+    assert!(!BuildLock::held(&build), "held after its daemon had gone");
 }
 
 /// A scripted daemon of a future revision on the session's socket: answers

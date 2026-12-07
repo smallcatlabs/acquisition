@@ -35,6 +35,7 @@ use acquisition_protocol::protocol::ListState;
 use acquisition_protocol::realm::Realm;
 use acquisition_store::jobs::{JobDb, JobRow, daemon_db_path};
 use acquisition_store::world::{World, default_root, intended_root};
+use acquisition_verbs::fault::FactsWrite;
 use acquisition_verbs::jobs::{NO_RESULT, submit, wait};
 use acquisition_verbs::refresh::{quote, quote_within};
 use acquisition_verbs::{Apply, Fault, Frontend, Job, Opened};
@@ -1485,6 +1486,272 @@ async fn c152_a_journal_an_earlier_daemon_logged_is_redacted_by_this_shells_knob
     }
 }
 
+// ---- the facts' writing door (C193) ------------------------------------------
+
+/// What an account's facts file is when its facts are asked for: each
+/// state the store's one reading names (`acquisition_store::FactsFile`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Found {
+    /// No file stands.
+    Absent,
+    /// A file of no bytes: no stamp and no table.
+    Empty,
+    /// A table and no stamp.
+    Unstamped,
+    /// Stamped below the released format.
+    BelowFloor,
+    /// Stamped one version behind this build's.
+    Migratable,
+    /// Stamped at this build's version.
+    Current,
+    /// Stamped one version ahead.
+    Newer,
+}
+
+/// Who holds the world when the facts are asked for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Holder {
+    /// No one.
+    None,
+    /// A daemon of this build, started by the test: the world lock, and
+    /// the lock named for the build.
+    ThisBuildsDaemon,
+    /// The world lock alone, held by the test: as a daemon of another
+    /// build holds it, or a restore, a rebuild or a reset.
+    WorldLockAlone,
+}
+
+/// What `Account::facts()` answers, and so whether the file changed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Answer {
+    /// Read; the file's bytes as found.
+    Read,
+    /// Made, then read: a file at this build's version where none stood,
+    /// or over the empty one.
+    Made,
+    /// Migrated to this build's version, then read; its bytes changed.
+    Migrated,
+    /// Refused in the writer's words, which hold these; the file as
+    /// found.
+    Writer(&'static str),
+    /// Refused by the door for the world's holder; the file as found, an
+    /// absent one absent.
+    Held(FactsWrite),
+}
+
+/// C193's table of the facts read through `Account::facts()`: a state of
+/// the file, and the answer under no holder, under this build's daemon,
+/// and under the world lock held alone.
+const FACTS_TABLE: [(Found, [Answer; 3]); 7] = {
+    use Answer::{Held, Made, Migrated, Read, Writer};
+    [
+        (Found::Absent, [Made, Made, Held(FactsWrite::Make)]),
+        (Found::Empty, [Made, Made, Held(FactsWrite::Make)]),
+        (
+            Found::Unstamped,
+            [Writer("has content but no schema version"); 3],
+        ),
+        (
+            Found::BelowFloor,
+            [Writer("older than the released format"); 3],
+        ),
+        (
+            Found::Migratable,
+            [Migrated, Migrated, Held(FactsWrite::Migrate)],
+        ),
+        (Found::Current, [Read; 3]),
+        (Found::Newer, [Writer("newer than this build's"); 3]),
+    ]
+};
+
+/// What the read-only door says of each state, whoever holds the world:
+/// nothing of a current file, which it reads.
+fn read_only_says(found: Found) -> Option<&'static str> {
+    match found {
+        Found::Absent => Some("this store holds nothing fetched for Alice#1234"),
+        Found::Empty => Some("carries no schema version"),
+        Found::Unstamped => Some("has content but no schema version"),
+        Found::BelowFloor => Some("a development build wrote it"),
+        Found::Migratable => Some("a read-only open never migrates it"),
+        Found::Current => None,
+        Found::Newer => Some("newer than this build's version"),
+    }
+}
+
+/// C193 (a frontend reads the facts through a type that cannot write
+/// them, and its writes of them go through one door that refuses where a
+/// daemon could be hurt): [`FACTS_TABLE`], row by row under each holder.
+/// A current file is read under every holder, as found. A file to be
+/// made or migrated is, with no holder and beside this build's daemon,
+/// whose own open would do the same; under the world lock alone it is
+/// refused for the holder, by its pid and with the line that stops a
+/// daemon, in words that lead with no path and name no ruling, and the
+/// file is as found, an absent one absent. A file the writer refuses is
+/// refused in the writer's words whoever holds the world. The read-only
+/// doors (`open_read_only`, `facts_read`) answer each state as they did
+/// before there was a writing door, under every holder, and change
+/// nothing. No row starts a daemon or ends the test's own.
+#[tokio::test]
+async fn c193_the_facts_are_read_made_migrated_or_refused_by_what_the_file_is_and_who_holds_the_world()
+ {
+    use acquisition_store::world::Lock;
+    let s = session("facts-door");
+    let frontend = Frontend::agent("test").unwrap();
+    acquisition_store::Index::load(&frontend.dir())
+        .unwrap()
+        .record_login("Alice#1234", "u-door", false, 1, &[])
+        .unwrap();
+    let account = frontend.account(None).unwrap();
+    // the intent file made, so the read-only door's answer is the facts'
+    account
+        .set_policy(
+            &json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
+                { "tabs": "all", "max_age_seconds": 3600 } } } } }),
+            Expect::Create,
+            PolicyWrite::Replace,
+        )
+        .expect("the policy");
+    let path = account.facts_path();
+    let version = || -> i64 {
+        rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .unwrap()
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap()
+    };
+    drop(acquisition_store::FactsWriter::open(&path).unwrap());
+    let current = version();
+    let plant = |found: Found| {
+        for file in acquisition_store::backup::sqlite_files(&path) {
+            let _ = std::fs::remove_file(file);
+        }
+        let stamped = |stamp: i64| {
+            drop(acquisition_store::FactsWriter::open(&path).unwrap());
+            rusqlite::Connection::open(&path)
+                .unwrap()
+                .pragma_update(None, "user_version", stamp)
+                .unwrap();
+        };
+        match found {
+            Found::Absent => {}
+            Found::Empty => std::fs::write(&path, b"").unwrap(),
+            Found::Unstamped => rusqlite::Connection::open(&path)
+                .unwrap()
+                .execute_batch("CREATE TABLE tabs (id TEXT);")
+                .unwrap(),
+            Found::BelowFloor => stamped(7),
+            Found::Migratable => stamped(current - 1),
+            Found::Current => stamped(current),
+            Found::Newer => stamped(current + 1),
+        }
+    };
+    let bytes = || std::fs::read(&path).ok();
+    let world = World::observe().expect("the session's world");
+    let root = world.name();
+
+    for (column, holder) in [
+        (0, Holder::None),
+        (2, Holder::WorldLockAlone),
+        (1, Holder::ThisBuildsDaemon),
+    ] {
+        let lock = (holder == Holder::WorldLockAlone)
+            .then(|| Lock::acquire(&world.lock_path()).expect("the world lock"));
+        let daemon = match holder {
+            Holder::ThisBuildsDaemon => Some(start_daemon_in_process(&s, &acqd_built()).await),
+            _ => None,
+        };
+        let holder_pid = match &daemon {
+            Some(daemon) => daemon.id(),
+            None => std::process::id(),
+        };
+        for (found, answers) in FACTS_TABLE {
+            let row = format!("{found:?} under {holder:?}");
+
+            plant(found);
+            let before = bytes();
+            match (account.open_read_only(), read_only_says(found)) {
+                (Ok(_), None) => {}
+                (Err(fault), Some(says)) => {
+                    assert_eq!(fault.kind(), "store", "{row}: {fault}");
+                    assert!(fault.to_string().contains(says), "{row}: {fault}");
+                }
+                (Ok(_), Some(says)) => panic!("{row}: read, where the door said `{says}`"),
+                (Err(fault), None) => panic!("{row}: {fault}"),
+            }
+            assert_eq!(
+                account.facts_read().is_ok(),
+                found == Found::Current,
+                "{row}"
+            );
+            assert_eq!(bytes(), before, "{row}: a read-only door changed the file");
+
+            let answered = account.facts();
+            let after = bytes();
+            match answers[column] {
+                Answer::Read => {
+                    answered
+                        .unwrap_or_else(|fault| panic!("{row}: {fault}"))
+                        .status()
+                        .unwrap();
+                    assert_eq!(after, before, "{row}: a read changed the file");
+                }
+                Answer::Made | Answer::Migrated => {
+                    answered
+                        .unwrap_or_else(|fault| panic!("{row}: {fault}"))
+                        .status()
+                        .unwrap();
+                    assert_ne!(after, before, "{row}: nothing was made or migrated");
+                    assert_eq!(version(), current, "{row}");
+                }
+                Answer::Writer(says) => {
+                    let fault = answered.err().unwrap_or_else(|| panic!("{row}: read"));
+                    assert!(matches!(fault, Fault::Unopened(_)), "{row}: {fault:?}");
+                    assert!(fault.to_string().contains(says), "{row}: {fault}");
+                    assert_eq!(after, before, "{row}: a refused file changed");
+                }
+                Answer::Held(write) => {
+                    let fault = answered.err().unwrap_or_else(|| panic!("{row}: read"));
+                    assert!(
+                        matches!(&fault, Fault::Held { write: asked, holder, .. }
+                            if *asked == write && *holder == Some(holder_pid)),
+                        "{row}: {fault:?}"
+                    );
+                    assert_eq!(fault.kind(), "store", "{row}");
+                    let words = fault.to_string();
+                    let untouched = match write {
+                        FactsWrite::Migrate => "the file was left as found",
+                        _ => "none was made",
+                    };
+                    let pid = format!("(pid {holder_pid})");
+                    for said in [untouched, pid.as_str(), "Alice#1234", "a daemon of another"] {
+                        assert!(words.contains(said), "{row}: {said:?} is not in: {words}");
+                    }
+                    for unsaid in [root.as_str(), "daemon.lock", ".db", "C193"] {
+                        assert!(!words.contains(unsaid), "{row}: {unsaid:?} is in: {words}");
+                    }
+                    let fields = fault.fields();
+                    let next = fields["next"].as_str().unwrap();
+                    assert!(next.contains("acq daemon stop"), "{row}: {next}");
+                    assert_eq!(after, before, "{row}: a refusal changed the file");
+                    assert_eq!(path.exists(), found != Found::Absent, "{row}");
+                }
+            }
+        }
+        match &daemon {
+            None => assert!(
+                harness::no_daemon_appeared(&s.base),
+                "a daemon started under {holder:?}"
+            ),
+            Some(daemon) => match Client::observe().await.expect("observe") {
+                Observed::Compatible(client) => {
+                    assert_eq!(client.daemon().pid(), daemon.id(), "another daemon")
+                }
+                _ => panic!("the test's daemon is gone"),
+            },
+        }
+        drop(lock);
+    }
+}
+
 // ---- backup and restore (C201, C35, C193) ------------------------------------
 
 /// Backup and restore over the seeded world, with no daemon: the layer's
@@ -1926,6 +2193,69 @@ mod kept {
             kept::restore(&alice, &dir, KEPT_AT).unwrap().restored.len(),
             1
         );
+    }
+
+    /// C193 — a rebuild holds the world lock too, and refuses while anyone
+    /// holds it, this build's daemon among them (the lock named for the
+    /// build held as well): a file one version behind is left byte for
+    /// byte, neither migrated nor rebuilt, and the refusal names the
+    /// holder by its pid and carries the line that stops a daemon. With
+    /// the world free it migrates the file and rebuilds it.
+    #[test]
+    fn c193_a_rebuild_under_a_held_world_lock_refuses_and_leaves_the_file() {
+        use acquisition_store::world::{BuildLock, Lock, World};
+        use acquisition_verbs::fault::FactsWrite;
+        use acquisition_verbs::{Fault, facts_door};
+        let (s, alice) = seeded_world(seeded::Seeded::owner());
+        let [facts, ..] = kept_files(&s.mock);
+        let version = |path: &Path| -> i64 {
+            rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .unwrap()
+                .query_row("PRAGMA user_version", [], |r| r.get(0))
+                .unwrap()
+        };
+        let current = version(&facts);
+        rusqlite::Connection::open(&facts)
+            .unwrap()
+            .pragma_update(None, "user_version", current - 1)
+            .unwrap();
+        let before = std::fs::read(&facts).unwrap();
+        let world = World::observe_at(s.mock.parent().unwrap()).unwrap();
+        let held = Lock::acquire(&world.lock_path()).unwrap();
+        let refused = |under: &str| {
+            let e = facts_door::rebuild(&alice).unwrap_err();
+            let fault = e.downcast_ref::<Fault>().expect("a fault");
+            assert!(
+                matches!(fault, Fault::Held { write: FactsWrite::Rebuild, holder, .. }
+                    if *holder == Some(std::process::id())),
+                "{under}: {fault:?}"
+            );
+            assert_eq!(fault.kind(), "refused", "{under}");
+            let words = fault.to_string();
+            assert!(words.contains("nothing was rebuilt"), "{under}: {words}");
+            assert!(
+                fault.fields()["next"]
+                    .as_str()
+                    .unwrap()
+                    .contains("acq daemon stop"),
+                "{under}: {fault:?}"
+            );
+            assert_eq!(
+                std::fs::read(&facts).unwrap(),
+                before,
+                "{under}: the file changed"
+            );
+        };
+        refused("the world lock alone");
+        let build =
+            BuildLock::acquire(&world.build_lock_path(acquisition_protocol::CONTRACT_REVISION))
+                .unwrap();
+        refused("this build's daemon");
+        drop(build);
+        drop(held);
+        assert!(facts_door::rebuild(&alice).unwrap() > 0);
+        assert_eq!(version(&facts), current, "migrated as it was opened");
+        assert_ne!(std::fs::read(&facts).unwrap(), before);
     }
 
     /// C146, C151 — a row the verbs cannot read is in the backup, so it is

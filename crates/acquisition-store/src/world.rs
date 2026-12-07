@@ -127,6 +127,11 @@
 //!     index, read from the open handle.
 //! - **C132** (the real-mode lock's path): the real-mode lock under C83
 //!   above.
+//! - **C193** (a frontend reads the facts through a type that cannot
+//!   write them): the lock a daemon holds for its build ([`BuildLock`],
+//!   [`World::build_lock_path`]), which a frontend's writing door looks
+//!   at, and never takes, to tell this build's daemon from any other
+//!   holder of the world.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{Read as _, Write as _};
@@ -339,6 +344,40 @@ impl World {
     /// `<root>/daemon.lock`: the world lock's file.
     pub fn lock_path(&self) -> PathBuf {
         self.root.join("daemon.lock")
+    }
+
+    /// C193 (a frontend reads the facts through a type that cannot write
+    /// them): `<root>/daemon.<build>.lock`, the file of the lock a daemon
+    /// holds for its build ([`BuildLock`]). `build` is a word the caller
+    /// gives that says which build it is, of letters and digits (the
+    /// daemon and the verbs give the contract revision; the store links
+    /// neither and knows none).
+    pub fn build_lock_path(&self, build: &str) -> PathBuf {
+        self.root.join(format!("daemon.{build}.lock"))
+    }
+
+    /// C193: remove from this world every build's lock file but
+    /// `build`'s, each the leaving of a daemon of another build that no
+    /// longer runs. For a daemon that holds the world lock, under which
+    /// no other daemon runs here. A file that cannot be removed is left,
+    /// and nothing is said of it: it is held by no one, so no reader of
+    /// another build is misled by it.
+    pub fn forget_other_builds(&self, build: &str) {
+        let Ok(entries) = std::fs::read_dir(&self.root) else {
+            return;
+        };
+        let kept = self.build_lock_path(build);
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let other = name
+                .to_str()
+                .and_then(|name| name.strip_prefix("daemon."))
+                .and_then(|rest| rest.strip_suffix(".lock"))
+                .is_some_and(|word| !word.is_empty());
+            if other && entry.path() != kept {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
     }
 
     /// `<root>/<provider>/rails.json`: the tripwire's trip, the block
@@ -995,6 +1034,100 @@ impl Lock {
             _file: file,
             path: path.to_path_buf(),
         })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+/// C193 (a frontend reads the facts through a type that cannot write
+/// them, and its writes go through one door that refuses where a daemon
+/// could be hurt): the lock a daemon holds for its build, beside the
+/// world lock and after it, for as long as it runs, on the file
+/// [`World::build_lock_path`] names. Only a daemon takes it. It answers
+/// what the world lock cannot: whether the daemon that holds this world
+/// is of the asker's own build, whose open of a facts file would make or
+/// migrate it exactly as the asker's would. The kernel says who holds it
+/// now, where a word written into the world lock's file would outlive
+/// its writer.
+///
+/// The file is empty: a holder records nothing in it, and the pid a
+/// refusal names is the world lock's ([`Lock`]).
+///
+/// On Windows the lock is `LockFileEx` over the whole file, mandatory
+/// where Unix's `flock` is advisory. Neither side reads or writes the
+/// file, so the difference is not met: the look opens it for reading,
+/// which a locked range does not refuse, and asks for a shared lock.
+#[derive(Debug)]
+pub struct BuildLock {
+    _file: File,
+    path: PathBuf,
+}
+
+/// How often a daemon tries for its build's lock, and how long it pauses
+/// between tries: about half a second in all.
+const BUILD_LOCK_TRIES: u32 = 50;
+const BUILD_LOCK_PAUSE: std::time::Duration = std::time::Duration::from_millis(10);
+
+impl BuildLock {
+    /// Take the lock at `path` (created if missing) exclusively, waiting
+    /// a bounded instant for it: a reader's look holds it shared for the
+    /// length of one system call, and a daemon's start that met one tries
+    /// again. `Err` where it could not be had within the bound, which the
+    /// caller goes on without.
+    pub fn acquire(path: &Path) -> std::io::Result<BuildLock> {
+        Self::acquire_within(path, BUILD_LOCK_TRIES, BUILD_LOCK_PAUSE)
+    }
+
+    /// [`BuildLock::acquire`] under a bound the caller names: `tries`
+    /// tries, `pause` apart. The wait is this function's own effect, its
+    /// bound inside it.
+    fn acquire_within(
+        path: &Path,
+        tries: u32,
+        pause: std::time::Duration,
+    ) -> std::io::Result<BuildLock> {
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path)?;
+        let mut tried = 0;
+        loop {
+            tried += 1;
+            match file.try_lock() {
+                Ok(()) => {
+                    return Ok(BuildLock {
+                        _file: file,
+                        path: path.to_path_buf(),
+                    });
+                }
+                Err(TryLockError::WouldBlock) if tried < tries => std::thread::sleep(pause),
+                Err(TryLockError::WouldBlock) => {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::WouldBlock,
+                        format!("it stayed held through {tried} tries"),
+                    ));
+                }
+                Err(TryLockError::Error(e)) => return Err(e),
+            }
+        }
+    }
+
+    /// Whether a daemon holds the lock at `path` now: a shared try on a
+    /// handle of this call's own, let go as the call returns. Two looks
+    /// never meet each other, since shared locks stand together, and a
+    /// look makes no file. `false` where it cannot tell (no file, one
+    /// that cannot be opened, a filesystem that refuses the lock): "not
+    /// known to be held", which a caller takes for the side that writes
+    /// nothing.
+    pub fn held(path: &Path) -> bool {
+        let Ok(file) = File::open(path) else {
+            return false;
+        };
+        matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock))
     }
 
     pub fn path(&self) -> &Path {

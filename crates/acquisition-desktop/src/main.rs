@@ -142,7 +142,8 @@ impl acquisition_verbs::ways::Spelling for Spelled {
             Act::StartDaemon { next }
             | Act::DaemonAbsent { next, .. }
             | Act::ResumeJob { next }
-            | Act::ReplaceDaemon { next, .. } => format!(" ({next})"),
+            | Act::ReplaceDaemon { next, .. }
+            | Act::FreeStore { next, .. } => format!(" ({next})"),
         }
     }
 }

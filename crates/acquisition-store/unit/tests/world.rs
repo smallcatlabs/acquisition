@@ -76,6 +76,87 @@ fn c83_the_lock_is_exclusive_and_names_its_holder() {
     drop(again);
 }
 
+/// C193 (a frontend reads the facts through a type that cannot write
+/// them), the lock a daemon holds for its build and the look a reader
+/// takes at it. The look is a shared try on a handle of its own: it says
+/// held while a daemon's exclusive lock stands and not otherwise, makes
+/// no file, and is never met by another look, since two shared locks
+/// stand together. The daemon's take is exclusive, so a second is
+/// refused, and one made while a look stands is refused at its bound,
+/// which is forced here (one try, no pause; C137, a deadline's contract
+/// is its expiry behaviour) and had once the look has gone. Another
+/// build's lock is another file.
+#[test]
+fn c193_a_build_lock_is_seen_held_by_a_shared_try_that_no_other_look_meets() {
+    let temp = tempfile::tempdir().unwrap();
+    let world = World::observe_at(temp.path()).unwrap();
+    let path = world.build_lock_path("abc123");
+    assert_eq!(path, world.root().join("daemon.abc123.lock"));
+    let at_once = |path: &Path| BuildLock::acquire_within(path, 1, std::time::Duration::ZERO);
+
+    assert!(!BuildLock::held(&path), "no file is no holder");
+    assert!(!path.exists(), "the look made the file");
+
+    let held = BuildLock::acquire(&path).expect("the build's lock");
+    assert_eq!(held.path(), path);
+    assert!(BuildLock::held(&path));
+    assert!(BuildLock::held(&path), "a look let the lock go");
+    assert!(!BuildLock::held(&world.build_lock_path("def456")));
+    assert!(at_once(&path).is_err(), "a second daemon took it");
+    drop(held);
+    assert!(!BuildLock::held(&path), "released when its holder goes");
+
+    let looking = File::open(&path).unwrap();
+    looking.try_lock_shared().expect("a look");
+    assert!(!BuildLock::held(&path), "one look met another");
+    assert!(at_once(&path).is_err(), "taken through a look");
+    assert!(!BuildLock::held(&path), "a refused take left it held");
+    drop(looking);
+    let held = BuildLock::acquire(&path).expect("had once the look has gone");
+    assert!(BuildLock::held(&path));
+
+    // the world's lock is another lock: neither holds the other
+    let world_lock = Lock::acquire(&world.lock_path()).expect("the world lock");
+    drop(held);
+    assert!(!BuildLock::held(&path), "the world lock held the build's");
+    drop(world_lock);
+}
+
+/// C193: a daemon that holds the world removes the lock files other
+/// builds left in it, and nothing else: its own build's, the world lock
+/// and the pid beside it, and a file that only looks like one all stay.
+#[test]
+fn c193_other_builds_locks_are_removed_and_nothing_else_is() {
+    let temp = tempfile::tempdir().unwrap();
+    let world = World::observe_at(temp.path()).unwrap();
+    let names = |world: &World| {
+        let mut names: Vec<String> = std::fs::read_dir(world.root())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    std::fs::create_dir(world.provider_dir("mock")).unwrap();
+    for name in [
+        "daemon.lock",
+        "daemon.pid",
+        "daemon.db",
+        "daemon..lock",
+        "a.daemon.old.lock",
+        "daemon.old.lock.bak",
+    ] {
+        std::fs::write(world.root().join(name), b"").unwrap();
+    }
+    let _held = BuildLock::acquire(&world.build_lock_path("abc123")).unwrap();
+    let kept = names(&world);
+    for other in ["0000", "abc12", "abc1234"] {
+        std::fs::write(world.build_lock_path(other), b"").unwrap();
+    }
+    world.forget_other_builds("abc123");
+    assert_eq!(names(&world), kept);
+}
+
 /// `path` at `mode` until this drops, then back at the mode it had, so
 /// the folder can go however the test ends. The daemon harness's
 /// `with_mode`, which this crate's tests cannot reach.

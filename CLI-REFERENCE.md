@@ -325,12 +325,16 @@ Options:
 ## `acq store rebuild`
 
 ```text
-Re-extract derived columns from each item's own JSON, and drop what searches kept of the items
+Re-extract derived columns from each item's own JSON, and drop what searches kept of the items.
+
+Refused while a daemon runs on the store (`acq daemon stop` first), and nothing is rebuilt: it rewrites every item row at once, and a daemon's write of a fetch already made would wait behind it and fail.
 
 Usage: acq store rebuild [OPTIONS]
 
 Options:
-  -h, --help               Print help
+
+  -h, --help
+          Print help (see a summary with '-h')
 ```
 
 ## `acq store backup`

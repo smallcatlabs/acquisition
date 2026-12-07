@@ -839,6 +839,11 @@ pub(crate) enum StoreCmd {
     },
     /// Re-extract derived columns from each item's own JSON, and drop
     /// what searches kept of the items.
+    ///
+    /// Refused while a daemon runs on the store (`acq daemon stop` first),
+    /// and nothing is rebuilt: it rewrites every item row at once, and a
+    /// daemon's write of a fetch already made would wait behind it and
+    /// fail.
     Rebuild,
     /// Back the account up into a directory this makes: its facts with
     /// their history, its intent and the world's saved searches.

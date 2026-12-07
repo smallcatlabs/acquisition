@@ -76,6 +76,19 @@ pub enum Fault {
         file: Unmade,
         next: String,
     },
+    /// C193 (a frontend's writes of the facts go through one door, which
+    /// refuses where a daemon could be hurt): the writing door found this
+    /// world's lock held, and wrote nothing ([`crate::facts_door`]).
+    /// `holder` is the pid the lock's holder recorded, where it had. Kind
+    /// `store` where a read was asked for and the account's file was to
+    /// be made or migrated first, `refused` for a rebuild; with `next`,
+    /// the daemon stopped from this frontend's world.
+    Held {
+        write: FactsWrite,
+        username: String,
+        holder: Option<u32>,
+        next: String,
+    },
     /// The account has no sync policy to compile. Kind `refused`.
     NoSyncPolicy { username: String },
     /// A malformed plan or policy. Kind `refused`.
@@ -171,6 +184,18 @@ pub enum Unmade {
     Intent,
 }
 
+/// What the frontends' writing door was asked to do to an account's
+/// facts file when it found the world held ([`Fault::Held`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FactsWrite {
+    /// Make the file, where none stands or an empty one does.
+    Make,
+    /// Migrate the file from an older format to this build's.
+    Migrate,
+    /// Re-extract its item columns.
+    Rebuild,
+}
+
 impl Fault {
     /// The wire word for this fault: the protocol's [`ErrorKind`] word
     /// for the daemon's own refusals and for the causes the daemon names
@@ -193,6 +218,11 @@ impl Fault {
             Fault::UnknownAccount { .. } => "unknown_account",
             Fault::AmbiguousAccount { .. } => "ambiguous_account",
             Fault::Unopened(_) | Fault::NotMadeYet { .. } => "store",
+            Fault::Held {
+                write: FactsWrite::Rebuild,
+                ..
+            } => "refused",
+            Fault::Held { .. } => "store",
             Fault::NoDaemon { .. } => "no_daemon",
             Fault::NoJobOnDisk { .. } => "unknown_job",
             Fault::Unfinished { .. } => "wrong_state",
@@ -229,6 +259,7 @@ impl Fault {
             | Fault::NoUuid { next, .. }
             | Fault::NoSession { next, .. }
             | Fault::NotMadeYet { next, .. }
+            | Fault::Held { next, .. }
             | Fault::AnotherDaemon { next, .. } => {
                 out.insert("next".into(), json!(next));
             }
@@ -330,6 +361,39 @@ impl fmt::Display for Fault {
                 "this store holds no prices and no sync policy for {username}, so there is no \
                  file of them to read, and a reader makes none"
             ),
+            // who may hold it, never the lock's path; and what was left
+            // untouched
+            Fault::Held {
+                write,
+                username,
+                holder,
+                ..
+            } => {
+                let pid = holder
+                    .map(|pid| format!(" (pid {pid})"))
+                    .unwrap_or_default();
+                let others = "a daemon of another build of Acquisition, or by a restore, a \
+                              rebuild or a reset";
+                match write {
+                    FactsWrite::Rebuild => write!(
+                        f,
+                        "this store is held by a daemon, or by another command that writes \
+                         it{pid}, and a rebuild writes only where neither runs; nothing was \
+                         rebuilt"
+                    ),
+                    FactsWrite::Make => write!(
+                        f,
+                        "this store has no file of {username}'s items, and one is made before \
+                         it is read, but the store is held{pid} by {others}; none was made"
+                    ),
+                    FactsWrite::Migrate => write!(
+                        f,
+                        "the file of {username}'s items is in an older format, and is migrated \
+                         before it is read, but this store is held{pid} by {others}; the file \
+                         was left as found"
+                    ),
+                }
+            }
             Fault::NoSyncPolicy { username } => {
                 write!(f, "no sync policy is set for {username}")
             }

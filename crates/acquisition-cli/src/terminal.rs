@@ -99,6 +99,7 @@ impl acquisition_verbs::ways::Spelling for Spelled {
     }
 
     fn act(&self, act: &acquisition_verbs::ways::Act<'_>) -> String {
+        use acquisition_verbs::fault::FactsWrite;
         use acquisition_verbs::ways::Act;
         match act {
             // said bare: the reader is at this terminal, in the world its
@@ -113,6 +114,15 @@ impl acquisition_verbs::ways::Spelling for Spelled {
             Act::DaemonAbsent { .. } => String::new(),
             Act::ResumeJob { .. } => "a job command starts one that resumes it".into(),
             Act::ReplaceDaemon { world_matches, .. } => mismatch_words(*world_matches).into(),
+            // said bare, as a login is: the daemon is this terminal's
+            // world's
+            Act::FreeStore {
+                write: FactsWrite::Rebuild,
+                ..
+            } => " — stop the daemon with `acq daemon stop`, then rebuild again".into(),
+            Act::FreeStore { .. } => " — stop the daemon with `acq daemon stop`, or let the \
+                                      other command finish, then run this one again"
+                .into(),
         }
     }
 }
