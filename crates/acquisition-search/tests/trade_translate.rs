@@ -690,8 +690,8 @@ struct Stat {
 
 /// C113: every one of the stat table's category and id pairs
 /// translates, alone and with a bound — each a filter of one `and` group —
-/// and holds what every translation holds; the statuses are the catalogue
-/// header's count — alone 13,677 exact, 803 ambiguous, 220 unsupported, the
+/// and holds what every translation holds; the statuses, counted here
+/// alone (the catalogue's header points here) — alone 13,677 exact, 803 ambiguous, 220 unsupported, the
 /// two-text ids every one; with a bound 9,416, 5,064 and 220, 4,577 of them
 /// a stat a form of which no sum holds — 49 pairs carry a refused form
 /// either way, 292 a wording the game data gives, 2,243 a number written as

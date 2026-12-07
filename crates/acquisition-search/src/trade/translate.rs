@@ -651,7 +651,9 @@ struct StatRead {
     /// note names it: never its place in the site's query (#421).
     named: String,
     bounded: bool,
-    weight: Option<Number>,
+    /// The weight as the site sent it, read in a weighted group alone and
+    /// there by [`weights`], before anything else of the group is decided.
+    weight: Option<Json>,
 }
 
 /// How a line's two eldritch forms open: the line under an eldritch
@@ -1772,19 +1774,28 @@ impl Translator<'_> {
             };
             return Ok(read);
         }
-        let (min, max, weight) = match (
-            number(value, "min"),
-            number(value, "max"),
-            number(value, "weight"),
-        ) {
-            (Ok(min), Ok(max), Ok(weight)) => (min, max, weight),
+        // a weight is the weighted group's to read (`weights`), by the
+        // weight's rule and never the number's; elsewhere it is a number
+        let weighted_group = matches!(kind, "weight" | "weight2");
+        let weight = if weighted_group {
+            Ok(None)
+        } else {
+            number(value, "weight")
+        };
+        let (min, max) = match (number(value, "min"), number(value, "max"), weight) {
+            (Ok(min), Ok(max), Ok(_)) => (min, max),
             (Err(why), _, _) | (_, Err(why), _) | (_, _, Err(why)) => {
                 read.landed = self.unknown_landed(&why)?;
                 return Ok(read);
             }
         };
         read.bounded = min.is_some() || max.is_some();
-        read.weight = weight;
+        if weighted_group {
+            read.weight = value
+                .and_then(|v| v.get("weight"))
+                .filter(|w| !w.is_null())
+                .cloned();
+        }
         let backwards = inverted(min, max);
         // a pair that runs backwards bounds nothing a text can say: the
         // stat's presence is landed as with no bound, and the clause is
@@ -2244,6 +2255,19 @@ impl Translator<'_> {
             .iter()
             .filter(|r| r.landed.status != Status::Disabled)
             .collect();
+        // a weighted group's weights, read once and first: one refused is
+        // the group unsupported, bounded or not
+        let weights = if matches!(kind, "weight" | "weight2") {
+            match weights(&active) {
+                Ok(weights) => weights,
+                Err(refused) => {
+                    why.get_or_insert(refused);
+                    Vec::new()
+                }
+            }
+        } else {
+            Vec::new()
+        };
         // a group's filters are those the site leaves enabled; with none,
         // `and`, `not` and `if` restrict nothing and write no node — and no
         // clause where none was posted, the page's own empty group — and a
@@ -2309,7 +2333,7 @@ impl Translator<'_> {
         // is: one the binder refuses is the group unsupported, its words
         let composed = match why {
             Some(why) => Err(why),
-            None => compose(kind, &active, gmin, gmax)?
+            None => compose(kind, &active, &weights, gmin, gmax)?
                 .and_then(|nodes| nodes.iter().try_for_each(alone).map(|()| nodes)),
         };
         let mut nodes = match composed {
@@ -2641,6 +2665,7 @@ fn is_const(node: &Node) -> bool {
 fn compose(
     kind: &str,
     active: &[&StatRead],
+    weights: &[Number],
     min: Option<Number>,
     max: Option<Number>,
 ) -> Result<Result<Vec<Node>, String>, LanguageError> {
@@ -2697,7 +2722,7 @@ fn compose(
                 _ => Err(trade(format!("`{}` runs and writes no presence", read.at))),
             })
             .collect::<Result<Vec<_>, _>>()?),
-        _ => weighted(active, min, max)?.map(|node| vec![node]),
+        _ => weighted(active, weights, min, max)?.map(|node| vec![node]),
     })
 }
 
@@ -2784,22 +2809,67 @@ pub(crate) fn stat_value(line: &Node, template: &str, open: &[usize]) -> Option<
 /// The weight of each number of a pair whose mean is compared.
 const HALF: Number = Number::Float(0.5);
 
+/// A weighted group's weights, each enabled filter's in order, read once
+/// and before anything else of the group is decided, its presence branch
+/// and its bounds among them: a weight the site leaves blank is 1 (T52);
+/// one of 0 or below is refused, what the site makes of it unasked, and
+/// one outside the weight's rule (`exact::WEIGHT_RULE`), by its whole
+/// digits or its decimals, is refused, never rounded to fit. The literal
+/// is read by the weight's rule alone, never the number's first. A
+/// refusal names the filter by its text (#421), and is the group
+/// unsupported.
+fn weights(filters: &[&StatRead]) -> Result<Vec<Number>, String> {
+    filters
+        .iter()
+        .map(|read| {
+            let named = &read.named;
+            let literal = match &read.weight {
+                None => return Ok(Weighed::ONE),
+                Some(Json::Number(n)) => n.to_string(),
+                Some(other) => other.to_string(),
+            };
+            if literal.parse::<f64>().is_ok_and(|w| w <= 0.0) {
+                return Err(format!(
+                    "its filter {named} is weighted {literal}, and what the site makes of a weight of 0 or below is unasked"
+                ));
+            }
+            match exact::weight_reads(&literal)
+                .then(|| exact::read_number(&literal))
+                .flatten()
+            {
+                Some(weight) => Ok(weight),
+                None => Err(format!(
+                    "its filter {named} is weighted {literal}, and a weight has {}",
+                    exact::WEIGHT_RULE
+                )),
+            }
+        })
+        .collect()
+}
+
 /// What a bounded weighted sum compares (C99, C215; T52): the sum of
-/// each filter's value at its weight, a weight the site leaves blank 1,
-/// against the group's `min` and `max` as sent; where the bound admits
-/// zero, one of its stats present beside it, each by its guard. Why it
-/// cannot be written: a filter with a bound of its own, a filter with no
-/// number, a weight of 0 or below, which no sitting has asked, or one the
-/// language does not read, which is never rounded to fit; a build defect
-/// where a running filter writes no guard.
+/// each filter's value at its weight (`weights`, read before), against
+/// the group's `min` and `max` as sent; where the bound admits zero, one
+/// of its stats present beside it, each by its guard. Why it cannot be
+/// written: a filter with a bound of its own, or a filter with no number;
+/// a build defect where a running filter writes no guard, or the weights
+/// are not one per filter.
 fn weighted(
     filters: &[&StatRead],
+    weights: &[Number],
     min: Option<Number>,
     max: Option<Number>,
 ) -> Result<Result<Node, String>, LanguageError> {
+    if weights.len() != filters.len() {
+        return Err(trade(format!(
+            "{} weights for {} filters",
+            weights.len(),
+            filters.len()
+        )));
+    }
     let mut terms = Vec::with_capacity(filters.len());
     let mut guards = Vec::with_capacity(filters.len());
-    for read in filters {
+    for (read, &weight) in filters.iter().zip(weights) {
         let named = &read.named;
         if read.bounded {
             return Ok(Err(format!(
@@ -2809,19 +2879,6 @@ fn weighted(
         let Some(value) = &read.value else {
             return Ok(Err(format!("its filter {named} has no number to sum")));
         };
-        let weight = read.weight.unwrap_or(Weighed::ONE);
-        let written = print::number_text(weight);
-        if weight.as_f64() <= 0.0 {
-            return Ok(Err(format!(
-                "its filter {named} is weighted {written}, and what the site makes of a weight of 0 or below is unasked"
-            )));
-        }
-        if !exact::weight_reads(&written) {
-            return Ok(Err(format!(
-                "its filter {named} is weighted {written}, and a weight has {}",
-                exact::WEIGHT_RULE
-            )));
-        }
         terms.push(Weighed {
             weight,
             value: value.clone(),

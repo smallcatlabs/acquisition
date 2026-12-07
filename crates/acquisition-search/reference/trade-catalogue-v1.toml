@@ -114,8 +114,7 @@
 #
 # Measured at writing (a script over this file, never a count by eye),
 # and held by tests/trade_catalogue.rs (the rows, their statuses, the
-# filters and the fields) and tests/trade_translate.rs (the stat table's
-# pairs and how each translates):
+# filters and the fields):
 # 150 rows — 4 for the URL, 11 for the query object's keys, the JSON,
 # what no row names and a range that runs backwards, 93 filters and 6 option rows, 10 for the stat groups
 # (8 types, the disabled and the option-valued filter), 26 for the stats
@@ -123,12 +122,10 @@
 # unsupported, 9 listing-only.
 # Every one of the capture's 94 filters, 14 categories and 8 group types
 # has a row (tests/trade_catalogue.rs). 60 fields named. Every one of the
-# stat table's 14,700 category and id pairs translates, alone and with a
-# bound (tests/trade_translate.rs): alone 13,677 exact, 803 ambiguous,
-# 220 unsupported — the two-text ids, every one; with a bound 9,416, 5,064
-# and 220, 4,577 of them by `stat.text.forms`; 292 by `stat.text.wording`;
-# 6 by `stat.text.many`, a text of three numbers or more with no pair to
-# take the mean of, its first compared.
+# stat table's category and id pairs translates, alone and with a bound,
+# the two-text ids unsupported; how many by each status and by each line
+# rule is counted by tests/trade_translate.rs,
+# `c113_every_stat_id_of_the_table_translates`, alone.
 
 version = 1
 filters = "2026-11-17"
@@ -1198,7 +1195,7 @@ says = "At least so many of the group's stats meet their bounds."
 key = "stats.weight"
 text = "Weighted Sum"
 disposition = "exact"
-note = "`sum(w1*V1, w2*V2 …)=min..max`: each stat's value at its weight, the group's bounds as sent — a stat's value what a bound on it alone compares, its line's sum at its text's own `#` (`stat.text.bounds`) or a total's computed value, each counted alone, so a line two stats select counts in each, as the site counts it: a crafted line under its explicit id and its crafted id twice (e043, zf13, zf14; T46, T49), an all-resistance line in a fire total and a cold total twice (zh16, T52), and a scourge line below nothing beside them (y15, y16); a weight left blank is 1 (zh19, zh20; T52), and the sum is a value of the language (C215). Where the group's bound admits zero — a maximum, or a minimum at or below it — one of its stats present beside it, each by the guard a bound on it alone stands beside (`stat.text.bounds`, a total's `has:`): a sum of nothing is zero, and the site's group asks one of its stats present with no bound (T52) as its stat of nothing meets no bound alone; no sitting has asked such a group of an item carrying none of its stats. Unsupported whole: a stat with a bound of its own (C99: the guard a per-stat bound adds has no representation), a stat with no number, a weight of 0 or below, which no sitting has asked, or a weight outside the language's rule for one, four whole digits and four decimals, never rounded to fit; S57. With no bound on the group, one of its stats present (t38, zh21): `(P1 or P2 …)`, each stat's presence"
+note = "`sum(w1*V1, w2*V2 …)=min..max`: each stat's value at its weight, the group's bounds as sent — a stat's value what a bound on it alone compares, its line's sum at its text's own `#` (`stat.text.bounds`) or a total's computed value, each counted alone, so a line two stats select counts in each, as the site counts it: a crafted line under its explicit id and its crafted id twice (e043, zf13, zf14; T46, T49), an all-resistance line in a fire total and a cold total twice (zh16, T52), and a scourge line below nothing beside them (y15, y16); a weight left blank is 1 (zh19, zh20; T52), and the sum is a value of the language (C215). Where the group's bound admits zero — a maximum, or a minimum at or below it — one of its stats present beside it, each by the guard a bound on it alone stands beside (`stat.text.bounds`, a total's `has:`): a sum of nothing is zero, and the site's group asks one of its stats present with no bound (T52) as its stat of nothing meets no bound alone; no sitting has asked such a group of an item carrying none of its stats. Unsupported whole, with a bound on the group or none: a stat with a bound of its own (C99: the guard a per-stat bound adds has no representation), a weight of 0 or below, which no sitting has asked, or a weight outside the language's rule for one, four whole digits and four decimals, never rounded to fit — the weights read first, before anything else of the group; and with a bound, a stat with no number; S57. With no bound on the group, one of its stats present (t38, zh21): `(P1 or P2 …)`, each stat's presence"
 says = "A weighted sum: each stat's value at its weight, a blank weight 1, added and compared with the group's bounds. A stat with a bound of its own, a weight of 0 or below, or a weight past four whole digits and four decimals is not run."
 
 [[row]]

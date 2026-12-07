@@ -1019,6 +1019,31 @@ statuses = { "stats.0" = "unsupported", "stats.0.0" = "unsupported", "stats.0.1"
 notes = { "stats.0" = ['unsupported whole: its filter "+#% to Fire Resistance" (implicit) is weighted 0, and what the site makes of a weight of 0 or below is unasked'], "stats.1" = ['unsupported whole: its filter "+#% to Fire Resistance" (implicit) is weighted 10000, and a weight has at most four whole digits and four decimals, so between -10000 and 10000'], "stats.2" = ['unsupported whole: its filter "+#% to Fire Resistance" (implicit) is weighted -1, and what the site makes of a weight of 0 or below is unasked'] }
 
 [[case]]
+name = "a weighted group with no bound reads its weights first: at 0, -1 and 10000 it is unsupported with the weight's note, as a bounded one is"
+query = '{"stats": [{"type": "weight", "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 0}}]}, {"type": "weight2", "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": -1}}]}, {"type": "weight", "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 10000}}]}]}'
+text = ''
+fidelity = "partial"
+statuses = { "stats.0" = "unsupported", "stats.0.0" = "unsupported", "stats.1" = "unsupported", "stats.1.0" = "unsupported", "stats.2" = "unsupported", "stats.2.0" = "unsupported" }
+notes = { "stats.0" = ['unsupported whole: its filter "+#% to Fire Resistance" (implicit) is weighted 0, and what the site makes of a weight of 0 or below is unasked'], "stats.1" = ['unsupported whole: its filter "+#% to Fire Resistance" (implicit) is weighted -1, and what the site makes of a weight of 0 or below is unasked'], "stats.2" = ['unsupported whole: its filter "+#% to Fire Resistance" (implicit) is weighted 10000, and a weight has at most four whole digits and four decimals, so between -10000 and 10000'] }
+
+[[case]]
+name = "a weight past four decimals is refused by the weight's rule, its filter named by its text, as one past four whole digits is"
+query = '{"stats": [{"type": "weight", "value": {"min": 10}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 0.00011}}]}]}'
+text = ''
+fidelity = "partial"
+statuses = { "stats.0" = "unsupported", "stats.0.0" = "unsupported" }
+notes = { "stats.0" = ['unsupported whole: its filter "+#% to Fire Resistance" (implicit) is weighted 0.00011, and a weight has at most four whole digits and four decimals, so between -10000 and 10000'] }
+
+[[case]]
+name = "a weighted group with no bound at a blank weight and at a valid one: one of its stats present, as before (t38)"
+query = '{"stats": [{"type": "weight", "filters": [{"id": "implicit.stat_3372524247"}]}, {"type": "weight2", "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 2.5}}]}]}'
+text = 'line("#% to Fire Resistance" source=implicit) line("#% to Fire Resistance" source=implicit)'
+fidelity = "exact"
+statuses = { "stats.0" = "exact", "stats.0.0" = "exact", "stats.1" = "exact", "stats.1.0" = "exact" }
+matches = ['{"implicitMods": ["+30% to Fire Resistance"]}']
+fails = ['{}', '{"explicitMods": ["+30% to Fire Resistance"]}']
+
+[[case]]
 name = "a weight whose bound over it is no decimal runs, the bound as sent; a per-stat bound is still not run"
 query = '{"stats": [{"type": "weight", "value": {"min": 10}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 3}}]}, {"type": "weight", "value": {"min": 10}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 1, "min": 5}}]}]}'
 text = 'sum(3*line("#% to Fire Resistance" source=implicit).arg1)>=10'

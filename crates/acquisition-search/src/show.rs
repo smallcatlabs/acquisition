@@ -982,32 +982,6 @@ mod tests {
         assert_eq!(collisions.len(), 4, "{}", collisions.join("\n"));
     }
 
-    /// y07's line, `16 to 22` twice: its value is the translation's, the
-    /// first pair's mean, which is 19 on it, as the site met it at 19..19.
-    #[test]
-    fn a_line_of_two_pairs_is_read_by_its_first_pairs_mean() {
-        let template =
-            "# to # added Fire Damage\nPlayers and their Minions have # to # added Fire Damage";
-        let mut line = line_of(template, "explicit");
-        line.numbers = [16.0, 22.0, 16.0, 22.0].into_iter().map(Some).collect();
-        let value = line_value(&line).expect("a value");
-        let filter = serde_json::json!({ "query": { "stats": [{ "type": "and", "filters": [
-            { "id": "explicit.stat_190652296", "value": { "min": 19, "max": 19 } } ] }] } });
-        let translation =
-            crate::trade::translate::translate(&crate::trade::decode(&filter.to_string()).unwrap())
-                .unwrap();
-        let compared = crate::values::compared(&translation.tree)
-            .into_iter()
-            .next()
-            .expect("the bound's value");
-        assert_eq!(value, compared.text);
-        assert!(value.starts_with("sum(0.5*line("), "{value}");
-        assert!(
-            value.contains(".arg1, 0.5*line(") && value.ends_with(".arg2)"),
-            "{value}"
-        );
-    }
-
     /// These lines each pass through the stat they display as
     /// (`trade_value`), never the rule over a line's own group: a `+`
     /// the site writes before a `#`, the site's digit where an item

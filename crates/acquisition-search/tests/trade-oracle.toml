@@ -31,9 +31,10 @@
 # `undecided`, `clauses` the paths of the top-level clauses whose term alone
 # refuses the item (the translation's report, `path`).
 #
-# Measured by the test: 843 searches run, 7,912 items, 7,301 matched,
-# 611 missed in 69 rows, none undecided; y10, of twenty crucible ids, is
-# partial. A row of a search a sitting ran is a search that asked its
+# How many searches run, their items, how many are matched and which
+# searches are partial is counted by tests/trade_oracle.rs,
+# `c113_every_item_the_site_returned_is_matched_or_a_named_row`, alone.
+# A row of a search a sitting ran is a search that asked its
 # question, classified by the search; a row of another search is
 # classified by a script from each item's lines; every row's items are
 # read by hand against its finding. A finding states what the translation
