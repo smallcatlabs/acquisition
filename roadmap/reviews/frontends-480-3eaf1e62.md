@@ -1,0 +1,13 @@
+`83fcdf8b^..3eaf1e62` — The login-only window and its browser test are present, but the revised done-when is only partly met. The command the page gives a first-time user cannot run as printed.
+
+- **P1 · Shape 1 · `crates/acquisition-window/src/window.rs:187`** — An empty list of held leagues does not establish that nothing has been fetched. A successful upstream character listing of `[]`, persisted by the store, leaves no live character or tab with a league. The page then tells the user that nothing has been fetched. Describe what the store currently holds, or use persisted fetch evidence before making a claim about its history.
+- **P2 · Shape 6 · `crates/acquisition-desktop/src/main.rs:128`** — The page prints `acq policy set`, but that CLI command requires a `<VALUE>` and the desktop spelling discards the account supplied by `FirstPolicy`. Even in the single-account login-only case, pasting the line produces a usage error. Give a complete first-step command for the displayed account and check that the printed arguments are accepted.
+- **P2 · Shape 3 · `crates/acquisition-cli/src/cli.rs:876`** — The restore instructions still tell a user to move aside only the facts file after logging in. With a backup containing prices and a sync policy, following those instructions leaves the newly created empty intent file standing. Restore succeeds and skips the backed-up intent. Update the help, its generated `CLI-REFERENCE.md:364`, and `crates/acquisition-verbs/src/backup.rs:33` to cover both files and their reported sidecars.
+- **P3 · Shape 3 · `crates/acquisition-window/src/window.rs:195`** — On a login-only store, a client opening `--league Standard` and entering `ilvl>=` gets only the query refusal. That branch drops the empty-store notice that the other two body variants display. Keep the account notice visible alongside the field-specific refusal and pin that combination.
+- **P3 · Shape 2 · `crates/acquisition-cli/tests/error_kind.rs:359`** — The refused-open test checks only the note’s prefix. With a directory at the intent path, omitting the filesystem cause entirely would still pass. Assert that the note identifies the staged open failure as well as confirming that login succeeded.
+
+**Execution** — not verified. The review was read-only, so I did not run the build, tests, browser or gate.
+
+**Nitpicks** — The refused-form notice and the error-note assertion are the two low-priority findings.
+
+**Brief** — The design comment equates “no league held” with “nothing fetched.” Stating the acceptance condition in terms of current holdings would avoid prescribing a historical claim the store query cannot support.
