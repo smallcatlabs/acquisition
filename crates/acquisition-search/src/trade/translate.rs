@@ -662,7 +662,7 @@ struct StatRead {
     /// nothing is zero and the site's stat of nothing meets no bound: the
     /// line its value sums, a total's `has:`.
     guard: Option<Node>,
-    /// Its name in a note ([`Translator::filter_named`]), read whether it
+    /// Its name in a note ([`filter_named`]), read whether it
     /// runs or not; none where its id has no one text. A note names it by
     /// [`Other`] alone.
     named: Option<String>,
@@ -699,6 +699,27 @@ impl Other<'_> {
             Other::Group => "its group".to_string(),
         }
     }
+}
+
+/// A stat filter's name in a note ([`Other`]), read from its id's entry
+/// alone (`Translator::stat` looks it up once), whatever else the filter
+/// carries and whether it runs or not: the site's one text for it, quoted,
+/// and its category (`pseudo` the totals table's text); none where its id
+/// has no one text.
+fn filter_named(
+    id: Option<&str>,
+    total: Option<&(String, Option<String>)>,
+    texts: Option<&[String]>,
+) -> Option<String> {
+    let (category, _) = id?.split_once('.')?;
+    let text = match category {
+        "pseudo" => total?.1.as_ref()?,
+        _ => match texts? {
+            [text] => text,
+            _ => return None,
+        },
+    };
+    Some(format!("{} ({category})", print::quoted_text(text)))
 }
 
 /// How a line's two eldritch forms open: the line under an eldritch
@@ -1775,6 +1796,13 @@ impl Translator<'_> {
         kind: &str,
         in_a_sum: bool,
     ) -> Result<StatRead, LanguageError> {
+        // the id's entry, looked up once, before anything returns: its
+        // name in a note whether it runs or not, and its translation
+        let sent = filter.get("id").and_then(Json::as_str);
+        let total = sent
+            .and_then(|id| id.strip_prefix("pseudo."))
+            .and_then(|rest| self.total_named(rest));
+        let texts = sent.and_then(|id| self.stats.texts(id));
         let mut read = StatRead {
             at,
             site: filter.clone(),
@@ -1788,7 +1816,7 @@ impl Translator<'_> {
             presence: None,
             value: None,
             guard: None,
-            named: self.filter_named(filter),
+            named: filter_named(sent, total.as_ref(), texts),
             bounded: false,
             weight: None,
         };
@@ -1873,7 +1901,7 @@ impl Translator<'_> {
             return Ok(read);
         };
         if category == "pseudo" {
-            let Some((total, _)) = self.total_named(rest) else {
+            let Some((total, _)) = total else {
                 let mut notes = self.note_of("stat.pseudo")?;
                 notes.push(format!(
                     "no total or reading of the search is the site's `{rest}`"
@@ -1933,7 +1961,7 @@ impl Translator<'_> {
             };
             return Ok(read);
         }
-        let Some(texts) = self.stats.texts(id) else {
+        let Some(texts) = texts else {
             read.landed = self.stat_unknown(id)?;
             return Ok(read);
         };
@@ -2212,23 +2240,6 @@ impl Translator<'_> {
             node: None,
             reading: None,
         })
-    }
-
-    /// A stat filter's name in a note ([`Other`]), read from its id alone,
-    /// whatever else it carries and whether it runs or not: the site's one
-    /// text for it, quoted, and its category (`pseudo` the totals table's
-    /// text); none where its id has no one text.
-    fn filter_named(&self, filter: &Json) -> Option<String> {
-        let id = filter.get("id")?.as_str()?;
-        let (category, rest) = id.split_once('.')?;
-        let text = match category {
-            "pseudo" => self.total_named(rest)?.1?,
-            _ => match self.stats.texts(id)? {
-                [text] => text.clone(),
-                _ => return None,
-            },
-        };
-        Some(format!("{} ({category})", print::quoted_text(&text)))
     }
 
     /// The total or reading the totals table names by the site's pseudo,

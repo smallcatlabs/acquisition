@@ -1070,12 +1070,12 @@ statuses = { "stats.0" = "unsupported", "stats.0.0" = "unsupported", "stats.0.1"
 notes = { "stats.0" = ['unsupported whole: a filter of it is unsupported'] }
 
 [[case]]
-name = "an id shaped like a place: the group says a filter of it, and the filter echoes the id it was sent, the site's value and no place (#421)"
-query = '{"stats": [{"type": "count", "value": {"min": 1}, "filters": [{"id": "stats.0"}]}]}'
+name = "an unknown id: the group says a filter of it, and the filter echoes the id it was sent (#421)"
+query = '{"stats": [{"type": "count", "value": {"min": 1}, "filters": [{"id": "explicit.stat_9999999999"}]}]}'
 text = ''
 fidelity = "partial"
 statuses = { "stats.0" = "unsupported", "stats.0.0" = "unsupported" }
-notes = { "stats.0" = ['unsupported whole: a filter of it is unsupported'], "stats.0.0" = ['no row of the stat table is `stats.0`'] }
+notes = { "stats.0" = ['unsupported whole: a filter of it is unsupported'], "stats.0.0" = ['no row of the stat table is `explicit.stat_9999999999`'] }
 
 [[case]]
 name = "the crucible and mercenary groups, a group type no row names, a disabled group"

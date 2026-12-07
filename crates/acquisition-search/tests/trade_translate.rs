@@ -896,49 +896,18 @@ fn the_reports_words_cite_no_record() {
 /// the note)`. A place that is a plain word (`sort`, `name`, `type`) is
 /// read where the note quotes it, in backticks or double quotes, so prose
 /// that says the word passes; any other place is read wherever it stands.
-/// A word of the note (its letters, digits, dots and underscores) that
-/// equals a text the clause's own `site` holds is the value the site sent
-/// it, which the note may echo, and is never read as a place.
 fn places_in_notes(report: &Value) -> Vec<(String, String)> {
-    fn texts<'v>(value: &'v Value, into: &mut BTreeSet<&'v str>) {
-        match value {
-            Value::String(text) => {
-                into.insert(text);
-            }
-            Value::Array(values) => values.iter().for_each(|v| texts(v, into)),
-            Value::Object(values) => values.values().for_each(|v| texts(v, into)),
-            _ => {}
-        }
-    }
     let clauses = report["clauses"].as_array().unwrap();
     let mut found = Vec::new();
     for clause in clauses {
-        let mut sent = BTreeSet::new();
-        texts(&clause["site"], &mut sent);
         for note in clause["notes"].as_array().into_iter().flatten() {
             let note = note.as_str().unwrap();
-            // the note, each word the site sent this clause blanked
-            let mut kept = String::new();
-            let mut word = String::new();
-            for c in note.chars().chain(std::iter::once(' ')) {
-                if c.is_ascii_alphanumeric() || c == '.' || c == '_' {
-                    word.push(c);
-                    continue;
-                }
-                if sent.contains(word.as_str()) || sent.contains(word.trim_end_matches('.')) {
-                    kept.push_str(&" ".repeat(word.len()));
-                } else {
-                    kept.push_str(&word);
-                }
-                word.clear();
-                kept.push(c);
-            }
             let named = clauses.iter().any(|c| {
                 let at = c["at"].as_str().unwrap();
                 if at.chars().all(|c| c.is_ascii_lowercase()) {
-                    kept.contains(&format!("`{at}`")) || kept.contains(&format!("\"{at}\""))
+                    note.contains(&format!("`{at}`")) || note.contains(&format!("\"{at}\""))
                 } else {
-                    kept.contains(at)
+                    note.contains(at)
                 }
             });
             if named {
@@ -951,17 +920,15 @@ fn places_in_notes(report: &Value) -> Vec<(String, String)> {
 
 /// [`places_in_notes`] reads a clause's own place in backticks, a
 /// sibling's dotted place bare, and a plain-word place quoted, and passes
-/// prose that says a plain word. A value the site sent the clause passes
-/// in its own note, a place-shaped id among them, and is read as a place
-/// in a sibling's note, which the site sent no such value.
+/// prose that says a plain word.
 #[test]
 fn a_place_in_a_note_is_read_however_it_is_written() {
     let report = |notes: [&str; 1]| {
         json!({ "clauses": [
-            { "at": "sort", "site": "price", "notes": [] },
-            { "at": "stats.0", "site": { "type": "count" }, "notes": [] },
-            { "at": "stats.0.0", "site": { "id": "stats.0" }, "notes": notes },
-            { "at": "stats.0.1", "site": { "id": "explicit.stat_1" }, "notes": [] },
+            { "at": "sort", "notes": [] },
+            { "at": "stats.0", "notes": [] },
+            { "at": "stats.0.0", "notes": notes },
+            { "at": "stats.0.1", "notes": [] },
         ] })
     };
     for note in [
@@ -972,14 +939,6 @@ fn a_place_in_a_note_is_read_however_it_is_written() {
         assert_eq!(places_in_notes(&report([note])).len(), 1, "{note}");
     }
     assert!(places_in_notes(&report(["The site's sort is reported."])).is_empty());
-    assert!(places_in_notes(&report(["no row of the stat table is `stats.0`"])).is_empty());
-    let sibling = json!({ "clauses": [
-        { "at": "stats.0", "site": { "type": "count" }, "notes": [] },
-        { "at": "stats.0.0", "site": { "id": "stats.0" }, "notes": [] },
-        { "at": "stats.0.1", "site": { "id": "explicit.stat_1" },
-          "notes": ["no row of the stat table is `stats.0`"] },
-    ] });
-    assert_eq!(places_in_notes(&sibling).len(), 1);
 }
 
 /// A note names a clause by its text or by what it is, never by its place
