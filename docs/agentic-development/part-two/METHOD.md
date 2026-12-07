@@ -83,6 +83,11 @@ time unless a chapter says otherwise.
     each of chapters 1 to 7, and a checking agent compared every
     added or changed sentence with the chapter's evidence.
 14. **A privacy pass** over everything published in `evidence/`.
+15. **Two summary pages,** added at the owner's request after he had
+    skimmed the chapters: one for each part, with a section for each
+    kind of reader. A checking agent compared every sentence with the
+    reports and changed 68 of about 165. A fresh reader then read
+    four of the eight sections cold.
 
 About sixty agent runs did this work, most of them several at once.
 The models were from one company's family, the one that built the

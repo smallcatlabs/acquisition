@@ -25,6 +25,10 @@ each:
 - the owner, who wants to know what to change and what he is not
   seeing.
 
+[SUMMARY.md](SUMMARY.md) is the place to start: one page, with a
+section for each of these readers that leads with the finding most
+likely to change how they see this way of working.
+
 Every chapter opens with a section called "In plain words". A reader
 who stops there should leave with the true answer. The evidence, the
 disagreements and the advice come after.

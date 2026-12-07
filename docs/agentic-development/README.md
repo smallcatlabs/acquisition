@@ -8,6 +8,9 @@ large organisations, with a frontend focus, who has not worked this
 way before.
 
 Read the reader's guide first. The rest can be read in any order.
+For one page with a section for each kind of reader, see
+[`SUMMARY.md`](SUMMARY.md) for part one and
+[`part-two/SUMMARY.md`](part-two/SUMMARY.md) for part two.
 
 The series has two parts. The nine reports below are **part one**,
 written on 27 October 2026 and frozen since. One change was made to
