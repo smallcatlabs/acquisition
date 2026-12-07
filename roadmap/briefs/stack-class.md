@@ -66,7 +66,7 @@ not tell them apart; `undecided(class)` does.
 ## Find first
 - `git grep -n 'body_may_settle\|ClassUnread\|Stack::Of' -- crates`.
 - `git grep -n 'a refresh may help\|a refresh will not help' --
-  crates/*/tests`: the fragment pins of the hints.
+  'crates/*/tests/*'`: the fragment pins of the hints.
 - `git grep -n 'site_reasons\|fn hint' -- crates/acquisition-search/src`.
 
 ## Done when
