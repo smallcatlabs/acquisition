@@ -105,6 +105,9 @@ impl acquisition_verbs::ways::Spelling for Spelled {
             // own environment names, which is the world this command ran in
             Act::FirstLogin { .. } => " — log in with `acq auth`".into(),
             Act::LoginAgain { .. } => "; log in once with `acq auth` to fix it".into(),
+            // met by a reader alone, never this terminal's writing door:
+            // the person's line whole, in the world the reader acts on
+            Act::MakeFile { next } => format!(" — {next}"),
             // this terminal's door starts one: no person's line
             Act::StartDaemon { .. } => " (a job command or `acq auth` starts one)".into(),
             Act::DaemonAbsent { .. } => String::new(),

@@ -64,6 +64,17 @@ pub enum Fault {
     NoSession { username: String, next: String },
     /// A facts, intent or index file would not open. Kind `store`.
     Unopened(anyhow::Error),
+    /// C124 (a reader makes no file): the read-only door found no file
+    /// of `file` for the account, which a writing door makes the first
+    /// time it opens one: nothing fetched is stored for it yet, or
+    /// nothing set by hand. Kind `store`, with `next`, the account read
+    /// once from a terminal in this frontend's world, which makes each
+    /// file it lacks ([`crate::frontend::Act::FirstRead`]).
+    NotMadeYet {
+        username: String,
+        file: Unmade,
+        next: String,
+    },
     /// The account has no sync policy to compile. Kind `refused`.
     NoSyncPolicy { username: String },
     /// A malformed plan or policy. Kind `refused`.
@@ -149,6 +160,16 @@ pub enum Fault {
     Other(anyhow::Error),
 }
 
+/// Which of an account's two files a reader found not made yet
+/// ([`Fault::NotMadeYet`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unmade {
+    /// The facts: what was fetched for the account.
+    Facts,
+    /// The intent: what was set for it by hand.
+    Intent,
+}
+
 impl Fault {
     /// The wire word for this fault: the protocol's [`ErrorKind`] word
     /// for the daemon's own refusals and for the causes the daemon names
@@ -170,7 +191,7 @@ impl Fault {
             Fault::NoAccounts { .. } | Fault::NoSession { .. } => "not_logged_in",
             Fault::UnknownAccount { .. } => "unknown_account",
             Fault::AmbiguousAccount { .. } => "ambiguous_account",
-            Fault::Unopened(_) => "store",
+            Fault::Unopened(_) | Fault::NotMadeYet { .. } => "store",
             Fault::NoDaemon { .. } => "no_daemon",
             Fault::NoJobOnDisk { .. } => "unknown_job",
             Fault::Unfinished { .. } => "wrong_state",
@@ -206,6 +227,7 @@ impl Fault {
             | Fault::Unfinished { next, .. }
             | Fault::NoUuid { next, .. }
             | Fault::NoSession { next, .. }
+            | Fault::NotMadeYet { next, .. }
             | Fault::AnotherDaemon { next, .. } => {
                 out.insert("next".into(), json!(next));
             }
@@ -286,6 +308,26 @@ impl fmt::Display for Fault {
                 "account {username} is not logged in: it has no recorded uuid (a login predating uuid-at-login), and a session is held by one"
             ),
             Fault::Unopened(e) | Fault::Transport(e) | Fault::Other(e) => write!(f, "{e:#}"),
+            // what is missing in the account's terms, never the file's
+            // path, and no retry: reading again finds it missing again
+            Fault::NotMadeYet {
+                username,
+                file: Unmade::Facts,
+                ..
+            } => write!(
+                f,
+                "nothing fetched for {username} is stored yet, so there is no file of its items \
+                 to read, and a reader makes none"
+            ),
+            Fault::NotMadeYet {
+                username,
+                file: Unmade::Intent,
+                ..
+            } => write!(
+                f,
+                "nothing has been set by hand for {username} yet (no price, no sync policy), so \
+                 there is no file of it to read, and a reader makes none"
+            ),
             Fault::NoSyncPolicy { username } => {
                 write!(f, "no sync policy is set for {username}")
             }

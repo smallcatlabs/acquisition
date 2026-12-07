@@ -19,6 +19,7 @@ use acquisition_store::{
     AccountEntry, Annotations, Endpoint, Index, Provenance, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
     SYNC_POLICY_SCOPE, Store, annotations_path,
 };
+use acquisition_verbs::fault::Unmade;
 use acquisition_verbs::jobs::job_info;
 use acquisition_verbs::refresh::{NOTHING_TO_DO, StoreChanges, spent_phrase};
 use acquisition_verbs::refusal::Way;
@@ -154,6 +155,14 @@ fn a_faults_kind_and_fields_are_the_protocols_words() {
         (
             Fault::Unopened(anyhow::anyhow!("disk")),
             json!({ "kind": "store" }),
+        ),
+        (
+            Fault::NotMadeYet {
+                username: USER.into(),
+                file: Unmade::Intent,
+                next: next.clone(),
+            },
+            json!({ "kind": "store", "next": next }),
         ),
         (
             Fault::NoDaemon {
@@ -425,7 +434,8 @@ fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 /// C124 (a read never migrates), the account's read-only door: reads
 /// through it leave every database file as it was and make none, a write
 /// through either handle is refused, and a missing file is refused, never
-/// made, as an empty one is never migrated.
+/// made, as an empty one is never migrated: refused for what the account
+/// has not had yet, with the act that makes it.
 #[test]
 fn c124_the_read_only_door_reads_and_writes_makes_and_migrates_nothing() {
     let s = scratch();
@@ -483,14 +493,42 @@ fn c124_the_read_only_door_reads_and_writes_makes_and_migrates_nothing() {
             before,
             "a refused open changed or made a file"
         );
+        fault
+    };
+    // #410: a file not made yet says what the account has not had yet,
+    // in words and with no path, and its `next` names the account read
+    // once by a writing door in this world, which makes it; reading
+    // again is no remedy
+    let root = s.mock.parent().unwrap().display().to_string();
+    let not_made = |fault: Fault, unmade: Unmade, says: &str| {
+        assert!(
+            matches!(&fault, Fault::NotMadeYet { file, .. } if *file == unmade),
+            "{fault:?}"
+        );
+        let words = fault.to_string();
+        for said in [says, USER] {
+            assert!(words.contains(said), "{said:?} is not in: {words}");
+        }
+        let mock = s.mock.display().to_string();
+        for unsaid in [mock.as_str(), "run the command again", ".db"] {
+            assert!(!words.contains(unsaid), "{unsaid:?} is in: {words}");
+        }
+        let next = fault.fields()["next"].as_str().unwrap().to_string();
+        for said in [root.as_str(), "ACQ_PROVIDER", "acq policy --account "] {
+            assert!(next.contains(said), "{said:?} is not in: {next}");
+        }
     };
     std::fs::remove_file(&intent_file).unwrap();
-    refused(&account);
+    not_made(
+        refused(&account),
+        Unmade::Intent,
+        "nothing has been set by hand",
+    );
     drop(account.intent().unwrap());
     std::fs::remove_file(&facts_file).unwrap();
-    refused(&account);
+    not_made(refused(&account), Unmade::Facts, "nothing fetched");
     std::fs::write(&facts_file, b"").unwrap();
-    refused(&account);
+    assert!(matches!(refused(&account), Fault::Unopened(_)));
 }
 
 // ---- the policy write (C52, C35) ----------------------------------------

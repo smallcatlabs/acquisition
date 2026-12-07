@@ -78,7 +78,7 @@ impl acquisition_verbs::ways::Spelling for Spoken<'_> {
                                        a terminal"
                 .into(),
             Act::LoginAgain { .. } => "; a human can fix it with one login, from a terminal".into(),
-            Act::StartDaemon { next } => format!(" — {next}"),
+            Act::StartDaemon { next } | Act::MakeFile { next } => format!(" — {next}"),
             // Absent by this server's own policy in real mode: the remedy
             // is the human's, and the words say so rather than promising
             // a spawn.

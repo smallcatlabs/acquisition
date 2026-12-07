@@ -120,6 +120,9 @@ pub enum Act<'a> {
     },
     /// A job recorded unfinished, which a started daemon resumes.
     ResumeJob { next: &'a str },
+    /// An account file a reader found not made yet, which the account
+    /// read once by a writing door makes: `next`, the person's line.
+    MakeFile { next: &'a str },
     /// Another daemon in this one's place: `world_matches` where it is
     /// this world's; `next` the person's line that stops it.
     ReplaceDaemon { world_matches: bool, next: &'a str },
@@ -169,6 +172,9 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
         }
         Fault::NoUuid { next, .. } | Fault::NoSession { next, .. } => {
             format!("{fault}{}", spelling.act(&Act::LoginAgain { next }))
+        }
+        Fault::NotMadeYet { next, .. } => {
+            format!("{fault}{}", spelling.act(&Act::MakeFile { next }))
         }
         Fault::NoSyncPolicy { username } => format!(
             "{fault} — declare one first{}",
@@ -312,7 +318,10 @@ pub fn remedy(fault: &Fault) -> Vec<Remedy> {
         | Fault::Other(_)
         | Fault::Spend(_)
         | Fault::Daemon(_) => vec![],
-        Fault::NoAccounts { .. } | Fault::NoUuid { .. } | Fault::NoSession { .. } => vec![Next],
+        Fault::NoAccounts { .. }
+        | Fault::NoUuid { .. }
+        | Fault::NoSession { .. }
+        | Fault::NotMadeYet { .. } => vec![Next],
         Fault::UnknownAccount { .. } => vec![Offer],
         Fault::AmbiguousAccount { .. } => vec![Offer, Words],
         Fault::NoSyncPolicy { .. } => vec![Words],
@@ -447,6 +456,11 @@ pub fn remedy_rows() -> Vec<Fault> {
             next: "a person logs in from a terminal: `acq auth`".into(),
         },
         Fault::Unopened(anyhow::anyhow!("the facts file would not open")),
+        Fault::NotMadeYet {
+            username: account.clone(),
+            file: crate::fault::Unmade::Intent,
+            next: "a person makes it from a terminal: `acq policy --account Alice#1234`".into(),
+        },
         Fault::NoSyncPolicy {
             username: account.clone(),
         },
@@ -523,6 +537,6 @@ mod tests {
     fn the_rows_hold_every_cause() {
         let causes: std::collections::HashSet<_> =
             remedy_rows().iter().map(std::mem::discriminant).collect();
-        assert_eq!(causes.len(), 23);
+        assert_eq!(causes.len(), 24);
     }
 }

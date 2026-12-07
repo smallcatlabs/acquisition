@@ -37,7 +37,7 @@ use acquisition_store::{
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::fault::Fault;
+use crate::fault::{Fault, Unmade};
 use crate::leagues::{LeagueListShown, LeaguesHeld, PolicyRead};
 use crate::refusal::{self, Pointed, Way};
 
@@ -398,7 +398,7 @@ impl Frontend {
     /// this frontend's world (the provider and store root it was given, so
     /// a terminal whose own environment names another world repairs this
     /// one), and where the shell keeps what it set.
-    pub fn act(&self, act: Act) -> String {
+    pub fn act(&self, act: Act<'_>) -> String {
         let shell = Shell::of_environment();
         let kept = if shell.keeps_environment() {
             ", which leaves the variables it sets in that window"
@@ -408,15 +408,22 @@ impl Frontend {
         let (who, command, after) = match act {
             Act::StartDaemon => (
                 "starts one",
-                "acq auth check",
+                "acq auth check".to_string(),
                 " (the README, \"Your agent\")",
             ),
-            Act::LogIn => ("logs in", "acq auth", ""),
-            Act::StopDaemon => ("stops it", "acq daemon stop", ""),
+            Act::LogIn => ("logs in", "acq auth".to_string(), ""),
+            Act::StopDaemon => ("stops it", "acq daemon stop".to_string(), ""),
+            // the account named always, so the line runs as printed in a
+            // world of several accounts
+            Act::FirstRead { username } => (
+                "makes it",
+                format!("acq policy --account {}", shell.quoted(username)),
+                " (showing the account's sync policy makes each of its files not made yet)",
+            ),
         };
         format!(
             "a person {who} from a terminal: `{}`{kept}{after}",
-            self.command_in(shell, command)
+            self.command_in(shell, &command)
         )
     }
 }
@@ -424,13 +431,19 @@ impl Frontend {
 /// An act only a person may take, which a refusal's `next` says
 /// ([`Frontend::act`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Act {
+pub enum Act<'a> {
     /// A daemon started in this world.
     StartDaemon,
     /// A login in this world.
     LogIn,
     /// The daemon standing in this world's place stopped.
     StopDaemon,
+    /// C124 (a reader makes no file): the account `username` opened once
+    /// in this world through the writing door, which makes each of its
+    /// files not made yet: `acq policy`, which opens the intent to read
+    /// the sync policy and the facts to count what is held, and needs no
+    /// daemon.
+    FirstRead { username: &'a str },
 }
 
 /// The one refusal sentence for a word that names no realm (C58, the
@@ -524,11 +537,28 @@ impl Account {
     /// [`Store::open_read_only`]). Neither file is made, migrated or
     /// written, and a write through either handle is refused: a file this
     /// build would migrate is refused until a writing door has opened it.
+    /// A file that is not there is [`Fault::NotMadeYet`], whose `next`
+    /// is the account read once by a writing door, which makes it.
     pub fn open_read_only(&self) -> Result<Opened, Fault> {
         let dir = self.frontend.dir();
+        let intent_file = acquisition_store::annotations_path(&dir, self.uuid()?);
+        let facts_file = self.entry.facts_path(&dir);
+        // absent for certain, never a path whose existence could not be
+        // told: that is the store's own refusal, with its words
+        for (path, file) in [(&intent_file, Unmade::Intent), (&facts_file, Unmade::Facts)] {
+            if matches!(path.try_exists(), Ok(false)) {
+                return Err(Fault::NotMadeYet {
+                    username: self.entry.username.clone(),
+                    file,
+                    next: self.frontend.act(Act::FirstRead {
+                        username: &self.entry.username,
+                    }),
+                });
+            }
+        }
         let intent = Annotations::open_read_only_for(&dir, self.uuid()?)
             .map_err(|e| Fault::Unopened(e.into()))?;
-        let facts = Store::open_read_only(&self.entry.facts_path(&dir)).map_err(Fault::Unopened)?;
+        let facts = Store::open_read_only(&facts_file).map_err(Fault::Unopened)?;
         Ok(Opened {
             account: self.clone(),
             facts,

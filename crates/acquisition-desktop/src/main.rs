@@ -136,7 +136,9 @@ impl acquisition_verbs::ways::Spelling for Spelled {
     fn act(&self, act: &acquisition_verbs::ways::Act<'_>) -> String {
         use acquisition_verbs::ways::Act;
         match act {
-            Act::FirstLogin { next } | Act::LoginAgain { next } => format!(" — {next}"),
+            Act::FirstLogin { next } | Act::LoginAgain { next } | Act::MakeFile { next } => {
+                format!(" — {next}")
+            }
             Act::StartDaemon { next }
             | Act::DaemonAbsent { next, .. }
             | Act::ResumeJob { next }
