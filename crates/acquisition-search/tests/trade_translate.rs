@@ -892,29 +892,24 @@ fn the_reports_words_cite_no_record() {
 }
 
 /// Each clause's note, as the report gives it, that holds the place of
-/// another clause of the same search: `(the clause's place, the note)`.
-/// A place is read as a word of the note, its dots and underscores its
-/// own, so `stats.0` is not read inside `stats.0.1`, nor a stat's id as a
-/// place. A place that is a plain word (`sort`, `name`, `type`, `league`)
-/// is a word a note says in English, and is not read; a clause's own
-/// place is the one the report prints on its line, and is not read either.
-fn places_in_notes(t: &Translation) -> Vec<(String, String)> {
-    let report = serde_json::to_value(t).unwrap();
+/// any clause of the same search, its own included: `(the clause's place,
+/// the note)`. A place that is a plain word (`sort`, `name`, `type`) is
+/// read where the note quotes it, in backticks or double quotes, so prose
+/// that says the word passes; any other place is read wherever it stands.
+fn places_in_notes(report: &Value) -> Vec<(String, String)> {
     let clauses = report["clauses"].as_array().unwrap();
-    let places: BTreeSet<&str> = clauses
-        .iter()
-        .map(|c| c["at"].as_str().unwrap())
-        .filter(|at| !at.chars().all(|c| c.is_ascii_lowercase()))
-        .collect();
     let mut found = Vec::new();
     for clause in clauses {
-        let own = clause["at"].as_str().unwrap();
         for note in clause["notes"].as_array().into_iter().flatten() {
             let note = note.as_str().unwrap();
-            let named = note
-                .split(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == '_'))
-                .map(|word| word.trim_end_matches('.'))
-                .any(|word| word != own && places.contains(word));
+            let named = clauses.iter().any(|c| {
+                let at = c["at"].as_str().unwrap();
+                if at.chars().all(|c| c.is_ascii_lowercase()) {
+                    note.contains(&format!("`{at}`")) || note.contains(&format!("\"{at}\""))
+                } else {
+                    note.contains(at)
+                }
+            });
             if named {
                 found.push((clause["at"].as_str().unwrap().to_string(), note.to_string()));
             }
@@ -923,12 +918,35 @@ fn places_in_notes(t: &Translation) -> Vec<(String, String)> {
     found
 }
 
+/// [`places_in_notes`] reads a clause's own place in backticks, a
+/// sibling's dotted place bare, and a plain-word place quoted, and passes
+/// prose that says a plain word.
+#[test]
+fn a_place_in_a_note_is_read_however_it_is_written() {
+    let report = |notes: [&str; 1]| {
+        json!({ "clauses": [
+            { "at": "sort", "notes": [] },
+            { "at": "stats.0", "notes": [] },
+            { "at": "stats.0.0", "notes": notes },
+        ] })
+    };
+    for note in [
+        "no row names the filter `stats.0.0`",
+        "its group stats.0 is unsupported",
+        "the site's `sort` is reported",
+    ] {
+        assert_eq!(places_in_notes(&report([note])).len(), 1, "{note}");
+    }
+    assert!(places_in_notes(&report(["The site's sort is reported."])).is_empty());
+}
+
 /// A note names a clause by its text or by what it is, never by its place
 /// in the site's query (#421): a frontend that draws the search as lines
 /// of its own has no place to find it by, and the place it would read is
 /// not its line's where an empty group stands before. Over every fixture
-/// and every search of the oracle, no note holds the place of another
-/// clause of its search ([`places_in_notes`]).
+/// and every search of the oracle, no note holds the place of any clause
+/// of its search, its own included ([`places_in_notes`]): the report
+/// prints a clause's own place on its line.
 #[test]
 fn a_note_names_no_clause_by_its_place() {
     let mut searches: Vec<(String, Translation)> = cases()
@@ -946,7 +964,7 @@ fn a_note_names_no_clause_by_its_place() {
     let found: Vec<(String, String, String)> = searches
         .iter()
         .flat_map(|(name, t)| {
-            places_in_notes(t)
+            places_in_notes(&serde_json::to_value(t).unwrap())
                 .into_iter()
                 .map(|(at, note)| (name.clone(), at, note))
         })

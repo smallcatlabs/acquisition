@@ -154,8 +154,9 @@ fn means_the_site_query(
 /// A group of `kind` made by an act after an empty group that holds a
 /// bound of its own, the two stats picked into it: the empty group is
 /// left out of the site's `stats`, so the group made is the site's first
-/// while it is the search's second.
-fn made_after_an_empty_group(world: &mut World, kind: &str) -> Document {
+/// while it is the search's second. The document, and the group's key as
+/// the act that made it drew it, before the stats were picked.
+fn made_after_an_empty_group(world: &mut World, kind: &str) -> (Document, String) {
     let made = act(
         world,
         &standard(),
@@ -165,7 +166,7 @@ fn made_after_an_empty_group(world: &mut World, kind: &str) -> Document {
         [before, group] => (before.key.clone(), group.key.clone()),
         other => panic!("{kind}: {other:?}"),
     };
-    act(
+    let made = act(
         world,
         &made.address,
         json!([
@@ -173,7 +174,8 @@ fn made_after_an_empty_group(world: &mut World, kind: &str) -> Document {
             { "stat": { "id": LIFE, "group": key } },
             { "stat": { "id": FIRE, "group": key } },
         ]),
-    )
+    );
+    (made, key)
 }
 
 /// Each kind the catalogue runs, read from it: a group of it made after
@@ -188,8 +190,7 @@ fn each_kind_the_catalogue_runs_means_what_the_translation_writes_of_its_site_qu
     assert!(kinds.len() >= 6, "{kinds:?}");
     for kind in &kinds {
         let mut world = world();
-        let made = made_after_an_empty_group(&mut world, kind);
-        let key = section(&made).groups[1].key.clone();
+        let (made, key) = made_after_an_empty_group(&mut world, kind);
         let group = &section(&made).groups[1];
         assert_eq!(
             (group.key.as_str(), group.kind),
@@ -282,7 +283,7 @@ fn a_groups_words_to_its_stats_name_no_place() {
     ];
     for (kind, fill) in shapes {
         let mut world = world();
-        let made = made_after_an_empty_group(&mut world, kind);
+        let (made, _) = made_after_an_empty_group(&mut world, kind);
         let (translation, told) = means_the_site_query(&mut world, &made, kind, fill);
         let lines = &section(&made).groups[1].lines;
         assert!(

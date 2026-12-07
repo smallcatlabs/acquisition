@@ -547,7 +547,7 @@ pub fn translate(decoded: &Decoded) -> Result<Translation, LanguageError> {
                     t.group(n, group)?;
                 }
             }
-            other => t.unknown("stats", other, "`stats` is no list of groups")?,
+            other => t.unknown("stats", other, "its value is no list of groups")?,
         }
     }
     for (key, value) in query {
@@ -555,7 +555,7 @@ pub fn translate(decoded: &Decoded) -> Result<Translation, LanguageError> {
             key.as_str(),
             "status" | "term" | "name" | "type" | "filters" | "stats"
         ) {
-            t.unknown(key, value, &format!("no row names the key `{key}`"))?;
+            t.unknown(key, value, "no row names this key")?;
         }
     }
     if let Some(sort) = &decoded.sort {
@@ -565,7 +565,7 @@ pub fn translate(decoded: &Decoded) -> Result<Translation, LanguageError> {
         t.unknown(
             &format!("{ENVELOPE}{key}"),
             value,
-            &format!("the envelope's `{key}`, which no row reads"),
+            "no row names this key beside the query",
         )?;
     }
     t.finish(
@@ -662,8 +662,8 @@ struct StatRead {
     /// nothing is zero and the site's stat of nothing meets no bound: the
     /// line its value sums, a total's `has:`.
     guard: Option<Node>,
-    /// The site's text for its id, quoted, and its category; its id where
-    /// no one text reads; none where it has no id. A note names it by
+    /// Its name in a note ([`Translator::filter_named`]), read whether it
+    /// runs or not; none where its id has no one text. A note names it by
     /// [`Other`] alone.
     named: Option<String>,
     bounded: bool,
@@ -673,12 +673,14 @@ struct StatRead {
 }
 
 /// Another clause of the search, as a note names it (#421): a filter by
-/// its text and category, its id where no one text reads, and as a filter
-/// of its group where it has no id; a group, from one of its own filters,
-/// as its group. Never by its place in the site's query, which a frontend
-/// that draws the search as lines of its own has no way to find, and which
-/// is not its line's where an empty group stands before it. Every note
-/// that speaks of another clause takes its words from here.
+/// its text and category, and as a filter of its group where its id has
+/// no one text; a group, from one of its own filters, as its group. Never
+/// by its place in the site's query, which a frontend that draws the
+/// search as lines of its own has no way to find, and which is not its
+/// line's where an empty group stands before it; nor by its id, which can
+/// be shaped like a place. Every note that speaks of another clause takes
+/// its words from here; a note of a clause about itself says "this
+/// filter", "this key" or "its value", its place printed on its line.
 enum Other<'r> {
     Filter(&'r StatRead),
     Group,
@@ -1359,7 +1361,7 @@ impl Translator<'_> {
         let text = match value {
             Json::String(text) => Some(text.clone()),
             Json::Null => None,
-            _ => return self.unknown(at, value, &format!("`{at}` is {value}, not a text")),
+            _ => return self.unknown(at, value, &format!("its value is {value}, not a text")),
         };
         // a Base naming a map's tier, and none of its prefixes: the site
         // reads it under the map's prefixed names too (T47), which the
@@ -1437,7 +1439,7 @@ impl Translator<'_> {
 
     fn filters(&mut self, filters: &Json) -> Result<(), LanguageError> {
         let Json::Object(groups) = filters else {
-            return self.unknown("filters", filters, "`filters` is no object of groups");
+            return self.unknown("filters", filters, "its value is no object of groups");
         };
         // each filter in the catalogue's order of its row; one no row names
         // after every one a row names, by its key
@@ -1534,7 +1536,7 @@ impl Translator<'_> {
             return Ok(());
         }
         if !known {
-            return self.unknown(key, value, &format!("no row names the filter `{key}`"));
+            return self.unknown(key, value, "no row names this filter");
         }
         if let Some(why) = group_why {
             return self.unknown_beside(key, value, &why);
@@ -1783,10 +1785,7 @@ impl Translator<'_> {
             presence: None,
             value: None,
             guard: None,
-            named: match filter.get("id") {
-                Some(Json::String(id)) => Some(format!("`{id}`")),
-                _ => None,
-            },
+            named: self.filter_named(filter),
             bounded: false,
             weight: None,
         };
@@ -1867,15 +1866,15 @@ impl Translator<'_> {
             return Ok(read);
         }
         let Some((category, rest)) = id.split_once('.') else {
-            read.landed = self.stat_unknown(id)?;
+            read.landed = self.stat_unknown()?;
             return Ok(read);
         };
         if category == "pseudo" {
-            let Some((total, text)) = self.total_named(rest) else {
+            let Some((total, _)) = self.total_named(rest) else {
                 let mut notes = self.note_of("stat.pseudo")?;
-                notes.push(format!(
-                    "no total or reading of the search is the site's `{rest}`"
-                ));
+                notes.push(
+                    "no total or reading of the search is the one this filter names".to_string(),
+                );
                 read.landed = Landed {
                     status: Status::Unsupported,
                     rows: vec!["stat.pseudo".to_string()],
@@ -1900,9 +1899,6 @@ impl Translator<'_> {
                 "stat.pseudo",
                 &with(made.clone().map_or(Fill::Presence, Fill::Made)),
             )?;
-            if let Some(text) = text {
-                read.named = Some(format!("{} (pseudo)", print::quoted_text(&text)));
-            }
             // the computed value the row's `pseudo.{total}` names, and its
             // presence, which is its guard
             read.value = Some(ValueRef::Pseudo {
@@ -1921,7 +1917,7 @@ impl Translator<'_> {
         }
         let key = format!("stat.{category}");
         let Some(row) = self.catalogue.row(&key) else {
-            read.landed = self.stat_unknown(id)?;
+            read.landed = self.stat_unknown()?;
             return Ok(read);
         };
         if !Status::of(row.disposition).runs() {
@@ -1935,7 +1931,7 @@ impl Translator<'_> {
             return Ok(read);
         }
         let Some(texts) = self.stats.texts(id) else {
-            read.landed = self.stat_unknown(id)?;
+            read.landed = self.stat_unknown()?;
             return Ok(read);
         };
         let mut status = Status::of(row.disposition);
@@ -1972,7 +1968,6 @@ impl Translator<'_> {
             return Ok(read);
         }
         let site_text = &texts[0];
-        read.named = Some(format!("{} ({category})", print::quoted_text(site_text)));
         let mut text = site_text.as_str();
         if let Some(stripped) = text.strip_suffix(forms::LOCAL) {
             text = stripped;
@@ -2204,9 +2199,9 @@ impl Translator<'_> {
         Ok(read)
     }
 
-    fn stat_unknown(&self, id: &str) -> Result<Landed, LanguageError> {
+    fn stat_unknown(&self) -> Result<Landed, LanguageError> {
         let mut notes = self.note_of("stat.unknown")?;
-        notes.push(format!("no row of the stat table is `{id}`"));
+        notes.push("no row of the stat table is this filter's id".to_string());
         Ok(Landed {
             status: Status::Unsupported,
             rows: vec!["stat.unknown".to_string()],
@@ -2214,6 +2209,23 @@ impl Translator<'_> {
             node: None,
             reading: None,
         })
+    }
+
+    /// A stat filter's name in a note ([`Other`]), read from its id alone,
+    /// whatever else it carries and whether it runs or not: the site's one
+    /// text for it, quoted, and its category (`pseudo` the totals table's
+    /// text); none where its id has no one text.
+    fn filter_named(&self, filter: &Json) -> Option<String> {
+        let id = filter.get("id")?.as_str()?;
+        let (category, rest) = id.split_once('.')?;
+        let text = match category {
+            "pseudo" => self.total_named(rest)?.1?,
+            _ => match self.stats.texts(id)? {
+                [text] => text.clone(),
+                _ => return None,
+            },
+        };
+        Some(format!("{} ({category})", print::quoted_text(&text)))
     }
 
     /// The total or reading the totals table names by the site's pseudo,

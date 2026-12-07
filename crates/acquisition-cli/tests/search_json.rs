@@ -2874,17 +2874,45 @@ fn c113_a_site_search_url_runs_labelled_and_its_printed_request_reads_back() {
             "stats.0.1  its group translates whole or not at all, and is unsupported",
         ],
     );
+    let backwards = json!({ "query": { "stats": [{ "type": "count", "value": { "min": 2, "max": 1 }, "filters": [
+        { "id": life }, { "id": fire },
+    ] }] } })
+    .to_string();
     t.run_fed(
         &["search", "--realm", "pc", "--trade-file", "-"],
-        Some(
-            &json!({ "query": { "stats": [{ "type": "count", "value": { "min": 2, "max": 1 }, "filters": [
-                { "id": life }, { "id": fire },
-            ] }] } })
-            .to_string(),
-        ),
+        Some(&backwards),
         &["nothing   stats.0  its minimum 2 is above its maximum 1"],
     );
     golden(file!(), "a_site_search_url_labelled", &t);
+    // the count's stats run, so the text leaves them out: the JSON's
+    // report carries each at its own place, beside the words the
+    // translation gives it, that its group matches nothing (their
+    // wording the search's fixture)
+    let report = sole_json(&acq(
+        &base,
+        &["--json", "search", "--realm", "pc", "--trade", &backwards],
+    ));
+    let translated =
+        acquisition_search::translate(&acquisition_search::decode(&backwards).unwrap()).unwrap();
+    for at in ["stats.0.0", "stats.0.1"] {
+        let clause = report["query"]["trade"]["clauses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["at"] == at)
+            .unwrap_or_else(|| panic!("no clause at {at}: {report}"));
+        let words = &translated
+            .clauses
+            .iter()
+            .find(|c| c.at == at)
+            .unwrap()
+            .notes;
+        assert!(
+            words.iter().any(|w| w.contains("matches nothing")),
+            "{at}: {words:?}"
+        );
+        assert_eq!(clause["notes"], json!(words), "{at}: {report}");
+    }
 
     // --print-request: the site search beside the text it translates to,
     // the realm the URL's

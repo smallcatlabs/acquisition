@@ -113,7 +113,7 @@ GET search?<a stat the table lacks>
 <p class="link">Note: the search names no status, and the site fills what a search leaves unsaid with its own, its status among them</p>
 <table class="clauses">
 <tr><th>Status</th><th>Clause</th><th>Says</th></tr>
-<tr><td>NOT RUN</td><td>stats.0.0</td><td>no row of the stat table is `explicit.stat_9999999999`</td></tr>
+<tr><td>NOT RUN</td><td>stats.0.0</td><td>no row of the stat table is this filter&#39;s id</td></tr>
 </table>
 </section>
 <table class="opening">
