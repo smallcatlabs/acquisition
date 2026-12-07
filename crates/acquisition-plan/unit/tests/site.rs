@@ -201,25 +201,28 @@ fn cases<'a>(texts: &'a Texts) -> Vec<Case<'a>> {
             site: undecided(Undecided::StackClassUnread),
             rule: Rule::OtherStack,
         },
-        // 7
+        // 7, T29: an item's own note decides over its tab, and this one
+        // could not be read
         Case {
             of: Rule::NoteUnread,
-            what: "an item whose note cannot be read is undecided",
+            what: "t29: an item whose note cannot be read is undecided, its own note deciding over its tab",
             facts: public(plain_tab, Note::Unread),
             site: undecided(Undecided::NoteUnread),
             rule: Rule::NoteUnread,
         },
-        // 8
+        // 8, T19: one item with a ratio note was seen not listed, which
+        // does not establish another; T10: `~skip` is the game's "do not
+        // index" by the owner's word, and no item with it was seen there
         Case {
             of: Rule::NoteRatioOrSkip,
-            what: "an item whose note is a ratio is undecided",
+            what: "t19: an item whose note is a ratio is undecided, one such item seen not listed establishing no other",
             facts: public(plain_tab, Note::Read(texts.ratio_note)),
             site: undecided(Undecided::NoteRatio),
             rule: Rule::NoteRatioOrSkip,
         },
         Case {
             of: Rule::NoteRatioOrSkip,
-            what: "an item whose note is ~skip is undecided",
+            what: "t10: an item whose note is ~skip is undecided, the game's do not index never seen on the site",
             facts: public(priced_tab, Note::Read(texts.skip_note)),
             site: undecided(Undecided::NoteSkip),
             rule: Rule::NoteRatioOrSkip,
@@ -303,17 +306,18 @@ fn cases<'a>(texts: &'a Texts) -> Vec<Case<'a>> {
             site: undecided(Undecided::TabInvalid),
             rule: Rule::TabSkipOrInvalid,
         },
-        // 11
+        // 11, T30: a priced public unique tab's pages were seen listed at
+        // its price; no other tab's pages were seen
         Case {
             of: Rule::Substash,
-            what: "an item in a substash of a priced map tab is undecided",
+            what: "t30: an item in a substash of a priced map tab is undecided, only a unique tab's pages seen",
             facts: in_substash("MapStash", priced_tab),
             site: undecided(Undecided::Substash),
             rule: Rule::Substash,
         },
         Case {
             of: Rule::Substash,
-            what: "an item in a substash of an unpriced unique tab is undecided",
+            what: "t30: an item in a substash of an unpriced unique tab is undecided, only a priced one's pages seen",
             facts: in_substash(UNIQUE_TAB, plain_tab),
             site: undecided(Undecided::Substash),
             rule: Rule::Substash,
@@ -538,6 +542,28 @@ fn c117_the_rows_order_is_held_where_it_changes_an_answer() {
             "{a:?} and {b:?} swapped answer alike"
         );
     }
+}
+
+/// C117: a reason claims no more than was seen. Where one case was seen
+/// (T19, a ratio note; T11, an invalid tab price seen only as a ratio),
+/// the reason says it does not establish this item, never that the site
+/// was not read; and the realm's says no PoE2 site was read, not that
+/// one exists.
+#[test]
+fn c117_a_reason_says_what_was_seen_and_no_more() {
+    for why in [Undecided::NoteRatio, Undecided::TabInvalid] {
+        let said = why.reason();
+        assert!(!said.contains("never read"), "{why:?}: {said}");
+        assert!(
+            said.contains("seen") && said.contains("establish"),
+            "{why:?}: {said}"
+        );
+    }
+    assert!(
+        !Undecided::Realm.reason().contains("whose trade site"),
+        "{}",
+        Undecided::Realm.reason()
+    );
 }
 
 /// C117, T30: two substashes alike but for their tab's type differ: a

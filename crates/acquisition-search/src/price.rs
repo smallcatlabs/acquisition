@@ -209,7 +209,7 @@ impl SiteGap {
             | SiteGap::TabSkip
             | SiteGap::TabInvalid
             | SiteGap::Substash => {
-                "a refresh will not help: what the site's item search shows of such an item was never read"
+                "a refresh will not help: the captured evidence does not establish what the site's item search shows of such an item"
             }
         }
     }

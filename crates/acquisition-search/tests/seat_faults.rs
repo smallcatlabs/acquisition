@@ -1846,6 +1846,17 @@ fn ggg_s_facts_about_a_tab_and_a_prices_side_are_fields() {
         ]
         .map(|(text, ids)| (text.to_string(), ids))
     );
+    // `describe answer` says what a row carries of it
+    let d = serde_json::to_value(describe(&["answer".to_string()]).unwrap()).unwrap();
+    let rows = d.to_string();
+    for said in [
+        "`site`",
+        "`site_undecided`",
+        "never both",
+        "neither on a removed item",
+    ] {
+        assert!(rows.contains(said), "{said}: {rows}");
+    }
     // a term and a count's key, and no value a row carries
     let valued: Request =
         serde_json::from_value(json!({ "view": { "rows": { "values": ["site"] } } })).unwrap();

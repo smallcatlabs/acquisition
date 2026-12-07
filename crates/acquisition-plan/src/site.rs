@@ -98,7 +98,7 @@ impl Site {
 /// whose size could not be read beside the stack of an unread kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Undecided {
-    /// The item is in PoE2, whose trade site was not read.
+    /// The item is in PoE2, for which no trade site was read (T4).
     Realm,
     /// A stack of a class the item search was not seen to show or leave
     /// out, or whose class is not established.
@@ -111,7 +111,8 @@ pub enum Undecided {
     StackClassUnread,
     /// The item's note could not be read.
     NoteUnread,
-    /// The item's note is a bulk ratio.
+    /// The item's note is a bulk ratio: one such item was seen not listed
+    /// (T19), which does not establish this one.
     NoteRatio,
     /// The item's note is `~skip`.
     NoteSkip,
@@ -147,7 +148,7 @@ impl Undecided {
     /// The reason in a player's words.
     pub fn reason(self) -> &'static str {
         match self {
-            Undecided::Realm => "the item is in Path of Exile 2, whose trade site was never read",
+            Undecided::Realm => "the item is in Path of Exile 2, and no trade site for it was read",
             Undecided::Stack => {
                 "the item is a stack of a kind the item search was never seen to show or leave out"
             }
@@ -157,7 +158,7 @@ impl Undecided {
             }
             Undecided::NoteUnread => "the item's note cannot be read",
             Undecided::NoteRatio => {
-                "the item's note is a bulk price, and what the item search shows of such an item was never read"
+                "the item's note is a bulk price; one such item was seen not listed, which does not establish what the item search shows of this one"
             }
             Undecided::NoteSkip => {
                 "the item's note is ~skip, and what the item search shows of such an item was never read"
@@ -169,7 +170,7 @@ impl Undecided {
                 "the tab's name is ~skip, and what the item search shows of its items was never read"
             }
             Undecided::TabInvalid => {
-                "the tab's name starts as a price the site cannot read, and what the item search shows of its items was never read"
+                "the tab's name starts as a price the site cannot read; such a name was seen only as a bulk price, which lists nothing, so what the item search shows of this tab's items is not established"
             }
             Undecided::Substash => {
                 "the item is in a page of a special tab, and the item search was read only for a unique tab priced in its name"
