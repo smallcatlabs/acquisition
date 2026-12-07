@@ -2,100 +2,110 @@
 
 ## Goal
 A person asks "would the trade site have shown me the same?", and
-today the answer is inferred from `has:priced` and `price show`, the
-worst fault of six of eight seat runs (#37). After this step a field,
-`site`, says what the seller's item search shows of an item from its
-place, a row carries the mark, and where the captured evidence is
-silent the answer is undecided with its reason, never a guess. The
-owner took the build over T25 and T26 with no new sitting (#37, his
-word of 2026-11-24). Closes #37.
+today the answer is inferred from `has:priced` and `price show`
+(#37, the seats it cites). After this step a field, `site`, says what
+the seller's item search shows of an item from its place, a row
+carries the mark, and where the captured evidence is silent the
+answer is undecided with its reason, never a guess. The owner took the
+build over T25 and T26 with no new sitting (#37, 2026-11-24). Closes
+#37.
 
 ## Inputs
-- #37 (`gh issue view 37 --comments`).
-- `docs/design/trade-ground-truth.md`: T1, T6, T11, T18, T25, T26,
-  T29, T30, and Q10. The join's captures under
-  `crates/acquisition-plan/reference/`: incubators, which carry a
-  stack size, stand on the item search, so a stack size is not T26's
-  "currency-class".
-- Plan crate: `listing.rs` (`Subject`, `GameSide`: `public`, `reading`,
-  `note_unread`, `tab_name`), `game_side.rs` (a ratio in a tab's
-  name), `unit/tests/listing.rs`.
-- Search crate: `price.rs` (`Joined`, where the join is filled and
-  `sides`), `corpus.rs` (`Place`), `bind.rs` (`Kind::Closed`, `Thing`,
-  `FIELDS`: how `price.side` is a field), `eval.rs`, `describe.rs`,
-  `answer.rs` (`Row`), `words.rs` (`Line::of`);
-  `tests/seat_faults.rs`, the test C117 names.
-- C117 as amended in the commit that carries this brief; C93 (what
-  is not known is undecided with its reason), C69 and C81, C74 and T6
-  (a forum post is never seen), C116, C122, C153.
+- #37 (`gh issue view 37 --comments`); this brief's review,
+  `roadmap/reviews/listing-brief-bea2d34e.md`, which it answers.
+- `docs/design/trade-ground-truth.md`: T1, T4, T6, T11, T18, T25, T26,
+  T29, T30, Q10.
+- `crates/acquisition-plan/reference/site-listings-2026-09-09.json`:
+  `grep -c '"base": "Obscured Incubator"'` finds a stacked item the
+  item search showed from a stash.
+- Plan crate: `listing.rs` (`GameSide`, `Subject`), `game_side.rs`
+  (`read`, `GamePrice::Invalid`), `unit/tests/listing.rs`.
+- Search crate: `price.rs` (`Joined`, `Taker::price`,
+  `join_by_snapshots`, `sides`), `corpus.rs` (`Place`: `tab_type`,
+  `socketed_in`, `public`), the class table, `bind.rs`
+  (`Kind::Closed`, `Thing::PriceSide`, `FIELDS`), `eval.rs`,
+  `counts.rs` (`Label`), `describe.rs`, `answer.rs` (`Row`),
+  `words.rs` (`Line::of`), `tests/seat_faults.rs`.
+- C117 as it now reads, C93, C69 and C81, C74, C116, C122, C153.
 - CI: as `TEMPLATE.md` says, read first.
 
 ## Decisions
-1. **One closed field, `site`**, beside `tab.public` and `price.side`:
-   `search` (the seller's item search shows it from its place) or
-   `none`. A removed item lacks it. The set leaves room for the bulk
-   exchange and names nothing of it now.
-2. **One pure function in the plan crate derives it**, from the game
-   side and the subject alone, never from a manual row or the
-   effective price. Its rules, in order, each a row of one table that
-   names its claim:
-   - on a character, or its tab not public: `none` (T1, T25);
-   - socketed in another item: `none` (T26);
-   - a stack: undecided, since which stacks the site keeps for its
-     bulk exchange is not established (T26, Q10);
-   - its tab's name is a ratio and the item has no valid note of its
-     own: `none` (T11);
-   - its own note is a ratio or `~skip`, its tab's name is `~skip` or
-     unreadable in another way, its note could not be read, or it lies
-     in a substash other than a priced unique tab's: undecided, each
-     with its reason;
-   - otherwise, priced, unpriced or with a note the site shows as no
-     price: `search` (T30, T18, T11, T29).
+1. **One closed field, `site`**: `search` or `none`. A term and a
+   count's key, no row value of `--value`. A removed item lacks it.
+2. **One pure function in the plan crate derives it** from a small
+   struct of facts both joins fill (`Taker::price` and
+   `join_by_snapshots`): the realm; on a character or not; the tab's
+   public flag; a substash's parent type and whether the parent's name
+   is a valid price; socketed or not; the stack's kind; the item's
+   note as read, with unread apart from absent; the tab's name as
+   read, a ratio told apart by type (a variant or a predicate of
+   `game_side`, never the words of `why`). Never a hand row or the
+   effective price. Its rules are the rows of one table, in order,
+   each naming its claim, each a test case:
+   1. realm `poe2`: undecided (that site was not read);
+   2. on a character, or the tab not public: `none` (T1, T25);
+   3. socketed in another item: `none` (T26);
+   4. a stack of the class Stackable Currency: `none` (T26, the Scroll
+      of Wisdom);
+   5. a stack of a class the committed capture shows on the item
+      search, Incubators alone today, a constant that names its file:
+      goes on to the rules below as an item;
+   6. any other stack: undecided (Q10);
+   7. the item's note unread: undecided;
+   8. the item's note a ratio, or `~skip`: undecided;
+   9. the tab's name a ratio: `none` where the item has no note
+      (T11), undecided where it has one the site shows as no price;
+   10. the tab's name `~skip`: undecided;
+   11. a substash whose parent is not a unique tab with a valid price
+       in its name: undecided;
+   12. otherwise: `search` (T30, T18, T11, T29), priced or not.
    An item no listing state covers is undecided, as `tab.public` is.
-3. **The search carries it through the join** (`Joined`) and reads it
-   as any closed field: a term, a count's key, a row's value, with
-   `undecided(site)` and its routes as C93 gives every field.
-4. **A row's mark, made once.** A row's JSON carries `site` always. A
-   row's words carry it where it is `search` ("on the site") or
-   undecided ("site undecided: …"); `none` adds no words. `Line::of`
-   makes them, so the CLI, the web and the window say one thing; the
-   window's reader of `Line` names the part, not `..`.
-5. **`--describe site` says the rule in a player's words**: what
-   `search` and `none` mean, that it is the stash's side alone and a
-   forum post is never seen, that it is as of the tab's last listing,
-   and each undecided reason. No claim id in it.
-6. **The evidence is pc's Standard, one account.** The field makes no
-   distinction by realm or league; the describe line does not claim
-   one.
+3. **The search carries it through the join** and reads it as any
+   closed field, `undecided(site)` and its routes as C93 gives.
+4. **A row says it once, three ways.** JSON: a live row has `site`
+   (`"search"` or `"none"`) or `site_undecided` (the reason), never
+   both; a removed item's row has neither. Text: `site: search`, or
+   `site undecided: <reason>`; `none` adds no words. Tables: the mark
+   is part of the price cell `Line::of` makes, shown where the item
+   has no price too; the web and the window draw that cell.
+5. **`--describe site` says the rule in a player's words**: the two
+   values; that it is the stash's side and a forum post is never seen;
+   that it is the rule captured on PC's Standard, applied to the tab's
+   and the item's facts as last fetched; each undecided reason. No
+   claim id.
+6. **PoE1's three realms take the rule**, one site by T4; the describe
+   line says where it was captured.
 
 ## Find first
-- `git grep -n 'price.side\|Thing::Side\|fn sides' -- crates`: every
-  place a closed field of the price is named, for the new one.
-- `git grep -n 'tab.public' -- crates/*/tests CLI-REFERENCE.md
-  MCP-REFERENCE.md README.md`: the lists of fields and their goldens.
-- `git grep -n '!what.contains("site")' -- crates`: the assertion the
-  amended ruling changes.
-- `git grep -n 'Line {' -- crates`: every reader of a row's words.
+- `git grep -n 'price\.side\|PriceSide\|fn sides' -- crates`.
+- `git grep -nF 'tab.public' -- crates README.md CLI-REFERENCE.md
+  MCP-REFERENCE.md`: the field's lists, and which references name a
+  field at all.
+- `git grep -n '!what.contains("site")' -- crates`.
+- `git grep -nF 'Line::of(' -- crates`: the row's readers.
+- `git grep -n 'Invalid {' -- crates/acquisition-plan/src`.
 
 ## Done when
-- The plan crate's test holds one case for each row of decision 2's
-  table, each naming its claim, and the incubator's case undecided.
-- In the world the C117 test uses, `site=search` finds the one item a
-  buyer could see and the row says so; `site=none` finds a priced item
-  in a private tab; `undecided(site)` finds a stack in a public tab
-  with its reason. The test's assertion that no description names the
-  site now holds for the three older fields alone.
-- A count keyed by `site` over that world adds to the scope.
-- One web golden and one window document show the mark.
-- `--describe`, the references and each golden are regenerated, each
-  showing `site` and nothing else moved.
+- The plan crate's test has a case for each of the twelve rows, each
+  naming its claim; a valid note in a ratio-named tab is `search`, an
+  unread one undecided; two substashes alike but for the parent's type
+  differ.
+- In the C117 test's world, with a stack of an unlisted class added:
+  `site=search` returns `noted` and `plain` by id; `site=none` a
+  priced item in a private tab; `undecided(site)` the stack with its
+  reason. The older assertion on the three fields stands.
+- Under membership `all`, a count keyed by `site` has the buckets
+  `search`, `none`, undecided and the removed items' absence apart,
+  and each bucket's route returns its members.
+- The window's document and a web golden show the mark on `plain`,
+  which has no price.
+- `--describe` and the outputs that list fields are regenerated; the
+  report names each that moved.
 - The gate is green on the step's tree.
 
 ## Not in scope
-- The bulk exchange as a value; a forum listing; how soon the site's
-  index follows a change; a price as the site shows it.
-- Any cell decision 2 leaves undecided: each waits for a sitting (the
-  step's close lists them on #33).
+- The bulk exchange as a value; a forum listing; the site's lag.
+- `shop render` and what it omits; the trade translation.
 - The daemon, the store and the listing report's schema.
 
 ## Rules
