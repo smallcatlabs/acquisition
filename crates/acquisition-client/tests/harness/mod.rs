@@ -1052,7 +1052,10 @@ pub struct Session {
 
 /// Take the one lock and apply [`isolation`] to this process, the world
 /// at `base/store` (created: a scripted peer has no daemon to create it,
-/// and the world it claims must exist to be this process's).
+/// and the world it claims must exist to be this process's). The one
+/// `ACQ_` variable the list would remove and this process keeps is the
+/// golden switch, `ACQ_UPDATE_FIXTURES`: it is the test's own, read by
+/// the test and never by a child, which the list isolates as ever.
 pub fn session(tag: &str) -> Session {
     let lock = ONE_AT_A_TIME
         .lock()
@@ -1065,6 +1068,9 @@ pub fn session(tag: &str) -> Session {
     // (C122), so no other thread reads these variables while they change.
     unsafe {
         for (key, value) in isolation(&base.join("store"), &base) {
+            if key == "ACQ_UPDATE_FIXTURES" {
+                continue;
+            }
             match value {
                 Some(value) => std::env::set_var(key, value),
                 None => std::env::remove_var(key),

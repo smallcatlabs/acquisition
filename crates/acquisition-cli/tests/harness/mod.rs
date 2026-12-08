@@ -1314,11 +1314,23 @@ pub fn golden(file: &str, name: &str, transcript: &Transcript) {
         return;
     }
     let expected = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{shown}: {e}"));
+    // The test binary that runs this file: `main`, whose tests are named
+    // for their module and filtered by it, or a file's own (one that sets
+    // the process environment, C122), run whole.
+    let binary = std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.file_stem()?.to_str()?.rsplit_once('-')?.0.to_string()))
+        .unwrap_or_else(|| "main".to_string());
+    let rerun = if binary == "main" {
+        format!("--test main {stem}")
+    } else {
+        format!("--test {binary}")
+    };
     same_text(
         &expected,
         &actual,
         &shown,
-        &format!("ACQ_UPDATE_FIXTURES=1 cargo test -p acquisition-cli --test main {stem}"),
+        &format!("ACQ_UPDATE_FIXTURES=1 cargo test -p acquisition-cli {rerun}"),
     );
 }
 
