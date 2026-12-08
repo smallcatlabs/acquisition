@@ -1,0 +1,169 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 104 and seed 7246531604297906435 with 2 workers on 24 cores with 6987MB heap and 64MB offheap memory [pid: 3673410] (Linux 7.3.6-300.fc45.x86_64 amd64, Red Hat, Inc. 25.0.5 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file MCJ.tla
+Parsing file Join.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Join
+Semantic processing of module MCJ
+Starting... (2026-12-08 15:35:47)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-08 15:35:47.
+Error: Invariant NoGetUnderClosure is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ ev = <<"Init">>
+/\ fl = {}
+/\ vGet = FALSE
+/\ bad = 0
+/\ crashes = 0
+/\ opened = [R1 |-> FALSE, R2 |-> FALSE]
+/\ ctr = [R1 |-> 0, R2 |-> 0, P |-> 0]
+/\ up = TRUE
+/\ lane = [R1 |-> "R1", R2 |-> "R2"]
+/\ cl = [ R1 |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE],
+  R2 |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE],
+  P |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE] ]
+/\ srv = {}
+/\ dcl = [ R1 |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE],
+  R2 |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE],
+  P |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE] ]
+/\ vUnder = FALSE
+/\ gcl = [on |-> FALSE, rem |-> 0, trial |-> FALSE]
+
+State 2: <Send line 57, col 5 to line 65, col 66 of module Join>
+/\ ev = <<"HEAD", "R1", "on lane", "R1">>
+/\ fl = { [ route |-> "R1",
+    head |-> TRUE,
+    trialOf |-> {},
+    gtrial |-> FALSE,
+    seen |-> [R1 |-> 0, R2 |-> 0, P |-> 0],
+    restricted |-> FALSE ] }
+/\ vGet = FALSE
+/\ bad = 0
+/\ crashes = 0
+/\ opened = [R1 |-> FALSE, R2 |-> FALSE]
+/\ ctr = [R1 |-> 0, R2 |-> 0, P |-> 0]
+/\ up = TRUE
+/\ lane = [R1 |-> "R1", R2 |-> "R2"]
+/\ cl = [ R1 |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE],
+  R2 |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE],
+  P |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE] ]
+/\ srv = {}
+/\ dcl = [ R1 |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE],
+  R2 |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE],
+  P |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE] ]
+/\ vUnder = FALSE
+/\ gcl = [on |-> FALSE, rem |-> 0, trial |-> FALSE]
+
+State 3: <Send line 57, col 5 to line 65, col 66 of module Join>
+/\ ev = <<"HEAD", "R2", "on lane", "R2">>
+/\ fl = { [ route |-> "R1",
+    head |-> TRUE,
+    trialOf |-> {},
+    gtrial |-> FALSE,
+    seen |-> [R1 |-> 0, R2 |-> 0, P |-> 0],
+    restricted |-> FALSE ],
+  [ route |-> "R2",
+    head |-> TRUE,
+    trialOf |-> {},
+    gtrial |-> FALSE,
+    seen |-> [R1 |-> 0, R2 |-> 0, P |-> 0],
+    restricted |-> FALSE ] }
+/\ vGet = FALSE
+/\ bad = 0
+/\ crashes = 0
+/\ opened = [R1 |-> FALSE, R2 |-> FALSE]
+/\ ctr = [R1 |-> 0, R2 |-> 0, P |-> 0]
+/\ up = TRUE
+/\ lane = [R1 |-> "R1", R2 |-> "R2"]
+/\ cl = [ R1 |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE],
+  R2 |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE],
+  P |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE] ]
+/\ srv = {}
+/\ dcl = [ R1 |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE],
+  R2 |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE],
+  P |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE] ]
+/\ vUnder = FALSE
+/\ gcl = [on |-> FALSE, rem |-> 0, trial |-> FALSE]
+
+State 4: <Next line 122, col 8 to line 122, col 52 of module Join>
+/\ ev = <<"Answer", "R1", "HEAD", "q", "not-trial">>
+/\ fl = { [ route |-> "R2",
+    head |-> TRUE,
+    trialOf |-> {},
+    gtrial |-> FALSE,
+    seen |-> [R1 |-> 0, R2 |-> 0, P |-> 0],
+    restricted |-> FALSE ] }
+/\ vGet = FALSE
+/\ bad = 1
+/\ crashes = 0
+/\ opened = [R1 |-> TRUE, R2 |-> FALSE]
+/\ ctr = [R1 |-> 1, R2 |-> 0, P |-> 0]
+/\ up = TRUE
+/\ lane = [R1 |-> "P", R2 |-> "R2"]
+/\ cl = [ R1 |-> [on |-> TRUE, rem |-> 1, trial |-> FALSE],
+  R2 |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE],
+  P |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE] ]
+/\ srv = {}
+/\ dcl = [ R1 |-> [on |-> TRUE, rem |-> 1, trial |-> FALSE],
+  R2 |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE],
+  P |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE] ]
+/\ vUnder = FALSE
+/\ gcl = [on |-> TRUE, rem |-> 1, trial |-> FALSE]
+
+State 5: <Next line 122, col 8 to line 122, col 52 of module Join>
+/\ ev = <<"Answer", "R2", "HEAD", "ok", "not-trial">>
+/\ fl = {}
+/\ vGet = FALSE
+/\ bad = 1
+/\ crashes = 0
+/\ opened = [R1 |-> TRUE, R2 |-> TRUE]
+/\ ctr = [R1 |-> 1, R2 |-> 0, P |-> 0]
+/\ up = TRUE
+/\ lane = [R1 |-> "P", R2 |-> "P"]
+/\ cl = [ R1 |-> [on |-> TRUE, rem |-> 1, trial |-> FALSE],
+  R2 |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE],
+  P |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE] ]
+/\ srv = {}
+/\ dcl = [ R1 |-> [on |-> TRUE, rem |-> 1, trial |-> FALSE],
+  R2 |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE],
+  P |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE] ]
+/\ vUnder = FALSE
+/\ gcl = [on |-> TRUE, rem |-> 1, trial |-> FALSE]
+
+State 6: <Send line 57, col 5 to line 65, col 66 of module Join>
+/\ ev = <<"GET", "R2", "on lane", "P">>
+/\ fl = { [ route |-> "R2",
+    head |-> FALSE,
+    trialOf |-> {},
+    gtrial |-> FALSE,
+    seen |-> [R1 |-> 1, R2 |-> 0, P |-> 0],
+    restricted |-> TRUE ] }
+/\ vGet = TRUE
+/\ bad = 1
+/\ crashes = 0
+/\ opened = [R1 |-> TRUE, R2 |-> TRUE]
+/\ ctr = [R1 |-> 1, R2 |-> 0, P |-> 0]
+/\ up = TRUE
+/\ lane = [R1 |-> "P", R2 |-> "P"]
+/\ cl = [ R1 |-> [on |-> TRUE, rem |-> 1, trial |-> FALSE],
+  R2 |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE],
+  P |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE] ]
+/\ srv = {}
+/\ dcl = [ R1 |-> [on |-> TRUE, rem |-> 1, trial |-> FALSE],
+  R2 |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE],
+  P |-> [on |-> FALSE, rem |-> 0, trial |-> FALSE] ]
+/\ vUnder = TRUE
+/\ gcl = [on |-> TRUE, rem |-> 1, trial |-> FALSE]
+
+70 states generated, 41 distinct states found, 19 states left on queue.
+The depth of the complete state graph search is 6.
+The average outdegree of the complete state graph is 2 (minimum is 1, the maximum 4 and the 95th percentile is 4).
+Finished in 00s at (2026-12-08 15:35:47)

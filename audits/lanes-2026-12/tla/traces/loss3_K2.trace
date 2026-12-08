@@ -1,0 +1,618 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 126 and seed 7561372543285928261 with 4 workers on 24 cores with 2731MB heap and 64MB offheap memory [pid: 3684015] (Linux 7.3.6-300.fc45.x86_64 amd64, Red Hat, Inc. 25.0.5 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file MC.tla
+Parsing file Lanes.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Lanes
+Semantic processing of module MC
+Starting... (2026-12-08 15:45:50)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-08 15:45:50.
+Error: Invariant LossBound2 is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ bad = 0
+/\ extra = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ lossMode = FALSE
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ vUnder = FALSE
+/\ wire = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ cancels = 0
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ lossSends = 0
+/\ unclean = FALSE
+/\ grun = [A |-> 0, B |-> 0, C |-> 0]
+/\ ev = <<"Init">>
+/\ opened = [A |-> FALSE, B |-> FALSE, C |-> FALSE]
+/\ fl = {}
+/\ djob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ losses = 0
+/\ lastQ = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ mjob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ c26 = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ crashes = 0
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ unans = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ up = TRUE
+/\ run = [A |-> 0, B |-> 0, C |-> 0]
+/\ vBlocked = FALSE
+/\ vSecond = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+State 2: <HeadE line 498, col 17 to line 498, col 52 of module Lanes>
+/\ bad = 0
+/\ extra = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ lossMode = FALSE
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ vUnder = FALSE
+/\ wire = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ cancels = 0
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ lossSends = 0
+/\ unclean = FALSE
+/\ grun = [A |-> 0, B |-> 0, C |-> 0]
+/\ ev = <<"Head", "A", "j1">>
+/\ opened = [A |-> FALSE, B |-> FALSE, C |-> FALSE]
+/\ fl = { [ head |-> TRUE,
+    st |-> "wire",
+    lane |-> "A",
+    job |-> "j1",
+    trialOf |-> {},
+    gtrialOf |-> {} ] }
+/\ djob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ losses = 0
+/\ lastQ = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ mjob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ c26 = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ crashes = 0
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ unans = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ up = TRUE
+/\ run = [A |-> 0, B |-> 0, C |-> 0]
+/\ vBlocked = FALSE
+/\ vSecond = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+State 3: <Next line 521, col 8 to line 521, col 50 of module Lanes>
+/\ bad = 1
+/\ extra = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ lossMode = FALSE
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ vUnder = FALSE
+/\ wire = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ cancels = 0
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", rung |-> 0, rem |-> 1, trial |-> FALSE] ]
+/\ lossSends = 0
+/\ unclean = FALSE
+/\ grun = [A |-> 0, B |-> 0, C |-> 0]
+/\ ev = <<"Answer", "A", "HEAD", "blk", "not-trial">>
+/\ opened = [A |-> FALSE, B |-> FALSE, C |-> FALSE]
+/\ fl = {}
+/\ djob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ losses = 0
+/\ lastQ = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ mjob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ c26 = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ crashes = 0
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", rung |-> 0, rem |-> 1, trial |-> FALSE] ]
+/\ unans = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ up = TRUE
+/\ run = [A |-> 0, B |-> 0, C |-> 0]
+/\ vBlocked = FALSE
+/\ vSecond = FALSE
+/\ pendC = TRUE
+/\ pendJ = {}
+
+State 4: <TickE line 508, col 17 to line 508, col 40 of module Lanes>
+/\ bad = 1
+/\ extra = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ lossMode = FALSE
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ vUnder = FALSE
+/\ wire = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ cancels = 0
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ lossSends = 0
+/\ unclean = FALSE
+/\ grun = [A |-> 0, B |-> 0, C |-> 0]
+/\ ev = <<"Tick">>
+/\ opened = [A |-> FALSE, B |-> FALSE, C |-> FALSE]
+/\ fl = {}
+/\ djob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ losses = 0
+/\ lastQ = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ mjob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ c26 = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ crashes = 0
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ unans = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ up = TRUE
+/\ run = [A |-> 0, B |-> 0, C |-> 0]
+/\ vBlocked = FALSE
+/\ vSecond = FALSE
+/\ pendC = TRUE
+/\ pendJ = {}
+
+State 5: <HeadE line 498, col 17 to line 498, col 52 of module Lanes>
+/\ bad = 1
+/\ extra = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ lossMode = FALSE
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ vUnder = FALSE
+/\ wire = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ cancels = 0
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", rung |-> 0, rem |-> 0, trial |-> TRUE] ]
+/\ lossSends = 0
+/\ unclean = FALSE
+/\ grun = [A |-> 0, B |-> 0, C |-> 0]
+/\ ev = <<"Head", "A", "j1">>
+/\ opened = [A |-> FALSE, B |-> FALSE, C |-> FALSE]
+/\ fl = { [ head |-> TRUE,
+    st |-> "wire",
+    lane |-> "A",
+    job |-> "j1",
+    trialOf |-> {"ALL"},
+    gtrialOf |-> {"ALL"} ] }
+/\ djob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ losses = 0
+/\ lastQ = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ mjob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ c26 = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ crashes = 0
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", rung |-> 0, rem |-> 0, trial |-> TRUE] ]
+/\ unans = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ up = TRUE
+/\ run = [A |-> 0, B |-> 0, C |-> 0]
+/\ vBlocked = FALSE
+/\ vSecond = FALSE
+/\ pendC = TRUE
+/\ pendJ = {}
+
+State 6: <Next line 521, col 8 to line 521, col 50 of module Lanes>
+/\ bad = 2
+/\ extra = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ lossMode = FALSE
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ vUnder = FALSE
+/\ wire = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ cancels = 0
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", rung |-> 1, rem |-> 2, trial |-> FALSE] ]
+/\ lossSends = 0
+/\ unclean = FALSE
+/\ grun = [A |-> 0, B |-> 0, C |-> 0]
+/\ ev = <<"Answer", "A", "HEAD", "blk", "trial">>
+/\ opened = [A |-> FALSE, B |-> FALSE, C |-> FALSE]
+/\ fl = {}
+/\ djob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ losses = 0
+/\ lastQ = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ mjob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ c26 = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ crashes = 0
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", rung |-> 1, rem |-> 2, trial |-> FALSE] ]
+/\ unans = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ up = TRUE
+/\ run = [A |-> 0, B |-> 0, C |-> 0]
+/\ vBlocked = FALSE
+/\ vSecond = FALSE
+/\ pendC = TRUE
+/\ pendJ = {}
+
+State 7: <WriteClosuresE line 507, col 19 to line 507, col 60 of module Lanes>
+/\ bad = 2
+/\ extra = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ lossMode = FALSE
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ vUnder = FALSE
+/\ wire = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", rung |-> 1, rem |-> 2, trial |-> FALSE] ]
+/\ cancels = 0
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", rung |-> 1, rem |-> 2, trial |-> FALSE] ]
+/\ lossSends = 0
+/\ unclean = FALSE
+/\ grun = [A |-> 0, B |-> 0, C |-> 0]
+/\ ev = <<"WriteClosures">>
+/\ opened = [A |-> FALSE, B |-> FALSE, C |-> FALSE]
+/\ fl = {}
+/\ djob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ losses = 0
+/\ lastQ = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ mjob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ c26 = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ crashes = 0
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", rung |-> 1, rem |-> 2, trial |-> FALSE] ]
+/\ unans = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ up = TRUE
+/\ run = [A |-> 0, B |-> 0, C |-> 0]
+/\ vBlocked = FALSE
+/\ vSecond = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+State 8: <ExitE line 510, col 17 to line 510, col 53 of module Lanes>
+/\ bad = 2
+/\ extra = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ lossMode = FALSE
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ vUnder = FALSE
+/\ wire = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", rung |-> 1, rem |-> 2, trial |-> FALSE] ]
+/\ cancels = 0
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", rung |-> 1, rem |-> 2, trial |-> FALSE] ]
+/\ lossSends = 0
+/\ unclean = FALSE
+/\ grun = [A |-> 0, B |-> 0, C |-> 0]
+/\ ev = <<"Exit(idle at cap)">>
+/\ opened = [A |-> FALSE, B |-> FALSE, C |-> FALSE]
+/\ fl = {}
+/\ djob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ losses = 0
+/\ lastQ = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ mjob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ c26 = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ crashes = 0
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", rung |-> 1, rem |-> 2, trial |-> FALSE] ]
+/\ unans = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ up = FALSE
+/\ run = [A |-> 0, B |-> 0, C |-> 0]
+/\ vBlocked = FALSE
+/\ vSecond = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+State 9: <RestartUnreadableE line 512, col 23 to line 512, col 79 of module Lanes>
+/\ bad = 2
+/\ extra = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ lossMode = TRUE
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ vUnder = FALSE
+/\ wire = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ cancels = 0
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ lossSends = 0
+/\ unclean = FALSE
+/\ grun = [A |-> 0, B |-> 0, C |-> 0]
+/\ ev = <<"Restart(file unreadable)">>
+/\ opened = [A |-> FALSE, B |-> FALSE, C |-> FALSE]
+/\ fl = {}
+/\ djob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ losses = 1
+/\ lastQ = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ mjob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ c26 = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ crashes = 0
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", rung |-> 1, rem |-> 2, trial |-> FALSE] ]
+/\ unans = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ up = TRUE
+/\ run = [A |-> 0, B |-> 0, C |-> 0]
+/\ vBlocked = FALSE
+/\ vSecond = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+State 10: <HeadE line 498, col 17 to line 498, col 52 of module Lanes>
+/\ bad = 2
+/\ extra = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ lossMode = TRUE
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ vUnder = TRUE
+/\ wire = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ cancels = 0
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ lossSends = 1
+/\ unclean = FALSE
+/\ grun = [A |-> 0, B |-> 0, C |-> 0]
+/\ ev = <<"Head", "A", "j1">>
+/\ opened = [A |-> FALSE, B |-> FALSE, C |-> FALSE]
+/\ fl = { [ head |-> TRUE,
+    st |-> "wire",
+    lane |-> "A",
+    job |-> "j1",
+    trialOf |-> {},
+    gtrialOf |-> {} ] }
+/\ djob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ losses = 1
+/\ lastQ = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ mjob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ c26 = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ crashes = 0
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", rung |-> 1, rem |-> 2, trial |-> FALSE] ]
+/\ unans = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ up = TRUE
+/\ run = [A |-> 0, B |-> 0, C |-> 0]
+/\ vBlocked = FALSE
+/\ vSecond = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+State 11: <HeadE line 498, col 17 to line 498, col 52 of module Lanes>
+/\ bad = 2
+/\ extra = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ lossMode = TRUE
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ vUnder = TRUE
+/\ wire = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ cancels = 0
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ lossSends = 2
+/\ unclean = FALSE
+/\ grun = [A |-> 0, B |-> 0, C |-> 0]
+/\ ev = <<"Head", "B", "j2">>
+/\ opened = [A |-> FALSE, B |-> FALSE, C |-> FALSE]
+/\ fl = { [ head |-> TRUE,
+    st |-> "wire",
+    lane |-> "A",
+    job |-> "j1",
+    trialOf |-> {},
+    gtrialOf |-> {} ],
+  [ head |-> TRUE,
+    st |-> "wire",
+    lane |-> "B",
+    job |-> "j2",
+    trialOf |-> {},
+    gtrialOf |-> {} ] }
+/\ djob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ losses = 1
+/\ lastQ = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ mjob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ c26 = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ crashes = 0
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", rung |-> 1, rem |-> 2, trial |-> FALSE] ]
+/\ unans = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ up = TRUE
+/\ run = [A |-> 0, B |-> 0, C |-> 0]
+/\ vBlocked = FALSE
+/\ vSecond = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+State 12: <HeadE line 498, col 17 to line 498, col 52 of module Lanes>
+/\ bad = 2
+/\ extra = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ lossMode = TRUE
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ vUnder = TRUE
+/\ wire = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ cancels = 0
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ lossSends = 3
+/\ unclean = FALSE
+/\ grun = [A |-> 0, B |-> 0, C |-> 0]
+/\ ev = <<"Head", "C", "j3">>
+/\ opened = [A |-> FALSE, B |-> FALSE, C |-> FALSE]
+/\ fl = { [ head |-> TRUE,
+    st |-> "wire",
+    lane |-> "A",
+    job |-> "j1",
+    trialOf |-> {},
+    gtrialOf |-> {} ],
+  [ head |-> TRUE,
+    st |-> "wire",
+    lane |-> "B",
+    job |-> "j2",
+    trialOf |-> {},
+    gtrialOf |-> {} ],
+  [ head |-> TRUE,
+    st |-> "wire",
+    lane |-> "C",
+    job |-> "j3",
+    trialOf |-> {},
+    gtrialOf |-> {} ] }
+/\ djob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ losses = 1
+/\ lastQ = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ mjob = [ j1 |-> [st |-> "waiting", retries |-> 0],
+  j2 |-> [st |-> "waiting", retries |-> 0],
+  j3 |-> [st |-> "waiting", retries |-> 0] ]
+/\ c26 = [j1 |-> 0, j2 |-> 0, j3 |-> 0]
+/\ crashes = 0
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  B |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  C |-> [on |-> FALSE, kind |-> "q", rung |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", rung |-> 1, rem |-> 2, trial |-> FALSE] ]
+/\ unans = [j1 |-> FALSE, j2 |-> FALSE, j3 |-> FALSE]
+/\ up = TRUE
+/\ run = [A |-> 0, B |-> 0, C |-> 0]
+/\ vBlocked = FALSE
+/\ vSecond = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+837336 states generated, 204517 distinct states found, 102113 states left on queue.
+The depth of the complete state graph search is 14.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 15 and the 95th percentile is 5).
+Finished in 02s at (2026-12-08 15:45:52)
