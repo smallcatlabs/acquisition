@@ -49,8 +49,12 @@ tool knows, a price or its absence, and leaves what the site shows to
    and any MCP or web text that prints the relation. The wire's
    `none` does not change.
 4. **`site`'s description keeps its example** `site=none has:priced`
-   and says what it finds in a player's words: the hand-priced items a
-   buyer does not find by the item search, which a shop page is for.
+   and says what it finds in a player's words: the priced items the
+   item search does not show. It says nothing of which of them a shop
+   page can carry: that is `shop render`'s to say.
+5. **A sentence this step touches says no more than its code does.**
+   Where a reworded sentence describes what a command selects or
+   omits, it is checked against the selection itself.
 
 ## Find first
 - `git grep -n -i 'unlist' -- 'crates/*/src/*' 'crates/*/tests/*'
