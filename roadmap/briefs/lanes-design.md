@@ -1,8 +1,7 @@
 # lanes-design — The sending rules as lanes, one spacing and one ladder
 
-The design the owner's review of 2026-12-08 reached. Nothing is built
-from it: step 0 models it, and each later step takes its own brief.
-What `decisions/daemon.md`'s "Not doing" keeps, it keeps.
+The design the owner's review of 2026-12-08 reached. What
+`decisions/daemon.md`'s "Not doing" keeps, it keeps.
 
 ## Goal
 
@@ -34,14 +33,18 @@ back a send, so no stop needs an undo or a person.
      memory; a live run's driver stops at the first 429 or block in
      its journal.
   8. No verb ends a closure: "let's go with none".
+  9. The safety property is bounded and corrects itself, in place of
+     "never": each named event (a crash, a restart, an unreadable
+     file, a counter not yet known as shared, another client) costs
+     a stated number of requests, the next answer corrects the
+     daemon, and none repeats without bound: "yes, go ahead". No
+     hold follows a crash; no lane state is on disk.
 - Held: invariants 4 and 5; the padding arithmetic (`next_safe_send`,
   `window_frees_at`; N11 to N13, the timing buckets); C24 (a rejected
   grant is dead); C26 (which 429 is sent again); C32 (declared route
   knowledge); C128, C130, C205, C169; `Verdict::of` (what a block is).
-- Evidence: `grep -n -i 'tripwire\|429' RUN-LEDGER.md`; N2 (the one
-  block, HEADs by volume); N4 (the cap's basis, a hypothesis); N48
-  (Cloudflare's `Retry-After`).
-- Issues changed: #373, #346, #207, #66.
+- Evidence: `grep -n -i 'tripwire\|429' RUN-LEDGER.md`; N2, N4, N48.
+- Issues: #373, #346, #207, #66, #504.
 - CI: `gh run list --branch main --workflow "Gate (Linux)" --limit
   1`, and the same for `Gate (Windows)`.
 
@@ -122,16 +125,16 @@ reset verb.
 ## Step 0: the model, before any step
 
 `lanes-0.md`: the rules as a checked model and as Rust functions
-under a search, journals replayed, what goes counted. A finding that
-breaks a rule changes this brief first, which the owner expects, and
-no step is built on a rule whose question it left unanswered.
+under a search. A finding that breaks a rule changes this brief
+first, and no step is built on a rule whose question it left
+unanswered.
 
 ## Find first
 
 - `python3 -I tools/bothy.py show C<n>` for C3, C19 to C22, C25,
   C26, C87, C129, C131, C190: the sentences a step amends.
 - `git grep -nE 'NO_PROBE_ROUTES|TOKEN_ROUTE|policy_state_key' -- crates`:
-  the flags and the lane's key.
+  flags and key.
 
 ## The steps after it
 
@@ -156,7 +159,7 @@ A live run (the live-run skill) follows step 2.
 
 - Sessions, the keyring, logins (#447) and the dead grant's mark.
 - The padding arithmetic and the header grammar.
-- A table of declared limits; any lane state kept on disk.
+- A table of declared limits.
 - Where a closure of every lane is filed (#457).
 - A job that sends nothing: its states stand.
 
