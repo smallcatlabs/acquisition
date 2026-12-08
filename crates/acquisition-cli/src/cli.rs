@@ -727,7 +727,7 @@ pub(crate) enum ShopCmd {
     /// link code per hand-priced item under its price's spoiler, one
     /// page spoiler labelled n of N, in pages of at most --size
     /// characters; what the
-    /// game already lists is omitted and counted, an unobserved case is
+    /// game already prices is omitted and counted, an unobserved case is
     /// blocked and counted (an item in a substash, or socketed in
     /// another: the forum has no link form for it); the sync policy's
     /// coverage and freshness are reported, never enforced. A link's

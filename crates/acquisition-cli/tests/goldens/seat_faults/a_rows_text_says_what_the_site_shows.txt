@@ -18,6 +18,41 @@ rows    Loop Iron Ring · rare · Standard / Gear · x 0, y 0 · fetched <age> a
 order   rows 1–3 of 3 shown, as they lie in their place, top row first and left to right (no sort asked)
 basis   store <store> · build <build> · snapshot 7 · facts v10 · prices and policy revision 0 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
+$ acq price list --relation none
+# holds "2 items listed in Standard with relation none: 2 unpriced; in 1 container"
+--- stdout
+2 items listed in Standard with relation none: 2 unpriced; in 1 container
+  relation     wins  by hand            in game            item                                     id
+Gear (public)  2 items: 2 unpriced  tab/pc/a1
+  none         -     -                  -                  Loop Iron Ring                           ring
+  none         -     -                  -                  A Chilling Wind x3                       pile
+next: `acq price show --account 'Alice#1234' --realm pc --league Standard item/<id>` is one listing with its texts
+
+$ acq price show tab/pc/a1
+# holds "items here: 2 items — 2 unpriced\n"
+--- stdout
+tab/pc/a1: Gear (PremiumStash)
+relation none: no row applies and the game states nothing
+effective: none — nothing applies
+by hand: nothing (no row on it or above it: a first price names revision 0)
+in game: none
+  tab a1 "Gear" reads none, public
+items here: 2 items — 2 unpriced
+  none         -     -                  -                  Loop Iron Ring                           ring
+  none         -     -                  -                  A Chilling Wind x3                       pile
+next: `acq price show --account 'Alice#1234' --realm pc --league Standard item/<id>` is one item
+
+$ acq price show item/ring
+# holds "relation none: no row applies and the game states nothing\n"
+--- stdout
+item/ring: Loop Iron Ring  in "Gear" tab/pc/a1
+relation none: no row applies and the game states nothing
+effective: none — nothing applies
+by hand: nothing (no row on it or above it: a first price names revision 0)
+in game: none
+  tab a1 "Gear" reads none, public
+next: `acq price list --account 'Alice#1234' --realm pc --league Standard --in tab/pc/a1` is its neighbours
+
 $ acq search --describe site
 # holds "the reasons it can be undecided"
 # holds "the item is a stack whose class is not established, and undecided(class) says why"
@@ -26,7 +61,7 @@ $ acq search --describe site
 # holds "the item is in Path of Exile 2, and no trade site for it was read"
 --- stdout
 fields
-  site            closed set  what the trade site's search of a seller's items shows of the item, from where it lies: `search`, shown, priced or not, or `none`, not shown — on a character, in a tab that is not public, socketed, a stack of currency alone (the bulk exchange's), or with no note in a tab named a bulk price such as `~price 1000/2 chaos`. The stash's side alone: an item in a forum post is never seen. The rule was read on the PC site's Standard league and is applied in every Path of Exile 1 realm to the tab and the item as last fetched; a removed item lacks it. It is undecided, with its reason, where the answer is not established; the reasons it can be undecided: the item is in Path of Exile 2, and no trade site for it was read; the item is a stack of a kind the item search was never seen to show or leave out; the item's stack size cannot be read; the item is a stack whose class is not established, and undecided(class) says why; the item's note cannot be read; the item's note is a bulk price; one such item was seen not listed, which does not establish what the item search shows of this one; the item's note is ~skip, and what the item search shows of such an item was never read; the tab's name is a bulk price, which lists nothing, and the item's note is one the site reads as no price; the tab's name is ~skip, and what the item search shows of its items was never read; the tab's name starts as a price the site cannot read; such a name was seen only as a bulk price, which lists nothing, so what the item search shows of this tab's items is not established; the item is in a page of a special tab, and the item search was read only for a unique tab priced in its name; no stash or character list received lists where the item lies, so whether its tab is public is not known
+  site            closed set  what the trade site's search of a seller's items shows of the item, from where it lies: `search`, shown, priced or not, or `none`, not shown — on a character, in a tab that is not public, socketed, a stack of currency alone (the bulk exchange's), or with no note in a tab named a bulk price such as `~price 1000/2 chaos`. The stash's side alone: nothing here reads a forum post, and an item a post links may be shown though its `site` is `none`. `site=none has:priced` finds the priced items the item search does not show from where they lie; a shop page is for the hand-priced ones among them. The rule was read on the PC site's Standard league and is applied in every Path of Exile 1 realm to the tab and the item as last fetched; a removed item lacks it. It is undecided, with its reason, where the answer is not established; the reasons it can be undecided: the item is in Path of Exile 2, and no trade site for it was read; the item is a stack of a kind the item search was never seen to show or leave out; the item's stack size cannot be read; the item is a stack whose class is not established, and undecided(class) says why; the item's note cannot be read; the item's note is a bulk price; one such item was seen not listed, which does not establish what the item search shows of this one; the item's note is ~skip, and what the item search shows of such an item was never read; the tab's name is a bulk price, which lists nothing, and the item's note is one the site reads as no price; the tab's name is ~skip, and what the item search shows of its items was never read; the tab's name starts as a price the site cannot read; such a name was seen only as a bulk price, which lists nothing, so what the item search shows of this tab's items is not established; the item is in a page of a special tab, and the item search was read only for a unique tab priced in its name; no stash or character list received lists where the item lies, so whether its tab is public is not known
                               one of: search, none
                               e.g. site=search -has:priced   site=none has:priced   undecided(site)
 

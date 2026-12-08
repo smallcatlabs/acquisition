@@ -117,8 +117,8 @@ fn price_json_documents_are_the_views_the_text_reads() {
             .unwrap_or_else(|| panic!("{s:?} not in\n{text}"))
     };
     assert!(
-        pos("Maps / 1 (not public)  1 item: 1 unlisted  substash/pc/m1/s1")
-            < pos("Exile  1 item: 1 unlisted"),
+        pos("Maps / 1 (not public)  1 item: 1 unpriced  substash/pc/m1/s1")
+            < pos("Exile  1 item: 1 unpriced"),
         "{text}"
     );
 
@@ -1236,8 +1236,8 @@ fn price_show_lists_ten_of_each_set_beside_the_whole_counts_and_expand_lists_eve
     t.run(
         &["price", "show", "tab/pc/b1"],
         &[
-            "items here: 13 items — 13 unlisted",
-            "items covered through children: 14 items — 14 unlisted",
+            "items here: 13 items — 13 unpriced",
+            "items covered through children: 14 items — 14 unpriced",
             "next: `acq price show --account 'Alice#1234' --realm pc --league Big tab/pc/b1 --expand` lists every item of both sets; `acq price list --account 'Alice#1234' --realm pc --league Big --in tab/pc/b1 --expand` is the filtered route",
         ],
     );
@@ -1294,7 +1294,7 @@ fn price_list_lists_ten_and_expand_returns_every_item_of_a_selection_past_ten() 
     );
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(
-        text.starts_with("10 of 27 items listed in Big decided by none: 27 unlisted; the 10 listed in 1 container\n"),
+        text.starts_with("10 of 27 items listed in Big decided by none: 27 unpriced; the 10 listed in 1 container\n"),
         "{text}"
     );
     assert!(

@@ -11,7 +11,7 @@
 //! prior back.
 //!
 //! Under C53: `status` opens with the one line that answers "what is
-//! listed" (items, priced in game, by hand, agree, conflict, unlisted),
+//! listed" (items, priced in game, by hand, agree, conflict, unpriced),
 //! says which nothing when there is nothing — and still reports the
 //! intent rows, since orphaned intent stays visible (C35) — reports the
 //! rows that change the next decision (unreadable, naming nothing here),
@@ -156,7 +156,7 @@ fn reading_count(r: &ListingReport, kind: &str) -> usize {
 
 /// The by-relation breakdown of a set of items, in a fixed order, zeros
 /// left out; an unresolved item (a row that cannot be read could
-/// decide, C81) is counted as such, never as unlisted.
+/// decide, C81) is counted as such, never as unpriced.
 fn breakdown(items: &[&Listing]) -> String {
     let unresolved = |l: &Listing| l.effective.kind == "unresolved";
     let mut parts: Vec<String> = Relation::ALL
@@ -193,7 +193,7 @@ fn set_breakdown(c: &acquisition_plan::listing::SetCounts) -> String {
 
 fn relation_word(rel: Relation) -> &'static str {
     match rel {
-        Relation::None => "unlisted",
+        Relation::None => "unpriced",
         Relation::ManualOnly => "by hand only",
         Relation::GameOnly => "in game only",
         Relation::Agree => "agree",
@@ -473,7 +473,7 @@ fn render_status(
         // on the same line
         let tab_names = if c.invalid_tab_names > 0 {
             format!(
-                ", {}, over {} (no effect: a note or a hand row applies, where either does; `acq price list {scope} --game-text invalid_tab_name` lists them)",
+                ", {}, over {} (no price comes of such a name: a note or a hand row applies, where either does; `acq price list {scope} --game-text invalid_tab_name` lists them)",
                 plural(
                     c.invalid_tab_names,
                     "tab name starts like a price and does not read as one",
@@ -1839,7 +1839,7 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(
             lines[0],
-            "3 items listed in Standard with relation none: 3 unlisted; in 3 containers"
+            "3 items listed in Standard with relation none: 3 unpriced; in 3 containers"
         );
         assert_eq!(
             lines[1],
@@ -1847,12 +1847,12 @@ mod tests {
         );
         assert_eq!(
             lines[2],
-            "~price 1 divine (Remove-only) (not public)  1 item: 1 unlisted  tab/pc/m1"
+            "~price 1 divine (Remove-only) (not public)  1 item: 1 unpriced  tab/pc/m1"
         );
         assert!(lines[3].ends_with("i-mapdirect"), "{}", lines[3]);
         assert_eq!(
             lines[4],
-            "~price 1 divine (Remove-only) / 1 (Remove-only) (not public)  1 item: 1 unlisted  substash/pc/m1/s1"
+            "~price 1 divine (Remove-only) / 1 (Remove-only) (not public)  1 item: 1 unpriced  substash/pc/m1/s1"
         );
         assert!(
             lines[5].starts_with(
@@ -1862,7 +1862,7 @@ mod tests {
             lines[5]
         );
         assert!(lines[5].ends_with("i-sub"), "{}", lines[5]);
-        assert_eq!(lines[6], "Exile  1 item: 1 unlisted  character/ch1");
+        assert_eq!(lines[6], "Exile  1 item: 1 unpriced  character/ch1");
         assert!(lines[7].ends_with("i-worn"), "{}", lines[7]);
 
         // The same three under the status's own words: the price
@@ -1876,7 +1876,7 @@ mod tests {
         assert_eq!(
             render_list(&view, false, "a").lines().next(),
             Some(
-                "3 items listed in Standard with price text the trade site cannot see: 3 unlisted; in 3 containers"
+                "3 items listed in Standard with price text the trade site cannot see: 3 unpriced; in 3 containers"
             )
         );
         // and a note that does not read, none here, says which nothing
@@ -2027,7 +2027,7 @@ mod tests {
             "a",
         );
         assert!(
-            text.contains("items here: 1 item — 1 unlisted\nitems covered through children: 1 item — 1 unlisted\n"),
+            text.contains("items here: 1 item — 1 unpriced\nitems covered through children: 1 item — 1 unpriced\n"),
             "{text}"
         );
         let direct = text.find("i-mapdirect\n").unwrap();

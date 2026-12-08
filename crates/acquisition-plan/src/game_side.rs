@@ -8,8 +8,8 @@
 //!
 //! - **C69** (a listing's two sides): [`read`] is the game side — a price
 //!   (exact or negotiable; a ratio too, T2) or `skip` (T10); free text, an
-//!   empty amount, an unknown word, a ratio in a tab name has no effect
-//!   (T11, T16, T18, T19).
+//!   empty amount or an unknown word has no effect, and a ratio in a tab
+//!   name is no price (T11, T16, T18, T19).
 //!
 //! # As built
 //!

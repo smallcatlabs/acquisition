@@ -250,8 +250,8 @@ pub fn link_words(link: &Link) -> Vec<(&'static str, String)> {
 
 /// What a translated search runs over, said beside every one.
 pub const TRADE_OVER: &str = "the items the store has fetched, priced or not — what it never fetched is \
-     the scope's: the site shows public listings, a tab's being tab.public, so the search is the \
-     site's and the items are yours";
+     the scope's: what the site's item search shows of each item is its site field, so the search \
+     is the site's and the items are yours";
 /// The clauses a translation lists, by status in the text's order — not
 /// run, ambiguous, reported — each with its index among the report's
 /// clauses: every one the document holds; and, last, each exact clause

@@ -100,7 +100,7 @@ fn character(id: &str, name: &str, league: Option<&str>) -> CharacterSnapshot {
 }
 
 /// Every cell of the table has an item: a folder holding a public
-/// priced tab (the game lists most of it; one item priced by hand
+/// priced tab (the game prices most of it; one item priced by hand
 /// beats the tab name, one skipped by hand, one noted so the game
 /// wins the tie, one socketed, one a ratio, one a retired tag, one
 /// no_price); a non-public priced tab whose row prices it by hand; a

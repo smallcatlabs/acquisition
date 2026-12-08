@@ -1469,10 +1469,10 @@ fn an_apply_retried_while_its_requests_wait_queues_nothing_more() {
 
 /// A reader took `exact` for "the site would show me the same": the
 /// translation's fidelity is how far the text is the site's search, and
-/// the items are the store's, worn and stashed, priced or not, where the
-/// site shows public listings. Every translation says so under its first
-/// line, an exact one too, and each clause with no stash meaning is named
-/// with its note, not by its key alone.
+/// the items are the store's, worn and stashed, priced or not, and what
+/// the site's item search shows of each is its `site`. Every translation
+/// says so under its first line, an exact one too, and each clause with
+/// no stash meaning is named with its note, not by its key alone.
 #[test]
 fn a_trade_answer_says_its_items_are_the_stores_whatever_its_fidelity() {
     let scratch = harness::scratch("seat-trade-over");
@@ -1497,13 +1497,8 @@ fn a_trade_answer_says_its_items_are_the_stores_whatever_its_fidelity() {
         lines[0].starts_with("trade   from the query JSON: exact"),
         "{shown}"
     );
-    assert_eq!(
-        lines[1],
-        "        over      the items the store has fetched, priced or not — what it never fetched is \
-         the scope's: the site shows public listings, a tab's being tab.public, so the search is the \
-         site's and the items are yours",
-        "{shown}"
-    );
+    // the line under the first: its words are the golden `trade_over_line`'s
+    assert!(lines[1].starts_with("        over      "), "{shown}");
     // the link, or why none (C195): its words are the goldens'
     assert!(lines[2].starts_with("        link      "), "{shown}");
     assert!(
@@ -2493,7 +2488,7 @@ fn an_invalid_tab_name_is_counted_with_the_list_that_holds_its_items() {
     let said = stdout(&t.run(
         &["price", "status"],
         &[
-            "1 tab name starts like a price and does not read as one, over 2 items (no effect: a note or a hand row applies, where either does; `acq price list --account 'Alice#1234' --realm pc --league Standard --game-text invalid_tab_name` lists them)",
+            "1 tab name starts like a price and does not read as one, over 2 items (no price comes of such a name: a note or a hand row applies, where either does; `acq price list --account 'Alice#1234' --realm pc --league Standard --game-text invalid_tab_name` lists them)",
         ],
     ));
     let status = sole_json(&acq(&base, &["price", "status", "--json"]));
@@ -3566,6 +3561,28 @@ fn a_rows_text_says_once_what_the_trade_sites_item_search_shows() {
     assert!(head("pile").contains(" · site undecided: "), "{shown}");
     assert!(!head("i-all").contains("site"), "{shown}");
     assert_eq!(shown.matches("site").count(), 2, "{shown}");
+    // the ring the site shows, unpriced: the price commands say it has no
+    // price and leave what the site shows to `site`
+    let listed = stdout(&t.run(
+        &["price", "list", "--relation", "none"],
+        &["2 items listed in Standard with relation none: 2 unpriced; in 1 container"],
+    ));
+    let tab = listed
+        .lines()
+        .find(|l| l.ends_with("tab/pc/a1"))
+        .unwrap_or_else(|| panic!("{listed}"));
+    assert_eq!(
+        tab, "Gear (public)  2 items: 2 unpriced  tab/pc/a1",
+        "{listed}"
+    );
+    t.run(
+        &["price", "show", "tab/pc/a1"],
+        &["items here: 2 items — 2 unpriced\n"],
+    );
+    t.run(
+        &["price", "show", "item/ring"],
+        &["relation none: no row applies and the game states nothing\n"],
+    );
 
     // every sentence the field says, whole: what `describe` says of it,
     // and each hint, beside its reason, on a stack of a base the class
@@ -3752,9 +3769,9 @@ fn the_trade_headers_over_line_never_reads_as_full_coverage() {
         )
         .unwrap();
     drop(store);
-    // the words "public listings" name the field a buyer's view asks:
-    // without them `tab.public` was found, if at all, through a refusal or
-    // a 20 KB describe
+    // the words name the field that says what the site's item search
+    // shows: without them such a field was found, if at all, through a
+    // refusal or a 20 KB describe
     let mut t = Transcript::new(&base);
     let shown = stdout(&t.run(
         &[
@@ -3766,7 +3783,7 @@ fn the_trade_headers_over_line_never_reads_as_full_coverage() {
         ],
         &[
             "the items the store has fetched",
-            "a tab's being tab.public",
+            "what the site's item search shows of each item is its site field",
             "never fetched: MapStash 1 of 1",
         ],
     ));

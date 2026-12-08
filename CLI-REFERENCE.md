@@ -873,7 +873,7 @@ The forum shop (no daemon, sends nothing): render the page set a hand price woul
 Usage: acq shop [OPTIONS] <COMMAND>
 
 Commands:
-  render  Render the shop pages to stdout for pasting by hand: one link code per hand-priced item under its price's spoiler, one page spoiler labelled n of N, in pages of at most --size characters; what the game already lists is omitted and counted, an unobserved case is blocked and counted (an item in a substash, or socketed in another: the forum has no link form for it); the sync policy's coverage and freshness are reported, never enforced. A link's `Stash<n>` is the tab's rank among the tabs the website lists, folders and substashes left out, not the API's index; under each page's label, each `Stash<n>` its links write is named by its tab's name
+  render  Render the shop pages to stdout for pasting by hand: one link code per hand-priced item under its price's spoiler, one page spoiler labelled n of N, in pages of at most --size characters; what the game already prices is omitted and counted, an unobserved case is blocked and counted (an item in a substash, or socketed in another: the forum has no link form for it); the sync policy's coverage and freshness are reported, never enforced. A link's `Stash<n>` is the tab's rank among the tabs the website lists, folders and substashes left out, not the API's index; under each page's label, each `Stash<n>` its links write is named by its tab's name
   help    Print this message or the help of the given subcommand(s)
 
 Options:
@@ -883,7 +883,7 @@ Options:
 ## `acq shop render`
 
 ```text
-Render the shop pages to stdout for pasting by hand: one link code per hand-priced item under its price's spoiler, one page spoiler labelled n of N, in pages of at most --size characters; what the game already lists is omitted and counted, an unobserved case is blocked and counted (an item in a substash, or socketed in another: the forum has no link form for it); the sync policy's coverage and freshness are reported, never enforced. A link's `Stash<n>` is the tab's rank among the tabs the website lists, folders and substashes left out, not the API's index; under each page's label, each `Stash<n>` its links write is named by its tab's name
+Render the shop pages to stdout for pasting by hand: one link code per hand-priced item under its price's spoiler, one page spoiler labelled n of N, in pages of at most --size characters; what the game already prices is omitted and counted, an unobserved case is blocked and counted (an item in a substash, or socketed in another: the forum has no link form for it); the sync policy's coverage and freshness are reported, never enforced. A link's `Stash<n>` is the tab's rank among the tabs the website lists, folders and substashes left out, not the API's index; under each page's label, each `Stash<n>` its links write is named by its tab's name
 
 Usage: acq shop render [OPTIONS]
 

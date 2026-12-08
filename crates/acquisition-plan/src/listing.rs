@@ -111,7 +111,7 @@
 //! `unresolved`, naming the row — never the game's by default, since that
 //! is the fall-through C++ had; when the game's statement is at least as
 //! specific, the game decides as it would against any row there. What a
-//! page does with the winner — omit what the game already lists — is the
+//! page does with the winner — omit what the game already prices — is the
 //! render's (C74).
 //!
 //! **League unknown.** The store carries a character the listing gave no
@@ -546,9 +546,10 @@ pub struct Counts {
     /// applies, where either does.
     pub invalid_notes: usize,
     /// Tabs (folders and substashes excluded) whose own name starts like
-    /// a price and does not read as one, public or not: no effect, an
-    /// item's note or a hand row applies, where either does (`~b/o
-    /// 5000/2 chaos`, a ratio in a tab name, was counted nowhere).
+    /// a price and does not read as one, public or not: no price comes
+    /// of such a name, an item's note or a hand row applies, where either
+    /// does (`~b/o 5000/2 chaos`, a ratio in a tab name, was counted
+    /// nowhere).
     /// Additive.
     #[serde(default)]
     pub invalid_tab_names: usize,

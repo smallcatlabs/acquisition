@@ -472,7 +472,7 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
 
 /// C46, C53 — listed whole, the items the shop document leaves off for a
 /// reason reached 160 KB on one league, and `page` drops the counts. With
-/// 60 items the game lists added to the seeded world, the default
+/// 60 items the game prices added to the seeded world, the default
 /// document, the tool's and the CLI's the same, bounds the list
 /// and counts them all in `left_out_total`; `expand` is `--expand`, and
 /// both then list every one. The bound is the shop's (`acquisition-plan`).

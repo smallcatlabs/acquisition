@@ -2862,10 +2862,6 @@ pub(crate) fn trade_url() -> String {
 pub(crate) const TRADE_TEXT: &str =
     r##"league=Standard sum(line("# to maximum Life" source=explicit).arg1)>=70"##;
 
-/// The line under every translation's first: the items are the store's,
-/// whatever the fidelity (`seat_faults.rs`).
-const TRADE_OVER: &str = "        over      the items the store has fetched, priced or not — what it never fetched is the scope's: the site shows public listings, a tab's being tab.public, so the search is the site's and the items are yours";
-
 /// Each clause's place and status, as the report gives them.
 fn statuses(trade: &Value) -> Vec<(String, String)> {
     trade["clauses"]
@@ -2930,14 +2926,13 @@ fn c113_a_site_search_url_runs_labelled_and_its_printed_request_reads_back() {
     // the text opens with the translation, its remainder loud, each
     // clause with the reason for its status, and only then the query
     let mut t = Transcript::offline(&base);
-    let shown = text(&t.run(
+    t.run(
         &["search", "--trade", &url],
         &[
             "trade   from a URL: PARTIAL — 2 clauses not run, so this is not the site's search",
             "NOT RUN   stats.1    A crucible tree path is not read; not run.",
         ],
-    ));
-    assert_eq!(shown.lines().nth(1), Some(TRADE_OVER), "{shown}");
+    );
     // past ten clauses of one status, the rest counted
     let unknown: Vec<Value> = (0..11)
         .map(|n| json!({ "id": format!("explicit.stat_99999999{n:02}") }))

@@ -48,7 +48,7 @@
       "cell": "game_lists",
       "verdict": "omit",
       "count": 2,
-      "why": "the game already lists it at its own price; a page must not contradict what the site shows"
+      "why": "the game's own price applies to it, and a page states no other"
     },
     {
       "cell": "game_skips",
@@ -90,7 +90,7 @@
       "cell": "ratio",
       "verdict": "block",
       "count": 1,
-      "why": "a ratio on the forum is unobserved; in game a typed ratio unlists the item"
+      "why": "a ratio on the forum is unobserved"
     },
     {
       "cell": "retired_currency",
