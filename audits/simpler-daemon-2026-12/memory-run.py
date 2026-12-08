@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One memory run of audits/simpler-daemon-2026-12 (roadmap/briefs/simpler-daemon-0.md).
 
-    memory-run.py <children> <world dir> [<applies>]
+    memory-run.py <children> <world dir> [<applies>] [<hold>]
 
 In a fresh mock world of its own (the mock-session skill: `ACQ_PROVIDER=mock`,
 `ACQ_NO_KEYRING=1`, the store and the logs under the world), from
@@ -16,7 +16,10 @@ In a fresh mock world of its own (the mock-session skill: `ACQ_PROVIDER=mock`,
    with no wait between them (1 unless given): each child is the same
    shallow stash of the mock fixture's tab `dump`;
 4. waits until the send journal holds a landed GET for every child, then
-   until every apply is terminal, then 75 seconds more;
+   until every apply is terminal, then 75 seconds more; given `<hold>`
+   seconds (0 unless given), it first waits until the daemon's log says
+   every apply ended, read from the file and never asked of the daemon,
+   then `<hold>` seconds more, before its first `acq status`;
 5. writes `<world>/joined.tsv`, one line a second: the seconds since the
    first submit, the resident memory in kB, the anonymous part, the
    children landed by then (journal lines `GET /stash/Standard/dump` with
@@ -48,6 +51,7 @@ TAB = "dump"
 def main():
     children, world = int(sys.argv[1]), os.path.abspath(sys.argv[2])
     applies = int(sys.argv[3]) if len(sys.argv) > 3 else 1
+    hold = float(sys.argv[4]) if len(sys.argv) > 4 else 0
     assert children % applies == 0, "the applies are of equal size"
     os.makedirs(world)  # a fresh world: an existing one is refused here
     env = {
@@ -113,6 +117,17 @@ def main():
             break
         if time.time() - quiet_since > 600:
             break  # ten minutes with no send landed: the run is judged below
+    if hold:
+        log = os.path.join(os.path.dirname(journal), "daemon.log")
+        ends = [tuple(f"job {p} -> {s}\n" for s in ("done", "failed", "cancelled")) for p in parents]
+        for _ in range(2400):
+            text = open(log).read()
+            if all(any(end in text for end in each) for each in ends):
+                break
+            time.sleep(0.25)
+        end_seen = time.time()
+        time.sleep(hold)
+    first_status = time.time()
     states = {}
     for _ in range(120):
         states = {p: brief(json.loads(acq("status", str(p), "--json"))) for p in parents}
@@ -169,6 +184,10 @@ def main():
         "daemon_status_after": {k: final.get(k) for k in ("jobs_running", "jobs_waiting", "in_flight", "max_in_flight")},
         "world": world,
     }
+    if hold:
+        report["status_held_seconds"] = hold
+        report["parent_end_seen_in_log_at_seconds"] = round(end_seen - submitted, 2)
+        report["first_status_at_seconds"] = round(first_status - submitted, 2)
     with open(os.path.join(world, "report.json"), "w") as out:
         json.dump(report, out, indent=1)
     print(json.dumps(report, indent=1))
