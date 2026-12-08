@@ -30,9 +30,11 @@
 //!   not the item search (T26); a stack of a class the committed capture
 //!   shows on the item search ([`SHOWN_STACKS`]) is taken as any item from
 //!   there on; any other stack is undecided (Q10). A stack whose class is
-//!   not established is undecided for that alone, whatever the cause
-//!   ([`Stack::ClassOpen`]): the class's own reason says why, and what may
-//!   settle it, and this rule says neither.
+//!   not established ([`Stack::ClassOpen`]), where the rule reaches the
+//!   stack rows, is undecided with one reason whatever the cause, an
+//!   earlier row answering first (a tab that is not public is `none`):
+//!   the class's own reason says why, and what may settle it, and this
+//!   rule says neither.
 //! - **A text is read once, as what it says to the site** ([`Said`]),
 //!   where the facts are made: a ratio in a tab's name is told apart by
 //!   type ([`game_side::tab_name_ratio`]), never by the words of an
@@ -109,8 +111,8 @@ pub enum Undecided {
     /// The item's stack size could not be read, so whether it is a stack
     /// is not known.
     StackUnread,
-    /// A stack whose class is not established, for any cause: the class's
-    /// own reason says which.
+    /// A stack whose class is not established, for any cause, where the
+    /// rule reaches the stack rows: the class's own reason says which.
     StackClassUnread,
     /// The item's note could not be read.
     NoteUnread,
@@ -261,7 +263,8 @@ pub enum Stack<'a> {
     /// Its stack size could not be read.
     Unread,
     /// A stack whose class is not established, whatever the cause: never
-    /// taken for a class, and never told apart here.
+    /// taken for a class, and the causes never told apart here. The rows
+    /// before the stack rows read it as any stack.
     ClassOpen,
     /// A stack of the classes the item is.
     Of(Classes<'a>),

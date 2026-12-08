@@ -3604,7 +3604,7 @@ fn a_rows_text_says_once_what_the_trade_sites_item_search_shows() {
     t.run(
         &["search", "--realm", "pc", "undecided(site)"],
         &[
-            "undecided(class) gives it beside the class's reason",
+            "the rule reads a stack by its class, so what would establish the class comes first",
             "a refresh will not help: the captured evidence does not establish",
             "whether the item's tab is public, one fact the answer needs",
             "a refresh may help",

@@ -1933,12 +1933,13 @@ fn ggg_s_facts_about_a_tab_and_a_prices_side_are_fields() {
     );
 }
 
-/// C117: a stack whose class is not established is undecided in `site`
-/// for that alone, one reason and one hint whatever the cause, and
-/// `undecided(class)` lists each such stack with the class's own account
-/// of why: a base not a string or absent, a frame or a bestiary line not
-/// read, a base the table lacks (its bestiary line read or not), a base
-/// under several classes its frame picks none of or with no frame.
+/// C117: a stack in a public tab whose class is not established is
+/// undecided in `site` with one reason and one hint whatever the cause —
+/// a base not a string or absent, a frame or a bestiary line not read, a
+/// base the table lacks (its bestiary line read or not), a base under
+/// several classes its frame picks none of or with no frame; for a base
+/// the table lacks and one absent, `undecided(class)` beside it gives
+/// the account of why. Each cause's own words are the class's tests.
 #[test]
 fn a_stack_whose_class_is_not_established_is_undecided_for_that_alone() {
     use acquisition_plan::site::Undecided;
@@ -1978,7 +1979,7 @@ fn a_stack_whose_class_is_not_established_is_undecided_for_that_alone() {
         asked(&s, "pc", "undecided(site)"),
         asked(&s, "pc", "undecided(class)"),
     );
-    assert_eq!((ids(&site), ids(&class)), (all.clone(), all.clone()));
+    assert_eq!(ids(&site), all);
     let why = |a: &Value, id: &str| -> Vec<Value> {
         let row = a["rows"].as_array().unwrap().iter().find(|r| r["id"] == id);
         let shows = row.unwrap()["matched"][0]["shows"].as_array().unwrap();
@@ -1996,38 +1997,18 @@ fn a_stack_whose_class_is_not_established_is_undecided_for_that_alone() {
             .collect();
         assert_eq!(said, one, "{id}");
     }
-    // the class gives the account of why, each cause its own: what was
-    // not read of the body, or the table's gap
-    let (field, gap) = (
-        |key: &str| format!("`{key}`"),
-        |gap: ClassGap| gap.unread().to_string(),
-    );
-    for (id, causes) in [
-        ("blank", vec![field("baseType")]),
-        ("bare", vec![gap(ClassGap::NoBase)]),
-        ("framed", vec![field("frameTypeId")]),
-        ("beastly", vec![field("descrText")]),
-        ("unknown", vec![gap(ClassGap::NotInTable)]),
-        (
-            "unknown_beast",
-            vec![field("descrText"), gap(ClassGap::NotInTable)],
-        ),
-        ("several", vec![gap(ClassGap::Several)]),
-        ("frameless", vec![gap(ClassGap::Several)]),
-    ] {
-        let said: Vec<Value> = why(&class, id)
-            .iter()
-            .map(|w| w["unread"].clone())
-            .collect();
-        assert_eq!(said, causes, "{id}: {class}");
-    }
-    // and its hint: a reference update for a base the table lacks, a
-    // fresh body for one absent
+    // the class gives the account of why: a reference update for a base
+    // the table lacks, a fresh body for one absent
     for (id, gap) in [
         ("unknown", ClassGap::NotInTable),
         ("bare", ClassGap::NoBase),
     ] {
-        assert_eq!(why(&class, id)[0]["hint"], gap.hint(), "{id}: {class}");
+        let said = &why(&class, id)[0];
+        assert_eq!(
+            (&said["unread"], &said["hint"]),
+            (&json!(gap.unread()), &json!(gap.hint())),
+            "{id}"
+        );
     }
 }
 

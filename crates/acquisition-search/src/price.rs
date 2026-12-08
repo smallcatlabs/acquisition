@@ -203,7 +203,7 @@ impl SiteGap {
         match self {
             SiteGap::StackUnread | SiteGap::NoteUnread => crate::eval::UNREAD_HINT,
             SiteGap::StackClassUnread => {
-                "the class's own hint applies: undecided(class) gives it beside the class's reason"
+                "the rule reads a stack by its class, so what would establish the class comes first"
             }
             SiteGap::Uncovered => {
                 "a refresh of the realm's stash list may say whether the item's tab is public, one fact the answer needs; the rest of the rule still decides"
@@ -296,9 +296,10 @@ pub(crate) fn stack_of<'a>(item: &'a Item, class: &'a Classed) -> Stack<'a> {
     if item.stack.is_none() {
         return Stack::No;
     }
+    // the class's own names: an empty list, which no table answer gives,
+    // is no class either
     let classes = match class {
-        Classed::Is(name) => Classes::new(vec![name.as_str()]),
-        Classed::All(names) => Classes::new(names.iter().map(String::as_str).collect()),
+        Classed::Is(_) | Classed::All(_) => Classes::new(class.names()),
         Classed::Among { .. }
         | Classed::Open(_)
         | Classed::BaseUnread

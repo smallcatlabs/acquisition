@@ -204,6 +204,25 @@ fn c93_what_the_table_cannot_class_is_undecided_with_its_reason() {
         p2open["rows"][0]["matched"][0]["shows"][0]["undecided"]["problem"],
         "no class table for realm poe2 (classes v1 covers pc, xbox, sony)"
     );
+    // a base under several classes whose frame picks none of them: the
+    // table's reason, and no class chosen
+    let mut q = store();
+    list_tabs(&mut q, "pc", "Standard", json!([tab("q1", "Quest")]), 10);
+    let unpicked = item(
+        "unpicked",
+        "",
+        "Energy Blade",
+        "Normal",
+        json!({ "frameTypeId": "Quest" }),
+    );
+    fetch_tab(&mut q, "pc", "Standard", "q1", "Quest", vec![unpicked], 20);
+    let qopen = asked(&q, "pc", "undecided(class)");
+    assert_eq!(
+        qopen["rows"][0]["matched"][0]["shows"][0]["undecided"],
+        json!({ "path": "0", "term": "undecided(class)", "unread": "the class: base under several classes",
+            "problem": "`Energy Blade` is in the class table under One Hand Swords and Skill Gems and Two Hand Swords (classes v1), and the frame `Quest` picks none of them",
+            "hint": "a refresh will not help; a reference update may" })
+    );
 
     // known absence never occurs: every item has a class
     assert_eq!(asked(&s, "all", "-has:class")["total"]["matched"], 0);

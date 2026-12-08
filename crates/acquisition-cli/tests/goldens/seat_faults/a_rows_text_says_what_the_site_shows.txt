@@ -31,7 +31,7 @@ fields
                               e.g. site=search -has:priced   site=none has:priced   undecided(site)
 
 $ acq search --realm pc 'undecided(site)'
-# holds "undecided(class) gives it beside the class's reason"
+# holds "the rule reads a stack by its class, so what would establish the class comes first"
 # holds "a refresh will not help: the captured evidence does not establish"
 # holds "whether the item's tab is public, one fact the answer needs"
 # holds "a refresh may help"
@@ -44,7 +44,7 @@ rows    A Chilling Wind · Standard / Gear · x 1, y 0 · fetched <age> ago · s
             stack 3 · term 0 undecided(site) is undecided: what the trade site's item search shows unread — the item is a stack of a kind the item search was never seen to show or leave out; a refresh will not help: the captured evidence does not establish what the site's item search shows of such an item
             id pile
         Made Up Shard · Standard / Gear · x 2, y 0 · fetched <age> ago · site undecided: the item is a stack whose class is not established, and undecided(class) says why
-            stack 3 · term 0 undecided(site) is undecided: what the trade site's item search shows unread — the item is a stack whose class is not established, and undecided(class) says why; the class's own hint applies: undecided(class) gives it beside the class's reason
+            stack 3 · term 0 undecided(site) is undecided: what the trade site's item search shows unread — the item is a stack whose class is not established, and undecided(class) says why; the rule reads a stack by its class, so what would establish the class comes first
             id shard
         Iron Ring · Standard / Gear · x 3, y 0 · fetched <age> ago · site undecided: the item's note cannot be read
             term 0 undecided(site) is undecided: what the trade site's item search shows unread — the item's note cannot be read; a refresh may help; a body GGG really gives this way needs a build that reads it
