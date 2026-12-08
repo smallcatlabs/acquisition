@@ -427,7 +427,7 @@ Options:
           With --tabs or --all: a named map or unique tab's pages on record are fetched with it, within --max-requests where it is given
 
       --plan[=<FILE>]
-          Compile the stored sync policy (`acq policy`) into the explicit action set and print it — nothing is submitted or sent. A running daemon adds its read-only quote. With --json, prints the plan document: the serializable envelope under `plan`, and beside it its ages in words, why it has no quote where it has none, the compile's notes and the tabs outside the policy. `--plan=FILE` (or `=-` for stdin) renders a reviewed plan instead, that document or its `plan` alone, through the same renderer, with the quote it carries
+          Compile the stored sync policy (`acq policy`) into the explicit action set and print it — nothing is submitted or sent. A running daemon adds its read-only quote. With --json, prints the plan document: the serializable envelope under `plan`, and beside it its ages in words, why it has no quote where it has none, the compile's notes and the tabs outside the policy. `--plan=FILE` (or `=-` for stdin) renders a reviewed plan instead, that document or its `plan` alone, through the same renderer, with the quote it carries and what a document's compile recorded beside it, its ages said again now
 
       --expand
           With --plan: one line per action and every quote note, instead of the grouped view (groups over ten entities are counted)

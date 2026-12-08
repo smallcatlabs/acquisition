@@ -3815,7 +3815,7 @@ async fn apply(
             anyhow::anyhow!("no plan was posted: apply posts the envelope a plan page holds")
         })?;
         let value: Value = serde_json::from_str(text)?;
-        let plan = acquisition_verbs::refresh::read_plan(&value)?;
+        let plan = acquisition_verbs::refresh::read_plan(&value)?.plan;
         let mut opened = web.served()?.open()?;
         let mut slot = None;
         let applied = opened.apply(&plan, &mut slot).await;

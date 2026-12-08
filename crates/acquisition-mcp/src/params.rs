@@ -367,9 +367,9 @@ pub(crate) struct PlanParams {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ApplyParams {
-    /// The plan exactly as refresh_plan returned it: its answer whole, or
-    /// its `plan` field, the envelope alone. The envelope is re-validated
-    /// here; a tampered or hand-built one will not parse.
+    /// refresh_plan's answer whole, or its `plan`. Checked before any
+    /// send: schema, fields, counts, league, then account id, provider and
+    /// policy revision; names are not checked.
     pub(crate) plan: Value,
     #[schemars(description = ACCOUNT)]
     pub(crate) account: Option<String>,

@@ -272,7 +272,8 @@ summary.")]
         /// `--plan=FILE`
         /// (or `=-` for stdin) renders a reviewed plan instead, that
         /// document or its `plan` alone, through the same renderer, with
-        /// the quote it carries.
+        /// the quote it carries and what a document's compile recorded
+        /// beside it, its ages said again now.
         #[arg(long, value_name = "FILE", num_args = 0..=1, require_equals = true,
               default_missing_value = "", conflicts_with_all = ["all", "tabs", "characters", "deep"])]
         plan: Option<String>,

@@ -4598,6 +4598,9 @@ fn quote_words(planned: &acquisition_verbs::Planned, now: i64) -> String {
             Some(QuoteNote::Other(_)) => {
                 "The daemon could not be asked, so nothing says when these requests could go.".to_string()
             }
+            Some(QuoteNote::Recorded(_)) => {
+                "When this plan was compiled, nothing said when these requests could go.".to_string()
+            }
             None => String::new(),
         };
     };

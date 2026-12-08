@@ -320,10 +320,11 @@ fn plan_note_lines(plan: &RefreshPlan, notes: &PlanNotes, now: i64) -> String {
 
 /// Read a plan from a path or stdin (`-`) through the layer's one reader
 /// ([`acquisition_verbs::refresh::read_plan`], C46): the document
-/// `--plan --json` prints or its envelope alone, the envelope through the
-/// planner's validating parse either way — the only way a serialized plan
-/// becomes a [`RefreshPlan`] here.
-fn read_plan(source: &str) -> Result<RefreshPlan> {
+/// `--plan --json` prints, read strictly with what its compile recorded,
+/// or its envelope alone, the envelope through the planner's validating
+/// parse either way — the only way a serialized plan becomes a
+/// [`RefreshPlan`] here. Its ages are not read: the caller says them.
+fn read_plan(source: &str) -> Result<Planned> {
     let text = match source {
         "-" => std::io::read_to_string(std::io::stdin()).context("reading the plan from stdin")?,
         path => std::fs::read_to_string(path).with_context(|| format!("reading {path}"))?,
@@ -344,7 +345,8 @@ fn read_plan(source: &str) -> Result<RefreshPlan> {
 /// to stderr: what the document carries is said once, in it, as `policy
 /// set --json` carries its league notes and the text alone prints them.
 /// `--plan=FILE` renders a reviewed plan instead — the same
-/// renderer, the quote it carries (none is asked for), no store read.
+/// renderer, the quote it carries (none is asked for), what a document's
+/// compile recorded beside it, its ages said at this run, no store read.
 /// `max_requests` cuts the compiled plan to its first N (C42), and is
 /// refused beside a file, whose budget was given where it was compiled.
 pub async fn refresh_plan(
@@ -359,20 +361,11 @@ pub async fn refresh_plan(
     refuse_a_budget_beside_a_file(source, max_requests)?;
     let (planned, account) = match source {
         Some(source) => {
-            let plan = read_plan(source)?;
-            let account = file_account(cx, &plan);
-            (
-                // a reviewed file is said at this run's instant
-                Planned {
-                    plan,
-                    ages: acquisition_verbs::refresh::PlanAges::default(),
-                    quote_note: None,
-                    notes: PlanNotes::default(),
-                    uncovered_tabs: None,
-                }
-                .aged(acquisition_store::now()),
-                account,
-            )
+            let planned = read_plan(source)?;
+            let account = file_account(cx, &planned.plan);
+            // a reviewed file is said at this run's instant, with what
+            // its compile recorded where it is a plan document
+            (planned.aged(acquisition_store::now()), account)
         }
         None => {
             let account = cx.account()?;
@@ -464,7 +457,7 @@ pub async fn refresh_apply(
     refuse_a_budget_beside_a_file(plan_source, max_requests)?;
     let mut opened = cx.account()?.open()?;
     let plan = match plan_source {
-        Some(source) => read_plan(source)?,
+        Some(source) => read_plan(source)?.plan,
         None => opened.compile(
             realm_flag.unwrap_or(Realm::DEFAULT),
             league_flag.unwrap_or(acquisition_plan::DEFAULT_LEAGUE),
@@ -1844,6 +1837,8 @@ fn render_decision_quote_note(note: &QuoteNote) -> String {
         QuoteNote::Timeout(limit) => format!("the daemon did not answer within {limit:?}"),
         QuoteNote::Rejected(e) => format!("daemon quote rejected: {e}"),
         QuoteNote::NotLoggedIn(why) | QuoteNote::Other(why) => why.clone(),
+        // a saved document's note, as its compile said it
+        QuoteNote::Recorded(said) => return format!("quote, when compiled: {said}\n"),
     };
     format!("quote: unavailable — {cause}\n")
 }

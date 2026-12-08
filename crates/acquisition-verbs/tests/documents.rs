@@ -1004,12 +1004,34 @@ fn one_reader_takes_the_plan_document_or_its_envelope_alone() {
     )
     .unwrap();
     let envelope = document["plan"].clone();
-    assert_eq!(read_plan(&document).unwrap(), plan);
-    assert_eq!(read_plan(&envelope).unwrap(), plan);
+    // the document returns what its compile recorded, a bare envelope
+    // none; neither returns ages, which a reading says again
+    let read = read_plan(&document).unwrap();
+    assert_eq!(read.plan, plan);
+    assert_eq!(
+        read.quote_note.map(|n| n.to_string()),
+        Some(QuoteNote::NoDaemon.to_string())
+    );
+    assert_eq!(read.ages.generated_at_age, None);
+    let bare = read_plan(&envelope).unwrap();
+    assert_eq!(bare.plan, plan);
+    assert_eq!(bare.quote_note, None);
+    // a recorded age is said again at the reading, never taken from the
+    // file: the plan's, and the league note's list fetch
     let mut stale = document.clone();
     stale["generated_at_age"] = json!("a year ago");
     stale.as_object_mut().unwrap().shift_remove("quote_note");
-    assert_eq!(read_plan(&stale).unwrap(), plan);
+    stale["notes"] = json!({ "league": { "realm": "pc", "league": "Standard",
+        "list_fetched_at": 1_000, "list_fetched_at_age": "a year ago" } });
+    let read = read_plan(&stale).unwrap();
+    assert_eq!(read.plan, plan);
+    assert_eq!(read.quote_note, None);
+    let aged = serde_json::to_value(read.aged(4_600)).unwrap();
+    assert_eq!(aged["generated_at_age"], "43m ago", "{aged}");
+    assert_eq!(
+        aged["notes"]["league"]["list_fetched_at_age"], "60m ago",
+        "{aged}"
+    );
 
     let mut forged = envelope.clone();
     forged["logical_requests"] = json!(0);
@@ -1034,6 +1056,37 @@ fn one_reader_takes_the_plan_document_or_its_envelope_alone() {
             "{words}"
         );
     }
+
+    // The document is read as its own type, strictly: beside a `plan`
+    // that validates, a member of the envelope's own at the top (a
+    // script's `.actions = []` on the printed document) is refused, naming
+    // the set reviewed, so two action sets are never applied by one; any
+    // other member is refused by its name; a recorded member of the wrong
+    // type is refused
+    let mut two_sets = document.clone();
+    two_sets["actions"] = json!([]);
+    let mut stray = document.clone();
+    stray["extra"] = json!(1);
+    let mut wrong_type = document.clone();
+    wrong_type["quote_note"] = json!(3);
+    for (value, named) in [
+        (&two_sets, &["`actions`", "`plan.actions`"][..]),
+        (&stray, &["`extra`"]),
+        (&wrong_type, &["`quote_note`"]),
+    ] {
+        let fault = read_plan(value).unwrap_err();
+        let words = fault.to_string();
+        assert_eq!(fault.kind(), "refused", "{words}");
+        for name in named {
+            assert!(words.contains(name), "{name}: {words}");
+        }
+    }
+    // what the reader does not check: the names a plan carries for its
+    // reader, `account_name` among them (the spend gate checks its
+    // account's id)
+    let mut renamed = envelope.clone();
+    renamed["account_name"] = json!("Someone#1");
+    assert!(read_plan(&renamed).is_ok());
 }
 
 /// C111: a plan whose every request the facts show fetched after it was

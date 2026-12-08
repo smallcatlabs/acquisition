@@ -18,8 +18,8 @@ use acquisition_plan::{
 use acquisition_protocol::protocol::{ErrorKind, ListState, QuoteJob};
 use acquisition_protocol::realm::Realm;
 use acquisition_store::{RefreshSnapshot, Status, Store};
-use serde::Serialize;
-use serde_json::Value;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use crate::fault::Fault;
 use crate::frontend::Opened;
@@ -31,8 +31,11 @@ use crate::jobs::{JobResult, Progress, result_live, submit, wait};
 pub const QUOTE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A compiled plan, with why the daemon's quote is absent when it is
-/// (C10): the plan is the deliverable, the quote decoration.
-#[derive(Clone, Debug, Serialize)]
+/// (C10): the plan is the deliverable, the quote decoration. Its
+/// `Deserialize` is the shape [`read_plan`] reads a saved document by,
+/// strictly and through the planner's parse; a door reads a plan through
+/// that reader, never through this derive.
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Planned {
     pub plan: RefreshPlan,
     /// The ages the plan's text prints, in words at the answer's time
@@ -42,20 +45,22 @@ pub struct Planned {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quote_note: Option<QuoteNote>,
     /// What the compile saw beside the plan (C126, a league the list
-    /// lacks; a covered league with no character listed): empty for a
-    /// plan read from a file, which reads no store.
-    #[serde(skip_serializing_if = "PlanNotes::is_empty")]
+    /// lacks; a covered league with no character listed): as recorded
+    /// for a plan document read from a file, empty for a bare envelope,
+    /// which records none.
+    #[serde(default, skip_serializing_if = "PlanNotes::is_empty")]
     pub notes: PlanNotes,
     /// The league's non-folder tabs the policy's entry does not cover,
     /// against all of them, from the snapshot the policy plan compiled
     /// over; the verbs' own observation beside the envelope (C38),
-    /// absent on a selection plan and on a plan read from a file.
+    /// absent on a selection plan and on a bare envelope read from a
+    /// file, as recorded for a plan document read from one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub uncovered_tabs: Option<UncoveredTabs>,
 }
 
 /// The league's tabs outside the policy ([`Planned::uncovered_tabs`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UncoveredTabs {
     /// The league's non-folder tabs on disk the policy's entry does not
     /// cover (C37: a tab is covered when its id or its parent's is named;
@@ -99,7 +104,7 @@ impl UncoveredTabs {
 /// reserialize byte for byte), so the words for its epochs stand on the
 /// verbs' presentation beside it, each named for the epoch's path in the
 /// envelope and `_age`. Empty, and absent, until [`Planned::aged`].
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct PlanAges {
     /// `plan.generated_at` at the answer's time: how old the plan is.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -162,9 +167,14 @@ impl PlanSpans {
 impl Planned {
     /// The plan's ages said at `now`, the answer's time; the snapshot's
     /// and the listings' from the plan's own `generated_at`, as its text
-    /// measures the listings' ([`PlanSpans`]).
+    /// measures the listings' ([`PlanSpans`]); and the league note's list
+    /// fetch at `now` too, so a note recorded in a saved document is said
+    /// at its reading, never at its compile.
     /// The envelope is untouched.
     pub fn aged(mut self, now: i64) -> Planned {
+        if let Some(note) = &mut self.notes.league {
+            note.list_fetched_at_age = acquisition_store::age::ago(now, note.list_fetched_at);
+        }
         use acquisition_store::age::{ago, before, span, span_ago};
         let plan = &self.plan;
         let spans = PlanSpans::of(plan, now);
@@ -200,23 +210,78 @@ impl Planned {
 /// envelope. So a malformed plan is refused in the words of the form it
 /// was read as. The envelope refuses a field it does not know, so no
 /// envelope has a `plan` of its own and the two shapes never overlap.
-/// What the document says beside the envelope (its ages, notes, the
-/// quote's note) is words for a reader at the time it was answered and
-/// authorizes nothing, so none of it is read.
-pub fn read_plan(value: &Value) -> Result<RefreshPlan, Fault> {
-    match value.get("plan") {
-        Some(envelope) => RefreshPlan::from_value(envelope).map_err(|e| {
-            Fault::Plan(match e {
-                PlanError::MalformedPlan { detail } => PlanError::MalformedPlan {
-                    detail: format!(
-                        "the plan document's `plan`, the envelope it carries: {detail}"
-                    ),
-                },
-                other => other,
-            })
-        }),
-        None => RefreshPlan::from_value(value).map_err(Fault::from),
+///
+/// The document is read as its own type, as strictly as the envelope:
+/// each member beside `plan` must read as [`Planned`] reads it and be
+/// written back as it was given, so a member the document does not write,
+/// or writes otherwise, is refused by its name, and one of the envelope's
+/// own at the top (a second action set beside the reviewed one) is
+/// refused naming the set under `plan`. What the compile recorded (the
+/// quote's note, the notes, the tabs outside the policy) is returned as
+/// recorded, for a review to say again; the ages are not returned, and
+/// [`Planned::aged`] says them again at the reading. Nothing beside the
+/// envelope authorizes anything: an apply takes the returned `plan` alone.
+pub fn read_plan(value: &Value) -> Result<Planned, Fault> {
+    let refused = |detail: String| Fault::Plan(PlanError::MalformedPlan { detail });
+    let (Some(envelope), Some(document)) = (value.get("plan"), value.as_object()) else {
+        return Ok(Planned {
+            plan: RefreshPlan::from_value(value).map_err(Fault::from)?,
+            ages: PlanAges::default(),
+            quote_note: None,
+            notes: PlanNotes::default(),
+            uncovered_tabs: None,
+        });
+    };
+    let plan = RefreshPlan::from_value(envelope).map_err(|e| match e {
+        PlanError::MalformedPlan { detail } => refused(format!(
+            "the plan document's `plan`, the envelope it carries: {detail}"
+        )),
+        other => Fault::Plan(other),
+    })?;
+    let recorded: Planned = match serde_json::from_value(value.clone()) {
+        Ok(recorded) => recorded,
+        // the member that does not read, named: each read alone beside
+        // the envelope, by the same type
+        Err(e) => {
+            let culprit = document.iter().find(|(key, member)| {
+                let mut alone = Map::new();
+                alone.insert("plan".into(), envelope.clone());
+                alone.insert((*key).clone(), (*member).clone());
+                serde_json::from_value::<Planned>(Value::Object(alone)).is_err()
+            });
+            return Err(refused(match culprit {
+                Some((key, _)) => format!(
+                    "the plan document's `{key}` is not what a plan document writes there ({e})"
+                ),
+                None => format!("the plan document does not read as one: {e}"),
+            }));
+        }
+    };
+    let written = serde_json::to_value(&recorded).map_err(|e| refused(e.to_string()))?;
+    for (key, given) in document.iter().filter(|(key, _)| *key != "plan") {
+        if written.get(key) == Some(given) {
+            continue;
+        }
+        return Err(refused(if envelope.get(key).is_some() {
+            format!(
+                "the plan document carries `{key}` beside its `plan`, a second copy of the \
+                 envelope's own: the one reviewed is `plan.{key}`, and a document carrying two \
+                 is refused whole; edit `plan.{key}`, or hand its `plan` alone"
+            )
+        } else {
+            format!(
+                "the plan document carries `{key}`, which a plan document does not write as \
+                 given: hand the document as it was answered, or its `plan` alone"
+            )
+        }));
     }
+    Ok(Planned {
+        plan,
+        ages: PlanAges::default(),
+        quote_note: recorded.quote_note,
+        notes: recorded.notes,
+        uncovered_tabs: recorded.uncovered_tabs,
+    })
 }
 
 /// How many tabs and characters the plan skipped: every apply answer
@@ -499,6 +564,9 @@ pub enum QuoteNote {
     /// Another daemon, an unresponsive peer, a failed conversation: its
     /// words.
     Other(String),
+    /// The note a saved plan document recorded at its compile, read back
+    /// whole ([`read_plan`]): its sentence as written, whatever its cause.
+    Recorded(String),
 }
 
 impl std::fmt::Display for QuoteNote {
@@ -515,6 +583,7 @@ impl std::fmt::Display for QuoteNote {
             QuoteNote::NotLoggedIn(why) | QuoteNote::Other(why) => {
                 write!(f, "no quote: {why} — plan compiled offline")
             }
+            QuoteNote::Recorded(said) => f.write_str(said),
         }
     }
 }
@@ -522,6 +591,14 @@ impl std::fmt::Display for QuoteNote {
 impl Serialize for QuoteNote {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.collect_str(self)
+    }
+}
+
+/// A note read back from a saved plan document is the sentence it
+/// recorded ([`QuoteNote::Recorded`]): its cause is not read from words.
+impl<'de> Deserialize<'de> for QuoteNote {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        String::deserialize(deserializer).map(QuoteNote::Recorded)
     }
 }
 

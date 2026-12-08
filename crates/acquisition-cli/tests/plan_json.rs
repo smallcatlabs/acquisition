@@ -263,6 +263,7 @@ fn json_stdout_is_the_contract_surface() {
             "{}: {msg}",
             file.display()
         );
+        assert!(err["offers"].is_array(), "the replan offered: {err}");
     }
 
     // A plan at the current revision passes the gate — and then needs the
@@ -277,28 +278,28 @@ fn json_stdout_is_the_contract_surface() {
     // A tampered envelope never reaches the daemon either: the planner's
     // validating parse refuses it whole (forged counts are exactly what
     // admission budgeting must not trust), alone or under a document's
-    // `plan`, whose refusal says it was read as the document's.
+    // `plan`.
     let mut forged: Value = envelope.clone();
     forged["logical_requests"] = json!(0);
     let mut forged_document = planned.clone();
     forged_document["plan"] = forged.clone();
-    for (name, value, in_document) in [
-        ("forged-plan.json", &forged, false),
-        ("forged-document.json", &forged_document, true),
+    for (name, value) in [
+        ("forged-plan.json", &forged),
+        ("forged-document.json", &forged_document),
     ] {
         let forged_path = base.join(name);
         std::fs::write(&forged_path, serde_json::to_vec(value).unwrap()).unwrap();
         let apply_arg = format!("--apply={}", forged_path.display());
         let out = acq(&base, &["refresh", &apply_arg, "--json"]);
         assert_eq!(out.status.code(), Some(1), "{out:?}");
+        // the reader's refusal, its words the verbs' to hold: one
+        // document on stdout, nothing on stderr, refused and offering no
+        // replan, which the staleness gate behind it would
         let err = sole_json(&out);
-        let msg = err["error"].as_str().unwrap();
-        assert!(msg.contains("malformed"), "{err}");
-        assert_eq!(
-            msg.contains("the plan document's `plan`"),
-            in_document,
-            "{err}"
-        );
+        assert!(err["error"].is_string(), "{err}");
+        assert_eq!(err["kind"], json!("refused"), "{err}");
+        assert_eq!(err.get("offers"), None, "{err}");
+        assert_eq!(String::from_utf8_lossy(&out.stderr), "", "{out:?}");
     }
 
     // An empty plan applies as a no-op without any daemon at all: fetch

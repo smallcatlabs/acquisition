@@ -537,7 +537,7 @@ impl AcqMcp {
             async {
                 let p = p.parse()?;
                 let mut opened = self.account(p.account.as_deref())?.open()?;
-                let plan = acquisition_verbs::refresh::read_plan(&p.plan)?;
+                let plan = acquisition_verbs::refresh::read_plan(&p.plan)?.plan;
                 Ok(opened.apply(&plan, &mut None).await?)
             }
             .await,

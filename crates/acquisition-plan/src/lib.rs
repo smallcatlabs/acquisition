@@ -694,7 +694,7 @@ impl StoredPolicy {
 /// when a fetched list lacks its league, and is silent when no list was
 /// ever fetched, so a user who never asks for the list meets the note
 /// once, not on every plan.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LeagueNote {
     /// The realm the league is named under: the list holds a league in
     /// its own realm (`LeagueList::holds`).
@@ -743,8 +743,9 @@ impl SyncPolicy {
 
 /// What a compile saw beside the plan it made: observations of the store
 /// at the snapshot, never authorization, so they ride beside the envelope
-/// (as the quote's note does) and never in it.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+/// (as the quote's note does) and never in it. Read back from a saved
+/// plan document as it was recorded (`acquisition_verbs::refresh::read_plan`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlanNotes {
     /// C126: the plan's league, when a fetched league list lacks it; none
     /// when no list was ever fetched (the receipt said so).
@@ -754,7 +755,7 @@ pub struct PlanNotes {
     /// listing is on record, and it names none in the league: why the
     /// plan has no character work (a new league before its first
     /// character).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_characters_listed: bool,
     /// C53: beside `no_characters_listed`, when the realm's character
     /// listing that names none was fetched, measured before the plan's
