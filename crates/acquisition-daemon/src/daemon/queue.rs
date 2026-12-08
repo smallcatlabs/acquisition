@@ -12,7 +12,8 @@
 //!   daemon. Besides a `result` for an id this lifetime never held, the
 //!   table answers `status`, `result` and the job list for a tree that has
 //!   left memory (`Daemon::evict_tree`), and `result` for a finished job
-//!   whose row was written whole, its tree still running or not
+//!   whose outcome `Daemon::end` let go (its row's write landed and no
+//!   queue write has failed this lifetime), its tree still running or not
 //!   (`Daemon::result_of`). What each open row comes back as
 //!   at start is `restore_jobs`'s doc. Ids continue from the table's
 //!   sequence (`AUTOINCREMENT`, never reused, so a stale `acq result <id>`
@@ -734,8 +735,8 @@ resubmit if still wanted",
 
     /// A job's outcome and times (C165) as its row records them, for
     /// [`Self::result_of`], the one reader: a job whose tree has left
-    /// memory, an earlier lifetime's, or one whose outcome left memory
-    /// once its row was written. `Ok(None)` is no row, or a row with no
+    /// memory, an earlier lifetime's, or one whose outcome `Daemon::end`
+    /// let go. `Ok(None)` is no row, or a row with no
     /// outcome; a queue that cannot be read is an error, never mistaken
     /// for "no job". A row this daemon cannot read is refused, never "no
     /// job" (C47): a state word it does not know, or a terminal row whose

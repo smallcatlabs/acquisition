@@ -231,6 +231,59 @@ fn a_finished_child_of_a_running_apply_gives_its_result_before_and_after_the_app
     });
 }
 
+/// A parent that has ended is never finished again, whatever it holds:
+/// `maybe_finish_parent` finishes an open parent alone. A root runs over
+/// a parent whose one child has ended, so the parent ends with its tally
+/// and stays in memory under the live root, its outcome on disk; it is
+/// then given a held result, which no path of the daemon leaves on an
+/// ended job (a restored row's is dropped), and asked to finish. It stays
+/// as it ended, its result its first. A component test: the held result
+/// on an ended job is fabricated.
+#[tokio::test]
+async fn a_finished_parent_is_never_finished_again() {
+    let (daemon, log) = test_daemon(Boundary::Function, refused(), Arc::new(ParkingClock::new()));
+    let start = |id: JobId| {
+        let mut s = daemon.shared.lock().unwrap();
+        let entry = s.jobs.get_mut(&id).unwrap();
+        entry.start(daemon.unix_now());
+        assert!(daemon.persist(entry));
+    };
+    let root = daemon
+        .submit("sleep".into(), json!({}), 0, "t".into(), None)
+        .unwrap();
+    start(root);
+    let parent = daemon.submit_child(root, "sleep", json!({})).unwrap();
+    start(parent);
+    let child = daemon.submit_child(parent, "sleep", json!({})).unwrap();
+    daemon.start_and_finish(child, Outcome::Success { payload: json!({}) });
+    daemon.conclude(
+        parent,
+        Outcome::Success {
+            payload: json!({ "ended": "once" }),
+        },
+    );
+    let first = held(&daemon, parent).unwrap();
+    assert_eq!(first.0.state, JobState::Done, "{first:?}");
+    daemon
+        .shared
+        .lock()
+        .unwrap()
+        .jobs
+        .get_mut(&parent)
+        .expect("the live root keeps it")
+        .hold(Some(Outcome::Success {
+            payload: json!({ "ended": "twice" }),
+        }));
+    daemon.maybe_finish_parent(parent);
+    let again = held(&daemon, parent).unwrap();
+    assert_eq!(
+        serde_json::to_value(&again).unwrap(),
+        serde_json::to_value(&first).unwrap(),
+        "the parent as it first ended"
+    );
+    finish_harness(None, &log);
+}
+
 #[tokio::test]
 async fn a_cancelled_parent_cannot_gain_children() {
     // The race: cancel() enumerates children while the fan-out loop

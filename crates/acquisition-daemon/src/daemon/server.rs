@@ -333,9 +333,10 @@ impl Daemon {
                     }
                 }
             }
-            // Memory's while a finished job's row is not written whole,
-            // the table's after (C6), its tree running or gone, or a
-            // previous daemon's, if retention still has it.
+            // Memory's until `end` lets a finished job's outcome go (its
+            // row's write landed and no queue write has failed this
+            // lifetime), the table's after (C6), its tree running or
+            // gone, or a previous daemon's, if retention still has it.
             Request::Result { id } => match self.result_of(id) {
                 Ok(JobResult::Ended(ended)) => {
                     let (outcome, times) = *ended;

@@ -2314,6 +2314,83 @@ fn restore_drops_probes_and_finishes_a_parent_whose_children_are_done() {
         "the probe row is gone from the table too"
     );
 }
+/// C47 (a row is input, never a reason to end the process): a finished
+/// parent whose row still carries a held result is restored without it,
+/// and never ends again. The persisted tree: a running root holding its
+/// own success, a done intermediate parent under it whose row also
+/// carries a held success, a waiting grandchild under that, and the
+/// root's own waiting child, which sleeps a minute so the root still runs
+/// when the grandchild ends. The restore keeps the done parent in memory
+/// under its running root, its outcome on disk and no held result
+/// (`Entry::from_row`, read first as a component); the grandchild runs
+/// and ends, and its parent, already done, is not finished again; the
+/// root's child ends, and the root finishes over its two children. Through
+/// the door: each job's end and result read as a client reads them, the
+/// daemon answering throughout.
+#[test]
+fn a_finished_parents_held_result_on_disk_never_ends_it_again() {
+    let dir = TestPath::dir();
+    let held = |row: JobRow| JobRow {
+        deferred: Some(json!({ "outcome": "success", "payload": { "held": true } })),
+        ..row
+    };
+    let done_parent = held(JobRow {
+        outcome: Some(json!({ "outcome": "success", "payload": { "ended": "once" } })),
+        ..disk_row(2, "apply", "done", Some(1))
+    });
+    let (restored, _) = Entry::from_row(done_parent.clone()).expect("a state this daemon knows");
+    assert!(
+        restored.deferred().is_none(),
+        "a finished row's held result is dropped at the restore"
+    );
+    {
+        let seed = JobDb::open(&daemon_db_path(&dir)).unwrap();
+        for row in [
+            held(disk_row(1, "apply", "running", None)),
+            done_parent,
+            JobRow {
+                params: json!({ "seconds": 0 }),
+                ..disk_row(3, "sleep", "waiting", Some(2))
+            },
+            JobRow {
+                params: json!({ "seconds": 60 }),
+                ..disk_row(4, "sleep", "waiting", Some(1))
+            },
+        ] {
+            seed.upsert(&row).unwrap();
+        }
+    }
+    queue_door(&dir)
+        .restore_jobs(Retention::default())
+        .run(|mut door| async move {
+            let (grandchild, outcome) = door.await_terminal(3).await;
+            assert_eq!(grandchild.state, JobState::Done, "{outcome:?}");
+            match door.request(Request::Status { id: 1 }).await {
+                Response::Status { job } => assert_eq!(job.state, JobState::Running),
+                other => panic!("the root's status answered {other:?}"),
+            }
+            let (parent, outcome) = door.await_terminal(2).await;
+            assert_eq!(parent.state, JobState::Done);
+            let Outcome::Success { payload } = outcome else {
+                panic!("{outcome:?}")
+            };
+            assert_eq!(
+                payload,
+                json!({ "ended": "once" }),
+                "the done parent's outcome as its row holds it"
+            );
+            let (root, outcome) = door.await_terminal(1).await;
+            assert_eq!(root.state, JobState::Done, "{outcome:?}");
+            let Outcome::Success { payload } = outcome else {
+                panic!("{outcome:?}")
+            };
+            assert_eq!(payload["children"]["done"], json!(2), "{payload}");
+            door.finish().await;
+        });
+    let row = on_disk(&dir, 2).expect("the done parent's row");
+    assert_eq!(row.job.state, "done", "never written again");
+}
+
 /// C6 (a failed queue write is sticky, the restore's delete
 /// too): a probe row whose delete the table refuses (a `BEFORE DELETE`
 /// trigger) trips the sticky queue failure, logged once with the probe's

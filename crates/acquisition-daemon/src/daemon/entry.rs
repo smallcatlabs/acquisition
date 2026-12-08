@@ -61,7 +61,7 @@ pub(super) struct Entry {
     /// A parent's own result, held back until its descendants finish. Set
     /// means "running, waiting on children, with no active dispatcher task".
     deferred: Option<Outcome>,
-    /// A test's outcome with no JSON form ([`Entry::unwritable`]): no
+    /// A test's outcomes with no JSON form ([`Entry::unwritable`]): no
     /// outcome a job makes lacks one, so a test marks one.
     #[cfg(test)]
     unwritable: bool,
@@ -87,8 +87,10 @@ impl Entry {
         Entry::waiting(info)
     }
 
-    /// A test's mark: this job's outcome, once it has one, has no JSON
-    /// form, so the write of its row fails before the table is reached.
+    /// A test's mark: this job's outcomes, its own and a held one, have
+    /// no JSON form: the converter its row's write uses
+    /// ([`Entry::to_json`]) answers an error for them, so the write fails
+    /// before the table is reached.
     #[cfg(test)]
     pub(super) fn unwritable(&mut self) {
         self.unwritable = true;
@@ -193,18 +195,10 @@ impl Entry {
     /// outcome with none, so asking for its row is a broken internal
     /// invariant, and the process ends (C134).
     pub(super) fn row(&self, now: i64) -> Result<JobRow, serde_json::Error> {
-        let json = |o: &Outcome| serde_json::to_value(o);
+        let json = |o: &Outcome| self.to_json(o);
         let outcome = match &self.outcome {
             Kept::Nothing => None,
-            Kept::Held(outcome) => {
-                #[cfg(test)]
-                if self.unwritable {
-                    return Err(serde::ser::Error::custom(
-                        "a test's outcome with no JSON form",
-                    ));
-                }
-                Some(json(outcome)?)
-            }
+            Kept::Held(outcome) => Some(json(outcome)?),
             Kept::OnDisk => over_a_stored_outcome(self.info.id),
         };
         Ok(JobRow {
@@ -227,6 +221,19 @@ impl Entry {
         })
     }
 
+    /// An outcome's JSON form for this job's row: `serde_json`'s, or under
+    /// a test's mark ([`Entry::unwritable`]) the error a value with no
+    /// JSON form gives, in its place.
+    fn to_json(&self, outcome: &Outcome) -> Result<Value, serde_json::Error> {
+        #[cfg(test)]
+        if self.unwritable {
+            return Err(serde::ser::Error::custom(
+                "a test's outcome with no JSON form",
+            ));
+        }
+        serde_json::to_value(outcome)
+    }
+
     /// [`Entry::from_row`], a state word this daemon does not know
     /// refused rather than read as no row.
     pub(super) fn from_row_read(row: JobRow) -> Result<Option<(Entry, Option<Outcome>)>, Refusal> {
@@ -241,7 +248,12 @@ impl Entry {
     /// reads. What a restart does with `running` (re-queue) or `probe`
     /// (drop), and with the outcome, is decided by the caller; this is the
     /// plain mapping. The entry keeps no outcome: a finished row's is on
-    /// disk, which is where it was read from.
+    /// disk, which is where it was read from. Only an open job keeps a
+    /// held result (`deferred`): a finished row's is dropped, since a
+    /// held result is what lets `maybe_finish_parent` finish a parent,
+    /// and a row must never make a finished job end again (C47: a row is
+    /// input, and the panic that guards a stored outcome would be a crash
+    /// loop).
     pub(super) fn from_row(row: JobRow) -> Option<(Entry, Option<Outcome>)> {
         let state = job_state(&row.state)?;
         let outcome = |v: Option<Value>| v.and_then(|v| serde_json::from_value(v).ok());
@@ -272,7 +284,11 @@ impl Entry {
             },
             outcome: kept,
             cancel_requested: row.cancel_requested,
-            deferred: outcome(row.deferred),
+            deferred: if state.is_terminal() {
+                None
+            } else {
+                outcome(row.deferred)
+            },
             #[cfg(test)]
             unwritable: false,
         };
@@ -336,8 +352,10 @@ impl Daemon {
     }
 
     /// The one reader of a job's outcome and times (#461): a finished
-    /// job's outcome is memory's while its row is not written whole, and
-    /// the table's after, whether its tree still runs or has left memory.
+    /// job's outcome is memory's until [`Self::end`] lets it go (its
+    /// row's write landed and no queue write has failed this lifetime),
+    /// and the table's after, whether its tree still runs or has left
+    /// memory.
     /// Under `shared` the job is found open, its outcome held (a clone),
     /// on disk, or not in memory; the table is read after the lock is
     /// released, on the caller's task, as a departed tree's is. A

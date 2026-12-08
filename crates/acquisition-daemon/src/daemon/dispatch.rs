@@ -366,13 +366,16 @@ impl Daemon {
 
     /// If `pid` is waiting on children and none are left running, finish it
     /// with its held-back result plus a summary of what the children did.
+    /// Only an open parent is finished: one that has ended never ends
+    /// again, whatever it holds (`Entry::from_row` drops a finished row's
+    /// held result, and a row is never a reason to end a finished job).
     pub(super) fn maybe_finish_parent(&self, pid: JobId) {
         let final_outcome = {
             let mut s = self.shared.lock().unwrap();
             let Some(parent) = s.jobs.get(&pid) else {
                 return;
             };
-            if parent.deferred().is_none() {
+            if parent.info().state.is_terminal() || parent.deferred().is_none() {
                 return;
             }
             let children: Vec<&Entry> = s
