@@ -997,8 +997,9 @@ pub(crate) enum DaemonCmd {
     /// log and journal paths, the rails state (its sends since this
     /// daemon started), keyring health, and a `STOPPING` line once the
     /// daemon has begun to exit (`--json`: `rails.stopping`): it sends
-    /// nothing new and refuses new work until it is gone, and the next
-    /// job command then starts a new one. Observes only: never spawns or
+    /// nothing new and refuses new work until it is gone, and then a job
+    /// command that may start a daemon starts a new one. Observes only:
+    /// never spawns or
     /// replaces; with no daemon running, what the ledger on disk holds
     /// — `persisted`: `waiting`, `recorded_running`, `written_at`;
     /// `null` when this shell's world has no queue yet; a daemon of
@@ -1033,9 +1034,10 @@ pub(crate) enum DaemonCmd {
     /// client's jobs are never cancelled by its leaving. `--json`:
     /// `stopped` (the daemon acknowledged the stop), `exit_confirmed`
     /// (this command saw it gone; false exits 1), `pid`, `version`,
-    /// `provider`, `compatible`, `socket`, and `sessions_ended`, the
-    /// logins not in the keyring, which lived in that daemon alone and
-    /// ended with it.
+    /// `provider`, `compatible`, `socket`, and the logins not in the
+    /// keyring, which live in that daemon alone: seen gone,
+    /// `sessions_ended`, which ended with it; not seen gone,
+    /// `sessions_ending`, which end when it exits.
     Stop,
     /// Clear the rails halt: the live-test tripwire's, and the mark a
     /// Cloudflare answer in GGG's place leaves, which holds every daemon

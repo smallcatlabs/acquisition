@@ -132,8 +132,8 @@ pub(crate) fn daemon_text(report: &DaemonReport) -> String {
 
 /// `daemon status`'s line for a daemon that has begun to exit (C133,
 /// the status's `stopping`): what it does until it is gone, and what
-/// the next job command does then.
-const STOPPING: &str = "STOPPING: this daemon has begun to exit; it sends nothing new and refuses new work until it is gone, and the next job command then starts a new one";
+/// a job command that may start a daemon does then.
+const STOPPING: &str = "STOPPING: this daemon has begun to exit; it sends nothing new and refuses new work until it is gone, and then a job command that may start a daemon starts a new one";
 
 /// The daemon's rails as `daemon status` prints them: the tripwire, the
 /// sends against their ceiling, this daemon's lifetime's (C146: the
@@ -315,7 +315,7 @@ mod tests {
         };
         let text = rails_text(&rails, 1_800_000_000);
         let stopping = text
-            .find("\nSTOPPING: this daemon has begun to exit; it sends nothing new and refuses new work until it is gone, and the next job command then starts a new one\n")
+            .find("\nSTOPPING: this daemon has begun to exit; it sends nothing new and refuses new work until it is gone, and then a job command that may start a daemon starts a new one\n")
             .unwrap_or_else(|| panic!("no stopping line: {text}"));
         let halted = text
             .find("\nHALTED: ")

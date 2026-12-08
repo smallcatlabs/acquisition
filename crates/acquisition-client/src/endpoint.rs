@@ -63,19 +63,29 @@ pub async fn connect(path: &Path) -> std::io::Result<Stream> {
 /// Whether an endpoint exists at `path`, without connecting: a socket
 /// file on Unix; on Windows a name in the pipe namespace, read from its
 /// listing — opening a pipe to look would take one of its instances.
-pub fn exists(path: &Path) -> bool {
+/// `Ok(false)` is an absence observed: no such file, or a listing read
+/// whole without the name. A look that fails (the directory cannot be
+/// searched, the listing cannot be read) is the error, never an absence
+/// (C144, a stop reports only what it observed).
+pub fn exists(path: &Path) -> std::io::Result<bool> {
     #[cfg(unix)]
     {
-        path.exists()
+        path.try_exists()
     }
     #[cfg(windows)]
     {
         let Some(name) = path.file_name() else {
-            return false;
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("{} names no pipe", path.display()),
+            ));
         };
-        std::fs::read_dir(r"\\.\pipe\")
-            .map(|entries| entries.flatten().any(|e| e.file_name() == name))
-            .unwrap_or(false)
+        for entry in std::fs::read_dir(r"\\.\pipe\")? {
+            if entry?.file_name() == name {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 }
 

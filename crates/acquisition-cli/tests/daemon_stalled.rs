@@ -121,12 +121,19 @@ enum OnStop {
     Go,
 }
 
-/// A peer on `socket` that answers each connection's hello with `reply`,
-/// a stop with `stopping` and then does as `on_stop` says, and any other
-/// request with a session status naming `alice`, whose session is not in
-/// the keyring (`daemon stop` asks the sessions before it stops). Gone,
-/// it removes its endpoint and the task ends.
-fn stopping_peer(socket: PathBuf, reply: String, on_stop: OnStop) -> tokio::task::JoinHandle<()> {
+/// A peer on `socket`, bound before this returns, that answers the
+/// first connection's hello with `first` and every later one's with
+/// `reply` (a daemon replaced between `daemon stop`'s two looks, where
+/// they differ), a stop with `stopping` and then does as `on_stop` says,
+/// and any other request with a session status naming `alice`, whose
+/// session is not in the keyring (`daemon stop` asks the sessions before
+/// it stops). Gone, it removes its endpoint and the task ends.
+fn stopping_peer(
+    socket: PathBuf,
+    first: String,
+    reply: String,
+    on_stop: OnStop,
+) -> tokio::task::JoinHandle<()> {
     let auth = json!({
         "resp": "auth",
         "logged_in": true,
@@ -145,21 +152,23 @@ fn stopping_peer(socket: PathBuf, reply: String, on_stop: OnStop) -> tokio::task
     });
     let auth = format!("{auth}\n");
     let gone = std::sync::Arc::new(tokio::sync::Notify::new());
+    let mut listener = acquisition_client::endpoint::Listener::bind(&socket).unwrap();
     tokio::spawn(async move {
-        let mut listener = acquisition_client::endpoint::Listener::bind(&socket).unwrap();
+        let mut hello = Some(first);
         loop {
             let stream = tokio::select! {
                 accepted = listener.accept() => accepted.unwrap(),
                 () = gone.notified() => break,
             };
-            let (reply, auth, gone) = (reply.clone(), auth.clone(), gone.clone());
+            let answer = hello.take().unwrap_or_else(|| reply.clone());
+            let (auth, gone) = (auth.clone(), gone.clone());
             tokio::spawn(async move {
                 let (read, mut write) = tokio::io::split(stream);
                 let mut lines = BufReader::new(read).lines();
                 let Ok(Some(_hello)) = lines.next_line().await else {
                     return;
                 };
-                write.write_all(reply.as_bytes()).await.unwrap();
+                write.write_all(answer.as_bytes()).await.unwrap();
                 while let Ok(Some(line)) = lines.next_line().await {
                     if !line.contains("\"daemon_stop\"") {
                         write.write_all(auth.as_bytes()).await.unwrap();
@@ -185,65 +194,101 @@ fn stopping_peer(socket: PathBuf, reply: String, on_stop: OnStop) -> tokio::task
     })
 }
 
-/// C144 with C137: `acq daemon stop` against a daemon that acknowledges
-/// the stop and lingers past the stop's bound, the bound forced at zero
-/// (`ACQ_STOP_WITHIN=0`), says on stderr that the daemon may still be
-/// running, in the replace path's clause, with the command that tells
-/// whether it is, then the login that ended with it; and exits 1, its
-/// `--json` document saying `exit_confirmed: false` beside `stopped:
-/// true`. The same stop seen gone, under the isolation list's bound,
-/// exits 0 with `exit_confirmed: true`. No wall-clock bound is asserted:
-/// the peer decides which.
+/// `acq daemon stop` with `args` and `env` against the peer in place,
+/// run to its end off the runtime; the peer is then stopped whatever the
+/// command did, so a command that never sent the request the peer waits
+/// for fails on its own output and never hangs the test.
+async fn stop_against(
+    base: &std::path::Path,
+    peer: tokio::task::JoinHandle<()>,
+    args: &'static [&'static str],
+    env: &'static [(&'static str, &'static str)],
+) -> std::process::Output {
+    let base = base.to_path_buf();
+    let out = tokio::task::spawn_blocking(move || {
+        let mut cmd = command(&base, args);
+        for (key, value) in env {
+            cmd.env(key, value);
+        }
+        cmd.output().expect("spawning acq")
+    })
+    .await
+    .unwrap();
+    peer.abort();
+    let _ = peer.await;
+    out
+}
+
+/// C144, a stop reports only what it observed, with C137: `acq daemon
+/// stop` against a daemon that acknowledges the stop and lingers past
+/// the stop's bound, the bound forced at zero (`ACQ_STOP_WITHIN=0`),
+/// says on stderr that the daemon may still be running, in the replace
+/// path's clause with the seconds the wait was armed with, and the
+/// command that tells whether it is; then that the login it held ends
+/// when it exits, never that it ended. It exits 1, its `--json` saying
+/// `exit_confirmed: false` beside `stopped: true` and the login under
+/// `sessions_ending`, with no `sessions_ended`. The same stop seen gone,
+/// under the isolation list's bound, exits 0 with `exit_confirmed: true`;
+/// there the daemon that named the session was replaced before the stop
+/// (another pid), so no session is said to have ended with it. No
+/// wall-clock bound is asserted: the peer decides which.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_stop_the_daemon_acknowledged_and_did_not_go_says_so_and_exits_1() {
     let s = harness::session("stop-unseen");
     let (reply, pid, socket) = replayed_hello(&s).await;
 
-    let peer = stopping_peer(socket.clone(), reply.clone(), OnStop::Linger);
+    let peer = stopping_peer(socket.clone(), reply.clone(), reply.clone(), OnStop::Linger);
     let base = s.base.clone();
-    let (t, json_out) = tokio::task::spawn_blocking(move || {
+    let t = tokio::task::spawn_blocking(move || {
         let mut t = Transcript::new(&base).knob("ACQ_STOP_WITHIN", Some("0"));
         let out = t.run(
             &["daemon", "stop"],
             &[
                 "acknowledged a stop but did not confirm its exit within 0s, so it may still be running: `acq daemon status` says whether it is",
-                "logged out with it: alice — not in the keyring",
+                "its logins not in the keyring end when it exits: alice",
             ],
         );
         // The pid is the golden's placeholder; the daemon it names is the
         // one that acknowledged.
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(said.starts_with(&format!("the daemon (pid {pid}) ")), "{said}");
-        let json_out = command(&base, &["daemon", "stop", "--json"])
-            .env("ACQ_STOP_WITHIN", "0")
-            .output()
-            .expect("spawning acq");
-        (t, json_out)
+        assert!(!said.contains("logged out"), "{said}");
+        t
     })
-    .await
-    .unwrap();
-    golden(file!(), "a_stop_the_daemon_acknowledged_and_did_not_go", &t);
-    assert_eq!(json_out.status.code(), Some(1), "{json_out:?}");
-    let doc = harness::sole_json(&json_out);
+    .await;
+    peer.abort();
+    let _ = peer.await;
+    golden(
+        file!(),
+        "a_stop_the_daemon_acknowledged_and_did_not_go",
+        &t.unwrap(),
+    );
+
+    let peer = stopping_peer(socket.clone(), reply.clone(), reply.clone(), OnStop::Linger);
+    let out = stop_against(
+        &s.base,
+        peer,
+        &["daemon", "stop", "--json"],
+        &[("ACQ_STOP_WITHIN", "0")],
+    )
+    .await;
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let doc = harness::sole_json(&out);
     assert_eq!(doc["stopped"], json!(true), "{doc}");
     assert_eq!(doc["exit_confirmed"], json!(false), "{doc}");
     assert_eq!(doc["pid"], json!(pid), "{doc}");
-    assert_eq!(doc["sessions_ended"], json!(["alice"]), "{doc}");
-    peer.abort();
-    let _ = peer.await;
+    assert_eq!(doc["sessions_ending"], json!(["alice"]), "{doc}");
+    assert!(doc.get("sessions_ended").is_none(), "{doc}");
 
-    let peer = stopping_peer(socket, reply, OnStop::Go);
-    let base = s.base.clone();
-    let gone = tokio::task::spawn_blocking(move || {
-        command(&base, &["daemon", "stop", "--json"])
-            .output()
-            .expect("spawning acq")
-    })
-    .await
-    .unwrap();
-    let _ = peer.await;
-    assert_eq!(gone.status.code(), Some(0), "{gone:?}");
-    let doc = harness::sole_json(&gone);
+    // Gone, and the daemon that named the session was another pid.
+    let mut replaced: Value = serde_json::from_str(&reply).unwrap();
+    replaced["pid"] = json!(pid + 1);
+    let peer = stopping_peer(socket, format!("{replaced}\n"), reply, OnStop::Go);
+    let out = stop_against(&s.base, peer, &["daemon", "stop", "--json"], &[]).await;
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let doc = harness::sole_json(&out);
     assert_eq!(doc["stopped"], json!(true), "{doc}");
     assert_eq!(doc["exit_confirmed"], json!(true), "{doc}");
+    assert_eq!(doc["pid"], json!(pid), "{doc}");
+    assert_eq!(doc["sessions_ended"], json!([]), "{doc}");
 }

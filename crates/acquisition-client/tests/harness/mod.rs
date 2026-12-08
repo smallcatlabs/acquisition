@@ -650,7 +650,7 @@ pub fn sockets_under(dir: &Path) -> Vec<PathBuf> {
         .iter()
         .filter_map(|root| acquisition_store::world::World::observe_at(root).ok())
         .filter_map(|world| world.socket_path().ok())
-        .filter(|pipe| acquisition_client::endpoint::exists(pipe))
+        .filter(|pipe| !matches!(acquisition_client::endpoint::exists(pipe), Ok(false)))
         .collect();
     found.sort();
     found.dedup();

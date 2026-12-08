@@ -1068,8 +1068,19 @@ mod tests {
                 Door::Stop,
                 row(
                     "stop: a stop acknowledged, not seen gone",
-                    vec![Reached, STALE, Event::Stopped(Stopped::Acknowledged)],
-                    hello(vec![Stop, Report(Outcome::Stopped(Stopped::Acknowledged))]),
+                    vec![
+                        Reached,
+                        STALE,
+                        Event::Stopped(Stopped::Acknowledged {
+                            within: UNSEEN_WITHIN,
+                        }),
+                    ],
+                    hello(vec![
+                        Stop,
+                        Report(Outcome::Stopped(Stopped::Acknowledged {
+                            within: UNSEEN_WITHIN,
+                        })),
+                    ]),
                 ),
             ),
             on(
@@ -1122,8 +1133,15 @@ mod tests {
         // A second mismatch after a respawn.
         let (script, expect) = with(
             respawned(stale(CHILD)),
-            vec![Event::Stopped(Stopped::Acknowledged)],
-            vec![Stop, still(Some(Ok(Stopped::Acknowledged)))],
+            vec![Event::Stopped(Stopped::Acknowledged {
+                within: UNSEEN_WITHIN,
+            })],
+            vec![
+                Stop,
+                still(Some(Ok(Stopped::Acknowledged {
+                    within: UNSEEN_WITHIN,
+                }))),
+            ],
         );
         rows.push(row("use: a respawned child still another build is stopped by pid, its stop carried into the refusal", script, expect));
         let (script, expect) = with(
@@ -1164,6 +1182,10 @@ mod tests {
         ));
         rows
     }
+
+    /// The bound an unseen stop's wait was armed with, as the outcome
+    /// carries it: the machine passes it through, whatever it is.
+    const UNSEEN_WITHIN: std::time::Duration = std::time::Duration::from_secs(20);
 
     /// C157: the door's transitions, one row each, with no clock: its
     /// run time is the runner's report, asserted by nothing (C137).

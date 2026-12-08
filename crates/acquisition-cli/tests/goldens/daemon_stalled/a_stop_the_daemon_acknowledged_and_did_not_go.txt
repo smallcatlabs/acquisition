@@ -2,8 +2,8 @@
 
 $ acq daemon stop
 # holds "acknowledged a stop but did not confirm its exit within 0s, so it may still be running: `acq daemon status` says whether it is"
-# holds "logged out with it: alice — not in the keyring"
+# holds "its logins not in the keyring end when it exits: alice"
 --- stderr
 the daemon (pid <pid>) acknowledged a stop but did not confirm its exit within 0s, so it may still be running: `acq daemon status` says whether it is
-logged out with it: alice — not in the keyring, so the session lived in that daemon alone; `acq auth` logs in again
+its logins not in the keyring end when it exits: alice — `acq auth` logs in again once it has gone
 --- exit 1

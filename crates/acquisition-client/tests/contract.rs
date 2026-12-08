@@ -238,7 +238,7 @@ async fn c85_the_daemon_identifies_itself_and_stops_across_a_contract_mismatch()
     assert_eq!(reply, json!({ "resp": "stopping" }));
     daemon.wait_exit(HANG);
     assert!(
-        !endpoint::exists(&session_socket()),
+        matches!(endpoint::exists(&session_socket()), Ok(false)),
         "the socket is removed on exit"
     );
 }
@@ -805,7 +805,7 @@ async fn c83_a_daemon_on_another_world_is_refused_and_never_replaced() {
     assert_eq!(stopped.pid(), pid);
     daemon.wait_exit(HANG);
     assert!(
-        !endpoint::exists(&home_socket),
+        matches!(endpoint::exists(&home_socket), Ok(false)),
         "the socket is removed on exit"
     );
 

@@ -380,12 +380,12 @@ pub fn stopped_within() -> Duration {
 /// through ([`Stopped::Acknowledged`]) says of the daemon, after the
 /// words that name it: the one maker of the clause, for the replace
 /// path's refusal and `acq daemon stop` alike, each adding its own way
-/// on. The seconds are the stop's bound as [`stopped_within`] reads it
-/// now, which in one process is the bound the stop ran under.
-pub fn unconfirmed_exit() -> String {
+/// on. `within` is the bound the stop's wait was armed with, which the
+/// outcome carries.
+pub fn unconfirmed_exit(within: Duration) -> String {
     format!(
         "acknowledged a stop but did not confirm its exit within {}s, so it may still be running",
-        stopped_within().as_secs()
+        within.as_secs()
     )
 }
 
@@ -564,17 +564,19 @@ pub enum Stopped {
     /// Its connection ended and its endpoint is gone: the stop read the
     /// connection to its end, then looked at the endpoint it had
     /// connected to ([`endpoint::exists`](crate::endpoint::exists)) every
-    /// [`GONE_LOOK_EVERY`] until none was there, both within
-    /// [`stopped_within`]. The next command finds no daemon, not a dying
+    /// [`GONE_LOOK_EVERY`] until a look saw none there, both within
+    /// [`stopped_within`]. A look that failed saw nothing and the stop
+    /// looks again. The next command finds no daemon, not a dying
     /// one. An end and an absent endpoint the stop sees at the poll its
     /// bound expires are this, not [`Stopped::Acknowledged`]: the daemon
     /// was seen gone, and "it may still be running" would be false.
     Gone,
-    /// It answered `stopping` and had not gone when the wait for it
-    /// ended ([`stopped_within`]) — its connection still open, or its
-    /// endpoint still there: it may still be running
-    /// ([`unconfirmed_exit`] says so).
-    Acknowledged,
+    /// It answered `stopping` and was not seen gone when the wait for it
+    /// ended — its connection still open, its endpoint still there, or
+    /// no look at the endpoint able to say: it may still be running
+    /// ([`unconfirmed_exit`] says so). `within` is the bound the wait
+    /// was armed with ([`stopped_within`], read at the stop).
+    Acknowledged { within: Duration },
 }
 
 /// Why an incompatible daemon was left standing.
@@ -635,10 +637,10 @@ impl fmt::Display for ConnectError {
                         Some(Ok(Stopped::Gone)) => f.write_str(
                             "; the daemon this client started was stopped again, so none is left running",
                         )?,
-                        Some(Ok(Stopped::Acknowledged)) => write!(
+                        Some(Ok(Stopped::Acknowledged { within })) => write!(
                             f,
                             "; the daemon this client started {}: `acq daemon stop` stops it",
-                            unconfirmed_exit()
+                            unconfirmed_exit(*within)
                         )?,
                         Some(Err(error)) => write!(
                             f,
@@ -1788,14 +1790,16 @@ impl Client {
     /// [`Client::stop`], waiting `within` for the daemon to go: its
     /// seam, so a test forces the bound's expiry (C137).
     async fn stop_within(&mut self, within: Duration) -> Result<Stopped> {
-        self.stop_until(|| tokio::time::sleep(within), crate::endpoint::exists)
+        self.stop_until(within, tokio::time::sleep, crate::endpoint::exists)
             .await
     }
 
     /// [`Client::stop_within`] with its bound and its look supplied: the
-    /// bound is the future `bound` makes once the daemon has answered
-    /// `stopping`, and `present` says whether the endpoint this client
-    /// connected to is still there. A test supplies both, so it forces
+    /// bound is the future `bound` makes of `within` once the daemon has
+    /// answered `stopping`, and `present` says whether the endpoint this
+    /// client connected to is still there, or that it could not look. An
+    /// acknowledged outcome carries `within`, so its words say the bound
+    /// the wait was armed with. A test supplies both, so it forces
     /// the interleaving (C137, the deadline's contract is its expiry
     /// behaviour): the endpoint present after the connection ended, and
     /// the bound expiring while it is.
@@ -1806,8 +1810,9 @@ impl Client {
     /// wait for them is polled before the bound (`biased`).
     async fn stop_until<B: std::future::Future<Output = ()>>(
         &mut self,
-        bound: impl FnOnce() -> B,
-        present: impl Fn(&Path) -> bool,
+        within: Duration,
+        bound: impl FnOnce(Duration) -> B,
+        present: impl Fn(&Path) -> std::io::Result<bool>,
     ) -> Result<Stopped> {
         let bytes = self.exchange(&Bootstrap::DaemonStop).await?;
         match BootstrapReply::read(&bytes) {
@@ -1841,16 +1846,19 @@ impl Client {
                             ) => {}
                         Err(_) => return false,
                     }
-                    while present(&at) {
+                    // C144: only a look that saw no endpoint is gone; one
+                    // that failed saw nothing, and the bound decides.
+                    while !matches!(present(&at), Ok(false)) {
                         tokio::time::sleep(GONE_LOOK_EVERY).await;
                     }
                     true
                 };
-                let bound = bound();
+                let bound = bound(within);
+                let unseen = Stopped::Acknowledged { within };
                 Ok(tokio::select! {
                     biased;
-                    gone = gone => if gone { Stopped::Gone } else { Stopped::Acknowledged },
-                    () = bound => Stopped::Acknowledged,
+                    gone = gone => if gone { Stopped::Gone } else { unseen },
+                    () = bound => unseen,
                 })
             }
             _ => match error_message(&bytes) {
@@ -2429,7 +2437,10 @@ mod tests {
     #[tokio::test]
     async fn a_stop_acknowledged_by_a_daemon_that_lingers_is_not_a_daemon_gone() {
         let (stopped, found) = stop_a_peer_that(true, Duration::ZERO).await;
-        assert_eq!(stopped, Stopped::Acknowledged);
+        let lingering = Stopped::Acknowledged {
+            within: Duration::ZERO,
+        };
+        assert_eq!(stopped, lingering);
         let (stopped, _) = stop_a_peer_that(false, Duration::from_secs(MAX_WITHIN_SECS)).await;
         assert_eq!(stopped, Stopped::Gone);
         let words = |stopped| {
@@ -2441,10 +2452,10 @@ mod tests {
             }
             .to_string()
         };
-        let lingered = words(Stopped::Acknowledged);
+        let lingered = words(lingering);
         assert!(
             !lingered.contains("none is left running")
-                && lingered.contains("did not confirm its exit")
+                && lingered.contains("did not confirm its exit within 0s")
                 && lingered.contains("acq daemon stop"),
             "{lingered}"
         );
@@ -2472,12 +2483,18 @@ mod tests {
             looked.notify_one();
             crate::endpoint::exists(at)
         };
+        let unseen = Stopped::Acknowledged {
+            within: Duration::ZERO,
+        };
 
         std::fs::write(&socket, b"").unwrap();
         let (mut client, peer) = a_peer_that_stops(&socket, false).await;
         let looked = tokio::sync::Notify::new();
-        let mut stop =
-            std::pin::pin!(client.stop_until(std::future::pending::<()>, |at| look(&looked, at)));
+        let mut stop = std::pin::pin!(client.stop_until(
+            Duration::ZERO,
+            |_| std::future::pending::<()>(),
+            |at| { look(&looked, at) }
+        ));
         tokio::select! {
             biased;
             stopped = &mut stop => panic!(
@@ -2498,12 +2515,16 @@ mod tests {
         let (mut client, peer) = a_peer_that_stops(&socket, false).await;
         let looked = tokio::sync::Notify::new();
         let stopped = client
-            .stop_until(|| looked.notified(), |at| look(&looked, at))
+            .stop_until(
+                Duration::ZERO,
+                |_| looked.notified(),
+                |at| look(&looked, at),
+            )
             .await
             .expect("the stop was acknowledged");
-        assert_eq!(stopped, Stopped::Acknowledged);
+        assert_eq!(stopped, unseen);
         assert!(peer.is_finished(), "the peer ended the connection");
-        assert!(crate::endpoint::exists(&socket));
+        assert!(crate::endpoint::exists(&socket).unwrap());
 
         // The tie: the bound has expired by the stop's first poll after
         // `stopping`, and that poll also sees the connection's end and the
@@ -2512,7 +2533,8 @@ mod tests {
         let (mut client, peer) = a_peer_that_stops(&socket, false).await;
         let stopped = client
             .stop_until(
-                || std::future::ready(()),
+                Duration::ZERO,
+                |_| std::future::ready(()),
                 |at| {
                     assert!(peer.is_finished(), "the end came before the look");
                     crate::endpoint::exists(at)
@@ -2521,6 +2543,45 @@ mod tests {
             .await
             .expect("the stop was acknowledged");
         assert_eq!(stopped, Stopped::Gone);
+    }
+
+    /// C144, a stop reports only what it observed: a look at the endpoint
+    /// that fails is no absence. The peer ends its connection after
+    /// `stopping`, and the endpoint it connected to sits under a regular
+    /// file, so every look at it fails (not a directory) whoever runs the
+    /// test; the bound expires once a look has been taken, and the stop is
+    /// only acknowledged, never gone.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_look_that_fails_is_no_absence() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a-file");
+        std::fs::write(&file, b"").unwrap();
+        let socket = file.join("acqd.sock");
+        let (mut client, peer) = a_peer_that_stops(&socket, false).await;
+        let looked = tokio::sync::Notify::new();
+        assert!(
+            crate::endpoint::exists(&socket).is_err(),
+            "a look under a regular file fails"
+        );
+        let stopped = client
+            .stop_until(
+                Duration::ZERO,
+                |_| looked.notified(),
+                |at| {
+                    looked.notify_one();
+                    crate::endpoint::exists(at)
+                },
+            )
+            .await
+            .expect("the stop was acknowledged");
+        assert!(peer.is_finished(), "the peer ended the connection");
+        assert_eq!(
+            stopped,
+            Stopped::Acknowledged {
+                within: Duration::ZERO
+            }
+        );
     }
 
     /// C147 and C137, the look for the winner is bounded whole: a connect

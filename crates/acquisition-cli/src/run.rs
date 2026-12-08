@@ -787,71 +787,106 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 // alone, so stopping it is a logout: asked of this build's
                 // daemon before it goes, and said after. Best effort — a
                 // daemon that will not answer is stopped all the same.
-                let mut ended: Vec<String> = Vec::new();
+                let mut held: Option<(acquisition_client::client::DaemonId, Vec<String>)> = None;
                 if let Ok(Observed::Compatible(mut client)) =
                     Client::observe_at(&cx.frontend.root).await
                     && let Ok(Response::Auth { accounts, .. }) =
                         client.request(&Request::AuthStatus {}).await
                 {
-                    ended = accounts
+                    let names = accounts
                         .into_iter()
                         .filter(|a| a.keyring != "ok")
                         .map(|a| a.username)
                         .collect();
+                    held = Some((client.daemon().clone(), names));
                 }
                 // Stops this build's daemon or any other (C10): stopping is
                 // how a mismatch is resolved by hand.
                 match Client::stop_any_at(&cx.frontend.root).await? {
                     Some((found, stopped)) => {
-                        // C144, no success not earned: a stop the daemon
-                        // acknowledged and this client did not see through
-                        // is said as such, in the replace path's words, and
-                        // fails the command.
-                        let confirmed = stopped == Stopped::Gone;
-                        let logged_out = (!ended.is_empty()).then(|| {
-                            format!(
-                                "logged out with it: {} — not in the keyring, so the session \
-                                 lived in that daemon alone; `acq auth` logs in again",
-                                ended.join(", ")
-                            )
-                        });
-                        if cli.json {
-                            println!(
-                                "{}",
-                                json!({
-                                    "stopped": true,
-                                    "exit_confirmed": confirmed,
-                                    "pid": found.pid(),
-                                    "version": found.version(),
-                                    "provider": found.provider(),
-                                    "compatible": found.is_ours(),
-                                    "socket": found.socket(),
-                                    "sessions_ended": ended,
-                                })
-                            );
-                        } else if !confirmed {
-                            let daemon = if found.is_ours() {
-                                format!("the daemon (pid {})", found.pid())
-                            } else {
-                                found.to_string()
-                            };
-                            eprintln!(
-                                "{daemon} {}: `acq daemon status` says whether it is",
-                                unconfirmed_exit()
-                            );
-                            if let Some(line) = &logged_out {
-                                eprintln!("{line}");
+                        // C144, the stop reports only what it observed. The
+                        // sessions are the stopped daemon's only when the
+                        // daemon that named them is the one that answered
+                        // the stop (its pid, over the same socket); a
+                        // daemon replaced between the two looks names none.
+                        let sessions: Vec<String> = match held {
+                            Some((named_by, names))
+                                if named_by.pid() == found.pid()
+                                    && named_by.socket() == found.socket() =>
+                            {
+                                names
                             }
-                        } else if found.is_ours() {
-                            println!("daemon stopped (pid {})", found.pid());
-                            if let Some(line) = &logged_out {
-                                println!("{line}");
+                            _ => Vec::new(),
+                        };
+                        match stopped {
+                            Stopped::Gone => {
+                                if cli.json {
+                                    println!(
+                                        "{}",
+                                        json!({
+                                            "stopped": true,
+                                            "exit_confirmed": true,
+                                            "pid": found.pid(),
+                                            "version": found.version(),
+                                            "provider": found.provider(),
+                                            "compatible": found.is_ours(),
+                                            "socket": found.socket(),
+                                            "sessions_ended": sessions,
+                                        })
+                                    );
+                                } else if found.is_ours() {
+                                    println!("daemon stopped (pid {})", found.pid());
+                                    if !sessions.is_empty() {
+                                        println!(
+                                            "logged out with it: {} — not in the keyring, so \
+                                             the session lived in that daemon alone; `acq auth` \
+                                             logs in again",
+                                            sessions.join(", ")
+                                        );
+                                    }
+                                } else {
+                                    println!("stopped: {found}");
+                                }
                             }
-                        } else {
-                            println!("stopped: {found}");
-                        }
-                        if !confirmed {
-                            return Err(AlreadyReported.into());
+                            // Acknowledged and not seen gone: said as such, in
+                            // the replace path's words, and the command fails.
+                            // Nothing is said to have ended: the sessions it
+                            // held end when it exits.
+                            Stopped::Acknowledged { within } => {
+                                if cli.json {
+                                    println!(
+                                        "{}",
+                                        json!({
+                                            "stopped": true,
+                                            "exit_confirmed": false,
+                                            "pid": found.pid(),
+                                            "version": found.version(),
+                                            "provider": found.provider(),
+                                            "compatible": found.is_ours(),
+                                            "socket": found.socket(),
+                                            "sessions_ending": sessions,
+                                        })
+                                    );
+                                } else {
+                                    let daemon = if found.is_ours() {
+                                        format!("the daemon (pid {})", found.pid())
+                                    } else {
+                                        found.to_string()
+                                    };
+                                    eprintln!(
+                                        "{daemon} {}: `acq daemon status` says whether it is",
+                                        unconfirmed_exit(within)
+                                    );
+                                    if !sessions.is_empty() {
+                                        eprintln!(
+                                            "its logins not in the keyring end when it exits: \
+                                             {} — `acq auth` logs in again once it has gone",
+                                            sessions.join(", ")
+                                        );
+                                    }
+                                }
+                                return Err(AlreadyReported.into());
+                            }
                         }
                     }
                     None => {
