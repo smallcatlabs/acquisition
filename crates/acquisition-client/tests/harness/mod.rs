@@ -1057,7 +1057,7 @@ pub struct Session {
 /// and the world it claims must exist to be this process's). The one
 /// `ACQ_` variable the list would remove and this process keeps is the
 /// golden switch, `ACQ_UPDATE_FIXTURES`: it is the test's own, read by
-/// the test and never by a child, which the list isolates as ever.
+/// the test and never by a child, and every child takes the whole list.
 pub fn session(tag: &str) -> Session {
     let lock = ONE_AT_A_TIME
         .lock()

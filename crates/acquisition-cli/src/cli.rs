@@ -1031,12 +1031,13 @@ pub(crate) enum DaemonCmd {
     /// this command did not see through is said on stderr, with `acq
     /// daemon status` to tell whether it is still running, and exits 1.
     /// Queued jobs stay on disk and resume under the next one; a
-    /// client's jobs are never cancelled by its leaving. `--json`:
-    /// `stopped` (the daemon acknowledged the stop), `exit_confirmed`
-    /// (this command saw it gone; false exits 1), `pid`, `version`,
-    /// `provider`, `compatible`, `socket`, and the logins not in the
-    /// keyring, which live in that daemon alone: `sessions_ended`, those
-    /// that ended with it, seen gone (else empty), and
+    /// client's jobs are never cancelled by its leaving. `--json`: with
+    /// no daemon listening, `stopped: false` and `running: false` alone;
+    /// else `stopped: true` (the daemon acknowledged the stop),
+    /// `exit_confirmed` (this command saw it gone; false exits 1), `pid`,
+    /// `version`, `provider`, `compatible`, `socket`, and the logins not
+    /// in the keyring, which live in that daemon alone: `sessions_ended`,
+    /// those that ended with it, seen gone (else empty), and
     /// `sessions_ending`, those that end when it exits, not seen gone
     /// (else empty).
     Stop,

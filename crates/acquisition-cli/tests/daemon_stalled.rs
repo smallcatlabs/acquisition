@@ -230,7 +230,9 @@ async fn stop_against(
 /// `sessions_ending`, `sessions_ended` empty. The same stop seen gone,
 /// under the isolation list's bound, exits 0 with `exit_confirmed: true`;
 /// there the daemon that named the session was replaced before the stop
-/// (another pid), so no session is said to have ended with it. No
+/// (another pid), so no session is said to have ended with it. A stop
+/// with no daemon listening answers `stopped: false` and `running:
+/// false` alone. No
 /// wall-clock bound is asserted: the peer decides which.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_stop_the_daemon_acknowledged_and_did_not_go_says_so_and_exits_1() {
@@ -296,4 +298,14 @@ async fn a_stop_the_daemon_acknowledged_and_did_not_go_says_so_and_exits_1() {
     assert_eq!(doc["pid"], json!(pid), "{doc}");
     assert_eq!(doc["sessions_ended"], json!([]), "{doc}");
     assert_eq!(doc["sessions_ending"], json!([]), "{doc}");
+
+    // With no daemon listening, the answer is those two keys alone.
+    let out = command(&s.base, &["daemon", "stop", "--json"])
+        .output()
+        .expect("spawning acq");
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(
+        harness::sole_json(&out),
+        json!({ "stopped": false, "running": false })
+    );
 }

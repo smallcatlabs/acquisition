@@ -785,8 +785,10 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             DaemonCmd::Stop => {
                 // A session the keyring does not hold lives in the daemon
                 // alone, so stopping it is a logout: asked of this build's
-                // daemon before it goes, and said after. Best effort — a
-                // daemon that will not answer is stopped all the same.
+                // daemon before it goes, and said after, as ended with a
+                // daemon seen gone and as ending with one that was not.
+                // Best effort — a daemon that will not answer is stopped
+                // all the same.
                 let mut held: Option<(acquisition_client::client::DaemonId, Vec<String>)> = None;
                 if let Ok(Observed::Compatible(mut client)) =
                     Client::observe_at(&cx.frontend.root).await
@@ -865,8 +867,9 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                                             "provider": found.provider(),
                                             "compatible": found.is_ours(),
                                             "socket": found.socket(),
-                                            // Nothing is confirmed ended; the
-                                            // key stands, as it always has.
+                                            // Kept so a reader that requires
+                                            // it reads this answer too; empty,
+                                            // for nothing is confirmed ended.
                                             "sessions_ended": [],
                                             "sessions_ending": sessions,
                                         })
