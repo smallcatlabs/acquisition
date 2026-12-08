@@ -555,9 +555,9 @@ pub(crate) enum PriceCmd {
     /// Listed items grouped by container: the first ten of the selection,
     /// counted whole on the first line (--limit lists N, --expand every
     /// one with its texts).
-    /// With neither --relation nor --effective, items whose relation is
-    /// `none` are left out — except unresolved ones (a row that cannot
-    /// be read could decide), which are always listed.
+    /// With none of --relation, --effective and --game-text, items whose
+    /// relation is `none` are left out — except unresolved ones (a row
+    /// that cannot be read could decide), which are listed.
     List {
         /// The league. Without it, the league of the container --in or
         /// --covered-by names, else Standard.
@@ -724,7 +724,7 @@ pub(crate) enum SavedCmd {
 #[derive(Subcommand)]
 pub(crate) enum ShopCmd {
     /// Render the shop pages to stdout for pasting by hand: one
-    /// link code per hand-priced item under its price's spoiler, one
+    /// link code per posted item under its price's spoiler, one
     /// page spoiler labelled n of N, in pages of at most --size
     /// characters; an item whose game price wins (its note, or its public
     /// tab's name where the item and its substash carry no hand row) is

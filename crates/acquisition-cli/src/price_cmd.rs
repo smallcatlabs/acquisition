@@ -18,7 +18,8 @@
 //! and ends with the next action; `--expand` adds the game side's
 //! coverage, the row accounting, the bases and the versions. `list`
 //! groups items by container in listing order, lists ten or fewer per
-//! group and counts more, and leaves `none` out unless asked; `--in` is
+//! group and counts more, and leaves `none` out but its unresolved items
+//! unless a selector of what decides an item is given; `--in` is
 //! the items physically in a container, `--covered-by` the items a row
 //! on a target would cover (C70), and a container not on record is a
 //! refusal, never an empty selection; `--expand` lists every item with
@@ -765,7 +766,7 @@ fn render_list(view: &ListView, expand: bool, account: &str) -> String {
         }
         let nothing = if view.items_on_record == 0 {
             "no items on record".to_string()
-        } else if view.filter.relation.is_none() && view.filter.game_text.is_none() {
+        } else if view.filter.is_default() {
             format!(
                 "{} items on record, none listed by hand or in game",
                 view.items_on_record

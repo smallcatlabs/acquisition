@@ -726,8 +726,9 @@ impl ReportHeader {
 }
 
 /// Which items `list` selects: by relation, by the effective price's
-/// side (when neither is given: every relation but `none`, plus every
-/// unresolved item whatever its relation), physically in one container,
+/// side or by game-side text (when none is given, [`ListFilter::is_default`]:
+/// every relation but `none`, plus every unresolved item whatever its
+/// relation), physically in one container,
 /// or covered by a row on one target (C70) — the two are different sets
 /// for a folder or a parent tab — and the first ten of them in listing
 /// order (C53, the read economy), `limit` naming how many, `expand` every
@@ -753,6 +754,28 @@ pub struct ListFilter {
     /// Every item of the selection, whatever `limit` says.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub expand: bool,
+}
+
+impl ListFilter {
+    /// Whether the selection is `list`'s default, no selector of what
+    /// decides an item given — no relation, no effective side, no
+    /// game-side text: every relation but `none` is then listed, and every
+    /// unresolved item, whatever its relation. A place (`in`,
+    /// `covered_by`) narrows the default without replacing it, and `limit`
+    /// and `expand` bound what is listed of it. Every field is named, so a
+    /// selector added later is decided here.
+    pub fn is_default(&self) -> bool {
+        let ListFilter {
+            relation,
+            effective,
+            r#in: _,
+            covered_by: _,
+            game_text,
+            limit: _,
+            expand: _,
+        } = self;
+        relation.is_none() && effective.is_none() && game_text.is_none()
+    }
 }
 
 /// The game-side text `list` selects: the items `price status`
@@ -1057,15 +1080,13 @@ impl ListingReport {
             // selector of a side was given: `--effective none` must be able
             // to select exactly the items nothing applies to, and a text
             // that decides nothing mostly sits on such an item.
-            .filter(
-                |l| match (filter.relation, &filter.effective, filter.game_text) {
-                    (Some(rel), _, _) => l.relation == rel,
-                    (None, Some(_), _) | (None, None, Some(_)) => true,
-                    (None, None, None) => {
-                        l.relation != Relation::None || l.effective.kind == "unresolved"
-                    }
-                },
-            )
+            .filter(|l| match filter.relation {
+                Some(rel) => l.relation == rel,
+                None if filter.is_default() => {
+                    l.relation != Relation::None || l.effective.kind == "unresolved"
+                }
+                None => true,
+            })
             .filter(|l| filter.game_text.is_none_or(|t| t.holds(&l.game)))
             .filter(|l| {
                 filter

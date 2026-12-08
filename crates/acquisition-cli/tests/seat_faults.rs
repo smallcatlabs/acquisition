@@ -3909,6 +3909,50 @@ fn run_as_printed(base: &Path, command: &str) -> std::process::Output {
     harness::printed(base, command).output().unwrap()
 }
 
+/// `price list`'s empty answer said "none listed by hand or in game" under
+/// `--effective game` beside a hand `skip`: its words asked two of the
+/// selectors and not the third. With no selector the words say nothing
+/// is priced on either side; with one, that nothing matches it. The
+/// shop's pointer to the game's items, run as printed beside a hand skip
+/// and no game price, finds none and says so, while the bare list still
+/// lists the skipped item.
+#[test]
+fn an_empty_price_list_says_none_match_where_a_selector_was_given() {
+    let scratch = harness::scratch("seat-empty-list");
+    let base = scratch.0.clone();
+    seed_two_leagues(&base);
+    let bare = stdout(&acq(&base, &["price", "list"]));
+    assert_eq!(
+        bare.lines().next(),
+        Some("1 items on record, none listed by hand or in game for Standard"),
+        "{bare}"
+    );
+    let out = acq(&base, &["price", "set", "item/i-std", "skip"]);
+    assert!(out.status.success(), "{}", text(&out));
+    let shop = stdout(&acq(&base, &["shop", "render"]));
+    let route = shop
+        .split('`')
+        .find(|c| c.ends_with("--effective game"))
+        .unwrap_or_else(|| panic!("no route to the game's items:\n{shop}"));
+    let routed = run_as_printed(&base, route);
+    assert!(routed.status.success(), "`{route}`: {}", text(&routed));
+    assert_eq!(
+        stdout(&routed).lines().next(),
+        Some("1 items on record, none match for Standard decided by game"),
+        "`{route}`"
+    );
+    let bare = stdout(&acq(&base, &["price", "list"]));
+    assert_eq!(
+        bare.lines().next(),
+        Some("1 item listed in Standard: 1 by hand only; in 1 container"),
+        "{bare}"
+    );
+    assert!(
+        bare.lines().any(|l| l.trim_end().ends_with("i-std")),
+        "{bare}"
+    );
+}
+
 /// The undo a price receipt printed was refused once a second account
 /// was known, since it carried no `--account`; a first write printed no
 /// undo though the help promised one; and a clear's undo said nothing of

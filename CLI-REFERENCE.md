@@ -660,7 +660,7 @@ Usage: acq price [OPTIONS] [COMMAND]
 Commands:
   status  One line on the league's listing state and the next action (the default); --expand adds the game side, the rows and the basis. `--json`: the rows naming nothing, unreadable and of other leagues ten each beside their counts, every one under --expand
   show    One target's listing: `item/<id>`, `character/<id>`, `tab/<realm>/<id>` or `substash/<realm>/<parent>/<id>` — both sides with their causes, the raw note beside the parse; a container's items summarized under it, each set counted and listed when ten or fewer (--limit lists that many of each, --expand them all). `--json`: each set ten by default beside its counts
-  list    Listed items grouped by container: the first ten of the selection, counted whole on the first line (--limit lists N, --expand every one with its texts). With neither --relation nor --effective, items whose relation is `none` are left out — except unresolved ones (a row that cannot be read could decide), which are always listed
+  list    Listed items grouped by container: the first ten of the selection, counted whole on the first line (--limit lists N, --expand every one with its texts). With none of --relation, --effective and --game-text, items whose relation is `none` are left out — except unresolved ones (a row that cannot be read could decide), which are listed
   set     Set one target's price by hand — a row on an item, tab, substash or character; what it covers inherits it. Prints what it replaced, how to put that back, and a note when the facts hold no such target (a tab not fetched yet, or a typo — never a refusal). A clear takes a revision too, so the next write's revision continues from it
   clear   Remove one target's own price row; what it covered falls back to the next row up. Prints what it removed and the command that puts it back. A clear takes a revision too, so the next write's revision continues from it
   help    Print this message or the help of the given subcommand(s)
@@ -704,7 +704,7 @@ Options:
 ## `acq price list`
 
 ```text
-Listed items grouped by container: the first ten of the selection, counted whole on the first line (--limit lists N, --expand every one with its texts). With neither --relation nor --effective, items whose relation is `none` are left out — except unresolved ones (a row that cannot be read could decide), which are always listed
+Listed items grouped by container: the first ten of the selection, counted whole on the first line (--limit lists N, --expand every one with its texts). With none of --relation, --effective and --game-text, items whose relation is `none` are left out — except unresolved ones (a row that cannot be read could decide), which are listed
 
 Usage: acq price list [OPTIONS]
 
@@ -873,7 +873,7 @@ The forum shop (no daemon, sends nothing): render the page set a hand price woul
 Usage: acq shop [OPTIONS] <COMMAND>
 
 Commands:
-  render  Render the shop pages to stdout for pasting by hand: one link code per hand-priced item under its price's spoiler, one page spoiler labelled n of N, in pages of at most --size characters; an item whose game price wins (its note, or its public tab's name where the item and its substash carry no hand row) is omitted and counted, an unobserved case is blocked and counted (an item in a substash, or socketed in another: the forum has no link form for it); the sync policy's coverage and freshness are reported, never enforced. A link's `Stash<n>` is the tab's rank among the tabs the website lists, folders and substashes left out, not the API's index; under each page's label, each `Stash<n>` its links write is named by its tab's name
+  render  Render the shop pages to stdout for pasting by hand: one link code per posted item under its price's spoiler, one page spoiler labelled n of N, in pages of at most --size characters; an item whose game price wins (its note, or its public tab's name where the item and its substash carry no hand row) is omitted and counted, an unobserved case is blocked and counted (an item in a substash, or socketed in another: the forum has no link form for it); the sync policy's coverage and freshness are reported, never enforced. A link's `Stash<n>` is the tab's rank among the tabs the website lists, folders and substashes left out, not the API's index; under each page's label, each `Stash<n>` its links write is named by its tab's name
   help    Print this message or the help of the given subcommand(s)
 
 Options:
@@ -883,7 +883,7 @@ Options:
 ## `acq shop render`
 
 ```text
-Render the shop pages to stdout for pasting by hand: one link code per hand-priced item under its price's spoiler, one page spoiler labelled n of N, in pages of at most --size characters; an item whose game price wins (its note, or its public tab's name where the item and its substash carry no hand row) is omitted and counted, an unobserved case is blocked and counted (an item in a substash, or socketed in another: the forum has no link form for it); the sync policy's coverage and freshness are reported, never enforced. A link's `Stash<n>` is the tab's rank among the tabs the website lists, folders and substashes left out, not the API's index; under each page's label, each `Stash<n>` its links write is named by its tab's name
+Render the shop pages to stdout for pasting by hand: one link code per posted item under its price's spoiler, one page spoiler labelled n of N, in pages of at most --size characters; an item whose game price wins (its note, or its public tab's name where the item and its substash carry no hand row) is omitted and counted, an unobserved case is blocked and counted (an item in a substash, or socketed in another: the forum has no link form for it); the sync policy's coverage and freshness are reported, never enforced. A link's `Stash<n>` is the tab's rank among the tabs the website lists, folders and substashes left out, not the API's index; under each page's label, each `Stash<n>` its links write is named by its tab's name
 
 Usage: acq shop render [OPTIONS]
 
