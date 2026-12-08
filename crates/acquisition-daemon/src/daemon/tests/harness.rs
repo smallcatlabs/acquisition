@@ -596,6 +596,17 @@ pub(super) async fn wait_terminal(daemon: &Daemon, id: JobId) -> (JobInfo, Outco
     .expect("dispatcher completed the scripted job")
 }
 
+/// The liveness guard on a wait: far past any healthy answer, and
+/// short of the local runner's kill (`.config/nextest.toml`'s default
+/// profile ends a test at four 30 s periods, 120 s, [`HANG`]'s equal), so
+/// the guard fires first, by its own margin, and names the wait. A
+/// starvation bound, never a wait's signal: where a wait has an exact
+/// one (the token route's hold in
+/// `c148_a_token_rejected_while_its_save_is_held_is_not_handed_out_again`),
+/// the wait fails on it, and this bound stays around it for a runner
+/// that starves the work.
+pub(super) const ANSWERED_WITHIN: Duration = Duration::from_secs(30);
+
 /// The bound of a drain a test holds open and releases: far past
 /// anything the drain waits for, so it cannot expire before the release,
 /// and safely added to an instant. Virtual: on the daemon's clock. A

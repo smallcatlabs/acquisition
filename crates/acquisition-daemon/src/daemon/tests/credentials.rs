@@ -15,17 +15,6 @@ use crate::daemon::kinds::SessionBearer;
 use crate::daemon::*;
 use tokio::sync::oneshot;
 
-/// The liveness guard on each wait: far past any healthy answer, and
-/// short of the local runner's kill (`.config/nextest.toml`'s default
-/// profile ends a test at four 30 s periods, 120 s, [`HANG`]'s equal), so
-/// the guard fires first, by its own margin, and names the wait. A
-/// starvation bound, never a wait's signal: where a wait has an exact
-/// one (the token route's hold in
-/// `c148_a_token_rejected_while_its_save_is_held_is_not_handed_out_again`),
-/// the wait fails on it, and this bound stays around it for a runner
-/// that starves the work.
-const ANSWERED_WITHIN: Duration = Duration::from_secs(30);
-
 /// `work`'s answer, or `None` past [`ANSWERED_WITHIN`]. The work runs as
 /// a task and the wait is a std channel's, on this thread: a daemon that
 /// blocks a runtime worker on a lock can starve tokio's own timers, and a

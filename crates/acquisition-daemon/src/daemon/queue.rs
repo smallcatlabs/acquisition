@@ -221,6 +221,55 @@ pub(super) fn json_len(value: &impl serde::Serialize) -> usize {
     count.0
 }
 
+/// C47: where a loaded row's parents lead, by the raw `parent` fields of
+/// the rows the restore loaded: to the root of its tree, or into a chain
+/// that returns to itself (a row its own parent, or a longer loop). The
+/// daemon writes a parent before its child, so only a hand-edited or
+/// corrupted table holds a loop; it is read, never walked forever, as a
+/// start that never finishes is what no row may cause.
+enum Chain {
+    /// The chain ends at this row: no parent, or one not loaded.
+    Root(JobId),
+    /// The chain enters a loop, named by its least id (the same for every
+    /// row that leads into it); `on_it` where the row is on the loop
+    /// itself, a row this daemon cannot read.
+    Loop { least: JobId, on_it: bool },
+}
+
+impl Chain {
+    /// Job `id`'s chain. Each walk takes at most as many steps as there
+    /// are rows: a chain that has not ended by then has entered its loop,
+    /// which is then gone round once.
+    fn of(parent_of: &HashMap<JobId, Option<JobId>>, id: JobId) -> Chain {
+        let up = |id: JobId| {
+            parent_of
+                .get(&id)
+                .copied()
+                .flatten()
+                .filter(|parent| parent_of.contains_key(parent))
+        };
+        let mut at = id;
+        for _ in 0..parent_of.len() {
+            match up(at) {
+                Some(parent) => at = parent,
+                None => return Chain::Root(at),
+            }
+        }
+        let (mut least, mut on_it, mut next) = (at, at == id, up(at));
+        for _ in 0..parent_of.len() {
+            match next {
+                Some(row) if row != at => {
+                    least = least.min(row);
+                    on_it |= row == id;
+                    next = up(row);
+                }
+                _ => break,
+            }
+        }
+        Chain::Loop { least, on_it }
+    }
+}
+
 impl Daemon {
     /// Mirror one job to `daemon.db`. Called with the `Shared` lock held,
     /// so the table sees changes in memory's order. A failed write trips
@@ -368,24 +417,21 @@ impl Daemon {
             .and_then(|path| self.read_fault_marker(path))
             .flatten();
         // C47: a row this daemon cannot read (a state word it does
-        // not know, or a finished row whose outcome no longer reads) is
+        // not know, a finished row whose outcome no longer reads, or a row
+        // whose parents lead back to it) is
         // said, each and then their count, never dropped in silence. It is
         // never an entry: its row stays on disk as written, and a request
         // for it is refused as unreadable. Loaded only as a child of an
         // open parent (`load_open`), it taints its tree, found by the raw
         // `parent` fields, which still read: every readable open row of
         // that tree fails below, as the fault marker's and a lost login's
-        // jobs fail where they stand, and nothing of the tree is sent.
+        // jobs fail where they stand, and nothing of the tree is sent. A
+        // loop's tree is the one its least id names ([`Chain`]).
         let parent_of: HashMap<JobId, Option<JobId>> =
             rows.iter().map(|row| (row.id, row.parent)).collect();
-        let root_of = |mut id: JobId| {
-            while let Some(Some(parent)) = parent_of.get(&id) {
-                if !parent_of.contains_key(parent) {
-                    break;
-                }
-                id = *parent;
-            }
-            id
+        let root_of = |id: JobId| match Chain::of(&parent_of, id) {
+            Chain::Root(root) => root,
+            Chain::Loop { least, .. } => least,
         };
         let mut entries: Vec<Entry> = Vec::with_capacity(rows.len());
         let mut unread = 0;
@@ -400,7 +446,9 @@ impl Daemon {
         for row in rows {
             let (id, word, parent) = (row.id, row.state.clone(), row.parent);
             let written = row.outcome.is_some();
+            let on_a_loop = matches!(Chain::of(&parent_of, id), Chain::Loop { on_it: true, .. });
             let why = match Entry::from_row(row) {
+                _ if on_a_loop => "its stored parents lead back to it".to_string(),
                 Some((entry, outcome))
                     if written && entry.info().state.is_terminal() && outcome.is_none() =>
                 {

@@ -3038,6 +3038,17 @@ fn c6_the_queue_file_failing_through_the_door() {
 /// counts as many done as a count can hold, each over one done child.
 /// Each fails as holding a row this daemon cannot read, naming itself,
 /// with the tally memory built, and the daemon answers on.
+///
+/// So is a row whose parents lead back to it, which only a hand-edited or
+/// corrupted table holds: a waiting row its own parent, and two waiting
+/// rows each the other's parent, with a waiting row under one of them. The
+/// rows of each loop are not restored, and the row under the loop fails
+/// as any row of a tree holding an unreadable one does; beside them a
+/// healthy tree, a parent holding a success over a waiting child,
+/// restores and runs. Both starts run under a liveness guard
+/// ([`finished_within`]), so a walk up a loop that never ends fails the
+/// test by its guard, never hangs it; and the loops' rows, still open on
+/// disk, are said again at the second start, as written.
 #[test]
 fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole() {
     let dir = TestPath::dir();
@@ -3062,6 +3073,9 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
         },
         disk_row(42, "sleep", "paused", Some(41)),
         disk_row(53, "sleep", "paused", Some(52)),
+        disk_row(81, "sleep", "waiting", Some(81)),
+        disk_row(91, "sleep", "waiting", Some(92)),
+        disk_row(92, "sleep", "waiting", Some(91)),
     ];
     {
         let other = JobDb::open(&daemon_db_path(&dir)).unwrap();
@@ -3096,6 +3110,12 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                 ..disk_row(71, "apply", "running", None)
             },
             disk_row(72, "sleep", "done", Some(71)),
+            disk_row(93, "sleep", "waiting", Some(92)),
+            held(101, None),
+            JobRow {
+                params: json!({ "seconds": 0 }),
+                ..disk_row(102, "sleep", "waiting", Some(101))
+            },
         ]
         .iter()
         .chain(&unreadable)
@@ -3110,8 +3130,11 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
             .unwrap()
             .expect("the unreadable row stays")
     };
-    let before: Vec<JobRow> = [7, 12, 22, 32, 42, 53].map(as_written).into();
-    queue_door(&dir)
+    let unreadable_ids = [7, 12, 22, 32, 42, 53, 81, 91, 92];
+    let before: Vec<JobRow> = unreadable_ids.map(as_written).into();
+    let path = dir.to_path_buf();
+    finished_within("the first start", move || {
+        queue_door(&path)
         .restore_jobs(Retention::default())
         .run(|mut door| async move {
             for id in [7, 12, 32] {
@@ -3150,6 +3173,7 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                 (52, 53),
                 (54, 53),
                 (55, 53),
+                (93, 91),
             ] {
                 let (info, outcome) = door.await_terminal(job).await;
                 assert_eq!(info.state, JobState::Failed, "job {job}: {outcome:?}");
@@ -3215,12 +3239,21 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                     "parent {parent}"
                 );
             }
+            // the healthy tree beside the loops restores and runs
+            let (child, outcome) = door.await_terminal(102).await;
+            assert_eq!(child.state, JobState::Done, "{outcome:?}");
+            let (parent, outcome) = door.await_terminal(101).await;
+            assert_eq!(parent.state, JobState::Done, "{outcome:?}");
+            let Outcome::Success { payload } = &outcome else {
+                panic!("{outcome:?}")
+            };
+            assert_eq!(payload["children"]["done"], json!(1), "{payload}");
             // A leaf is never picked; a parent holding its failure is
             // restored running, and its event says so, as every held
             // parent's does, and is never picked either: none has a
             // start time (above), and nothing is sent
             let log = door.log_text();
-            for id in [14, 15, 23, 33, 34, 54, 55] {
+            for id in [14, 15, 23, 33, 34, 54, 55, 81, 91, 92, 93] {
                 assert!(!log.contains(&format!("job {id} -> running")), "{log}");
             }
             assert!(door.journal().is_empty(), "nothing is sent");
@@ -3229,7 +3262,10 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                  its row is left on disk",
                 "job 22 not restored: its stored outcome cannot be read by this daemon; its row is \
                  left on disk",
-                "5 rows not restored: this daemon cannot read them, and the open jobs of their \
+                "job 81 not restored: its stored parents lead back to it; its row is left on disk",
+                "job 91 not restored: its stored parents lead back to it; its row is left on disk",
+                "job 92 not restored: its stored parents lead back to it; its row is left on disk",
+                "8 rows not restored: this daemon cannot read them, and the open jobs of their \
                  trees fail",
             ] {
                 assert!(log.contains(line), "{line}\n{log}");
@@ -3252,32 +3288,69 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
             assert_eq!(
                 ids,
                 [
-                    11, 14, 15, 21, 23, 31, 33, 34, 41, 51, 52, 54, 55, 61, 62, 71, 72
+                    11, 14, 15, 21, 23, 31, 33, 34, 41, 51, 52, 54, 55, 61, 62, 71, 72, 93, 101,
+                    102
                 ],
                 "{jobs:?}"
             );
-            assert_eq!(counts.total, 17, "{counts:?}");
-            assert_eq!(counts.failed, 14, "{counts:?}");
+            assert_eq!(counts.total, 20, "{counts:?}");
+            assert_eq!(counts.failed, 15, "{counts:?}");
             assert_eq!(counts.cancelled, 1, "{counts:?}");
             door.finish().await;
         });
-    let after_the_tree: Vec<JobRow> = [7, 12, 22, 32, 42, 53].map(as_written).into();
+    });
+    let after_the_tree: Vec<JobRow> = unreadable_ids.map(as_written).into();
     assert_eq!(after_the_tree, before, "the unreadable rows, as written");
 
-    // A second restart loads none of these trees (none is open) and
-    // writes nothing over the unreadable rows.
-    queue_door(&dir)
-        .restore_jobs(Retention::default())
-        .run(|door| async move {
-            assert!(
-                !door.log_text().contains("not restored"),
-                "{}",
-                door.log_text()
-            );
-            door.finish().await;
-        });
-    let after_a_restart: Vec<JobRow> = [7, 12, 22, 32, 42, 53].map(as_written).into();
+    // A second restart loads none of these trees (none is open) but the
+    // loops' rows, open on disk, which it says again, and writes nothing
+    // over the unreadable rows.
+    let path = dir.to_path_buf();
+    finished_within("the second start", move || {
+        queue_door(&path)
+            .restore_jobs(Retention::default())
+            .run(|door| async move {
+                let log = door.log_text();
+                let unread: Vec<&str> = log
+                    .lines()
+                    .filter(|line| line.contains("not restored"))
+                    .collect();
+                assert_eq!(unread.len(), 4, "{log}");
+                for line in [
+                    "job 81 not restored",
+                    "job 91 not restored",
+                    "job 92 not restored",
+                    "3 rows not restored",
+                ] {
+                    assert!(log.contains(line), "{line}\n{log}");
+                }
+                door.finish().await;
+            });
+    });
+    let after_a_restart: Vec<JobRow> = unreadable_ids.map(as_written).into();
     assert_eq!(after_a_restart, before, "the unreadable rows, as written");
+}
+
+/// `run`, on a thread of its own, finished within [`ANSWERED_WITHIN`]:
+/// a start that never finishes (a walk up a loop of parents) fails the
+/// test here, naming `what`, inside the runner's kill, instead of hanging
+/// it. A panic in `run` is the test's own, carried on.
+fn finished_within(what: &str, run: impl FnOnce() + Send + 'static) {
+    use std::sync::mpsc::RecvTimeoutError;
+    let (done, finished) = std::sync::mpsc::channel();
+    let running = std::thread::spawn(move || {
+        run();
+        let _ = done.send(());
+    });
+    match finished.recv_timeout(ANSWERED_WITHIN) {
+        Ok(()) => running.join().expect("it finished"),
+        Err(RecvTimeoutError::Disconnected) => {
+            std::panic::resume_unwind(running.join().expect_err("it panicked"))
+        }
+        Err(RecvTimeoutError::Timeout) => {
+            panic!("{what} did not finish within {ANSWERED_WITHIN:?}")
+        }
+    }
 }
 
 /// C47: a finished row whose stored outcome no longer reads as this

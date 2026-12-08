@@ -549,8 +549,11 @@ impl Daemon {
     /// C6: a concluded tree leaves memory, and the
     /// table answers for it. Called under `shared` wherever a job becomes
     /// terminal (`finish`, `cancel`) with that job's id. The tree is the
-    /// one whose root `id` reaches by its parents in memory; it leaves only
-    /// when its root and every job under it are terminal, so a child stays
+    /// one whose root `id` reaches by its parents in memory, a walk that
+    /// ends: memory holds no chain of parents that returns to itself, as
+    /// the restore takes no row on one (`Chain`, the one guard) and every
+    /// job submitted since has a parent memory held before it. It leaves
+    /// only when its root and every job under it are terminal, so a child stays
     /// until its parent concludes (the parent's tally scans its children),
     /// and a child's call finds its root still live and returns after a
     /// walk up its parents; a concluded root's tree is collected in one
