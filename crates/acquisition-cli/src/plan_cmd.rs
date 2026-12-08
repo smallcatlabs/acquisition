@@ -988,8 +988,9 @@ fn render_wire(plan: &RefreshPlan) -> String {
 }
 
 /// The full text of `acq refresh --plan`: header, verdict, the grouped (or
-/// expanded) actions, the skips, the quote or why there is none, and what
-/// to type next, its plan read from `source` where a file is named.
+/// expanded) actions, the skips, what the compile observed beside the
+/// plan, and what to type next, its plan read from `source` where a file
+/// is named.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn render_plan(
     plan: &RefreshPlan,
@@ -1001,53 +1002,44 @@ pub(crate) fn render_plan(
     account: &str,
     uncovered: Option<&UncoveredTabs>,
 ) -> String {
-    let outside = uncovered_line(uncovered, account);
-    if plan.actions.is_empty() && !expand {
-        return render_nothing_to_do(plan, now, true)
-            + &plan_note_lines(plan, notes, now)
-            + &outside;
-    }
-    let mut out = render_header(plan, now, expand);
-    if plan.actions.is_empty() {
-        out.push_str(&render_nothing_to_do(plan, now, false));
-        out.push_str(&plan_note_lines(plan, notes, now));
-        out.push_str(&outside);
-        return out;
-    }
-    out.push_str(&plan_note_lines(plan, notes, now));
-    out.push_str(&pages_awaiting(plan));
-    let common_reason = if expand {
-        None
+    let mut out = if plan.actions.is_empty() && !expand {
+        render_nothing_to_do(plan, now, true)
     } else {
-        common_action_reason(&plan.actions)
+        render_header(plan, now, expand)
     };
-    if expand {
-        out.push_str(&render_verdict(plan));
-        for action in &plan.actions {
-            out.push_str(&format!("  {}\n", describe_action(action)));
-        }
-    } else {
-        out.push_str(&format!("{}:\n", requests(plan.logical_requests)));
-        out.push_str(&render_grouped_actions(
-            &plan.actions,
-            common_reason.is_some(),
-        ));
-        if let Some(reason) = common_reason {
-            out.push_str(&format!("reason: {reason}\n"));
-        }
+    if plan.actions.is_empty() && expand {
+        out.push_str(&render_nothing_to_do(plan, now, false));
     }
-    out.push_str(&budget_line(plan));
-    out.push_str(&render_skips(plan, expand));
-    out.push_str(&outside);
-    out.push('\n');
-    match (&plan.quote, quote_note) {
-        (Some(quote), _) if expand => out.push_str(&render_quote(quote, now, true)),
-        (Some(quote), _) => out.push_str(&render_decision_quote(quote, now)),
-        // The note's own sentence is self-describing ("no quote: …",
-        // "daemon quote rejected: …"), so no prefix here.
-        (None, Some(note)) if expand => out.push_str(&format!("{note}\n")),
-        (None, Some(note)) => out.push_str(&render_decision_quote_note(note)),
-        (None, None) => {}
+    if !plan.actions.is_empty() {
+        out.push_str(&pages_awaiting(plan));
+        let common_reason = if expand {
+            None
+        } else {
+            common_action_reason(&plan.actions)
+        };
+        if expand {
+            out.push_str(&render_verdict(plan));
+            for action in &plan.actions {
+                out.push_str(&format!("  {}\n", describe_action(action)));
+            }
+        } else {
+            out.push_str(&format!("{}:\n", requests(plan.logical_requests)));
+            out.push_str(&render_grouped_actions(
+                &plan.actions,
+                common_reason.is_some(),
+            ));
+            if let Some(reason) = common_reason {
+                out.push_str(&format!("reason: {reason}\n"));
+            }
+        }
+        out.push_str(&budget_line(plan));
+        out.push_str(&render_skips(plan, expand));
+    }
+    out.push_str(&render_observed(
+        plan, quote_note, notes, now, expand, account, uncovered,
+    ));
+    if plan.actions.is_empty() {
+        return out;
     }
     if !expand {
         out.push_str(&render_wire(plan));
@@ -1078,6 +1070,37 @@ pub(crate) fn render_plan(
     out
 }
 
+/// What a compile observed beside its plan, said on every path a plan's
+/// text takes, with work or without, freshly compiled or read back from a
+/// saved document: the compile's notes, the tabs outside the policy, and
+/// the quote or why there is none. The one place each is said, so no path
+/// says the plan and leaves out what its JSON carries beside it.
+fn render_observed(
+    plan: &RefreshPlan,
+    quote_note: Option<&QuoteNote>,
+    notes: &PlanNotes,
+    now: i64,
+    expand: bool,
+    account: &str,
+    uncovered: Option<&UncoveredTabs>,
+) -> String {
+    let mut out = plan_note_lines(plan, notes, now);
+    out.push_str(&uncovered_line(uncovered, account));
+    let quote = match (&plan.quote, quote_note) {
+        (Some(quote), _) if expand => render_quote(quote, now, true),
+        (Some(quote), _) => render_decision_quote(quote, now),
+        // The note's own sentence is self-describing ("no quote: …",
+        // "daemon quote rejected: …"), so no prefix here.
+        (None, Some(note)) if expand => format!("{note}\n"),
+        (None, Some(note)) => render_decision_quote_note(note),
+        (None, None) => String::new(),
+    };
+    if !plan.actions.is_empty() || !quote.is_empty() {
+        out.push('\n');
+    }
+    out + &quote
+}
+
 /// C42: what a plan compiled under a budget kept and what it left out,
 /// the kept being the likeliest changed; nothing for a plan given none.
 fn budget_line(plan: &RefreshPlan) -> String {
@@ -1097,8 +1120,8 @@ fn budget_line(plan: &RefreshPlan) -> String {
 
 /// The league's tabs the policy's entry does not cover, against all
 /// of them, and the command that names them; nothing where every tab is
-/// covered, or where the plan carries no count (a selection plan, a plan
-/// read from a file).
+/// covered, or where the plan carries no count (a selection plan, a bare
+/// envelope read from a file).
 fn uncovered_line(uncovered: Option<&UncoveredTabs>, account: &str) -> String {
     match uncovered {
         Some(u) if u.count > 0 => format!(
@@ -2624,8 +2647,12 @@ mod tests {
         );
         assert!(rendered.contains("nothing to do"), "{rendered}");
         assert!(!rendered.contains("next:"), "{rendered}");
-        // Nothing to quote, so no quote line either way.
-        assert!(!rendered.contains("quote"), "{rendered}");
+        // nothing to apply, and still why no quote stands, as the plan's
+        // JSON says beside it
+        assert!(
+            rendered.ends_with("\nquote: unavailable — no daemon running\n"),
+            "{rendered}"
+        );
     }
 
     #[test]

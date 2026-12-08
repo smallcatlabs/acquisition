@@ -3080,28 +3080,6 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
         text(&out)
     );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "", "{}", text(&out));
-    // the document saved and reviewed again says what its compile
-    // recorded, the tabs outside the policy and why no quote stands, in
-    // its JSON and its text, its ages said again at the reading
-    let saved = sole_json(&out);
-    let file = base.join("rehearsal-plan.json");
-    std::fs::write(&file, &out.stdout).unwrap();
-    let review = format!("--plan={}", file.display());
-    let reviewed = sole_json(&acq(&base, &["refresh", &review, "--json"]));
-    for key in ["uncovered_tabs", "quote_note"] {
-        assert!(saved.get(key).is_some(), "{key}: {saved}");
-        assert_eq!(reviewed[key], saved[key], "{key}: {reviewed}");
-    }
-    assert!(reviewed["generated_at_age"].is_string(), "{reviewed}");
-    let outside = |said: &str| {
-        said.lines()
-            .find(|l| l.starts_with("outside the policy: "))
-            .map(str::to_string)
-    };
-    let compiled = stdout(&acq(&base, &["refresh", "--plan", "--league", "Rehearsal"]));
-    let read_again = stdout(&acq(&base, &["refresh", &review]));
-    assert!(outside(&compiled).is_some(), "{compiled}");
-    assert_eq!(outside(&read_again), outside(&compiled), "{read_again}");
     for args in [
         &["price", "status", "--json"][..],
         &["shop", "render", "--json"],

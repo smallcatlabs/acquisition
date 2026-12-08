@@ -695,6 +695,7 @@ impl StoredPolicy {
 /// ever fetched, so a user who never asks for the list meets the note
 /// once, not on every plan.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LeagueNote {
     /// The realm the league is named under: the list holds a league in
     /// its own realm (`LeagueList::holds`).
@@ -746,6 +747,7 @@ impl SyncPolicy {
 /// (as the quote's note does) and never in it. Read back from a saved
 /// plan document as it was recorded (`acquisition_verbs::refresh::read_plan`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PlanNotes {
     /// C126: the plan's league, when a fetched league list lacks it; none
     /// when no list was ever fetched (the receipt said so).
@@ -1331,9 +1333,13 @@ pub struct PlanBudget {
 /// `TryFrom<RefreshPlanWire>`, which refuses unknown fields, a schema
 /// stamp other than [`REFRESH_PLAN_SCHEMA`], an operation other than
 /// `"refresh"`, an action whose league is not the envelope's, and
-/// derived counts that do not recompute — so a tampered or hand-built
-/// envelope will not parse into this type. [`RefreshPlan::from_value`]
-/// is the friendly entry (a newer schema reports as such).
+/// derived counts that do not recompute. That is all the parse checks:
+/// an envelope edited or built by hand that keeps those consistent
+/// parses, whatever its names (`account_name`, a tab's `name`) say.
+/// What it authorizes is checked at the apply, before any send, against
+/// the account's id, the provider and the policy revision it names.
+/// [`RefreshPlan::from_value`] is the friendly entry (a newer schema
+/// reports as such).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "RefreshPlanWire")]
 pub struct RefreshPlan {
@@ -1736,11 +1742,13 @@ pub fn apply_params_of(actions: &[RefreshAction]) -> Value {
 }
 
 impl RefreshPlan {
-    /// Parse a serialized plan back into a trusted envelope. The schema
+    /// Parse a serialized plan back into a checked envelope: the checks
+    /// the type's doc names, and a spelling this build writes. The schema
     /// stamp is checked before the shape so a genuinely newer plan
     /// reports [`PlanError::PlanSchemaUnsupported`], not a spurious
     /// unknown-field complaint; everything else is the `TryFrom`
-    /// validation below.
+    /// validation below. An envelope that passes is consistent, not
+    /// authentic: what it authorizes is checked at the apply.
     pub fn from_value(value: &Value) -> Result<RefreshPlan, PlanError> {
         let found = value
             .get("plan_schema")

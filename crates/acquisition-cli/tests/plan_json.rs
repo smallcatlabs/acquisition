@@ -575,3 +575,119 @@ fn a_policy_receipts_undo_runs_as_printed_and_so_does_a_clears() {
     assert_eq!(back["revision"], json!(revision + 4), "{back}");
     assert_eq!(back["value"], serde_json::from_str::<Value>(pc).unwrap());
 }
+
+/// A saved plan reviewed with `--plan=FILE` says what its compile
+/// recorded — why no quote stands, the compile's notes, the tabs outside
+/// the policy — in its text and in its JSON, on every path the review
+/// takes: a document with work to do, a document with none (all it covers
+/// fresh, its JSON still carrying the quote's note), and a bare envelope,
+/// which recorded none and says none. The table's cells are which of the
+/// three each surface shows.
+#[test]
+fn a_saved_plan_reviewed_says_what_its_compile_recorded_on_every_path() {
+    let scratch = harness::scratch("e2e-recorded");
+    let base = scratch.0.clone();
+    let mock = seed_store(&base);
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
+    store
+        .record(
+            &Endpoint::Stashes {
+                realm: "pc".into(),
+                league: "Standard".into(),
+            },
+            &json!({ "league": "Standard" }),
+            200,
+            &json!({ "stashes": [
+                { "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 },
+                { "id": "t2", "name": "Two", "type": "PremiumStash", "index": 1 },
+            ] }),
+            harness::now(),
+        )
+        .unwrap();
+    // the realm's characters listed, none in the league the policy covers
+    store
+        .record(
+            &Endpoint::Characters { realm: "pc".into() },
+            &json!({ "realm": "pc" }),
+            200,
+            &json!({ "characters": [
+                { "id": "c1", "name": "Elsewhere", "league": "Mirage", "class": "Witch", "level": 90 },
+            ] }),
+            harness::now(),
+        )
+        .unwrap();
+    drop(store);
+    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":["t1"],"characters":"all","max_age_seconds":3600}}}}}"#;
+    assert!(acq(&base, &["policy", "set", policy]).status.success());
+    let save = |name: &str, doc: &Value| {
+        let path = base.join(name);
+        std::fs::write(&path, serde_json::to_vec(doc).unwrap()).unwrap();
+        path
+    };
+    let planned = sole_json(&acq(&base, &["refresh", "--plan", "--json"]));
+    assert_eq!(planned["plan"]["logical_requests"], json!(1), "{planned}");
+    let with_work = save("with-work.json", &planned);
+    let bare = save("bare.json", &planned["plan"]);
+    // t1 fetched: the plan has nothing to do, and its document still
+    // records why no quote stands
+    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
+    store
+        .record(
+            &Endpoint::Stash {
+                realm: "pc".into(),
+                league: "Standard".into(),
+                id: "t1".into(),
+                sub: None,
+            },
+            &json!({ "league": "Standard", "id": "t1", "deep": false }),
+            200,
+            &json!({ "stash": { "id": "t1", "name": "One", "type": "PremiumStash", "items": [] } }),
+            harness::now(),
+        )
+        .unwrap();
+    drop(store);
+    let fresh = sole_json(&acq(&base, &["refresh", "--plan", "--json"]));
+    assert_eq!(fresh["plan"]["actions"], json!([]), "{fresh}");
+    assert!(fresh["quote_note"].is_string(), "{fresh}");
+    let no_work = save("no-work.json", &fresh);
+
+    // (the text's line, the JSON's member) of each recorded observation
+    let observations = [
+        ("quote, when compiled: ", "quote_note"),
+        ("characters: none in ", "notes"),
+        ("outside the policy: ", "uncovered_tabs"),
+    ];
+    let shown = |file: &std::path::Path, saved: &Value| {
+        let source = format!("--plan={}", file.display());
+        let out = acq(&base, &["refresh", &source]);
+        assert!(out.status.success(), "{out:?}");
+        let text = String::from_utf8(out.stdout).unwrap();
+        let doc = sole_json(&acq(&base, &["refresh", &source, "--json"]));
+        // the ages said again at the reading, and what was recorded said
+        // as it was
+        assert!(doc["generated_at_age"].is_string(), "{doc}");
+        for (_, member) in observations {
+            if let Some(recorded) = saved.get(member) {
+                assert_eq!(&doc[member], recorded, "{member}: {doc}");
+            }
+        }
+        observations.map(|(line, member)| {
+            (
+                text.lines().any(|l| l.starts_with(line)),
+                doc.get(member).is_some(),
+            )
+        })
+    };
+    let table = [
+        ("a document with work to do", &with_work, &planned, true),
+        ("a document with nothing to do", &no_work, &fresh, true),
+        ("a bare envelope", &bare, &planned["plan"], false),
+    ];
+    for (row, file, saved, recorded) in table {
+        assert_eq!(
+            shown(file, saved),
+            [(recorded, recorded); 3],
+            "{row}: (text, JSON) of the quote's note, the notes, the tabs outside"
+        );
+    }
+}

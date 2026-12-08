@@ -52,10 +52,10 @@ $ acq refresh --plan --league Rehearsal
 refresh Rehearsal on mock as ExileTester — policy 2
 facts: stash never listed; plan made <age> ago
 
-characters: none in Rehearsal (the realm's character listing, listed <age> before the plan)
 1 request:
   list stashes
 reason: stash never listed
+characters: none in Rehearsal (the realm's character listing, listed <age> before the plan)
 
 quote (<age> ago):
   stash-list-request-limit  1 request — ready
@@ -81,7 +81,6 @@ $ acq refresh --plan --league Rehearsal
 refresh Rehearsal on mock as ExileTester — policy 2
 facts: stash listed <age> before the plan; plan made <age> ago
 
-characters: none in Rehearsal (the realm's character listing, listed <age> before the plan)
 7 requests:
   fetch 7 tabs
     rh-cur1  Currency
@@ -93,6 +92,7 @@ characters: none in Rehearsal (the realm's character listing, listed <age> befor
     rh-mape  Maps (empty)
 reason: selected tabs never fetched
 skipped 1 tab: 1 folder — container only
+characters: none in Rehearsal (the realm's character listing, listed <age> before the plan)
 
 quote (<age> ago):
   stash-request-limit  7 requests — ~<eta>s
@@ -118,6 +118,8 @@ nothing to do in Rehearsal: covered entries are fresh (under 1h) or do not need 
 facts: stash listed <age> before the plan; plan made <age> ago
 skipped 8 tabs: 7 fresh, 1 folder — container only
 characters: none in Rehearsal (the realm's character listing, listed <age> before the plan)
+
+quote: no rate-limited work
 
 $ acq tabs --league Rehearsal
 # holds "8 tabs in Rehearsal: 7 fetched, 1 folder (never fetched); 0 items"
@@ -199,6 +201,8 @@ facts: stash listed <age> before the plan; characters listed <age> before the pl
 skipped 15 tabs: 14 fresh, 1 folder — container only
 skipped 2 characters: 2 fresh
 
+quote: no rate-limited work
+
 $ acq policy set '{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600},"Rehearsal":{"tabs":"all","characters":"all","max_age_seconds":3600},"Typo":{"tabs":"all","max_age_seconds":3600}}}}}'
 # holds "note: Typo is not among the leagues fetched"
 --- stdout
@@ -212,10 +216,10 @@ $ acq refresh --plan --league Typo
 refresh Typo on mock as ExileTester — policy 3
 facts: stash never listed; plan made <age> ago
 
-note: Typo is not among the leagues fetched <age> ago (`acq leagues`)
 1 request:
   list stashes
 reason: stash never listed
+note: Typo is not among the leagues fetched <age> ago (`acq leagues`)
 
 quote (<age> ago):
   stash-list-request-limit  1 request — ready

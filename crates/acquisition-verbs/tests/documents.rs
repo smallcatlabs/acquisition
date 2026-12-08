@@ -973,6 +973,62 @@ fn c53_a_plans_ages_stand_beside_an_envelope_that_round_trips_unchanged() {
     assert_eq!(serde_json::to_string(&back).unwrap(), envelope);
 }
 
+/// C38 and C46: the reader knows every member a plan document writes. A
+/// document with each of [`Planned`]'s members present, each age among
+/// them, reads back with the observations its compile recorded, so a
+/// member `Planned` gains is written here (its literal names every field)
+/// and refused by the reader until the reader knows it.
+#[test]
+fn the_reader_knows_every_member_a_plan_document_writes() {
+    use acquisition_plan::{LeagueNote, PlanNotes};
+    use acquisition_verbs::refresh::{PlanAges, Planned, UncoveredTabs, read_plan};
+    let s = scratch();
+    let opened = opened(&s.mock);
+    listing(
+        &mut ingest(&opened.account),
+        1_900,
+        json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
+    );
+    let plan = opened.compile(Realm::Pc, "Standard", 2_000, None).unwrap();
+    let said = |words: &str| Some(words.to_string());
+    let notes = PlanNotes {
+        league: Some(LeagueNote {
+            realm: Realm::Pc,
+            league: "Standard".into(),
+            list_fetched_at: Some(1_000),
+            list_fetched_at_age: "16m ago".into(),
+        }),
+        no_characters_listed: true,
+        character_listing_fetched_at_age: said("1m before generated_at"),
+    };
+    let uncovered = UncoveredTabs { count: 2, of: 3 };
+    let whole = Planned {
+        plan: plan.clone(),
+        ages: PlanAges {
+            generated_at_age: said("0s ago"),
+            snapshot_taken_at_age: said("0s before generated_at"),
+            stash_listing_fetched_at_age: said("1m before generated_at"),
+            character_listing_fetched_at_age: said("1m before generated_at"),
+            quote_observed_at_age: said("0s ago"),
+            at: Some(2_000),
+        },
+        quote_note: Some(QuoteNote::NoDaemon),
+        notes: notes.clone(),
+        uncovered_tabs: Some(uncovered),
+    };
+    let document = serde_json::to_value(&whole).unwrap();
+    let read = read_plan(&document).unwrap_or_else(|e| panic!("{e}: {document}"));
+    assert_eq!(read.plan, plan);
+    assert_eq!(
+        read.quote_note.map(|n| n.to_string()),
+        Some(QuoteNote::NoDaemon.to_string())
+    );
+    assert_eq!(read.notes, notes);
+    assert_eq!(read.uncovered_tabs, Some(uncovered));
+    // the ages are not read: a reading says them again
+    assert!(read.ages.generated_at_age.is_none());
+}
+
 /// C38 and C46 (one reader for every door): a serialized plan is read as
 /// the document a plan answer is or as its envelope alone, the same plan
 /// either way, and the form is told by its shape. The words a document
@@ -1061,18 +1117,29 @@ fn one_reader_takes_the_plan_document_or_its_envelope_alone() {
     // that validates, a member of the envelope's own at the top (a
     // script's `.actions = []` on the printed document) is refused, naming
     // the set reviewed, so two action sets are never applied by one; any
-    // other member is refused by its name; a recorded member of the wrong
-    // type is refused
+    // other member is refused by its name, and so is a recorded member of
+    // the wrong type, carrying a member its type does not, or a `notes`
+    // that notes nothing, none of which a document writes; each refusal
+    // says the way on
     let mut two_sets = document.clone();
     two_sets["actions"] = json!([]);
     let mut stray = document.clone();
     stray["extra"] = json!(1);
     let mut wrong_type = document.clone();
     wrong_type["quote_note"] = json!(3);
+    let mut empty_notes = document.clone();
+    empty_notes["notes"] = json!({});
+    let mut nested = document.clone();
+    nested["uncovered_tabs"] = json!({ "count": 1, "of": 2, "more": 3 });
+    let mut nested_notes = document.clone();
+    nested_notes["notes"] = json!({ "no_characters_listed": true, "more": 3 });
     for (value, named) in [
         (&two_sets, &["`actions`", "`plan.actions`"][..]),
         (&stray, &["`extra`"]),
         (&wrong_type, &["`quote_note`"]),
+        (&empty_notes, &["`notes`"]),
+        (&nested, &["`uncovered_tabs`"]),
+        (&nested_notes, &["`notes`"]),
     ] {
         let fault = read_plan(value).unwrap_err();
         let words = fault.to_string();
@@ -1080,6 +1147,10 @@ fn one_reader_takes_the_plan_document_or_its_envelope_alone() {
         for name in named {
             assert!(words.contains(name), "{name}: {words}");
         }
+        assert!(
+            words.ends_with("hand the document as it was answered, or its `plan` alone"),
+            "{words}"
+        );
     }
     // what the reader does not check: the names a plan carries for its
     // reader, `account_name` among them (the spend gate checks its
