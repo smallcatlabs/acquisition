@@ -3,7 +3,8 @@
 //! the remedy named; C38: a tampered envelope never reaches the daemon;
 //! C41: plan and no-op apply run with no daemon at all — `ACQ_NO_SPAWN`
 //! makes any contact an error): the CLI is itself an API (C11),
-//! apply consumes `refresh --plan --json`, and only a spawned
+//! apply consumes `refresh --plan --json`, the document or its `plan`
+//! alone, and only a spawned
 //! binary can prove what actually lands on stdout — the in-process tests
 //! cannot see it.
 //!
@@ -198,16 +199,19 @@ fn json_stdout_is_the_contract_surface() {
             .contains("revision 1")
     );
 
-    // The plan: stdout is exactly one JSON document that the planner's own
+    // The plan: stdout is exactly one JSON document, the plan document
+    // the MCP's refresh_plan returns, whose `plan` the planner's own
     // validating parse accepts — schema stamp, recomputed derived
     // quantities and all — so what a pipe receives is what apply can
-    // trust. No daemon means no quote, and the reason goes to stderr,
-    // never into the envelope.
+    // trust. No daemon means no quote: the reason stands beside the
+    // envelope as `quote_note`, never in it, with the plan's ages and the
+    // compile's notes, and nothing is said on stderr.
     let out = acq(&base, &["refresh", "--plan", "--json"]);
     assert!(out.status.success(), "{out:?}");
-    let envelope = sole_json(&out);
+    let planned = sole_json(&out);
+    let envelope = planned["plan"].clone();
     let plan = RefreshPlan::from_value(&envelope)
-        .unwrap_or_else(|e| panic!("stdout is not a valid plan envelope ({e}):\n{envelope:#}"));
+        .unwrap_or_else(|e| panic!("its `plan` is not a valid plan envelope ({e}):\n{planned:#}"));
     assert_eq!(plan.league, "Standard");
     assert_eq!(plan.account_uuid, UUID);
     assert_eq!(plan.account_name.as_deref(), Some(USER));
@@ -217,31 +221,49 @@ fn json_stdout_is_the_contract_surface() {
     // is fresh at plan time, so the fetch is the single action).
     assert_eq!(plan.logical_requests, 1, "{:?}", plan.actions);
     assert_eq!(plan.quote, None);
-    let stderr = String::from_utf8(out.stderr).unwrap();
-    assert!(stderr.contains("no quote"), "{stderr}");
+    assert!(
+        planned["quote_note"]
+            .as_str()
+            .is_some_and(|note| note.contains("no quote")),
+        "{planned}"
+    );
+    assert_eq!(planned["generated_at_age"], json!("0s ago"), "{planned}");
+    assert_eq!(
+        planned["uncovered_tabs"],
+        json!({ "count": 0, "of": 1 }),
+        "{planned}"
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "", "{out:?}");
 
     // ---- the apply gates that run before any daemon contact ----
     // (ACQ_NO_SPAWN=1 stands for the whole test, so any path that reached
     // the daemon would fail with its distinct "forbids starting" error —
     // the assertions below prove each gate fires first.)
 
-    // The staleness gate (C44), end to end: the reviewed envelope cites
+    // The staleness gate (C44), end to end: the reviewed plan cites
     // revision 1; a policy write moves intent to revision 2; applying the
-    // stale plan is a structured refusal naming both revisions.
-    let stale_plan = base.join("stale-plan.json");
-    std::fs::write(&stale_plan, serde_json::to_vec(&envelope).unwrap()).unwrap();
+    // stale plan is a structured refusal naming both revisions, whether
+    // the file holds the document `--plan --json` printed or its `plan`
+    // alone: `--apply` reads either.
+    let document_file = base.join("stale-document.json");
+    std::fs::write(&document_file, &out.stdout).unwrap();
+    let envelope_file = base.join("stale-plan.json");
+    std::fs::write(&envelope_file, serde_json::to_vec(&envelope).unwrap()).unwrap();
     let out = acq(&base, &["policy", "set", policy, "--json"]);
     assert!(out.status.success(), "{out:?}");
     assert_eq!(sole_json(&out)["revision"], json!(2));
-    let apply_arg = format!("--apply={}", stale_plan.display());
-    let out = acq(&base, &["refresh", &apply_arg, "--json"]);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    let err = sole_json(&out);
-    let msg = err["error"].as_str().unwrap();
-    assert!(
-        msg.contains("revision 1") && msg.contains("revision 2") && msg.contains("replan"),
-        "{msg}"
-    );
+    for file in [&document_file, &envelope_file] {
+        let apply_arg = format!("--apply={}", file.display());
+        let out = acq(&base, &["refresh", &apply_arg, "--json"]);
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        let err = sole_json(&out);
+        let msg = err["error"].as_str().unwrap();
+        assert!(
+            msg.contains("revision 1") && msg.contains("revision 2") && msg.contains("replan"),
+            "{}: {msg}",
+            file.display()
+        );
+    }
 
     // A plan at the current revision passes the gate — and then needs the
     // daemon, which this harness forbids: the refusal is the connect
@@ -254,19 +276,30 @@ fn json_stdout_is_the_contract_surface() {
 
     // A tampered envelope never reaches the daemon either: the planner's
     // validating parse refuses it whole (forged counts are exactly what
-    // admission budgeting must not trust).
+    // admission budgeting must not trust), alone or under a document's
+    // `plan`, whose refusal says it was read as the document's.
     let mut forged: Value = envelope.clone();
     forged["logical_requests"] = json!(0);
-    let forged_path = base.join("forged-plan.json");
-    std::fs::write(&forged_path, serde_json::to_vec(&forged).unwrap()).unwrap();
-    let apply_arg = format!("--apply={}", forged_path.display());
-    let out = acq(&base, &["refresh", &apply_arg, "--json"]);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    let err = sole_json(&out);
-    assert!(
-        err["error"].as_str().unwrap().contains("malformed"),
-        "{err}"
-    );
+    let mut forged_document = planned.clone();
+    forged_document["plan"] = forged.clone();
+    for (name, value, in_document) in [
+        ("forged-plan.json", &forged, false),
+        ("forged-document.json", &forged_document, true),
+    ] {
+        let forged_path = base.join(name);
+        std::fs::write(&forged_path, serde_json::to_vec(value).unwrap()).unwrap();
+        let apply_arg = format!("--apply={}", forged_path.display());
+        let out = acq(&base, &["refresh", &apply_arg, "--json"]);
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        let err = sole_json(&out);
+        let msg = err["error"].as_str().unwrap();
+        assert!(msg.contains("malformed"), "{err}");
+        assert_eq!(
+            msg.contains("the plan document's `plan`"),
+            in_document,
+            "{err}"
+        );
+    }
 
     // An empty plan applies as a no-op without any daemon at all: fetch
     // the one tab through the store crate (as the daemon would record it),

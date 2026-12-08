@@ -25,6 +25,7 @@
 #   provenance.json            HEAD, the contract revision, both executables' hashes (C84)
 #   plan-cN-offline.json       the plan compiled with no daemon: the ceiling's source
 #   plan-cN.json               the same plan with the daemon's quote: the file applied
+#                              (each the document `--plan --json` prints, the envelope its `plan`)
 #   apply-cN.txt, apply-cN.err the apply's report, and its progress lines and any refusal
 #   jobs-cN.json               every job of the lifetime
 #   daemon-cN-status.json      the daemon's own report at the halt
@@ -276,10 +277,10 @@ fi
 # the quote, the two timestamps a compile stamps afresh, and the ages
 # inside reasons, which advance with the clock (the reason's kind stays).
 plan_identity() {
-    jq -S 'del(.quote, .generated_at, .basis.snapshot_taken_at)
+    jq -S '.plan | del(.quote, .generated_at, .basis.snapshot_taken_at)
            | walk(if type == "object" then del(.age_seconds) else . end)' "$1"
 }
-count() { jq --arg k "$2" '[.actions[] | select(.action == $k)] | length' "$1"; }
+count() { jq --arg k "$2" '[.plan.actions[] | select(.action == $k)] | length' "$1"; }
 TTY=0
 if [ -t 1 ] && [ -t 2 ]; then TTY=1; fi
 progress() { # <file>: stderr lines, kept, and transient on a terminal
@@ -331,9 +332,9 @@ for c in $(seq 1 "$CYCLES"); do
     acq refresh --plan --realm "$REALM" --league "$LEAGUE" --json >"$offline" 2>"$RUN_DIR/plan-$tag-offline.note" || {
         cat "$RUN_DIR/plan-$tag-offline.note" >&2; exit 1; }
     daemon_up && stop "a daemon appeared while cycle $c's plan compiled: the plan spawned one"
-    [ "$(jq -r '.quote == null' "$offline")" = true ] || stop "cycle $c's plan carries a quote with no daemon up"
-    ACTING=$(jq -r '.account_name' "$offline")
-    logical=$(jq -r '.logical_requests' "$offline")
+    [ "$(jq -r '.plan.quote == null' "$offline")" = true ] || stop "cycle $c's plan carries a quote with no daemon up"
+    ACTING=$(jq -r '.plan.account_name' "$offline")
+    logical=$(jq -r '.plan.logical_requests' "$offline")
 
     if [ "$logical" = 0 ]; then
         if [ "$c" = 1 ]; then
@@ -357,7 +358,7 @@ for c in $(seq 1 "$CYCLES"); do
     clists=$(count "$offline" list_characters)
     chars=$(count "$offline" fetch_character)
     [ $((lists + stashes + clists + chars)) = "$logical" ] || stop "cycle $c's plan carries an action kind this driver does not count"
-    [ "$(jq -r '.wire_sends.min' "$offline")" = "$logical" ] || stop "cycle $c's plan: its wire minimum is not its request count"
+    [ "$(jq -r '.plan.wire_sends.min' "$offline")" = "$logical" ] || stop "cycle $c's plan: its wire minimum is not its request count"
     # One HEAD per route a lifetime first touches: the stash list, the
     # stash fetch, the character list, the character fetch.
     probes=0
@@ -377,7 +378,7 @@ for c in $(seq 1 "$CYCLES"); do
     # What a cycle lands at its start is the oldest fact when the next
     # plan compiles, so the window must outlive the cycle with margin, or
     # the next plan fetches it all again and the loop cannot close.
-    window=$(jq -r '.max_age_seconds' "$offline")
+    window=$(jq -r '.plan.max_age_seconds' "$offline")
     if [ $((est * 2)) -gt "$window" ]; then
         echo "refusing: cycle $c would take about $(span "$est") and the policy's window is $(span "$window"): what it lands would be stale before the next plan." >&2
         echo "A window of at least $((est * 2)) s lets the loop close: the league's max_age_seconds, which \`acq policy set\` writes." >&2
@@ -421,10 +422,10 @@ for c in $(seq 1 "$CYCLES"); do
         exit 1
     fi
     [ "$(sends_since "$cycle_offset")" = 0 ] || { stop_daemon; stop "cycle $c: the quote sent something"; }
-    if [ "$(jq -r '.quote != null' "$plan")" = true ]; then
+    if [ "$(jq -r '.plan.quote != null' "$plan")" = true ]; then
         quote="quoted"
     else
-        quote="unquoted: $(tr -d '\n' <"$RUN_DIR/plan-$tag.note")"
+        quote="unquoted: $(jq -r '.quote_note // "no note"' "$plan" | tr -d '\n')"
     fi
 
     echo ""

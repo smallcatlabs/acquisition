@@ -973,6 +973,69 @@ fn c53_a_plans_ages_stand_beside_an_envelope_that_round_trips_unchanged() {
     assert_eq!(serde_json::to_string(&back).unwrap(), envelope);
 }
 
+/// C38 and C46 (one reader for every door): a serialized plan is read as
+/// the document a plan answer is or as its envelope alone, the same plan
+/// either way, and the form is told by its shape. The words a document
+/// says beside its envelope authorize nothing and are not read, stale or
+/// gone. A malformed plan is refused in the words of the form it was read
+/// as, and a top level holding a `plan` is never read again as a bare
+/// envelope.
+#[test]
+fn one_reader_takes_the_plan_document_or_its_envelope_alone() {
+    use acquisition_plan::{PlanError, PlanNotes};
+    use acquisition_verbs::refresh::{PlanAges, Planned, read_plan};
+    let s = scratch();
+    let opened = opened(&s.mock);
+    listing(
+        &mut ingest(&opened.account),
+        1_900,
+        json!([{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }]),
+    );
+    let plan = opened.compile(Realm::Pc, "Standard", 2_000, None).unwrap();
+    let document = serde_json::to_value(
+        Planned {
+            plan: plan.clone(),
+            ages: PlanAges::default(),
+            quote_note: Some(QuoteNote::NoDaemon),
+            notes: PlanNotes::default(),
+            uncovered_tabs: None,
+        }
+        .aged(2_000),
+    )
+    .unwrap();
+    let envelope = document["plan"].clone();
+    assert_eq!(read_plan(&document).unwrap(), plan);
+    assert_eq!(read_plan(&envelope).unwrap(), plan);
+    let mut stale = document.clone();
+    stale["generated_at_age"] = json!("a year ago");
+    stale.as_object_mut().unwrap().shift_remove("quote_note");
+    assert_eq!(read_plan(&stale).unwrap(), plan);
+
+    let mut forged = envelope.clone();
+    forged["logical_requests"] = json!(0);
+    let mut forged_document = document.clone();
+    forged_document["plan"] = forged.clone();
+    // an envelope with a `plan` beside its own fields is the document's
+    // shape: its `plan` is read, and refused, never the rest
+    let mut both = envelope.clone();
+    both["plan"] = json!(null);
+    for (value, in_document) in [(&forged, false), (&forged_document, true), (&both, true)] {
+        let fault = read_plan(value).unwrap_err();
+        let words = fault.to_string();
+        assert!(
+            matches!(fault, Fault::Plan(PlanError::MalformedPlan { .. })),
+            "{fault:?}"
+        );
+        assert_eq!(fault.kind(), "refused", "{words}");
+        assert!(words.starts_with("malformed refresh plan: "), "{words}");
+        assert_eq!(
+            words.contains("the plan document's `plan`, the envelope it carries: "),
+            in_document,
+            "{words}"
+        );
+    }
+}
+
 /// C111: a plan whose every request the facts show fetched after it was
 /// compiled is spent with no daemon contact, and says what a plan
 /// compiled now would fetch.

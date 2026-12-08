@@ -1196,8 +1196,9 @@ fn shows_price_line_says_why_none() {
 }
 
 /// A daemon with `alice` logged in, a Standard policy over every tab and
-/// the stash listing on record; the plan compiled from it is written to
-/// `plan.json` under `base` and returned beside its path and the login's
+/// the stash listing on record; the plan document compiled from it is
+/// written to `plan.json` under `base` as `--plan --json` prints it, and
+/// its envelope returned beside the file's `--apply` and the login's
 /// guard.
 fn a_saved_plan(base: &Path) -> (String, Value, harness::StopOnDrop) {
     let guard = login(base, "alice");
@@ -1205,7 +1206,7 @@ fn a_saved_plan(base: &Path) -> (String, Value, harness::StopOnDrop) {
     assert!(acq(base, &["policy", "set", policy]).status.success());
     assert!(acq(base, &["stashes"]).status.success());
     let out = acq(base, &["refresh", "--plan", "--json"]);
-    let plan = sole_json(&out);
+    let plan = sole_json(&out)["plan"].clone();
     let path = base.join("plan.json");
     std::fs::write(&path, &out.stdout).unwrap();
     (format!("--apply={}", path.display()), plan, guard)
@@ -1229,7 +1230,7 @@ fn an_applied_plan_says_its_listings_before_the_plan_and_its_own_age_now() {
     }
     // a plan with nothing to do, made two minutes ago over a stash list
     // 53 seconds older than it
-    let mut plan = sole_json(&acq(&base, &["refresh", "--plan", "--json"]));
+    let mut plan = sole_json(&acq(&base, &["refresh", "--plan", "--json"]))["plan"].clone();
     assert_eq!(plan["actions"], json!([]), "{plan}");
     let made = harness::now() - 150;
     plan["generated_at"] = json!(made);
@@ -3013,7 +3014,7 @@ fn seed_held(base: &Path) {
 /// holds one; `policy show` says every realm the store holds, a realm the
 /// policy does not name among them; `leagues --stored` reads the stored
 /// list with no daemon; a plan counts the league's tabs outside the
-/// policy, on stderr under `--json`; twelve leagues are ten and the rest
+/// policy, in its document under `--json`; twelve leagues are ten and the rest
 /// counted on every surface, `--expand` listing all.
 #[test]
 fn an_answer_about_one_league_says_what_else_the_store_holds() {
@@ -3072,15 +3073,13 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
         &base,
         &["refresh", "--plan", "--league", "Rehearsal", "--json"],
     );
-    assert!(
-        String::from_utf8_lossy(&out.stderr).contains("outside the policy: 2 of 3 tabs"),
+    assert_eq!(
+        sole_json(&out)["uncovered_tabs"],
+        json!({ "count": 2, "of": 3 }),
         "{}",
         text(&out)
     );
-    assert!(
-        sole_json(&out).get("uncovered_tabs").is_none(),
-        "the envelope alone"
-    );
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "", "{}", text(&out));
     for args in [
         &["price", "status", "--json"][..],
         &["shop", "render", "--json"],
@@ -4582,7 +4581,7 @@ fn a_saved_plans_next_step_names_the_account_as_the_index_spells_it_now() {
         ],
     );
     assert!(out.status.success(), "{}", text(&out));
-    let mut plan: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let mut plan = serde_json::from_slice::<Value>(&out.stdout).unwrap()["plan"].clone();
     let uuid = plan["account_uuid"].as_str().unwrap().to_string();
     // compiled under the old name, with no daemon to quote it (a quote
     // projects the account it was asked for)

@@ -4,8 +4,8 @@
 //!
 //! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 
+use acquisition_plan::PolicyWrite;
 use acquisition_plan::pricing::Expect;
-use acquisition_plan::{PolicyWrite, RefreshPlan};
 use acquisition_protocol::protocol::ListState;
 use acquisition_protocol::realm::Realm;
 use acquisition_search::answer::{Asked, QueryInput};
@@ -537,7 +537,7 @@ impl AcqMcp {
             async {
                 let p = p.parse()?;
                 let mut opened = self.account(p.account.as_deref())?.open()?;
-                let plan = RefreshPlan::from_value(&p.plan).map_err(Fault::from)?;
+                let plan = acquisition_verbs::refresh::read_plan(&p.plan)?;
                 Ok(opened.apply(&plan, &mut None).await?)
             }
             .await,

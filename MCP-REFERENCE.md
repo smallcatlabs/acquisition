@@ -19,7 +19,7 @@ Accounts this machine has logged into (from the store's non-secret index; no dae
 Execute a reviewed plan, its actions alone, as one `apply` parent job the daemon admits or refuses whole. Refused offline if the stored policy revision moved since the plan (replan with refresh_plan). A plan spends each request once: an action fetched since the plan, or held by the daemon, is listed in `spent` and not sent, so a replay answers `applied: false` with `remaining_requests`, what a plan compiled now would fetch. Returns `job_id`, `account`, `requests`, `spent`, `skipped` and, under a budget, `left_out`; poll job_status, then job_result. Ages in words: `describe` ["ages"].
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
-- `plan` (object, required) — The plan envelope exactly as refresh_plan returned it (the `plan` field). Re-validated here; a tampered or hand-built envelope will not parse.
+- `plan` (object, required) — The plan exactly as refresh_plan returned it: its answer whole, or its `plan` field, the envelope alone. The envelope is re-validated here; a tampered or hand-built one will not parse.
 
 ### `cancel_job`
 

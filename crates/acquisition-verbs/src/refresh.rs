@@ -12,13 +12,14 @@ use std::time::Duration;
 
 use acquisition_client::client::{Client, DaemonError, Observed};
 use acquisition_plan::{
-    PlanNotes, PlanSelection, RefreshPlan, Spent, SpentBy, SyncPolicy, apply_params_of, plan_notes,
-    plan_refresh, plan_selection,
+    PlanError, PlanNotes, PlanSelection, RefreshPlan, Spent, SpentBy, SyncPolicy, apply_params_of,
+    plan_notes, plan_refresh, plan_selection,
 };
 use acquisition_protocol::protocol::{ErrorKind, ListState, QuoteJob};
 use acquisition_protocol::realm::Realm;
 use acquisition_store::{RefreshSnapshot, Status, Store};
 use serde::Serialize;
+use serde_json::Value;
 
 use crate::fault::Fault;
 use crate::frontend::Opened;
@@ -186,6 +187,35 @@ impl Planned {
             at: Some(now),
         };
         self
+    }
+}
+
+/// C38 (a plan is a strict, binding envelope) and C46 (one reader for
+/// every door): a serialized plan as an apply or a review takes it, the
+/// document [`Planned`] serializes (what `refresh_plan`, the plan page
+/// and `acq refresh --plan --json` answer) or its envelope alone. The
+/// form is told by its shape, never by a parse tried and fallen back
+/// from: a top level holding the document's `plan` is the document, its
+/// `plan` read strictly as the envelope; anything else is read as a bare
+/// envelope. So a malformed plan is refused in the words of the form it
+/// was read as. The envelope refuses a field it does not know, so no
+/// envelope has a `plan` of its own and the two shapes never overlap.
+/// What the document says beside the envelope (its ages, notes, the
+/// quote's note) is words for a reader at the time it was answered and
+/// authorizes nothing, so none of it is read.
+pub fn read_plan(value: &Value) -> Result<RefreshPlan, Fault> {
+    match value.get("plan") {
+        Some(envelope) => RefreshPlan::from_value(envelope).map_err(|e| {
+            Fault::Plan(match e {
+                PlanError::MalformedPlan { detail } => PlanError::MalformedPlan {
+                    detail: format!(
+                        "the plan document's `plan`, the envelope it carries: {detail}"
+                    ),
+                },
+                other => other,
+            })
+        }),
+        None => RefreshPlan::from_value(value).map_err(Fault::from),
     }
 }
 

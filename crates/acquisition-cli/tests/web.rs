@@ -4823,7 +4823,9 @@ fn the_refresh_loop_runs_through_the_pages() {
     );
     assert!(replanned.body.contains(&back), "{back}: {}", replanned.body);
     // the policy's plan once all it covers is fresh: nothing to fetch, no
-    // Apply; its envelope posted anyway sends nothing and says so
+    // Apply; its plan posted anyway sends nothing and says so, posted as
+    // the plan's JSON answer whole, which apply reads as it reads the
+    // envelope the Apply form posts
     let fresh = web.get("plan?realm=pc&league=Standard");
     pages.page(
         "GET plan?realm=pc&league=Standard <every request fresh>",
@@ -4832,10 +4834,8 @@ fn the_refresh_loop_runs_through_the_pages() {
     );
     assert!(!fresh.body.contains(">Apply</button>"), "{}", fresh.body);
     let nothing = web.get_json("plan?realm=pc&league=Standard");
-    let nothing = web.post(
-        "apply",
-        &[("plan", &nothing["plan"].to_string()), ("from", &from)],
-    );
+    assert!(nothing["plan"].is_object(), "{nothing}");
+    let nothing = web.post("apply", &[("plan", &nothing.to_string()), ("from", &from)]);
     assert_eq!(nothing.status, 200, "{}", nothing.body);
     pages.page(
         "POST apply <a plan with nothing to fetch>",
@@ -5550,19 +5550,17 @@ fn a_plan_says_not_signed_in_only_where_the_daemon_refused_the_session() {
         ],
     );
     // the CLI's decision view names the daemon's words, as it did when
-    // the note was `Other`; the page's JSON note is `Other`'s sentence
-    // around the same words, and the CLI's envelope carries no note
+    // the note was `Other`; the page's JSON note and the CLI's, one
+    // document, are `Other`'s sentence around the same words
     let (text, json) = cli(&base);
-    assert!(json.get("quote_note").is_none(), "{json}");
     let said = text
         .lines()
         .find_map(|l| l.strip_prefix("quote: unavailable — "))
         .unwrap_or_else(|| panic!("{text}"));
     assert!(said.contains("not logged in"), "{text}");
-    assert_eq!(
-        web.get_json(path)["quote_note"],
-        format!("no quote: {said} — plan compiled offline")
-    );
+    let note = format!("no quote: {said} — plan compiled offline");
+    assert_eq!(json["quote_note"], note, "{json}");
+    assert_eq!(web.get_json(path)["quote_note"], note);
 
     // no daemon: nothing was observed of a session, so nothing is said
     drop(daemon);
@@ -5574,11 +5572,9 @@ fn a_plan_says_not_signed_in_only_where_the_daemon_refused_the_session() {
     );
     assert!(!none.body.contains("signed in"), "{}", none.body);
     let (text, json) = cli(&base);
-    assert!(json.get("quote_note").is_none(), "{json}");
-    assert_eq!(
-        web.get_json(path)["quote_note"],
-        "no quote: no daemon running (the plan needs none; a running daemon adds its ETA)"
-    );
+    let note = "no quote: no daemon running (the plan needs none; a running daemon adds its ETA)";
+    assert_eq!(json["quote_note"], note, "{json}");
+    assert_eq!(web.get_json(path)["quote_note"], note);
     assert!(
         text.contains("quote: unavailable — no daemon running\n"),
         "{text}"

@@ -205,8 +205,8 @@ acq set-priority <id> <n>   # change priority
 # keeping a league fresh: a policy, then a plan you read before it runs
 acq policy [show]   # sync policy and revision; each realm's leagues on disk, named or not
 acq policy set '<json>'|-|@FILE [--if-revision N] [--replace]   # {"version":3,"realms":{"pc":{"leagues":{…}}}}: a realm is written whole, so name every league it keeps; realms not named are kept
-acq refresh --plan [--realm R] [--league L] [--max-requests N] [--expand] [--json]   # compile offline, likeliest changed first; a budget keeps the first N and says how many it left out; a running daemon adds its quote
-acq refresh --apply[=plan.json] [--max-requests N]   # fetch exactly the plan; a budget cuts the plan compiled now, never a file; ends on what a new plan would still fetch
+acq refresh --plan [--realm R] [--league L] [--max-requests N] [--expand] [--json]   # compile offline, likeliest changed first; a budget keeps the first N and says how many it left out; a running daemon adds its quote; --json the plan document, its envelope under `plan`
+acq refresh --apply[=plan.json] [--max-requests N]   # fetch exactly the plan: compiled now, or a file holding what `--plan --json` prints or its `plan` alone; a budget cuts the plan compiled now, never a file; ends on what a new plan would still fetch
 
 # pricing and the shop: offline, no daemon
 acq reference currency [WORD] [--expand]   # the currency table

@@ -41,12 +41,12 @@ fn login_journaled(base: &Path) -> harness::StopOnDrop {
     harness::login_as_mock(base, &[(knob, journal.as_str())])
 }
 
-/// `refresh --plan --realm poe2 --json` as the planner's own validated
-/// envelope.
+/// `refresh --plan --realm poe2 --json`'s `plan` as the planner's own
+/// validated envelope.
 fn plan(base: &Path) -> RefreshPlan {
     let out = acq(base, &["refresh", "--plan", "--realm", "poe2", "--json"]);
     assert!(out.status.success(), "{out:?}");
-    RefreshPlan::from_value(&sole_json(&out)).expect("stdout is a valid plan envelope")
+    RefreshPlan::from_value(&sole_json(&out)["plan"]).expect("stdout's `plan` is a valid envelope")
 }
 
 /// Apply the poe2 plan and return the parent job's successful payload.

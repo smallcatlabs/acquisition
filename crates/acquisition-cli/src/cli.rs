@@ -237,12 +237,12 @@ pub(crate) enum Cmd {
     /// only once their tab is fetched); each apply ends by saying what is
     /// left.
     #[command(after_long_help = "\
-Reading a plan as an agent: the text is a function of the envelope, so count \
-with `jq` over `acq refresh --plan --json` rather than parsing prose —
-  jq '.logical_requests'
-  jq '[.actions[] | .action] | group_by(.) | map({(.[0]): length}) | add'          # requests by kind
-  jq '[.actions[] | select(.action == \"fetch_substash\") | .parent] | group_by(.) | map({(.[0]): length}) | add'   # substashes per parent
-  jq '[.skipped_tabs[], .skipped_characters[] | .reason.kind] | group_by(.) | map({(.[0]): length}) | add'   # skips by reason
+Reading a plan as an agent: the text is a function of the plan document, so count \
+with `jq` over `acq refresh --plan --json` rather than parsing prose; the envelope is its `plan` —
+  jq '.plan.logical_requests'
+  jq '[.plan.actions[] | .action] | group_by(.) | map({(.[0]): length}) | add'          # requests by kind
+  jq '[.plan.actions[] | select(.action == \"fetch_substash\") | .parent] | group_by(.) | map({(.[0]): length}) | add'   # substashes per parent
+  jq '[.plan.skipped_tabs[], .plan.skipped_characters[] | .reason.kind] | group_by(.) | map({(.[0]): length}) | add'   # skips by reason
 `acq refresh --apply --json` is the apply job's result as `acq result --json` gives it (its times, a failure's \
 `kind` and `offers`) with `store_changes` beside it; `acq store events --summary --json` is the per-location \
 summary.")]
@@ -266,9 +266,13 @@ summary.")]
         /// Compile the stored sync policy (`acq policy`) into the explicit
         /// action set and print it — nothing is submitted or sent. A
         /// running daemon adds its read-only quote. With --json, prints
-        /// the serializable plan envelope. `--plan=FILE` (or `=-` for
-        /// stdin) renders a reviewed envelope instead, through the same
-        /// renderer, with the quote it carries.
+        /// the plan document: the serializable envelope under `plan`, and
+        /// beside it its ages in words, why it has no quote where it has
+        /// none, the compile's notes and the tabs outside the policy.
+        /// `--plan=FILE`
+        /// (or `=-` for stdin) renders a reviewed plan instead, that
+        /// document or its `plan` alone, through the same renderer, with
+        /// the quote it carries.
         #[arg(long, value_name = "FILE", num_args = 0..=1, require_equals = true,
               default_missing_value = "", conflicts_with_all = ["all", "tabs", "characters", "deep"])]
         plan: Option<String>,
@@ -279,8 +283,9 @@ summary.")]
         /// Execute the plan: exactly its actions, as one `apply` parent
         /// job that never expands the set. Bare `--apply` compiles the
         /// stored policy now, so it never fetches what is fresh;
-        /// `--apply=FILE` (or `--apply=-` for stdin) reads a reviewed plan
-        /// envelope from `refresh --plan --json`. A plan spends each
+        /// `--apply=FILE` (or `--apply=-` for stdin) reads a reviewed plan:
+        /// the document `refresh --plan --json` prints, or its `plan`
+        /// envelope alone. A plan spends each
         /// request once: a target fetched after the plan was compiled, or
         /// a request the daemon already holds, is named and not sent
         /// again, so applying a file twice, or retrying an apply that is

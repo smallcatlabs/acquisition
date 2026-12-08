@@ -262,7 +262,7 @@ impl refusal::Surface for Spoken<'_> {
                 }
                 Some((request, other("refresh_plan")))
             }
-            // apply_plan takes the envelope refresh_plan returns, never a
+            // apply_plan takes the plan refresh_plan returns, never a
             // scope it compiles: no request here applies one by its league
             Way::RefreshApply { .. } => None,
             Way::PriceShow {

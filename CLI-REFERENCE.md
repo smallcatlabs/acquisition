@@ -427,13 +427,13 @@ Options:
           With --tabs or --all: a named map or unique tab's pages on record are fetched with it, within --max-requests where it is given
 
       --plan[=<FILE>]
-          Compile the stored sync policy (`acq policy`) into the explicit action set and print it — nothing is submitted or sent. A running daemon adds its read-only quote. With --json, prints the serializable plan envelope. `--plan=FILE` (or `=-` for stdin) renders a reviewed envelope instead, through the same renderer, with the quote it carries
+          Compile the stored sync policy (`acq policy`) into the explicit action set and print it — nothing is submitted or sent. A running daemon adds its read-only quote. With --json, prints the plan document: the serializable envelope under `plan`, and beside it its ages in words, why it has no quote where it has none, the compile's notes and the tabs outside the policy. `--plan=FILE` (or `=-` for stdin) renders a reviewed plan instead, that document or its `plan` alone, through the same renderer, with the quote it carries
 
       --expand
           With --plan: one line per action and every quote note, instead of the grouped view (groups over ten entities are counted)
 
       --apply[=<FILE>]
-          Execute the plan: exactly its actions, as one `apply` parent job that never expands the set. Bare `--apply` compiles the stored policy now, so it never fetches what is fresh; `--apply=FILE` (or `--apply=-` for stdin) reads a reviewed plan envelope from `refresh --plan --json`. A plan spends each request once: a target fetched after the plan was compiled, or a request the daemon already holds, is named and not sent again, so applying a file twice, or retrying an apply that is still running, sends nothing (`applied: false` and `spent` in JSON, exit 0). To fetch what is fresh, name it: `acq stash`, `acq character`, `refresh --tabs`. Refused if the stored policy revision no longer matches the plan's
+          Execute the plan: exactly its actions, as one `apply` parent job that never expands the set. Bare `--apply` compiles the stored policy now, so it never fetches what is fresh; `--apply=FILE` (or `--apply=-` for stdin) reads a reviewed plan: the document `refresh --plan --json` prints, or its `plan` envelope alone. A plan spends each request once: a target fetched after the plan was compiled, or a request the daemon already holds, is named and not sent again, so applying a file twice, or retrying an apply that is still running, sends nothing (`applied: false` and `spent` in JSON, exit 0). To fetch what is fresh, name it: `acq stash`, `acq character`, `refresh --tabs`. Refused if the stored policy revision no longer matches the plan's
 
       --max-requests <N>
           Cut the plan to its first N requests where it is compiled, and say how many it left out: a plan is in one order, likeliest changed first (the listings, then what a newer listing disputes, then what was never fetched, then the oldest fetch). With a bare --plan, a bare --apply, or a selection; refused beside a plan file, whose budget was given where it was compiled. The next step a budgeted plan prints carries it
@@ -447,11 +447,11 @@ Options:
   -h, --help
           Print help (see a summary with '-h')
 
-Reading a plan as an agent: the text is a function of the envelope, so count with `jq` over `acq refresh --plan --json` rather than parsing prose —
-  jq '.logical_requests'
-  jq '[.actions[] | .action] | group_by(.) | map({(.[0]): length}) | add'          # requests by kind
-  jq '[.actions[] | select(.action == "fetch_substash") | .parent] | group_by(.) | map({(.[0]): length}) | add'   # substashes per parent
-  jq '[.skipped_tabs[], .skipped_characters[] | .reason.kind] | group_by(.) | map({(.[0]): length}) | add'   # skips by reason
+Reading a plan as an agent: the text is a function of the plan document, so count with `jq` over `acq refresh --plan --json` rather than parsing prose; the envelope is its `plan` —
+  jq '.plan.logical_requests'
+  jq '[.plan.actions[] | .action] | group_by(.) | map({(.[0]): length}) | add'          # requests by kind
+  jq '[.plan.actions[] | select(.action == "fetch_substash") | .parent] | group_by(.) | map({(.[0]): length}) | add'   # substashes per parent
+  jq '[.plan.skipped_tabs[], .plan.skipped_characters[] | .reason.kind] | group_by(.) | map({(.[0]): length}) | add'   # skips by reason
 `acq refresh --apply --json` is the apply job's result as `acq result --json` gives it (its times, a failure's `kind` and `offers`) with `store_changes` beside it; `acq store events --summary --json` is the per-location summary.
 ```
 

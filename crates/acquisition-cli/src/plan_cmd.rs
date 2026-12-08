@@ -318,26 +318,32 @@ fn plan_note_lines(plan: &RefreshPlan, notes: &PlanNotes, now: i64) -> String {
     out
 }
 
-/// Read a plan envelope from a path or stdin (`-`) through the planner's
-/// validating parse — the only way a serialized plan becomes a
-/// [`RefreshPlan`] here.
+/// Read a plan from a path or stdin (`-`) through the layer's one reader
+/// ([`acquisition_verbs::refresh::read_plan`], C46): the document
+/// `--plan --json` prints or its envelope alone, the envelope through the
+/// planner's validating parse either way — the only way a serialized plan
+/// becomes a [`RefreshPlan`] here.
 fn read_plan(source: &str) -> Result<RefreshPlan> {
     let text = match source {
         "-" => std::io::read_to_string(std::io::stdin()).context("reading the plan from stdin")?,
         path => std::fs::read_to_string(path).with_context(|| format!("reading {path}"))?,
     };
-    let value: Value = serde_json::from_str(&text)
-        .context("the plan must be JSON — the envelope `acq refresh --plan --json` prints")?;
-    Ok(RefreshPlan::from_value(&value)?)
+    let value: Value = serde_json::from_str(&text).context(
+        "the plan must be JSON — the document `acq refresh --plan --json` prints, or its `plan` alone",
+    )?;
+    Ok(acquisition_verbs::refresh::read_plan(&value)?)
 }
 
 /// `acq refresh --plan`: the layer's compile of the stored sync policy,
 /// quoted by a running daemon if one answers (C10), printed human or
 /// JSON. Nothing is submitted and nothing is sent; the JSON form is the
-/// `plan` member of the layer's [`Planned`] — the serialized envelope
-/// itself (self-validating on parse), so it can be reviewed, stored, or
-/// handed to `--apply` — and its note goes to stderr (C11's stdout rule).
-/// `--plan=FILE` renders a reviewed envelope instead — the same
+/// layer's [`Planned`] whole, the document the MCP's `refresh_plan`
+/// returns: the envelope under `plan` (self-validating on parse), so it
+/// can be reviewed, stored, or handed to `--apply`, with its ages, the
+/// quote's note, the notes and the uncovered tabs beside it. Nothing goes
+/// to stderr: what the document carries is said once, in it, as `policy
+/// set --json` carries its league notes and the text alone prints them.
+/// `--plan=FILE` renders a reviewed plan instead — the same
 /// renderer, the quote it carries (none is asked for), no store read.
 /// `max_requests` cuts the compiled plan to its first N (C42), and is
 /// refused beside a file, whose budget was given where it was compiled.
@@ -351,16 +357,7 @@ pub async fn refresh_plan(
     max_requests: Option<NonZeroU64>,
 ) -> Result<()> {
     refuse_a_budget_beside_a_file(source, max_requests)?;
-    let (
-        Planned {
-            plan,
-            ages,
-            quote_note,
-            notes,
-            uncovered_tabs,
-        },
-        account,
-    ) = match source {
+    let (planned, account) = match source {
         Some(source) => {
             let plan = read_plan(source)?;
             let account = file_account(cx, &plan);
@@ -386,21 +383,22 @@ pub async fn refresh_plan(
             )
         }
     };
+    if json {
+        // the one document, which `--apply` takes whole as it takes its
+        // `plan` alone
+        println!("{}", serde_json::to_string_pretty(&planned)?);
+        return Ok(());
+    }
+    let Planned {
+        plan,
+        ages,
+        quote_note,
+        notes,
+        uncovered_tabs,
+    } = planned;
     // the answer's time: the instant the plan's ages were said at, one
     // read for the compile, its quote and its words
     let now = ages.at.unwrap_or_else(acquisition_store::now);
-    if json {
-        // Stdout is the plan envelope, nothing else, so it can be piped;
-        // why the quote is absent, and the compile's notes, are
-        // diagnostics, not part of the plan.
-        if let Some(note) = &quote_note {
-            eprintln!("note: {note}");
-        }
-        eprint!("{}", plan_note_lines(&plan, &notes, now));
-        eprint!("{}", uncovered_line(uncovered_tabs.as_ref(), &account));
-        println!("{}", serde_json::to_string_pretty(&plan)?);
-        return Ok(());
-    }
     print!(
         "{}",
         render_plan(
@@ -448,9 +446,10 @@ fn file_account(cx: &Ctx, plan: &RefreshPlan) -> String {
 /// `acq refresh --apply`: execute a plan through the layer's apply — its
 /// unspent actions (C111), as one `apply` parent job the daemon admits or
 /// refuses whole (C38). With no source, the stored policy is compiled
-/// right now (the normal one-keyboard loop); a source is a reviewed plan
-/// envelope from `refresh --plan --json`, re-validated by the planner's
-/// own parse. The CLI's own flag check runs first, then the layer's
+/// right now (the normal one-keyboard loop); a source is a reviewed plan,
+/// the document `refresh --plan --json` prints or its envelope alone, its
+/// envelope re-validated by the planner's own parse ([`read_plan`]). The
+/// CLI's own flag check runs first, then the layer's
 /// staleness gate (C44), both before any daemon contact; an empty plan
 /// never contacts one. After the parent finishes, the layer reads the
 /// store back and says what landed; `--json` prints that one document.

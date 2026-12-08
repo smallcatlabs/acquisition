@@ -143,9 +143,10 @@ pub(crate) fn tool(mcp: &mut Mcp, name: &str, args: Value) -> (bool, Value) {
     (ok, harness::document(&result))
 }
 
-/// C46, C11 — for every read the seven tools serve, the tool's document
-/// is the CLI's `--json` for the same request: the answer whole, and a
-/// refusal's `{"error": …}` word for word.
+/// C46, C11 — for every read the seven tools serve, and the refresh plan
+/// the status offers, the tool's document is the CLI's `--json` for the
+/// same request: the answer whole, and a refusal's `{"error": …}` word
+/// for word.
 #[test]
 fn each_pricing_read_is_the_document_the_cli_prints() {
     let dir = scratch("mcp-price-read");
@@ -172,6 +173,17 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
             "price_status",
             json!({ "league": "Settlers" }),
             &["price", "status", "--league", "Settlers"],
+            true,
+        ),
+        // the plan document, one on both surfaces: the envelope under
+        // `plan` and its words beside it, no quote and why, with no
+        // daemon; the policy's league, and the league the Settlers status
+        // offers the plan of
+        ("refresh_plan", json!({}), &["refresh", "--plan"], true),
+        (
+            "refresh_plan",
+            json!({ "league": "Settlers" }),
+            &["refresh", "--plan", "--league", "Settlers"],
             true,
         ),
         ("price_list", json!({}), &["price", "list"], true),

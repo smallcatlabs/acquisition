@@ -209,6 +209,8 @@ fn the_mcp_tools_carry_the_plan_slice_and_its_gates() {
     // revision): `selection` compiles a named tab into a plan in place of
     // the policy, and apply_plan takes it as it takes any plan — the
     // listing it selects from and the tab, however fresh, both done.
+    // Handed refresh_plan's answer whole, apply_plan reads its `plan` as
+    // it reads the envelope alone above.
     let tab = second
         .actions
         .iter()
@@ -234,7 +236,7 @@ fn the_mcp_tools_carry_the_plan_slice_and_its_gates() {
         "{:?}",
         chosen.actions
     );
-    let applied = mcp.expect_ok("apply_plan", json!({ "plan": selected["plan"] }));
+    let applied = mcp.expect_ok("apply_plan", json!({ "plan": selected }));
     assert_eq!(applied["requests"], json!(2), "{applied}");
     let outcome = harness::finish_job(&mut mcp, &applied["job_id"]);
     assert_eq!(outcome["outcome"], json!("success"), "{outcome}");

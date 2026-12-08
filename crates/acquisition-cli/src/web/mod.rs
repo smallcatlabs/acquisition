@@ -3795,8 +3795,9 @@ async fn plan(
     )
 }
 
-/// "Apply": the envelope posted back whole to `Opened::apply`, as
-/// `--apply=FILE` reads one. A moved policy is refused in the words C44
+/// "Apply": the envelope posted back whole to `Opened::apply`, read by
+/// the layer's one reader as `--apply=FILE` reads one, so the plan
+/// document posted whole is taken too. A moved policy is refused in the words C44
 /// gives it, a spent plan sends nothing and says so (C111), and a
 /// submitted one goes to the jobs page.
 async fn apply(
@@ -3814,7 +3815,7 @@ async fn apply(
             anyhow::anyhow!("no plan was posted: apply posts the envelope a plan page holds")
         })?;
         let value: Value = serde_json::from_str(text)?;
-        let plan = RefreshPlan::from_value(&value)?;
+        let plan = acquisition_verbs::refresh::read_plan(&value)?;
         let mut opened = web.served()?.open()?;
         let mut slot = None;
         let applied = opened.apply(&plan, &mut slot).await;

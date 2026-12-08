@@ -22,12 +22,12 @@ use crate::harness;
 
 use harness::{Transcript, acq, golden, login_as_mock, sole_json};
 
-/// `refresh --plan --json` as the planner's own validated envelope — what
-/// stdout carries is what apply can trust.
+/// `refresh --plan --json`'s `plan` as the planner's own validated
+/// envelope — what stdout carries is what apply can trust.
 fn plan(base: &Path) -> RefreshPlan {
     let out = acq(base, &["refresh", "--plan", "--json"]);
     assert!(out.status.success(), "{out:?}");
-    RefreshPlan::from_value(&sole_json(&out)).expect("stdout is a valid plan envelope")
+    RefreshPlan::from_value(&sole_json(&out)["plan"]).expect("stdout's `plan` is a valid envelope")
 }
 
 /// Apply and return the parent job's successful payload.
@@ -319,7 +319,7 @@ fn a_failed_apply_counts_its_failed_requests_from_the_daemons_own_words() {
     let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
     assert!(acq(&base, &["policy", "set", policy]).status.success());
     assert!(acq(&base, &["stashes"]).status.success());
-    let mut plan = sole_json(&acq(&base, &["refresh", "--plan", "--json"]));
+    let mut plan = sole_json(&acq(&base, &["refresh", "--plan", "--json"]))["plan"].clone();
     let planned = plan["logical_requests"].as_u64().expect("a count");
     assert!(planned > 1, "{plan}");
     // The quote names each job it priced, and a plan whose actions no
