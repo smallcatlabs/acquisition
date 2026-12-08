@@ -1,0 +1,139 @@
+diff --git a/crates/acquisition-daemon/src/ratelimit/tests/spec.rs b/crates/acquisition-daemon/src/ratelimit/tests/spec.rs
+index c3f42600..d114521c 100644
+--- a/crates/acquisition-daemon/src/ratelimit/tests/spec.rs
++++ b/crates/acquisition-daemon/src/ratelimit/tests/spec.rs
+@@ -4869,3 +4869,134 @@ mod generated_headers {
+         }
+     }
+ }
++
++/// Audit probe (lanes F1, `audits/lanes-2026-12/rust/results/F1-dating.txt`,
++/// second sequence), on the real limiter: an own hit dated at its answer
++/// (5001) after the server dated it at its arrival (4999) stands in
++/// `window_frees_at` for fourteen foreign hits the server still counts.
++/// Times in ms from `t0`.
++#[test]
++fn f1_audit_an_answer_dated_hit_anchors_a_window_the_server_has_let_go() {
++    let t0 = far_future();
++    let at = |ms: u64| t0 + Duration::from_millis(ms);
++    let stash = |state: &'static str| {
++        parse(&[
++            ("x-rate-limit-policy", "stash-request-limit"),
++            ("x-rate-limit-rules", "Account"),
++            ("x-rate-limit-account", "15:10:60,30:300:300"),
++            ("x-rate-limit-account-state", state),
++        ])
++    };
++    let mut l = Limiter::new();
++    // t=0: the HEAD's report, hits 0, 0 (uncounted, N24).
++    l.observe_probe(
++        "/stash",
++        Ok(stash("0:10:0,0:300:0").unwrap()),
++        serde_json::Value::Null,
++        at(0),
++    );
++    // t=4999 the GET reaches the server; t=5001 its answer lands, hits 1, 1.
++    // The choke point dates the observation at the answer (choke.rs,
++    // `observe`'s `now: self.now()`).
++    assert_eq!(l.wait_for("/stash", at(4999)), Duration::ZERO);
++    l.observe(
++        "/stash",
++        stash("1:10:0,1:300:0"),
++        serde_json::Value::Null,
++        true,
++        at(5001),
++    )
++    .unwrap();
++    // t=10000: fourteen foreign hits, unseen. t=15000: our second GET,
++    // answered at once: hits 15, 16.
++    assert_eq!(l.wait_for("/stash", at(15000)), Duration::ZERO);
++    l.observe(
++        "/stash",
++        stash("15:10:0,16:300:0"),
++        serde_json::Value::Null,
++        true,
++        at(15000),
++    )
++    .unwrap();
++    let wait = l.wait_for("/stash", at(15000));
++    let admits = 15000 + wait.as_millis();
++    let eta = 15000 + l.eta_for("/stash", 0, at(15000)).as_millis();
++    eprintln!("F1 stash: wait_for admits at t={admits} ms; eta_for(0) at t={eta} ms");
++    // 5001 + period 10000 + bucket 5000 + buffer 1000.
++    assert_eq!(admits, 21001, "the real limiter's admission");
++    assert!(
++        admits < 25000,
++        "admitted before the fourteen foreign hits (t=10000) can leave the server's 10 s window"
++    );
++}
++
++/// The same audit's first sequence: a lost send dated at its deadline
++/// (`note_lost_send` at dispatch + 60 s) on a 2:10 window, phase 137.
++#[test]
++fn f1_audit_a_lost_send_dated_at_its_deadline_anchors_the_window() {
++    let t0 = far_future();
++    let at = |ms: u64| t0 + Duration::from_millis(ms);
++    let syn = |state: &'static str| {
++        parse(&[
++            ("x-rate-limit-policy", "syn-2-10"),
++            ("x-rate-limit-rules", "Account"),
++            ("x-rate-limit-account", "2:10:60"),
++            ("x-rate-limit-account-state", state),
++        ])
++    };
++    let mut l = Limiter::new();
++    l.observe_probe(
++        "/syn",
++        Ok(syn("0:10:0").unwrap()),
++        serde_json::Value::Null,
++        at(0),
++    );
++    // t=200 a GET reaches the server and is counted; its answer never
++    // comes, and the deadline cuts it at t=60200 (choke.rs,
++    // `finish_send`'s `note_lost_send(endpoint, self.now())`).
++    assert_eq!(l.wait_for("/syn", at(200)), Duration::ZERO);
++    l.note_lost_send("/syn", at(200) + REQUEST_TIMEOUT);
++    // t=65137: one foreign hit, then our GET answered at once: hits 2.
++    let w = l.wait_for("/syn", at(65137));
++    eprintln!("F1 lost: wait at t=65137 is {} ms", w.as_millis());
++    assert_eq!(w, Duration::ZERO, "the second GET may go at 65137");
++    l.observe(
++        "/syn",
++        syn("2:10:0"),
++        serde_json::Value::Null,
++        true,
++        at(65137),
++    )
++    .unwrap();
++    let admits = 65137 + l.wait_for("/syn", at(65137)).as_millis();
++    eprintln!("F1 lost: wait_for admits at t={admits} ms");
++    // 60200 + 10000 + 5000 + 1000; the foreign hit at 65137 is counted
++    // until at least 75137.
++    assert_eq!(admits, 76200, "the real limiter's admission");
++
++    // A variant over even with no server-side bucket rounding: the same
++    // lost send (phantom dated 60200), a foreign hit at 68000, our GET at
++    // 69000 answered at once with hits 2. The server holds the foreign hit
++    // until 78000 at the earliest.
++    let mut l = Limiter::new();
++    l.observe_probe(
++        "/syn",
++        Ok(syn("0:10:0").unwrap()),
++        serde_json::Value::Null,
++        at(0),
++    );
++    l.note_lost_send("/syn", at(200) + REQUEST_TIMEOUT);
++    assert_eq!(l.wait_for("/syn", at(69000)), Duration::ZERO);
++    l.observe(
++        "/syn",
++        syn("2:10:0"),
++        serde_json::Value::Null,
++        true,
++        at(69000),
++    )
++    .unwrap();
++    let admits = 69000 + l.wait_for("/syn", at(69000)).as_millis();
++    eprintln!("F1 lost, no rounding: wait_for admits at t={admits} ms");
++    assert_eq!(admits, 76200, "the real limiter's admission");
++    assert!(admits < 78000, "before the foreign hit at 68000 can leave");
++}
