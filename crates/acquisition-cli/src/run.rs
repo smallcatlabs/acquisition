@@ -832,6 +832,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                                             "compatible": found.is_ours(),
                                             "socket": found.socket(),
                                             "sessions_ended": sessions,
+                                            "sessions_ending": [],
                                         })
                                     );
                                 } else if found.is_ours() {
@@ -864,6 +865,9 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                                             "provider": found.provider(),
                                             "compatible": found.is_ours(),
                                             "socket": found.socket(),
+                                            // Nothing is confirmed ended; the
+                                            // key stands, as it always has.
+                                            "sessions_ended": [],
                                             "sessions_ending": sessions,
                                         })
                                     );

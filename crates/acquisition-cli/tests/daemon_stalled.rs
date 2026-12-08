@@ -227,7 +227,7 @@ async fn stop_against(
 /// command that tells whether it is; then that the login it held ends
 /// when it exits, never that it ended. It exits 1, its `--json` saying
 /// `exit_confirmed: false` beside `stopped: true` and the login under
-/// `sessions_ending`, with no `sessions_ended`. The same stop seen gone,
+/// `sessions_ending`, `sessions_ended` empty. The same stop seen gone,
 /// under the isolation list's bound, exits 0 with `exit_confirmed: true`;
 /// there the daemon that named the session was replaced before the stop
 /// (another pid), so no session is said to have ended with it. No
@@ -278,7 +278,11 @@ async fn a_stop_the_daemon_acknowledged_and_did_not_go_says_so_and_exits_1() {
     assert_eq!(doc["exit_confirmed"], json!(false), "{doc}");
     assert_eq!(doc["pid"], json!(pid), "{doc}");
     assert_eq!(doc["sessions_ending"], json!(["alice"]), "{doc}");
-    assert!(doc.get("sessions_ended").is_none(), "{doc}");
+    assert_eq!(
+        doc["sessions_ended"],
+        json!([]),
+        "nothing confirmed ended: {doc}"
+    );
 
     // Gone, and the daemon that named the session was another pid.
     let mut replaced: Value = serde_json::from_str(&reply).unwrap();
@@ -291,4 +295,5 @@ async fn a_stop_the_daemon_acknowledged_and_did_not_go_says_so_and_exits_1() {
     assert_eq!(doc["exit_confirmed"], json!(true), "{doc}");
     assert_eq!(doc["pid"], json!(pid), "{doc}");
     assert_eq!(doc["sessions_ended"], json!([]), "{doc}");
+    assert_eq!(doc["sessions_ending"], json!([]), "{doc}");
 }

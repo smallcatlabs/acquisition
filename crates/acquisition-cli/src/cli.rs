@@ -1035,9 +1035,10 @@ pub(crate) enum DaemonCmd {
     /// `stopped` (the daemon acknowledged the stop), `exit_confirmed`
     /// (this command saw it gone; false exits 1), `pid`, `version`,
     /// `provider`, `compatible`, `socket`, and the logins not in the
-    /// keyring, which live in that daemon alone: seen gone,
-    /// `sessions_ended`, which ended with it; not seen gone,
-    /// `sessions_ending`, which end when it exits.
+    /// keyring, which live in that daemon alone: `sessions_ended`, those
+    /// that ended with it, seen gone (else empty), and
+    /// `sessions_ending`, those that end when it exits, not seen gone
+    /// (else empty).
     Stop,
     /// Clear the rails halt: the live-test tripwire's, and the mark a
     /// Cloudflare answer in GGG's place leaves, which holds every daemon

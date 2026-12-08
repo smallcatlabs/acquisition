@@ -2483,9 +2483,6 @@ mod tests {
             looked.notify_one();
             crate::endpoint::exists(at)
         };
-        let unseen = Stopped::Acknowledged {
-            within: Duration::ZERO,
-        };
 
         std::fs::write(&socket, b"").unwrap();
         let (mut client, peer) = a_peer_that_stops(&socket, false).await;
@@ -2511,18 +2508,27 @@ mod tests {
         assert_eq!(stopped, Stopped::Gone);
 
         // The bound expires once a look has found the endpoint still there.
+        // The timer the wait arms is given the bound the outcome then
+        // carries, so the words say the wait that ran (C144); read from
+        // what the timer was handed, no time measured.
         std::fs::write(&socket, b"").unwrap();
         let (mut client, peer) = a_peer_that_stops(&socket, false).await;
         let looked = tokio::sync::Notify::new();
+        let armed = std::cell::Cell::new(None);
+        let within = Duration::from_secs(7);
         let stopped = client
             .stop_until(
-                Duration::ZERO,
-                |_| looked.notified(),
+                within,
+                |bound| {
+                    armed.set(Some(bound));
+                    looked.notified()
+                },
                 |at| look(&looked, at),
             )
             .await
             .expect("the stop was acknowledged");
-        assert_eq!(stopped, unseen);
+        assert_eq!(stopped, Stopped::Acknowledged { within });
+        assert_eq!(armed.get(), Some(within), "the wait was armed with it");
         assert!(peer.is_finished(), "the peer ended the connection");
         assert!(crate::endpoint::exists(&socket).unwrap());
 
