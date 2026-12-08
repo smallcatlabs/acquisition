@@ -2,11 +2,11 @@
 
 $ acq search --realm pc --trade '{"query": {"type": "Chaos Orb"}}'
 # holds "the items the store has fetched"
-# holds "what the site's item search shows of each item is its site field"
+# holds "what the site's item search shows of each item is its site field\n"
 # holds "never fetched: MapStash 1 of 1"
 --- stdout
 trade   from the query JSON: exact — every clause with a stash meaning ran as the site reads it
-        over      the items the store has fetched, priced or not — what it never fetched is the scope's: what the site's item search shows of each item is its site field, so the search is the site's and the items are yours
+        over      the items the store has fetched, priced or not — what it never fetched is the scope's: what the site's item search shows of each item is its site field
         link      none — the search names no league, and a site link is one league's: a search id names none, and the query JSON names one as `league` beside its `query`
 query   base="Chaos Orb"
 scope   account Alice#1234 · pc · live · 2 items · 2 locations fetched
@@ -31,7 +31,7 @@ $ acq search --realm pc --trade '{"query": {"stats": [{"type": "if", "filters": 
 # holds "0 matches"
 --- stdout
 trade   from the query JSON: exact — every clause with a stash meaning ran as the site reads it
-        over      the items the store has fetched, priced or not — what it never fetched is the scope's: what the site's item search shows of each item is its site field, so the search is the site's and the items are yours
+        over      the items the store has fetched, priced or not — what it never fetched is the scope's: what the site's item search shows of each item is its site field
         link      none — the search names no league, and a site link is one league's: a search id names none, and the query JSON names one as `league` beside its `query`
         nothing   misc_filters.ilvl  its minimum 85 is above its maximum 80
         nothing   stats.0.0          its minimum 5 is above its maximum 0

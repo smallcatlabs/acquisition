@@ -140,7 +140,7 @@ fn cell_word(cell: Cell) -> &'static str {
     match cell {
         Cell::StashItem => "stash items",
         Cell::CharacterItem => "character items",
-        Cell::GameLists => "the game prices",
+        Cell::GameLists => "the game's price wins",
         Cell::GameSkips => "the game skips",
         Cell::HandSkip => "skipped by hand",
         Cell::NothingApplies => "nothing applies",
@@ -433,7 +433,7 @@ fn render_text(r: &ShopRender, now: i64, expand: bool, account: &str, leagues: &
         )
     } else {
         format!(
-            "`acq price set {write} item/<id> exact <amount> <tag>` prices one by hand; `acq price list {flags}` shows what the game already prices"
+            "`acq price set {write} item/<id> exact <amount> <tag>` prices one by hand; `acq price list {flags} --effective game` lists the items the game decides, which a page leaves out"
         )
     };
     out.push_str(&format!("next: {next}\n"));
@@ -632,7 +632,7 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(
             lines[0],
-            "13 items in Standard: 3 items to post on 2 pages; 5 omitted (4 the game prices, 1 skipped by hand); 2 blocked (1 unresolved, 1 in a substash); 3 nothing applies"
+            "13 items in Standard: 3 items to post on 2 pages; 5 omitted (4 the game's price wins, 1 skipped by hand); 2 blocked (1 unresolved, 1 in a substash); 3 nothing applies"
         );
         // C162: how old the posted items' facts are, first, under
         // every policy state; the stale line's oldest is another set's

@@ -3783,7 +3783,7 @@ fn the_trade_headers_over_line_never_reads_as_full_coverage() {
         ],
         &[
             "the items the store has fetched",
-            "what the site's item search shows of each item is its site field",
+            "what the site's item search shows of each item is its site field\n",
             "never fetched: MapStash 1 of 1",
         ],
     ));

@@ -456,7 +456,7 @@ pub(crate) const FIELDS: &[FieldDef] = &[
         name: "site",
         thing: Thing::Site,
         kind: Kind::Closed(crate::price::sites),
-        what: "what the trade site's search of a seller's items shows of the item, from where it lies: `search`, shown, priced or not, or `none`, not shown — on a character, in a tab that is not public, socketed, a stack of currency alone (the bulk exchange's), or with no note in a tab named a bulk price such as `~price 1000/2 chaos`. The stash's side alone: nothing here reads a forum post, and an item a post links may be shown though its `site` is `none`. `site=none has:priced` finds the priced items the item search does not show from where they lie; a shop page is for the hand-priced ones among them. The rule was read on the PC site's Standard league and is applied in every Path of Exile 1 realm to the tab and the item as last fetched; a removed item lacks it",
+        what: "what the trade site's search of a seller's items shows of the item, from where it lies: `search`, shown, priced or not, or `none`, not shown — on a character, in a tab that is not public, socketed, a stack of currency alone (the bulk exchange's), or with no note in a tab named a bulk price such as `~price 1000/2 chaos`. The stash's side alone: nothing here reads a forum post, and an item a post links may be shown though its `site` is `none`. `site=none has:priced` finds the priced items the item search does not show from where they lie. The rule was read on the PC site's Standard league and is applied in every Path of Exile 1 realm to the tab and the item as last fetched; a removed item lacks it",
     },
     FieldDef {
         name: "character",

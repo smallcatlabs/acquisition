@@ -111,7 +111,7 @@
 //! `unresolved`, naming the row — never the game's by default, since that
 //! is the fall-through C++ had; when the game's statement is at least as
 //! specific, the game decides as it would against any row there. What a
-//! page does with the winner — omit what the game already prices — is the
+//! page does with the winner — omit an item whose game price wins — is the
 //! render's (C74).
 //!
 //! **League unknown.** The store carries a character the listing gave no

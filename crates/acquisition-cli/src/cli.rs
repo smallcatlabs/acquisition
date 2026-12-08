@@ -726,8 +726,9 @@ pub(crate) enum ShopCmd {
     /// Render the shop pages to stdout for pasting by hand: one
     /// link code per hand-priced item under its price's spoiler, one
     /// page spoiler labelled n of N, in pages of at most --size
-    /// characters; what the
-    /// game already prices is omitted and counted, an unobserved case is
+    /// characters; an item whose game price wins (its note, or its public
+    /// tab's name where the item and its substash carry no hand row) is
+    /// omitted and counted, an unobserved case is
     /// blocked and counted (an item in a substash, or socketed in
     /// another: the forum has no link form for it); the sync policy's
     /// coverage and freshness are reported, never enforced. A link's

@@ -24,8 +24,8 @@
 //! open question it waits on (`docs/design/trade-ground-truth.md`, Q1–Q7),
 //! and each row carries its count, so the page's omissions are the table
 //! read down. The order of the reads is the order of `cell`: what the
-//! effective price says (the game decides → omitted, since the game's
-//! own price applies and a page states no other, C81; a hand `skip`
+//! effective price says (the game's price wins → omitted, since a page
+//! states no other, C81; a hand `skip`
 //! → omitted, as the word means; a hand `no_price` → posted as its link
 //! alone under an empty title, below; nothing → off the page; unresolved
 //! → blocked, never treated as unpriced), then what a hand price carries
@@ -280,7 +280,9 @@ impl Cell {
             Cell::CharacterItem => {
                 "a hand-priced character item in a slot: `[linkItem realm= location=\"<inventoryId>\" character= x= y=]` under the price's spoiler"
             }
-            Cell::GameLists => "the game's own price applies to it, and a page states no other",
+            Cell::GameLists => {
+                "the game's price wins — its note, or its public tab's name where the item and its substash carry no hand row — and a page states no other"
+            }
             Cell::GameSkips => {
                 "the game marks it do-not-index (~skip) and the game decides; what the site makes of a forum price against a game skip is not observed"
             }

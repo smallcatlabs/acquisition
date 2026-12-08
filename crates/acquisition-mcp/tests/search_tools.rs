@@ -1068,10 +1068,7 @@ fn forty_one_tabs(base: &Path, kind: &str) {
 /// The search tool's words on a site search name the field that says
 /// what the site's item search shows of an item (`site`), the three
 /// values `fidelity` takes, and a sum as a sort value spanning every
-/// source: the re-sit's four runs found the field from "public listings"
-/// never, met `ambiguous` as a fidelity the text did not name (mcp-opus),
-/// and sorted by a sum the text did not say spans sources (cli-opus,
-/// cli-sonnet).
+/// source.
 #[test]
 fn the_search_tools_words_name_site_every_fidelity_and_a_sums_sources() {
     let mut seat = Seat::over(scratch("mcp-search"));

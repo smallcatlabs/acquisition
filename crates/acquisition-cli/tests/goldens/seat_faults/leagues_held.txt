@@ -29,7 +29,7 @@ $ acq shop render
 --- stdout
 nothing to paste for Standard: 1 item — 0 omitted; 0 blocked; 1 nothing applies
 leagues: Standard (this); also held: Allflame (1 tab, not named), Rehearsal (3 tabs, 2 characters, named), no league (1 character)
-next: `acq price set --account 'Alice#1234' item/<id> exact <amount> <tag>` prices one by hand; `acq price list --account 'Alice#1234' --realm pc --league Standard` shows what the game already prices
+next: `acq price set --account 'Alice#1234' item/<id> exact <amount> <tag>` prices one by hand; `acq price list --account 'Alice#1234' --realm pc --league Standard --effective game` lists the items the game decides, which a page leaves out
 
 $ acq tabs
 # holds "1 tabs in Standard"

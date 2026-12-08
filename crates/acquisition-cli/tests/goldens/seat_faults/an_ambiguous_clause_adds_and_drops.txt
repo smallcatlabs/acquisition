@@ -7,7 +7,7 @@ $ acq search --realm pc --trade-file -
 # holds "  clause socket_filters.links read the other way, adds (1), over the scope:"
 --- stdout
 trade   from the query JSON: ambiguous — every clause ran, 2 as the site may not read them
-        over      the items the store has fetched, priced or not — what it never fetched is the scope's: what the site's item search shows of each item is its site field, so the search is the site's and the items are yours
+        over      the items the store has fetched, priced or not — what it never fetched is the scope's: what the site's item search shows of each item is its site field
         link      none — the search names no league, and a site link is one league's: a search id names none, and the query JSON names one as `league` beside its `query`
         ambiguous socket_filters.links  whether an item with no socket meets a maximum of 0 the site has not shown: read the other way, it does · read the other way: adds 1, drops 0
         ambiguous stats.0.0             the text's other id: explicit.stat_1604736568
