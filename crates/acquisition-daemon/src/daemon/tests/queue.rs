@@ -2314,21 +2314,34 @@ fn restore_drops_probes_and_finishes_a_parent_whose_children_are_done() {
         "the probe row is gone from the table too"
     );
 }
-/// C47 (a row is input, never a reason to end the process): a finished
-/// parent whose row still carries a held result is restored without it,
-/// and never ends again. The persisted tree: a running root holding its
-/// own success, a done intermediate parent under it whose row also
-/// carries a held success, a waiting grandchild under that, and the
-/// root's own waiting child, which sleeps a minute so the root still runs
-/// when the grandchild ends. The restore keeps the done parent in memory
-/// under its running root, its outcome on disk and no held result
+/// C47 (a row is input): a held result is kept only on a running row,
+/// the one state this daemon writes one in, and a row that carries one in
+/// any other state is restored without it. Two persisted trees.
+///
+/// A finished parent whose row carries a held result: a running root
+/// holding its own success, a done intermediate parent under it whose row
+/// also carries one, a waiting grandchild under that, and the root's own
+/// waiting child, which sleeps a minute so the root still runs when the
+/// grandchild ends. The restore keeps the done parent in memory under its
+/// running root, its outcome on disk and no held result
 /// (`Entry::from_row`, read first as a component); the grandchild runs
 /// and ends, and its parent, already done, is not finished again; the
-/// root's child ends, and the root finishes over its two children. Through
-/// the door: each job's end and result read as a client reads them, the
-/// daemon answering throughout.
+/// root's child ends, and the root finishes over its two children.
+///
+/// A waiting leaf whose row carries a held result, sleeping half a
+/// minute, under a running root holding its own with another child
+/// sleeping an hour, which keeps the leaf in memory once it ends. The
+/// leaf starts, and a client cancels it while its worker runs. Read as a held result, it would tell the cancel that
+/// no worker owns the leaf, and the cancel would end it at once with its
+/// worker still to conclude; restored without one, the cancel is asked
+/// of the worker, which honours it at the job's end: the leaf ends once,
+/// cancelled, the outcome a client asks for when it cancels a job, and
+/// the log says no job was asked to end again.
+///
+/// Through the door: each job's end and result read as a client reads
+/// them, the daemon answering throughout.
 #[test]
-fn a_finished_parents_held_result_on_disk_never_ends_it_again() {
+fn a_held_result_on_a_row_that_is_not_running_is_dropped_at_the_restore() {
     let dir = TestPath::dir();
     let held = |row: JobRow| JobRow {
         deferred: Some(json!({ "outcome": "success", "payload": { "held": true } })),
@@ -2343,19 +2356,20 @@ fn a_finished_parents_held_result_on_disk_never_ends_it_again() {
         restored.deferred().is_none(),
         "a finished row's held result is dropped at the restore"
     );
+    let sleeping = |seconds: u64, row: JobRow| JobRow {
+        params: json!({ "seconds": seconds }),
+        ..row
+    };
     {
         let seed = JobDb::open(&daemon_db_path(&dir)).unwrap();
         for row in [
             held(disk_row(1, "apply", "running", None)),
             done_parent,
-            JobRow {
-                params: json!({ "seconds": 0 }),
-                ..disk_row(3, "sleep", "waiting", Some(2))
-            },
-            JobRow {
-                params: json!({ "seconds": 60 }),
-                ..disk_row(4, "sleep", "waiting", Some(1))
-            },
+            sleeping(0, disk_row(3, "sleep", "waiting", Some(2))),
+            sleeping(60, disk_row(4, "sleep", "waiting", Some(1))),
+            held(disk_row(11, "apply", "running", None)),
+            held(sleeping(30, disk_row(12, "sleep", "waiting", Some(11)))),
+            sleeping(3600, disk_row(13, "sleep", "waiting", Some(11))),
         ] {
             seed.upsert(&row).unwrap();
         }
@@ -2363,6 +2377,23 @@ fn a_finished_parents_held_result_on_disk_never_ends_it_again() {
     queue_door(&dir)
         .restore_jobs(Retention::default())
         .run(|mut door| async move {
+            door.await_job(12, |job| job.state == JobState::Running)
+                .await;
+            assert!(
+                matches!(
+                    door.request(Request::Cancel { id: 12 }).await,
+                    Response::Ack { .. }
+                ),
+                "the cancel is acknowledged"
+            );
+            let (leaf, outcome) = door.await_terminal(12).await;
+            assert_eq!(leaf.state, JobState::Cancelled, "{outcome:?}");
+            assert!(matches!(outcome, Outcome::Cancelled), "{outcome:?}");
+            match door.request(Request::Status { id: 11 }).await {
+                Response::Status { job } => assert_eq!(job.state, JobState::Running),
+                other => panic!("the leaf's root's status answered {other:?}"),
+            }
+
             let (grandchild, outcome) = door.await_terminal(3).await;
             assert_eq!(grandchild.state, JobState::Done, "{outcome:?}");
             match door.request(Request::Status { id: 1 }).await {
@@ -2385,10 +2416,22 @@ fn a_finished_parents_held_result_on_disk_never_ends_it_again() {
                 panic!("{outcome:?}")
             };
             assert_eq!(payload["children"]["done"], json!(2), "{payload}");
+            // a minute on, past the leaf's half-minute sleep, its root
+            // still running: the leaf ended once, cancelled
+            match door.request(Request::Status { id: 11 }).await {
+                Response::Status { job } => assert_eq!(job.state, JobState::Running),
+                other => panic!("the leaf's root's status answered {other:?}"),
+            }
+            match door.request(Request::Result { id: 12 }).await {
+                Response::Result { outcome, .. } => {
+                    assert!(matches!(outcome, Outcome::Cancelled), "{outcome:?}")
+                }
+                other => panic!("the leaf's result answered {other:?}"),
+            }
+            let log = door.log_text();
+            assert!(!log.contains("asked to end again"), "{log}");
             door.finish().await;
         });
-    let row = on_disk(&dir, 2).expect("the done parent's row");
-    assert_eq!(row.job.state, "done", "never written again");
 }
 
 /// C6 (a failed queue write is sticky, the restore's delete
@@ -2477,7 +2520,8 @@ async fn a_failed_queue_write_refuses_new_jobs_and_stops_dispatch() {
 /// trips the sticky failure; the job then concludes, its own row's write
 /// landing, and memory keeps it with its outcome. Once the table is
 /// broken and could not answer, memory answers the job's result whole
-/// through the request handler. A component test: the conclusions are
+/// through the request handler, a second end asked in between changing
+/// nothing of it. A component test: the conclusions are
 /// fabricated (`start_and_finish`), and what memory keeps has no
 /// boundary read.
 #[tokio::test]
@@ -2512,6 +2556,8 @@ async fn a_job_concluded_after_a_failed_queue_write_stays_in_memory() {
     };
     assert_eq!(info.state, JobState::Done, "concluded");
     assert!(info.times.finished_at.is_some(), "{info:?}");
+    // a second end of it changes nothing of what memory holds
+    daemon.finish(id, Outcome::Cancelled);
     break_queue(&db);
     let answer = daemon
         .handle_request(Request::Result { id }, &mut None)
@@ -2598,17 +2644,20 @@ async fn an_outcome_with_no_json_form_is_a_failed_queue_write() {
     finish_harness(None, &log);
 }
 
-/// A job whose outcome is on disk alone has ended, and nothing of it
-/// changes after: a write of it, which would replace the stored outcome
-/// with none, ends the process (C134), never a skipped write called
-/// landed. A component test: no path of the daemon writes such a job, so
-/// the test asks for the write itself, of a finished child its live tree
-/// keeps in memory.
+/// A second end changes nothing, and nor does a write of a job whose
+/// outcome is on disk alone: its first outcome and its row stand, nothing
+/// is written, and the log says each, naming the job and what was
+/// asked; no panic, as a queue row is the next lifetime's input
+/// (C47). A finished child its live tree keeps in memory, its outcome on
+/// disk, has its row frozen, so a write of it would fail and trip the
+/// sticky failure; it is then ended again and its row written again, and
+/// its result, read through the request handler, is the first, whole. A
+/// component test: no path of the daemon ends an ended job or writes one
+/// whose outcome is on disk, so the test asks for each itself.
 #[tokio::test]
-#[should_panic(expected = "nothing of a job changes after its end")]
-async fn a_write_over_a_stored_outcome_ends_the_process() {
+async fn a_second_end_and_a_second_write_change_nothing() {
     let db = test_db_path();
-    let (daemon, _log) = persisting_daemon(&db);
+    let (daemon, log) = persisting_daemon(&db);
     let parent = daemon
         .submit("sleep".into(), json!({}), 0, "t".into(), None)
         .unwrap();
@@ -2619,10 +2668,53 @@ async fn a_write_over_a_stored_outcome_ends_the_process() {
         assert!(daemon.persist(entry));
     }
     let child = daemon.submit_child(parent, "sleep", json!({})).unwrap();
-    daemon.start_and_finish(child, Outcome::Success { payload: json!({}) });
-    let mut s = daemon.shared.lock().unwrap();
-    let entry = s.jobs.get_mut(&child).expect("its tree is live");
-    daemon.persist(entry);
+    daemon.start_and_finish(
+        child,
+        Outcome::Success {
+            payload: json!({ "ended": "once" }),
+        },
+    );
+    let first = daemon
+        .handle_request(Request::Result { id: child }, &mut None)
+        .await;
+    let Response::Result { outcome, .. } = &first else {
+        panic!("{first:?}")
+    };
+    assert_eq!(
+        serde_json::to_value(outcome).unwrap(),
+        json!({ "outcome": "success", "payload": { "ended": "once" } }),
+        "the first end's outcome"
+    );
+    freeze_queue_row(&db, child);
+    daemon.finish(child, Outcome::Cancelled);
+    {
+        let mut s = daemon.shared.lock().unwrap();
+        let entry = s.jobs.get_mut(&child).expect("its tree is live");
+        assert!(!daemon.persist(entry), "no write landed");
+    }
+    assert_eq!(daemon.queue_failed(), None, "nothing was written");
+    let again = daemon
+        .handle_request(Request::Result { id: child }, &mut None)
+        .await;
+    assert_eq!(
+        serde_json::to_value(again).unwrap(),
+        serde_json::to_value(first).unwrap(),
+        "the first result, whole"
+    );
+    let text = std::fs::read_to_string(&*log).unwrap();
+    for line in [
+        format!(
+            "job {child} has ended done and was asked to end again as cancelled; nothing is \
+             changed: its first outcome and its row stand"
+        ),
+        format!(
+            "job {child} has ended done and a write of its row was asked for; nothing is \
+             written: its first outcome and its row stand"
+        ),
+    ] {
+        assert!(text.contains(&line), "{line}\n{text}");
+    }
+    finish_harness(None, &log);
 }
 
 /// Make every later write of job `id`'s row fail, the row left readable
@@ -2939,6 +3031,13 @@ fn c6_the_queue_file_failing_through_the_door() {
 /// readable intermediate parent over a "paused" child and a waiting one,
 /// under a root with a waiting child of its own. And one standalone row
 /// in "paused", which no restore loads.
+///
+/// So is a held result whose row gives it one that cannot be used: a
+/// parent holding a success whose payload is no object, which has no
+/// place for its tally, and a parent holding a failure whose own tally
+/// counts as many done as a count can hold, each over one done child.
+/// Each fails as holding a row this daemon cannot read, naming itself,
+/// with the tally memory built, and the daemon answers on.
 #[test]
 fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole() {
     let dir = TestPath::dir();
@@ -2983,6 +3082,20 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
             held(52, Some(51)),
             disk_row(54, "sleep", "waiting", Some(52)),
             disk_row(55, "sleep", "waiting", Some(51)),
+            JobRow {
+                deferred: Some(json!({ "outcome": "success", "payload": 7 })),
+                ..disk_row(61, "apply", "running", None)
+            },
+            disk_row(62, "sleep", "done", Some(61)),
+            JobRow {
+                deferred: Some(json!({
+                    "outcome": "failure",
+                    "error": "held",
+                    "children": { "done": u64::MAX, "failed": 0, "cancelled": 0, "failed_ids": [] },
+                })),
+                ..disk_row(71, "apply", "running", None)
+            },
+            disk_row(72, "sleep", "done", Some(71)),
         ]
         .iter()
         .chain(&unreadable)
@@ -3083,6 +3196,25 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                     "parent {parent}: {outcome:?}"
                 );
             }
+            // a held result its row gives that cannot be used: the parent
+            // fails as holding a row this daemon cannot read
+            for parent in [61, 71] {
+                let (info, outcome) = door.await_terminal(parent).await;
+                assert_eq!(info.state, JobState::Failed, "parent {parent}: {outcome:?}");
+                assert_eq!(
+                    serde_json::to_value(&outcome).unwrap(),
+                    json!({
+                        "outcome": "failure",
+                        "error": format!(
+                            "its tree holds job {parent}, whose stored row this daemon cannot \
+                             read; the build that wrote it can read it"
+                        ),
+                        "kind": "internal",
+                        "children": { "done": 1, "failed": 0, "cancelled": 0, "failed_ids": [] },
+                    }),
+                    "parent {parent}"
+                );
+            }
             // A leaf is never picked; a parent holding its failure is
             // restored running, and its event says so, as every held
             // parent's does, and is never picked either: none has a
@@ -3119,11 +3251,13 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
             ids.sort_unstable();
             assert_eq!(
                 ids,
-                [11, 14, 15, 21, 23, 31, 33, 34, 41, 51, 52, 54, 55],
+                [
+                    11, 14, 15, 21, 23, 31, 33, 34, 41, 51, 52, 54, 55, 61, 62, 71, 72
+                ],
                 "{jobs:?}"
             );
-            assert_eq!(counts.total, 13, "{counts:?}");
-            assert_eq!(counts.failed, 12, "{counts:?}");
+            assert_eq!(counts.total, 17, "{counts:?}");
+            assert_eq!(counts.failed, 14, "{counts:?}");
             assert_eq!(counts.cancelled, 1, "{counts:?}");
             door.finish().await;
         });

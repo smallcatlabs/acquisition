@@ -174,9 +174,9 @@ impl Entry {
     }
 
     /// C165: the finish this state makes true, set once when the job is
-    /// terminal and never moved after. [`Daemon::persist`] calls it before
-    /// every write, so memory and the row agree. The submission is set at
-    /// submit, the start by [`Self::start`].
+    /// terminal and never moved after. [`Entry::row`] calls it before
+    /// every row it gives, so memory and the row agree. The submission is
+    /// set at submit, the start by [`Self::start`].
     pub(super) fn stamp(&mut self, now: i64) {
         if self.info.state.is_terminal() {
             self.info.times.finished_at.get_or_insert(now);
@@ -190,16 +190,26 @@ impl Entry {
     /// written without it would be called landed, and the outcome then
     /// dropped from memory with no copy anywhere.
     ///
-    /// A job whose outcome is on disk alone has ended, and nothing of a
-    /// job changes after its end: a write of it would replace the stored
-    /// outcome with none, so asking for its row is a broken internal
-    /// invariant, and the process ends (C134).
-    pub(super) fn row(&self, now: i64) -> Result<JobRow, serde_json::Error> {
+    /// `None` for a job whose outcome is on disk alone, nothing of it
+    /// changed: it has ended, its row is its record, and a row from
+    /// memory would replace the stored outcome with none
+    /// ([`Daemon::persist`] writes nothing for it). Any other is stamped
+    /// first ([`Entry::stamp`]).
+    pub(super) fn row(&mut self, now: i64) -> Option<Result<JobRow, serde_json::Error>> {
+        if matches!(self.outcome, Kept::OnDisk) {
+            return None;
+        }
+        self.stamp(now);
+        Some(self.stamped_row(now))
+    }
+
+    /// [`Entry::row`]'s row once the job is stamped, its outcome the one
+    /// memory holds, if any.
+    fn stamped_row(&self, now: i64) -> Result<JobRow, serde_json::Error> {
         let json = |o: &Outcome| self.to_json(o);
         let outcome = match &self.outcome {
-            Kept::Nothing => None,
             Kept::Held(outcome) => Some(json(outcome)?),
-            Kept::OnDisk => over_a_stored_outcome(self.info.id),
+            Kept::Nothing | Kept::OnDisk => None,
         };
         Ok(JobRow {
             id: self.info.id,
@@ -248,12 +258,13 @@ impl Entry {
     /// reads. What a restart does with `running` (re-queue) or `probe`
     /// (drop), and with the outcome, is decided by the caller; this is the
     /// plain mapping. The entry keeps no outcome: a finished row's is on
-    /// disk, which is where it was read from. Only an open job keeps a
-    /// held result (`deferred`): a finished row's is dropped, since a
-    /// held result is what lets `maybe_finish_parent` finish a parent,
-    /// and a row must never make a finished job end again (C47: a row is
-    /// input, and the panic that guards a stored outcome would be a crash
-    /// loop).
+    /// disk, which is where it was read from. A held result (`deferred`)
+    /// is kept only on a running row, the one state this daemon writes
+    /// one in (`conclude`, and the restore's holds), and dropped from any
+    /// other: a held result on a running job is what tells a cancel that
+    /// no worker owns it, and what lets `maybe_finish_parent` finish a
+    /// parent, so a row must not claim it for a job the dispatcher may
+    /// pick or one that has ended (C47: a row is input).
     pub(super) fn from_row(row: JobRow) -> Option<(Entry, Option<Outcome>)> {
         let state = job_state(&row.state)?;
         let outcome = |v: Option<Value>| v.and_then(|v| serde_json::from_value(v).ok());
@@ -284,26 +295,16 @@ impl Entry {
             },
             outcome: kept,
             cancel_requested: row.cancel_requested,
-            deferred: if state.is_terminal() {
-                None
-            } else {
+            deferred: if state == JobState::Running {
                 outcome(row.deferred)
+            } else {
+                None
             },
             #[cfg(test)]
             unwritable: false,
         };
         Some((entry, stored))
     }
-}
-
-/// C134: a write over a stored outcome, which would erase it: a broken
-/// internal invariant, never a skipped write called landed.
-fn over_a_stored_outcome(id: JobId) -> ! {
-    panic!(
-        "job {id} ended and its outcome is on disk alone, but a change of it was asked for: \
-         nothing of a job changes after its end, and a write would replace the stored outcome \
-         with none"
-    )
 }
 
 impl Daemon {
@@ -322,13 +323,28 @@ impl Daemon {
     /// otherwise stays, memory answering for it ([`Kept`]); the concluded
     /// tree leaves memory (`evict_tree`). What must happen after the lock,
     /// the event and the parent's tally (C23), is returned for the caller
-    /// ([`Self::after_end`]). `None` for a job memory does not hold. A job
-    /// whose outcome is on disk alone has ended already, and ending it
-    /// again would write over that outcome: the process ends (C134).
+    /// ([`Self::after_end`]). `None` for a job memory does not hold, and
+    /// for one that has ended: a second end changes nothing, its first
+    /// outcome and its row standing as they are, nothing written and
+    /// nothing returned to tell, and the log and the dashboard's recent
+    /// errors say so. It is no panic: a queue row is the next lifetime's
+    /// input, and no row may end the process (C47).
     pub(super) fn end(&self, s: &mut Shared, id: JobId, outcome: Outcome) -> Option<Ended> {
         let entry = s.jobs.get_mut(&id)?;
-        if matches!(entry.outcome, Kept::OnDisk) {
-            over_a_stored_outcome(id);
+        let state_of = |outcome: &Outcome| match outcome {
+            Outcome::Success { .. } => JobState::Done,
+            Outcome::Failure { .. } => JobState::Failed,
+            Outcome::Cancelled => JobState::Cancelled,
+        };
+        if entry.info.state.is_terminal() {
+            let message = format!(
+                "job {id} has ended {} and was asked to end again as {}; nothing is changed: its first outcome and its row stand",
+                entry.info.state,
+                state_of(&outcome)
+            );
+            self.keep_error(s, &message);
+            self.log(&message);
+            return None;
         }
         self.mark_activity(self.choke.now());
         let outcome = if entry.cancel_requested {
@@ -336,11 +352,7 @@ impl Daemon {
         } else {
             outcome
         };
-        entry.info.state = match &outcome {
-            Outcome::Success { .. } => JobState::Done,
-            Outcome::Failure { .. } => JobState::Failed,
-            Outcome::Cancelled => JobState::Cancelled,
-        };
+        entry.info.state = state_of(&outcome);
         entry.outcome = Kept::Held(outcome);
         let landed = self.persist(entry);
         if landed && self.queue_failed().is_none() {

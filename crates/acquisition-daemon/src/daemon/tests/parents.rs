@@ -237,8 +237,9 @@ fn a_finished_child_of_a_running_apply_gives_its_result_before_and_after_the_app
 /// and stays in memory under the live root, its outcome on disk; it is
 /// then given a held result, which no path of the daemon leaves on an
 /// ended job (a restored row's is dropped), and asked to finish. It stays
-/// as it ended, its result its first. A component test: the held result
-/// on an ended job is fabricated.
+/// as it ended, its result its first, and it is not asked to end again,
+/// which would change nothing but say so in the log (`Daemon::end`). A
+/// component test: the held result on an ended job is fabricated.
 #[tokio::test]
 async fn a_finished_parent_is_never_finished_again() {
     let (daemon, log) = test_daemon(Boundary::Function, refused(), Arc::new(ParkingClock::new()));
@@ -280,6 +281,11 @@ async fn a_finished_parent_is_never_finished_again() {
         serde_json::to_value(&again).unwrap(),
         serde_json::to_value(&first).unwrap(),
         "the parent as it first ended"
+    );
+    let text = std::fs::read_to_string(&*log).unwrap();
+    assert!(
+        !text.contains("asked to end again"),
+        "the parent is not asked to end again: {text}"
     );
     finish_harness(None, &log);
 }

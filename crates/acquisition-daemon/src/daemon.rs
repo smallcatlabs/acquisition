@@ -1652,14 +1652,19 @@ impl Daemon {
     /// Log an error and keep it in the dashboard's recent-errors ring.
     fn note_error(&self, msg: &str) {
         {
-            let now = self.choke.now();
             let mut s = self.shared.lock().unwrap();
-            if s.errors.len() >= ERROR_HISTORY {
-                s.errors.pop_front();
-            }
-            s.errors.push_back((now, msg.to_string()));
+            self.keep_error(&mut s, msg);
         }
         self.log(msg);
+    }
+
+    /// [`Self::note_error`]'s ring, for a caller already under `shared`,
+    /// which logs the error itself.
+    fn keep_error(&self, s: &mut Shared, msg: &str) {
+        if s.errors.len() >= ERROR_HISTORY {
+            s.errors.pop_front();
+        }
+        s.errors.push_back((self.choke.now(), msg.to_string()));
     }
 
     fn rails(&self) -> &Arc<Rails> {

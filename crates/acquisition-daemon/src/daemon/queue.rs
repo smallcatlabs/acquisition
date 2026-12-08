@@ -228,10 +228,19 @@ impl Daemon {
     /// loudly at the next submit): disk has diverged from memory, so no
     /// new work may be taken. An outcome with no JSON form is such a
     /// write, failed before the table is reached ([`Entry::row`]).
+    /// A job whose outcome is on disk alone has ended, and its row is its
+    /// record: a write of it changes nothing, writes nothing and trips
+    /// nothing, and the log says so; `false`, as no write landed.
     pub(super) fn persist(&self, entry: &mut Entry) -> bool {
-        entry.stamp(self.unix_now());
-        let written = entry
-            .row(self.unix_now())
+        let Some(row) = entry.row(self.unix_now()) else {
+            self.log(&format!(
+                "job {} has ended {} and a write of its row was asked for; nothing is written: its first outcome and its row stand",
+                entry.info().id,
+                entry.info().state
+            ));
+            return false;
+        };
+        let written = row
             .map_err(|e| anyhow::Error::new(e).context("an outcome it holds has no JSON form"))
             .and_then(|row| self.jobs_db.lock().unwrap().upsert(&row));
         match written {

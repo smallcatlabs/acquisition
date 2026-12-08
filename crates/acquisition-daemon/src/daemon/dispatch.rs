@@ -42,6 +42,57 @@ pub(super) fn may_requeue_429(retries: u32, cancel_requested: bool) -> bool {
     retries < MAX_429_RETRIES && !cancel_requested
 }
 
+/// C23: a parent's held success with its children's tally added to its
+/// payload, as a success carries it. C47: the held result is read from a
+/// running parent's row at a restore, and a payload that is no object
+/// (nor null, which becomes one) has no place for the tally: the parent
+/// fails as holding a row this daemon cannot read
+/// ([`unreadable_held_result`]), never a panic at every start.
+fn success_with_tally(pid: JobId, mut payload: Value, tally: Children) -> Outcome {
+    if payload.is_null() {
+        payload = json!({});
+    }
+    match payload.as_object_mut() {
+        Some(fields) => {
+            fields.insert("children".into(), json!(tally));
+            Outcome::Success { payload }
+        }
+        None => unreadable_held_result(pid, tally),
+    }
+}
+
+/// C23: a held failure's own tally (the restore's unreadable children)
+/// added to memory's; `false`, `tally` unchanged, where a count would
+/// pass what a count can hold, which only a row can give (C47).
+fn add_held(tally: &mut Children, held: Children) -> bool {
+    let (Some(done), Some(failed), Some(cancelled)) = (
+        tally.done.checked_add(held.done),
+        tally.failed.checked_add(held.failed),
+        tally.cancelled.checked_add(held.cancelled),
+    ) else {
+        return false;
+    };
+    (tally.done, tally.failed, tally.cancelled) = (done, failed, cancelled);
+    tally.failed_ids.extend(held.failed_ids);
+    tally.failed_ids.sort_unstable();
+    true
+}
+
+/// C47: parent `pid`'s held result, as its row gave it, cannot be read
+/// by this daemon: the parent fails as a row this daemon cannot read
+/// does, in the words the restore gives a tree holding one, with the
+/// tally memory built (C23).
+fn unreadable_held_result(pid: JobId, tally: Children) -> Outcome {
+    Outcome::Failure {
+        error: format!(
+            "its tree holds job {pid}, whose stored row this daemon cannot read; the build that wrote it can read it"
+        ),
+        kind: Some(FailureKind::Internal),
+        children: Some(tally),
+        payload: None,
+    }
+}
+
 impl Daemon {
     // ---- dispatcher -----------------------------------------------------
 
@@ -366,9 +417,12 @@ impl Daemon {
 
     /// If `pid` is waiting on children and none are left running, finish it
     /// with its held-back result plus a summary of what the children did.
-    /// Only an open parent is finished: one that has ended never ends
-    /// again, whatever it holds (`Entry::from_row` drops a finished row's
-    /// held result, and a row is never a reason to end a finished job).
+    /// Only an open parent is finished: one that has ended is not ended
+    /// again, whatever it holds (`Entry::from_row` keeps a held result on
+    /// a running row alone, and `Daemon::end` changes nothing of an ended
+    /// job). The held result and its tally are read before they are used
+    /// (`success_with_tally`, `add_held`): a running parent's row gives
+    /// them at a restore (C47).
     pub(super) fn maybe_finish_parent(&self, pid: JobId) {
         let final_outcome = {
             let mut s = self.shared.lock().unwrap();
@@ -413,9 +467,8 @@ impl Daemon {
             // sentence kept for a reader; a success carries it in its
             // payload, as it always has.
             match deferred {
-                Outcome::Success { mut payload } if failed == 0 && cancelled == 0 => {
-                    payload["children"] = json!(tally);
-                    Outcome::Success { payload }
+                Outcome::Success { payload } if failed == 0 && cancelled == 0 => {
+                    success_with_tally(pid, payload, tally)
                 }
                 // Cancelled children mean the work was not completed; a
                 // parent must not call that success.
@@ -452,18 +505,15 @@ impl Daemon {
                     ..
                 } => {
                     let mut tally = tally;
-                    if let Some(held) = held {
-                        tally.done += held.done;
-                        tally.failed += held.failed;
-                        tally.cancelled += held.cancelled;
-                        tally.failed_ids.extend(held.failed_ids);
-                        tally.failed_ids.sort_unstable();
-                    }
-                    Outcome::Failure {
-                        error,
-                        kind,
-                        children: Some(tally),
-                        payload: None,
+                    if held.is_none_or(|held| add_held(&mut tally, held)) {
+                        Outcome::Failure {
+                            error,
+                            kind,
+                            children: Some(tally),
+                            payload: None,
+                        }
+                    } else {
+                        unreadable_held_result(pid, tally)
                     }
                 }
                 Outcome::Cancelled => Outcome::Cancelled,
