@@ -1,0 +1,9 @@
+# golden daemon_stalled/a_stop_the_daemon_acknowledged_and_did_not_go: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
+
+$ acq daemon stop
+# holds "acknowledged a stop but did not confirm its exit within 0s, so it may still be running: `acq daemon status` says whether it is"
+# holds "logged out with it: alice — not in the keyring"
+--- stderr
+the daemon (pid <pid>) acknowledged a stop but did not confirm its exit within 0s, so it may still be running: `acq daemon status` says whether it is
+logged out with it: alice — not in the keyring, so the session lived in that daemon alone; `acq auth` logs in again
+--- exit 1

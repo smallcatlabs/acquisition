@@ -725,7 +725,7 @@ async fn c85_a_client_identifies_and_stops_a_foreign_daemon_across_a_contract_mi
     };
     assert!(err.contains("another contract"), "{err}");
 
-    let stopped = Client::stop_any().await.expect("stop").expect("a daemon");
+    let (stopped, _) = Client::stop_any().await.expect("stop").expect("a daemon");
     assert_eq!(stopped.pid(), 4242);
     peer.abort();
     let _ = peer.await;
@@ -801,7 +801,7 @@ async fn c83_a_daemon_on_another_world_is_refused_and_never_replaced() {
         client.daemon()
     );
     drop(client);
-    let stopped = Client::stop_any().await.expect("stop").expect("a daemon");
+    let (stopped, _) = Client::stop_any().await.expect("stop").expect("a daemon");
     assert_eq!(stopped.pid(), pid);
     daemon.wait_exit(HANG);
     assert!(
@@ -854,7 +854,7 @@ async fn c83_a_daemon_on_another_world_is_refused_and_never_replaced() {
         "{err:?}"
     );
     assert!(err.to_string().contains("never replaces it"), "{err}");
-    let stopped = Client::stop_any().await.expect("stop").expect("a daemon");
+    let (stopped, _) = Client::stop_any().await.expect("stop").expect("a daemon");
     assert_eq!(stopped.pid(), 4242);
     peer.abort();
     let _ = peer.await;
@@ -1113,7 +1113,7 @@ async fn c147_a_daemon_the_door_spawned_is_reaped_when_it_exits() {
     assert!(client.spawned(), "the door started the daemon");
     let pid = client.daemon().pid();
     drop(client);
-    let stopped = Client::stop_any().await.expect("stop").expect("a daemon");
+    let (stopped, _) = Client::stop_any().await.expect("stop").expect("a daemon");
     assert_eq!(stopped.pid(), pid);
     // A zombie still answers `ps` (state Z); a reaped process does not.
     let mut seen = String::new();
@@ -1407,7 +1407,7 @@ async fn c85_a_subscriber_sees_the_disconnect_and_subscribes_and_snapshots_again
         }
     }
 
-    let stopped = Client::stop_any().await.expect("stop").expect("a daemon");
+    let (stopped, _) = Client::stop_any().await.expect("stop").expect("a daemon");
     assert_eq!(stopped.pid(), daemon.id());
     daemon.wait_exit(HANG);
     let end = tokio::time::timeout(HANG, subscription.next())

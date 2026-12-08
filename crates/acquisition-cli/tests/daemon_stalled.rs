@@ -1,29 +1,27 @@
-//! The adapter's part (C122): `acq daemon status` against a daemon
-//! that answers the handshake and then never its status. Its own binary:
-//! the test sets the process environment (`session`), which the one
-//! binary of modules must not (`tools/arch-check.sh`, the layout rule).
-//! The bound itself is the client crate's (`contract.rs`, forced at
-//! zero); here the expiry is forced by a peer that never answers.
+//! The adapter's part (C122) against a peer that replays a real
+//! daemon's hello: `acq daemon status` against one that then never
+//! answers its status, and `acq daemon stop` against one that
+//! acknowledges the stop and lingers, or goes. Its own binary: the tests
+//! set the process environment (`session`), which the one binary of
+//! modules must not (`tools/arch-check.sh`, the layout rule). The
+//! bounds themselves are the client crate's (`contract.rs` and
+//! `client.rs`, forced at zero); here each expiry is forced by a peer.
 
 mod harness;
 
-use harness::command;
-use serde_json::Value;
+use std::path::PathBuf;
 
-/// `acq daemon status` against the stalled peer exits non-zero
-/// with the client's refusal on stderr, naming the daemon's pid and the
-/// kill line. The bound is the client crate's (`contract.rs`, forced at
-/// zero); here the expiry is forced by a peer that never answers, under
-/// `ACQ_HELLO_WITHIN=1` on the command, and no wall-clock bound is
-/// asserted. The peer replays the hello a real daemon of this world
-/// gave, as the verbs crate's diagnosis pin does.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_daemon_that_answers_hello_and_not_its_status_is_refused_naming_its_pid() {
+use harness::{Transcript, command, golden};
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
+
+/// The hello a real daemon of this session's world gave, as a line to
+/// replay, its pid, and the world's socket, that daemon stopped and its
+/// socket free for a peer to bind.
+async fn replayed_hello(s: &harness::Session) -> (String, u64, PathBuf) {
     use acquisition_store::world::World;
-    use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 
-    let s = harness::session("stalled");
-    let daemon = harness::start_daemon_in_process(&s, &harness::acqd_built()).await;
+    let daemon = harness::start_daemon_in_process(s, &harness::acqd_built()).await;
     let world = World::observe().unwrap();
     let socket = world.socket_path().unwrap();
     let hello = {
@@ -50,6 +48,20 @@ async fn a_daemon_that_answers_hello_and_not_its_status_is_refused_naming_its_pi
         .as_u64()
         .expect("the daemon's pid");
     drop(daemon);
+    (reply, pid, socket)
+}
+
+/// `acq daemon status` against the stalled peer exits non-zero
+/// with the client's refusal on stderr, naming the daemon's pid and the
+/// kill line. The bound is the client crate's (`contract.rs`, forced at
+/// zero); here the expiry is forced by a peer that never answers, under
+/// `ACQ_HELLO_WITHIN=1` on the command, and no wall-clock bound is
+/// asserted. The peer replays the hello a real daemon of this world
+/// gave, as the verbs crate's diagnosis pin does.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_daemon_that_answers_hello_and_not_its_status_is_refused_naming_its_pid() {
+    let s = harness::session("stalled");
+    let (reply, pid, socket) = replayed_hello(&s).await;
 
     let mut listener = acquisition_client::endpoint::Listener::bind(&socket).unwrap();
     let peer = tokio::spawn(async move {
@@ -97,4 +109,141 @@ async fn a_daemon_that_answers_hello_and_not_its_status_is_refused_naming_its_pi
         "{shown}"
     );
     assert!(out.stdout.is_empty(), "{out:?}");
+}
+
+/// What the peer does once it has acknowledged a stop.
+#[derive(Clone, Copy)]
+enum OnStop {
+    /// Holds the connection and its endpoint while the client does: a
+    /// daemon that may still be running.
+    Linger,
+    /// Removes its endpoint and ends the connection: a daemon gone.
+    Go,
+}
+
+/// A peer on `socket` that answers each connection's hello with `reply`,
+/// a stop with `stopping` and then does as `on_stop` says, and any other
+/// request with a session status naming `alice`, whose session is not in
+/// the keyring (`daemon stop` asks the sessions before it stops). Gone,
+/// it removes its endpoint and the task ends.
+fn stopping_peer(socket: PathBuf, reply: String, on_stop: OnStop) -> tokio::task::JoinHandle<()> {
+    let auth = json!({
+        "resp": "auth",
+        "logged_in": true,
+        "pending": false,
+        "username": "alice",
+        "uuid": "uuid-alice",
+        "access_expires_in_seconds": 3500,
+        "keyring": "off",
+        "provider": "mock",
+        "accounts": [{
+            "uuid": "uuid-alice",
+            "username": "alice",
+            "access_expires_in_seconds": 3500,
+            "keyring": "off",
+        }],
+    });
+    let auth = format!("{auth}\n");
+    let gone = std::sync::Arc::new(tokio::sync::Notify::new());
+    tokio::spawn(async move {
+        let mut listener = acquisition_client::endpoint::Listener::bind(&socket).unwrap();
+        loop {
+            let stream = tokio::select! {
+                accepted = listener.accept() => accepted.unwrap(),
+                () = gone.notified() => break,
+            };
+            let (reply, auth, gone) = (reply.clone(), auth.clone(), gone.clone());
+            tokio::spawn(async move {
+                let (read, mut write) = tokio::io::split(stream);
+                let mut lines = BufReader::new(read).lines();
+                let Ok(Some(_hello)) = lines.next_line().await else {
+                    return;
+                };
+                write.write_all(reply.as_bytes()).await.unwrap();
+                while let Ok(Some(line)) = lines.next_line().await {
+                    if !line.contains("\"daemon_stop\"") {
+                        write.write_all(auth.as_bytes()).await.unwrap();
+                        continue;
+                    }
+                    write.write_all(b"{\"resp\":\"stopping\"}\n").await.unwrap();
+                    match on_stop {
+                        // Held until the client ends it, so no instance
+                        // of the name outlives the command (on Windows a
+                        // name is listed while one is open).
+                        OnStop::Linger => while let Ok(Some(_)) = lines.next_line().await {},
+                        // The connection ends as this task does; the
+                        // endpoint goes with the listener.
+                        OnStop::Go => gone.notify_one(),
+                    }
+                    return;
+                }
+            });
+        }
+        drop(listener);
+        #[cfg(unix)]
+        let _ = std::fs::remove_file(&socket);
+    })
+}
+
+/// C144 with C137: `acq daemon stop` against a daemon that acknowledges
+/// the stop and lingers past the stop's bound, the bound forced at zero
+/// (`ACQ_STOP_WITHIN=0`), says on stderr that the daemon may still be
+/// running, in the replace path's clause, with the command that tells
+/// whether it is, then the login that ended with it; and exits 1, its
+/// `--json` document saying `exit_confirmed: false` beside `stopped:
+/// true`. The same stop seen gone, under the isolation list's bound,
+/// exits 0 with `exit_confirmed: true`. No wall-clock bound is asserted:
+/// the peer decides which.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stop_the_daemon_acknowledged_and_did_not_go_says_so_and_exits_1() {
+    let s = harness::session("stop-unseen");
+    let (reply, pid, socket) = replayed_hello(&s).await;
+
+    let peer = stopping_peer(socket.clone(), reply.clone(), OnStop::Linger);
+    let base = s.base.clone();
+    let (t, json_out) = tokio::task::spawn_blocking(move || {
+        let mut t = Transcript::new(&base).knob("ACQ_STOP_WITHIN", Some("0"));
+        let out = t.run(
+            &["daemon", "stop"],
+            &[
+                "acknowledged a stop but did not confirm its exit within 0s, so it may still be running: `acq daemon status` says whether it is",
+                "logged out with it: alice — not in the keyring",
+            ],
+        );
+        // The pid is the golden's placeholder; the daemon it names is the
+        // one that acknowledged.
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(said.starts_with(&format!("the daemon (pid {pid}) ")), "{said}");
+        let json_out = command(&base, &["daemon", "stop", "--json"])
+            .env("ACQ_STOP_WITHIN", "0")
+            .output()
+            .expect("spawning acq");
+        (t, json_out)
+    })
+    .await
+    .unwrap();
+    golden(file!(), "a_stop_the_daemon_acknowledged_and_did_not_go", &t);
+    assert_eq!(json_out.status.code(), Some(1), "{json_out:?}");
+    let doc = harness::sole_json(&json_out);
+    assert_eq!(doc["stopped"], json!(true), "{doc}");
+    assert_eq!(doc["exit_confirmed"], json!(false), "{doc}");
+    assert_eq!(doc["pid"], json!(pid), "{doc}");
+    assert_eq!(doc["sessions_ended"], json!(["alice"]), "{doc}");
+    peer.abort();
+    let _ = peer.await;
+
+    let peer = stopping_peer(socket, reply, OnStop::Go);
+    let base = s.base.clone();
+    let gone = tokio::task::spawn_blocking(move || {
+        command(&base, &["daemon", "stop", "--json"])
+            .output()
+            .expect("spawning acq")
+    })
+    .await
+    .unwrap();
+    let _ = peer.await;
+    assert_eq!(gone.status.code(), Some(0), "{gone:?}");
+    let doc = harness::sole_json(&gone);
+    assert_eq!(doc["stopped"], json!(true), "{doc}");
+    assert_eq!(doc["exit_confirmed"], json!(true), "{doc}");
 }

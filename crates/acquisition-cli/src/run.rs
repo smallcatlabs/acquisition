@@ -5,7 +5,7 @@
 //!
 //! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 
-use acquisition_client::client::{Client, DaemonError, Observed};
+use acquisition_client::client::{Client, DaemonError, Observed, Stopped, unconfirmed_exit};
 use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{ErrorKind, KeyringOutcome, Request, Response};
 use acquisition_protocol::realm::Realm;
@@ -802,12 +802,25 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 // Stops this build's daemon or any other (C10): stopping is
                 // how a mismatch is resolved by hand.
                 match Client::stop_any_at(&cx.frontend.root).await? {
-                    Some(found) => {
+                    Some((found, stopped)) => {
+                        // C144, no success not earned: a stop the daemon
+                        // acknowledged and this client did not see through
+                        // is said as such, in the replace path's words, and
+                        // fails the command.
+                        let confirmed = stopped == Stopped::Gone;
+                        let logged_out = (!ended.is_empty()).then(|| {
+                            format!(
+                                "logged out with it: {} — not in the keyring, so the session \
+                                 lived in that daemon alone; `acq auth` logs in again",
+                                ended.join(", ")
+                            )
+                        });
                         if cli.json {
                             println!(
                                 "{}",
                                 json!({
                                     "stopped": true,
+                                    "exit_confirmed": confirmed,
                                     "pid": found.pid(),
                                     "version": found.version(),
                                     "provider": found.provider(),
@@ -816,17 +829,29 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                                     "sessions_ended": ended,
                                 })
                             );
+                        } else if !confirmed {
+                            let daemon = if found.is_ours() {
+                                format!("the daemon (pid {})", found.pid())
+                            } else {
+                                found.to_string()
+                            };
+                            eprintln!(
+                                "{daemon} {}: `acq daemon status` says whether it is",
+                                unconfirmed_exit()
+                            );
+                            if let Some(line) = &logged_out {
+                                eprintln!("{line}");
+                            }
                         } else if found.is_ours() {
                             println!("daemon stopped (pid {})", found.pid());
-                            if !ended.is_empty() {
-                                println!(
-                                    "logged out with it: {} — not in the keyring, so the session \
-                                     lived in that daemon alone; `acq auth` logs in again",
-                                    ended.join(", ")
-                                );
+                            if let Some(line) = &logged_out {
+                                println!("{line}");
                             }
                         } else {
                             println!("stopped: {found}");
+                        }
+                        if !confirmed {
+                            return Err(AlreadyReported.into());
                         }
                     }
                     None => {

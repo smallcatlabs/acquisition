@@ -49,8 +49,8 @@
 //! reaches that world's daemon whatever the environment names, and the
 //! daemon a door spawns is told the door's root. Only the world is
 //! captured: a door's other knobs (`ACQ_NO_SPAWN`, `ACQ_PROVIDER`,
-//! `ACQ_HELLO_WITHIN`, `ACQ_STARTUP_WITHIN`, a terminal on stderr) are
-//! read at each door.
+//! `ACQ_HELLO_WITHIN`, `ACQ_STARTUP_WITHIN`, `ACQ_STOP_WITHIN`, a
+//! terminal on stderr) are read at each door.
 //!
 //! A daemon on another world (C83) is the one mismatch no door resolves:
 //! `hello` names the daemon's canonical root, the client compares it with
@@ -354,16 +354,43 @@ fn parse_within(value: &str, default: Duration) -> Duration {
         .map_or(default, Duration::from_secs)
 }
 
-/// How long `daemon stop` waits, after the daemon's `stopping`, for the
-/// daemon to be gone (C133): its exit waits up to [`EXIT_BOUND`] for what
-/// it has in flight to land and be recorded, checkpoints the store and
-/// the queue, then removes the endpoint (`leave`), and the stop's
+/// How long a stop waits, after the daemon's `stopping`, for the daemon
+/// to be gone (C133), by default: its exit waits up to [`EXIT_BOUND`] for
+/// what it has in flight to land and be recorded, checkpoints the store
+/// and the queue, then removes the endpoint (`leave`), and the stop's
 /// connection stays open until the process ends. This is that bound plus
 /// five seconds. Past it the stop is still the daemon's acknowledged one.
 pub const STOPPED_WITHIN: Duration = Duration::from_secs(EXIT_BOUND.as_secs() + 5);
 
+/// C137, the deadline's contract is its expiry behaviour:
+/// `ACQ_STOP_WITHIN=<secs>` overrides [`STOPPED_WITHIN`], read at each
+/// stop, by the handshake knob's one rule (`parse_within`). Its expiry
+/// fails a command (`acq daemon stop` exits 1 on a stop it did not see
+/// through), so it is a liveness deadline: the test isolation list
+/// widens it, so a starved runner cannot fail a healthy stop, and zero
+/// forces the expiry, the stop then only acknowledged unless the daemon
+/// was already seen gone.
+pub fn stopped_within() -> Duration {
+    std::env::var("ACQ_STOP_WITHIN")
+        .ok()
+        .map_or(STOPPED_WITHIN, |v| parse_within(&v, STOPPED_WITHIN))
+}
+
+/// What a stop the daemon acknowledged and this client did not see
+/// through ([`Stopped::Acknowledged`]) says of the daemon, after the
+/// words that name it: the one maker of the clause, for the replace
+/// path's refusal and `acq daemon stop` alike, each adding its own way
+/// on. The seconds are the stop's bound as [`stopped_within`] reads it
+/// now, which in one process is the bound the stop ran under.
+pub fn unconfirmed_exit() -> String {
+    format!(
+        "acknowledged a stop but did not confirm its exit within {}s, so it may still be running",
+        stopped_within().as_secs()
+    )
+}
+
 /// How often a stop whose connection has ended looks again for the
-/// daemon's endpoint, within [`STOPPED_WITHIN`]: on Windows a pipe's
+/// daemon's endpoint, within [`stopped_within`]: on Windows a pipe's
 /// name stays listed until the system has closed the ended process's
 /// last handle, which can come after the connection ends.
 pub const GONE_LOOK_EVERY: Duration = Duration::from_millis(50);
@@ -538,14 +565,15 @@ pub enum Stopped {
     /// connection to its end, then looked at the endpoint it had
     /// connected to ([`endpoint::exists`](crate::endpoint::exists)) every
     /// [`GONE_LOOK_EVERY`] until none was there, both within
-    /// [`STOPPED_WITHIN`]. The next command finds no daemon, not a dying
+    /// [`stopped_within`]. The next command finds no daemon, not a dying
     /// one. An end and an absent endpoint the stop sees at the poll its
     /// bound expires are this, not [`Stopped::Acknowledged`]: the daemon
     /// was seen gone, and "it may still be running" would be false.
     Gone,
     /// It answered `stopping` and had not gone when the wait for it
-    /// ended ([`STOPPED_WITHIN`]) — its connection still open, or its
-    /// endpoint still there: it may still be running.
+    /// ended ([`stopped_within`]) — its connection still open, or its
+    /// endpoint still there: it may still be running
+    /// ([`unconfirmed_exit`] says so).
     Acknowledged,
 }
 
@@ -609,8 +637,8 @@ impl fmt::Display for ConnectError {
                         )?,
                         Some(Ok(Stopped::Acknowledged)) => write!(
                             f,
-                            "; the daemon this client started acknowledged a stop but did not confirm its exit within {}s, so it may still be running: `acq daemon stop` stops it",
-                            STOPPED_WITHIN.as_secs()
+                            "; the daemon this client started {}: `acq daemon stop` stops it",
+                            unconfirmed_exit()
                         )?,
                         Some(Err(error)) => write!(
                             f,
@@ -1715,23 +1743,25 @@ impl Client {
     /// socket to stop, this client's or not — stopping is how a human
     /// resolves a mismatch. Says which daemon acknowledged (the daemon
     /// writes `Stopping` before it exits; anything else is an error, not
-    /// a stop); `None` when nothing was listening.
-    pub async fn stop_any() -> Result<Option<DaemonId>> {
+    /// a stop) and what the stop came to ([`Stopped`]: seen gone, or only
+    /// acknowledged within [`stopped_within`]); `None` when nothing was
+    /// listening.
+    pub async fn stop_any() -> Result<Option<(DaemonId, Stopped)>> {
         Client::stop_any_at(&intended_root()).await
     }
 
     /// C147, a door takes the world it acts on: [`Client::stop_any`] on
     /// the world at `root` rather than the environment's.
-    pub async fn stop_any_at(root: &Path) -> Result<Option<DaemonId>> {
+    pub async fn stop_any_at(root: &Path) -> Result<Option<(DaemonId, Stopped)>> {
         // `daemon stop` reads no spawn policy: it never spawns.
         let machine = Machine::new(Door::Stop, false, false, None);
         let own = World::observe_at(root).map_err(absent_world);
         let (outcome, mut driver) = Driver::new(Door::Stop, own, None).run(machine).await;
         match outcome {
             Outcome::Absent => Ok(None),
-            // `daemon stop` keeps its words for an acknowledged stop: it
-            // reports the daemon it asked.
-            Outcome::Stopped(_) => Ok(Some(driver.take_client().daemon)),
+            // The daemon it asked, and what the stop came to: the caller
+            // says which (C144, no success not earned).
+            Outcome::Stopped(stopped) => Ok(Some((driver.take_client().daemon, stopped))),
             // A peer that never answers `hello` cannot be asked (C86):
             // the error names the world lock's holder, read before the
             // handshake.
@@ -1752,7 +1782,7 @@ impl Client {
     /// A stop acknowledged is not a daemon gone: what it came to is the
     /// [`Stopped`] it returns, and each caller says what it knows.
     async fn stop(&mut self) -> Result<Stopped> {
-        self.stop_within(STOPPED_WITHIN).await
+        self.stop_within(stopped_within()).await
     }
 
     /// [`Client::stop`], waiting `within` for the daemon to go: its

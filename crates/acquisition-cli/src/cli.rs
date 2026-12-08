@@ -1025,10 +1025,17 @@ pub(crate) enum DaemonCmd {
     /// this build's — its contract and artifact — or another's.
     /// The daemon waits up to 15 seconds for requests already sent to
     /// GGG to land and be recorded, sending nothing new, and this
-    /// command waits with it until the daemon is gone. Queued
-    /// jobs stay on disk and resume under the next one; a client's
-    /// jobs are never cancelled by its leaving. `--json`:
-    /// `stopped`, `pid`, `version`, `provider`, `compatible`, `socket`.
+    /// command waits with it until the daemon is gone, for up to 20
+    /// seconds (`ACQ_STOP_WITHIN`). A stop the daemon acknowledged and
+    /// this command did not see through is said on stderr, with `acq
+    /// daemon status` to tell whether it is still running, and exits 1.
+    /// Queued jobs stay on disk and resume under the next one; a
+    /// client's jobs are never cancelled by its leaving. `--json`:
+    /// `stopped` (the daemon acknowledged the stop), `exit_confirmed`
+    /// (this command saw it gone; false exits 1), `pid`, `version`,
+    /// `provider`, `compatible`, `socket`, and `sessions_ended`, the
+    /// logins not in the keyring, which lived in that daemon alone and
+    /// ended with it.
     Stop,
     /// Clear the rails halt: the live-test tripwire's, and the mark a
     /// Cloudflare answer in GGG's place leaves, which holds every daemon

@@ -155,11 +155,12 @@ pub fn scratch_tmp(base: &Path) -> PathBuf {
 /// two tests' daemons share the runner's own temp directory there. None
 /// of them moves the real-mode lock (C132, [`scratch_tmp`]). The liveness
 /// deadlines a frontend runs under, the handshake's, a spawned daemon's
-/// bind, the annotation file's wait and the fact store's and job queue's
-/// wait, are widened to 60 s, so a starved runner cannot fail a healthy
-/// path (C137, the deadline's contract is its expiry behaviour); a test
-/// that pins one sets its own value after this list. `MSYSTEM` is
-/// removed, so the commands a child prints are quoted for the platform's
+/// bind, a stop's wait for the daemon to go, the annotation file's wait
+/// and the fact store's and job queue's wait, are widened to 60 s, so a
+/// starved runner cannot fail a healthy path (C137, the deadline's
+/// contract is its expiry behaviour); a test that pins one sets its own
+/// value after this list. `MSYSTEM` is removed, so the commands a child
+/// prints are quoted for the platform's
 /// declared shell, PowerShell on Windows, whatever shell runs the tests
 /// (C156: CI's Windows gate runs under Git Bash); a test of the Git Bash
 /// quoting sets it after this list. `ACQ_NOW` is [`now`], this test
@@ -184,6 +185,7 @@ pub fn isolation(world: &Path, base: &Path) -> Vec<(OsString, Option<OsString>)>
         ("ACQ_PROVIDER", "mock".into()),
         ("ACQ_HELLO_WITHIN", "60".into()),
         ("ACQ_STARTUP_WITHIN", "60".into()),
+        ("ACQ_STOP_WITHIN", "60".into()),
         ("ACQ_ANNOTATION_WAIT", "60".into()),
         ("ACQ_STORE_WAIT", "60".into()),
         ("ACQ_NOW", now().to_string().into()),

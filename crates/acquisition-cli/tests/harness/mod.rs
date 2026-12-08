@@ -407,9 +407,10 @@ pub fn start_daemon_with(base: &Path, env: &[(&str, &str)]) -> (Proc, u64) {
 /// directory ([`sockets_under`]): a daemon's socket derives from its
 /// world into that directory and nothing else binds there (C83). The
 /// stop returns once the daemon's connection has ended and its endpoint
-/// is gone, for at most the client's `STOPPED_WITHIN` (20 s), and
-/// returns success past that bound all the same
-/// (`acquisition_client::client::Stopped::Gone`). It counts
+/// is gone (`acquisition_client::client::Stopped::Gone`), or at the
+/// stop's bound, `ACQ_STOP_WITHIN`, which the isolation list widens to
+/// 60 s; past it the stop exits 1, which the guard does not read, and the
+/// count below says what was left. It counts
 /// endpoints, not processes: a daemon that removed its endpoint and
 /// lingered would not be seen. One left fails a test that is not
 /// already failing, naming it; a failing one prints it beside the
