@@ -30,6 +30,7 @@ CONSTANTS
     MaxCrash,       \* crashes (kill, power loss, panic) allowed
     MaxLoss,        \* starts that find the closure file unreadable
     MaxBad,         \* answers other than a 2xx the server may give
+    BudgetKinds,    \* round 2: the kinds MaxBad counts
     MaxCancel,      \* cancels allowed
     Kinds,          \* the answer kinds the server may give
     \* --- guards (TRUE = as designed; FALSE = the guard removed) ---
@@ -311,8 +312,9 @@ SendRevert(r) ==
                    extra, c26, unans, lastQ, blocked, lossMode, lossSends>>
 
 \* MaxBad >= 99: no budget at all (the server need never answer 2xx), no counter kept
-BadOK(k) == k = "ok" \/ bad < MaxBad
-BadNext(k) == IF k = "ok" \/ MaxBad >= 99 THEN bad ELSE bad + 1
+\* round 2 (A5): BudgetKinds are the answers the budget counts (all but a 2xx in round 1)
+BadOK(k) == k \notin BudgetKinds \/ bad < MaxBad
+BadNext(k) == IF k \notin BudgetKinds \/ MaxBad >= 99 THEN bad ELSE bad + 1
 
 \* the job's fate in memory after its GET's answer (rule 4's "a job's fate")
 Fate(jr, k) ==
@@ -555,6 +557,10 @@ LiveSpec            == Spec /\ FairTime /\ FairAnswer /\ FairRestart /\ FairDaem
 LiveSpecNoRestart   == Spec /\ FairTime /\ FairAnswer /\ FairDaemon
 LiveSpecNoTime      == Spec /\ FairAnswer /\ FairRestart /\ FairDaemon
 LiveSpecNoAnswer    == Spec /\ FairTime /\ FairRestart /\ FairDaemon
+\* round 2 (A5): "the server in time answers 2xx" per lane, as strong fairness of a
+\* 2xx on that lane: failures may come for ever, but not only failures (MaxBad >= 99)
+FairOk      == \A l \in Lanes : SF_vars(\E r \in fl : r.lane = l /\ r.st = "wire" /\ AnswerE(r, "ok"))
+LiveSpecSF  == Spec /\ FairTime /\ FairAnswer /\ FairRestart /\ FairDaemon /\ FairOk
 
 -----------------------------------------------------------------------------
 (* Properties.                                                             *)
@@ -596,6 +602,8 @@ Served == \A j \in Jobs : <>(djob[j].st \in Terminal)
 (* Reachability witnesses: each is violated by a trace that reaches the   *)
 (* guard it names (a removal is not an empty experiment).                  *)
 \* the single trial holds back a second send of the scope
+\* round 2: the attacker's point that a run's closure is never reached
+ReachRun == \A s \in Scopes : ~(cl[s].on /\ cl[s].kind = "r")
 ReachSingleTrial ==
     ~(\E s \in Scopes : cl[s].on /\ cl[s].rem = 0 /\ cl[s].trial /\
         \E j \in Jobs : mjob[j].st = "waiting" /\ s \in ScopesOf(LaneOf[j]) /\

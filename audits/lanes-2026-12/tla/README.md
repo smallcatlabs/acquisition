@@ -4,6 +4,12 @@ The modeller's record for `roadmap/briefs/lanes-0.md`, checking
 `roadmap/briefs/lanes-design.md` at main `3ad101ae`. Written before reading
 `audits/lanes-2026-12/PREDICTIONS.md` (not read).
 
+**Round 2** (sections 8 to 13, at the end) answers the attacker's read
+(`audits/lanes-2026-12/attack/model-52e06cc2.md`) and models the revised design
+(R1 to R5) in a new module, `Rev.tla`. Where round 2 supersedes a round-1
+statement, the statement is marked *[superseded: section N]* in place; the
+rest of round 1 stands as it was checked.
+
 Tools: TLC2 2.19 (v1.7.4), `tla2tools.jar` sha256
 `936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88`,
 OpenJDK 25.0.5.
@@ -84,7 +90,7 @@ one unreadable start where named; `Len(r) = r + 1` ticks.
 | `MaxRetry = 1` | C26's 2 behaves the same per retry |
 | 1 crash (2 in `crash2_*`, the join model) | a fault needing three crashes; the Q4 count is shown tight at 2 |
 | `MaxBad` | longer adversarial runs; in liveness it *is* the assumption "the server in time answers 2xx" |
-| `Cap` (ghost counters saturate at 4, 3 in liveness) | counts above the cap; every bound checked is below it |
+| `Cap` (ghost counters saturate at 4, 3 in liveness) | counts above the cap; every bound checked is below it *[superseded: section 8, A1: `WireBound` after two crashes is 4, the cap itself; rechecked with `Cap = 6`]* |
 
 What the ticks cannot tell apart: anything shorter than the shortest closure
 (the 200 ms spacing, the one-second buffer, a send's latency, how long a
@@ -220,13 +226,19 @@ reached) shows the removal is no empty experiment.
 | only the trial's answer | `g_onlytrial_effect`; `join_any_dishonest_headfree_two` | B's HEAD, sent before A's block, lands 2xx after it and ends the every-lane closure; A sends at once (`traces/g_onlytrial_effect.trace`); in the join model a not-yet-joined route's HEAD 2xx ends the policy's closure | `w_onlytrial` reached |
 | every closure over a send | `g_all` | A's own lane open, the every-lane closure standing: A sends (`traces/g_all.trace`) | `w_all` reached |
 | the closure on disk | `g_disk_clean` (clean exits only) | exit at the cap, the next lifetime forgets the block (`traces/g_disk_clean.trace`) | `w_disk`, `w_exit` reached |
-| one send in flight per lane | `g_oneinflight_j3` (2 jobs on one lane) | **none within these bounds**: Q2 and Q4 hold, 6,011,505 states | `w_oneinflight` reached: a second request on the lane is in flight when the first's 429 opens the closure; its answer is ignored as not the trial's. The guard's work is counting (Q1) |
+| one send in flight per lane | `g_oneinflight_j3` (2 jobs on one lane) | **none within these bounds** *[superseded: section 8, A2: it bounds the unreadable file's loss, `LossBound2`, which this run did not check]*: Q2 and Q4 hold, 6,011,505 states | `w_oneinflight` reached: a second request on the lane is in flight when the first's 429 opens the closure; its answer is ignored as not the trial's. The guard's work is counting (Q1) |
 | (rule 5's order) check, write and send as one step | `ev3_nocheck` | see finding F3 | `w_recheck` reached |
 
 Not mine: the 60 s wait of a lane no report reached, the one-second buffer,
 the ladder's 60 s, the doubling, the spacing. The ticks here cannot see them.
 
 ## 5. Findings (most serious first)
+
+*[F1's remedy is superseded by section 10: the revised design's R2 and R3
+replace the write-ahead "worst" and the hold. Round 1's remedy was not
+rechecked under section 8's finer time; the attacker's sequence against it (an
+answer that arrives later than its send, with a longer Retry-After) is the
+kind `rev_known_crash_nopad` and `rev_known_crash_longRA` show against R2.]*
 
 **F1. A crash lets a send start under a standing closure, a block's included,
 and lets the next lifetime re-send a trial at once.** Rule 4: "A closure is
@@ -385,7 +397,8 @@ someone next runs a verb after the end, not before.
     terminal row changed (`TerminalStays`) or a row never terminal
     (`Served`).
 17. lanes-design rule 1 says "One send is in flight per lane"; it is needed
-    by nothing in questions 2 to 4 within these bounds.
+    by nothing in questions 2 to 4 within these bounds. *[superseded: section
+    8, A2: it is what makes F8's count one per lane.]*
 
 ## 7. What the model leaves out
 
@@ -397,3 +410,397 @@ waiting job may be taken); a cancel of a running job; parents and children;
 the fault marker (C134) and the brief's "fault in the opening step"; the send
 ceiling; the journal; the live-run driver; #457's filing of the every-lane
 closure. The join model has no rungs and no jobs.
+
+---
+
+# Round 2
+
+Asked by the coordinator after the attacker's read of round 1
+(`audits/lanes-2026-12/attack/model-52e06cc2.md`, at repo `a2aa532e`). Part A
+mends round 1's model where the attacker is right; part B models the revised
+design (R1 to R5); parts C and D check it. Same tools, same limits (ten
+minutes, 3 GB, four workers a run), nothing written in the repository.
+
+## 8. Files added in round 2
+
+| File | What |
+| --- | --- |
+| `Rev.tla`, `MCR.tla` | the revised design (R1 to R5) with finer time; `MCR.tla` holds the constant functions |
+| `gen2.py` | writes `cfg/rev_*.cfg` for `MCR.tla`; its table is the list of round-2 checks |
+| `runr.sh` | runs `MCR.tla` checks (`-deadlock`, a 590 s timeout), one at a time, waiting for 5 GB available; verdicts HOLDS, VIOLATED, TIMEOUT. Runs before the coordinator's memory cap used four workers, `-Xmx3g` and `meta/<name>` (some two or three at once, so some state counts that timed out were slowed by each other); runs after it (`rev_prec_loss`, `rev_prec_crash2`, `rev_q4_crash`, `rev_q4_failed_j3`, `rev_prec_crash_jumps1`) two workers, `-Xmx2g`, metadir `/var/tmp/lanes-0-tlc/<name>`, deleted after each. `run.sh` and `runj.sh` now use the same caps |
+| `findk.sh` | runs `<prefix>_K0`, `_K1`, ... until one holds: the least K that holds |
+| `briefr.py` | prints a `Rev.tla` trace one line per step |
+| `traces/rev_*.trace`, `traces/r2_*.trace` | round 2's violations |
+| `traces/superseded/rev_cost*` | cost traces under an earlier count (every send under a ghost closure, rung lag included), replaced by section 11's |
+
+`Lanes.tla` and `gen.py` gained round-2 configs (`r2_*`), the constant
+`BudgetKinds` (A5) and the witness `ReachRun`; `Join.tla` gained `R4` and
+`Headerless`. Every round-1 config regenerates with the old meaning
+(`BudgetKinds` = every kind but a 2xx; `R4 = FALSE`, `Headerless = FALSE`).
+
+`Rev.tla`'s time: a tick is a request's deadline (`D = 1`); a request may be
+on the wire across a tick; the server decides a request at any age up to `D`
+while the daemon waits, and up to `SrvMax` after the daemon has stopped
+waiting for it (a deadline or a crash). An answer carries one of two first
+lengths, `RAs = {1, 2}` (`{1, 3}` where named): a short and a long
+Retry-After. Ladder: the next length is the longer of the answer's own and
+twice the last, capped at `Cap = 3` (4 with `{1, 3}`). The ghost applies
+the ladder to every answer the server gave, dated from the server's decision;
+memory from the daemon's reading; the file holds ends that may jump while the
+daemon is down (R5).
+
+## 9. Part A: the attacker's points on round 1's model
+
+| Point | Verdict | Check and result |
+| --- | --- | --- |
+| A1. `wire` saturates at 4, the bound checked | **accepted** | `r2_crash2_wire_headroom` (`Cap = 6`): `ExtraBound`, `WireBound`, `SentOnlyRunning`, `TerminalStays` hold, 783,636 states; `r2_crash2_wire_headroom_tight`: 4 still reached. Round 1's F7 bound stands, now shown with headroom |
+| A2. One in flight per lane bounds the unreadable file's loss (attacker section 4) | **accepted, reproduced** | `r2_attack4_on` (J3: two jobs on A, one on B; A flagged; one unreadable start; no crash): `LossBound2` holds, 13,961,947 states. `r2_attack4_off` (guard removed): violated, `traces/r2_attack4_off.trace`: an exit at the cap, an unreadable start, then B's HEAD and A's two GETs, 3 sends under the ghost block before one is answered, as the attacker derived. Round 1's "needed by nothing" was wrong: it checked the removal against Q2's and Q4's invariants only |
+| A3. Ticks during a flight; ghost dated from the answer; two Retry-After lengths | **accepted** | built into `Rev.tla` (section 8); not retrofitted into `Lanes.tla`. What it finds against the revised design is section 10 (`rev_known_crash_nopad`, `rev_known_crash_longRA`) |
+| A4. Split the trial's write-ahead from its send; `AtomicPickSend=FALSE` with a crash | **accepted** | `Rev.tla`'s `WriteAhead` is its own step, a crash possible on either side (a crash after it and before the send costs a rung and nothing else: the start reads the trial as answered by nothing). `r2_ev3_recheck_crash` (round 1's model, the write then the send, rechecked at the send, one crash, the as-now restore): `SentOnlyRunning`, `ExtraBound`, `WireBound`, `TerminalStays` hold, 3,799,485 states |
+| A5. `MaxBad` is a global budget | **accepted; restated** | what round 1's liveness means: "after finitely many answers other than a 2xx, on any lane, every answer is a 2xx". The per-lane restatement fails: `r2_live_sf` (strong fairness of a 2xx per lane, failures unbounded) **violated**, `traces/r2_live_sf.trace`: a block on B's HEAD closes every lane each time A's HEAD has opened A; per-lane 2xx never reaches A's GET. What holds: `r2_live_sf_blocks` (finitely many blocks, strong fairness of a 2xx per lane, 429s and other failures unbounded): `Served` holds, 260,324 states. With one crash (`r2_live_sf_blocks_crash`): not finished in ten minutes (7.8 M states, no violation in TLC's periodic liveness checks) |
+| `ExtraBound` charges every crash to every job | **accepted** | it is a weaker statement than its name. Moot under R1 (section 12: no crash term) |
+| Daemon and ghost share the ladder | **accepted in part** | a shared mistake would pass every ghost comparison. Round 2 adds two checks that do not use the ghost: `PRec` (the daemon's own records, section 10) and the honest server's own remaining restriction (`HonestRA`, section 11) |
+| `lossSends` measures narrowly | **accepted** | superseded by `Rev.tla`'s `underLife`/`underTotal` (section 11), which count every send under an unrecorded ghost closure on every lane |
+| `RunLen` unreachable with one job per lane | **accepted for `base` and the crash configs** | witness `ReachRun`: never violated in `r2_w_run` (J2; 357,254 states): no run's closure is reachable there. Reached in `r2_w_run_jobs3` (J3) and `r2_w_run_headjoins`. So round 1's Q2 results about runs rest on `jobs3` (no crash) alone. Not rechecked with a crash |
+| `srv` collapses identical old requests (no attempt ids) | **accepted; mended in `Rev.tla`** | each stale request carries its lane and an epoch (`ep`), so two are never one |
+| `g_oneinflight` with J2 is vacuous; `g_single` changes two guards | J2: **accepted** (round 1 also ran `g_oneinflight_j3`, which is not); `g_single`: not re-examined in round 2 |
+| A deadline releases the client while the server still owns the request | **reproduced** | `Rev.tla` lets the server decide after the deadline (`SrvMax > D`). `rev_second_slow`: the ghost's second trial at the server. Section 10 says which part of it the revised design can be asked to hold |
+| A valid old file (power loss, no fsync) | **reproduced** | `Stale`: a crash may leave the file as before its last write. `rev_known_stale`: a closure written, the write undone by the crash, the next lifetime's HEAD under it. Section 13, finding R-F3 |
+| Two live senders | **rejected for one world** | excluded by the world lock and the real-mode lock (C83, `crates/acquisition-daemon/src/daemon/start.rs:385`), held for the daemon's lifetime; not modelled. Another tool on the account is a foreign client, out of scope (Q1) |
+| Clock jumps | **modelled (R5)** | section 10 |
+| A HEAD answered with a headerless 503 opens the route without learning its policy | **reproduced** | `Join.tla` with `Headerless`: `r2_join_headerless` violated, `traces/r2_join_headerless.trace`: A's HEAD 429 names P; B's HEAD gets a headerless 503 and opens B (rule 2); B's GET goes under P's closure. Violated as well with an honest server (`r2_join_headerless_honest`), since a headerless 503 is an answer GGG's origin gives (N35) |
+| A foreign hit; a counted request with no report | not modelled | counts are question 1's (the Rust search) |
+| The crash cuts table | see section 12 for the job cuts; R3's one ordering point is the "between persistence and transport start" cut, held by construction in `Rev.tla` (`PickSend` is one step) |
+
+## 10. Parts B and C: the revised design (R1 to R5), P-rec and the ghost
+
+### How `Rev.tla` reads each rule
+
+| Rule | In the model |
+| --- | --- |
+| R1 | at a start, a row found running fails as interrupted on every route (`R1On`; `FALSE` is round 1's as-now restore) |
+| R2 | `WriteAhead(s)`, its own step: before a trial of scope `s` starts, the file records it outstanding (`out`). A start that finds one treats it as answered by nothing: the scope stands again at the next rung, dated from that start |
+| R3 | `PickSend` is one step: the closure check, the running write and the send start, with no answer between (the shared ordering point). A closure change sets `pendC`; `WriteJob` waits on it (the file before the row). `ROrder = "every"`: no send is admitted while any closure change is unwritten. `ROrder = "closing"`, R3 as worded: only while a *closing* change (a closure opened or lengthened) is unwritten |
+| R4 | `Join.tla` (`R4`): each closure keeps the routes that were on its lane, on disk; a route's send needs every closure naming it open |
+| R5 | the file's ends are wall-clock: `JumpFwd` (by `JF = 1`) and `JumpBack` (by `JB = 2`) while the daemon is down; a start reads a remainder past the cap as the cap |
+| the hold | `Hold`: round 1's, at a start after a crash every scope is held (kind `x`) for at least the shorter first length, ended by a 2xx alone |
+
+Not modelled: parents, cancels and fault-marked jobs (out of R1's scope);
+one send in flight per lane (rule 1) holds throughout.
+
+### Properties
+
+| Property | Meaning |
+| --- | --- |
+| `PRec` | no send starts while a closure over it stands in memory or in the file, and no trial while the file records one outstanding (unless it is this send's own, armed by `WriteAhead`) |
+| `GNoSendUnder`, `GNoSecondTrial` | round 1's ghost properties: no send under a closure the ladder makes of every answer the server gave; no trial while the ghost's is still at the server |
+| `GNoSendUnderK`, `GNoSecondTrialK` | the same, counted only until something happens that no rule could know: an answer to a request that was not a trial, given by the server and never read (lost to a crash or a deadline), or a closure read and lost to a crash before its write. A trial's own unread answer is *not* excused: it is what R2 is for |
+
+### Results
+
+| Config | Reading | Result | States |
+| --- | --- | --- | --- |
+| `rev_base` | R1 to R5, no crash, no loss | `PRec`, `GNoSendUnder`, `GNoSecondTrial` and every Q4 property hold | 2,200,527 |
+| `rev_prec_crash` | one crash | `PRec` holds | 24,223,453 |
+| `rev_prec_crash_hold` | one crash, the hold | `PRec` holds | 23,695,376 |
+| `rev_prec_crash_jumps` | one crash, one forward and one backward jump | not finished (ran beside two others, before the memory cap) | |
+| `rev_prec_crash_jumps1` | the same, one lane | `PRec` holds | 390,333 |
+| `rev_prec_crash2` | two crashes, one lane | `PRec` holds | 154,105 |
+| `rev_prec_loss` | one answer lost (deadline or on the way), no crash | `PRec` holds | 25,973,874 |
+| `rev_closingonly` | R3 as worded (`ROrder = "closing"`), no crash | `PRec` **violated**, `traces/rev_closingonly.trace`: a trial's answer *ends* the every-lane block in memory; before the file is rewritten (it still says the trial is outstanding), B's HEAD starts. Conservative: a crash there would only re-close at the next rung | |
+| `rev_known_closing` | R3 as worded, one crash | `GNoSendUnderK`, `GNoSecondTrialK` hold | 55,505,664 |
+| `rev_ghost_crash`, `rev_second_crash` | one crash, the plain ghost | **violated**: a closing answer read, a crash before its write; the next lifetime sends under it (or two trials at the server) | |
+| `rev_second_slow` | an answer lost on the way, no crash | `GNoSecondTrial` **violated** | |
+| `rev_known_crash_narrow` | R2 as worded, one crash | `GNoSendUnderK` **violated**, `traces/rev_known_crash_narrow.trace` | |
+| `rev_known_crash` | R2 mended (below), one crash | `GNoSendUnderK`, `GNoSecondTrialK` hold | 24,223,453 |
+| `rev_known_crash_nopad` | the mend without its deadline | **violated**, `traces/rev_known_crash_nopad.trace` | |
+| `rev_known_crash_hold_asworded` | R2 as worded, with the hold | **violated**, `traces/rev_known_crash_hold_asworded.trace` | |
+| `rev_known_crash_hold` | R2 mended, with the hold | not run (stopped for the memory cap; the owner has ruled the hold out, and `rev_prec_crash_hold` is the one with-hold config) | |
+| `rev_known_crash_noR2` | no R2, one crash | `GNoSecondTrialK` **violated**: the trial on the wire at the crash, the next lifetime's trial at once | |
+| `rev_known_crash_longRA` | R2 mended, Retry-After 1 or 3 (`Cap = 4`) | `GNoSendUnderK` **violated**, `traces/rev_known_crash_longRA.trace` | |
+| `rev_known_stale` | a crash may undo the file's last write | `GNoSendUnderK` **violated**, `traces/rev_known_stale.trace` | |
+| `rev_known_jumpF` | one forward jump while down | `GNoSendUnderK` **violated**, `traces/rev_known_jumpF.trace` | |
+| `rev_known_jumpB` | one backward jump while down | not finished in ten minutes: no violation in 41,972,614 states | |
+| `rev_known_deadline` | the server decides up to two deadlines after the daemon stops waiting (`SrvMax = 3`), no crash | `GNoSendUnderK` **violated**, `traces/rev_known_deadline.trace`: A's trial times out, R4 closes A again at its rung, the server then blocks it, B's HEAD goes under the block | |
+
+### R2 as worded, and its mend
+
+`rev_known_crash_narrow` (steps 6 to 11): A's 429 closure ends; the file
+records A's trial outstanding; the trial (A's GET) starts; a crash; the server
+answers the trial with a **block**; the start re-closes A at the next rung, as
+R2 says, but the block covers every lane: B's HEAD goes under it. The unread
+answer of a trial can close a scope other than the trial's own: a lane's
+trial can be blocked (every lane), and the every-lane trial, sent on some
+lane, can be answered with that lane's 429 (`rev_known_crash_wide2`).
+And the server may answer after the start (`rev_known_crash_nopad`, steps 9
+to 14: the block decided a tick after the start outlasts a closure dated from
+the start).
+
+What held, within these bounds (`rev_known_crash`, 24,223,453 states), found
+step by step (each trace saved under the step it refuted):
+
+1. a start that finds a lane's trial outstanding also closes the every-lane
+   scope for a block's longest first length, and one that finds the
+   every-lane trial outstanding closes every lane for a 429's
+   (`rev_known_crash_narrow`, `rev_known_crash_wide2`);
+2. it does so whatever the every-lane scope's state: if a closure stands
+   there it is lengthened to at least that, since its own trial may end it
+   before the stale answer lands (`rev_known_crash_wide1`);
+3. every closure the start makes for an outstanding trial is dated one
+   deadline after the start (`rev_known_crash_nopad`): the server may still
+   be deciding;
+4. R5's clamp reads an end as at most the cap *plus that deadline*
+   (`rev_known_crash_clamp`: the clamp cut the padded end of a closure
+   already at the cap).
+
+"Longest first length" is a model term: the design knows a block's (N48's
+30 s plus its 60 s) but not a 429's, whose Retry-After is the policy's.
+For the every-lane trial the honest statement is "each lane for the
+policy's longest restriction"; I would instead read R2 as "every scope over
+the trial's lane, at its next rung", which is what the checked mend amounts to
+when each scope's first length is its longest.
+
+The hold does not replace the mend: with R2 as worded and the hold
+(`rev_known_crash_hold_asworded`), the hold's first length (the shorter one)
+ends before the unread block's.
+
+### What `rev_known_crash_longRA` says
+
+With a Retry-After longer than twice the rung (`RAs = {1, 3}`), the unread
+answer to an outstanding trial would have climbed further than "the next
+rung": R2's closure ends a rung early, and the next trial goes under the
+closure the answer would have made (steps 22 to 44). No rule that does not
+read the answer can know its Retry-After. The cost is one early trial per
+lost trial answer, under the design's own ladder, not under GGG's
+restriction if the next answer is honest (section 11).
+
+## 11. Part C: P-cost, the sends a crash costs
+
+`underTotal` counts sends that start while a ghost closure over them has
+time left **and the daemon holds no closure of that scope** (in memory,
+which in `ROrder = "every"` is the file too): the sends under a closure the
+daemon has not recorded again. `underLife` is the same per lifetime. K is
+the least bound that holds (`findk.sh`: K holds, K-1 breaks). R1 to R5 with
+the mend of section 10; Retry-After 1 or 2; no answer lost but to a crash.
+"Honest" (`HeadHonest`, `HonestRA`): a HEAD in a restriction is answered
+429 (or the block) like a GET, and a 429 or block to a send in a restriction
+carries a Retry-After no shorter than what is left of it. Not honest: a HEAD
+in a restriction may be answered anything (N24 is silent), and a Retry-After
+is any of the two.
+
+| Config | Lanes, crashes, server | K (unrecorded) | K counting every send under the ghost (rung lag too; `traces/superseded/`) |
+| --- | --- | --- | --- |
+| `rev_costH1_K*` | 1, 1, honest | **1** | 2 |
+| `rev_costH2_K*` | 1, 2, honest | **3** | 3 |
+| `rev_costH2L_K*` | 2, 1, honest | **4** (40,898,659 states for K = 4) | at least 6 |
+| `rev_cost1_K*` | 1, 1, not honest | **3** | 3 |
+| `rev_cost2_K*` | 1, 2, not honest | **4** | 5 |
+| `rev_cost2L_K*` | 2, 1, not honest | at least 6 (K5 breaks; K6 did not finish in ten minutes) | |
+| `rev_cost1hold_K*` | 1, 1, not honest, the hold | **1** | 2 |
+| `rev_cost2hold_K*` | 1, 2, not honest, the hold | **1** | 3 |
+
+In plain terms, with an honest server:
+
+- **Per crash, per unread answer.** A crash leaves at most one unread answer
+  per lane (one send in flight per lane; and the answers read but not yet
+  written). Each unread answer that closed a scope costs the sends that go
+  before one of them is answered: on a lane, one (the next send there is
+  answered 429 and the daemon records it again: `rev_costH1`, K = 1); for a
+  block, one on every lane with work, as they go together
+  (`rev_costH2L_K3.trace`: A's block read and not written, B's HEAD at the
+  server, a crash; after the start both lanes' HEADs go under the block,
+  then B's HEAD from before the crash, still at the server, is answered
+  with a block after the next trial has ended the daemon's closure, and B's
+  HEAD and A's GET go under that one: 4).
+- **It is not per job.** The count is sends, of any job and of HEADs.
+- **Across crashes it adds.** A crash during the send that would have
+  recorded the closure again leaves the closure unrecorded and adds its own
+  unread answer: one lane, two crashes, 3 (`rev_costH2_K2.trace`).
+- **Not honest** (a HEAD in a restriction may get a 204 or a block), each HEAD
+  that fails to teach the closure is one more: one lane, one crash, 3
+  (`rev_cost1_K2.trace`: the HEAD under A's lost 429 is blocked, the
+  every-lane trial is a 2xx, then the GET).
+
+**A crash loop.** Nothing in R1 to R5 bounds the count across crashes: a
+daemon that crashes after each send's answer is read and before it is
+written sends one request per lane per lifetime into the same closure, for
+as long as it is restarted. What bounds it is the number of restarts (C3: a
+daemon starts when a client asks, so a crash loop is a client that keeps
+asking). The hold changes the shape: every lifetime after a crash waits the
+first length before its first send, so the loop sends at most one request
+per lane per first length; under the "unrecorded" count it is 1 for one or
+two crashes (`rev_cost1hold`, `rev_cost2hold`), because the hold is a record;
+counting every send under the ghost it still grows, 2 then 3. Three crashes
+were not checked.
+
+**Without the hold**, the unrecorded count is small but grows with crashes
+(1, then 3, on one lane, honest server) and with lanes for a block (4 on two
+lanes, one crash). **With the hold**, the count of sends a closure the daemon
+holds no record of is 1 within these bounds, and the loop is paced by the
+hold. Whether the hold is worth its cost (every lane waits a first length
+after every unclean start, including one after hours down) is the owner's
+call; this is the price list.
+
+### NoSecondTrial at the server, separately
+
+R2 achieves `PRec`'s half ("no second trial while one is recorded
+outstanding": `rev_prec_crash` holds). It does not by itself achieve the
+ghost's `NoSecondTrial`:
+
+- with an unread answer to a request that was not a trial, the daemon's
+  trials and the server's are counted from different starts
+  (`rev_second_crash`: a block read, a crash before its write, then two
+  HEADs at once, one of them the ghost's trial);
+- with the server deciding after the deadline (`rev_second_slow`);
+- with the mend of section 10, `GNoSecondTrialK` holds for one crash
+  (`rev_known_crash`): R2 mended is what a rule can do. With the server
+  deciding after the deadline it does not (`rev_known_deadline`, R-F3).
+
+## 12. Part D: question 4 under R1
+
+`WireR1 == wire[j] <= 1 + c26[j]` (no crash term), `C26Bound`,
+`BlockedNeverSentAgain`, `SentOnlyRunning`, `TerminalStays`;
+`FailedPerCrash == failedAtStart <= Cardinality(Lanes)` (jobs failed at a
+start). Counters saturate at 7, above every bound checked (A1).
+
+| Config | Reading | Result | States |
+| --- | --- | --- | --- |
+| `rev_base` | no crash | all hold | 2,200,527 |
+| `rev_q4_crash2` | one lane, one job, two crashes, every kind, a 429 retry | all hold, `TerminalStays` too | 709,175 |
+| `rev_q4_crash` | two lanes, one crash | not finished in ten minutes (25,580,815 states, no violation) | |
+| `rev_q4_crash_small` | two lanes, one crash, one Retry-After length, the cap at the second rung | all hold, `TerminalStays` too | 11,714,408 |
+| `rev_q4_crash_noR1` | the as-now restore, one crash | `BlockedNeverSentAgain` **violated**, `traces/rev_q4_crash_noR1.trace`: j1's GET at the server, a crash, j1 restored waiting and sent again after the server blocked its first send (round 1's F2, reproduced in `Rev.tla`) | |
+| `rev_q4_crash_failed1` | at most one job failed per crash | **violated**, `traces/rev_q4_crash_failed1.trace`: one running job per lane, both fail | |
+| `rev_q4_failed_j3` | two jobs on A, one on B: at most one failed per lane | **violated**, `traces/rev_q4_failed_j3.trace`: j1 answered 2xx, its "done" not yet written; A's next job j3 sent; B's j2 sent; a crash: all three fail, j1 among them though GGG served it | |
+
+So under R1, within these bounds: a job reaches the wire at most once plus
+C26's re-sends, whatever the crashes (round 1's crash term is gone); C26's
+count and "never sent again after a block" hold across crashes, because the
+row that could have been replayed is failed instead (one lane, two crashes:
+`rev_q4_crash2`; two lanes: see `rev_q4_crash_small` below).
+
+The cost is not "at most one per lane". A crash fails every row still
+written running: the job on the wire on each lane, **and every job whose
+answer was read but whose outcome row was not yet written**, since nothing
+in R1 to R5 orders a job's outcome row before its lane's next send
+(`rev_q4_failed_j3`: three failed on two lanes, one of them a GET GGG had
+answered 2xx). Mend, if wanted: a lane's next send waits for the previous
+job's outcome row (the row is one SQLite write, well inside the 200 ms
+spacing, so the cost is small); then a crash fails at most one job per
+lane. Not checked with that mend.
+
+## 13. Join (R4, the headerless 503) and the findings against the revised design
+
+| Config | Reading | Result |
+| --- | --- | --- |
+| `join_single_flagged_restart` (round 1) | one flagged route, lane-keyed, a restart | violated (F4) |
+| `r2_join_R4_flagged_restart` | the same with R4 | holds (361 states) |
+| `r2_join_R4_two_head` | two routes with a HEAD, R4, two crashes, server unconstrained | holds (5,908 states) |
+| `r2_join_R4_two_flagged` | two flagged routes of one policy, R4 | **violated**, `traces/r2_join_R4_two_flagged.trace`: R1's 429 names P; R2 has never been on P's lane, so no closure names it; its GET goes under P's closure. F5 unchanged: R4 keeps what was learned, not what was not |
+| `r2_join_headerless` | headerless answers allowed, R4, no crash | **violated**, `traces/r2_join_headerless.trace`: the attacker's sequence |
+| `r2_join_headerless_honest` | the same, server honest | **violated** (a headerless 503 is allowed in a restriction) |
+
+### Findings against the revised design, most serious first
+
+**R-F1. R2 as worded does not hold the closure its trial's lost answer
+makes.** (`rev_known_crash_narrow`, `_wide1`, `_wide2`, `_nopad`, `_clamp`.)
+The outstanding trial's answer can close a scope other than the trial's (a
+lane's trial blocked: every lane; the every-lane trial answered with its
+lane's 429), and the server may decide it after the start. Mended and
+checked (one crash, `rev_known_crash` holds, 24,223,453 states): a start
+that finds a trial outstanding closes every scope over the trial's lane
+(the trial's own at its next rung, the others for their longest first
+length), each dated one deadline after the start, and R5's clamp is the
+cap plus that deadline. The hold does not substitute
+(`rev_known_crash_hold_asworded`). Likelihood: a crash while a trial is on
+the wire (up to 60 s), and the trial answered by a block. Rare; the block is
+the answer the project fears most.
+
+**R-F2. The writes R2 and R3 order must be durable before the send they
+precede.** (`rev_known_stale`: a closure written, the write lost to the
+crash, the next lifetime's HEAD under it.) The design says "the file
+records" and "the closure file is written before"; a write that a power
+loss can undo (no fsync of the file and of its directory after the rename)
+orders nothing. State it in R2 and R3. Likelihood: a power loss or kernel
+crash, not a process crash.
+
+**R-F3. A trial answered "none" at the deadline may still be blocked at the
+server.** (`rev_known_deadline`, no crash, the server deciding after the
+daemon stopped waiting.) Rule 4 closes the trial's scope again at its rung;
+the late block covers every lane. The same mend as R-F1 would apply to a
+trial that times out. Likelihood: low; whether GGG or Cloudflare decides a
+request after 60 s is not in the record.
+
+**R-F4. A forward clock jump while the daemon is down ends closures
+early.** (`rev_known_jumpF`.) R5 guards a backward jump (an end past the cap
+reads as the cap) but not a forward one: wall-clock ends cannot tell a jump
+from real downtime. No cheap mend; state it as an accepted exception.
+
+**R-F5. A crash still costs sends under closures the daemon never recorded
+(section 11).** Not a fault of R1 to R5: an unread answer cannot be honoured
+by a rule. Honest server: about one send per lane per unread answer, more for
+a block (every lane), and it adds across crashes; a crash loop is bounded
+only by restarts.
+
+**R-F6. R3 as worded fails P-rec, in the safe direction only.**
+(`rev_closingonly`.) Only a closing change is written before later sends; an
+ending change is not, so the file can say "closed" while memory has opened
+and sent. Against the ghost R3 as worded holds (`rev_known_closing`). Either
+loosen P-rec (the file may be stricter than memory) or write every closure
+change first (`ROrder = "every"`, checked).
+
+**R-F7. A long Retry-After on a lost trial answer.**
+(`rev_known_crash_longRA`.) R2's "next rung" is short when the answer's
+Retry-After exceeds twice the rung: one early trial, under the design's
+ladder, not under GGG's restriction if the next answer is honest.
+
+**R-F8. R4 does not cover a route not yet learned, and a headerless 503
+opens a route without teaching it.** (Section 13's table; F5 stands.)
+
+**R-F9. A crash fails jobs GGG already served, more than one per lane.**
+(`rev_q4_failed_j3`, section 12.) Under R1 a row found running fails; a job
+whose 2xx was read but whose "done" row was not yet written is such a row,
+and its lane may already have sent its next job. A user's cost, not GGG's:
+ranked here by that, though more likely than R-F1 to R-F4 (it needs only a
+crash after an answer). Mend: a lane's next send waits on the previous
+job's outcome row.
+
+### What part B's rules are not needed for, and what is
+
+R1 is needed for Q4 (`rev_q4_crash_noR1`). R2 is needed
+(`rev_known_crash_noR2`) and not enough as worded (R-F1). R3's one ordering
+point is built into the model (`PickSend` is one step; round 1's
+`ev3_nocheck` is the counterexample without it); R3's "file before row" was not
+removed alone (`WriteJob` always waits on the file). R4 is needed for a known
+flagged route (F4) and holds it. R5's clamp is needed for a backward jump; a
+forward jump is R-F4. The hold is not needed by P-rec (`rev_prec_crash`
+holds without it) and lowers P-cost (section 11); the owner has ruled it out.
+
+## 14. Round 2: what I did not check, and what I would restate
+
+Not checked: three crashes; two lanes with two crashes (`rev_cost*` two-lane
+runs are one crash); the dishonest two-lane cost past K = 6 (`rev_cost2L_K6`
+did not finish); the mended R2 with a lost answer *and* a crash together;
+`rev_known_jumpB` to the end (no violation in 42 M states); liveness of the
+revised design (no `Served` run on `Rev.tla`) and A5's restated liveness
+with a crash (not finished); runs' closures in `Rev.tla` (no `RunLen`; R1 to
+R5 do not touch them); cancels, parents, fault-marked jobs, tokens; the
+attacker's crash cuts "during restore" (the start is one step here) and "a
+write that fails" (writes always succeed here); a foreign client; counts.
+
+What I would loosen or restate:
+
+- `PRec`: "no send while a closure stands in memory, and none while the file
+  holds one *the daemon has not since ended by an answer it read*", so R3 as
+  worded meets it (R-F6); or keep `PRec` and adopt `ROrder = "every"`.
+- `NoSecondTrial` at the server: not a property a rule can hold against
+  unread answers; ask for `GNoSecondTrialK` (counted until something
+  unknowable happens), which the mended R2 meets for one crash.
+- P-cost: state it per unread answer, not per crash: "with an honest server,
+  each closing answer the daemon never read costs, on each lane it closes,
+  the sends that go before one of them is answered and read: one per lane,
+  unless a crash takes that answer too". It matches every count in section
+  11 (`rev_costH2_K2.trace`: the re-learning HEAD's own answer lost to the
+  second crash); the numbers are the evidence, the sentence my reading.
+- Liveness: "finitely many blocks, and each lane's server in time answers
+  2xx" (A5), not a global budget.

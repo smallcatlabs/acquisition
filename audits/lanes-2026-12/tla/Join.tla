@@ -28,6 +28,10 @@ CONSTANTS
                   \*   says HEADs are uncounted, not what they answer in a restriction)
     HeadFree,     \* TRUE: a HEAD is uncounted (N24), so it never takes the server's
                   \*   trial; a GET beside it at the end is no second trial
+    R4,           \* round 2: each closure carries the routes that were on its lane, kept
+                  \*   on disk; a send of a route needs every closure naming it open
+    Headerless,   \* round 2: an answer may carry no report (a headerless 5xx, N35): it
+                  \*   teaches nothing and, by rule 2, opens the route anyway
     RouteKeyed    \* TRUE: step 1's reading: a closure is keyed by the route
                   \*       that met it (C190's key); FALSE: by the lane (step 2)
 
@@ -36,8 +40,8 @@ Keys == Routes \cup {P}
 OffC == [on |-> FALSE, rem |-> 0, trial |-> FALSE]
 NewC == [on |-> TRUE, rem |-> 1, trial |-> FALSE]
 
-VARIABLES up, lane, opened, cl, dcl, gcl, fl, srv, crashes, bad, vUnder, vGet, ev, ctr
-view == <<up, lane, opened, cl, dcl, gcl, fl, srv, crashes, bad, vUnder, vGet, ctr>>
+VARIABLES up, lane, opened, cl, dcl, gcl, fl, srv, crashes, bad, vUnder, vGet, ev, ctr, mem, dmem
+view == <<up, lane, opened, cl, dcl, gcl, fl, srv, crashes, bad, vUnder, vGet, ctr, mem, dmem>>
 vars == <<view, ev>>
 
 Init ==
@@ -47,10 +51,10 @@ Init ==
     /\ cl = [k \in Keys |-> OffC] /\ dcl = cl
     /\ gcl = OffC
     /\ fl = {} /\ srv = {}
-    /\ crashes = 0 /\ bad = 0 /\ vUnder = FALSE /\ vGet = FALSE /\ ctr = [k \in Keys |-> 0] /\ ev = <<"Init">>
+    /\ crashes = 0 /\ bad = 0 /\ vUnder = FALSE /\ vGet = FALSE /\ ctr = [k \in Keys |-> 0] /\ mem = [k \in Keys |-> {}] /\ dmem = mem /\ ev = <<"Init">>
 
 \* the closures over a send of route r, as the daemon knows them
-Over(r) == IF RouteKeyed THEN {r} ELSE {lane[r]}
+Over(r) == (IF RouteKeyed THEN {r} ELSE {lane[r]}) \cup (IF R4 THEN {k \in Keys : r \in mem[k]} ELSE {})
 Permit(r) == \A k \in Over(r) : ~cl[k].on \/ (cl[k].rem = 0 /\ ~cl[k].trial)
 Busy(r) == \E q \in fl : lane[q.route] = lane[r]
 
@@ -67,14 +71,16 @@ Send(r) ==
     /\ vUnder' = (vUnder \/ (gcl.on /\ (gcl.rem > 0 \/ gcl.trial)))
     /\ vGet' = (vGet \/ (~head /\ gcl.on /\ (gcl.rem > 0 \/ gcl.trial)))
     /\ ev' = <<IF head THEN "HEAD" ELSE "GET", r, "on lane", lane[r]>>
-    /\ UNCHANGED <<up, lane, opened, dcl, srv, crashes, bad, ctr>>
+    /\ UNCHANGED <<up, lane, opened, dcl, srv, crashes, bad, ctr, mem, dmem>>
 
 \* k: "ok" (a 2xx with P's report) or "q" (a 429 with P's report)
 Ladder(c, k) == IF k = "ok" THEN OffC ELSE [on |-> TRUE, rem |-> 1, trial |-> FALSE]
+\* "h" teaches nothing: for a trial it is "any other": closed again at its rung
 
 Answer(x, k) ==
     LET r == x.route
-        key == IF RouteKeyed THEN r ELSE P   \* the report names P: the lane is P's
+        key == IF k = "h" THEN lane[r]          \* no report: the lane is unchanged
+               ELSE IF RouteKeyed THEN r ELSE P   \* the report names P: the lane is P's
         ncl == [c \in Keys |->
                   IF c \in x.trialOf /\ cl[c].on THEN Ladder(cl[c], k)
                   ELSE IF c = key /\ ~cl[c].on /\ k = "q" THEN NewC
@@ -87,12 +93,13 @@ Answer(x, k) ==
                        THEN OffC
                   ELSE cl[c]]
     IN
-    /\ up /\ x \in fl /\ k \in {"ok", "q"}
-    /\ (ServerHonest /\ x.restricted => k = "q")
+    /\ up /\ x \in fl /\ k \in {"ok", "q"} \cup (IF Headerless THEN {"h"} ELSE {})
     /\ (k = "q" => bad < MaxBad)
     /\ bad' = IF k = "q" THEN bad + 1 ELSE bad
     /\ fl' = fl \ {x}
-    /\ lane' = [lane EXCEPT ![r] = P]
+    /\ lane' = IF k = "h" THEN lane ELSE [lane EXCEPT ![r] = P]
+    /\ mem' = IF k = "h" THEN mem ELSE [mem EXCEPT ![key] = @ \cup {r}]
+    /\ dmem' = IF k = "h" THEN dmem ELSE [dmem EXCEPT ![key] = @ \cup {r}]
     /\ opened' = [opened EXCEPT ![r] = TRUE]
     /\ cl' = ncl
     \* every ladder step or opening is a change, even one that leaves the same record
@@ -104,6 +111,7 @@ Answer(x, k) ==
     /\ dcl' = ncl            \* written at once: the write window is Lanes.tla's
     /\ gcl' = IF x.gtrial THEN Ladder(gcl, k)
               ELSE IF ~gcl.on /\ k = "q" THEN NewC ELSE gcl
+    /\ (ServerHonest /\ x.restricted => k \in {"q", "h"})
     /\ ev' = <<"Answer", r, IF x.head THEN "HEAD" ELSE "GET", k,
                IF x.trialOf = {} THEN "not-trial" ELSE "trial">>
     /\ UNCHANGED <<up, srv, crashes, vUnder, vGet>>
@@ -115,25 +123,26 @@ Tick ==
     /\ dcl' = [k \in Keys |-> IF dcl[k].rem > 0 THEN [dcl[k] EXCEPT !.rem = 0] ELSE dcl[k]]
     /\ gcl' = IF gcl.rem > 0 THEN [gcl EXCEPT !.rem = 0] ELSE gcl
     /\ ev' = <<"Tick">>
-    /\ UNCHANGED <<up, lane, opened, fl, srv, crashes, bad, vUnder, vGet, ctr>>
+    /\ UNCHANGED <<up, lane, opened, fl, srv, crashes, bad, vUnder, vGet, ctr, mem, dmem>>
 
 Crash ==
     /\ up /\ crashes < MaxCrash /\ fl = {}
     /\ up' = FALSE /\ crashes' = crashes + 1
     /\ ev' = <<"Crash (or a clean exit)">>
-    /\ UNCHANGED <<lane, opened, cl, dcl, gcl, fl, srv, bad, vUnder, vGet, ctr>>
+    /\ UNCHANGED <<lane, opened, cl, dcl, gcl, fl, srv, bad, vUnder, vGet, ctr, mem, dmem>>
 
 Restart ==
     /\ ~up /\ up' = TRUE
     /\ lane' = [r \in Routes |-> r]          \* lanes are not kept on disk
     /\ opened' = [r \in Routes |-> FALSE]
     /\ cl' = dcl
+    /\ mem' = dmem
     /\ ev' = <<"Restart">>
-    /\ UNCHANGED <<dcl, gcl, fl, srv, crashes, bad, vUnder, vGet, ctr>>
+    /\ UNCHANGED <<dcl, gcl, fl, srv, crashes, bad, vUnder, vGet, ctr, dmem>>
 
 Next ==
     \/ \E r \in Routes : Send(r)
-    \/ \E x \in fl, k \in {"ok", "q"} : Answer(x, k)
+    \/ \E x \in fl, k \in {"ok", "q", "h"} : Answer(x, k)
     \/ Tick \/ Crash \/ Restart
 
 Spec == Init /\ [][Next]_vars

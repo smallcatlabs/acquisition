@@ -8,6 +8,7 @@ BASE = dict(
     MaxBad='6', MaxCancel='0',
     Kinds='{"ok", "q", "blk", "f", "cf", "u", "none"}',
     StaleKinds='{"ok", "q", "blk", "f", "cf", "u", "none"}',
+    BudgetKinds='{"q", "blk", "f", "cf", "u", "none"}',
     GSingleTrial='TRUE', GOnlyTrial='TRUE', GAllClosures='TRUE', GDisk='TRUE',
     GOneInFlight='TRUE', AtomicPickSend='TRUE', RecheckAtSend='FALSE',
     WriteOrder='"free"', WriteAhead='"no"', CrashStartCloses='FALSE', RestoreFailsAfterCrash='FALSE',
@@ -79,6 +80,19 @@ v('w_all', {}, 'ReachAllClosures', props='')
 v('w_disk', dict(MaxCrash='1'), 'ReachDisk', props='')
 v('w_oneinflight', dict(GOneInFlight='FALSE', Jobs='<- J3', LaneOf='<- LaneOf3'), 'ReachOneInFlight', props='')
 v('w_recheck', dict(AtomicPickSend='FALSE', RecheckAtSend='TRUE'), 'ReachRecheck', props='')
+# --- round 2, part A
+v('r2_crash2_wire_headroom', dict(ONE, MaxCrash='2', MaxBad='4', Cap='6'), 'TypeOK ExtraBound WireBound SentOnlyRunning', props='TerminalStays', note='A1: counter headroom (Cap 6 > the bound 4)')
+v('r2_crash2_wire_headroom_tight', dict(ONE, MaxCrash='2', MaxBad='4', Cap='6'), 'WireTight')
+v('r2_attack4_on', dict(Jobs='<- J3', LaneOf='<- LaneOf3', Flagged='{"A"}', MaxLoss='1', MaxCrash='0'), 'LossBound2', props='', note='A2: attacker section 4, one in flight per lane')
+v('r2_attack4_off', dict(Jobs='<- J3', LaneOf='<- LaneOf3', Flagged='{"A"}', MaxLoss='1', MaxCrash='0', GOneInFlight='FALSE'), 'LossBound2', props='', note='A2: the same, guard removed')
+v('r2_ev3_recheck_crash', dict(AtomicPickSend='FALSE', RecheckAtSend='TRUE', MaxCrash='1', Kinds='{"ok", "q", "blk", "none"}', StaleKinds='{"ok", "q", "blk"}', MaxBad='3'), 'TypeOK SentOnlyRunning ExtraBound WireBound', props='TerminalStays', note='A4: three events with a crash, as-now restore')
+v('r2_live_sf', dict(MaxBad='99', Cap='3'), '', props='Served', spec='LiveSpecSF', note='A5: per-lane 2xx by strong fairness, failures unbounded')
+v('r2_live_sf_blocks', dict(MaxBad='2', Cap='3', BudgetKinds='{"blk", "cf"}'), '', props='Served', spec='LiveSpecSF', note='A5: finitely many blocks, 2xx per lane by strong fairness, other failures unbounded')
+v('r2_live_sf_blocks_crash', dict(MaxBad='2', Cap='3', MaxCrash='1', BudgetKinds='{"blk", "cf"}'), '', props='Served', spec='LiveSpecSF')
+v('r2_live_sf_crash', dict(MaxBad='99', Cap='3', MaxCrash='1'), '', props='Served', spec='LiveSpecSF')
+v('r2_w_run', {}, 'ReachRun', props='', note='is a run closure reached (two jobs, one per lane)')
+v('r2_w_run_jobs3', dict(Jobs='<- J3', LaneOf='<- LaneOf3', MaxCancel='0'), 'ReachRun', props='')
+v('r2_w_run_headjoins', dict(HeadRunJoins='TRUE'), 'ReachRun', props='')
 # --- mutations: each must break the property named
 v('m_norunningwrite', dict(Mutant='"noRunningWrite"'), 'SentOnlyRunning', props='')
 v('m_uncountedretry', dict(Mutant='"uncountedRetry"'), 'ExtraBound', props='')
