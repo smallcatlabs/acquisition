@@ -348,7 +348,7 @@ can cost the standing every user of the shared registration needs.
   ruling `7ecbd1b1` (#355). Removal prompt `6062ff90`; armour fix
   `8e762a32`; fix taken back `8e02bd58` (#484); near repeat: the two
   saved readings ending at `b47a6203`.
-- All under `part-two/evidence/review/`. Of 436 saved readings of
+- All under `part-2/evidence/review/`. Of 436 saved readings of
   builds and fixes, 30 name Codex, 7 a Claude reader, 399 none
   (`attack/out_parser_effect2.txt`). Seeds: `sample_4c.tsv` 4003,
   `attack/breaker_marks_4c.tsv` 20261207, `attack/breaker_p1_grades.tsv`

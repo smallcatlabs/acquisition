@@ -1,38 +1,27 @@
 # Agentic development: the Acquisition case study
 
-A series of reports on how Acquisition, a Path of Exile inventory
-tool with a twelve-year history, was rewritten from C++ to Rust by one
-owner working with AI agents, and what that taught about agentic
-software development. Written for an experienced engineer coming from
-large organisations, with a frontend focus, who has not worked this
-way before.
+A case study, in two parts, of how Acquisition, a Path of Exile
+inventory tool with a twelve-year history, was rewritten from C++ to
+Rust by one owner working with AI agents, and what that taught about
+building software this way.
 
-Read the reader's guide first. The rest can be read in any order.
-For one page with a section for each kind of reader, see
-[`SUMMARY.md`](SUMMARY.md) for part one and
-[`part-two/SUMMARY.md`](part-two/SUMMARY.md) for part two.
+| Part | Folder | What it covers | Written |
+| --- | --- | --- | --- |
+| One | [`part-1/`](part-1/README.md) | Nine reports on the rewrite, from August to 26 October 2026 | 27 October 2026, frozen since |
+| Two | [`part-2/`](part-2/README.md) | Seven questions about the six weeks that followed, to 7 December 2026, with part one's claims and advice tested against what happened | 7 December 2026 |
 
-The series has two parts. The nine reports below are **part one**,
-written on 27 October 2026 and frozen since. One change was made to
-them on 7 December 2026: a reader's name was replaced by a
-description throughout, and this branch's history was rewritten to
-match. **Part two**, in [`part-two/`](part-two/README.md), covers the
-six weeks that followed. It asks seven questions about them, tests
-part one's claims and advice against what happened, and says where
+Short on time? Each part has one page with a section for each of four
+kinds of reader: an engineer new to working this way, someone who
+builds with AI and is learning the engineering as they go, an AI agent
+working on this project or one like it, and the owner.
+
+- [Part one in one page](part-1/SUMMARY.md)
+- [Part two in one page](part-2/SUMMARY.md)
+
+Part one tells the story of the rewrite. Part two tests part one's
+claims and advice against the six weeks that followed, and says where
 part one was too kind.
 
-| # | Report | Question it answers | Status |
-| --- | --- | --- | --- |
-| 1 | `01-readers-guide.md` | What is this series, what is its thesis, what do the words mean? | first pass |
-| 2 | `02-the-project.md` | What is Acquisition, what constraint governs it, how is it built? | first pass |
-| 3 | `03-history.md` | What happened, in what order, with what evidence? | first pass |
-| 4 | `04-turning-points.md` | Which decisions changed the course, and why? | first pass |
-| 5 | `05-operating-model.md` | How do the owner and the agents actually work together, and how did that evolve? | first pass |
-| 6 | `06-concepts.md` | Which ideas are new here, and which old ideas changed shape? | first pass |
-| 7 | `07-retrospective.md` | What worked, what it cost, what the owner would do differently? | first pass, with the owner's first-generation interview answers |
-| 8 | `08-playbook.md` | What would an engineer do on Monday to work this way? | first pass |
-| 9 | `09-primary-sources.md` | What do the real documents look like, annotated? | first pass |
-
-`METHOD.md` says how this series was produced, which is itself part
-of the subject. `INTERVIEW.md` holds the questions only the owner can
-answer; his answers feed the retrospective.
+Each part's `METHOD.md` says how it was made and where it is weak.
+Each part's `INTERVIEW.md` holds the owner's answers to that part's
+questions.

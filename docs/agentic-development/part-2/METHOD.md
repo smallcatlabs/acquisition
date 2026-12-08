@@ -188,8 +188,9 @@ repository. The owner read and approved each quotation from his
 private sessions before publication. No reader of the study is named.
 Part one named one; on 7 December that name was replaced by a
 description throughout part one and the branch's history was rewritten
-to match, with the owner's agreement. Part one is otherwise as it
-stood on 27 October.
+to match, with the owner's agreement. The same day its files were
+moved into `part-1/`, beside this folder, at the owner's request. Part
+one is otherwise as it stood on 27 October.
 
 ## Status
 

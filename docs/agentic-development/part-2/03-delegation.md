@@ -335,7 +335,7 @@ until built; real traffic cannot be recalled.
 
 ## Evidence note
 
-Under `part-two/evidence/delegation/`, re-run and matched:
+Under `part-2/evidence/delegation/`, re-run and matched:
 `scripts/asks_weekly.py`, `scripts/asks_tally.py`
 (`scripts/draw_asks.py`, seed 3303, 260), `scripts/yes_info.py`,
 `scripts/grant_gaps.py`; `attack/compare.py`, `attack/rates.py`,

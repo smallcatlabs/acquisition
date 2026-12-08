@@ -45,6 +45,14 @@ What the pass changed, in general:
   on the published sheet.
 - Each case's `predictions.md` is published with session ids removed.
 
+Paths inside these files are as they were when the study ran. Part
+one's reports then sat directly under `docs/agentic-development/` and
+part two under `part-two/` there. On 7 December the two parts were
+moved into `part-1/` and `part-2/`. The files here were not rewritten
+to match, so a line such as `docs/agentic-development/08-playbook.md:12`
+now means `part-1/08-playbook.md`, line 12, and "the part-two
+directory" means `part-2/`.
+
 The scripts are working tools, kept as they were run. They were written
 fast, by agents, to answer one question each; they are not a library
 and were not tidied for publication.

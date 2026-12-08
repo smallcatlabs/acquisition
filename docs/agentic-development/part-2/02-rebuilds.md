@@ -335,7 +335,7 @@ tests on every supported system, on a branch you can delete.
 
 ## Evidence note
 
-Under `part-two/evidence/rebuilds/`: `cost.py`, `cost.tsv`;
+Under `part-2/evidence/rebuilds/`: `cost.py`, `cost.tsv`;
 `revision/kept_vs_built_hours.py`; `attack/owner_hours.py` (attention
 minutes); `lines_copy.py`, `lines_count.txt` (22,617 production and
 40,876 test lines at `b4e43fc5`, 22,674 and 40,931 at the freeze

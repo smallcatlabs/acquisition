@@ -155,7 +155,7 @@ matters more than what you remember.
 **What part two adds.** The first pattern did not go away. Six weeks
 later, agents' counts mostly held and their conclusions from them
 were often wrong, and the study's own orchestrating session made the
-same error in its last edit (part two, chapter 8 and `METHOD.md`).
+same error in its last edit (part two, chapter 8 and its `METHOD.md`).
 
 Start with report 5, the operating model, then report 9 for what a
 good plan and a good review look like.
@@ -201,4 +201,4 @@ two, chapter 1).
 that then stopped producing releases. Part two's chapter 6 scores
 its claims and its advice.
 
-Start with part two's `SUMMARY.md`, your section.
+Start with [part two's summary](../part-2/SUMMARY.md), your section.

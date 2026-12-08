@@ -1,10 +1,10 @@
 # Part two: six weeks on, seven questions
 
-Part one of this case study described how one owner and his AI agents
-rewrote an inventory tool for the game Path of Exile, up to 26 October
-2026. It ended on a question it could not answer: the project spends
-the agents' cheap labour on writing things down, to save the owner's
-scarce attention, and does that trade pay?
+[Part one](../part-1/README.md) of this case study described how one
+owner and his AI agents rewrote an inventory tool for the game Path of
+Exile, up to 26 October 2026. It ended on a question it could not
+answer: the project spends the agents' cheap labour on writing things
+down, to save the owner's scarce attention, and does that trade pay?
 
 Part two covers the six weeks that followed, to 7 December 2026: 2,639
 recorded changes, a rebuilt rule book, a desktop window, four
