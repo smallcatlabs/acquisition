@@ -607,8 +607,9 @@ if grep -rqE 'Annotations|annotations_path' crates/acquisition-daemon/src crates
 fi
 # The doors into semantics only the verbs crate opens (C46, every
 # frontend an adapter; C1): an index loaded, a facts or intent
-# file opened, a plan compiled or gated, an apply's parameters built, a
-# quote asked, the ledger read, the use door — named by no frontend's
+# file opened, a plan compiled, read back from its JSON or gated, an
+# apply's parameters built, a quote asked, the ledger read, the use
+# door — named by no frontend's
 # source, so a frontend that answers for itself is refused here, not
 # found by a review. `Client::observe` is not a door: `auth status`,
 # `daemon stop` and `reset-tripwire` observe with no semantics to move.
@@ -624,8 +625,11 @@ fi
 # has no method that alters the file, so a frontend alters one only by
 # naming the writer, and its name anywhere in a frontend's source, a
 # comment's among them, is refused. A write of the facts a frontend needs
-# is asked of the verbs' writing door.
-doors='Index::load|Store::open|FactsWriter|Annotations::open|User::open|plan_refresh|check_spendable|apply_params_of|\.quote\(|Persisted::observe|Client::connect'
+# is asked of the verbs' writing door. A plan read back from its JSON is
+# the verbs' one reader's (`refresh::read_plan`), which takes the plan
+# document or its envelope alone, so no door reads one form the others
+# refuse.
+doors='Index::load|Store::open|FactsWriter|Annotations::open|User::open|plan_refresh|RefreshPlan::from_value|check_spendable|apply_params_of|\.quote\(|Persisted::observe|Client::connect'
 if grep -rqE "$doors" crates/acquisition-cli/src crates/acquisition-mcp/src crates/acquisition-desktop/src crates/acquisition-window/src; then
   echo 'EDGE    crates/acquisition-{cli,mcp,desktop,window}/src    opens a door only the verbs crate opens — an index, a store, a plan, a quote, the ledger or the use door is the shared layer'"'"'s (C46)'
   fail=1; edge_bad=1
