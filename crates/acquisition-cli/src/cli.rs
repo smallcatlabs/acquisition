@@ -995,7 +995,10 @@ pub(crate) enum DaemonCmd {
     /// (its canonical store root), uptime, the idle exit it was started with, connections, queue
     /// counts, policies learned since this daemon started, the socket,
     /// log and journal paths, the rails state (its sends since this
-    /// daemon started), keyring health. Observes only: never spawns or
+    /// daemon started), keyring health, and a `STOPPING` line once the
+    /// daemon has begun to exit (`--json`: `rails.stopping`): it sends
+    /// nothing new and refuses new work until it is gone, and the next
+    /// job command then starts a new one. Observes only: never spawns or
     /// replaces; with no daemon running, what the ledger on disk holds
     /// — `persisted`: `waiting`, `recorded_running`, `written_at`;
     /// `null` when this shell's world has no queue yet; a daemon of

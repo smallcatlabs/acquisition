@@ -17,6 +17,13 @@ pub struct RailsStatus {
     /// first (held by every daemon, tripwire or not), then the rails'
     /// trip or ceiling.
     pub halted: Option<String>,
+    /// C133, the one exit: true once the daemon has begun to exit; it
+    /// sends nothing new and refuses new work until it is gone; ask
+    /// again then. A stop is no halt: `halted` never carries it, and
+    /// nothing clears it. Additive: read as false from a daemon that
+    /// never sends it.
+    #[serde(default)]
+    pub stopping: bool,
     pub refresh_failed: Option<String>,
     /// The sends since this daemon started: never persisted, so a
     /// journal that spans lifetimes holds more.

@@ -2,7 +2,8 @@
 //! is a state; a running daemon this server may use is reported judged
 //! against the `acqd` beside `acq-mcp`, that sibling under `wanted`; a
 //! daemon of another provider is reported as incompatible with the
-//! dimension named, and never replaced. `ACQ_PROVIDER=ggg` appears only on the observing server, which
+//! dimension named, and never replaced; `describe` says what its rails'
+//! `stopping` means. `ACQ_PROVIDER=ggg` appears only on the observing server, which
 //! cannot spawn in real mode by construction: nothing reaches GGG.
 
 use crate::harness;
@@ -64,6 +65,16 @@ fn c84_daemon_status_reports_the_identity_and_the_sibling_it_is_judged_against()
     assert_eq!(status["artifact_relation"], "same_file", "{status}");
     let pid = status["pid"].as_u64().unwrap();
     assert_eq!(pid, u64::from(daemon.id()), "{status}");
+    // C133 with C146 (a field's words on every surface): a daemon not
+    // stopping says so, and the entry the tool's description names says
+    // what the field means.
+    assert_eq!(status["rails"]["stopping"], false, "{status}");
+    let entry = mcp.result("describe", json!({ "names": ["daemon"] }));
+    let entry = entry["content"][0]["text"].as_str().unwrap_or_default();
+    assert!(
+        entry.contains("`rails.stopping`, true once the daemon has begun to exit"),
+        "{entry}"
+    );
 
     let mut real = Mcp::start(&base, &[("ACQ_PROVIDER", "ggg")]);
     let report = real.expect_ok("daemon_status", json!({}));

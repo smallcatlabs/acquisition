@@ -1470,6 +1470,7 @@ fn a_daemons_report_is_flat_whether_it_is_this_clients_or_another() {
         rails: RailsStatus {
             tripwire_enabled: false,
             halted: None,
+            stopping: false,
             refresh_failed: None,
             sends: 0,
             max_sends: None,

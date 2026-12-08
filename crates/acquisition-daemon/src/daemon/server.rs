@@ -478,7 +478,7 @@ impl Daemon {
                     policies_known: self.choke.policy_statuses().len(),
                     in_flight,
                     max_in_flight,
-                    rails: self.rails().status(),
+                    rails: self.rails_status(),
                     keyring: self.keyring_summary(&s),
                     log: self.log_path.clone(),
                 }
@@ -523,7 +523,7 @@ impl Daemon {
                     degraded_endpoints: self.choke.degraded_endpoints(),
                     jobs,
                     sends: self.choke.recent_sends(),
-                    rails: self.rails().status(),
+                    rails: self.rails_status(),
                     errors: s
                         .errors
                         .iter()
@@ -570,12 +570,30 @@ impl Daemon {
         Ok(self)
     }
 
+    /// C133: the daemon has begun to exit: the exit begun, or (C157) the
+    /// idle exit's claim taken, its swap not yet come. True from the
+    /// stop's ingress, or the claim, until the process ends. The one
+    /// predicate a refusal as stopping and the status's `stopping` read,
+    /// so the status says it exactly when a submit would be refused.
+    pub(super) fn stopping(&self) -> bool {
+        self.exit.begun() || self.connections.claimed()
+    }
+
+    /// The rails status as `DaemonStatus` and the dashboard answer it:
+    /// the rails' own, with `stopping` from [`Daemon::stopping`].
+    fn rails_status(&self) -> acquisition_protocol::status::RailsStatus {
+        acquisition_protocol::status::RailsStatus {
+            stopping: self.stopping(),
+            ..self.rails().status()
+        }
+    }
+
     /// C133: a submit after the exit began is refused, in words a frontend
     /// can act on; the queue is the next daemon's.
     pub(super) fn refuse_while_stopping(&self) -> Result<(), Refusal> {
         // C157: a connection admitted after the idle exit's claim, before
         // its swap, is refused as one after the swap would be.
-        if self.exit.begun() || self.connections.claimed() {
+        if self.stopping() {
             return Err(Refusal::new(
                 ErrorKind::Refused,
                 "the daemon is stopping; try again in a moment",

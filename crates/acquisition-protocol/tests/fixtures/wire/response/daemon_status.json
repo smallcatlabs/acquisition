@@ -15,6 +15,7 @@
   "rails": {
     "tripwire_enabled": true,
     "halted": "tripwire: 429 on stash@Alice#1234",
+    "stopping": true,
     "refresh_failed": null,
     "sends": 12,
     "max_sends": 200,

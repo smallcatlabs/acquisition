@@ -130,11 +130,18 @@ pub(crate) fn daemon_text(report: &DaemonReport) -> String {
     out
 }
 
+/// `daemon status`'s line for a daemon that has begun to exit (C133,
+/// the status's `stopping`): what it does until it is gone, and what
+/// the next job command does then.
+const STOPPING: &str = "STOPPING: this daemon has begun to exit; it sends nothing new and refuses new work until it is gone, and the next job command then starts a new one";
+
 /// The daemon's rails as `daemon status` prints them: the tripwire, the
 /// sends against their ceiling, this daemon's lifetime's (C146: the
 /// limiter and the count are never persisted, while the journal beside
-/// them spans lifetimes), and the journal, then a halt with its
-/// cause and what clears it. A journal that was not written is
+/// them spans lifetimes), and the journal; then, when the daemon has
+/// begun to exit (C133), that it is stopping, a line of its own before
+/// any other; then each closed route, and a halt with its cause and what
+/// clears it. A journal that was not written is
 /// named by its path, the status's own field, before the daemon's words
 /// of why, which name none (C152).
 pub(crate) fn rails_text(rails: &acquisition_protocol::status::RailsStatus, now: i64) -> String {
@@ -149,6 +156,10 @@ pub(crate) fn rails_text(rails: &acquisition_protocol::status::RailsStatus, now:
         rails.sends,
         rails.max_sends.map_or(String::new(), |m| format!("/{m}")),
     );
+    if rails.stopping {
+        out.push_str(STOPPING);
+        out.push('\n');
+    }
     out.push_str(&closed_routes_text(&rails.closed_routes, now));
     let Some(cause) = &rails.halted else {
         return out;
@@ -291,6 +302,35 @@ mod tests {
         );
     }
 
+    /// C133: a daemon that has begun to exit says so on a line of its
+    /// own, before a halt it also holds; one that has not says nothing
+    /// of it.
+    #[test]
+    fn c133_a_stopping_daemon_says_so_before_any_halt() {
+        use acquisition_protocol::status::RailsStatus;
+        let rails = RailsStatus {
+            stopping: true,
+            halted: Some("tripwire: 429 on stash@A#1".into()),
+            ..RailsStatus::default()
+        };
+        let text = rails_text(&rails, 1_800_000_000);
+        let stopping = text
+            .find("\nSTOPPING: this daemon has begun to exit; it sends nothing new and refuses new work until it is gone, and the next job command then starts a new one\n")
+            .unwrap_or_else(|| panic!("no stopping line: {text}"));
+        let halted = text
+            .find("\nHALTED: ")
+            .unwrap_or_else(|| panic!("no halt: {text}"));
+        assert!(stopping < halted, "{text}");
+        let running = rails_text(
+            &RailsStatus {
+                stopping: false,
+                ..rails
+            },
+            1_800_000_000,
+        );
+        assert!(!running.contains("STOPPING"), "{running}");
+    }
+
     /// C146 (a count says what it counts): the sends and the policies
     /// learned are this daemon's lifetime's, never persisted, said beside
     /// a journal path that spans lifetimes (unsaid, `sends 17` reads as the
@@ -302,6 +342,7 @@ mod tests {
         let rails = RailsStatus {
             tripwire_enabled: false,
             halted: None,
+            stopping: false,
             refresh_failed: None,
             sends: 17,
             max_sends: None,

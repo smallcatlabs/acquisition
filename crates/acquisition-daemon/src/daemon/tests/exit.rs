@@ -459,10 +459,46 @@ fn exit_cuts_a_stuck_job_at_the_bound() {
     eprintln!("the cut: the park hook: {hook:?}");
 }
 
+/// The status's `stopping` as `DaemonStatus` (`status`) and the
+/// dashboard (`dashboard`) answered it, which agree.
+fn stopping_said(status: Response, dashboard: Response) -> bool {
+    let Response::DaemonStatus { rails, .. } = status else {
+        panic!("the daemon's status answered {status:?}");
+    };
+    let Response::Dashboard {
+        rails: dashboards, ..
+    } = dashboard
+    else {
+        panic!("the dashboard answered {dashboard:?}");
+    };
+    assert_eq!(rails.stopping, dashboards.stopping, "the two answers agree");
+    rails.stopping
+}
+
+/// [`stopping_said`] through the door.
+async fn stopping_at_the_door(door: &mut Door) -> bool {
+    let status = door.request(Request::DaemonStatus {}).await;
+    let dashboard = door.request(Request::Dashboard {}).await;
+    stopping_said(status, dashboard)
+}
+
+/// [`stopping_said`] on a connection the test admitted by hand.
+async fn stopping_on(daemon: &Arc<Daemon>) -> bool {
+    let status = daemon
+        .handle_request(Request::DaemonStatus {}, &mut None)
+        .await;
+    let dashboard = daemon
+        .handle_request(Request::Dashboard {}, &mut None)
+        .await;
+    stopping_said(status, dashboard)
+}
+
 /// C133: once the exit has begun a client's submit is refused, as
 /// `refused`, in words that say to try again; the same submit was
-/// accepted before. Through the door: the submit, the stop, the submit
-/// again, the exit's leave.
+/// accepted before. The daemon's status says `stopping` exactly then:
+/// false before the stop, true after it, in `DaemonStatus` and the
+/// dashboard alike. Through the door: the status, the submit, the stop,
+/// the status and the submit again, the exit's leave.
 #[test]
 fn a_submit_after_the_exit_begins_is_refused_as_stopping() {
     Door::open(
@@ -474,11 +510,13 @@ fn a_submit_after_the_exit_begins_is_refused_as_stopping() {
     .life(IDLE_SHUTDOWN)
     .run(|mut door| async move {
         let submit = || submit_request("sleep", json!({ "seconds": 0 }), None);
+        assert!(!stopping_at_the_door(&mut door).await, "no stop yet");
         assert!(matches!(
             door.request(submit()).await,
             Response::Submitted { .. }
         ));
         door.stop();
+        assert!(stopping_at_the_door(&mut door).await, "the stop has begun");
         match door.request(submit()).await {
             Response::Error { kind, message } => {
                 assert_eq!(kind, ErrorKind::Refused);
@@ -1291,7 +1329,8 @@ async fn c157_an_idle_verdict_overtaken_by_a_connection_that_closed_begins_no_ex
 /// C157 with C133, the other side of the claim: a client admitted after
 /// the idle commit's claim and before its swap meets a daemon whose exit
 /// stands. Its submit is refused as stopping before the swap and after
-/// it; the driver, released, begins the exit and leaves. A component
+/// it, and its status already says `stopping` before the swap; the
+/// driver, released, begins the exit and leaves. A component
 /// test (C158): the admission is forced between the claim and the swap
 /// through the driver's probe.
 #[tokio::test]
@@ -1323,6 +1362,10 @@ async fn c157_a_connection_admitted_after_the_idle_claim_meets_the_exit() {
     };
     assert!(!daemon.exit.begun(), "the swap has not come yet");
     stopping(daemon.handle_request(submit(), &mut None).await);
+    assert!(
+        stopping_on(&daemon).await,
+        "the status says stopping in the claim window"
+    );
 
     probe.go.notify_one();
     let cut = tokio::time::timeout(HANG, leave)

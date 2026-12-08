@@ -36,7 +36,7 @@ const DAEMON: [(&str, &str); 8] = [
     ),
     (
         "another daemon",
-        "daemon_status `running: true, compatible: false`: a daemon of another contract, artifact, provider or world, reported by its identity alone — contract_matches, artifact_matches, provider_matches, world_matches; artifact_relation same_file, same_bytes for another copy, different, unhashable, no_sibling or unreported, against the acqd beside this server; `wanted` this server's own — and never replaced by this server. A compatible one adds its vitals: provider, uptime, idle_shutdown_seconds, connections, queue counts, rate-limit policies learned and `rails.sends` since this daemon started, the rails state with the journal path, keyring health and `log`, the file it opened",
+        "daemon_status `running: true, compatible: false`: a daemon of another contract, artifact, provider or world, reported by its identity alone — contract_matches, artifact_matches, provider_matches, world_matches; artifact_relation same_file, same_bytes for another copy, different, unhashable, no_sibling or unreported, against the acqd beside this server; `wanted` this server's own — and never replaced by this server. A compatible one adds its vitals: provider, uptime, idle_shutdown_seconds, connections, queue counts, rate-limit policies learned and `rails.sends` since this daemon started, the rails state with the journal path and `rails.stopping`, true once the daemon has begun to exit (it sends nothing new and refuses new work until it is gone; ask again then), keyring health and `log`, the file it opened",
     ),
     (
         "wedged",

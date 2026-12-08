@@ -671,7 +671,7 @@ fn describe_is_as_large_as_its_text_says() {
         (Some("pricing"), "pricing 9 KB"),
         (Some("answer"), "answer 11 KB"),
         (Some("store"), "store 6 KB"),
-        (Some("daemon"), "daemon 5 KB"),
+        (Some("daemon"), "daemon 6 KB"),
     ];
     let mut off = Vec::new();
     for (section, phrase) in stated {

@@ -570,8 +570,11 @@ impl Rails {
     /// nothing more, as under any halt, so a job parked before its send is
     /// turned away to waiting (C25) and what is already on the wire lands.
     /// Held for the rest of the lifetime: `reset-tripwire` does not lift
-    /// it, nothing persists it, and `status` does not report it (its
-    /// words name a remedy, and an exit has none).
+    /// it and nothing persists it. It is the choke point's alone: the
+    /// status's `halted` never carries it (its words name a remedy, and
+    /// an exit has none), and the status's `stopping` is the daemon's to
+    /// say, from its one predicate, which also holds the idle exit's
+    /// claim before this flag is set (`Daemon::stopping`).
     pub fn begin_stopping(&self) {
         self.state.lock().unwrap().stopping = true;
     }
@@ -860,6 +863,9 @@ impl Rails {
         }
     }
 
+    /// The rails' part of the status. `stopping` is false here: the
+    /// daemon says it, from a predicate the rails never see
+    /// (`Daemon::rails_status`).
     pub fn status(&self) -> RailsStatus {
         let s = self.state.lock().unwrap();
         RailsStatus {
@@ -873,6 +879,7 @@ impl Rails {
                 .or_else(|| s.tripped.clone())
                 .or_else(|| s.unreachable.clone())
                 .or_else(|| self.ceiling_met(&s)),
+            stopping: false,
             refresh_failed: (!s.refresh_failed.is_empty()).then(|| {
                 let mut v: Vec<String> = s
                     .refresh_failed

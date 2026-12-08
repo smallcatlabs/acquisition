@@ -189,6 +189,8 @@ fn rails() -> RailsStatus {
     RailsStatus {
         tripwire_enabled: true,
         halted: Some("tripwire: 429 on stash@Alice#1234".into()),
+        // C133: a halted daemon asked to stop; the stop is its own field.
+        stopping: true,
         refresh_failed: None,
         sends: 12,
         max_sends: Some(200),
@@ -633,8 +635,9 @@ fn c144_a_failure_with_a_payload_round_trips() {
 
 /// C152 (the journal's path a field of its own): the rails status a
 /// daemon from before the field wrote reads with `journal_path` absent,
-/// and a key this build does not know is skipped, not refused — the
-/// struct carries no `deny_unknown_fields`. Neither reader meets the
+/// and `stopping` (C133, the one exit) as false; a key this build does
+/// not know is skipped, not refused — the struct carries no
+/// `deny_unknown_fields`. Neither reader meets the
 /// other's daemon in use (C10, the single-version handshake: the field
 /// moves the contract revision, so an observer reports the other daemon
 /// by its identity alone); this pins that the document itself is read
@@ -651,6 +654,10 @@ fn c152_the_rails_status_reads_without_the_journal_path_and_past_an_unknown_key(
     });
     let read: RailsStatus = serde_json::from_value(before).expect("reads");
     assert_eq!(read.journal_path, None);
+    assert!(
+        !read.stopping,
+        "a daemon that never says it is stopping is not"
+    );
     let mut later = serde_json::to_value(rails()).expect("serializable");
     later["a_later_field"] = json!("kept for a later build");
     let read: RailsStatus = serde_json::from_value(later).expect("reads past the key");
