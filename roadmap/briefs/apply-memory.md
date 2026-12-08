@@ -56,12 +56,13 @@ Closes #461.
    and an unknown id answer as today. `Request::Result`,
    `wait_job_terminal` and the harness's `held` call it, and no other
    code reads an entry's outcome.
-4. **No write over a stored outcome.** `upsert` replaces the whole row,
-   so writing an entry whose outcome is on disk would erase it. Nothing
-   of a job changes after its end: such a write is a broken internal
-   invariant and ends the process as C134 has it, never a skipped write
-   called landed. The report lists each `.persist(` site and why its
-   entry is open or just ended.
+4. **No write over a stored outcome, and no second end.** `upsert`
+   replaces the whole row, so writing an entry whose outcome is on disk
+   would erase it. Ending an ended job, or writing one, changes nothing:
+   the first outcome and its row stand, and the log says so as an
+   error. It is no panic: a queue row is the next lifetime's input, and
+   no row may end the process (C47). The report lists each `.persist(`
+   and `end` caller.
 5. **The restore.** A finished child loaded with its open parent
    (`load_open`) keeps no outcome once judged readable: it is on disk
    by construction.
