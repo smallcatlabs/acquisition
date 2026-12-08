@@ -6,9 +6,8 @@ memory until the whole apply ends, and the allocator never gives that
 memory back (#461). After this step a finished job's outcome stays in
 memory only while its row is not written whole, and every reader of a
 finished job's outcome, its tree running or gone, gets it the one way
-a finished job of a departed tree already gets it: from the table. One
-apply of 3,000 tabs then peaks near what the same sends cost as small
-trees. Closes #461.
+a finished job of a departed tree already gets it: from the table.
+Closes #461.
 
 ## Inputs
 - #461 (`gh issue view 461`); `audits/simpler-daemon-2026-12/README.md`,
@@ -24,115 +23,119 @@ trees. Closes #461.
 - Rulings: C6 (retired, its rule at `queue.rs`'s head: the queue
   persists; a failed queue write is sticky, and after one nothing
   leaves memory); C23 (retired, at `parents.rs`'s head: a parent's
-  tally of its children); C144 (no success the daemon did not earn: a
-  failure after the send keeps the fetched body as its payload); C47 (a
-  row this daemon cannot read is refused by name, never "no job");
-  C165 (a result carries the job's times); C134 (a broken internal
-  invariant ends the process, its job marked); C158 (a daemon scenario
-  crosses the frontend boundary only); C185 (a measurement runs alone
-  on the machine); C153 (a finding joins an existing surface first);
-  C154 (a retired test names its holder).
+  tally); C144 (no success the daemon did not earn: a failure after
+  the send keeps the fetched body); C47 (a row this daemon cannot read
+  is refused by name, never "no job"); C165 (a result carries the
+  job's times); C134 (a broken internal invariant ends the process);
+  C158 (a daemon scenario crosses the frontend boundary only); C185 (a
+  measurement runs alone); C153 and C154 (a finding joins an existing
+  surface; a retired test names its holder).
 - CI: as `TEMPLATE.md` says, read first.
 
 ## Decisions
 1. **What leaves, and when.** The whole outcome of a finished job,
    never its body alone: a success's payload and a failure's kept body
-   (C144) are one rule with no second reader to keep in step. It leaves
-   in `Daemon::end`, under `shared`, just after `persist`, when the
-   row's write landed, the outcome serialized (not `Entry::row`'s
-   `Value::Null` fallback), and no queue write has failed this lifetime
-   (`queue_failed()`, the guard `evict_tree` reads). Otherwise it stays,
-   and memory answers for it. What stays of a finished job is its
-   `JobInfo` and its cancel flag: all the tally, the dispatcher, cancel,
-   the list and the events read. `Entry`'s `Option<Outcome>` becomes a
-   type saying which: none yet, held in memory, or on disk.
-2. **One reader.** One `Daemon` function answers a finished job's
-   outcome and times. Under `shared` it finds the job open (its state),
-   held (a clone) or on disk or absent; then, the lock released, it
-   reads the table through `stored_result`, whose refusals stand.
-   `Request::Result`, `wait_job_terminal` and the harness's `held` call
-   it; no other code reads an entry's outcome, and the accessor leaves
-   `Entry`'s face. The two `queue.rs` readers the issue names read an
-   entry built from a row, not memory: `stored_result` is this
-   function's table half, and the restore's readability check stays.
-3. **Where the read runs.** As the departed tree's does now: on the
-   request's task, outside `shared`, under the table's own lock, one row
-   by its key. Never under `shared`.
+   are one rule. It leaves in `Daemon::end`, under `shared`, just after
+   `persist`, when the row's write landed and no queue write has failed
+   this lifetime (`queue_failed()`, the guard `evict_tree` reads).
+   Otherwise it stays, and memory answers for it. What stays of a
+   finished job is its `JobInfo` and its cancel flag. `Entry`'s
+   `Option<Outcome>` becomes a private type saying which: none yet,
+   held in memory, or on disk.
+2. **An outcome that does not serialize is a failed write.** `Entry::row`
+   writes `Value::Null` for one today, and `persist` calls that landed.
+   It becomes a failed queue write before `upsert`, on the sticky path,
+   so nothing leaves and the tree is not evicted.
+3. **One reader.** One `Daemon` function answers a finished job's
+   outcome and times. Under `shared` it finds the job open, held (a
+   clone), on disk, or not in memory; the lock released, it reads the
+   table through `stored_result`, on the request's task and never under
+   `shared`, as a departed tree's is read now. A job memory knows as finished whose
+   row gives no outcome (a missing row, a SQL `NULL`) is refused as a
+   row this daemon cannot read (C47), never `unknown_job`; an open job
+   and an unknown id answer as today. `Request::Result`,
+   `wait_job_terminal` and the harness's `held` call it, and no other
+   code reads an entry's outcome.
 4. **No write over a stored outcome.** `upsert` replaces the whole row,
-   so a write of an entry whose outcome is on disk would erase it.
-   Nothing of a job changes after its end, and no path writes a finished
-   entry again (Find first shows each): `persist` of such an entry
-   writes nothing and reports landed, behind a `debug_assert!`.
+   so writing an entry whose outcome is on disk would erase it. Nothing
+   of a job changes after its end: such a write is a broken internal
+   invariant and ends the process as C134 has it, never a skipped write
+   called landed. The report lists each `.persist(` site and why its
+   entry is open or just ended.
 5. **The restore.** A finished child loaded with its open parent
-   (`load_open`) keeps no outcome once judged readable: it was read from
-   its row, so it is on disk by construction.
+   (`load_open`) keeps no outcome once judged readable: it is on disk
+   by construction.
 6. **The tests.** The new property is a door scenario (C158) in
-   `parents.rs`, beside the apply's fan-out. The failed write and the
-   restore join existing tests (C153).
+   `parents.rs`; `hold_rows_server`'s `Server::own` shows a first stash
+   reply that is a real body and a second GET held until released.
+   `evict.rs`'s `an_evicted_tree_answers_from_the_table_as_memory_did`
+   compares a child's whole `Result` before and after eviction: that
+   comparison moves to the scenario, and its eviction and status checks
+   stay.
 
 ## Find first
-- `git grep -n 'outcome()' -- crates/acquisition-daemon/src`: every
-  reader of an entry's outcome, tests included.
-- `git grep -n 'persist(' -- crates/acquisition-daemon/src/daemon`:
-  every write, each shown to touch only an open entry or `end`'s.
+- `git grep -n 'outcome' -- crates/acquisition-daemon/src/daemon`:
+  every reader of an entry's outcome, `Entry::row`'s field read and the
+  tests included.
+- `git grep -nF '.persist(' -- crates/acquisition-daemon/src` and
+  `git grep -nF '.upsert(' -- crates`: every write and its entry.
 - `git grep -n 'from_row\|stored_result\|stored_outcome' --
   crates/acquisition-daemon/src`: the row readers.
-- `git grep -n 'Server::Account\|await_behind_own_holds' --
-  crates/acquisition-daemon/src/daemon/tests`: the door's fixtures that
-  hold a send until the scenario releases it.
-- `git grep -n 'ACQ_MOCK_WINDOW_DIVISOR' --
-  crates/acquisition-daemon/src/mockggg.rs` and `git grep -n '"dump"' --
-  crates/acquisition-daemon/src/mock-items.json`: what the run script
-  rests on still stands.
+- `git grep -n 'hold_rows_server\|Server::own' --
+  crates/acquisition-daemon/src`: the fixture decision 6 names.
 
 ## The measurement
-- **Tolerance, named before the first run:** the 3,000 run's peak is
-  at most the same session's control peak plus 10,000 kB. One kept copy
-  of each body's text alone is 3,000 times the 13,384 bytes the audit's
-  `memory/3000.json` gives, about 39,000 kB, so any kept body fails it,
-  while up to about 3 kB a finished job passes.
+- **Tolerance, named before the first run:** the 3,000 run's
+  `vm_hwm_kb` (the kernel's high-water mark, in `report.json`) is at
+  most the same session's control's plus 10,000 kB. One kept copy of
+  each child's body text alone would cost 3,000 times
+  `child_stash_bytes` (`jq .child_stash_bytes
+  audits/simpler-daemon-2026-12/memory/3000.json`), several times that.
 - **Runs:** ask the session that launched you for the machine first
   (C185); nothing else builds or runs until the last run ends. Then
   `cargo build --workspace --release` and the audit's four commands,
-  one after another, each world a new folder under your scratch.
-- **Where:** `audits/apply-memory-2026-12/memory/<children>.tsv` and
-  `.json`, as the audit names them (the world's `joined.tsv` and
-  `report.json`, the scratch path in `world` dropped), and a README
-  there: the commands, the commit built, and the table in the issue's
-  columns beside the issue's figures.
+  one after another, each world a new folder under your scratch. A run
+  counts only if its report shows the children and applies asked for
+  and `every_child_succeeded` true.
+- **Where:** `audits/apply-memory-2026-12/memory/`, the four files
+  named as the audit names its own (the control is
+  `1000-as-100-applies`), the scratch path in `world` dropped, and a
+  README: the commands, the commit built, and a table in the issue's
+  columns (sampled RSS, as the issue's) with `vm_hwm_kb` beside it and
+  the issue's figures.
 
 ## Done when
-- `Daemon::end` lets a finished job's outcome go under decision 1's
-  three conditions alone, and the Find first's first command, run on
-  the commit, shows no reader of an entry's outcome but the one reader.
-- `Request::Result`, the login's wait on its profile job and the
-  harness's `held` answer through that reader.
+- A finished job's outcome leaves memory under decision 1's conditions
+  alone; the outcome's type is private to `entry.rs`, and the commit
+  message names each function that reads it.
+- An outcome that does not serialize fails the write, pinned in
+  `queue.rs` beside the failed-write tests.
 - In `parents.rs`, through the door: an apply of two stash children,
-  the second's send held at the server; while the apply runs, the
-  first child's `Result` is its success with the tab's body, and it
-  equals that child's `Result` after the apply ends.
-- `a_job_concluded_after_a_failed_queue_write_stays_in_memory`
-  (`queue.rs`) also reads the job's result through the request handler,
-  whole; `restore_drops_probes_and_finishes_a_parent_whose_children_are_done`
-  also reads a restored finished child's result.
-- The four runs' samples, README and table are committed as above; the
-  3,000 run's peak is within the tolerance; the commit message carries
-  the table.
-- The commit names, per test removed, what now holds its property.
+  the second's send held; while the apply runs the first child's
+  `Result` is its success with the tab's body, and it equals that
+  child's `Result` after the apply ends.
+- `a_job_concluded_after_a_failed_queue_write_stays_in_memory` also
+  reads the job's result through the request handler, whole. In
+  `restore_drops_probes_and_finishes_a_parent_whose_children_are_done`
+  the still-running parent gains a finished child with a payload of
+  its own, whose result is read before that parent's open child is
+  cancelled; the restore's code visibly drops the decoded outcome.
+- A job known finished whose row gives no outcome is refused by
+  decision 3's kind, pinned.
+- The four runs' samples, README and table are committed; the 3,000
+  run is within the tolerance; the commit message carries the table.
+- Each test removed names what holds its property (C154).
 - The gate is green on the step's tree.
 
 ## Not in scope
+- Any change to the protocol or to the jobs table's schema: "on disk"
+  is a resident entry's state alone.
 - The parsed body's factor of eight, and giving memory back to the
   system after an apply: #461's two leftovers.
-- A parent's held result while its children run (`deferred`): a deep
-  tab's body stays until its substashes end.
-- The restore's read: `load_open` returns an open tree's finished
-  children with their outcomes in one vector (`jobs.rs`), a peak at
-  start; the report says whether it wants an issue.
-- The table read on a blocking thread, or a narrower read than `get`.
-- The scans over every job in `conclude` and `maybe_finish_parent`.
-- A smaller daemon by giving up what it holds: declined in
-  `decisions/daemon.md`, "Not doing".
+- A parent's held result while its children run (`deferred`).
+- `load_open` returning an open tree's finished children with their
+  outcomes in one vector, a peak at start; the report says whether it
+  wants an issue.
 
 ## Rules
 `TEMPLATE.md`. Also: every `acq` you run is in a mock world under your
