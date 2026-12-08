@@ -1,0 +1,108 @@
+== q1-w-1route-foreign1: --policy syn-2-10 --routes 1 --foreign 1 --depth 13
+depth 13, phases [[0], [137]], nodes 305419174, 44.9 s
+== UnseenForeign: shortest 6 events (excess 1), largest excess within depth 1
+== Over: shortest 9 events (excess 1), largest excess within depth 1
+== q1-w-1route-foreign2: --policy syn-2-10 --routes 1 --foreign 2 --depth 13
+depth 13, phases [[0], [137]], nodes 848882161, 115.6 s
+== UnseenForeign: shortest 5 events (excess 1), largest excess within depth 2
+== Over: shortest 9 events (excess 1), largest excess within depth 1
+== q1-w-1route-5xx: --policy syn-2-10 --routes 1 --foreign 1 --replies r,2,5 --depth 13
+depth 13, phases [[0], [137]], nodes 731990847, 116.3 s
+== UnseenForeign: shortest 6 events (excess 1), largest excess within depth 1
+== Over: shortest 9 events (excess 1), largest excess within depth 1
+== q1-w-2routes-foreign0: --policy syn-1-10 --routes 2 --foreign 0 --depth 12
+depth 12, phases [[0], [137]], nodes 1862873566, 196.7 s
+== Unshared: shortest 6 events (excess 1), largest excess within depth 1
+== Over: shortest 8 events (excess 1), largest excess within depth 1
+== q1-w-2routes-foreign1: --policy syn-1-10 --routes 2 --foreign 1 --depth 11
+depth 11, phases [[0], [137]], nodes 1101689475, 99.0 s
+== UnseenForeign: shortest 4 events (excess 1), largest excess within depth 1
+== Unshared: shortest 6 events (excess 1), largest excess within depth 1
+== Over: shortest 8 events (excess 1), largest excess within depth 1
+== q1-w-unreached-flagged: --policy syn-9-10-1-60 --routes 1 --foreign 0 --flag 0 --depth 13
+depth 13, phases [[0, 0], [0, 137], [137, 0], [137, 137]], nodes 92910404, 8.9 s
+== Over: shortest 3 events (excess 1), largest excess within depth 1
+== q1-w-unreached-head: --policy syn-9-10-1-60 --routes 1 --foreign 0 --depth 13
+depth 13, phases [[0, 0], [0, 137], [137, 0], [137, 137]], nodes 230450969, 21.2 s
+== Over: shortest 5 events (excess 1), largest excess within depth 1
+== q1-w-restart-flagged: --policy syn-2-10 --routes 1 --foreign 0 --restarts 1 --flag 0 --depth 12
+depth 12, phases [[0], [137]], nodes 45575178, 6.8 s
+== EarlierLifetime: shortest 5 events (excess 1), largest excess within depth 1
+== q1-w-restart-head: --policy syn-2-10 --routes 1 --foreign 0 --restarts 1 --depth 12
+depth 12, phases [[0], [137]], nodes 42895477, 6.7 s
+== EarlierLifetime: shortest 9 events (excess 1), largest excess within depth 1
+== q1-r-1route-foreign1: --restated --policy syn-2-10 --routes 1 --foreign 1 --depth 13
+depth 13, phases [[0], [137]], nodes 313128899, 49.0 s
+== UnseenForeign: shortest 6 events (excess 1), largest excess within depth 1
+== q1-r-1route-foreign2: --restated --policy syn-2-10 --routes 1 --foreign 2 --depth 13
+depth 13, phases [[0], [137]], nodes 868445604, 119.5 s
+== UnseenForeign: shortest 5 events (excess 1), largest excess within depth 2
+== q1-r-1route-5xx: --restated --policy syn-2-10 --routes 1 --foreign 1 --replies r,2,5 --depth 13
+depth 13, phases [[0], [137]], nodes 754518278, 117.6 s
+== UnseenForeign: shortest 6 events (excess 1), largest excess within depth 1
+== q1-r-1route-429uncounted: --restated --policy syn-2-10 --routes 1 --foreign 2 --429-uncounted --depth 13
+depth 13, phases [[0], [137]], nodes 840905779, 103.6 s
+== UnseenForeign: shortest 5 events (excess 1), largest excess within depth 1
+== q1-r-2routes-foreign0: --restated --policy syn-1-10 --routes 2 --foreign 0 --depth 12
+depth 12, phases [[0], [137]], nodes 1756751451, 181.8 s
+== Unshared: shortest 6 events (excess 1), largest excess within depth 1
+== q1-r-2routes-foreign1: --restated --policy syn-1-10 --routes 2 --foreign 1 --depth 11
+depth 11, phases [[0], [137]], nodes 1070803067, 95.6 s
+== UnseenForeign: shortest 4 events (excess 1), largest excess within depth 1
+== Unshared: shortest 6 events (excess 1), largest excess within depth 1
+== q1-r-unreached-flagged: --restated --policy syn-9-10-1-60 --routes 1 --foreign 0 --flag 0 --depth 13
+depth 13, phases [[0, 0], [0, 137], [137, 0], [137, 137]], nodes 96351463, 9.4 s
+== Over: shortest 3 events (excess 1), largest excess within depth 1
+== q1-r-restart-flagged: --restated --policy syn-2-10 --routes 1 --foreign 0 --restarts 1 --flag 0 --depth 12
+depth 12, phases [[0], [137]], nodes 48136298, 6.6 s
+== EarlierLifetime: shortest 5 events (excess 1), largest excess within depth 1
+== q5-base-1route-binding: --restated --policy syn-2-10 --routes 1 --foreign 1 --depth 11 --binding
+depth 11, phases [[0], [137]], nodes 16766372, 4.0 s
+== UnseenForeign: shortest 6 events (excess 1), largest excess within depth 1
+== q5-base-2routes-binding: --restated --policy syn-1-10 --routes 2 --foreign 0 --depth 10 --binding
+depth 10, phases [[0], [137]], nodes 50455553, 9.1 s
+== Unshared: shortest 6 events (excess 1), largest excess within depth 1
+== q5-r-no-inflight-1route: --restated --policy syn-1-10 --routes 1 --foreign 1 --no-inflight --depth 12
+depth 12, phases [[0], [137]], nodes 389335320, 58.5 s
+== UnseenForeign: shortest 4 events (excess 1), largest excess within depth 1
+== Over: shortest 4 events (excess 1), largest excess within depth 1
+== q5-r-no-inflight-2routes: --restated --policy syn-1-10 --routes 2 --foreign 0 --no-inflight --depth 11
+depth 11, phases [[0], [137]], nodes 1150197038, 114.4 s
+== Unshared: shortest 6 events (excess 1), largest excess within depth 1
+== Over: shortest 4 events (excess 1), largest excess within depth 1
+== q5-r-no-unreached: --restated --policy syn-2-10 --routes 1 --foreign 0 --flag 0 --no-unreached --depth 12
+depth 12, phases [[0], [137]], nodes 21827686, 4.5 s
+== Over: shortest 5 events (excess 1), largest excess within depth 1
+== q5-r-no-buffer-1route: --restated --policy syn-2-10 --routes 1 --foreign 1 --buffer 0 --depth 13
+depth 13, phases [[0], [137]], nodes 312009393, 51.0 s
+== UnseenForeign: shortest 6 events (excess 1), largest excess within depth 1
+== q5-r-no-buffer-2routes: --restated --policy syn-1-10 --routes 2 --foreign 0 --buffer 0 --depth 11
+depth 11, phases [[0], [137]], nodes 296308312, 33.6 s
+== Unshared: shortest 6 events (excess 1), largest excess within depth 1
+== q5-r-no-buffer-inclusive: --restated --policy syn-2-10 --routes 1 --foreign 1 --buffer 0 --expiry inclusive --depth 13
+depth 13, phases [[0], [137]], nodes 306296865, 47.4 s
+== UnseenForeign: shortest 6 events (excess 1), largest excess within depth 1
+== Over: shortest 6 events (excess 1), largest excess within depth 1
+== q5-r-buffer-inclusive: --restated --policy syn-2-10 --routes 1 --foreign 1 --expiry inclusive --depth 13
+depth 13, phases [[0], [137]], nodes 310143887, 49.1 s
+== UnseenForeign: shortest 6 events (excess 1), largest excess within depth 1
+== q5-r-no-spacing-1route: --restated --policy syn-2-10 --routes 1 --foreign 1 --spacing 0 --depth 13
+depth 13, phases [[0], [137]], nodes 321460817, 52.5 s
+== UnseenForeign: shortest 6 events (excess 1), largest excess within depth 1
+== q5-r-no-spacing-2routes: --restated --policy syn-1-10 --routes 2 --foreign 0 --spacing 0 --depth 11
+depth 11, phases [[0], [137]], nodes 263106558, 30.7 s
+== Unshared: shortest 6 events (excess 1), largest excess within depth 1
+== q5-w-no-inflight-1route: --policy syn-1-10 --routes 1 --foreign 0 --no-inflight --depth 12
+depth 12, phases [[0], [137]], nodes 213850555, 50.3 s
+== Over: shortest 4 events (excess 1), largest excess within depth 1
+== q5-w-no-buffer-1route-f0: --policy syn-2-10 --routes 1 --foreign 0 --buffer 0 --depth 13
+depth 13, phases [[0], [137]], nodes 44835691, 8.3 s
+no window over its limit in any class within these bounds
+== q5-w-no-spacing-1route-f0: --policy syn-2-10 --routes 1 --foreign 0 --spacing 0 --depth 13
+depth 13, phases [[0], [137]], nodes 48987151, 9.4 s
+no window over its limit in any class within these bounds
+== q6 written
+
+real	30m25.147s
+user	216m37.953s
+sys	0m12.322s

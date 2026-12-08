@@ -1,0 +1,33 @@
+command: lanes replay --policy character-list-request-limit --phase 0,0 --events S0d,L0,S0,R12,S0,R22,S0,R32,S0,R42,S0,R52,S0
+policy character-list-request-limit 2:10:60,5:300:300 | phase [0, 0] | routes 1 flagged [false] | in-flight guard true | unreached wait 60000 | buffer 1000 | spacing 200 | reading Literal | padding Port | expiry Exclusive | 429s counted true | ladder true | uncounted 503 offered false
+t=      0 start  #0 R0 Head, arrives later (lane Own(0))
+t=  60000 lost   #0 (deadline)
+t=  60000 start  #1 R0 Get, arrives now (lane Own(0))  [server counts [1, 1], status 200]
+t=  60000 answer #1 NoReport2xx: status 200 hits [1, 1] restricted [0, 0]
+t= 120000 start  #2 R0 Get, arrives now (lane Own(0))  [server counts [1, 2], status 200]
+t= 120000 answer #2 NoReport2xx: status 200 hits [1, 2] restricted [0, 0]
+t= 180000 start  #3 R0 Get, arrives now (lane Own(0))  [server counts [1, 3], status 200]
+t= 180000 answer #3 NoReport2xx: status 200 hits [1, 3] restricted [0, 0]
+t= 240000 start  #4 R0 Get, arrives now (lane Own(0))  [server counts [1, 4], status 200]
+t= 240000 answer #4 NoReport2xx: status 200 hits [1, 4] restricted [0, 0]
+t= 300000 start  #5 R0 Get, arrives now (lane Own(0))  [server counts [1, 5], status 200]
+t= 300000 answer #5 NoReport2xx: status 200 hits [1, 5] restricted [0, 0]
+t= 360000 start  #6 R0 Get, arrives now (lane Own(0))  [server counts [1, 6], status 429]
+          !! Over window 1 (5:300s): own on lane 6, own this lifetime 6, own all 6, foreign known 0, total 6 > max 5 (excess 1)
+
+
+command: lanes replay --policy character-list-request-limit --phase 0,0 --unreached 75000 --events S0d,L0,S0,R12,S0,R22,S0,R32,S0,R42,S0,R52,S0
+policy character-list-request-limit 2:10:60,5:300:300 | phase [0, 0] | routes 1 flagged [false] | in-flight guard true | unreached wait 75000 | buffer 1000 | spacing 200 | reading Literal | padding Port | expiry Exclusive | 429s counted true | ladder true | uncounted 503 offered false
+t=      0 start  #0 R0 Head, arrives later (lane Own(0))
+t=  60000 lost   #0 (deadline)
+t=  60000 start  #1 R0 Get, arrives now (lane Own(0))  [server counts [1, 1], status 200]
+t=  60000 answer #1 NoReport2xx: status 200 hits [1, 1] restricted [0, 0]
+t= 135000 start  #2 R0 Get, arrives now (lane Own(0))  [server counts [1, 2], status 200]
+t= 135000 answer #2 NoReport2xx: status 200 hits [1, 2] restricted [0, 0]
+t= 210000 start  #3 R0 Get, arrives now (lane Own(0))  [server counts [1, 3], status 200]
+t= 210000 answer #3 NoReport2xx: status 200 hits [1, 3] restricted [0, 0]
+t= 285000 start  #4 R0 Get, arrives now (lane Own(0))  [server counts [1, 4], status 200]
+t= 285000 answer #4 NoReport2xx: status 200 hits [1, 4] restricted [0, 0]
+t= 360000 start  #5 R0 Get, arrives now (lane Own(0))  [server counts [1, 5], status 200]
+t= 360000 answer #5 NoReport2xx: status 200 hits [1, 5] restricted [0, 0]
+t= 435000 start  #6 R0 Get, arrives now (lane Own(0))  [server counts [1, 5], status 200]

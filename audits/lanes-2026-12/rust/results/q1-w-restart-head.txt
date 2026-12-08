@@ -1,0 +1,16 @@
+command: search --policy syn-2-10 --routes 1 --foreign 0 --restarts 1 --depth 12 --out results/q1-w-restart-head.txt
+depth 12, phases [[0], [137]], nodes 42895477, 6.7 s
+
+== EarlierLifetime: shortest 9 events (excess 1), largest excess within depth 1
+events: S0d,L0,S0,R1r,S0,X,S0,R32,S0
+policy syn-2-10 2:10:60 | phase [137] | routes 1 flagged [false] | in-flight guard true | unreached wait 60000 | buffer 1000 | spacing 200 | reading Literal | padding Port | expiry Exclusive | 429s counted true
+t=      0 start  #0 R0 Head, arrives later (lane Own(0))
+t=  60000 lost   #0 (deadline)
+t=  60000 start  #1 R0 Get, arrives now (lane Own(0))  [server counts [1], status 200]
+t=  60000 answer #1 Report: status 200 hits [1] restricted [0]  {P lane: report #1 count [1] as_of 60000}
+t=  60200 start  #2 R0 Get, arrives now (lane Pol)  [server counts [2], status 200]  {P lane: report #1 count [2] as_of 60000}
+t=  60200 restart
+t=  60200 start  #3 R0 Head, arrives now (lane Own(0))  [server counts [2], status 200]
+t=  60200 answer #3 NoReport2xx: status 200 hits [2] restricted [0]
+t=  60400 start  #4 R0 Get, arrives now (lane Own(0))  [server counts [3], status 429]
+          !! EarlierLifetime window 0 (2:10s): own on lane 1, own this lifetime 1, own all 3, foreign known 0, total 3 > max 2 (excess 1)

@@ -1,0 +1,68 @@
+Q6: completions per strategy, min..max over a 20-per-bucket phase grid per window. arrival 50 ms after start, answer 100 ms, spacing 200 ms, expiry exclusive (N31).
+columns: first = answered within the longest period from t=0; hour = within [0, 3600 s); 2nd hour = within (3600, 7200 s] (sustained); over = 429s (own hits over the limit) in 2 h, max over phases.
+
+stash-request-limit 15:10:60,30:300:300 (400 phases)
+  strategy                 first        hour    2nd hour   over
+  BurstThenStall              30    225..300    225..300      0
+  EvenSafe                    25         300         300      0
+  EvenBuffered                25         300         299      0
+  EvenNaive                   30         360         360    690
+  Greedy                      30         300         300      0
+                     (under the inclusive expiry reading this schedule meets 280 429s)
+  GreedyServerOnly            30         300         300      0
+                     (under the inclusive expiry reading this schedule meets 0 429s)
+
+stash-list-request-limit 10:15:60,30:60:300 (400 phases)
+  strategy                 first        hour    2nd hour   over
+  BurstThenStall              30    670..840    670..840      0
+  EvenSafe                    15         900         900      0
+  EvenBuffered                15         893         892      0
+  EvenNaive                   30        1800        1800   3570
+  Greedy                      30         900         900      0
+                     (under the inclusive expiry reading this schedule meets 1140 429s)
+  GreedyServerOnly            30         900         900      0
+                     (under the inclusive expiry reading this schedule meets 0 429s)
+
+character-request-limit 5:10:60,30:300:300 (400 phases)
+  strategy                 first        hour    2nd hour   over
+  BurstThenStall              30    225..300    225..300      0
+  EvenSafe                    25         300         300      0
+  EvenBuffered                25         300         299      0
+  EvenNaive                   30         360         360    690
+  Greedy                      30         300         300      0
+                     (under the inclusive expiry reading this schedule meets 480 429s)
+  GreedyServerOnly            30         300         300      0
+                     (under the inclusive expiry reading this schedule meets 0 429s)
+
+character-list-request-limit 2:10:60,5:300:300 (400 phases)
+  strategy                 first        hour    2nd hour   over
+  BurstThenStall               5      35..50      35..50      0
+  EvenSafe                     5          50          50      0
+  EvenBuffered                 5          50          50      0
+  EvenNaive                    5          60          60    115
+  Greedy                       5          50          50      0
+                     (under the inclusive expiry reading this schedule meets 40 429s)
+  GreedyServerOnly             5          50          50      0
+                     (under the inclusive expiry reading this schedule meets 0 429s)
+
+league-request-limit 5:10:60,10:60:300 (400 phases)
+  strategy                 first        hour    2nd hour   over
+  BurstThenStall              10    265..300    265..300      0
+  EvenSafe                     5         300         300      0
+  EvenBuffered                 5         298         298      0
+  EvenNaive                   10         600         600   1190
+  Greedy                      10         300         300      0
+                     (under the inclusive expiry reading this schedule meets 240 429s)
+  GreedyServerOnly            10         300         300      0
+                     (under the inclusive expiry reading this schedule meets 0 429s)
+
+token-request-limit 60:30:30 (20 phases)
+  strategy                 first        hour    2nd hour   over
+  BurstThenStall              60        2400        2356      0
+  EvenSafe                    20        2400        2400      0
+  EvenBuffered                20        2374        2373      0
+  EvenNaive                   60        7200        7200  14340
+  Greedy                      60        2400        2400      0
+                     (under the inclusive expiry reading this schedule meets 0 429s)
+  GreedyServerOnly            60        2400        2400      0
+                     (under the inclusive expiry reading this schedule meets 0 429s)

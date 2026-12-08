@@ -1,0 +1,29 @@
+policy syn-2-10 2:10:60 | phase [0] | routes 1 flagged [false] | in-flight guard true | unreached wait 60000 | buffer 1000 | spacing 200 | reading Literal | padding Port | expiry Exclusive | 429s counted true | ladder true | uncounted 503 offered true
+t=      0 start  #0 R0 Head, arrives now (lane Own(0))  [server counts [0], status 200]
+t=      0 answer #0 Report: status 200 hits [0] restricted [0]  {P lane: report #0 count [0] as_of 0}
+t=    200 start  #1 R0 Get, arrives later (lane Pol)  {P lane: report #0 count [1] as_of 0}
+t=    200 arrive #1, origin answers 503, not counted  {P lane: report #0 count [1] as_of 0}
+t=    200 answer #1 NoReport5xx: status 503 hits [0] restricted [0]  {P lane: report #0 count [1] as_of 200}
+t=    400 start  #2 R0 Get, arrives now (lane Pol)  [server counts [1], status 200]  {P lane: report #0 count [2] as_of 200}
+t=    400 answer #2 NoReport2xx: status 200 hits [1] restricted [0]  {P lane: report #0 count [2] as_of 400}
+t=  16200 start  #3 R0 Get, arrives now (lane Pol)  [server counts [1], status 200]  {P lane: report #0 count [3] as_of 400}
+
+policy syn-2-10 2:10:60 | phase [0] | routes 1 flagged [false] | in-flight guard true | unreached wait 60000 | buffer 1000 | spacing 200 | reading Literal | padding Port | expiry Exclusive | 429s counted true | ladder true | uncounted 503 offered true
+t=      0 start  #0 R0 Head, arrives now (lane Own(0))  [server counts [0], status 200]
+t=      0 answer #0 Report: status 200 hits [0] restricted [0]  {P lane: report #0 count [0] as_of 0}
+t=    200 start  #1 R0 Get, arrives later (lane Pol)  {P lane: report #0 count [1] as_of 0}
+t=    200 arrive #1, origin answers 503, not counted  {P lane: report #0 count [1] as_of 0}
+t=    200 answer #1 NoReport5xx: status 503 hits [0] restricted [0]  {P lane: report #0 count [1] as_of 200}
+t=    400 start  #2 R0 Get, arrives now (lane Pol)  [server counts [1], status 200]  {P lane: report #0 count [2] as_of 200}
+t=    400 answer #2 Report: status 200 hits [1] restricted [0]  {P lane: report #2 count [1] as_of 400}
+t=    600 start  #3 R0 Get, arrives now (lane Pol)  [server counts [2], status 200]  {P lane: report #2 count [2] as_of 400}
+
+policy stash-request-limit 15:10:60,30:300:300 | phase [0, 0] | routes 1 flagged [false] | in-flight guard true | unreached wait 75000 | buffer 1000 | spacing 200 | reading InFlightToo | padding KnownByStart | expiry Exclusive | 429s counted true | ladder true | uncounted 503 offered true
+t=      0 start  #0 R0 Head, arrives now (lane Own(0))  [server counts [0, 0], status 200]
+t=      0 answer #0 Report: status 200 hits [0, 0] restricted [0, 0]  {P lane: report #0 count [0, 0] as_of 0}
+t=    200 start  #1 R0 Get, arrives later (lane Pol)  {P lane: report #0 count [1, 1] as_of 0}
+t=    200 arrive #1, origin answers 503, not counted  {P lane: report #0 count [1, 1] as_of 0}
+t=    200 answer #1 NoReport5xx: status 503 hits [0, 0] restricted [0, 0]  {P lane: report #0 count [1, 1] as_of 200}
+t=    400 start  #2 R0 Get, arrives now (lane Pol)  [server counts [1, 1], status 200]  {P lane: report #0 count [2, 2] as_of 200}
+t=    400 answer #2 NoReport2xx: status 200 hits [1, 1] restricted [0, 0]  {P lane: report #0 count [2, 2] as_of 400}
+t=    600 start  #3 R0 Get, arrives now (lane Pol)  [server counts [2, 2], status 200]  {P lane: report #0 count [3, 3] as_of 400}

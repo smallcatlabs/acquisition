@@ -1,0 +1,148 @@
+
+running 1 test
+test as_written_never_over ... FAILED
+
+failures:
+
+---- as_written_never_over stdout ----
+proptest: FileFailurePersistence::SourceParallel set, but failed to find lib.rs or main.rs
+proptest: FileFailurePersistence::SourceParallel set, but failed to find lib.rs or main.rs
+proptest: Saving this and future failures in audits/lanes-2026-12/rust/tests/props.proptest-regressions
+proptest: If this test was run on a CI system, you may wish to add the following line to your copy of the file.
+cc 795a10514876ee6b5e04764c1d52e393536514536864c5ee85932f7c3d783b45
+
+thread 'as_written_never_over' (3675164) panicked at tests/props.rs:94:1:
+Test failed: Over: over by 1 in window 0
+events: T3,S1,R02,T5002,F,S1,T20002,S0,R22,F,T25002,T30001,L1,T70001,S1,L3,T240003,S0,T245001,T255002,T260001,F,S1d,L4,F,L5,F,S0d,T360004,L6,S0,T480004,S1d,R7r,T495002,T500002,L8,S1d,S0,R10r,T635002,S0,A9,R9r,R11r,S0
+policy character-list-request-limit 2:10:60,5:300:300 | phase [2, 4] | routes 2 flagged [false, false] | in-flight guard true | unreached wait 60000 | buffer 1000 | spacing 200 | reading Literal | padding Port | expiry Exclusive | 429s counted true
+t=      3 tick
+t=      3 start  #0 R1 Head, arrives now (lane Own(1))  [server counts [0, 0], status 200]
+t=      3 answer #0 NoReport2xx: status 200 hits [0, 0] restricted [0, 0]
+t=   5002 tick
+t=   5002 foreign hit
+t=   5002 start  #1 R1 Get, arrives now (lane Own(1))  [server counts [2, 2], status 200]
+t=  20002 tick
+t=  20002 start  #2 R0 Head, arrives now (lane Own(0))  [server counts [0, 2], status 200]
+t=  20002 answer #2 NoReport2xx: status 200 hits [0, 2] restricted [0, 0]
+t=  20002 foreign hit
+t=  25002 tick
+t=  30001 tick
+t=  65002 lost   #1 (deadline)
+t=  70001 tick
+t= 125002 start  #3 R1 Get, arrives now (lane Own(1))  [server counts [1, 4], status 200]
+t= 185002 lost   #3 (deadline)
+t= 240003 tick
+t= 240003 start  #4 R0 Get, arrives now (lane Own(0))  [server counts [1, 5], status 200]
+t= 245001 tick
+t= 255002 tick
+t= 260001 tick
+t= 260001 foreign hit
+t= 260001 start  #5 R1 Get, arrives later (lane Own(1))
+t= 300003 lost   #4 (deadline)
+t= 300003 foreign hit
+t= 320001 lost   #5 (deadline)
+t= 320001 foreign hit
+t= 360003 start  #6 R0 Get, arrives later (lane Own(0))
+t= 360004 tick
+t= 420003 lost   #6 (deadline)
+t= 480003 start  #7 R0 Get, arrives now (lane Own(0))  [server counts [1, 6], status 429]
+          !! UnseenForeign window 1 (5:300s): own on lane 2, own this lifetime 3, own all 3, foreign known 0, total 6 > max 5 (excess 1)
+t= 480004 tick
+t= 480203 start  #8 R1 Get, arrives later (lane Own(1))
+t= 480203 answer #7 Report: status 429 hits [1, 6] restricted [0, 79998]  {P lane: report #7 count [1, 6] as_of 480203}
+t= 495002 tick  {P lane: report #7 count [1, 6] as_of 480203}
+t= 500002 tick  {P lane: report #7 count [1, 6] as_of 480203}
+t= 540203 lost   #8 (deadline)  {P lane: report #7 count [1, 6] as_of 480203}
+t= 600203 start  #9 R1 Get, arrives later (lane Own(1))  {P lane: report #7 count [1, 6] as_of 480203}
+t= 621201 start  #10 R0 Get, arrives now (lane Pol)  [server counts [1, 3], status 200]  {P lane: report #7 count [2, 7] as_of 480203}
+t= 621201 answer #10 Report: status 200 hits [1, 3] restricted [0, 0]  {P lane: report #10 count [1, 3] as_of 621201}
+t= 635002 tick  {P lane: report #10 count [1, 3] as_of 621201}
+t= 635002 start  #11 R0 Get, arrives now (lane Pol)  [server counts [1, 4], status 200]  {P lane: report #10 count [2, 4] as_of 621201}
+t= 635002 arrive #9  [server counts [2, 5], status 200]  {P lane: report #10 count [2, 4] as_of 621201}
+t= 635002 answer #9 Report: status 200 hits [2, 5] restricted [0, 0]  {P lane: report #10 count [2, 4] as_of 621201}
+t= 635002 answer #11 Report: status 200 hits [1, 4] restricted [0, 0]  {P lane: report #11 count [1, 4] as_of 635002}
+t= 635202 start  #12 R0 Get, arrives now (lane Pol)  [server counts [3, 6], status 429]  {P lane: report #11 count [2, 5] as_of 635002}
+          !! Over window 0 (2:10s): own on lane 3, own this lifetime 3, own all 3, foreign known 0, total 3 > max 2 (excess 1)
+          !! Over window 1 (5:300s): own on lane 5, own this lifetime 5, own all 5, foreign known 1, total 6 > max 5 (excess 1)
+.
+minimal failing input: (pol, routes, flagged, phase, choices) = (
+    3,
+    2,
+    [
+        false,
+        false,
+    ],
+    [
+        2,
+        4,
+    ],
+    [
+        38842,
+        13530,
+        17643,
+        16343,
+        28165,
+        5078,
+        26718,
+        8349,
+        54631,
+        50221,
+        16310,
+        26033,
+        18980,
+        19778,
+        39206,
+        24601,
+        41875,
+        62172,
+        47913,
+        53898,
+        31307,
+        8088,
+        2542,
+        13346,
+        14372,
+        32593,
+        7528,
+        33238,
+        28725,
+        48555,
+        34119,
+        16966,
+        51321,
+        32370,
+        46381,
+        10686,
+        34308,
+        37785,
+        42570,
+        28547,
+        3653,
+        43479,
+        7436,
+        19747,
+        19629,
+        13716,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ],
+)
+	successes: 43
+	local rejects: 0
+	global rejects: 0
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    as_written_never_over
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.05s

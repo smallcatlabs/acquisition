@@ -1,0 +1,60 @@
+command: random --restated --cases 50000 --seed 3 --out results/random-restated-seed3.txt
+
+stash-request-limit 15:10:60,30:300:300 — 50000 cases; cases that reached each:
+      1008  UnseenForeign (admitted)
+      1529  a 429 answered
+        97  a report at or over a limit held
+       148  start held by a closure (a trial)
+      4562  start held by the count (padding)
+     48366  start held by the spacing
+     22435  start held by the unreached wait
+     23685  two routes on one lane
+
+stash-list-request-limit 10:15:60,30:60:300 — 50000 cases; cases that reached each:
+       557  UnseenForeign (admitted)
+       691  a 429 answered
+        53  a report at or over a limit held
+       788  start held by a closure (a trial)
+      2201  start held by the count (padding)
+     48348  start held by the spacing
+     22788  start held by the unreached wait
+     23616  two routes on one lane
+
+character-request-limit 5:10:60,30:300:300 — 50000 cases; cases that reached each:
+     15563  UnseenForeign (admitted)
+        63  Unshared (admitted)
+     18059  a 429 answered
+      1910  a report at or over a limit held
+     16013  start held by a closure (a trial)
+     35082  start held by the count (padding)
+     48274  start held by the spacing
+     22558  start held by the unreached wait
+     23486  two routes on one lane
+
+character-list-request-limit 2:10:60,5:300:300 — 50000 cases; cases that reached each:
+     45469  UnseenForeign (admitted)
+      5495  Unshared (admitted)
+     45890  a 429 answered
+     20532  a report at or over a limit held
+     29298  start held by a closure (a trial)
+     47863  start held by the count (padding)
+     46838  start held by the spacing
+     21531  start held by the unreached wait
+     23754  two routes on one lane
+
+league-request-limit 5:10:60,10:60:300 — 50000 cases; cases that reached each:
+     21168  UnseenForeign (admitted)
+        72  Unshared (admitted)
+     25686  a 429 answered
+      2798  a report at or over a limit held
+     13240  start held by a closure (a trial)
+     39432  start held by the count (padding)
+     48318  start held by the spacing
+     22893  start held by the unreached wait
+     23520  two routes on one lane
+
+token-request-limit 60:30:30 — 50000 cases; cases that reached each:
+       238  start held by a closure (a trial)
+     48641  start held by the spacing
+     23561  start held by the unreached wait
+     23790  two routes on one lane

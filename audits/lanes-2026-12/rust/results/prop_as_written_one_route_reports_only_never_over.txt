@@ -1,0 +1,137 @@
+
+running 1 test
+test as_written_one_route_reports_only_never_over ... FAILED
+
+failures:
+
+---- as_written_one_route_reports_only_never_over stdout ----
+proptest: FileFailurePersistence::SourceParallel set, but failed to find lib.rs or main.rs
+proptest: FileFailurePersistence::SourceParallel set, but failed to find lib.rs or main.rs
+proptest: Saving this and future failures in audits/lanes-2026-12/rust/tests/props.proptest-regressions
+proptest: If this test was run on a CI system, you may wish to add the following line to your copy of the file.
+cc 225e6e039cf9656bede1078e2605b667fa9298387017bc533f3998d885fa6ddd
+
+thread 'as_written_one_route_reports_only_never_over' (3675197) panicked at tests/props.rs:94:1:
+Test failed: Over: over by 1 in window 1
+events: T1226,S0,F,R0r,T11227,S0,R1r,F,F,T21228,T61226,S0,F,T61227,T71227,F,T81227,T121226,R2r,S0d,A3,F,R3r,F,F,T376227,S0,R4r,S0
+policy character-list-request-limit 2:10:60,5:300:300 | phase [1228, 1227] | routes 1 flagged [false] | in-flight guard true | unreached wait 60000 | buffer 1000 | spacing 200 | reading Literal | padding Port | expiry Exclusive | 429s counted true
+t=   1226 tick
+t=   1226 start  #0 R0 Head, arrives now (lane Own(0))  [server counts [0, 0], status 200]
+t=   1226 foreign hit
+t=   1226 answer #0 Report: status 200 hits [0, 0] restricted [0, 0]  {P lane: report #0 count [0, 0] as_of 1226}
+t=  11227 tick  {P lane: report #0 count [0, 0] as_of 1226}
+t=  11227 start  #1 R0 Get, arrives now (lane Pol)  [server counts [2, 2], status 200]  {P lane: report #0 count [1, 1] as_of 1226}
+t=  11227 answer #1 Report: status 200 hits [2, 2] restricted [0, 0]  {P lane: report #1 count [2, 2] as_of 11227}
+t=  11227 foreign hit  {P lane: report #1 count [2, 2] as_of 11227}
+t=  11227 foreign hit  {P lane: report #1 count [2, 2] as_of 11227}
+t=  21228 tick  {P lane: report #1 count [2, 2] as_of 11227}
+t=  61226 tick  {P lane: report #1 count [2, 2] as_of 11227}
+t=  61226 start  #2 R0 Get, arrives now (lane Pol)  [server counts [1, 5], status 429]  {P lane: report #1 count [3, 3] as_of 11227}
+t=  61226 foreign hit  {P lane: report #1 count [3, 3] as_of 11227}
+t=  61227 tick  {P lane: report #1 count [3, 3] as_of 11227}
+t=  71227 tick  {P lane: report #1 count [3, 3] as_of 11227}
+t=  71227 foreign hit  {P lane: report #1 count [3, 3] as_of 11227}
+t=  81227 tick  {P lane: report #1 count [3, 3] as_of 11227}
+t= 121226 tick  {P lane: report #1 count [3, 3] as_of 11227}
+t= 121226 answer #2 Report: status 429 hits [1, 5] restricted [10001, 0]  {P lane: report #2 count [1, 5] as_of 121226}
+t= 372227 start  #3 R0 Get, arrives later (lane Pol)  {P lane: report #2 count [2, 6] as_of 121226}
+t= 372227 arrive #3  [server counts [1, 2], status 200]  {P lane: report #2 count [2, 6] as_of 121226}
+t= 372227 foreign hit  {P lane: report #2 count [2, 6] as_of 121226}
+t= 372227 answer #3 Report: status 200 hits [1, 2] restricted [0, 0]  {P lane: report #3 count [1, 2] as_of 372227}
+t= 372227 foreign hit  {P lane: report #3 count [1, 2] as_of 372227}
+t= 372227 foreign hit  {P lane: report #3 count [1, 2] as_of 372227}
+t= 376227 tick  {P lane: report #3 count [1, 2] as_of 372227}
+t= 376227 start  #4 R0 Get, arrives now (lane Pol)  [server counts [5, 6], status 429]  {P lane: report #3 count [2, 3] as_of 372227}
+          !! UnseenForeign window 0 (2:10s): own on lane 2, own this lifetime 2, own all 2, foreign known 0, total 5 > max 2 (excess 3)
+          !! UnseenForeign window 1 (5:300s): own on lane 2, own this lifetime 2, own all 2, foreign known 1, total 6 > max 5 (excess 1)
+t= 376227 answer #4 Report: status 429 hits [5, 6] restricted [56000, 0]  {P lane: report #4 count [5, 6] as_of 376227}
+t= 492227 start  #5 R0 Get, arrives now (lane Pol)  [server counts [1, 6], status 429]  {P lane: report #4 count [6, 7] as_of 376227}
+          !! Over window 1 (5:300s): own on lane 3, own this lifetime 3, own all 3, foreign known 3, total 6 > max 5 (excess 1)
+.
+minimal failing input: (pol, _r, flagged, phase, choices) = (
+    3,
+    1,
+    [
+        false,
+    ],
+    [
+        1228,
+        1227,
+    ],
+    [
+        8475,
+        1900,
+        28021,
+        3120,
+        45330,
+        18683,
+        1038,
+        786,
+        5595,
+        4506,
+        40073,
+        833,
+        29047,
+        30782,
+        49209,
+        129,
+        2589,
+        24899,
+        40164,
+        42883,
+        14538,
+        4825,
+        8700,
+        22227,
+        1367,
+        15053,
+        1337,
+        19074,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ],
+)
+	successes: 3
+	local rejects: 0
+	global rejects: 0
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    as_written_one_route_reports_only_never_over
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.07s

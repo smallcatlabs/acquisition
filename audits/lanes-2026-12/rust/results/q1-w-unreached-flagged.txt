@@ -1,0 +1,10 @@
+command: search --policy syn-9-10-1-60 --routes 1 --foreign 0 --flag 0 --depth 13 --out results/q1-w-unreached-flagged.txt
+depth 13, phases [[0, 0], [0, 137], [137, 0], [137, 137]], nodes 92910404, 8.9 s
+
+== Over: shortest 3 events (excess 1), largest excess within depth 1
+events: S0,R02,S0
+policy syn-9-10-1-60 9:10:60,1:60:60 | phase [137, 137] | routes 1 flagged [true] | in-flight guard true | unreached wait 60000 | buffer 1000 | spacing 200 | reading Literal | padding Port | expiry Exclusive | 429s counted true
+t=      0 start  #0 R0 Get, arrives now (lane Own(0))  [server counts [1, 1], status 200]
+t=      0 answer #0 NoReport2xx: status 200 hits [1, 1] restricted [0, 0]
+t=  60000 start  #1 R0 Get, arrives now (lane Own(0))  [server counts [1, 2], status 429]
+          !! Over window 1 (1:60s): own on lane 2, own this lifetime 2, own all 2, foreign known 0, total 2 > max 1 (excess 1)

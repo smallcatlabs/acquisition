@@ -1,0 +1,25 @@
+command: search --restated --padding by-start --policy syn-2-10-r10 --routes 2 --foreign 1 --depth 10 --threads 8 --out results/F5-search-by-start.txt
+depth 10, phases [[0], [137]], nodes 194048793, 27.4 s
+
+== UnseenForeign: shortest 6 events (excess 1), largest excess within depth 1
+events: S1d,L0,S1,R1r,F,S1
+policy syn-2-10-r10 2:10:10 | phase [137] | routes 2 flagged [false, false] | in-flight guard true | unreached wait 75000 | buffer 1000 | spacing 200 | reading InFlightToo | padding KnownByStart | expiry Exclusive | 429s counted true | ladder true | uncounted 503 offered false
+t=      0 start  #0 R1 Head, arrives later (lane Own(1))
+t=  60000 lost   #0 (deadline)
+t=  60000 start  #1 R1 Get, arrives now (lane Own(1))  [server counts [1], status 200]
+t=  60000 answer #1 Report: status 200 hits [1] restricted [0]  {P lane: report #1 count [1] as_of 60000}
+t=  60000 foreign hit  {P lane: report #1 count [1] as_of 60000}
+t=  60200 start  #2 R1 Get, arrives now (lane Pol)  [server counts [3], status 429]  {P lane: report #1 count [2] as_of 60000}
+          !! UnseenForeign window 0 (2:10s): own on lane 2, own this lifetime 2, own all 2, foreign known 0, total 3 > max 2 (excess 1)
+
+== Unshared: shortest 7 events (excess 1), largest excess within depth 1
+events: F,S0,S1,R0r,R12,S1,S0
+policy syn-2-10-r10 2:10:10 | phase [137] | routes 2 flagged [false, false] | in-flight guard true | unreached wait 75000 | buffer 1000 | spacing 200 | reading InFlightToo | padding KnownByStart | expiry Exclusive | 429s counted true | ladder true | uncounted 503 offered false
+t=      0 foreign hit
+t=      0 start  #0 R0 Head, arrives now (lane Own(0))  [server counts [1], status 200]
+t=    200 start  #1 R1 Head, arrives now (lane Own(1))  [server counts [1], status 200]
+t=    200 answer #0 Report: status 200 hits [1] restricted [0]  {P lane: report #0 count [1] as_of 200}
+t=    200 answer #1 NoReport2xx: status 200 hits [1] restricted [0]  {P lane: report #0 count [1] as_of 200}
+t=    400 start  #2 R1 Get, arrives now (lane Own(1))  [server counts [2], status 200]  {P lane: report #0 count [1] as_of 200}
+t=    600 start  #3 R0 Get, arrives now (lane Pol)  [server counts [3], status 429]  {P lane: report #0 count [2] as_of 200}
+          !! Unshared window 0 (2:10s): own on lane 1, own this lifetime 2, own all 2, foreign known 1, total 3 > max 2 (excess 1)

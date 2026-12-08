@@ -1,0 +1,75 @@
+
+running 1 test
+test restated_with_restart_never_over ... FAILED
+
+failures:
+
+---- restated_with_restart_never_over stdout ----
+proptest: FileFailurePersistence::SourceParallel set, but failed to find lib.rs or main.rs
+
+thread 'restated_with_restart_never_over' (3675213) panicked at tests/props.rs:94:1:
+Test failed: EarlierLifetime: over by 1 in window 1
+events: S0,S1,L0,S0,R22,R12,S0,R3r,T135201,S0,X,S0,L5,S0,S1
+policy character-list-request-limit 2:10:60,5:300:300 | phase [202, 204] | routes 2 flagged [false, true] | in-flight guard true | unreached wait 75000 | buffer 1000 | spacing 200 | reading InFlightToo | padding KnownByStart | expiry Exclusive | 429s counted true
+t=      0 start  #0 R0 Head, arrives now (lane Own(0))  [server counts [0, 0], status 200]
+t=    200 start  #1 R1 Get, arrives now (lane Own(1))  [server counts [1, 1], status 200]
+t=  60000 lost   #0 (deadline)
+t=  60000 start  #2 R0 Get, arrives now (lane Own(0))  [server counts [1, 2], status 200]
+t=  60000 answer #2 NoReport2xx: status 200 hits [1, 2] restricted [0, 0]
+t=  60000 answer #1 NoReport2xx: status 200 hits [1, 1] restricted [0, 0]
+t= 135000 start  #3 R0 Get, arrives now (lane Own(0))  [server counts [1, 3], status 200]
+t= 135000 answer #3 Report: status 200 hits [1, 3] restricted [0, 0]  {P lane: report #3 count [1, 3] as_of 135000}
+t= 135201 tick  {P lane: report #3 count [1, 3] as_of 135000}
+t= 135201 start  #4 R0 Get, arrives now (lane Pol)  [server counts [2, 4], status 200]  {P lane: report #3 count [2, 4] as_of 135000}
+t= 135201 restart
+t= 135201 start  #5 R0 Head, arrives now (lane Own(0))  [server counts [2, 4], status 200]
+t= 195201 lost   #5 (deadline)
+t= 195201 start  #6 R0 Get, arrives now (lane Own(0))  [server counts [1, 5], status 200]
+t= 195401 start  #7 R1 Get, arrives now (lane Own(1))  [server counts [2, 6], status 429]
+          !! EarlierLifetime window 1 (5:300s): own on lane 1, own this lifetime 2, own all 6, foreign known 0, total 6 > max 5 (excess 1)
+.
+minimal failing input: (pol, routes, flagged, phase, choices) = (
+    3,
+    2,
+    [
+        false,
+        true,
+    ],
+    [
+        202,
+        204,
+    ],
+    [
+        7500,
+        28380,
+        36613,
+        12624,
+        40915,
+        49513,
+        50,
+        13178,
+        21216,
+        8750,
+        12967,
+        15470,
+        15857,
+        11510,
+        40164,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ],
+)
+	successes: 0
+	local rejects: 0
+	global rejects: 0
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    restated_with_restart_never_over
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.03s

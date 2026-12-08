@@ -1,0 +1,85 @@
+command: lanes replay --policy syn-2-10 --phase 137 --events S0,R0r,S0,L1,T65137,F,S0,R2r,S0
+policy syn-2-10 2:10:60 | phase [137] | routes 1 flagged [false] | in-flight guard true | unreached wait 60000 | buffer 1000 | spacing 200 | reading Literal | padding Port | expiry Exclusive | 429s counted true | ladder true | uncounted 503 offered false
+t=      0 start  #0 R0 Head, arrives now (lane Own(0))  [server counts [0], status 200]
+t=      0 answer #0 Report: status 200 hits [0] restricted [0]  {P lane: report #0 count [0] as_of 0}
+t=    200 start  #1 R0 Get, arrives now (lane Pol)  [server counts [1], status 200]  {P lane: report #0 count [1] as_of 0}
+t=  60200 lost   #1 (deadline)  {P lane: report #0 count [1] as_of 60200}
+t=  65137 tick  {P lane: report #0 count [1] as_of 60200}
+t=  65137 foreign hit  {P lane: report #0 count [1] as_of 60200}
+t=  65137 start  #2 R0 Get, arrives now (lane Pol)  [server counts [2], status 200]  {P lane: report #0 count [2] as_of 60200}
+t=  65137 answer #2 Report: status 200 hits [2] restricted [0]  {P lane: report #2 count [2] as_of 65137}
+t=  76200 start  #3 R0 Get, arrives now (lane Pol)  [server counts [3], status 429]  {P lane: report #2 count [3] as_of 65137}
+          !! Over window 0 (2:10s): own on lane 2, own this lifetime 2, own all 2, foreign known 1, total 3 > max 2 (excess 1)
+
+
+command: lanes replay --policy stash-request-limit --phase 0,0 --events S0,R0r,T4999,S0,T5001,R1r,T10000,F,F,F,F,F,F,F,F,F,F,F,F,F,F,T15000,S0,R2r,S0
+policy stash-request-limit 15:10:60,30:300:300 | phase [0, 0] | routes 1 flagged [false] | in-flight guard true | unreached wait 60000 | buffer 1000 | spacing 200 | reading Literal | padding Port | expiry Exclusive | 429s counted true | ladder true | uncounted 503 offered false
+t=      0 start  #0 R0 Head, arrives now (lane Own(0))  [server counts [0, 0], status 200]
+t=      0 answer #0 Report: status 200 hits [0, 0] restricted [0, 0]  {P lane: report #0 count [0, 0] as_of 0}
+t=   4999 tick  {P lane: report #0 count [0, 0] as_of 0}
+t=   4999 start  #1 R0 Get, arrives now (lane Pol)  [server counts [1, 1], status 200]  {P lane: report #0 count [1, 1] as_of 0}
+t=   5001 tick  {P lane: report #0 count [1, 1] as_of 0}
+t=   5001 answer #1 Report: status 200 hits [1, 1] restricted [0, 0]  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 tick  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  15000 tick  {P lane: report #1 count [1, 1] as_of 5001}
+t=  15000 start  #2 R0 Get, arrives now (lane Pol)  [server counts [15, 16], status 200]  {P lane: report #1 count [2, 2] as_of 5001}
+t=  15000 answer #2 Report: status 200 hits [15, 16] restricted [0, 0]  {P lane: report #2 count [15, 16] as_of 15000}
+t=  21001 start  #3 R0 Get, arrives now (lane Pol)  [server counts [16, 17], status 429]  {P lane: report #2 count [16, 17] as_of 15000}
+          !! Over window 0 (15:10s): own on lane 2, own this lifetime 2, own all 2, foreign known 14, total 16 > max 15 (excess 1)
+
+
+command: lanes replay --policy syn-2-10-r10 --routes 2 --flag 1 --phase 137 --reading inflight --unreached 75000 --events S1,S0,R0r,T5136,T10137,F,S1,R2r,S1
+policy syn-2-10-r10 2:10:10 | phase [137] | routes 2 flagged [false, true] | in-flight guard true | unreached wait 75000 | buffer 1000 | spacing 200 | reading InFlightToo | padding Port | expiry Exclusive | 429s counted true | ladder true | uncounted 503 offered false
+t=      0 start  #0 R1 Get, arrives now (lane Own(1))  [server counts [1], status 200]
+t=    200 start  #1 R0 Head, arrives now (lane Own(0))  [server counts [1], status 200]
+t=    200 answer #0 Report: status 200 hits [1] restricted [0]  {P lane: report #0 count [1] as_of 200}
+t=   5136 tick  {P lane: report #0 count [1] as_of 200}
+t=  10137 tick  {P lane: report #0 count [1] as_of 200}
+t=  10137 foreign hit  {P lane: report #0 count [1] as_of 200}
+t=  10137 start  #2 R1 Get, arrives now (lane Pol)  [server counts [2], status 200]  {P lane: report #0 count [2] as_of 200}
+t=  10137 answer #2 Report: status 200 hits [2] restricted [0]  {P lane: report #2 count [2] as_of 10137}
+t=  16200 start  #3 R1 Get, arrives now (lane Pol)  [server counts [3], status 429]  {P lane: report #2 count [3] as_of 10137}
+          !! Over window 0 (2:10s): own on lane 2, own this lifetime 2, own all 2, foreign known 1, total 3 > max 2 (excess 1)
+
+
+command: lanes replay --policy stash-request-limit --phase 0,0 --restated --events S0,R0r,T4999,S0,T5001,R1r,T10000,F,F,F,F,F,F,F,F,F,F,F,F,F,F,T15000,S0,R2r,S0
+policy stash-request-limit 15:10:60,30:300:300 | phase [0, 0] | routes 1 flagged [false] | in-flight guard true | unreached wait 75000 | buffer 1000 | spacing 200 | reading InFlightToo | padding KnownByStart | expiry Exclusive | 429s counted true | ladder true | uncounted 503 offered false
+t=      0 start  #0 R0 Head, arrives now (lane Own(0))  [server counts [0, 0], status 200]
+t=      0 answer #0 Report: status 200 hits [0, 0] restricted [0, 0]  {P lane: report #0 count [0, 0] as_of 0}
+t=   4999 tick  {P lane: report #0 count [0, 0] as_of 0}
+t=   4999 start  #1 R0 Get, arrives now (lane Pol)  [server counts [1, 1], status 200]  {P lane: report #0 count [1, 1] as_of 0}
+t=   5001 tick  {P lane: report #0 count [1, 1] as_of 0}
+t=   5001 answer #1 Report: status 200 hits [1, 1] restricted [0, 0]  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 tick  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  10000 foreign hit  {P lane: report #1 count [1, 1] as_of 5001}
+t=  15000 tick  {P lane: report #1 count [1, 1] as_of 5001}
+t=  15000 start  #2 R0 Get, arrives now (lane Pol)  [server counts [15, 16], status 200]  {P lane: report #1 count [2, 2] as_of 5001}
+t=  15000 answer #2 Report: status 200 hits [15, 16] restricted [0, 0]  {P lane: report #2 count [15, 16] as_of 15000}
+t=  31000 start  #3 R0 Get, arrives now (lane Pol)  [server counts [1, 17], status 200]  {P lane: report #2 count [16, 17] as_of 15000}

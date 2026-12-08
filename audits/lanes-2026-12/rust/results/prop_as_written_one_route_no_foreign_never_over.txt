@@ -1,0 +1,91 @@
+
+running 1 test
+test as_written_one_route_no_foreign_never_over ... FAILED
+
+failures:
+
+---- as_written_one_route_no_foreign_never_over stdout ----
+proptest: FileFailurePersistence::SourceParallel set, but failed to find lib.rs or main.rs
+proptest: FileFailurePersistence::SourceParallel set, but failed to find lib.rs or main.rs
+proptest: Saving this and future failures in audits/lanes-2026-12/rust/tests/props.proptest-regressions
+proptest: If this test was run on a CI system, you may wish to add the following line to your copy of the file.
+cc b5310c7e126fa2301de6a987ad4603525b98c783eb2cce966b7e0e321898a3b9
+
+thread 'as_written_one_route_no_foreign_never_over' (3675180) panicked at tests/props.rs:94:1:
+Test failed: Over: over by 1 in window 1
+events: T4,S0d,T60004,L0,T65002,T70001,S0d,T120003,T120004,T125002,A1,R12,S0,T200001,R22,S0,R32,S0d,A4,T360003,R42,S0,R52,S0
+policy character-list-request-limit 2:10:60,5:300:300 | phase [2, 4] | routes 1 flagged [false] | in-flight guard true | unreached wait 60000 | buffer 1000 | spacing 200 | reading Literal | padding Port | expiry Exclusive | 429s counted true
+t=      4 tick
+t=      4 start  #0 R0 Head, arrives later (lane Own(0))
+t=  60004 tick
+t=  60004 lost   #0 (deadline)
+t=  65002 tick
+t=  70001 tick
+t=  70001 start  #1 R0 Get, arrives later (lane Own(0))
+t= 120003 tick
+t= 120004 tick
+t= 125002 tick
+t= 125002 arrive #1  [server counts [1, 1], status 200]
+t= 125002 answer #1 NoReport2xx: status 200 hits [1, 1] restricted [0, 0]
+t= 185002 start  #2 R0 Get, arrives now (lane Own(0))  [server counts [1, 2], status 200]
+t= 200001 tick
+t= 200001 answer #2 NoReport2xx: status 200 hits [1, 2] restricted [0, 0]
+t= 260001 start  #3 R0 Get, arrives now (lane Own(0))  [server counts [1, 3], status 200]
+t= 260001 answer #3 NoReport2xx: status 200 hits [1, 3] restricted [0, 0]
+t= 320001 start  #4 R0 Get, arrives later (lane Own(0))
+t= 320001 arrive #4  [server counts [1, 4], status 200]
+t= 360003 tick
+t= 360003 answer #4 NoReport2xx: status 200 hits [1, 4] restricted [0, 0]
+t= 420003 start  #5 R0 Get, arrives now (lane Own(0))  [server counts [1, 5], status 200]
+t= 420003 answer #5 NoReport2xx: status 200 hits [1, 5] restricted [0, 0]
+t= 480003 start  #6 R0 Get, arrives now (lane Own(0))  [server counts [1, 6], status 429]
+          !! Over window 1 (5:300s): own on lane 6, own this lifetime 6, own all 6, foreign known 0, total 6 > max 5 (excess 1)
+.
+minimal failing input: (pol, _r, flagged, phase, choices) = (
+    3,
+    1,
+    [
+        false,
+    ],
+    [
+        2,
+        4,
+    ],
+    [
+        43517,
+        20851,
+        635,
+        8161,
+        43461,
+        59648,
+        16211,
+        16688,
+        16242,
+        11,
+        41832,
+        49561,
+        52578,
+        43454,
+        6406,
+        17514,
+        473,
+        97,
+        16550,
+        151,
+        26748,
+        10650,
+        23673,
+        13596,
+    ],
+)
+	successes: 6826
+	local rejects: 0
+	global rejects: 0
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    as_written_one_route_no_foreign_never_over
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.98s
