@@ -1330,16 +1330,21 @@ pub struct PlanBudget {
 /// cross a socket, land in a journal, or be read back by apply.
 ///
 /// Deserialization validates: every path funnels through
-/// `TryFrom<RefreshPlanWire>`, which refuses unknown fields, a schema
-/// stamp other than [`REFRESH_PLAN_SCHEMA`], an operation other than
-/// `"refresh"`, an action whose league is not the envelope's, and
-/// derived counts that do not recompute. That is all the parse checks:
-/// an envelope edited or built by hand that keeps those consistent
-/// parses, whatever its names (`account_name`, a tab's `name`) say.
-/// What it authorizes is checked at the apply, before any send, against
-/// the account's id, the provider and the policy revision it names.
-/// [`RefreshPlan::from_value`] is the friendly entry (a newer schema
-/// reports as such).
+/// `TryFrom<RefreshPlanWire>`, which refuses, among others, unknown
+/// fields, a schema stamp other than [`REFRESH_PLAN_SCHEMA`], an
+/// operation other than `"refresh"`, a basis naming both or neither of
+/// a policy revision and a selection, an action off the envelope's
+/// realm or league, derived counts that do not recompute, a budget its
+/// actions exceed or misstate, and a quote about another plan; that
+/// impl, with [`RefreshPlan::from_value`]'s check of the spelling, is
+/// the whole list. The parse checks the envelope is consistent, not
+/// that it is the one compiled: an envelope edited or built by hand
+/// that keeps it consistent parses, whatever its names (`account_name`,
+/// a tab's `name`) say. What it authorizes is checked at the apply,
+/// before any send ([`RefreshPlan::check_spendable`]): the account's
+/// id, the provider, and the policy revision where the plan names one
+/// (a selection plan names none). [`RefreshPlan::from_value`] is the
+/// friendly entry (a newer schema reports as such).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "RefreshPlanWire")]
 pub struct RefreshPlan {

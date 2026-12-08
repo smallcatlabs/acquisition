@@ -582,7 +582,9 @@ fn a_policy_receipts_undo_runs_as_printed_and_so_does_a_clears() {
 /// takes: a document with work to do, a document with none (all it covers
 /// fresh, its JSON still carrying the quote's note), and a bare envelope,
 /// which recorded none and says none. The table's cells are which of the
-/// three each surface shows.
+/// three each surface shows, the text's said in the words the compile
+/// said it in: the quote's note as recorded, each other line as the
+/// compiled plan's text says it.
 #[test]
 fn a_saved_plan_reviewed_says_what_its_compile_recorded_on_every_path() {
     let scratch = harness::scratch("e2e-recorded");
@@ -624,7 +626,14 @@ fn a_saved_plan_reviewed_says_what_its_compile_recorded_on_every_path() {
         std::fs::write(&path, serde_json::to_vec(doc).unwrap()).unwrap();
         path
     };
-    let planned = sole_json(&acq(&base, &["refresh", "--plan", "--json"]));
+    let compiled = || {
+        (sole_json(&acq(&base, &["refresh", "--plan", "--json"])), {
+            let out = acq(&base, &["refresh", "--plan"]);
+            assert!(out.status.success(), "{out:?}");
+            String::from_utf8(out.stdout).unwrap()
+        })
+    };
+    let (planned, planned_text) = compiled();
     assert_eq!(planned["plan"]["logical_requests"], json!(1), "{planned}");
     let with_work = save("with-work.json", &planned);
     let bare = save("bare.json", &planned["plan"]);
@@ -646,7 +655,7 @@ fn a_saved_plan_reviewed_says_what_its_compile_recorded_on_every_path() {
         )
         .unwrap();
     drop(store);
-    let fresh = sole_json(&acq(&base, &["refresh", "--plan", "--json"]));
+    let (fresh, fresh_text) = compiled();
     assert_eq!(fresh["plan"]["actions"], json!([]), "{fresh}");
     assert!(fresh["quote_note"].is_string(), "{fresh}");
     let no_work = save("no-work.json", &fresh);
@@ -657,7 +666,19 @@ fn a_saved_plan_reviewed_says_what_its_compile_recorded_on_every_path() {
         ("characters: none in ", "notes"),
         ("outside the policy: ", "uncovered_tabs"),
     ];
-    let shown = |file: &std::path::Path, saved: &Value| {
+    // each line as the compile said it: the quote's note as its document
+    // recorded it, the others as its text said them
+    let said = |saved: &Value, compiled_text: &str| {
+        observations.map(|(line, member)| match member {
+            "quote_note" => format!("{line}{}", saved[member].as_str().unwrap()),
+            _ => compiled_text
+                .lines()
+                .find(|l| l.starts_with(line))
+                .unwrap_or_else(|| panic!("{line}: {compiled_text}"))
+                .to_string(),
+        })
+    };
+    let shown = |file: &std::path::Path, saved: &Value, expected: [String; 3]| {
         let source = format!("--plan={}", file.display());
         let out = acq(&base, &["refresh", &source]);
         assert!(out.status.success(), "{out:?}");
@@ -671,21 +692,42 @@ fn a_saved_plan_reviewed_says_what_its_compile_recorded_on_every_path() {
                 assert_eq!(&doc[member], recorded, "{member}: {doc}");
             }
         }
-        observations.map(|(line, member)| {
-            (
-                text.lines().any(|l| l.starts_with(line)),
-                doc.get(member).is_some(),
-            )
-        })
+        let mut cells = [(false, false); 3];
+        for (cell, ((line, member), expected)) in
+            cells.iter_mut().zip(observations.iter().zip(&expected))
+        {
+            // a line begun and said otherwise is never a cell's yes
+            for l in text.lines().filter(|l| l.starts_with(line)) {
+                assert_eq!(l, expected, "{text}");
+            }
+            *cell = (
+                text.lines().any(|l| l == expected),
+                doc.get(*member).is_some(),
+            );
+        }
+        cells
     };
     let table = [
-        ("a document with work to do", &with_work, &planned, true),
-        ("a document with nothing to do", &no_work, &fresh, true),
-        ("a bare envelope", &bare, &planned["plan"], false),
+        (
+            "a document with work to do",
+            &with_work,
+            &planned,
+            &planned_text,
+            true,
+        ),
+        (
+            "a document with nothing to do",
+            &no_work,
+            &fresh,
+            &fresh_text,
+            true,
+        ),
+        ("a bare envelope", &bare, &planned, &planned_text, false),
     ];
-    for (row, file, saved, recorded) in table {
+    for (row, file, saved, compiled_text, recorded) in table {
+        let on_file = if recorded { saved } else { &saved["plan"] };
         assert_eq!(
-            shown(file, saved),
+            shown(file, on_file, said(saved, compiled_text)),
             [(recorded, recorded); 3],
             "{row}: (text, JSON) of the quote's note, the notes, the tabs outside"
         );

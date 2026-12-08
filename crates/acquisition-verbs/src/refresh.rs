@@ -224,10 +224,12 @@ const AGES: [&str; 5] = [
 /// the two shapes never overlap.
 ///
 /// A document is read in one pass, each member alone and named by its key
-/// in a refusal: `plan` first, strictly as the envelope; then each
-/// observation its compile recorded (`quote_note`, `notes`,
-/// `uncovered_tabs`) by its own type, returned as recorded for a review
-/// to say again; each age accepted and not read, since a reading says
+/// in a refusal, and a member beside `plan` is accepted only as exactly
+/// what a plan document writes there: `plan` first, strictly as the
+/// envelope; then each observation its compile recorded (`quote_note`,
+/// `notes`, `uncovered_tabs`) read by its own type and written back equal
+/// to the member as given, returned as recorded for a review to say
+/// again; each age accepted as words and not read, since a reading says
 /// them again ([`Planned::aged`]); any other member refused, one of the
 /// envelope's own at the top (a second action set beside the reviewed
 /// one) naming the set under `plan`. Nothing beside the envelope
@@ -242,12 +244,23 @@ pub fn read_plan(value: &Value) -> Result<Planned, Fault> {
             uncovered_tabs: None,
         });
     };
-    fn recorded<T: serde::de::DeserializeOwned>(key: &str, member: &Value) -> Result<T, Fault> {
-        T::deserialize(member).map_err(|e| {
+    // a member is what a document writes there, exactly: read by its type
+    // and written back as given, so no other form serde would read (a
+    // struct as a list, a field spelled otherwise) passes
+    fn recorded<T: serde::de::DeserializeOwned + Serialize>(
+        key: &str,
+        member: &Value,
+    ) -> Result<T, Fault> {
+        let not_written = |why: String| {
             document_refused(format!(
-                "the plan document's `{key}` is not what a plan document writes there ({e})"
+                "the plan document's `{key}` is not what a plan document writes there{why}"
             ))
-        })
+        };
+        let read = T::deserialize(member).map_err(|e| not_written(format!(" ({e})")))?;
+        match serde_json::to_value(&read) {
+            Ok(written) if written == *member => Ok(read),
+            _ => Err(not_written(String::new())),
+        }
     }
     // the envelope first, so a document whose `plan` is not one is refused
     // for that in the planner's words, whatever lies beside it
@@ -275,7 +288,15 @@ pub fn read_plan(value: &Value) -> Result<Planned, Fault> {
                 }
             }
             "uncovered_tabs" => uncovered_tabs = Some(recorded(key, member)?),
-            age if AGES.contains(&age) => {}
+            // an age is words, never read: a reading says it again
+            age if AGES.contains(&age) => {
+                if !member.is_string() {
+                    return Err(document_refused(format!(
+                        "the plan document's `{age}` is not what a plan document writes there \
+                         (an age in words)"
+                    )));
+                }
+            }
             stray if envelope.get(stray).is_some() => {
                 return Err(document_refused(format!(
                     "the plan document carries `{stray}` beside its `plan`, a second copy of the \

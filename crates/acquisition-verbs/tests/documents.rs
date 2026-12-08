@@ -1117,10 +1117,11 @@ fn one_reader_takes_the_plan_document_or_its_envelope_alone() {
     // that validates, a member of the envelope's own at the top (a
     // script's `.actions = []` on the printed document) is refused, naming
     // the set reviewed, so two action sets are never applied by one; any
-    // other member is refused by its name, and so is a recorded member of
-    // the wrong type, carrying a member its type does not, or a `notes`
-    // that notes nothing, none of which a document writes; each refusal
-    // says the way on
+    // other member is refused by its name, and so is any member beside
+    // `plan` that is not exactly what a document writes there: a recorded
+    // member of the wrong type, carrying a member its type does not, in
+    // another form serde would read, or a `notes` that notes nothing, and
+    // an age that is not words; each refusal says the way on
     let mut two_sets = document.clone();
     two_sets["actions"] = json!([]);
     let mut stray = document.clone();
@@ -1133,6 +1134,14 @@ fn one_reader_takes_the_plan_document_or_its_envelope_alone() {
     nested["uncovered_tabs"] = json!({ "count": 1, "of": 2, "more": 3 });
     let mut nested_notes = document.clone();
     nested_notes["notes"] = json!({ "no_characters_listed": true, "more": 3 });
+    // forms serde would read that no document writes: a struct as a
+    // positional list, a flag spelled otherwise, an age not in words
+    let mut listed = document.clone();
+    listed["uncovered_tabs"] = json!([1, 2]);
+    let mut flag_written_false = document.clone();
+    flag_written_false["notes"] = json!({ "league": null, "no_characters_listed": true });
+    let mut age_as_number = document.clone();
+    age_as_number["generated_at_age"] = json!(3);
     for (value, named) in [
         (&two_sets, &["`actions`", "`plan.actions`"][..]),
         (&stray, &["`extra`"]),
@@ -1140,8 +1149,13 @@ fn one_reader_takes_the_plan_document_or_its_envelope_alone() {
         (&empty_notes, &["`notes`"]),
         (&nested, &["`uncovered_tabs`"]),
         (&nested_notes, &["`notes`"]),
+        (&listed, &["`uncovered_tabs`"]),
+        (&flag_written_false, &["`notes`"]),
+        (&age_as_number, &["`generated_at_age`"]),
     ] {
-        let fault = read_plan(value).unwrap_err();
+        let Err(fault) = read_plan(value) else {
+            panic!("read, naming {named:?}: {value}");
+        };
         let words = fault.to_string();
         assert_eq!(fault.kind(), "refused", "{words}");
         for name in named {
