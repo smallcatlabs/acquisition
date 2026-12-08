@@ -2,7 +2,8 @@
 //! that makes it terminal ([`Daemon::end`]), held together in this module
 //! so the compiler holds the rule. `Entry`'s fields are private here:
 //! another module reads a job through [`Entry::info`] and the readers
-//! beside it, changes an open job only by a named transition (a start, a
+//! beside it, and its outcome through [`Daemon::result_of`] alone, the
+//! one reader; changes an open job only by a named transition (a start, a
 //! re-queue, a park, a priority, a cancel request, a held result), and
 //! can make one terminal only by calling [`Daemon::end`], which carries
 //! every duty an ending has. Adding a site that sets a terminal state or
@@ -19,15 +20,51 @@ pub(super) struct Ended {
     pub(super) landed: bool,
 }
 
+/// What memory keeps of a job's outcome. A finished job's outcome stays
+/// in memory only while its row is not written whole: [`Daemon::end`]
+/// drops it once the row's write landed and no queue write has failed
+/// this lifetime, and from then the table answers for it
+/// ([`Daemon::result_of`], the one reader). A stash job's outcome holds
+/// the tab's whole body, and a finished child stays in memory until its
+/// tree ends: kept with it, an apply's memory would grow with every tab
+/// it landed (#461).
+enum Kept {
+    /// Not ended: no outcome yet.
+    Nothing,
+    /// Ended, the outcome in memory: its row's write did not land, or a
+    /// queue write failed this lifetime and a row may say less than
+    /// memory (C6).
+    Held(Outcome),
+    /// Ended, its outcome its row's alone: the row was written whole
+    /// with it, or the restore loaded the job finished from its row.
+    OnDisk,
+}
+
+/// What [`Daemon::result_of`] finds for a job.
+pub(super) enum JobResult {
+    /// Ended: its outcome and its times (C165), boxed, as the other
+    /// answers carry nothing.
+    Ended(Box<(Outcome, JobTimes)>),
+    /// Not ended, in this state.
+    Open(JobState),
+    /// Not in memory, and no outcome in the table: no job, as a client
+    /// hears it.
+    Unknown,
+}
+
 /// One job in memory. Its params are `info.params`, the one copy (C7,
 /// they travel on `JobInfo` as submitted).
 pub(super) struct Entry {
     info: JobInfo,
-    outcome: Option<Outcome>,
+    outcome: Kept,
     cancel_requested: bool,
     /// A parent's own result, held back until its descendants finish. Set
     /// means "running, waiting on children, with no active dispatcher task".
     deferred: Option<Outcome>,
+    /// A test's outcome with no JSON form ([`Entry::unwritable`]): no
+    /// outcome a job makes lacks one, so a test marks one.
+    #[cfg(test)]
+    unwritable: bool,
 }
 
 impl Entry {
@@ -35,32 +72,37 @@ impl Entry {
     pub(super) fn waiting(info: JobInfo) -> Entry {
         Entry {
             info,
-            outcome: None,
+            outcome: Kept::Nothing,
             cancel_requested: false,
             deferred: None,
+            #[cfg(test)]
+            unwritable: false,
         }
     }
 
-    /// A test's job in a given state with a given outcome: a fixture,
+    /// A test's job in a given state, holding no outcome: a fixture,
     /// never an ending (no stamp, no write, no eviction, no event).
     #[cfg(test)]
-    pub(super) fn fixture(info: JobInfo, outcome: Option<Outcome>) -> Entry {
-        Entry {
-            info,
-            outcome,
-            cancel_requested: false,
-            deferred: None,
-        }
+    pub(super) fn fixture(info: JobInfo) -> Entry {
+        Entry::waiting(info)
+    }
+
+    /// A test's mark: this job's outcome, once it has one, has no JSON
+    /// form, so the write of its row fails before the table is reached.
+    #[cfg(test)]
+    pub(super) fn unwritable(&mut self) {
+        self.unwritable = true;
+    }
+
+    /// Whether memory holds its outcome, for a test of what memory keeps.
+    #[cfg(test)]
+    pub(super) fn holds_outcome(&self) -> bool {
+        matches!(self.outcome, Kept::Held(_))
     }
 
     /// The job as a client reads it.
     pub(super) fn info(&self) -> &JobInfo {
         &self.info
-    }
-
-    /// Its outcome, once it has ended.
-    pub(super) fn outcome(&self) -> Option<&Outcome> {
-        self.outcome.as_ref()
     }
 
     /// Whether a cancel was asked of it while it ran.
@@ -141,10 +183,31 @@ impl Entry {
 
     /// The row `daemon.db` holds for this job (C6): `JobInfo` column for
     /// column plus the fields a restart needs. `eta_seconds` is a
-    /// prediction, never stored.
-    pub(super) fn row(&self, now: i64) -> JobRow {
-        let json = |o: &Outcome| serde_json::to_value(o).unwrap_or(Value::Null);
-        JobRow {
+    /// prediction, never stored. An outcome with no JSON form is an
+    /// error, which [`Daemon::persist`] takes for a failed write: a row
+    /// written without it would be called landed, and the outcome then
+    /// dropped from memory with no copy anywhere.
+    ///
+    /// A job whose outcome is on disk alone has ended, and nothing of a
+    /// job changes after its end: a write of it would replace the stored
+    /// outcome with none, so asking for its row is a broken internal
+    /// invariant, and the process ends (C134).
+    pub(super) fn row(&self, now: i64) -> Result<JobRow, serde_json::Error> {
+        let json = |o: &Outcome| serde_json::to_value(o);
+        let outcome = match &self.outcome {
+            Kept::Nothing => None,
+            Kept::Held(outcome) => {
+                #[cfg(test)]
+                if self.unwritable {
+                    return Err(serde::ser::Error::custom(
+                        "a test's outcome with no JSON form",
+                    ));
+                }
+                Some(json(outcome)?)
+            }
+            Kept::OnDisk => over_a_stored_outcome(self.info.id),
+        };
+        Ok(JobRow {
             id: self.info.id,
             kind: self.info.kind.clone(),
             state: self.info.state.to_string(),
@@ -154,31 +217,41 @@ impl Entry {
             retries: self.info.retries,
             account: self.info.account.clone(),
             params: self.info.params.clone(),
-            outcome: self.outcome.as_ref().map(json),
-            deferred: self.deferred.as_ref().map(json),
+            outcome,
+            deferred: self.deferred.as_ref().map(json).transpose()?,
             cancel_requested: self.cancel_requested,
             submitted_at: self.info.times.submitted_at.unwrap_or(now),
             updated_at: now,
             started_at: self.info.times.started_at,
             finished_at: self.info.times.finished_at,
-        }
+        })
     }
 
     /// [`Entry::from_row`], a state word this daemon does not know
     /// refused rather than read as no row.
-    pub(super) fn from_row_read(row: JobRow) -> Result<Option<Entry>, Refusal> {
+    pub(super) fn from_row_read(row: JobRow) -> Result<Option<(Entry, Option<Outcome>)>, Refusal> {
         match job_state(&row.state) {
             Some(_) => Ok(Entry::from_row(row)),
             None => Err(Refusal::unknown_state(row.id, &row.state)),
         }
     }
 
-    /// A restored row. What a restart does with `running` (re-queue) or
-    /// `probe` (drop) is decided by the caller; this is the plain mapping.
-    pub(super) fn from_row(row: JobRow) -> Option<Entry> {
+    /// A row as an entry, and beside it the row's outcome as this build
+    /// reads it: `None` where the row holds none or one that no longer
+    /// reads. What a restart does with `running` (re-queue) or `probe`
+    /// (drop), and with the outcome, is decided by the caller; this is the
+    /// plain mapping. The entry keeps no outcome: a finished row's is on
+    /// disk, which is where it was read from.
+    pub(super) fn from_row(row: JobRow) -> Option<(Entry, Option<Outcome>)> {
         let state = job_state(&row.state)?;
         let outcome = |v: Option<Value>| v.and_then(|v| serde_json::from_value(v).ok());
-        Some(Entry {
+        let stored = outcome(row.outcome);
+        let kept = if state.is_terminal() {
+            Kept::OnDisk
+        } else {
+            Kept::Nothing
+        };
+        let entry = Entry {
             info: JobInfo {
                 id: row.id,
                 kind: row.kind,
@@ -197,11 +270,24 @@ impl Entry {
                     ..JobTimes::default()
                 },
             },
-            outcome: outcome(row.outcome),
+            outcome: kept,
             cancel_requested: row.cancel_requested,
             deferred: outcome(row.deferred),
-        })
+            #[cfg(test)]
+            unwritable: false,
+        };
+        Some((entry, stored))
     }
+}
+
+/// C134: a write over a stored outcome, which would erase it: a broken
+/// internal invariant, never a skipped write called landed.
+fn over_a_stored_outcome(id: JobId) -> ! {
+    panic!(
+        "job {id} ended and its outcome is on disk alone, but a change of it was asked for: \
+         nothing of a job changes after its end, and a write would replace the stored outcome \
+         with none"
+    )
 }
 
 impl Daemon {
@@ -214,12 +300,20 @@ impl Daemon {
     /// and the outcome are set; activity is stamped (C3:
     /// under the lock the idle verdict reads it under, by the signature,
     /// so no verdict sees the job ended with the hour spent); the row is
-    /// written, and whether it landed is returned (C6); the concluded tree
-    /// leaves memory (`evict_tree`). What must happen after the lock, the
-    /// event and the parent's tally (C23), is returned for the caller
-    /// ([`Self::after_end`]). `None` for a job memory does not hold.
+    /// written, and whether it landed is returned (C6); the outcome leaves
+    /// memory when the write landed and no queue write has failed this
+    /// lifetime (`queue_failed`, the guard `evict_tree` reads), and
+    /// otherwise stays, memory answering for it ([`Kept`]); the concluded
+    /// tree leaves memory (`evict_tree`). What must happen after the lock,
+    /// the event and the parent's tally (C23), is returned for the caller
+    /// ([`Self::after_end`]). `None` for a job memory does not hold. A job
+    /// whose outcome is on disk alone has ended already, and ending it
+    /// again would write over that outcome: the process ends (C134).
     pub(super) fn end(&self, s: &mut Shared, id: JobId, outcome: Outcome) -> Option<Ended> {
         let entry = s.jobs.get_mut(&id)?;
+        if matches!(entry.outcome, Kept::OnDisk) {
+            over_a_stored_outcome(id);
+        }
         self.mark_activity(self.choke.now());
         let outcome = if entry.cancel_requested {
             Outcome::Cancelled
@@ -231,10 +325,47 @@ impl Daemon {
             Outcome::Failure { .. } => JobState::Failed,
             Outcome::Cancelled => JobState::Cancelled,
         };
-        entry.outcome = Some(outcome);
+        entry.outcome = Kept::Held(outcome);
         let landed = self.persist(entry);
+        if landed && self.queue_failed().is_none() {
+            entry.outcome = Kept::OnDisk;
+        }
         let info = entry.info.clone();
         self.evict_tree(s, id);
         Some(Ended { info, landed })
+    }
+
+    /// The one reader of a job's outcome and times (#461): a finished
+    /// job's outcome is memory's while its row is not written whole, and
+    /// the table's after, whether its tree still runs or has left memory.
+    /// Under `shared` the job is found open, its outcome held (a clone),
+    /// on disk, or not in memory; the table is read after the lock is
+    /// released, on the caller's task, as a departed tree's is. A
+    /// job memory knows has ended whose row gives no outcome (no row, or
+    /// none in it) is refused as a row this daemon cannot read (C47),
+    /// never answered as no job; a table that cannot be read is an error,
+    /// never "no job".
+    pub(super) fn result_of(&self, id: JobId) -> Result<JobResult, Refusal> {
+        let ended_on_disk = {
+            let s = self.shared.lock().unwrap();
+            match s.jobs.get(&id) {
+                None => false,
+                Some(entry) => match &entry.outcome {
+                    Kept::Nothing => return Ok(JobResult::Open(entry.info.state)),
+                    Kept::Held(outcome) => {
+                        return Ok(JobResult::Ended(Box::new((
+                            outcome.clone(),
+                            entry.info.times.clone(),
+                        ))));
+                    }
+                    Kept::OnDisk => true,
+                },
+            }
+        };
+        match self.stored_result(id)? {
+            Some(ended) => Ok(JobResult::Ended(Box::new(ended))),
+            None if ended_on_disk => Err(Refusal::no_stored_outcome(id)),
+            None => Ok(JobResult::Unknown),
+        }
     }
 }

@@ -11,7 +11,9 @@
 //!   idiom, debuggable with `sqlite3`, and readable by a frontend with no
 //!   daemon. Besides a `result` for an id this lifetime never held, the
 //!   table answers `status`, `result` and the job list for a tree that has
-//!   left memory (`Daemon::evict_tree`). What each open row comes back as
+//!   left memory (`Daemon::evict_tree`), and `result` for a finished job
+//!   whose row was written whole, its tree still running or not
+//!   (`Daemon::result_of`). What each open row comes back as
 //!   at start is `restore_jobs`'s doc. Ids continue from the table's
 //!   sequence (`AUTOINCREMENT`, never reused, so a stale `acq result <id>`
 //!   can never name a different job). A queue **write** failure is
@@ -223,15 +225,15 @@ impl Daemon {
     /// so the table sees changes in memory's order. A failed write trips
     /// the sticky queue failure ([`Self::trip_queue_failure`], refused
     /// loudly at the next submit): disk has diverged from memory, so no
-    /// new work may be taken.
+    /// new work may be taken. An outcome with no JSON form is such a
+    /// write, failed before the table is reached ([`Entry::row`]).
     pub(super) fn persist(&self, entry: &mut Entry) -> bool {
         entry.stamp(self.unix_now());
-        match self
-            .jobs_db
-            .lock()
-            .unwrap()
-            .upsert(&entry.row(self.unix_now()))
-        {
+        let written = entry
+            .row(self.unix_now())
+            .map_err(|e| anyhow::Error::new(e).context("an outcome it holds has no JSON form"))
+            .and_then(|row| self.jobs_db.lock().unwrap().upsert(&row));
+        match written {
             Ok(()) => true,
             Err(e) => {
                 self.trip_queue_failure(&format!("persisting job {}", entry.info().id), &e);
@@ -389,12 +391,17 @@ impl Daemon {
             let (id, word, parent) = (row.id, row.state.clone(), row.parent);
             let written = row.outcome.is_some();
             let why = match Entry::from_row(row) {
-                Some(entry)
-                    if written && entry.info().state.is_terminal() && entry.outcome().is_none() =>
+                Some((entry, outcome))
+                    if written && entry.info().state.is_terminal() && outcome.is_none() =>
                 {
                     "its stored outcome cannot be read by this daemon".to_string()
                 }
-                Some(entry) => {
+                Some((entry, outcome)) => {
+                    // A finished child loaded with its open parent, its
+                    // outcome judged readable, keeps none in memory: it is
+                    // on disk, where it was read from, and the table
+                    // answers for it (`Daemon::result_of`).
+                    drop(outcome);
                     entries.push(entry);
                     continue;
                 }
@@ -725,19 +732,15 @@ resubmit if still wanted",
         Ok(())
     }
 
-    /// The previous lifetime's result for a job this one never held.
-    /// `Ok(None)` is genuinely no such job; a queue that cannot be read
-    /// is an error, never mistaken for "no job".
-    pub(super) fn stored_outcome(&self, id: JobId) -> Result<Option<Outcome>, Refusal> {
-        Ok(self.stored_result(id)?.map(|(outcome, _)| outcome))
-    }
-
-    /// [`Self::stored_outcome`] with the job's times beside it (C165), as
-    /// the row records them.
-    /// A row this daemon cannot read is refused, never "no job" (C47): a
-    /// state word it does not know, or a terminal row whose outcome no
-    /// longer reads as this build's (`Status` answers that row, so the two
-    /// agree the job exists).
+    /// A job's outcome and times (C165) as its row records them, for
+    /// [`Self::result_of`], the one reader: a job whose tree has left
+    /// memory, an earlier lifetime's, or one whose outcome left memory
+    /// once its row was written. `Ok(None)` is no row, or a row with no
+    /// outcome; a queue that cannot be read is an error, never mistaken
+    /// for "no job". A row this daemon cannot read is refused, never "no
+    /// job" (C47): a state word it does not know, or a terminal row whose
+    /// outcome no longer reads as this build's (`Status` answers that
+    /// row, so the two agree the job exists).
     pub(super) fn stored_result(&self, id: JobId) -> Result<Option<(Outcome, JobTimes)>, Refusal> {
         let row = match self.jobs_db.lock().unwrap().get(id) {
             Ok(Some(row)) => row,
@@ -750,10 +753,10 @@ resubmit if still wanted",
             }
         };
         let written = row.outcome.is_some();
-        let Some(entry) = Entry::from_row_read(row)? else {
+        let Some((entry, outcome)) = Entry::from_row_read(row)? else {
             return Ok(None);
         };
-        match entry.outcome().cloned() {
+        match outcome {
             Some(outcome) => Ok(Some((outcome, entry.info().times.clone()))),
             None if written && entry.info().state.is_terminal() => {
                 Err(Refusal::unreadable_outcome(id))

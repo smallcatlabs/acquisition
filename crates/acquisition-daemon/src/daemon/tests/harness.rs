@@ -554,19 +554,26 @@ pub(super) fn read_journal(path: &std::path::Path) -> Vec<Value> {
 
 /// Job `id` as a client reads it: from memory, or from the table once
 /// its tree has concluded and left memory (C6); its outcome once
-/// terminal. `None` for an id neither holds.
+/// terminal, as `result` reads it ([`Daemon::result_of`]). `None` for an
+/// id neither holds. The outcome is read first: a job it finds ended is
+/// ended at the read of its record after it.
 pub(super) fn held(daemon: &Daemon, id: JobId) -> Option<(JobInfo, Option<Outcome>)> {
+    let outcome = match daemon.result_of(id).expect("the result reads") {
+        JobResult::Ended(ended) => Some(ended.0),
+        JobResult::Open(_) | JobResult::Unknown => None,
+    };
     let in_memory = daemon
         .shared
         .lock()
         .unwrap()
         .jobs
         .get(&id)
-        .map(|e| (e.info().clone(), e.outcome().cloned()));
-    in_memory.or_else(|| {
-        let info = daemon.stored_job(id).expect("the table reads")?;
-        Some((info, daemon.stored_outcome(id).expect("the table reads")))
-    })
+        .map(|e| e.info().clone());
+    let info = match in_memory {
+        Some(info) => info,
+        None => daemon.stored_job(id).expect("the table reads")?,
+    };
+    Some((info, outcome))
 }
 
 /// The state of job `id` as a client reads it ([`held`]).

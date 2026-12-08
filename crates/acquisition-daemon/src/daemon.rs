@@ -160,7 +160,7 @@ use acquisition_protocol::realm::{Family, Realm};
 use crate::{auth, mockggg};
 
 mod entry;
-use entry::{Ended, Entry};
+use entry::{Ended, Entry, JobResult};
 mod dispatch;
 mod endpoint;
 mod held;
@@ -452,6 +452,18 @@ impl Refusal {
             ErrorKind::QueueFailed,
             format!(
                 "job {id} ended, but its stored outcome cannot be read by this daemon; the build that wrote it can read it"
+            ),
+        )
+    }
+
+    /// C47: a job memory knows has ended whose row gives no outcome: no
+    /// row, or one with no outcome in it. The job exists, so never
+    /// `unknown_job`; the queue's read of it failed, so `queue_failed`.
+    fn no_stored_outcome(id: JobId) -> Self {
+        Refusal::new(
+            ErrorKind::QueueFailed,
+            format!(
+                "job {id} ended, but the persisted queue holds no outcome for it, so its result cannot be read; submit the job again if its result is still wanted"
             ),
         )
     }

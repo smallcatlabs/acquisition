@@ -56,8 +56,9 @@ fn done(tabs: u64) -> Outcome {
 /// A parent whose one child is still slow: the quick child concluded and
 /// the parent's own result is held, and an eviction attempted on either
 /// finds the tree live, so all three stay in memory (the parent's tally
-/// scans its children). When the slow child concludes, the parent does,
-/// and the whole tree leaves, its tally counting both children.
+/// scans its children), the quick child without its outcome, which its
+/// row holds. When the slow child concludes, the parent does, and the
+/// whole tree leaves, its tally counting both children.
 #[tokio::test]
 async fn a_parent_with_one_slow_child_keeps_its_tree_in_memory_until_it_concludes() {
     let (daemon, log) = test_daemon(Boundary::Function, refused(), Arc::new(ParkingClock::new()));
@@ -72,6 +73,10 @@ async fn a_parent_with_one_slow_child_keeps_its_tree_in_memory_until_it_conclude
     for id in [parent, quick, slow] {
         assert!(in_memory(&daemon, id), "job {id} left with its tree live");
     }
+    assert!(
+        !daemon.shared.lock().unwrap().jobs[&quick].holds_outcome(),
+        "the quick child's outcome left memory once its row was written"
+    );
     assert_eq!(state_of(&daemon, parent), JobState::Running);
 
     daemon.finish(slow, done(1));
@@ -92,9 +97,11 @@ async fn a_parent_with_one_slow_child_keeps_its_tree_in_memory_until_it_conclude
 
 /// A tree concluded, persisted and evicted answers `status`, `result`,
 /// the list, `cancel` and `set-priority` from the table in the documents
-/// memory gave: a child's answers read while its tree was live are the
-/// same after; the parent's status is its last event, the one clients
-/// saw as it concluded.
+/// memory gave: a child's status read while its tree was live is the
+/// same after (its result is the table's from its end on, the same
+/// before and after: `parents.rs`'s scenario of a running apply); the
+/// parent's status is its last event, the one clients saw as it
+/// concluded.
 #[tokio::test]
 async fn an_evicted_tree_answers_from_the_table_as_memory_did() {
     let (daemon, log) = test_daemon(Boundary::Function, refused(), Arc::new(ParkingClock::new()));
@@ -102,24 +109,16 @@ async fn an_evicted_tree_answers_from_the_table_as_memory_did() {
     daemon.finish(quick, done(1));
     daemon.conclude(parent, done(2));
     let status = || Request::Status { id: quick };
-    let result = || Request::Result { id: quick };
-    let before = (
-        answer(&daemon, status()).await,
-        answer(&daemon, result()).await,
-    );
-    assert_eq!(before.0["resp"], json!("status"), "{}", before.0);
-    assert_eq!(before.1["resp"], json!("result"), "{}", before.1);
+    let before = answer(&daemon, status()).await;
+    assert_eq!(before["resp"], json!("status"), "{before}");
     let mut events = daemon.events.subscribe();
 
     daemon.finish(slow, done(1));
     assert!(!in_memory(&daemon, parent) && !in_memory(&daemon, quick));
     assert_eq!(
-        (
-            answer(&daemon, status()).await,
-            answer(&daemon, result()).await
-        ),
+        answer(&daemon, status()).await,
         before,
-        "the evicted child's status and result"
+        "the evicted child's status"
     );
     let mut last = None;
     while let Ok(info) = events.try_recv() {

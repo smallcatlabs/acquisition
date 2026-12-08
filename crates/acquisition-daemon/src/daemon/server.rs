@@ -333,31 +333,23 @@ impl Daemon {
                     }
                 }
             }
-            Request::Result { id } => {
-                let held = {
-                    let s = self.shared.lock().unwrap();
-                    s.jobs
-                        .get(&id)
-                        .map(|e| (e.info().state, e.outcome().cloned(), e.info().times.clone()))
-                };
-                match held {
-                    Some((_, Some(outcome), times)) => Response::Result { id, outcome, times },
-                    Some((state, None, _)) => {
-                        Refusal::new(ErrorKind::WrongState, format!("job {id} is still {state}"))
-                            .into()
-                    }
-                    // Not in memory: concluded and evicted (C6), or a
-                    // previous daemon's, if retention still has it.
-                    None => match self.stored_result(id) {
-                        Ok(Some((outcome, times))) => Response::Result { id, outcome, times },
-                        Ok(None) => Refusal::no_job(id).into(),
-                        Err(refusal) => {
-                            self.note_error(&format!("result {id}: {refusal}"));
-                            refusal.into()
-                        }
-                    },
+            // Memory's while a finished job's row is not written whole,
+            // the table's after (C6), its tree running or gone, or a
+            // previous daemon's, if retention still has it.
+            Request::Result { id } => match self.result_of(id) {
+                Ok(JobResult::Ended(ended)) => {
+                    let (outcome, times) = *ended;
+                    Response::Result { id, outcome, times }
                 }
-            }
+                Ok(JobResult::Open(state)) => {
+                    Refusal::new(ErrorKind::WrongState, format!("job {id} is still {state}")).into()
+                }
+                Ok(JobResult::Unknown) => Refusal::no_job(id).into(),
+                Err(refusal) => {
+                    self.note_error(&format!("result {id}: {refusal}"));
+                    refusal.into()
+                }
+            },
             Request::Cancel { id } => match self.cancel(id) {
                 Ok(()) => Response::Ack { keyring: None },
                 Err(refusal) => refusal.into(),

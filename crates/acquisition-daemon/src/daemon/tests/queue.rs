@@ -2160,10 +2160,13 @@ fn c50_a_lost_logins_profile_fetch_fails_at_restore_and_sends_nothing() {
 /// whose last child finished before the daemon died finishes with its
 /// held result; and an apply caught mid-fan-out holds for its waiting
 /// child, finishing as interrupted, never success (the full child set is
-/// unknown), with its children's tally, once that child ends. Ids
-/// continue past the restored rows. Read through `List`, `Result`, a
-/// cancel and a submit, the restore held unlanded so the dispatcher runs
-/// nothing restored; after the run, an observer finds no probe row.
+/// unknown), with its children's tally, once that child ends. Its
+/// finished child, loaded with it and kept in memory without its
+/// outcome, gives its own result while the apply still runs, read from
+/// the table. Ids continue past the restored rows. Read through `List`,
+/// `Result`, a cancel and a submit, the restore held unlanded so the
+/// dispatcher runs nothing restored; after the run, an observer finds no
+/// probe row.
 #[test]
 fn restore_drops_probes_and_finishes_a_parent_whose_children_are_done() {
     let dir = TestPath::dir();
@@ -2205,6 +2208,11 @@ fn restore_drops_probes_and_finishes_a_parent_whose_children_are_done() {
     // written. Re-running would duplicate the children.
     seed.upsert(&row(6, "apply", "running", None)).unwrap();
     seed.upsert(&row(7, "stash", "waiting", Some(6))).unwrap();
+    // its child that finished, with a body of its own
+    let mut landed = row(8, "stash", "done", Some(6));
+    landed.outcome =
+        Some(json!({ "outcome": "success", "payload": { "stash": { "id": "tab-8" } } }));
+    seed.upsert(&landed).unwrap();
     drop(seed);
     queue_door(&dir)
         .restore_jobs(Retention::default())
@@ -2223,7 +2231,8 @@ fn restore_drops_probes_and_finishes_a_parent_whose_children_are_done() {
                     (4, JobState::Cancelled),
                     (5, JobState::Failed),
                     (6, JobState::Running),
-                    (7, JobState::Waiting)
+                    (7, JobState::Waiting),
+                    (8, JobState::Done)
                 ],
                 "no-probe replays fail; a mid-fan-out parent holds for its children"
             );
@@ -2252,6 +2261,19 @@ fn restore_drops_probes_and_finishes_a_parent_whose_children_are_done() {
             };
             assert_eq!(payload["tabs_listed"], json!(1));
             assert_eq!(payload["children"]["done"], json!(1));
+            // The held parent's finished child, its tree still running,
+            // gives its result from the table.
+            match door.request(Request::Status { id: 6 }).await {
+                Response::Status { job } => assert_eq!(job.state, JobState::Running),
+                other => panic!("job 6's status answered {other:?}"),
+            }
+            match door.request(Request::Result { id: 8 }).await {
+                Response::Result {
+                    outcome: Outcome::Success { payload },
+                    ..
+                } => assert_eq!(payload, json!({ "stash": { "id": "tab-8" } })),
+                other => panic!("job 8's result answered {other:?}"),
+            }
             // The held parent finishes when its remaining child does — as
             // interrupted, never success: the full child set is unknown.
             match door.request(Request::Cancel { id: 7 }).await {
@@ -2272,7 +2294,7 @@ fn restore_drops_probes_and_finishes_a_parent_whose_children_are_done() {
             assert_eq!(
                 children,
                 Some(Children {
-                    done: 0,
+                    done: 1,
                     failed: 0,
                     cancelled: 1,
                     failed_ids: vec![],
@@ -2282,7 +2304,7 @@ fn restore_drops_probes_and_finishes_a_parent_whose_children_are_done() {
             let next = submit_of("sleep", json!({}), 0, "client", None);
             assert_eq!(
                 submitted(door.request(next).await, "a sleep after the restore"),
-                8,
+                9,
                 "ids continue past the restored rows"
             );
             door.finish().await;
@@ -2372,28 +2394,158 @@ async fn a_failed_queue_write_refuses_new_jobs_and_stops_dispatch() {
 }
 
 /// C6: a concluded tree leaves memory only when every row is
-/// persisted. A job that concludes after a failed queue write stays in
-/// memory, which answers for it: its row was not written. A component
-/// test: the conclusion is fabricated after the break
-/// (`start_and_finish`), and memory's membership has no boundary read.
+/// persisted, and a finished job's outcome only when its row was written
+/// whole and no queue write has failed: after one, a row may say less
+/// than memory. Another job's row is frozen and its writes fail, which
+/// trips the sticky failure; the job then concludes, its own row's write
+/// landing, and memory keeps it with its outcome. Once the table is
+/// broken and could not answer, memory answers the job's result whole
+/// through the request handler. A component test: the conclusions are
+/// fabricated (`start_and_finish`), and what memory keeps has no
+/// boundary read.
 #[tokio::test]
 async fn a_job_concluded_after_a_failed_queue_write_stays_in_memory() {
+    let db = test_db_path();
+    let (daemon, log) = persisting_daemon(&db);
+    let submit = || {
+        daemon
+            .submit("sleep".into(), json!({}), 0, "t".into(), None)
+            .unwrap()
+    };
+    let (other, id) = (submit(), submit());
+    freeze_queue_row(&db, other);
+    daemon.start_and_finish(other, Outcome::Success { payload: json!({}) });
+    assert!(
+        daemon.queue_failed().is_some(),
+        "the frozen row's write failed"
+    );
+    daemon.start_and_finish(
+        id,
+        Outcome::Success {
+            payload: json!({ "slept_seconds": 0.5 }),
+        },
+    );
+    let row = JobDb::open(&db).unwrap().get(id).unwrap().expect("its row");
+    assert_eq!(row.state, "done", "the job's own write landed");
+    let info = {
+        let s = daemon.shared.lock().unwrap();
+        let entry = s.jobs.get(&id).expect("memory still holds the job");
+        assert!(entry.holds_outcome(), "and its outcome");
+        entry.info().clone()
+    };
+    assert_eq!(info.state, JobState::Done, "concluded");
+    assert!(info.times.finished_at.is_some(), "{info:?}");
+    break_queue(&db);
+    let answer = daemon
+        .handle_request(Request::Result { id }, &mut None)
+        .await;
+    let whole = Response::Result {
+        id,
+        outcome: Outcome::Success {
+            payload: json!({ "slept_seconds": 0.5 }),
+        },
+        times: info.times,
+    };
+    assert_eq!(
+        serde_json::to_value(answer).unwrap(),
+        serde_json::to_value(whole).unwrap(),
+        "the result, whole, from memory"
+    );
+    finish_harness(None, &log);
+}
+
+/// C6: an outcome with no JSON form is a queue write that failed, never
+/// a row written without it and called landed: the sticky failure trips
+/// before the table is reached, saying why, so the next submit is
+/// refused; the row is what the last write that landed left (the start's,
+/// running, with no outcome); and the outcome stays in memory, which
+/// answers the result whole. A component test: no outcome a job makes
+/// lacks a JSON form, so the test marks one (`Entry::unwritable`).
+#[tokio::test]
+async fn an_outcome_with_no_json_form_is_a_failed_queue_write() {
     let db = test_db_path();
     let (daemon, log) = persisting_daemon(&db);
     let id = daemon
         .submit("sleep".into(), json!({}), 0, "t".into(), None)
         .unwrap();
-    break_queue(&db);
-    daemon.start_and_finish(id, Outcome::Success { payload: json!({}) });
-    assert!(daemon.queue_failed().is_some());
-    let s = daemon.shared.lock().unwrap();
-    assert_eq!(
-        s.jobs.get(&id).map(|e| e.info().state),
-        Some(JobState::Done),
-        "memory still holds the job, concluded"
+    daemon
+        .shared
+        .lock()
+        .unwrap()
+        .jobs
+        .get_mut(&id)
+        .unwrap()
+        .unwritable();
+    daemon.start_and_finish(
+        id,
+        Outcome::Success {
+            payload: json!({ "slept_seconds": 0.5 }),
+        },
     );
-    drop(s);
+    let failure = daemon.queue_failed().expect("the failed write is sticky");
+    assert!(failure.contains("has no JSON form"), "{failure}");
+    let refused = daemon
+        .submit("sleep".into(), json!({}), 0, "t".into(), None)
+        .unwrap_err();
+    assert_eq!(refused.kind, ErrorKind::QueueFailed, "{}", refused.message);
+    let row = JobDb::open(&db).unwrap().get(id).unwrap().expect("the row");
+    assert_eq!(
+        (row.state.as_str(), row.outcome),
+        ("running", None),
+        "the start's write, the last that landed"
+    );
+    let info = daemon
+        .shared
+        .lock()
+        .unwrap()
+        .jobs
+        .get(&id)
+        .map(|e| e.info().clone());
+    let info = info.expect("memory still holds the job");
+    assert_eq!(info.state, JobState::Done);
+    let answer = daemon
+        .handle_request(Request::Result { id }, &mut None)
+        .await;
+    let whole = Response::Result {
+        id,
+        outcome: Outcome::Success {
+            payload: json!({ "slept_seconds": 0.5 }),
+        },
+        times: info.times,
+    };
+    assert_eq!(
+        serde_json::to_value(answer).unwrap(),
+        serde_json::to_value(whole).unwrap(),
+        "the result, whole, from memory"
+    );
     finish_harness(None, &log);
+}
+
+/// A job whose outcome is on disk alone has ended, and nothing of it
+/// changes after: a write of it, which would replace the stored outcome
+/// with none, ends the process (C134), never a skipped write called
+/// landed. A component test: no path of the daemon writes such a job, so
+/// the test asks for the write itself, of a finished child its live tree
+/// keeps in memory.
+#[tokio::test]
+#[should_panic(expected = "nothing of a job changes after its end")]
+async fn a_write_over_a_stored_outcome_ends_the_process() {
+    let db = test_db_path();
+    let (daemon, _log) = persisting_daemon(&db);
+    let parent = daemon
+        .submit("sleep".into(), json!({}), 0, "t".into(), None)
+        .unwrap();
+    {
+        let mut s = daemon.shared.lock().unwrap();
+        let entry = s.jobs.get_mut(&parent).unwrap();
+        entry.start(daemon.unix_now());
+        assert!(daemon.persist(entry));
+    }
+    let child = daemon.submit_child(parent, "sleep", json!({})).unwrap();
+    daemon.start_and_finish(child, Outcome::Success { payload: json!({}) });
+    let mut s = daemon.shared.lock().unwrap();
+    let entry = s.jobs.get_mut(&child).expect("its tree is live");
+    daemon.persist(entry);
 }
 
 /// Make every later write of job `id`'s row fail, the row left readable
@@ -2923,12 +3075,56 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
 /// saying the job ended and its outcome cannot be read by this daemon,
 /// and the job list that holds it still lists it. The row is written
 /// through the test's own connection after the start, at an id past the
-/// daemon's first, as this daemon's own work would be.
+/// daemon's first, as this daemon's own work would be. So is a job memory
+/// knows has ended whose row gives no outcome: two finished children
+/// the restore loaded with their open parent, kept in memory without
+/// their outcomes, one whose row holds none and one whose row the test's
+/// connection deletes after the start; `Status` answers each from
+/// memory, and `result` is refused under `queue_failed` saying the job
+/// ended and the queue holds no outcome for it. The restore is held
+/// unlanded, so the open child never runs and the tree stays.
 #[test]
 fn c47_a_finished_row_whose_outcome_no_longer_reads_is_refused_by_result_and_listed() {
     let dir = TestPath::dir();
     let path = daemon_db_path(&dir);
-    queue_door(&dir).run(|mut door| async move {
+    {
+        let seed = JobDb::open(&path).unwrap();
+        let mut parent = disk_row(1, "apply", "running", None);
+        parent.deferred = Some(json!({ "outcome": "success", "payload": {} }));
+        let none_in_it = JobRow {
+            outcome: None,
+            ..disk_row(2, "sleep", "done", Some(1))
+        };
+        for row in [
+            parent,
+            none_in_it,
+            disk_row(3, "sleep", "done", Some(1)),
+            disk_row(4, "sleep", "waiting", Some(1)),
+        ] {
+            seed.upsert(&row).unwrap();
+        }
+    }
+    queue_door(&dir)
+        .restore_jobs(Retention::default())
+        .restore_landed(false)
+        .run(|mut door| async move {
+        JobDb::open(&path).unwrap().delete(3).unwrap();
+        for id in [2, 3] {
+            let Response::Status { job } = door.request(Request::Status { id }).await else {
+                panic!("job {id}'s status did not read")
+            };
+            assert_eq!(job.state, JobState::Done, "job {id}");
+            let (kind, message) =
+                refusal_of(door.request(Request::Result { id }).await, "the result");
+            assert_eq!(kind, ErrorKind::QueueFailed, "job {id}: {message}");
+            assert_eq!(
+                message,
+                format!(
+                    "job {id} ended, but the persisted queue holds no outcome for it, so its \
+                     result cannot be read; submit the job again if its result is still wanted"
+                )
+            );
+        }
         let mut row = disk_row(100, "sleep", "done", None);
         row.outcome = Some(json!({ "outcome": "exploded" }));
         JobDb::open(&path).unwrap().upsert(&row).unwrap();
@@ -2949,7 +3145,7 @@ fn c47_a_finished_row_whose_outcome_no_longer_reads_is_refused_by_result_and_lis
         let listed: Vec<JobId> = door.every_job().await.iter().map(|job| job.id).collect();
         assert!(listed.contains(&100), "the list keeps it: {listed:?}");
         door.finish().await;
-    });
+        });
 }
 
 /// C6: a cancel and a reprioritisation whose queue write fails say so,
@@ -3145,25 +3341,22 @@ fn c165_each_time_is_set_at_its_transition_and_the_result_and_row_carry_them() {
 #[test]
 fn c165_a_requeued_job_keeps_its_first_start() {
     let fresh = |state: JobState| {
-        Entry::fixture(
-            JobInfo {
-                id: 1,
-                kind: "stash".into(),
-                state,
-                priority: 0,
-                submitted_by: "client".into(),
-                eta_seconds: None,
-                parent: None,
-                retries: 0,
-                account: None,
-                params: json!({}),
-                times: JobTimes {
-                    submitted_at: Some(100),
-                    ..JobTimes::default()
-                },
+        Entry::fixture(JobInfo {
+            id: 1,
+            kind: "stash".into(),
+            state,
+            priority: 0,
+            submitted_by: "client".into(),
+            eta_seconds: None,
+            parent: None,
+            retries: 0,
+            account: None,
+            params: json!({}),
+            times: JobTimes {
+                submitted_at: Some(100),
+                ..JobTimes::default()
             },
-            None,
-        )
+        })
     };
     let mut entry = fresh(JobState::Waiting);
     let at = |entry: &Entry| {
@@ -3186,13 +3379,10 @@ fn c165_a_requeued_job_keeps_its_first_start() {
     let mut held = fresh(JobState::Running);
     held.stamp(150);
     assert_eq!(at(&held), (None, None), "a persist starts nothing");
-    let mut entry = Entry::fixture(
-        JobInfo {
-            state: JobState::Done,
-            ..entry.info().clone()
-        },
-        None,
-    );
+    let mut entry = Entry::fixture(JobInfo {
+        state: JobState::Done,
+        ..entry.info().clone()
+    });
     entry.stamp(141);
     entry.stamp(150);
     assert_eq!(at(&entry), (Some(105), Some(141)), "the finish, once");

@@ -438,10 +438,11 @@ impl Daemon {
     }
 
     /// Wait until job `id` is terminal, returning its outcome (`None` on
-    /// timeout). A job concluded and evicted is read from the table (C6),
-    /// and a read that fails is the answer, never a reason to wait on:
-    /// the job has concluded, so no later event would bring its outcome.
-    /// Daemon-internal; clients wait through the protocol.
+    /// timeout), read as every result is ([`Self::result_of`]: memory's
+    /// or the table's, C6); a read that fails is the answer, never a
+    /// reason to wait on: the job has concluded, so no later event would
+    /// bring its outcome. Daemon-internal; clients wait through the
+    /// protocol.
     pub(super) async fn wait_job_terminal(
         &self,
         id: JobId,
@@ -450,31 +451,18 @@ impl Daemon {
         let mut rx = self.events.subscribe();
         self.within(timeout, async {
             loop {
-                let held = {
-                    let s = self.shared.lock().unwrap();
-                    s.jobs.get(&id).map(|e| {
-                        e.info()
-                            .state
-                            .is_terminal()
-                            .then(|| e.outcome().cloned())
-                            .flatten()
-                    })
-                };
-                match held {
-                    Some(Some(outcome)) => return Ok(outcome),
-                    Some(None) => {}
-                    // Not in memory: concluded and evicted, its outcome in
-                    // the table (C6).
-                    None => {
-                        return self.stored_outcome(id).and_then(|outcome| {
-                            outcome.ok_or_else(|| {
-                                Refusal::new(
-                                    ErrorKind::QueueFailed,
-                                    format!("job {id} left memory with no outcome in the queue"),
-                                )
-                            })
-                        });
+                match self.result_of(id) {
+                    Ok(JobResult::Ended(ended)) => return Ok(ended.0),
+                    Ok(JobResult::Open(_)) => {}
+                    // Not in memory, and no outcome in the table for the
+                    // job this daemon submitted.
+                    Ok(JobResult::Unknown) => {
+                        return Err(Refusal::new(
+                            ErrorKind::QueueFailed,
+                            format!("job {id} left memory with no outcome in the queue"),
+                        ));
                     }
+                    Err(refusal) => return Err(refusal),
                 }
                 match rx.recv().await {
                     Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}

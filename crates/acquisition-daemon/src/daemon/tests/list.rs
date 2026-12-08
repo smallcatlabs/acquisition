@@ -121,7 +121,7 @@ async fn list_matches_the_per_job_walk_on_a_mixed_queue() {
                 state,
                 ..s.jobs[&id].info().clone()
             };
-            s.jobs.insert(id, Entry::fixture(info, None));
+            s.jobs.insert(id, Entry::fixture(info));
         }
     }
 

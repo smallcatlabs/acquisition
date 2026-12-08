@@ -20,7 +20,10 @@
 use super::door::*;
 use super::harness::*;
 use crate::daemon::*;
+use crate::mockggg::{HttpRequest, response_text};
+use crate::transport::{Reply, reply};
 use acquisition_store::index::account_path;
+use tokio::sync::oneshot;
 
 /// The apply parent (C43: a plan's action set executed
 /// exactly): one child per admitted tuple, no send of its own, no
@@ -102,6 +105,128 @@ fn apply_fans_out_exactly_its_tuples_and_records_through_the_store() {
         let store = FactsWriter::open(&account_path(&dir, "Alice#1234")).unwrap();
         assert_eq!(store.status().unwrap().responses, 2);
         drop(store);
+        door.finish().await;
+    });
+}
+
+/// A tab's body as GGG answers its stash GET, with an item of its own.
+fn tab_body(id: &str) -> Value {
+    json!({ "stash": {
+        "id": id, "name": id, "type": "PremiumStash", "index": 0,
+        "items": [ { "id": format!("item-of-{id}"), "name": "", "typeLine": "Chaos Orb" } ],
+    } })
+}
+
+/// The scenario's own transport for two tabs, `a` and `b`, of Standard:
+/// every `HEAD` a 204 with a policy, `a`'s GET its body at once, and
+/// `b`'s announced on `arrived` and answered with its body only once
+/// `release` fires; any other request is failed in words naming it.
+fn two_tabs_server(arrived: oneshot::Sender<()>, release: oneshot::Receiver<()>) -> Server {
+    let held = Mutex::new(Some((arrived, release)));
+    Server::own(move |request: HttpRequest| {
+        let headers = "X-Rate-Limit-Policy: stash-request-limit\r\nX-Rate-Limit-Rules: Account\r\n\
+                       X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n";
+        let ok = |id: &str| {
+            let body = tab_body(id).to_string();
+            Reply::Bytes(response_text("200 OK", "application/json", headers, &body))
+        };
+        let answer = match (request.method.as_str(), request.path.as_str()) {
+            ("HEAD", _) => Ok(reply("204 No Content", headers, "")),
+            ("GET", "/stash/Standard/a") => Ok(ok("a")),
+            ("GET", "/stash/Standard/b") => {
+                let (arrived, release) = held.lock().unwrap().take().expect("b is fetched once");
+                arrived.send(()).unwrap();
+                Err((release, ok("b")))
+            }
+            (method, path) => Ok(Reply::Failed(format!(
+                "the two tabs' server expected their GETs, and {method} {path} came"
+            ))),
+        };
+        async move {
+            match answer {
+                Ok(reply) => reply,
+                Err((release, reply)) => {
+                    let _ = release.await;
+                    reply
+                }
+            }
+        }
+    })
+}
+
+/// A finished child of a running apply gives its result, the tab's
+/// body, and the same result once the apply has ended: its outcome is
+/// read from the table once its row is written (#461), not only once
+/// its tree has left memory. Through the door: Alice's live session,
+/// the apply of two stash children a client's `Submit`, the scenario's
+/// own transport answering the first tab's GET at once and holding the
+/// second's until released. While the second is held the first child's
+/// `Result` is its success with the tab's body and the apply is still
+/// running; after the release and the apply's end, the first child's
+/// `Result` is the same, whole.
+#[test]
+fn a_finished_child_of_a_running_apply_gives_its_result_before_and_after_the_apply_ends() {
+    let clock = Arc::new(ParkingClock::new());
+    let sessions = live_sessions(&clock);
+    let store_dir = TestPath::dir();
+    let (arrived_tx, arrived) = oneshot::channel();
+    let (release, release_rx) = oneshot::channel();
+    Door::open(
+        two_tabs_server(arrived_tx, release_rx),
+        clock,
+        Arc::new(RecordingCredentialStore::default()),
+    )
+    .store_dir(store_dir.to_path_buf())
+    .sessions(sessions)
+    .run(|mut door| async move {
+        let tab = |id: &str| json!({ "kind": "stash", "params": { "league": "Standard", "id": id, "deep": false } });
+        let apply = Request::Submit {
+            kind: "apply".into(),
+            params: json!({ "jobs": [tab("a"), tab("b")] }),
+            priority: 0,
+            submitted_by: "test".into(),
+            account: Some(ALICE_ID.into()),
+        };
+        let id = match door.request(apply).await {
+            Response::Submitted { id } => id,
+            other => panic!("the apply answered {other:?}"),
+        };
+        door.await_behind_own_holds("awaiting the second tab's GET", arrived)
+            .await
+            .expect("the server announces the second tab's GET");
+        let mut children: Vec<JobId> = door
+            .every_job()
+            .await
+            .iter()
+            .filter(|job| job.parent == Some(id))
+            .map(|job| job.id)
+            .collect();
+        children.sort_unstable();
+        let first = children[0];
+        let (info, _) = door.await_terminal_behind_own_holds(first).await;
+        assert_eq!(info.state, JobState::Done, "{info:?}");
+        let during = door.request(Request::Result { id: first }).await;
+        let Response::Result {
+            outcome: Outcome::Success { payload },
+            ..
+        } = &during
+        else {
+            panic!("the first child's result while the apply runs: {during:?}")
+        };
+        assert_eq!(payload["stash"], tab_body("a")["stash"], "{payload}");
+        match door.request(Request::Status { id }).await {
+            Response::Status { job } => assert_eq!(job.state, JobState::Running, "{job:?}"),
+            other => panic!("the apply's status answered {other:?}"),
+        }
+        release.send(()).unwrap();
+        let (apply, outcome) = door.await_terminal(id).await;
+        assert_eq!(apply.state, JobState::Done, "{outcome:?}");
+        let after = door.request(Request::Result { id: first }).await;
+        assert_eq!(
+            serde_json::to_value(&after).unwrap(),
+            serde_json::to_value(&during).unwrap(),
+            "the first child's result, before and after the apply ended"
+        );
         door.finish().await;
     });
 }
