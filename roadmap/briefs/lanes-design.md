@@ -33,6 +33,7 @@ back a send, so no stop needs an undo or a person.
   7. "i agree to retire the tripwire." The send ceiling stays, in
      memory; a live run's driver stops at the first 429 or block in
      its journal.
+  8. No verb ends a closure: "let's go with none".
 - Held: invariants 4 and 5; the padding arithmetic (`next_safe_send`,
   `window_frees_at`; N11 to N13, the timing buckets); C24 (a rejected
   grant is dead); C26 (which 429 is sent again); C32 (declared route
@@ -104,9 +105,6 @@ back a send, so no stop needs an undo or a person.
 
 ## Decisions
 
-- **No verb ends a closure**: the owner's to rule. One that ended
-  every closure would clear a block a second after it landed.
-  Recommended: none. The other answer: one for a lane's alone.
 - **A 403 of GGG's own joins a lane's run**, against C190: a route
   refused for a scope would answer every job.
 - **A fault in the opening step**: the next lifetime fails the job
@@ -118,14 +116,15 @@ back a send, so no stop needs an undo or a person.
 What goes, each by C154's line (the retirement rule): the gate
 (C21), the probe as a job (C20), the patches for a send with no
 report (C19), the block's mark, the halts and the tripwire (C129),
-the stale bearer's second send (C87), the keyed waiters (#373).
+the stale bearer's second send (C87), the keyed waiters (#373), the
+reset verb.
 
 ## Step 0: the model, before any step
 
 `lanes-0.md`: the rules as a checked model and as Rust functions
 under a search, journals replayed, what goes counted. A finding that
-breaks a rule changes this brief first, and no step is built on a
-rule whose question it left unanswered.
+breaks a rule changes this brief first, which the owner expects, and
+no step is built on a rule whose question it left unanswered.
 
 ## Find first
 
