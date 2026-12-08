@@ -1,0 +1,7 @@
+J10 [live traffic]: 6 lines, 2 lifetimes
+  lifetime 1: 2 sends
+    line    2 t=   33.928 POST oauth-token     200 counted=1  token-request-limit  first in lifetime: [1]
+    line    3 t=   34.537 GET  profile         200 counted=1  no report
+  lifetime 2: 2 sends
+    line    5 t=   74.903 POST oauth-token     200 counted=1  token-request-limit  first in lifetime: [1]
+    line    6 t=   75.522 GET  profile         200 counted=1  no report

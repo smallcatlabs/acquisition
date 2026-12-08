@@ -1,0 +1,3 @@
+J06 [live traffic]: 2 lines, 1 lifetimes
+  lifetime 1: 1 sends
+    line    2 t=    0.157 POST oauth-token     400 counted=1  token-request-limit  first in lifetime: [1]

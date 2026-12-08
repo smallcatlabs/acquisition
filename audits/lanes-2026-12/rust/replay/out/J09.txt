@@ -1,0 +1,5 @@
+J09 [mock traffic]: 4 lines, 2 lifetimes
+  lifetime 1: 2 sends
+    line    2 t=    0.121 POST oauth-token     200 counted=1  token-request-limit  first in lifetime: [1]
+    line    3 t=    0.122 GET  profile         200 counted=1  no report
+  lifetime 2: 0 sends

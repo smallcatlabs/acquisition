@@ -1,0 +1,3 @@
+command: search --policy syn-9-10-1-60 --routes 1 --foreign 0 --depth 12 --expiry floor --threads 8 --out results/floor-w-unreached-head.txt
+depth 12, phases [[0, 0], [0, 137], [137, 0], [137, 137]], nodes 58705224, 9.1 s
+no window over its limit in any class within these bounds

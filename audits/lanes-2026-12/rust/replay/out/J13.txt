@@ -1,0 +1,31 @@
+J13 [mock traffic]: 30 lines, 5 lifetimes
+  lifetime 1: 2 sends
+    line    2 t=    0.120 POST oauth-token     200 counted=1  token-request-limit  first in lifetime: [1]
+    line    3 t=    0.120 GET  profile         200 counted=1  no report
+  lifetime 2: 4 sends
+    line    5 t=    0.666 HEAD stash-list      204 counted=0  stash-list-request-limit  first in lifetime: [0, 0]
+    line    6 t=    0.666 GET  stash-list      200 counted=1  stash-list-request-limit  [0, 0] -> [1, 1]
+    line    7 t=    0.668 HEAD character-list  204 counted=0  character-list-request-limit  first in lifetime: [0, 0]
+    line    8 t=    0.668 GET  character-list  200 counted=1  character-list-request-limit  [0, 0] -> [1, 1]
+  lifetime 3: 11 sends
+    line   10 t=    1.311 HEAD stash           204 counted=0  stash-request-limit  first in lifetime: [0, 0]
+    line   11 t=    1.311 GET  stash           200 counted=1  stash-request-limit  [0, 0] -> [1, 1]
+    line   12 t=    1.313 HEAD character       204 counted=0  character-request-limit  first in lifetime: [0, 0]
+    line   13 t=    1.314 GET  character       200 counted=1  character-request-limit  [0, 0] -> [1, 1]
+    line   14 t=    1.314 GET  stash           200 counted=1  stash-request-limit  [1, 1] -> [2, 2]
+    line   15 t=    1.315 GET  character       200 counted=1  character-request-limit  [1, 1] -> [2, 2]
+    line   16 t=    1.316 GET  stash           200 counted=1  stash-request-limit  [2, 2] -> [3, 3]
+    line   17 t=    1.317 GET  stash           200 counted=1  stash-request-limit  [3, 3] -> [4, 4]
+    line   18 t=    1.318 GET  stash           200 counted=1  stash-request-limit  [4, 4] -> [5, 5]
+    line   19 t=    1.318 GET  stash           200 counted=1  stash-request-limit  [5, 5] -> [6, 6]
+    line   20 t=    1.319 GET  stash           200 counted=1  stash-request-limit  [6, 6] -> [7, 7]
+  lifetime 4: 8 sends
+    line   22 t=    1.963 HEAD stash           204 counted=0  stash-request-limit  first in lifetime: [0, 0]
+    line   23 t=    1.963 GET  stash           200 counted=1  stash-request-limit  [0, 0] -> [1, 1]
+    line   24 t=    1.965 GET  stash           200 counted=1  stash-request-limit  [1, 1] -> [2, 2]
+    line   25 t=    1.966 GET  stash           200 counted=1  stash-request-limit  [2, 2] -> [3, 3]
+    line   26 t=    1.967 GET  stash           200 counted=1  stash-request-limit  [3, 3] -> [4, 4]
+    line   27 t=    1.967 GET  stash           200 counted=1  stash-request-limit  [4, 4] -> [5, 5]
+    line   28 t=    1.968 GET  stash           200 counted=1  stash-request-limit  [5, 5] -> [6, 6]
+    line   29 t=    1.968 GET  stash           200 counted=1  stash-request-limit  [6, 6] -> [7, 7]
+  lifetime 5: 0 sends

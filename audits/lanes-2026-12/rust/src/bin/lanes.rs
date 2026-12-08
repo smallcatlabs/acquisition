@@ -66,6 +66,9 @@ pub fn config_from(args: &[String]) -> Config {
     if arg(args, "--expiry") == Some("inclusive") {
         c.expiry = Expiry::Inclusive;
     }
+    if arg(args, "--expiry") == Some("floor") {
+        c.expiry = Expiry::Floor;
+    }
     if let Some(f) = arg(args, "--foreign") {
         c.max_foreign = f.parse().unwrap();
     }

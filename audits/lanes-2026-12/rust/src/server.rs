@@ -14,6 +14,10 @@ pub enum Expiry {
     Exclusive,
     /// The other reading: still counted at that instant.
     Inclusive,
+    /// The reading the real journals fit (replay/real): the hit's time is
+    /// rounded DOWN to its bucket's start, so it counts for between
+    /// `period - bucket` and `period`; exclusive.
+    Floor,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -78,13 +82,14 @@ impl Server {
     /// end plus the period (the request's timestamp rounds up to the bucket
     /// end; the entry itself is never quantized).
     pub fn expiry_of(&self, w: usize, t: Ms) -> Ms {
-        self.bucket_end(w, t) + self.policy.windows[w].period
+        let end = self.bucket_end(w, t) + self.policy.windows[w].period;
+        if self.expiry == Expiry::Floor { end - self.policy.bucket(w) } else { end }
     }
 
     pub fn counted_at(&self, w: usize, h: &Hit, t: Ms) -> bool {
         let e = self.expiry_of(w, h.t);
         match self.expiry {
-            Expiry::Exclusive => e > t,
+            Expiry::Exclusive | Expiry::Floor => e > t,
             Expiry::Inclusive => e >= t,
         }
     }

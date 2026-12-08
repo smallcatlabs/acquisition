@@ -1,0 +1,18 @@
+J08 [live traffic]: 17 lines, 4 lifetimes
+  lifetime 1: 2 sends
+    line    2 t=   58.182 POST oauth-token     200 counted=1  token-request-limit  first in lifetime: [1]
+    line    3 t=   58.639 GET  profile         200 counted=1  no report
+  lifetime 2: 2 sends
+    line    5 t=   85.031 POST oauth-token     200 counted=1  token-request-limit  first in lifetime: [1]
+    line    6 t=   85.638 GET  profile         200 counted=1  no report
+  lifetime 3: 3 sends
+    line    8 t= 1443.568 POST oauth-token     200 counted=1  token-request-limit  first in lifetime: [1]
+    line    9 t= 1444.026 HEAD stash-list      204 counted=0  stash-list-request-limit  first in lifetime: [0, 0]
+    line   10 t= 1444.536 GET  stash-list      200 counted=1  stash-list-request-limit  [0, 0] -> [1, 1]
+  lifetime 4: 6 sends
+    line   12 t= 1489.032 POST oauth-token     200 counted=1  token-request-limit  first in lifetime: [1]
+    line   13 t= 1489.489 HEAD stash           204 counted=0  stash-request-limit  first in lifetime: [0, 0]
+    line   14 t= 1489.831 GET  stash           200 counted=1  stash-request-limit  [0, 0] -> [1, 1]
+    line   15 t= 1490.099 GET  stash           200 counted=1  stash-request-limit  [1, 1] -> [2, 2]
+    line   16 t= 1490.344 GET  stash           200 counted=1  stash-request-limit  [2, 2] -> [3, 3]
+    line   17 t= 1490.886 GET  stash           200 counted=1  stash-request-limit  [3, 3] -> [4, 4]

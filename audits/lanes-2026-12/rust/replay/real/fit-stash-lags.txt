@@ -1,0 +1,41 @@
+fit: delta 0.3 s (end-only lines); sources RQS; HEAD counted false; 4xx counted true
+
+stash-request-limit window 0 (15:10): 10593 requests on the timeline
+  lag -120  n 10593 exact   768 in   768 below     0 above  9825
+  lag -90   n 10593 exact   768 in   768 below     0 above  9825
+  lag -60   n 10593 exact   768 in   768 below     0 above  9825
+  lag -45   n 10593 exact   768 in   768 below     0 above  9825
+  lag -30   n 10593 exact   768 in   768 below     0 above  9825
+  lag -20   n 10593 exact   768 in   768 below     0 above  9825
+  lag -10   n 10593 exact   390 in  2409 below     0 above  8184
+  lag -5    n 10593 exact  4885 in 10139 below     0 above   454
+  lag -4    n 10593 exact  5232 in 10491 below    58 above    44
+  lag -3    n 10593 exact  5337 in 10493 below    95 above     5
+  sliding   n 10593 exact  5331 in 10486 below   107 above     0
+  lag 30    n 10593 exact  2733 in  5382 below  5211 above     0
+  lag 35    n 10593 exact  2733 in  5379 below  5214 above     0
+  lag 40    n 10593 exact  2733 in  5379 below  5214 above     0
+  lag 45    n 10593 exact  2733 in  5364 below  5229 above     0
+  lag 50    n 10593 exact  2733 in  5364 below  5229 above     0
+  lag 55    n 10593 exact  2733 in  5364 below  5229 above     0
+  lag 60    n 10593 exact  2733 in  5364 below  5229 above     0
+
+stash-request-limit window 1 (30:300): 10593 requests on the timeline
+  lag -120  n 10593 exact  5441 in 10592 below     0 above     1
+  lag -90   n 10593 exact  5441 in 10593 below     0 above     0
+  lag -60   n 10593 exact  5441 in 10593 below     0 above     0
+  lag -45   n 10593 exact  5441 in 10593 below     0 above     0
+  lag -30   n 10593 exact  5441 in 10593 below     0 above     0
+  lag -20   n 10593 exact  5441 in 10593 below     0 above     0
+  lag -10   n 10593 exact  5441 in 10593 below     0 above     0
+  lag -5    n 10593 exact  5441 in 10593 below     0 above     0
+  lag -4    n 10593 exact  5441 in 10593 below     0 above     0
+  lag -3    n 10593 exact  5441 in 10593 below     0 above     0
+  sliding   n 10593 exact  5441 in 10593 below     0 above     0
+  lag 30    n 10593 exact  5441 in 10593 below     0 above     0
+  lag 35    n 10593 exact  5441 in 10593 below     0 above     0
+  lag 40    n 10593 exact  5168 in 10373 below   220 above     0
+  lag 45    n 10593 exact  2985 in  6957 below  3636 above     0
+  lag 50    n 10593 exact  2818 in  5734 below  4859 above     0
+  lag 55    n 10593 exact  2801 in  5701 below  4892 above     0
+  lag 60    n 10593 exact   988 in  3827 below  6766 above     0

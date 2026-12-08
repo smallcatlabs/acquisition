@@ -1,0 +1,41 @@
+fit: delta 0.3 s (end-only lines); sources RQS; HEAD counted false; 4xx counted true
+
+character-request-limit window 0 (5:10): 426 requests on the timeline
+  lag -5    n   426 exact   158 in   426 below     0 above     0
+  lag -2    n   426 exact   158 in   426 below     0 above     0
+  lag -1    n   426 exact   158 in   426 below     0 above     0
+  sliding   n   426 exact   158 in   426 below     0 above     0
+  lag 1     n   426 exact   158 in   426 below     0 above     0
+  lag 5     n   426 exact   125 in   400 below    26 above     0
+  lag 10    n   426 exact    55 in   139 below   287 above     0
+  lag 20    n   426 exact    55 in   139 below   287 above     0
+  lag 30    n   426 exact    55 in   139 below   287 above     0
+  lag 60    n   426 exact    55 in   139 below   287 above     0
+  up 1      n   426 exact   158 in   426 below     0 above     0  best phase 0.00 of 1 s (step 0.05); phases at the best misfit: all; phases with no below (20/20): all; worst phase misfit 0
+  down 1    n   426 exact   158 in   426 below     0 above     0  best phase 0.00 of 1 s (step 0.05); phases at the best misfit: all; phases with no below (20/20): all; worst phase misfit 0
+  up 5      n   426 exact   158 in   426 below     0 above     0  best phase 3.20 of 5 s (step 0.05); phases at the best misfit: 1.70..1.80, 3.05..3.35; phases with no below (10/100): 1.70..1.80, 3.05..3.35; worst phase misfit 7
+  down 5    n   426 exact   158 in   426 below     0 above     0  best phase 0.00 of 5 s (step 0.05); phases at the best misfit: all; phases with no below (100/100): all; worst phase misfit 0
+  up 10     n   426 exact   109 in   321 below   105 above     0  best phase 1.80 of 10 s (step 0.10); phases at the best misfit: 1.80..1.80, 4.50..4.50; phases with no below (0/100): none; worst phase misfit 124
+  down 10   n   426 exact   153 in   424 below     0 above     2  best phase 4.50 of 10 s (step 0.10); phases at the best misfit: 4.50..4.50; phases with no below (100/100): all; worst phase misfit 18
+  up 60     n   426 exact    83 in   193 below   233 above     0  best phase 4.80 of 60 s (step 0.60); phases at the best misfit: 4.80..4.80; phases with no below (0/100): none; worst phase misfit 274
+  down 60   n   426 exact   126 in   192 below     0 above   234  best phase 15.60 of 60 s (step 0.60); phases at the best misfit: 15.60..15.60; phases with no below (100/100): all; worst phase misfit 279
+
+character-request-limit window 1 (30:300): 426 requests on the timeline
+  lag -5    n   426 exact   143 in   381 below    39 above     6
+  lag -2    n   426 exact   131 in   345 below    81 above     0
+  lag -1    n   426 exact   130 in   344 below    82 above     0
+  sliding   n   426 exact   129 in   342 below    84 above     0
+  lag 1     n   426 exact   129 in   342 below    84 above     0
+  lag 5     n   426 exact   129 in   342 below    84 above     0
+  lag 10    n   426 exact   129 in   342 below    84 above     0
+  lag 20    n   426 exact   119 in   323 below   103 above     0
+  lag 30    n   426 exact   119 in   323 below   103 above     0
+  lag 60    n   426 exact   119 in   323 below   103 above     0
+  up 1      n   426 exact   129 in   342 below    84 above     0  best phase 0.00 of 1 s (step 0.05); phases at the best misfit: all; phases with no below (0/20): none; worst phase misfit 84
+  down 1    n   426 exact   130 in   343 below    83 above     0  best phase 0.00 of 1 s (step 0.05); phases at the best misfit: 0.95..0.80; phases with no below (0/20): none; worst phase misfit 84
+  up 5      n   426 exact   129 in   342 below    84 above     0  best phase 0.00 of 5 s (step 0.05); phases at the best misfit: all; phases with no below (0/100): none; worst phase misfit 84
+  down 5    n   426 exact   136 in   365 below    60 above     1  best phase 3.65 of 5 s (step 0.05); phases at the best misfit: 3.65..3.80; phases with no below (0/100): none; worst phase misfit 77
+  up 10     n   426 exact   129 in   342 below    84 above     0  best phase 0.00 of 10 s (step 0.10); phases at the best misfit: all; phases with no below (0/100): none; worst phase misfit 84
+  down 10   n   426 exact   143 in   376 below    44 above     6  best phase 3.70 of 10 s (step 0.10); phases at the best misfit: 3.70..4.40; phases with no below (0/100): none; worst phase misfit 64
+  up 60     n   426 exact   121 in   332 below    94 above     0  best phase 48.00 of 60 s (step 0.60); phases at the best misfit: 48.00..50.40; phases with no below (0/100): none; worst phase misfit 103
+  down 60   n   426 exact   157 in   426 below     0 above     0  best phase 0.00 of 60 s (step 0.60); phases at the best misfit: 0.00..0.00; phases with no below (4/100): 58.20..0.00; worst phase misfit 53

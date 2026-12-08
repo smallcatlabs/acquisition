@@ -100,8 +100,9 @@ pub enum Padding {
     Port,
     /// A restatement this model tests: an own hit stands for one of the
     /// report's hits only if it surely is one (it ended before the report's
-    /// request started, or is that request, was answered 2xx, and started within the period
-    /// before the report was received); every other hit of the report is
+    /// request started, or is that request, was answered 2xx, and started within
+    /// `period - bucket` before the report was received: the shortest life a
+    /// hit has under either bucket reading); every other hit of the report is
     /// dated at `as_of`; the sends added after the report are dated at
     /// their ends. The window frees when the `count - max`-th oldest of
     /// those leaves. A reported restriction and a saturated window both
@@ -160,7 +161,11 @@ fn count_deadline_by_start(
                 .filter(|s| s.counted && !added_ids.contains(&s.id))
                 .filter(|s| s.ok2xx)
                 .filter(|s| s.id == report.req || (s.id < report.req && s.end.is_some_and(|e| e <= report.req_start)))
-                .filter(|s| s.start > report.received - w.period)
+                // Surely still in the report: a hit lives at least
+                // `period - bucket` (the floor reading, which the real
+                // journals fit; replay/real), so only an own hit started
+                // within that much before the report's receipt surely is one.
+                .filter(|s| s.start > report.received - (w.period - b))
                 .filter_map(|s| s.end)
                 .collect();
             surely.sort_unstable();

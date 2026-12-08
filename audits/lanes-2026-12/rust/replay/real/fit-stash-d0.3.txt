@@ -1,0 +1,41 @@
+fit: delta 0.3 s (end-only lines); sources RQS; HEAD counted false; 4xx counted true
+
+stash-request-limit window 0 (15:10): 10593 requests on the timeline
+  lag -5    n 10593 exact  4885 in 10139 below     0 above   454
+  lag -2    n 10593 exact  5343 in 10497 below    96 above     0
+  lag -1    n 10593 exact  5342 in 10492 below   101 above     0
+  sliding   n 10593 exact  5331 in 10486 below   107 above     0
+  lag 1     n 10593 exact  5136 in 10313 below   280 above     0
+  lag 5     n 10593 exact  3324 in  8372 below  2221 above     0
+  lag 10    n 10593 exact  2733 in  5394 below  5199 above     0
+  lag 20    n 10593 exact  2733 in  5386 below  5207 above     0
+  lag 30    n 10593 exact  2733 in  5382 below  5211 above     0
+  lag 60    n 10593 exact  2733 in  5364 below  5229 above     0
+  up 1      n 10593 exact  5233 in 10430 below   163 above     0  best phase 0.45 of 1 s (step 0.01); phases at the best misfit: 1 [0.45..0.45]; phases with no below: 0/100; worst phase misfit 193
+  down 1    n 10593 exact  5341 in 10491 below   102 above     0  best phase 0.55 of 1 s (step 0.01); phases at the best misfit: 16 [0.43..0.58]; phases with no below: 0/100; worst phase misfit 105
+  up 5      n 10593 exact  4578 in  9834 below   759 above     0  best phase 1.91 of 5 s (step 0.01); phases at the best misfit: 1 [1.91..1.91]; phases with no below: 0/500; worst phase misfit 997
+  down 5    n 10593 exact  5394 in 10593 below     0 above     0  best phase 0.02 of 5 s (step 0.01); phases at the best misfit: 7 [0.00..4.99]; phases with no below: 9/500 [0.00..4.99]; worst phase misfit 169
+  up 10     n 10593 exact  3724 in  7954 below  2639 above     0  best phase 2.00 of 10 s (step 0.10); phases at the best misfit: 1 [2.00..2.00]; phases with no below: 0/100; worst phase misfit 2879
+  down 10   n 10593 exact  4053 in  9250 below    45 above  1298  best phase 6.50 of 10 s (step 0.10); phases at the best misfit: 1 [6.50..6.50]; phases with no below: 2/100 [0.00..5.00]; worst phase misfit 1597
+  up 60     n 10593 exact  2939 in  5918 below  4675 above     0  best phase 24.00 of 60 s (step 0.60); phases at the best misfit: 1 [24.00..24.00]; phases with no below: 0/100; worst phase misfit 5018
+  down 60   n 10593 exact  1447 in  2378 below    10 above  8205  best phase 31.20 of 60 s (step 0.60); phases at the best misfit: 1 [31.20..31.20]; phases with no below: 5/100 [0.00..45.00]; worst phase misfit 8713
+
+stash-request-limit window 1 (30:300): 10593 requests on the timeline
+  lag -5    n 10593 exact  5441 in 10593 below     0 above     0
+  lag -2    n 10593 exact  5441 in 10593 below     0 above     0
+  lag -1    n 10593 exact  5441 in 10593 below     0 above     0
+  sliding   n 10593 exact  5441 in 10593 below     0 above     0
+  lag 1     n 10593 exact  5441 in 10593 below     0 above     0
+  lag 5     n 10593 exact  5441 in 10593 below     0 above     0
+  lag 10    n 10593 exact  5441 in 10593 below     0 above     0
+  lag 20    n 10593 exact  5441 in 10593 below     0 above     0
+  lag 30    n 10593 exact  5441 in 10593 below     0 above     0
+  lag 60    n 10593 exact   988 in  3827 below  6766 above     0
+  up 1      n 10593 exact  5441 in 10593 below     0 above     0  best phase 0.00 of 1 s (step 0.01); phases at the best misfit: 100 [0.00..0.99]; phases with no below: 100/100 [0.00..0.99]; worst phase misfit 0
+  down 1    n 10593 exact  5441 in 10593 below     0 above     0  best phase 0.00 of 1 s (step 0.01); phases at the best misfit: 100 [0.00..0.99]; phases with no below: 100/100 [0.00..0.99]; worst phase misfit 0
+  up 5      n 10593 exact  5441 in 10593 below     0 above     0  best phase 0.00 of 5 s (step 0.01); phases at the best misfit: 500 [0.00..4.99]; phases with no below: 500/500 [0.00..4.99]; worst phase misfit 0
+  down 5    n 10593 exact  5441 in 10593 below     0 above     0  best phase 0.00 of 5 s (step 0.01); phases at the best misfit: 500 [0.00..4.99]; phases with no below: 500/500 [0.00..4.99]; worst phase misfit 0
+  up 10     n 10593 exact  5441 in 10593 below     0 above     0  best phase 0.00 of 10 s (step 0.10); phases at the best misfit: 100 [0.00..9.90]; phases with no below: 100/100 [0.00..9.90]; worst phase misfit 0
+  down 10   n 10593 exact  5441 in 10593 below     0 above     0  best phase 0.00 of 10 s (step 0.10); phases at the best misfit: 100 [0.00..9.90]; phases with no below: 100/100 [0.00..9.90]; worst phase misfit 0
+  up 60     n 10593 exact  4751 in  9476 below  1117 above     0  best phase 18.60 of 60 s (step 0.60); phases at the best misfit: 1 [18.60..18.60]; phases with no below: 0/100; worst phase misfit 1719
+  down 60   n 10593 exact  5441 in 10593 below     0 above     0  best phase 0.00 of 60 s (step 0.60); phases at the best misfit: 100 [0.00..59.40]; phases with no below: 100/100 [0.00..59.40]; worst phase misfit 0

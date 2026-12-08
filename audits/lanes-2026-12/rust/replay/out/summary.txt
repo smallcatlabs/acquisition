@@ -1,0 +1,40 @@
+traffic: mock 13 journals / 234 lines; live 0 / 0; unlabelled 0 / 0
+COVERAGE OF REAL (GGG) TRAFFIC: ZERO LINES. Every verdict below is the mock's: a mock journal agreeing with an assumption shows only that the mock was written to it.
+sends 187; lifetimes 47; longest lifetime, first to last send: 0.015 s (J10 lifetime 3)
+counted sends by policy: {'character-list-request-limit': 7, 'character-request-limit': 14, 'stash-list-request-limit': 7, 'stash-request-limit': 98, 'token-request-limit': 13}
+HEADs by policy: {'character-list-request-limit': 7, 'character-request-limit': 7, 'stash-list-request-limit': 7, 'stash-request-limit': 14}
+statuses: {'GET 200': 139, 'HEAD 204': 35, 'POST 200': 13}
+route families reporting each policy: {'character-list-request-limit': ['character-list'], 'character-request-limit': ['character'], 'stash-list-request-limit': ['stash-list'], 'stash-request-limit': ['stash'], 'token-request-limit': ['oauth-token']}
+
+1 post-increment (N25/S7) [bounded: no start in a line]: 91 counted->counted pairs with nothing between on the policy, 91 step by exactly one in every window; not: none
+2 HEAD uncounted (N24/S8) [bounded]: HEAD->counted 35 pairs, 35 step by one; not: none
+  any->HEAD 0 pairs, 0 not higher (lower is a hit leaving, check 3); higher (a counted HEAD, or a foreign hit: these lines cannot tell): none
+3 expiry (S3/S4/S5) [bounded by the gap between reports and the unknown start]: falls within a lifetime: none
+  longest gap between two reports on one policy in a lifetime: 0.008 s (J10 lines 13->15 (stash-request-limit))
+  counts lower across a restart:
+    J02 line 22 stash-request-limit: [7, 7] at line 20 -> [0, 0] after 0.630 s, across a restart
+    J04 line 22 stash-request-limit: [7, 7] at line 20 -> [0, 0] after 0.647 s, across a restart
+    J06 line 22 stash-request-limit: [7, 7] at line 20 -> [0, 0] after 0.760 s, across a restart
+    J08 line 22 stash-request-limit: [7, 7] at line 20 -> [0, 0] after 0.641 s, across a restart
+    J10 line 22 stash-request-limit: [7, 7] at line 20 -> [0, 0] after 0.748 s, across a restart
+    J12 line 22 stash-request-limit: [7, 7] at line 20 -> [0, 0] after 0.769 s, across a restart
+    J13 line 22 stash-request-limit: [7, 7] at line 20 -> [0, 0] after 0.644 s, across a restart
+4 shared counter (N6/S1) [exact if two families interleave]: none
+5 not 2xx: none
+  counted without a usable report:
+    J01 line 3: GET profile status 200, no usable state header (no policy known for the route)
+    J02 line 3: GET profile status 200, no usable state header (no policy known for the route)
+    J03 line 3: GET profile status 200, no usable state header (no policy known for the route)
+    J04 line 3: GET profile status 200, no usable state header (no policy known for the route)
+    J05 line 3: GET profile status 200, no usable state header (no policy known for the route)
+    J06 line 3: GET profile status 200, no usable state header (no policy known for the route)
+    J07 line 3: GET profile status 200, no usable state header (no policy known for the route)
+    J08 line 3: GET profile status 200, no usable state header (no policy known for the route)
+    J09 line 3: GET profile status 200, no usable state header (no policy known for the route)
+    J10 line 3: GET profile status 200, no usable state header (no policy known for the route)
+    J11 line 3: GET profile status 200, no usable state header (no policy known for the route)
+    J12 line 3: GET profile status 200, no usable state header (no policy known for the route)
+    J13 line 3: GET profile status 200, no usable state header (no policy known for the route)
+  the count across a non-2xx or an unreported answer (S10/S11) [bounded: a hit may leave meanwhile]: none
+6 foreign (N23) [bounded: own sends dated at their end]: 174 reports; above own sends in window+bucket (a foreign hit, a counted HEAD, or a hit outliving period+bucket, which would contradict S5): none
+7 rule 1's count [bounded: start order taken as journal order]: 126 counted sends after a report on their policy; under-counts: none; over-count per window (count - server's count before the send), histogram {0: 252}

@@ -1,0 +1,7 @@
+J04 [live traffic]: 6 lines, 1 lifetimes
+  lifetime 1: 5 sends
+    line    2 t=    1.562 HEAD character       204 counted=0  character-request-limit  first in lifetime: [0, 0]
+    line    3 t=    1.705 GET  character       200 counted=1  character-request-limit  [0, 0] -> [1, 1]
+    line    4 t=    1.786 HEAD character-list  204 counted=0  character-list-request-limit  first in lifetime: [0, 0]
+    line    5 t=    1.886 GET  character       200 counted=1  character-request-limit  [1, 1] -> [2, 2]
+    line    6 t=    1.927 GET  character-list  200 counted=1  character-list-request-limit  [0, 0] -> [1, 1]

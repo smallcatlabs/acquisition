@@ -17,6 +17,7 @@ Not read: `audits/lanes-2026-12/PREDICTIONS.md`.
 | `src/pad.rs` | `next_safe_send` and `window_frees_at`, ported from `limiter.rs` as they are (the 429 hold left out: rule 4 replaces it) |
 | `src/lane.rs` | rule 1: the count, the drop of an older report, the dating, the history the padding reads, the wait of a lane no report has reached; and the two restatements this model tests (`CountReading::InFlightToo`, `Padding::KnownByStart`) |
 | `src/ladder.rs` | rule 4: first length, doubling to the cap, the trial, the table's enders, the run of five |
+| `replay/` | the journal replay (`replay.py`) and its outputs (`out/`): section "Replay" |
 | `src/when.rs` | rule 3, and `when_may_start`, the one function: blocked by a send in flight on the lane or a trial in flight, else the latest of the count, the unreached wait, the spacing and the closures |
 | `src/server.rs` | the server (below) |
 | `src/world.rs` | client + server + events; the oracle that classes every counted arrival; replay and the compact event syntax |
@@ -50,8 +51,22 @@ Build and run only here, with
 | S13 | Server and client share one clock. | a model choice: the one-second buffer is what would absorb a skew |
 | S14 | Limits do not change during a run; one rule per policy; no Cloudflare layer in the searched worlds (blocks are unit-tested in `ladder.rs` only). | N9, N23 (the legacy policy has two rules), N1-N4, N48: left out |
 
-The replay of journals is not this instrument's; none of these
-assumptions was tested against a recorded journal here.
+The section "Replay" reads the owner's real journals and captures
+(11,616 requests) against these assumptions. What they settle:
+- **S3 is refuted, on the safe side.** GGG floors a hit's time to its
+  bucket's start: a hit counts while `bucket_start(h) + period > t`, so
+  it lives one bucket less than S3 says. The model has this reading as
+  `--expiry floor`.
+- **S5 is confirmed** for the 5 s buckets and for the 60 s bucket of
+  character's 300 s window. The token's 60 s is refuted: 5 s or 10 s
+  fit.
+- **S6 is refuted.** The grid is aligned to UTC with phase 0, and it is
+  fixed.
+- **S1, S7 and S8 (for the stash HEAD) are confirmed.**
+- **S4, S9, S10 and S11 are not reached.**
+
+The searches and properties still run S3 by default; `--expiry floor`
+runs the real reading (F6 in the Replay section).
 
 ## 2. Bounds and constants
 
@@ -356,6 +371,354 @@ and on, as written and restated (`syn-2-10`, restriction 60 s).
   the shortest `IntoRestriction` is a restriction no report had shown (a
   foreign hit caused it, `S1d,L0,S1,R1r,S1,R2r,F,S1`), outside the
   question.
+
+## Replay
+
+Two parts. The first reads the repo's 13 mock journals: that traffic is
+the mock's, and its real coverage is zero. The second reads the owner's
+real journals and captures, imported read-only from his other machine;
+those are the evidence.
+
+### Tools
+
+All under `replay/`. None of them writes an account, character, league,
+stash or item name or id, a token, a URL path, a body or a header value.
+
+| Tool | What it does |
+| --- | --- |
+| `replay.py` | The seven checks, journal by journal. Takes any journal path (`--verifier <tracer-verify.py> --label live <out> <journal>...`) or `--repo <root>`. |
+| `selftest.py` | Runs `replay.py` on an invented journal that reaches every branch. |
+| `extract.py` | Reduces Rust journals and Qt captures to one row per request: dataset index, line number, policy, method, status, times, counts. `skip=` leaves out lines already in another journal. |
+| `../src/bin/fit.rs` (`fit`) | The bucket fit, single-threaded, on `extract.py`'s rows: `fit real/events.tsv [--policy P] [--sources RQS] [--delta s] [--head-counted] [--no-4xx] [--hourly] [--fine step] [--lags "a,b"]`. |
+
+Outputs are in `real/`:
+- `datasets.tsv`: the index; run names and dates only;
+- `events.tsv`: times, statuses, policies and counts only;
+- `fit-*.txt`;
+- `out-real/`: `replay.py` on the Rust journals.
+
+### Part 1: the mock journals (mock traffic, real coverage zero)
+
+All 13 journals in the repo's `runs/` are mock runs (`out/summary.txt`).
+They agree with N25 and N24 only because the mock was written to them.
+They cannot see S3 to S5: the longest lifetime is 0.015 s. They do not
+reach N6, S10 or S11.
+
+Where the mock's counting differs from what the real data show (part
+2), the daemon's tests run against the difference:
+- **The mock has exact sliding windows.** GGG floors each hit's time to
+  a UTC-aligned bucket.
+- **The mock does not count a 429.** Unknown on GGG.
+- **The mock keys its counter by path.** GGG keys it by policy name:
+  one stash counter across leagues.
+- **The mock's counter dies with the daemon.**
+
+### Part 2: real traffic
+
+**Sources.** 52 files, from August 13 to December 8 2026:
+- 12 Rust daemon journals: the runs and the default logs. The big log
+  holds all 3,295 lines of the refresh run, so it was replayed without
+  them.
+- 26 spike journals. They are cumulative copies of each other.
+- 14 C++ (Qt) network captures. Each line carries the request's `sent`
+  and `received` times and the `Date` header.
+
+15,740 rows reduce to **11,616 distinct requests**:
+
+| Source | Requests | Time stamps |
+| --- | --- | --- |
+| Qt | 5,652 | start and end |
+| Rust runs and logs | 3,982 | end only |
+| Rust spikes | 1,982 | end only |
+
+Reports by policy:
+
+| Policy | Reports |
+| --- | --- |
+| stash-request-limit | 10,593 |
+| character-request-limit | 426 |
+| character-list-request-limit | 384 |
+| stash-list-request-limit | 92 |
+| token-request-limit | 71 |
+
+The other policies have fewer reports.
+
+**When each request reached the server.**
+- Qt: inside `[sent, received]`. The round trip has a median of about
+  65-85 ms, a p99 of about 0.22 s, and a maximum of 1.34 s.
+- Rust: inside `[end - 0.3 s, end]`. The verdicts are the same with
+  0.1 s and with 1.5 s (`fit-stash-d*.txt`).
+
+**Clock.** `received - Date` lies in about [0, 1.04] s for both
+clients, and `Date` has whole seconds. So the client's clock was within
+about 0.1 s of GGG's.
+
+#### The bucket fit (question 1)
+
+**Method.** Every source's sends on one policy go onto one timeline,
+the account's single counter. For each report, each window and each
+candidate reading, `fit` computes the reading's count interval
+`[min, max]` over every arrival the bounds allow. A report is:
+- `below` when the count it shows is under `min`: the reading keeps a
+  hit the server had already let go. **No other client can cause this,
+  so it refutes the reading.**
+- `above` when it is over `max`: the reading lets a hit go too early,
+  or a hit no record holds was counted.
+
+A reading "explains all" when no report is below or above. The
+readings, for a hit arriving at `a`:
+
+| Reading | The hit stops counting at |
+| --- | --- |
+| sliding | `a + P` |
+| lag L | `a + P + L` |
+| up b (S3 as modelled) | `bucket_end(a) + P` |
+| down b (floor) | `bucket_start(a) + P` |
+
+For up and down, b is 1, 5, 10 or 60 s, and the phase is scanned over
+the whole bucket in steps of 0.01 s (5 s), 0.1 s (10 s) or 0.6 s
+(60 s).
+
+**stash-request-limit, window 15:10** (10,593 reports; `real/fit-stash-d0.3.txt`):
+
+| Reading (best phase) | Explained | Below (refutes) | Above | Verdict |
+| --- | --- | --- | --- | --- |
+| sliding | 10,486 | 107 | 0 | refuted |
+| lag -2 | 10,497 | 96 | 0 | refuted |
+| lag -5 (life 5 s) | 10,139 | 0 | 454 | refuted |
+| lag +1 / +5 / +10 | 10,313 / 8,372 / 5,394 | 280 / 2,221 / 5,199 | 0 | refuted |
+| **up 5: S3 and S5 as modelled (life 10-15 s)** | 9,834 | 759 | 0 | **refuted at all 500 phases** |
+| up 1 / down 1 | 10,430 / 10,491 | 163 / 102 | 0 | refuted at every phase |
+| up 10 / up 60 | 7,954 / 5,918 | 2,639 / 4,675 | 0 | refuted at every phase |
+| down 10 | 9,250 | 45 | 1,298 | refuted |
+| down 60 | 2,378 | 10 | 8,205 | refuted |
+| **down 5 (life 5-10 s), phase 0.02 s** | **10,593** | **0** | **0** | **explains all** |
+
+- Only 9 of the 500 phases leave no report below: those from 4.97 s
+  round to 0.05 s. **The grid is at multiples of 5 s of UTC**, to within
+  the clock's ±0.1 s.
+- **The Qt data alone** (5,425 reports with start times) give the same
+  answer:
+  - down 5 explains all, at the same 9 phases;
+  - sliding is refuted by 104 reports, and up 5 by 742.
+- **The Rust data alone** (5,168 reports, end times only) agree but are
+  weaker:
+  - down 5 explains all, at 391 of 500 phases;
+  - up 5 is refuted by 5 reports at every phase, and sliding by 3.
+- **Drift: none.** The 11.4-hour Qt run falls into six 2-hour slices,
+  and each slice alone pins the phase to within 4.91..0.12 s
+  (`fit-stash-hourly.txt`). Data from August to November agree at zero
+  misfit.
+
+**stash-request-limit, window 30:300** (`fit-stash-lags.txt`):
+- **Up 60 (S3 and S5 as modelled, life 300-360 s) is refuted at every
+  phase:** at least 1,117 reports below.
+- Any fixed life of 340 s or more is refuted: lag +40 gives 220 below.
+- Every fixed life from 210 s to 335 s explains all, and so does down
+  60 at every phase. At 180 s, one report is above.
+
+So the upper side is settled, and the lower side is barely seen: the
+limiters' burst-then-stall pacing almost never leaves a report where a
+hit aged 180-300 s decides the count.
+
+**character-request-limit, window 30:300** (426 reports): the one long
+window the data separate.
+- Sliding is refuted by 84 reports, and up 60 by 94 at its best phase.
+- **Down 60 explains all, and only at phases 58.2..0.0 s: a UTC minute
+  grid.**
+- In one place a count falls by 9 between two reports under 2 s apart
+  across a minute boundary: a bucket leaving.
+
+The other policies are consistent with this, and weak:
+
+| Policy and window | Reports | Result |
+| --- | --- | --- |
+| character 5:10 | 426 | down 5 explains all at every phase; up 5 only at 1.70..1.80 and 3.05..3.35; up 10 and up 60 refuted (105 and 233 below) |
+| character-list 2:10 | 384 | down 5 explains all; sliding and up 5 refuted by 1 report each |
+| character-list 5:300 | 384 | not separated |
+| stash-list 10:15 | 92 | down 5 and down 10 explain all; sliding and up 5 refuted by 1 report each; up 60 by 4 |
+| stash-list 30:60 | 92 | **only down 60 explains all** (20 phases); sliding and up 60 refuted by 6 |
+| token 60:30 | 71 | down 5 and down 10 explain all; sliding refuted by 1 report; **up 60, S5's choice for the token, refuted by 8** |
+
+**The verdict.** GGG's windows behave as bucketed counters on a grid
+aligned to UTC.
+- The buckets are 5 s on the short windows and 60 s on the 300 s
+  windows (and on stash-list's 60 s window).
+- A hit's time is floored to its bucket's start, so the hit counts for
+  more than `period - bucket` and at most `period`.
+- What each assumption becomes:
+  - **S3, the request rounded up to its bucket's end: refuted.** It
+    erred on the safe side: in the model a hit lives one bucket longer
+    than on GGG.
+  - **S5's sizes: confirmed.** 5 s sharply (stash, 10,593 reports);
+    60 s on character's 300 s window. The token's 60 s is refuted.
+  - **S6, the phase unknown: refuted.** The phase is 0 on UTC, fixed
+    over 11 hours and across four months. A client whose clock is
+    synced knows it to about 0.1 s.
+  - **S4, the expiry boundary at the millisecond: still unmeasurable.**
+- The model has this reading as `--expiry floor` (`Expiry::Floor` in
+  `src/server.rs`).
+
+**Confounds, checked.**
+- **Other clients.** On the one timeline no stash report is above
+  under the surviving reading, so no hit our records lack is visible.
+- **The 90 answers of 400** in the refresh run. They are counted:
+  - each carried a state header, and all 90 stepped the count by
+    exactly one in both windows;
+  - the fit with 4xx uncounted leaves 90 reports above
+    (`fit-stash-no4xx.txt`).
+- **HEADs.** They are not counted: the fit with HEADs counted is
+  refuted by 166 reports in the short window and 324 in the long one
+  (`fit-stash-head.txt`).
+- **Failed requests.**
+  - A character-list GET with no answer (the spikes, line 1296) was
+    **not counted, or never arrived**. The next GET, 238 s later,
+    reports 1 in the 5:300 window. Under floor 60 the failed GET would
+    still be in that window, so the report would read 2.
+  - Three GETs of 401, 10 minutes apart, carry no report, and the next
+    send on their policy came 10 minutes after the last.
+  - One headerless 503 (the spikes, line 572), with no send on stash
+    for 43 minutes after it.
+  - One token POST with no answer, and 106 s to the next send on a 30 s
+    window.
+
+  None of these four can be told counted or not; S11 stays open.
+- **A 403 with a report** (Qt, one backend-item GET) reports its own
+  hit: 1 after its HEAD's 0.
+
+#### What the floor reading changes in the model's results
+
+These were searched exhaustively and checked with proptest, before the
+memory cap. The files are `results/floor-*.txt` and
+`results/known-p-b-*.txt`.
+
+- **F1 survives as written**: `S0,R0r,S0,R1r,T5136,T10137,F,S0,R2r,S0`
+  on syn-2-10, depth 10. The stash sequence of `F1-dating.txt` no
+  longer goes over.
+- **F2 survives.**
+- **F3 goes away under floor 60.** The 6th GET at 300 s finds the first
+  hit gone. That holds if character-list's 300 s window floors as
+  character's does; its own data do not separate the readings.
+- **F6 (new): the restated padding went over under floor, and is
+  fixed.**
+  - The restated `KnownByStart` counted an own hit as surely still in
+    a report if it started within `period` before the report's
+    receipt. Under floor, a hit can leave after `period - bucket`.
+  - So the restated design went over:
+    `S0,R0r,S0,R1r,T5136,T10137,F,S0,R2r,S0` (syn-2-10), and without
+    the buffer `T4999,S0,L0,S0,R1r,T70000,F,S0,R2r,S0`.
+  - The fix: the cut is `period - bucket`, the shortest life under
+    either reading (`src/lane.rs`).
+  - After the fix, nothing goes over:
+    - under floor, one route with 2 foreign hits at depth 12, and two
+      routes with 1 foreign hit at depth 11;
+    - under exclusive, one route with 2 foreign hits at depth 12.
+  - All five restated properties pass 100,000 cases each, floor
+    included (`restated_floor_expiry_never_over`).
+  - The two-route re-searches under exclusive and inclusive were
+    stopped by the memory cap and not rerun.
+  - **This is a change to the restated rule 1, reported and not
+    adopted.** The brief's rule as written does not cut by start, so
+    F6 does not apply to it.
+
+#### The replay checks on real traffic (question 2)
+
+`out-real/` holds 13 Rust journals: the runs, the September log and two
+spike journals. The fit covers every source.
+
+| # | Assumption | Verdict | Evidence |
+| --- | --- | --- | --- |
+| 1 | N25 / S7: a report includes its own request | **confirmed by 10,154 pairs, contradicted by none** | Consecutive counted reports on one policy, under 2 s apart, with no minute boundary between: each steps the last window by exactly +1 (Qt 5,175; Rust 4,979). Across a minute boundary, 38 step by +1 and one falls by 9 |
+| 2 | N24 / S8: a HEAD reports and is not counted | **confirmed** for the stash HEADs (204) | 56 HEAD-to-GET pairs step by +1; counting HEADs is refuted by 324 reports. N39's counted league HEAD is not reached: there is no league HEAD in the data |
+| 3 | S3 / S4 / S5 / S6 | **S3 refuted, on the safe side. S5 confirmed for 5 s, and for 60 s on character. S6 refuted: the phase is 0 on UTC. S4 not reached** | The bucket fit above |
+| 4 | N6 / S1: one policy name, one counter | **confirmed by 19 reports** | The Rust data never put two leagues' stash hits in one window. The Qt captures do, 19 times: one shared counter explains all 19 in both windows; a counter per league fails 19 of the 38 window checks. Realm variants carry their own names (`character-request-limit-poe2`), so different realms do not share by name |
+| 5 | S9 / S10 / S11 | **not reached**: no 429, no non-zero restriction and no `Retry-After` in 11,616 requests from either client | A 4xx with a report is counted (90 of 90 400s). One headerless 503, unresolved |
+| 6 | N23: foreign hits | **none visible** | On the one timeline no report exceeds what the records explain. The 43 per-journal flags in `out-real` are the same account's other lifetimes |
+| 7 | Rule 1's count | **never under-counted**, as written or restated, in 5,269 counted sends after a report | Over-count per window: 0 (9,375), 1 (659), 2-5 (31), 12-30 (460). The large ones are a held report outliving a stall. As written and restated agree here: no two answers on a policy came out of order |
+
+**Did a real limiter admit a send at or over the limit?** Under the
+surviving reading the reports are the server's truth.
+- No report is ever above its max, in either client.
+- The last allowed hit (the send that took a window to exactly its max)
+  was admitted:
+
+| Window | Rust | Qt |
+| --- | --- | --- |
+| stash 15:10 | 249 times, 83 of them in the spikes | 318 times |
+| stash 30:300 | 123 times, 41 of them in the spikes | 179 times |
+
+That is allowed. None was over, and no 429 came back.
+
+## Evidence wanted
+
+**Settled by the existing journals** (part 2 of the Replay section):
+- S3: refuted, on the safe side.
+- S5: 5 s, sharply on stash; 60 s on character's long window.
+- S6: the phase is 0 on UTC, and fixed.
+- S7.
+- S8, for the free HEADs.
+- N6 on stash, across leagues.
+- 4xx answers that carry a report are counted.
+- No foreign hits; the clock is within about 0.1 s of GGG's.
+
+The original E1 (the short window's bucket, rounding and phase) is
+answered.
+
+**Narrowed, not settled:**
+- **The stash 300 s window:** a hit lives somewhere from 210 s to
+  335 s. Floor 60 (240-300 s) is consistent, as on character.
+- **The windows of stash-list, character-list and the token:**
+  consistent with floor 5 and floor 60, on few reports.
+
+**Open:**
+- S4: unmeasurable from a client.
+- S9 and S10, a restriction's timing and whether a 429 is counted: no
+  429 was ever recorded, and none is proposed.
+- S11, a headerless 5xx: opportunistic only.
+- N39, the counted league HEAD.
+
+### What a tailored run still needs
+
+E2 shrinks to the lower side of the long window, and N6 has one small
+case left.
+- **Neither run needs a change to the daemon.** Each uses ordinary GETs
+  as probes, each a known hit, and the floor reading predicts every
+  count, so the probes are accounted for.
+- The arrival bounds the journals already give (0.3 s) are ample
+  against targets 5 s apart.
+- Any command that sends one GET on the policy will do. Start each at a
+  wall-clock second (`sleep` until then).
+
+**L1: the long window's lower side, on stash** (settles S5 for stash's
+300 s window).
+- Send 3 GETs on stash-request-limit inside one UTC minute `m`, at
+  about :10, :25 and :40. Then nothing on stash for 4 minutes.
+- At about `m+4:55`, send one GET; at about `m+5:05`, another.
+- **Floor 60 predicts** that the first probe reports 4 and the second
+  reports 2: the minute-`m` bucket leaves at `m+5:00`.
+- A sliding window would report 4 and then 5 (its hits leave at
+  5:10-5:40). Any life under about 295 s reports less than 4 at the
+  first probe.
+- Cost: 5 GETs, about 6 minutes, no HEAD. Far inside 30:300 and 15:10.
+- Repeat on character-list (5:300): 2 GETs in minute `m`, probes at
+  `m+4:55` and `m+5:05`. That is 4 GETs, so the policy must have been
+  idle for 5 minutes first.
+
+**L2: N6 across leagues on stash-list.**
+- Send two list GETs, one per league, within 15 s. The account has two
+  or more leagues.
+- If the counter is shared, the second reports one more than the first.
+- Cost: 2 GETs.
+
+**What still needs the daemon changes** (a start time and `Date` on
+every journal line, a HEAD on demand, abort rules):
+- **S11.** A HEAD, or the next GET, within 60 s of a reportless answer.
+  The floor reading makes one report exact here.
+- **S10.** A HEAD after a restriction ends. Not proposed, since it
+  needs a 429; worth wiring in so a natural one is not wasted.
+
+With the grid known, the bucket questions no longer need a start time
+per line. It stays useful for S11.
 
 ## 6. Ambiguities and gaps in the briefs
 

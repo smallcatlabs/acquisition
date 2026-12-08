@@ -157,4 +157,12 @@ proptest! {
         cfg.expiry = lanes_model::server::Expiry::Inclusive;
         check(&cfg, &phase, &choices)?;
     }
+
+    /// The reading the real journals fit (replay/real): floor, 5 s / 60 s.
+    #[test]
+    fn restated_floor_expiry_never_over((pol, routes, flagged, phase, choices) in case()) {
+        let mut cfg = restated(base(pol, routes, flagged));
+        cfg.expiry = lanes_model::server::Expiry::Floor;
+        check(&cfg, &phase, &choices)?;
+    }
 }

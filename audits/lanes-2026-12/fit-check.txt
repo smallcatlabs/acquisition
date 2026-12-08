@@ -1,0 +1,9 @@
+stash-request-limit window 0 (10s, bucket 5s) floor   : explained  10593  below     0  above     0
+stash-request-limit window 0 (10s, bucket 5s) sliding : explained  10485  below   108  above     0
+stash-request-limit window 0 (10s, bucket 5s) up      : explained   9756  below   837  above     0
+stash-request-limit window 1 (300s, bucket 60s) floor   : explained  10593  below     0  above     0
+stash-request-limit window 1 (300s, bucket 60s) sliding : explained  10593  below     0  above     0
+stash-request-limit window 1 (300s, bucket 60s) up      : explained   9365  below  1228  above     0
+character-request-limit window 1 (300s, bucket 60s) floor   : explained    426  below     0  above     0
+character-request-limit window 1 (300s, bucket 60s) sliding : explained    342  below    84  above     0
+character-request-limit window 1 (300s, bucket 60s) up      : explained    324  below   102  above     0

@@ -1,0 +1,153 @@
+fit: delta 0.3 s (end-only lines); sources RQS; HEAD counted false; 4xx counted true
+
+stash-request-limit window 0 (15:10): 10593 requests on the timeline
+  lag -5    n 10593 exact  4885 in 10139 below     0 above   454
+  lag -2    n 10593 exact  5343 in 10497 below    96 above     0
+  lag -1    n 10593 exact  5342 in 10492 below   101 above     0
+  sliding   n 10593 exact  5331 in 10486 below   107 above     0
+  lag 1     n 10593 exact  5136 in 10313 below   280 above     0
+  lag 5     n 10593 exact  3324 in  8372 below  2221 above     0
+  lag 10    n 10593 exact  2733 in  5394 below  5199 above     0
+  lag 20    n 10593 exact  2733 in  5386 below  5207 above     0
+  lag 30    n 10593 exact  2733 in  5382 below  5211 above     0
+  lag 60    n 10593 exact  2733 in  5364 below  5229 above     0
+  up 1      n 10593 exact  5233 in 10430 below   163 above     0  best phase 0.45 of 1 s (step 0.01); phases at the best misfit: 0.45..0.45; phases with no below (0/100): none; worst phase misfit 193
+  down 1    n 10593 exact  5341 in 10491 below   102 above     0  best phase 0.55 of 1 s (step 0.01); phases at the best misfit: 0.43..0.58; phases with no below (0/100): none; worst phase misfit 105
+  up 5      n 10593 exact  4578 in  9834 below   759 above     0  best phase 1.91 of 5 s (step 0.01); phases at the best misfit: 1.91..1.91; phases with no below (0/500): none; worst phase misfit 997
+  down 5    n 10593 exact  5394 in 10593 below     0 above     0  best phase 0.02 of 5 s (step 0.01); phases at the best misfit: 4.97..0.03; phases with no below (9/500): 4.97..0.05; worst phase misfit 169
+      slice    0 (2 h each from the first request; 601 reports): best misfit 0 at phases all; no-below phases all
+      slice    1 (2 h each from the first request; 480 reports): best misfit 0 at phases all; no-below phases all
+      slice  136 (2 h each from the first request; 303 reports): best misfit 0 at phases all; no-below phases all
+      slice  137 (2 h each from the first request; 323 reports): best misfit 0 at phases all; no-below phases all
+      slice  141 (2 h each from the first request; 323 reports): best misfit 0 at phases all; no-below phases all
+      slice  231 (2 h each from the first request; 67 reports): best misfit 0 at phases all; no-below phases all
+      slice  239 (2 h each from the first request; 70 reports): best misfit 0 at phases all; no-below phases all
+      slice  244 (2 h each from the first request; 70 reports): best misfit 0 at phases all; no-below phases all
+      slice  249 (2 h each from the first request; 70 reports): best misfit 0 at phases all; no-below phases all
+      slice  369 (2 h each from the first request; 281 reports): best misfit 0 at phases all; no-below phases all
+      slice  370 (2 h each from the first request; 404 reports): best misfit 0 at phases all; no-below phases all
+      slice  876 (2 h each from the first request; 184 reports): best misfit 0 at phases all; no-below phases all
+      slice 1107 (2 h each from the first request; 422 reports): best misfit 0 at phases 4.91..0.05; no-below phases 4.71..0.05
+      slice 1108 (2 h each from the first request; 600 reports): best misfit 0 at phases 4.93..0.03; no-below phases 4.93..0.09
+      slice 1109 (2 h each from the first request; 600 reports): best misfit 0 at phases 4.96..0.12; no-below phases 4.84..0.17
+      slice 1110 (2 h each from the first request; 600 reports): best misfit 0 at phases 4.96..0.06; no-below phases 4.95..0.06
+      slice 1111 (2 h each from the first request; 600 reports): best misfit 0 at phases 4.97..0.09; no-below phases 4.97..0.09
+      slice 1112 (2 h each from the first request; 600 reports): best misfit 0 at phases 4.95..0.05; no-below phases 4.90..0.05
+      slice 1113 (2 h each from the first request; 90 reports): best misfit 0 at phases all; no-below phases all
+      slice 1150 (2 h each from the first request; 329 reports): best misfit 0 at phases all; no-below phases all
+      slice 1162 (2 h each from the first request; 421 reports): best misfit 0 at phases all; no-below phases all
+      slice 1163 (2 h each from the first request; 585 reports): best misfit 0 at phases all; no-below phases all
+      slice 1164 (2 h each from the first request; 585 reports): best misfit 0 at phases all; no-below phases all
+      slice 1165 (2 h each from the first request; 600 reports): best misfit 0 at phases all; no-below phases all
+      slice 1166 (2 h each from the first request; 570 reports): best misfit 0 at phases all; no-below phases all
+      slice 1167 (2 h each from the first request; 295 reports): best misfit 0 at phases all; no-below phases all
+      slice 1168 (2 h each from the first request; 63 reports): best misfit 0 at phases all; no-below phases all
+      slice 1169 (2 h each from the first request; 151 reports): best misfit 0 at phases all; no-below phases all
+  up 10     n 10593 exact  3724 in  7954 below  2639 above     0  best phase 2.00 of 10 s (step 0.10); phases at the best misfit: 2.00..2.00; phases with no below (0/100): none; worst phase misfit 2879
+  down 10   n 10593 exact  4053 in  9250 below    45 above  1298  best phase 6.50 of 10 s (step 0.10); phases at the best misfit: 6.50..6.50; phases with no below (2/100): 5.00..5.00, 0.00..0.00; worst phase misfit 1597
+  up 60     n 10593 exact  2939 in  5918 below  4675 above     0  best phase 24.00 of 60 s (step 0.60); phases at the best misfit: 24.00..24.00; phases with no below (0/100): none; worst phase misfit 5018
+  down 60   n 10593 exact  1447 in  2378 below    10 above  8205  best phase 31.20 of 60 s (step 0.60); phases at the best misfit: 31.20..31.20; phases with no below (5/100): 15.00..15.00, 25.20..25.20, 30.00..30.00, 45.00..45.00, 0.00..0.00; worst phase misfit 8713
+      slice    0 (2 h each from the first request; 601 reports): best misfit 396 at phases 21.00..21.00; no-below phases all
+      slice    1 (2 h each from the first request; 480 reports): best misfit 297 at phases 45.00..45.00; no-below phases all
+      slice  136 (2 h each from the first request; 303 reports): best misfit 144 at phases 54.00..54.00; no-below phases all
+      slice  137 (2 h each from the first request; 323 reports): best misfit 146 at phases 13.80..13.80; no-below phases all
+      slice  141 (2 h each from the first request; 323 reports): best misfit 180 at phases 11.40..11.40; no-below phases all
+      slice  231 (2 h each from the first request; 67 reports): best misfit 32 at phases 28.20..35.40, 43.80..51.60; no-below phases all
+      slice  239 (2 h each from the first request; 70 reports): best misfit 28 at phases 52.80..59.40; no-below phases all
+      slice  244 (2 h each from the first request; 70 reports): best misfit 28 at phases 34.20..40.80; no-below phases all
+      slice  249 (2 h each from the first request; 70 reports): best misfit 28 at phases 10.80..17.40; no-below phases all
+      slice  369 (2 h each from the first request; 281 reports): best misfit 135 at phases 8.40..8.40; no-below phases all
+      slice  370 (2 h each from the first request; 404 reports): best misfit 271 at phases 29.40..29.40; no-below phases all
+      slice  876 (2 h each from the first request; 184 reports): best misfit 113 at phases 12.00..16.20, 28.20..32.40; no-below phases all
+      slice 1107 (2 h each from the first request; 422 reports): best misfit 262 at phases 13.80..13.80; no-below phases 15.00..16.80, 19.20..20.40, 25.20..25.20, 30.00..9.60
+      slice 1108 (2 h each from the first request; 600 reports): best misfit 407 at phases 41.40..41.40; no-below phases 5.40..30.00, 35.40..39.60, 45.00..54.60, 0.00..0.00
+      slice 1109 (2 h each from the first request; 600 reports): best misfit 407 at phases 8.40..8.40; no-below phases 4.80..4.80, 15.00..15.00, 19.80..19.80, 25.20..0.00
+      slice 1110 (2 h each from the first request; 600 reports): best misfit 418 at phases 36.00..36.00; no-below phases 20.40..30.00, 45.00..45.00, 50.40..54.60, 0.00..15.00
+      slice 1111 (2 h each from the first request; 600 reports): best misfit 412 at phases 6.60..6.60; no-below phases 10.20..10.20, 15.00..19.80, 25.20..45.00, 50.40..50.40, 0.00..0.00
+      slice 1112 (2 h each from the first request; 600 reports): best misfit 417 at phases 31.20..31.20; no-below phases 15.00..15.00, 24.60..25.20, 30.00..30.00, 40.20..41.40, 42.60..45.00, 49.80..49.80, 55.20..10.20
+      slice 1113 (2 h each from the first request; 90 reports): best misfit 42 at phases 37.80..40.80, 54.60..57.00; no-below phases all
+      slice 1150 (2 h each from the first request; 329 reports): best misfit 191 at phases 19.80..20.40; no-below phases all
+      slice 1162 (2 h each from the first request; 421 reports): best misfit 267 at phases 36.00..36.00; no-below phases all
+      slice 1163 (2 h each from the first request; 585 reports): best misfit 332 at phases 50.40..50.40; no-below phases all
+      slice 1164 (2 h each from the first request; 585 reports): best misfit 340 at phases 10.80..10.80, 12.00..12.00, 13.20..13.20; no-below phases all
+      slice 1165 (2 h each from the first request; 600 reports): best misfit 351 at phases 34.20..34.20; no-below phases all
+      slice 1166 (2 h each from the first request; 570 reports): best misfit 354 at phases 54.60..54.60; no-below phases all
+      slice 1167 (2 h each from the first request; 295 reports): best misfit 149 at phases 46.20..47.40; no-below phases all
+      slice 1168 (2 h each from the first request; 63 reports): best misfit 26 at phases 39.60..44.40; no-below phases all
+      slice 1169 (2 h each from the first request; 151 reports): best misfit 70 at phases 15.00..18.60, 59.40..2.40; no-below phases all
+
+stash-request-limit window 1 (30:300): 10593 requests on the timeline
+  lag -5    n 10593 exact  5441 in 10593 below     0 above     0
+  lag -2    n 10593 exact  5441 in 10593 below     0 above     0
+  lag -1    n 10593 exact  5441 in 10593 below     0 above     0
+  sliding   n 10593 exact  5441 in 10593 below     0 above     0
+  lag 1     n 10593 exact  5441 in 10593 below     0 above     0
+  lag 5     n 10593 exact  5441 in 10593 below     0 above     0
+  lag 10    n 10593 exact  5441 in 10593 below     0 above     0
+  lag 20    n 10593 exact  5441 in 10593 below     0 above     0
+  lag 30    n 10593 exact  5441 in 10593 below     0 above     0
+  lag 60    n 10593 exact   988 in  3827 below  6766 above     0
+  up 1      n 10593 exact  5441 in 10593 below     0 above     0  best phase 0.00 of 1 s (step 0.01); phases at the best misfit: all; phases with no below (100/100): all; worst phase misfit 0
+  down 1    n 10593 exact  5441 in 10593 below     0 above     0  best phase 0.00 of 1 s (step 0.01); phases at the best misfit: all; phases with no below (100/100): all; worst phase misfit 0
+  up 5      n 10593 exact  5441 in 10593 below     0 above     0  best phase 0.00 of 5 s (step 0.01); phases at the best misfit: all; phases with no below (500/500): all; worst phase misfit 0
+  down 5    n 10593 exact  5441 in 10593 below     0 above     0  best phase 0.00 of 5 s (step 0.01); phases at the best misfit: all; phases with no below (500/500): all; worst phase misfit 0
+      slice    0 (2 h each from the first request; 601 reports): best misfit 0 at phases all; no-below phases all
+      slice    1 (2 h each from the first request; 480 reports): best misfit 0 at phases all; no-below phases all
+      slice  136 (2 h each from the first request; 303 reports): best misfit 0 at phases all; no-below phases all
+      slice  137 (2 h each from the first request; 323 reports): best misfit 0 at phases all; no-below phases all
+      slice  141 (2 h each from the first request; 323 reports): best misfit 0 at phases all; no-below phases all
+      slice  231 (2 h each from the first request; 67 reports): best misfit 0 at phases all; no-below phases all
+      slice  239 (2 h each from the first request; 70 reports): best misfit 0 at phases all; no-below phases all
+      slice  244 (2 h each from the first request; 70 reports): best misfit 0 at phases all; no-below phases all
+      slice  249 (2 h each from the first request; 70 reports): best misfit 0 at phases all; no-below phases all
+      slice  369 (2 h each from the first request; 281 reports): best misfit 0 at phases all; no-below phases all
+      slice  370 (2 h each from the first request; 404 reports): best misfit 0 at phases all; no-below phases all
+      slice  876 (2 h each from the first request; 184 reports): best misfit 0 at phases all; no-below phases all
+      slice 1107 (2 h each from the first request; 422 reports): best misfit 0 at phases all; no-below phases all
+      slice 1108 (2 h each from the first request; 600 reports): best misfit 0 at phases all; no-below phases all
+      slice 1109 (2 h each from the first request; 600 reports): best misfit 0 at phases all; no-below phases all
+      slice 1110 (2 h each from the first request; 600 reports): best misfit 0 at phases all; no-below phases all
+      slice 1111 (2 h each from the first request; 600 reports): best misfit 0 at phases all; no-below phases all
+      slice 1112 (2 h each from the first request; 600 reports): best misfit 0 at phases all; no-below phases all
+      slice 1113 (2 h each from the first request; 90 reports): best misfit 0 at phases all; no-below phases all
+      slice 1150 (2 h each from the first request; 329 reports): best misfit 0 at phases all; no-below phases all
+      slice 1162 (2 h each from the first request; 421 reports): best misfit 0 at phases all; no-below phases all
+      slice 1163 (2 h each from the first request; 585 reports): best misfit 0 at phases all; no-below phases all
+      slice 1164 (2 h each from the first request; 585 reports): best misfit 0 at phases all; no-below phases all
+      slice 1165 (2 h each from the first request; 600 reports): best misfit 0 at phases all; no-below phases all
+      slice 1166 (2 h each from the first request; 570 reports): best misfit 0 at phases all; no-below phases all
+      slice 1167 (2 h each from the first request; 295 reports): best misfit 0 at phases all; no-below phases all
+      slice 1168 (2 h each from the first request; 63 reports): best misfit 0 at phases all; no-below phases all
+      slice 1169 (2 h each from the first request; 151 reports): best misfit 0 at phases all; no-below phases all
+  up 10     n 10593 exact  5441 in 10593 below     0 above     0  best phase 0.00 of 10 s (step 0.10); phases at the best misfit: all; phases with no below (100/100): all; worst phase misfit 0
+  down 10   n 10593 exact  5441 in 10593 below     0 above     0  best phase 0.00 of 10 s (step 0.10); phases at the best misfit: all; phases with no below (100/100): all; worst phase misfit 0
+  up 60     n 10593 exact  4751 in  9476 below  1117 above     0  best phase 18.60 of 60 s (step 0.60); phases at the best misfit: 18.60..18.60; phases with no below (0/100): none; worst phase misfit 1719
+  down 60   n 10593 exact  5441 in 10593 below     0 above     0  best phase 0.00 of 60 s (step 0.60); phases at the best misfit: all; phases with no below (100/100): all; worst phase misfit 0
+      slice    0 (2 h each from the first request; 601 reports): best misfit 0 at phases all; no-below phases all
+      slice    1 (2 h each from the first request; 480 reports): best misfit 0 at phases all; no-below phases all
+      slice  136 (2 h each from the first request; 303 reports): best misfit 0 at phases all; no-below phases all
+      slice  137 (2 h each from the first request; 323 reports): best misfit 0 at phases all; no-below phases all
+      slice  141 (2 h each from the first request; 323 reports): best misfit 0 at phases all; no-below phases all
+      slice  231 (2 h each from the first request; 67 reports): best misfit 0 at phases all; no-below phases all
+      slice  239 (2 h each from the first request; 70 reports): best misfit 0 at phases all; no-below phases all
+      slice  244 (2 h each from the first request; 70 reports): best misfit 0 at phases all; no-below phases all
+      slice  249 (2 h each from the first request; 70 reports): best misfit 0 at phases all; no-below phases all
+      slice  369 (2 h each from the first request; 281 reports): best misfit 0 at phases all; no-below phases all
+      slice  370 (2 h each from the first request; 404 reports): best misfit 0 at phases all; no-below phases all
+      slice  876 (2 h each from the first request; 184 reports): best misfit 0 at phases all; no-below phases all
+      slice 1107 (2 h each from the first request; 422 reports): best misfit 0 at phases all; no-below phases all
+      slice 1108 (2 h each from the first request; 600 reports): best misfit 0 at phases all; no-below phases all
+      slice 1109 (2 h each from the first request; 600 reports): best misfit 0 at phases all; no-below phases all
+      slice 1110 (2 h each from the first request; 600 reports): best misfit 0 at phases all; no-below phases all
+      slice 1111 (2 h each from the first request; 600 reports): best misfit 0 at phases all; no-below phases all
+      slice 1112 (2 h each from the first request; 600 reports): best misfit 0 at phases all; no-below phases all
+      slice 1113 (2 h each from the first request; 90 reports): best misfit 0 at phases all; no-below phases all
+      slice 1150 (2 h each from the first request; 329 reports): best misfit 0 at phases all; no-below phases all
+      slice 1162 (2 h each from the first request; 421 reports): best misfit 0 at phases all; no-below phases all
+      slice 1163 (2 h each from the first request; 585 reports): best misfit 0 at phases all; no-below phases all
+      slice 1164 (2 h each from the first request; 585 reports): best misfit 0 at phases all; no-below phases all
+      slice 1165 (2 h each from the first request; 600 reports): best misfit 0 at phases all; no-below phases all
+      slice 1166 (2 h each from the first request; 570 reports): best misfit 0 at phases all; no-below phases all
+      slice 1167 (2 h each from the first request; 295 reports): best misfit 0 at phases all; no-below phases all
+      slice 1168 (2 h each from the first request; 63 reports): best misfit 0 at phases all; no-below phases all
+      slice 1169 (2 h each from the first request; 151 reports): best misfit 0 at phases all; no-below phases all
