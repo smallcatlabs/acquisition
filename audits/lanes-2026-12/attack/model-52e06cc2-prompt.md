@@ -1,0 +1,17 @@
+You are the attacker in a model-checking exercise. Work read-only in this repository; write nothing and send nothing over a network.
+
+Context. roadmap/briefs/lanes-design.md is a design for how a local daemon decides when it may send a request to a rate-limited HTTP API (called GGG, fronted by Cloudflare). roadmap/briefs/lanes-0.md is the step that tests the design before it is built. A modeller has written a TLA+ model of the design and checked it with TLC; the record is audits/lanes-2026-12/tla/ at commit 52e06cc2 (start with its README.md, then Lanes.tla, Join.tla, gen.py and the traces it names; `python3 -I audits/lanes-2026-12/tla/brief.py <trace>` prints a trace one line per step). Facts about the server are numbered claims in docs/design/network-ground-truth.md (N5, N6, N11 to N13, N23, N24, N25, N31, N35, N48). Rulings are printed by `python3 -I tools/bothy.py show C<n>` (C3, C24, C25, C26, C87, C129, C134, C190). How a job interrupted at a crash is restored today is crates/acquisition-daemon/src/daemon/queue.rs and entry.rs.
+
+You were not involved in the design or the model. Your job is to break them, not to agree with them. Answer these, most serious first, and be concrete:
+
+1. What can the world do that the model does not let it do? Consider at least: a crash at each point the model treats as one atomic step; an answer that arrives after its deadline passed or after a restart; two daemons alive at once; a clock that jumps forward or backward when a laptop sleeps (closures have ends; what clock are they in, and what does the model assume); a closure file half-written, stale, or written by an older lifetime after a newer one; a restart that takes zero time versus hours; a second client on the same account (N23); a request the server counted but answered with no usable report (N35). For each: the shortest event sequence in plain words, which property of the README's it would break (or why it cannot), and whether the model could express it with a small change.
+
+2. Where does a property hold only because of how the model was written? Look for properties true by construction, guards whose removal is an empty experiment, fairness assumptions stronger than the design can deliver, abstractions that remove the very behaviours the question asks about, and bounds (two lanes, one or two jobs, two rungs, one crash) that hide a fault needing one more. Name the config and the line.
+
+3. For each of the modeller's findings F1 to F6: is it a fault in the design's rule, or a fault or artefact of the model? Judge each by how likely its sequence is in a real run and what it costs if it happens (one extra request, a sustained flood, a lost job), not only by whether it is reachable. Say which of the modeller's remedies are needed at that weighing and which are heavier than the fault. If a simpler rule would remove a finding (for example a change to what a row found "running" at a restart becomes, or to when the closure file is written), state the rule in one sentence.
+
+4. The modeller reports that "one send in flight per lane" is needed by nothing in its questions. Is there a sequence, within what this model could express, where it is needed?
+
+5. Anything in lanes-design.md's seven rules that this model does not test at all and that you judge most likely to be wrong.
+
+Do not restate the README. Do not propose a different architecture. Give sequences a model checker could be asked to search for. End with a short list: what you did not check and why.
