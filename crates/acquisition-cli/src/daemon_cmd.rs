@@ -213,7 +213,7 @@ fn closures_text(closures: &[acquisition_protocol::status::Closure], now: i64) -
             ),
             ClosureKind::Limited => {}
         }
-        if closure.secs >= CAP_SECS {
+        if at_cap(closure) {
             out.push_str(
                 "        at the hour's cap: one trial an hour, and work waiting under it no longer keeps the daemon up\n",
             );
@@ -227,8 +227,13 @@ fn closures_text(closures: &[acquisition_protocol::status::Closure], now: i64) -
     out
 }
 
-/// C216: the longest a closure lasts, the ladder's cap.
-const CAP_SECS: u64 = 3600;
+/// C216: whether a closure stands at the ladder's cap, an hour, where
+/// its trials go one an hour and its waiting work no longer keeps the
+/// daemon up (C217). The status carries the length and not the cap, so
+/// every frontend that says it reads this one predicate.
+pub(crate) fn at_cap(closure: &acquisition_protocol::status::Closure) -> bool {
+    closure.secs >= 3600
+}
 
 /// C216: one closure in words, at the answer's `now`: what it is over
 /// (every route, or its routes), what made it, since when and for how

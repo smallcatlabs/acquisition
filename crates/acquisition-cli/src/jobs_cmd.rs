@@ -264,7 +264,7 @@ impl Progressor {
 }
 
 /// One line of progress: a parent reports its children (`30/112 done, 82
-/// waiting, next in ~343s (limiter hold on stash)`), any other job its
+/// waiting, next in ~343s (stash waits)`), any other job its
 /// own state and ETA.
 fn progress_line(p: &Progress) -> String {
     let job = &p.job;
@@ -302,7 +302,8 @@ fn job_line(id: &str, job: &JobInfo) -> String {
     }
 }
 
-/// A parent's line: its children counted, the next limiter hold named.
+/// A parent's line: its children counted, and the kind of the next to
+/// start, which waits on GGG's pace or a closure (C216).
 fn children_line(id: &str, t: &ChildTally) -> String {
     let mut line = format!("job {id}: {}/{} done", t.done, t.total);
     if t.failed > 0 {
@@ -318,7 +319,7 @@ fn children_line(id: &str, t: &ChildTally) -> String {
         line.push_str(&format!(", {} waiting", t.waiting));
     }
     if let Some((eta, kind)) = &t.next {
-        line.push_str(&format!(", next in ~{eta}s (limiter hold on {kind})"));
+        line.push_str(&format!(", next in ~{eta}s ({kind} waits)"));
     }
     line
 }

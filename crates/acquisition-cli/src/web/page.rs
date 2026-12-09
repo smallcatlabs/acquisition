@@ -5308,12 +5308,13 @@ fn closure_words(closure: &acquisition_protocol::status::Closure, now: i64) -> S
         }
         ClosureKind::Block | ClosureKind::Limited => "",
     };
-    let cap = if closure.secs >= 3600 {
+    let at_cap = crate::daemon_cmd::at_cap(closure);
+    let cap = if at_cap {
         " It waits its longest now, an hour between tries, and work waiting on it no longer keeps the daemon running."
     } else {
         ""
     };
-    let failing = if closure.secs >= 3600 && closure.kind == ClosureKind::Run {
+    let failing = if at_cap && closure.kind == ClosureKind::Run {
         " One that keeps failing may mean GGG's API changed, and a newer Acquisition may know it."
     } else {
         ""
