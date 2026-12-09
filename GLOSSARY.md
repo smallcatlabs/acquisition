@@ -121,10 +121,10 @@ that says "door" says which it means.
   read from the store's facts rather than the item's body, and printed
   with how old the fetch is.
 - **rail**: a safety mechanism in the daemon that can only refuse or
-  record a send, never add one: the tripwire and the send ceiling,
-  armed for a live run, and the journal, the dead grant's mark and the
-  rest, on every daemon (`rails.rs`). A closure is no rail: it is the
-  ladder's (`ladder.rs`).
+  record a send, never add one: the send ceiling, armed for a live
+  run, and the journal, the dead grant's mark and the rest, on every
+  daemon (`rails.rs`). A closure is no rail: it is the ladder's
+  (`ladder.rs`).
 - **realm**: the level above the league (pc, xbox, sony, poe2); the
   search takes it as its scope rather than as a term.
 - **round**: one review and its fixes over a step; in a sitting, one
