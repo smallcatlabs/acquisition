@@ -688,7 +688,7 @@ fn the_words_of_a_closure_made_closed_again_and_ended() {
     assert_eq!(
         said,
         [
-            "stash-list@id-1, stash@id-1 closed for 60 s after 5 failed answers in a row; nothing is sent there until 2000-01-01T00:04:00.000Z, when one send goes as the trial, and no verb opens it sooner; list the league again: what was fetched just before the closure may be older than GGG's state once it reopens"
+            "stash-list@id-1, stash@id-1 closed for 60 s after 5 sends in a row failed (answered as failed, or not at all); nothing is sent there until 2000-01-01T00:04:00.000Z, when one send goes as the trial, and no verb opens it sooner; list the league again: what was fetched just before the closure may be older than GGG's state once it reopens"
         ]
     );
     assert_eq!(
@@ -697,8 +697,8 @@ fn the_words_of_a_closure_made_closed_again_and_ended() {
             "CLOSED at 2000-01-01T00:00:00.000Z: every route closed for 90 s after Cloudflare answered in GGG's place; nothing is sent there until 2000-01-01T00:01:30.000Z, when one send goes as the trial, and no verb opens it sooner (answered 429)",
             "CLOSED AGAIN at 2000-01-01T00:01:30.000Z: every route closed for 90 s after Cloudflare answered in GGG's place; nothing is sent there until 2000-01-01T00:03:00.000Z, when one send goes as the trial, and no verb opens it sooner; its trial was answered by nothing",
             "REOPENED at 2000-01-01T00:03:00.000Z: every route, its trial answered 404",
-            "CLOSED at 2000-01-01T00:03:00.000Z: stash-list@id-1, stash@id-1 closed for 60 s after 5 failed answers in a row; nothing is sent there until 2000-01-01T00:04:00.000Z, when one send goes as the trial, and no verb opens it sooner; list the league again: what was fetched just before the closure may be older than GGG's state once it reopens (answered 404)",
-            "CLOSED AGAIN at 2000-01-01T00:04:00.000Z: stash-list@id-1, stash@id-1 closed for 60 s after 5 failed answers in a row; nothing is sent there until 2000-01-01T00:05:00.000Z, when one send goes as the trial, and no verb opens it sooner; list the league again: what was fetched just before the closure may be older than GGG's state once it reopens; its trial was not answered",
+            "CLOSED at 2000-01-01T00:03:00.000Z: stash-list@id-1, stash@id-1 closed for 60 s after 5 sends in a row failed (answered as failed, or not at all); nothing is sent there until 2000-01-01T00:04:00.000Z, when one send goes as the trial, and no verb opens it sooner; list the league again: what was fetched just before the closure may be older than GGG's state once it reopens (answered 404)",
+            "CLOSED AGAIN at 2000-01-01T00:04:00.000Z: stash-list@id-1, stash@id-1 closed for 60 s after 5 sends in a row failed (answered as failed, or not at all); nothing is sent there until 2000-01-01T00:05:00.000Z, when one send goes as the trial, and no verb opens it sooner; list the league again: what was fetched just before the closure may be older than GGG's state once it reopens; its trial was not answered",
             "REOPENED at 2000-01-01T00:05:00.000Z: stash-list@id-1, stash@id-1, its trial answered 200; list the league again: what was fetched just before the closure may be older than GGG's state",
         ]
     );

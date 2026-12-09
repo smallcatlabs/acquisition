@@ -291,7 +291,7 @@ fn assert_closed(scope: &QuoteScope, endpoint: &str) {
     assert_eq!(scope.eta_seconds, None, "{scope:?}");
     assert!(
         scope.notes.iter().any(|note| note.starts_with(endpoint)
-            && note.contains("closed after GGG's answers")
+            && note.contains(" is closed for another ")
             && note.contains("one job goes as the trial")),
         "{:?}",
         scope.notes

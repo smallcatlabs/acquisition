@@ -151,14 +151,14 @@ impl Daemon {
                     Some(crate::ladder::Hold::Until(left)) => {
                         eta_seconds = None;
                         notes.push(format!(
-                            "{endpoint} is closed after GGG's answers for another {}s; then one job goes as the trial",
+                            "{endpoint} is closed for another {}s; then one job goes as the trial",
                             left.as_secs()
                         ));
                     }
                     Some(crate::ladder::Hold::Trial) => {
                         eta_seconds = None;
                         notes.push(format!(
-                            "{endpoint} is closed after GGG's answers and its trial is on the wire; that answer reopens it or closes it again, and nothing says when"
+                            "{endpoint} is closed and its trial is on the wire; that answer reopens it or closes it again, and nothing says when"
                         ));
                     }
                     None => {}

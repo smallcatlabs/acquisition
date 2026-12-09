@@ -251,7 +251,9 @@ pub(crate) fn closure_words(closure: &acquisition_protocol::status::Closure, now
     let cause = match closure.kind {
         ClosureKind::Block => "a block: Cloudflare answered in GGG's place",
         ClosureKind::Limited => "a limit: GGG answered 429 or reported a restriction",
-        ClosureKind::Run => "a run: GGG's answers on it failed five times in a row",
+        ClosureKind::Run => {
+            "a run: five sends on it in a row failed, answered as failed or not at all"
+        }
     };
     let trial = if closure.trial_out {
         "its trial is out: one send is on the wire, and its answer ends the closure or closes it again".to_string()

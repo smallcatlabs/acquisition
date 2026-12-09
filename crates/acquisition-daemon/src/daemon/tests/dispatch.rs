@@ -2561,7 +2561,7 @@ fn wire_rows() -> Vec<Row> {
         let mut jobs: Vec<Job> = (0..4).map(|_| failed()).collect();
         jobs.push(closing(&[
             "GGG error code 2",
-            "fetch closed for 60 s after 5 failed answers in a row",
+            "fetch closed for 60 s after 5 sends in a row failed (answered as failed, or not at all)",
             "one send goes as the trial",
         ]));
         jobs
@@ -2596,7 +2596,7 @@ fn wire_rows() -> Vec<Row> {
             Step::Await(vec![(5, Done), (6, Done)]),
             Step::Closed(vec![]),
             Step::Logged(vec![
-                "CLOSED at 2000-01-01T00:00:00.000Z: fetch closed for 60 s after 5 failed answers in a row",
+                "CLOSED at 2000-01-01T00:00:00.000Z: fetch closed for 60 s after 5 sends in a row failed (answered as failed, or not at all)",
                 "REOPENED at 2000-01-01T00:01:00.000Z: fetch, its trial answered 200; list the league again",
             ]),
         ],
@@ -2620,7 +2620,7 @@ fn wire_rows() -> Vec<Row> {
         jobs: [
             five_failed(),
             vec![
-                closing(&["fetch closed for 120 s after 5 failed answers in a row"]),
+                closing(&["fetch closed for 120 s after 5 sends in a row failed (answered as failed, or not at all)"]),
                 Job::fetch(Done),
                 Job::probe(Done),
             ],
@@ -2726,7 +2726,7 @@ fn wire_rows() -> Vec<Row> {
                 vec![
                     Job::fetch(Failed)
                         .fails(kind)
-                        .carries(&["fetch closed for 60 s after 5 failed answers in a row"]),
+                        .carries(&["fetch closed for 60 s after 5 sends in a row failed (answered as failed, or not at all)"]),
                     Job::probe(Done),
                 ],
             ]
@@ -2777,7 +2777,7 @@ fn wire_rows() -> Vec<Row> {
                     failed()
                         .retries(1)
                         .carries(&["fetch closed for 60 s after GGG limited it"])
-                        .lacks(&["failed answers in a row"]),
+                        .lacks(&["sends in a row failed"]),
                     Job::probe(Done),
                 ],
             ]
@@ -2812,7 +2812,7 @@ fn wire_rows() -> Vec<Row> {
                 vec![
                     Job::fetch(Failed)
                         .fails(FailureKind::Blocked)
-                        .lacks(&["failed answers in a row"]),
+                        .lacks(&["sends in a row failed"]),
                     Job::probe(Done),
                 ],
             ]
@@ -2864,7 +2864,7 @@ fn wire_rows() -> Vec<Row> {
                 .map(|secs| failed().carries(&[&format!("fetch closed for {secs} s")])),
         );
         jobs.push(closing(&[
-            "fetch closed for 3600 s after 5 failed answers in a row",
+            "fetch closed for 3600 s after 5 sends in a row failed (answered as failed, or not at all)",
         ]));
         jobs.push(Job::fetch(Done));
         jobs.push(Job::probe(Done));
@@ -2878,8 +2878,8 @@ fn wire_rows() -> Vec<Row> {
                 Step::Closed(vec![]),
                 Step::DaemonStatus { halted: None },
                 Step::Logged(vec![
-                    "CLOSED AGAIN at 2000-01-01T02:03:00.000Z: fetch closed for 3600 s after 5 failed answers in a row",
-                    "CLOSED AGAIN at 2000-01-01T03:03:00.000Z: fetch closed for 3600 s after 5 failed answers in a row",
+                    "CLOSED AGAIN at 2000-01-01T02:03:00.000Z: fetch closed for 3600 s after 5 sends in a row failed (answered as failed, or not at all)",
+                    "CLOSED AGAIN at 2000-01-01T03:03:00.000Z: fetch closed for 3600 s after 5 sends in a row failed (answered as failed, or not at all)",
                     "its trial was answered 400",
                     "fetch, its trial answered 200; list the league again",
                 ]),

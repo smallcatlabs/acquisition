@@ -127,7 +127,9 @@ impl Closure {
         match self.kind {
             Kind::Block => "Cloudflare answered in GGG's place".to_string(),
             Kind::Limited => "GGG limited it".to_string(),
-            Kind::Run => format!("{RUN_TO_CLOSE} failed answers in a row"),
+            Kind::Run => {
+                format!("{RUN_TO_CLOSE} sends in a row failed (answered as failed, or not at all)")
+            }
         }
     }
 

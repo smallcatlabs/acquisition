@@ -427,7 +427,7 @@ async fn a_status_with_closures_says_each_and_that_nothing_opens_it() {
                 "CLOSED: stash@u-a, stash-list@u-a — a limit: GGG answered 429 or reported a restriction; closed ",
                 " for 60m; until ~58m from now",
                 "at the hour's cap: one trial an hour, and work waiting under it no longer keeps the daemon up",
-                "CLOSED: character@u-a — a run: GGG's answers on it failed five times in a row; closed ",
+                "CLOSED: character@u-a — a run: five sends on it in a row failed, answered as failed or not at all; closed ",
                 " for 4m; its trial is out",
                 "nothing to run: it reopens by itself, and no verb opens it sooner; work under it waits",
                 "once it reopens, list the league again",

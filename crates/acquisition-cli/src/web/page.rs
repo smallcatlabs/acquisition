@@ -5289,7 +5289,7 @@ fn closure_words(closure: &acquisition_protocol::status::Closure, now: i64) -> S
     let cause = match closure.kind {
         ClosureKind::Block => "Cloudflare answered in GGG's place",
         ClosureKind::Limited => "GGG asked to slow down",
-        ClosureKind::Run => "GGG answered five requests in a row as failed",
+        ClosureKind::Run => "five requests in a row failed, answered as failed or not at all",
     };
     let trial = if closure.trial_out {
         "One request is out now as its trial, and its answer reopens it or pauses it again"
