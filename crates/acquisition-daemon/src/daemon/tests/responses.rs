@@ -71,9 +71,12 @@ fn acceptable_429_is_the_only_body_outcome_that_requeues() {
     );
     assert!(message.contains("NOT retrying"), "{message}");
     // C216: an answer that changed no closure, one already standing over
-    // every route, still says what holds and that it ends by itself.
+    // every route, still says what holds and that each wait is at most an
+    // hour, then its trial.
     assert!(
-        message.contains("every route is closed, and reopens by itself"),
+        message.contains(
+            "every route is closed: each wait is at most an hour, then one send goes as its trial"
+        ),
         "{message}"
     );
 

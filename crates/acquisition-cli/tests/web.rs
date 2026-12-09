@@ -5123,7 +5123,7 @@ fn the_jobs_page_opens_with_the_halt() {
             "Fetching tabs for u-a is paused",
             "five requests in a row",
             "tries again in ~59m",
-            "It reopens by itself, and nothing here opens it sooner.",
+            "Each wait is at most an hour, and nothing here opens it sooner.",
             "an hour between tries",
             "no longer keeps the daemon running",
             "whatever its league",
@@ -5613,7 +5613,7 @@ fn a_plan_says_not_signed_in_only_where_the_daemon_refused_the_session() {
         &paused,
         &[
             "The timing of 1 request is not known: its kind of request is paused",
-            "a closure: a Cloudflare block, a 429, or five sends in a row that failed",
+            "a closure: a Cloudflare block, a rate limit (a 429, or a restriction GGG reported), or five sends in a row that failed",
             ">Apply</button>",
         ],
     );

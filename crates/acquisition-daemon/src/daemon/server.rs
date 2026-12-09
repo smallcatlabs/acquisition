@@ -541,7 +541,7 @@ impl Daemon {
             return Err(Refusal::new(ErrorKind::Internal, message));
         }
         self.log(
-            "halt reset by request: the tripwire's trip cleared; a closure is no halt, and ends by itself",
+            "halt reset by request: the tripwire's trip cleared; a closure is no halt: each wait is at most an hour, then one send goes as its trial",
         );
         self.announce_trip();
         self.work.notify_one();

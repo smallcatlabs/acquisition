@@ -334,7 +334,8 @@ async fn a_stop_the_daemon_acknowledged_and_did_not_go_says_so_and_exits_1() {
 /// C216 (the ladder), as `acq daemon status` says it: each closure in the
 /// status in one rendering, its kind in words, its routes or every route,
 /// since when, for how long, until when or that its trial is out, and that
-/// nothing is to be run, for it reopens by itself; a block's job is not to
+/// nothing is to be run, for each wait is at most an hour, then its trial;
+/// a block's job is not to
 /// be submitted again, a run's league is listed again once it reopens,
 /// and a closure at the hour's cap no longer keeps the daemon up. The
 /// peer replays a real daemon's hello and status with three closures put
@@ -429,7 +430,7 @@ async fn a_status_with_closures_says_each_and_that_nothing_opens_it() {
                 "at the hour's cap: one trial an hour, and work waiting under it no longer keeps the daemon up",
                 "CLOSED: character@u-a — a run: five sends on it in a row failed, answered as failed or not at all; closed ",
                 " for 4m; its trial is out",
-                "nothing to run: it reopens by itself, and no verb opens it sooner; work under it waits",
+                "nothing to run: each wait is at most an hour, then one send goes as its trial, and no verb opens it sooner; work under it waits",
                 "once it reopens, list the league again",
             ],
         );

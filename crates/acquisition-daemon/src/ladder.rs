@@ -177,10 +177,11 @@ impl Closure {
 /// What the failure of a job Cloudflare answered says of the closures
 /// that answer made or closed again (`closed`, [`Ladder::answer`]'s): their
 /// words, or, where it changed none because one already stood, that every
-/// route is closed and reopens by itself.
+/// route is closed, each wait at most an hour, then its trial.
 pub(crate) fn block_words(closed: &[String]) -> String {
     if closed.is_empty() {
-        "every route is closed, and reopens by itself".to_string()
+        "every route is closed: each wait is at most an hour, then one send goes as its trial"
+            .to_string()
     } else {
         closed.join("; ")
     }

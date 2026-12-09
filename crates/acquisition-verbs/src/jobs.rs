@@ -676,8 +676,9 @@ pub fn way_on(
         ),
         FailureKind::Blocked => (
             "do not submit it again, nor work like it: Cloudflare answered in GGG's place, which \
-             is never retried; every route is closed until that closure ends by itself, up to \
-             an hour, and no verb opens it sooner: wait, there is nothing to run",
+             is never retried; every route is closed while that closure stands: each wait is at \
+             most an hour, then one send goes as its trial, whose answer ends the closure or \
+             closes it again, and no verb opens it sooner: wait, there is nothing to run",
             Vec::new(),
         ),
         FailureKind::NotRetried => (

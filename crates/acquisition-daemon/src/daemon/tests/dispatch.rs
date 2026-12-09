@@ -2551,7 +2551,7 @@ fn wire_rows() -> Vec<Row> {
     });
 
     // C190 and C216: a run of five failed answers on a lane closes it,
-    // and it reopens by itself. GGG's 400 (N60's shape: its policy headers,
+    // and its trial reopens it. GGG's 400 (N60's shape: its policy headers,
     // error code 2), on the mock's `fetch` route, the lane's one route.
     let invalid = || {
         ScriptedResponse::full(

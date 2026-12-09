@@ -428,10 +428,12 @@ summary.")]
         state: ListState,
     },
     /// One job's state and ETA, and when it was submitted, started and
-    /// finished, as ages. A large ETA is GGG's pace or a closure (a
-    /// Cloudflare block, a 429, or five sends in a row that failed), not a
-    /// hang: a closure lasts up to an hour and ends by itself (`acq daemon
-    /// status` lists each). A finished job
+    /// finished, as ages. A large ETA is GGG's pace or a closure, not a
+    /// hang: a Cloudflare block, a rate limit (a 429, or a restriction GGG
+    /// reported), or five sends in a row that failed. Each of its waits is
+    /// at most an hour, then one send goes as its trial, whose answer ends
+    /// the closure or closes it again (`acq daemon status` lists each). A
+    /// finished job
     /// is answered from disk while retention keeps it, whichever daemon
     /// ran it. With no daemon running, the job as the ledger on disk
     /// records it (never spawns).
@@ -446,8 +448,8 @@ summary.")]
     /// that names it is fetched again), upstream (GGG's answer could not
     /// be used: the same job, later), rate_limited (the same job once the
     /// closure its 429 made has ended), blocked (Cloudflare in GGG's
-    /// place: never submit it again; every route waits until the closure
-    /// ends by itself), not_retried (GGG's 403 or 503: a person looks
+    /// place: never submit it again; every route waits for the closure,
+    /// each wait at most an hour, then its trial), not_retried (GGG's 403 or 503: a person looks
     /// before anything like it is sent again),
     /// not_recorded (what it fetched is kept with the result), children
     /// (each failed child's result), not_logged_in (a login, a person's),
@@ -999,9 +1001,12 @@ pub(crate) enum DaemonCmd {
     /// counts, policies learned since this daemon started, the socket,
     /// log and journal paths, the rails state (its sends since this
     /// daemon started), each closure (`CLOSED`: a Cloudflare block, a
-    /// 429, or five sends in a row that failed; its kind, its routes or every route, since when, how long, until when
-    /// or that its trial is out; `--json`: `rails.closures`), each of
-    /// which ends by itself, keyring health, and a `STOPPING` line once the
+    /// rate limit (a 429, or a restriction GGG reported), or five sends in
+    /// a row that failed; its kind, its routes or every route, since when,
+    /// how long, until when or that its trial is out; `--json`:
+    /// `rails.closures`), each wait at most an hour, then one send as its
+    /// trial, whose answer ends the closure or closes it again, keyring
+    /// health, and a `STOPPING` line once the
     /// daemon has begun to exit (`--json`: `rails.stopping`): it sends
     /// nothing new and refuses new work until it is gone, and then a job
     /// command that may start a daemon starts a new one. Observes only:
@@ -1048,9 +1053,11 @@ pub(crate) enum DaemonCmd {
     /// (else empty).
     Stop,
     /// Clear the live-test tripwire's trip, and nothing else. A closure
-    /// (a Cloudflare block, a 429, or five sends in a row that failed),
-    /// which `daemon status` lists, is no halt: it ends by
-    /// itself and no verb opens it sooner. A met send ceiling is not
+    /// (a Cloudflare block, a rate limit (a 429, or a restriction GGG
+    /// reported), or five sends in a row that failed), which `daemon
+    /// status` lists, is no halt: each wait is at most an hour, then one
+    /// send goes as its trial, whose answer ends the closure or closes it
+    /// again, and no verb opens it sooner. A met send ceiling is not
     /// cleared: it belongs to the daemon's lifetime, and only a new
     /// daemon counts from zero again. After a trip, wait 360 s before
     /// clearing; a trip is evidence to read, and the next send goes to

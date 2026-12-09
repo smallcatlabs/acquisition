@@ -2,17 +2,17 @@
 
 $ acq daemon reset-tripwire
 # holds "cleared the trip persisted in "
-# holds ", and nothing else: a closure is no halt: it ends by itself, and no verb opens it sooner"
+# holds ", and nothing else: a closure is no halt: each wait is at most an hour, then one send goes as its trial, whose answer ends the closure or closes it again, and no verb opens it sooner"
 --- stdout
-daemon is not running; cleared the trip persisted in <scratch>/store/mock/rails.json, and nothing else: a closure is no halt: it ends by itself, and no verb opens it sooner
+daemon is not running; cleared the trip persisted in <scratch>/store/mock/rails.json, and nothing else: a closure is no halt: each wait is at most an hour, then one send goes as its trial, whose answer ends the closure or closes it again, and no verb opens it sooner
 
 $ acq daemon reset-tripwire
 # holds "no trip is persisted: nothing cleared; a closure is no halt"
 --- stdout
-daemon is not running and no trip is persisted: nothing cleared; a closure is no halt: it ends by itself, and no verb opens it sooner
+daemon is not running and no trip is persisted: nothing cleared; a closure is no halt: each wait is at most an hour, then one send goes as its trial, whose answer ends the closure or closes it again, and no verb opens it sooner
 
 $ acq daemon reset-tripwire
 # holds "which could not be read as rails state: whatever it held is gone, a trip or dead-grant marks alike"
-# holds "it ends by itself"
+# holds "each wait is at most an hour"
 --- stdout
-daemon is not running; removed <scratch>/store/mock/rails.json, which could not be read as rails state: whatever it held is gone, a trip or dead-grant marks alike; a closure is no halt: it ends by itself, and no verb opens it sooner
+daemon is not running; removed <scratch>/store/mock/rails.json, which could not be read as rails state: whatever it held is gone, a trip or dead-grant marks alike; a closure is no halt: each wait is at most an hour, then one send goes as its trial, whose answer ends the closure or closes it again, and no verb opens it sooner

@@ -233,7 +233,7 @@ acq store status | events [--hours N] | refused [id]   # path and counts; ingest
 acq store rebuild   # re-extract derived columns from each item's own JSON, and drop what searches kept of the items, no daemon running
 acq store backup <dir> | restore <dir>   # the facts with their history, the prices, the policy and the saved searches, kept in a directory; put back where the store lacks them, no daemon running
 
-acq daemon status | stop | reset-tripwire   # inspect, closures included; stop (a login not in the keyring goes too); clear the tripwire's trip (a closure ends by itself)
+acq daemon status | stop | reset-tripwire   # inspect, closures included; stop (a login not in the keyring goes too); clear the tripwire's trip (no verb ends a closure)
 acq dash --json   # one snapshot of the running daemon: each rate-limit policy's windows, the routes with no policy or closed, the recent sends and errors
 acq version [--json]   # build identity and sibling acqd
 acq diagnose [--lines N]   # what a bug report needs, account names, paths and tokens replaced: paste it into the issue

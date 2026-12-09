@@ -6,7 +6,7 @@
 //! record. `ChokePoint` consults them immediately before acquiring any gate
 //! permit and reports every completed exchange to them afterward. A
 //! closure is no halt of theirs: it is the ladder's
-//! (`ladder.rs`, C216), which ends by itself.
+//! (`ladder.rs`, C216), which no verb ends.
 //!
 //! - **Tripwire** (`ACQ_TRIPWIRE=1`, ladder-only): the first landed 429 on
 //!   any route — HEAD and token included — or any 401/403/503 halts every later
@@ -625,7 +625,7 @@ impl Rails {
     }
 
     /// Clear the tripwire's trip (honoured or dormant), and nothing else:
-    /// a closure is the ladder's and ends by itself (C216), and the
+    /// a closure is the ladder's and no verb ends it (C216), and the
     /// persisted trip is what [`RailsState::reset`] clears offline. A met
     /// ceiling stands (`ceiling_met`): it is the lifetime's. The
     /// refresh-failed mark is not a trip; it clears on login or logout. A

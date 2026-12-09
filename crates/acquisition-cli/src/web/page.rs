@@ -4663,7 +4663,7 @@ fn quote_words(planned: &acquisition_verbs::Planned, now: i64) -> String {
     }
     if paused > 0 {
         said.push(format!(
-            "{}{} is not known: {} kind of request is paused (by a failed probe, or by a closure: a Cloudflare block, a 429, or five sends in a row that failed), and the daemon tries again after a wait",
+            "{}{} is not known: {} kind of request is paused (by a failed probe, or by a closure: a Cloudflare block, a rate limit (a 429, or a restriction GGG reported), or five sends in a row that failed), and the daemon tries again after a wait",
             lead(&said),
             plural(paused, "request", "requests"),
             if paused == 1 { "its" } else { "their" }
@@ -4923,7 +4923,7 @@ fn failure_words(kind: Option<acquisition_protocol::job::FailureKind>) -> &'stat
             "GGG asked to slow down until the job ran out of tries. The same request can go again once that wait has passed."
         }
         Some(FailureKind::Blocked) => {
-            "Cloudflare answered in GGG's place. This request is never sent again, and nothing at all is sent until that stop ends by itself, within the hour; no one can end it sooner."
+            "Cloudflare answered in GGG's place. This request is never sent again, and nothing at all is sent while that stop stands: each wait is at most an hour, then one request goes as its trial, whose answer ends the stop or starts it over; no one can end it sooner."
         }
         Some(FailureKind::NotRetried) => {
             "GGG refused it, and a refusal like this is never tried again: a person looks first. One that names the sign-in asks for signing in again."
@@ -5246,7 +5246,8 @@ fn rails_words(rails: &acquisition_protocol::status::RailsStatus, now: i64) -> S
 }
 
 /// One closure in the page's words (C216): what it pauses, what made it,
-/// when its trial goes or that it is out, and that it ends by itself; a
+/// when its trial goes or that it is out, and that each wait is at most
+/// an hour, which nothing here shortens; a
 /// run's adds to list the league again, and one at the hour's cap that
 /// its waiting work no longer keeps the daemon running.
 fn closure_words(closure: &acquisition_protocol::status::Closure, now: i64) -> String {
@@ -5320,7 +5321,7 @@ fn closure_words(closure: &acquisition_protocol::status::Closure, now: i64) -> S
         ""
     };
     format!(
-        "{paused}: {cause}. {trial}; {waits}. It reopens by itself, and nothing here opens it sooner.{relist}{cap}{failing}"
+        "{paused}: {cause}. {trial}; {waits}. Each wait is at most an hour, and nothing here opens it sooner.{relist}{cap}{failing}"
     )
 }
 
@@ -5678,7 +5679,7 @@ mod tests {
             out.starts_with("Fetching tabs for u-a and listing stash tabs for u-a are paused: GGG asked to slow down.")
                 && out.contains("One request is out now as its trial")
                 && out.contains("its answer ends this pause or starts it over")
-                && out.contains("It reopens by itself"),
+                && out.contains("Each wait is at most an hour"),
             "{out}"
         );
         let due = closure_words(

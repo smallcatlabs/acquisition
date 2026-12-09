@@ -1724,11 +1724,11 @@ fn c165_a_failures_way_on_follows_its_kind() {
         &[],
     )
     .unwrap();
-    // a block's closure ends by itself (C216): no person or verb is
-    // named as what ends it
+    // a block's closure is no person's to end (C216): its waits are named,
+    // each at most an hour, and no person or verb as what ends it
     assert!(
         blocked.words.starts_with("do not submit it again")
-            && blocked.words.contains("ends by itself")
+            && blocked.words.contains("each wait is at most an hour")
             && !blocked.words.contains("person"),
         "{}",
         blocked.words

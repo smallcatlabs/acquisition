@@ -648,7 +648,8 @@ fn c83_the_rails_state_lives_in_the_world_and_reset_tripwire_clears_it() {
 /// are read and dropped and refuse nothing; the dead-grant marks stay; the
 /// closures' own file is left as it was. A file nobody can read is still
 /// the verb's to remove. Each of its three answers says the trip alone is
-/// cleared, or nothing, and that a closure ends by itself: the golden's
+/// cleared, or nothing, and that each wait of a closure is at most an
+/// hour, then its trial: the golden's
 /// words.
 #[test]
 fn c24_the_offline_reset_clears_the_trip_alone_and_keeps_the_dead_grant_marks() {
@@ -709,7 +710,7 @@ fn c24_the_offline_reset_clears_the_trip_alone_and_keeps_the_dead_grant_marks() 
         &["daemon", "reset-tripwire"],
         &[
             "cleared the trip persisted in ",
-            ", and nothing else: a closure is no halt: it ends by itself, and no verb opens it sooner",
+            ", and nothing else: a closure is no halt: each wait is at most an hour, then one send goes as its trial, whose answer ends the closure or closes it again, and no verb opens it sooner",
         ],
     );
     t.run(
@@ -721,7 +722,7 @@ fn c24_the_offline_reset_clears_the_trip_alone_and_keeps_the_dead_grant_marks() 
         &["daemon", "reset-tripwire"],
         &[
             "which could not be read as rails state: whatever it held is gone, a trip or dead-grant marks alike",
-            "it ends by itself",
+            "each wait is at most an hour",
         ],
     );
     let said = String::from_utf8_lossy(&said.stdout);
@@ -997,13 +998,13 @@ fn a_ceiling_halt_is_advised_as_the_lifetimes_and_a_trip_as_a_reset() {
         "{said}"
     );
     assert!(!said.contains("ceiling is met too"), "{said}");
-    // The reset clears the trip alone, and says a closure ends by itself.
+    // The reset clears the trip alone, and says what a closure's waits are.
     let mut t = Transcript::new(base).knob("ACQ_TRIPWIRE", Some("1"));
     t.run(
         &["daemon", "reset-tripwire"],
         &[
             "the tripwire's trip cleared, and nothing else",
-            "a closure is no halt: it ends by itself, and no verb opens it sooner",
+            "a closure is no halt: each wait is at most an hour, then one send goes as its trial, whose answer ends the closure or closes it again, and no verb opens it sooner",
             "a met send ceiling only a new daemon lifts",
         ],
     );

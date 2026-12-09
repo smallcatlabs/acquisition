@@ -718,7 +718,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                         // trip cleared and its dead-grant marks kept (C24),
                         // in the store's one format (`RailsState`; C1, no
                         // frontend links the daemon). The closures' file
-                        // is left: a closure ends by itself (C216).
+                        // is left: no verb ends a closure (C216).
                         let provider = cx.frontend.provider;
                         let world = World::observe_at(&cx.frontend.root).ok();
                         // The world lock (C83), held across the read and
@@ -919,7 +919,7 @@ pub(crate) fn character_params(realm: Realm, name: &str) -> serde_json::Value {
 /// What `daemon reset-tripwire` says of the closures (C216, the ladder),
 /// on either path: the reset leaves them, for a closure is no halt and no
 /// verb ends one.
-const CLOSURES_STAND: &str = "a closure is no halt: it ends by itself, and no verb opens it sooner";
+const CLOSURES_STAND: &str = "a closure is no halt: each wait is at most an hour, then one send goes as its trial, whose answer ends the closure or closes it again, and no verb opens it sooner";
 
 /// `daemon reset-tripwire` with no daemon running: the rails state
 /// persisted at `state` reset, or removed where it cannot be read. A

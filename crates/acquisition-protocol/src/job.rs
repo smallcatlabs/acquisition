@@ -262,7 +262,8 @@ pub enum FailureKind {
     /// Invariant 3: Cloudflare answered in GGG's place — the choke
     /// point's verdict (C129), and nothing else. Its answer closes every
     /// route (C216): this job is never sent again, and nothing is sent
-    /// until the closure ends by itself and one send goes as its trial.
+    /// while the closure stands: each wait is at most an hour, then one
+    /// send goes as its trial, whose answer ends it or closes it again.
     Blocked,
     /// GGG answered 403 or 503 without Cloudflare's signatures: an answer
     /// the daemon never retries, since one like it may be Cloudflare's

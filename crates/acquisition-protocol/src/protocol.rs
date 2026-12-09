@@ -611,8 +611,8 @@ pub enum Request {
         account: Option<String>,
     },
     DaemonStatus {},
-    /// Clear the live-test rails' trip, and nothing else: a closure
-    /// (C216) ends by itself, and a met ceiling stands for
+    /// Clear the live-test rails' trip, and nothing else: no verb ends a
+    /// closure (C216), and a met ceiling stands for
     /// the daemon's lifetime. After a trip, wait 360 s before clearing; a
     /// trip is evidence to read.
     ResetTripwire {},

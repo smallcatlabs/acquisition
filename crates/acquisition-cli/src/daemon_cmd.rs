@@ -192,8 +192,8 @@ pub(crate) fn rails_text(rails: &acquisition_protocol::status::RailsStatus, now:
 
 /// C216 (the ladder): each closure, as `daemon status`
 /// says it from the status's facts: its words ([`closure_words`]), then
-/// what to do, which is to wait, for it reopens by itself and no verb
-/// opens it sooner; a block's says its job is never to be sent again,
+/// what to do, which is to wait, for each wait is at most an hour, then
+/// its trial, and no verb opens it sooner; a block's says its job is never to be sent again,
 /// a run's to list the league again once it reopens; and one at the
 /// hour's cap says its waiting work no longer keeps the daemon up (C217).
 fn closures_text(closures: &[acquisition_protocol::status::Closure], now: i64) -> String {
@@ -202,7 +202,7 @@ fn closures_text(closures: &[acquisition_protocol::status::Closure], now: i64) -
     for closure in closures {
         out.push_str(&format!("CLOSED: {}\n", closure_words(closure, now)));
         out.push_str(
-            "        nothing to run: it reopens by itself, and no verb opens it sooner; work under it waits\n",
+            "        nothing to run: each wait is at most an hour, then one send goes as its trial, and no verb opens it sooner; work under it waits\n",
         );
         match closure.kind {
             ClosureKind::Block => out.push_str(
