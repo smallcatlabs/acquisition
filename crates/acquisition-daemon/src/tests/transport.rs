@@ -27,7 +27,8 @@
 //! behind a release ([`Reply::Held`]) keeps the hold through the body. A
 //! silent reply, before its headers or after them, holds nothing and
 //! never completes by itself: the choke point's deadline cuts it (C161),
-//! and a delayed one ([`Reply::Delayed`]) holds nothing while it waits.
+//! and a delayed one ([`Reply::Delayed`]) holds nothing while it waits,
+//! as a late one ([`Reply::Late`]) does before it answers whole.
 //!
 //! Every transport answers at [`BASE`]; a request to another origin is
 //! refused as a connect nothing answers would be, recorded nowhere.
@@ -114,6 +115,10 @@ pub(crate) enum Reply {
     /// then a body that never completes; holds nothing while it waits or
     /// after, so the park hook moves the clock to the wait's end.
     Delayed(Pending<'static, ()>, String),
+    /// The whole response as bytes once the wait (a sleep on a test clock)
+    /// ends; holds nothing while it waits, so the park hook moves the
+    /// clock to the wait's end, and holds its body as `Bytes` does after.
+    Late(Pending<'static, ()>, String),
 }
 
 /// A response as the mock writes it: the status, `extra_headers` (zero or
@@ -228,6 +233,16 @@ async fn answered(reply: Reply, head: bool, held: Held) -> Result<Answer, String
                 status,
                 headers,
                 body: Box::pin(std::future::pending()),
+            });
+        }
+        Reply::Late(wait, bytes) => {
+            drop(held);
+            wait.await;
+            let (status, headers, body) = read_response(&bytes, head)?;
+            return Ok(Answer {
+                status,
+                headers,
+                body: Box::pin(async move { body }),
             });
         }
         Reply::Delayed(wait, bytes) => {
@@ -346,6 +361,9 @@ pub(crate) enum Scripted {
     /// The response's head after the delay, slept on the transport's
     /// clock ([`scripted_on`]) holding nothing, then a silent body.
     Delayed(Duration, ScriptedResponse),
+    /// The whole response after the delay, slept on the transport's clock
+    /// holding nothing: an answer held open that is then given.
+    Late(Duration, ScriptedResponse),
 }
 
 impl From<ScriptedResponse> for Scripted {
@@ -493,7 +511,8 @@ fn scripted_with(
                 let (method, path) = match &step {
                     Scripted::Response(response)
                     | Scripted::SilentBody(response)
-                    | Scripted::Delayed(_, response) => (response.method, response.path),
+                    | Scripted::Delayed(_, response)
+                    | Scripted::Late(_, response) => (response.method, response.path),
                     Scripted::Silent(method, path) => (*method, *path),
                 };
                 ends.took();
@@ -515,6 +534,16 @@ fn scripted_with(
                             }
                             None => ends.fault(format!(
                                 "the script's delayed step on {method} {path} has no clock to sleep on"
+                            )),
+                        },
+                        Scripted::Late(after, response) => match &clock {
+                            Some(clock) => {
+                                let clock = clock.clone();
+                                let wait = Box::pin(async move { clock.sleep(after).await });
+                                Reply::Late(wait, response.bytes())
+                            }
+                            None => ends.fault(format!(
+                                "the script's late step on {method} {path} has no clock to sleep on"
                             )),
                         },
                     }

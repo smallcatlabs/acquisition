@@ -1288,6 +1288,9 @@ enum Quiet {
     /// Its head after this long on the door's clock, then a silent body
     /// (`Scripted::Delayed`).
     Delayed(Duration),
+    /// The whole answer after this long on the door's clock: a send held
+    /// open on the wire, then answered (`Scripted::Late`).
+    Late(Duration),
 }
 
 /// One step of a row, through the door, as a frontend takes it.
@@ -1306,6 +1309,9 @@ enum Step {
     /// The clock moves this long by the scenario's hand
     /// ([`Door::advance`]), every sleeper due waking.
     Advance(Duration),
+    /// The daemon has done all it can without time moving
+    /// ([`Door::settle`]): what an advance woke has gone as far as it can.
+    Settle,
     /// `Request::DaemonStatus {}`: its `rails.halted` carries these words,
     /// or is `None`.
     DaemonStatus { halted: Option<String> },
@@ -1324,10 +1330,14 @@ enum Step {
     /// is `None`, and whose `rails.closures` are `closed` as
     /// [`closed_of`] reads them; when halted or under a closure, a
     /// `fetch` submitted there stays waiting and its journal holds no
-    /// send; then finished.
+    /// send; then finished. With `other_lane`, the door beside is logged
+    /// in and faces one token answer, the rotated grant: a `whoami`
+    /// submitted there after the `fetch` lands, its refresh the one send
+    /// its journal holds, on the token's lane, which no closure is over.
     SecondLifetime {
         halted: Option<String>,
         closed: Vec<&'static str>,
+        other_lane: bool,
     },
 }
 
@@ -1654,9 +1664,11 @@ fn wire_rows() -> Vec<Row> {
             ..Row::default()
         },
         // C26: a re-queued job keeps its place; two queued together land
-        // in submission order, each with its own answer. C216: the trial
-        // goes alone in its closure's scope, the re-queued job, and the
-        // other only after its answer ended the closure.
+        // in submission order, each with its own answer. C216: the
+        // re-queued job goes as the trial, and the other after its answer
+        // ended the closure; the two share a lane, so the order shows no
+        // more than that (a trial alone across lanes is the row "a block's
+        // trial goes alone").
         Row {
             name: "dispatcher_requeue_preserves_fifo_job_identity".into(),
             script: vec![
@@ -1832,6 +1844,7 @@ fn wire_rows() -> Vec<Row> {
                 Step::SecondLifetime {
                     halted: None,
                     closed: vec!["block"],
+                    other_lane: false,
                 },
             ],
             jobs: vec![
@@ -1921,6 +1934,7 @@ fn wire_rows() -> Vec<Row> {
                     Step::SecondLifetime {
                         halted: None,
                         closed: vec![],
+                        other_lane: false,
                     },
                 ])
                 .collect(),
@@ -2820,6 +2834,7 @@ fn wire_rows() -> Vec<Row> {
             Step::SecondLifetime {
                 halted: None,
                 closed: vec!["run fetch"],
+                other_lane: false,
             },
         ],
         jobs: [five_failed(), vec![Job::probe(Done)]]
@@ -2916,10 +2931,68 @@ fn wire_rows() -> Vec<Row> {
             ..Row::default()
         });
     }
+    // C216: a block's trial goes alone over every route. Its answer held
+    // open on the wire twenty seconds, a send offered meanwhile on another
+    // lane, the token's (a `whoami`'s refresh), whose own closure there
+    // is none, waits for that answer; GGG's 200 ends the block, and only
+    // then does the token's send go, having waited the twenty seconds.
+    {
+        let (_, challenge, _, _) = cloudflare_blocks().into_iter().nth(1).unwrap();
+        let late = Duration::from_secs(20);
+        rows.push(Row {
+            name: "c216: a block's trial goes alone, a send on another lane waiting for its answer"
+                .into(),
+            script: vec![
+                ScriptedResponse::full("HEAD", "204 No Content", None, ""),
+                challenge,
+                ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["the trial"]}"#),
+                token_answer("200 OK", TOKEN_HEADERS, None),
+            ],
+            quiet: vec![(2, Quiet::Late(late))],
+            logged_in: true,
+            steps: vec![
+                Step::Send(vec![submit("fetch")]),
+                Step::Await(vec![(0, Failed)]),
+                Step::Send(vec![submit("fetch")]),
+                Step::Await(vec![(1, Waiting)]),
+                Step::Advance(crate::ladder::FLOOR),
+                Step::Settle,
+                Step::Send(vec![submit("whoami")]),
+                Step::Settle,
+                Step::Closed(vec!["block"]),
+                Step::Await(vec![(1, Done), (2, Done)]),
+                Step::Closed(vec![]),
+            ],
+            jobs: vec![
+                Job::fetch(Failed).fails(FailureKind::Blocked),
+                Job::probe(Done),
+                Job::fetch(Done).marker("the trial"),
+                Job::fetch(Done).kind("whoami"),
+            ],
+            journal: vec![
+                probe_sent(),
+                json!(["GET", "/fetch", 403, false, true, 0, "unclassified"]),
+                json!(["GET", "/fetch", 200, true, true, hold, null]),
+                json!([
+                    "POST",
+                    "/token",
+                    200,
+                    true,
+                    true,
+                    late.as_millis() as u64,
+                    null
+                ]),
+            ],
+            ..Row::default()
+        });
+    }
     // C216: a block's trial answered a 429 of GGG's own ends the block,
     // which opens every other lane, and closes its own lane, limited; a
-    // second lifetime reads the limited closure alone. The job re-queued
-    // (C26) goes as that closure's trial, and its 200 ends it.
+    // second lifetime reads the limited closure alone. A send on another
+    // lane, the token's (a `whoami`'s refresh), goes at once while the
+    // answering lane waits, in this lifetime and in the second. The job
+    // re-queued (C26) goes as the limited closure's trial, and its 200
+    // ends it.
     {
         let (_, challenge, _, _) = cloudflare_blocks().into_iter().nth(1).unwrap();
         rows.push(Row {
@@ -2928,8 +3001,10 @@ fn wire_rows() -> Vec<Row> {
                 ScriptedResponse::full("HEAD", "204 No Content", None, ""),
                 challenge,
                 ScriptedResponse::full("GET", "429 Too Many Requests", Some(0), "{}"),
+                token_answer("200 OK", TOKEN_HEADERS, None),
                 ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["after"]}"#),
             ],
+            logged_in: true,
             steps: vec![
                 Step::Send(vec![submit("fetch")]),
                 Step::Await(vec![(0, Failed)]),
@@ -2943,9 +3018,13 @@ fn wire_rows() -> Vec<Row> {
                     "REOPENED at 2000-01-01T00:01:00.000Z: every route, its trial answered 429",
                 ]),
                 Step::Closed(vec!["limited fetch"]),
+                Step::Send(vec![submit("whoami")]),
+                Step::Await(vec![(1, Waiting), (2, Done)]),
+                Step::Closed(vec!["limited fetch"]),
                 Step::SecondLifetime {
                     halted: None,
                     closed: vec!["limited fetch"],
+                    other_lane: true,
                 },
                 Step::Await(vec![(1, Done)]),
                 Step::Closed(vec![]),
@@ -2954,11 +3033,13 @@ fn wire_rows() -> Vec<Row> {
                 Job::fetch(Failed).fails(FailureKind::Blocked),
                 Job::probe(Done),
                 Job::fetch(Done).retries(1).marker("after"),
+                Job::fetch(Done).kind("whoami"),
             ],
             journal: vec![
                 probe_sent(),
                 json!(["GET", "/fetch", 403, false, true, 0, "unclassified"]),
                 json!(["GET", "/fetch", 429, false, true, hold, "unclassified"]),
+                json!(["POST", "/token", 200, true, true, 0, null]),
                 json!(["GET", "/fetch", 200, true, true, hold, null]),
             ],
             ..Row::default()
@@ -3142,6 +3223,7 @@ fn c158_the_wire_table_through_the_door() {
                     None => response.into(),
                     Some(Quiet::Silent) => Scripted::Silent(response.method, response.path),
                     Some(Quiet::Delayed(after)) => Scripted::Delayed(*after, response),
+                    Some(Quiet::Late(after)) => Scripted::Late(*after, response),
                 }
             })
             .collect();
@@ -3193,6 +3275,7 @@ fn c158_the_wire_table_through_the_door() {
                         assert!(matches!(answer, Response::Ack { .. }), "{name}: {answer:?}");
                     }
                     Step::Advance(by) => door.advance(by),
+                    Step::Settle => door.settle().await,
                     Step::DaemonStatus { halted } => {
                         let read = halted_of(door.request(Request::DaemonStatus {}).await);
                         assert_halted(&name, "this lifetime", read.as_deref(), halted.as_deref());
@@ -3230,9 +3313,18 @@ fn c158_the_wire_table_through_the_door() {
                         let read = closed_of(door.request(Request::DaemonStatus {}).await);
                         assert_eq!(read, routes, "{name}: the closed routes");
                     }
-                    Step::SecondLifetime { halted, closed } => {
+                    Step::SecondLifetime {
+                        halted,
+                        closed,
+                        other_lane,
+                    } => {
+                        let server = if other_lane {
+                            Server::Script(vec![token_answer("200 OK", TOKEN_HEADERS, None)])
+                        } else {
+                            Server::None
+                        };
                         let mut second = Door::open(
-                            Server::None,
+                            server,
                             door.clock(),
                             Arc::new(RecordingCredentialStore::default()),
                         )
@@ -3240,9 +3332,11 @@ fn c158_the_wire_table_through_the_door() {
                             state_path: state_path.clone(),
                             ..RailsConfig::default()
                         })
-                        .closures(closures.clone())
-                        .beside(&door)
-                        .await;
+                        .closures(closures.clone());
+                        if other_lane {
+                            second = second.sessions(logged_in_sessions());
+                        }
+                        let mut second = second.beside(&door).await;
                         let read = halted_of(second.request(Request::DaemonStatus {}).await);
                         let read_closed = closed_of(second.request(Request::DaemonStatus {}).await);
                         assert_eq!(read_closed, closed, "{name}: a second lifetime's closures");
@@ -3268,6 +3362,24 @@ fn c158_the_wire_table_through_the_door() {
                                 second.journal(),
                                 Vec::<Value>::new(),
                                 "{name}: a second lifetime under the closure sent"
+                            );
+                        }
+                        if other_lane {
+                            let id = second.submit("whoami", None).await;
+                            let (job, outcome) = second.await_terminal(id).await;
+                            assert_eq!(
+                                job.state,
+                                JobState::Done,
+                                "{name}: a second lifetime's send on another lane: {outcome:?}"
+                            );
+                            let sends = second.journal();
+                            assert_eq!(
+                                journal_projection(&sends)
+                                    .iter()
+                                    .map(|send| (send[0].clone(), send[1].clone(), send[2].clone()))
+                                    .collect::<Vec<_>>(),
+                                vec![(json!("POST"), json!("/token"), json!(200))],
+                                "{name}: a second lifetime's journal"
                             );
                         }
                         second.finish().await;
