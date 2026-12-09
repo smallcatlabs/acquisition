@@ -391,6 +391,14 @@ impl World {
         self.provider_dir(provider).join("rails.json")
     }
 
+    /// `<root>/<provider>/closures.json`: the stops GGG's answers caused,
+    /// each saying whether its trial is out (C217), beside the rails
+    /// state. Its format is the daemon's ladder's (`ladder.rs`), which
+    /// alone reads and writes it; no verb does.
+    pub fn closures_path(&self, provider: &str) -> PathBuf {
+        self.provider_dir(provider).join("closures.json")
+    }
+
     /// `<log base>/<id>/<provider>`: where this world's diagnostics for
     /// one provider live.
     pub fn log_dir(&self, provider: &str) -> PathBuf {
@@ -1286,12 +1294,9 @@ impl RailsState {
     }
 
     /// Write the state to `path`, or remove the file when it holds
-    /// nothing. The write is atomic: the whole text goes to a file beside
-    /// it, is flushed to disk, and is renamed over it, so a crash leaves
+    /// nothing. The write is atomic ([`replace_file`]), so a crash leaves
     /// the old state or the new, never a torn one the next daemon refuses
-    /// to start over (and the reset would remove, marks and all). A file
-    /// already there keeps its permissions: the new text takes them
-    /// before it is written, so a file its owner narrowed stays narrowed.
+    /// to start over (and the reset would remove, marks and all).
     pub fn write(&self, path: &Path) -> std::io::Result<()> {
         if self.holds_nothing() {
             return match std::fs::remove_file(path) {
@@ -1300,25 +1305,36 @@ impl RailsState {
             };
         }
         let text = serde_json::to_string(self).map_err(std::io::Error::other)?;
-        let mut partial = path.as_os_str().to_owned();
-        partial.push(".partial");
-        let partial = PathBuf::from(partial);
-        let written = (|| {
-            let mut file = std::fs::File::create(&partial)?;
-            match std::fs::metadata(path) {
-                Ok(held) => file.set_permissions(held.permissions())?,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(e),
-            }
-            file.write_all(text.as_bytes())?;
-            file.sync_all()?;
-            std::fs::rename(&partial, path)
-        })();
-        if written.is_err() {
-            let _ = std::fs::remove_file(&partial);
-        }
-        written
+        replace_file(path, &text)
     }
+}
+
+/// Write `text` as the whole of the file at `path`, atomically: it goes
+/// to a file beside it, is flushed to disk, and is renamed over it, so a
+/// crash leaves the old text or the new, never a torn one. A file already
+/// there keeps its permissions: the new text takes them before it is
+/// written, so a file its owner narrowed stays narrowed. The one write of
+/// the world's small state files: the rails state's and the daemon's
+/// closures' (`World::closures_path`).
+pub fn replace_file(path: &Path, text: &str) -> std::io::Result<()> {
+    let mut partial = path.as_os_str().to_owned();
+    partial.push(".partial");
+    let partial = PathBuf::from(partial);
+    let written = (|| {
+        let mut file = std::fs::File::create(&partial)?;
+        match std::fs::metadata(path) {
+            Ok(held) => file.set_permissions(held.permissions())?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
+        std::fs::rename(&partial, path)
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&partial);
+    }
+    written
 }
 
 #[cfg(test)]

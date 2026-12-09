@@ -34,6 +34,8 @@ pub(crate) mod gate;
 #[cfg(test)]
 #[path = "tests/generated.rs"]
 mod generated;
+#[allow(dead_code)]
+pub(crate) mod ladder;
 pub mod mockggg;
 pub mod provider;
 pub mod rails;

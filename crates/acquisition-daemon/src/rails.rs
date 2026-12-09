@@ -1082,7 +1082,7 @@ pub(crate) const UNREACHABLE_REMEDY: &str =
     "nothing more is sent this daemon lifetime; `acq daemon reset-tripwire` or a restart clears it";
 
 /// ISO 8601 UTC with milliseconds, without pulling in a date crate.
-fn iso_utc(at: SystemTime) -> String {
+pub(crate) fn iso_utc(at: SystemTime) -> String {
     let now = at.duration_since(UNIX_EPOCH).unwrap_or_default();
     let secs = now.as_secs();
     let millis = now.subsec_millis();
