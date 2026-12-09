@@ -9,7 +9,7 @@
 
 use super::session::{Destinations, SiteSession};
 use super::*;
-use crate::ladder::{Admit, Heard, Ladder, Ticket};
+use crate::ladder::{ASK_AGAIN, Admit, Heard, Hold, Ladder, Ticket};
 use crate::provider::Provider;
 
 // The seam's types are this file's alone in a production build, and the one
@@ -455,7 +455,12 @@ impl ChokePoint {
     /// on the wall clock, so a send parked in admission waits it out too.
     pub fn check(&self, route: &str) -> Result<(), Duration> {
         let wait = self.limiter.lock().unwrap().wait_for(route, self.now());
-        let wait = wait.max(self.ladder.wait(route).unwrap_or(Duration::ZERO));
+        // A trial out says no time: the send asks again.
+        let wait = wait.max(match self.ladder.hold(route) {
+            Some(Hold::Until(left)) => left,
+            Some(Hold::Trial) => ASK_AGAIN,
+            None => Duration::ZERO,
+        });
         if wait.is_zero() { Ok(()) } else { Err(wait) }
     }
 
@@ -484,7 +489,11 @@ impl ChokePoint {
     /// there, or now.
     fn estimated_from(&self, route: &str) -> (Instant, Duration) {
         let now = self.now();
-        let left = self.ladder.wait(route).unwrap_or(Duration::ZERO);
+        let left = match self.ladder.hold(route) {
+            Some(Hold::Until(left)) => left,
+            Some(Hold::Trial) => ASK_AGAIN,
+            None => Duration::ZERO,
+        };
         (now.checked_add(left).unwrap_or(now), left)
     }
 

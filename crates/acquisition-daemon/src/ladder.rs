@@ -319,6 +319,16 @@ impl Lane {
     }
 }
 
+/// What holds a send on a route, as a read ([`Ladder::hold`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Hold {
+    /// A closure over it has this long to run.
+    Until(Duration),
+    /// A closure's trial is out: nothing says when it is answered, nor
+    /// whether its answer ends the closure.
+    Trial,
+}
+
 /// [`Ladder::admit`]'s answer.
 #[derive(Debug)]
 pub(crate) enum Admit {
@@ -377,6 +387,16 @@ struct State {
 }
 
 impl State {
+    /// An end is at most the cap from now, whatever the wall clock did
+    /// since it was set: moved here once, at every read of an end, so a
+    /// clock set back holds a send no longer than the cap.
+    fn bound(&mut self, wall: SystemTime) {
+        let latest = wall_secs(wall).saturating_add(CAP.as_secs() as i64);
+        for closure in self.closures.values_mut() {
+            closure.until = closure.until.min(latest);
+        }
+    }
+
     fn exists(&self, kind: Kind, route: &str) -> bool {
         self.closures
             .values()
@@ -476,18 +496,15 @@ impl Ladder {
     /// does not start, and asks again.
     pub(crate) fn admit(self: &Arc<Self>, route: &str) -> Admit {
         let wall = self.clock.wall();
-        let latest = wall_secs(wall).saturating_add(CAP.as_secs() as i64);
         let mut guard = self.state.lock().unwrap();
         let s = &mut *guard;
+        s.bound(wall);
         let mut wait = Duration::ZERO;
         let mut trial_of = Vec::new();
         for (id, closure) in &mut s.closures {
             if !closure.over(route) {
                 continue;
             }
-            // An end is at most the cap from now, whatever the wall
-            // clock did since it was set.
-            closure.until = closure.until.min(latest);
             wait = wait.max(if closure.trial_out {
                 ASK_AGAIN
             } else {
@@ -624,24 +641,26 @@ impl Ladder {
         self.write_logged(s);
     }
 
-    /// How long a send on `route` would wait yet, for a pacing hint and
-    /// an estimate: `None` when no closure holds it, a trial due
-    /// included. Writes nothing; [`Ladder::admit`] decides.
-    pub(crate) fn wait(&self, route: &str) -> Option<Duration> {
+    /// What holds a send on `route` now, for a pacing hint and an
+    /// estimate: `None` when no closure does, a trial due included. The
+    /// longest closure still running, else a trial that is out. Writes no
+    /// file; [`Ladder::admit`] decides.
+    pub(crate) fn hold(&self, route: &str) -> Option<Hold> {
         let wall = self.clock.wall();
-        let s = self.state.lock().unwrap();
-        s.closures
-            .values()
-            .filter(|closure| closure.over(route))
-            .map(|closure| {
-                if closure.trial_out {
-                    ASK_AGAIN
-                } else {
-                    closure.left(wall).min(CAP)
-                }
-            })
+        let mut s = self.state.lock().unwrap();
+        s.bound(wall);
+        let over = || s.closures.values().filter(|closure| closure.over(route));
+        over()
+            .filter(|closure| !closure.trial_out)
+            .map(|closure| closure.left(wall))
             .max()
-            .filter(|wait| !wait.is_zero())
+            .filter(|left| !left.is_zero())
+            .map(Hold::Until)
+            .or_else(|| {
+                over()
+                    .any(|closure| closure.trial_out)
+                    .then_some(Hold::Trial)
+            })
     }
 
     /// The words of a closure over `route` that has not ended, if one
@@ -649,7 +668,8 @@ impl Ladder {
     /// ended refuses nothing: the next send there is its trial.
     pub(crate) fn standing(&self, route: &str) -> Option<String> {
         let wall = self.clock.wall();
-        let s = self.state.lock().unwrap();
+        let mut s = self.state.lock().unwrap();
+        s.bound(wall);
         s.closures
             .values()
             .filter(|closure| closure.over(route) && !closure.left(wall).is_zero())

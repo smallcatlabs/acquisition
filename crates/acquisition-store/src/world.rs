@@ -1299,7 +1299,8 @@ impl RailsState {
 
 /// Write `text` as the whole of the file at `path`, atomically: it goes
 /// to a file beside it, is flushed to disk, and is renamed over it, so a
-/// crash leaves the old text or the new, never a torn one. A file already
+/// crash leaves the old text or the new, never a torn one, and the new one
+/// once this returns: the directory is flushed after the rename. A file already
 /// there keeps its permissions: the new text takes them before it is
 /// written, so a file its owner narrowed stays narrowed. The one write of
 /// the world's small state files: the rails state's and the daemon's
@@ -1317,7 +1318,16 @@ pub fn replace_file(path: &Path, text: &str) -> std::io::Result<()> {
         }
         file.write_all(text.as_bytes())?;
         file.sync_all()?;
-        std::fs::rename(&partial, path)
+        std::fs::rename(&partial, path)?;
+        // The rename is on disk once its directory is: without this a
+        // power loss can bring the old text back after the write
+        // returned. Windows opens no directory to sync, and its rename
+        // is journalled.
+        #[cfg(unix)]
+        if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+            std::fs::File::open(dir)?.sync_all()?;
+        }
+        Ok(())
     })();
     if written.is_err() {
         let _ = std::fs::remove_file(&partial);

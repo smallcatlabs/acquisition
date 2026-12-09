@@ -313,18 +313,18 @@ fn a_trial_goes_alone_in_its_closures_scope() {
     send(&ladder, STASH, &limited(0));
     assert_eq!(waits(&ladder, STASH), secs(60));
     assert_eq!(waits(&ladder, LIST), secs(60));
-    assert_eq!(ladder.wait(LIST), Some(secs(60)));
+    assert_eq!(ladder.hold(LIST), Some(Hold::Until(secs(60))));
     assert!(!go(&ladder, CHARACTER).is_trial(), "another lane goes");
     clock.advance(secs(59));
     assert_eq!(waits(&ladder, STASH), secs(1));
     clock.advance(secs(1));
-    assert_eq!(ladder.wait(LIST), None, "a trial due holds no hint");
+    assert_eq!(ladder.hold(LIST), None, "a trial due holds nothing");
     let trial = go(&ladder, LIST);
     assert!(trial.is_trial());
     assert!(ladder.closures()[0].trial_out);
     assert_eq!(waits(&ladder, STASH), ASK_AGAIN, "nothing else of its lane");
     assert_eq!(waits(&ladder, LIST), ASK_AGAIN);
-    assert_eq!(ladder.wait(STASH), Some(ASK_AGAIN));
+    assert_eq!(ladder.hold(STASH), Some(Hold::Trial));
     assert!(!go(&ladder, CHARACTER).is_trial());
     ladder.answer(trial, &ok(), &stash_lane());
     assert_eq!(ladder.closures(), vec![]);
@@ -579,7 +579,8 @@ fn an_end_read_is_at_most_the_cap_from_now() {
     assert_eq!(waits(&ladder, STASH), CAP);
     assert_eq!(ladder.closures()[0].secs, 3600);
     // And in memory, where the wall clock is set back under a closure:
-    // the end is moved once, and does not follow each later ask.
+    // the end is moved once, at the read every send makes first, and
+    // counts down from there.
     let (ladder, clock) = fresh();
     send(&ladder, STASH, &block());
     ladder
@@ -590,10 +591,12 @@ fn an_end_read_is_at_most_the_cap_from_now() {
         .get_mut(&0)
         .unwrap()
         .until += 86_400;
-    assert_eq!(waits(&ladder, STASH), CAP);
+    assert_eq!(ladder.hold(STASH), Some(Hold::Until(CAP)));
     clock.advance(secs(600));
+    assert_eq!(ladder.hold(STASH), Some(Hold::Until(secs(3000))));
     assert_eq!(waits(&ladder, STASH), secs(3000));
     clock.advance(secs(3000));
+    assert_eq!(ladder.hold(STASH), None);
     assert!(go(&ladder, STASH).is_trial());
 }
 

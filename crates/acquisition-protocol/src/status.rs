@@ -78,7 +78,9 @@ pub struct Closure {
     pub secs: u64,
     /// When one send goes as its trial.
     pub until: i64,
-    /// Its trial has started and is not answered yet.
+    /// Its trial has started and is not answered yet. Read as false from
+    /// a status that leaves it out.
+    #[serde(default)]
     pub trial_out: bool,
 }
 

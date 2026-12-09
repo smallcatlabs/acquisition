@@ -147,12 +147,21 @@ impl Daemon {
             let mut notes = notes;
             let mut eta_seconds = eta_seconds;
             for endpoint in &endpoints {
-                if let Some(left) = self.choke.ladder().wait(endpoint) {
-                    eta_seconds = None;
-                    notes.push(format!(
-                        "{endpoint} is closed after GGG's answers for another {}s; then one job goes as the trial",
-                        left.as_secs()
-                    ));
+                match self.choke.ladder().hold(endpoint) {
+                    Some(crate::ladder::Hold::Until(left)) => {
+                        eta_seconds = None;
+                        notes.push(format!(
+                            "{endpoint} is closed after GGG's answers for another {}s; then one job goes as the trial",
+                            left.as_secs()
+                        ));
+                    }
+                    Some(crate::ladder::Hold::Trial) => {
+                        eta_seconds = None;
+                        notes.push(format!(
+                            "{endpoint} is closed after GGG's answers and its trial is on the wire; that answer reopens it or closes it again, and nothing says when"
+                        ));
+                    }
+                    None => {}
                 }
             }
             out.push(QuoteScope {
