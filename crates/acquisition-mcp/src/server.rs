@@ -923,7 +923,7 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "One job's state, ETA and retries, and its times (`submitted_at`, `started_at`, `finished_at`, each absent until it happens, its age in words beside it). A waiting job with a large ETA is GGG's pace or a closure GGG's answers made, not a hang (a closure lasts up to an hour and ends by itself). Observes only: a finished job, or any job with no daemon running, is answered from the ledger on disk (`describe` with names [\"daemon\"]; [\"ages\"] for an age's words)."
+        description = "One job's state, ETA and retries, and its times (`submitted_at`, `started_at`, `finished_at`, each absent until it happens, its age in words beside it). A waiting job with a large ETA is GGG's pace or a closure (a Cloudflare block, a 429, or five sends in a row that failed), not a hang (a closure lasts up to an hour and ends by itself). Observes only: a finished job, or any job with no daemon running, is answered from the ledger on disk (`describe` with names [\"daemon\"]; [\"ages\"] for an age's words)."
     )]
     async fn job_status(&self, Parameters(p): Parameters<Args<JobParams>>) -> Told {
         let p = match p.read() {

@@ -428,9 +428,10 @@ summary.")]
         state: ListState,
     },
     /// One job's state and ETA, and when it was submitted, started and
-    /// finished, as ages. A large ETA is GGG's pace or a closure GGG's
-    /// answers made, not a hang: a closure lasts up to an hour and ends by
-    /// itself (`acq daemon status` lists each). A finished job
+    /// finished, as ages. A large ETA is GGG's pace or a closure (a
+    /// Cloudflare block, a 429, or five sends in a row that failed), not a
+    /// hang: a closure lasts up to an hour and ends by itself (`acq daemon
+    /// status` lists each). A finished job
     /// is answered from disk while retention keeps it, whichever daemon
     /// ran it. With no daemon running, the job as the ledger on disk
     /// records it (never spawns).
@@ -997,8 +998,8 @@ pub(crate) enum DaemonCmd {
     /// (its canonical store root), uptime, the idle exit it was started with, connections, queue
     /// counts, policies learned since this daemon started, the socket,
     /// log and journal paths, the rails state (its sends since this
-    /// daemon started), each closure GGG's answers made (`CLOSED`, its
-    /// kind, its routes or every route, since when, how long, until when
+    /// daemon started), each closure (`CLOSED`: a Cloudflare block, a
+    /// 429, or five sends in a row that failed; its kind, its routes or every route, since when, how long, until when
     /// or that its trial is out; `--json`: `rails.closures`), each of
     /// which ends by itself, keyring health, and a `STOPPING` line once the
     /// daemon has begun to exit (`--json`: `rails.stopping`): it sends
@@ -1047,8 +1048,8 @@ pub(crate) enum DaemonCmd {
     /// (else empty).
     Stop,
     /// Clear the live-test tripwire's trip, and nothing else. A closure
-    /// GGG's answers made (a Cloudflare block, a 429, a run of failed
-    /// answers), which `daemon status` lists, is no halt: it ends by
+    /// (a Cloudflare block, a 429, or five sends in a row that failed),
+    /// which `daemon status` lists, is no halt: it ends by
     /// itself and no verb opens it sooner. A met send ceiling is not
     /// cleared: it belongs to the daemon's lifetime, and only a new
     /// daemon counts from zero again. After a trip, wait 360 s before

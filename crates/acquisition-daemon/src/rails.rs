@@ -4,8 +4,8 @@
 //!
 //! The rails never add a send and never delay a halt; they only refuse or
 //! record. `ChokePoint` consults them immediately before acquiring any gate
-//! permit and reports every completed exchange to them afterward. A stop
-//! GGG's answers cause is no halt of theirs: it is a closure, the ladder's
+//! permit and reports every completed exchange to them afterward. A
+//! closure is no halt of theirs: it is the ladder's
 //! (`ladder.rs`, C216), which ends by itself.
 //!
 //! - **Tripwire** (`ACQ_TRIPWIRE=1`, ladder-only): the first landed 429 on

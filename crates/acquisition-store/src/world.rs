@@ -391,7 +391,7 @@ impl World {
         self.provider_dir(provider).join("rails.json")
     }
 
-    /// `<root>/<provider>/closures.json`: the stops GGG's answers caused,
+    /// `<root>/<provider>/closures.json`: the closures,
     /// each saying whether its trial is out (C217), beside the rails
     /// state. Its format is the daemon's ladder's (`ladder.rs`), which
     /// alone reads and writes it; no verb does.

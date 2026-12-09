@@ -140,7 +140,7 @@ const STOPPING: &str = "STOPPING: this daemon has begun to exit; it sends nothin
 /// limiter and the count are never persisted, while the journal beside
 /// them spans lifetimes), and the journal; then, when the daemon has
 /// begun to exit (C133), that it is stopping, a line of its own before
-/// any other; then each closure GGG's answers made (C216, the ladder),
+/// any other; then each closure (C216, the ladder),
 /// and a halt (the trip or the ceiling) with its cause and what clears
 /// it. A journal that was not written is named by its path, the status's
 /// own field, before the daemon's words of why, which name none (C152).
@@ -190,7 +190,7 @@ pub(crate) fn rails_text(rails: &acquisition_protocol::status::RailsStatus, now:
     out
 }
 
-/// C216 (the ladder): each closure GGG's answers made, as `daemon status`
+/// C216 (the ladder): each closure, as `daemon status`
 /// says it from the status's facts: its words ([`closure_words`]), then
 /// what to do, which is to wait, for it reopens by itself and no verb
 /// opens it sooner; a block's says its job is never to be sent again,

@@ -5593,7 +5593,9 @@ fn a_plan_says_not_signed_in_only_where_the_daemon_refused_the_session() {
 
     // a closed route, staged in the world's closures file (C216, the
     // ladder) before the next daemon starts: its request has no time,
-    // said paused and not unlearned
+    // said paused and not unlearned. The closure is a run's, five sends
+    // that failed with no answer of GGG's needed, so the words name no
+    // answer of GGG's as its cause.
     let now = harness::now();
     let id = harness::indexed_id(&base, "Alice");
     std::fs::write(
@@ -5610,8 +5612,8 @@ fn a_plan_says_not_signed_in_only_where_the_daemon_refused_the_session() {
         "GET plan?<a closed route>",
         &paused,
         &[
-            "The timing of 1 request is not known: GGG",
-            "paused its kind of request",
+            "The timing of 1 request is not known: its kind of request is paused",
+            "a closure: a Cloudflare block, a 429, or five sends in a row that failed",
             ">Apply</button>",
         ],
     );

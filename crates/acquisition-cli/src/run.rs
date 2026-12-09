@@ -916,11 +916,10 @@ pub(crate) fn character_params(realm: Realm, name: &str) -> serde_json::Value {
     json!({ "realm": realm, "name": name })
 }
 
-/// What `daemon reset-tripwire` says of the closures GGG's answers made
-/// (C216, the ladder), on either path: the reset leaves them, for a
-/// closure is no halt and no verb ends one.
-const CLOSURES_STAND: &str =
-    "a closure GGG's answers made is no halt: it ends by itself, and no verb opens it sooner";
+/// What `daemon reset-tripwire` says of the closures (C216, the ladder),
+/// on either path: the reset leaves them, for a closure is no halt and no
+/// verb ends one.
+const CLOSURES_STAND: &str = "a closure is no halt: it ends by itself, and no verb opens it sooner";
 
 /// `daemon reset-tripwire` with no daemon running: the rails state
 /// persisted at `state` reset, or removed where it cannot be read. A

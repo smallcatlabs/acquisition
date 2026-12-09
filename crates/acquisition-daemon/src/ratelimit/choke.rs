@@ -226,7 +226,7 @@ pub struct ChokePoint {
     sends: Mutex<VecDeque<SentAt>>,
     clock: Arc<dyn Clock>,
     rails: Arc<Rails>,
-    /// C216: the closures GGG's answers made. A send starts only at its
+    /// C216: the closures. A send starts only at its
     /// admission ([`Ladder::admit`]), the last step of `acquire_send` and
     /// `acquire_head`, and every completed exchange answers its ticket.
     ladder: Arc<Ladder>,

@@ -1260,7 +1260,7 @@ impl Builder {
         self
     }
 
-    /// The closures GGG's answers made (C216, C217): `run` opens them over
+    /// The closures (C216, C217): `run` opens them over
     /// the world's file; in memory by default.
     fn ladder(mut self, ladder: Arc<crate::ladder::Ladder>) -> Builder {
         self.ladder = Some(ladder);

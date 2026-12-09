@@ -4576,7 +4576,7 @@ fn left_out(planned: &acquisition_verbs::Planned) -> Vec<String> {
 /// largest known one is the time for every request whose timing is known; a
 /// scope with none is counted as not yet known while its route's policy is
 /// unlearned, and as paused while its route is closed (a failed probe, or a
-/// closure GGG's answers made, C216). Only a quote the daemon refused for want
+/// closure, C216). Only a quote the daemon refused for want
 /// of a session says "not signed in": no daemon, a timeout or another miss
 /// observed no session and says nothing of one.
 fn quote_words(planned: &acquisition_verbs::Planned, now: i64) -> String {
@@ -4663,7 +4663,7 @@ fn quote_words(planned: &acquisition_verbs::Planned, now: i64) -> String {
     }
     if paused > 0 {
         said.push(format!(
-            "{}{} is not known: GGG's answers have paused {} kind of request, and the daemon tries again after a wait",
+            "{}{} is not known: {} kind of request is paused (by a failed probe, or by a closure: a Cloudflare block, a 429, or five sends in a row that failed), and the daemon tries again after a wait",
             lead(&said),
             plural(paused, "request", "requests"),
             if paused == 1 { "its" } else { "their" }
@@ -5219,8 +5219,8 @@ fn live_counts(listed: &acquisition_verbs::jobs::Listed) -> String {
     out
 }
 
-/// The daemon's halts in prose: a halt, each closure GGG's answers made
-/// (C216, the ladder), and a session it cannot renew; nothing of its
+/// The daemon's halts in prose: a halt, each closure (C216, the
+/// ladder), and a session it cannot renew; nothing of its
 /// tripwire, its sends or its journal.
 fn rails_words(rails: &acquisition_protocol::status::RailsStatus, now: i64) -> String {
     let mut out = String::new();

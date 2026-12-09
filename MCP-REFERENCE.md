@@ -67,7 +67,7 @@ A finished job's outcome — payload or error — with its job_id, account and t
 
 ### `job_status`
 
-One job's state, ETA and retries, and its times (`submitted_at`, `started_at`, `finished_at`, each absent until it happens, its age in words beside it). A waiting job with a large ETA is GGG's pace or a closure GGG's answers made, not a hang (a closure lasts up to an hour and ends by itself). Observes only: a finished job, or any job with no daemon running, is answered from the ledger on disk (`describe` with names ["daemon"]; ["ages"] for an age's words).
+One job's state, ETA and retries, and its times (`submitted_at`, `started_at`, `finished_at`, each absent until it happens, its age in words beside it). A waiting job with a large ETA is GGG's pace or a closure (a Cloudflare block, a 429, or five sends in a row that failed), not a hang (a closure lasts up to an hour and ends by itself). Observes only: a finished job, or any job with no daemon running, is answered from the ledger on disk (`describe` with names ["daemon"]; ["ages"] for an age's words).
 
 - `id` (integer, required) — The job id, as returned by submit_job.
 

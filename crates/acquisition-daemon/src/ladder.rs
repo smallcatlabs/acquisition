@@ -1,4 +1,5 @@
-//! The ladder: every stop GGG's answers cause, as closures made, held and
+//! The ladder: every closure (a Cloudflare block, a 429 or a reported
+//! restriction, or five sends in a row that failed), made, held and
 //! ended by one type under one lock (C216), and their file (C217).
 //!
 //! A closure has a kind, the routes it is over (none: every route), an
@@ -27,7 +28,7 @@
 //! fails does not start. An answer's write that fails is logged, and
 //! memory stands. At a start, a closure whose trial the file holds out
 //! stands again as long, from then; a file that cannot be read is logged
-//! and read as holding none. A lane's run of failed answers (C190) is in
+//! and read as holding none. A lane's run of failed sends (C190) is in
 //! memory, the lifetime's.
 //!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
@@ -42,7 +43,8 @@ use serde::{Deserialize, Serialize};
 use crate::rails::iso_utc;
 use crate::ratelimit::Clock;
 
-/// C190: the failed answers in a row that close a lane.
+/// C190: the sends in a row that failed, answered as failed or not at
+/// all, that close a lane.
 pub(crate) const RUN_TO_CLOSE: u32 = 5;
 /// C216: what a closure's first length adds to what its answer asked.
 pub(crate) const FLOOR: Duration = Duration::from_secs(60);
@@ -65,7 +67,8 @@ pub(crate) enum Kind {
     Block,
     /// A 429 of GGG's own, or a report of a restriction. Over its lane.
     Limited,
-    /// Five failed answers in a row (C190). Over its lane.
+    /// Five sends in a row that failed, answered as failed or not at all
+    /// (C190). Over its lane.
     Run,
 }
 
@@ -379,7 +382,7 @@ struct State {
     /// The closures, by an id of this lifetime's.
     closures: BTreeMap<u64, Closure>,
     next_id: u64,
-    /// C190: per lane key, the failed answers in a row. The lifetime's.
+    /// C190: per lane key, the sends in a row that failed. The lifetime's.
     runs: HashMap<String, u32>,
     /// What nobody has logged yet, in order: each closure made, closed
     /// again or ended, and each read or write of the file that failed.

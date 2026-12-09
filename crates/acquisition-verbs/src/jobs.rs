@@ -43,7 +43,7 @@ pub struct ChildTally {
 
 /// One reading of a job being waited for, for a frontend's progress
 /// line: the job, and for a parent that runs its children's tally (C23);
-/// and the closures GGG's answers made that can hold it (C216, the
+/// and the closures that can hold it (C216, the
 /// ladder: a block's over every route, a lane's over its routes), from
 /// the daemon's status, the one place a closure is a fact.
 #[derive(Clone, Debug)]

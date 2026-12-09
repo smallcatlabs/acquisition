@@ -709,12 +709,12 @@ fn c24_the_offline_reset_clears_the_trip_alone_and_keeps_the_dead_grant_marks() 
         &["daemon", "reset-tripwire"],
         &[
             "cleared the trip persisted in ",
-            ", and nothing else: a closure GGG's answers made is no halt: it ends by itself, and no verb opens it sooner",
+            ", and nothing else: a closure is no halt: it ends by itself, and no verb opens it sooner",
         ],
     );
     t.run(
         &["daemon", "reset-tripwire"],
-        &["no trip is persisted: nothing cleared; a closure GGG's answers made is no halt"],
+        &["no trip is persisted: nothing cleared; a closure is no halt"],
     );
     std::fs::write(&current, "{corrupt").unwrap();
     let said = t.run(
@@ -1003,7 +1003,7 @@ fn a_ceiling_halt_is_advised_as_the_lifetimes_and_a_trip_as_a_reset() {
         &["daemon", "reset-tripwire"],
         &[
             "the tripwire's trip cleared, and nothing else",
-            "a closure GGG's answers made is no halt: it ends by itself, and no verb opens it sooner",
+            "a closure is no halt: it ends by itself, and no verb opens it sooner",
             "a met send ceiling only a new daemon lifts",
         ],
     );

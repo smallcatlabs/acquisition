@@ -38,7 +38,7 @@ pub struct RailsStatus {
     /// that prints or redacts the journal's location reads this, never
     /// `journal`'s words.
     pub journal_path: Option<String>,
-    /// C216: the closures GGG's answers made, each its kind, its routes,
+    /// C216: the closures, each its kind, its routes,
     /// when it last closed, how long, until when, and whether its trial
     /// is out. Additive: absent from a status that holds none, and read
     /// as none from a daemon that never sends it.
@@ -56,7 +56,8 @@ pub enum ClosureKind {
     /// A 429 of GGG's own, or a report of a restriction: over its lane,
     /// and ended by a 2xx that reports none.
     Limited,
-    /// Five failed answers in a row on a lane (C190): over its lane, and
+    /// Five sends in a row on a lane that failed, answered as failed or
+    /// not at all (C190): over its lane, and
     /// ended by a 2xx.
     Run,
 }

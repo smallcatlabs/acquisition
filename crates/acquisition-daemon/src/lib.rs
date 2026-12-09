@@ -1,7 +1,7 @@
 //! The daemon of the Acquisition Rust rewrite, as its own artifact (C1,
 //! C82; the binary is `acqd`, `main.rs`): the header-driven rate limiter
 //! and its choke point (`ratelimit.rs` with its children under `ratelimit/`,
-//! `gate.rs`), the ladder of closures GGG's answers make (`ladder.rs`), the
+//! `gate.rs`), the ladder of closures (`ladder.rs`), the
 //! live-test rails and the send journal (`rails.rs`), the OAuth client mechanics (`auth.rs`), the provider (`provider.rs`),
 //! the mock provider (`mockggg.rs`), the daemon's own executable identified
 //! and hashed at startup (`artifact.rs`, C84), and the daemon itself

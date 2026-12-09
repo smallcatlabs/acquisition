@@ -2,7 +2,7 @@
 
 $ acq daemon reset-tripwire
 # holds "the tripwire's trip cleared, and nothing else"
-# holds "a closure GGG's answers made is no halt: it ends by itself, and no verb opens it sooner"
+# holds "a closure is no halt: it ends by itself, and no verb opens it sooner"
 # holds "a met send ceiling only a new daemon lifts"
 --- stdout
-the tripwire's trip cleared, and nothing else: a closure GGG's answers made is no halt: it ends by itself, and no verb opens it sooner; a met send ceiling only a new daemon lifts
+the tripwire's trip cleared, and nothing else: a closure is no halt: it ends by itself, and no verb opens it sooner; a met send ceiling only a new daemon lifts

@@ -370,7 +370,7 @@ pub struct Quote {
     /// of it resolved to one (the same rules as `Submit`'s `account`).
     pub account: Option<String>,
     /// The halt in force, if any: the live-test rails' trip or ceiling. A
-    /// closure GGG's answers made (C216) is no halt: it is a wait, in the
+    /// closure (C216) is no halt: it is a wait, in the
     /// scopes' estimates and notes. Nothing sends until `reset-tripwire`
     /// (a met ceiling, until the next daemon), so every estimate below is
     /// a floor.
@@ -611,8 +611,8 @@ pub enum Request {
         account: Option<String>,
     },
     DaemonStatus {},
-    /// Clear the live-test rails' trip, and nothing else: a closure GGG's
-    /// answers made (C216) ends by itself, and a met ceiling stands for
+    /// Clear the live-test rails' trip, and nothing else: a closure
+    /// (C216) ends by itself, and a met ceiling stands for
     /// the daemon's lifetime. After a trip, wait 360 s before clearing; a
     /// trip is evidence to read.
     ResetTripwire {},
