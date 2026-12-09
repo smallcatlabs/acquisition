@@ -4576,7 +4576,7 @@ fn left_out(planned: &acquisition_verbs::Planned) -> Vec<String> {
 /// largest known one is the time for every request whose timing is known; a
 /// scope with none is counted as not yet known while its route's policy is
 /// unlearned, and as paused while its route is closed (a failed probe, or a
-/// run of invalid answers, C190). Only a quote the daemon refused for want
+/// closure GGG's answers made, C216). Only a quote the daemon refused for want
 /// of a session says "not signed in": no daemon, a timeout or another miss
 /// observed no session and says nothing of one.
 fn quote_words(planned: &acquisition_verbs::Planned, now: i64) -> String {
@@ -4626,8 +4626,8 @@ fn quote_words(planned: &acquisition_verbs::Planned, now: i64) -> String {
     let untimed = |unlearned: bool| {
         requests(&mut quote.scopes.iter().filter(|s| {
             // The daemon's note says a closure in these words, a failed
-            // probe's and a run's alike; a closed route may be unlearned
-            // too, and its closure is what holds it.
+            // probe's and the ladder's alike; a closed route may be
+            // unlearned too, and its closure is what holds it.
             let closed = s.notes.iter().any(|note| note.contains(" closed "));
             s.eta_seconds.is_none() && closed != unlearned
         }))
@@ -4923,7 +4923,7 @@ fn failure_words(kind: Option<acquisition_protocol::job::FailureKind>) -> &'stat
             "GGG asked to slow down until the job ran out of tries. The same request can go again once that wait has passed."
         }
         Some(FailureKind::Blocked) => {
-            "Cloudflare answered in GGG's place. Nothing is sent again, this or anything like it, until a person has looked and cleared it."
+            "Cloudflare answered in GGG's place. This request is never sent again, and nothing at all is sent until that stop ends by itself, within the hour; no one can end it sooner."
         }
         Some(FailureKind::NotRetried) => {
             "GGG refused it, and a refusal like this is never tried again: a person looks first. One that names the sign-in asks for signing in again."
@@ -5219,9 +5219,9 @@ fn live_counts(listed: &acquisition_verbs::jobs::Listed) -> String {
     out
 }
 
-/// The daemon's halts in prose: a halt, each closed route,
-/// and a session it cannot renew; nothing of its tripwire, its sends or
-/// its journal.
+/// The daemon's halts in prose: a halt, each closure GGG's answers made
+/// (C216, the ladder), and a session it cannot renew; nothing of its
+/// tripwire, its sends or its journal.
 fn rails_words(rails: &acquisition_protocol::status::RailsStatus, now: i64) -> String {
     let mut out = String::new();
     if let Some(cause) = &rails.halted {
@@ -5231,54 +5231,10 @@ fn rails_words(rails: &acquisition_protocol::status::RailsStatus, now: i64) -> S
         ));
     }
     for closure in &rails.closures {
-        // An every-route closure names no route: it holds every request.
-        let routes = if closure.routes.is_empty() {
-            vec![String::new()]
-        } else {
-            closure.routes.clone()
-        };
-        for route in &routes {
-            let (what, account) = match route.split_once('@') {
-                Some((what, account)) => (what, Some(account)),
-                None => (route.as_str(), None),
-            };
-            let what = match what {
-                "" => "Every request",
-                "stash" => "Fetching tabs",
-                "stash-list" => "Listing stash tabs",
-                "character" => "Fetching characters",
-                "character-list" => "Listing characters",
-                "league" | "leagues" => "Fetching the league list",
-                "profile" => "Fetching the profile",
-                _ => "A kind of request",
-            };
-            let trial = if closure.until > now {
-                format!(
-                    "One waiting job tries again in ~{}",
-                    span(closure.until - now)
-                )
-            } else {
-                "The next job of it tries again".to_string()
-            };
-            let cap = if closure.secs >= 3600 {
-                " It waits its longest now, an hour between tries; one that keeps failing may mean GGG's API changed, and a newer Acquisition may know it."
-            } else {
-                ""
-            };
-            let cause = match closure.kind {
-                acquisition_protocol::status::ClosureKind::Block => {
-                    "Cloudflare answered in GGG's place"
-                }
-                acquisition_protocol::status::ClosureKind::Limited => "GGG limited it",
-                acquisition_protocol::status::ClosureKind::Run => {
-                    "GGG answered five requests in a row as failed"
-                }
-            };
-            out.push_str(&format!(
-                "<p class=\"halt\">{what}{} is paused: {cause}. {trial}; until then every such request waits, whatever its league. Once it reopens, list the league again: what was fetched just before may be older than GGG's.{cap}</p>\n",
-                esc(&account.map(|a| format!(" for {a}")).unwrap_or_default()),
-            ));
-        }
+        out.push_str(&format!(
+            "<p class=\"halt\">{}</p>\n",
+            esc(&closure_words(closure, now))
+        ));
     }
     if let Some(failed) = &rails.refresh_failed {
         out.push_str(&format!(
@@ -5287,6 +5243,93 @@ fn rails_words(rails: &acquisition_protocol::status::RailsStatus, now: i64) -> S
         ));
     }
     out
+}
+
+/// One closure in the page's words (C216): what it pauses, what made it,
+/// when its trial goes or that it is out, and that it ends by itself; a
+/// run's adds to list the league again, and one at the hour's cap that
+/// its waiting work no longer keeps the daemon running.
+fn closure_words(closure: &acquisition_protocol::status::Closure, now: i64) -> String {
+    use acquisition_protocol::status::ClosureKind;
+    let what = |route: &str| {
+        let (what, account) = match route.split_once('@') {
+            Some((what, account)) => (what, Some(account)),
+            None => (route, None),
+        };
+        let what = match what {
+            "stash" => "fetching tabs",
+            "stash-list" => "listing stash tabs",
+            "character" => "fetching characters",
+            "character-list" => "listing characters",
+            "league" | "leagues" => "fetching the league list",
+            "profile" => "fetching the profile",
+            _ => "a kind of request",
+        };
+        match account {
+            Some(account) => format!("{what} for {account}"),
+            None => what.to_string(),
+        }
+    };
+    let mut whats: Vec<String> = closure.routes.iter().map(|route| what(route)).collect();
+    whats.dedup();
+    let (paused, waits) = match whats.as_slice() {
+        [] => (
+            "Every request is paused".to_string(),
+            "until then nothing is sent",
+        ),
+        [one] => (
+            format!("{} is paused", capitalised(one)),
+            "until then every such request waits, whatever its league",
+        ),
+        [rest @ .., last] => (
+            format!("{} and {last} are paused", capitalised(&rest.join(", "))),
+            "until then every such request waits, whatever its league",
+        ),
+    };
+    let cause = match closure.kind {
+        ClosureKind::Block => "Cloudflare answered in GGG's place",
+        ClosureKind::Limited => "GGG asked to slow down",
+        ClosureKind::Run => "GGG answered five requests in a row as failed",
+    };
+    let trial = if closure.trial_out {
+        "One request is out now as its trial, and its answer reopens it or pauses it again"
+            .to_string()
+    } else if closure.until > now {
+        format!(
+            "One waiting job tries again in ~{}",
+            span(closure.until - now)
+        )
+    } else {
+        "The next job of it tries again".to_string()
+    };
+    let relist = match closure.kind {
+        ClosureKind::Run => {
+            " Once it reopens, list the league again: what was fetched just before may be older than GGG's."
+        }
+        ClosureKind::Block | ClosureKind::Limited => "",
+    };
+    let cap = if closure.secs >= 3600 {
+        " It waits its longest now, an hour between tries, and work waiting on it no longer keeps the daemon running."
+    } else {
+        ""
+    };
+    let failing = if closure.secs >= 3600 && closure.kind == ClosureKind::Run {
+        " One that keeps failing may mean GGG's API changed, and a newer Acquisition may know it."
+    } else {
+        ""
+    };
+    format!(
+        "{paused}: {cause}. {trial}; {waits}. It reopens by itself, and nothing here opens it sooner.{relist}{cap}{failing}"
+    )
+}
+
+/// `text` with its first letter in capitals.
+fn capitalised(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
 }
 
 // ---- the language (`describe`) ------------------------------------------------------------------
@@ -5610,5 +5653,52 @@ mod tests {
         let said = fetch_words(&reason);
         assert!(!said.contains("more"), "{said}");
         assert!(said.contains("differs"), "{said}");
+    }
+
+    /// C216 (the ladder): a closure's paragraph says its trial from the
+    /// status's facts: out, when it goes, or due with the next job; a
+    /// block pauses every request and a lane's names its kinds of request
+    /// and account. The jobs page's golden (`web/jobs_halted`) holds a
+    /// block's and a run's at the cap as served; this holds the trial out,
+    /// which no world on disk can stage, and the due trial.
+    #[test]
+    fn c216_a_closures_paragraph_says_its_trial_from_its_facts() {
+        use acquisition_protocol::status::{Closure, ClosureKind};
+        let closure = Closure {
+            kind: ClosureKind::Limited,
+            routes: vec!["stash@u-a".into(), "stash-list@u-a".into()],
+            since: 1_800_000_000,
+            secs: 120,
+            until: 1_800_000_120,
+            trial_out: true,
+        };
+        let out = closure_words(&closure, 1_800_000_200);
+        assert!(
+            out.starts_with("Fetching tabs for u-a and listing stash tabs for u-a are paused: GGG asked to slow down.")
+                && out.contains("One request is out now as its trial")
+                && out.contains("It reopens by itself"),
+            "{out}"
+        );
+        let due = closure_words(
+            &Closure {
+                trial_out: false,
+                ..closure.clone()
+            },
+            1_800_000_200,
+        );
+        assert!(due.contains("The next job of it tries again"), "{due}");
+        let block = closure_words(
+            &Closure {
+                kind: ClosureKind::Block,
+                routes: Vec::new(),
+                trial_out: false,
+                ..closure
+            },
+            1_800_000_080,
+        );
+        assert!(
+            block.starts_with("Every request is paused") && block.contains("in ~40s"),
+            "{block}"
+        );
     }
 }

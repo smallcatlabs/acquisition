@@ -428,8 +428,9 @@ summary.")]
         state: ListState,
     },
     /// One job's state and ETA, and when it was submitted, started and
-    /// finished, as ages. A large ETA is the limiter holding, not a
-    /// hang: holds can reach 300 s plus the timing bucket. A finished job
+    /// finished, as ages. A large ETA is GGG's pace or a closure GGG's
+    /// answers made, not a hang: a closure lasts up to an hour and ends by
+    /// itself (`acq daemon status` lists each). A finished job
     /// is answered from disk while retention keeps it, whichever daemon
     /// ran it. With no daemon running, the job as the ledger on disk
     /// records it (never spawns).
@@ -443,8 +444,9 @@ summary.")]
     /// says its `kind` — not_found (GGG has nothing there: the listing
     /// that names it is fetched again), upstream (GGG's answer could not
     /// be used: the same job, later), rate_limited (the same job once the
-    /// hold has passed), blocked (Cloudflare in GGG's place: submit
-    /// nothing again), not_retried (GGG's 403 or 503: a person looks
+    /// closure its 429 made has ended), blocked (Cloudflare in GGG's
+    /// place: never submit it again; every route waits until the closure
+    /// ends by itself), not_retried (GGG's 403 or 503: a person looks
     /// before anything like it is sent again),
     /// not_recorded (what it fetched is kept with the result), children
     /// (each failed child's result), not_logged_in (a login, a person's),
@@ -995,7 +997,10 @@ pub(crate) enum DaemonCmd {
     /// (its canonical store root), uptime, the idle exit it was started with, connections, queue
     /// counts, policies learned since this daemon started, the socket,
     /// log and journal paths, the rails state (its sends since this
-    /// daemon started), keyring health, and a `STOPPING` line once the
+    /// daemon started), each closure GGG's answers made (`CLOSED`, its
+    /// kind, its routes or every route, since when, how long, until when
+    /// or that its trial is out; `--json`: `rails.closures`), each of
+    /// which ends by itself, keyring health, and a `STOPPING` line once the
     /// daemon has begun to exit (`--json`: `rails.stopping`): it sends
     /// nothing new and refuses new work until it is gone, and then a job
     /// command that may start a daemon starts a new one. Observes only:

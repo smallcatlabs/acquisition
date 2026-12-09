@@ -279,12 +279,12 @@ fn progress_line(p: &Progress) -> String {
         Some(t) => children_line(&id, t),
         None => job_line(&id, job),
     };
-    // C190: a closed route of the job's account, in the status's words
+    // C216: each closure that can hold the job, in the status's words
     let now = acquisition_store::now();
-    p.closed.iter().fold(line, |line, closed| {
+    p.closures.iter().fold(line, |line, closure| {
         format!(
-            "{line}; route closed: {}",
-            crate::daemon_cmd::closed_route_words(closed, now)
+            "{line}; closed: {}",
+            crate::daemon_cmd::closure_words(closure, now)
         )
     })
 }
@@ -693,16 +693,11 @@ mod tests {
     use super::*;
     use acquisition_protocol::protocol::ListCounts;
 
-    /// C53 and C149: `jobs`' text is a function of its document — the
-    /// counts line read from it over every job, and what it left out,
-    /// open and finished apart, each with the flag that lists every one
-    /// (the open jobs are cut too);
-    /// C166: the counts are the daemon's, over jobs the rows leave out.
-    /// C190: a progress line carries each closed route of its job's
-    /// account in the status's words (`daemon_cmd::closed_route_words`,
-    /// whose words `rails_text`'s test reads), after what it said before.
+    /// C216: a progress line carries each closure that can hold its job
+    /// in the status's words (`daemon_cmd::closure_words`, which the
+    /// status's golden holds), after what it said before.
     #[test]
-    fn c190_the_progress_line_says_a_closed_route() {
+    fn c216_the_progress_line_says_a_closure() {
         use acquisition_protocol::status::{Closure, ClosureKind};
         let job = JobInfo {
             id: 7,
@@ -717,7 +712,7 @@ mod tests {
             params: serde_json::json!({}),
             times: Default::default(),
         };
-        let closed = Closure {
+        let closure = Closure {
             kind: ClosureKind::Run,
             routes: vec!["stash@A#1".into()],
             since: 0,
@@ -728,14 +723,20 @@ mod tests {
         let line = progress_line(&Progress {
             job,
             children: None,
-            closed: vec![closed],
+            closures: vec![closure.clone()],
         });
+        let words = crate::daemon_cmd::closure_words(&closure, acquisition_store::now());
         assert_eq!(
             line,
-            "job 7 (A#1): rate limited, starting in ~40s...; route closed: stash@A#1 for 60s — GGG answered 5 requests in a row on it as invalid, the last 400; the next job sent on it is the trial"
+            format!("job 7 (A#1): rate limited, starting in ~40s...; closed: {words}")
         );
     }
 
+    /// C53 and C149: `jobs`' text is a function of its document — the
+    /// counts line read from it over every job, and what it left out,
+    /// open and finished apart, each with the flag that lists every one
+    /// (the open jobs are cut too);
+    /// C166: the counts are the daemon's, over jobs the rows leave out.
     #[test]
     fn c149_the_jobs_text_counts_every_job_and_says_what_it_left_out() {
         let job = |id: u64, state: JobState| JobInfo {

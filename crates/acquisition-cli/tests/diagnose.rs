@@ -97,7 +97,7 @@ fn a_diagnosis_with_no_daemon_prints_every_section_and_nothing_planted() {
             // the profile alone
             "responses 1 ",
             "facts: no locations; no location list seen",
-            "holds\nnothing: no block mark, no trip, no account's refresh disabled",
+            "holds\nnothing: no trip, no account's refresh disabled",
             "== journal: the last 3 lines of <logs>/mock/sends.jsonl (the world's)",
             "\"route\":\"stash@<account 1>\"",
             "\"route\":\"stash@<account 2>\"",

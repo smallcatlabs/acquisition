@@ -43,13 +43,14 @@ pub struct ChildTally {
 
 /// One reading of a job being waited for, for a frontend's progress
 /// line: the job, and for a parent that runs its children's tally (C23);
-/// and the routes of its account a run of invalid answers closed (C190),
-/// from the daemon's status, the one place the closure is a fact.
+/// and the closures GGG's answers made that can hold it (C216, the
+/// ladder: a block's over every route, a lane's over its routes), from
+/// the daemon's status, the one place a closure is a fact.
 #[derive(Clone, Debug)]
 pub struct Progress {
     pub job: JobInfo,
     pub children: Option<ChildTally>,
-    pub closed: Vec<Closure>,
+    pub closures: Vec<Closure>,
 }
 
 /// C51: the account a job of `kind` names to the daemon, chosen at the
@@ -135,15 +136,15 @@ pub async fn wait(
             } else {
                 None
             };
-            let closed = if terminal {
+            let closures = if terminal {
                 Vec::new()
             } else {
-                closed_routes(client, job.account.as_deref()).await
+                closures_over(client, job.account.as_deref()).await
             };
             report(&Progress {
                 job,
                 children,
-                closed,
+                closures,
             });
         }
         if terminal {
@@ -153,11 +154,12 @@ pub async fn wait(
     }
 }
 
-/// C190: the routes the daemon's status lists closed that can hold a job
-/// of `account`, a job's own, so an id ([`of_account`]): one more request for each progress line
-/// drawn, since neither the job's status nor the list carries the rails. None when the status cannot be read:
-/// a progress line is a hint, never the wait's answer.
-async fn closed_routes(client: &mut Client, account: Option<&str>) -> Vec<Closure> {
+/// C216: the closures the daemon's status lists that can hold a job of
+/// `account`, a job's own, so an id ([`of_account`]): one more request
+/// for each progress line drawn, since neither the job's status nor the
+/// list carries them. None when the status cannot be read: a progress
+/// line is a hint, never the wait's answer.
+async fn closures_over(client: &mut Client, account: Option<&str>) -> Vec<Closure> {
     let Ok(Response::DaemonStatus { rails, .. }) = client.request(&Request::DaemonStatus {}).await
     else {
         return Vec::new();
@@ -165,16 +167,16 @@ async fn closed_routes(client: &mut Client, account: Option<&str>) -> Vec<Closur
     of_account(rails.closures, account)
 }
 
-/// The closures among `closed` that can hold a job of `account`: one over
-/// every route, and one naming a route of its own (`route@<account id>`,
-/// C211) or a route no account owns (the token endpoint, whose refresh an
-/// account's job may wait on).
-fn of_account(closed: Vec<Closure>, account: Option<&str>) -> Vec<Closure> {
-    closed
+/// The closures among `closures` that can hold a job of `account`: one
+/// over every route (a block's, C216), and one naming a route of its own
+/// (`route@<account id>`, C211) or a route no account owns (the token
+/// endpoint, whose refresh an account's job may wait on).
+fn of_account(closures: Vec<Closure>, account: Option<&str>) -> Vec<Closure> {
+    closures
         .into_iter()
-        .filter(|closed| {
-            closed.routes.is_empty()
-                || closed
+        .filter(|closure| {
+            closure.routes.is_empty()
+                || closure
                     .routes
                     .iter()
                     .any(|route| match route.split_once('@') {
@@ -664,12 +666,13 @@ pub fn way_on(
             again("the same job again, later"),
         ),
         FailureKind::RateLimited => (
-            "a rate limit ended it; submit the same job again once the limiter's hold has passed",
-            again("the same job again, once the limiter's hold has passed"),
+            "a rate limit ended it; submit the same job again once the closure its 429 made has ended",
+            again("the same job again, once the closure its 429 made has ended"),
         ),
         FailureKind::Blocked => (
-            "do not submit it again, nor work like it: Cloudflare answered in GGG's place, \
-             which is never retried, and the daemon sends nothing until a person clears it",
+            "do not submit it again, nor work like it: Cloudflare answered in GGG's place, which \
+             is never retried; every route is closed until that closure ends by itself, up to \
+             an hour, and no verb opens it sooner: wait, there is nothing to run",
             Vec::new(),
         ),
         FailureKind::NotRetried => (
@@ -1096,15 +1099,17 @@ pub(crate) fn unexpected(response: Response) -> Fault {
 mod tests {
     use super::*;
 
-    /// C190: a job's progress names the closures that can hold it, its
-    /// account's own routes and the routes no account owns (the token
-    /// endpoint, whose refresh an account's job may wait on), and no
-    /// other account's.
+    /// C216 (the ladder): a job's progress names the closures that can
+    /// hold it: one over every route, which a block makes and every
+    /// account's job waits under; its account's own; and one over a route
+    /// no account owns (the token endpoint, whose refresh an account's job
+    /// may wait on); never another account's.
     #[test]
-    fn c190_a_jobs_closures_are_its_accounts_and_the_accountless() {
-        let closed = |route: &str| Closure {
-            kind: acquisition_protocol::status::ClosureKind::Run,
-            routes: vec![route.into()],
+    fn c216_a_jobs_closures_are_every_routes_its_accounts_and_the_accountless() {
+        use acquisition_protocol::status::ClosureKind;
+        let closure = |kind: ClosureKind, routes: &[&str]| Closure {
+            kind,
+            routes: routes.iter().map(|route| route.to_string()).collect(),
             since: 0,
             secs: 60,
             until: 0,
@@ -1112,20 +1117,25 @@ mod tests {
         };
         let all = || {
             vec![
-                closed("stash@A#1"),
-                closed("stash@B#2"),
-                closed("oauth-token"),
+                closure(ClosureKind::Block, &[]),
+                closure(ClosureKind::Run, &["stash@A#1", "stash-list@A#1"]),
+                closure(ClosureKind::Limited, &["stash@B#2"]),
+                closure(ClosureKind::Run, &["oauth-token"]),
             ]
         };
         let routes = |kept: Vec<Closure>| {
             kept.into_iter()
-                .map(|closed| closed.routes.join(","))
+                .map(|closure| closure.routes.join(","))
                 .collect::<Vec<_>>()
         };
         assert_eq!(
             routes(of_account(all(), Some("A#1"))),
-            ["stash@A#1", "oauth-token"]
+            ["", "stash@A#1,stash-list@A#1", "oauth-token"]
         );
-        assert_eq!(routes(of_account(all(), None)), ["oauth-token"]);
+        assert_eq!(
+            routes(of_account(all(), Some("B#2"))),
+            ["", "stash@B#2", "oauth-token"]
+        );
+        assert_eq!(routes(of_account(all(), None)), ["", "oauth-token"]);
     }
 }

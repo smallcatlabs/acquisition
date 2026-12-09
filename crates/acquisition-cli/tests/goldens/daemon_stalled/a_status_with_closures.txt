@@ -1,0 +1,31 @@
+# golden daemon_stalled/a_status_with_closures: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
+
+$ acq daemon status
+# holds "CLOSED: every route — a block: Cloudflare answered in GGG's place; closed "
+# holds " for 11m; until ~10m from now, when one send goes as its trial\n"
+# holds "the job Cloudflare answered failed for good: do not submit it again"
+# holds "CLOSED: stash@u-a, stash-list@u-a — a limit: GGG answered 429 or reported a restriction; closed "
+# holds " for 60m; until ~58m from now"
+# holds "at the hour's cap: one trial an hour, and work waiting under it no longer keeps the daemon up"
+# holds "CLOSED: character@u-a — a run: GGG's answers on it failed five times in a row; closed "
+# holds " for 4m; its trial is out"
+# holds "nothing to run: it reopens by itself, and no verb opens it sooner; work under it waits"
+# holds "once it reopens, list the league again"
+--- stdout
+daemon <version> (contract <contract>) pid <pid>, up 61s, provider mock, idle exit after 30s
+world:  <scratch>/store
+acqd:   <acqd> (sha256 <sha256>) — this client's sibling, the file a job command would start
+connections: 1  waiting: 0  running: 0  in flight: 0/2  policies learned: 0 since this daemon started
+socket: <socket>
+log:    <scratch>/logs/<world>/mock/daemon.log
+rails:  tripwire off · sends 0 since this daemon started · journal off
+CLOSED: every route — a block: Cloudflare answered in GGG's place; closed <age> ago for 11m; until ~10m from now, when one send goes as its trial
+        nothing to run: it reopens by itself, and no verb opens it sooner; work under it waits
+        the job Cloudflare answered failed for good: do not submit it again
+CLOSED: stash@u-a, stash-list@u-a — a limit: GGG answered 429 or reported a restriction; closed <age> ago for 60m; until ~58m from now, when one send goes as its trial
+        nothing to run: it reopens by itself, and no verb opens it sooner; work under it waits
+        at the hour's cap: one trial an hour, and work waiting under it no longer keeps the daemon up
+CLOSED: character@u-a — a run: GGG's answers on it failed five times in a row; closed <age> ago for 4m; its trial is out: one send is on the wire, and its answer ends the closure or closes it again
+        nothing to run: it reopens by itself, and no verb opens it sooner; work under it waits
+        once it reopens, list the league again: what was fetched just before may be older than GGG's state
+KEYRING: unavailable: disabled by ACQ_NO_KEYRING — a rotated refresh token may be memory-only

@@ -114,9 +114,7 @@ fn text(d: &Diagnosis) -> String {
                         );
                     }
                 }
-                _ => {
-                    out.push_str("nothing: no block mark, no trip, no account's refresh disabled\n")
-                }
+                _ => out.push_str("nothing: no trip, no account's refresh disabled\n"),
             }
         }
         Err(why) => unread(&mut out, why),

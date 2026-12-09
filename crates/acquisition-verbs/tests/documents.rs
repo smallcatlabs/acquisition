@@ -1697,7 +1697,7 @@ fn c165_a_failures_way_on_follows_its_kind() {
     // a client's job its probe's closure failed takes the probe's kind
     // and that kind's way on: after a rejected grant, a login named and
     // nothing resubmitted; after a HEAD's 429, the same job once the
-    // hold has passed
+    // closure that 429 made has ended
     let characters = json!({ "realm": "pc" });
     assert_eq!(
         ways(FailureKind::NotLoggedIn, ("characters", &characters)),
@@ -1724,8 +1724,12 @@ fn c165_a_failures_way_on_follows_its_kind() {
         &[],
     )
     .unwrap();
+    // a block's closure ends by itself (C216): no person or verb is
+    // named as what ends it
     assert!(
-        blocked.words.starts_with("do not submit it again"),
+        blocked.words.starts_with("do not submit it again")
+            && blocked.words.contains("ends by itself")
+            && !blocked.words.contains("person"),
         "{}",
         blocked.words
     );

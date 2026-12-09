@@ -369,10 +369,11 @@ pub struct Quote {
     /// The account the work was keyed under, by its id (C210), when any
     /// of it resolved to one (the same rules as `Submit`'s `account`).
     pub account: Option<String>,
-    /// The halt in force, if any: a Cloudflare block's mark (C129, kept
-    /// whatever the tripwire says) or the live-test rails' trip or
-    /// ceiling. Nothing sends until `reset-tripwire` (a met ceiling, until
-    /// the next daemon), so every estimate below is a floor.
+    /// The halt in force, if any: the live-test rails' trip or ceiling. A
+    /// closure GGG's answers made (C216) is no halt: it is a wait, in the
+    /// scopes' estimates and notes. Nothing sends until `reset-tripwire`
+    /// (a met ceiling, until the next daemon), so every estimate below is
+    /// a floor.
     pub halted: Option<String>,
     /// The work this quote projects: the request's job tuples echoed
     /// verbatim, in order. This is the quote's verifiable basis — a

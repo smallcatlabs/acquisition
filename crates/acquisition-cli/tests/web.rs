@@ -5059,13 +5059,14 @@ fn place_form(
     path
 }
 
-/// The jobs page under a halt: a trip and a closed route at the cap staged
-/// in the mock world's rails, as the rails tests stage them, and the
-/// daemon started with the tripwire on. The page opens with the halt and
-/// the closed route in its own words, then a job that waits under it, its
-/// start said; `daemon status` says the same halt in the terminal's
-/// words, which it alone now prints. No deadline but the hang ceiling
-/// (C137).
+/// The jobs page under a halt: a trip staged in the mock world's rails,
+/// and beside it in its closures file (C216, the ladder) a block over
+/// every route and a run's closure at the cap, and the daemon started
+/// with the tripwire on. The page opens with the halt and each closure in
+/// its own words, then a job that waits under them, its start said;
+/// `daemon status` reads the same halt and closures (its words are
+/// `daemon_stalled/a_status_with_closures`'s golden). No deadline but the
+/// hang ceiling (C137).
 #[test]
 fn the_jobs_page_opens_with_the_halt() {
     let scratch = harness::scratch("webhalt");
@@ -5081,16 +5082,26 @@ fn the_jobs_page_opens_with_the_halt() {
     drop(login);
     let rails = base.join("store").join("mock").join("rails.json");
     std::fs::create_dir_all(rails.parent().unwrap()).unwrap();
-    // C190 beside the trip: a run of invalid answers on one league's
-    // fetches closed the account's `stash` route, which every league's
-    // tabs and substashes share, and its trials have reached the cap: the
-    // next one an hour from the harness's now, which the page reads too.
-    let now = harness::now();
     std::fs::write(
         &rails,
+        r#"{"tripped":"429 on GET /stash/Standard (staged trip)"}"#,
+    )
+    .unwrap();
+    // C216 beside the trip: a block closed every route, its trial ten
+    // minutes off; and a run of failed answers on one league's fetches
+    // closed the account's `stash` route, which every league's tabs and
+    // substashes share, and its trials have reached the cap: the next one
+    // an hour from the harness's now, which the page reads too. Each end
+    // is far enough from a minute's edge that the words do not move.
+    let now = harness::now();
+    std::fs::write(
+        rails.with_file_name("closures.json"),
         format!(
-            r#"{{"tripped":"429 on GET /stash/Standard (staged trip)","closed_routes_by_id":{{"stash@u-a":{{"invalid":13,"status":400,"closed_at":{now},"cooldown_secs":3600,"until":{}}}}}}}"#,
-            now + 3600
+            r#"{{"closures":[{{"kind":"block","since":{},"secs":660,"until":{}}},{{"kind":"run","routes":["stash@u-a"],"since":{},"secs":3600,"until":{}}}]}}"#,
+            now - 30,
+            now + 630,
+            now - 30,
+            now + 3570,
         ),
     )
     .unwrap();
@@ -5108,26 +5119,26 @@ fn the_jobs_page_opens_with_the_halt() {
         &[
             "The daemon is sending nothing: 429 on GET /stash/Standard (staged trip)",
             "A person clears this stop",
+            "Every request is paused: Cloudflare answered in GGG&#39;s place. One waiting job tries again in ~10m; until then nothing is sent.",
             "Fetching tabs for u-a is paused",
-            "13 requests in a row",
-            "tries again in ~60m",
+            "five requests in a row",
+            "tries again in ~59m",
+            "It reopens by itself, and nothing here opens it sooner.",
             "an hour between tries",
+            "no longer keeps the daemon running",
             "whatever its league",
             "list the league again",
             "<td>A test fetch (the test world&#39;s)</td><td>waiting</td><td>submitted ",
         ],
     );
-    // the terminal's words for the same halt stand where they stood when
-    // this page printed them: `daemon status`, which no golden holds
+    // the terminal reads the same halt and closures from the same daemon
     let status = harness::acq(&base, &["daemon", "status"]);
     let status = String::from_utf8(status.stdout).unwrap();
     for fact in [
         "rails:  tripwire ON",
         "HALTED: 429 on GET /stash/Standard (staged trip)",
-        "clear with `acq daemon reset-tripwire` after the post-violation wait",
-        "ROUTE CLOSED: stash@u-a for 3600s",
-        "one waiting job goes as the trial in ~60m",
-        "at the cap: one trial an hour while jobs wait",
+        "CLOSED: every route — a block",
+        "CLOSED: stash@u-a — a run",
     ] {
         assert!(status.contains(fact), "{fact}: {status}");
     }
@@ -5580,15 +5591,15 @@ fn a_plan_says_not_signed_in_only_where_the_daemon_refused_the_session() {
         "{text}"
     );
 
-    // a closed route, staged in the world's rails as the rails tests stage
-    // it before the next daemon starts: its request has no time, said
-    // paused and not unlearned
+    // a closed route, staged in the world's closures file (C216, the
+    // ladder) before the next daemon starts: its request has no time,
+    // said paused and not unlearned
     let now = harness::now();
     let id = harness::indexed_id(&base, "Alice");
     std::fs::write(
-        base.join("store").join("mock").join("rails.json"),
+        base.join("store").join("mock").join("closures.json"),
         format!(
-            r#"{{"closed_routes_by_id":{{"stash-list@{id}":{{"invalid":5,"status":400,"closed_at":{now},"cooldown_secs":60,"until":{}}}}}}}"#,
+            r#"{{"closures":[{{"kind":"run","routes":["stash-list@{id}"],"since":{now},"secs":60,"until":{}}}]}}"#,
             now + 60
         ),
     )

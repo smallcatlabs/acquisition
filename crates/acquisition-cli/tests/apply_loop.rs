@@ -388,13 +388,15 @@ fn a_failed_apply_counts_its_failed_requests_from_the_daemons_own_words() {
     assert!(failed[0]["error"].is_string(), "{doc}");
 }
 
-/// C190: an apply over a route closed at the cap waits, its progress line
-/// saying the closure in the status's words and when the trial goes; nothing
-/// ends it but its jobs or a person, whose reset opens the route, and the same
-/// apply goes on. The closure is staged in the world's rails state at the cap,
-/// its trial an hour off, where a daemon keeps it across lifetimes. The test
-/// waits on the apply's own output, then on its exit, each under the harness's
-/// deadline, never on a sleep's length.
+/// C190 (a run of failed answers closes its lane) with C216 (the ladder):
+/// an apply over a route closed at the cap waits, its progress line saying
+/// the closure in the status's words and when the trial goes, and the
+/// status lists it. The closure is staged in the world's closures file at
+/// the cap, its trial an hour off, where a daemon keeps it across
+/// lifetimes. That no verb opens it is the daemon's to hold
+/// (`tripped_daemon_leaves_queued_jobs_waiting_until_reset`); the apply is
+/// ended by the test. The test waits on the apply's own output under the
+/// harness's deadline, never on a sleep's length.
 #[test]
 fn c190_an_apply_over_a_route_closed_at_the_cap_waits_saying_the_closure() {
     use std::io::BufRead as _;
@@ -414,9 +416,9 @@ fn c190_an_apply_over_a_route_closed_at_the_cap_waits_saying_the_closure() {
     // the route is filed under the account's id, as every key is
     let id = harness::indexed_id(&base, "ExileTester");
     std::fs::write(
-        base.join("store").join("mock").join("rails.json"),
+        base.join("store").join("mock").join("closures.json"),
         format!(
-            r#"{{"closed_routes_by_id":{{"stash@{id}":{{"invalid":13,"status":400,"closed_at":{now},"cooldown_secs":3600,"until":{}}}}}}}"#,
+            r#"{{"closures":[{{"kind":"run","routes":["stash@{id}"],"since":{now},"secs":3600,"until":{}}}]}}"#,
             now + 3600
         ),
     )
@@ -450,15 +452,15 @@ fn c190_an_apply_over_a_route_closed_at_the_cap_waits_saying_the_closure() {
         let line = read
             .recv_timeout(harness::HANG)
             .expect("the apply drew a progress line naming the closure");
-        if line.contains("route closed:") {
+        if line.contains("; closed: ") {
             break line;
         }
     };
-    let closure = format!("route closed: stash@{id} for 3600s");
+    let closure = format!("closed: stash@{id} — a run: ");
     for words in [
         closure.as_str(),
-        "GGG answered 13 requests in a row on it as invalid, the last 400",
-        "one waiting job goes as the trial in ~60m",
+        " for 60m; until ~",
+        "m from now, when one send goes as its trial",
     ] {
         assert!(closed.contains(words), "lacks {words:?}: {closed}");
     }
@@ -472,26 +474,14 @@ fn c190_an_apply_over_a_route_closed_at_the_cap_waits_saying_the_closure() {
         status["jobs_waiting"].as_u64().is_some_and(|n| n > 0),
         "its fetches wait: {status}"
     );
+    let closures = &status["rails"]["closures"];
+    assert_eq!(closures[0]["kind"], json!("run"), "{status}");
     assert_eq!(
-        status["rails"]["closed_routes"][0]["until"],
-        json!(now + 3600),
+        closures[0]["routes"],
+        json!([format!("stash@{id}")]),
         "{status}"
     );
-
-    // The person's verb opens the route, and the same apply, its client
-    // still waiting, goes on and finishes, under the harness's deadline.
-    assert!(acq(&base, &["daemon", "reset-tripwire"]).status.success());
-    let deadline = std::time::Instant::now() + harness::HANG;
-    let ended = loop {
-        if let Some(ended) = apply.0.try_wait().expect("the apply's state") {
-            break ended;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the apply did not finish after the reset"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    };
-    assert!(ended.success(), "the apply failed: {ended:?}");
+    assert_eq!(closures[0]["until"], json!(now + 3600), "{status}");
+    drop(apply);
     assert!(acq(&base, &["daemon", "stop"]).status.success());
 }

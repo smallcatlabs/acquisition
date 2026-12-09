@@ -6,7 +6,7 @@ $ acq diagnose
 # holds "== daemon\ndaemon is not running; no queue on disk\nlast log: <logs>"
 # holds "responses 1 "
 # holds "facts: no locations; no location list seen"
-# holds "holds\nnothing: no block mark, no trip, no account's refresh disabled"
+# holds "holds\nnothing: no trip, no account's refresh disabled"
 # holds "== journal: the last 3 lines of <logs>/mock/sends.jsonl (the world's)"
 # holds "\"route\":\"stash@<account 1>\""
 # holds "\"route\":\"stash@<account 2>\""
@@ -35,7 +35,7 @@ facts: no locations; no location list seen
 
 == rails
 no daemon of this client's runs; the world's rails file (<store>/mock/rails.json) holds
-nothing: no block mark, no trip, no account's refresh disabled
+nothing: no trip, no account's refresh disabled
 
 == journal: the last 3 lines of <logs>/mock/sends.jsonl (the world's), the whole file
 {"method":"GET","route":"stash@<account 1>","path":"/stash/Standard/a1","status":200,"counted":true,"wait_ms":0}

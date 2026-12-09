@@ -140,10 +140,10 @@ const STOPPING: &str = "STOPPING: this daemon has begun to exit; it sends nothin
 /// limiter and the count are never persisted, while the journal beside
 /// them spans lifetimes), and the journal; then, when the daemon has
 /// begun to exit (C133), that it is stopping, a line of its own before
-/// any other; then each closed route, and a halt with its cause and what
-/// clears it. A journal that was not written is
-/// named by its path, the status's own field, before the daemon's words
-/// of why, which name none (C152).
+/// any other; then each closure GGG's answers made (C216, the ladder),
+/// and a halt (the trip or the ceiling) with its cause and what clears
+/// it. A journal that was not written is named by its path, the status's
+/// own field, before the daemon's words of why, which name none (C152).
 pub(crate) fn rails_text(rails: &acquisition_protocol::status::RailsStatus, now: i64) -> String {
     let journal = match (&rails.journal_path, &rails.journal) {
         (Some(path), Some(words)) if words != path => format!("{path} {words}"),
@@ -160,7 +160,7 @@ pub(crate) fn rails_text(rails: &acquisition_protocol::status::RailsStatus, now:
         out.push_str(STOPPING);
         out.push('\n');
     }
-    out.push_str(&closed_routes_text(&rails.closures, now));
+    out.push_str(&closures_text(&rails.closures, now));
     let Some(cause) = &rails.halted else {
         return out;
     };
@@ -171,28 +171,11 @@ pub(crate) fn rails_text(rails: &acquisition_protocol::status::RailsStatus, now:
     line(&format!("HALTED: {cause}"));
     // A ceiling is this lifetime's and never persisted (rails.rs): no
     // violation, nothing to reset — the next daemon starts under a fresh
-    // one. Met beside another halt, the reset lifts that one only, so the
+    // one. Met beside a trip, the reset lifts the trip only, so the
     // advice names the ceiling too.
     let ceiling_too =
         !cause.starts_with("ceiling:") && rails.max_sends.is_some_and(|max| rails.sends >= max);
-    if cause.starts_with("Cloudflare answered") {
-        line(&format!(
-            "        every daemon holds until `acq daemon reset-tripwire`; read the cause first{}",
-            if ceiling_too {
-                ""
-            } else {
-                ": the next send goes to GGG"
-            }
-        ));
-    } else if cause.starts_with("Cloudflare could not reach GGG") {
-        if ceiling_too {
-            line("        this daemon's alone, never persisted: a restart clears it");
-        } else {
-            line(
-                "        this daemon's alone, never persisted: `acq daemon reset-tripwire` or a restart clears it; the next send goes to GGG",
-            );
-        }
-    } else if cause.starts_with("ceiling:") {
+    if cause.starts_with("ceiling:") {
         line(
             "        the ceiling is this daemon's alone: `acq daemon stop`, and the next one starts fresh (`acq jobs` first: queued jobs resume under it)",
         );
@@ -207,73 +190,94 @@ pub(crate) fn rails_text(rails: &acquisition_protocol::status::RailsStatus, now:
     out
 }
 
-/// C190: each route a run of invalid answers closed, as `daemon status`
-/// says it from the status's facts: what closed
-/// it, that every request on it waits whatever its league, when the trial
-/// goes, what to check when it stands at the cap, and to list again once
-/// it reopens.
-fn closed_routes_text(closed: &[acquisition_protocol::status::Closure], now: i64) -> String {
+/// C216 (the ladder): each closure GGG's answers made, as `daemon status`
+/// says it from the status's facts: its words ([`closure_words`]), then
+/// what to do, which is to wait, for it reopens by itself and no verb
+/// opens it sooner; a block's says its job is never to be sent again,
+/// a run's to list the league again once it reopens; and one at the
+/// hour's cap says its waiting work no longer keeps the daemon up (C217).
+fn closures_text(closures: &[acquisition_protocol::status::Closure], now: i64) -> String {
+    use acquisition_protocol::status::ClosureKind;
     let mut out = String::new();
-    for route in closed {
-        out.push_str(&format!(
-            "ROUTE CLOSED: {}\n",
-            closed_route_words(route, now)
-        ));
+    for closure in closures {
+        out.push_str(&format!("CLOSED: {}\n", closure_words(closure, now)));
         out.push_str(
-            "        every request on it waits, whatever its league; once it reopens, list the league again: what was fetched just before may be older than GGG's state\n",
+            "        nothing to run: it reopens by itself, and no verb opens it sooner; work under it waits\n",
         );
-        if route.secs >= CAP_SECS {
+        match closure.kind {
+            ClosureKind::Block => out.push_str(
+                "        the job Cloudflare answered failed for good: do not submit it again\n",
+            ),
+            ClosureKind::Run => out.push_str(
+                "        once it reopens, list the league again: what was fetched just before may be older than GGG's state\n",
+            ),
+            ClosureKind::Limited => {}
+        }
+        if closure.secs >= CAP_SECS {
             out.push_str(
-                "        at the cap: one trial an hour while jobs wait; a route that keeps failing may mean GGG's API changed — check whether a newer acq exists\n",
+                "        at the hour's cap: one trial an hour, and work waiting under it no longer keeps the daemon up\n",
             );
+            if closure.kind == ClosureKind::Run {
+                out.push_str(
+                    "        a route that keeps failing may mean GGG's API changed: check whether a newer acq exists\n",
+                );
+            }
         }
     }
     out
 }
 
-/// C190: the cooldown a closure stays at (the daemon's cap).
+/// C216: the longest a closure lasts, the ladder's cap.
 const CAP_SECS: u64 = 3600;
 
-/// C190: one closed route in words, at the answer's `now`: the one
+/// C216: one closure in words, at the answer's `now`: what it is over
+/// (every route, or its routes), what made it, since when and for how
+/// long, and its trial: out now, due with the next send, or when. The one
 /// renderer `daemon status` and a progress line share; the web jobs page
 /// says it in its own words.
-pub(crate) fn closed_route_words(
-    route: &acquisition_protocol::status::Closure,
-    now: i64,
-) -> String {
+pub(crate) fn closure_words(closure: &acquisition_protocol::status::Closure, now: i64) -> String {
     use acquisition_protocol::status::ClosureKind;
-    let trial = if route.until > now {
-        format!(
-            "one waiting job goes as the trial in ~{}",
-            acquisition_store::age::span(route.until - now)
-        )
-    } else {
-        "the next job sent on it is the trial".to_string()
-    };
-    let scope = if route.routes.is_empty() {
+    use acquisition_store::age::{ago, span};
+    let scope = if closure.routes.is_empty() {
         "every route".to_string()
     } else {
-        route.routes.join(", ")
+        closure.routes.join(", ")
     };
-    let cause = match route.kind {
-        ClosureKind::Block => "Cloudflare answered in GGG's place",
-        ClosureKind::Limited => "GGG limited it",
-        ClosureKind::Run => "GGG answered five requests in a row on it as failed",
+    let cause = match closure.kind {
+        ClosureKind::Block => "a block: Cloudflare answered in GGG's place",
+        ClosureKind::Limited => "a limit: GGG answered 429 or reported a restriction",
+        ClosureKind::Run => "a run: GGG's answers on it failed five times in a row",
     };
-    format!("{scope} for {}s — {cause}; {trial}", route.secs)
+    let trial = if closure.trial_out {
+        "its trial is out: one send is on the wire, and its answer ends the closure or closes it again".to_string()
+    } else if closure.until > now {
+        format!(
+            "until ~{} from now, when one send goes as its trial",
+            span(closure.until - now)
+        )
+    } else {
+        "ended: the next send on it is its trial".to_string()
+    };
+    format!(
+        "{scope} — {cause}; closed {} for {}; {trial}",
+        ago(now, Some(closure.since)),
+        span(i64::try_from(closure.secs).unwrap_or(i64::MAX)),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// C190: a timed closure says the trial's time from the status's
-    /// facts at the answer's `now`, and that every league's requests on the
-    /// route wait: the run was one league's, the route is the account's.
-    /// `daemon status` says it in a halted world beside the jobs page
-    /// (`the_jobs_page_opens_with_the_halt`).
+    /// C216 (the ladder): a closure's trial is said from the status's
+    /// facts at the answer's `now`: out, when it goes, or due with the
+    /// next send; the hour's cap adds that its work no longer keeps the
+    /// daemon up, and a run's at the cap what a route that keeps failing
+    /// may mean. The words are the golden's
+    /// (`daemon_stalled/a_status_with_closures`); this holds which are
+    /// chosen when.
     #[test]
-    fn c190_a_closed_route_says_when_its_trial_goes() {
+    fn c216_a_closures_trial_and_cap_are_said_from_its_facts() {
         use acquisition_protocol::status::{Closure, ClosureKind, RailsStatus};
         let rails = RailsStatus {
             closures: vec![Closure {
@@ -288,25 +292,36 @@ mod tests {
         };
         let text = rails_text(&rails, 1_800_000_080);
         assert!(
-            text.contains("ROUTE CLOSED: stash@A#1 for 120s — GGG answered 6 requests in a row on it as invalid, the last 404; one waiting job goes as the trial in ~40s\n"),
+            text.contains("CLOSED: stash@A#1 — ") && text.contains("until ~40s from now"),
             "{text}"
         );
-        assert!(text.contains("whatever its league"), "{text}");
         let due = rails_text(&rails, 1_800_000_120);
         assert!(
-            due.contains("the next job sent on it is the trial"),
+            due.contains("ended: the next send on it is its trial"),
             "{due}"
         );
-        assert!(!text.contains("at the cap"), "{text}");
-        // At the cap, the words say what a route that keeps failing
-        // may mean, from the status's fields alone, and no verb is owed.
+        let mut out = rails.clone();
+        out.closures[0].trial_out = true;
+        let out = rails_text(&out, 1_800_000_200);
+        assert!(
+            out.contains("its trial is out") && !out.contains("ended:"),
+            "{out}"
+        );
+        assert!(!text.contains("cap"), "{text}");
         let mut capped = rails.clone();
         capped.closures[0].secs = 3600;
         let at_cap = rails_text(&capped, 1_800_000_080);
         assert!(
-            at_cap.contains("at the cap: one trial an hour while jobs wait")
+            at_cap.contains("no longer keeps the daemon up")
                 && at_cap.contains("GGG's API changed"),
             "{at_cap}"
+        );
+        capped.closures[0].kind = ClosureKind::Limited;
+        let limited = rails_text(&capped, 1_800_000_080);
+        assert!(
+            limited.contains("no longer keeps the daemon up")
+                && !limited.contains("GGG's API changed"),
+            "{limited}"
         );
     }
 

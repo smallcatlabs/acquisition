@@ -3,21 +3,25 @@
 GET jobs <the daemon halted>
 # holds "The daemon is sending nothing: 429 on GET /stash/Standard (staged trip)"
 # holds "A person clears this stop"
+# holds "Every request is paused: Cloudflare answered in GGG&#39;s place. One waiting job tries again in ~10m; until then nothing is sent."
 # holds "Fetching tabs for u-a is paused"
-# holds "13 requests in a row"
-# holds "tries again in ~60m"
+# holds "five requests in a row"
+# holds "tries again in ~59m"
+# holds "It reopens by itself, and nothing here opens it sooner."
 # holds "an hour between tries"
+# holds "no longer keeps the daemon running"
 # holds "whatever its league"
 # holds "list the league again"
 # holds "<td>A test fetch (the test world&#39;s)</td><td>waiting</td><td>submitted "
 <main>
 <h1>Jobs</h1>
 <p class="halt">The daemon is sending nothing: 429 on GET /stash/Standard (staged trip). A person clears this stop; until then no job here starts.</p>
-<p class="halt">Fetching tabs for u-a is paused: GGG answered 13 requests in a row as invalid, the last with 400. One waiting job tries again in ~60m; until then every such request waits, whatever its league. Once it reopens, list the league again: what was fetched just before may be older than GGG's. It waits its longest now, an hour between tries; one that keeps failing may mean GGG's API changed, and a newer Acquisition may know it.</p>
-<p class="counts">1 job: 0 running, 1 waiting, 0 done.</p>
+<p class="halt">Every request is paused: Cloudflare answered in GGG&#39;s place. One waiting job tries again in ~10m; until then nothing is sent. It reopens by itself, and nothing here opens it sooner.</p>
+<p class="halt">Fetching tabs for u-a is paused: GGG answered five requests in a row as failed. One waiting job tries again in ~59m; until then every such request waits, whatever its league. It reopens by itself, and nothing here opens it sooner. Once it reopens, list the league again: what was fetched just before may be older than GGG&#39;s. It waits its longest now, an hour between tries, and work waiting on it no longer keeps the daemon running. One that keeps failing may mean GGG&#39;s API changed, and a newer Acquisition may know it.</p>
+<p class="counts">1 job: 0 running, 1 waiting, 0 done. The next waiting job starts in ~10m.</p>
 <table class="jobs">
 <tr><th>What</th><th>State</th><th>When</th></tr>
-<tr class="job" id="j-2"><td>A test fetch (the test world&#39;s)</td><td>waiting</td><td>submitted <age> ago; starts next</td></tr>
+<tr class="job" id="j-2"><td>A test fetch (the test world&#39;s)</td><td>waiting</td><td>submitted <age> ago; starts in ~10m</td></tr>
 </table>
 
 </main>

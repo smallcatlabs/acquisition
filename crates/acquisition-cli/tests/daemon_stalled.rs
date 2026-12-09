@@ -1,7 +1,8 @@
 //! The adapter's part (C122) against a peer that replays a real
 //! daemon's hello: `acq daemon status` against one that then never
-//! answers its status, and `acq daemon stop` against one that
-//! acknowledges the stop and lingers, or goes. Its own binary: the tests
+//! answers its status, or answers one no world on disk can stage, and
+//! `acq daemon stop` against one that acknowledges the stop and
+//! lingers, or goes. Its own binary: the tests
 //! set the process environment (`session`), which the one binary of
 //! modules must not (`tools/arch-check.sh`, the layout rule). The
 //! bounds themselves are the client crate's (`contract.rs` and
@@ -19,6 +20,18 @@ use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 /// replay, its pid, and the world's socket, that daemon stopped and its
 /// socket free for a peer to bind.
 async fn replayed_hello(s: &harness::Session) -> (String, u64, PathBuf) {
+    let (reply, _, pid, socket) = replayed(s).await;
+    (reply, pid, socket)
+}
+
+/// [`replayed_hello`], with the status that daemon answered next, as a
+/// document to change and replay.
+async fn replayed(s: &harness::Session) -> (String, Value, u64, PathBuf) {
+    replayed_in(s).await.0
+}
+
+/// [`replayed`], with the world's id, which its socket's name carries.
+async fn replayed_in(s: &harness::Session) -> ((String, Value, u64, PathBuf), String) {
     use acquisition_store::world::World;
 
     let daemon = harness::start_daemon_in_process(s, &harness::acqd_built()).await;
@@ -34,21 +47,29 @@ async fn replayed_hello(s: &harness::Session) -> (String, u64, PathBuf) {
         line.push('\n');
         line
     };
-    let reply = {
+    let (reply, status) = {
         let stream = acquisition_client::endpoint::connect(&socket)
             .await
             .unwrap();
         let (read, mut write) = tokio::io::split(stream);
+        let mut read = BufReader::new(read);
         write.write_all(hello.as_bytes()).await.unwrap();
         let mut reply = String::new();
-        BufReader::new(read).read_line(&mut reply).await.unwrap();
-        reply
+        read.read_line(&mut reply).await.unwrap();
+        let mut ask =
+            serde_json::to_string(&acquisition_protocol::protocol::Request::DaemonStatus {})
+                .unwrap();
+        ask.push('\n');
+        write.write_all(ask.as_bytes()).await.unwrap();
+        let mut status = String::new();
+        read.read_line(&mut status).await.unwrap();
+        (reply, serde_json::from_str::<Value>(&status).unwrap())
     };
     let pid = serde_json::from_str::<Value>(&reply).unwrap()["pid"]
         .as_u64()
         .expect("the daemon's pid");
     drop(daemon);
-    (reply, pid, socket)
+    ((reply, status, pid, socket), world.id())
 }
 
 /// `acq daemon status` against the stalled peer exits non-zero
@@ -308,4 +329,115 @@ async fn a_stop_the_daemon_acknowledged_and_did_not_go_says_so_and_exits_1() {
         harness::sole_json(&out),
         json!({ "stopped": false, "running": false })
     );
+}
+
+/// C216 (the ladder), as `acq daemon status` says it: each closure in the
+/// status in one rendering, its kind in words, its routes or every route,
+/// since when, for how long, until when or that its trial is out, and that
+/// nothing is to be run, for it reopens by itself; a block's job is not to
+/// be submitted again, a run's league is listed again once it reopens,
+/// and a closure at the hour's cap no longer keeps the daemon up. The
+/// peer replays a real daemon's hello and status with three closures put
+/// in its rails: a block over every route, a 429's over an account's two
+/// stash routes at the cap, and a run whose trial is out, a send on the
+/// wire, which no world on disk can stage (a start stands such a closure
+/// again, C217). Each end is far enough from a minute's edge that the
+/// words do not move while the command runs.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_status_with_closures_says_each_and_that_nothing_opens_it() {
+    let s = harness::session("closures");
+    let ((reply, mut status, _pid, socket), world) = replayed_in(&s).await;
+    let now = harness::now();
+    status["uptime_seconds"] = json!(61);
+    status["rails"]["closures"] = json!([
+        {
+            "kind": "block",
+            "since": now - 30,
+            "secs": 660,
+            "until": now + 630,
+            "trial_out": false,
+        },
+        {
+            "kind": "limited",
+            "routes": ["stash@u-a", "stash-list@u-a"],
+            "since": now - 90,
+            "secs": 3600,
+            "until": now + 3510,
+            "trial_out": false,
+        },
+        {
+            "kind": "run",
+            "routes": ["character@u-a"],
+            "since": now - 300,
+            "secs": 240,
+            "until": now - 60,
+            "trial_out": true,
+        },
+    ]);
+    let status = format!("{status}\n");
+    // What moves between machines and runs, outside the normaliser's
+    // rules: the socket, a named pipe on Windows, as the normaliser leaves
+    // it; the world's id; and the artifact's path and hash.
+    let hello: Value = serde_json::from_str(&reply).unwrap();
+    let mut drawn = vec![
+        (
+            harness::normalise(&socket.display().to_string(), &s.base),
+            "socket",
+        ),
+        (world, "world"),
+    ];
+    if let Some(path) = hello["artifact"]["path"].as_str() {
+        drawn.push((path.to_string(), "acqd"));
+    }
+    if let Some(sha) = hello["artifact"]["sha256"].as_str() {
+        drawn.push((sha[..sha.len().min(12)].to_string(), "sha256"));
+    }
+
+    let mut listener = acquisition_client::endpoint::Listener::bind(&socket).unwrap();
+    let peer = tokio::spawn(async move {
+        loop {
+            let stream = listener.accept().await.unwrap();
+            let (reply, status) = (reply.clone(), status.clone());
+            tokio::spawn(async move {
+                let (read, mut write) = tokio::io::split(stream);
+                let mut lines = BufReader::new(read).lines();
+                let Ok(Some(_hello)) = lines.next_line().await else {
+                    return;
+                };
+                write.write_all(reply.as_bytes()).await.unwrap();
+                while let Ok(Some(_status)) = lines.next_line().await {
+                    write.write_all(status.as_bytes()).await.unwrap();
+                }
+            });
+        }
+    });
+
+    let base = s.base.clone();
+    let t = tokio::task::spawn_blocking(move || {
+        let mut t = Transcript::new(&base);
+        for (value, name) in &drawn {
+            t.placeholder(value, name);
+        }
+        t.run(
+            &["daemon", "status"],
+            &[
+                "CLOSED: every route — a block: Cloudflare answered in GGG's place; closed ",
+                " for 11m; until ~10m from now, when one send goes as its trial\n",
+                "the job Cloudflare answered failed for good: do not submit it again",
+                "CLOSED: stash@u-a, stash-list@u-a — a limit: GGG answered 429 or reported a restriction; closed ",
+                " for 60m; until ~58m from now",
+                "at the hour's cap: one trial an hour, and work waiting under it no longer keeps the daemon up",
+                "CLOSED: character@u-a — a run: GGG's answers on it failed five times in a row; closed ",
+                " for 4m; its trial is out",
+                "nothing to run: it reopens by itself, and no verb opens it sooner; work under it waits",
+                "once it reopens, list the league again",
+            ],
+        );
+        t
+    })
+    .await
+    .unwrap();
+    peer.abort();
+    let _ = peer.await;
+    golden(file!(), "a_status_with_closures", &t);
 }
