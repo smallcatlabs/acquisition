@@ -1300,7 +1300,7 @@ impl RailsState {
 /// Write `text` as the whole of the file at `path`, atomically: it goes
 /// to a file beside it, is flushed to disk, and is moved over it, so a
 /// crash leaves the old text or the new, never a torn one, and the new
-/// one once this returns ([`replace_durably`]). A file already there
+/// one once this returns (`replace_durably`). A file already there
 /// keeps its permissions: the new text takes them before it is written,
 /// so a file its owner narrowed stays narrowed. The one write of the
 /// world's small state files: the rails state's and the daemon's
