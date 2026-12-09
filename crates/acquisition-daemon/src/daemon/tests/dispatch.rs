@@ -1713,6 +1713,45 @@ fn wire_rows() -> Vec<Row> {
             ..Row::default()
         },
     ];
+    // C216 over a header GGG sends twice: the daemon reads the first of
+    // its fields, and its journal keeps what it read, so the pacing
+    // oracle that reads the journal hears the answer as the ladder did.
+    // A 429 asking `Retry-After: 0` and then 120, or reporting no
+    // restriction and then one of 300 s, closes for a minute, the first
+    // field's: its trial goes at the minute, never at the second's three
+    // or six.
+    for (name, second) in [
+        (
+            "two Retry-After fields: the first is read",
+            "Retry-After: 120\r\n",
+        ),
+        (
+            "two state fields of one rule: the first is read",
+            "X-Rate-Limit-Account-State: 1:1:300\r\n",
+        ),
+    ] {
+        let mut twice = ScriptedResponse::full("GET", "429 Too Many Requests", Some(0), "{}");
+        twice.headers.push_str(second);
+        rows.push(Row {
+            name: name.into(),
+            script: vec![
+                ScriptedResponse::full("HEAD", "204 No Content", None, ""),
+                twice,
+                ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["after the closure"]}"#),
+            ],
+            steps: fetched(Done),
+            jobs: vec![
+                Job::fetch(Done).retries(1).marker("after the closure"),
+                Job::probe(Done),
+            ],
+            journal: vec![
+                probe_sent(),
+                json!(["GET", "/fetch", 429, false, true, 0, "unclassified"]),
+                json!(["GET", "/fetch", 200, true, true, hold, null]),
+            ],
+            ..Row::default()
+        });
+    }
     // C216: a landed GET 429 of GGG's own closes its lane for what its
     // `Retry-After` carried plus a minute, at most an hour, whatever the
     // header carried. Such a 429 is not retried (C19), so a second job's

@@ -424,6 +424,8 @@ fn parse_state(header: &str, raw: &str) -> Result<Vec<WindowState>, PolicyParseE
 /// origin) and *what* it sent. A HEAD has no body, so for a probe these
 /// headers are the only evidence a failure leaves. Never `set-cookie`.
 /// A 3xx's `location` is kept with its query and fragment reduced (C130).
+/// A header sent twice is kept as its first field, as
+/// [`rate_limit_snapshot`] keeps it.
 pub fn response_headers_snapshot(headers: &http::header::HeaderMap) -> serde_json::Value {
     const KEEP: &[&str] = &[
         "location",
@@ -439,8 +441,11 @@ pub fn response_headers_snapshot(headers: &http::header::HeaderMap) -> serde_jso
         "x-request-id",
     ];
     let mut map = serde_json::Map::new();
-    for (name, value) in headers {
-        let name = name.as_str();
+    for key in headers.keys() {
+        let name = key.as_str();
+        let Some(value) = headers.get(key) else {
+            continue;
+        };
         if name.starts_with("x-rate-limit") || KEEP.contains(&name) {
             let value = match value.to_str() {
                 Err(_) => "<non-utf8>".to_string(),
@@ -586,13 +591,18 @@ pub fn rate_words(rate: &serde_json::Value) -> String {
 
 /// The `X-Rate-Limit-*` (+ `Retry-After`) headers as a JSON object, raw:
 /// for the journal, job payloads and the dashboard. A log line renders
-/// it through [`rate_words`].
+/// it through [`rate_words`]. A header sent twice is kept as its first
+/// field, the one every reader of the answer reads ([`Policy::from_headers`],
+/// [`retry_after_from_headers`]: `HeaderMap::get`), so the journal holds
+/// what the daemon heard.
 pub fn rate_limit_snapshot(headers: &http::header::HeaderMap) -> serde_json::Value {
     let mut map = serde_json::Map::new();
-    for (name, value) in headers {
-        let name = name.as_str();
-        if name.starts_with("x-rate-limit") || name == "retry-after" {
-            map.insert(name.into(), value.to_str().unwrap_or("<non-utf8>").into());
+    for name in headers.keys() {
+        let key = name.as_str();
+        if (key.starts_with("x-rate-limit") || key == "retry-after")
+            && let Some(value) = headers.get(name)
+        {
+            map.insert(key.into(), value.to_str().unwrap_or("<non-utf8>").into());
         }
     }
     serde_json::Value::Object(map)

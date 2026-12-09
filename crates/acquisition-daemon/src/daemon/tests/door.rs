@@ -512,47 +512,18 @@ pub(super) struct DoorBuilder {
     exit_bound: Option<Duration>,
 }
 
-/// C217, the closures' file at `path` as a start at `wall` stands them,
-/// read from the file's words: a closure whose trial was out stands again
-/// as long from the start, any other to its end on file. A file that is
-/// not there, or not read, holds none.
-fn on_file(path: &std::path::Path, wall: std::time::SystemTime) -> Vec<OnFile> {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    let Ok(file) = serde_json::from_str::<Value>(&text) else {
-        return Vec::new();
-    };
-    let start_ms = wall
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64;
-    file["closures"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|closure| {
-            let routes: HashSet<String> = closure["routes"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|route| route.as_str().map(str::to_string))
-                .collect();
-            let ms = closure["secs"].as_u64().unwrap_or(0) * 1000;
-            let until_ms = closure["until"].as_u64().unwrap_or(0) * 1000;
-            OnFile {
-                scope: (!routes.is_empty()).then_some(routes),
-                kind: serde_json::from_value(closure["kind"].clone())
-                    .unwrap_or_else(|_| panic!("a closure's kind on file: {closure}")),
-                at_ms: if closure["trial_out"] == true {
-                    start_ms
-                } else {
-                    until_ms.saturating_sub(ms)
-                },
-                ms,
-            }
-        })
-        .collect()
+/// C217, a closure the ladder opened over its file holds at the start,
+/// as the ladder itself reads it ([`crate::ladder::Ladder::open`]: a
+/// closure whose trial was out stands again as long from the start, and
+/// each end is bounded), on the journal's clock in milliseconds.
+fn on_file(closure: &crate::ladder::Closure) -> OnFile {
+    let secs = |at: i64| u64::try_from(at).unwrap_or(0);
+    OnFile {
+        scope: (!closure.routes.is_empty()).then(|| closure.routes.iter().cloned().collect()),
+        kind: closure.kind,
+        at_ms: secs(closure.until).saturating_sub(closure.secs) * 1000,
+        ms: closure.secs * 1000,
+    }
 }
 
 /// The door a scenario holds: the daemon behind it, reached through the
@@ -915,13 +886,11 @@ impl DoorBuilder {
         if let Some(jobs_db) = self.jobs_db {
             builder = builder.jobs_db(jobs_db);
         }
-        let on_file = self
-            .closures
-            .as_deref()
-            .map(|path| on_file(path, self.clock.wall()))
-            .unwrap_or_default();
+        let mut on_file = Vec::new();
         if let Some(path) = self.closures {
-            builder = builder.ladder(crate::ladder::Ladder::open(Some(path), self.clock.clone()));
+            let ladder = crate::ladder::Ladder::open(Some(path), self.clock.clone());
+            on_file = ladder.closures().iter().map(self::on_file).collect();
+            builder = builder.ladder(ladder);
         }
         if let Some(within) = self.login_within {
             builder = builder.login_within(within);

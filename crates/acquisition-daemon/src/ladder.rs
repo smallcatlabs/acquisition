@@ -303,6 +303,18 @@ pub(crate) fn step(kind: Kind, heard: &Heard) -> Step {
     }
 }
 
+/// What a trial's answer leaves a closure of `kind` that stood `secs`
+/// ([`step`]): nothing, for it ends, or the length it closes again for,
+/// at most the cap.
+pub(crate) fn next_secs(kind: Kind, secs: u64, heard: &Heard) -> Option<u64> {
+    match step(kind, heard) {
+        Step::End => None,
+        Step::Twice => Some(heard.first_secs().max(secs.saturating_mul(2))),
+        Step::Again => Some(secs),
+    }
+    .map(|secs| secs.min(CAP.as_secs()))
+}
+
 /// The lane a send was on when it was answered, read from the limiter
 /// then: the key its run is counted under (the choke point's
 /// `serial_key`) and the endpoint keys on it, which a closure the
@@ -578,11 +590,7 @@ impl Ladder {
                 continue;
             };
             changed = true;
-            let secs = match step(closure.kind, heard) {
-                Step::End => None,
-                Step::Twice => Some(heard.first_secs().max(closure.secs.saturating_mul(2))),
-                Step::Again => Some(closure.secs),
-            };
+            let secs = next_secs(closure.kind, closure.secs, heard);
             let line = match secs {
                 None => format!(
                     "REOPENED at {at}: {}, its trial answered {}{}",

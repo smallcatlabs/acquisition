@@ -115,7 +115,7 @@ pub fn split_endpoint_key(key: &str) -> (&str, Option<&str>) {
 /// the policy is `Account`-scoped and the send was for an account; the
 /// bare policy name otherwise (`Ip` rules, or a policy mixing scopes —
 /// shared state over-waits at worst, never floods).
-fn policy_state_key(policy: &Policy, account: Option<&str>) -> String {
+pub(crate) fn policy_state_key(policy: &Policy, account: Option<&str>) -> String {
     let all_account = !policy.rules.is_empty() && policy.rules.iter().all(|r| r.name == "Account");
     match account {
         Some(account) if all_account => format!("{}@{account}", policy.name),
@@ -125,7 +125,7 @@ fn policy_state_key(policy: &Policy, account: Option<&str>) -> String {
 
 /// The policy name in a state key (`stash-request-limit@<account id>` →
 /// `stash-request-limit`).
-fn policy_name_of(state_key: &str) -> &str {
+pub(crate) fn policy_name_of(state_key: &str) -> &str {
     split_endpoint_key(state_key).0
 }
 
