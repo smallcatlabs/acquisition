@@ -308,3 +308,81 @@ fn a_daemon_whose_work_waits_under_a_closure_at_the_cap_idles_out() {
     drop(out);
     finish_harness(None, &log);
 }
+
+/// C217 through a fan-out: a client's parent holding its result runs no
+/// task of its own, so it holds the daemon only through its children. With
+/// every unfinished child waiting under a closure at the cap, the daemon
+/// idles out over the tree, all of it still there for the successor; a
+/// child not under it holds the daemon. While the parent's own task still
+/// holds its slot (it is concluding), the parent holds the daemon.
+#[test]
+fn a_fan_out_whose_unfinished_children_wait_at_the_cap_idles_out() {
+    use crate::ladder::{Admit, Heard, Lane};
+    let clock = Arc::new(ParkingClock::new());
+    let (daemon, log) = test_daemon(Boundary::Clock, refused(), clock.clone());
+    let knob = IDLE_SHUTDOWN;
+    let parent = daemon
+        .submit("fetch".into(), json!({}), 0, "t".into(), None)
+        .unwrap();
+    daemon
+        .shared
+        .lock()
+        .unwrap()
+        .jobs
+        .get_mut(&parent)
+        .unwrap()
+        .start(daemon.unix_now());
+    let done = daemon.submit_child(parent, "fetch", json!({})).unwrap();
+    let waiting = daemon.submit_child(parent, "fetch", json!({})).unwrap();
+    daemon.finish(done, Outcome::Success { payload: json!({}) });
+    daemon.conclude(parent, Outcome::Success { payload: json!({}) });
+    clock.advance(knob);
+    assert!(!daemon.is_idle(knob), "the waiting child holds the daemon");
+
+    let ladder = daemon.choke.ladder();
+    let lane = Lane {
+        key: "fetch".into(),
+        routes: vec!["fetch".into()],
+    };
+    let Admit::Go(ticket) = ladder.admit("fetch") else {
+        panic!("no closure yet")
+    };
+    ladder.answer(
+        ticket,
+        &Heard::of(Some(429), false, false, Some(3600), None),
+        &lane,
+    );
+    assert!(ladder.at_cap("fetch"), "closed for the cap");
+    assert!(
+        daemon.is_idle(knob),
+        "a parent holding its result, its one unfinished child under a closure at the cap, holds nothing"
+    );
+    {
+        let s = daemon.shared.lock().unwrap();
+        assert!(
+            s.jobs[&parent].deferred().is_some(),
+            "the parent holds its result"
+        );
+        assert_eq!(s.jobs[&waiting].info().state, JobState::Waiting);
+    }
+
+    daemon
+        .shared
+        .lock()
+        .unwrap()
+        .active_jobs
+        .insert(parent, "fetch".into());
+    assert!(
+        !daemon.is_idle(knob),
+        "a parent whose own task still holds its slot holds the daemon"
+    );
+    daemon.shared.lock().unwrap().active_jobs.remove(&parent);
+
+    daemon.submit_child(parent, "sleep", json!({})).unwrap();
+    clock.advance(knob);
+    assert!(
+        !daemon.is_idle(knob),
+        "a child not under the closure holds the daemon"
+    );
+    finish_harness(None, &log);
+}

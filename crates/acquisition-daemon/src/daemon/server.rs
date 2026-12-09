@@ -1094,12 +1094,18 @@ async fn until(daemon: &Daemon, at: Option<Instant>) {
 impl Daemon {
     /// Whether any job keeps the daemon up. A halted daemon's waiting jobs
     /// do not: they are on disk, and its successor holds them until the
-    /// reset (C25). A parent holding its result runs no task of its own.
-    /// A job `at_cap` says waits under a closure at the cap does not
-    /// either (C217): the closure is on file, and the next daemon holds it.
+    /// reset (C25). A job `at_cap` says waits under a closure at the cap
+    /// does not either (C217): the closure is on file, and the next daemon
+    /// holds it. A parent holding its result runs no task of its own, so
+    /// it holds the daemon through its children alone, each counted as it
+    /// is: every end of a child is activity, and its parent's finish
+    /// follows it at once. Until its own task gives its slot back, the
+    /// parent is concluding (its finish is that task's), and holds it.
     pub(super) fn has_live_jobs(s: &Shared, halted: bool, at_cap: &dyn Fn(&Entry) -> bool) -> bool {
         s.jobs.values().any(|e| match e.info().state {
-            JobState::Running if e.deferred().is_some() => !halted,
+            JobState::Running if e.deferred().is_some() => {
+                !halted && s.active_jobs.contains_key(&e.info().id)
+            }
             JobState::Running => !at_cap(e),
             JobState::Waiting => !halted && !at_cap(e),
             _ => false,
