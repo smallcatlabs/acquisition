@@ -371,26 +371,27 @@ fn declared_route_knowledge_holds_against_the_mock() {
     });
 }
 
-/// C19 for a probe: a HEAD's 429 that fails setup still holds its route
-/// for its clamped `Retry-After` plus the retry bucket. A login clears the
-/// setup failure's cooldown at once (`forget_degraded`, as `login` does),
-/// so the next job's probe is held by the hold alone. Through the door,
-/// a component test (C158): the private `forget_degraded`, reached on
-/// the door's daemon, stands in for that login.
+/// C216 for a probe: a HEAD's 429 of GGG's own that fails setup closes
+/// its lane, the route alone, for what its `Retry-After` carried plus a
+/// minute. A login clears the setup failure's cooldown at once
+/// (`forget_degraded`, as `login` does), so the next job's probe is held
+/// by the closure alone, and is its trial. Through the door, a component
+/// test (C158): the private `forget_degraded`, reached on the door's
+/// daemon, stands in for that login.
 #[test]
-fn a_head_429_that_fails_setup_holds_the_next_probe() {
+fn a_head_429_that_fails_setup_closes_its_lane_to_the_next_probe() {
     let full_missing = || ScriptedResponse::full("HEAD", "429 Too Many Requests", None, "");
     let cases = [
-        ("Full, missing", full_missing(), full_hold_ms()),
+        ("Full, missing", full_missing(), closure_ms(0)),
         (
             "Full, over the cap",
             full_missing().with_raw_retry_after("901"),
-            crate::ratelimit::RETRY_AFTER_CAP_SECS * 1000 + full_hold_ms(),
+            closure_ms(901),
         ),
         (
             "non-Full",
             ScriptedResponse::malformed_head_429(),
-            full_hold_ms(),
+            closure_ms(0),
         ),
     ];
     for (name, rejected, hold) in cases {
@@ -410,14 +411,14 @@ fn a_head_429_that_fails_setup_holds_the_next_probe() {
             assert_eq!(info.state, JobState::Failed, "{name}");
             door.daemon().choke.forget_degraded();
             let second = door.submit("fetch", None).await;
-            // The hook moves the clock across the 429's hold, which parks
-            // the next probe.
+            // The hook moves the clock across the 429's closure, which
+            // parks the next probe.
             let (_, outcome) = door.await_terminal(second).await;
             assert_eq!(fetch_payload_marker(&outcome), "after", "{name}");
             assert_eq!(
                 journal_waits(&door),
                 [0, hold, 0],
-                "{name}: the next probe waits the clamped Retry-After plus the bucket"
+                "{name}: the next probe waits out the closure, and goes as its trial"
             );
             door.finish().await;
         });
@@ -467,20 +468,15 @@ async fn whoami_is_refused_in_real_mode_without_a_token_request() {
 /// C129 on HEAD: a probe Cloudflare answers is no probe failure. Two
 /// shapes, each with no GGG header (a HEAD has no body, so no page marker
 /// counts): the 1015's 429 with `Retry-After: 30` (N48), and a 403
-/// carrying `cf-mitigated`. Either sets the block mark; the route learns
-/// no policy and is not degraded; the job that asked for the probe stays
-/// waiting under the halt rather than failing as "route degraded"; and no
-/// second HEAD follows. The probe job itself waits too (C25: a failed
-/// probe would fail every job waiting on its route), with no retry
-/// spent, and the pick passes it over while halted. The 1015 still holds
-/// the route for its `Retry-After` (C19), as a blocked GET's 429 does.
-/// Once `reset-tripwire` clears the mark, the same probe goes out afresh,
-/// behind that hold for the 1015 and at once for the challenge, and the
-/// job goes out. Through the door, a component test (C158): it reads, on
-/// the door's daemon, the jobs' table, the pick (`pick_runnable`), the
-/// route's state (`endpoint_state`) and its hold (`choke.check`), none of
-/// which crosses the protocol, and resets the rails by the private call
-/// (`reset_rails`).
+/// carrying `cf-mitigated`. Either closes every route (C216) for what it
+/// asked plus a minute, and is no halt; the route learns no policy and is
+/// not degraded. The probe job fails for good, as a block's job does
+/// (invariant 3), and the job that asked for it stays waiting rather than
+/// failing as "route degraded"; nothing more is sent while the closure
+/// stands. Once it ends, a fresh probe goes as its trial, and the job
+/// goes out. Through the door, a component test (C158): it reads, on the
+/// door's daemon, the jobs' table, the route's state (`endpoint_state`)
+/// and the ladder's closures, none of which crosses the protocol.
 #[test]
 fn a_blocked_probe_is_no_probe_failure() {
     let head_1015 = ScriptedResponse {
@@ -495,7 +491,7 @@ fn a_blocked_probe_is_no_probe_failure() {
         body: String::new(),
         ..ScriptedResponse::cloudflare_403_challenge()
     };
-    for (name, head, status) in [("1015", head_1015, 429), ("challenge", head_challenge, 403)] {
+    for (name, head, asked) in [("1015", head_1015, 30), ("challenge", head_challenge, 0)] {
         let script = vec![
             head,
             ScriptedResponse::full("HEAD", "204 No Content", None, ""),
@@ -508,45 +504,36 @@ fn a_blocked_probe_is_no_probe_failure() {
         )
         .run(|mut door| async move {
             let id = door.submit("fetch", None).await;
-            // The block lands while the probe runs; the probe is then
-            // turned away, back to waiting (C25), never failed. Settled,
-            // the daemon has done all it can without time moving, the
-            // dispatcher live: no job task is left running and the pick
-            // passes the turned-away probe over while halted. So no spin,
-            // no job failed as "route degraded" and no re-probe, read
-            // below.
+            // Settled: the daemon has done all it can before the clock
+            // moves, the fresh probe parked on the closure.
             door.settle().await;
             let daemon = door.daemon().clone();
-            let probe = daemon
-                .shared
-                .lock()
-                .unwrap()
-                .jobs
-                .values()
-                .find(|entry| {
-                    entry.info().kind == "probe" && entry.info().state == JobState::Waiting
-                })
-                .map(|entry| entry.info().id)
-                .unwrap_or_else(|| panic!("{name}: the probe was turned away"));
-            assert!(
-                daemon.shared.lock().unwrap().active_jobs.is_empty(),
-                "{name}: no job task left running"
+            let probes: Vec<JobInfo> = door
+                .every_job()
+                .await
+                .into_iter()
+                .filter(|job| job.kind == "probe")
+                .collect();
+            let [blocked, fresh] = probes.as_slice() else {
+                panic!("{name}: the blocked probe and a fresh one: {probes:?}")
+            };
+            assert_eq!(
+                fresh.state,
+                JobState::Running,
+                "{name}: parked on the closure"
             );
+            let probe = blocked.id;
+            let (_, outcome) = door.await_terminal(probe).await;
+            let Outcome::Failure { error, kind, .. } = outcome else {
+                panic!("{name}: the probe did not fail: {outcome:?}")
+            };
+            assert_eq!(kind, Some(FailureKind::Blocked), "{name}: {error}");
+            assert!(error.contains("every route closed"), "{name}: {error}");
+            assert_eq!(daemon.choke.rails().halted(), None, "{name}: no halt");
+            let closures = daemon.choke.ladder().closures();
             assert!(
-                daemon.pick_runnable().is_empty(),
-                "{name}: the pick passes the probe over while halted"
-            );
-
-            let halt = daemon
-                .choke
-                .rails()
-                .halted()
-                .expect("the block mark is set");
-            assert!(
-                halt.contains(&format!(
-                    "Cloudflare answered in GGG's place: {status} on HEAD fetch"
-                )),
-                "{name}: {halt}"
+                matches!(closures.as_slice(), [closure] if closure.routes.is_empty()),
+                "{name}: every route is closed: {closures:?}"
             );
             assert_eq!(
                 daemon.choke.endpoint_state("fetch"),
@@ -554,63 +541,32 @@ fn a_blocked_probe_is_no_probe_failure() {
                 "{name}: a block teaches the route nothing"
             );
             let state = daemon.shared.lock().unwrap().jobs[&id].info().state;
-            assert_eq!(
-                state,
-                JobState::Waiting,
-                "{name}: the job waits on the halt"
-            );
+            assert_ne!(state, JobState::Failed, "{name}: the job waits");
             assert_ne!(probe, id);
-            let (state, retries) = {
-                let s = daemon.shared.lock().unwrap();
-                (s.jobs[&probe].info().state, s.jobs[&probe].info().retries)
-            };
-            assert_eq!(
-                (state, retries),
-                (JobState::Waiting, 0),
-                "{name}: the probe waits on the halt"
-            );
             assert_eq!(received_methods(&door), ["HEAD"], "{name}");
 
-            let held = daemon.choke.check("fetch").err();
-            if status == 429 {
-                assert!(
-                    held.is_some_and(|wait| wait >= Duration::from_secs(30)),
-                    "{name}: the route is held for Cloudflare's Retry-After: {held:?}"
-                );
-            } else {
-                assert_eq!(held, None, "{name}: a 403 installs no hold");
-            }
-
-            // The hook moves the clock across the 1015's 30 s hold (its
-            // `Retry-After`), which parks the fresh probe; the
-            // challenge's probe holds none.
-            daemon.reset_rails().unwrap();
+            // The hook moves the clock across the closure, which parks the
+            // fresh probe, its trial.
             let (info, _) = door.await_terminal(id).await;
             assert_eq!(info.state, JobState::Done, "{name}");
-            let hold = if status == 429 {
-                30_000 + full_hold_ms()
-            } else {
-                0
-            };
             assert_eq!(
                 journal_waits(&door),
-                [0, hold, 0],
-                "{name}: the fresh probe waits out the hold, and only it"
+                [0, closure_ms(asked), 0],
+                "{name}: the fresh probe waits out the closure, and only it"
             );
             door.finish().await;
         });
     }
 }
 
-/// C129, the mark on disk: a component case of the rails' state file,
-/// which no frontend reads (a restart's report of the mark is the wire
-/// table's second lifetime, the rows
-/// `a_cloudflare_block_admits_nothing_and_survives_a_restart`), read
-/// through the door once the job has ended. For each block shape the
-/// file holds the mark, and none of the page's fragments and neither
-/// header the response carried.
+/// C217, the closure on disk: a component case of the closures' file,
+/// which no frontend reads (a restart's report of a closure is the wire
+/// table's second lifetime), read through the door once the job has
+/// ended. For each block shape the file holds the closure over every
+/// route, and none of the page's fragments and neither header the
+/// response carried.
 #[test]
-fn a_cloudflare_blocks_mark_on_disk_keeps_no_page_or_header() {
+fn a_cloudflare_blocks_closure_on_disk_keeps_no_page_or_header() {
     for (name, block, _, _) in cloudflare_blocks() {
         let body = block.body.clone();
         let script = vec![
@@ -618,16 +574,13 @@ fn a_cloudflare_blocks_mark_on_disk_keeps_no_page_or_header() {
             block,
         ];
         let state = TestPath::dir();
-        let state_path = state.join("c129-rails.json");
+        let path = state.join("closures.json");
         Door::open(
             Server::Script(script),
             Arc::new(ParkingClock::new()),
             Arc::new(RecordingCredentialStore::default()),
         )
-        .rails(RailsConfig {
-            state_path: Some(state_path.clone()),
-            ..RailsConfig::default()
-        })
+        .closures(path.clone())
         .run(|mut door| async move {
             let id = door.submit("fetch", None).await;
             assert_eq!(
@@ -635,10 +588,10 @@ fn a_cloudflare_blocks_mark_on_disk_keeps_no_page_or_header() {
                 JobState::Failed,
                 "{name}"
             );
-            let persisted = std::fs::read_to_string(&state_path).unwrap();
+            let persisted = std::fs::read_to_string(&path).unwrap();
             assert!(
-                persisted.contains("Cloudflare answered in GGG's place"),
-                "{name}: the mark is on disk: {persisted}"
+                persisted.contains(r#""kind":"block""#),
+                "{name}: the closure is on disk: {persisted}"
             );
             for fragment in PAGE_FRAGMENTS
                 .into_iter()
@@ -646,13 +599,13 @@ fn a_cloudflare_blocks_mark_on_disk_keeps_no_page_or_header() {
             {
                 assert!(
                     !persisted.contains(fragment),
-                    "{name}: the mark kept the body's {fragment:?}: {persisted}"
+                    "{name}: the closure kept the body's {fragment:?}: {persisted}"
                 );
             }
             for header in BLOCK_HEADERS {
                 assert!(
                     !persisted.contains(header),
-                    "{name}: the mark kept {header:?}: {persisted}"
+                    "{name}: the closure kept {header:?}: {persisted}"
                 );
             }
             door.finish().await;
@@ -1207,26 +1160,28 @@ enum Step {
     Await(Vec<(usize, JobState)>),
     /// `Request::Cancel` of the submitted job named, acknowledged.
     Cancel(usize),
-    /// `Request::ResetTripwire {}`, acknowledged.
-    ResetTripwire,
+    /// The clock moves this long by the scenario's hand
+    /// ([`Door::advance`]), every sleeper due waking.
+    Advance(Duration),
     /// `Request::DaemonStatus {}`: its `rails.halted` carries these words,
     /// or is `None`.
     DaemonStatus { halted: Option<String> },
     /// `Request::Dashboard {}`: its `degraded_endpoints` name these.
     Dashboard { degraded: Vec<&'static str> },
-    /// `Request::DaemonStatus {}`: its `rails.closed_routes` name these
-    /// routes (C190).
+    /// `Request::DaemonStatus {}`: its `rails.closures` are these, each
+    /// its kind and its routes as [`closed_of`] reads it (C216).
     Closed(Vec<&'static str>),
     /// `Request::Dashboard {}`: its `errors`, the daemon log's lines that
-    /// a person reads, carry each fragment (C190: a close, each trial and
+    /// a person reads, carry each fragment (C216: a close, each trial and
     /// a reopen, said where a halt is).
     Logged(Vec<&'static str>),
     /// A second lifetime while this one is live: a door opened beside
-    /// this one on the same rails state path, facing no server, whose
-    /// `DaemonStatus` `rails.halted` carries these words or is `None`,
-    /// and whose `rails.closed_routes` name `closed`; when halted or a
-    /// route is closed, a `fetch` submitted there stays waiting and its
-    /// journal holds no send; then finished.
+    /// this one on the same rails state and closures' file, facing no
+    /// server, whose `DaemonStatus` `rails.halted` carries these words or
+    /// is `None`, and whose `rails.closures` are `closed` as
+    /// [`closed_of`] reads them; when halted or under a closure, a
+    /// `fetch` submitted there stays waiting and its journal holds no
+    /// send; then finished.
     SecondLifetime {
         halted: Option<String>,
         closed: Vec<&'static str>,
@@ -1322,6 +1277,9 @@ enum Surface {
     JobErrors,
     /// Every `rails.halted` the row read, of either lifetime.
     Halts,
+    /// The ladder's lines among `Dashboard.errors` (C216: a closure made,
+    /// closed again or ended), read at the row's end.
+    ClosureNews,
 }
 
 fn forbid(fragment: &str, from: &'static [Surface]) -> Forbid {
@@ -1470,21 +1428,23 @@ fn probe_sent() -> Value {
 /// the test it replaced, never from a run of the door.
 fn wire_rows() -> Vec<Row> {
     use JobState::{Cancelled, Done, Failed, Waiting};
-    let hold = full_hold_ms();
+    // C216: the closure a 429 with `Retry-After: 0` makes, a minute.
+    let hold = closure_ms(0);
     let mut rows = vec![
-        // The 429 hold: one fetch; its probe; its GET answered 429 with
-        // GGG's headers and `Retry-After: 0`, held the bucket pad and the
-        // buffer (61 s); its GET again after the whole hold, landing.
+        // C216, a limited closure: one fetch; its probe; its GET answered
+        // 429 with GGG's headers and `Retry-After: 0`, which closes its
+        // lane for what it asked plus a minute; its GET again as the
+        // trial at the closure's end, landing, which ends it.
         Row {
-            name: "the 429 hold".into(),
+            name: "the 429's closure".into(),
             script: vec![
                 ScriptedResponse::full("HEAD", "204 No Content", None, ""),
                 ScriptedResponse::full("GET", "429 Too Many Requests", Some(0), "{}"),
-                ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["after the hold"]}"#),
+                ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["after the closure"]}"#),
             ],
             steps: fetched(Done),
             jobs: vec![
-                Job::fetch(Done).retries(1).marker("after the hold"),
+                Job::fetch(Done).retries(1).marker("after the closure"),
                 Job::probe(Done),
             ],
             journal: vec![
@@ -1495,8 +1455,10 @@ fn wire_rows() -> Vec<Row> {
             ..Row::default()
         },
         // C26: two 429s with GGG's headers re-queue the job, each retry
-        // behind its `Retry-After` plus the bucket pad (C19), and the
-        // third answer lands it, once.
+        // behind its lane's closure (C216), and the third answer lands it,
+        // once. The first closes for a minute; its trial, answered a 429
+        // again, closes it for twice as long (the longer of that and what
+        // the second asked plus a minute); the next trial's 200 ends it.
         Row {
             name: "dispatcher_retries_429_429_success_exactly_three_times_and_completes_once"
                 .into(),
@@ -1515,13 +1477,14 @@ fn wire_rows() -> Vec<Row> {
                 probe_sent(),
                 json!(["GET", "/fetch", 429, false, true, 0, "unclassified"]),
                 json!(["GET", "/fetch", 429, false, true, hold, "unclassified"]),
-                json!(["GET", "/fetch", 200, true, true, 5_000 + hold, null]),
+                json!(["GET", "/fetch", 200, true, true, 2 * hold, null]),
             ],
             ..Row::default()
         },
         // C26: after `MAX_429_RETRIES` the third 429 fails the job with
-        // the evidence; no fourth send, and the third's hold is not slept
-        // out first: the clock moves the two holds the retries waited.
+        // the evidence; no fourth send, and the third's closure is not
+        // slept out first: the clock moves the two closures the retries
+        // waited, the second twice the first (C216).
         Row {
             name: "dispatcher_exhausts_on_third_429_without_a_fourth_send_or_final_sleep".into(),
             script: vec![
@@ -1542,13 +1505,15 @@ fn wire_rows() -> Vec<Row> {
                 probe_sent(),
                 json!(["GET", "/fetch", 429, false, true, 0, "unclassified"]),
                 json!(["GET", "/fetch", 429, false, true, hold, "unclassified"]),
-                json!(["GET", "/fetch", 429, false, true, hold, "unclassified"]),
+                json!(["GET", "/fetch", 429, false, true, 2 * hold, "unclassified"]),
             ],
-            virtual_at_most: Some(Duration::from_millis(2 * hold)),
+            virtual_at_most: Some(Duration::from_millis(3 * hold)),
             ..Row::default()
         },
         // C26: a re-queued job keeps its place; two queued together land
-        // in submission order, each with its own answer.
+        // in submission order, each with its own answer. C216: the trial
+        // goes alone in its closure's scope, the re-queued job, and the
+        // other only after its answer ended the closure.
         Row {
             name: "dispatcher_requeue_preserves_fifo_job_identity".into(),
             script: vec![
@@ -1574,12 +1539,12 @@ fn wire_rows() -> Vec<Row> {
             ],
             ..Row::default()
         },
-        // C19 for a probe: a HEAD's 429 with GGG's full headers and an
-        // acceptable `Retry-After` establishes the route under its hold;
-        // the probe and the job each end with no retry, and the GET waits
-        // the whole hold.
+        // C216 for a probe: a HEAD's 429 with GGG's full headers and an
+        // acceptable `Retry-After` establishes the route and closes its
+        // lane; the probe and the job each end with no retry, and the GET
+        // waits the whole closure, its trial.
         Row {
-            name: "full_acceptable_head_429_establishes_under_hold_without_job_retry".into(),
+            name: "full_acceptable_head_429_establishes_under_its_closure_without_job_retry".into(),
             script: vec![
                 ScriptedResponse::full("HEAD", "429 Too Many Requests", Some(0), ""),
                 ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["after-probe"]}"#),
@@ -1593,11 +1558,11 @@ fn wire_rows() -> Vec<Row> {
             ..Row::default()
         },
     ];
-    // C19: a landed GET 429 holds its route for its `Retry-After`, clamped
-    // to the cap, plus the retry bucket, whatever the header carried.
-    // Such a 429 is not retried, so a second job's send shows the hold:
-    // 61 s after a missing, garbled or negative value, 961 s after an
-    // over-cap one.
+    // C216: a landed GET 429 of GGG's own closes its lane for what its
+    // `Retry-After` carried plus a minute, at most an hour, whatever the
+    // header carried. Such a 429 is not retried (C19), so a second job's
+    // send, the trial, shows the closure: a minute after a missing,
+    // garbled or negative value, an hour after one past the cap.
     let missing = || ScriptedResponse::full("GET", "429 Too Many Requests", None, "{}");
     for (case, rejected, held) in [
         ("missing", missing(), hold),
@@ -1606,11 +1571,11 @@ fn wire_rows() -> Vec<Row> {
         (
             "over the cap",
             missing().with_raw_retry_after("5000"),
-            crate::ratelimit::RETRY_AFTER_CAP_SECS * 1000 + hold,
+            closure_ms(5000),
         ),
     ] {
         rows.push(Row {
-            name: format!("a_get_429_without_a_usable_retry_after_holds_the_next_send: {case}"),
+            name: format!("a_get_429_without_a_usable_retry_after_closes_its_lane: {case}"),
             script: vec![
                 ScriptedResponse::full("HEAD", "204 No Content", None, ""),
                 rejected,
@@ -1674,34 +1639,39 @@ fn wire_rows() -> Vec<Row> {
             ..Row::default()
         });
     }
-    // C129: a response Cloudflare gave in GGG's place is a stop. With the
-    // tripwire off, the block fails its job at once (no re-queue, whatever
-    // its `Retry-After`), in the halt's words with its remedy; it admits no
-    // further send on any route (a second account's job, whose session
-    // would need a refresh first, submitted only after the block landed,
-    // since the gate is two wide, stays waiting with nothing on the wire
-    // for it); and it leaves a mark that a later daemon on the same rails
-    // state, also without the tripwire, reports. The halt names the
-    // status, method, route and time, never the body: no fragment of the
-    // page reaches the job's failure or either lifetime's halt, and no
-    // header the response carried reaches the halt (the journal keeps the
-    // headers as evidence on purpose). The mark's file on disk is the
-    // component case `a_cloudflare_blocks_mark_on_disk_keeps_no_page_or_header`.
-    // The three shapes: Cloudflare's documented 1015 (its one marker past
-    // the body's first 300 characters), a challenge carrying
-    // `cf-mitigated`, and a 429 with no header and no marker at all (N49).
-    // The 1015 still holds its route for its `Retry-After` (C19): once the
-    // sibling is cancelled and the mark reset, a further fetch waits 30 s
-    // plus the retry bucket.
+    // Invariant 3 and C216: a response Cloudflare gave in GGG's place
+    // fails its job for good (no re-queue, whatever its `Retry-After`), in
+    // the words of the closure its answer made over every route, which is
+    // no halt; it admits no further send on any route (a second account's
+    // job, whose session would need a refresh first and whose route
+    // needs no probe, submitted only after the block landed, since the
+    // gate is two wide, stays waiting with nothing on the wire for it,
+    // and nothing is made for it); and the closure is on file, so a later
+    // daemon reads it and sends nothing either. No fragment of the page
+    // reaches the job's failure or the log, and no header the response
+    // carried reaches the log (the journal keeps the headers as evidence
+    // on purpose). The closure's file on disk is the component case
+    // `a_cloudflare_blocks_closure_on_disk_keeps_no_page_or_header`. The
+    // three shapes: Cloudflare's documented 1015 (its one marker past the
+    // body's first 300 characters), a challenge carrying `cf-mitigated`,
+    // and a 429 with no header and no marker at all (N49). Once the
+    // sibling is cancelled, a further fetch waits out the closure (the
+    // 1015's `Retry-After` of 30 s and a minute) and goes as its trial,
+    // the blocked job never sent again.
     for (case, block, status, shape) in cloudflare_blocks() {
-        let cause =
-            format!("Cloudflare answered in GGG's place: {status} on GET fetch at 2000-01-01T");
         let mut forbids: Vec<Forbid> = PAGE_FRAGMENTS
             .into_iter()
             .filter(|fragment| block.body.contains(fragment))
-            .map(|fragment| forbid(fragment, &[Surface::JobErrors, Surface::Halts]))
+            .map(|fragment| {
+                forbid(
+                    fragment,
+                    &[Surface::JobErrors, Surface::DashboardErrors, Surface::Halts],
+                )
+            })
             .collect();
-        forbids.extend(BLOCK_HEADERS.map(|header| forbid(header, &[Surface::Halts])));
+        forbids.extend(
+            BLOCK_HEADERS.map(|header| forbid(header, &[Surface::Halts, Surface::ClosureNews])),
+        );
         let mut row = Row {
             name: format!("a_cloudflare_block_admits_nothing_and_survives_a_restart: {case}"),
             script: vec![
@@ -1712,26 +1682,22 @@ fn wire_rows() -> Vec<Row> {
             steps: vec![
                 Step::Send(vec![submit("fetch")]),
                 Step::Await(vec![(0, Failed)]),
-                Step::Send(vec![submit_as(
-                    "stashes",
-                    json!({ "league": "Standard" }),
-                    TEST_ID,
-                )]),
+                Step::Send(vec![submit_as("profile", json!({}), TEST_ID)]),
                 Step::Await(vec![(1, Waiting)]),
-                Step::DaemonStatus {
-                    halted: Some(cause.clone()),
-                },
+                Step::DaemonStatus { halted: None },
+                Step::Closed(vec!["block"]),
                 Step::SecondLifetime {
-                    halted: Some(cause),
-                    closed: vec![],
+                    halted: None,
+                    closed: vec!["block"],
                 },
             ],
             jobs: vec![
                 Job::fetch(Failed)
                     .fails(FailureKind::Blocked)
-                    .carries(&["Cloudflare answered in GGG's place", "reset-tripwire"]),
+                    .carries(&["Cloudflare answered in GGG's place", "every route closed"])
+                    .lacks(&["reset-tripwire"]),
                 Job::probe(Done),
-                Job::fetch(Waiting).kind("stashes"),
+                Job::fetch(Waiting).kind("profile"),
             ],
             journal: vec![
                 probe_sent(),
@@ -1743,9 +1709,9 @@ fn wire_rows() -> Vec<Row> {
         if case == "1015" {
             row.steps.extend([
                 Step::Cancel(1),
-                Step::ResetTripwire,
                 Step::Send(vec![submit("fetch")]),
                 Step::Await(vec![(2, Done)]),
+                Step::Closed(vec![]),
             ]);
             row.script.push(ScriptedResponse::full(
                 "GET",
@@ -1753,7 +1719,7 @@ fn wire_rows() -> Vec<Row> {
                 None,
                 r#"{"items":["after the block"]}"#,
             ));
-            row.jobs[2] = Job::fetch(Cancelled).kind("stashes");
+            row.jobs[2] = Job::fetch(Cancelled).kind("profile");
             row.jobs.push(Job::fetch(Done).marker("after the block"));
             row.journal.push(json!([
                 "GET",
@@ -1761,22 +1727,19 @@ fn wire_rows() -> Vec<Row> {
                 200,
                 true,
                 true,
-                30_000 + hold,
+                closure_ms(30),
                 null
             ]));
         }
         rows.push(row);
     }
-    // C129: a 5xx Cloudflare gave for an origin it could not reach, by
-    // its status alone (the 522 with its page and with no body at all, a
-    // 530) or by carrying Cloudflare's page with no GGG policy header (a
-    // 503), fails its job at once, never retried (C26), in the halt's
-    // words with its remedy and none of the page; nothing more is sent
-    // this daemon lifetime (a sibling submitted after it landed stays
-    // waiting). The halt is the lifetime's and leaves no mark: a second
-    // lifetime on the same rails state reports none, read before the
-    // reset (which clears the persisted marks too). `reset-tripwire`
-    // lifts it, and the sibling goes out to the script's pending GET.
+    // C129 and C190: a 5xx Cloudflare gave for an origin it could not
+    // reach, by its status alone (the 522 with its page and with no body
+    // at all, a 530) or by carrying Cloudflare's page with no GGG policy
+    // header (a 503), fails its job at once as GGG not answering, never
+    // retried (C26), and with none of the page. It is no halt and no
+    // block: one failed answer of a lane's run, it closes nothing, nothing
+    // is on file for a second lifetime, and the next job's GET goes out.
     let cloudflare_503 = ScriptedResponse {
         status: "503 Service Unavailable",
         ..ScriptedResponse::cloudflare_522()
@@ -1802,35 +1765,27 @@ fn wire_rows() -> Vec<Row> {
         ("530 with no body", empty_530, 530, "unclassified"),
     ] {
         rows.push(Row {
-            name: format!("a_cloudflare_5xx_halts_this_lifetime_and_leaves_no_mark: {case}"),
+            name: format!("a_cloudflare_5xx_fails_its_job_and_halts_nothing: {case}"),
             script: vec![
                 ScriptedResponse::full("HEAD", "204 No Content", None, ""),
                 unreachable,
                 ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["after"]}"#),
             ],
-            steps: vec![
-                Step::Send(vec![submit("fetch")]),
-                Step::Await(vec![(0, Failed)]),
-                Step::Send(vec![submit("fetch")]),
-                Step::Await(vec![(1, Waiting)]),
-                Step::DaemonStatus {
-                    halted: Some(format!(
-                        "Cloudflare could not reach GGG: {status} on GET fetch at 2000-01-01T"
-                    )),
-                },
-                Step::SecondLifetime {
-                    halted: None,
-                    closed: vec![],
-                },
-                Step::ResetTripwire,
-                Step::Await(vec![(1, Done)]),
-            ],
+            steps: not_halted_then_after()
+                .into_iter()
+                .chain([
+                    Step::Closed(vec![]),
+                    Step::SecondLifetime {
+                        halted: None,
+                        closed: vec![],
+                    },
+                ])
+                .collect(),
             jobs: vec![
-                Job::fetch(Failed).fails(FailureKind::Blocked).carries(&[
-                    "Cloudflare could not reach GGG",
-                    "this daemon lifetime",
-                    "reset-tripwire",
-                ]),
+                Job::fetch(Failed)
+                    .fails(FailureKind::Upstream)
+                    .carries(&["Cloudflare could not reach GGG", "NOT retrying"])
+                    .lacks(&["reset-tripwire", "this daemon lifetime"]),
                 Job::probe(Done),
                 Job::fetch(Done).marker("after"),
             ],
@@ -1840,7 +1795,7 @@ fn wire_rows() -> Vec<Row> {
                 json!(["GET", "/fetch", 200, true, true, 0, null]),
             ],
             forbids: vec![
-                forbid("Ray ID", &[Surface::JobErrors, Surface::Halts]),
+                forbid("Ray ID", &[Surface::JobErrors, Surface::DashboardErrors]),
                 forbid("DOCTYPE", &[Surface::JobErrors]),
             ],
             ..Row::default()
@@ -2399,9 +2354,9 @@ fn wire_rows() -> Vec<Row> {
         ..Row::default()
     });
 
-    // C190: a run of invalid answers on a route closes it for a cooldown,
+    // C190 and C216: a run of five failed answers on a lane closes it,
     // and it reopens by itself. GGG's 400 (N60's shape: its policy headers,
-    // error code 2), on the mock's `fetch` route.
+    // error code 2), on the mock's `fetch` route, the lane's one route.
     let invalid = || {
         ScriptedResponse::full(
             "GET",
@@ -2449,8 +2404,8 @@ fn wire_rows() -> Vec<Row> {
         let mut jobs: Vec<Job> = (0..4).map(|_| failed()).collect();
         jobs.push(closing(&[
             "GGG error code 2",
-            "fetch closed after 5 invalid answers in a row, the last 400: for 60 s",
-            "one waiting job goes as the trial",
+            "fetch closed for 60 s after 5 failed answers in a row",
+            "one send goes as the trial",
         ]));
         jobs
     };
@@ -2463,7 +2418,7 @@ fn wire_rows() -> Vec<Row> {
             fetches(6),
             each(0..5, Failed),
             Step::Await(vec![(5, Waiting)]),
-            Step::Closed(vec!["fetch"]),
+            Step::Closed(vec!["run fetch"]),
             Step::DaemonStatus { halted: None },
         ],
         jobs: [five_failed(), vec![Job::fetch(Waiting), Job::probe(Done)]]
@@ -2484,8 +2439,8 @@ fn wire_rows() -> Vec<Row> {
             Step::Await(vec![(5, Done), (6, Done)]),
             Step::Closed(vec![]),
             Step::Logged(vec![
-                "ROUTE CLOSED at 2000-01-01T00:00:00.000Z: fetch closed after 5 invalid answers",
-                "ROUTE REOPENED at 2000-01-01T00:01:00.000Z: fetch answered 200 to the trial after 5 invalid answers in a row",
+                "CLOSED at 2000-01-01T00:00:00.000Z: fetch closed for 60 s after 5 failed answers in a row",
+                "REOPENED at 2000-01-01T00:01:00.000Z: fetch, its trial answered 200; list the league again",
             ]),
         ],
         jobs: [
@@ -2496,7 +2451,8 @@ fn wire_rows() -> Vec<Row> {
         journal: [five_sent.clone(), vec![sent(200, 60_000), sent(200, 0)]].into_iter().flatten().collect(),
         ..Row::default()
     });
-    // Answered invalid, the trial closes the route for twice as long.
+    // Answered with a failed answer, the trial closes the lane for twice
+    // as long.
     rows.push(Row {
         name: "c190: a trial answered invalid closes the route for twice as long".into(),
         script: [five(), vec![invalid(), landed()]]
@@ -2507,10 +2463,7 @@ fn wire_rows() -> Vec<Row> {
         jobs: [
             five_failed(),
             vec![
-                closing(&[
-                    "the trial after its closure was answered 400 too, 6 invalid answers in a row",
-                    "for 120 s",
-                ]),
+                closing(&["fetch closed for 120 s after 5 failed answers in a row"]),
                 Job::fetch(Done),
                 Job::probe(Done),
             ],
@@ -2527,7 +2480,7 @@ fn wire_rows() -> Vec<Row> {
         .collect(),
         ..Row::default()
     });
-    // A 2xx between invalid answers ends the run: four, a 200, four more
+    // A 2xx between failed answers ends the run: four, a 200, four more
     // close nothing.
     let mut broken = vec![ScriptedResponse::full("HEAD", "204 No Content", None, "")];
     broken.extend((0..4).map(|_| invalid()));
@@ -2546,7 +2499,7 @@ fn wire_rows() -> Vec<Row> {
         jobs: [
             (0..4).map(|_| failed()).collect::<Vec<_>>(),
             vec![Job::fetch(Done)],
-            (0..4).map(|_| failed().lacks(&["closed after"])).collect(),
+            (0..4).map(|_| failed().lacks(&["closed for"])).collect(),
             vec![Job::probe(Done)],
         ]
         .into_iter()
@@ -2559,29 +2512,64 @@ fn wire_rows() -> Vec<Row> {
             .collect(),
         ..Row::default()
     });
-    // GGG's 401 and 403 between invalid answers count for nothing and end
-    // nothing: the fifth invalid answer after them closes. A 404 counts.
-    for (case, between, code, kind) in [
-        ("401", "401 Unauthorized", 401, FailureKind::Upstream),
-        ("403", "403 Forbidden", 403, FailureKind::NotRetried),
-    ] {
+    // GGG's own answers that are not failed ones end a run: a 401
+    // between four failed answers and a fifth closes nothing. GGG's own
+    // 403 and 404 are failed answers, and the fifth closes the lane.
+    {
         let mut script = vec![ScriptedResponse::full("HEAD", "204 No Content", None, "")];
         script.extend((0..4).map(|_| invalid()));
-        script.push(ScriptedResponse::full("GET", between, None, "{}"));
+        script.push(ScriptedResponse::full(
+            "GET",
+            "401 Unauthorized",
+            None,
+            "{}",
+        ));
         script.push(invalid());
         let mut journal = vec![probe_sent()];
         journal.extend((0..4).map(|_| sent(400, 0)));
-        journal.push(sent(code, 0));
+        journal.push(sent(401, 0));
         journal.push(sent(400, 0));
         rows.push(Row {
-            name: format!("c190: a {case} counts for nothing toward a run"),
+            name: "c190: GGG's 401 ends a run".into(),
             script,
-            steps: vec![fetches(6), each(0..6, Failed), Step::Closed(vec!["fetch"])],
+            steps: vec![fetches(6), each(0..6, Failed), Step::Closed(vec![])],
+            jobs: [
+                (0..6)
+                    .map(|_| failed().lacks(&["closed for"]))
+                    .collect::<Vec<_>>(),
+                vec![Job::probe(Done)],
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+            journal,
+            ..Row::default()
+        });
+    }
+    for (case, fifth, code, kind) in [
+        ("403", "403 Forbidden", 403, FailureKind::NotRetried),
+        ("404", "404 Not Found", 404, FailureKind::NotFound),
+    ] {
+        let mut script = vec![ScriptedResponse::full("HEAD", "204 No Content", None, "")];
+        script.extend((0..4).map(|_| invalid()));
+        script.push(ScriptedResponse::full("GET", fifth, None, "{}"));
+        let mut journal = vec![probe_sent()];
+        journal.extend((0..4).map(|_| sent(400, 0)));
+        journal.push(sent(code, 0));
+        rows.push(Row {
+            name: format!("c190: a {case} of GGG's own counts toward a run"),
+            script,
+            steps: vec![
+                fetches(5),
+                each(0..5, Failed),
+                Step::Closed(vec!["run fetch"]),
+            ],
             jobs: [
                 (0..4).map(|_| failed()).collect::<Vec<_>>(),
                 vec![
-                    Job::fetch(Failed).fails(kind).lacks(&["closed after"]),
-                    closing(&["fetch closed after 5 invalid answers in a row, the last 400"]),
+                    Job::fetch(Failed)
+                        .fails(kind)
+                        .carries(&["fetch closed for 60 s after 5 failed answers in a row"]),
                     Job::probe(Done),
                 ],
             ]
@@ -2592,8 +2580,10 @@ fn wire_rows() -> Vec<Row> {
             ..Row::default()
         });
     }
-    // A 429 re-queues its job as it does today (C26) and counts for
-    // nothing: that job's retry is the fifth invalid answer.
+    // GGG's 429 is its own answer and no failed one: it ends the run, and
+    // closes its lane (C216). Its job is re-queued (C26) behind that
+    // closure and goes as the trial; answered 400, a failed answer, the
+    // closure stands again as long, and the run is one.
     {
         let mut script = vec![ScriptedResponse::full("HEAD", "204 No Content", None, "")];
         script.extend((0..4).map(|_| invalid()));
@@ -2617,14 +2607,20 @@ fn wire_rows() -> Vec<Row> {
         ]));
         journal.push(sent(400, hold));
         rows.push(Row {
-            name: "c190: a 429 counts for nothing toward a run".into(),
+            name: "c216: GGG's 429 ends a run and closes its lane; a trial answered otherwise closes it again as long".into(),
             script,
-            steps: vec![fetches(5), each(0..5, Failed), Step::Closed(vec!["fetch"])],
+            steps: vec![
+                fetches(5),
+                each(0..5, Failed),
+                Step::Closed(vec!["limited fetch"]),
+            ],
             jobs: [
                 (0..4).map(|_| failed()).collect::<Vec<_>>(),
                 vec![
-                    closing(&["fetch closed after 5 invalid answers in a row, the last 400"])
-                        .retries(1),
+                    failed()
+                        .retries(1)
+                        .carries(&["fetch closed for 60 s after GGG limited it"])
+                        .lacks(&["failed answers in a row"]),
                     Job::probe(Done),
                 ],
             ]
@@ -2635,35 +2631,8 @@ fn wire_rows() -> Vec<Row> {
             ..Row::default()
         });
     }
-    {
-        let mut script = vec![ScriptedResponse::full("HEAD", "204 No Content", None, "")];
-        script.extend((0..4).map(|_| invalid()));
-        script.push(ScriptedResponse::full("GET", "404 Not Found", None, "{}"));
-        let mut journal = vec![probe_sent()];
-        journal.extend((0..4).map(|_| sent(400, 0)));
-        journal.push(sent(404, 0));
-        rows.push(Row {
-            name: "c190: a 404 counts toward a run".into(),
-            script,
-            steps: vec![fetches(5), each(0..5, Failed), Step::Closed(vec!["fetch"])],
-            jobs: [
-                (0..4).map(|_| failed()).collect::<Vec<_>>(),
-                vec![
-                    Job::fetch(Failed)
-                        .fails(FailureKind::NotFound)
-                        .carries(&["5 invalid answers in a row, the last 404"]),
-                    Job::probe(Done),
-                ],
-            ]
-            .into_iter()
-            .flatten()
-            .collect(),
-            journal,
-            ..Row::default()
-        });
-    }
-    // Cloudflare's block does what it does today (C129) and is no invalid
-    // answer of GGG's: the daemon halts, and no route is closed.
+    // Cloudflare's block is no answer of GGG's: it neither joins a run nor
+    // ends it, and closes every route.
     {
         let (_, block, status, shape) = cloudflare_blocks().into_iter().next().unwrap();
         let mut script = vec![ScriptedResponse::full("HEAD", "204 No Content", None, "")];
@@ -2673,22 +2642,20 @@ fn wire_rows() -> Vec<Row> {
         journal.extend((0..4).map(|_| sent(400, 0)));
         journal.push(json!(["GET", "/fetch", status, false, true, 0, shape]));
         rows.push(Row {
-            name: "c190: a block halts as it does and closes no route".into(),
+            name: "c190: a block is no failed answer and closes every route".into(),
             script,
             steps: vec![
                 fetches(5),
                 each(0..5, Failed),
-                Step::Closed(vec![]),
-                Step::DaemonStatus {
-                    halted: Some("Cloudflare answered in GGG's place".into()),
-                },
+                Step::Closed(vec!["block"]),
+                Step::DaemonStatus { halted: None },
             ],
             jobs: [
                 (0..4).map(|_| failed()).collect::<Vec<_>>(),
                 vec![
                     Job::fetch(Failed)
                         .fails(FailureKind::Blocked)
-                        .lacks(&["closed after"]),
+                        .lacks(&["failed answers in a row"]),
                     Job::probe(Done),
                 ],
             ]
@@ -2709,7 +2676,7 @@ fn wire_rows() -> Vec<Row> {
             each(0..5, Failed),
             Step::SecondLifetime {
                 halted: None,
-                closed: vec!["fetch"],
+                closed: vec!["run fetch"],
             },
         ],
         jobs: [five_failed(), vec![Job::probe(Done)]]
@@ -2734,10 +2701,12 @@ fn wire_rows() -> Vec<Row> {
         journal.extend(cooldowns.iter().map(|&wait| sent(400, wait)));
         journal.push(sent(200, 3_600_000));
         let mut jobs = five_failed();
-        jobs.extend((0..7).map(|_| failed().carries(&["the trial after its closure"])));
+        jobs.extend(
+            [120, 240, 480, 960, 1920, 3600, 3600]
+                .map(|secs| failed().carries(&[&format!("fetch closed for {secs} s")])),
+        );
         jobs.push(closing(&[
-            "the trial after its closure was answered 400 too, 13 invalid answers in a row",
-            "for 3600 s",
+            "fetch closed for 3600 s after 5 failed answers in a row",
         ]));
         jobs.push(Job::fetch(Done));
         jobs.push(Job::probe(Done));
@@ -2751,13 +2720,104 @@ fn wire_rows() -> Vec<Row> {
                 Step::Closed(vec![]),
                 Step::DaemonStatus { halted: None },
                 Step::Logged(vec![
-                    "the trial after its closure was answered 400 too, 12 invalid answers in a row: for 3600 s",
-                    "the trial after its closure was answered 400 too, 13 invalid answers in a row: for 3600 s",
-                    "fetch answered 200 to the trial after 13 invalid answers in a row",
+                    "CLOSED AGAIN at 2000-01-01T02:03:00.000Z: fetch closed for 3600 s after 5 failed answers in a row",
+                    "CLOSED AGAIN at 2000-01-01T03:03:00.000Z: fetch closed for 3600 s after 5 failed answers in a row",
+                    "its trial was answered 400",
+                    "fetch, its trial answered 200; list the league again",
                 ]),
             ],
             jobs,
             journal,
+            ..Row::default()
+        });
+    }
+
+    // C216: a 2xx that reports a restriction is an answer of GGG's own
+    // and a limited one at once: its job is done with its body, and its
+    // lane is closed for the restriction plus a minute. The limiter paces
+    // by the count alone, which holds nothing here, so the next job's GET,
+    // the trial, waits the closure exactly; its 200 reporting none ends
+    // it.
+    {
+        let mut restricted =
+            ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["restricted"]}"#);
+        restricted.headers = restricted.headers.replace(
+            "X-Rate-Limit-Account-State: 0:1:0",
+            "X-Rate-Limit-Account-State: 0:1:30",
+        );
+        rows.push(Row {
+            name: "c216: a 2xx reporting a restriction keeps its body and closes its lane".into(),
+            script: vec![
+                ScriptedResponse::full("HEAD", "204 No Content", None, ""),
+                restricted,
+                ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["after"]}"#),
+            ],
+            steps: vec![
+                Step::Send(vec![submit("fetch")]),
+                Step::Await(vec![(0, Done)]),
+                Step::Closed(vec!["limited fetch"]),
+                Step::Send(vec![submit("fetch")]),
+                Step::Await(vec![(1, Done)]),
+                Step::Closed(vec![]),
+            ],
+            jobs: vec![
+                Job::fetch(Done).marker("restricted"),
+                Job::probe(Done),
+                Job::fetch(Done).marker("after"),
+            ],
+            journal: vec![
+                probe_sent(),
+                json!(["GET", "/fetch", 200, true, true, 0, null]),
+                json!(["GET", "/fetch", 200, true, true, closure_ms(30), null]),
+            ],
+            ..Row::default()
+        });
+    }
+    // C216: a block's trial answered a 429 of GGG's own ends the block,
+    // which opens every other lane, and closes its own lane, limited; a
+    // second lifetime reads the limited closure alone. The job re-queued
+    // (C26) goes as that closure's trial, and its 200 ends it.
+    {
+        let (_, challenge, _, _) = cloudflare_blocks().into_iter().nth(1).unwrap();
+        rows.push(Row {
+            name: "c216: a block's trial answered GGG's own 429 closes its lane alone".into(),
+            script: vec![
+                ScriptedResponse::full("HEAD", "204 No Content", None, ""),
+                challenge,
+                ScriptedResponse::full("GET", "429 Too Many Requests", Some(0), "{}"),
+                ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["after"]}"#),
+            ],
+            steps: vec![
+                Step::Send(vec![submit("fetch")]),
+                Step::Await(vec![(0, Failed)]),
+                Step::Closed(vec!["block"]),
+                Step::Send(vec![submit("fetch")]),
+                Step::Await(vec![(1, Waiting)]),
+                Step::Closed(vec!["block"]),
+                Step::Advance(crate::ladder::FLOOR),
+                Step::Await(vec![(1, Waiting)]),
+                Step::Logged(vec![
+                    "REOPENED at 2000-01-01T00:01:00.000Z: every route, its trial answered 429",
+                ]),
+                Step::Closed(vec!["limited fetch"]),
+                Step::SecondLifetime {
+                    halted: None,
+                    closed: vec!["limited fetch"],
+                },
+                Step::Await(vec![(1, Done)]),
+                Step::Closed(vec![]),
+            ],
+            jobs: vec![
+                Job::fetch(Failed).fails(FailureKind::Blocked),
+                Job::probe(Done),
+                Job::fetch(Done).retries(1).marker("after"),
+            ],
+            journal: vec![
+                probe_sent(),
+                json!(["GET", "/fetch", 403, false, true, 0, "unclassified"]),
+                json!(["GET", "/fetch", 429, false, true, hold, "unclassified"]),
+                json!(["GET", "/fetch", 200, true, true, hold, null]),
+            ],
             ..Row::default()
         });
     }
@@ -2903,12 +2963,14 @@ fn c158_the_wire_table_through_the_door() {
         let origin = clock.now();
         let parking = clock.clone();
         // A row that reads a second lifetime gives both the same rails
-        // state, where a restart finds a block's mark.
+        // state, where a restart finds a trip; every row's closures are
+        // on file (C217), where a restart finds them.
         let state = TestPath::dir();
         let state_path = steps
             .iter()
             .any(|step| matches!(step, Step::SecondLifetime { .. }))
             .then(|| state.join("rails.json"));
+        let closures = state.join("closures.json");
         let script = script
             .into_iter()
             .enumerate()
@@ -2928,7 +2990,8 @@ fn c158_the_wire_table_through_the_door() {
         .rails(RailsConfig {
             state_path: state_path.clone(),
             ..RailsConfig::default()
-        });
+        })
+        .closures(closures.clone());
         if logged_in {
             door = door.sessions(logged_in_sessions());
         }
@@ -2966,10 +3029,7 @@ fn c158_the_wire_table_through_the_door() {
                         let answer = door.request(Request::Cancel { id }).await;
                         assert!(matches!(answer, Response::Ack { .. }), "{name}: {answer:?}");
                     }
-                    Step::ResetTripwire => {
-                        let answer = door.request(Request::ResetTripwire {}).await;
-                        assert!(matches!(answer, Response::Ack { .. }), "{name}: {answer:?}");
-                    }
+                    Step::Advance(by) => door.advance(by),
                     Step::DaemonStatus { halted } => {
                         let read = halted_of(door.request(Request::DaemonStatus {}).await);
                         assert_halted(&name, "this lifetime", read.as_deref(), halted.as_deref());
@@ -3017,19 +3077,16 @@ fn c158_the_wire_table_through_the_door() {
                             state_path: state_path.clone(),
                             ..RailsConfig::default()
                         })
+                        .closures(closures.clone())
                         .beside(&door)
                         .await;
                         let read = halted_of(second.request(Request::DaemonStatus {}).await);
                         let read_closed = closed_of(second.request(Request::DaemonStatus {}).await);
-                        assert_eq!(
-                            read_closed, closed,
-                            "{name}: a second lifetime's closed routes"
-                        );
+                        assert_eq!(read_closed, closed, "{name}: a second lifetime's closures");
                         // A halt the second lifetime reports admits no
-                        // send there either (invariant 3): a job it is
-                        // given waits, and its journal stays empty. A
-                        // closed route it reads holds its job the same
-                        // way (C190).
+                        // send there either: a job it is given waits, and
+                        // its journal stays empty. A closure it reads
+                        // holds its job the same way (C217).
                         if halted.is_some() || !closed.is_empty() {
                             let id = second.submit("fetch", None).await;
                             second.settle().await;
@@ -3042,12 +3099,12 @@ fn c158_the_wire_table_through_the_door() {
                             assert_eq!(
                                 state,
                                 Some(JobState::Waiting),
-                                "{name}: a job in a second lifetime under the mark"
+                                "{name}: a job in a second lifetime under the closure"
                             );
                             assert_eq!(
                                 second.journal(),
                                 Vec::<Value>::new(),
-                                "{name}: a second lifetime under the mark sent"
+                                "{name}: a second lifetime under the closure sent"
                             );
                         }
                         second.finish().await;
@@ -3140,8 +3197,19 @@ fn c158_the_wire_table_through_the_door() {
 
             let sends = door.journal();
             assert_eq!(journal_projection(&sends), journal, "{name}: the journal");
-            let dashboard_errors = match door.request(Request::Dashboard {}).await {
-                Response::Dashboard { errors, .. } => serde_json::to_string(&errors).unwrap(),
+            let (dashboard_errors, closure_news) = match door.request(Request::Dashboard {}).await {
+                Response::Dashboard { errors, .. } => (
+                    serde_json::to_string(&errors).unwrap(),
+                    errors
+                        .into_iter()
+                        .map(|error| error.message)
+                        .filter(|line| {
+                            ["CLOSED at ", "CLOSED AGAIN at ", "REOPENED at "]
+                                .iter()
+                                .any(|head| line.starts_with(head))
+                        })
+                        .collect::<Vec<_>>(),
+                ),
                 other => panic!("{name}: the dashboard reads {other:?}"),
             };
             let journal_text = door.journal_text();
@@ -3152,6 +3220,7 @@ fn c158_the_wire_table_through_the_door() {
                         Surface::DashboardErrors => vec![&dashboard_errors],
                         Surface::JobErrors => errors.iter().map(String::as_str).collect(),
                         Surface::Halts => halts.iter().map(String::as_str).collect(),
+                        Surface::ClosureNews => closure_news.iter().map(String::as_str).collect(),
                     };
                     for text in texts {
                         assert!(
@@ -3183,13 +3252,26 @@ fn halted_of(answer: Response) -> Option<String> {
     }
 }
 
-/// `DaemonStatus`'s `rails.closures`' routes, by route (C190).
+/// `DaemonStatus`'s `rails.closures` (C216), each as its kind and the
+/// routes it is over, space-separated: `block` over every route,
+/// `limited fetch`, `run fetch`.
 fn closed_of(answer: Response) -> Vec<String> {
+    use acquisition_protocol::status::ClosureKind;
     match answer {
         Response::DaemonStatus { rails, .. } => rails
             .closures
             .into_iter()
-            .flat_map(|closed| closed.routes)
+            .map(|closure| {
+                let kind = match closure.kind {
+                    ClosureKind::Block => "block",
+                    ClosureKind::Limited => "limited",
+                    ClosureKind::Run => "run",
+                };
+                std::iter::once(kind.to_string())
+                    .chain(closure.routes)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
             .collect(),
         other => panic!("the daemon's status reads {other:?}"),
     }

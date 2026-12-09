@@ -19,6 +19,17 @@ impl Daemon {
     /// authorize URL, and spawn a task that waits for the browser callback
     /// and exchanges the code. Returns the URL for the user to open.
     pub(super) async fn auth_start(self: &Arc<Self>) -> Result<String, Refusal> {
+        // C216: a login whose code exchange would wait under a closure over
+        // the token endpoint is refused at its start, in the closure's
+        // words, while it has not ended. A read, reserving nothing: once
+        // the closure has ended the login goes, and its code exchange is
+        // the trial.
+        if let Some(words) = self.choke.ladder().standing(crate::ratelimit::TOKEN_ROUTE) {
+            return Err(Refusal::new(
+                ErrorKind::Upstream,
+                format!("a login cannot start now: {words}"),
+            ));
+        }
         let internal = |e: &dyn std::fmt::Display| Refusal::new(ErrorKind::Internal, e.to_string());
         let listener = TcpListener::bind("127.0.0.1:0")
             .await

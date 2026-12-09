@@ -30,6 +30,14 @@ const NO_BEARER_API: &str = "http://127.0.0.1:9";
 /// the test support's words, wherever it is addressed. Every choke point
 /// the spec builds is in-process ([`parked_over`]) except the real-wiring
 /// tests of the production transport, which build theirs by name.
+/// The production choke point over a ladder in memory on its own clock,
+/// for a test that sends through the production transport to a local
+/// server.
+fn production_choke(clock: Arc<dyn Clock>, rails: Arc<Rails>, provider: &Provider) -> ChokePoint {
+    let ladder = crate::ladder::Ladder::open(None, clock.clone());
+    ChokePoint::with_clock_and_rails(clock, rails, ladder, provider)
+}
+
 fn parked_choke() -> ChokePoint {
     parked_over(transport::refusing(&Hold::new()))
 }
@@ -702,10 +710,10 @@ fn pacing_rows() -> Vec<Row> {
         },
         Row {
             name: "restriction active",
-            claims: "restricted-for 30s from the last response + initial bucket + 1s",
+            claims: "C216: the limiter paces by the count alone, the older hit leaving its window (10 + 5 + 1 - 5); what the restriction asks is a closure, the ladder's",
             headers: with_state(CHAR_LIST, "2:10:30,2:300:0").leak(),
             history: &[5.0, 0.0],
-            expect_wait: 30.0 + 5.0 + 1.0,
+            expect_wait: 10.0 + 5.0 + 1.0 - 5.0,
         },
         Row {
             name: "N26 observed burst: 15 sends at 0.2s spacing on stash-request-limit",
@@ -1204,7 +1212,7 @@ fn fuzz_rekey(rng: &mut SplitMix, policy: &Policy) -> Policy {
 /// one to three windows, periods 0 to 1800 s and max hits including 0,
 /// reported hits and active restrictions, the token policy's name,
 /// counted history out of order and some of it after `now`, rekeys of
-/// the policy under its name mid-history, 429 holds, uncounted probes
+/// the policy under its name mid-history, 429s, uncounted probes
 /// and lost sends. The four hand-picked states above passed a drop made
 /// 3% too eager; this fuzz fails it (the independent check of the linear
 /// `List`, attack 3).
@@ -1255,18 +1263,10 @@ fn etas_for_match_the_simulation_that_keeps_every_send_over_fuzzed_states() {
                 }
                 1 => limiter.note_lost_send(endpoint, when),
                 2 => {
-                    let retry_after = if rng.chance(70) {
-                        RetryAfter::Acceptable {
-                            seconds: rng.upto(120),
-                        }
-                    } else {
-                        RetryAfter::Missing
-                    };
                     let _ = limiter.observe_landed(
                         endpoint,
                         LandedObservation {
                             policy: Ok(policy.clone()),
-                            retry_after: &retry_after,
                             raw: serde_json::Value::Null,
                             counted: true,
                             status: 429,
@@ -1576,8 +1576,11 @@ fn retry_after_product_vectors_are_total_and_capped() {
     }
 }
 
+/// A 429 whose rate headers are unusable is recorded before it is
+/// classified, and counts; the limiter holds the route for no
+/// `Retry-After` (C216: what a 429 asks is a closure, the ladder's).
 #[test]
-fn retryable_429_records_before_classification_and_holds_despite_bad_policy() {
+fn retryable_429_records_before_classification_despite_bad_policy() {
     let now = far_future();
     let mut limiter = Limiter::new();
     let raw = serde_json::json!({ "source": "established" });
@@ -1602,7 +1605,6 @@ fn retryable_429_records_before_classification_and_holds_despite_bad_policy() {
         "/character",
         LandedObservation {
             policy: parse(&[]),
-            retry_after: &retry_after,
             raw: serde_json::json!({ "source": "malformed-429" }),
             counted: true,
             status: 429,
@@ -1612,7 +1614,7 @@ fn retryable_429_records_before_classification_and_holds_despite_bad_policy() {
     // C129: GGG's 429 whose rate headers are unusable is still GGG's and
     // stays retryable; one with no `X-Rate-Limit-Policy` at all (this
     // one's headers) is Cloudflare's, a block, never retried. Either way
-    // the limiter has already recorded it and holds (below).
+    // the limiter has already recorded it (below).
     let ggg = Verdict::of(
         429,
         &serde_json::json!({ "x-rate-limit-policy": "character-list-request-limit" }),
@@ -1653,23 +1655,19 @@ fn retryable_429_records_before_classification_and_holds_despite_bad_policy() {
         state.raw, raw,
         "non-Full headers cannot replace observation"
     );
-    assert_wait(
-        "malformed-policy 429 hold",
-        limiter.wait_for("/character", now),
-        2.0 + 60.0 + 1.0,
-    );
 }
 
+/// An unknown route's 429 with unusable rate headers teaches it nothing
+/// and the limiter holds it for nothing: the closure that 429 makes is
+/// the ladder's (C216).
 #[test]
-fn retryable_429_holds_an_unknown_route_when_policy_headers_are_bad() {
+fn a_429_with_bad_policy_headers_leaves_an_unknown_route_unheld() {
     let now = far_future();
     let mut limiter = Limiter::new();
-    let retry_after = retry(Some("2"));
     let observation = limiter.observe_landed(
         "oauth-token",
         LandedObservation {
             policy: parse(&[]),
-            retry_after: &retry_after,
             raw: serde_json::Value::Null,
             counted: true,
             status: 429,
@@ -1682,48 +1680,8 @@ fn retryable_429_holds_an_unknown_route_when_policy_headers_are_bad() {
         limiter.endpoint_state("oauth-token", now),
         EndpointState::Unknown
     );
-    assert_wait(
-        "unknown-route malformed-policy 429 hold",
-        limiter.wait_for("oauth-token", now),
-        2.0 + 60.0 + 1.0,
-    );
+    assert_eq!(limiter.wait_for("oauth-token", now), Duration::ZERO);
     assert_eq!(limiter.violation_count(), 1);
-    assert!(limiter.is_live(now));
-}
-
-/// A route's 429 hold is the latest deadline any of its 429s set: a later
-/// 429 with a shorter `Retry-After` never shortens it, and a longer one
-/// extends it. The route-local hold is the only one an unknown route has,
-/// and no other row lands two 429s on one.
-#[test]
-fn a_routes_429_hold_keeps_the_latest_deadline() {
-    let now = far_future();
-    let mut limiter = Limiter::new();
-    let mut land_429 = |seconds: &str| {
-        let retry_after = retry(Some(seconds));
-        let observation = limiter.observe_landed(
-            "oauth-token",
-            LandedObservation {
-                policy: parse(&[]),
-                retry_after: &retry_after,
-                raw: serde_json::Value::Null,
-                counted: true,
-                status: 429,
-                now,
-            },
-        );
-        assert!(observation.is_err());
-    };
-    land_429("30");
-    land_429("2");
-    land_429("300");
-    land_429("30");
-    assert_wait(
-        "the longest of four 429s on an unknown route",
-        limiter.wait_for("oauth-token", now),
-        300.0 + 60.0 + 1.0,
-    );
-    assert_eq!(limiter.violation_count(), 4, "every landed 429 counts");
 }
 
 #[test]
@@ -1753,24 +1711,19 @@ fn token_policy_uses_the_frozen_conservative_single_window_bucket() {
     assert_eq!(limiter.statuses(now)[0].rules[0].windows[0].bucket_secs, 60);
 }
 
-/// C19: a landed 429 holds its route for its `Retry-After`, clamped to the
-/// cap, plus the retry bucket, whatever the header carried. A missing,
-/// malformed or negative value counts as zero; an over-cap one as the cap.
-/// The classification is untouched: these stay terminal.
+/// C19: a landed 429 whose `Retry-After` is missing, malformed, negative
+/// or over the cap is terminal, recorded and counted; the closure it makes
+/// is the ladder's (C216), and the limiter holds nothing for it.
 #[test]
-fn every_landed_429_holds_at_least_the_retry_bucket() {
-    let floor = RETRY_BUCKET_PAD + BUFFER;
-    let capped = Duration::from_secs(RETRY_AFTER_CAP_SECS) + floor;
-    assert_eq!(floor, Duration::from_secs(61));
-    assert_eq!(capped, Duration::from_secs(961));
+fn every_landed_429_with_an_unusable_retry_after_is_terminal() {
     let cases = [
-        (retry(None), floor),
-        (retry(Some("soon")), floor),
-        (retry(Some("-1")), floor),
-        (retry(Some("901")), capped),
-        (retry(Some("5000")), capped),
+        retry(None),
+        retry(Some("soon")),
+        retry(Some("-1")),
+        retry(Some("901")),
+        retry(Some("5000")),
     ];
-    for (retry_after, hold) in cases {
+    for retry_after in cases {
         let now = far_future();
         let mut limiter = Limiter::new();
         limiter
@@ -1790,7 +1743,6 @@ fn every_landed_429_holds_at_least_the_retry_bucket() {
             "/character",
             LandedObservation {
                 policy: parse(&headers),
-                retry_after: &retry_after,
                 raw: serde_json::Value::Null,
                 counted: true,
                 status: 429,
@@ -1809,18 +1761,13 @@ fn every_landed_429_holds_at_least_the_retry_bucket() {
             ResponseClassification::RateLimited(retry_after.clone())
         );
         assert!(!retry_after.is_acceptable());
-        assert_eq!(
-            limiter.wait_for("/character", now),
-            hold,
-            "the hold for {retry_after}"
-        );
         assert_eq!(limiter.statuses(now)[0].history_len, 1);
         assert_eq!(limiter.violation_count(), 1);
     }
 }
 
 #[test]
-fn full_head_429_establishes_and_holds_without_a_get_attempt() {
+fn full_head_429_establishes_without_a_get_attempt() {
     let now = far_future();
     let mut limiter = Limiter::new();
     let retry_after = retry(Some("0"));
@@ -1840,11 +1787,6 @@ fn full_head_429_establishes_and_holds_without_a_get_attempt() {
     );
     assert_eq!(limiter.violation_count(), 1);
     assert_eq!(limiter.statuses(now)[0].history_len, 1);
-    assert_wait(
-        "Full HEAD 429",
-        limiter.wait_for("/character", now),
-        60.0 + 1.0,
-    );
 }
 
 #[test]
@@ -1909,77 +1851,6 @@ fn non_full_head_429_is_setup_failure_even_with_acceptable_retry_after() {
     };
     assert_eq!(until.duration_since(now), Duration::from_secs(120));
     assert_eq!(limiter.violation_count(), 1);
-}
-
-/// C19 for a HEAD: a probe's 429 holds its route as a GET's does, its
-/// `Retry-After` clamped to the cap plus the retry bucket, whatever its
-/// policy headers or `Retry-After` carried. The setup failure's cooldown
-/// is a separate effect: the hold outlasts it, and a login that clears
-/// the cooldown leaves the hold standing.
-#[test]
-fn every_head_429_holds_its_route_at_least_the_retry_bucket() {
-    let floor = (RETRY_BUCKET_PAD + BUFFER).as_secs();
-    let capped = RETRY_AFTER_CAP_SECS + floor;
-    let full = || parse(&with_state(CHAR_LIST, "0:10:0,0:300:0"));
-    let non_full = || parse(&[("x-rate-limit-policy", "character-list-request-limit")]);
-    let cases = [
-        ("Full, missing", full(), retry(None), floor),
-        ("Full, garbled", full(), retry(Some("soon")), floor),
-        ("Full, negative", full(), retry(Some("-1")), floor),
-        ("Full, over the cap", full(), retry(Some("901")), capped),
-        ("non-Full, missing", non_full(), retry(None), floor),
-        (
-            "non-Full, acceptable",
-            non_full(),
-            retry(Some("120")),
-            120 + floor,
-        ),
-        (
-            "non-Full, over the cap",
-            non_full(),
-            retry(Some("901")),
-            capped,
-        ),
-    ];
-    for (name, policy, retry_after, hold) in cases {
-        let now = far_future();
-        let mut limiter = Limiter::new();
-        assert!(
-            limiter
-                .observe_probe_429(
-                    "/character",
-                    policy,
-                    &retry_after,
-                    serde_json::Value::Null,
-                    now
-                )
-                .is_err(),
-            "{name}: unexpectedly established"
-        );
-        assert!(
-            matches!(
-                limiter.endpoint_state("/character", now),
-                EndpointState::Degraded { .. }
-            ),
-            "{name}: the setup failure still degrades the route"
-        );
-        assert_eq!(
-            limiter.wait_for("/character", now),
-            Duration::from_secs(hold),
-            "{name}: the next send on the route waits the clamped Retry-After plus the bucket"
-        );
-        limiter.forget_degraded();
-        assert_eq!(
-            limiter.endpoint_state("/character", now),
-            EndpointState::Unknown,
-            "{name}"
-        );
-        assert_eq!(
-            limiter.wait_for("/character", now),
-            Duration::from_secs(hold),
-            "{name}: clearing the cooldown leaves the hold"
-        );
-    }
 }
 
 #[test]
@@ -2059,7 +1930,7 @@ async fn full_200_with_truncated_body_is_network_after_observing_policy() {
             "{}",
         );
         let (url, server) = serve_one_raw(raw).await;
-        let choke = ChokePoint::with_clock_and_rails(
+        let choke = production_choke(
             Arc::new(ParkingClock::new()),
             Arc::new(Rails::disabled()),
             &Provider::mock(NO_BEARER_API),
@@ -2205,8 +2076,6 @@ async fn a_send_parked_in_the_gate_is_refused_after_a_trip() {
         rate: &serde_json::Value::Null,
         headers: &ggg,
         shape: None,
-        block: false,
-        unreachable: false,
         wait: Duration::ZERO,
         session_set: false,
     });
@@ -2810,7 +2679,7 @@ async fn c161_each_send_is_prepared_by_the_choke_point_and_reaches_the_wire_as_p
                 stream.write_all(answer.as_bytes()).await.unwrap();
             }
         });
-        let choke = ChokePoint::with_clock_and_rails(
+        let choke = production_choke(
             Arc::new(ParkingClock::new()),
             Arc::new(Rails::disabled()),
             &Provider::mock(&base),
@@ -3052,7 +2921,7 @@ async fn c161_the_deadline_closes_the_production_transports_connection() {
             stream.read(&mut next).await
         });
         let clock = Arc::new(ParkingClock::new());
-        let choke = Arc::new(ChokePoint::with_clock_and_rails(
+        let choke = Arc::new(production_choke(
             clock.clone(),
             Arc::new(Rails::disabled()),
             &Provider::mock(NO_BEARER_API),
@@ -3148,7 +3017,7 @@ async fn a_heads_record_names_a_protocol_failure_only_on_a_2xx() {
 async fn malformed_200_with_truncated_body_is_network_and_preserves_policy() {
     within_hang(async {
         let route = "malformed-truncated";
-        let choke = ChokePoint::with_clock_and_rails(
+        let choke = production_choke(
             Arc::new(ParkingClock::new()),
             Arc::new(Rails::disabled()),
             &Provider::mock(NO_BEARER_API),
@@ -3295,7 +3164,7 @@ async fn a_3xx_is_one_send_one_journal_line_and_no_second_request() {
                 ..RailsConfig::default()
             }));
             let choke =
-                ChokePoint::with_clock_and_rails(Arc::new(ParkingClock::new()), rails, &Provider::mock(NO_BEARER_API));
+                production_choke(Arc::new(ParkingClock::new()), rails, &Provider::mock(NO_BEARER_API));
 
             let url = format!("{base}/start");
             let landed = match method {
@@ -3361,7 +3230,7 @@ async fn a_3xx_is_one_send_one_journal_line_and_no_second_request() {
                 redirect_response("302 Found", &location)
             })
             .await;
-            let choke = ChokePoint::with_clock_and_rails(
+            let choke = production_choke(
                 Arc::new(ParkingClock::new()),
                 Arc::new(Rails::disabled()),
                 &Provider::mock(&base),
@@ -3472,7 +3341,7 @@ async fn truncated_429_and_500_keep_status_and_record_transfer_evidence() {
                 "{}",
             );
             let (url, server) = serve_one_raw(raw).await;
-            let choke = ChokePoint::with_clock_and_rails(
+            let choke = production_choke(
                 Arc::new(ParkingClock::new()),
                 Arc::new(Rails::disabled()),
                 &Provider::mock(NO_BEARER_API),
@@ -4158,39 +4027,6 @@ fn the_eta_reads_a_hit_exactly_one_period_old_as_gone() {
     assert_eq!(etas(&l), [0.0, 0.0], "(b)");
 }
 
-/// A pending restriction is state worth keeping (`is_live`, N24) after
-/// every hit has left the policy's longest window: the restriction runs
-/// 30 s past the last response, the window only 10.
-#[test]
-fn a_pending_restriction_keeps_the_limiter_live_past_its_window() {
-    let then = far_future();
-    let mut l = Limiter::new();
-    l.observe(
-        "/ep",
-        parse(&[
-            ("x-rate-limit-policy", "p"),
-            ("x-rate-limit-rules", "Account"),
-            ("x-rate-limit-account", "2:10:60"),
-            ("x-rate-limit-account-state", "1:10:30"),
-        ]),
-        serde_json::Value::Null,
-        true,
-        then,
-    )
-    .unwrap();
-    let later = then + Duration::from_secs(20);
-    assert_wait(
-        "the restriction",
-        l.wait_for("/ep", later),
-        30.0 + 5.0 + 1.0 - 20.0,
-    );
-    assert!(l.is_live(later), "a restriction pending 16 s more");
-    assert!(
-        !l.is_live(then + Duration::from_secs(40)),
-        "every hold has passed"
-    );
-}
-
 /// The ETA counts the server's residue (hits it reported that this daemon
 /// never sent, N23/N24) as hits at the last response, and the window frees
 /// from them once our own older hits have left it. One counted hit 50 s
@@ -4275,7 +4111,7 @@ async fn c128_a_bearer_goes_only_to_the_api_origin_and_nothing_reaches_either_se
         let foreign = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let api_port = api.local_addr().unwrap().port();
         let foreign_port = foreign.local_addr().unwrap().port();
-        let choke = ChokePoint::with_clock_and_rails(
+        let choke = production_choke(
             Arc::new(ParkingClock::new()),
             Arc::new(Rails::disabled()),
             &Provider::mock(&format!("http://127.0.0.1:{api_port}")),
@@ -4840,7 +4676,6 @@ mod generated_headers {
                 "/ep",
                 LandedObservation {
                     policy: second_policy.clone(),
-                    retry_after: &retry_after,
                     raw: raw(&second),
                     counted,
                     status,

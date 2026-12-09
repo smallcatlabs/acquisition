@@ -1182,11 +1182,12 @@ pub struct Daemon {
 /// through it, so the struct's literal exists here alone. What every
 /// daemon shares (the locks, the counters, the channels) is made here;
 /// what a caller varies is an option, its default the in-process
-/// harness's: the rails off on the given clock, an in-memory queue, no
+/// harness's: the rails off on the given clock, a ladder that keeps its
+/// closures in memory (C216), an in-memory queue, no
 /// session, the restore landed, no world, the login's browser wait of
 /// [`LOGIN_WITHIN`]; the exit is C133's, its bound and grace the
 /// constants' unless a test passes its own ([`Builder::exit`]). The choke point
-/// is built from the clock, the rails and the provider's base, and
+/// is built from the clock, the rails, the ladder and the provider's base, and
 /// learns what the real one knows about routes. The exit's at-once end
 /// holds the daemon itself, so `run` installs it on the built daemon.
 #[must_use = "a builder does nothing until it is built"]
@@ -1196,6 +1197,7 @@ struct Builder {
     credential_store: Arc<dyn CredentialStore>,
     log: std::fs::File,
     rails: Option<Arc<Rails>>,
+    ladder: Option<Arc<crate::ladder::Ladder>>,
     jobs_db: Option<JobDb>,
     sessions: Sessions,
     restore_landed: bool,
@@ -1229,6 +1231,7 @@ impl Daemon {
             credential_store,
             log,
             rails: None,
+            ladder: None,
             jobs_db: None,
             sessions: Sessions::default(),
             restore_landed: true,
@@ -1250,6 +1253,13 @@ impl Builder {
     /// The rails the choke point consults (C25); off by default.
     fn rails(mut self, rails: Arc<Rails>) -> Builder {
         self.rails = Some(rails);
+        self
+    }
+
+    /// The closures GGG's answers made (C216, C217): `run` opens them over
+    /// the world's file; in memory by default.
+    fn ladder(mut self, ladder: Arc<crate::ladder::Ladder>) -> Builder {
+        self.ladder = Some(ladder);
         self
     }
 
@@ -1341,10 +1351,13 @@ impl Builder {
                 self.clock.clone(),
             ))
         });
+        let ladder = self
+            .ladder
+            .unwrap_or_else(|| crate::ladder::Ladder::open(None, self.clock.clone()));
         // The one production choke point, and with it the one production
         // transport (`tools/arch-check.sh`, check 15); a test's transport
         // takes the production one's place.
-        let choke = ChokePoint::with_clock_and_rails(self.clock, rails, &self.provider);
+        let choke = ChokePoint::with_clock_and_rails(self.clock, rails, ladder, &self.provider);
         #[cfg(test)]
         let choke = match self.transport {
             Some(transport) => choke.carried_by(transport),
@@ -1672,24 +1685,18 @@ impl Daemon {
     }
 
     /// Log a rails trip once, the first time any send path notices it,
-    /// and every write of the rails state that failed.
-    fn announce_trip(&self) {
+    /// every write of the rails state that failed, and the ladder's news.
+    pub(super) fn announce_trip(&self) {
         for error in self.rails().take_unwritten() {
             self.note_error(&format!("RAILS STATE NOT WRITTEN: {error}"));
         }
-        // C190: each close (a trial's included) and each reopen, with its
-        // route, its count and its time, said where a halt is said.
-        for news in self.rails().take_route_news() {
+        // C216: each closure made, closed again or ended, and each read
+        // or write of its file that failed, with its scope and its time,
+        // said where a halt is said.
+        for news in self.choke.ladder().take_news() {
             self.note_error(&news);
         }
         if let Some(cause) = self.rails().take_unannounced_trip() {
-            if cause.starts_with("Cloudflare answered") {
-                self.note_error(&format!(
-                    "SENDS STOPPED: {cause}; {}",
-                    crate::rails::BLOCK_REMEDY
-                ));
-                return;
-            }
             let until = if cause.starts_with("ceiling:") {
                 "for the rest of this daemon's lifetime"
             } else {

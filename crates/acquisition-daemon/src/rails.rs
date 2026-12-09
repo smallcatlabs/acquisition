@@ -4,7 +4,9 @@
 //!
 //! The rails never add a send and never delay a halt; they only refuse or
 //! record. `ChokePoint` consults them immediately before acquiring any gate
-//! permit and reports every completed exchange to them afterward.
+//! permit and reports every completed exchange to them afterward. A stop
+//! GGG's answers cause is no halt of theirs: it is a closure, the ladder's
+//! (`ladder.rs`, C216), which ends by itself.
 //!
 //! - **Tripwire** (`ACQ_TRIPWIRE=1`, ladder-only): the first landed 429 on
 //!   any route — HEAD and token included — or any 401/403/503 halts every later
@@ -18,31 +20,6 @@
 //!   the account refresh-failed; later refreshes fail fast without
 //!   sending until login or logout. The mark persists across restarts in
 //!   the same file, and no reset clears it.
-//! - **Cloudflare block mark** (C129, every daemon, tripwire on or off):
-//!   a landed 4xx that is not GGG's ([`Verdict::of`]) refuses every later
-//!   send until `reset_tripwire`. The mark carries the status, method,
-//!   route and time, never a body or another header, and persists in the
-//!   same file, loaded whatever the tripwire says.
-//! - **Closed routes** (C190, every daemon, tripwire on or off): a run of
-//!   five invalid answers on one route (an endpoint key, `stash@<account id>`)
-//!   closes it for a cooldown. An invalid answer is a landed GET's or
-//!   POST's 4xx other than 401, 403 and 429 that is not a block; a HEAD
-//!   counts for nothing (a failed probe closes its route already), and so
-//!   does every other answer, while any 2xx ends the run and reopens the
-//!   route. The choke point reads a closure as a hold
-//!   ([`Rails::closed_for`]): its jobs wait, and the first send after the
-//!   cooldown is the trial. A trial answered invalid closes the route again
-//!   for twice as long, to a cap of an hour, where it stays: one trial an
-//!   hour while jobs wait, and no closure waits for a person, though
-//!   `reset_tripwire` opens every one. Persisted in the same file with its
-//!   time, so a restart spends no second run; the run before a closure is
-//!   the lifetime's. Each close and reopen is announced for the daemon log.
-//! - **Unreachable origin** (C129, every daemon, tripwire on or off): a
-//!   landed 5xx that is Cloudflare's, by its status alone (520–527, 530)
-//!   or by its own page ([`Verdict::of`]), Cloudflare answering for an
-//!   origin it cannot reach, refuses every
-//!   later send for the rest of this daemon lifetime. Never persisted: a
-//!   restart or `reset_tripwire` clears it.
 //! - **Send ceiling** (`ACQ_MAX_SENDS=<n>`, ladder-only): after `n` real
 //!   sends in this daemon lifetime the daemon halts with cause `ceiling`.
 //!   Per-lifetime and never persisted.
@@ -61,6 +38,11 @@
 //!   logged at startup as `RAILS CONFIG` errors and the rail stays off; a
 //!   persisted trip is honored only by a daemon started with the tripwire.
 //!
+//! An earlier build's block mark and closed routes in the same file are
+//! read by no daemon and dropped at its next write
+//! (`acquisition_store::world::RailsState`): a closure is the ladder's
+//! file's now.
+//!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 //!
 //! # Rulings held here
@@ -69,11 +51,9 @@
 //!   network job while halted, a job that finds the halt after being
 //!   picked gives its key back, and `reset-tripwire` wakes the queue. A
 //!   halted daemon's successor holds the queue only under a persisted
-//!   halt: the block mark, which every daemon honours, or a trip, which
-//!   only a daemon started with the tripwire honours. The ceiling and the
-//!   unreachable origin are per lifetime, so a queue they halted resumes
-//!   under the next daemon — `acq jobs` and `acq cancel` before
-//!   respawning.
+//!   halt: a trip, which only a daemon started with the tripwire honours.
+//!   The ceiling is per lifetime, so a queue it halted resumes under the
+//!   next daemon — `acq jobs` and `acq cancel` before respawning.
 
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
@@ -86,8 +66,7 @@ use acquisition_protocol::status::RailsStatus;
 
 use crate::ratelimit::{Clock, SystemClock};
 
-use acquisition_protocol::status::{Closure, ClosureKind};
-use acquisition_store::world::{RailsState, RouteClosure};
+use acquisition_store::world::RailsState;
 use serde_json::{Value, json};
 
 /// How the rails are configured for one daemon lifetime.
@@ -167,9 +146,8 @@ impl RailsConfig {
     }
 }
 
-/// What persists across daemon restarts. Only violation-class trips, the
-/// Cloudflare block mark and the refresh-failed mark; the ceiling is per
-/// lifetime by decision. The format is the store's, shared with the
+/// What persists across daemon restarts. Only violation-class trips and
+/// the refresh-failed marks; the ceiling is per lifetime by decision. The format is the store's, shared with the
 /// offline reset, which links no daemon (C1).
 type Persisted = RailsState;
 
@@ -217,19 +195,13 @@ pub fn verify_state(path: &Path) -> Result<Option<()>, StateError> {
 
 #[derive(Debug, Default)]
 struct State {
-    /// Violation/Cloudflare trip cause (persisted).
+    /// The tripwire's trip cause (persisted).
     tripped: Option<String>,
     /// A persisted ladder trip this daemon does not honour (it runs
     /// without the tripwire): held only to be written back unchanged, so
     /// its own writes never erase the ladder's state. A reset clears it
     /// with the trip.
     dormant_trip: Option<String>,
-    /// C129: Cloudflare answered in GGG's place (persisted, honoured with
-    /// the tripwire on or off).
-    blocked: Option<String>,
-    /// C129: Cloudflare could not reach GGG (this lifetime only, never
-    /// persisted; `reset_tripwire` clears it).
-    unreachable: Option<String>,
     /// Ceiling trip cause (this lifetime only).
     ceiling_tripped: Option<String>,
     /// C133: the daemon is on its way out (this lifetime only, never
@@ -239,14 +211,6 @@ struct State {
     /// account's id (C211, what a daemon remembers is filed under the
     /// id), each with its cause (persisted).
     refresh_failed: HashMap<String, String>,
-    /// C190: per endpoint key, the invalid answers in a row since its last
-    /// 2xx, this lifetime's alone.
-    runs: HashMap<String, u32>,
-    /// C190: the routes a run closed, by endpoint key (persisted).
-    closed: std::collections::BTreeMap<String, RouteClosure>,
-    /// C190: closes and reopens nobody has logged yet, in order; drained
-    /// by the daemon's `announce_trip`.
-    route_news: Vec<String>,
     /// The state file's fields this build does not know: held only to be
     /// written back unchanged, so a later build's state survives this
     /// daemon's writes as the ladder's trip does.
@@ -261,7 +225,7 @@ struct State {
 
 /// What a non-2xx body looked like: evidence [`Verdict::of`] weighs, and
 /// the journal's `shape`. A `Cloudflare` page in an answer with no GGG
-/// policy header is a block or an unreachable origin (C129); an `Origin`
+/// policy header is a block or Cloudflare's 5xx (C129); an `Origin`
 /// page (openresty, no rate headers, N35) is GGG's own failure, and its
 /// shape makes it neither.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -346,8 +310,9 @@ pub struct Verdict {
     /// other 5xx whose body carries a page marker in an answer with no
     /// `X-Rate-Limit-Policy`, under the block's own narrowing (a page
     /// Cloudflare made cannot carry GGG's headers; GGG's JSON may echo a
-    /// marker). It halts this daemon lifetime and leaves no mark. GGG's
-    /// origin 5xx (N35's openresty page) carries no marker and is no halt.
+    /// marker). It is no answer of GGG's own and joins its lane's run
+    /// (C190). GGG's origin 5xx (N35's openresty page) carries no marker,
+    /// and is GGG's own failed answer.
     pub unreachable: bool,
 }
 
@@ -391,12 +356,6 @@ pub struct SendReport<'a> {
     /// For a landed non-2xx, what the body looked like; `None` for a 2xx
     /// and for a send that never landed.
     pub shape: Option<BlockShape>,
-    /// C129: the choke point judged this response Cloudflare's in GGG's
-    /// place ([`Verdict`]); recording it sets the block mark.
-    pub block: bool,
-    /// C129: Cloudflare could not reach GGG ([`Verdict`]); recording it
-    /// halts this daemon lifetime.
-    pub unreachable: bool,
     /// How long the send was held before it reached the transport: from
     /// the moment it was ready (a job picked by the dispatcher, a token
     /// refresh entering the choke) to dispatch, on the monotonic clock.
@@ -448,12 +407,7 @@ impl Rails {
             } else {
                 state.dormant_trip = persisted.tripped;
             }
-            // The block mark is product behaviour (C129): every daemon
-            // honours it.
-            state.blocked = persisted.blocked;
             state.refresh_failed = persisted.refresh_failed_by_id;
-            // C190: a closed route holds every daemon, as the block mark does.
-            state.closed = persisted.closed_routes;
             state.unknown = persisted.unknown;
         }
         let (journal, journal_error) = match &config.journal_path {
@@ -516,54 +470,25 @@ impl Rails {
 
     /// Why a send must be refused right now, if it must. Consulted before
     /// any gate permit is acquired. A persisted cause is named before the
-    /// lifetime's, as in [`Rails::status`]: a Cloudflare 503 with the
-    /// tripwire on sets both the unreachable-origin halt and a trip, and
-    /// the halt's "a restart clears it" would be untrue of the trip. A
-    /// ceiling met beside another halt is named with it: `reset-tripwire`
-    /// lifts the others and never the ceiling, so a remedy that names the
-    /// reset alone would be untrue of it.
+    /// lifetime's, as in [`Rails::status`]. A ceiling met beside a trip is
+    /// named with it: `reset-tripwire` lifts the trip and never the
+    /// ceiling, so a remedy that names the reset alone would be untrue of
+    /// it.
     pub fn halted(&self) -> Option<String> {
         let s = self.state.lock().unwrap();
         let ceiling = self.ceiling_met(&s);
-        let with_ceiling = |words: String| match &ceiling {
-            Some(ceiling) => format!("{words}; and {ceiling}, which a reset does not lift"),
-            None => words,
-        };
-        if let Some(cause) = &s.blocked {
-            return Some(with_ceiling(format!("halted: {cause}; {BLOCK_REMEDY}")));
-        }
         if let Some(cause) = &s.tripped {
-            return Some(with_ceiling(format!("halted by live-test rails: {cause}")));
-        }
-        if let Some(cause) = &s.unreachable {
             return Some(match &ceiling {
                 Some(ceiling) => format!(
-                    "halted: {cause}; and {ceiling}; nothing more is sent this daemon lifetime, and only a restart clears both"
+                    "halted by live-test rails: {cause}; and {ceiling}, which a reset does not lift"
                 ),
-                None => format!("halted: {cause}; {UNREACHABLE_REMEDY}"),
+                None => format!("halted by live-test rails: {cause}"),
             });
         }
         if let Some(cause) = ceiling {
             return Some(format!("halted by live-test rails: {cause}"));
         }
         s.stopping.then(|| STOPPING.to_string())
-    }
-
-    /// C190: how long `route`'s closure holds a send on it yet, on the
-    /// wall clock; `None` when it is open, or its trial is due.
-    pub fn closed_for(&self, route: &str) -> Option<Duration> {
-        let s = self.state.lock().unwrap();
-        let until = s.closed.get(route)?.until;
-        let until = UNIX_EPOCH + Duration::from_secs(until.max(0) as u64);
-        until
-            .duration_since(self.clock.wall())
-            .ok()
-            .filter(|left| !left.is_zero())
-    }
-
-    /// C190: the closes and reopens not logged yet, once.
-    pub fn take_route_news(&self) -> Vec<String> {
-        std::mem::take(&mut self.state.lock().unwrap().route_news)
     }
 
     /// C133: the daemon's exit has begun. From here the choke point admits
@@ -598,104 +523,21 @@ impl Rails {
         })
     }
 
-    /// Journal the exchange, count it toward the ceiling, set the block
-    /// mark on a block (C129), and trip on a violation or
-    /// Cloudflare-shaped status when the tripwire is enabled. Returns the
-    /// cause if this report halted anything. The choke point calls this
-    /// while the send's permit is still held, so no send admitted after
-    /// the block has landed can pass the halt check.
+    /// Journal the exchange, count it toward the ceiling, and trip on a
+    /// violation or Cloudflare-shaped status when the tripwire is enabled.
+    /// Returns the cause if this report halted anything. The choke point
+    /// calls this while the send's permit is still held, so no send
+    /// admitted after a trip can pass the halt check.
     pub fn record(&self, report: &SendReport<'_>) -> Option<String> {
-        self.record_send(report).halted
-    }
-
-    /// [`Rails::record`], with the closure this report made on its route
-    /// (C190), for the job whose answer it was.
-    pub(crate) fn record_send(&self, report: &SendReport<'_>) -> Recorded {
         self.journal_line(report);
         let mut s = self.state.lock().unwrap();
         s.sends = s.sends.saturating_add(1);
-        let closed = self.judge_route(&mut s, report);
-        let halted = self.record_halts(&mut s, report);
-        Recorded { halted, closed }
+        self.record_halts(&mut s, report)
     }
 
-    /// C190: one answer's part in its route's run. See the module doc.
-    fn judge_route(&self, s: &mut State, report: &SendReport<'_>) -> Option<RouteClosure> {
-        let answer = route_answer(report)?;
-        let route = report.route;
-        let now = wall_secs(self.clock.wall());
-        if answer == RouteAnswer::Valid {
-            s.runs.remove(route);
-            if let Some(closure) = s.closed.remove(route) {
-                self.persist_locked(s);
-                s.route_news.push(format!(
-                    "ROUTE REOPENED at {}: {route} answered {} to the trial after {} invalid answers in a row; {RELIST}",
-                    iso_utc(self.clock.wall()),
-                    report.status.unwrap_or_default(),
-                    closure.invalid
-                ));
-            }
-            return None;
-        }
-        let status = report.status.unwrap_or_default();
-        let run = {
-            let run = s.runs.entry(route.to_string()).or_default();
-            *run = run.saturating_add(1);
-            *run
-        };
-        let closure = match s.closed.get(route) {
-            // Landed while the route was closed: counted, nothing more.
-            Some(held) if held.until > now => return None,
-            // The trial failed: closed again for twice as long, to the cap,
-            // where it stays.
-            Some(held) => {
-                let cooldown = held
-                    .cooldown_secs
-                    .saturating_mul(2)
-                    .min(LONGEST_COOLDOWN.as_secs());
-                RouteClosure {
-                    invalid: held.invalid.saturating_add(1),
-                    status,
-                    closed_at: now,
-                    cooldown_secs: cooldown,
-                    until: now.saturating_add(cooldown as i64),
-                }
-            }
-            None if run >= RUN_TO_CLOSE => RouteClosure {
-                invalid: run,
-                status,
-                closed_at: now,
-                cooldown_secs: FIRST_COOLDOWN.as_secs(),
-                until: now.saturating_add(FIRST_COOLDOWN.as_secs() as i64),
-            },
-            None => return None,
-        };
-        s.route_news.push(format!(
-            "ROUTE CLOSED at {}: {}",
-            iso_utc(self.clock.wall()),
-            closure_words(route, &closure)
-        ));
-        s.closed.insert(route.to_string(), closure.clone());
-        self.persist_locked(s);
-        Some(closure)
-    }
-
-    /// The halts one report sets: the block mark, the unreachable origin,
-    /// the tripwire's trip and the ceiling.
+    /// The halts one report sets: the tripwire's trip and the ceiling.
     fn record_halts(&self, s: &mut State, report: &SendReport<'_>) -> Option<String> {
         let mut newly = None;
-        if report.block && s.blocked.is_none() {
-            let cause = self.cloudflare_cause("Cloudflare answered in GGG's place", report);
-            s.blocked = Some(cause.clone());
-            self.persist_locked(s);
-            newly = Some(cause);
-        }
-        if report.unreachable && s.unreachable.is_none() {
-            // Held in memory alone, so the next daemon starts clear.
-            let cause = self.cloudflare_cause("Cloudflare could not reach GGG", report);
-            s.unreachable = Some(cause.clone());
-            newly.get_or_insert(cause);
-        }
         if self.config.tripwire && s.tripped.is_none() {
             let cause = match report.status {
                 Some(429) => Some(format!(
@@ -762,21 +604,6 @@ impl Rails {
         newly
     }
 
-    /// A C129 halt's cause: `what` (the prefix the CLI and the daemon's
-    /// announcement read), then the status, method, route and time. Never
-    /// a body or a header value, for the block mark's is written to disk.
-    fn cloudflare_cause(&self, what: &str, report: &SendReport<'_>) -> String {
-        format!(
-            "{what}: {} on {} {} at {}",
-            report
-                .status
-                .map_or_else(|| "no status".to_string(), |status| status.to_string()),
-            report.method,
-            report.route,
-            iso_utc(self.clock.wall())
-        )
-    }
-
     /// The most recent trip that has not been logged yet, once.
     pub fn take_unannounced_trip(&self) -> Option<String> {
         self.state.lock().unwrap().unannounced.take()
@@ -787,44 +614,25 @@ impl Rails {
         std::mem::take(&mut self.state.lock().unwrap().unwritten)
     }
 
-    /// Clear the violation trip (honoured or dormant), the block mark
-    /// (C129: the explicit verb is `reset-tripwire`) and the lifetime's
-    /// unreachable-origin halt; the persisted ones are what
-    /// [`RailsState::reset`] clears offline. A met ceiling stands
-    /// (`ceiling_met`): it is the lifetime's. The refresh-failed mark is
-    /// not a trip; it clears on login or logout. A halt nobody announced
-    /// is forgotten with it: its cause is no longer current, and held, it
-    /// would hide the next halt's (`record` queues one at a time).
+    /// Clear the tripwire's trip (honoured or dormant), and nothing else:
+    /// a closure is the ladder's and ends by itself (C216), and the
+    /// persisted trip is what [`RailsState::reset`] clears offline. A met
+    /// ceiling stands (`ceiling_met`): it is the lifetime's. The
+    /// refresh-failed mark is not a trip; it clears on login or logout. A
+    /// halt nobody announced is forgotten with it: its cause is no longer
+    /// current, and held, it would hide the next halt's (`record` queues
+    /// one at a time).
     ///
     /// The reset is written before it is made: a write that fails leaves
-    /// every halt standing, in memory as on disk, and is the error.
+    /// the trip standing, in memory as on disk, and is the error.
     pub fn reset_tripwire(&self) -> Result<(), String> {
         let mut s = self.state.lock().unwrap();
         self.write(&Persisted {
             tripped: None,
-            blocked: None,
-            closed_routes: Default::default(),
             ..Self::persisted(&s)
         })?;
-        // C190: the verb opens every closed route, said as each opens.
-        let at = iso_utc(self.clock.wall());
-        let opened: Vec<String> = s
-            .closed
-            .iter()
-            .map(|(route, closure)| {
-                format!(
-                    "ROUTE REOPENED at {at}: {route} by `reset-tripwire`, after {} invalid answers in a row; {RELIST}",
-                    closure.invalid
-                )
-            })
-            .collect();
-        s.route_news.extend(opened);
-        s.closed.clear();
-        s.runs.clear();
         s.tripped = None;
         s.dormant_trip = None;
-        s.blocked = None;
-        s.unreachable = None;
         s.ceiling_tripped = None;
         s.unannounced = None;
         Ok(())
@@ -863,22 +671,16 @@ impl Rails {
         }
     }
 
-    /// The rails' part of the status. `stopping` is false here: the
-    /// daemon says it, from a predicate the rails never see
-    /// (`Daemon::rails_status`).
+    /// The rails' part of the status. `stopping` is false here and
+    /// `closures` empty: the daemon says them, from a predicate and a
+    /// ladder the rails never see (`Daemon::rails_status`).
     pub fn status(&self) -> RailsStatus {
         let s = self.state.lock().unwrap();
         RailsStatus {
             tripwire_enabled: self.config.tripwire,
-            // What a restart keeps first (the block mark, the trip), so
-            // the words a frontend prints for the cause are true of every
-            // halt held.
-            halted: s
-                .blocked
-                .clone()
-                .or_else(|| s.tripped.clone())
-                .or_else(|| s.unreachable.clone())
-                .or_else(|| self.ceiling_met(&s)),
+            // What a restart keeps first (the trip), so the words a
+            // frontend prints for the cause are true of every halt held.
+            halted: s.tripped.clone().or_else(|| self.ceiling_met(&s)),
             stopping: false,
             refresh_failed: (!s.refresh_failed.is_empty()).then(|| {
                 let mut v: Vec<String> = s
@@ -902,18 +704,7 @@ impl Rails {
                 .journal_path
                 .as_ref()
                 .map(|path| path.display().to_string()),
-            closures: s
-                .closed
-                .iter()
-                .map(|(route, closure)| Closure {
-                    kind: ClosureKind::Run,
-                    routes: vec![route.clone()],
-                    since: closure.closed_at,
-                    secs: closure.cooldown_secs,
-                    until: closure.until,
-                    trial_out: false,
-                })
-                .collect(),
+            closures: Vec::new(),
         }
     }
 
@@ -931,9 +722,7 @@ impl Rails {
     fn persisted(s: &State) -> Persisted {
         Persisted {
             tripped: s.tripped.clone().or_else(|| s.dormant_trip.clone()),
-            blocked: s.blocked.clone(),
             refresh_failed_by_id: s.refresh_failed.clone(),
-            closed_routes: s.closed.clone(),
             unknown: s.unknown.clone(),
         }
     }
@@ -1000,86 +789,8 @@ impl Rails {
     }
 }
 
-/// C190: the invalid answers in a row that close a route.
-pub(crate) const RUN_TO_CLOSE: u32 = 5;
-/// C190: a route's first closure; each failed trial doubles it.
-pub(crate) const FIRST_COOLDOWN: Duration = Duration::from_secs(60);
-/// C190: the cap: a trial that fails after it closes the route for as
-/// long again, one trial an hour while jobs wait.
-pub(crate) const LONGEST_COOLDOWN: Duration = Duration::from_secs(3600);
-
-/// C190: what a closure leaves to do once the route reopens.
-pub(crate) const RELIST: &str =
-    "list the league again: what was fetched just before the closure may be older than GGG's state";
-
-/// What one report did, for the choke point: the halt it set, and the
-/// closure it made on its route (C190).
-pub(crate) struct Recorded {
-    pub(crate) halted: Option<String>,
-    pub(crate) closed: Option<RouteClosure>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RouteAnswer {
-    Valid,
-    Invalid,
-}
-
-/// C190: a landed GET's or POST's 2xx ends a run; its 4xx other than 401,
-/// 403 and 429 that is not a block extends it; nothing else counts, a HEAD
-/// included.
-fn route_answer(report: &SendReport<'_>) -> Option<RouteAnswer> {
-    if report.method == "HEAD" {
-        return None;
-    }
-    match report.status? {
-        200..=299 => Some(RouteAnswer::Valid),
-        401 | 403 | 429 => None,
-        400..=499 if !report.block => Some(RouteAnswer::Invalid),
-        _ => None,
-    }
-}
-
-/// Unix seconds of `at`, rounded up: a closure computed from it lasts at
-/// least its cooldown.
-fn wall_secs(at: SystemTime) -> i64 {
-    let since = at.duration_since(UNIX_EPOCH).unwrap_or_default();
-    let secs = since.as_secs() + u64::from(since.subsec_nanos() > 0);
-    i64::try_from(secs).unwrap_or(i64::MAX)
-}
-
-/// C190: a closure `closure` made on `route`, in the words its log line
-/// and the failure of the job whose answer made it carry: the run, the
-/// cooldown and when the trial goes.
-pub(crate) fn closure_words(route: &str, closure: &RouteClosure) -> String {
-    let made = if closure.invalid > RUN_TO_CLOSE {
-        format!(
-            "the trial after its closure was answered {} too, {} invalid answers in a row",
-            closure.status, closure.invalid
-        )
-    } else {
-        format!(
-            "{} invalid answers in a row, the last {}",
-            closure.invalid, closure.status
-        )
-    };
-    format!(
-        "{route} closed after {made}: for {} s, and one waiting job goes as the trial at {}; {RELIST} once it reopens",
-        closure.cooldown_secs,
-        iso_utc(UNIX_EPOCH + Duration::from_secs(closure.until.max(0) as u64))
-    )
-}
-
 /// The exit's halt, in the words a turned-away job's log line carries.
 pub(crate) const STOPPING: &str = "halted: the daemon is stopping";
-
-/// What lifts a block's halt, in the halt's own words.
-pub(crate) const BLOCK_REMEDY: &str =
-    "nothing more is sent until `acq daemon reset-tripwire` clears the mark";
-
-/// What lifts the unreachable-origin halt, in the halt's own words.
-pub(crate) const UNREACHABLE_REMEDY: &str =
-    "nothing more is sent this daemon lifetime; `acq daemon reset-tripwire` or a restart clears it";
 
 /// ISO 8601 UTC with milliseconds, without pulling in a date crate.
 pub(crate) fn iso_utc(at: SystemTime) -> String {
@@ -1108,7 +819,7 @@ mod tests {
     use super::*;
 
     /// A 429's headers as GGG sends them: it names its policy, so it is
-    /// GGG's and no block (C129), which is what `block: false` claims.
+    /// GGG's and no block (C129).
     static GGG_429: std::sync::LazyLock<Value> = std::sync::LazyLock::new(
         || json!({ "x-rate-limit-policy": "character-list-request-limit" }),
     );
@@ -1124,8 +835,6 @@ mod tests {
             counted: true,
             rate: &Value::Null,
             shape: None,
-            block: false,
-            unreachable: false,
             headers: if status == Some(429) {
                 &GGG_429
             } else {
@@ -1136,232 +845,23 @@ mod tests {
         }
     }
 
-    /// C190, answer by answer on one route (an endpoint key): what counts
-    /// toward a run and what ends one, the close at the fifth, the hold,
-    /// the trial and its doubling to the cap of an hour, where it stays,
-    /// the reset that opens it, and every close and reopen said for the
-    /// log. The clock moves; nothing sleeps.
+    /// A ceiling met beside a trip is named with it, for a reset lifts
+    /// the trip and never the ceiling: no words held while both stand say
+    /// the reset sends again.
     #[test]
-    fn c190_a_run_of_invalid_answers_closes_a_route_until_a_trial_reopens_it() {
-        use crate::testing::ParkingClock;
-        const ROUTE: &str = "stash@u-a";
-        let clock = Arc::new(ParkingClock::new());
-        let rails = Rails::with_config_and_clock(RailsConfig::default(), clock.clone());
-        let on = |method: &'static str, status: Option<u16>| SendReport {
-            method,
-            route: ROUTE,
-            url_path: "/stash/Standard/t1",
-            ..report(status)
-        };
-        // Cloudflare's block on a status that would count were it GGG's.
-        let block = SendReport {
-            block: true,
-            ..on("GET", Some(400))
-        };
-        let closes = |sent: SendReport<'_>| rails.record_send(&sent).closed;
-        let held = || rails.closed_for(ROUTE);
-        // A 2xx ends a run: four, a 200, four more close nothing.
-        for _ in 0..4 {
-            assert_eq!(closes(on("GET", Some(400))), None);
-        }
-        assert_eq!(closes(on("GET", Some(200))), None);
-        for _ in 0..4 {
-            assert_eq!(closes(on("GET", Some(400))), None);
-        }
-        // Answers that count for nothing and end nothing: GGG's 401, 403
-        // and 429, a 3xx, a 5xx, a send that never landed, a HEAD's 400
-        // and a HEAD's 200, and Cloudflare's block (which halts, C129).
-        for (what, sent) in [
-            ("401", on("GET", Some(401))),
-            ("403", on("GET", Some(403))),
-            ("429", on("GET", Some(429))),
-            ("307", on("GET", Some(307))),
-            ("503", on("GET", Some(503))),
-            ("lost", on("GET", None)),
-            ("HEAD 400", on("HEAD", Some(400))),
-            ("HEAD 200", on("HEAD", Some(200))),
-        ] {
-            assert_eq!(closes(sent), None, "{what}");
-            assert_eq!(held(), None, "{what}");
-        }
-        // The run stands at four, and the block's 400 is no fifth.
-        let blocked = rails.record_send(&block);
-        assert!(blocked.halted.is_some(), "a block halts");
-        assert_eq!(blocked.closed, None, "a block is no invalid answer");
-        assert_eq!(held(), None, "a block");
-        rails.reset_tripwire().unwrap();
-        // The reset forgot the run of four: four 400s and a 404 (which
-        // counts) close it at the fifth, for a minute.
-        for _ in 0..4 {
-            assert_eq!(closes(on("GET", Some(400))), None);
-        }
-        let closure = closes(on("POST", Some(404))).expect("the fifth closes");
-        assert_eq!(
-            (closure.invalid, closure.status, closure.cooldown_secs),
-            (5, 404, 60)
-        );
-        assert_eq!(held(), Some(Duration::from_secs(60)));
-        assert_eq!(rails.halted(), None, "a closure is a hold, never a halt");
-        assert_eq!(rails.closed_for("stash@B#2"), None, "one route");
-        // Landed while closed: nothing more.
-        assert_eq!(closes(on("GET", Some(400))), None);
-        // Each failed trial doubles the closure, to the cap of an hour,
-        // and the cap stays: the trial after an hour's closure, answered
-        // invalid, closes it for an hour again. No time is a halt.
-        for cooldown in [120, 240, 480, 960, 1920, 3600, 3600, 3600] {
-            clock.advance(held().expect("closed"));
-            assert_eq!(held(), None, "the trial is due");
-            let closure = closes(on("GET", Some(400))).expect("a failed trial closes");
-            assert_eq!(closure.cooldown_secs, cooldown);
-            assert_eq!(held(), Some(Duration::from_secs(cooldown)));
-            assert_eq!(rails.halted(), None);
-        }
-        assert_eq!(rails.status().closures[0].secs, 3600);
-        // The reset opens it at once.
-        rails.reset_tripwire().unwrap();
-        assert_eq!(held(), None);
-        assert!(rails.status().closures.is_empty());
-        // A trial's 2xx reopens: close again, wait, answer 200.
-        for _ in 0..5 {
-            closes(on("GET", Some(400)));
-        }
-        clock.advance(Duration::from_secs(60));
-        assert_eq!(closes(on("GET", Some(200))), None);
-        assert_eq!(held(), None);
-        // The log's lines, each with its route and count: the first close,
-        // each trial's (two at the cap), the reset's reopen, the last close
-        // and the trial's reopen.
-        let news = rails.take_route_news();
-        assert_eq!(news.len(), 12, "{news:#?}");
-        assert!(news[0].starts_with("ROUTE CLOSED at 2000-01-01T00:00:00.000Z: stash@u-a closed after 5 invalid answers in a row, the last 404: for 60 s, and one waiting job goes as the trial at 2000-01-01T00:01:00.000Z"), "{}", news[0]);
-        assert!(
-            news[1].contains(
-                "the trial after its closure was answered 400 too, 6 invalid answers in a row"
-            ),
-            "{}",
-            news[1]
-        );
-        assert!(
-            news[8].contains("13 invalid answers in a row: for 3600 s"),
-            "{}",
-            news[8]
-        );
-        assert!(
-            news[9].contains("stash@u-a by `reset-tripwire`, after 13 invalid answers"),
-            "{}",
-            news[9]
-        );
-        assert!(
-            news[11]
-                .contains("stash@u-a answered 200 to the trial after 5 invalid answers in a row"),
-            "{}",
-            news[11]
-        );
-        assert!(news[11].contains("list the league again"), "{}", news[11]);
-        // C24 beside it: a rejected grant is one invalid answer on the
-        // token route, one rule with no exception. C24 sends no refresh
-        // after the first (the refresh table's
-        // `rejected_refresh_grant_disables_further_refreshes_until_logout`,
-        // one POST in its journal), so five come only from five exchanges
-        // a client asked for.
-        let token = |status| SendReport {
-            method: "POST",
-            route: crate::ratelimit::TOKEN_ROUTE,
-            url_path: "/oauth/token",
-            ..report(Some(status))
-        };
-        for _ in 0..4 {
-            assert_eq!(rails.record_send(&token(400)).closed, None);
-        }
-        assert!(rails.record_send(&token(400)).closed.is_some());
-        assert_eq!(
-            rails.refresh_failed("u-a"),
-            None,
-            "no grant is marked dead here"
-        );
-    }
-
-    /// C190: a closed route outlives the daemon, every daemon honours it,
-    /// tripwire or not, and its persisted time is the wall clock's, so a
-    /// successor holds what remains of it. The time is kept in whole
-    /// seconds, rounded up: a closure made part-way through a second
-    /// lasts its cooldown and never less. The reset's opening is written
-    /// too, so the lifetime after it finds the route open.
-    #[test]
-    fn c190_a_closed_route_holds_the_next_lifetime() {
-        use crate::testing::ParkingClock;
-        let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("rails.json");
-        let clock = Arc::new(ParkingClock::new());
-        let config = RailsConfig {
-            state_path: Some(path.clone()),
+    fn a_ceiling_met_beside_a_trip_is_named_with_it() {
+        let rails = Rails::with_config(RailsConfig {
+            tripwire: true,
+            max_sends: Some(1),
             ..RailsConfig::default()
-        };
-        let first = Rails::with_config_and_clock(config.clone(), clock.clone());
-        clock.advance(Duration::from_millis(250));
-        for _ in 0..5 {
-            first.record(&SendReport {
-                route: "stash@u-a",
-                ..report(Some(400))
-            });
-        }
-        assert_eq!(
-            first.closed_for("stash@u-a"),
-            Some(Duration::from_millis(60_750)),
-            "the minute, and the rest of the second it was made in"
-        );
-        clock.advance(Duration::from_secs(20));
-        let second = Rails::with_config_and_clock(config.clone(), clock.clone());
-        assert_eq!(
-            second.closed_for("stash@u-a"),
-            Some(Duration::from_millis(40_750))
-        );
-        let status = second.status().closures;
-        assert_eq!(status.len(), 1);
-        assert_eq!(status[0].routes, ["stash@u-a"]);
-        second.reset_tripwire().unwrap();
-        let third = Rails::with_config_and_clock(config, clock.clone());
-        assert_eq!(third.closed_for("stash@u-a"), None, "the reset was written");
-        assert!(third.status().closures.is_empty());
-    }
-
-    /// A ceiling met beside another halt is named with it, for a reset
-    /// lifts the other halt and never the ceiling: no words held while
-    /// both stand say the reset sends again.
-    #[test]
-    fn a_ceiling_met_beside_another_halt_is_named_with_it() {
-        let unreachable = SendReport {
-            unreachable: true,
-            ..report(Some(522))
-        };
-        let block = SendReport {
-            block: true,
-            ..report(Some(403))
-        };
-        for (name, sent, tripwire) in [
-            ("unreachable", unreachable, false),
-            ("trip", report(Some(429)), true),
-            ("block", block, false),
-        ] {
-            let rails = Rails::with_config(RailsConfig {
-                tripwire,
-                max_sends: Some(1),
-                ..RailsConfig::default()
-            });
-            rails.record(&sent);
-            let words = rails.halted().expect("halted");
-            assert!(
-                words.contains("ceiling: 1 of 1 sends used"),
-                "{name}: {words}"
-            );
-            assert!(
-                !words.contains("reset-tripwire` or a restart clears it"),
-                "{name}: {words}"
-            );
-            rails.reset_tripwire().unwrap();
-            let after = rails.halted().expect("the ceiling outlives the reset");
-            assert!(after.contains("ceiling"), "{name}: {after}");
-        }
+        });
+        rails.record(&report(Some(429)));
+        let words = rails.halted().expect("halted");
+        assert!(words.contains("ceiling: 1 of 1 sends used"), "{words}");
+        assert!(words.contains("which a reset does not lift"), "{words}");
+        rails.reset_tripwire().unwrap();
+        let after = rails.halted().expect("the ceiling outlives the reset");
+        assert!(after.contains("ceiling"), "{after}");
     }
 
     #[test]
@@ -1537,86 +1037,63 @@ mod tests {
         }
     }
 
-    /// C129: the block mark is set by a report the choke point judged a
-    /// block, persists beside the other marks, holds a daemon started
-    /// without the tripwire, carries no body or header value, and clears
-    /// on `reset_tripwire`, which rewrites the file without it.
+    /// C216: an earlier build's block mark holds nothing: no daemon
+    /// honours it, a start over it is no refusal, and the next write
+    /// leaves it out. A dead grant beside it stays dead (C24): no
+    /// closure's end and no reset clears that.
     #[test]
-    fn a_block_mark_is_honoured_without_the_tripwire() {
+    fn an_earlier_builds_block_mark_holds_nothing_and_a_dead_grant_stays_dead() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("rails-block.json");
+        std::fs::write(
+            &path,
+            r#"{"blocked":"Cloudflare answered in GGG's place: 403 on GET x at t","refresh_failed_by_id":{"u-a":"400"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            verify_state(&path),
+            Ok(Some(())),
+            "the file starts a daemon"
+        );
         let config = RailsConfig {
             state_path: Some(path.clone()),
             ..RailsConfig::default()
         };
-        let headers = json!({ "cf-mitigated": "challenge", "retry-after": "30" });
-        {
-            let rails = Rails::with_config(config.clone());
-            assert!(rails.mark_refresh_failed("u-a", "400"));
-            let cause = rails
-                .record(&SendReport {
-                    route: "stash@u-a",
-                    url_path: "/stash/Standard",
-                    status: Some(403),
-                    headers: &headers,
-                    shape: Some(BlockShape::Unclassified),
-                    block: true,
-                    unreachable: false,
-                    ..report(Some(403))
-                })
-                .expect("a block halts with the tripwire off");
-            assert!(
-                cause.starts_with("Cloudflare answered in GGG's place: 403 on GET stash@u-a at "),
-                "{cause}"
-            );
-            assert!(rails.halted().unwrap().contains(&cause));
-            assert_eq!(rails.status().halted.as_deref(), Some(cause.as_str()));
-        }
+        let rails = Rails::with_config(config.clone());
+        assert_eq!(rails.halted(), None, "the mark halts nothing");
+        assert_eq!(rails.status().halted, None);
+        assert_eq!(rails.refresh_failed("u-a").as_deref(), Some("400"));
+        rails.reset_tripwire().unwrap();
+        assert_eq!(rails.refresh_failed("u-a").as_deref(), Some("400"));
         let text = std::fs::read_to_string(&path).unwrap();
-        assert!(!text.contains("challenge"), "no header value: {text}");
-        assert_eq!(verify_state(&path), Ok(Some(())));
-        {
-            let rails = Rails::with_config(config.clone());
-            let halted = rails.halted().expect("the mark survives the lifetime");
-            assert!(halted.contains("403 on GET stash@u-a"), "{halted}");
-            assert!(halted.contains("reset-tripwire"), "{halted}");
-            assert!(!halted.contains("live-test rails"), "{halted}");
-            rails.reset_tripwire().unwrap();
-            assert_eq!(rails.halted(), None);
-        }
-        let persisted: Persisted =
-            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        assert_eq!(persisted.blocked, None, "the reset rewrote the file");
+        assert!(!text.contains("blocked"), "the write left it out: {text}");
+        drop(rails);
+        let next = Rails::with_config(config);
+        assert_eq!(next.halted(), None);
         assert_eq!(
-            persisted
-                .refresh_failed_by_id
-                .get("u-a")
-                .map(String::as_str),
-            Some("400")
+            next.refresh_failed("u-a").as_deref(),
+            Some("400"),
+            "the dead grant stays dead"
         );
-        assert_eq!(Rails::with_config(config).halted(), None);
-        // Strict over the new field: a mark that is not a cause refuses.
-        std::fs::write(&path, r#"{"blocked":7}"#).unwrap();
-        assert!(verify_state(&path).is_err());
     }
 
     /// A reset forgets a halt nobody announced: its cause is no longer
     /// current, and the next halt's own cause is the one announced.
     #[test]
     fn a_reset_forgets_an_unannounced_halt() {
-        let rails = Rails::disabled();
-        let block = |route| SendReport {
-            route,
-            status: Some(403),
-            shape: Some(BlockShape::Unclassified),
-            block: true,
-            ..report(Some(403))
+        let rails = Rails::with_config(RailsConfig {
+            tripwire: true,
+            ..RailsConfig::default()
+        });
+        let trip = |url_path| SendReport {
+            url_path,
+            ..report(Some(429))
         };
-        let stale = rails.record(&block("oauth-token")).expect("a block halts");
-        assert!(stale.contains("on GET oauth-token"), "{stale}");
+        let stale = rails.record(&trip("/oauth/token")).expect("a 429 trips");
+        assert!(stale.contains("on GET /oauth/token"), "{stale}");
         rails.reset_tripwire().unwrap();
         assert_eq!(rails.take_unannounced_trip(), None, "the reset forgot it");
-        let next = rails.record(&block("stash@u-a")).expect("a block halts");
+        let next = rails.record(&trip("/stash")).expect("a 429 trips");
         assert_eq!(rails.take_unannounced_trip(), Some(next));
     }
 
@@ -1646,9 +1123,9 @@ mod tests {
     }
 
     /// C129 beside the tripwire: a Cloudflare 503 with the tripwire on
-    /// sets the lifetime's unreachable-origin halt and a persisted trip.
-    /// The words name the trip, which a restart keeps, and never say a
-    /// restart clears what holds; the next daemon is still halted on it.
+    /// sets a persisted trip. The words name the trip, which a restart
+    /// keeps, and never say a restart clears what holds; the next daemon
+    /// is still halted on it.
     #[test]
     fn a_cloudflare_503_under_the_tripwire_is_named_by_its_trip() {
         let temp = tempfile::tempdir().unwrap();
@@ -1664,7 +1141,6 @@ mod tests {
             rails.record(&SendReport {
                 headers: &headers,
                 shape: Some(BlockShape::Cloudflare),
-                unreachable: true,
                 ..report(Some(503))
             });
             let halted = rails.halted().expect("halted");
@@ -1821,8 +1297,8 @@ mod tests {
         assert!(err.0.contains("not readable"), "{err}");
         assert!(err.to_string().contains("reset-tripwire"), "{err}");
         // A state that is there but cannot be read is no clean start: a
-        // mark it may hold (a Cloudflare block's, invariant 3) is never
-        // dropped from a lifetime for want of a read.
+        // mark it may hold (a dead grant's, C24) is never dropped from a
+        // lifetime for want of a read.
         let unreadable = dir.join("rails-dir.json");
         std::fs::create_dir(&unreadable).unwrap();
         let err = verify_state(&unreadable).unwrap_err();
@@ -2007,7 +1483,7 @@ mod tests {
         let path = temp.path().join("rails-later.json");
         std::fs::write(
             &path,
-            r#"{"blocked":"Cloudflare answered in GGG's place: 403 on GET x at t","later_build_mark":{"cause":"a later halt"}}"#,
+            r#"{"tripped":"429 on GET x","later_build_mark":{"cause":"a later halt"}}"#,
         )
         .unwrap();
         let later = |path: &std::path::Path| {
@@ -2033,9 +1509,9 @@ mod tests {
     /// C211 (what a daemon remembers is filed under the id), with the
     /// owner's word on what an earlier build filed under a name: a
     /// `rails.json` whose dead-grant marks and closed routes are under
-    /// account names marks no login dead and closes no route, under the
-    /// name or anything else, and its fields are written back as they
-    /// were found, beside what this build files.
+    /// account names marks no login dead and closes no route (a closure
+    /// is the ladder's file's, C216), and its fields are written back as
+    /// they were found, beside what this build files.
     #[test]
     fn c211_a_rails_file_filed_under_names_closes_no_route_and_marks_no_login_dead() {
         let temp = tempfile::tempdir().unwrap();
@@ -2058,7 +1534,6 @@ mod tests {
             ..RailsConfig::default()
         });
         assert_eq!(rails.refresh_failed("Alice#1"), None);
-        assert_eq!(rails.closed_for("stash@Alice#1"), None);
         let status = rails.status();
         assert!(status.closures.is_empty(), "{status:?}");
         assert_eq!(rails.halted(), None);
@@ -2105,10 +1580,9 @@ mod tests {
     }
 
     /// Each owner's state survives every other owner's writes. A
-    /// tripwire-off daemon that records a dead grant (C24) and a block
-    /// (C129) writes the file; the ladder's trip in it is not its own,
-    /// so it neither honours it nor erases it. A reset, armed or not,
-    /// clears the trip and the mark.
+    /// tripwire-off daemon that records a dead grant (C24) writes the
+    /// file; the ladder's trip in it is not its own, so it neither
+    /// honours it nor erases it. A reset, armed or not, clears the trip.
     #[test]
     fn a_tripwire_off_daemon_keeps_the_ladders_trip_through_its_own_writes() {
         let temp = tempfile::tempdir().unwrap();
@@ -2134,23 +1608,7 @@ mod tests {
             read().tripped.as_deref(),
             Some("429 on GET /x (the ladder's)")
         );
-        let headers = json!({ "cf-mitigated": "challenge" });
-        rails.record(&SendReport {
-            headers: &headers,
-            block: true,
-            unreachable: false,
-            ..report(Some(403))
-        });
-        let held = read();
-        assert_eq!(
-            held.tripped.as_deref(),
-            Some("429 on GET /x (the ladder's)")
-        );
-        assert!(held.blocked.is_some(), "{held:?}");
-        assert!(
-            !rails.halted().unwrap().contains("live-test rails"),
-            "the block halts, the dormant trip does not"
-        );
+        assert_eq!(rails.halted(), None, "the dormant trip does not halt");
         drop(rails);
         let armed = Rails::with_config(RailsConfig {
             tripwire: true,
@@ -2158,7 +1616,7 @@ mod tests {
         });
         armed.reset_tripwire().unwrap();
         assert_eq!(armed.halted(), None);
-        assert!(!path.exists(), "a reset clears the trip and the mark");
+        assert!(!path.exists(), "a reset clears the trip");
         drop(armed);
         // A reset by the unarmed daemon clears the trip it holds dormant.
         std::fs::write(&path, r#"{"tripped":"429 on GET /x"}"#).unwrap();

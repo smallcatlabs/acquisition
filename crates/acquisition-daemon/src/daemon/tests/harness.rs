@@ -738,7 +738,31 @@ pub(super) fn finish_harness(
     dispatcher: impl Into<Option<tokio::task::JoinHandle<()>>>,
     log_path: &std::path::Path,
 ) {
-    finish_with(dispatcher, log_path, assert_pacing_follows_responses);
+    finish_harness_over(dispatcher, log_path, &[]);
+}
+
+/// [`finish_harness`] for a daemon that started over closures on file
+/// (C217): `on_file` is each as the lifetime's start stands it, which no
+/// answer in its journal made ([`OnFile`]).
+pub(super) fn finish_harness_over(
+    dispatcher: impl Into<Option<tokio::task::JoinHandle<()>>>,
+    log_path: &std::path::Path,
+    on_file: &[OnFile],
+) {
+    finish_with(dispatcher, log_path, |sends, exact| {
+        assert_pacing_follows_responses(sends, exact, on_file)
+    });
+}
+
+/// C217, one closure a lifetime read from its file at its start, as the
+/// ruling stands it: its scope (`None`, every route), its kind's word,
+/// and its span on the journal's clock. A closure whose trial was out
+/// stands again as long from the start; any other, to its end on file.
+pub(super) struct OnFile {
+    pub(super) scope: Option<HashSet<String>>,
+    pub(super) kind: &'static str,
+    pub(super) at_ms: u64,
+    pub(super) ms: u64,
 }
 
 /// The teardown of a harness daemon that faces the counting mock
@@ -748,7 +772,9 @@ pub(super) fn finish_harness_mock(
     dispatcher: impl Into<Option<tokio::task::JoinHandle<()>>>,
     log_path: &std::path::Path,
 ) {
-    finish_with(dispatcher, log_path, assert_never_over_the_limit);
+    finish_with(dispatcher, log_path, |sends, exact| {
+        assert_never_over_the_limit(sends, exact)
+    });
 }
 
 /// Abort the dispatcher, if the test started one and still holds it,
@@ -759,7 +785,7 @@ pub(super) fn finish_harness_mock(
 fn finish_with(
     dispatcher: impl Into<Option<tokio::task::JoinHandle<()>>>,
     log_path: &std::path::Path,
-    pacing: fn(&[Value], bool),
+    pacing: impl Fn(&[Value], bool),
 ) {
     if let Some(dispatcher) = dispatcher.into() {
         dispatcher.abort();
@@ -834,6 +860,13 @@ pub(super) fn full_hold_ms() -> u64 {
     (crate::ratelimit::RETRY_BUCKET_PAD + crate::ratelimit::BUFFER).as_millis() as u64
 }
 
+/// C216: a closure's first length, in milliseconds, for an answer that
+/// asked `asked` seconds: what it asked plus a minute, at most an hour.
+pub(super) fn closure_ms(asked: u64) -> u64 {
+    (asked * 1000 + crate::ladder::FLOOR.as_millis() as u64)
+        .min(crate::ladder::CAP.as_millis() as u64)
+}
+
 /// The rest of the wire contract the register walk (TESTING-NOTES,
 /// experiment 3) found expressible over the journal alone and true of
 /// the product with rails off:
@@ -892,34 +925,66 @@ fn probe_exempt(route: &str) -> bool {
     name == crate::ratelimit::TOKEN_ROUTE || Daemon::NO_PROBE_ROUTES.contains(&name)
 }
 
-/// The pacing invariant, derived from N19 and C19 rather than from the
-/// code: a send on a route is held only because the previous landed
-/// response on that route was a 429, or was counted and came back
-/// without rate headers (an origin 503, N35). After a 429, a GET's or
-/// a HEAD's, the hold is at least C19's: its `Retry-After` clamped to the
-/// cap (a missing, malformed or negative value counting as zero) plus
-/// `RETRY_BUCKET_PAD + BUFFER`, whatever the header carried, and at most
-/// that, unless the 429 was also headerless and counted and the longer
-/// hold below applies. After a headerless counted response the hit is
-/// assumed counted and the hold may reach the longest window period of
-/// the route's last known policy plus the same pad; so too after a
-/// counted send lost in transport, with no status (C19: a send lost in
-/// transport is paced as if counted). C190, from the ruling's words: the
-/// fifth invalid answer in a row on a route (a landed GET's or POST's 4xx
-/// other than 401, 403 and 429, not Cloudflare's; a 2xx ends the run)
-/// closes it for a minute, and the next send on it, the trial, goes no
-/// sooner than the closure's end by the journal's clock; a trial answered
-/// invalid closes it for twice as long, to a cap of an hour, where it
-/// stays. (A reset that opens a route early is a person's act the journal
-/// does not record; no scenario resets a closure.) Everything else goes
-/// out at once.
+/// The pacing invariant, derived from C19 and C216's words rather than
+/// from the code. A send is held only by what an earlier answer asked:
+///
+/// - C19: after a counted response that came back without rate headers
+///   (an origin 503, N35), or a counted send lost in transport with no
+///   status, the next send on its route may wait up to the longest window
+///   period of the route's last known policy plus `RETRY_BUCKET_PAD +
+///   BUFFER`: the hit is assumed counted.
+/// - C216, the closures: an answer of Cloudflare's in GGG's place (a 4xx
+///   carrying `cf-mitigated`, or Cloudflare's page or a 429 with no
+///   policy header) closes every route; a 429 of GGG's own, or a report
+///   of a restriction on any answer, closes its lane (the routes that
+///   answered under its policy name, or the route alone); and C190's
+///   fifth failed answer in a row on a lane (a 5xx, Cloudflare's too, a
+///   4xx of GGG's own other than 401 and 429, or no answer; any other
+///   answer of GGG's own ends the run, and a block neither joins nor
+///   ends it) closes the lane. Each for what its answer asked (its
+///   `Retry-After` or its restriction, the longer) plus a minute, to the
+///   cap of an hour; one of a kind over a route at a time. The next send
+///   in a closure's scope is its trial, and goes no sooner than its end
+///   by the journal's clock; the trial's answer ends it, closes it for
+///   twice as long (the answer that made it), or as long again (any
+///   other), by the table of the ruling.
+///
+/// A lifetime that started over closures on file starts under them
+/// (`on_file`, C217). A send that was already on the wire when a closure
+/// was made lands at the closure's own instant, and is not under it. Everything else goes
+/// out at once: a wait is excused only by the headerless rule, or by a
+/// closure over its route while it waited.
 /// Runs over every journal a scripted server's or a serverless daemon
 /// writes (`finish_harness`), so a rewrite that paces slower (or stops
 /// pacing) fails here without any test naming the numbers.
-fn assert_pacing_follows_responses(sends: &[Value], exact: bool) {
+fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFile]) {
+    /// One closure the journal shows: its scope (`None`, every route),
+    /// its kind, when it was made or last closed again, and its length.
+    struct Shut {
+        scope: Option<HashSet<String>>,
+        kind: &'static str,
+        at: u64,
+        ms: u64,
+    }
+    let over = |shut: &Shut, route: &str| shut.scope.as_ref().is_none_or(|s| s.contains(route));
     let pad = full_hold_ms();
+    let cap_ms = 3_600_000;
+    let floor_ms = 60_000;
     let mut last_on_route: HashMap<String, &Value> = HashMap::new();
     let mut longest_period_ms: HashMap<String, u64> = HashMap::new();
+    let mut policy_of: HashMap<String, String> = HashMap::new();
+    let mut runs: HashMap<(u64, String), u32> = HashMap::new();
+    let mut shut: Vec<Shut> = on_file
+        .iter()
+        .map(|closure| Shut {
+            scope: closure.scope.clone(),
+            kind: closure.kind,
+            at: closure.at_ms,
+            ms: closure.ms,
+        })
+        .collect();
+    // Every closure's span, (scope, from, to), for the waits it excuses.
+    let mut spans: Vec<(Option<HashSet<String>>, u64, u64)> = Vec::new();
     // C19: a counted send whose answer carried no rate headers, or that
     // was lost in transport and carried no answer at all.
     let headerless = |send: &Value| {
@@ -928,53 +993,47 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool) {
                 .as_object()
                 .is_none_or(|rate| !rate.keys().any(|k| k.starts_with("x-rate-limit-")))
     };
-    // C190: per (lifetime, route), the invalid answers in a row; per
-    // route, its closure as (closed at, cooldown, trial due).
-    let mut runs: HashMap<(u64, String), u32> = HashMap::new();
-    let mut closures: HashMap<String, (u64, u64, bool)> = HashMap::new();
     for send in sends {
         let route = send["route"].as_str().unwrap().to_string();
         let wait = send["wait_ms"].as_u64().expect("wait_ms");
         let at = journal_ms(send["ts"].as_str().expect("ts"));
-        // The trial: the closure's demand, not the pacing's.
-        let closure_demand = match closures.get_mut(&route) {
-            Some((closed_at, cooldown, trial)) if *trial => {
-                *trial = false;
-                assert!(
-                    at >= *closed_at + *cooldown,
-                    "C190: the trial on {route} went {} ms after its closure of {cooldown} ms: {send}",
-                    at - *closed_at
-                );
-                true
-            }
-            _ => false,
-        };
+        let pid = send["pid"].as_u64().unwrap_or_default();
+        // The trial of each closure over the route made before this
+        // send's instant.
+        let trial_of: Vec<usize> = (0..shut.len())
+            .filter(|&k| over(&shut[k], &route) && shut[k].at < at)
+            .collect();
+        for &k in &trial_of {
+            assert!(
+                at >= shut[k].at + shut[k].ms,
+                "C216: the trial on {route} of a {} closure went {} ms after it closed for {} ms: {send}",
+                shut[k].kind,
+                at - shut[k].at,
+                shut[k].ms
+            );
+        }
         let prev = last_on_route.get(&route);
-        let raw_retry_after = prev.and_then(|prev| prev["rate"]["retry-after"].as_str());
         let headerless_ceiling = prev
             .filter(|prev| headerless(prev))
             .map(|_| longest_period_ms.get(&route).copied().unwrap_or(0) + pad);
-        match prev {
-            Some(prev) if prev["status"] == 429 => {
-                let floor = c19_retry_secs(raw_retry_after) * 1000 + pad;
-                let ceiling = floor.max(headerless_ceiling.unwrap_or(0));
+        let closed_while_waiting = spans.iter().any(|(scope, from, to)| {
+            scope.as_ref().is_none_or(|s| s.contains(&route)) && *from <= at && *to + wait >= at
+        }) || !trial_of.is_empty();
+        let longest_closure = trial_of.iter().map(|&k| shut[k].ms).max();
+        match (headerless_ceiling, longest_closure) {
+            (ceiling, Some(closure)) if exact => {
+                let allowed = closure.max(ceiling.unwrap_or(0));
                 assert!(
-                    (floor..=ceiling).contains(&wait),
-                    "after a {} 429 with Retry-After {raw_retry_after:?} the next send on \
-                         {route} waited {wait} ms; allowed {floor}..={ceiling}: {send}",
-                    prev["method"].as_str().unwrap_or("?")
+                    wait <= allowed,
+                    "the trial on {route} waited {wait} ms, past its closure's {closure} ms: {send}"
                 );
             }
-            Some(_) if headerless_ceiling.is_some() => {
-                let ceiling = headerless_ceiling.unwrap_or(0);
-                assert!(
-                    wait <= ceiling,
-                    "after a headerless or lost counted send the next send on {route} \
-                         waited {wait} ms; allowed at most {ceiling}: {send}"
-                );
-            }
-            // C190: the closure held it, as asserted above.
-            _ if closure_demand => {}
+            _ if closed_while_waiting => {}
+            (Some(ceiling), _) => assert!(
+                wait <= ceiling,
+                "after a headerless or lost counted send the next send on {route} \
+                     waited {wait} ms; allowed at most {ceiling}: {send}"
+            ),
             // Exact on a manual clock; on a real one, under the pacing
             // floor (C137: no wall-clock bound a slow machine can miss,
             // and a wait the limiter asked for is never shorter).
@@ -988,49 +1047,120 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool) {
                  pacing floor: {send}"
             ),
         }
-        // Window periods from every `X-Rate-Limit-<rule>` header seen on
-        // the route: "hits:period:restriction" triplets, comma-separated.
+        // Window periods and the policy's name from every
+        // `X-Rate-Limit-<rule>` header seen on the route:
+        // "hits:period:restriction" triplets, comma-separated; and the
+        // longest restriction its state reports.
+        let mut restricted = 0;
         if let Some(rate) = send["rate"].as_object() {
             for (key, value) in rate {
-                if !key.starts_with("x-rate-limit-") || key.ends_with("-state") {
+                if key == "x-rate-limit-policy" {
+                    if let Some(name) = value.as_str() {
+                        policy_of.insert(route.clone(), name.to_string());
+                    }
+                    continue;
+                }
+                if !key.starts_with("x-rate-limit-") || key == "x-rate-limit-rules" {
                     continue;
                 }
                 for triplet in value.as_str().unwrap_or("").split(',') {
-                    if let Some(period) = triplet
-                        .split(':')
-                        .nth(1)
-                        .and_then(|p| p.parse::<u64>().ok())
-                    {
+                    let field = |n| {
+                        triplet
+                            .split(':')
+                            .nth(n)
+                            .and_then(|p| p.parse::<u64>().ok())
+                    };
+                    if key.ends_with("-state") {
+                        restricted = restricted.max(field(2).unwrap_or(0));
+                    } else if let Some(period) = field(1) {
                         let slot = longest_period_ms.entry(route.clone()).or_default();
                         *slot = (*slot).max(period * 1000);
                     }
                 }
             }
         }
-        // C190: this answer's part in its route's run.
-        let pid = send["pid"].as_u64().unwrap_or_default();
+        // What the ladder heard, from the ruling's words.
         let status = send["status"].as_u64();
-        let invalid = send["method"] != "HEAD"
-            && send["shape"] != "cloudflare"
-            && status.is_some_and(|s| (400..500).contains(&s) && ![401, 403, 429].contains(&s));
-        let valid = send["method"] != "HEAD" && status.is_some_and(|s| (200..300).contains(&s));
-        if valid {
-            runs.remove(&(pid, route.clone()));
-            closures.remove(&route);
-        } else if invalid {
-            let run = runs.entry((pid, route.clone())).or_default();
+        let policy_named = send["rate"]["x-rate-limit-policy"].is_string();
+        let class = |range: std::ops::Range<u64>| status.is_some_and(|s| range.contains(&s));
+        let block = class(400..500)
+            && (send["headers"]["cf-mitigated"].is_string()
+                || (!policy_named && (send["shape"] == "cloudflare" || status == Some(429))));
+        let cloudflare_5xx = class(500..600)
+            && (status.is_some_and(|s| (520..=527).contains(&s) || s == 530)
+                || (!policy_named && send["shape"] == "cloudflare"));
+        let nothing = status.is_none();
+        let own = !nothing && !block && !cloudflare_5xx;
+        let limited = (own && status == Some(429)) || restricted > 0;
+        let ok = own && class(200..300);
+        let failed = nothing
+            || (!block && class(500..600))
+            || (own && class(400..500) && !matches!(status, Some(401 | 429)));
+        let asked = send["rate"]["retry-after"]
+            .as_str()
+            .and_then(|raw| raw.trim().parse::<u64>().ok())
+            .unwrap_or(0)
+            .max(restricted);
+        let first_ms = (asked * 1000 + floor_ms).min(cap_ms);
+        // The trial's answer, by the table.
+        let mut ended = Vec::new();
+        for &k in &trial_of {
+            let (ends, same) = match shut[k].kind {
+                "block" => (own, block),
+                "limited" => (ok && !limited, limited),
+                _ => (ok, failed && !nothing),
+            };
+            let from = shut[k].at;
+            if same {
+                shut[k].ms = first_ms.max(shut[k].ms * 2).min(cap_ms);
+                shut[k].at = at;
+            } else if ends {
+                ended.push(k);
+            } else {
+                shut[k].at = at;
+            }
+            spans.push((shut[k].scope.clone(), from, at));
+        }
+        for k in ended.into_iter().rev() {
+            shut.remove(k);
+        }
+        // The lane: the routes that answered under this route's policy
+        // name, or the route alone.
+        let lane: HashSet<String> = match policy_of.get(&route) {
+            Some(name) => policy_of
+                .iter()
+                .filter(|(_, named)| *named == name)
+                .map(|(r, _)| r.clone())
+                .chain([route.clone()])
+                .collect(),
+            None => [route.clone()].into(),
+        };
+        let lane_key = policy_of
+            .get(&route)
+            .cloned()
+            .unwrap_or_else(|| route.clone());
+        let run = if failed {
+            let run = runs.entry((pid, lane_key)).or_default();
             *run += 1;
-            match closures.get(&route).copied() {
-                // A trial answered invalid: twice as long, to the cap.
-                Some((_, cooldown, false)) if closure_demand => {
-                    let next = (cooldown * 2).min(3_600_000);
-                    closures.insert(route.clone(), (at, next, true));
-                }
-                Some(_) => {}
-                None if *run >= 5 => {
-                    closures.insert(route.clone(), (at, 60_000, true));
-                }
-                None => {}
+            *run
+        } else {
+            if own {
+                runs.remove(&(pid, lane_key));
+            }
+            0
+        };
+        for (kind, made, scope) in [
+            ("block", block, None),
+            ("limited", limited, Some(lane.clone())),
+            ("run", run >= 5, Some(lane)),
+        ] {
+            if made && !shut.iter().any(|s| s.kind == kind && over(s, &route)) {
+                shut.push(Shut {
+                    scope,
+                    kind,
+                    at,
+                    ms: first_ms,
+                });
             }
         }
         last_on_route.insert(route, send);
@@ -1054,21 +1184,6 @@ pub(super) fn journal_ms(ts: &str) -> u64 {
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     let days = (era * 146_097 + doe - 719_468) as u64;
     ((days * 24 + num(11..13)) * 60 + num(14..16)) * 60_000 + num(17..19) * 1000 + num(20..23)
-}
-
-/// C19's reading of a landed 429's `Retry-After`, written from the
-/// ruling's words rather than from the parser: a whole number of seconds,
-/// clamped to the cap; a missing, malformed or negative value counts as
-/// zero, and a run of digits too long to count is over the cap.
-fn c19_retry_secs(raw: Option<&str>) -> u64 {
-    let cap = crate::ratelimit::RETRY_AFTER_CAP_SECS;
-    let Some(value) = raw.map(str::trim) else {
-        return 0;
-    };
-    if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
-        return 0;
-    }
-    value.parse::<u64>().map_or(cap, |seconds| seconds.min(cap))
 }
 
 /// N4/N25 over the journal: no send is answered 429, and every window

@@ -113,8 +113,9 @@ fn script_door(script: Vec<ScriptedResponse>, config: RailsConfig) -> DoorBuilde
 /// (tripping, the job re-queued with its retry spent); a second job is
 /// queued, and once the runtime has settled nothing else reached the
 /// wire and both wait. The trip is announced once in the error ring.
-/// The reset wakes the queue; the limiter's own hold from the 429 still
-/// applies to the next GET, and both jobs go out.
+/// The reset wakes the queue; the closure the 429 made over its lane
+/// (C216: its `Retry-After` of 0 and a minute) still holds the next GET,
+/// its trial, and both jobs go out.
 #[test]
 fn tripped_daemon_leaves_queued_jobs_waiting_until_reset() {
     let script = vec![
@@ -180,10 +181,10 @@ fn tripped_daemon_leaves_queued_jobs_waiting_until_reset() {
             [
                 ("HEAD".to_string(), 0),
                 ("GET".to_string(), 0),
-                ("GET".to_string(), full_hold_ms()),
+                ("GET".to_string(), crate::ladder::FLOOR.as_millis() as u64),
                 ("GET".to_string(), 0),
             ],
-            "the 429's hold paces the first GET after the reset"
+            "the 429's closure holds the first GET after the reset"
         );
         door.finish().await;
     });
@@ -368,74 +369,39 @@ fn the_ceiling_turns_jobs_away_after_and_at_the_pick() {
     }
 }
 
-/// C129 on HEAD: a status only Cloudflare sends is the evidence, so a
-/// probe answered 522 with no body (a HEAD has none) halts this daemon
-/// lifetime as a GET's would; nothing more goes out, and no mark is left.
-/// Like a blocked probe it is no probe failure (C25: nothing fails for
-/// want of a send): the route learns nothing and is not degraded, and
-/// the job waits. After `reset-tripwire` the route is probed afresh and
-/// the job goes out, no retry spent.
+/// C129 on HEAD: a status only Cloudflare sends is the evidence, and a
+/// probe answered 522 with no body (a HEAD has none) is a failed probe
+/// like any other (C190: Cloudflare's 5xx is no answer of GGG's own, and
+/// joins its lane's run): no halt and no mark, the route degraded, and the
+/// job that needed it failed with it. One failed answer closes nothing.
 #[test]
-fn a_head_522_halts_this_lifetime() {
-    let script = vec![
-        ScriptedResponse {
-            method: "HEAD",
-            body: String::new(),
-            ..ScriptedResponse::cloudflare_522()
-        },
-        ScriptedResponse::full("HEAD", "204 No Content", None, ""),
-        ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["after"]}"#),
-    ];
+fn a_head_522_is_a_failed_probe_and_no_halt() {
+    let script = vec![ScriptedResponse {
+        method: "HEAD",
+        body: String::new(),
+        ..ScriptedResponse::cloudflare_522()
+    }];
     script_door(script, RailsConfig::default()).run(|mut door| async move {
         let id = door.submit("fetch", None).await;
-        door.settle().await;
-        let halted = rails_status(&mut door).await.halted;
-        assert!(
-            halted
-                .as_deref()
-                .is_some_and(|h| h
-                    .contains("Cloudflare could not reach GGG: 522 on HEAD fetch at 2000-01-01T")),
-            "{halted:?}"
-        );
-        let words = quote_halted(&mut door).await;
-        assert!(
-            words
-                .as_deref()
-                .is_some_and(|w| w.contains("this daemon lifetime")),
-            "{words:?}"
-        );
+        let (job, outcome) = door.await_terminal(id).await;
+        assert_eq!(job.state, JobState::Failed, "{outcome:?}");
+        let rails = rails_status(&mut door).await;
+        assert_eq!(rails.halted, None, "no halt");
+        assert!(rails.closures.is_empty(), "one failed answer: {rails:?}");
+        assert_eq!(quote_halted(&mut door).await, None);
         let sends = door.journal();
         assert_eq!(sends.len(), 1, "{sends:?}");
         assert_eq!(sends[0]["status"], 522);
-        let job = status(&mut door, id).await;
-        assert_eq!(job.state, JobState::Waiting, "the job waits on the halt");
-        let Response::Dashboard {
-            degraded_endpoints, ..
-        } = door.request(Request::Dashboard {}).await
-        else {
-            panic!("the dashboard did not answer")
-        };
-        assert!(
-            degraded_endpoints.is_empty(),
-            "Cloudflare's 5xx teaches the route nothing: {degraded_endpoints:?}"
-        );
-
-        reset(&mut door).await;
-        let (job, outcome) = door.await_terminal(id).await;
-        assert_eq!(job.state, JobState::Done, "{outcome:?}");
-        assert_eq!(job.retries, 0, "{job:?}");
-        assert_eq!(door.journal_methods(), ["HEAD", "HEAD", "GET"]);
         door.finish().await;
     });
 }
 
-/// C129 on the token route: a token POST answered by Cloudflare's 522
-/// refuses in the halt's own words (the refusal prefixes them), quoting
-/// none of Cloudflare's page (it is no word of GGG's on the grant),
-/// marks no dead grant, and the next ask is refused by the halt without
-/// a send.
+/// C129 on the token route: a token POST answered by Cloudflare's 522 is
+/// an ordinary failure, no halt: it refuses as the provider not answering,
+/// quoting none of Cloudflare's page (it is no word of GGG's on the
+/// grant), and marks no dead grant.
 #[test]
-fn a_token_522_refuses_in_the_halts_words() {
+fn a_token_522_refuses_quoting_no_page_and_halts_nothing() {
     let script = vec![ScriptedResponse {
         method: "POST",
         path: "/token",
@@ -446,40 +412,28 @@ fn a_token_522_refuses_in_the_halts_words() {
         .run(|mut door| async move {
             let (kind, refusal) = auth_check_refused(&mut door).await;
             assert_eq!(kind, ErrorKind::Upstream, "{refusal}");
+            assert!(
+                refusal.contains("Cloudflare could not reach GGG at the token endpoint (522"),
+                "{refusal}"
+            );
             let rails = rails_status(&mut door).await;
-            assert!(
-                rails.halted.as_deref().is_some_and(
-                    |h| h.contains("Cloudflare could not reach GGG: 522 on POST oauth-token")
-                ),
-                "the 522 halted this lifetime: {:?}",
-                rails.halted
-            );
+            assert_eq!(rails.halted, None, "no halt");
             assert_eq!(rails.refresh_failed, None, "no dead grant");
-            let halt = quote_halted(&mut door).await.expect("the halt's words");
-            assert!(
-                refusal.contains(&halt),
-                "the halt's words, {halt:?}: {refusal}"
-            );
             for page in ["Ray ID", "Connection timed out", "DOCTYPE", "unable to"] {
                 assert!(!refusal.contains(page), "{page}: {refusal}");
             }
             assert!(!refusal.contains("acq auth"), "{refusal}");
-
-            let (kind, second) = auth_check_refused(&mut door).await;
-            assert_eq!(kind, ErrorKind::Upstream, "{second}");
-            assert!(second.contains(&halt), "{second}");
             assert_eq!(door.journal_methods(), ["POST"]);
             door.finish().await;
         });
 }
 
 /// C129 beside the tripwire: a GET answered by a 503 carrying
-/// Cloudflare's page halts this lifetime and trips the persisted
-/// tripwire. The job's failure speaks in the halt's words, which name
-/// the trip a restart keeps, never "a restart clears it", and quotes
+/// Cloudflare's page trips the persisted tripwire, whose words never say
+/// "a restart clears it". The job fails as GGG not answering, and quotes
 /// none of Cloudflare's page.
 #[test]
-fn a_cloudflare_503_job_names_the_trip_and_quotes_no_page() {
+fn a_cloudflare_503_under_the_tripwire_trips_and_its_job_quotes_no_page() {
     let script = vec![
         ScriptedResponse::full("HEAD", "204 No Content", None, ""),
         ScriptedResponse {
@@ -491,16 +445,17 @@ fn a_cloudflare_503_job_names_the_trip_and_quotes_no_page() {
         let id = door.submit("fetch", None).await;
         let (job, outcome) = door.await_terminal(id).await;
         assert_eq!(job.state, JobState::Failed, "{job:?}");
-        let Outcome::Failure { error, .. } = outcome else {
+        let Outcome::Failure { error, kind, .. } = outcome else {
             panic!("the 503 did not fail its job: {outcome:?}")
         };
+        assert_eq!(kind, Some(FailureKind::Upstream), "{error}");
+        assert!(error.contains("Cloudflare could not reach GGG"), "{error}");
         let halt = quote_halted(&mut door).await.expect("halted");
         assert!(
             halt.starts_with("halted by live-test rails: 503 on GET /fetch"),
             "{halt}"
         );
-        assert!(error.contains(&halt), "the halt's words, {halt:?}: {error}");
-        assert!(!error.contains("restart"), "{error}");
+        assert!(!halt.contains("restart"), "{halt}");
         for page in ["Ray ID", "Connection timed out", "DOCTYPE", "unable to"] {
             assert!(!error.contains(page), "{page}: {error}");
         }
@@ -556,13 +511,12 @@ fn a_cancel_before_the_halt_parks_the_job_concludes_it_cancelled() {
     assert_eq!(row.job.state, "cancelled", "on disk");
 }
 
-/// C25 with C129: a refresh answered by a Cloudflare block on the token
-/// POST sets the block mark, and the job that asked is turned away to
-/// wait for the reset, not failed: GGG never saw its request. It waits,
-/// no retry spent, once the runtime has settled (the pick passes it
-/// over) and on disk after the run.
+/// Invariant 3 on the token route: a refresh answered by a Cloudflare
+/// block on the token POST fails the job that asked for good (C129: no
+/// rejected grant, no dead-grant mark), and its answer closes every route
+/// (C216), which is no halt. Failed on disk after the run, never re-sent.
 #[test]
-fn a_blocked_token_post_leaves_the_job_waiting() {
+fn a_blocked_token_post_fails_its_job_for_good() {
     let challenge = ScriptedResponse {
         method: "POST",
         path: "/token",
@@ -570,22 +524,33 @@ fn a_blocked_token_post_leaves_the_job_waiting() {
     };
     let dir = TestPath::dir();
     let ids: Mutex<Vec<JobId>> = Mutex::default();
-    let parked = &ids;
+    let failed = &ids;
     script_door(vec![challenge], ceiling(10))
         .sessions(logged_in_sessions())
         .jobs_db(JobDb::open(&daemon_db_path(&dir)).unwrap())
         .run(|mut door| async move {
             let id = door.submit("profile", Some(TEST_ID)).await;
-            parked.lock().unwrap().push(id);
-            door.settle().await;
-            assert_waiting(&mut door, id, "the blocked refresh's job").await;
-            let halted = rails_status(&mut door).await.halted;
-            assert!(halted.is_some(), "the block halts the daemon");
+            failed.lock().unwrap().push(id);
+            let (job, outcome) = door.await_terminal(id).await;
+            assert_eq!(job.state, JobState::Failed, "{outcome:?}");
+            let Outcome::Failure { error, kind, .. } = outcome else {
+                panic!("{outcome:?}")
+            };
+            assert_eq!(kind, Some(FailureKind::Blocked), "{error}");
+            assert!(error.contains("every route closed"), "{error}");
+            let rails = rails_status(&mut door).await;
+            assert_eq!(rails.halted, None, "a block is no halt");
+            assert_eq!(rails.refresh_failed, None, "no dead grant");
+            assert!(
+                matches!(rails.closures.as_slice(), [closure] if closure.routes.is_empty()),
+                "{rails:?}"
+            );
             assert_eq!(door.journal_methods(), ["POST"]);
             door.finish().await;
         });
     let id = ids.into_inner().unwrap()[0];
-    assert_waiting_on_disk(&dir, id, "the blocked refresh's job");
+    let row = on_disk(&dir, id).expect("the row");
+    assert_eq!(row.job.state, "failed", "on disk");
 }
 
 /// C25's pick-time hold on `whoami`, which has no route and may still
@@ -642,31 +607,24 @@ fn a_parked_whoami_is_not_picked_again_while_halted() {
     assert_waiting_on_disk(&dir, id, "the turned-away whoami");
 }
 
-/// A rails write that fails is never silent: the marks this daemon holds
+/// A rails write that fails is never silent: the mark this daemon holds
 /// but could not write, a dead grant's (a refresh `AuthCheck` asked,
-/// rejected 400) and a block's (a job's GET answered by a Cloudflare
-/// challenge), are each logged as the daemon's error (a restart would
-/// not keep them), and a reset it could not write is refused, the halt
-/// standing. The reset has the dead grant to keep (C24), so it must
-/// write, not only remove: removing a file that cannot exist succeeds on
-/// some platforms, but writing one fails on all. (Here no mark reached
-/// disk; that a failed reset leaves a written mark standing rests on the
-/// store's atomic write, unpinned.)
+/// rejected 400), is logged as the daemon's error (a restart would not
+/// keep it), and a reset it could not write is refused. The reset has the
+/// dead grant to keep (C24), so it must write, not only remove: removing
+/// a file that cannot exist succeeds on some platforms, but writing one
+/// fails on all.
 #[test]
 fn a_rails_write_that_fails_is_logged_and_its_reset_refused() {
     // Under a regular file, which no platform opens as a directory.
     let temp = TestPath::dir();
     let blocker = temp.join("blocker");
     std::fs::write(&blocker, b"").unwrap();
-    let script = vec![
-        token_answer(
-            "400 Bad Request",
-            TOKEN_HEADERS,
-            Some(r#"{"error":"invalid_grant"}"#),
-        ),
-        ScriptedResponse::full("HEAD", "204 No Content", None, ""),
-        ScriptedResponse::cloudflare_403_challenge(),
-    ];
+    let script = vec![token_answer(
+        "400 Bad Request",
+        TOKEN_HEADERS,
+        Some(r#"{"error":"invalid_grant"}"#),
+    )];
     let config = RailsConfig {
         state_path: Some(blocker.join("rails.json")),
         ..RailsConfig::default()
@@ -677,18 +635,12 @@ fn a_rails_write_that_fails_is_logged_and_its_reset_refused() {
             let (_, rejected) = auth_check_refused(&mut door).await;
             let marked = rails_status(&mut door).await.refresh_failed;
             assert!(marked.is_some(), "the dead grant is marked: {rejected}");
-            let id = door.submit("fetch", None).await;
-            let (job, outcome) = door.await_terminal(id).await;
-            assert_eq!(job.state, JobState::Failed, "{outcome:?}");
             let errors = dashboard_errors(&mut door).await;
             let unwritten = errors
                 .iter()
                 .filter(|m| m.contains("could not be written"))
                 .count();
-            assert_eq!(
-                unwritten, 2,
-                "the unwritten grant and block are each logged: {errors:?}"
-            );
+            assert_eq!(unwritten, 1, "the unwritten grant is logged: {errors:?}");
 
             let (kind, message) = match door.request(Request::ResetTripwire {}).await {
                 Response::Error { kind, message } => (kind, message),
@@ -699,8 +651,8 @@ fn a_rails_write_that_fails_is_logged_and_its_reset_refused() {
             assert_eq!(kind, ErrorKind::Internal, "{message}");
             assert!(message.contains("could not be written"), "{message}");
             assert!(
-                rails_status(&mut door).await.halted.is_some(),
-                "the halt stands"
+                rails_status(&mut door).await.refresh_failed.is_some(),
+                "the dead grant stands"
             );
             door.finish().await;
         });

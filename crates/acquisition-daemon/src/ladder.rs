@@ -135,6 +135,23 @@ impl Closure {
         iso_utc(UNIX_EPOCH + Duration::from_secs(self.until.max(0) as u64))
     }
 
+    /// The closure as the status reports it: its facts, no words.
+    pub(crate) fn status(self) -> acquisition_protocol::status::Closure {
+        use acquisition_protocol::status::ClosureKind;
+        acquisition_protocol::status::Closure {
+            kind: match self.kind {
+                Kind::Block => ClosureKind::Block,
+                Kind::Limited => ClosureKind::Limited,
+                Kind::Run => ClosureKind::Run,
+            },
+            routes: self.routes,
+            since: self.since,
+            secs: self.secs,
+            until: self.until,
+            trial_out: self.trial_out,
+        }
+    }
+
     /// The closure as it stands, for a refusal that meets it (a login's)
     /// and for the failure of the job whose answer closed it.
     pub(crate) fn words(&self) -> String {
@@ -149,6 +166,18 @@ impl Closure {
                 Kind::Block | Kind::Limited => String::new(),
             }
         )
+    }
+}
+
+/// What the failure of a job Cloudflare answered says of the closures
+/// that answer made or closed again (`closed`, [`Ladder::answer`]'s): their
+/// words, or, where it changed none because one already stood, that every
+/// route is closed and reopens by itself.
+pub(crate) fn block_words(closed: &[String]) -> String {
+    if closed.is_empty() {
+        "every route is closed, and reopens by itself".to_string()
+    } else {
+        closed.join("; ")
     }
 }
 
@@ -212,6 +241,7 @@ impl Heard {
     }
 
     /// No answer.
+    #[cfg(test)]
     pub(crate) fn nothing() -> Heard {
         Heard::of(None, false, false, None, None)
     }
@@ -280,6 +310,7 @@ pub(crate) struct Lane {
 
 impl Lane {
     /// A route no report has put on a shared lane: a lane of its own.
+    #[cfg(test)]
     pub(crate) fn alone(route: &str) -> Lane {
         Lane {
             key: route.to_string(),
@@ -437,13 +468,6 @@ impl Ladder {
             ladder.write_logged(&mut s);
         }
         Arc::new(ladder)
-    }
-
-    /// A ladder that persists nothing, on the system clock: a test's
-    /// default.
-    #[cfg(test)]
-    pub(crate) fn in_memory() -> Arc<Ladder> {
-        Ladder::open(None, Arc::new(crate::ratelimit::SystemClock))
     }
 
     /// Whether a send on `route` may start now. Every closure over it
@@ -633,13 +657,15 @@ impl Ladder {
             .map(Closure::words)
     }
 
-    /// Whether a closure at the cap is over `route`: work that waits
-    /// under one does not hold the daemon up (C217).
+    /// Whether a closure at the cap is over `route`, its trial not out:
+    /// work that waits under one does not hold the daemon up (C217). A
+    /// trial out is a send on the wire, whose job holds the daemon until
+    /// it is answered.
     pub(crate) fn at_cap(&self, route: &str) -> bool {
         let s = self.state.lock().unwrap();
         s.closures
             .values()
-            .any(|closure| closure.over(route) && closure.at_cap())
+            .any(|closure| closure.over(route) && closure.at_cap() && !closure.trial_out)
     }
 
     /// The closures as they stand, for the status.

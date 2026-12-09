@@ -687,9 +687,10 @@ async fn a_superseded_login_cannot_complete_and_leaves_no_zombie() {
 
 /// C129 over C24, the login arm: Cloudflare's challenge on the code
 /// exchange is no rejected grant. Driven from the browser's callback:
-/// the flow fails with words that say Cloudflare answered and the daemon
-/// stopped, not with Cloudflare's page or a word to log in again; the
-/// block mark is set, and wire == journal == one POST.
+/// the flow fails with words that say Cloudflare answered and that every
+/// route is closed (C216), not with Cloudflare's page or a word to log in
+/// again; nothing halts, one closure stands over every route, and wire ==
+/// journal == one POST.
 #[test]
 fn a_cloudflare_block_on_the_code_exchange_is_no_rejected_grant() {
     let clock = Arc::new(ParkingClock::new());
@@ -713,28 +714,28 @@ fn a_cloudflare_block_on_the_code_exchange_is_no_rejected_grant() {
             error.contains("Cloudflare answered in GGG's place"),
             "{error}"
         );
-        assert!(error.contains("reset-tripwire"), "{error}");
+        assert!(error.contains("every route closed"), "{error}");
         assert!(!error.contains("acq auth"), "{error}");
         assert!(!error.contains("Just a moment"), "{error}");
-        let halt = rails_status(&mut door)
-            .await
-            .halted
-            .expect("the block mark is set");
+        let rails = rails_status(&mut door).await;
+        assert_eq!(rails.halted, None, "a block is no halt");
         assert!(
-            halt.contains("Cloudflare answered in GGG's place: 403 on POST oauth-token"),
-            "{halt}"
+            matches!(rails.closures.as_slice(), [closure] if closure.routes.is_empty()),
+            "{rails:?}"
         );
         assert_eq!(door.journal_methods(), ["POST"]);
         door.finish().await;
     });
 }
 
-/// C129, the login arm's announcement: a block on the code exchange is
-/// announced among the daemon's errors when it lands, as a block on any
-/// other send is, and is not announced again as current after
-/// `reset-tripwire`: the next block's own cause is the one announced.
+/// C216, the login arm: a block on the code exchange is announced among
+/// the daemon's errors when it lands, as a closure any answer makes is. A
+/// login started while the closure over the token endpoint stands is
+/// refused at its start, in the closure's words, nothing sent; once the
+/// closure has ended the login goes, and its code exchange, the trial,
+/// ends the closure, and the profile follows.
 #[test]
-fn a_block_on_the_code_exchange_is_announced_when_it_lands() {
+fn a_login_is_refused_under_a_closure_and_goes_as_its_trial_after_it() {
     let clock = Arc::new(ParkingClock::new());
     let credentials = Arc::new(RecordingCredentialStore::default());
     let store_dir = TestPath::dir();
@@ -745,8 +746,8 @@ fn a_block_on_the_code_exchange_is_announced_when_it_lands() {
     };
     let script = vec![
         challenge,
-        ScriptedResponse::full("HEAD", "204 No Content", None, ""),
-        ScriptedResponse::cloudflare_403_challenge(),
+        exchange("200 OK", token_body("at-x", "rt-x", "Alice#1234")),
+        profile("200 OK", profile_of("Alice#1234")),
     ];
     logged_out(Server::Script(script), &clock, &credentials, &store_dir).run(
         |mut door| async move {
@@ -756,30 +757,24 @@ fn a_block_on_the_code_exchange_is_announced_when_it_lands() {
             assert!(
                 logged
                     .iter()
-                    .any(|e| e.starts_with("SENDS STOPPED: ")
-                        && e.contains("403 on POST oauth-token")),
+                    .any(|e| e.starts_with("CLOSED at ") && e.contains("every route closed")),
                 "the exchange's block is announced: {logged:?}"
             );
 
-            match door.request(Request::ResetTripwire {}).await {
-                Response::Ack { .. } => {}
-                other => panic!("the reset answered {other:?}"),
-            }
-            let before = dashboard_errors(&mut door).await.len();
-            let id = door.submit("fetch", None).await;
-            let (info, _) = door.await_terminal(id).await;
-            assert_eq!(info.state, JobState::Failed);
-            let logged = dashboard_errors(&mut door).await;
-            // Newest first: the errors since the reset lead.
-            let since = &logged[..logged.len() - before];
-            let stopped: Vec<&String> = since
-                .iter()
-                .filter(|e| e.starts_with("SENDS STOPPED: "))
-                .collect();
-            assert!(
-                stopped.len() == 1 && stopped[0].contains("403 on GET fetch"),
-                "after the reset, only the next block's own cause is announced: {since:?}"
-            );
+            let (kind, message) = match door.request(Request::AuthStart {}).await {
+                Response::Error { kind, message } => (kind, message),
+                other => panic!("a login under the closure started: {other:?}"),
+            };
+            assert_eq!(kind, ErrorKind::Upstream, "{message}");
+            assert!(message.contains("a login cannot start now"), "{message}");
+            assert!(message.contains("every route closed"), "{message}");
+            assert_eq!(door.journal_methods(), ["POST"], "the refusal sent nothing");
+
+            door.advance(crate::ladder::FLOOR);
+            let ended = log_in(&mut door, "code-y").await;
+            assert_eq!(ended.login_ok.as_deref(), Some("Alice#1234"), "{ended:?}");
+            assert!(rails_status(&mut door).await.closures.is_empty());
+            assert_eq!(door.journal_methods(), ["POST", "POST", "GET"]);
             door.finish().await;
         },
     );

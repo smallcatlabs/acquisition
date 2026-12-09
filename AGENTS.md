@@ -54,9 +54,11 @@ what fails if it breaks, and says where nothing does yet.
    *Pinned:*
    `acquisition-daemon/src/daemon/tests/dispatch.rs`,
    `a_cloudflare_block_admits_nothing_and_survives_a_restart` and
-   `dispatcher_never_retries_403_or_503`; `.cargo/mutants.toml`, the
-   weekly mutation run over the block's verdict and mark and the
-   no-retry rule.
+   `dispatcher_never_retries_403_or_503`;
+   `acquisition-daemon/src/tests/ladder.rs`,
+   `a_trial_answered_the_same_closes_for_twice_as_long_up_to_an_hour`;
+   `.cargo/mutants.toml`, the weekly mutation run over the block's
+   verdict, its closure and the no-retry rule.
 4. **The user-agent string stays continuous with the existing
    registration** ("Acquisition 1.0, same registration, new
    capabilities"). *Pinned:* `acquisition-daemon/src/mockggg.rs`,

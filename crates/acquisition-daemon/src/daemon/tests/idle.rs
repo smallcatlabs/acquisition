@@ -15,11 +15,11 @@ async fn a_halted_daemon_with_only_waiting_jobs_is_idle() {
     {
         let s = daemon.shared.lock().unwrap();
         assert!(
-            Daemon::has_live_jobs(&s, false),
+            Daemon::has_live_jobs(&s, false, &|_| false),
             "a waiting job keeps an unhalted daemon up"
         );
         assert!(
-            !Daemon::has_live_jobs(&s, true),
+            !Daemon::has_live_jobs(&s, true, &|_| false),
             "…but not a halted one: the queue is on disk"
         );
     }
@@ -32,7 +32,7 @@ async fn a_halted_daemon_with_only_waiting_jobs_is_idle() {
         .unwrap()
         .start(daemon.unix_now());
     assert!(
-        Daemon::has_live_jobs(&daemon.shared.lock().unwrap(), true),
+        Daemon::has_live_jobs(&daemon.shared.lock().unwrap(), true, &|_| false),
         "a running job keeps even a halted daemon up"
     );
     finish_harness(None, &log);
@@ -96,8 +96,6 @@ fn idle_verdict_follows_the_clock_the_connections_and_the_queue() {
         counted: false,
         rate: &Value::Null,
         shape: None,
-        block: false,
-        unreachable: false,
         headers: &ggg,
         wait: Duration::ZERO,
         session_set: false,

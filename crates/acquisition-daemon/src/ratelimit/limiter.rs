@@ -16,11 +16,11 @@
 //!   predicted hit in every window as of that response (`assume_counted`,
 //!   which moves `last_response` to it); the policy's definition is
 //!   untouched; the next response with headers replaces the prediction
-//!   (invariant 2). A
-//!   missing, malformed or negative `Retry-After` counts as zero and an
-//!   over-cap one as the cap (`install_retry_hold`). A probe's 429 is held
-//!   the same way whatever its policy headers carried, beside the setup
-//!   failure's degrade (`observe_probe_429`).
+//!   (invariant 2).
+//!
+//! The limiter paces by the count alone. What a 429 or a reported
+//! restriction asks is a closure's, the ladder's (`ladder.rs`, C216): no
+//! hold here waits on a `Retry-After` or a `restricted` time.
 
 use super::*;
 
@@ -31,8 +31,9 @@ pub const SUSTAINED_BUCKET: Duration = Duration::from_secs(60);
 /// Extra margin on top of the bucket (N13 says the full bucket is the safe
 /// margin; the shipped client adds one more second and has been clean).
 pub const BUFFER: Duration = Duration::from_secs(1);
-/// A retry always pays the largest timing bucket GGG has named, independent
-/// of whether the response's policy headers are usable (D3/N19).
+/// The largest timing bucket GGG has named (D3/N19): what a send whose
+/// count nothing reported pays, the token route's headerless 2xx (C131)
+/// among them. A 429's wait is its closure's, the ladder's (C216).
 pub const RETRY_BUCKET_PAD: Duration = Duration::from_secs(60);
 /// The OAuth token endpoint's route: never probed, accountless (N33).
 pub const TOKEN_ROUTE: &str = "oauth-token";
@@ -140,9 +141,6 @@ pub(super) struct PolicyState {
     last_response: Instant,
     /// The raw headers, for the dashboard.
     pub(super) raw: serde_json::Value,
-    /// A 429 hold is independent of policy validity. It is installed from
-    /// every landed 429 (C19) even when the landed policy set is malformed.
-    retry_hold_until: Option<Instant>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -175,9 +173,8 @@ impl fmt::Display for PolicyObservationError {
 
 impl std::error::Error for PolicyObservationError {}
 
-pub(super) struct LandedObservation<'a> {
+pub(super) struct LandedObservation {
     pub(super) policy: Result<Policy, PolicyParseError>,
-    pub(super) retry_after: &'a RetryAfter,
     pub(super) raw: serde_json::Value,
     pub(super) counted: bool,
     pub(super) status: u16,
@@ -193,10 +190,9 @@ pub struct Limiter {
     /// Every landed 429, including setup failures and stopped/malformed
     /// responses. Bookkeeping happens before caller classification.
     violations: u64,
-    /// Route-local fallback holds. A 429 holds its route (C19) while its
-    /// policy headers are malformed or the route is not established yet;
-    /// that must still prevent the requeued job from sending early.
-    retry_holds: HashMap<String, Instant>,
+    /// C131: the token route's one-bucket hold after a headerless 2xx on
+    /// it, before any policy is learned to pace the next grant by.
+    floor_holds: HashMap<String, Instant>,
     /// Bare routes that may answer without any rate-limit header. Every
     /// other route's headerless 2xx stays a protocol failure.
     policyless_routes: HashSet<String>,
@@ -215,11 +211,11 @@ impl Limiter {
         self.policyless_routes.insert(route.to_string());
     }
 
-    /// How long to wait before sending to `endpoint`. An unknown endpoint is
-    /// normally ready, except when a 429 installed its route-local hold.
+    /// How long to wait before sending to `endpoint`, by the count. An
+    /// unknown endpoint is ready, but for the token route's floor (C131).
     pub fn wait_for(&self, endpoint: &str, now: Instant) -> Duration {
         let policy = self.policy_for(endpoint).and_then(next_safe_send);
-        let route = self.retry_holds.get(endpoint).copied();
+        let route = self.floor_holds.get(endpoint).copied();
         policy
             .into_iter()
             .chain(route)
@@ -416,11 +412,10 @@ impl Limiter {
     /// Frozen D4 behavior for a setup probe that lands as 429. Only a Full
     /// policy plus acceptable Retry-After establishes the endpoint; any
     /// other 429 is a setup failure that degrades it. The HEAD itself
-    /// consumes no job retry, but it is a counted violation, and whatever
-    /// its headers carried it installs the route's retry hold (C19), as a
-    /// GET's 429 does: the next send on the route, probe or GET, waits its
-    /// clamped `Retry-After` plus the retry bucket. The degrade is a
-    /// separate effect, and a login that clears it leaves the hold.
+    /// consumes no job retry, but it is a counted violation. What its
+    /// `Retry-After` asks is the closure its answer makes (C216, the
+    /// ladder), on the probe's route and every route of its lane; a login
+    /// that clears the degrade leaves the closure.
     pub fn observe_probe_429(
         &mut self,
         endpoint: &str,
@@ -430,15 +425,11 @@ impl Limiter {
         now: Instant,
     ) -> Result<(), String> {
         self.violations = self.violations.saturating_add(1);
-        let outcome = self.setup_after_probe_429(endpoint, observation, retry_after, raw, now);
-        // After the setup outcome, so an established route's policy state
-        // carries the hold for its status as well.
-        self.install_retry_hold(endpoint, retry_after, now);
-        outcome
+        self.setup_after_probe_429(endpoint, observation, retry_after, raw, now)
     }
 
     /// `observe_probe_429`'s setup outcome: establish the endpoint or
-    /// degrade it. The hold is not this function's.
+    /// degrade it.
     fn setup_after_probe_429(
         &mut self,
         endpoint: &str,
@@ -469,22 +460,6 @@ impl Limiter {
                 Err(reason)
             }
         }
-    }
-
-    /// C129: a HEAD 429 that was a block (Cloudflare's, not GGG's) is no
-    /// probe outcome: the route's probe and policy state are untouched and
-    /// it is not degraded. It still counts as a violation and installs the
-    /// route's retry hold (C19), as a blocked GET's 429 does through
-    /// `observe_landed`, so a send after `reset-tripwire` inside Cloudflare's
-    /// `Retry-After` is still held.
-    pub fn observe_blocked_head_429(
-        &mut self,
-        endpoint: &str,
-        retry_after: &RetryAfter,
-        now: Instant,
-    ) {
-        self.violations = self.violations.saturating_add(1);
-        self.install_retry_hold(endpoint, retry_after, now);
     }
 
     fn degrade_for(&mut self, endpoint: &str, reason: String, cooldown: Duration, now: Instant) {
@@ -520,15 +495,14 @@ impl Limiter {
     }
 
     /// Record and reconcile one landed ordinary response. Counted history
-    /// and 429 violations are recorded before policy parsing/classification;
-    /// every 429 then installs its hold (C19, whatever its Retry-After
-    /// carried) regardless of whether reconciliation succeeds. A counted
-    /// token 2xx with no rate-limit header at all, on a token route not yet
-    /// established, holds the route one timing bucket (C131).
+    /// and 429 violations are recorded before policy parsing/classification.
+    /// A counted token 2xx with no rate-limit header at all, on a token
+    /// route not yet established, holds the route one timing bucket
+    /// (C131). What a 429 asks is its closure's (C216), not the limiter's.
     pub(super) fn observe_landed(
         &mut self,
         endpoint: &str,
-        landed: LandedObservation<'_>,
+        landed: LandedObservation,
     ) -> Result<(), PolicyObservationError> {
         if landed.status == 429 {
             self.violations = self.violations.saturating_add(1);
@@ -549,9 +523,6 @@ impl Limiter {
             landed.counted,
             landed.now,
         );
-        if landed.status == 429 {
-            self.install_retry_hold(endpoint, landed.retry_after, landed.now);
-        }
         // C131: reached only when reconciliation failed, so after the
         // policyless arm (`/profile` is never held). An established route
         // is paced as counted instead (C19), and a malformed but present
@@ -655,7 +626,6 @@ impl Limiter {
                 history: VecDeque::new(),
                 last_response: now,
                 raw: serde_json::Value::Null,
-                retry_hold_until: None,
             });
 
         // A same-name shape transition describes a different counter set:
@@ -672,39 +642,10 @@ impl Limiter {
         Ok(())
     }
 
-    /// C19: a landed 429 holds its route for its `Retry-After`, clamped to
-    /// the cap, plus the retry bucket and the buffer, whatever the header
-    /// carried. A missing, malformed or negative value counts as zero (the
-    /// hold is the bucket alone); an over-cap one counts as the cap.
-    fn install_retry_hold(&mut self, endpoint: &str, retry_after: &RetryAfter, now: Instant) {
-        let seconds = match retry_after {
-            RetryAfter::Acceptable { seconds } => (*seconds).min(RETRY_AFTER_CAP_SECS),
-            RetryAfter::OverCap { .. } => RETRY_AFTER_CAP_SECS,
-            RetryAfter::Missing | RetryAfter::Malformed { .. } | RetryAfter::Negative { .. } => 0,
-        };
-        let Some(until) = checked_deadline(
-            now,
-            [Duration::from_secs(seconds), RETRY_BUCKET_PAD, BUFFER],
-        ) else {
-            return;
-        };
-        self.hold_route(endpoint, until);
-        let Some(name) = self.endpoints.get(endpoint).and_then(|state| match state {
-            EndpointState::Policy(name) => Some(name.clone()),
-            _ => None,
-        }) else {
-            return;
-        };
-        let Some(state) = self.policies.get_mut(&name) else {
-            return;
-        };
-        state.retry_hold_until = Some(state.retry_hold_until.map_or(until, |old| old.max(until)));
-    }
-
-    /// The route-local hold on `endpoint` runs to `until` at least.
+    /// The floor on `endpoint` runs to `until` at least.
     fn hold_route(&mut self, endpoint: &str, until: Instant) {
         let held = self
-            .retry_holds
+            .floor_holds
             .entry(endpoint.to_string())
             .or_insert(until);
         *held = (*held).max(until);
@@ -776,7 +717,7 @@ impl Limiter {
     /// idle-exit while this is true, so a quick restart doesn't throw away
     /// the history that lets it wait less than a full period (N24).
     pub fn is_live(&self, now: Instant) -> bool {
-        self.retry_holds.values().any(|until| *until > now)
+        self.floor_holds.values().any(|until| *until > now)
             || self.policies.values().any(|s| {
                 if next_safe_send(s).is_some_and(|t| t > now) {
                     return true;
@@ -826,6 +767,27 @@ impl Limiter {
             observed_seconds_ago,
             eta,
         }
+    }
+
+    /// C216: the lane `endpoint` is on now, as the ladder reads it: the
+    /// key its run is counted under (the policy's state key once known,
+    /// as `ChokePoint::serial_key` reads it, else the route itself), and
+    /// the endpoint keys the policy maps then, else the route alone.
+    pub(crate) fn lane(&self, endpoint: &str, now: Instant) -> crate::ladder::Lane {
+        let EndpointState::Policy(name) = self.endpoint_state(endpoint, now) else {
+            return crate::ladder::Lane {
+                key: endpoint.to_string(),
+                routes: vec![endpoint.to_string()],
+            };
+        };
+        let mut routes: Vec<String> = self
+            .endpoints
+            .iter()
+            .filter(|(_, state)| matches!(state, EndpointState::Policy(p) if *p == name))
+            .map(|(key, _)| key.clone())
+            .collect();
+        routes.sort();
+        crate::ladder::Lane { key: name, routes }
     }
 
     /// Endpoints that have answered without any policy header.
@@ -971,23 +933,16 @@ fn window_frees_at_seeded(
 /// forward estimate ([`Limiter::eta_for`]) alone counts the larger of
 /// the two. The pacing rule, per window of each rule:
 ///
-///
-/// - restriction active (`restricted-for > 0`): last response, plus the
-///   restriction, bucket and buffer;
-///
 /// - window saturated (`hits >= max`): the oldest hit still in the window,
 ///   plus period, bucket and buffer (N25: post-increment, 1:1; N13: full
 ///   bucket on top) — see `window_frees_at` for how hits we didn't make
 ///   (other tools on the account, N23; residue from before this daemon
-///   started, N24) are accounted for;
+///   started, N24) are accounted for.
 ///
-/// - a landed 429 (N19, C19): response time, plus its Retry-After clamped
-///   to the cap (zero when unusable), the unconditional 60s pad and buffer.
-///   This hold does not depend on a usable policy observation.
-///
-/// The result is the max over everything that applies.
+/// The result is the max over every window. A reported restriction is no
+/// deadline here: it is the closure its answer makes (C216, the ladder).
 fn next_safe_send(s: &PolicyState) -> Option<Instant> {
-    let mut next = s.retry_hold_until;
+    let mut next: Option<Instant> = None;
     let mut bump = |t: Instant| next = Some(next.map_or(t, |n| n.max(t)));
 
     for rule in &s.policy.rules {
@@ -996,14 +951,7 @@ fn next_safe_send(s: &PolicyState) -> Option<Instant> {
             let Some(st) = rule.state.get(i) else {
                 continue;
             };
-            if st.restricted_secs > 0 {
-                if let Some(deadline) = checked_deadline(
-                    s.last_response,
-                    [Duration::from_secs(st.restricted_secs), bucket, BUFFER],
-                ) {
-                    bump(deadline);
-                }
-            } else if st.hits >= limit.max_hits
+            if st.hits >= limit.max_hits
                 && let Some(deadline) = window_frees_at(
                     &s.history,
                     s.last_response,

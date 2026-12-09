@@ -543,8 +543,13 @@ async fn run_with_log(
     };
     let signal_log = log.try_clone()?;
     let log_for_panics = log.try_clone()?;
+    // C217: the closures, in their file beside the rails state, read once
+    // before anything can send; what the read found is logged below.
+    let ladder =
+        crate::ladder::Ladder::open(Some(world.closures_path(provider.name)), clock.clone());
     let daemon = Daemon::builder(provider, clock, credential_store, log)
         .rails(rails)
+        .ladder(ladder)
         .jobs_db(jobs_db)
         .restore_landed(false)
         .login_within(login_within_from_env())
@@ -615,6 +620,9 @@ async fn run_with_log(
     for warning in daemon.rails().startup_warnings() {
         daemon.note_error(&format!("RAILS CONFIG: {warning}"));
     }
+    // C217: a closure whose trial was out when the last daemon ended, and
+    // a closures file that could not be read, said before any send.
+    daemon.announce_trip();
     let (retention, problems) = retention_from_env();
     for problem in problems {
         daemon.note_error(&format!("JOBS CONFIG: {problem}"));

@@ -125,10 +125,11 @@ impl PartialEq<&str> for Secret {
 pub struct TokenError {
     pub status: Option<u16>,
     /// C129: the answer was a block, Cloudflare's and not GGG's. Its
-    /// status says nothing about the grant.
+    /// status says nothing about the grant, and its answer closed every
+    /// route (C216).
     pub blocked: bool,
-    /// C25: the choke point refused the request under a halt; nothing
-    /// was sent.
+    /// C25: the choke point refused the request under a halt (the rails'
+    /// trip, the ceiling or the exit); nothing was sent.
     pub halted: bool,
     /// C25: the request's own check said it was no longer wanted (a
     /// refresh's is its flight owner's job, cancelled) when the choke
@@ -155,13 +156,6 @@ impl TokenError {
         }
     }
 
-    /// C25: a halt refused the request, or the answer was Cloudflare's and
-    /// set one (a block, or an origin it could not reach). The job that
-    /// asked waits for the reset.
-    pub fn met_a_halt(&self) -> bool {
-        self.halted || self.blocked
-    }
-
     /// A grant the provider rejected outright: 4xx other than 429 that is
     /// not a block (C24). 5xx, 429, and transport failures are not (they
     /// may be transient); a block is not, for GGG never saw the grant
@@ -176,16 +170,17 @@ impl TokenError {
 
     /// C165: the failure kind of a job this refresh ends, from its own
     /// answer: a rejected grant (a 403 among them) is `not_logged_in`, a
-    /// login the way on; GGG's 429, never a block's, `rate_limited`; a
-    /// 503 with no Cloudflare signature `not_retried`, as a GET's is;
-    /// anything else the provider not answering, `upstream`. A halt or a
-    /// block turns the job away instead (C25), and fails nothing.
+    /// login the way on; a block `blocked`, its job never sent again
+    /// (invariant 3); GGG's 429, never a block's, `rate_limited`; a 503
+    /// with no Cloudflare signature `not_retried`, as a GET's is; anything
+    /// else the provider not answering, `upstream`. A halt turns the job
+    /// away instead (C25), and fails nothing.
     pub fn failure(&self) -> acquisition_protocol::job::FailureKind {
         use acquisition_protocol::job::FailureKind;
         if self.is_rejected_grant() {
             FailureKind::NotLoggedIn
         } else if self.blocked {
-            FailureKind::Upstream
+            FailureKind::Blocked
         } else {
             match self.status {
                 Some(429) => FailureKind::RateLimited,
@@ -307,43 +302,41 @@ async fn token_request(
         })?;
     let status = response.status;
     if response.verdict.is_some_and(|verdict| verdict.block) {
-        // C129: the choke point has set the block mark. Cloudflare's page
-        // is not GGG's word on the grant, so it is not shown; the words
-        // say what stopped and what clears it.
+        // C129: Cloudflare's page is not GGG's word on the grant, so it is
+        // not shown, and the block is no rejected grant (C24); the words
+        // are the closure's its answer made over every route (C216).
         return Err(TokenError {
             status: Some(status.as_u16()),
             blocked: true,
             halted: false,
             cancelled: false,
             message: format!(
-                "Cloudflare answered in GGG's place at the token endpoint ({status}), so the daemon has stopped sending: {}",
-                crate::rails::BLOCK_REMEDY
+                "Cloudflare answered in GGG's place at the token endpoint ({status}); NOT retrying; {}",
+                crate::ladder::block_words(&response.closed)
             ),
         });
     }
     if response.verdict.is_some_and(|verdict| verdict.unreachable) {
-        // C129: the choke point has halted this lifetime. Cloudflare's
-        // page says nothing of GGG's, so it is not shown either; the words
-        // are the halt's own, true of whatever else it holds (a tripwire's
-        // trip beside it outlives a restart). The job that asked waits for
-        // the reset, as under a block (C25). GGG never saw the request on
-        // most of Cloudflare's statuses, but on a 520 or a 524 the origin
-        // was reached and may have spent the grant: a refresh token
-        // rotates on every grant (N33), so the next refresh after the reset
+        // C129: Cloudflare could not reach GGG: an ordinary failure, no
+        // answer of GGG's own, that joins the token route's run (C190).
+        // Its page says nothing of GGG's, so it is not shown. GGG never
+        // saw the request on most of Cloudflare's statuses, but on a 520
+        // or a 524 the origin was reached and may have spent the grant: a
+        // refresh token rotates on every grant (N33), so the next refresh
         // can meet a 400, which marks the grant dead and asks for one
         // login (C24); a login's one-use code may be spent the same way,
         // and the login is repeated. Nothing is installed from this answer.
+        let mut message =
+            format!("Cloudflare could not reach GGG at the token endpoint ({status})");
+        for closure in &response.closed {
+            message.push_str(&format!(" — {closure}"));
+        }
         return Err(TokenError {
             status: Some(status.as_u16()),
             blocked: false,
-            halted: true,
+            halted: false,
             cancelled: false,
-            message: choke.rails().halted().unwrap_or_else(|| {
-                format!(
-                    "Cloudflare could not reach GGG at the token endpoint ({status}): {}",
-                    crate::rails::UNREACHABLE_REMEDY
-                )
-            }),
+            message,
         });
     }
     if !status.is_success() {

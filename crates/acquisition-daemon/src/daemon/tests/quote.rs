@@ -120,7 +120,7 @@ fn quote_projects_per_scope_reserves_nothing_and_names_what_it_cannot_see() {
 
         // C190: a route a run of invalid answers closed has no estimate,
         // and the note says why.
-        close_route(&door, "fetch", "/fetch");
+        close_route(&door, "fetch");
         let closed = match door
             .request(Request::Quote {
                 jobs: vec![QuoteJob {
@@ -212,8 +212,8 @@ fn quote_projects_per_scope_reserves_nothing_and_names_what_it_cannot_see() {
         let ([xbox], [pc]) = (xbox.as_slice(), pc.as_slice()) else {
             panic!("{lists:?}")
         };
-        close_route(&door, &profile.endpoints[0], "/profile");
-        close_route(&door, xbox, "/stash/xbox/Standard");
+        close_route(&door, &profile.endpoints[0]);
+        close_route(&door, xbox);
         let closed = scopes(door.request(quote()).await);
         let [profile, lists] = closed.as_slice() else {
             panic!("{closed:?}")
@@ -228,35 +228,34 @@ fn quote_projects_per_scope_reserves_nothing_and_names_what_it_cannot_see() {
     });
 }
 
-/// C190: five invalid answers on `route`, which close it.
-fn close_route(door: &Door, route: &str, url_path: &str) {
-    for _ in 0..5 {
-        door.daemon().rails().record(&crate::rails::SendReport {
-            method: "GET",
-            route,
-            url_path,
-            status: Some(400),
-            error: None,
-            ok: false,
-            counted: true,
-            rate: &Value::Null,
-            shape: None,
-            block: false,
-            unreachable: false,
-            headers: &Value::Null,
-            wait: Duration::ZERO,
-            session_set: false,
-        });
+/// C190: five failed answers in a row on `route`, its lane alone, which
+/// close it (C216, the ladder's run).
+fn close_route(door: &Door, route: &str) {
+    use crate::ladder::{Admit, Heard, Lane};
+    let ladder = door.daemon().choke.ladder();
+    let lane = Lane {
+        key: route.to_string(),
+        routes: vec![route.to_string()],
+    };
+    for _ in 0..crate::ladder::RUN_TO_CLOSE {
+        let Admit::Go(ticket) = ladder.admit(route) else {
+            panic!("{route} is closed before its fifth failed answer")
+        };
+        ladder.answer(
+            ticket,
+            &Heard::of(Some(400), false, false, None, None),
+            &lane,
+        );
     }
 }
 
-/// C190: a scope over the closed `endpoint` gives no estimate, and its
+/// C216: a scope over the closed `endpoint` gives no estimate, and its
 /// note names the closure and the trial after it.
 fn assert_closed(scope: &QuoteScope, endpoint: &str) {
     assert_eq!(scope.eta_seconds, None, "{scope:?}");
     assert!(
         scope.notes.iter().any(|note| note.starts_with(endpoint)
-            && note.contains("closed after a run of invalid answers")
+            && note.contains("closed after GGG's answers")
             && note.contains("one job goes as the trial")),
         "{:?}",
         scope.notes

@@ -923,22 +923,30 @@ impl Daemon {
                             }),
                         }
                     }
-                    // C25: a probe a halt refused, or Cloudflare answered,
-                    // waits like any job. Failed, it would fail every job
-                    // waiting on its route.
                     // C25: cancelled before the HEAD went out; the route
                     // is untouched.
                     Err(ProbeError::Cancelled) => return Err(ApiError::Cancelled),
+                    // C25: a probe a halt refused waits like any job.
+                    // Failed, it would fail every job waiting on its route.
                     Err(error @ ProbeError::Failed { halted: true, .. }) => {
                         return Err(ApiError::Halted(format!(
                             "HEAD {}: {error}",
                             url_path(&url)
                         )));
                     }
+                    // C129: Cloudflare answered the probe. It fails for
+                    // good, as a block's job does (invariant 3); the route
+                    // is neither taught nor degraded, so the job that
+                    // needed it stays waiting, and the next probe, after
+                    // the closure's end, is its trial (C216).
+                    Err(error @ ProbeError::Blocked(_)) => Outcome::failure(
+                        FailureKind::Blocked,
+                        format!("HEAD {}: {error}", url_path(&url)),
+                    ),
                     Err(error) => {
                         // C165: the HEAD's landed status, as a GET's: its
                         // 429 a rate limit ending it, a 403 or 503 (a
-                        // block halts instead, above) never retried, any
+                        // block fails as one, above) never retried, any
                         // other failure of the probe GGG's
                         let kind = match &error {
                             ProbeError::Failed {
@@ -1088,23 +1096,6 @@ impl Daemon {
                 "GET {path} -> {status} | {}",
                 crate::ratelimit::rate_words(&rate)
             ));
-            if let Some(verdict) = response
-                .verdict
-                .filter(|verdict| verdict.block || verdict.unreachable)
-            {
-                // C129: the choke point has halted, for a block or an
-                // unreachable origin. The job fails in the halt's words,
-                // true of whatever else it holds (a tripwire's trip beside
-                // an unreachable halt outlives a restart), and Cloudflare's
-                // page is no word of GGG's to quote, as on the token route.
-                return Err(cloudflare_failure(
-                    &path,
-                    status,
-                    &rate,
-                    verdict,
-                    self.choke.rails().halted(),
-                ));
-            }
             let classified = classify_api_body(
                 status,
                 &retry_after,
@@ -1112,23 +1103,8 @@ impl Daemon {
                 rate,
                 response.body,
                 response.verdict,
+                &response.closed,
             );
-            // C190: the answer that closed its route says so, and what to
-            // do once it reopens, in the job's own failure: the reason
-            // outlives the closure.
-            let classified = match &response.closed {
-                Some(closure) => classified.map_err(|error| match error {
-                    ApiError::Other(kind, evidence) => ApiError::Other(
-                        kind,
-                        format!(
-                            "{evidence} — {}",
-                            crate::rails::closure_words(route, closure)
-                        ),
-                    ),
-                    other => other,
-                }),
-                None => classified,
-            };
             if let Some(username) = cleared_for {
                 return classified.map_err(|error| match error {
                     ApiError::Other(kind, evidence) => ApiError::Other(kind, format!(
@@ -1250,45 +1226,46 @@ fn fan_out_stopped(cancelled: bool, submitted: usize, why: &str) -> Outcome {
     }
 }
 
-/// C129: a GET Cloudflare answered in GGG's place, a block or an origin
-/// it could not reach. The status and the rate headers are the evidence,
-/// never the body (the page is Cloudflare's, no word of GGG's); `halt` is
-/// the rails' own words when the daemon has them, else the remedy of the
-/// halt the verdict set.
+/// C129: a GET Cloudflare answered in GGG's place, a block, or for an
+/// origin it could not reach, its 5xx. The status and the rate headers
+/// are the evidence, never the body (the page is Cloudflare's, no word of
+/// GGG's). A block fails its job for good (invariant 3), in the words of
+/// the closure its answer made over every route (C216); a 5xx fails it as
+/// GGG not answering, with the words of a closure its answer made, the
+/// fifth failed answer of its lane's run (C190).
 fn cloudflare_failure(
     path: &str,
     status: http::StatusCode,
     rate: &Value,
     verdict: Verdict,
-    halt: Option<String>,
+    closed: &[String],
 ) -> ApiError {
-    let halt = halt.unwrap_or_else(|| {
-        if verdict.block {
+    let rate = crate::ratelimit::rate_words(rate);
+    if verdict.block {
+        return ApiError::Other(
+            FailureKind::Blocked,
             format!(
-                "Cloudflare answered in GGG's place: {}",
-                crate::rails::BLOCK_REMEDY
-            )
-        } else {
-            format!(
-                "Cloudflare could not reach GGG: {}",
-                crate::rails::UNREACHABLE_REMEDY
-            )
-        }
-    });
-    ApiError::Other(
-        FailureKind::Blocked,
-        format!(
-            "GET {path} returned {status}; {} — NOT retrying; {halt}",
-            crate::ratelimit::rate_words(rate)
-        ),
-    )
+                "GET {path} returned {status}; {rate} — Cloudflare answered in GGG's place; NOT retrying; {}",
+                crate::ladder::block_words(closed)
+            ),
+        );
+    }
+    let mut words = format!(
+        "GET {path} returned {status}; {rate} — Cloudflare could not reach GGG; NOT retrying"
+    );
+    for closure in closed {
+        words.push_str(&format!(" — {closure}"));
+    }
+    ApiError::Other(FailureKind::Upstream, words)
 }
 
 /// A response's outcome for its job. `verdict` is the choke point's
 /// judgement of a non-2xx (C129): a block is terminal and never re-queued,
 /// whatever its `Retry-After`, and its shape is read from the whole body,
 /// not from the 300 characters another failure's text keeps. A block
-/// and an unreachable origin keep none of Cloudflare's page.
+/// and Cloudflare's 5xx keep none of Cloudflare's page. `closed` is the
+/// words of each closure the answer made or closed again (C216), which
+/// the failure says: its reason outlives the closure.
 pub(super) fn classify_api_body(
     status: http::StatusCode,
     retry_after: &RetryAfter,
@@ -1296,13 +1273,14 @@ pub(super) fn classify_api_body(
     rate: Value,
     body: Result<String, String>,
     verdict: Option<Verdict>,
+    closed: &[String],
 ) -> Result<(Value, Value), ApiError> {
     // Status owns non-2xx outcomes even if reading the error body also failed
     // (C22, the C++ design's D8). The body error remains in the evidence rather than becoming fake
     // empty content.
     if !status.is_success() {
         if let Some(verdict) = verdict.filter(|verdict| verdict.block || verdict.unreachable) {
-            return Err(cloudflare_failure(path, status, &rate, verdict, None));
+            return Err(cloudflare_failure(path, status, &rate, verdict, closed));
         }
         let shape = verdict.map_or(BlockShape::Unclassified, |verdict| verdict.shape);
         let body = match body {
@@ -1312,14 +1290,17 @@ pub(super) fn classify_api_body(
             Ok(body) => api_error_words(&body),
             Err(error) => format!("a body read transport failure: {error}"),
         };
-        let evidence = format!(
+        let mut evidence = format!(
             "GET {path} returned {status}; {}; {body}",
             crate::ratelimit::rate_words(&rate)
         );
+        for closure in closed {
+            evidence.push_str(&format!(" — {closure}"));
+        }
         // A 429 that reaches here is GGG's own (Cloudflare's, a block,
-        // failed above and halts every later send): an acceptable
-        // `Retry-After` re-queues its job (C26); any other fails it at
-        // once, its route keeping C19's hold all the same.
+        // failed above and closed every route): an acceptable
+        // `Retry-After` re-queues its job behind its lane's closure (C26);
+        // any other fails it at once, the closure standing all the same.
         // C165: the failure's kind from the status, the way on it leaves
         return Err(match status.as_u16() {
             429 if retry_after.is_acceptable() => ApiError::RateLimited(evidence),
@@ -1342,10 +1323,11 @@ pub(super) fn classify_api_body(
     }
 
     let body = body.map_err(|error| {
-        ApiError::Other(
-            FailureKind::Upstream,
-            format!("GET {path} body read transport failure after {status}: {error}"),
-        )
+        let mut words = format!("GET {path} body read transport failure after {status}: {error}");
+        for closure in closed {
+            words.push_str(&format!(" — {closure}"));
+        }
+        ApiError::Other(FailureKind::Upstream, words)
     })?;
     // Serde's message can quote a value of the body; its category
     // and position are the daemon's own.

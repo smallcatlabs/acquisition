@@ -312,10 +312,10 @@ impl Daemon {
             Exec::Done(outcome) => outcome,
             Exec::RateLimited(evidence) => {
                 // P-A: a 429 is recovered from, not surfaced — unless it keeps
-                // happening. The limiter already holds the policy for
-                // Retry-After + bucket (N19); putting the job back to waiting
-                // (it keeps its place: order is priority, then id) makes it
-                // go out after that hold, with the ETA visible meanwhile.
+                // happening. Its answer closed its lane for its Retry-After
+                // and a minute (C216); putting the job back to waiting (it
+                // keeps its place: order is priority, then id) makes it go
+                // out once that closure ends, with the ETA visible meanwhile.
                 let requeued = {
                     let mut s = self.shared.lock().unwrap();
                     let Some(entry) = s.jobs.get_mut(&id) else {
@@ -332,11 +332,11 @@ impl Daemon {
                 match requeued {
                     Some(info) => {
                         self.note_error(&format!(
-                            "job {id} ({kind}): rate limited (429), re-queued behind the limiter's hold (retry {}/{MAX_429_RETRIES}): {evidence}",
+                            "job {id} ({kind}): rate limited (429), re-queued behind its closure (retry {}/{MAX_429_RETRIES}): {evidence}",
                             info.retries
                         ));
                         self.emit(info);
-                        return; // scheduling key released; re-pick after the hold
+                        return; // scheduling key released; re-pick after the closure
                     }
                     None => Outcome::failure(
                         FailureKind::RateLimited,

@@ -91,12 +91,6 @@ fn text(d: &Diagnosis) -> String {
             );
             match state {
                 Some(state) if !state.holds_nothing() => {
-                    if let Some(cause) = &state.blocked {
-                        let _ = writeln!(
-                            out,
-                            "blocked: {cause} — every daemon holds until `acq daemon reset-tripwire`"
-                        );
-                    }
                     if let Some(cause) = &state.tripped {
                         let _ = writeln!(
                             out,

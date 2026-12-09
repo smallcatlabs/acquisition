@@ -384,8 +384,8 @@ impl World {
         }
     }
 
-    /// `<root>/<provider>/rails.json`: the tripwire's trip, the block
-    /// mark and the refresh-failed marks, durable in the world, in the
+    /// `<root>/<provider>/rails.json`: the tripwire's trip and the
+    /// refresh-failed marks, durable in the world, in the
     /// format [`RailsState`] owns (`rails.rs` reads and writes it).
     pub fn rails_state_path(&self, provider: &str) -> PathBuf {
         self.provider_dir(provider).join("rails.json")
@@ -1200,97 +1200,85 @@ impl BuildLock {
 
 /// The world's rails state, as [`World::rails_state_path`] holds it: the
 /// file's one format, read and written by the daemon's rails and by the
-/// offline `reset-tripwire`, which links no daemon (C1). It has four
+/// offline `reset-tripwire`, which links no daemon (C1). It has two
 /// owners, and each one's state survives every other's writes:
 ///
 /// - `tripped`, the live-test tripwire's ladder trip, honoured only by a
 ///   daemon started with the tripwire, and written back unchanged by one
 ///   without it;
-/// - `blocked`, the Cloudflare block mark (C129), honoured by every
-///   daemon;
-/// - `refresh_failed_by_id`, the dead-grant marks (C24), which persist
-///   across restarts and clear on login or logout, never on a reset;
-/// - `closed_routes_by_id`, the routes a run of invalid answers closed
-///   (C190), honoured by every daemon and cleared by a reset.
+/// - `refresh_failed_by_id`, the dead-grant marks (C24), filed under the
+///   account's id (C211, what a daemon remembers is filed under the id),
+///   which persist across restarts and clear on login or logout, never on
+///   a reset.
 ///
-/// Both are filed under the account's id (C211, what a daemon remembers
-/// is filed under the id). An earlier build filed them under the
-/// account's name, as `refresh_failed_by_account` and `closed_routes`:
-/// those are read by no daemon and cleared by no reset, and ride with
-/// the unknown fields.
+/// An earlier build's block mark (`blocked`) and closed routes
+/// (`closed_routes_by_id`) are read and dropped: no daemon honours them,
+/// they are not carried, and the next write leaves them out. A closure is
+/// the daemon's ladder's, in its own file ([`World::closures_path`],
+/// C216). An earlier build's marks filed under the account's name
+/// (`refresh_failed_by_account`, `closed_routes`) are honoured by no
+/// daemon and ride with the unknown fields.
 ///
 /// A field this build does not know is a later build's owner, or an
 /// earlier build's: it is carried in [`RailsState::unknown`] and written
 /// back unchanged, so an older daemon or reset never erases it.
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(from = "RailsFile")]
 pub struct RailsState {
     #[serde(default)]
     pub tripped: Option<String>,
-    /// C129: the block mark's cause (status, method, route and time).
-    #[serde(default)]
-    pub blocked: Option<String>,
     /// Per account (id → cause). The file of an earlier build had
     /// `refresh_failed_by_account` (username → cause), and before it one
     /// `refresh_failed` string; each is honoured by no daemon (one
     /// re-login) and carried with the unknown fields.
     #[serde(default)]
     pub refresh_failed_by_id: std::collections::HashMap<String, String>,
-    /// C190: by endpoint key (`stash@<account id>`), each route a run of
-    /// invalid answers closed. Absent from the file when none is. An
-    /// earlier build's `closed_routes`, keyed by the account's name, is
-    /// carried with the unknown fields.
-    #[serde(
-        default,
-        rename = "closed_routes_by_id",
-        skip_serializing_if = "std::collections::BTreeMap::is_empty"
-    )]
-    pub closed_routes: std::collections::BTreeMap<String, RouteClosure>,
     /// Every field this build does not know, kept for the build that does.
     #[serde(flatten)]
     pub unknown: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
-/// C190: one route's closure, as the world's rails state keeps it: the
-/// length of the run of invalid answers that closed it, the last one's
-/// status, when it closed, for how long and until when, in unix seconds
-/// on the daemon's wall clock. A `null` until, which an earlier build
-/// wrote for a closure a person had to clear, reads as a trial already
-/// due, so no daemon refuses to start over it.
-#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct RouteClosure {
-    pub invalid: u32,
-    pub status: u16,
-    pub closed_at: i64,
-    pub cooldown_secs: u64,
-    #[serde(deserialize_with = "due_if_null")]
-    pub until: i64,
+/// The fields an earlier build wrote that this one drops unread: the
+/// block mark and the closed routes, the ladder's to hold now (C216).
+const RETIRED_RAILS_FIELDS: [&str; 2] = ["blocked", "closed_routes_by_id"];
+
+/// [`RailsState`] as the file holds it, before the retired fields are
+/// dropped.
+#[derive(serde::Deserialize)]
+struct RailsFile {
+    #[serde(default)]
+    tripped: Option<String>,
+    #[serde(default)]
+    refresh_failed_by_id: std::collections::HashMap<String, String>,
+    #[serde(flatten)]
+    unknown: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
-/// [`RouteClosure::until`]'s reading: a number, or `null` as due now.
-fn due_if_null<'de, D: serde::Deserializer<'de>>(d: D) -> Result<i64, D::Error> {
-    Ok(<Option<i64> as serde::Deserialize>::deserialize(d)?.unwrap_or(0))
+impl From<RailsFile> for RailsState {
+    fn from(file: RailsFile) -> RailsState {
+        let mut unknown = file.unknown;
+        for retired in RETIRED_RAILS_FIELDS {
+            unknown.remove(retired);
+        }
+        RailsState {
+            tripped: file.tripped,
+            refresh_failed_by_id: file.refresh_failed_by_id,
+            unknown,
+        }
+    }
 }
 
 impl RailsState {
     /// No owner holds anything: the file is removed rather than written.
     pub fn holds_nothing(&self) -> bool {
-        self.tripped.is_none()
-            && self.blocked.is_none()
-            && self.refresh_failed_by_id.is_empty()
-            && self.closed_routes.is_empty()
-            && self.unknown.is_empty()
+        self.tripped.is_none() && self.refresh_failed_by_id.is_empty() && self.unknown.is_empty()
     }
 
-    /// What `reset-tripwire` clears, on either path: the trip, the block
-    /// mark and every closed route (C190). The dead-grant marks are kept
-    /// (C24). Returns whether anything was cleared.
+    /// What `reset-tripwire` clears, on either path: the trip alone. The
+    /// dead-grant marks are kept (C24), and a closure is no halt: it ends
+    /// by itself (C216). Returns whether anything was cleared.
     pub fn reset(&mut self) -> bool {
-        let held =
-            self.tripped.is_some() || self.blocked.is_some() || !self.closed_routes.is_empty();
-        self.tripped = None;
-        self.blocked = None;
-        self.closed_routes.clear();
-        held
+        self.tripped.take().is_some()
     }
 
     /// Write the state to `path`, or remove the file when it holds

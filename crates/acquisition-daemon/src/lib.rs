@@ -1,8 +1,8 @@
 //! The daemon of the Acquisition Rust rewrite, as its own artifact (C1,
 //! C82; the binary is `acqd`, `main.rs`): the header-driven rate limiter
 //! and its choke point (`ratelimit.rs` with its children under `ratelimit/`,
-//! `gate.rs`), the live-test rails and the Cloudflare block mark
-//! (`rails.rs`), the OAuth client mechanics (`auth.rs`), the provider (`provider.rs`),
+//! `gate.rs`), the ladder of closures GGG's answers make (`ladder.rs`), the
+//! live-test rails and the send journal (`rails.rs`), the OAuth client mechanics (`auth.rs`), the provider (`provider.rs`),
 //! the mock provider (`mockggg.rs`), the daemon's own executable identified
 //! and hashed at startup (`artifact.rs`, C84), and the daemon itself
 //! (`daemon.rs` with its children under `daemon/`: queue, dispatcher, socket or
@@ -34,7 +34,6 @@ pub(crate) mod gate;
 #[cfg(test)]
 #[path = "tests/generated.rs"]
 mod generated;
-#[allow(dead_code)]
 pub(crate) mod ladder;
 pub mod mockggg;
 pub mod provider;

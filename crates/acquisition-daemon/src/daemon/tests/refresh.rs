@@ -263,11 +263,11 @@ fn token_rows() -> Vec<Row> {
             )],
         },
         // C129 over C24: Cloudflare's challenge on the token endpoint is
-        // no rejected grant. The block mark, no dead-grant mark; the
-        // refusal says Cloudflare answered and the daemon stopped, never
-        // `acq auth`; the next check sends nothing (the halt refuses it).
-        // Reset, the session stood through the block: the next check's
-        // POST carries the same grant.
+        // no rejected grant. No dead-grant mark and no halt; the refusal
+        // says Cloudflare answered and that every route is closed (C216),
+        // never `acq auth`. The session stood through the block: the next
+        // check waits out the closure, and its POST, the trial, carries
+        // the same grant.
         Row {
             name: "a_cloudflare_block_on_the_token_route_is_no_rejected_grant",
             script: vec![challenge, token_answer("200 OK", TOKEN_HEADERS, None)],
@@ -275,19 +275,17 @@ fn token_rows() -> Vec<Row> {
             steps: vec![
                 Step::Check(refused(
                     ErrorKind::Upstream,
-                    &["Cloudflare answered in GGG's place", "reset-tripwire"],
+                    &["Cloudflare answered in GGG's place", "every route closed"],
                 )),
                 Step::Rails {
                     refresh_failed: None,
-                    halted: Some("Cloudflare answered in GGG's place: 403 on POST oauth-token"),
+                    halted: None,
                 },
-                Step::Check(refused(ErrorKind::Upstream, &[])),
-                Step::Reset,
                 Step::Check(Answer::Auth("test-user")),
             ],
             refresh_failed: None,
             halted: None,
-            journal: vec![post(403, false, 0), post(200, true, 0)],
+            journal: vec![post(403, false, 0), post(200, true, 60_000)],
             journal_errors: vec![],
             grants: vec!["rt-old", "rt-old"],
             saves: vec!["rt-rotated"],
@@ -882,8 +880,9 @@ async fn closed_routes(door: &mut Door) -> Vec<String> {
     }
 }
 
-/// C211 with C190 (a run of invalid answers closes a route): a route
-/// closed before a rename is closed after it, and after a restart. Five
+/// C211 with C190 (a run of failed answers closes a lane): a route
+/// closed before a rename is closed after it, and after a restart, which
+/// reads the closures' file (C217). Five
 /// leagues jobs of the account are each answered invalid, which closes
 /// its league route under the key that names it by id; a sixth waits.
 /// A refresh's answer then renames the account: the closure stands under
@@ -897,10 +896,7 @@ fn c211_a_route_closed_before_a_rename_is_closed_after_it_and_after_a_restart() 
     const KEY: &str = "league@u-1";
     let store = Arc::new(RecordingCredentialStore::default());
     let store_dir = TestPath::dir();
-    let rails = || RailsConfig {
-        state_path: Some(store_dir.join("rails.json")),
-        ..RailsConfig::default()
-    };
+    let closures = || store_dir.join("closures.json");
     let mut script = vec![token_answer("200 OK", TOKEN_HEADERS, None)];
     script.extend((0..5).map(|_| {
         ScriptedResponse::full_at(
@@ -913,7 +909,7 @@ fn c211_a_route_closed_before_a_rename_is_closed_after_it_and_after_a_restart() 
     }));
     script.push(renamed_answer("New#2"));
     landing_door(script, &store, &store_dir)
-        .rails(rails())
+        .closures(closures())
         .run(|mut door| async move {
             let mut jobs = Vec::new();
             for _ in 0..6 {
@@ -963,7 +959,7 @@ fn c211_a_route_closed_before_a_rename_is_closed_after_it_and_after_a_restart() 
         store.clone(),
     )
     .store_dir(store_dir.to_path_buf())
-    .rails(rails())
+    .closures(closures())
     .restore()
     .run(|mut door| async move {
         assert_eq!(check_name(&mut door).await, "New#2");

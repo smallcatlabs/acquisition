@@ -140,16 +140,17 @@ impl Daemon {
                     )
                 }
             };
-            // C190: a scope with a closed endpoint has no estimate, whatever
-            // the limiter knows of its route, and the note says why: as a
-            // route closed by a failed probe or not yet learned has none.
+            // C216: a scope with an endpoint under a closure has no
+            // estimate, whatever the limiter knows of its route, and the
+            // note says why: as a route closed by a failed probe or not yet
+            // learned has none.
             let mut notes = notes;
             let mut eta_seconds = eta_seconds;
             for endpoint in &endpoints {
-                if let Some(left) = self.rails().closed_for(endpoint) {
+                if let Some(left) = self.choke.ladder().wait(endpoint) {
                     eta_seconds = None;
                     notes.push(format!(
-                        "{endpoint} is closed after a run of invalid answers for another {}s; then one job goes as the trial",
+                        "{endpoint} is closed after GGG's answers for another {}s; then one job goes as the trial",
                         left.as_secs()
                     ));
                 }

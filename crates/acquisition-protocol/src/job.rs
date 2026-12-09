@@ -253,13 +253,13 @@ pub enum FailureKind {
     /// is the same job, later.
     Upstream,
     /// A 429 ended the job: its re-queues spent, or a `Retry-After` the
-    /// daemon will not wait. The way on is the same job once the
-    /// limiter's hold has passed.
+    /// daemon will not wait. The way on is the same job once the closure
+    /// that 429 made has ended (C216).
     RateLimited,
-    /// Invariant 3: Cloudflare answered in GGG's place or could not reach
-    /// it — the choke point's verdict, the block mark or the halt it sets
-    /// (C129), and nothing else. No way on sends anything: not this job
-    /// again, not another, until a person clears the halt.
+    /// Invariant 3: Cloudflare answered in GGG's place — the choke
+    /// point's verdict (C129), and nothing else. Its answer closes every
+    /// route (C216): this job is never sent again, and nothing is sent
+    /// until the closure ends by itself and one send goes as its trial.
     Blocked,
     /// GGG answered 403 or 503 without Cloudflare's signatures: an answer
     /// the daemon never retries, since one like it may be Cloudflare's

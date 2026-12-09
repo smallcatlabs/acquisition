@@ -679,10 +679,10 @@ async fn the_bound_ends_the_exit_though_every_worker_is_blocked() {
 }
 
 /// C133 with C25: a job picked before the exit and held at the limiter
-/// before its send (here behind a 429's hold, whose pacing slices park on
-/// the daemon's clock) is turned away: the drain does not wait out the
-/// hold, and the exit leaves before its `BOUND` on the clock (a drain that
-/// waited out the 30 s hold would be cut at it), the job Waiting with only
+/// before its send (here behind a 429's closure, C216, whose pacing slices
+/// park on the daemon's clock) is turned away: the drain does not wait out
+/// the closure, and the exit leaves before its `BOUND` on the clock (a
+/// drain that waited out the 90 s closure would be cut at it), the job Waiting with only
 /// the 429's retry spent, in memory and on disk, and nothing sent but
 /// the probe and the one GET. The stop comes only once the state it
 /// interrupts is seen: the job requeued with its retry, picked again and

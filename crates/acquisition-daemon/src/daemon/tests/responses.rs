@@ -46,6 +46,7 @@ fn acceptable_429_is_the_only_body_outcome_that_requeues() {
         rate(),
         Ok("slow down".into()),
         ggg_429(),
+        &[],
     )
     .unwrap_err();
     assert!(matches!(error, ApiError::RateLimited(_)));
@@ -58,6 +59,7 @@ fn acceptable_429_is_the_only_body_outcome_that_requeues() {
         rate(),
         Ok("{}".into()),
         Some(headerless),
+        &[],
     )
     .unwrap_err();
     let ApiError::Other(FailureKind::Blocked, message) = error else {
@@ -68,6 +70,12 @@ fn acceptable_429_is_the_only_body_outcome_that_requeues() {
         "{message}"
     );
     assert!(message.contains("NOT retrying"), "{message}");
+    // C216: an answer that changed no closure, one already standing over
+    // every route, still says what holds and that it ends by itself.
+    assert!(
+        message.contains("every route is closed, and reopens by itself"),
+        "{message}"
+    );
 
     let terminal = [
         RetryAfter::Missing,
@@ -83,6 +91,7 @@ fn acceptable_429_is_the_only_body_outcome_that_requeues() {
             rate(),
             Ok("slow down".into()),
             ggg_429(),
+            &[],
         )
         .unwrap_err();
         let ApiError::Other(FailureKind::RateLimited, message) = error else {
@@ -91,6 +100,53 @@ fn acceptable_429_is_the_only_body_outcome_that_requeues() {
         assert!(message.contains("terminal rate limit"));
         assert!(message.contains("NOT retrying"));
     }
+}
+
+/// C129, C190: Cloudflare's 5xx is no block. It fails its job as GGG not
+/// answering, quoting none of Cloudflare's page, and says the closure its
+/// answer made, the fifth failed answer of its lane's run; a block says
+/// the closure its own answer made over every route.
+#[test]
+fn a_cloudflare_5xx_fails_as_upstream_and_says_the_closure_it_made() {
+    let page = "<html><title>Cloudflare</title>cf-error-details</html>";
+    let closed = ["the stash lane is closed for 60s".to_string()];
+    let error = classify_api_body(
+        reqwest::StatusCode::BAD_GATEWAY,
+        &RetryAfter::Missing,
+        "/stash/Standard",
+        Value::Null,
+        Ok(page.into()),
+        Some(Verdict::of(502, &Value::Null, Some(page))),
+        &closed,
+    )
+    .unwrap_err();
+    let ApiError::Other(FailureKind::Upstream, message) = error else {
+        panic!("Cloudflare's 5xx failed by the wrong kind: {error:?}")
+    };
+    assert!(
+        message.contains("Cloudflare could not reach GGG"),
+        "{message}"
+    );
+    assert!(message.contains("502"), "{message}");
+    assert!(message.contains(&closed[0]), "{message}");
+    assert!(!message.contains("cf-error-details"), "{message}");
+
+    let block = Verdict::of(429, &serde_json::json!({ "retry-after": "30" }), Some("{}"));
+    let made = ["every route is closed for 90s".to_string()];
+    let error = classify_api_body(
+        reqwest::StatusCode::TOO_MANY_REQUESTS,
+        &RetryAfter::Acceptable { seconds: 30 },
+        "/character",
+        Value::Null,
+        Ok("{}".into()),
+        Some(block),
+        &made,
+    )
+    .unwrap_err();
+    let ApiError::Other(FailureKind::Blocked, message) = error else {
+        panic!("{error:?}")
+    };
+    assert!(message.contains(&made[0]), "{message}");
 }
 
 #[test]
@@ -102,6 +158,7 @@ fn body_read_transport_failure_is_not_recast_as_bad_json() {
         Value::Null,
         Err("connection closed before message completed".into()),
         None,
+        &[],
     )
     .unwrap_err();
     let ApiError::Other(FailureKind::Upstream, message) = error else {
@@ -124,6 +181,7 @@ fn http_status_keeps_precedence_over_error_body_transport_failure() {
             Value::Null,
             Err(cause.clone()),
             Some(Verdict::of(500, &Value::Null, None)),
+            &[],
         )
         .unwrap_err();
         let ApiError::Other(FailureKind::Upstream, message) = error else {
@@ -149,6 +207,7 @@ fn malformed_success_body_remains_a_json_failure() {
         Value::Null,
         Ok("not json".into()),
         None,
+        &[],
     )
     .unwrap_err();
     let ApiError::Other(FailureKind::Upstream, message) = error else {
@@ -183,6 +242,7 @@ fn c165_a_failed_responses_kind_is_read_from_its_status() {
             Value::Null,
             Ok(r#"{"error":{"code":1,"message":"Resource not found"}}"#.into()),
             Some(Verdict::of(status.as_u16(), &Value::Null, None)),
+            &[],
         )
         .unwrap_err();
         let ApiError::Other(read, message) = &error else {

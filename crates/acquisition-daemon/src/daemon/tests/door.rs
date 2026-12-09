@@ -489,6 +489,8 @@ pub(super) struct DoorBuilder {
     clock: Arc<ParkingClock>,
     credentials: Arc<dyn CredentialStore>,
     rails: RailsConfig,
+    /// The closures' file ([`Self::closures`]); in memory by default.
+    closures: Option<PathBuf>,
     jobs_db: Option<JobDb>,
     sessions: Sessions,
     restore_landed: bool,
@@ -508,6 +510,52 @@ pub(super) struct DoorBuilder {
     /// the driver.
     life: Option<Duration>,
     exit_bound: Option<Duration>,
+}
+
+/// C217, the closures' file at `path` as a start at `wall` stands them,
+/// read from the file's words: a closure whose trial was out stands again
+/// as long from the start, any other to its end on file. A file that is
+/// not there, or not read, holds none.
+fn on_file(path: &std::path::Path, wall: std::time::SystemTime) -> Vec<OnFile> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let Ok(file) = serde_json::from_str::<Value>(&text) else {
+        return Vec::new();
+    };
+    let start_ms = wall
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
+    file["closures"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|closure| {
+            let routes: HashSet<String> = closure["routes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|route| route.as_str().map(str::to_string))
+                .collect();
+            let ms = closure["secs"].as_u64().unwrap_or(0) * 1000;
+            let until_ms = closure["until"].as_u64().unwrap_or(0) * 1000;
+            OnFile {
+                scope: (!routes.is_empty()).then_some(routes),
+                kind: match closure["kind"].as_str() {
+                    Some("block") => "block",
+                    Some("limited") => "limited",
+                    _ => "run",
+                },
+                at_ms: if closure["trial_out"] == true {
+                    start_ms
+                } else {
+                    until_ms.saturating_sub(ms)
+                },
+                ms,
+            }
+        })
+        .collect()
 }
 
 /// The door a scenario holds: the daemon behind it, reached through the
@@ -543,6 +591,9 @@ pub(super) struct Door {
     /// The door wait pending, which the hook fails at a stuck park.
     stuck: StuckSlot,
     finished: bool,
+    /// C217: the closures its file held at the build, as the start
+    /// stands them, for the pacing oracle ([`OnFile`]).
+    on_file: Vec<OnFile>,
     /// The world's endpoint ([`DoorBuilder::world`]) and, on Unix, the
     /// folder its socket is in: held open while the door stands.
     _endpoint: Option<(Listener, Option<TestPath>)>,
@@ -578,6 +629,7 @@ impl Door {
             clock,
             credentials,
             rails: RailsConfig::default(),
+            closures: None,
             jobs_db: None,
             sessions: Sessions::with(AuthSession::of(HARNESS_ID)),
             restore_landed: true,
@@ -604,6 +656,13 @@ impl DoorBuilder {
     /// The persisted queue (C6); in memory by default.
     pub(super) fn jobs_db(mut self, jobs_db: JobDb) -> Self {
         self.jobs_db = Some(jobs_db);
+        self
+    }
+
+    /// The closures' file (C217), read at the build as a start reads it,
+    /// on the door's clock; in memory by default.
+    pub(super) fn closures(mut self, path: PathBuf) -> Self {
+        self.closures = Some(path);
         self
     }
 
@@ -859,6 +918,14 @@ impl DoorBuilder {
         if let Some(jobs_db) = self.jobs_db {
             builder = builder.jobs_db(jobs_db);
         }
+        let on_file = self
+            .closures
+            .as_deref()
+            .map(|path| on_file(path, self.clock.wall()))
+            .unwrap_or_default();
+        if let Some(path) = self.closures {
+            builder = builder.ladder(crate::ladder::Ladder::open(Some(path), self.clock.clone()));
+        }
         if let Some(within) = self.login_within {
             builder = builder.login_within(within);
         }
@@ -912,6 +979,7 @@ impl DoorBuilder {
             quiet: Arc::default(),
             stuck: Arc::default(),
             finished: false,
+            on_file,
             _endpoint: endpoint,
         }
     }
@@ -1569,7 +1637,7 @@ impl Door {
         if matches!(self.fixture, Fixture::Mock(_) | Fixture::ByPath { .. }) {
             finish_harness_mock(self.dispatcher.take(), &self.log_path);
         } else {
-            finish_harness(self.dispatcher.take(), &self.log_path);
+            finish_harness_over(self.dispatcher.take(), &self.log_path, &self.on_file);
         }
         self.doors
             .lock()

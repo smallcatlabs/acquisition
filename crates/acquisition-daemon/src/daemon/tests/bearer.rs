@@ -998,11 +998,11 @@ fn cloudflare_401_server(wire: Arc<Mutex<Vec<(String, String)>>>) -> Server {
 
 /// C129 over C87: a 401 that Cloudflare gave in GGG's place (it carries
 /// `cf-mitigated`, and no GGG header) is no rejection of the bearer. The
-/// block halts the daemon (`DaemonStatus.rails.halted`); after
-/// `ResetTripwire` the account's next send carries the same token, and
-/// no refresh is spent on a token GGG never judged. Breaker: report every
-/// 401 to the bearer in `get_bearer` and the next send is a refresh POST,
-/// which rotates the refresh token for nothing.
+/// block closes every route (C216, `DaemonStatus.rails.closures`); once
+/// the closure ends, the account's next send, its trial, carries the same
+/// token, and no refresh is spent on a token GGG never judged. Breaker:
+/// report every 401 to the bearer in `get_bearer` and the next send is a
+/// refresh POST, which rotates the refresh token for nothing.
 #[test]
 fn a_cloudflare_401_on_the_get_keeps_the_access_token() {
     let clock = Arc::new(ParkingClock::new());
@@ -1018,13 +1018,15 @@ fn a_cloudflare_401_on_the_get_keeps_the_access_token() {
     .run(|mut door| async move {
         let (info, _) = characters_job(&mut door).await;
         assert_eq!(info.state, JobState::Failed);
-        let halted = match door.request(Request::DaemonStatus {}).await {
-            Response::DaemonStatus { rails, .. } => rails.halted,
+        let rails = match door.request(Request::DaemonStatus {}).await {
+            Response::DaemonStatus { rails, .. } => rails,
             other => panic!("the daemon's status reads {other:?}"),
         };
-        assert!(halted.is_some(), "the block halts");
-        let reset = door.request(Request::ResetTripwire {}).await;
-        assert!(matches!(reset, Response::Ack { .. }), "{reset:?}");
+        assert_eq!(rails.halted, None, "a block is no halt");
+        assert!(
+            matches!(rails.closures.as_slice(), [closure] if closure.routes.is_empty()),
+            "the block closes every route: {rails:?}"
+        );
         let (info, outcome) = characters_job(&mut door).await;
         let sends = door.journal();
         assert!(

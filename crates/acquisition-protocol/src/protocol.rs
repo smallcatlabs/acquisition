@@ -289,10 +289,11 @@ pub enum ErrorKind {
     /// failure is sticky (C6): the daemon refuses new work until restart.
     QueueFailed,
     /// The provider did not answer as the request needed — a token refresh
-    /// that failed on transport, a 5xx, exhausted 429 retries, or a halt
-    /// (Cloudflare answered in GGG's place, or the live-test rails) — with
-    /// the session itself still standing. Try again later; a halt says
-    /// what clears it.
+    /// that failed on transport, a 5xx, exhausted 429 retries, a closure
+    /// its answers made (C216: a login refused while one stands over the
+    /// token endpoint), or a halt of the live-test rails — with the
+    /// session itself still standing. Try again later; a closure says
+    /// when it ends, and a halt what clears it.
     Upstream,
     /// The daemon's own failure to do its part — a local resource it
     /// needed (a loopback listener, the accounts index) refused, or an

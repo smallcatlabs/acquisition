@@ -501,12 +501,12 @@ impl Daemon {
                     self.announce_trip();
                 }
                 // A rejected grant is a dead session (`not_logged_in`: the
-                // remedy is login); anything else — transport, a 5xx,
-                // exhausted 429s, a rails halt, a Cloudflare block (C129:
-                // no rejected grant, and no dead-grant mark above) — is the
-                // provider not answering (`upstream`), with the session
-                // still standing. A halt's refusal, or the block that set
-                // one, carries the mark that turns a job away (C25): the
+                // remedy is login); a Cloudflare block (C129: no rejected
+                // grant, and no dead-grant mark above) fails its job for
+                // good (`blocked`, invariant 3); anything else — transport,
+                // a 5xx, exhausted 429s — is the provider not answering
+                // (`upstream`), with the session still standing. A halt's
+                // refusal carries the mark that turns a job away (C25): the
                 // job and every waiter on this flight return to waiting.
                 let refresh = refresh.map_err(|e| {
                     if e.cancelled {
@@ -521,7 +521,7 @@ impl Daemon {
                         ErrorKind::Upstream
                     };
                     Refusal {
-                        halted: e.met_a_halt(),
+                        halted: e.halted,
                         failure: Some(e.failure()),
                         ..Refusal::new(kind, format!("token refresh failed: {e}"))
                     }

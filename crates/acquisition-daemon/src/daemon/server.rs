@@ -531,10 +531,9 @@ impl Daemon {
         }
     }
 
-    /// Clear the rails halt, the Cloudflare block mark and the lifetime's
-    /// unreachable-origin halt (C129), open every closed route (C190), and
-    /// wake the jobs that were waiting on them. A reset the rails could
-    /// not write is refused, every halt standing.
+    /// Clear the tripwire's trip, and wake the jobs that were waiting on
+    /// it. A closure is no halt and stands (C216: no verb ends one). A
+    /// reset the rails could not write is refused, the trip standing.
     pub(super) fn reset_rails(&self) -> Result<(), Refusal> {
         if let Err(error) = self.rails().reset_tripwire() {
             let message = format!("the halt stands, for the reset did not reach disk: {error}");
@@ -542,9 +541,8 @@ impl Daemon {
             return Err(Refusal::new(ErrorKind::Internal, message));
         }
         self.log(
-            "halt reset by request: the tripwire's trip, any Cloudflare block mark and any halt for an origin Cloudflare could not reach cleared",
+            "halt reset by request: the tripwire's trip cleared; a closure GGG's answers made is no halt, and ends by itself",
         );
-        // C190: each route the reset opened, said now.
         self.announce_trip();
         self.work.notify_one();
         Ok(())
@@ -577,6 +575,13 @@ impl Daemon {
     fn rails_status(&self) -> acquisition_protocol::status::RailsStatus {
         acquisition_protocol::status::RailsStatus {
             stopping: self.stopping(),
+            closures: self
+                .choke
+                .ladder()
+                .closures()
+                .into_iter()
+                .map(crate::ladder::Closure::status)
+                .collect(),
             ..self.rails().status()
         }
     }
@@ -709,7 +714,7 @@ impl Daemon {
         let (held, timed) = {
             let s = self.shared.lock().unwrap();
             let parked = self.rails().halted().is_some() || self.queue_failed().is_some();
-            let live_jobs = Self::has_live_jobs(&s, parked);
+            let live_jobs = Self::has_live_jobs(&s, parked, &|e| self.waits_at_cap(e));
             // A login holds the daemon (C133): its browser step and code
             // exchange belong to no connection and no job. The count and
             // the stamp are read beside this hold, not under it (C148).
@@ -1090,12 +1095,32 @@ impl Daemon {
     /// Whether any job keeps the daemon up. A halted daemon's waiting jobs
     /// do not: they are on disk, and its successor holds them until the
     /// reset (C25). A parent holding its result runs no task of its own.
-    pub(super) fn has_live_jobs(s: &Shared, halted: bool) -> bool {
+    /// A job `at_cap` says waits under a closure at the cap does not
+    /// either (C217): the closure is on file, and the next daemon holds it.
+    pub(super) fn has_live_jobs(s: &Shared, halted: bool, at_cap: &dyn Fn(&Entry) -> bool) -> bool {
         s.jobs.values().any(|e| match e.info().state {
-            JobState::Running => e.deferred().is_none() || !halted,
-            JobState::Waiting => !halted,
+            JobState::Running if e.deferred().is_some() => !halted,
+            JobState::Running => !at_cap(e),
+            JobState::Waiting => !halted && !at_cap(e),
             _ => false,
         })
+    }
+
+    /// C217: whether job `e` waits on a route under a closure at the cap,
+    /// its trial not out: the route it sends on, or a probe's for it.
+    fn waits_at_cap(&self, e: &Entry) -> bool {
+        let route = match e.info().kind.as_str() {
+            "probe" => e
+                .info()
+                .params
+                .get("route")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            kind => self
+                .keyed_route_for(kind, &e.info().params, e.info().account.as_deref())
+                .map(|(route, _)| route),
+        };
+        route.is_some_and(|route| self.choke.ladder().at_cap(&route))
     }
 }
 
