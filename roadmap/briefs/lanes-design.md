@@ -66,7 +66,7 @@ as its send starts. No stop needs an undo or a person.
 2. **The opening step.** A route's first send in a lifetime is one
    HEAD on its lane, unless the route table flags it. A report
    teaches the lane and opens the route, a 429's too: rule 4 closes
-   the lane, and the waiting job's GET is its trial. After a block or
+   the lane, and the job's GET is its trial. After a block or
    a 401 the route stays unopened. Any other answer, or none, opens
    it.
 3. **The spacing.** No two sends start within 200 ms.
@@ -84,17 +84,17 @@ as its send starts. No stop needs an undo or a person.
    work no longer keeps the daemon up (C3).
 
    One file holds the closures, each lane's run and each lane's send
-   out: whether a HEAD, and the closures it is the trial of. The
-   check of closures, the send written out, the row written running
-   and the send's start are one step, the file first. An answer's
-   changes and its send no longer out are one write, synced before
-   the job's row that follows and before any later send. An end is
-   wall-clock time, at most the cap from now.
+   out, with the closures it is the trial of. The check of closures,
+   the send written out, the row written running and the send's start
+   are one step no answer enters, the file first. An
+   answer's changes and its send no longer out are one write, synced
+   before the job's row that follows and before any later send. An
+   end is wall-clock time, at most the cap from now.
 
    | Answer | Scope | Ended by |
    | --- | --- | --- |
    | a block (C129) | every lane | any answer of GGG's own |
-   | a 429 of GGG's, or a report of a restriction | its lane | a 2xx |
+   | a 429 of GGG's, or a report of a restriction | its lane | a 2xx reporting none |
    | five in a row: a 5xx, a 4xx of GGG's but 401 and 429, or no answer | its lane | a 2xx |
 
    A job's fate is apart: a block's fails and is never sent again, a
@@ -105,7 +105,7 @@ as its send starts. No stop needs an undo or a person.
    the highest priority and reads the account's token; the job's row
    is written running, then its send starts. A cancel before that
    write ends the job cancelled. A stop or a closure leaves it
-   waiting, its place and its re-sends unspent (C25).
+   waiting, its place and its re-sends unspent.
 
    **A crash is an answer of nothing.** At a start, a row found
    running fails and is never sent again. Each send the file holds
@@ -167,7 +167,7 @@ A live run follows step 2.
 
 ## Rules
 
-`TEMPLATE.md`. Its one cold review (C176):
+`TEMPLATE.md`. Its cold review (C176):
 `roadmap/reviews/lanes-design-brief-9bf4734c.md`.
 
 ## Report
