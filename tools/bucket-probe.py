@@ -51,8 +51,11 @@ ends the run on, nothing more being sent:
     other verb): written by that daemon, the methods the verb should
     have sent, a 2xx, the route's policy under the Account rule with the
     windows POLICIES names, and on a first use no hit but the run's own;
+  - every other line the journal gains: a token's or a login's, a 2xx,
+    from that daemon, and nothing else;
   - a verb that fails, and one that would start a second late.
-The daemon is stopped through its own process on every way out. What it
+The daemon is stopped through its own process on every way out, a
+terminating signal included. What it
 cannot hold: a daemon someone else starts on this world in the instant
 between the asking and the verb, which the journal check then finds one
 verb later. With the reported limits held to POLICIES, no request can
@@ -84,12 +87,15 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
+import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ACQ = ROOT / "target" / "debug" / "acq"
 ACQD = ROOT / "target" / "debug" / "acqd"
 LEFTOVER = ["ACQ_GGG", "ACQ_TRIPWIRE", "ACQ_MAX_SENDS", "ACQ_IDLE_SHUTDOWN", "ACQ_JOURNAL", "ACQ_NO_SPAWN"]
 ISOLATION = ["ACQ_PROVIDER", "ACQ_STORE_DIR", "ACQ_LOG_DIR", "ACQ_NO_KEYRING"]
+AUXILIARY = ("oauth-token", "profile")  # routes a run's daemon uses beside the five: a token, and a login's profile
 VERBS = {"character-list": "characters", "league": "leagues", "stash-list": "stashes", "character": "character", "stash": "stash"}
 LATE = 1.0  # a verb started this many seconds after its instant ends the run
 
@@ -433,8 +439,27 @@ def fake(args):
         f.write(label + "\n")
     with open(d / "sends.jsonl", "a", encoding="utf-8") as f:
         for spec in plan["answers"][len(started)]:
-            f.write(line(time.time(), label, spec["method"], spec.get("counts"), account="a",
-                         rule=spec.get("rule", "Account"), pid=spec.get("pid", plan["pid"])) + "\n")
+            f.write(line(time.time(), spec.get("route", label), spec["method"], spec.get("counts"), account="a",
+                         status=spec.get("status", 200), rule=spec.get("rule", "Account"),
+                         pid=spec.get("pid", plan["pid"])) + "\n")
+
+
+def sleeper(w, answers, status_default=None):
+    """A daemon that only sleeps, and the stand-in's plan beside it."""
+    child = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(120)"])
+    plan = {"pid": child.pid, "answers": answers, "status_default": dict(
+        {"running": True, "pid": child.pid, "tripwire_enabled": True, "max_sends": 9}, **(status_default or {}))}
+    (pathlib.Path(w) / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    return child
+
+
+def fake_wait(w):
+    """For `selftest`: a driver whose first verb is ten minutes off, to be terminated while it waits."""
+    w = pathlib.Path(w)
+    code, _ = drive([(600.0, "A", "league")], [sys.executable, "-I", __file__, "_fake"], lambda label: [VERBS[label]],
+                    lambda: sleeper(w, []), dict(os.environ, BUCKET_PROBE_FAKE=str(w)), w, w / "sends.jsonl", 9,
+                    origin=time.time(), say=lambda *_: None)
+    sys.exit(code)
 
 
 def driver_cases():
@@ -459,6 +484,13 @@ def driver_cases():
          {"status_sleep": {"1": 2.2}}, 1, "would start"),
         ("a daemon without the rails sends nothing",
          {"status_default": {"tripwire_enabled": False}}, 0, "does not report the tripwire"),
+        ("a failed answer on another route ends the run",
+         {"answers": {0: [{"method": "GET", "route": "profile", "status": 500}, {"method": "GET", "counts": [1, 1]}]}},
+         1, "on profile was answered 500"),
+        ("a send on a route the run did not schedule ends the run",
+         {"answers": {0: [{"method": "GET", "route": "trade"}, {"method": "GET", "counts": [1, 1]}]}}, 1, "did not schedule"),
+        ("a token's line beside a verb's is read and passed",
+         {"answers": {0: [{"method": "POST", "route": "oauth-token"}, {"method": "GET", "counts": [1, 1]}]}}, 3, "sends:"),
     ]
 
 
@@ -551,6 +583,46 @@ def selftest(quiet=False, quick=False):
                 failures.append(f"driver: {name}: the daemon was left running")
                 children[0].kill()
         if not quick:
+            # Before any daemon: a preflight that fails, a status that cannot be had, and a daemon already up.
+            for name, preflight, said in [("a preflight that fails", ["false"], {"running": False}),
+                                          ("a status that cannot be had", ["true"], None),
+                                          ("a daemon already up", ["true"], {"running": True, "pid": 7})]:
+                w = pathlib.Path(tempfile.mkdtemp(dir=d))
+                (w / "plan.json").write_text(json.dumps({"pid": 0, "answers": [], "status_default": said}), encoding="utf-8")
+                acq, env, called = [sys.executable, "-I", __file__, "_fake"], dict(os.environ, BUCKET_PROBE_FAKE=str(w)), []
+                code, words = drive(events, acq, lambda label: [VERBS[label]], lambda: called.append(1), env, w, w / "sends.jsonl", 9,
+                                    origin=time.time(), before=lambda: prepare(acq, env, preflight, env), say=lambda *_: None)
+                if called or code == 0 or "nothing was started" not in words:
+                    failures.append(f"driver: {name} did not end the run before its daemon")
+            # A terminating signal to the driver alone stops its daemon.
+            w = pathlib.Path(tempfile.mkdtemp(dir=d))
+            waiting = subprocess.Popen([sys.executable, "-I", __file__, "_wait", str(w)])
+            for _ in range(200):
+                if (w / "driver.tsv").exists():
+                    break
+                time.sleep(0.05)
+            child = json.loads((w / "plan.json").read_text(encoding="utf-8"))["pid"]
+            waiting.terminate()
+            try:
+                code = waiting.wait(timeout=30)
+                os.kill(child, 0)
+                failures.append("driver: a terminated driver left its daemon running")
+                os.kill(child, signal.SIGKILL)
+            except ProcessLookupError:
+                if code != 128 + signal.SIGTERM:
+                    failures.append(f"driver: a terminated driver exited {code}")
+            except subprocess.TimeoutExpired:
+                waiting.kill()
+                failures.append("driver: a terminated driver did not exit")
+            # The mock login asks nothing of any host but this machine.
+            real = '{"authorize_url":"https://www.pathofexile.com/oauth/authorize?client_id=x&redirect_uri=http%3A%2F%2F127.0.0.1%3A46707%2Fauth"}'
+            if approve_url(real) is not None or not (approve_url('{"authorize_url":"http://127.0.0.1:36957/authorize?state=s"}') or "").endswith("/approve?state=s"):
+                failures.append("driver: the mock login's URL is not held to this machine")
+            try:
+                LoopbackOnly().redirect_request(urllib.request.Request("http://127.0.0.1/"), None, 302, "", {}, "https://www.pathofexile.com/")
+                failures.append("driver: the mock login follows a redirect off this machine")
+            except Stop:
+                pass
             # A fault of the driver's own after its daemon is up still stops the daemon.
             w = pathlib.Path(tempfile.mkdtemp(dir=d))
             children = []
@@ -579,7 +651,7 @@ def selftest(quiet=False, quick=False):
         print(f"selftest: 600 simulated runs. {len(told)} windows name their server's reading among floor, sliding and up; "
               f"character-list's 10 s window tells up from the other two and no more. No window passes its limit "
               f"({len(schedule())} GETs, ceiling {CEILING}). {len(cases()) + 1} reader cases, the boundary and "
-              f"{len(driver_cases()) + 1} driver cases hold.")
+              f"{len(driver_cases()) + 6} driver cases hold.")
 
 
 # ---------------------------------------------------------------- run
@@ -635,16 +707,36 @@ def judge(new, label, first, pid):
         own = 0 if r["method"] == "HEAD" else 1
         counts = [count for count, _ in r["windows"].values()]
         if first and any(c != own for c in counts):
-            return (f"{label}: a first report counts {counts} where the run's own hits are {own}: something else has used "
-                    f"this account within the window. Find it, wait six minutes, run again")
+            return (f"{label}: a first {r['method']} reports {counts} where this run's own requests, a HEAD uncounted, make "
+                    f"{own}. Either something else has used this account within the window, or GGG counts this HEAD now: "
+                    f"wait six minutes and run again, and if it reports the same the HEAD is counted")
     return None
 
 
-def drive(ev, acq, argv, start_daemon, env, run_dir, journal, ceiling, origin=None, after_start=None, say=print):
-    """Starts the daemon, runs the schedule's verbs under the checks the module's doc lists, stops the daemon.
-    Returns (exit code, the words of its ending). `acq` is the command's first words and `argv(label)` a verb's."""
-    daemon = start_daemon()
+def prepare(acq, env, preflight, shell):
+    """Raises Stop unless the preflight command passes and a status then says that no daemon is up."""
+    if subprocess.run(preflight, env=shell).returncode != 0:
+        raise Stop(1, "*** the preflight refused; nothing was started")
+    absent = status(acq, env)
+    if absent is None or absent.get("running") is not False or absent.get("pid"):
+        raise Stop(1, "*** could not establish that no daemon is up (`acq daemon status`); nothing was started")
+
+
+def drive(ev, acq, argv, start_daemon, env, run_dir, journal, ceiling, origin=None, before=None, after_start=None, say=print):
+    """Runs `before`, starts the daemon, runs the schedule's verbs under the checks the module's doc lists, and
+    stops the daemon. Returns (exit code, the words of its ending). `acq` is the command's first words and
+    `argv(label)` a verb's."""
+    try:
+        if before:
+            before()
+    except Stop as s:
+        return s.code, s.words
     interrupted = []
+
+    def terminated(signum, _frame):
+        raise Stop(128 + signum, "*** terminated; nothing more is sent.")
+    handlers = {sig: signal.signal(sig, terminated) for sig in (signal.SIGTERM, signal.SIGHUP)}
+    daemon = start_daemon()
 
     def stop_daemon():
         if daemon.poll() is None:
@@ -654,6 +746,7 @@ def drive(ev, acq, argv, start_daemon, env, run_dir, journal, ceiling, origin=No
                 daemon.wait(timeout=25)
             except subprocess.TimeoutExpired:
                 daemon.kill()
+                daemon.wait()
     atexit.register(stop_daemon)
     try:
         return body(ev, acq, argv, daemon, env, run_dir, journal, ceiling, origin, after_start, say)
@@ -665,6 +758,8 @@ def drive(ev, acq, argv, start_daemon, env, run_dir, journal, ceiling, origin=No
     finally:
         stop_daemon()
         atexit.unregister(stop_daemon)
+        for sig, handler in handlers.items():
+            signal.signal(sig, handler)
 
 
 def body(ev, acq, argv, daemon, env, run_dir, journal, ceiling, origin, after_start, say):
@@ -693,7 +788,21 @@ def body(ev, acq, argv, daemon, env, run_dir, journal, ceiling, origin, after_st
         clock = lambda t: datetime.datetime.fromtimestamp(t).strftime("%H:%M:%S")
         say(f"the first request goes at {clock(origin + ev[0][0])} and the last at {clock(origin + ev[-1][0])}, "
             f"{int(origin + ev[-1][0] - now)} s from now; Ctrl-C stops it.")
-        running, read_to, opened = [], {}, set()
+        running, read_to, opened, others_to = [], {}, set(), [0]
+
+        def others(rows):
+            """Every line off the five routes: a token's or a login's, answered 2xx, from the run's daemon."""
+            for r in rows[others_to[0]:]:
+                base = r["route"].split("@")[0]
+                if base in VERBS:
+                    continue
+                if base not in AUXILIARY:
+                    raise Stop(1, f"*** the journal holds a {r['method']} on {base or 'no route'}, which this run did not "
+                                  f"schedule.\n*** Nothing more is sent.")
+                if r["pid"] != daemon.pid or not (isinstance(r["status"], int) and 200 <= r["status"] < 300):
+                    raise Stop(1, f"*** a {r['method']} on {base} was answered {r['status']}, or written by a daemon this run "
+                                  f"did not start (the live-run skill, \"If something trips\").\n*** Nothing more is sent.")
+            others_to[0] = len(rows)
 
         def reap(only=None, block=False):
             for item in list(running):
@@ -711,7 +820,9 @@ def body(ev, acq, argv, daemon, env, run_dir, journal, ceiling, origin, after_st
                     raise Stop(1, f"*** the verb for {label} (phase {phase}) failed; nothing more is sent.\n"
                                   f"*** Read {run_dir}/acq-stderr.txt and the journal before anything else "
                                   f"(the live-run skill, \"If something trips\").")
-                mine = [r for r in parse_journal(journal) if r["route"].split("@")[0] == label]
+                rows = parse_journal(journal)
+                others(rows)
+                mine = [r for r in rows if r["route"].split("@")[0] == label]
                 wrong = judge(mine[read_to.get(label, 0):], label, label not in opened, daemon.pid)
                 read_to[label] = len(mine)
                 opened.add(label)
@@ -736,27 +847,52 @@ def body(ev, acq, argv, daemon, env, run_dir, journal, ceiling, origin, after_st
             if phase == "A":
                 reap(block=True)  # a route's first use is read before any other verb starts
         reap(block=True)
-    rows = parse_journal(journal)
+        rows = parse_journal(journal)
+        others(rows)
+        for label in VERBS:
+            if sum(1 for r in rows if r["route"].split("@")[0] == label) != read_to.get(label, 0):
+                raise Stop(1, f"*** {label}: the journal holds lines this run's verbs did not leave.")
     by = {}
     for r in rows:
         by[r["method"]] = by.get(r["method"], 0) + 1
-    return 0, f"sends: {' '.join(f'{n} {m}' for m, n in sorted(by.items()))}"
+    return 0, f"sends: {' '.join(f'{n} {m}' for m, n in sorted(by.items()))}; every line read, every answer a 2xx"
+
+
+def loopback(url):
+    """Whether a URL's own destination is this machine, whatever its query names."""
+    parts = urllib.parse.urlsplit(url)
+    return parts.scheme == "http" and parts.hostname in ("127.0.0.1", "localhost", "::1")
+
+
+def approve_url(printed):
+    """The mock's approve URL from a line `acq auth --no-browser --json` printed, or None unless it is on this machine."""
+    found = re.search(r'"authorize_url"\s*:\s*"([^"]+)"', printed)
+    url = found.group(1).replace("/authorize?", "/approve?") if found else None
+    return url if url and loopback(url) else None
+
+
+class LoopbackOnly(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not loopback(newurl):
+            raise Stop(1, "*** the mock login was redirected off this machine; nothing was sent there.")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def mock_login(acq, env, errs):
-    """Logs a mock account in, as the mock-session skill does by hand: the mock approves any authorize URL."""
-    import urllib.request
+    """Logs a mock account in, as the mock-session skill does by hand: the mock approves any authorize URL.
+    Nothing is asked of any host but this machine."""
     proc = subprocess.Popen(acq + ["auth", "--no-browser", "--json"], env=env, stdout=subprocess.PIPE, stderr=errs, text=True)
     url = None
     for _ in range(50):
-        found = re.search(r'"authorize_url"\s*:\s*"([^"]+)"', proc.stdout.readline())
-        if found:
-            url = found.group(1).replace("/authorize?", "/approve?")
+        printed = proc.stdout.readline()
+        if "authorize_url" in printed:
+            url = approve_url(printed)
             break
-    if not url or "127.0.0.1" not in url:
+    if not url:
         proc.kill()
-        raise Stop(1, "*** the mock login printed no local authorize URL; nothing was sent.")
-    urllib.request.urlopen(url, timeout=20).read()
+        proc.wait()
+        raise Stop(1, "*** the mock login printed no authorize URL on this machine; nothing was sent.")
+    urllib.request.build_opener(urllib.request.ProxyHandler({}), LoopbackOnly).open(url, timeout=20).read()
     if proc.wait(timeout=30) != 0:
         raise Stop(1, "*** the mock login failed; nothing was sent.")
 
@@ -783,12 +919,8 @@ def run(a):
     # The live drivers' shared preflight, under the shell options they run it with: the rung's files committed,
     # no daemon up, a locked build, the daemon signed, and what ran written beside what was checked out (C84).
     shell = dict(env, here=str(ROOT), ACQ=str(ACQ), ACQD=str(ACQD), MODE="mock" if a.mock else "live", RUN_DIR=str(run_dir))
-    if subprocess.run(["bash", "-c", 'set -euo pipefail; . "$here/tools/preflight.sh"; preflight'], env=shell).returncode != 0:
-        sys.exit("*** the preflight refused; nothing was started")
+    preflight = ["bash", "-c", 'set -euo pipefail; . "$here/tools/preflight.sh"; preflight']
     env["ACQ_NO_SPAWN"] = "1"  # no verb starts a daemon: the only one is the run's, with the rails it says
-    absent = status(acq, env)
-    if absent is None or absent.get("running") is not False or absent.get("pid"):
-        sys.exit("*** could not establish that no daemon is up (`acq daemon status`); nothing was started")
     league = ["--league", a.league]
     words = {"character-list": [], "league": [], "stash-list": league, "character": [a.character], "stash": [a.tab] + league}
 
@@ -798,6 +930,7 @@ def run(a):
                                          ACQ_JOURNAL=str(journal)))
 
     code, said = drive(schedule(), acq, lambda label: [VERBS[label]] + words[label], start_daemon, env, run_dir, journal, ceiling,
+                       before=lambda: prepare(acq, env, preflight, shell),
                        after_start=(lambda errs: mock_login(acq, env, errs)) if a.mock else None)
     if journal.exists() and parse_journal(journal):
         with open(run_dir / "reading.txt", "w", encoding="utf-8") as f:
@@ -817,6 +950,8 @@ def run(a):
 def main():
     if sys.argv[1:2] == ["_fake"]:
         return fake(sys.argv[2:])
+    if sys.argv[1:2] == ["_wait"]:
+        return fake_wait(sys.argv[2])
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("plan")
