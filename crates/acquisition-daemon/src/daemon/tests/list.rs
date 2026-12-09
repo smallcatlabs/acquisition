@@ -209,6 +209,93 @@ fn a_waiting_job_has_no_estimate_while_its_routes_trial_is_out() {
     finish_harness(None, &log);
 }
 
+/// C216 and C166: the counts' soonest and latest start are over every
+/// waiting job or none. A job behind a trial on the wire has no
+/// estimate, and may start before or after every estimated one, so while
+/// one waits the list names neither; a job due now (0) is no start later
+/// than now, and leaves the range as it is.
+#[test]
+fn a_waiting_job_with_no_estimate_leaves_the_counts_no_start_range() {
+    use crate::ladder::{Admit, Heard, Lane};
+    let clock = Arc::new(ParkingClock::new());
+    let (daemon, log) = test_daemon(Boundary::Function, refused(), clock.clone());
+    submit(&daemon, "fetch", json!({}), 0, None);
+    submit(&daemon, "fetch", json!({}), 0, None);
+    submit(&daemon, "profile", json!({}), 0, None);
+    // The estimates by kind, and the counts' range, read at once.
+    let read = || {
+        let s = daemon.shared.lock().unwrap();
+        let listed = s.list(&daemon);
+        let of = |kind: &str| -> Vec<Option<u64>> {
+            listed
+                .iter()
+                .filter(|j| j.kind == kind)
+                .map(|j| j.eta_seconds)
+                .collect()
+        };
+        let counts = s.counts(&s.waiting_etas(&daemon, None));
+        (
+            of("fetch"),
+            of("profile"),
+            (counts.soonest_eta_seconds, counts.latest_eta_seconds),
+        )
+    };
+    let ladder = daemon.choke.ladder();
+    let close = |route: &str| {
+        let Admit::Go(ticket) = ladder.admit(route) else {
+            panic!("{route} is open")
+        };
+        ladder.answer(
+            ticket,
+            &Heard::of(Some(429), false, false, Some(0), None),
+            &Lane::alone(route),
+        );
+    };
+    close("profile");
+    clock.advance(Duration::from_secs(30));
+    close("fetch");
+    let (fetch, profile, range) = read();
+    assert_eq!(profile, [Some(30)], "profile's closure has 30 s to run");
+    let fetch: Vec<u64> = fetch.into_iter().map(Option::unwrap).collect();
+    assert!(fetch.iter().all(|eta| *eta >= 60), "{fetch:?}");
+    assert_eq!(
+        range,
+        (Some(30), fetch.iter().max().copied()),
+        "every waiting job estimated: the range is theirs"
+    );
+
+    clock.advance(Duration::from_secs(30));
+    let Admit::Go(trial) = ladder.admit("profile") else {
+        panic!("profile's trial is due")
+    };
+    let (fetch, profile, range) = read();
+    assert_eq!(profile, [None], "its trial is out: no estimate");
+    assert!(
+        fetch.iter().all(|eta| eta.is_some_and(|e| e > 0)),
+        "{fetch:?}"
+    );
+    assert_eq!(
+        range,
+        (None, None),
+        "the job behind the trial may start first or last: no range"
+    );
+
+    ladder.answer(
+        trial,
+        &Heard::of(Some(200), false, false, None, None),
+        &Lane::alone("profile"),
+    );
+    let (fetch, profile, range) = read();
+    assert_eq!(profile, [Some(0)], "the trial's 2xx reopened it");
+    let fetch: Vec<u64> = fetch.into_iter().map(Option::unwrap).collect();
+    assert_eq!(
+        range,
+        (fetch.iter().min().copied(), fetch.iter().max().copied()),
+        "a job due now leaves the range to the later ones"
+    );
+    finish_harness(None, &log);
+}
+
 /// `List` over 20,000 waiting jobs, nine in ten on a learned route,
 /// answers (about 0.3 s in a debug build, printed, asserted by nothing:
 /// C137, no wall-clock upper bound a slow machine can miss).

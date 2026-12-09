@@ -802,6 +802,17 @@ mod tests {
             one.ends_with("1 job: 0 running, 1 waiting (next starts in ~3s), 0 done\n"),
             "{one}"
         );
+        // a waiting job with no estimate (its route's trial is out) may
+        // start before or after the other: no start is named
+        let unestimated = JobInfo {
+            eta_seconds: None,
+            ..job(4, JobState::Waiting)
+        };
+        let two = table_text(&[job(3, JobState::Waiting), unestimated]);
+        assert!(
+            two.ends_with("2 jobs: 0 running, 2 waiting, 0 done\n"),
+            "{two}"
+        );
     }
 
     /// A parent's result as the layer gives it: the daemon's sentence,

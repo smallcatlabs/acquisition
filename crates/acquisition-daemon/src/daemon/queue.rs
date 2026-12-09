@@ -141,7 +141,10 @@ impl Evicted {
 impl Shared {
     /// C166: the counts over every job of the list: memory's by state,
     /// the evicted beside them, and of the waiting jobs predicted to start
-    /// later than now the soonest and the latest start, from `etas`.
+    /// later than now the soonest and the latest start, from `etas`. A
+    /// waiting job `etas` leaves out has no estimate (C216, its route's
+    /// trial is out) and may start before or after any other, so while
+    /// one waits the counts name neither.
     pub(super) fn counts(&self, etas: &HashMap<JobId, u64>) -> ListCounts {
         let mut counts = ListCounts {
             done: self.evicted.done,
@@ -149,24 +152,31 @@ impl Shared {
             cancelled: self.evicted.cancelled,
             ..ListCounts::default()
         };
+        let mut unestimated = false;
         for e in self.jobs.values() {
             match e.info().state {
                 JobState::Running => counts.running += 1,
                 JobState::Waiting => {
                     counts.waiting += 1;
-                    if let Some(&eta) = etas.get(&e.info().id)
-                        && eta > 0
-                    {
-                        counts.soonest_eta_seconds =
-                            Some(counts.soonest_eta_seconds.map_or(eta, |s| s.min(eta)));
-                        counts.latest_eta_seconds =
-                            Some(counts.latest_eta_seconds.map_or(eta, |l| l.max(eta)));
+                    match etas.get(&e.info().id) {
+                        None => unestimated = true,
+                        Some(&0) => {}
+                        Some(&eta) => {
+                            counts.soonest_eta_seconds =
+                                Some(counts.soonest_eta_seconds.map_or(eta, |s| s.min(eta)));
+                            counts.latest_eta_seconds =
+                                Some(counts.latest_eta_seconds.map_or(eta, |l| l.max(eta)));
+                        }
                     }
                 }
                 JobState::Done => counts.done += 1,
                 JobState::Failed => counts.failed += 1,
                 JobState::Cancelled => counts.cancelled += 1,
             }
+        }
+        if unestimated {
+            counts.soonest_eta_seconds = None;
+            counts.latest_eta_seconds = None;
         }
         counts.total =
             counts.running + counts.waiting + counts.done + counts.failed + counts.cancelled;

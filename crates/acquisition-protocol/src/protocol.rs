@@ -504,9 +504,12 @@ pub struct ListCounts {
     pub cancelled: u64,
     /// Of the waiting jobs predicted to start later than now (an
     /// `eta_seconds` above 0), the soonest start, in seconds from now.
+    /// Absent when none is, and absent while any waiting job has no
+    /// `eta_seconds` (its route's trial is out, C216): that job may start
+    /// before or after every estimated one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub soonest_eta_seconds: Option<u64>,
-    /// Of the same, the latest start.
+    /// Of the same, the latest start, absent when the soonest is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub latest_eta_seconds: Option<u64>,
 }

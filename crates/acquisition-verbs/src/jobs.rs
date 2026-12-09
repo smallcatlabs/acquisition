@@ -316,8 +316,10 @@ pub struct ByState {
 
 /// The counts `acq jobs` prints on its last line, made over every job a
 /// list holds before any cut: how many, by state, and of the waiting
-/// jobs with a predicted start the soonest and the latest, in seconds
-/// from now — a start, never an end.
+/// jobs predicted to start later than now the soonest and the latest
+/// start, in seconds from now — a start, never an end. A waiting job with
+/// no estimate may start before or after any other, so while one waits
+/// neither is named (C216).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct JobCounts {
     /// Every job the list holds: on the live list, every job this daemon
@@ -351,14 +353,17 @@ impl From<&ListCounts> for JobCounts {
 }
 
 impl JobCounts {
-    /// The counts of `jobs`, whole.
+    /// The counts of `jobs`, whole: the same rule as the daemon's over
+    /// its list, a waiting row with no `eta_seconds` leaving no range (a
+    /// ledger's rows carry none).
     pub fn of(jobs: &[JobInfo]) -> JobCounts {
         let count = |s: JobState| jobs.iter().filter(|j| j.state == s).count();
+        let waiting = || jobs.iter().filter(|j| j.state == JobState::Waiting);
+        let estimated = waiting().all(|j| j.eta_seconds.is_some());
         let etas = || {
-            jobs.iter()
-                .filter(|j| j.state == JobState::Waiting)
+            waiting()
                 .filter_map(|j| j.eta_seconds)
-                .filter(|e| *e > 0)
+                .filter(|e| *e > 0 && estimated)
         };
         JobCounts {
             total: jobs.len(),
