@@ -5292,7 +5292,7 @@ fn closure_words(closure: &acquisition_protocol::status::Closure, now: i64) -> S
         ClosureKind::Run => "five requests in a row failed, answered as failed or not at all",
     };
     let trial = if closure.trial_out {
-        "One request is out now as its trial, and its answer reopens it or pauses it again"
+        "One request is out now as its trial, and its answer ends this pause or starts it over"
             .to_string()
     } else if closure.until > now {
         format!(
@@ -5677,6 +5677,7 @@ mod tests {
         assert!(
             out.starts_with("Fetching tabs for u-a and listing stash tabs for u-a are paused: GGG asked to slow down.")
                 && out.contains("One request is out now as its trial")
+                && out.contains("its answer ends this pause or starts it over")
                 && out.contains("It reopens by itself"),
             "{out}"
         );

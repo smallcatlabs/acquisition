@@ -155,10 +155,12 @@ impl Daemon {
                             left.as_secs()
                         ));
                     }
+                    // What is known and no more: another closure over
+                    // the route may stand whatever this answer does.
                     Some(crate::ladder::Hold::Trial) => {
                         eta_seconds = None;
                         notes.push(format!(
-                            "{endpoint} is closed and its trial is on the wire; that answer reopens it or closes it again, and nothing says when"
+                            "{endpoint} is closed while a closure over it has its trial on the wire; no start is estimated here until that is answered"
                         ));
                     }
                     None => {}

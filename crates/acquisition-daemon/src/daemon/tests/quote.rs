@@ -166,14 +166,65 @@ fn quote_projects_per_scope_reserves_nothing_and_names_what_it_cannot_see() {
         let [note] = scope.notes.as_slice() else {
             panic!("one note, the trial's: {:?}", scope.notes)
         };
-        assert!(
-            note.starts_with("fetch")
-                && note.contains("its trial is on the wire")
-                && note.contains("nothing says when")
-                && !note.chars().any(|c| c.is_ascii_digit()),
-            "{note}"
-        );
+        assert_trial_out(note, "fetch");
         drop(trial);
+        door.finish().await;
+    });
+
+    // C216, two closures over one route: a block's trial is out on
+    // another lane while the route's own lane has its closure to run.
+    // The quote says what is known, the trial on the wire and no start
+    // until it is answered, and nothing of what the answer does to this
+    // route: the block's trial answered, the route is still closed.
+    Door::open(
+        Server::Mock,
+        Arc::new(ParkingClock::new()),
+        Arc::new(RecordingCredentialStore::default()),
+    )
+    .run(|mut door| async move {
+        use crate::ladder::{Admit, Heard, Lane};
+        let ladder = door.daemon().choke.ladder().clone();
+        let go = |route: &str| {
+            let Admit::Go(ticket) = ladder.admit(route) else {
+                panic!("{route} is closed")
+            };
+            ticket
+        };
+        let blocked = go("character");
+        let limited = go("fetch");
+        ladder.answer(
+            blocked,
+            &Heard::of(Some(403), true, false, None, None),
+            &Lane::alone("character"),
+        );
+        // a 429 asking 40 s: closed for 100 s
+        ladder.answer(
+            limited,
+            &Heard::of(Some(429), false, false, Some(40), None),
+            &Lane::alone("fetch"),
+        );
+        door.advance(crate::ladder::FLOOR);
+        let trial = go("character");
+        let covered = fetch_quote(&mut door).await;
+        let [scope] = covered.scopes.as_slice() else {
+            panic!("{:?}", covered.scopes)
+        };
+        assert_eq!(scope.eta_seconds, None, "{scope:?}");
+        // beside the unlearned route's note, the trial's
+        let Some(note) = scope.notes.iter().find(|note| note.contains(" is closed ")) else {
+            panic!("the trial's note: {:?}", scope.notes)
+        };
+        assert_trial_out(note, "fetch");
+        ladder.answer(
+            trial,
+            &Heard::of(Some(200), false, false, None, None),
+            &Lane::alone("character"),
+        );
+        let after = fetch_quote(&mut door).await;
+        let [scope] = after.scopes.as_slice() else {
+            panic!("{:?}", after.scopes)
+        };
+        assert_closed(scope, "fetch");
         door.finish().await;
     });
 
@@ -283,6 +334,36 @@ fn close_route(door: &Door, route: &str) {
             &lane,
         );
     }
+}
+
+/// The quote of one fetch.
+async fn fetch_quote(door: &mut Door) -> acquisition_protocol::protocol::Quote {
+    let request = Request::Quote {
+        jobs: vec![QuoteJob {
+            kind: "fetch".into(),
+            params: json!({}),
+        }],
+        account: None,
+    };
+    match door.request(request).await {
+        Response::Quote { quote } => quote,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// C216: the note of a scope over `endpoint` while a trial over it is on
+/// the wire says only what is known: the trial is out, and no start is
+/// estimated until it is answered; no number, and no word of what the
+/// answer does to the route, which another closure may still hold.
+fn assert_trial_out(note: &str, endpoint: &str) {
+    assert!(
+        note.starts_with(endpoint)
+            && note.contains("a closure over it has its trial on the wire")
+            && note.contains("no start is estimated here until that is answered")
+            && !note.contains("reopen")
+            && !note.chars().any(|c| c.is_ascii_digit()),
+        "{note}"
+    );
 }
 
 /// C216: a scope over the closed `endpoint` gives no estimate, and its
