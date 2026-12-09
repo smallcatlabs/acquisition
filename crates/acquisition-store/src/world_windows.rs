@@ -49,7 +49,8 @@ use windows_sys::Win32::Security::{
     TOKEN_USER, TokenUser,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
+    BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle, MOVEFILE_REPLACE_EXISTING,
+    MOVEFILE_WRITE_THROUGH, MoveFileExW,
 };
 use windows_sys::Win32::System::Pipes::GetNamedPipeServerProcessId;
 use windows_sys::Win32::System::Threading::{
@@ -236,6 +237,39 @@ pub fn server_runs_as_current_user(pipe: RawHandle) -> io::Result<bool> {
     let me = TokenUserBuf::current()?;
     // SAFETY: both SIDs live in their buffers for the call.
     Ok(unsafe { EqualSid(server.sid(), me.sid()) } != 0)
+}
+
+/// Move the file at `from` into `to`'s place, replacing what is there,
+/// and return once the move is on the disk: `MoveFileExW` with
+/// `MOVEFILE_WRITE_THROUGH`, the flag the system documents for that
+/// (`crate::world::replace_file`). The paths go to the system as they
+/// are given, so one longer than its `MAX_PATH` is refused, as an error.
+pub fn replace_through(from: &std::path::Path, to: &std::path::Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt as _;
+    let wide = |path: &std::path::Path| -> io::Result<Vec<u16>> {
+        let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+        if wide.contains(&0) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{} holds a NUL", path.display()),
+            ));
+        }
+        wide.push(0);
+        Ok(wide)
+    };
+    let (from, to) = (wide(from)?, wide(to)?);
+    // SAFETY: both are NUL-terminated UTF-16 strings, alive for the call.
+    let moved = unsafe {
+        MoveFileExW(
+            from.as_ptr(),
+            to.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if moved == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
 }
 
 /// The id of an open file: its volume serial number and its file index,

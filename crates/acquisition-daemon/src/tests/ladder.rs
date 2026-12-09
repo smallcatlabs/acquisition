@@ -71,6 +71,56 @@ fn send(ladder: &Arc<Ladder>, route: &str, heard: &Heard) -> Vec<String> {
     ladder.answer(ticket, heard, &stash_lane())
 }
 
+/// A clock whose wall face is set back a day: at once ([`SetBack::now`]),
+/// or after its next reading ([`SetBack::after_one_reading`]).
+struct SetBack {
+    inner: Arc<ParkingClock>,
+    /// 0: as the inner clock; 1: back after the next reading; 2: back.
+    stage: std::sync::atomic::AtomicU8,
+}
+
+const DAY: Duration = Duration::from_secs(86_400);
+
+impl SetBack {
+    fn over(inner: &Arc<ParkingClock>) -> Arc<SetBack> {
+        Arc::new(SetBack {
+            inner: inner.clone(),
+            stage: 0.into(),
+        })
+    }
+    fn now(&self) {
+        self.stage.store(2, std::sync::atomic::Ordering::SeqCst);
+    }
+    fn after_one_reading(&self) {
+        self.stage.store(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+impl Clock for SetBack {
+    fn now(&self) -> std::time::Instant {
+        self.inner.now()
+    }
+    fn wall(&self) -> SystemTime {
+        use std::sync::atomic::Ordering::SeqCst;
+        match self.stage.load(SeqCst) {
+            2 => self.inner.wall() - DAY,
+            stage => {
+                self.stage.store(stage * 2, SeqCst);
+                self.inner.wall()
+            }
+        }
+    }
+    fn sleep(
+        &self,
+        duration: Duration,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+        self.inner.sleep(duration)
+    }
+    fn kind(&self) -> &'static str {
+        "manual"
+    }
+}
+
 fn secs(n: u64) -> Duration {
     Duration::from_secs(n)
 }
@@ -634,6 +684,55 @@ fn an_end_read_is_at_most_the_cap_from_now() {
     clock.advance(secs(3000));
     assert_eq!(ladder.hold(STASH), None);
     assert!(go(&ladder, STASH).is_trial());
+}
+
+#[test]
+fn a_clock_set_back_between_two_readings_starts_no_trial_early() {
+    let inner = Arc::new(ParkingClock::new());
+    let clock = SetBack::over(&inner);
+    let ladder = Ladder::open(None, clock.clone());
+    send(&ladder, STASH, &block());
+    // An admission reads the wall clock once: a clock that reads a day
+    // earlier at a second reading has no first one to be compared with.
+    clock.after_one_reading();
+    assert_eq!(waits(&ladder, STASH), secs(60));
+    // From then the closure is the cap from the clock as it reads.
+    assert_eq!(ladder.hold(STASH), Some(Hold::Until(CAP)));
+    assert_eq!(waits(&ladder, STASH), CAP);
+}
+
+#[test]
+fn an_end_moved_whose_write_failed_is_written_at_the_next_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("closures.json");
+    let inner = Arc::new(ParkingClock::new());
+    let clock = SetBack::over(&inner);
+    let ladder = Ladder::open(Some(path.clone()), clock.clone());
+    send(&ladder, STASH, &block());
+    let made = read(&path).unwrap().unwrap().closures.remove(0);
+    ladder.take_news();
+    // The clock is set back a day while nothing can be written (the
+    // write's own partial file cannot be made). The status is the first
+    // to read: it gives the end bounded, and the file keeps the old one.
+    clock.now();
+    let partial = dir.path().join("closures.json.partial");
+    std::fs::create_dir(&partial).unwrap();
+    let bounded = Closure {
+        until: made.until - 86_400 + 3600 - 60,
+        ..made.clone()
+    };
+    assert_eq!(ladder.closures(), vec![bounded.clone()]);
+    assert_eq!(read(&path).unwrap().unwrap().closures, vec![made]);
+    let news = ladder.take_news();
+    assert!(news[0].starts_with("CLOSURES NOT WRITTEN at "), "{news:?}");
+    // It can be written again: the next read writes it, and a start
+    // partway through counts on from it, never a second hour.
+    std::fs::remove_dir(&partial).unwrap();
+    assert_eq!(ladder.closures(), vec![bounded.clone()]);
+    assert_eq!(read(&path).unwrap().unwrap().closures, vec![bounded]);
+    inner.advance(secs(3000));
+    let second = Ladder::open(Some(path), clock.clone());
+    assert_eq!(second.hold(STASH), Some(Hold::Until(secs(600))));
 }
 
 #[test]

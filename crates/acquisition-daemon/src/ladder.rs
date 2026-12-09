@@ -505,7 +505,7 @@ impl Ladder {
             state: Mutex::new(state),
         };
         // The first read bounds each end, and writes what it moved.
-        let mut s = ladder.state();
+        let (mut s, _) = ladder.state();
         if stood_again {
             ladder.write_logged(&mut s);
         }
@@ -513,16 +513,21 @@ impl Ladder {
         Arc::new(ladder)
     }
 
-    /// The closures under their lock, each end bounded first
-    /// ([`State::bound`]) and the file written where one moved: the one
-    /// way in, so the status, an admission and the next start read the
-    /// same end, and a clock set back holds a send no longer than the cap.
-    fn state(&self) -> std::sync::MutexGuard<'_, State> {
+    /// The closures under their lock and the wall clock read once under
+    /// it, each end bounded by that reading first ([`State::bound`]): the
+    /// one way in, and the one reading a caller compares an end with, so
+    /// the status, an admission and the next start read the same end, and
+    /// a clock set back holds a send no longer than the cap. The file is
+    /// written where an end moved, and where an earlier write failed:
+    /// what memory holds and the file does not is written at the next
+    /// read that can.
+    fn state(&self) -> (std::sync::MutexGuard<'_, State>, SystemTime) {
         let mut s = self.state.lock().unwrap();
-        if s.bound(self.clock.wall()) {
+        let wall = self.clock.wall();
+        if s.bound(wall) || s.unwritten {
             self.write_logged(&mut s);
         }
-        s
+        (s, wall)
     }
 
     /// Whether a send on `route` may start now. Every closure over it
@@ -530,8 +535,7 @@ impl Ladder {
     /// each, written out before this returns. A trial whose write fails
     /// does not start, and asks again.
     pub(crate) fn admit(self: &Arc<Self>, route: &str) -> Admit {
-        let wall = self.clock.wall();
-        let mut guard = self.state();
+        let (mut guard, wall) = self.state();
         let s = &mut *guard;
         let mut wait = Duration::ZERO;
         let mut trial_of = Vec::new();
@@ -578,10 +582,9 @@ impl Ladder {
     /// it made or closed again, for the failure of the job it answered.
     pub(crate) fn answer(&self, mut ticket: Ticket, heard: &Heard, lane: &Lane) -> Vec<String> {
         ticket.answered = true;
-        let now = wall_secs(self.clock.wall());
-        let at = iso_utc(self.clock.wall());
         let route = ticket.route.as_str();
-        let mut guard = self.state();
+        let (mut guard, wall) = self.state();
+        let (now, at) = (wall_secs(wall), iso_utc(wall));
         let s = &mut *guard;
         let mut said = Vec::new();
         let mut changed = false;
@@ -653,9 +656,8 @@ impl Ladder {
     /// A trial's ticket was dropped unanswered: an answer of nothing.
     /// Its closures stand again as long; nothing else is counted.
     fn unanswered(&self, trial_of: &[u64]) {
-        let now = wall_secs(self.clock.wall());
-        let at = iso_utc(self.clock.wall());
-        let mut guard = self.state();
+        let (mut guard, wall) = self.state();
+        let (now, at) = (wall_secs(wall), iso_utc(wall));
         let s = &mut *guard;
         for id in trial_of {
             let Some(closure) = s.closures.get_mut(id) else {
@@ -678,8 +680,7 @@ impl Ladder {
     /// a known end. Else the longest closure still running.
     /// [`Ladder::admit`] decides.
     pub(crate) fn hold(&self, route: &str) -> Option<Hold> {
-        let wall = self.clock.wall();
-        let s = self.state();
+        let (s, wall) = self.state();
         let over = || s.closures.values().filter(|closure| closure.over(route));
         if over().any(|closure| closure.trial_out) {
             return Some(Hold::Trial);
@@ -695,8 +696,7 @@ impl Ladder {
     /// stands: what a login is refused with at its start. One that has
     /// ended refuses nothing: the next send there is its trial.
     pub(crate) fn standing(&self, route: &str) -> Option<String> {
-        let wall = self.clock.wall();
-        let s = self.state();
+        let (s, wall) = self.state();
         s.closures
             .values()
             .filter(|closure| closure.over(route) && !closure.left(wall).is_zero())
@@ -709,7 +709,7 @@ impl Ladder {
     /// trial out is a send on the wire, whose job holds the daemon until
     /// it is answered.
     pub(crate) fn at_cap(&self, route: &str) -> bool {
-        let s = self.state();
+        let (s, _) = self.state();
         s.closures
             .values()
             .any(|closure| closure.over(route) && closure.at_cap() && !closure.trial_out)
@@ -717,13 +717,13 @@ impl Ladder {
 
     /// The closures as they stand, for the status.
     pub(crate) fn closures(&self) -> Vec<Closure> {
-        self.state().closures.values().cloned().collect()
+        self.state().0.closures.values().cloned().collect()
     }
 
     /// What nobody has logged yet, once: one line for each closure made,
     /// closed again or ended, and for each read or write that failed.
     pub(crate) fn take_news(&self) -> Vec<String> {
-        std::mem::take(&mut self.state().news)
+        std::mem::take(&mut self.state().0.news)
     }
 
     /// Write the closures; a failure is logged once until a write

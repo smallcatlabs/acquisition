@@ -1298,52 +1298,60 @@ impl RailsState {
 }
 
 /// Write `text` as the whole of the file at `path`, atomically: it goes
-/// to a file beside it, is flushed to disk, and is renamed over it, so a
-/// crash leaves the old text or the new, never a torn one, and the new one
-/// once this returns: the directory is flushed after the rename. A file already
-/// there keeps its permissions: the new text takes them before it is
-/// written, so a file its owner narrowed stays narrowed. The one write of
-/// the world's small state files: the rails state's and the daemon's
+/// to a file beside it, is flushed to disk, and is moved over it, so a
+/// crash leaves the old text or the new, never a torn one, and the new
+/// one once this returns ([`replace_durably`]). A file already there
+/// keeps its permissions: the new text takes them before it is written,
+/// so a file its owner narrowed stays narrowed. The one write of the
+/// world's small state files: the rails state's and the daemon's
 /// closures' (`World::closures_path`).
 pub fn replace_file(path: &Path, text: &str) -> std::io::Result<()> {
     let mut partial = path.as_os_str().to_owned();
     partial.push(".partial");
     let partial = PathBuf::from(partial);
     let written = (|| {
-        let mut file = std::fs::File::create(&partial)?;
-        match std::fs::metadata(path) {
-            Ok(held) => file.set_permissions(held.permissions())?,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e),
-        }
-        file.write_all(text.as_bytes())?;
-        file.sync_all()?;
-        std::fs::rename(&partial, path)?;
-        // The rename is on disk once what holds the name is: without
-        // this a power loss can bring the old text back after the write
-        // returned. On unix that is the directory, the working one for a
-        // bare file name. Windows opens no directory to flush: flushing
-        // the renamed file asks the volume to commit its log through the
-        // rename.
-        #[cfg(unix)]
         {
-            let dir = path
-                .parent()
-                .filter(|dir| !dir.as_os_str().is_empty())
-                .unwrap_or(Path::new("."));
-            std::fs::File::open(dir)?.sync_all()?;
+            let mut file = std::fs::File::create(&partial)?;
+            match std::fs::metadata(path) {
+                Ok(held) => file.set_permissions(held.permissions())?,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+            file.write_all(text.as_bytes())?;
+            file.sync_all()?;
         }
-        #[cfg(windows)]
-        std::fs::OpenOptions::new()
-            .write(true)
-            .open(path)?
-            .sync_all()?;
-        Ok(())
+        replace_durably(&partial, path)
     })();
     if written.is_err() {
         let _ = std::fs::remove_file(&partial);
     }
     written
+}
+
+/// Move the file at `from` into `to`'s place and return once the move is
+/// on disk: without that a power loss can bring the old file back after
+/// the write returned. On unix the rename is on disk once its directory
+/// is flushed, the working one for a bare file name. Windows has no
+/// directory to flush, and its move takes the flag that waits for the
+/// disk (`world_windows::replace_through`).
+fn replace_durably(from: &Path, to: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        crate::world_windows::replace_through(from, to)
+    }
+    #[cfg(not(windows))]
+    {
+        std::fs::rename(from, to)?;
+        #[cfg(unix)]
+        {
+            let dir = to
+                .parent()
+                .filter(|dir| !dir.as_os_str().is_empty())
+                .unwrap_or(Path::new("."));
+            std::fs::File::open(dir)?.sync_all()?;
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]

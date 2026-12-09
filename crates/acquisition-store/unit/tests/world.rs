@@ -689,3 +689,30 @@ fn the_rails_state_rewrite_keeps_the_files_mode() {
     let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600, "the rewrite changed the mode to {mode:o}");
 }
+
+/// The one write of the world's small state files, on every platform:
+/// it makes the file, replaces it whole, leaves no file of its own
+/// beside it, and a write that fails leaves the text that was there.
+#[test]
+fn a_state_file_is_replaced_whole_and_a_failed_write_keeps_the_old_text() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("closures.json");
+    let partial = temp.path().join("closures.json.partial");
+    replace_file(&path, "first").unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "first");
+    replace_file(&path, "the second, longer").unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "the second, longer"
+    );
+    replace_file(&path, "third").unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "third");
+    assert!(!partial.exists());
+    // The file beside it cannot be made: the write fails as an error.
+    std::fs::create_dir(&partial).unwrap();
+    assert!(replace_file(&path, "fourth").is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "third");
+    std::fs::remove_dir(&partial).unwrap();
+    replace_file(&path, "fourth").unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "fourth");
+}
