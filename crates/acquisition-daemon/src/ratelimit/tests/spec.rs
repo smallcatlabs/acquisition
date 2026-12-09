@@ -375,6 +375,17 @@ fn a_rate_line_says_restricted_only_while_a_restriction_runs() {
     };
     assert_eq!(words("2:30:0"), "rate Ip 2/60 per 30s");
     assert_eq!(words("2:30:1"), "rate Ip 2/60 per 30s, restricted 1s");
+    // A field that was no text, which the snapshot keeps as its
+    // placeholder, is unreadable as the parser found it on the wire.
+    assert_eq!(
+        rate_words(&serde_json::json!({
+            "x-rate-limit-policy": "<non-utf8>",
+            "x-rate-limit-rules": "Ip",
+            "x-rate-limit-ip": "60:30:30",
+            "x-rate-limit-ip-state": "2:30:1",
+        })),
+        "unreadable rate headers"
+    );
 }
 
 /// Every partial or malformed header set D8 names, each refused whole.

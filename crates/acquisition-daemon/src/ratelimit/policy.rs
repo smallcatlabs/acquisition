@@ -318,6 +318,13 @@ impl fmt::Display for RetryAfter {
     }
 }
 
+/// What a snapshot and a reader write for a header field that is no
+/// text: [`rate_limit_snapshot`] and [`response_headers_snapshot`] keep
+/// it, and [`retry_after_from_headers`] reads it as malformed. A reader of
+/// a snapshot hears it as no text, as the answer's own readers did
+/// ([`rate_words`]).
+pub const UNREADABLE: &str = "<non-utf8>";
+
 pub fn parse_retry_after(get: impl Fn(&str) -> Option<String>) -> RetryAfter {
     let Some(raw) = get("retry-after") else {
         return RetryAfter::Missing;
@@ -341,7 +348,7 @@ pub fn retry_after_from_headers(headers: &http::header::HeaderMap) -> RetryAfter
             value
                 .to_str()
                 .map(str::to_string)
-                .unwrap_or_else(|_| "<non-utf8>".into())
+                .unwrap_or_else(|_| UNREADABLE.into())
         })
     })
 }
@@ -448,7 +455,7 @@ pub fn response_headers_snapshot(headers: &http::header::HeaderMap) -> serde_jso
         };
         if name.starts_with("x-rate-limit") || KEEP.contains(&name) {
             let value = match value.to_str() {
-                Err(_) => "<non-utf8>".to_string(),
+                Err(_) => UNREADABLE.to_string(),
                 Ok(value) if name == "location" => redacted_location(value),
                 Ok(value) => value.to_string(),
             };
@@ -546,13 +553,18 @@ pub(crate) fn redirect_evidence(headers: &http::header::HeaderMap) -> String {
 /// journal's and a job's payload (GGG's contract evidence).
 pub fn rate_words(rate: &serde_json::Value) -> String {
     let get = |name: &str| rate.get(name).and_then(|v| v.as_str()).map(str::to_string);
+    // A field that was no text is none to the policy parser, as
+    // `Policy::from_headers` found it on the wire; `Retry-After` keeps
+    // the placeholder, which the parse reads as malformed, as
+    // `retry_after_from_headers` did.
+    let text = |name: &str| get(name).filter(|value| value != UNREADABLE);
     let has_rate = rate
         .as_object()
         .is_some_and(|map| map.keys().any(|name| name.starts_with("x-rate-limit")));
     let mut words = if !has_rate {
         "no rate headers".to_string()
     } else {
-        match Policy::parse(get) {
+        match Policy::parse(text) {
             Ok(policy) => {
                 let rules: Vec<String> = policy
                     .rules
@@ -602,7 +614,7 @@ pub fn rate_limit_snapshot(headers: &http::header::HeaderMap) -> serde_json::Val
         if (key.starts_with("x-rate-limit") || key == "retry-after")
             && let Some(value) = headers.get(name)
         {
-            map.insert(key.into(), value.to_str().unwrap_or("<non-utf8>").into());
+            map.insert(key.into(), value.to_str().unwrap_or(UNREADABLE).into());
         }
     }
     serde_json::Value::Object(map)

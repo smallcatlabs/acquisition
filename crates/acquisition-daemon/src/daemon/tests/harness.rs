@@ -975,9 +975,13 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
     }
     let over = |shut: &Shut, route: &str| shut.scope.as_ref().is_none_or(|s| s.contains(route));
     let pad = full_hold_ms();
-    let mut last_on_route: HashMap<String, &Value> = HashMap::new();
-    let mut longest_period_ms: HashMap<String, u64> = HashMap::new();
-    let mut policy_of: HashMap<String, String> = HashMap::new();
+    // Each lifetime's limiter starts with nothing learned: what follows
+    // is kept by the pid that learned it, as the runs are.
+    let mut last_on_route: HashMap<(u64, String), &Value> = HashMap::new();
+    // By the key the limiter keeps a policy's state under: the longest
+    // window of the policy it holds now, replaced by each answer it takes.
+    let mut window_of: HashMap<(u64, String), u64> = HashMap::new();
+    let mut policy_of: HashMap<(u64, String), String> = HashMap::new();
     let mut runs: HashMap<(u64, String), u32> = HashMap::new();
     let mut shut: Vec<Shut> = on_file
         .iter()
@@ -1015,10 +1019,14 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
                 shut[k].ms
             );
         }
-        let prev = last_on_route.get(&route);
-        let headerless_ceiling = prev
-            .filter(|prev| headerless(prev))
-            .map(|_| longest_period_ms.get(&route).copied().unwrap_or(0) + pad);
+        let on_route = (pid, route.clone());
+        let prev = last_on_route.get(&on_route);
+        let headerless_ceiling = prev.filter(|prev| headerless(prev)).map(|_| {
+            let window = policy_of
+                .get(&on_route)
+                .and_then(|key| window_of.get(&(pid, key.clone())));
+            window.copied().unwrap_or(0) + pad
+        });
         let closed_while_waiting = spans.iter().any(|(scope, from, to)| {
             scope.as_ref().is_none_or(|s| s.contains(&route))
                 && *from <= at
@@ -1053,12 +1061,17 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
             ),
         }
         // The policy the limiter's parser accepted from the answer, and
-        // nothing from one it refused: its windows' longest period (each
-        // within the parser's bound, so counted in milliseconds without
-        // overflow), and the key its state lives under, which names the
-        // lane, as the limiter keys it (an established name another
-        // policy's answer does not replace).
-        if let Ok(policy) = Policy::from_headers(&rate_of(send)) {
+        // nothing from one it refused or from another policy's answer on
+        // an established route (`observe_impl`): the key its state lives
+        // under, which names the lane, and its windows' longest period
+        // (each within the parser's bound, so counted in milliseconds
+        // without overflow), which replaces the one held under that key.
+        if let Ok(policy) = Policy::from_headers(&rate_of(send))
+            && policy_of
+                .get(&on_route)
+                .is_none_or(|key| policy_name_of(key) == policy.name)
+        {
+            let key = policy_state_key(&policy, split_endpoint_key(&route).1);
             let period = policy
                 .rules
                 .iter()
@@ -1066,15 +1079,8 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
                 .map(|window| window.period_secs * 1000)
                 .max()
                 .unwrap_or(0);
-            let slot = longest_period_ms.entry(route.clone()).or_default();
-            *slot = (*slot).max(period);
-            if policy_of
-                .get(&route)
-                .is_none_or(|key| policy_name_of(key) == policy.name)
-            {
-                let key = policy_state_key(&policy, split_endpoint_key(&route).1);
-                policy_of.insert(route.clone(), key);
-            }
+            window_of.insert((pid, key.clone()), period);
+            policy_of.insert(on_route.clone(), key);
         }
         // What the ladder heard, by its own functions on the line's facts.
         let heard = heard_of_line(send);
@@ -1098,17 +1104,17 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
         }
         // The lane: the routes that answered under this route's policy
         // name, or the route alone.
-        let lane: HashSet<String> = match policy_of.get(&route) {
+        let lane: HashSet<String> = match policy_of.get(&on_route) {
             Some(name) => policy_of
                 .iter()
-                .filter(|(_, named)| *named == name)
-                .map(|(r, _)| r.clone())
+                .filter(|((of, _), named)| *of == pid && *named == name)
+                .map(|((_, r), _)| r.clone())
                 .chain([route.clone()])
                 .collect(),
             None => [route.clone()].into(),
         };
         let lane_key = policy_of
-            .get(&route)
+            .get(&on_route)
             .cloned()
             .unwrap_or_else(|| route.clone());
         let run = if heard.failed {
@@ -1135,7 +1141,7 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
                 });
             }
         }
-        last_on_route.insert(route, send);
+        last_on_route.insert(on_route, send);
     }
 }
 
@@ -1190,14 +1196,22 @@ fn heard_of_line(send: &Value) -> crate::ladder::Heard {
 
 /// The rate headers a journal line keeps (`rate_limit_snapshot`, one
 /// field a name, the first the answer carried), as the header map the
-/// daemon's readers took them from.
+/// daemon's readers took them from. A field that was no text, which the
+/// snapshot keeps as [`UNREADABLE`](crate::ratelimit::UNREADABLE), is
+/// rebuilt as no text (a `0xff` byte), so each reader refuses it as it
+/// did on the wire.
 fn rate_of(send: &Value) -> http::HeaderMap {
     let mut map = http::HeaderMap::new();
     for (name, value) in send["rate"].as_object().into_iter().flatten() {
-        if let (Ok(name), Some(Ok(value))) = (
-            http::HeaderName::from_bytes(name.as_bytes()),
-            value.as_str().map(http::HeaderValue::from_str),
-        ) {
+        let value = value.as_str().map(|value| {
+            if value == crate::ratelimit::UNREADABLE {
+                http::HeaderValue::from_bytes(&[0xff])
+            } else {
+                http::HeaderValue::from_str(value)
+            }
+        });
+        if let (Ok(name), Some(Ok(value))) = (http::HeaderName::from_bytes(name.as_bytes()), value)
+        {
             map.insert(name, value);
         }
     }
@@ -1220,6 +1234,12 @@ fn rate_of(send: &Value) -> http::HeaderMap {
 /// - A rate header whose period the policy parser refuses gives the
 ///   route no window: the answer is paced as counted (C19), by the
 ///   window the parser last accepted, as the limiter paces it.
+/// - The window is the one the limiter holds now: a policy whose window
+///   shrank paces by the shorter.
+/// - A field that was no text is heard as unreadable, as on the wire: a
+///   policy named so is refused, and its report closes nothing.
+/// - What the limiter learns is its lifetime's: a lane is the routes
+///   that answered under its key in this lifetime.
 /// - A lane is the key the limiter keeps a policy's state under: under a
 ///   policy of `Account` rules alone, one per account, so failed answers
 ///   on two accounts are two runs (C190), and five on one close it.
@@ -1301,6 +1321,67 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
         ]
     };
     let window = 60_000 + full_hold_ms();
+    // A minute's window, then a second's under the same policy, then an
+    // answer whose headers the parser refuses, and the next send `waited`
+    // ms: the limiter paces it by the second's window it holds now.
+    let shrunk = |waited: u64| {
+        vec![
+            line(0, "fetch", Some(200), json!({ "rate": policy("60") })),
+            line(1, "fetch", Some(200), json!({ "rate": policy("1") })),
+            line(
+                2,
+                "fetch",
+                Some(200),
+                json!({
+                    "rate": policy("18446744073709551615"),
+                    "ok": false,
+                    "error": "unreadable rate headers",
+                }),
+            ),
+            line(4, "fetch", Some(200), json!({ "wait_ms": waited })),
+        ]
+    };
+    let second = 1_000 + full_hold_ms();
+    // Two routes learn one policy in one lifetime; in the next, the first
+    // is answered GGG's own 429 before the second has answered at all,
+    // and the second sends a second later.
+    let next_lifetime = vec![
+        line(0, "stash", Some(200), json!({ "rate": policy("60") })),
+        line(0, "stash-list", Some(200), json!({ "rate": policy("60") })),
+        line(
+            1,
+            "stash",
+            Some(429),
+            json!({
+                "pid": 2,
+                "rate": policy("60"),
+                "headers": { "x-rate-limit-policy": "p" },
+                "shape": "unclassified",
+            }),
+        ),
+        line(
+            2,
+            "stash-list",
+            Some(200),
+            json!({ "pid": 2, "rate": policy("60") }),
+        ),
+    ];
+    // A 200 whose policy name was no text (the journal's placeholder)
+    // beside rules that report a restriction of 300 s, and a send at once.
+    let unreadable = vec![
+        line(
+            0,
+            "fetch",
+            Some(200),
+            json!({ "rate": {
+                "x-rate-limit-policy": "<non-utf8>",
+                "x-rate-limit-rules": "Account",
+                "x-rate-limit-account": "100:60:300",
+                "x-rate-limit-account-state": "1:60:300",
+            } }),
+        ),
+        line(1, "fetch", Some(200), json!({})),
+    ];
     // Five of GGG's own 500s under one all-`Account` policy, the last on
     // `last`'s account, then a send there at once.
     let five_failed = |last: &str| {
@@ -1371,6 +1452,26 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
             "a send held past the window the parser accepted",
             unparsed(window + 1),
             false,
+        ),
+        (
+            "a window the limiter replaced paces the next send",
+            shrunk(second),
+            true,
+        ),
+        (
+            "a send held past the window the limiter holds now",
+            shrunk(second + 1),
+            false,
+        ),
+        (
+            "a policy whose name was no text is refused, and its restriction closes nothing",
+            unreadable,
+            true,
+        ),
+        (
+            "a lifetime's lane is the routes it learned, not the last lifetime's",
+            next_lifetime,
+            true,
         ),
         (
             "failed answers on two accounts' lanes make no run",
