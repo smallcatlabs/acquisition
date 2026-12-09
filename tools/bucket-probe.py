@@ -164,14 +164,14 @@ SHAPE = {"method": (str,), "route": (str, type(None)), "status": (int, type(None
          "rate": (dict, type(None))}  # a send's fields as the daemon writes them; a status of none is no answer
 
 
-def parse_journal(path, unread=None):
+def parse_journal(path, unread=None, data=None):
     """One row per send: its time, method, status, route, policy, and {(rule, period): (count, limit)} or None.
     Every line is a send read, an object that is no send, or a line that cannot be read, and `unread` takes the
     number of each of the last: bytes that are no text, text that is no object, a send with a field of another
     type than SHAPE's or a time that is none. A field is held to its type before any default stands in for it.
     A last line with no end is read if it is whole, and is otherwise one more line that cannot be read."""
     rows = []
-    lines = pathlib.Path(path).read_bytes().split(b"\n")
+    lines = (pathlib.Path(path).read_bytes() if data is None else data).split(b"\n")
     if not lines[-1]:
         lines.pop()  # the journal ends with its last line's end
     for number, line in enumerate(lines, 1):
@@ -181,8 +181,8 @@ def parse_journal(path, unread=None):
                 raise ValueError("no object")
             if "method" not in j:
                 continue
-            if any(type(j.get(field)) not in types for field, types in SHAPE.items()) or not j["method"]:
-                raise ValueError("a field of another type")
+            if any(type(j.get(field)) not in types for field, types in SHAPE.items()) or not j["method"] or "status" not in j:
+                raise ValueError("a field of another type, or no status")
             ts = datetime.datetime.strptime(j["ts"], "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=datetime.timezone.utc).timestamp()
             rate = {str(k).lower(): v for k, v in (j.get("rate") or {}).items()}
             policy, windows = rate.get("x-rate-limit-policy"), {}
@@ -212,6 +212,12 @@ def parse_journal(path, unread=None):
         rows.append({"ts": ts, "method": j["method"], "status": j.get("status"), "route": j.get("route") or "",
                      "pid": j.get("pid"), "policy": policy, "windows": windows if policy else None})
     return rows
+
+
+def sure(r):
+    """Whether GGG surely counted this request, if it arrived: not a HEAD (N39), and answered with a status that is
+    not 429. A request with no answer, or one whose status is not known, is never a sure hit."""
+    return r["method"] != "HEAD" and isinstance(r["status"], int) and r["status"] != 429
 
 
 def parse_driver(path):
@@ -281,7 +287,7 @@ def read(journal, driver=None, uncertainty=1.0, out=sys.stdout, table=False):
                 last = bisect.bisect_right(stamps, r["ts"] + widest)
                 for (reading, b), name in zip(readings, names):
                     # a HEAD may be counted (N39); whether a request answered 429 is, is not known
-                    least, most = (0 if r["method"] == "HEAD" or r["status"] == 429 else 1), 1
+                    least, most = (1 if sure(r) else 0), 1
                     for q in rs[first:k] + rs[k + 1:last]:
                         if q["lo"] > r["ts"]:
                             continue  # it arrived after this report's request did
@@ -290,7 +296,7 @@ def read(journal, driver=None, uncertainty=1.0, out=sys.stdout, table=False):
                         if any(alive(reading, b, period, x, max(r["lo"], x)) for x in {q["lo"], late, min(max(q["lo"], r["lo"]), late)}):
                             most += 1
                         # The least: a counted request that surely arrived first, as early and as long before as the lines allow.
-                        if q["method"] != "HEAD" and q["status"] != 429 and q["windows"] and (rule, period) in q["windows"] \
+                        if sure(q) and q["windows"] and (rule, period) in q["windows"] \
                                 and q["ts"] <= r["lo"] and alive(reading, b, period, q["lo"], r["ts"]):
                             least += 1
                     c = r["windows"][(rule, period)][0]
@@ -453,6 +459,18 @@ def cases():
     out.append(("a 429 is no sure hit as an earlier request",
                 [line(100.0, "stash", "GET", [1, 1], "a"), line(101.0, "stash", "GET", [1, 1], "a", status=429),
                  line(102.0, "stash", "GET", [2, 2], "a")],
+                None, sliding_never_below(2)))
+    # A send whose line holds no status is no sure hit either, and its line is one that cannot be read: the daemon
+    # writes a status of none in so many words for a send with no answer.
+    bare = json.loads(line(101.0, "stash", "GET", [1, 1], "a"))
+    del bare["status"]
+    out.append(("a send with no status in its line is no sure hit",
+                [line(100.0, "stash", "GET", [1, 1], "a"), json.dumps(bare)],
+                None, lambda res, text: "1 line of the journal could not be read" in text and "LOW" not in text
+                and sliding_never_below(2)(res, text)))
+    # Nor is a report beside a status of none, which the daemon writes for a send with no answer.
+    out.append(("a report with a status of none is no sure hit",
+                [line(100.0, "stash", "GET", [1, 1], "a"), line(101.0, "stash", "GET", [1, 1], "a", status=None)],
                 None, sliding_never_below(2)))
     # And it may have been: this one reports itself, and the request after it reports all three.
     out.append(("a 429 that was counted is within the most",
@@ -632,6 +650,26 @@ def selftest(quiet=False, quick=False):
                 text.seek(0)
                 if not holds(res, text.read()):
                     failures.append(f"case: {name}")
+        # An unfinished last line is judged by the bytes that failed to parse: one finished by the next look is
+        # read, and one that stays unfinished is named. A reading that asked the journal twice would stop at the first.
+        good, torn = line(100.0, "league", "GET", [1, 1], "a") + "\n", '{"method": "POST", "route": "oauth-to'
+        looks = [(good + torn).encode(), (good + good).encode()]
+        try:
+            if len(settled(lambda: looks.pop(0) if len(looks) > 1 else looks[0], "j", sleep=lambda _: None)) != 2:
+                failures.append("driver: a last line finished while it was looked at is not read")
+        except Stop:
+            failures.append("driver: a last line finished while it was looked at ends the run")
+        try:
+            settled(lambda: (good + torn).encode(), "j", sleep=lambda _: None)
+            failures.append("driver: a last line that stays unfinished is let pass")
+        except Stop as stop:
+            if "line 2 of the journal cannot be read" not in stop.words:
+                failures.append("driver: a last line that stays unfinished is not named by its number")
+        # A run whose journal holds no send that can be read still writes its reading, the line counted.
+        pathlib.Path(f"{d}/only").write_text('{"method": "POST", "route": "oauth-token", "status": 429, "ts": "soon"}\n', encoding="utf-8")
+        write_reading(pathlib.Path(d), pathlib.Path(f"{d}/only"), out=null)
+        if "1 line of the journal could not be read" not in pathlib.Path(f"{d}/reading.txt").read_text(encoding="utf-8"):
+            failures.append("run: a journal with no send that can be read leaves no reading")
         # A long journal of ordinary use is read in seconds, as a summary.
         lines = [line(1_000_000.0 + i * 12.0, "stash", "GET", [1, min(i + 1, 25)], "a") for i in range(12000)]
         pathlib.Path(f"{d}/big").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -807,6 +845,34 @@ def judge(new, label, first, pid):
     return None
 
 
+def settled(look, journal, sleep=time.sleep):
+    """The journal's sends, every line of it read, or a Stop that names the first line that cannot be. `look()` is
+    the journal's bytes now. A last line with no end may be one the daemon is writing at this instant, which takes
+    it no time worth the name: the journal is looked at again, three times in 150 ms, and a line still unfinished
+    then is one that cannot be read, whoever wrote it and whatever still runs. Each look is judged by its own bytes."""
+    for wait in (0.05, 0.05, 0.05, 0):
+        data, lost = look(), []
+        rows = parse_journal(journal, lost, data)
+        if not lost:
+            return rows
+        if not wait or data.endswith(b"\n"):
+            break
+        sleep(wait)
+    raise Stop(1, f"*** line {lost[0]} of the journal cannot be read, so what it holds was not judged.\n"
+                  f"*** Nothing more is sent. Read {journal} before anything else "
+                  f"(the live-run skill, \"If something trips\").")
+
+
+def write_reading(run_dir, journal, out=sys.stdout):
+    """Writes a run's reading beside its journal, whatever the journal holds, and prints it with one line a window."""
+    with open(run_dir / "reading.txt", "w", encoding="utf-8") as f:
+        res = read(journal, run_dir / "driver.tsv" if (run_dir / "driver.tsv").exists() else None, out=f, table=True)
+    print(file=out)
+    print((run_dir / "reading.txt").read_text(encoding="utf-8"), file=out)
+    for (policy, _, rule, period), tallies in sorted(res.items()):
+        print(f"{policy}, {period} s: {', '.join(fitting(tallies)) or 'no reading explains it alone'}", file=out)
+
+
 def prepare(acq, env, preflight, shell):
     """Raises Stop unless the preflight command passes and a status then says that no daemon is up."""
     if subprocess.run(preflight, env=shell).returncode != 0:
@@ -885,20 +951,7 @@ def body(ev, acq, argv, daemon, env, run_dir, journal, ceiling, origin, after_st
         running, read_to, opened, others_to = [], {}, set(), [0]
 
         def whole():
-            """The journal's sends, every line of it read. A last line with no end may be one the daemon is writing
-            at this instant, which takes it no time worth the name: it is looked at again, three times in 150 ms,
-            and one still unfinished then is a line that cannot be read, whoever wrote it and whatever still runs."""
-            for wait in (0.05, 0.05, 0.05, 0):
-                lost = []
-                rows = parse_journal(journal, lost) if journal.exists() else []
-                if not lost:
-                    return rows
-                if not wait or journal.read_bytes().endswith(b"\n"):
-                    break
-                time.sleep(wait)
-            raise Stop(1, f"*** line {lost[0]} of the journal cannot be read, so what it holds was not judged.\n"
-                          f"*** Nothing more is sent. Read {journal} before anything else "
-                          f"(the live-run skill, \"If something trips\").")
+            return settled(lambda: journal.read_bytes() if journal.exists() else b"", journal)
 
         def others(rows):
             """Every line off the five routes: a token's or a login's, answered 2xx, from the run's daemon."""
@@ -1044,13 +1097,9 @@ def run(a):
     code, said = drive(schedule(), acq, lambda label: [VERBS[label]] + words[label], start_daemon, env, run_dir, journal, ceiling,
                        before=lambda: prepare(acq, env, preflight, shell),
                        after_start=(lambda errs: mock_login(acq, env, errs)) if a.mock else None)
+    if journal.exists():
+        write_reading(run_dir, journal)
     if journal.exists() and parse_journal(journal):
-        with open(run_dir / "reading.txt", "w", encoding="utf-8") as f:
-            res = read(journal, run_dir / "driver.tsv", out=f, table=True)
-        print()
-        print((run_dir / "reading.txt").read_text(encoding="utf-8"))
-        for (policy, _, rule, period), tallies in sorted(res.items()):
-            print(f"{policy}, {period} s: {', '.join(fitting(tallies)) or 'no reading explains it alone'}")
         held = subprocess.run(["bash", "-c", 'set -euo pipefail; . "$here/tools/preflight.sh"; provenance_matches_journal "$1"',
                                "-", str(journal)], env=shell).returncode
         code = code or held
