@@ -486,11 +486,11 @@ async fn run_with_log(
     let path = world
         .socket_path()
         .map_err(|e| anyhow::anyhow!("this world's socket: {e}"))?;
-    // The rails state lives in the world (C83), read strictly before the
-    // rails are built: a state that cannot be carried into this lifetime
-    // refuses the start (fail closed).
+    // The rails state lives in the world (C83), read strictly, once,
+    // before the rails are built from what was read: a state that cannot
+    // be carried into this lifetime refuses the start (fail closed).
     let rails_state = world.rails_state_path(provider_name);
-    verify_state(&rails_state)?;
+    let persisted = read_state(&rails_state)?;
 
     let (listener, bound) = Listener::bind(&path).await?;
 
@@ -520,7 +520,7 @@ async fn run_with_log(
     };
     let mut rails_config = RailsConfig::from_env(&rails_state, &default_journal);
     rails_config.daemon_artifact = Some(artifact.sha256.clone());
-    let rails = Arc::new(Rails::with_config_and_clock(rails_config, clock.clone()));
+    let rails = Arc::new(Rails::restored(rails_config, clock.clone(), persisted));
 
     // Sessions survive daemon restarts through the keyring (C144: read
     // through the credential store, as every keyring call is), read by

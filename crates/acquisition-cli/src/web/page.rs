@@ -5227,7 +5227,7 @@ fn rails_words(rails: &acquisition_protocol::status::RailsStatus, now: i64) -> S
     let mut out = String::new();
     if let Some(cause) = &rails.halted {
         out.push_str(&format!(
-            "<p class=\"halt\">The daemon is sending nothing: {}. Its send ceiling holds for its lifetime: no job here starts until it is stopped and the next daemon starts.</p>\n",
+            "<p class=\"halt\">The daemon is sending nothing: {}. Its send ceiling holds for its lifetime: nothing here is sent until it is stopped and the next daemon starts.</p>\n",
             esc(cause)
         ));
     }

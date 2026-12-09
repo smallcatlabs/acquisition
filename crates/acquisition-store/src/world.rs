@@ -1229,14 +1229,27 @@ pub struct RailsState {
     pub unknown: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
-/// The remedy for a rails state no daemon can read, and what it costs: the
-/// daemon refuses to start over it (fail closed: a dead grant's mark,
-/// C24, is never absent from a lifetime for want of a read), and the
-/// diagnosis says the same. The file goes by hand, and its dead-grant
-/// marks with it, so each such account's next refresh is sent, rejected
-/// and marked again. One sentence, the daemon's and the diagnosis's
-/// (C1: neither links the other).
-pub const RAILS_STATE_REMEDY: &str = "with no daemon running, remove the file by hand: its dead-grant marks go with it, and each such account's next refresh is rejected and marked again";
+/// The removal of a rails state no daemon can read, and what it costs:
+/// the file goes by hand, and its dead-grant marks with it, so each such
+/// account's next refresh is sent, rejected and marked again.
+const RAILS_STATE_REMOVAL: &str = "with no daemon running, remove the file by hand: its dead-grant marks go with it, and each such account's next refresh is rejected and marked again";
+
+/// The remedy for a rails state no daemon can read, by why it could not be
+/// read (`read_error`, the kind of a read that failed; `None` for a file
+/// read whose text is not the format). The daemon refuses to start over
+/// it (fail closed: a dead grant's mark, C24, is never absent from a
+/// lifetime for want of a read), and the diagnosis says the same, from
+/// this one maker (C1: neither links the other). A file this user may not
+/// read is mended by its access, which keeps every mark, and removed only
+/// failing that; any other is removed, which costs its marks.
+pub fn rails_state_remedy(read_error: Option<std::io::ErrorKind>) -> String {
+    match read_error {
+        Some(std::io::ErrorKind::PermissionDenied) => format!(
+            "give this user read access to it again, which keeps its dead-grant marks; failing that, {RAILS_STATE_REMOVAL}"
+        ),
+        _ => RAILS_STATE_REMOVAL.to_string(),
+    }
+}
 
 /// The fields an earlier build wrote that this one drops unread: its
 /// persisted halt, for no halt outlives its lifetime (C25), and the

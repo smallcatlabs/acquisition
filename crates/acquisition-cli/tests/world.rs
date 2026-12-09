@@ -553,8 +553,9 @@ fn c83_a_shell_on_another_world_has_its_own_rendezvous_and_never_replaces_this_d
 /// C83 and C24: the rails state persists in the world, and a dead
 /// grant's mark in it survives a restart. An earlier build's halt and
 /// block mark beside it halt nothing (C25, no halt outlives its
-/// lifetime): the daemon over them is not halted, and its dead grant
-/// stays dead. A state no daemon can read, a file or a directory in the
+/// lifetime): the daemon over them is not halted, a job it is given goes
+/// to the mock and lands in the journal, and its dead grant stays dead.
+/// A state no daemon can read, a file or a directory in the
 /// file's place, refuses the start, naming the file, the hand that
 /// removes it and what removing it loses.
 #[test]
@@ -566,10 +567,34 @@ fn c83_the_rails_state_lives_in_the_world_and_a_state_no_daemon_reads_refuses_it
     let staged = r#"{"tripped":"429 on GET /stash/Standard","blocked":"Cloudflare answered in GGG's place: 403 on GET stash@A#1 at 2026-10-22T00:00:00.000Z","refresh_failed_by_id":{"u-a":"400 invalid_grant"}}"#;
     std::fs::write(&current, staged).unwrap();
 
-    let (_daemon, _pid) = start_daemon(base, "store", &[]);
-    let out = acq_in(base, "store", &["daemon", "status", "--json"], &[]);
-    let status = sole_json(&out);
+    let journal = harness::journal_path(base);
+    let (_daemon, _pid) =
+        start_daemon(base, "store", &[("ACQ_JOURNAL", journal.to_str().unwrap())]);
+    // The mock's open fetch goes out, and lands in the journal; a daemon
+    // that held it back fails here at the deadline, never hangs.
+    let out = acq_in(base, "store", &["submit", "fetch", "--detach"], &[]);
+    assert!(out.status.success(), "{out:?}");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let status = loop {
+        let status = sole_json(&acq_in(base, "store", &["daemon", "status", "--json"], &[]));
+        if status["rails"]["sends"]
+            .as_u64()
+            .is_some_and(|sends| sends >= 1)
+        {
+            break status;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the daemon sent nothing: {status}"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    };
     assert_eq!(status["rails"]["halted"], Value::Null, "{status}");
+    let journal = std::fs::read_to_string(&journal).unwrap();
+    assert!(
+        journal.contains(r#""status":200"#),
+        "the fetch did not land in the journal: {journal}"
+    );
     assert!(
         status["rails"]["refresh_failed"]
             .as_str()

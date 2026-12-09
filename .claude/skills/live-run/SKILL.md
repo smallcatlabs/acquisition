@@ -84,9 +84,8 @@ never provoked.
 
 ## The rails
 
-No live run until #524 lands, for until then a driver runs under its
-ceiling alone: the tripwire is gone, and nothing yet stops a driver on
-a 429 or a block.
+No live run until #524 lands: the tripwire is gone, and the drivers'
+stop that replaces it is #524's.
 
 Knobs and defaults are the README's "Knobs" table; `acq daemon status`
 prints their state; each rail's mechanism is `rails.rs`'s doc. The

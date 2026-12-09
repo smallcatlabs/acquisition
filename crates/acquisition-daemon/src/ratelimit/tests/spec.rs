@@ -2103,11 +2103,11 @@ async fn a_send_parked_in_the_gate_does_not_go_after_another_lanes_block() {
 
 #[tokio::test]
 async fn a_send_parked_in_the_gate_is_refused_after_the_ceiling_is_met() {
-    use crate::rails::{Rails, RailsConfig, SendReport};
+    use crate::rails::{Rails, RailsConfig};
     // A HEAD holds the exclusive reservation while its response is
-    // delayed; an ordinary GET parks in the gate behind it. A send
-    // elsewhere meets the ceiling while it is parked; it must come out
-    // as Halted unsent.
+    // delayed; an ordinary GET parks in the gate behind it. The HEAD's
+    // own answer, landing while the GET is parked, meets a ceiling of
+    // one; the GET must come out as Halted unsent.
     let (head_arrived_tx, head_arrived) = oneshot::channel();
     let (release_tx, release) = oneshot::channel();
     let raw = raw_response(
@@ -2147,21 +2147,6 @@ async fn a_send_parked_in_the_gate_is_refused_after_the_ceiling_is_met() {
     let first = std::future::poll_fn(|cx| std::task::Poll::Ready(get.as_mut().poll(cx))).await;
     assert!(first.is_pending(), "the GET must be parked behind the HEAD");
 
-    // A send elsewhere, recorded: the ceiling of one is met.
-    rails.record(&SendReport {
-        method: "GET",
-        route: "elsewhere",
-        url_path: "/elsewhere",
-        status: Some(200),
-        error: None,
-        ok: true,
-        counted: true,
-        rate: &serde_json::Value::Null,
-        headers: &serde_json::Value::Null,
-        shape: None,
-        wait: Duration::ZERO,
-        session_set: false,
-    });
     release_tx.send(()).unwrap();
     head.await.unwrap().unwrap();
     let refused = tokio::time::timeout(HANG, get)

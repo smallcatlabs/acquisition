@@ -209,6 +209,50 @@ fn a_waiting_job_has_no_estimate_while_its_routes_trial_is_out() {
     finish_harness(None, &log);
 }
 
+/// C25 beside C216: under a halt no send goes in this lifetime, so a
+/// waiting job that sends has no estimate, in the listing and its status
+/// alike, and the counts name no start; a job that sends nothing is not
+/// held by it, and starts next.
+#[test]
+fn a_waiting_job_that_sends_has_no_estimate_under_a_halt() {
+    let clock = Arc::new(ParkingClock::new());
+    let (daemon, log) = test_daemon_with(
+        Boundary::Function,
+        Provider::mock(BASE),
+        refused(),
+        clock,
+        ceiling(0),
+    );
+    assert!(daemon.choke.rails().halted().is_some(), "a ceiling of none");
+    submit(&daemon, "fetch", json!({}), 0, None);
+    submit(&daemon, "sleep", json!({ "seconds": 1.0 }), 0, None);
+    let s = daemon.shared.lock().unwrap();
+    let listed = s.list(&daemon);
+    let eta = |kind: &str| {
+        let job = listed.iter().find(|j| j.kind == kind).unwrap();
+        let status = s.snapshot(&daemon, job.id).unwrap();
+        assert_eq!(
+            job.eta_seconds, status.eta_seconds,
+            "the listing and the status"
+        );
+        job.eta_seconds
+    };
+    assert_eq!(eta("fetch"), None, "it sends: no estimate under the halt");
+    assert_eq!(
+        eta("sleep"),
+        Some(0),
+        "it sends nothing: the halt holds it not"
+    );
+    let counts = s.counts(&s.waiting_etas(&daemon, None));
+    assert_eq!(
+        (counts.soonest_eta_seconds, counts.latest_eta_seconds),
+        (None, None),
+        "no start named"
+    );
+    drop(s);
+    finish_harness(None, &log);
+}
+
 /// C216 and C166: the counts' soonest and latest start are over every
 /// waiting job or none. A job behind a trial on the wire has no
 /// estimate, and may start before or after every estimated one, so while

@@ -139,7 +139,7 @@ use std::collections::VecDeque;
 
 use crate::frame::{Frame, FrameReader};
 use crate::provider::{CALLBACK_PATH, Provider, SCOPES};
-use crate::rails::{BlockShape, Rails, RailsConfig, Verdict, verify_state};
+use crate::rails::{BlockShape, Rails, RailsConfig, Verdict, read_state};
 use crate::ratelimit::{
     Bearer, ChokePoint, Clock, EndpointState, ProbeError, RetryAfter, SendError, SystemClock,
     url_path,
@@ -917,8 +917,12 @@ impl Shared {
     /// given). Only same-route jobs ahead of a job compete for its
     /// policy, so its estimate is its route's forward simulation at the
     /// count of those; a job whose kind sends nothing waits for nothing.
+    /// Under a halt no send goes in this lifetime (C25), so a job that
+    /// sends has no estimate, as under a closure whose trial is out: it
+    /// is left out of the map, and the counts name no start.
     fn waiting_etas(&self, daemon: &Daemon, only: Option<JobId>) -> HashMap<JobId, u64> {
         let mut etas = HashMap::new();
+        let halted = daemon.rails().halted().is_some();
         // Per route: how many of its jobs the walk has passed, and the
         // waiting jobs it must estimate, with their counts ahead.
         let mut routes: HashMap<String, (usize, Vec<(JobId, usize)>)> = HashMap::new();
@@ -947,6 +951,9 @@ impl Shared {
             }
         }
         for (route, (_, wanted)) in routes {
+            if halted {
+                continue;
+            }
             let Some(&(_, deepest)) = wanted.last() else {
                 continue;
             };
