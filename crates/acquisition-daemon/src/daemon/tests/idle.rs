@@ -249,3 +249,62 @@ fn the_protocols_idle_doc_says_the_daemons_default() {
         "the protocol's `idle_shutdown_seconds` doc does not say `{said}`"
     );
 }
+
+/// C217: a daemon whose only work waits under a closure at the cap, an
+/// hour, its trial not out, idles out over it: the closure is on file
+/// and the next daemon holds the job. Under a shorter closure, or one at
+/// the cap whose trial is out, the job holds the daemon still.
+#[test]
+fn a_daemon_whose_work_waits_under_a_closure_at_the_cap_idles_out() {
+    use crate::ladder::{Admit, Heard, Lane};
+    let clock = Arc::new(ParkingClock::new());
+    let (daemon, log) = test_daemon(Boundary::Clock, refused(), clock.clone());
+    let knob = IDLE_SHUTDOWN;
+    let waiting = daemon
+        .submit("fetch".into(), json!({}), 0, "t".into(), None)
+        .unwrap();
+    clock.advance(knob);
+    assert!(!daemon.is_idle(knob), "the waiting job holds the daemon");
+
+    let ladder = daemon.choke.ladder();
+    let lane = Lane {
+        key: "fetch".into(),
+        routes: vec!["fetch".into()],
+    };
+    let limited = |asked| Heard::of(Some(429), false, false, Some(asked), None);
+    let Admit::Go(ticket) = ladder.admit("fetch") else {
+        panic!("no closure yet")
+    };
+    ladder.answer(ticket, &limited(0), &lane);
+    assert!(
+        !daemon.is_idle(knob),
+        "under a minute's closure the job holds the daemon"
+    );
+
+    clock.advance(crate::ladder::FLOOR);
+    let Admit::Go(trial) = ladder.admit("fetch") else {
+        panic!("the closure's trial is due")
+    };
+    ladder.answer(trial, &limited(3600), &lane);
+    assert!(ladder.at_cap("fetch"), "closed again for the cap");
+    assert!(
+        daemon.is_idle(knob),
+        "under a closure at the cap the waiting job holds nothing"
+    );
+    assert_eq!(
+        daemon.shared.lock().unwrap().jobs[&waiting].info().state,
+        JobState::Waiting,
+        "the job is still there for the successor"
+    );
+
+    clock.advance(crate::ladder::CAP);
+    let Admit::Go(out) = ladder.admit("fetch") else {
+        panic!("the closure's trial is due")
+    };
+    assert!(
+        !daemon.is_idle(knob),
+        "a trial out is a send on the wire, which holds the daemon"
+    );
+    drop(out);
+    finish_harness(None, &log);
+}

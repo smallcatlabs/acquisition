@@ -2018,6 +2018,76 @@ async fn tripwire_halts_the_next_send_before_any_permit() {
     );
 }
 
+/// C216 on several workers: a send that passed the pacing check and
+/// waits in the gate for its permit while another lane's block lands
+/// does not go. A HEAD on one lane holds the gate's exclusive
+/// reservation while its answer, Cloudflare's challenge, is withheld; a
+/// GET on another lane parks behind it. The answer lands on another
+/// worker, closing every route before the HEAD's permit is let go, and
+/// the GET, admitted to the gate after it, meets the closure: it waits,
+/// and nothing of it reaches the server.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_send_parked_in_the_gate_does_not_go_after_another_lanes_block() {
+    let (head_arrived_tx, head_arrived) = oneshot::channel();
+    let (release_tx, release) = oneshot::channel();
+    let raw = raw_response("403 Forbidden", "cf-mitigated: challenge\r\n", 0, "");
+    let (served, hits) = answering(vec![("/probe", held_whole(raw, head_arrived_tx, release))]);
+    let clock = Arc::new(ParkingClock::new());
+    let choke = Arc::new(ChokePoint::with_transport(
+        clock.clone(),
+        Arc::new(Rails::disabled()),
+        &Provider::mock(NO_BEARER_API),
+        Box::new(served),
+    ));
+
+    let head_choke = choke.clone();
+    let head_url = at("/probe");
+    let head = tokio::spawn(async move {
+        head_choke
+            .head("lane-a", &head_url, None, head_choke.now(), ALWAYS_WANTED)
+            .await
+    });
+    head_arrived.await.unwrap();
+
+    let get_url = at("/data");
+    assert!(
+        choke.check("lane-b").is_ok(),
+        "the GET passes the pacing check"
+    );
+    let mut get = std::pin::pin!(choke.get("lane-b", &get_url, choke.now(), ALWAYS_WANTED));
+    macro_rules! poll_once {
+        () => {
+            std::future::poll_fn(|cx| std::task::Poll::Ready(get.as_mut().poll(cx))).await
+        };
+    }
+    assert!(
+        poll_once!().is_pending(),
+        "the GET must be parked behind the HEAD"
+    );
+
+    release_tx.send(()).unwrap();
+    let blocked = head.await.unwrap();
+    assert!(
+        matches!(blocked, Err(ProbeError::Blocked(_))),
+        "{blocked:?}"
+    );
+    // The GET is let into the gate, meets the closure, and sleeps on the
+    // clock, which no one moves.
+    for _ in 0..10_000 {
+        assert!(poll_once!().is_pending(), "the GET went");
+        if clock.sleepers() > 0 {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert!(clock.sleepers() > 0, "the GET parked on the closure");
+    assert_eq!(
+        *hits.lock().unwrap(),
+        ["HEAD /probe"],
+        "nothing of the GET was sent"
+    );
+}
+
 #[tokio::test]
 async fn a_send_parked_in_the_gate_is_refused_after_a_trip() {
     use crate::rails::{Rails, RailsConfig, SendReport};

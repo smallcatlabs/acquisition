@@ -613,6 +613,149 @@ fn a_cloudflare_blocks_closure_on_disk_keeps_no_page_or_header() {
     }
 }
 
+/// `Dashboard.errors`, newest first, each its message.
+async fn logged(door: &mut Door) -> Vec<String> {
+    match door.request(Request::Dashboard {}).await {
+        Response::Dashboard { errors, .. } => errors.into_iter().map(|e| e.message).collect(),
+        other => panic!("the dashboard answered {other:?}"),
+    }
+}
+
+/// C217, a start over a closure whose trial was out when the last daemon
+/// ended: the file says so, and nothing says how it was answered. The
+/// closure stands again as long, from the start, and nothing is sent
+/// until it has run: the job's probe, its trial, waits the whole length,
+/// and the start says it in the log.
+#[test]
+fn c217_a_start_over_a_trial_out_sends_nothing_until_the_closure_has_run_again() {
+    let dir = TestPath::dir();
+    let path = dir.join("closures.json");
+    let clock = Arc::new(ParkingClock::new());
+    let now = clock
+        .wall()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    std::fs::write(
+        &path,
+        format!(
+            r#"{{"closures":[{{"kind":"block","since":{},"secs":120,"until":{},"trial_out":true}}]}}"#,
+            now - 200,
+            now - 80
+        ),
+    )
+    .unwrap();
+    let script = vec![
+        ScriptedResponse::full("HEAD", "204 No Content", None, ""),
+        ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["after"]}"#),
+    ];
+    Door::open(
+        Server::Script(script),
+        clock,
+        Arc::new(RecordingCredentialStore::default()),
+    )
+    .closures(path.to_path_buf())
+    .run(|mut door| async move {
+        let id = door.submit("fetch", None).await;
+        let (info, outcome) = door.await_terminal(id).await;
+        assert_eq!(info.state, JobState::Done, "{outcome:?}");
+        assert_eq!(journal_waits(&door), [120_000, 0]);
+        let logged = logged(&mut door).await;
+        assert!(
+            logged
+                .iter()
+                .any(|line| line.starts_with("CLOSED AGAIN at ")
+                    && line.contains("every route closed for 120 s")),
+            "{logged:?}"
+        );
+        door.finish().await;
+    });
+}
+
+/// C217: a closures' file that cannot be read is said in the log and read
+/// as holding none, so the daemon sends: a fault of the file is never a
+/// stop of its own.
+#[test]
+fn c217_over_a_file_that_cannot_be_read_the_daemon_logs_and_sends() {
+    let dir = TestPath::dir();
+    // A directory where the file would be: no platform reads it as one.
+    let path = dir.join("closures.json");
+    std::fs::create_dir(&path).unwrap();
+    let script = vec![
+        ScriptedResponse::full("HEAD", "204 No Content", None, ""),
+        ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["sent"]}"#),
+    ];
+    Door::open(
+        Server::Script(script),
+        Arc::new(ParkingClock::new()),
+        Arc::new(RecordingCredentialStore::default()),
+    )
+    .closures(path.to_path_buf())
+    .run(|mut door| async move {
+        let id = door.submit("fetch", None).await;
+        let (info, outcome) = door.await_terminal(id).await;
+        assert_eq!(info.state, JobState::Done, "{outcome:?}");
+        assert_eq!(journal_waits(&door), [0, 0]);
+        let logged = logged(&mut door).await;
+        assert!(
+            logged
+                .iter()
+                .any(|line| line.starts_with("CLOSURES NOT READ at ")),
+            "{logged:?}"
+        );
+        door.finish().await;
+    });
+}
+
+/// C217: a trial is written out before it starts, so a trial whose write
+/// fails starts no transport: after a block's closure has ended over a
+/// file that cannot be written, the next job's probe asks again and
+/// again, the failure said once in the log, and nothing more reaches the
+/// wire.
+#[test]
+fn c217_a_trial_whose_write_fails_starts_no_transport() {
+    let dir = TestPath::dir();
+    let blocker = dir.join("blocker");
+    std::fs::write(&blocker, b"").unwrap();
+    let (_, challenge, status, shape) = cloudflare_blocks().into_iter().nth(1).unwrap();
+    let script = vec![
+        ScriptedResponse::full("HEAD", "204 No Content", None, ""),
+        challenge,
+    ];
+    Door::open(
+        Server::Script(script),
+        Arc::new(ParkingClock::new()),
+        Arc::new(RecordingCredentialStore::default()),
+    )
+    .closures(blocker.join("closures.json"))
+    .run(|mut door| async move {
+        let first = door.submit("fetch", None).await;
+        assert_eq!(door.await_terminal(first).await.0.state, JobState::Failed);
+        let second = door.submit("fetch", None).await;
+        door.settle().await;
+        door.advance(crate::ladder::FLOOR * 2);
+        door.settle().await;
+        let job = door.await_job(second, |_| true).await;
+        assert!(!job.state.is_terminal(), "{job:?}");
+        assert_eq!(
+            journal_projection(&door.journal()),
+            [
+                probe_sent(),
+                json!(["GET", "/fetch", status, false, true, 0, shape]),
+            ],
+            "no trial reached the wire"
+        );
+        let logged = logged(&mut door).await;
+        assert!(
+            logged
+                .iter()
+                .any(|line| line.starts_with("CLOSURES NOT WRITTEN at ")),
+            "{logged:?}"
+        );
+        door.finish().await;
+    });
+}
+
 /// C130, the daemon log: a component case of the log file, which no
 /// frontend reads through the protocol (the job's failure, the journal
 /// and `Dashboard.errors` are the wire table's row
