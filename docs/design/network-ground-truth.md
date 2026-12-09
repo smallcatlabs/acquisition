@@ -246,6 +246,10 @@ size, added on top of the computed wait.** [GGG-EMAIL — Confirmed]
 From the N11 quote: "To be safe you'd have to add 5 more seconds rather
 than 2." The current client adds bucket + 1s
 (`TIMING_BUCKET_BUFFER_SECS`).
+The advice is GGG's word and stands as that. Real traffic since does
+not show the need for it (N62): no hit was counted for longer than its
+period. Whether the advice was a round margin or describes a case the
+data did not meet is open, and is a question for GGG (N14).
 
 **N14. Bucket resolutions can only be learned by asking GGG support per
 policy; there is no protocol mechanism.** [GGG-EMAIL — Confirmed]
@@ -524,6 +528,10 @@ those exact boundary semantics. (Both added conventions transcribed
 August 15, 2026, repairing the spike's final-audit finding SD-R8-F19;
 the §7.4 band tables are sensitive to the expiry convention by ±1 ms
 at their edges, while N13's one-second buffer dwarfs the slop.)
+Upgraded December 8, 2026: real traffic refutes the round-up reading
+on the safe side (N62). The server counts a hit from its bucket's
+start, so this model keeps each hit one bucket longer than the server
+does.
 
 **N32. Reprioritization is cheap in the rate-limit-core actor shape and
 was not cheap in the superseded C++ coroutine/facade shape; the R7/D6
@@ -1131,6 +1139,35 @@ two `POESESSID`s, `www.` reads the first. `acquisition-qt` #511
 (the diagnosis, its closing comment) and #512 (the fix); the daemon's
 answer is C205.
 
+**N62. A hit is counted from the start of the bucket it arrived in, on
+a grid fixed to UTC, so it is never counted for longer than its
+window's period.** [OBSERVED — High for `stash-request-limit`'s 10 s
+window and `character-request-limit`'s 300 s window; open for
+`stash-request-limit`'s 300 s window; 11,616 distinct requests of the
+C++ app and the Rust daemon, 13 August to 8 December 2026] In a 10 s
+window of 5 s buckets (N12) a hit is counted from the start of its
+bucket, a multiple of 5 s of UTC, until 10 s after that start: for
+between 5 and 10 s. In a 300 s window of 60 s buckets it is counted
+from the start of its UTC minute: for between 240 and 300 s. This one
+reading explains every one of 10,593 `stash-request-limit` reports and
+426 `character-request-limit` reports. A hit rounded up to its
+bucket's end (N31's model choice, a life of 10 to 15 s) is refuted by
+several hundred reports at every grid, and an exact sliding window by
+about a hundred; both fail by reporting fewer hits than the reading
+requires, which no other client's traffic can explain. Six two-hour
+slices of one eleven-hour run each fix the same grid, and August
+agrees with November. The stash policy's 300 s window fits this
+reading and a sliding window alike: no request in the data fell where
+they differ. In the same data: a request answered 400 is counted
+(N60's ninety each stepped the count); a HEAD on a stash route is not;
+two leagues' stash requests share one counter (N6); no answer was a
+429 or carried a restriction or a `Retry-After`; no report was above
+its limit. What this leaves unexplained is N13 and N15: against this
+reading a wait of one period after a hit's arrival is enough, and why
+two more seconds were not enough before the buckets were known is not
+known. Record: `audits/lanes-2026-12/rust/README.md` ("Replay") and
+`audits/lanes-2026-12/fit-check.txt`, at b888079e.
+
 ## Open questions
 
 - **Q1. HEAD sanction verbatim. RESOLVED July 18, 2026** — Tom
@@ -1187,6 +1224,8 @@ answer is C205.
   conditions? (Instrumented sessions, especially at saturation on the
   many-tab account.) First data point (July 18, 2026): a full
   24-minute saturated refresh, zero violations.
+  Second (December 8, 2026): 11,616 requests of both clients over
+  four months, no 429 and no report above its limit (N62).
 - **Q6. What does the reported state reflect at response time?
   LARGELY RESOLVED July 18, 2026** (N25): post-increment, 1:1 with
   requests, no backwards jumps, clean reset after the padded wait.
