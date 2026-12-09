@@ -1,0 +1,3 @@
+command: search --padding report-only:0 --policy syn-9-10-1-60 --routes 1 --foreign 0 --flag 0 --depth 12 --threads 2 --out results/r4/B0-floor-flagged-d12.txt
+depth 12, phases [[-250, -250], [0, 0], [250, 250]], nodes 21908048, 10.4 s
+no window over its limit in any class within these bounds

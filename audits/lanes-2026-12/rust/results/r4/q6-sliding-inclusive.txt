@@ -1,0 +1,86 @@
+Q6 (round 3): completions per rule, min..max over skews [-250, 0, 250] ms x 20 start offsets in the longest bucket. server SlidingInclusive (fitted buckets: 5 s first window, 60 s later). arrival 50 ms after start, answer 100 ms, spacing 200 ms.
+columns: first = answered within the longest period from the start; hour = within the first hour; 2nd hour = within the second (sustained); 429s = most in 2 h over the runs; excess = most over the limit per window; 100 = seconds to the 100th answer from a cold start (a refresh of 100 tabs). fallback (round 4, B and B2) false.
+
+stash-request-limit 15:10:60,30:300:300
+  rule                     first        hour    2nd hour     429s   excess       100 (s)
+  Port                        30         300         300        0   [0, 0]        1085.2
+  KnownByStart                30         300         300        0   [0, 0]        1085.2
+  Bucket m=250            30..31    197..202         186   22..25   [1, 1] 1272.3..1799.2
+  Bucket m=500            30..31    193..202         186   22..25   [1, 1] 1273.1..1799.9
+  Bucket m=1000           30..31    186..202         186   22..25   [1, 1] 1274.6..1801.4
+  B m=0                       30         360         330        0   [0, 0]         949.3
+  B m=100                     30         360         330        0   [0, 0]         949.9
+  B2 m=0                      30         186         186        0   [0, 0]        1801.9
+  B2 m=100                    30         186         186        0   [0, 0]        1802.5
+  GreedyKnown                 30         360         360        0   [0, 0]         901.9
+  GreedyServerOnly            30         360         360        0   [0, 0]         900.1
+
+stash-list-request-limit 10:15:60,30:60:300
+  rule                     first        hour    2nd hour     429s   excess       100 (s)
+  Port                        30         900         900        0   [0, 0]         365.2
+  KnownByStart                30         660         660        0   [0, 0]         497.2
+  Bucket m=250            11..21    529..538         528       96   [1, 0]  616.1..675.0
+  Bucket m=500            11..21    528..538         528       96   [1, 0]  616.9..675.7
+  Bucket m=1000           11..21    528..538         528       96   [1, 0]  618.4..677.2
+  B m=0                       30        1140        1130        0   [0, 0]         289.0
+  B m=100                     30        1140        1110        0   [0, 0]         289.9
+  B2 m=0                      22        1319        1309        0   [0, 0]         271.9
+  B2 m=100                    22        1308        1299        0   [0, 0]         273.7
+  GreedyKnown                 30        1800        1800        0   [0, 0]         181.9
+  GreedyServerOnly            30        1800        1800        0   [0, 0]         180.1
+
+character-request-limit 5:10:60,30:300:300
+  rule                     first        hour    2nd hour     429s   excess       100 (s)
+  Port                        30         300         300        0   [0, 0]        1100.3
+  KnownByStart                30         300         300        0   [0, 0]        1100.3
+  Bucket m=250                30    300..310         300  99..100   [1, 0] 1081.2..1166.5
+  Bucket m=500                30    300..310         300  99..100   [1, 0] 1081.4..1167.3
+  Bucket m=1000               30    300..310         300  99..100   [1, 0] 1081.9..1174.8
+  B m=0                       30         325         305        0   [0, 0]        1078.0
+  B m=100                     30         320         310        0   [0, 0]        1079.9
+  B2 m=0                      30         330         330        0   [0, 0]        1102.4
+  B2 m=100                    30         330         303        0   [0, 0]        1104.7
+  GreedyKnown                 30         360         360        0   [0, 0]         910.9
+  GreedyServerOnly            30         360         360        0   [0, 0]         910.1
+
+character-list-request-limit 2:10:60,5:300:300
+  rule                     first        hour    2nd hour     429s   excess       100 (s)
+  Port                         5          50          50        0   [0, 0]        6893.2
+  KnownByStart                 5          50          50        0   [0, 0]        6893.2
+  Bucket m=250              5..6      37..39          36   23..25   [1, 1]             -
+  Bucket m=500              5..6      37..39          36   23..25   [1, 1]             -
+  Bucket m=1000             5..6      36..39          36   23..25   [1, 1]             -
+  B m=0                        5          60          55        0   [0, 0]        6114.0
+  B m=100                      5          60          55        0   [0, 0]        6119.9
+  B2 m=0                       5          36          36        0   [0, 0]             -
+  B2 m=100                     5          36          36        0   [0, 0]             -
+  GreedyKnown                  5          60          60        0   [0, 0]        5720.1
+  GreedyServerOnly             5          60          60        0   [0, 0]        5720.1
+
+league-request-limit 5:10:60,10:60:300
+  rule                     first        hour    2nd hour     429s   excess       100 (s)
+  Port                        10         300         300        0   [0, 0]        1106.9
+  KnownByStart                10         265         265        0   [0, 0]        1259.0
+  Bucket m=250             6..11    293..315    306..312  99..103   [1, 1] 1101.0..1326.8
+  Bucket m=500             6..11    293..315    306..312  99..103   [1, 1] 1101.7..1327.5
+  Bucket m=1000            6..11    293..315    306..312  99..103   [1, 1] 1103.2..1335.0
+  B m=0                       10         505         505        0   [0, 0]         658.0
+  B m=100                     10         500         500        0   [0, 0]         659.9
+  B2 m=0                      10         450         440        0   [0, 0]         749.0
+  B2 m=100                    10         450         440        0   [0, 0]         751.9
+  GreedyKnown                 10         600         600        0   [0, 0]         550.9
+  GreedyServerOnly            10         600         600        0   [0, 0]         550.1
+
+token-request-limit 60:30:30
+  rule                     first        hour    2nd hour     429s   excess       100 (s)
+  Port                        60        2400        2356        0      [0]          99.0
+  KnownByStart                60        2100        2100        0      [0]         110.8
+  Bucket m=250            60..61  3660..3719        3660 119..120      [1]    38.1..68.3
+  Bucket m=500            60..61  3660..3719        3660 119..120      [1]    38.1..68.8
+  Bucket m=1000           60..61  3660..3719        3660 119..120      [1]    38.1..69.8
+  B m=0                       60        5160        5160        0      [0]          49.8
+  B m=100                     60        5160        5160        0      [0]          49.9
+  B2 m=0                      60        6661        6660        0      [0]          43.2
+  B2 m=100                    60        6660        6608        0      [0]          43.3
+  GreedyKnown                 60        7200        7200        0      [0]          37.9
+  GreedyServerOnly            60        7200        7200        0      [0]          30.1

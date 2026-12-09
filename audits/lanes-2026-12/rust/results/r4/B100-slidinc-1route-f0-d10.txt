@@ -1,0 +1,3 @@
+command: search --padding report-only:100 --policy syn-2-10 --routes 1 --foreign 0 --depth 10 --expiry sliding-inclusive --threads 2 --out results/r4/B100-slidinc-1route-f0-d10.txt
+depth 10, phases [[-250], [0], [250]], nodes 1603967, 0.7 s
+no window over its limit in any class within these bounds

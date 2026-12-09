@@ -233,3 +233,40 @@ proptest! {
         check(&cfg, &phase, &choices)?;
     }
 }
+
+// Round 4: rule B ("report-only") and rule B2 ("one period after arrival,
+// own history"), m = 0, under the fitted server and under an exact sliding
+// window, with the client's clock skewed (neither rule reads the grid).
+fn round4(mut c: Config, p: Padding) -> Config {
+    c.padding = p;
+    c.reading = CountReading::InFlightToo;
+    c
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: cases(), max_shrink_iters: 200_000, ..ProptestConfig::default() })]
+
+    #[test]
+    fn rule_b_m0_never_over((pol, routes, flagged, phase, choices) in skewed()) {
+        check(&round4(base(pol, routes, flagged), Padding::ReportOnly { m: 0, pen: false }), &phase, &choices)?;
+    }
+
+    #[test]
+    fn rule_b_m0_sliding_never_over((pol, routes, flagged, phase, choices) in skewed()) {
+        let mut cfg = round4(base(pol, routes, flagged), Padding::ReportOnly { m: 0, pen: false });
+        cfg.expiry = lanes_model::server::Expiry::Sliding;
+        check(&cfg, &phase, &choices)?;
+    }
+
+    #[test]
+    fn rule_b2_m0_never_over((pol, routes, flagged, phase, choices) in skewed()) {
+        check(&round4(base(pol, routes, flagged), Padding::Arrival { m: 0, pen: false }), &phase, &choices)?;
+    }
+
+    #[test]
+    fn rule_b2_m0_sliding_never_over((pol, routes, flagged, phase, choices) in skewed()) {
+        let mut cfg = round4(base(pol, routes, flagged), Padding::Arrival { m: 0, pen: false });
+        cfg.expiry = lanes_model::server::Expiry::Sliding;
+        check(&cfg, &phase, &choices)?;
+    }
+}

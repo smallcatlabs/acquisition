@@ -1,0 +1,20 @@
+command: search --padding report-only:0 --policy syn-1-10 --routes 1 --foreign 1 --no-inflight --depth 10 --threads 2 --out results/r4/q5-B-no-inflight.txt
+depth 10, phases [[-250], [0], [250]], nodes 15935910, 6.0 s
+
+== UnseenForeign: shortest 4 events (excess 1), largest excess within depth 1
+events: F,S0,R02,S0
+policy syn-1-10 1:10:60 | phase [250] | routes 1 flagged [false] | in-flight guard false | unreached wait 60000 | buffer 1000 | spacing 200 | reading InFlightToo | padding ReportOnly { m: 0, pen: false } | expiry Floor | 429s counted true | ladder true | uncounted 503 offered false
+t=      0 foreign hit
+t=      0 start  #0 R0 Head, arrives now (lane Own(0))  [server counts [1], status 200]
+t=      0 answer #0 NoReport2xx: status 200 hits [1] restricted [0]
+t=    200 start  #1 R0 Get, arrives now (lane Own(0))  [server counts [2], status 429]
+          !! UnseenForeign window 0 (1:10s): own on lane 1, own this lifetime 1, own all 1, foreign known 0, total 2 > max 1 (excess 1)
+
+== Over: shortest 4 events (excess 1), largest excess within depth 1
+events: S0d,L0,S0,S0
+policy syn-1-10 1:10:60 | phase [250] | routes 1 flagged [false] | in-flight guard false | unreached wait 60000 | buffer 1000 | spacing 200 | reading InFlightToo | padding ReportOnly { m: 0, pen: false } | expiry Floor | 429s counted true | ladder true | uncounted 503 offered false
+t=      0 start  #0 R0 Head, arrives later (lane Own(0))
+t=  60000 lost   #0 (deadline)
+t=  60000 start  #1 R0 Get, arrives now (lane Own(0))  [server counts [1], status 200]
+t=  60200 start  #2 R0 Get, arrives now (lane Own(0))  [server counts [2], status 429]
+          !! Over window 0 (1:10s): own on lane 2, own this lifetime 2, own all 2, foreign known 0, total 2 > max 1 (excess 1)

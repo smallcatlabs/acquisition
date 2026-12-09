@@ -31,6 +31,10 @@ pub enum Strategy {
     KnownByStart,
     /// (c) Bucket arithmetic with margin `m` ms, rule 1's restated count.
     Bucket(Ms),
+    /// Round 4, rule B ("report-only") with margin `m`.
+    ReportOnly(Ms),
+    /// Round 4, rule B2 (one period after arrival, own history) with `m`.
+    Arrival(Ms),
     /// (d) The earliest send the server would accept, knowing the server's
     /// state exactly (grid, skew, every arrival), under the spacing and one
     /// send in flight: the most any safe rule can complete under these
@@ -41,12 +45,16 @@ pub enum Strategy {
     GreedyServerOnly,
 }
 
-pub const ALL: [Strategy; 7] = [
+pub const ALL: [Strategy; 11] = [
     Strategy::Port,
     Strategy::KnownByStart,
     Strategy::Bucket(250),
     Strategy::Bucket(500),
     Strategy::Bucket(1000),
+    Strategy::ReportOnly(0),
+    Strategy::ReportOnly(100),
+    Strategy::Arrival(0),
+    Strategy::Arrival(100),
     Strategy::GreedyKnown,
     Strategy::GreedyServerOnly,
 ];
@@ -71,22 +79,37 @@ pub struct Run {
     pub over_until_ac: u32,
     /// Sends answered 429 before the first (b) trip.
     pub over_before_b: u32,
+    /// When the 100th answer came, from the start (a refresh of 100 tabs).
+    pub t100: Option<Ms>,
 }
 
 pub fn simulate(p: &PolicyDef, s: Strategy, skew: Ms, offset: Ms, expiry: Expiry) -> Run {
-    simulate_with(p, s, skew, offset, expiry, None)
+    simulate_with(p, s, skew, offset, expiry, None, false)
 }
 
 /// `simulate` against a server with these bucket sizes (a wrong grid).
-pub fn simulate_with(p: &PolicyDef, s: Strategy, skew: Ms, offset: Ms, expiry: Expiry, buckets: Option<Vec<Ms>>) -> Run {
+pub fn simulate_with(
+    p: &PolicyDef,
+    s: Strategy,
+    skew: Ms,
+    offset: Ms,
+    expiry: Expiry,
+    buckets: Option<Vec<Ms>>,
+    fallback: bool,
+) -> Run {
     let horizon: Ms = 7_200_000;
     let first_window = p.windows.iter().map(|w| w.period).max().unwrap();
     let n = p.windows.len();
     let mut srv = Server::new(p.clone(), vec![skew; n], expiry);
     srv.buckets = buckets;
     let mut run = Run { max_excess: vec![0; n], ..Run::default() };
-    let record = |answered: Ms, a: &crate::server::ServerAnswer, run: &mut Run| {
+    let mut answers = 0u32;
+    let mut record = |answered: Ms, a: &crate::server::ServerAnswer, run: &mut Run| {
         let rel = answered - offset;
+        answers += 1;
+        if answers == 100 {
+            run.t100 = Some(rel);
+        }
         if rel <= first_window {
             run.done_first_window += 1;
         }
@@ -118,7 +141,7 @@ pub fn simulate_with(p: &PolicyDef, s: Strategy, skew: Ms, offset: Ms, expiry: E
                     if srv.count_where(w, a, |_| true) >= win.max {
                         let first_leave =
                             srv.hits.iter().filter(|h| srv.counted_at(w, h, a)).map(|h| srv.expiry_of(w, h.t)).min().unwrap();
-                        let leave = if srv.expiry == Expiry::Inclusive { first_leave + 1 } else { first_leave };
+                        let leave = if matches!(srv.expiry, Expiry::Inclusive | Expiry::SlidingInclusive) { first_leave + 1 } else { first_leave };
                         wait = Some(wait.map_or(leave, |x: Ms| x.max(leave)));
                     }
                 }
@@ -142,6 +165,8 @@ pub fn simulate_with(p: &PolicyDef, s: Strategy, skew: Ms, offset: Ms, expiry: E
         Strategy::Port => (Padding::Port, CountReading::Literal),
         Strategy::KnownByStart => (Padding::KnownByStart, CountReading::InFlightToo),
         Strategy::Bucket(m) => (Padding::Bucket(m), CountReading::InFlightToo),
+        Strategy::ReportOnly(m) => (Padding::ReportOnly { m, pen: false }, CountReading::InFlightToo),
+        Strategy::Arrival(m) => (Padding::Arrival { m, pen: false }, CountReading::InFlightToo),
         _ => unreachable!(),
     };
     let mut report =
@@ -150,8 +175,10 @@ pub fn simulate_with(p: &PolicyDef, s: Strategy, skew: Ms, offset: Ms, expiry: E
         vec![SendView { id: 0, start: offset - LATENCY, end: Some(offset), counted: false, ok2xx: true }];
     let mut last_start: Option<Ms> = None;
     let mut now: Ms = offset;
+    let mut pen = false;
     loop {
-        let count = lane::count_deadline(p, &report, &sends, reading, BUFFER, padding);
+        let pad = if fallback && pen { padding.penalized() } else { padding };
+        let count = lane::count_deadline(p, &report, &sends, reading, BUFFER, pad);
         let t = [Some(now), count, last_start.map(|x| x + SPACING)].into_iter().flatten().max().unwrap();
         if t - offset >= horizon {
             break;
@@ -163,6 +190,7 @@ pub fn simulate_with(p: &PolicyDef, s: Strategy, skew: Ms, offset: Ms, expiry: E
             eprintln!("start {t:>8} hits {:?} status {} (count term was {:?})", a.hits, a.status, count);
         }
         record(end, &a, &mut run);
+        pen |= a.status == 429;
         sends.push(SendView { id, start: t, end: Some(end), counted: true, ok2xx: a.status == 200 });
         let m = if let Padding::Bucket(m) = padding { m } else { 250 };
         let d = crate::surprise::detect(p, sends.last().unwrap(), true, a.status, &a.hits, &a.restricted, &sends, m);

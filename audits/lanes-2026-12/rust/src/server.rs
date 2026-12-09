@@ -24,6 +24,9 @@ pub enum Expiry {
     /// mock's reading; refuted by the real journals, kept to price a wrong
     /// grid).
     Sliding,
+    /// The sliding window with an inclusive end: a hit still counts at
+    /// exactly `arrival + period`.
+    SlidingInclusive,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -89,7 +92,7 @@ impl Server {
             return v[w];
         }
         match self.expiry {
-            Expiry::Floor | Expiry::Sliding => self.policy.fitted_bucket(w),
+            Expiry::Floor | Expiry::Sliding | Expiry::SlidingInclusive => self.policy.fitted_bucket(w),
             Expiry::Exclusive | Expiry::Inclusive => self.policy.bucket(w),
         }
     }
@@ -109,7 +112,7 @@ impl Server {
     pub fn expiry_of(&self, w: usize, t: Ms) -> Ms {
         let p = self.policy.windows[w].period;
         match self.expiry {
-            Expiry::Sliding => t + p,
+            Expiry::Sliding | Expiry::SlidingInclusive => t + p,
             Expiry::Floor => self.bucket_end(w, t) - self.bucket(w) + p,
             Expiry::Exclusive | Expiry::Inclusive => self.bucket_end(w, t) + p,
         }
@@ -119,7 +122,7 @@ impl Server {
         let e = self.expiry_of(w, h.t);
         match self.expiry {
             Expiry::Exclusive | Expiry::Floor | Expiry::Sliding => e > t,
-            Expiry::Inclusive => e >= t,
+            Expiry::Inclusive | Expiry::SlidingInclusive => e >= t,
         }
     }
 

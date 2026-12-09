@@ -9,6 +9,181 @@ of question 5 (which guards are needed) and question 6 (Tightness) of
 
 Not read: `audits/lanes-2026-12/PREDICTIONS.md`.
 
+## Round 4: two rules that need no grid and no clock agreement
+
+**What both rules rest on.** Under the fitted server and under an exact
+sliding window, no hit is counted longer than one period after it
+arrived; only the refuted rounding-up reading keeps one longer. Every
+hit a report counts had arrived by the time the client received the
+report, on the client's own monotonic clock.
+
+**Rule B, report-only** (`Padding::ReportOnly { m, pen }`,
+`--padding report-only:<m>`).
+- Per window, the lane holds the held report's count `c` under rule 1's
+  restated count, and `T`, the report's receipt moved to the end of
+  every added send that has ended.
+- The window counts `c` until `T + P + m`. From then on it counts only
+  the added sends not yet answered.
+
+**Rule B2** (`Padding::Arrival { m, pen }`, `--padding arrival:<m>`).
+- `KnownByStart` with its `P - b` cut, and the deadline `+ P + m` in
+  place of `+ P + b + buffer`. The cut uses the fitted bucket size,
+  never its phase.
+
+**The fallback** (`--fallback`; `pen` above). A lane that draws a 429
+adds `b + 1 s` to every wait for the rest of the lifetime. `b` is the
+fitted bucket.
+
+Results are in `results/r4/`; the batch is `run_r4.sh`.
+
+### Q6 with B and B2 (`results/r4/q6-floor.txt`, the fitted server)
+
+Each cell is first window / first hour / second hour; "100 tabs" is the
+seconds to the 100th answer from a cold start. 60 runs per cell: 3
+skews x 20 start offsets.
+
+| Policy | (a) ported | (b) KnownByStart | (c) bucket m=250 | **B m=0** | **B m=100** | B2 m=0 | B2 m=100 | (d) the most |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **stash** | 30 / 300 / 300 | 30 / 300 / 300 | 30..60 / 360..390 / 360 | **30 / 360 / 330** | 30 / 360 / 330 | 30 / 255..360 / 213..360 | 30 / 270..360 / 270..360 | 30..60 / 360..390 / 360 |
+| stash: 100 tabs | 1085 s | 1085 s | 845..902 s | **949 s** | 950 s | 902..1203 s | 903..1203 s | 845..902 s |
+| stash-list | 30 / 940..970 / 940..970 | 30 / 810..840 / 790..840 | 30..50 / 1800..1820 / 1800 | 30..40 / 1316..1331 / 1310..1325 | 30..40 / 1311..1329 / 1305..1320 | 29..40 / 1350..1420 / 1373..1397 | 30..40 / 1410..1423 / 1410 | 1800 |
+| **character** | 30 / 300 / 300 | 30 / 300 / 300 | 30..45 / 360..375 / 360 | **30 / 325 / 305** | 30 / 320 / 310 | 30 / 210..360 / 210..360 | 30 / 210..360 / 210..360 | 360 |
+| character: 100 tabs | 1100 s | 1100 s | 863..911 s | 1078 s | 1080 s | 911..1271 s | 912..1253 s | 863..911 s |
+| character-list | 5 / 50 / 50 | 5 / 50 / 50 | 5..10 / 60..65 / 60 | 5 / 60 / 55 | 5 / 60 / 55 | 5 / 42..60 / 42..60 | 5 / 42..60 / 42..60 | 60 |
+| league | 10..15 / 300..314 / 300..309 | 10..15 / 295..324 / 293..323 | 10..20 / 600..610 / 600 | 10..19 / 538..552 / 531..536 | 10..19 / 500..549 / 500..525 | 10..16 / 542..556 / 533..551 | 10..15 / 541..566 / 549..564 | 600 |
+| token | 60 / 2400 / 2356 | 60 / 2100 / 2100 | 60..73 / 6639..7209 / 6640..7200 | 60 / 5160 / 5160 | 60 / 5160 / 5160 | 60 / 7105..7140 / 7087..7140 | 60 / 7171 / 7169 | 7200 |
+
+**B on stash averages about 342 an hour,** as the hand estimate said:
+30 sends per 315.8 s cycle, which is made of:
+- 15 sends at the 200 ms spacing (2.9 s);
+- the short window's wait, `T + 10 s`;
+- 15 more sends (2.8 s);
+- then `T + 300 s` from the 30th receipt.
+
+The hour counts read 360 and 330 only because whole bursts fall into
+whole hours (two hours: 690). On character, B averages about 315 (six
+bursts of 5 with 10 s waits), against 300 for (a) and (b).
+
+**B2 is uneven.** Its `P - b` cut leaves the oldest hits of a burst
+unnamed, and they are dated at the last receipt. At some start
+offsets that stretches a cycle (stash 213 an hour). It beats B only on
+the token and stash-list.
+
+**100 stash tabs from a cold start:**
+
+| Rule | Time |
+| --- | --- |
+| (a) ported | 18.1 min |
+| **B** | **15.8 min** |
+| (c) bucket arithmetic | 14.1..15.0 min |
+| B2 | 15.0..20.0 min |
+
+### Q1 for B and B2
+
+**Never over beyond the admitted classes, under the fitted and the
+sliding server, with m = 0.**
+
+| Run | B m=0 | B2 m=0 |
+| --- | --- | --- |
+| syn-2-10, 1 route, 2 foreign hits, depth 11, fitted | only `UnseenForeign` | only `UnseenForeign` |
+| the same, sliding | only `UnseenForeign` | only `UnseenForeign` |
+| syn-1-10, 2 routes, 1 foreign hit, depth 10, fitted | `UnseenForeign`, `Unshared` | the same |
+| the same, sliding | `UnseenForeign`, `Unshared` | the same |
+| syn-9-10-1-60, a route that takes no HEAD, depth 12 | nothing | nothing |
+| property, 50,000 cases, fitted / sliding | pass / pass | pass / pass |
+
+**The #504 sequence** (`S0,R0r,S0,R1r,T5136,T10137,F,S0,R2r,S0`,
+fitted server).
+- B and B2 send #3 at 20,137 ms with m = 0 (20,237 with m = 100). The
+  server counts 1: the report's receipt was 10,137.
+- On the sliding server the sequence's own #2 meets a 429. Send #1's hit
+  is still in the window at 10,137, so with the foreign hit that is
+  `UnseenForeign`, which the design admits. The sequence was timed for
+  the floored server.
+
+### Rounding up: the cost, with and without the fallback
+
+Server: `--expiry exclusive`, the old S3 model with its sizes;
+`results/r4/q6-exclusive*.txt`. Each cell is 429s in 2 h.
+
+| Policy | B m=0 | B m=0, fallback | B2 m=0 | B2 m=0, fallback |
+| --- | --- | --- | --- | --- |
+| stash | 2..9 | **1** | 22..24 | **1** |
+| stash-list | 27..38 | **1** | 90..96 | **1** |
+| character | 17..61 | **1** | 85..97 | **1** |
+| character-list | 11..14 | **1** | 22..24 | **1** |
+| league | 7..31 | **1** | 31..61 | **1** |
+| token | 80..81 | 60..61 | 120 | 99..106 |
+
+- **Before each 429: 1 hit over per window** (2 on the token). The first
+  over is at depth 7 in the exhaustive search: `S0d,L0,S0,R1r,S0,R2r,S0`.
+- **Without the fallback the over recurs.** For B, intermittently (2..9
+  times in 2 h on stash, about 22 cycles). For B2, nearly every cycle.
+- **With the fallback: one over per lane per lifetime**, on every policy
+  but the token.
+  - The token's exception is the model, not the rule. Old S3 gives the
+    token a 60 s bucket; the fallback adds the fitted 5 s.
+  - Against a rounding-up server with 5 s buckets
+    (`--fitted-sizes`), B never goes over at all on the token, and B2
+    goes over once.
+  - So the fallback should add the daemon's `bucket_for_policy` size
+    (60 s for the token), not the fitted one.
+- **Rate with the fallback** under rounding up: stash 226..300 (B),
+  character 240..250.
+
+### Q5 for B
+
+| Guard | Result |
+| --- | --- |
+| one send in flight per lane | **needed**: `S0d,L0,S0,S0` (syn-1-10) |
+| the unreached wait | **needed, and 60 s suffices**: 60,000 none at depth 12; 59,999 over with `S0,R02,S0`; removed, `S0,R02,S0,R12,S0` |
+| the 200 ms spacing | not needed (depth 11, 1 route, 1 foreign hit) |
+| the margin m, under an inclusive-expiry sliding server | **m = 0 breaks** |
+
+The m = 0 witness is `S0d,L0,S0d,T60249,A1,R1r,S0,R2r,S0`. A send
+arrives and is answered at the same instant, 60,249, and the next goes
+at exactly `T + P` = 70,249, where an inclusive window still counts it.
+- m = 100 ms: none at depth 10.
+- B2 is the same: m = 0 breaks (`S0d,L0,S0,R1r,S0,R2r,S0`), m = 100
+  none.
+- Any m of 1 ms or more closes this in the model; 100 ms also covers a
+  real arrival and receipt being a few milliseconds apart.
+
+### The mock
+
+B and B2 are safe on the mock's exact sliding window (above), so for
+them the daemon's tests and GGG agree. That is unlike bucket
+arithmetic, which goes over on the mock.
+
+The mock understates B's rate where 60 s windows are involved:
+stash-list 1130..1140 an hour on the mock against 1310..1331.
+
+### The concept count
+
+Read off this crate's implementation (`src/lane.rs`, `src/pad.rs`).
+
+| Rule | What a lane holds | What it must know of the server | Branches in "when may I send" |
+| --- | --- | --- | --- |
+| (a) ported | the held report (counts, restriction), its `as_of`, every own hit's exchange end | period; a bucket size per window (the daemon's table); the 1 s buffer | 5: restricted; saturated; the `known` cut; enough known; else the fallback |
+| (b) KnownByStart | the held report and its request (id, start, receipt); every own send's start, end and 2xx | period; a bucket size; the buffer | 9: restricted; saturated; 5 conditions naming an own hit; the clamp; an added send in flight |
+| (c) bucket arithmetic | as (b) | period; the fitted bucket size; **the grid's phase (UTC); the clock within m of GGG's** | 9, as (b), plus three bucket functions |
+| **B** | **the held report's counts, `T`, and how many added sends are unanswered** | **the period** (and m) | **3: restricted; saturated; room for the unanswered after `T + P`** |
+| B2 | as (b) | period; the fitted bucket size (for the cut); m | 9, as (b) |
+
+Every rule also has rule 1's restated count, which picks the added
+sends: two conditions, three for the restated reading.
+
+### What round 4 did not check
+
+- B with m = 100 under the fitted and the sliding server was run only
+  in the Q6 loop: no exhaustive search, no property.
+- The fallback was not searched exhaustively: the search stops at the
+  first over, so overs per lifetime come from the 2-hour loop.
+- Restarts (F4).
+- B's behaviour with foreign hits in the Q6 loop.
+- Skew is irrelevant to B by construction: its times are all local.
+  The properties still draw a skew.
+
 ## Round 3: the fitted server, bucket arithmetic, surprises
 
 **What round 3 changes.** The server this section describes is now the
@@ -378,6 +553,7 @@ The mock slides exactly (`Expiry::Sliding`).
 | `src/surprise.rs` | round 3: the surprise detectors (a), (b), (c) |
 | `replay/surprise.py` | round 3: detectors (b) and (c) over the real journals |
 | `run_r3.sh` | round 3's search batch (one search at a time, 2 threads) |
+| `run_r4.sh` | round 4's search batch: rules B and B2 |
 | `src/bin/lanes.rs` | the CLI: `search`, `random`, `replay`, `q6`, `q6-one`, `surprise` |
 | `tests/props.rs` | proptest properties |
 | `run_suite.sh` | every search result in `results/` |

@@ -88,6 +88,9 @@ pub struct Config {
     pub uncounted_503: bool,
     /// Rule 4 in force (off: closures are never opened).
     pub ladder: bool,
+    /// Round 4's fallback: a lane that draws a 429 pads every wait by
+    /// `b + 1 s` for the rest of the lifetime (rules B and B2 only).
+    pub fallback: bool,
     /// Record `IntoRestriction`.
     pub watch_restriction: bool,
     /// Round 3: run the surprise detectors at every report (they only
@@ -126,6 +129,7 @@ impl Config {
             ladder: true,
             watch_restriction: false,
             watch_surprise: false,
+            fallback: false,
             server_buckets: None,
             max_foreign: 1,
             max_restarts: 0,
@@ -176,6 +180,8 @@ pub struct LaneSt {
     /// oracle: the server's arrival order of the held report's request.
     pub held_seq: Option<u32>,
     pub run: u32,
+    /// Round 4's fallback: a 429 came back on this lane in this lifetime.
+    pub penalized: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -290,7 +296,7 @@ impl World {
         if let Some(i) = self.client.lanes.iter().position(|l| l.key == key) {
             return &mut self.client.lanes[i];
         }
-        self.client.lanes.push(LaneSt { key, report: None, held_seq: None, run: 0 });
+        self.client.lanes.push(LaneSt { key, report: None, held_seq: None, run: 0, penalized: false });
         self.client.lanes.sort_by_key(|l| l.key);
         let i = self.client.lanes.iter().position(|l| l.key == key).unwrap();
         &mut self.client.lanes[i]
@@ -333,8 +339,9 @@ impl World {
             .lane_sends(key)
             .any(|s| s.route == r && s.method == Method::Head && s.end.is_none());
         let lane = self.lane(key);
+        let padding = if cfg.fallback && lane.is_some_and(|l| l.penalized) { cfg.padding.penalized() } else { cfg.padding };
         let count = lane.and_then(|l| l.report.as_ref()).and_then(|rep| {
-            lane::count_deadline(&cfg.policy, rep, &views, cfg.reading, cfg.buffer, cfg.padding)
+            lane::count_deadline(&cfg.policy, rep, &views, cfg.reading, cfg.buffer, padding)
         });
         let reached = lane.is_some_and(|l| l.report.is_some());
         let unreached = if reached || cfg.unreached_wait == 0 {
@@ -709,6 +716,9 @@ impl World {
                 }
             }
             let lane = self.lane_mut(LaneKey::Pol);
+            if rep.status == 429 {
+                lane.penalized = true;
+            }
             if lane::accepts(lane.report.as_ref(), id as u64) {
                 lane.report = Some(HeldReport {
                     req: id as u64,

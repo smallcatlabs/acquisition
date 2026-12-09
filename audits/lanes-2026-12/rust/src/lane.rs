@@ -122,6 +122,33 @@ pub enum Padding {
     /// client can prove is under the limit. Rule 1's restated count; no
     /// buffer (the margin replaces it).
     Bucket(Ms),
+    /// Round 4, rule B ("report-only"): per window, the held report's
+    /// count `c` (rule 1's restated count: plus every send added to it)
+    /// and `T`, its receipt moved to the end of every added send that has
+    /// ended. A window counts `c` until `T + P + m` and, from then on, only
+    /// the added sends not yet answered. No history of own hits, no grid,
+    /// no clock agreement: everything a report counts had arrived by its
+    /// receipt, and no reading the data allow keeps a hit longer than `P`
+    /// after its arrival. `pen`: the round-up fallback (every wait
+    /// `+ b + 1 s`) after a 429 the count did not predict.
+    ReportOnly { m: Ms, pen: bool },
+    /// Round 4, rule B2: `KnownByStart` (the `P - b` cut kept) with the
+    /// deadline `+ P + m` in place of `+ P + b + buffer`: an own hit is
+    /// gone one period after its exchange ended, the report's other hits
+    /// one period after its receipt. Needs the bucket's size (for the cut),
+    /// not its phase. `pen` as for `ReportOnly`.
+    Arrival { m: Ms, pen: bool },
+}
+
+impl Padding {
+    /// The same rule with the round-up fallback switched on.
+    pub fn penalized(self) -> Padding {
+        match self {
+            Padding::ReportOnly { m, .. } => Padding::ReportOnly { m, pen: true },
+            Padding::Arrival { m, .. } => Padding::Arrival { m, pen: true },
+            p => p,
+        }
+    }
 }
 
 /// The lane's count term: when the padding lets the next send start, or
@@ -135,7 +162,13 @@ pub fn count_deadline(
     padding: Padding,
 ) -> Option<Ms> {
     if padding == Padding::KnownByStart {
-        return count_deadline_by_start(policy, report, sends, reading, buffer);
+        return count_deadline_by_start(policy, report, sends, reading, false, |b| b + buffer);
+    }
+    if let Padding::Arrival { m, pen } = padding {
+        return count_deadline_by_start(policy, report, sends, reading, true, |b| if pen { m + b + 1_000 } else { m });
+    }
+    if let Padding::ReportOnly { m, pen } = padding {
+        return count_deadline_report_only(policy, report, sends, reading, m, pen);
     }
     if let Padding::Bucket(m) = padding {
         return count_deadline_buckets(policy, report, sends, reading, m);
@@ -156,22 +189,56 @@ pub fn count_deadline(
     next_safe_send(&views, &history(sends), as_of, buffer)
 }
 
+/// Rule B: two branches per window (under the max: now; else the period
+/// after `T`, if the unanswered sends then leave room) and the restriction.
+fn count_deadline_report_only(
+    policy: &PolicyDef,
+    report: &HeldReport,
+    sends: &[SendView],
+    reading: CountReading,
+    m: Ms,
+    pen: bool,
+) -> Option<Ms> {
+    let (hits, as_of) = count(report, sends, reading);
+    let unanswered = added(report, sends, reading).filter(|s| s.end.is_none()).count() as u32;
+    let mut next: Option<Ms> = None;
+    for (i, w) in policy.windows.iter().enumerate() {
+        let extra = if pen { m + policy.fitted_bucket(i) + 1_000 } else { m };
+        let restricted = report.restricted.get(i).copied().unwrap_or(0);
+        let r = (restricted > 0).then_some(as_of + restricted + extra);
+        let d = if hits[i] >= w.max {
+            // from T + P on, only the unanswered sends are counted
+            Some(if unanswered < w.max { as_of + w.period + extra } else { Ms::MAX / 4 })
+        } else {
+            None
+        };
+        for d in [r, d].into_iter().flatten() {
+            next = Some(next.map_or(d, |n: Ms| n.max(d)));
+        }
+    }
+    next
+}
+
+/// `KnownByStart`, and rule B2 with `extra(b) = m`: the window frees
+/// `P + extra(b)` after the `(len - max)`-th oldest dated hit.
 fn count_deadline_by_start(
     policy: &PolicyDef,
     report: &HeldReport,
     sends: &[SendView],
     reading: CountReading,
-    buffer: Ms,
+    fitted: bool,
+    extra: impl Fn(Ms) -> Ms,
 ) -> Option<Ms> {
     let (hits, as_of) = count(report, sends, reading);
     let added_ids: Vec<u64> = added(report, sends, reading).map(|s| s.id).collect();
     let mut next: Option<Ms> = None;
     for (i, w) in policy.windows.iter().enumerate() {
-        let b = policy.bucket(i);
+        // KnownByStart as ported keeps the daemon's sizes; B2 the fitted ones
+        let b = if fitted { policy.fitted_bucket(i) } else { policy.bucket(i) };
         let restricted = report.restricted.get(i).copied().unwrap_or(0);
         // Both terms, unlike the port, which skips the saturation check
         // while a restriction is reported.
-        let r = (restricted > 0).then_some(as_of + restricted + b + buffer);
+        let r = (restricted > 0).then_some(as_of + restricted + extra(b));
         let d = if hits[i] >= w.max {
             let mut surely: Vec<Ms> = sends
                 .iter()
@@ -198,7 +265,7 @@ fn count_deadline_by_start(
             }
             list.sort_unstable();
             let idx = list.len() - w.max as usize;
-            Some(list[idx] + w.period + b + buffer)
+            Some(list[idx] + w.period + extra(b))
         } else {
             None
         };

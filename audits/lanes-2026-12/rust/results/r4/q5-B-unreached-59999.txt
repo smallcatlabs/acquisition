@@ -1,0 +1,10 @@
+command: search --padding report-only:0 --policy syn-9-10-1-60 --routes 1 --foreign 0 --flag 0 --unreached 59999 --depth 12 --threads 2 --out results/r4/q5-B-unreached-59999.txt
+depth 12, phases [[-250, -250], [0, 0], [250, 250]], nodes 21593357, 10.3 s
+
+== Over: shortest 3 events (excess 1), largest excess within depth 1
+events: S0,R02,S0
+policy syn-9-10-1-60 9:10:60,1:60:60 | phase [0, 0] | routes 1 flagged [true] | in-flight guard true | unreached wait 59999 | buffer 1000 | spacing 200 | reading InFlightToo | padding ReportOnly { m: 0, pen: false } | expiry Floor | 429s counted true | ladder true | uncounted 503 offered false
+t=      0 start  #0 R0 Get, arrives now (lane Own(0))  [server counts [1, 1], status 200]
+t=      0 answer #0 NoReport2xx: status 200 hits [1, 1] restricted [0, 0]
+t=  59999 start  #1 R0 Get, arrives now (lane Own(0))  [server counts [1, 2], status 429]
+          !! Over window 1 (1:60s): own on lane 2, own this lifetime 2, own all 2, foreign known 0, total 2 > max 1 (excess 1)

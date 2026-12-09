@@ -74,11 +74,26 @@ pub fn config_from(args: &[String]) -> Config {
         c.padding = lanes_model::lane::Padding::Bucket(m.parse().unwrap());
         c.reading = CountReading::InFlightToo;
     }
+    // round 4: rule B and rule B2, with margin m (ms), rule 1's restated count
+    if let Some(m) = arg(args, "--padding").and_then(|p| p.strip_prefix("report-only:")) {
+        c.padding = lanes_model::lane::Padding::ReportOnly { m: m.parse().unwrap(), pen: false };
+        c.reading = CountReading::InFlightToo;
+    }
+    if let Some(m) = arg(args, "--padding").and_then(|p| p.strip_prefix("arrival:")) {
+        c.padding = lanes_model::lane::Padding::Arrival { m: m.parse().unwrap(), pen: false };
+        c.reading = CountReading::InFlightToo;
+    }
+    if flag(args, "--fallback") {
+        c.fallback = true;
+    }
     if arg(args, "--expiry") == Some("exclusive") {
         c.expiry = Expiry::Exclusive;
     }
     if arg(args, "--expiry") == Some("sliding") {
         c.expiry = Expiry::Sliding;
+    }
+    if arg(args, "--expiry") == Some("sliding-inclusive") {
+        c.expiry = Expiry::SlidingInclusive;
     }
     if arg(args, "--expiry") == Some("inclusive") {
         c.expiry = Expiry::Inclusive;
@@ -192,8 +207,12 @@ fn main() {
                 Some("sliding") => Expiry::Sliding,
                 Some("exclusive") => Expiry::Exclusive,
                 Some("inclusive") => Expiry::Inclusive,
+                Some("sliding-inclusive") => Expiry::SlidingInclusive,
                 _ => Expiry::Floor,
             };
+            let fallback = flag(&args, "--fallback");
+            // a server with the fitted bucket sizes under any reading (round 4)
+            let fitted_sizes = flag(&args, "--fitted-sizes");
             let only: Option<&str> = arg(&args, "--policy");
             let mut s = String::new();
             writeln!(
@@ -201,7 +220,8 @@ fn main() {
                 "Q6 (round 3): completions per rule, min..max over skews {skews:?} ms x {steps} start offsets in the longest bucket. \
                  server {expiry:?} (fitted buckets: 5 s first window, 60 s later). arrival {} ms after start, answer {} ms, spacing {} ms.\n\
                  columns: first = answered within the longest period from the start; hour = within the first hour; \
-                 2nd hour = within the second (sustained); 429s = most in 2 h over the runs; excess = most over the limit per window.\n",
+                 2nd hour = within the second (sustained); 429s = most in 2 h over the runs; excess = most over the limit per window; \
+                 100 = seconds to the 100th answer from a cold start (a refresh of 100 tabs). fallback (round 4, B and B2) {fallback}.\n",
                 tight::ARRIVAL,
                 tight::LATENCY,
                 tight::SPACING
@@ -213,12 +233,13 @@ fn main() {
                 }
                 let offs = tight::offsets(&p, steps);
                 writeln!(s, "{} {}", p.name, p.spec()).unwrap();
-                writeln!(s, "  {:<18} {:>11} {:>11} {:>11} {:>6} {:>8}", "rule", "first", "hour", "2nd hour", "429s", "excess").unwrap();
+                writeln!(s, "  {:<18} {:>11} {:>11} {:>11} {:>8} {:>8} {:>13}", "rule", "first", "hour", "2nd hour", "429s", "excess", "100 (s)").unwrap();
                 for st in tight::ALL {
                     let mut runs = Vec::new();
                     for &k in &skews {
                         for &o in &offs {
-                            runs.push(tight::simulate(&p, st, k, 1_200_000_000 + o, expiry));
+                            let sizes = fitted_sizes.then(|| (0..p.windows.len()).map(|i| p.fitted_bucket(i)).collect());
+                            runs.push(tight::simulate_with(&p, st, k, 1_200_000_000 + o, expiry, sizes, fallback));
                         }
                     }
                     let mm = |f: &dyn Fn(&tight::Run) -> u32| {
@@ -230,17 +251,28 @@ fn main() {
                         (0..p.windows.len()).map(|w| runs.iter().map(|r| r.max_excess[w]).max().unwrap()).collect();
                     let name = match st {
                         Strategy::Bucket(m) => format!("Bucket m={m}"),
+                        Strategy::ReportOnly(m) => format!("B m={m}"),
+                        Strategy::Arrival(m) => format!("B2 m={m}"),
                         _ => format!("{st:?}"),
+                    };
+                    let t: Vec<Ms> = runs.iter().filter_map(|r| r.t100).collect();
+                    let t100 = if t.len() < runs.len() {
+                        "-".to_string()
+                    } else {
+                        let a = t.iter().min().unwrap();
+                        let b = t.iter().max().unwrap();
+                        if a == b { format!("{:.1}", *a as f64 / 1000.0) } else { format!("{:.1}..{:.1}", *a as f64 / 1000.0, *b as f64 / 1000.0) }
                     };
                     writeln!(
                         s,
-                        "  {:<18} {:>11} {:>11} {:>11} {:>6} {:>8}",
+                        "  {:<18} {:>11} {:>11} {:>11} {:>8} {:>8} {:>13}",
                         name,
                         mm(&|r| r.done_first_window),
                         mm(&|r| r.done_hour),
                         mm(&|r| r.done_second_hour),
-                        runs.iter().map(|r| r.over).max().unwrap(),
-                        format!("{ex:?}")
+                        mm(&|r| r.over),
+                        format!("{ex:?}"),
+                        t100
                     )
                     .unwrap();
                 }
@@ -260,6 +292,8 @@ fn main() {
             let rule = match arg(&args, "--rule").unwrap_or("bucket:250") {
                 "port" => Strategy::Port,
                 "by-start" => Strategy::KnownByStart,
+                x if x.starts_with("report-only:") => Strategy::ReportOnly(x[12..].parse().unwrap()),
+                x if x.starts_with("arrival:") => Strategy::Arrival(x[8..].parse().unwrap()),
                 x => Strategy::Bucket(x.strip_prefix("bucket:").unwrap().parse().unwrap()),
             };
             let mut s = String::new();
@@ -284,7 +318,7 @@ fn main() {
                     let mut runs = Vec::new();
                     for &k in &skews {
                         for &o in &offs {
-                            runs.push(tight::simulate_with(&p, rule, k + shift, 1_200_000_000 + o, e, b.clone()));
+                            runs.push(tight::simulate_with(&p, rule, k + shift, 1_200_000_000 + o, e, b.clone(), false));
                         }
                     }
                     let fa: Vec<u32> = runs.iter().filter_map(|r| r.first_ac.map(|x| x.0)).collect();
@@ -430,6 +464,8 @@ fn main() {
                 "port" => Strategy::Port,
                 "by-start" => Strategy::KnownByStart,
                 "greedy" => Strategy::GreedyKnown,
+                x if x.starts_with("report-only:") => Strategy::ReportOnly(x[12..].parse().unwrap()),
+                x if x.starts_with("arrival:") => Strategy::Arrival(x[8..].parse().unwrap()),
                 x => Strategy::Bucket(x.strip_prefix("bucket:").unwrap().parse().unwrap()),
             };
             let expiry = match arg(&args, "--expiry") {

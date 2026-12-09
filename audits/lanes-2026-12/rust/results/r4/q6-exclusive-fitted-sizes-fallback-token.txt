@@ -1,0 +1,16 @@
+Q6 (round 3): completions per rule, min..max over skews [-250, 0, 250] ms x 20 start offsets in the longest bucket. server Exclusive (fitted buckets: 5 s first window, 60 s later). arrival 50 ms after start, answer 100 ms, spacing 200 ms.
+columns: first = answered within the longest period from the start; hour = within the first hour; 2nd hour = within the second (sustained); 429s = most in 2 h over the runs; excess = most over the limit per window; 100 = seconds to the 100th answer from a cold start (a refresh of 100 tabs). fallback (round 4, B and B2) true.
+
+token-request-limit 60:30:30
+  rule                     first        hour    2nd hour     429s   excess       100 (s)
+  Port                        60        2400        2356        0      [0]          99.0
+  KnownByStart                60        2100        2100        0      [0]         110.8
+  Bucket m=250            60..61  3660..3719        3660 118..120      [1]    43.2..68.8
+  Bucket m=500            60..61  3660..3719        3660 119..120      [1]    43.0..69.5
+  Bucket m=1000           60..61  3660..3719        3660 119..120      [1]    43.5..71.0
+  B m=0                       60        5160        5160        0      [0]          49.8
+  B m=100                     60        5160        5160        0      [0]          49.9
+  B2 m=0                      60        5941        6000        1      [1]          73.9
+  B2 m=100                    60        5941  5951..5981        1      [1]    43.3..74.1
+  GreedyKnown                 60        6180        6180        0      [0]    42.8..42.9
+  GreedyServerOnly            60        6180        6180        0      [0]    30.3..35.0
