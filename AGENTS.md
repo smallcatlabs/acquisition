@@ -45,8 +45,13 @@ what fails if it breaks, and says where nothing does yet.
    `eta_keeps_local_hits_a_lower_reported_count_leaves_out`;
    `acquisition-daemon/src/daemon/tests/harness.rs`,
    `assert_never_over_the_limit`.
-3. **Never retry through a Cloudflare block.** Recognition signatures
-   and the one known incident: ground truth N1–N4, N28. *Pinned:*
+3. **Never retry through a Cloudflare block.** The job a block answers
+   is never sent again, and nothing is sent while the block's closure
+   stands. When it ends, one send goes alone as the trial, and a trial
+   blocked again closes it for twice as long, up to an hour. No person
+   and no verb ends a closure, and it outlives the daemon. Recognition
+   signatures and the one known incident: ground truth N1–N4, N28.
+   *Pinned:*
    `acquisition-daemon/src/daemon/tests/dispatch.rs`,
    `a_cloudflare_block_admits_nothing_and_survives_a_restart` and
    `dispatcher_never_retries_403_or_503`; `.cargo/mutants.toml`, the
