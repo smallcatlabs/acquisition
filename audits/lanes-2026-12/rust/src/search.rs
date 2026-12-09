@@ -115,7 +115,7 @@ impl Dfs<'_> {
                 if self.out.largest.get(&f.class).is_none_or(|(x, xw)| e > *x || (e == *x && xw.events.len() > self.path.len())) {
                     self.out.largest.insert(f.class, (e, wit()));
                 }
-                if f.class == Class::Over {
+                if matches!(f.class, Class::Over | Class::OverBeforeSurprise) {
                     stop = true;
                 }
             }
@@ -176,7 +176,7 @@ pub fn search(cfg: &Config, phases: &[Vec<Ms>], depth: u8, threads: usize, track
                         let wit = Witness { phase: phase.clone(), events: d.path.clone(), finding: Some(f.clone()) };
                         d.out.shortest.entry(f.class).or_insert(wit.clone());
                         d.out.largest.entry(f.class).or_insert((f.excess(), wit));
-                        stop |= f.class == Class::Over;
+                        stop |= matches!(f.class, Class::Over | Class::OverBeforeSurprise);
                     }
                     if !stop && depth > 1 {
                         d.go(&next, depth - 1);

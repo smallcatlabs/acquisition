@@ -1,0 +1,3 @@
+command: search --restated --policy syn-9-10-1-60 --routes 1 --foreign 0 --flag 0 --unreached 60000 --depth 12 --threads 2 --out results/r3/q5-r-unreached-60000.txt
+depth 12, phases [[-250, -250], [0, 0], [250, 250]], nodes 20677786, 10.0 s
+no window over its limit in any class within these bounds

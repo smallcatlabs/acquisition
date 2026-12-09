@@ -10,6 +10,7 @@ pub mod pad;
 pub mod policy;
 pub mod search;
 pub mod server;
+pub mod surprise;
 pub mod tight;
 pub mod when;
 pub mod world;

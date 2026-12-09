@@ -166,3 +166,70 @@ proptest! {
         check(&cfg, &phase, &choices)?;
     }
 }
+
+// Round 3: bucket arithmetic over the fitted server (floor, the fitted
+// buckets), with the client's clock skewed by up to 250 ms either way:
+// the server's grid sits at the skew on the client's clock, the same in
+// every window.
+prop_compose! {
+    fn skewed()(pol in 0usize..6, routes in 1u8..=2, f0 in any::<bool>(), f1 in any::<bool>(),
+                skew in -250i64..=250,
+                choices in prop::collection::vec(any::<u16>(), 1..400))
+                -> (usize, u8, Vec<bool>, Vec<Ms>, Vec<u16>) {
+        let p = &policy::seen()[pol];
+        (pol, routes, vec![f0, f1][..routes as usize].to_vec(), vec![skew; p.windows.len()], choices)
+    }
+}
+
+fn bucket(mut c: Config, m: Ms) -> Config {
+    c.padding = Padding::Bucket(m);
+    c.reading = CountReading::InFlightToo;
+    c.unreached_wait = 75_000;
+    c
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: cases(), max_shrink_iters: 200_000, ..ProptestConfig::default() })]
+
+    #[test]
+    fn bucket_m250_never_over((pol, routes, flagged, phase, choices) in skewed()) {
+        check(&bucket(base(pol, routes, flagged), 250), &phase, &choices)?;
+    }
+
+    #[test]
+    fn bucket_m250_503_uncounted_never_over((pol, routes, flagged, phase, choices) in skewed()) {
+        let mut cfg = bucket(base(pol, routes, flagged), 250);
+        cfg.uncounted_503 = true;
+        check(&cfg, &phase, &choices)?;
+    }
+
+    #[test]
+    fn restated_skewed_never_over((pol, routes, flagged, phase, choices) in skewed()) {
+        check(&restated(base(pol, routes, flagged)), &phase, &choices)?;
+    }
+
+    /// Expected to fail: the margin is what absorbs the skew.
+    #[test]
+    #[ignore]
+    fn bucket_m0_never_over((pol, routes, flagged, phase, choices) in skewed()) {
+        check(&bucket(base(pol, routes, flagged), 0), &phase, &choices)?;
+    }
+
+    /// The cost of a wrong grid: the server slides (the mock's reading).
+    #[test]
+    #[ignore]
+    fn bucket_m250_sliding_server_never_over((pol, routes, flagged, phase, choices) in skewed()) {
+        let mut cfg = bucket(base(pol, routes, flagged), 250);
+        cfg.expiry = lanes_model::server::Expiry::Sliding;
+        check(&cfg, &phase, &choices)?;
+    }
+
+    /// The cost of a wrong grid: the server rounds up (S3).
+    #[test]
+    #[ignore]
+    fn bucket_m250_up_server_never_over((pol, routes, flagged, phase, choices) in skewed()) {
+        let mut cfg = bucket(base(pol, routes, flagged), 250);
+        cfg.expiry = lanes_model::server::Expiry::Exclusive;
+        check(&cfg, &phase, &choices)?;
+    }
+}

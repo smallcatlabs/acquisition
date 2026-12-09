@@ -51,6 +51,12 @@ pub fn config_from(args: &[String]) -> Config {
     if flag(args, "--no-ladder") {
         c.ladder = false;
     }
+    if flag(args, "--watch-surprise") {
+        c.watch_surprise = true;
+    }
+    if let Some(b) = arg(args, "--server-buckets") {
+        c.server_buckets = Some(b.split(',').map(|x| x.parse().unwrap()).collect());
+    }
     if flag(args, "--watch-restriction") {
         c.watch_restriction = true;
     }
@@ -62,6 +68,17 @@ pub fn config_from(args: &[String]) -> Config {
     }
     if arg(args, "--padding") == Some("by-start") {
         c.padding = lanes_model::lane::Padding::KnownByStart;
+    }
+    // round 3: bucket arithmetic with margin m (ms), with rule 1's restated count
+    if let Some(m) = arg(args, "--padding").and_then(|p| p.strip_prefix("bucket:")) {
+        c.padding = lanes_model::lane::Padding::Bucket(m.parse().unwrap());
+        c.reading = CountReading::InFlightToo;
+    }
+    if arg(args, "--expiry") == Some("exclusive") {
+        c.expiry = Expiry::Exclusive;
+    }
+    if arg(args, "--expiry") == Some("sliding") {
+        c.expiry = Expiry::Sliding;
     }
     if arg(args, "--expiry") == Some("inclusive") {
         c.expiry = Expiry::Inclusive;
@@ -145,11 +162,18 @@ fn main() {
         "search" => {
             let cfg = config_from(&args);
             let depth: u8 = arg(&args, "--depth").map_or(8, |s| s.parse().unwrap());
-            let threads: usize = arg(&args, "--threads").map_or(16, |s| s.parse().unwrap());
+            let threads: usize = arg(&args, "--threads").map_or(2, |s| s.parse().unwrap());
             let cap: u64 = arg(&args, "--node-cap").map_or(4_000_000_000, |s| s.parse().unwrap());
-            let offsets: Vec<Ms> = arg(&args, "--offsets")
-                .map_or(vec![0, 137], |s| s.split(',').map(|x| x.parse().unwrap()).collect());
-            let phases = search::phases(&cfg, &offsets);
+            // round 3: by default the grid is the fitted one and the phase is
+            // the client's clock skew, the same in every window
+            let phases = match arg(&args, "--offsets") {
+                Some(o) => search::phases(&cfg, &o.split(',').map(|x| x.parse().unwrap()).collect::<Vec<Ms>>()),
+                None => arg(&args, "--skews")
+                    .unwrap_or("-250,0,250")
+                    .split(',')
+                    .map(|x| vec![x.parse::<Ms>().unwrap(); cfg.policy.windows.len()])
+                    .collect(),
+            };
             let t0 = Instant::now();
             let o = search::search(&cfg, &phases, depth, threads, flag(&args, "--binding"), cap);
             let text = report(&cfg, &o, depth, &phases, t0.elapsed().as_secs_f64(), &args[1..].join(" "));
@@ -159,45 +183,126 @@ fn main() {
             println!("{text}");
         }
         "q6" => {
+            // round 3: the fitted server by default; --expiry sliding|exclusive
+            // runs the same rules against a wrong grid (the cost of trusting the fit)
             let steps: i64 = arg(&args, "--steps").map_or(20, |s| s.parse().unwrap());
+            let skews: Vec<Ms> =
+                arg(&args, "--skews").unwrap_or("-250,0,250").split(',').map(|x| x.parse().unwrap()).collect();
+            let expiry = match arg(&args, "--expiry") {
+                Some("sliding") => Expiry::Sliding,
+                Some("exclusive") => Expiry::Exclusive,
+                Some("inclusive") => Expiry::Inclusive,
+                _ => Expiry::Floor,
+            };
+            let only: Option<&str> = arg(&args, "--policy");
             let mut s = String::new();
             writeln!(
                 s,
-                "Q6: completions per strategy, min..max over a {steps}-per-bucket phase grid per window. \
-                 arrival {} ms after start, answer {} ms, spacing {} ms, expiry exclusive (N31).\n\
-                 columns: first = answered within the longest period from t=0; hour = within [0, 3600 s); \
-                 2nd hour = within (3600, 7200 s] (sustained); over = 429s (own hits over the limit) in 2 h, max over phases.\n",
+                "Q6 (round 3): completions per rule, min..max over skews {skews:?} ms x {steps} start offsets in the longest bucket. \
+                 server {expiry:?} (fitted buckets: 5 s first window, 60 s later). arrival {} ms after start, answer {} ms, spacing {} ms.\n\
+                 columns: first = answered within the longest period from the start; hour = within the first hour; \
+                 2nd hour = within the second (sustained); 429s = most in 2 h over the runs; excess = most over the limit per window.\n",
                 tight::ARRIVAL,
                 tight::LATENCY,
                 tight::SPACING
             )
             .unwrap();
             for p in policy::seen() {
-                let grid = tight::phase_grid(&p, steps);
-                writeln!(s, "{} {} ({} phases)", p.name, p.spec(), grid.len()).unwrap();
-                writeln!(s, "  {:<18} {:>11} {:>11} {:>11} {:>6}", "strategy", "first", "hour", "2nd hour", "over").unwrap();
+                if only.is_some_and(|o| o != p.name) {
+                    continue;
+                }
+                let offs = tight::offsets(&p, steps);
+                writeln!(s, "{} {}", p.name, p.spec()).unwrap();
+                writeln!(s, "  {:<18} {:>11} {:>11} {:>11} {:>6} {:>8}", "rule", "first", "hour", "2nd hour", "429s", "excess").unwrap();
                 for st in tight::ALL {
-                    let runs: Vec<_> = grid.iter().map(|ph| tight::simulate(&p, st, ph, Expiry::Exclusive)).collect();
+                    let mut runs = Vec::new();
+                    for &k in &skews {
+                        for &o in &offs {
+                            runs.push(tight::simulate(&p, st, k, 1_200_000_000 + o, expiry));
+                        }
+                    }
                     let mm = |f: &dyn Fn(&tight::Run) -> u32| {
                         let a = runs.iter().map(f).min().unwrap();
                         let b = runs.iter().map(f).max().unwrap();
                         if a == b { format!("{a}") } else { format!("{a}..{b}") }
                     };
+                    let ex: Vec<u32> =
+                        (0..p.windows.len()).map(|w| runs.iter().map(|r| r.max_excess[w]).max().unwrap()).collect();
+                    let name = match st {
+                        Strategy::Bucket(m) => format!("Bucket m={m}"),
+                        _ => format!("{st:?}"),
+                    };
                     writeln!(
                         s,
-                        "  {:<18} {:>11} {:>11} {:>11} {:>6}",
-                        format!("{st:?}"),
+                        "  {:<18} {:>11} {:>11} {:>11} {:>6} {:>8}",
+                        name,
                         mm(&|r| r.done_first_window),
                         mm(&|r| r.done_hour),
                         mm(&|r| r.done_second_hour),
-                        runs.iter().map(|r| r.over).max().unwrap()
+                        runs.iter().map(|r| r.over).max().unwrap(),
+                        format!("{ex:?}")
                     )
                     .unwrap();
-                    if st == Strategy::Greedy || st == Strategy::GreedyServerOnly {
-                        // the matching bound: the same schedule under the inclusive reading is not safe
-                        let inc = grid.iter().map(|ph| tight::simulate(&p, st, ph, Expiry::Inclusive).over).max().unwrap();
-                        writeln!(s, "  {:<18} (under the inclusive expiry reading this schedule meets {inc} 429s)", "").unwrap();
+                }
+                writeln!(s).unwrap();
+            }
+            if let Some(out) = arg(&args, "--out") {
+                std::fs::write(out, &s).unwrap();
+            }
+            println!("{s}");
+        }
+        "surprise" => {
+            // Round 3: the design's loop with bucket arithmetic against a
+            // wrong grid; when the detectors first trip, and what it cost.
+            let steps: i64 = arg(&args, "--steps").map_or(20, |s| s.parse().unwrap());
+            let skews: Vec<Ms> =
+                arg(&args, "--skews").unwrap_or("-250,0,250").split(',').map(|x| x.parse().unwrap()).collect();
+            let rule = match arg(&args, "--rule").unwrap_or("bucket:250") {
+                "port" => Strategy::Port,
+                "by-start" => Strategy::KnownByStart,
+                x => Strategy::Bucket(x.strip_prefix("bucket:").unwrap().parse().unwrap()),
+            };
+            let mut s = String::new();
+            writeln!(s, "command: {}", args[1..].join(" ")).unwrap();
+            writeln!(s, "rule {rule:?}; min..max over skews {skews:?} ms x {steps} start offsets; 2 h each.\n\
+                columns: first (a)/(c) = the own send whose report first tripped (a) or (c), and which (- = none in 2 h); \
+                429s until = sends answered 429 up to and including it; first (b) = the send whose report first tripped (b); \
+                429s before (b); 429s in 2 h.\n").unwrap();
+            for p in policy::seen() {
+                let offs = tight::offsets(&p, steps);
+                let nw = p.windows.len();
+                let servers: Vec<(String, Expiry, Ms, Option<Vec<Ms>>)> = vec![
+                    ("the fitted grid (control)".into(), Expiry::Floor, 0, None),
+                    ("sliding".into(), Expiry::Sliding, 0, None),
+                    ("rounding up (S3)".into(), Expiry::Exclusive, 0, None),
+                    ("grid shifted 2.5 s".into(), Expiry::Floor, 2500, None),
+                    ("10 s first bucket".into(), Expiry::Floor, 0, Some((0..nw).map(|i| if i == 0 { 10_000 } else { p.fitted_bucket(i) }).collect())),
+                ];
+                writeln!(s, "{} {}", p.name, p.spec()).unwrap();
+                writeln!(s, "  {:<26} {:>16} {:>12} {:>12} {:>14} {:>10}", "server", "first (a)/(c)", "429s until", "first (b)", "429s before b", "429s 2 h").unwrap();
+                for (name, e, shift, b) in servers {
+                    let mut runs = Vec::new();
+                    for &k in &skews {
+                        for &o in &offs {
+                            runs.push(tight::simulate_with(&p, rule, k + shift, 1_200_000_000 + o, e, b.clone()));
+                        }
                     }
+                    let fa: Vec<u32> = runs.iter().filter_map(|r| r.first_ac.map(|x| x.0)).collect();
+                    let kinds: std::collections::BTreeSet<char> = runs.iter().filter_map(|r| r.first_ac.map(|x| x.1)).collect();
+                    let none_ac = runs.iter().filter(|r| r.first_ac.is_none()).count();
+                    let fb: Vec<u32> = runs.iter().filter_map(|r| r.first_b).collect();
+                    let rng = |v: &[u32]| if v.is_empty() { "-".to_string() } else { format!("{}..{}", v.iter().min().unwrap(), v.iter().max().unwrap()) };
+                    writeln!(
+                        s,
+                        "  {:<26} {:>16} {:>12} {:>12} {:>14} {:>10}",
+                        name,
+                        format!("{} {}{}", rng(&fa), kinds.iter().collect::<String>(), if none_ac > 0 { format!(" ({none_ac} none)") } else { String::new() }),
+                        rng(&runs.iter().map(|r| r.over_until_ac).collect::<Vec<_>>()),
+                        rng(&fb),
+                        rng(&runs.iter().map(|r| r.over_before_b).collect::<Vec<_>>()),
+                        rng(&runs.iter().map(|r| r.over).collect::<Vec<_>>()),
+                    )
+                    .unwrap();
                 }
                 writeln!(s).unwrap();
             }
@@ -239,7 +344,14 @@ fn main() {
                     for r in 0..routes as usize {
                         cfg.flagged[r] = rnd() % 2 == 0;
                     }
-                    let phase: Vec<Ms> = (0..p.windows.len()).map(|i| (rnd() % p.bucket(i) as u64) as Ms).collect();
+                    // round 3: --skew-range r draws one clock skew in [-r, r] for every window
+                    let phase: Vec<Ms> = match arg(&args, "--skew-range") {
+                        Some(r) => {
+                            let r: u64 = r.parse().unwrap();
+                            vec![(rnd() % (2 * r + 1)) as Ms - r as Ms; p.windows.len()]
+                        }
+                        None => (0..p.windows.len()).map(|i| (rnd() % p.bucket(i) as u64) as Ms).collect(),
+                    };
                     let len = 1 + (rnd() % 400) as usize;
                     let mut w = lanes_model::world::World::new(&cfg, phase.clone());
                     let mut evs = Vec::new();
@@ -276,6 +388,7 @@ fn main() {
                         for x in &f {
                             seen.insert(match x.class {
                                 lanes_model::world::Class::IntoRestriction => "IntoRestriction",
+                                lanes_model::world::Class::OverBeforeSurprise => "OverBeforeSurprise",
                                 lanes_model::world::Class::Over => "Over",
                                 lanes_model::world::Class::Unshared => "Unshared (admitted)",
                                 lanes_model::world::Class::UnseenForeign => "UnseenForeign (admitted)",
@@ -311,8 +424,20 @@ fn main() {
         }
         "q6-one" => {
             let p = policy::by_name(arg(&args, "--policy").unwrap()).unwrap();
-            let phase: Vec<Ms> = arg(&args, "--phase").unwrap().split(',').map(|x| x.parse().unwrap()).collect();
-            let r = tight::simulate(&p, Strategy::BurstThenStall, &phase, Expiry::Exclusive);
+            let skew: Ms = arg(&args, "--skew").map_or(0, |x| x.parse().unwrap());
+            let off: Ms = arg(&args, "--offset").map_or(0, |x| x.parse().unwrap());
+            let st = match arg(&args, "--rule").unwrap_or("port") {
+                "port" => Strategy::Port,
+                "by-start" => Strategy::KnownByStart,
+                "greedy" => Strategy::GreedyKnown,
+                x => Strategy::Bucket(x.strip_prefix("bucket:").unwrap().parse().unwrap()),
+            };
+            let expiry = match arg(&args, "--expiry") {
+                Some("sliding") => Expiry::Sliding,
+                Some("exclusive") => Expiry::Exclusive,
+                _ => Expiry::Floor,
+            };
+            let r = tight::simulate(&p, st, skew, 1_200_000_000 + off, expiry);
             println!("{r:?}");
         }
         "replay" => {

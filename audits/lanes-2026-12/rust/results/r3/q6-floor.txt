@@ -1,0 +1,62 @@
+Q6 (round 3): completions per rule, min..max over skews [-250, 0, 250] ms x 20 start offsets in the longest bucket. server Floor (fitted buckets: 5 s first window, 60 s later). arrival 50 ms after start, answer 100 ms, spacing 200 ms.
+columns: first = answered within the longest period from the start; hour = within the first hour; 2nd hour = within the second (sustained); 429s = most in 2 h over the runs; excess = most over the limit per window.
+
+stash-request-limit 15:10:60,30:300:300
+  rule                     first        hour    2nd hour   429s   excess
+  Port                        30         300         300      0   [0, 0]
+  KnownByStart                30         300         300      0   [0, 0]
+  Bucket m=250            30..60    360..390         360      0   [0, 0]
+  Bucket m=500            30..60    360..390         360      0   [0, 0]
+  Bucket m=1000           30..60    360..390         360      0   [0, 0]
+  GreedyKnown             30..60    360..390         360      0   [0, 0]
+  GreedyServerOnly        30..60    360..390         360      0   [0, 0]
+
+stash-list-request-limit 10:15:60,30:60:300
+  rule                     first        hour    2nd hour   429s   excess
+  Port                        30    940..970    940..970      0   [0, 0]
+  KnownByStart                30    810..840    790..840      0   [0, 0]
+  Bucket m=250            30..50  1800..1820        1800      0   [0, 0]
+  Bucket m=500            30..50  1800..1820        1800      0   [0, 0]
+  Bucket m=1000           30..50  1800..1820        1800      0   [0, 0]
+  GreedyKnown             30..50  1800..1820        1800      0   [0, 0]
+  GreedyServerOnly        30..50  1800..1820        1800      0   [0, 0]
+
+character-request-limit 5:10:60,30:300:300
+  rule                     first        hour    2nd hour   429s   excess
+  Port                        30         300         300      0   [0, 0]
+  KnownByStart                30         300         300      0   [0, 0]
+  Bucket m=250            30..45    360..375         360      0   [0, 0]
+  Bucket m=500            30..45    360..375         360      0   [0, 0]
+  Bucket m=1000           30..45    360..375         360      0   [0, 0]
+  GreedyKnown             30..45    360..375         360      0   [0, 0]
+  GreedyServerOnly        30..45    360..375         360      0   [0, 0]
+
+character-list-request-limit 2:10:60,5:300:300
+  rule                     first        hour    2nd hour   429s   excess
+  Port                         5          50          50      0   [0, 0]
+  KnownByStart                 5          50          50      0   [0, 0]
+  Bucket m=250             5..10      60..65          60      0   [0, 0]
+  Bucket m=500             5..10      60..65          60      0   [0, 0]
+  Bucket m=1000            5..10      60..65          60      0   [0, 0]
+  GreedyKnown              5..10      60..65          60      0   [0, 0]
+  GreedyServerOnly         5..10      60..65          60      0   [0, 0]
+
+league-request-limit 5:10:60,10:60:300
+  rule                     first        hour    2nd hour   429s   excess
+  Port                    10..15    300..314    300..309      0   [0, 0]
+  KnownByStart            10..15    295..324    293..323      0   [0, 0]
+  Bucket m=250            10..20    600..610         600      0   [0, 0]
+  Bucket m=500            10..20    600..610         600      0   [0, 0]
+  Bucket m=1000           10..20    600..610         600      0   [0, 0]
+  GreedyKnown             10..20    600..610         600      0   [0, 0]
+  GreedyServerOnly        10..20    600..610         600      0   [0, 0]
+
+token-request-limit 60:30:30
+  rule                     first        hour    2nd hour   429s   excess
+  Port                        60        2400        2356      0      [0]
+  KnownByStart                60        2100        2100      0      [0]
+  Bucket m=250            60..73  6639..7209  6640..7200      0      [0]
+  Bucket m=500            60..71  6480..7209  6480..7200      0      [0]
+  Bucket m=1000           60..70  5970..6499  5970..6480      0      [0]
+  GreedyKnown             60..73  7200..7213        7200      0      [0]
+  GreedyServerOnly       60..120  7200..7260        7200      0      [0]

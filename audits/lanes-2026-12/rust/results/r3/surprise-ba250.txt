@@ -1,0 +1,51 @@
+command: surprise --out results/r3/surprise-ba250.txt
+rule Bucket(250); min..max over skews [-250, 0, 250] ms x 20 start offsets; 2 h each.
+columns: first (a)/(c) = the own send whose report first tripped (a) or (c), and which (- = none in 2 h); 429s until = sends answered 429 up to and including it; first (b) = the send whose report first tripped (b); 429s before (b); 429s in 2 h.
+
+stash-request-limit 15:10:60,30:300:300
+  server                        first (a)/(c)   429s until    first (b)  429s before b   429s 2 h
+  the fitted grid (control)      -  (60 none)         0..0            -           0..0       0..0
+  sliding                    16..31 a (3 none)         0..1       16..16           0..0      0..25
+  rounding up (S3)                   16..47 a         1..1       16..16           0..0     22..25
+  grid shifted 2.5 s         16..31 a (3 none)         0..1       16..16           0..0       0..2
+  10 s first bucket          2..16 c (32 none)         0..0            -           0..0       0..0
+
+stash-list-request-limit 10:15:60,30:60:300
+  server                        first (a)/(c)   429s until    first (b)  429s before b   429s 2 h
+  the fitted grid (control)      -  (60 none)         0..0            -           0..0       0..0
+  sliding                    11..11 a (12 none)         0..1       11..11           0..0      0..96
+  rounding up (S3)                   11..51 a         1..1       11..11           0..0     94..96
+  grid shifted 2.5 s                11..60 ac         0..1       11..41           0..0     20..21
+  10 s first bucket          11..21 c (48 none)         0..0            -           0..0       0..0
+
+character-request-limit 5:10:60,30:300:300
+  server                        first (a)/(c)   429s until    first (b)  429s before b   429s 2 h
+  the fitted grid (control)      -  (60 none)         0..0            -           0..0       0..0
+  sliding                    6..31 a (3 none)         0..1         6..6           0..0      0..76
+  rounding up (S3)                    6..37 a         1..1         6..6           0..0     76..97
+  grid shifted 2.5 s         6..31 a (3 none)         0..1        6..31           0..0       0..2
+  10 s first bucket          2..5 c (56 none)         0..0            -           0..0       0..0
+
+character-list-request-limit 2:10:60,5:300:300
+  server                        first (a)/(c)   429s until    first (b)  429s before b   429s 2 h
+  the fitted grid (control)      -  (60 none)         0..0            -           0..0       0..0
+  sliding                     3..6 a (3 none)         0..1         3..5           0..0      0..25
+  rounding up (S3)                     3..9 a         1..1         3..3           0..0     22..25
+  grid shifted 2.5 s          3..6 a (3 none)         0..1         3..6           0..0       0..2
+  10 s first bucket          2..2 c (58 none)         0..0            -           0..0       0..0
+
+league-request-limit 5:10:60,10:60:300
+  server                        first (a)/(c)   429s until    first (b)  429s before b   429s 2 h
+  the fitted grid (control)      -  (60 none)         0..0            -           0..0       0..0
+  sliding                    6..11 a (3 none)         0..1         6..6           0..0     0..103
+  rounding up (S3)                    6..17 a         1..1         6..6           0..0     59..61
+  grid shifted 2.5 s                 6..21 ac         0..1        6..21           0..0     20..21
+  10 s first bucket          2..5 c (56 none)         0..0            -           0..0       0..0
+
+token-request-limit 60:30:30
+  server                        first (a)/(c)   429s until    first (b)  429s before b   429s 2 h
+  the fitted grid (control)      -  (60 none)         0..0            -           0..0       0..0
+  sliding                    61..61 a (9 none)         0..1       61..61           0..0     0..120
+  rounding up (S3)                   61..62 a         1..1       61..61           0..0   120..121
+  grid shifted 2.5 s                61..87 ac         0..1       61..61           0..0       0..1
+  10 s first bucket                  61..86 c         0..0            -           0..0       0..0

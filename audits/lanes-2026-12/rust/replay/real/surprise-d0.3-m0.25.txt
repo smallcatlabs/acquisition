@@ -1,0 +1,39 @@
+arrival uncertainty (Rust, end only) 0.3 s; skew 0.25 s
+qt    backend-item-request-limit: 9 distinct reports
+   window 0: (c) below 1, judged by (c) 1 (cannot judge 8); (b) above 1 (of which in the first longest period of a lifetime 1)
+   window 1: (c) below 0, judged by (c) 2 (cannot judge 7); (b) above 2 (of which in the first longest period of a lifetime 2)
+qt    character-list-request-limit: 30 distinct reports
+   window 0: (c) below 0, judged by (c) 6 (cannot judge 24); (b) above 0 (of which in the first longest period of a lifetime 0)
+   window 1: (c) below 0, judged by (c) 8 (cannot judge 22); (b) above 3 (of which in the first longest period of a lifetime 3)
+qt    character-request-limit: 152 distinct reports
+   window 0: (c) below 0, judged by (c) 111 (cannot judge 41); (b) above 0 (of which in the first longest period of a lifetime 0)
+   window 1: (c) below 0, judged by (c) 134 (cannot judge 18); (b) above 0 (of which in the first longest period of a lifetime 0)
+qt    stash-list-request-limit: 36 distinct reports
+   window 0: (c) below 0, judged by (c) 10 (cannot judge 26); (b) above 0 (of which in the first longest period of a lifetime 0)
+   window 1: (c) below 0, judged by (c) 10 (cannot judge 26); (b) above 0 (of which in the first longest period of a lifetime 0)
+qt    stash-request-limit: 5425 distinct reports
+   window 0: (c) below 0, judged by (c) 5047 (cannot judge 378); (b) above 0 (of which in the first longest period of a lifetime 0)
+   window 1: (c) below 0, judged by (c) 5228 (cannot judge 197); (b) above 20 (of which in the first longest period of a lifetime 20)
+rust  character-list-request-limit: 354 distinct reports
+   window 0: (c) below 0, judged by (c) 0 (cannot judge 354); (b) above 0 (of which in the first longest period of a lifetime 0)
+   window 1: (c) below 0, judged by (c) 2 (cannot judge 352); (b) above 0 (of which in the first longest period of a lifetime 0)
+rust  character-list-request-limit-poe2: 2 distinct reports
+   window 0: (c) below 0, judged by (c) 0 (cannot judge 2); (b) above 0 (of which in the first longest period of a lifetime 0)
+   window 1: (c) below 0, judged by (c) 0 (cannot judge 2); (b) above 0 (of which in the first longest period of a lifetime 0)
+rust  character-request-limit: 274 distinct reports
+   window 0: (c) below 0, judged by (c) 80 (cannot judge 194); (b) above 0 (of which in the first longest period of a lifetime 0)
+   window 1: (c) below 0, judged by (c) 219 (cannot judge 55); (b) above 0 (of which in the first longest period of a lifetime 0)
+rust  character-request-limit-poe2: 16 distinct reports
+   window 0: (c) below 0, judged by (c) 0 (cannot judge 16); (b) above 0 (of which in the first longest period of a lifetime 0)
+   window 1: (c) below 0, judged by (c) 0 (cannot judge 16); (b) above 0 (of which in the first longest period of a lifetime 0)
+rust  league-request-limit: 2 distinct reports
+   window 0: (c) below 0, judged by (c) 0 (cannot judge 2); (b) above 0 (of which in the first longest period of a lifetime 0)
+   window 1: (c) below 0, judged by (c) 0 (cannot judge 2); (b) above 0 (of which in the first longest period of a lifetime 0)
+rust  stash-list-request-limit: 56 distinct reports
+   window 0: (c) below 0, judged by (c) 0 (cannot judge 56); (b) above 0 (of which in the first longest period of a lifetime 0)
+   window 1: (c) below 0, judged by (c) 0 (cannot judge 56); (b) above 2 (of which in the first longest period of a lifetime 2)
+rust  stash-request-limit: 5168 distinct reports
+   window 0: (c) below 0, judged by (c) 3899 (cannot judge 1269); (b) above 0 (of which in the first longest period of a lifetime 0)
+   window 1: (c) below 0, judged by (c) 4454 (cannot judge 714); (b) above 39 (of which in the first longest period of a lifetime 39)
+rust  token-request-limit: 71 distinct reports
+   window 0: (c) below 0, judged by (c) 2 (cannot judge 69); (b) above 6 (of which in the first longest period of a lifetime 6)

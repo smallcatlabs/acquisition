@@ -1,0 +1,88 @@
+== ba250-syn-1-10-2routes-f1-d10
+depth 10, phases [[-250], [0], [250]], nodes 612563078, 232.7 s
+== UnseenForeign: shortest 4 events (excess 1), largest excess within depth 1
+events: F,S0,R02,S0
+== Unshared: shortest 6 events (excess 1), largest excess within depth 1
+events: S1d,S0,L0,S1,R1r,S0
+== ba250-syn-9-10-1-60-flagged-d12
+depth 12, phases [[-250, -250], [0, 0], [250, 250]], nodes 32414684, 15.8 s
+no window over its limit in any class within these bounds
+== ba250-skew300-syn-2-10-d10
+depth 10, phases [[-300], [300]], nodes 3095569, 1.3 s
+== Over: shortest 8 events (excess 1), largest excess within depth 1
+events: T4749,S0,L0,S0,R1r,S0,R2r,S0
+== ba250-sliding-syn-2-10-f1-d10
+depth 10, phases [[-250], [0], [250]], nodes 17206511, 6.2 s
+== UnseenForeign: shortest 6 events (excess 1), largest excess within depth 1
+events: S0d,L0,S0,R1r,F,S0
+== Over: shortest 7 events (excess 1), largest excess within depth 1
+events: T4749,S0,L0,F,S0,R1r,S0
+== ba250-exclusive-syn-2-10-f1-d10
+depth 10, phases [[-250], [0], [250]], nodes 17411297, 6.1 s
+== UnseenForeign: shortest 6 events (excess 1), largest excess within depth 1
+events: S0d,L0,S0,R1r,F,S0
+== Over: shortest 6 events (excess 1), largest excess within depth 1
+events: F,S0,R0r,S0,R1r,S0
+== port-sliding-syn-2-10-f1-d10
+depth 10, phases [[-250], [0], [250]], nodes 6786545, 2.5 s
+== UnseenForeign: shortest 6 events (excess 1), largest excess within depth 1
+events: S0d,L0,S0,R1r,F,S0
+== Over: shortest 10 events (excess 1), largest excess within depth 1
+events: S0d,L0,S0,T60249,R1r,T70000,F,S0,R2r,S0
+== port-floor-syn-2-10-f1-d10
+depth 10, phases [[-250], [0], [250]], nodes 5724361, 2.1 s
+== UnseenForeign: shortest 6 events (excess 1), largest excess within depth 1
+events: S0d,L0,S0,R1r,F,S0
+== Over: shortest 10 events (excess 1), largest excess within depth 1
+events: S0,R0r,S0,R1r,T4999,T10000,F,S0,R2r,S0
+== r-sliding-syn-2-10-f1-d10
+depth 10, phases [[-250], [0], [250]], nodes 6812010, 2.5 s
+== UnseenForeign: shortest 6 events (excess 1), largest excess within depth 1
+events: S0d,L0,S0,R1r,F,S0
+== r-floor-syn-2-10-f2-d12
+depth 12, phases [[-250], [0], [250]], nodes 216786629, 86.2 s
+== UnseenForeign: shortest 5 events (excess 1), largest excess within depth 2
+events: F,S0,R0r,F,S0
+== q5-r-no-inflight-1route
+depth 10, phases [[-250], [0], [250]], nodes 15935818, 6.0 s
+== UnseenForeign: shortest 4 events (excess 1), largest excess within depth 1
+events: F,S0,R02,S0
+== Over: shortest 4 events (excess 1), largest excess within depth 1
+events: S0d,L0,S0,S0
+== q5-r-no-buffer-1route
+depth 11, phases [[-250], [0], [250]], nodes 20585855, 8.1 s
+== UnseenForeign: shortest 6 events (excess 1), largest excess within depth 1
+events: S0d,L0,S0,R1r,F,S0
+== q5-r-no-spacing-1route
+depth 11, phases [[-250], [0], [250]], nodes 20769156, 8.4 s
+== UnseenForeign: shortest 6 events (excess 1), largest excess within depth 1
+events: S0d,L0,S0,R1r,F,S0
+== q5-r-unreached-60000
+depth 12, phases [[-250, -250], [0, 0], [250, 250]], nodes 20677786, 10.0 s
+no window over its limit in any class within these bounds
+== q5-r-unreached-59999
+depth 12, phases [[-250, -250], [0, 0], [250, 250]], nodes 20376061, 9.9 s
+== Over: shortest 3 events (excess 1), largest excess within depth 1
+events: S0,R02,S0
+== q5-ba-no-inflight-1route
+depth 10, phases [[-250], [0], [250]], nodes 37397388, 13.7 s
+== UnseenForeign: shortest 4 events (excess 1), largest excess within depth 1
+events: F,S0,R02,S0
+== Over: shortest 4 events (excess 1), largest excess within depth 1
+events: S0d,L0,S0,S0
+== q5-ba-no-spacing-1route
+depth 11, phases [[-250], [0], [250]], nodes 70075105, 27.0 s
+== UnseenForeign: shortest 6 events (excess 1), largest excess within depth 1
+events: S0d,L0,S0,R1r,F,S0
+== q5-ba-unreached-60000
+depth 12, phases [[-250, -250], [0, 0], [250, 250]], nodes 32414684, 15.8 s
+no window over its limit in any class within these bounds
+== q5-ba-unreached-59999
+depth 12, phases [[-250, -250], [0, 0], [250, 250]], nodes 31767586, 15.6 s
+== Over: shortest 3 events (excess 1), largest excess within depth 1
+events: S0,R02,S0
+== q5-ba-no-unreached
+depth 10, phases [[-250], [0], [250]], nodes 5889851, 2.1 s
+== Over: shortest 5 events (excess 1), largest excess within depth 1
+events: S0,R02,S0,R12,S0
+ALL DONE

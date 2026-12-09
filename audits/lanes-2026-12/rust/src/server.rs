@@ -1,6 +1,7 @@
 //! The server: independent of the client. One policy counter (N6: routes
-//! reporting the same policy name share it), windows counted in hidden
-//! buckets by the adversarial reading (N11-N13, N31), the client's own
+//! reporting the same policy name share it), windows counted in buckets
+//! (by default the reading the real journals fit: floored to a grid of
+//! the fitted bucket; the old S3 readings are switches), the client's own
 //! arrivals and foreign arrivals (N23) kept apart, and a report that gives
 //! only the total, post-increment (N5, N25).
 
@@ -16,8 +17,13 @@ pub enum Expiry {
     Inclusive,
     /// The reading the real journals fit (replay/real): the hit's time is
     /// rounded DOWN to its bucket's start, so it counts for between
-    /// `period - bucket` and `period`; exclusive.
+    /// `period - bucket` and `period`; exclusive. The default since round
+    /// 3, with the fitted buckets (`policy::fitted_bucket`).
     Floor,
+    /// An exact sliding window: a hit counts for exactly `period` (the
+    /// mock's reading; refuted by the real journals, kept to price a wrong
+    /// grid).
+    Sliding,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -49,7 +55,10 @@ pub struct ServerAnswer {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Server {
     pub policy: PolicyDef,
-    /// Per window: the bucket grid's offset, unknown to the client.
+    /// Per window: the bucket grid's offset on the client's clock. Under the
+    /// floor reading it is the client's clock skew (the grid is at
+    /// multiples of the bucket of UTC, and the client takes it there on its
+    /// own clock); under the old readings, an unknown phase.
     pub phase: Vec<Ms>,
     pub expiry: Expiry,
     pub hits: Vec<Hit>,
@@ -61,19 +70,35 @@ pub struct Server {
     /// N27 says it spends the invalid-request budget; the daemon assumes it
     /// counts; `mock_ggg.py` does not count it). A model choice.
     pub count_429: bool,
+    /// A wrong grid to price (round 3): these bucket sizes in place of the
+    /// fitted ones.
+    pub buckets: Option<Vec<Ms>>,
 }
 
 impl Server {
     pub fn new(policy: PolicyDef, phase: Vec<Ms>, expiry: Expiry) -> Server {
         let n = policy.windows.len();
-        Server { policy, phase, expiry, hits: Vec::new(), restricted_until: vec![0; n], restricted_from: vec![0; n], next_seq: 0, count_429: true }
+        Server { policy, phase, expiry, hits: Vec::new(), restricted_until: vec![0; n], restricted_from: vec![0; n], next_seq: 0, count_429: true, buckets: None }
+    }
+
+    /// The server's bucket in window `w`: the fitted size under the floor
+    /// and sliding readings, the daemon's `bucket_for_policy` under the old
+    /// S3 readings (so they stay as they were).
+    pub fn bucket(&self, w: usize) -> Ms {
+        if let Some(v) = &self.buckets {
+            return v[w];
+        }
+        match self.expiry {
+            Expiry::Floor | Expiry::Sliding => self.policy.fitted_bucket(w),
+            Expiry::Exclusive | Expiry::Inclusive => self.policy.bucket(w),
+        }
     }
 
     /// The end of the bucket holding `t`: buckets are half-open
     /// `[g, g + b)`, so an arrival exactly on a grid point takes the full
     /// following bucket (N31).
     pub fn bucket_end(&self, w: usize, t: Ms) -> Ms {
-        let b = self.policy.bucket(w);
+        let b = self.bucket(w);
         let ph = self.phase[w];
         (t - ph).div_euclid(b) * b + b + ph
     }
@@ -82,14 +107,18 @@ impl Server {
     /// end plus the period (the request's timestamp rounds up to the bucket
     /// end; the entry itself is never quantized).
     pub fn expiry_of(&self, w: usize, t: Ms) -> Ms {
-        let end = self.bucket_end(w, t) + self.policy.windows[w].period;
-        if self.expiry == Expiry::Floor { end - self.policy.bucket(w) } else { end }
+        let p = self.policy.windows[w].period;
+        match self.expiry {
+            Expiry::Sliding => t + p,
+            Expiry::Floor => self.bucket_end(w, t) - self.bucket(w) + p,
+            Expiry::Exclusive | Expiry::Inclusive => self.bucket_end(w, t) + p,
+        }
     }
 
     pub fn counted_at(&self, w: usize, h: &Hit, t: Ms) -> bool {
         let e = self.expiry_of(w, h.t);
         match self.expiry {
-            Expiry::Exclusive | Expiry::Floor => e > t,
+            Expiry::Exclusive | Expiry::Floor | Expiry::Sliding => e > t,
             Expiry::Inclusive => e >= t,
         }
     }

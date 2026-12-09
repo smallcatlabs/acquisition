@@ -1,0 +1,3 @@
+command: search --padding bucket:250 --watch-surprise --policy syn-2-10 --routes 1 --foreign 0 --depth 11 --server-buckets 10000 --out results/r3/surprise-bucket10s-f0-d11.txt
+depth 11, phases [[-250], [0], [250]], nodes 17459716, 7.6 s
+no window over its limit in any class within these bounds

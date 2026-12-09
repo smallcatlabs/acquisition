@@ -1,0 +1,70 @@
+command: random --padding bucket:0 --skew-range 250 --cases 20000 --seed 7 --out results/r3/random-ba0.txt
+
+stash-request-limit 15:10:60,30:300:300 — 20000 cases; cases that reached each:
+       756  Over
+      2049  UnseenForeign (admitted)
+      2728  a 429 answered
+       760  a report at or over a limit held
+      2681  start held by a closure (a trial)
+      4176  start held by the count (padding)
+     19366  start held by the spacing
+      9195  start held by the unreached wait
+      9534  two routes on one lane
+  shortest Over: 74 events: --phase 232,232 --routes 1 --flag-list [true] --events T231,S0,T232,T5000,R0r,S0,T5232,R1r,S0,F,R25,S0d,A3,T9999,L3,F,T70231,T75231,F,S0,F,T79999,L4,S0,R55,S0,T139999,T145231,F,F,F,R6r,T149999,S0,F,R7r,S0,R82,T150231,T155000,S0,R95,S0d,T159999,T160232,T164999,L10,T215231,F,F,T219999,F,S0,R112,T220232,T225231,T225232,S0d,F,F,L12,S0,R135,F,T290231,S0,F,R14r,F,S0,R15r,S0,R16r,S0
+
+stash-list-request-limit 10:15:60,30:60:300 — 20000 cases; cases that reached each:
+       149  Over
+       559  UnseenForeign (admitted)
+       637  a 429 answered
+       178  a report at or over a limit held
+       640  start held by a closure (a trial)
+      1508  start held by the count (padding)
+     19407  start held by the spacing
+      9183  start held by the unreached wait
+      9449  two routes on one lane
+  shortest Over: 25 events: --phase 129,129 --routes 2 --flag-list [true, true] --events T5000,S1d,S0,R1r,A0,S0d,R0r,A2,R22,S1,F,R3r,S0d,F,F,T9999,A4,F,R4r,T10129,S0,T15000,T15128,R5r,S1
+
+character-request-limit 5:10:60,30:300:300 — 20000 cases; cases that reached each:
+      2386  Over
+      7257  UnseenForeign (admitted)
+        38  Unshared (admitted)
+      8240  a 429 answered
+      2697  a report at or over a limit held
+      7664  start held by a closure (a trial)
+     13053  start held by the count (padding)
+     19409  start held by the spacing
+      9075  start held by the unreached wait
+      9550  two routes on one lane
+  shortest Over: 9 events: --phase -111,-111 --routes 2 --flag-list [true, true] --events T4999,F,F,F,S1,R0r,S0,R1r,S0
+
+character-list-request-limit 2:10:60,5:300:300 — 20000 cases; cases that reached each:
+     10569  Over
+     16438  UnseenForeign (admitted)
+      2212  Unshared (admitted)
+     16687  a 429 answered
+     12115  a report at or over a limit held
+     15022  start held by a closure (a trial)
+     18738  start held by the count (padding)
+     18050  start held by the spacing
+      8678  start held by the unreached wait
+      9192  two routes on one lane
+  shortest Over: 5 events: --phase 181,181 --routes 2 --flag-list [true, true] --events T4999,F,S0,R0r,S0
+
+league-request-limit 5:10:60,10:60:300 — 20000 cases; cases that reached each:
+      3451  Over
+      8065  UnseenForeign (admitted)
+        31  Unshared (admitted)
+      9199  a 429 answered
+      3630  a report at or over a limit held
+      8681  start held by a closure (a trial)
+     13601  start held by the count (padding)
+     19435  start held by the spacing
+      9125  start held by the unreached wait
+      9465  two routes on one lane
+  shortest Over: 9 events: --phase 42,42 --routes 1 --flag-list [true] --events T42,S0,F,F,R0r,F,S0,R1r,S0
+
+token-request-limit 60:30:30 — 20000 cases; cases that reached each:
+        63  start held by a closure (a trial)
+     19424  start held by the spacing
+      9307  start held by the unreached wait
+      9533  two routes on one lane

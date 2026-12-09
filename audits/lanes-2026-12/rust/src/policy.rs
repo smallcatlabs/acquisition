@@ -41,7 +41,23 @@ pub fn bucket_for_policy(name: &str, window_count: usize, index: usize) -> Ms {
     }
 }
 
+/// The buckets the real journals fit (README, "Replay", part 2): 5 s for a
+/// rule's first window and 60 s for every later one, on a grid at
+/// multiples of the bucket of UTC. The token policy's single window fits
+/// 5 s and 10 s (60 s is refuted); 5 s is taken, the finer grid, which
+/// keeps a hit longer under the floor reading and so is the stricter
+/// server and the safer client belief. Windows the data did not separate
+/// (character 5:10, character-list 5:300, league) take the positional
+/// sizes.
+pub fn fitted_bucket(index: usize) -> Ms {
+    if index == 0 { INITIAL_BUCKET } else { SUSTAINED_BUCKET }
+}
+
 impl PolicyDef {
+    pub fn fitted_bucket(&self, i: usize) -> Ms {
+        fitted_bucket(i)
+    }
+
     /// `"15:10:60,30:300:300"`, seconds as GGG writes them.
     pub fn parse(name: &'static str, spec: &str) -> PolicyDef {
         let windows = spec

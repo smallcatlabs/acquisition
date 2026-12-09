@@ -9,6 +9,358 @@ of question 5 (which guards are needed) and question 6 (Tightness) of
 
 Not read: `audits/lanes-2026-12/PREDICTIONS.md`.
 
+## Round 3: the fitted server, bucket arithmetic, surprises
+
+**What round 3 changes.** The server this section describes is now the
+default.
+- The old readings remain as switches: `--expiry exclusive|inclusive`
+  for S3 and its inclusive twin, and `--expiry sliding` for the mock's
+  exact window.
+- Round 3 **supersedes**:
+  - the server reading under sections 4 (Q1), 5 (Q5) and "Question 6,
+    Tightness (detail)";
+  - `results/q6.txt`;
+  - F3's 72 s;
+  - the 75 s unreached wait.
+
+  Those stay as the record of the S3 model.
+- Results are in `results/r3/`; the batch is `run_r3.sh`.
+
+**The server.**
+- **The grid.** A hit counts from the start of its bucket. Buckets sit
+  on a fixed grid at multiples of the bucket size of UTC (`Expiry::Floor`).
+- **Bucket sizes** (`policy::fitted_bucket`):
+  - 5 s for a rule's first window, 60 s for every later one;
+  - the token policy's single window takes 5 s. The fit allows 5 s or
+    10 s; 5 s is the finer grid, so it is the stricter server and the
+    safer client belief.
+  - The windows the data did not separate (character 5:10,
+    character-list 5:300, league) take these positional sizes.
+- **Clock skew.** The client's clock differs from the server's by up to
+  250 ms either way. The search tries skews of -250, 0 and +250 ms, the
+  same in every window; the properties draw any skew in [-250, 250].
+- **Arrival.** A send arrives anywhere inside its exchange, as before.
+
+**The candidate rule: bucket arithmetic** (`Padding::Bucket(m)`,
+`--padding bucket:<m>`, `src/lane.rs`).
+- **The grid.** The client takes the grid at multiples of the bucket on
+  its own clock. An exchange `[start, end]` may have arrived in any
+  bucket from `floor((start - m) / b)` to `floor((end + m) / b)`.
+- **Naming hits.** An own hit is named in a report only if:
+  - it is the report's request, or it ended before that request started
+    and was answered 2xx; and
+  - its earliest possible bucket still counts when the report arrived,
+    as late as that arrival can be.
+- **Dating hits.**
+  - A named hit leaves at its latest bucket + `P/b`.
+  - The report's other hits are taken as arrived in the bucket of its
+    receipt, the newest they can be.
+  - The sends added after the report (rule 1's restated count) are
+    dated by their ends; one still in flight never leaves.
+- **When to send.** The next send may start at the boundary after which
+  the count it can prove is under the limit, plus `m`. A reported
+  restriction holds until `as_of + restricted + 2m`.
+- No buffer: the margin replaces it.
+
+### Question 6 under the fitted server
+
+`$B q6 --out results/r3/q6-floor.txt` (3 s). Runs cover 3 skews x 20
+start offsets in a minute, 2 hours each, one route, no foreign hits. A
+send arrives 50 ms after its start and is answered at 100 ms. The
+spacing and one send in flight hold for every rule but the server-only
+bound.
+- **first**: answers within the longest period from the start.
+- **hour**: the sustained count, answers in the second hour.
+
+| Policy | (a) ported, on main | (b) `KnownByStart`, P-b cut | (c) bucket arithmetic m = 250 ms / 500 ms / 1 s | (d) the most any safe rule can do (greedy, grid known) | server-only bound `M x 3600 / P` |
+| --- | --- | --- | --- | --- | --- |
+| **stash** 15:10, 30:300 | 30 / **300** | 30 / **300** | 30..60 / **360** (all three) | 30..60 / 360 | 360 |
+| stash-list 10:15, 30:60 | 30 / 940..970 | 30 / 790..840 | 30..50 / 1800 (all three) | 30..50 / 1800 | 1800 |
+| **character** 5:10, 30:300 | 30 / **300** | 30 / **300** | 30..45 / **360** (all three) | 30..45 / 360 | 360 |
+| character-list 2:10, 5:300 | 5 / 50 | 5 / 50 | 5..10 / 60 (all three) | 5..10 / 60 | 60 |
+| league 5:10, 10:60 | 10..15 / 300..309 | 10..15 / 293..323 | 10..20 / 600 (all three) | 10..20 / 600 | 600 |
+| token 60:30 | 60 / 2356 | 60 / 2100 | 60..73 / 6640..7200; 60..71 / 6480..7200; 60..70 / 5970..6480 | 60..73 / 7200 | 7200 |
+
+**Stash and character, what a refresh is made of.**
+- **(a) and (b): 300 an hour**, five sixths of the server's 360.
+  - Each waits `oldest + P + b + buffer`, a 361 s cycle for 30 sends,
+    while a floored hit leaves within `P` (300 s).
+  - Under the fitted server neither falls to the 225 of round 2's worst
+    phases.
+- **(c): 360 an hour at every margin tried**, the bound. It also gets up
+  to twice the long window's count in the first 300 s, when the start
+  falls late in a UTC minute.
+- **The margin costs only the token** (7200 → 5970..6480 at m = 1 s):
+  its window is 30 s, so a margin per cycle is a larger share.
+- **Why (a) gets 940..970 on stash-list:** its 60 s bucket term pads a
+  60 s window by a whole bucket.
+
+**(d), the upper bound.**
+- **The server's own rule caps any client.** Under the fitted server
+  with the grid known, the server counts at an arrival exactly the hits
+  of the `n = P/b` buckets ending at the arrival's bucket. So any
+  schedule that is never over holds at most `M` arrivals in every
+  aligned block of `n` buckets.
+- **That gives the hourly cap.** An hour is `3600/P` such blocks, plus
+  one partial block at the edges. Hence at most `M x 3600 / P` in a
+  sustained hour (the last column), for the binding window.
+- **The greedy schedule attains the most under the spacing and one in
+  flight.** It sends at the earliest instant the server would accept,
+  knowing the grid and every arrival.
+  - Moving an arrival earlier never makes its hit leave later: the
+    floor is monotone.
+  - So by induction the greedy's `i`-th arrival is no later than that
+    of any schedule that is never over, and no rule completes more by
+    any horizon.
+  - The greedy meets the server-only bound in every sustained hour, so
+    the spacing and the in-flight rule cost nothing.
+- **Bucket arithmetic matches (d)** on every policy but the token at
+  m ≥ 250 ms.
+
+### Question 1: bucket arithmetic under the fitted server
+
+**Verdict: never over, beyond the admitted cases, within these bounds,
+with m = 250 ms against skews up to 250 ms.**
+
+| Run | Result |
+| --- | --- |
+| `syn-2-10`, 1 route, 2 foreign hits, depth 12, skews -250/0/250 (832 M nodes, 319 s, 2 threads) | only `UnseenForeign` |
+| `syn-1-10`, 2 routes, 1 foreign hit, depth 10 (613 M nodes, 233 s) | only `UnseenForeign` and `Unshared` |
+| `syn-9-10-1-60`, flagged route (no HEAD), depth 12 | nothing |
+| proptest `bucket_m250_never_over`, `bucket_m250_503_uncounted_never_over` | 100 000 cases each, any skew in [-250, 250], pass |
+| `lanes random --padding bucket:250 --skew-range 250`, 20 000 cases per policy | no `Over` |
+
+In the random cases, the count held a start in:
+
+| Policy | Cases | Reached a report at the limit |
+| --- | --- | --- |
+| stash | 3,450 | 160 |
+| stash-list | 1,651 | 50 |
+| character | 13,878 | 924 |
+| character-list | 18,986 | 8,934 |
+| league | 14,376 | 1,097 |
+
+The token's 60-hit window was never filled, so it is not covered.
+
+`results/r3/ba250-*.txt` and `random-ba250.txt` hold these. The restated
+design (`KnownByStart`) under the same skews: none at depth 12, 2
+foreign hits (`r-floor-*`); `restated_skewed_never_over` passes 100 000
+cases.
+
+**What each padding mode does with F1/#504**
+(`S0,R0r,S0,R1r,T5136,T10137,F,S0,R2r,S0` on `syn-2-10`):
+
+| Mode | Skew | The next send | Result |
+| --- | --- | --- | --- |
+| (a) ported | 0 or 137 ms | 16,200 | **over**: 3 > 2. It dated the foreign hit by the ended own hit |
+| (b) `KnownByStart` | 0 or 137 ms | 26,137 | count 1, safe |
+| (c) bucket m = 250 | 0 or 137 ms | 20,250 | count 1, safe; 5.9 s sooner than (b) |
+| (c) bucket m = 0 | 137 ms | 20,000 | **over** |
+
+(c) is safe here because the unnamed foreign hit is taken as arrived
+in its report's bucket `[10 000, 15 000)`, so it leaves at 20 000.
+
+**The margin it needs: m must cover the clock error, and nothing
+else.** The rule already takes the whole exchange as the arrival
+interval.
+- **m = 0** breaks under a 250 ms skew:
+  `T4999,S0,L0,S0,R1r,S0,R2r,S0` (`ba0-*-f0-d10.txt`).
+  - Two hits at 64 999 and 65 199 sit, on the server's clock, in the
+    bucket starting at 60 250.
+  - The client believes the first leaves at 70 000 and sends then; it
+    is counted until 70 250.
+  - With m = 0, 10,569 of 20,000 character-list cases go over
+    (`random-ba0.txt`).
+- **m = 250 at a skew of 300** breaks the same way:
+  `T4749,S0,L0,S0,R1r,S0,R2r,S0` (`ba250-skew300-*`).
+- **m = 250 at any skew within ±250:** none.
+
+The data put the clock within about 0.1 s of GGG's. **m = 250 ms has
+2.5x headroom, and costs nothing on stash and character.** One
+condition: the daemon must know its skew is within m.
+- `Date` has whole seconds, so one answer bounds the skew only to about
+  1 s.
+- Keeping the running minimum and maximum of `received - Date` over
+  many answers narrows it to about 0.1 s, as `replay/real` did.
+
+That is a new mechanism, the owner's call.
+
+**The cost of a wrong grid** (`q6 --expiry sliding|exclusive`,
+`results/r3/q6-sliding.txt`, `q6-exclusive.txt`, and the exhaustive
+runs `ba250-sliding-*`, `ba250-exclusive-*`).
+- **Per window: 1 hit over, then a report corrects it.** The 429's
+  report carries the restriction, which holds the lane.
+- One case is worse: the token under a rounding-up server reaches 2
+  over in the steady-state loop.
+- **The first over comes on:**
+  - stash: the 16th to 47th own send;
+  - character: the 6th to 37th;
+  - character-list: the 3rd to 9th.
+- **The over recurs every cycle** if nothing stops it: 22..25 429s in
+  2 h on stash, 76..97 on character.
+  - Rule 4's ladder, which this loop does not run, closes the lane at
+    the first one.
+  - The restriction costs 60 s (short window) or 300 s (long window).
+- **Rate against the wrong server falls below (a):** stash 186 an hour
+  against a sliding server. That is the restrictions' cost.
+- Exhaustive, `syn-2-10` depth 10, 1 foreign hit: the largest excess is
+  1, under both the sliding and the rounding-up server.
+
+### Surprises (the owner's addition)
+
+`src/surprise.rs` (`detect`) holds three detectors as pure functions
+over what the client holds: its own sends on the lane in this lifetime,
+with their exchange intervals; the grid it believes, within `m`; and
+one report. They only log. `replay/surprise.py` is the same arithmetic
+over the journals. In each detector, "least" and "most" are the own
+hits the grid allows in the report.
+
+| Detector | Trips when | What it proves |
+| --- | --- | --- |
+| (a) | the answer is a 429, or the report shows a restriction | the server judged a window full; not whose hits filled it |
+| (b) | the report is above the most the client's own sends can explain: own sends that started before the receipt and whose latest bucket still counts at the request's earliest arrival, plus the request itself if counted | the window holds a hit the client cannot name. That is another client, an earlier lifetime, **or an own hit living longer than the grid allows** (a sliding or rounding-up server). It cannot tell these apart |
+| (c) | the report is below the least the grid requires: own 2xx sends that ended before the request started and whose earliest bucket still counts at the receipt's latest arrival, plus the request | the grid is wrong in the direction that frees hits **earlier** than believed (or a 2xx was not counted). No other client can cause it. It can judge only when the least is at least 2; the request alone is 1 |
+
+**1. The real journals, as each client saw them** (per dataset,
+lifetime and policy, only that lane's own sends in view; reports
+deduplicated across the spike copies; `replay/real/surprise-*.txt`).
+
+At 0.3 s arrival uncertainty for Rust ends and a 0.25 s skew:
+
+| Policy, window | Source | Reports | (c) judged | (c) trips | (b) trips |
+| --- | --- | --- | --- | --- | --- |
+| stash 15:10 | Rust | 5,168 | 3,899 | **0** | 0 |
+| stash 15:10 | Qt | 5,425 | 5,047 | **0** | 0 |
+| stash 30:300 | Rust | 5,168 | 4,454 | **0** | 39 |
+| stash 30:300 | Qt | 5,425 | 5,228 | **0** | 20 |
+| character 5:10 | Rust | 274 | 80 | 0 | 0 |
+| character 5:10 | Qt | 152 | 111 | 0 | 0 |
+| character 30:300 | Rust | 274 | 219 | 0 | 0 |
+| character 30:300 | Qt | 152 | 134 | 0 | 0 |
+| character-list, stash-list, league, token, the `-poe2` variants, backend-item | both | 576 | 41 window-reports | 1 (backend-item, below) | 14: token 6, Qt character-list 3, Qt backend-item 3, Rust stash-list 2 |
+
+- **(c) tripped once in the whole data**, on Qt's legacy
+  `backend-item-request-limit`. That policy has two rules, and its
+  window count changed between two answers. It is outside the model,
+  which keeps one rule per policy.
+  - The result is the same at 0.1 s and 1.5 s arrival uncertainty and
+    at zero skew (`surprise-*.txt`).
+  - **False positives of (c) on the policies in use: 0 of about 19,000
+    judged window-reports.**
+- **Every one of the 73 (b) trips falls in the first longest period of
+  a lifetime**, where the previous run's hits are still counted. These
+  are true positives of (b) as defined, not false ones: the fit on one
+  timeline found no hit that the records lack. After the first period
+  of a lifetime, (b) tripped 0 times.
+- **What (c) cannot judge:**
+  - a lifetime's first reports;
+  - a lane with one send in view;
+  - most Rust character-list and stash-list reports, which come singly
+    at 10-minute intervals.
+
+  That is 12% of stash window-reports (Rust's short window 25%), 36% of
+  character's, and nearly all of the small policies'.
+
+**2. A wrong grid in the model** (`$B surprise`,
+`results/r3/surprise-ba250.txt`; bucket arithmetic m = 250, the
+design's loop, 60 runs per row).
+
+| Wrong server | First (a) or (c) on stash | First (a) or (c) on character | First (b) | Hits over before (b) | Hits over up to the first (a)/(c) |
+| --- | --- | --- | --- | --- | --- |
+| sliding | own send 16..31, (a) | 6..31, (a) | 16 (stash), 6 (character) | **0** | 1 |
+| rounding up (S3) | 16..47, (a) | 6..37, (a) | 16, 6 | **0** | 1 |
+| grid shifted 2.5 s | 16..31, (a) | 6..31, (a) | 16, 6..31 | **0** | 1 |
+| 10 s first bucket | 2..16, **(c)** | 2..5, (c) | none | 0 | **0** |
+
+The fitted grid (control) trips nothing in any run.
+- **(c) never trips before an over when the wrong grid is the dangerous
+  one.** A sliding, rounding-up or shifted server keeps hits *longer*
+  than believed, so its reports run above the grid, never below. (c)
+  catches only the safe direction: a coarser bucket that frees hits
+  earlier, at no cost.
+- **In the dangerous direction, the first over-limit send is the first
+  evidence, and (a) trips on its own 429:**
+  - exactly 1 hit over (`OverBeforeSurprise`, exhaustive `syn-2-10`
+    depth 11 under each wrong grid);
+  - the shortest is the third own send: `S0d,L0,S0,R1r,S0,R2r,S0`
+    under rounding up (`results/r3/surprise-*-d11.txt`).
+- **(b) trips at or before that over in every run: 0 overs before (b)
+  in all 1,800 runs.** The argument: bucket arithmetic sends only when
+  the own hits the grid can still count are at most `max - 1`. So a
+  report over `max` is above what own hits explain, and (b) trips on
+  the over's own report at the latest. In some runs it trips earlier,
+  with no over.
+  - (b) is the earlier signal but an ambiguous one: on real data it
+    also trips at each lifetime's start.
+
+**3. What a tripped (c), or a tripped (a) or (b) outside a lifetime's
+first period, could switch to.** None of this is built; the owner
+decides.
+- **A switch with no new mechanism:** fall back to the restated padding
+  (b), or the ported one (a), for that policy for the rest of the
+  lifetime. Both are already in the rules and need no grid.
+- **Its cost:**
+  - stash and character: 360 → 300 an hour;
+  - stash-list: 1800 → 790..970;
+  - league: 600 → about 300;
+  - token: 7200 → 2100..2356.
+- **Its safety:** (b) is safe under the sliding and rounding-up servers
+  too (exhaustive, depth 10; `r-sliding-*`); (a) is not, because of F1.
+- **A tripped (a) is already handled by the ladder.**
+- **Using (b) as the trigger** would also fire at most lifetimes'
+  start on real traffic. Taken only after the first longest period of
+  a lifetime, it fired 0 times in the journals.
+
+### Question 5 under the fitted server
+
+Each guard was removed alone, with skews -250/0/250 (`results/r3/q5-*`).
+
+| Guard | Restated design (`KnownByStart`) | Bucket arithmetic m = 250 |
+| --- | --- | --- |
+| one send in flight per lane | **breaks**: `syn-1-10` `S0d,L0,S0,S0`, depth 4 | **breaks**: the same sequence |
+| the unreached wait | **60 s suffices and is needed.** 60 000: none at depth 12; 59 999: `S0,R02,S0` over on the 1:60 window. The 75 s restated in round 2 was for S3. On the seen policies the binding window is character-list's 5:300, which needs `P / max` = 60 s: a floored hit lives at most `P`, so F3 goes away | the same: 60 000 none, 59 999 `S0,R02,S0`; removed: `S0,R02,S0,R12,S0` |
+| the 1 s buffer | **none** without it (1 route, 1 foreign hit, depth 11): the `+ b` in its deadline covers a floored hit with a bucket to spare | not used; **the margin m is its buffer**, and it is needed (m = 0 breaks under skew, above) |
+| the 200 ms spacing | **none** without it (depth 11) | **none** without it (depth 11) |
+
+Two routes were not rerun for the buffer and the spacing.
+
+### Which way the mock biases the daemon's tests
+
+The mock slides exactly (`Expiry::Sliding`).
+- **(a) ported: no bias on safety.** F1's class goes over on the mock
+  too: `S0d,L0,S0,T60249,R1r,T70000,F,S0,R2r,S0`, depth 10. Its rate is
+  the same on stash (300), and the mock shows 900 on stash-list where
+  the real server gives 940..970.
+- **(b) `KnownByStart`: looks as safe on the mock as on the real
+  server, but the mock hides F6.** A hit lives exactly `P` there, so
+  the uncut `period` version passes on the mock and fails on the real
+  server. The mock also understates its rate: stash-list 660 against
+  790..840, league 265 against 293..323.
+- **(c) bucket arithmetic: looks less safe on the mock than on the real
+  server.** It goes over on the mock at depth 7
+  (`T4749,S0,L0,F,S0,R1r,S0`), with 25 429s in 2 h of stash. A test
+  suite on the present mock would reject it, unless the mock floors to
+  the UTC grid. A flooring mock, in turn, could not catch a client that
+  trusts a grid GGG later changes.
+
+### What round 3 did not check
+
+- **Searched depth.** Two routes with bucket arithmetic only to depth 10
+  (depth 11 would run past ten minutes on 2 threads). The two-route
+  re-searches of round 2's `KnownByStart` fix under the exclusive and
+  inclusive readings were not rerun. Restarts (F4) under the fitted
+  server were not rerun.
+- **The token's window.** Its 60-hit window was never filled by random
+  cases.
+- **The Q6 inputs.** The tables use a fixed 50 / 100 ms exchange and no
+  foreign hits.
+- **Skew.** Constant per world, never drifting.
+- **Grids the data did not separate.** The windows that fit any grid
+  take the positional sizes.
+- **How the client learns its skew.** Not modelled: the margin assumes
+  `|skew| <= m`.
+
+
 ## Layout
 
 | File | Holds |
@@ -22,8 +374,11 @@ Not read: `audits/lanes-2026-12/PREDICTIONS.md`.
 | `src/server.rs` | the server (below) |
 | `src/world.rs` | client + server + events; the oracle that classes every counted arrival; replay and the compact event syntax |
 | `src/search.rs` | the exhaustive search (after `gate/tests/explore.rs`) |
-| `src/tight.rs` | question 6 |
-| `src/bin/lanes.rs` | the CLI: `search`, `random`, `replay`, `q6`, `q6-one` |
+| `src/tight.rs` | question 6 (round 3: the fitted server, the four rules, the surprise counts) |
+| `src/surprise.rs` | round 3: the surprise detectors (a), (b), (c) |
+| `replay/surprise.py` | round 3: detectors (b) and (c) over the real journals |
+| `run_r3.sh` | round 3's search batch (one search at a time, 2 threads) |
+| `src/bin/lanes.rs` | the CLI: `search`, `random`, `replay`, `q6`, `q6-one`, `surprise` |
 | `tests/props.rs` | proptest properties |
 | `run_suite.sh` | every search result in `results/` |
 | `results/` | every printed sequence, table and log |
@@ -167,6 +522,10 @@ The replays behind `results/case1-*.txt`, `case2-overwait.txt`,
 
 ## 4. Results per question, and their strength
 
+*Round 2, under the S3 server (`--expiry exclusive`). For the fitted
+server, round 3 above supersedes the server reading, F3 and the 75 s
+wait.*
+
 Strength, for every "none" below: exhaustive to the stated depth (11 to
 13 events) at bucket phases 0 and 137 ms, on synthetic limits (1:10,
 2:10, 2:10 with a 10 s restriction, 9:10 + 1:60), 1 or 2 routes, 0 to 2
@@ -273,6 +632,8 @@ simulation over a 20-per-bucket phase grid, fixed latency, no foreign
 hits; the bound is proved for that model.
 
 ## 5. Guard removals (question 5, my share)
+
+*Round 2, under the S3 server. Superseded by round 3 above.*
 
 Each removed alone from the restated design (and, where said, from the
 design as written), every other guard in force. "Binds" is a sequence
@@ -838,6 +1199,10 @@ switchable.
   foreign hits, losses or variable latency.
 
 ## Question 6, Tightness (detail)
+
+*Round 2, under the S3 server with an unknown phase. Superseded by
+round 3 above (`results/r3/q6-floor.txt`); the strategies `EvenSafe`,
+`EvenNaive` and the old `Greedy` were removed from `tight.rs` in round 3.*
 
 Command: `$B q6 --steps 20 --out results/q6.txt` (3 s). Table:
 `results/q6.txt`.

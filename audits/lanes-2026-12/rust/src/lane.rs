@@ -108,6 +108,20 @@ pub enum Padding {
     /// those leaves. A reported restriction and a saturated window both
     /// apply (the port takes the restriction alone).
     KnownByStart,
+    /// Round 3's candidate (the designer's "bucket arithmetic"), with the
+    /// margin `m` in ms: the client knows the grid (multiples of the fitted
+    /// bucket on its own clock, within `m` of the server's). A hit that
+    /// arrived in bucket `k` counts in buckets `k .. k + P/b - 1` and is
+    /// gone at the boundary after. An exchange `[start, end]` may have
+    /// arrived in any bucket from `floor((start - m) / b)` to
+    /// `floor((end + m) / b)`: the earliest decides whether the hit is
+    /// surely still in a report, the latest when it leaves. The report's
+    /// hits the client cannot so name are taken as arrived in the bucket of
+    /// the report's receipt (the newest they can be). The next send may
+    /// start at the first boundary, plus `m`, after which the count the
+    /// client can prove is under the limit. Rule 1's restated count; no
+    /// buffer (the margin replaces it).
+    Bucket(Ms),
 }
 
 /// The lane's count term: when the padding lets the next send start, or
@@ -122,6 +136,9 @@ pub fn count_deadline(
 ) -> Option<Ms> {
     if padding == Padding::KnownByStart {
         return count_deadline_by_start(policy, report, sends, reading, buffer);
+    }
+    if let Padding::Bucket(m) = padding {
+        return count_deadline_buckets(policy, report, sends, reading, m);
     }
     let (hits, as_of) = count(report, sends, reading);
     let views: Vec<WindowView> = policy
@@ -182,6 +199,68 @@ fn count_deadline_by_start(
             list.sort_unstable();
             let idx = list.len() - w.max as usize;
             Some(list[idx] + w.period + b + buffer)
+        } else {
+            None
+        };
+        for d in [r, d].into_iter().flatten() {
+            next = Some(next.map_or(d, |n: Ms| n.max(d)));
+        }
+    }
+    next
+}
+
+fn count_deadline_buckets(
+    policy: &PolicyDef,
+    report: &HeldReport,
+    sends: &[SendView],
+    reading: CountReading,
+    m: Ms,
+) -> Option<Ms> {
+    let (hits, as_of) = count(report, sends, reading);
+    let added_ids: Vec<u64> = added(report, sends, reading).map(|s| s.id).collect();
+    let mut next: Option<Ms> = None;
+    for (i, w) in policy.windows.iter().enumerate() {
+        let b = policy.fitted_bucket(i);
+        let n = w.period / b;
+        // the earliest and the latest bucket an instant of the client's
+        // clock can be in on the server's
+        let early = |t: Ms| (t - m).div_euclid(b);
+        let late = |t: Ms| (t + m).div_euclid(b);
+        // the client instant from which a hit of bucket k is surely gone
+        let leave = |k: Ms| (k + n) * b + m;
+        let restricted = report.restricted.get(i).copied().unwrap_or(0);
+        // the restriction counts from the report's arrival, at most `m`
+        // after `received` on the server's clock; the next send arrives at
+        // least `m` before its start on it
+        let r = (restricted > 0).then_some(as_of + restricted + 2 * m);
+        let d = if hits[i] >= w.max {
+            let mut named: Vec<Ms> = sends
+                .iter()
+                .filter(|s| s.counted && s.ok2xx && !added_ids.contains(&s.id))
+                .filter(|s| {
+                    s.id == report.req
+                        || (s.id < report.req
+                            && s.end.is_some_and(|e| e <= report.req_start)
+                            // surely still counted when the report's
+                            // request arrived: its earliest bucket leaves
+                            // after the report's latest arrival
+                            && (early(s.start) + n) * b > report.received + m)
+                })
+                .filter_map(|s| s.end.map(|e| leave(late(e))))
+                .collect();
+            named.sort_unstable();
+            let in_report = report.hits[i] as usize;
+            if named.len() > in_report {
+                named.drain(..named.len() - in_report);
+            }
+            let mut list = named.clone();
+            list.extend(std::iter::repeat_n(leave(late(report.received)), in_report - named.len()));
+            for s in sends.iter().filter(|s| added_ids.contains(&s.id)) {
+                list.push(s.end.map_or(Ms::MAX / 4, |e| leave(late(e))));
+            }
+            list.sort_unstable();
+            let idx = list.len() - w.max as usize;
+            Some(list[idx])
         } else {
             None
         };

@@ -1,0 +1,12 @@
+command: search --padding bucket:250 --policy syn-2-10 --routes 1 --foreign 0 --flag 0 --no-unreached --depth 10 --threads 2 --out results/r3/q5-ba-no-unreached.txt
+depth 10, phases [[-250], [0], [250]], nodes 5889851, 2.1 s
+
+== Over: shortest 5 events (excess 1), largest excess within depth 1
+events: S0,R02,S0,R12,S0
+policy syn-2-10 2:10:60 | phase [250] | routes 1 flagged [true] | in-flight guard true | unreached wait 0 | buffer 1000 | spacing 200 | reading InFlightToo | padding Bucket(250) | expiry Floor | 429s counted true | ladder true | uncounted 503 offered false
+t=      0 start  #0 R0 Get, arrives now (lane Own(0))  [server counts [1], status 200]
+t=      0 answer #0 NoReport2xx: status 200 hits [1] restricted [0]
+t=    200 start  #1 R0 Get, arrives now (lane Own(0))  [server counts [2], status 200]
+t=    200 answer #1 NoReport2xx: status 200 hits [2] restricted [0]
+t=    400 start  #2 R0 Get, arrives now (lane Own(0))  [server counts [3], status 429]
+          !! Over window 0 (2:10s): own on lane 3, own this lifetime 3, own all 3, foreign known 0, total 3 > max 2 (excess 1)

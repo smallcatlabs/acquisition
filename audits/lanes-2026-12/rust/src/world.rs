@@ -90,6 +90,12 @@ pub struct Config {
     pub ladder: bool,
     /// Record `IntoRestriction`.
     pub watch_restriction: bool,
+    /// Round 3: run the surprise detectors at every report (they only
+    /// log), and class an `Over` before the first (a) or (c) as
+    /// `OverBeforeSurprise`.
+    pub watch_surprise: bool,
+    /// A wrong grid for the server (bucket sizes per window).
+    pub server_buckets: Option<Vec<Ms>>,
     pub max_foreign: u8,
     pub max_restarts: u8,
     pub defer: bool,
@@ -113,11 +119,14 @@ impl Config {
             spacing: 200,
             reading: CountReading::Literal,
             padding: Padding::Port,
-            expiry: Expiry::Exclusive,
+            // round 3: the reading the real journals fit is the default
+            expiry: Expiry::Floor,
             count_429: true,
             uncounted_503: false,
             ladder: true,
             watch_restriction: false,
+            watch_surprise: false,
+            server_buckets: None,
             max_foreign: 1,
             max_restarts: 0,
             defer: true,
@@ -197,6 +206,9 @@ pub enum Class {
     /// Not an over: a GET that started after a restriction began reached
     /// the server while it was in force (recorded with `watch_restriction`).
     IntoRestriction,
+    /// An `Over` before any report tripped detector (a) or (c)
+    /// (`watch_surprise`): what a wrong grid costs before it is seen.
+    OverBeforeSurprise,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -217,7 +229,7 @@ impl Finding {
     /// By how many hits the lane's own sends exceed `max - foreign_known`.
     pub fn excess(&self) -> i64 {
         let own = match self.class {
-            Class::Over => self.own_lane,
+            Class::Over | Class::OverBeforeSurprise => self.own_lane,
             Class::EarlierLifetime => self.own_all,
             Class::Unshared => self.own_life,
             Class::UnseenForeign => self.total,
@@ -237,6 +249,10 @@ pub struct World {
     pub sends: Vec<SendRec>,
     pub foreign_used: u8,
     pub restarts_used: u8,
+    /// The first send whose report tripped (a) or (c), and its detector;
+    /// the first whose report tripped (b).
+    pub surprise_ac: Option<(u16, char)>,
+    pub surprise_b: Option<u16>,
 }
 
 impl World {
@@ -255,11 +271,14 @@ impl World {
             server: {
                 let mut s = Server::new(cfg.policy.clone(), phase, cfg.expiry);
                 s.count_429 = cfg.count_429;
+                s.buckets = cfg.server_buckets.clone();
                 s
             },
             sends: Vec::new(),
             foreign_used: 0,
             restarts_used: 0,
+            surprise_ac: None,
+            surprise_b: None,
         }
     }
 
@@ -444,6 +463,14 @@ impl World {
                 c.push(e);
             }
         }
+        if let crate::lane::Padding::Bucket(m) = cfg.padding {
+            for w in 0..self.server.policy.windows.len() {
+                let b = self.server.policy.fitted_bucket(w);
+                let g = (self.now.div_euclid(b) + 1) * b;
+                c.push(g - m - 1);
+                c.push(g + m);
+            }
+        }
         for (_, cl) in &self.disk.closures {
             c.push(cl.end);
         }
@@ -456,6 +483,15 @@ impl World {
         c.truncate(cfg.tick_k);
         v.extend(c.into_iter().map(|to| Ev::Tick { to }));
         v
+    }
+
+    /// Whether a hand-written event can happen next: a tick to any later
+    /// instant within the cap, every other event as `enabled` offers it.
+    pub fn legal(&self, cfg: &Config, ev: Ev) -> bool {
+        match ev {
+            Ev::Tick { to } => to > self.now && to <= self.cap(cfg),
+            _ => self.enabled(cfg).contains(&ev),
+        }
     }
 
     /// Apply one event; return what the oracle found at a counted arrival.
@@ -589,7 +625,7 @@ impl World {
                 let total = srv.count_where(w, now, |_| true) + 1;
                 let max = win.max;
                 let class = if own_lane + foreign_known > max {
-                    Some(Class::Over)
+                    Some(if cfg.watch_surprise && self.surprise_ac.is_none() { Class::OverBeforeSurprise } else { Class::Over })
                 } else if own_life + foreign_known > max {
                     Some(Class::Unshared)
                 } else if own_all + foreign_known > max {
@@ -654,6 +690,24 @@ impl World {
         if let Some(rep) = report {
             // Any report names the policy: the route moves to its lane.
             self.client.route_lane[route as usize] = LaneKey::Pol;
+            if _cfg.watch_surprise {
+                let m = match _cfg.padding {
+                    Padding::Bucket(m) => m,
+                    _ => 250,
+                };
+                let views: Vec<SendView> = self
+                    .lane_sends(LaneKey::Pol)
+                    .map(|s| SendView { id: s.id as u64, start: s.start, end: s.end, counted: s.method == Method::Get, ok2xx: s.ok2xx })
+                    .collect();
+                let req = SendView { id: id as u64, start, end: Some(now), counted: method == Method::Get, ok2xx: ans == Ans::Ok2xx };
+                let d = crate::surprise::detect(&_cfg.policy, &req, method == Method::Get, rep.status, &rep.hits, &rep.restricted, &views, m);
+                if self.surprise_ac.is_none() && d.any_a_or_c() {
+                    self.surprise_ac = Some((id, if d.restricted { 'a' } else { 'c' }));
+                }
+                if self.surprise_b.is_none() && d.above.iter().any(|&x| x) {
+                    self.surprise_b = Some(id);
+                }
+            }
             let lane = self.lane_mut(LaneKey::Pol);
             if lane::accepts(lane.report.as_ref(), id as u64) {
                 lane.report = Some(HeldReport {
@@ -741,6 +795,16 @@ impl World {
             Ev::Tick { .. } => format!("t={t:>7} tick"),
             Ev::Restart => format!("t={t:>7} restart"),
         };
+        if let Ev::Answer { send, .. } = ev {
+            if let Some((s, k)) = self.surprise_ac
+                && s == send
+            {
+                line += &format!("  ** surprise ({k}) first tripped here");
+            }
+            if self.surprise_b == Some(send) {
+                line += "  ** surprise (b) first tripped here";
+            }
+        }
         if let Ev::Start { .. } | Ev::Arrive { .. } = ev {
             let s = if let Ev::Arrive { send } = ev { &self.sends[send as usize] } else { self.sends.last().unwrap() };
             if let Some(a) = &s.answer {
@@ -804,6 +868,10 @@ pub fn replay(cfg: &Config, phase: &[Ms], evs: &[Ev]) -> (String, Vec<Finding>) 
     );
     let mut all = Vec::new();
     for &ev in evs {
+        if !w.legal(cfg, ev) {
+            out += &format!("(the next event, {}, is not possible here under these rules: the sequence stops)\n", compact(&[ev]));
+            break;
+        }
         let f = w.apply(cfg, ev);
         out += &w.describe(cfg, ev, &f);
         out.push('\n');

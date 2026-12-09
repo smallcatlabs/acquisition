@@ -1,0 +1,13 @@
+command: search --restated --policy syn-2-10 --routes 1 --foreign 1 --buffer 0 --depth 11 --threads 2 --out results/r3/q5-r-no-buffer-1route.txt
+depth 11, phases [[-250], [0], [250]], nodes 20585855, 8.1 s
+
+== UnseenForeign: shortest 6 events (excess 1), largest excess within depth 1
+events: S0d,L0,S0,R1r,F,S0
+policy syn-2-10 2:10:60 | phase [250] | routes 1 flagged [false] | in-flight guard true | unreached wait 75000 | buffer 0 | spacing 200 | reading InFlightToo | padding KnownByStart | expiry Floor | 429s counted true | ladder true | uncounted 503 offered false
+t=      0 start  #0 R0 Head, arrives later (lane Own(0))
+t=  60000 lost   #0 (deadline)
+t=  60000 start  #1 R0 Get, arrives now (lane Own(0))  [server counts [1], status 200]
+t=  60000 answer #1 Report: status 200 hits [1] restricted [0]  {P lane: report #1 count [1] as_of 60000}
+t=  60000 foreign hit  {P lane: report #1 count [1] as_of 60000}
+t=  60200 start  #2 R0 Get, arrives now (lane Pol)  [server counts [3], status 429]  {P lane: report #1 count [2] as_of 60000}
+          !! UnseenForeign window 0 (2:10s): own on lane 2, own this lifetime 2, own all 2, foreign known 0, total 3 > max 2 (excess 1)
