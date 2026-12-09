@@ -390,13 +390,19 @@ struct State {
 
 impl State {
     /// An end is at most the cap from now, whatever the wall clock did
-    /// since it was set: moved here once, at every read of an end, so a
-    /// clock set back holds a send no longer than the cap.
-    fn bound(&mut self, wall: SystemTime) {
+    /// since it was set, and a length at most the cap. Returns whether
+    /// anything moved: the file is then written ([`Ladder::state`]).
+    fn bound(&mut self, wall: SystemTime) -> bool {
         let latest = wall_secs(wall).saturating_add(CAP.as_secs() as i64);
+        let mut moved = false;
         for closure in self.closures.values_mut() {
-            closure.until = closure.until.min(latest);
+            if closure.until > latest || closure.secs > CAP.as_secs() {
+                closure.until = closure.until.min(latest);
+                closure.secs = closure.secs.min(CAP.as_secs());
+                moved = true;
+            }
         }
+        moved
     }
 
     fn exists(&self, kind: Kind, route: &str) -> bool {
@@ -470,8 +476,6 @@ impl Ladder {
                             closure.words()
                         ));
                     }
-                    closure.secs = closure.secs.min(CAP.as_secs());
-                    closure.until = closure.until.min(now.saturating_add(CAP.as_secs() as i64));
                     state.closures.insert(state.next_id, closure);
                     state.next_id += 1;
                 }
@@ -485,11 +489,25 @@ impl Ladder {
             clock,
             state: Mutex::new(state),
         };
+        // The first read bounds each end, and writes what it moved.
+        let mut s = ladder.state();
         if stood_again {
-            let mut s = ladder.state.lock().unwrap();
             ladder.write_logged(&mut s);
         }
+        drop(s);
         Arc::new(ladder)
+    }
+
+    /// The closures under their lock, each end bounded first
+    /// ([`State::bound`]) and the file written where one moved: the one
+    /// way in, so the status, an admission and the next start read the
+    /// same end, and a clock set back holds a send no longer than the cap.
+    fn state(&self) -> std::sync::MutexGuard<'_, State> {
+        let mut s = self.state.lock().unwrap();
+        if s.bound(self.clock.wall()) {
+            self.write_logged(&mut s);
+        }
+        s
     }
 
     /// Whether a send on `route` may start now. Every closure over it
@@ -498,9 +516,8 @@ impl Ladder {
     /// does not start, and asks again.
     pub(crate) fn admit(self: &Arc<Self>, route: &str) -> Admit {
         let wall = self.clock.wall();
-        let mut guard = self.state.lock().unwrap();
+        let mut guard = self.state();
         let s = &mut *guard;
-        s.bound(wall);
         let mut wait = Duration::ZERO;
         let mut trial_of = Vec::new();
         for (id, closure) in &mut s.closures {
@@ -549,7 +566,7 @@ impl Ladder {
         let now = wall_secs(self.clock.wall());
         let at = iso_utc(self.clock.wall());
         let route = ticket.route.as_str();
-        let mut guard = self.state.lock().unwrap();
+        let mut guard = self.state();
         let s = &mut *guard;
         let mut said = Vec::new();
         let mut changed = false;
@@ -627,7 +644,7 @@ impl Ladder {
     fn unanswered(&self, trial_of: &[u64]) {
         let now = wall_secs(self.clock.wall());
         let at = iso_utc(self.clock.wall());
-        let mut guard = self.state.lock().unwrap();
+        let mut guard = self.state();
         let s = &mut *guard;
         for id in trial_of {
             let Some(closure) = s.closures.get_mut(id) else {
@@ -644,25 +661,23 @@ impl Ladder {
     }
 
     /// What holds a send on `route` now, for a pacing hint and an
-    /// estimate: `None` when no closure does, a trial due included. The
-    /// longest closure still running, else a trial that is out. Writes no
-    /// file; [`Ladder::admit`] decides.
+    /// estimate: `None` when no closure does, a trial due included. A
+    /// trial out over the route comes first, whatever else has time to
+    /// run: its answer may close the route again, so nothing over it has
+    /// a known end. Else the longest closure still running.
+    /// [`Ladder::admit`] decides.
     pub(crate) fn hold(&self, route: &str) -> Option<Hold> {
         let wall = self.clock.wall();
-        let mut s = self.state.lock().unwrap();
-        s.bound(wall);
+        let s = self.state();
         let over = || s.closures.values().filter(|closure| closure.over(route));
+        if over().any(|closure| closure.trial_out) {
+            return Some(Hold::Trial);
+        }
         over()
-            .filter(|closure| !closure.trial_out)
             .map(|closure| closure.left(wall))
             .max()
             .filter(|left| !left.is_zero())
             .map(Hold::Until)
-            .or_else(|| {
-                over()
-                    .any(|closure| closure.trial_out)
-                    .then_some(Hold::Trial)
-            })
     }
 
     /// The words of a closure over `route` that has not ended, if one
@@ -670,8 +685,7 @@ impl Ladder {
     /// ended refuses nothing: the next send there is its trial.
     pub(crate) fn standing(&self, route: &str) -> Option<String> {
         let wall = self.clock.wall();
-        let mut s = self.state.lock().unwrap();
-        s.bound(wall);
+        let s = self.state();
         s.closures
             .values()
             .filter(|closure| closure.over(route) && !closure.left(wall).is_zero())
@@ -684,7 +698,7 @@ impl Ladder {
     /// trial out is a send on the wire, whose job holds the daemon until
     /// it is answered.
     pub(crate) fn at_cap(&self, route: &str) -> bool {
-        let s = self.state.lock().unwrap();
+        let s = self.state();
         s.closures
             .values()
             .any(|closure| closure.over(route) && closure.at_cap() && !closure.trial_out)
@@ -692,19 +706,13 @@ impl Ladder {
 
     /// The closures as they stand, for the status.
     pub(crate) fn closures(&self) -> Vec<Closure> {
-        self.state
-            .lock()
-            .unwrap()
-            .closures
-            .values()
-            .cloned()
-            .collect()
+        self.state().closures.values().cloned().collect()
     }
 
     /// What nobody has logged yet, once: one line for each closure made,
     /// closed again or ended, and for each read or write that failed.
     pub(crate) fn take_news(&self) -> Vec<String> {
-        std::mem::take(&mut self.state.lock().unwrap().news)
+        std::mem::take(&mut self.state().news)
     }
 
     /// Write the closures; a failure is logged once until a write

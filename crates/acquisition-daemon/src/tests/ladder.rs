@@ -404,6 +404,26 @@ fn a_trial_answered_otherwise_or_by_nothing_closes_as_long_again() {
 }
 
 #[test]
+fn a_trial_out_over_a_route_leaves_nothing_over_it_a_known_end() {
+    let (ladder, clock) = fresh();
+    // Two sends out together: one is blocked, the other limited for 100 s.
+    let blocked = go(&ladder, CHARACTER);
+    let limit = go(&ladder, STASH);
+    ladder.answer(blocked, &block(), &Lane::alone(CHARACTER));
+    ladder.answer(limit, &limited(100), &stash_lane());
+    assert_eq!(ladder.hold(STASH), Some(Hold::Until(secs(160))));
+    clock.advance(secs(60));
+    // The block's trial goes on another lane. The stash lane's own
+    // closure has 100 s to run, and the trial's answer may close every
+    // route again: the stash lane has no known end.
+    let trial = go(&ladder, CHARACTER);
+    assert_eq!(ladder.hold(STASH), Some(Hold::Trial));
+    assert_eq!(waits(&ladder, STASH), secs(100));
+    ladder.answer(trial, &ok(), &Lane::alone(CHARACTER));
+    assert_eq!(ladder.hold(STASH), Some(Hold::Until(secs(100))));
+}
+
+#[test]
 fn only_the_trials_answer_changes_a_closure() {
     let (ladder, clock) = fresh();
     // Three sends out together; the first is blocked.
@@ -575,9 +595,25 @@ fn an_end_read_is_at_most_the_cap_from_now() {
         ),
     )
     .unwrap();
-    let ladder = at(Some(path), &clock);
+    // The status reads the bounded end before any send asks, the file
+    // holds it from then, and a restart partway through counts on from
+    // it, never a second hour.
+    let ladder = at(Some(path.clone()), &clock);
+    let bounded = Closure {
+        kind: Kind::Block,
+        routes: vec![],
+        since: now + 31_536_000,
+        secs: 3600,
+        until: now + 3600,
+        trial_out: false,
+    };
+    assert_eq!(ladder.closures(), vec![bounded.clone()]);
+    assert_eq!(read(&path).unwrap().unwrap().closures, vec![bounded]);
     assert_eq!(waits(&ladder, STASH), CAP);
-    assert_eq!(ladder.closures()[0].secs, 3600);
+    clock.advance(secs(3000));
+    let second = at(Some(path), &clock);
+    assert_eq!(second.hold(STASH), Some(Hold::Until(secs(600))));
+    assert_eq!(waits(&second, STASH), secs(600));
     // And in memory, where the wall clock is set back under a closure:
     // the end is moved once, at the read every send makes first, and
     // counts down from there.

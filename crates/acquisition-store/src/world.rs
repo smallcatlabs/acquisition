@@ -1319,14 +1319,25 @@ pub fn replace_file(path: &Path, text: &str) -> std::io::Result<()> {
         file.write_all(text.as_bytes())?;
         file.sync_all()?;
         std::fs::rename(&partial, path)?;
-        // The rename is on disk once its directory is: without this a
-        // power loss can bring the old text back after the write
-        // returned. Windows opens no directory to sync, and its rename
-        // is journalled.
+        // The rename is on disk once what holds the name is: without
+        // this a power loss can bring the old text back after the write
+        // returned. On unix that is the directory, the working one for a
+        // bare file name. Windows opens no directory to flush: flushing
+        // the renamed file asks the volume to commit its log through the
+        // rename.
         #[cfg(unix)]
-        if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+        {
+            let dir = path
+                .parent()
+                .filter(|dir| !dir.as_os_str().is_empty())
+                .unwrap_or(Path::new("."));
             std::fs::File::open(dir)?.sync_all()?;
         }
+        #[cfg(windows)]
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)?
+            .sync_all()?;
         Ok(())
     })();
     if written.is_err() {
