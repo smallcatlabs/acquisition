@@ -1046,19 +1046,17 @@ pub(crate) enum DaemonCmd {
     /// `sessions_ending`, those that end when it exits, not seen gone
     /// (else empty).
     Stop,
-    /// Clear the rails halt: the live-test tripwire's, and the mark a
-    /// Cloudflare answer in GGG's place leaves, which holds every daemon
-    /// until cleared, and the halt this daemon keeps after Cloudflare
-    /// could not reach GGG; and opens every route a run of invalid
-    /// answers closed, which `daemon status` lists, without waiting for
-    /// its trial. A met send ceiling is not cleared: it belongs
-    /// to the daemon's lifetime, and only a new daemon counts from zero
-    /// again. After a trip, wait 360 s before clearing; a trip or a mark
-    /// is evidence to read, and the next send goes to GGG unless the
-    /// ceiling is met. With no daemon running, clears the halt persisted in
-    /// this shell's world (`<store root>/<provider>/rails.json`) so the
-    /// next daemon starts clear; a rejected sign-in's mark stays until
-    /// `acq auth`.
+    /// Clear the live-test tripwire's trip, and nothing else. A closure
+    /// GGG's answers made (a Cloudflare block, a 429, a run of failed
+    /// answers), which `daemon status` lists, is no halt: it ends by
+    /// itself and no verb opens it sooner. A met send ceiling is not
+    /// cleared: it belongs to the daemon's lifetime, and only a new
+    /// daemon counts from zero again. After a trip, wait 360 s before
+    /// clearing; a trip is evidence to read, and the next send goes to
+    /// GGG unless the ceiling is met or a closure holds it. With no
+    /// daemon running, clears the trip persisted in this shell's world
+    /// (`<store root>/<provider>/rails.json`) so the next daemon starts
+    /// untripped; a rejected sign-in's mark stays until `acq auth`.
     ResetTripwire,
 }
 

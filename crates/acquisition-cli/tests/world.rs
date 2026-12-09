@@ -642,12 +642,16 @@ fn c83_the_rails_state_lives_in_the_world_and_reset_tripwire_clears_it() {
     std::fs::remove_dir_all(&current).unwrap();
 }
 
-/// C24, C129, C190: the offline reset clears what a reset clears, the
-/// trip, the block mark and every closed route, and keeps the dead-grant
-/// marks, which persist across restarts until `acq auth` or logout; only
-/// the halt goes.
+/// C24 (a dead grant's mark persists until `acq auth`) with C216 (no verb
+/// ends a closure): the offline reset clears the trip alone. An earlier
+/// build's block mark and closed routes, beside the trip in the same file,
+/// are read and dropped and refuse nothing; the dead-grant marks stay; the
+/// closures' own file is left as it was. A file nobody can read is still
+/// the verb's to remove. Each of its three answers says the trip alone is
+/// cleared, or nothing, and that a closure ends by itself: the golden's
+/// words.
 #[test]
-fn c24_the_offline_reset_clears_the_halt_and_keeps_the_dead_grant_marks() {
+fn c24_the_offline_reset_clears_the_trip_alone_and_keeps_the_dead_grant_marks() {
     let scratch = scratch("rails-owners");
     let base = &scratch.0;
     let current = base.join("store").join("mock").join("rails.json");
@@ -657,19 +661,24 @@ fn c24_the_offline_reset_clears_the_halt_and_keeps_the_dead_grant_marks() {
         r#"{"tripped":"429 on GET /stash/Standard","blocked":"Cloudflare answered in GGG's place: 403 on GET stash@A#1 at 2026-10-22T00:00:00.000Z","refresh_failed_by_id":{"u-a":"400 invalid_grant"},"closed_routes_by_id":{"stash@u-a":{"invalid":12,"status":400,"closed_at":1800000000,"cooldown_secs":3600,"until":1800003600}}}"#,
     )
     .unwrap();
+    let closures = current.with_file_name("closures.json");
+    let staged =
+        r#"{"closures":[{"kind":"block","since":1800000000,"secs":120,"until":1800000120}]}"#;
+    std::fs::write(&closures, staged).unwrap();
     let out = acq_in(base, "store", &["daemon", "reset-tripwire", "--json"], &[]);
     assert!(out.status.success(), "{out:?}");
     assert_eq!(sole_json(&out)["cleared"], true);
+    assert_eq!(sole_json(&out)["unreadable"], false);
     let held: Value = serde_json::from_str(&std::fs::read_to_string(&current).unwrap()).unwrap();
-    assert!(held.get("blocked").is_none_or(|b| b.is_null()), "{held}");
     assert!(held.get("tripped").is_none_or(|t| t.is_null()), "{held}");
-    assert!(
-        held.get("closed_routes_by_id").is_none(),
-        "the closed route stands: {held}"
-    );
     assert_eq!(
         held["refresh_failed_by_id"]["u-a"], "400 invalid_grant",
         "the dead-grant mark was lost: {held}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&closures).unwrap(),
+        staged,
+        "the reset touched a closure"
     );
     // Nothing left to clear: the marks stay, and the verb says so.
     let out = acq_in(base, "store", &["daemon", "reset-tripwire", "--json"], &[]);
@@ -678,8 +687,7 @@ fn c24_the_offline_reset_clears_the_halt_and_keeps_the_dead_grant_marks() {
     assert!(current.exists(), "the dead-grant marks keep the file");
     assert_eq!(sole_json(&out)["unreadable"], false);
     // A file nobody can read is still the verb's to remove: the daemon
-    // refuses to start over it, naming this verb. The words say the file
-    // was removed unread, marks and all, never that a halt was cleared.
+    // refuses to start over it, naming this verb.
     std::fs::write(&current, "{corrupt").unwrap();
     let out = acq_in(base, "store", &["daemon", "reset-tripwire", "--json"], &[]);
     assert!(out.status.success(), "{out:?}");
@@ -687,18 +695,39 @@ fn c24_the_offline_reset_clears_the_halt_and_keeps_the_dead_grant_marks() {
     assert_eq!(removed["cleared"], true, "{removed}");
     assert_eq!(removed["unreadable"], true, "{removed}");
     assert!(!current.exists(), "the unreadable state was not removed");
-    std::fs::write(&current, "{corrupt").unwrap();
-    let out = acq_in(base, "store", &["daemon", "reset-tripwire"], &[]);
-    assert!(out.status.success(), "{out:?}");
-    let said = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        said.contains("removed")
-            && said.contains("could not be read")
-            && said.contains("dead-grant marks")
-            && !said.contains("cleared the rails halt"),
-        "{said}"
+    assert_eq!(std::fs::read_to_string(&closures).unwrap(), staged);
+
+    // The three answers in words: a trip cleared, nothing to clear, and
+    // a file removed unread, which never says a trip was cleared.
+    let mut t = Transcript::new(base);
+    std::fs::write(
+        &current,
+        r#"{"tripped":"429 on GET /stash/Standard","refresh_failed_by_id":{"u-a":"400 invalid_grant"}}"#,
+    )
+    .unwrap();
+    t.run(
+        &["daemon", "reset-tripwire"],
+        &[
+            "cleared the trip persisted in ",
+            ", and nothing else: a closure GGG's answers made is no halt: it ends by itself, and no verb opens it sooner",
+        ],
     );
+    t.run(
+        &["daemon", "reset-tripwire"],
+        &["no trip is persisted: nothing cleared; a closure GGG's answers made is no halt"],
+    );
+    std::fs::write(&current, "{corrupt").unwrap();
+    let said = t.run(
+        &["daemon", "reset-tripwire"],
+        &[
+            "which could not be read as rails state: whatever it held is gone, a trip or dead-grant marks alike",
+            "it ends by itself",
+        ],
+    );
+    let said = String::from_utf8_lossy(&said.stdout);
+    assert!(!said.contains("cleared the trip"), "{said}");
     assert!(!current.exists(), "the unreadable state was not removed");
+    golden(file!(), "the_offline_reset", &t);
 }
 
 /// C83: the offline reset holds the world lock across its read and its
@@ -907,10 +936,11 @@ fn the_offline_reset_names_a_lock_it_could_not_open() {
 }
 
 /// The halt's advice follows its kind: a tripwire's persists in the world
-/// and waits out the post-violation time before `reset-tripwire`; a
-/// ceiling is the lifetime's alone, so `daemon status` sends the reader to
-/// the next daemon, never to the reset; a trip beside a ceiling met is
-/// advised as both, for the reset lifts the trip alone.
+/// and waits out the post-violation time before `reset-tripwire`, which
+/// says it cleared the trip alone; a ceiling is the lifetime's alone, so
+/// `daemon status` sends the reader to the next daemon, never to the
+/// reset; a trip beside a ceiling met is advised as both, for the reset
+/// lifts the trip alone.
 #[test]
 fn a_ceiling_halt_is_advised_as_the_lifetimes_and_a_trip_as_a_reset() {
     let scratch = scratch("halts");
@@ -967,9 +997,26 @@ fn a_ceiling_halt_is_advised_as_the_lifetimes_and_a_trip_as_a_reset() {
         "{said}"
     );
     assert!(!said.contains("ceiling is met too"), "{said}");
+    // The reset clears the trip alone, and says a closure ends by itself.
+    let mut t = Transcript::new(base).knob("ACQ_TRIPWIRE", Some("1"));
+    t.run(
+        &["daemon", "reset-tripwire"],
+        &[
+            "the tripwire's trip cleared, and nothing else",
+            "a closure GGG's answers made is no halt: it ends by itself, and no verb opens it sooner",
+            "a met send ceiling only a new daemon lifts",
+        ],
+    );
+    golden(file!(), "the_online_reset", &t);
     let out = acq_in(base, "store", &["daemon", "stop", "--json"], &trip);
     assert!(out.status.success(), "{out:?}");
     wait_stopped(base, "store", &trip);
+    // the trip again, which the reset cleared from the world
+    std::fs::write(
+        &current,
+        r#"{"tripped":"429 on GET /stash/Standard (staged trip)"}"#,
+    )
+    .unwrap();
 
     // The trip beside a ceiling already met: the reset lifts the trip
     // alone, so the advice names the ceiling and the next daemon too.

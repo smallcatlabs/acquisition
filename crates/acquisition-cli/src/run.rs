@@ -700,7 +700,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                             println!("{}", serde_json::to_string_pretty(&resp)?);
                         } else {
                             println!(
-                                "rails reset; the next send goes to GGG unless this daemon's send ceiling is met, which only a new daemon lifts"
+                                "the tripwire's trip cleared, and nothing else: {CLOSURES_STAND}; a met send ceiling only a new daemon lifts"
                             );
                         }
                     }
@@ -715,9 +715,10 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                         // it so the next spawned daemon is not still
                         // halted. No world, nothing persisted. The file
                         // has other owners: a readable one is edited, its
-                        // trip and block mark cleared and its dead-grant
-                        // marks kept (C24), in the store's one format
-                        // (`RailsState`; C1, no frontend links the daemon).
+                        // trip cleared and its dead-grant marks kept (C24),
+                        // in the store's one format (`RailsState`; C1, no
+                        // frontend links the daemon). The closures' file
+                        // is left: a closure ends by itself (C216).
                         let provider = cx.frontend.provider;
                         let world = World::observe_at(&cx.frontend.root).ok();
                         // The world lock (C83), held across the read and
@@ -765,15 +766,15 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                             );
                         } else {
                             match cleared {
-                                None => {
-                                    println!("daemon is not running and no rails halt is persisted")
-                                }
+                                None => println!(
+                                    "daemon is not running and no trip is persisted: nothing cleared; {CLOSURES_STAND}"
+                                ),
                                 Some((state, true)) => println!(
-                                    "daemon is not running; removed {}, which could not be read as rails state: whatever it held is gone, a halt or dead-grant marks alike (the next daemon starts clear)",
+                                    "daemon is not running; removed {}, which could not be read as rails state: whatever it held is gone, a trip or dead-grant marks alike; {CLOSURES_STAND}",
                                     state.display()
                                 ),
                                 Some((state, false)) => println!(
-                                    "daemon is not running; cleared the rails halt persisted in {} (the next daemon's next send goes to GGG)",
+                                    "daemon is not running; cleared the trip persisted in {}, and nothing else: {CLOSURES_STAND}",
                                     state.display()
                                 ),
                             }
@@ -914,6 +915,12 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
 pub(crate) fn character_params(realm: Realm, name: &str) -> serde_json::Value {
     json!({ "realm": realm, "name": name })
 }
+
+/// What `daemon reset-tripwire` says of the closures GGG's answers made
+/// (C216, the ladder), on either path: the reset leaves them, for a
+/// closure is no halt and no verb ends one.
+const CLOSURES_STAND: &str =
+    "a closure GGG's answers made is no halt: it ends by itself, and no verb opens it sooner";
 
 /// `daemon reset-tripwire` with no daemon running: the rails state
 /// persisted at `state` reset, or removed where it cannot be read. A

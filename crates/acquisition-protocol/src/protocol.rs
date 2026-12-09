@@ -608,10 +608,10 @@ pub enum Request {
         account: Option<String>,
     },
     DaemonStatus {},
-    /// Clear a halt: a Cloudflare block's mark (C129) and the live-test
-    /// rails' trip. A met ceiling stands for the daemon's lifetime. After
-    /// a trip, wait 360 s before clearing; a trip or a block is evidence
-    /// to read.
+    /// Clear the live-test rails' trip, and nothing else: a closure GGG's
+    /// answers made (C216) ends by itself, and a met ceiling stands for
+    /// the daemon's lifetime. After a trip, wait 360 s before clearing; a
+    /// trip is evidence to read.
     ResetTripwire {},
     /// The dashboard's snapshot, in one round-trip: daemon
     /// vitals, auth state, limiter policies, jobs, HTTP sends, recent errors.
