@@ -1,0 +1,13 @@
+`842d386f0` — The fix-round done-when does not hold. The preflight refusals lack the requested regression cases, and the driver still has gaps in mock isolation and cleanup.
+
+1. **P1 · `tools/bucket-probe.py:756` · shape 2.** Mock login checks for `127.0.0.1` anywhere in the authorization URL. The real provider’s URL passes that check because its `redirect_uri` query parameter contains `127.0.0.1`. Given that daemon response, `urlopen` sends a request directly to `www.pathofexile.com` during a mock run. Validate the parsed destination and every redirect as loopback before sending. Pin the refusal with the real provider’s URL shape.
+2. **P2 · `tools/bucket-probe.py:657` · shape 1.** A `SIGTERM` sent to the probe PID skips both Python’s `finally` and `atexit`, leaving the owned daemon alive. The timeout path at line 656 also calls `kill()` without waiting for termination. Route catchable termination signals through cleanup and wait after a forced kill. Pin this by terminating the driver alone and checking that its child is gone when the driver exits.
+3. **P2 · `tools/bucket-probe.py:714` · shape 1.** Filtering the persisted journal by the scheduled route hides sends on other routes. For example, a failed `profile` request from other work on the same daemon followed by the expected successful `stash` request passes `judge`. The final summary now counts methods only, so it also loses the previous report of non-2xx answers. Account for every journal line once, distinguishing expected auxiliary traffic such as token refreshes, and surface any failed or unexpected send.
+4. **P2 · `tools/bucket-probe.py:635` · shape 3.** The reader now accepts a counted HEAD, but the driver still tells the owner that another client used the account whenever a first HEAD reports one. On a previously free probe route, an upstream HEAD reporting one followed by a GET reporting two is also consistent with the run’s own traffic. Stopping is conservative. The refusal should identify the changed observation and avoid attributing it to another client without evidence.
+5. **P2 · `tools/bucket-probe.py:544` · shape 2.** Every driver regression case enters at `drive()`, after `run()` has completed preflight and accepted the initial daemon status. The failed-status case therefore tests loss of ownership after a verb, and no case stages signing failure. Exercise both failures before startup and assert that the daemon launcher was never called, as the prior review requested.
+
+**Not verified:** Gate status, self-test results, rehearsal outcomes and timing measurements. The review was read-only.
+
+**Nitpicks:** None.
+
+**Brief, plan and prompt:** The prior review supplied concrete acceptance cases. No change to the brief, plan or prompt is needed.
