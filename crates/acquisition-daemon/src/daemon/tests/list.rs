@@ -211,8 +211,9 @@ fn a_waiting_job_has_no_estimate_while_its_routes_trial_is_out() {
 
 /// C25 beside C216: under a halt no send goes in this lifetime, so a
 /// waiting job that sends has no estimate, in the listing and its status
-/// alike, and the counts name no start; a job that sends nothing is not
-/// held by it, and starts next.
+/// alike, and the counts name no start, whether it sends on a route or
+/// unrouted (the mock's `whoami`); a job that sends nothing is not held
+/// by it, and starts next.
 #[test]
 fn a_waiting_job_that_sends_has_no_estimate_under_a_halt() {
     let clock = Arc::new(ParkingClock::new());
@@ -225,6 +226,7 @@ fn a_waiting_job_that_sends_has_no_estimate_under_a_halt() {
     );
     assert!(daemon.choke.rails().halted().is_some(), "a ceiling of none");
     submit(&daemon, "fetch", json!({}), 0, None);
+    submit(&daemon, "whoami", json!({}), 0, None);
     submit(&daemon, "sleep", json!({ "seconds": 1.0 }), 0, None);
     let s = daemon.shared.lock().unwrap();
     let listed = s.list(&daemon);
@@ -238,6 +240,7 @@ fn a_waiting_job_that_sends_has_no_estimate_under_a_halt() {
         job.eta_seconds
     };
     assert_eq!(eta("fetch"), None, "it sends: no estimate under the halt");
+    assert_eq!(eta("whoami"), None, "it sends unrouted: no estimate either");
     assert_eq!(
         eta("sleep"),
         Some(0),

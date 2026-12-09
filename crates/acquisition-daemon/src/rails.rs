@@ -182,7 +182,7 @@ pub fn read_state(path: &Path) -> Result<Option<Persisted>, StateError> {
                 "rails: the world's state {} could not be read ({e})",
                 path.display()
             ),
-            remedy: rails_state_remedy(Some(e.kind())),
+            remedy: rails_state_remedy(true),
         }),
         Ok(text) => serde_json::from_str::<Persisted>(&text)
             .map(Some)
@@ -191,7 +191,7 @@ pub fn read_state(path: &Path) -> Result<Option<Persisted>, StateError> {
                     "rails: the world's state {} is not readable ({e})",
                     path.display()
                 ),
-                remedy: rails_state_remedy(None),
+                remedy: rails_state_remedy(false),
             }),
     }
 }
@@ -1127,30 +1127,30 @@ mod tests {
         for words in ["remove the file by hand", "dead-grant marks go with it"] {
             assert!(err.to_string().contains(words), "{err}");
         }
-        assert!(!err.to_string().contains("read access"), "{err}");
+        assert!(!err.to_string().contains("mend what kept it"), "{err}");
         // A state that is there but cannot be read is no clean start: a
         // mark it may hold (a dead grant's, C24) is never dropped from a
         // lifetime for want of a read.
         let unreadable = dir.join("rails-dir.json");
         std::fs::create_dir(&unreadable).unwrap();
         let err = read_state(&unreadable).unwrap_err();
+        // A read that failed is mended and tried again, which keeps every
+        // mark; removal only if it still cannot be read.
+        let mended = "mend what kept it from being read, as named above, and start again, which keeps its dead-grant marks; only if it still cannot be read, with no daemon running, remove the file by hand";
         assert!(err.cause.contains("could not be read"), "{err}");
-        assert!(err.to_string().contains("remove the file by hand"), "{err}");
-        // A file this user may not read is mended by its access, which
-        // keeps every mark; removal only failing that. (A user the mode
-        // does not stop, as root, reads it, and there is nothing to say.)
+        assert!(err.to_string().contains(mended), "{err}");
+        // A file this user may not read is such a read, wherever the mode
+        // stops this user (a user it does not stop, as root, reads it):
+        // refused, never a clean start, and mended.
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             let denied = dir.join("rails-denied.json");
             std::fs::write(&denied, r#"{"refresh_failed_by_id":{"u-a":"400"}}"#).unwrap();
             std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o000)).unwrap();
-            if let Err(err) = read_state(&denied) {
-                let said = err.to_string();
-                assert!(
-                    said.contains("give this user read access to it again, which keeps its dead-grant marks; failing that, with no daemon running, remove the file by hand"),
-                    "{said}"
-                );
+            if std::fs::read(&denied).is_err() {
+                let err = read_state(&denied).expect_err("a denied read is no clean start");
+                assert!(err.to_string().contains(mended), "{err}");
             }
         }
     }

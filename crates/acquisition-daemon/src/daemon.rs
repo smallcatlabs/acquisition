@@ -917,9 +917,10 @@ impl Shared {
     /// given). Only same-route jobs ahead of a job compete for its
     /// policy, so its estimate is its route's forward simulation at the
     /// count of those; a job whose kind sends nothing waits for nothing.
-    /// Under a halt no send goes in this lifetime (C25), so a job that
-    /// sends has no estimate, as under a closure whose trial is out: it
-    /// is left out of the map, and the counts name no start.
+    /// Under a halt no send goes in this lifetime (C25), so a job the
+    /// dispatcher holds under one (a routed job, or one that sends
+    /// unrouted) has no estimate, as under a closure whose trial is out:
+    /// it is left out of the map, and the counts name no start.
     fn waiting_etas(&self, daemon: &Daemon, only: Option<JobId>) -> HashMap<JobId, u64> {
         let mut etas = HashMap::new();
         let halted = daemon.rails().halted().is_some();
@@ -941,7 +942,7 @@ impl Shared {
                     }
                     *passed += 1;
                 }
-                None if wanted => {
+                None if wanted && !(halted && Daemon::sends_unrouted(&e.info().kind)) => {
                     etas.insert(id, 0);
                 }
                 None => {}

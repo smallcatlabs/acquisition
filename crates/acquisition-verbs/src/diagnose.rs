@@ -416,7 +416,7 @@ fn rails_on_disk(path: &Path) -> Result<Rails, String> {
                 format!(
                     "{} is not the rails state this build reads ({e}); a daemon refuses to start over it: {}",
                     path.display(),
-                    rails_state_remedy(None)
+                    rails_state_remedy(false)
                 )
             }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Rails::Disk {
@@ -426,7 +426,7 @@ fn rails_on_disk(path: &Path) -> Result<Rails, String> {
         Err(e) => Err(format!(
             "{} could not be read: {e}; a daemon refuses to start over it: {}",
             path.display(),
-            rails_state_remedy(Some(e.kind()))
+            rails_state_remedy(true)
         )),
     }
 }

@@ -1234,20 +1234,23 @@ pub struct RailsState {
 /// account's next refresh is sent, rejected and marked again.
 const RAILS_STATE_REMOVAL: &str = "with no daemon running, remove the file by hand: its dead-grant marks go with it, and each such account's next refresh is rejected and marked again";
 
-/// The remedy for a rails state no daemon can read, by why it could not be
-/// read (`read_error`, the kind of a read that failed; `None` for a file
-/// read whose text is not the format). The daemon refuses to start over
-/// it (fail closed: a dead grant's mark, C24, is never absent from a
+/// The remedy for a rails state no daemon can read, by why it could not
+/// be: `read_failed` when the read itself failed, false for a file read
+/// whose text is not the format. The daemon refuses to start over it
+/// (fail closed: a dead grant's mark, C24, is never absent from a
 /// lifetime for want of a read), and the diagnosis says the same, from
-/// this one maker (C1: neither links the other). A file this user may not
-/// read is mended by its access, which keeps every mark, and removed only
-/// failing that; any other is removed, which costs its marks.
-pub fn rails_state_remedy(read_error: Option<std::io::ErrorKind>) -> String {
-    match read_error {
-        Some(std::io::ErrorKind::PermissionDenied) => format!(
-            "give this user read access to it again, which keeps its dead-grant marks; failing that, {RAILS_STATE_REMOVAL}"
-        ),
-        _ => RAILS_STATE_REMOVAL.to_string(),
+/// this one maker (C1: neither links the other). A read that failed
+/// failed for a cause outside the file (its access, a resource the
+/// system ran short of, a directory in its place), which is mended and
+/// the start tried again, keeping every mark; only a file no mending
+/// makes readable is removed, which costs its marks.
+pub fn rails_state_remedy(read_failed: bool) -> String {
+    if read_failed {
+        format!(
+            "mend what kept it from being read, as named above, and start again, which keeps its dead-grant marks; only if it still cannot be read, {RAILS_STATE_REMOVAL}"
+        )
+    } else {
+        RAILS_STATE_REMOVAL.to_string()
     }
 }
 

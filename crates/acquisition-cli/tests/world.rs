@@ -557,7 +557,8 @@ fn c83_a_shell_on_another_world_has_its_own_rendezvous_and_never_replaces_this_d
 /// to the mock and lands in the journal, and its dead grant stays dead.
 /// A state no daemon can read, a file or a directory in the
 /// file's place, refuses the start, naming the file, the hand that
-/// removes it and what removing it loses.
+/// removes it and what removing it loses, and for a read that failed,
+/// its mending first.
 #[test]
 fn c83_the_rails_state_lives_in_the_world_and_a_state_no_daemon_reads_refuses_its_start() {
     let scratch = scratch("rails");
@@ -574,27 +575,27 @@ fn c83_the_rails_state_lives_in_the_world_and_a_state_no_daemon_reads_refuses_it
     // that held it back fails here at the deadline, never hangs.
     let out = acq_in(base, "store", &["submit", "fetch", "--detach"], &[]);
     assert!(out.status.success(), "{out:?}");
+    // The fetch's GET, answered 200, as the journal holds it: its probe
+    // goes first, and a send counted is no GET landed.
+    let fetched = |line: &str| {
+        serde_json::from_str::<Value>(line).is_ok_and(|sent| {
+            sent["method"] == "GET" && sent["path"] == "/fetch" && sent["status"] == 200
+        })
+    };
     let deadline = Instant::now() + Duration::from_secs(30);
-    let status = loop {
-        let status = sole_json(&acq_in(base, "store", &["daemon", "status", "--json"], &[]));
-        if status["rails"]["sends"]
-            .as_u64()
-            .is_some_and(|sends| sends >= 1)
-        {
-            break status;
+    loop {
+        let sent = std::fs::read_to_string(&journal).unwrap_or_default();
+        if sent.lines().any(fetched) {
+            break;
         }
         assert!(
             Instant::now() < deadline,
-            "the daemon sent nothing: {status}"
+            "the fetch's GET did not land in the journal: {sent}"
         );
         std::thread::sleep(Duration::from_millis(50));
-    };
+    }
+    let status = sole_json(&acq_in(base, "store", &["daemon", "status", "--json"], &[]));
     assert_eq!(status["rails"]["halted"], Value::Null, "{status}");
-    let journal = std::fs::read_to_string(&journal).unwrap();
-    assert!(
-        journal.contains(r#""status":200"#),
-        "the fetch did not land in the journal: {journal}"
-    );
     assert!(
         status["rails"]["refresh_failed"]
             .as_str()
@@ -617,8 +618,18 @@ fn c83_the_rails_state_lives_in_the_world_and_a_state_no_daemon_reads_refuses_it
     std::fs::remove_file(&current).unwrap();
     std::fs::create_dir(&current).unwrap();
     let directory = refused_daemon(daemon_command(base, "store"));
-    for ((status, stderr), what) in [(corrupt, "not readable"), (directory, "could not be read")] {
+    // A read that failed is mended first, which keeps every mark; a file
+    // that is not the format is not.
+    for ((status, stderr), what, mended) in [
+        (corrupt, "not readable", false),
+        (directory, "could not be read", true),
+    ] {
         assert!(!status.success(), "{stderr}");
+        assert_eq!(
+            stderr.contains("mend what kept it from being read, as named above, and start again, which keeps its dead-grant marks"),
+            mended,
+            "{stderr}"
+        );
         for words in [
             what,
             "rails.json",
