@@ -79,8 +79,6 @@ enum Step {
         refresh_failed: Option<&'static str>,
         halted: Option<&'static str>,
     },
-    /// `ResetTripwire`, acknowledged.
-    Reset,
     /// `AuthLogout` of the sole session, acknowledged.
     Logout,
     /// The lid closes for this long ([`Door::laptop_sleep`]).
@@ -207,9 +205,8 @@ fn token_rows() -> Vec<Row> {
             saves: vec![],
             forbids: vec![],
         },
-        // A 5xx is the provider, not the session: no mark. The tripwire
-        // trips on it; reset, the next check refreshes on the grant
-        // that stood.
+        // A 5xx is the provider, not the session: no mark, and no halt
+        // (C25); the next check refreshes on the grant that stood.
         Row {
             name: "transient_refresh_failures_do_not_mark_the_session",
             script: vec![
@@ -220,14 +217,13 @@ fn token_rows() -> Vec<Row> {
                 ),
                 token_answer("200 OK", TOKEN_HEADERS, None),
             ],
-            rails: tripwire_config(),
+            rails: RailsConfig::default(),
             steps: vec![
                 Step::Check(refused(ErrorKind::Upstream, &["503"])),
                 Step::Rails {
                     refresh_failed: None,
-                    halted: Some("503"),
+                    halted: None,
                 },
-                Step::Reset,
                 Step::Check(Answer::Auth("test-user")),
             ],
             refresh_failed: None,
@@ -528,10 +524,6 @@ fn c158_the_token_table_through_the_door() {
                                 refresh_failed,
                             );
                             assert_mark(name, "the halt", halt.as_deref(), halted);
-                        }
-                        Step::Reset => {
-                            let answer = door.request(Request::ResetTripwire {}).await;
-                            assert!(matches!(answer, Response::Ack { .. }), "{name}: {answer:?}");
                         }
                         Step::Logout => {
                             let answer = door.request(Request::AuthLogout { account: None }).await;

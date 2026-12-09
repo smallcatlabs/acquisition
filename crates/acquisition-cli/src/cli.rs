@@ -511,7 +511,7 @@ summary.")]
         #[command(subcommand)]
         cmd: ShopCmd,
     },
-    /// Inspect, stop or reset the daemon. A job command or `acq auth`
+    /// Inspect or stop the daemon. A job command or `acq auth`
     /// starts one on demand; `stop` is for a login not in the keyring,
     /// which ends with the daemon, and for a knob the daemon reads when it
     /// starts (the README's "Knobs"): the next daemon started reads it.
@@ -1052,20 +1052,6 @@ pub(crate) enum DaemonCmd {
     /// `sessions_ending`, those that end when it exits, not seen gone
     /// (else empty).
     Stop,
-    /// Clear the live-test tripwire's trip, and nothing else. A closure
-    /// (a Cloudflare block, a rate limit (a 429, or a restriction GGG
-    /// reported), or five sends in a row that failed), which `daemon
-    /// status` lists, is no halt: each wait is at most an hour, then one
-    /// send goes as its trial, whose answer ends the closure or closes it
-    /// again, and no verb opens it sooner. A met send ceiling is not
-    /// cleared: it belongs to the daemon's lifetime, and only a new
-    /// daemon counts from zero again. After a trip, wait 360 s before
-    /// clearing; a trip is evidence to read, and the next send goes to
-    /// GGG unless the ceiling is met or a closure holds it. With no
-    /// daemon running, clears the trip persisted in this shell's world
-    /// (`<store root>/<provider>/rails.json`) so the next daemon starts
-    /// untripped; a rejected sign-in's mark stays until `acq auth`.
-    ResetTripwire,
 }
 
 #[cfg(test)]

@@ -13,9 +13,9 @@ use serde::{Deserialize, Serialize};
 /// the dashboard (the live-run skill, "The rails").
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RailsStatus {
-    pub tripwire_enabled: bool,
-    /// Why sends are refused, if they are: the rails' trip, then the
-    /// ceiling. A closure is no halt: it is a wait, in `closures`.
+    /// Why sends are refused, if they are: the ceiling met, which holds
+    /// for the lifetime. A closure is no halt: it is a wait, in
+    /// `closures`.
     pub halted: Option<String>,
     /// C133, the one exit: true once the daemon has begun to exit; it
     /// sends nothing new and refuses new work until it is gone; ask

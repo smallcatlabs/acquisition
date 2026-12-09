@@ -1537,7 +1537,7 @@ enum Holder {
     /// the lock named for the build.
     ThisBuildsDaemon,
     /// The world lock alone, held by the test: as a daemon of another
-    /// build holds it, or a restore, a rebuild or a reset.
+    /// build holds it, or a restore or a rebuild.
     WorldLockAlone,
 }
 

@@ -188,13 +188,12 @@ fn artifact() -> Artifact {
 
 fn rails() -> RailsStatus {
     RailsStatus {
-        tripwire_enabled: true,
-        halted: Some("tripwire: 429 on stash@Alice#1234".into()),
+        halted: Some("ceiling: 12 of 12 sends used this daemon lifetime".into()),
         // C133: a halted daemon asked to stop; the stop is its own field.
         stopping: true,
         refresh_failed: None,
         sends: 12,
-        max_sends: Some(200),
+        max_sends: Some(12),
         journal: Some("/tmp/acq.sock.mock.sends.jsonl".into()),
         journal_path: Some("/tmp/acq.sock.mock.sends.jsonl".into()),
         // C216: a block closes every route, its trial out; a 429 closes
@@ -282,7 +281,6 @@ fn request_name(r: &Request) -> &'static str {
         Request::AuthLogout { .. } => "auth_logout",
         Request::Quote { .. } => "quote",
         Request::DaemonStatus {} => "daemon_status",
-        Request::ResetTripwire {} => "reset_tripwire",
         Request::Dashboard {} => "dashboard",
     }
 }
@@ -323,7 +321,6 @@ fn requests() -> Vec<Request> {
             account: Some("Alice#1234".into()),
         },
         Request::DaemonStatus {},
-        Request::ResetTripwire {},
         Request::Dashboard {},
     ]
 }
@@ -656,7 +653,6 @@ fn c144_a_failure_with_a_payload_round_trips() {
 #[test]
 fn c152_the_rails_status_reads_without_the_journal_path_and_past_an_unknown_key() {
     let before = json!({
-        "tripwire_enabled": false,
         "halted": null,
         "refresh_failed": null,
         "sends": 0,

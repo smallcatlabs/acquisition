@@ -61,7 +61,7 @@
 //!     per machine: another OS user, another mount namespace or sandbox
 //!     (each its own home), the C++ Acquisition and other machines behind
 //!     the same address are outside it — C31 names them as external
-//!     concurrency the tripwire exists for. A home that cannot hold it (no
+//!     concurrency. A home that cannot hold it (no
 //!     entry, no directory, a `run` refused, a lock the filesystem refuses)
 //!     is no real-mode daemon, refused by name; there is no fallback. The
 //!     mock never takes it.
@@ -384,9 +384,9 @@ impl World {
         }
     }
 
-    /// `<root>/<provider>/rails.json`: the tripwire's trip and the
-    /// refresh-failed marks, durable in the world, in the
-    /// format [`RailsState`] owns (`rails.rs` reads and writes it).
+    /// `<root>/<provider>/rails.json`: the refresh-failed marks, durable
+    /// in the world, in the format [`RailsState`] owns (`rails.rs` reads
+    /// and writes it).
     pub fn rails_state_path(&self, provider: &str) -> PathBuf {
         self.provider_dir(provider).join("rails.json")
     }
@@ -1199,34 +1199,25 @@ impl BuildLock {
 }
 
 /// The world's rails state, as [`World::rails_state_path`] holds it: the
-/// file's one format, read and written by the daemon's rails and by the
-/// offline `reset-tripwire`, which links no daemon (C1). It has two
-/// owners, and each one's state survives every other's writes:
+/// file's one format, read and written by the daemon's rails. It holds
+/// `refresh_failed_by_id`, the dead-grant marks (C24), filed under the
+/// account's id (C211, what a daemon remembers is filed under the id),
+/// which persist across restarts and clear on login or logout.
 ///
-/// - `tripped`, the live-test tripwire's ladder trip, honoured only by a
-///   daemon started with the tripwire, and written back unchanged by one
-///   without it;
-/// - `refresh_failed_by_id`, the dead-grant marks (C24), filed under the
-///   account's id (C211, what a daemon remembers is filed under the id),
-///   which persist across restarts and clear on login or logout, never on
-///   a reset.
-///
-/// An earlier build's block mark (`blocked`) and closed routes
-/// (`closed_routes_by_id`) are read and dropped: no daemon honours them,
-/// they are not carried, and the next write leaves them out. A closure is
-/// the daemon's ladder's, in its own file ([`World::closures_path`],
-/// C216). An earlier build's marks filed under the account's name
+/// An earlier build's persisted halt (`"tripped"`), block mark
+/// (`blocked`) and closed routes (`closed_routes_by_id`) are read and
+/// dropped: no daemon honours them, they are not carried, and the next
+/// write leaves them out. A closure is the daemon's ladder's, in its own
+/// file ([`World::closures_path`], C216). An earlier build's marks filed under the account's name
 /// (`refresh_failed_by_account`, `closed_routes`) are honoured by no
 /// daemon and ride with the unknown fields.
 ///
 /// A field this build does not know is a later build's owner, or an
 /// earlier build's: it is carried in [`RailsState::unknown`] and written
-/// back unchanged, so an older daemon or reset never erases it.
+/// back unchanged, so an older daemon never erases it.
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(from = "RailsFile")]
 pub struct RailsState {
-    #[serde(default)]
-    pub tripped: Option<String>,
     /// Per account (id → cause). The file of an earlier build had
     /// `refresh_failed_by_account` (username → cause), and before it one
     /// `refresh_failed` string; each is honoured by no daemon (one
@@ -1238,16 +1229,24 @@ pub struct RailsState {
     pub unknown: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
-/// The fields an earlier build wrote that this one drops unread: the
+/// The remedy for a rails state no daemon can read, and what it costs: the
+/// daemon refuses to start over it (fail closed: a dead grant's mark,
+/// C24, is never absent from a lifetime for want of a read), and the
+/// diagnosis says the same. The file goes by hand, and its dead-grant
+/// marks with it, so each such account's next refresh is sent, rejected
+/// and marked again. One sentence, the daemon's and the diagnosis's
+/// (C1: neither links the other).
+pub const RAILS_STATE_REMEDY: &str = "with no daemon running, remove the file by hand: its dead-grant marks go with it, and each such account's next refresh is rejected and marked again";
+
+/// The fields an earlier build wrote that this one drops unread: its
+/// persisted halt, for no halt outlives its lifetime (C25), and the
 /// block mark and the closed routes, the ladder's to hold now (C216).
-const RETIRED_RAILS_FIELDS: [&str; 2] = ["blocked", "closed_routes_by_id"];
+const RETIRED_RAILS_FIELDS: [&str; 3] = ["tripped", "blocked", "closed_routes_by_id"];
 
 /// [`RailsState`] as the file holds it, before the retired fields are
 /// dropped.
 #[derive(serde::Deserialize)]
 struct RailsFile {
-    #[serde(default)]
-    tripped: Option<String>,
     #[serde(default)]
     refresh_failed_by_id: std::collections::HashMap<String, String>,
     #[serde(flatten)]
@@ -1261,7 +1260,6 @@ impl From<RailsFile> for RailsState {
             unknown.remove(retired);
         }
         RailsState {
-            tripped: file.tripped,
             refresh_failed_by_id: file.refresh_failed_by_id,
             unknown,
         }
@@ -1271,20 +1269,13 @@ impl From<RailsFile> for RailsState {
 impl RailsState {
     /// No owner holds anything: the file is removed rather than written.
     pub fn holds_nothing(&self) -> bool {
-        self.tripped.is_none() && self.refresh_failed_by_id.is_empty() && self.unknown.is_empty()
-    }
-
-    /// What `reset-tripwire` clears, on either path: the trip alone. The
-    /// dead-grant marks are kept (C24), and a closure is no halt: it ends
-    /// by itself (C216). Returns whether anything was cleared.
-    pub fn reset(&mut self) -> bool {
-        self.tripped.take().is_some()
+        self.refresh_failed_by_id.is_empty() && self.unknown.is_empty()
     }
 
     /// Write the state to `path`, or remove the file when it holds
     /// nothing. The write is atomic ([`replace_file`]), so a crash leaves
     /// the old state or the new, never a torn one the next daemon refuses
-    /// to start over (and the reset would remove, marks and all).
+    /// to start over (and a person would remove, marks and all).
     pub fn write(&self, path: &Path) -> std::io::Result<()> {
         if self.holds_nothing() {
             return match std::fs::remove_file(path) {

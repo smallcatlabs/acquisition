@@ -1721,27 +1721,20 @@ fn a_faulted_probe_closes_its_route() {
 }
 
 /// C134: the jobs a faulted probe's route holds fail at the restore, not
-/// only while the closure lasts. A daemon that starts halted (a trip
-/// persisted by the last lifetime) dispatches nothing; once the cooldown
-/// has passed and the halt is reset, the route is unknown again, and a
-/// job still waiting would recreate the probe and send. The job is
-/// already failed, in words naming the closed route, and nothing is
-/// sent. Through the door ([`fault_door`]): the trip is a staged input
-/// too (`rails.json` beside the queue), read through `DaemonStatus`; the
-/// cooldown passes by the scenario's hand, since nothing parks on it; the
-/// reset is `ResetTripwire`'s; the row read on disk by the observer once
-/// the run is over (C45).
+/// only while the closure lasts. A daemon that starts halted (a ceiling
+/// of none) dispatches nothing; a job still waiting would recreate the
+/// probe and send once a lifetime that is not halted picked it. The job
+/// is already failed, in words naming the closed route, and nothing is
+/// sent. Through the door ([`fault_door`]): the halt read through
+/// `DaemonStatus`; the cooldown passes by the scenario's hand, since
+/// nothing parks on it; the row read on disk by the observer once the
+/// run is over (C45).
 #[test]
 fn a_faulted_probe_fails_its_route_jobs_even_when_halted() {
     let dir = TestPath::dir();
     seed_faulted_probe(&dir);
-    let rails_state = dir.join("rails.json");
-    std::fs::write(&rails_state, r#"{"tripped":"429 on GET /fetch"}"#).unwrap();
     fault_door(&dir)
-        .rails(RailsConfig {
-            state_path: Some(rails_state),
-            ..tripwire_config()
-        })
+        .rails(ceiling(0))
         .run(|mut door| async move {
             let halted = match door.request(Request::DaemonStatus {}).await {
                 Response::DaemonStatus { rails, .. } => rails.halted,
@@ -1751,8 +1744,6 @@ fn a_faulted_probe_fails_its_route_jobs_even_when_halted() {
             assert_failed_on_the_closed_route(&mut door).await;
             door.settle().await;
             door.advance(crate::ratelimit::PROBE_COOLDOWN + Duration::from_secs(1));
-            let reset = door.request(Request::ResetTripwire {}).await;
-            assert!(matches!(reset, Response::Ack { .. }), "{reset:?}");
             door.settle().await;
             assert!(
                 door.journal().is_empty(),

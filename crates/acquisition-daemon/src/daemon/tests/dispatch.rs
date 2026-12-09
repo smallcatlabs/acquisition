@@ -1890,7 +1890,7 @@ fn wire_rows() -> Vec<Row> {
                 Job::fetch(Failed)
                     .fails(FailureKind::Blocked)
                     .carries(&["Cloudflare answered in GGG's place", "every route closed"])
-                    .lacks(&["reset-tripwire"]),
+                    .lacks(&["acq daemon"]),
                 Job::probe(Done),
                 Job::fetch(Waiting).kind("profile"),
             ],
@@ -1981,7 +1981,7 @@ fn wire_rows() -> Vec<Row> {
                 Job::fetch(Failed)
                     .fails(FailureKind::Upstream)
                     .carries(&["Cloudflare could not reach GGG", "NOT retrying"])
-                    .lacks(&["reset-tripwire", "this daemon lifetime"]),
+                    .lacks(&["acq daemon", "this daemon lifetime"]),
                 Job::probe(Done),
                 Job::fetch(Done).marker("after"),
             ],
@@ -2169,7 +2169,7 @@ fn wire_rows() -> Vec<Row> {
         )],
         ..Row::default()
     });
-    // C19 with the tripwire off: a 503 with no rate headers (N35's origin
+    // C19: a 503 with no rate headers (N35's origin
     // page) fails its job, never retried, and the next job's send is
     // paced as if the 503 counted: its window full, it waits the 10 s
     // period, the 5 s initial-window bucket and the 1 s buffer, measured
@@ -3246,7 +3246,7 @@ fn c158_the_wire_table_through_the_door() {
         let origin = clock.now();
         let parking = clock.clone();
         // A row that reads a second lifetime gives both the same rails
-        // state, where a restart finds a trip; every row's closures are
+        // state, where a restart finds a dead grant; every row's closures are
         // on file (C217), where a restart finds them.
         let state = TestPath::dir();
         let state_path = steps

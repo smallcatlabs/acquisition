@@ -369,11 +369,10 @@ pub struct Quote {
     /// The account the work was keyed under, by its id (C210), when any
     /// of it resolved to one (the same rules as `Submit`'s `account`).
     pub account: Option<String>,
-    /// The halt in force, if any: the live-test rails' trip or ceiling. A
-    /// closure (C216) is no halt: it is a wait, in the
-    /// scopes' estimates and notes. Nothing sends until `reset-tripwire`
-    /// (a met ceiling, until the next daemon), so every estimate below is
-    /// a floor.
+    /// The halt in force, if any: the live-test rails' ceiling met. A
+    /// closure (C216) is no halt: it is a wait, in the scopes' estimates
+    /// and notes. Nothing sends until the next daemon, so every estimate
+    /// below is a floor.
     pub halted: Option<String>,
     /// The work this quote projects: the request's job tuples echoed
     /// verbatim, in order. This is the quote's verifiable basis — a
@@ -611,11 +610,6 @@ pub enum Request {
         account: Option<String>,
     },
     DaemonStatus {},
-    /// Clear the live-test rails' trip, and nothing else: no verb ends a
-    /// closure (C216), and a met ceiling stands for
-    /// the daemon's lifetime. After a trip, wait 360 s before clearing; a
-    /// trip is evidence to read.
-    ResetTripwire {},
     /// The dashboard's snapshot, in one round-trip: daemon
     /// vitals, auth state, limiter policies, jobs, HTTP sends, recent errors.
     Dashboard {},
@@ -746,7 +740,7 @@ pub enum Response {
         policies_known: usize,
         in_flight: usize,
         max_in_flight: usize,
-        /// Live-test rails state (tripwire, ceiling, journal).
+        /// Live-test rails state (ceiling, journal).
         rails: RailsStatus,
         /// "ok" or the keyring failure; a failed save after refresh-token
         /// rotation leaves the session memory-only (risk R7 of `spikes/rust-playground/LIVE-TESTING.md` at `9fa99459`).

@@ -8,7 +8,7 @@ $ acq --account 'Alice#1234' store status
 # holds "the file was left as found"
 # holds "if a daemon is running, stop it with `acq daemon stop`; otherwise let the other command finish; then run this one again"
 --- stderr
-Error: the file of Alice#1234's items is in an older format, and is migrated before it is read, but this store is held by another process (pid <pid>), a daemon or a command that writes the store (a restore, a rebuild, a reset, or one making or migrating an account's file), and the holder is not known to be a daemon of this build, the only one a file is migrated beside; the file was left as found — if a daemon is running, stop it with `acq daemon stop`; otherwise let the other command finish; then run this one again
+Error: the file of Alice#1234's items is in an older format, and is migrated before it is read, but this store is held by another process (pid <pid>), a daemon or a command that writes the store (a restore, a rebuild, or one making or migrating an account's file), and the holder is not known to be a daemon of this build, the only one a file is migrated beside; the file was left as found — if a daemon is running, stop it with `acq daemon stop`; otherwise let the other command finish; then run this one again
 --- exit 1
 
 $ acq --account 'Alice#1234' store rebuild
@@ -17,5 +17,5 @@ $ acq --account 'Alice#1234' store rebuild
 # holds "nothing was rebuilt"
 # holds "if a daemon is running, stop it with `acq daemon stop`; otherwise let the other command finish; then run this one again"
 --- stderr
-Error: this store is held by another process (pid <pid>), a daemon or a command that writes the store (a restore, a rebuild, a reset, or one making or migrating an account's file), and a rebuild writes only where none runs; nothing was rebuilt — if a daemon is running, stop it with `acq daemon stop`; otherwise let the other command finish; then run this one again
+Error: this store is held by another process (pid <pid>), a daemon or a command that writes the store (a restore, a rebuild, or one making or migrating an account's file), and a rebuild writes only where none runs; nothing was rebuilt — if a daemon is running, stop it with `acq daemon stop`; otherwise let the other command finish; then run this one again
 --- exit 1

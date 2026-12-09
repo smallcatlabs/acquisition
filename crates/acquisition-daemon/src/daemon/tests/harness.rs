@@ -1557,9 +1557,12 @@ fn assert_never_over_the_limit(sends: &[Value], _exact: bool) {
     }
 }
 
-pub(super) fn tripwire_config() -> RailsConfig {
+/// The rails' config with a ceiling of `max_sends`: the one halt a
+/// scenario can stage (C25: no answer halts the daemon), met after that
+/// many sends, and of none, halted from the start.
+pub(super) fn ceiling(max_sends: u64) -> RailsConfig {
     RailsConfig {
-        tripwire: true,
+        max_sends: Some(max_sends),
         ..RailsConfig::default()
     }
 }

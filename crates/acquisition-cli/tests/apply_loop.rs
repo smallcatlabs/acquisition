@@ -393,8 +393,8 @@ fn a_failed_apply_counts_its_failed_requests_from_the_daemons_own_words() {
 /// the closure in the status's words and when the trial goes, and the
 /// status lists it. The closure is staged in the world's closures file at
 /// the cap, its trial an hour off, where a daemon keeps it across
-/// lifetimes. That no verb opens it is the daemon's to hold
-/// (`tripped_daemon_leaves_queued_jobs_waiting_until_reset`); the apply is
+/// lifetimes. That nothing but its trial's answer opens it is the
+/// daemon's to hold (`only_the_trials_answer_changes_a_closure`); the apply is
 /// ended by the test. The test waits on the apply's own output under the
 /// harness's deadline, never on a sleep's length.
 #[test]

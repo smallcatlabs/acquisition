@@ -81,7 +81,7 @@ impl Daemon {
                     )
                     .await;
                     // A block on the exchange is announced as on any send.
-                    daemon.announce_trip();
+                    daemon.announce_halt();
                     let staged = match exchanged {
                         Err(error) if error.cancelled => Ok(None),
                         exchanged => {
@@ -407,7 +407,7 @@ impl Daemon {
                 // mark is the id's (C211), so the login that brings the
                 // account back under another name clears it.
                 self.rails().clear_refresh_failed(uuid);
-                self.announce_trip();
+                self.announce_halt();
                 // A probe that failed for lack of a session would succeed
                 // now; don't make the user sit out the cooldown.
                 self.choke.forget_degraded();
@@ -566,7 +566,7 @@ impl Daemon {
             // C158: the live session dropped (a forget changes no session).
             self.auth_changed.notify_one();
             self.rails().clear_refresh_failed(&id);
-            self.announce_trip();
+            self.announce_halt();
         }
         self.settle(Settled {
             username: &username,

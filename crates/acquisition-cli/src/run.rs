@@ -9,7 +9,6 @@ use acquisition_client::client::{Client, DaemonError, Observed, Stopped, unconfi
 use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{ErrorKind, KeyringOutcome, Request, Response};
 use acquisition_protocol::realm::Realm;
-use acquisition_store::world::{Lock, NotTaken, RailsState, World};
 use acquisition_verbs::jobs::result_live;
 use acquisition_verbs::{Account, DaemonReport, Fault, Frontend, Job, Jobs};
 use anyhow::{Result, bail};
@@ -687,102 +686,6 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 print!("{}", daemon_text(&report));
                 Ok(())
             }
-            DaemonCmd::ResetTripwire => {
-                match Client::observe_at(&cx.frontend.root).await? {
-                    Observed::Compatible(mut client) => {
-                        let resp = client.request(&Request::ResetTripwire {}).await?;
-                        // A reset the daemon could not write is refused,
-                        // the halt standing; never reported done.
-                        if let Response::Error { kind, message } = resp {
-                            return Err(DaemonError { kind, message }.into());
-                        }
-                        if cli.json {
-                            println!("{}", serde_json::to_string_pretty(&resp)?);
-                        } else {
-                            println!(
-                                "the tripwire's trip cleared, and nothing else: {CLOSURES_STAND}; a met send ceiling only a new daemon lifts"
-                            );
-                        }
-                    }
-                    // Another daemon holds its rails in memory; clearing the
-                    // file under it would not reset anything. Stop it first.
-                    Observed::Incompatible(found) => {
-                        bail!("{found}; `acq daemon stop` first")
-                    }
-                    Observed::Unresponsive(found) => bail!("{found}"),
-                    Observed::Absent => {
-                        // The trip lives on disk, in the world (C83); clear
-                        // it so the next spawned daemon is not still
-                        // halted. No world, nothing persisted. The file
-                        // has other owners: a readable one is edited, its
-                        // trip cleared and its dead-grant marks kept (C24),
-                        // in the store's one format (`RailsState`; C1, no
-                        // frontend links the daemon). The closures' file
-                        // is left: no verb ends a closure (C216).
-                        let provider = cx.frontend.provider;
-                        let world = World::observe_at(&cx.frontend.root).ok();
-                        // The world lock (C83), held across the read and
-                        // the write: no daemon can start between them,
-                        // load the state and have its marks overwritten.
-                        // Taken, it is also the proof no daemon runs here.
-                        // Held, it shows a daemon or a command that
-                        // writes the store, in the words every refusal
-                        // on that lock is written over (`WorldHeld`),
-                        // and this command again is the way on under
-                        // either, with no word of what it will then
-                        // find; a lock that could not be tried says
-                        // what failed (`NotTaken`, the lock's telling
-                        // of the two).
-                        let _lock = match &world {
-                            Some(world) => Some(Lock::acquire(&world.lock_path()).map_err(
-                                |e| match e.why {
-                                    NotTaken::Unopened { .. } => {
-                                        anyhow::anyhow!("{e}; the reset cleared nothing")
-                                    }
-                                    NotTaken::Held { holder } => {
-                                        let held = acquisition_verbs::fault::WorldHeld { holder };
-                                        anyhow::anyhow!(
-                                            "this store is {held}, and the reset clears a halt on disk only where none runs; nothing was cleared — run `acq daemon reset-tripwire` again"
-                                        )
-                                    }
-                                },
-                            )?),
-                            None => None,
-                        };
-                        let cleared: Option<(std::path::PathBuf, bool)> = match world
-                            .map(|world| world.rails_state_path(provider))
-                        {
-                            Some(state) => clear_rails_state(&state)?.map(|unread| (state, unread)),
-                            None => None,
-                        };
-                        if cli.json {
-                            println!(
-                                "{}",
-                                json!({
-                                    "cleared": cleared.is_some(),
-                                    "state": cleared.as_ref().map(|(state, _)| state),
-                                    "unreadable": cleared.as_ref().is_some_and(|(_, unread)| *unread),
-                                })
-                            );
-                        } else {
-                            match cleared {
-                                None => println!(
-                                    "daemon is not running and no trip is persisted: nothing cleared; {CLOSURES_STAND}"
-                                ),
-                                Some((state, true)) => println!(
-                                    "daemon is not running; removed {}, which could not be read as rails state: whatever it held is gone, a trip or dead-grant marks alike; {CLOSURES_STAND}",
-                                    state.display()
-                                ),
-                                Some((state, false)) => println!(
-                                    "daemon is not running; cleared the trip persisted in {}, and nothing else: {CLOSURES_STAND}",
-                                    state.display()
-                                ),
-                            }
-                        }
-                    }
-                }
-                Ok(())
-            }
             DaemonCmd::Stop => {
                 // A session the keyring does not hold lives in the daemon
                 // alone, so stopping it is a logout: asked of this build's
@@ -914,52 +817,4 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
 /// The `character` job's params, as `acq character` submits them.
 pub(crate) fn character_params(realm: Realm, name: &str) -> serde_json::Value {
     json!({ "realm": realm, "name": name })
-}
-
-/// What `daemon reset-tripwire` says of the closures (C216, the ladder),
-/// on either path: the reset leaves them, for a closure is no halt and no
-/// verb ends one.
-const CLOSURES_STAND: &str = "a closure is no halt: each wait is at most an hour, then one send goes as its trial, whose answer ends the closure or closes it again, and no verb opens it sooner";
-
-/// `daemon reset-tripwire` with no daemon running: the rails state
-/// persisted at `state` reset, or removed where it cannot be read. A
-/// file it cannot read, or an empty directory in a file's place, is
-/// removed (the daemon refuses to start over either shape, and names
-/// this verb as the remedy); anything else is named for the hand. None
-/// where there is nothing to clear (no file, or only the dead-grant
-/// marks, which a reset keeps); else whether it was removed unread
-/// rather than reset.
-fn clear_rails_state(state: &std::path::Path) -> Result<Option<bool>> {
-    let removed = match std::fs::symlink_metadata(state) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => Err(e),
-        Ok(meta) if meta.is_file() => match std::fs::read_to_string(state)
-            .ok()
-            .and_then(|text| serde_json::from_str::<RailsState>(&text).ok())
-        {
-            Some(mut held) => {
-                // Nothing a reset clears: the
-                // dead-grant marks stay.
-                if !held.reset() {
-                    return Ok(None);
-                }
-                held.write(state).map(|()| false)
-            }
-            None => std::fs::remove_file(state).map(|()| true),
-        },
-        Ok(meta) if meta.is_dir() => std::fs::remove_dir(state).map(|()| true).map_err(|e| {
-            std::io::Error::new(
-                e.kind(),
-                format!("it is a directory that is not empty ({e}); remove it by hand"),
-            )
-        }),
-        Ok(_) => std::fs::remove_file(state).map(|()| true),
-    };
-    match removed {
-        Ok(unread) => Ok(Some(unread)),
-        Err(e) => bail!(
-            "daemon is not running; could not clear {}: {e}",
-            state.display()
-        ),
-    }
 }

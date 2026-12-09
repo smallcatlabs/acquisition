@@ -60,8 +60,8 @@
 //!   restore, which finds a file standing where it had one to put back,
 //!   leaves it and names it. The person moves the empty file aside and
 //!   restores again; nothing is lost, since a restore writes nothing to
-//!   its backup. Closing it would have the restore, the rebuild and the
-//!   reset each ask a second lock, for a moment few will meet and a harm
+//!   its backup. Closing it would have the restore and the rebuild each
+//!   ask a second lock, for a moment few will meet and a harm
 //!   that is one retry.
 //! - With a second installation: a daemon of this build ends, and one of
 //!   another build starts, between the look and the open of the writer.

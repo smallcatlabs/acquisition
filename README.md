@@ -233,7 +233,7 @@ acq store status | events [--hours N] | refused [id]   # path and counts; ingest
 acq store rebuild   # re-extract derived columns from each item's own JSON, and drop what searches kept of the items, no daemon running
 acq store backup <dir> | restore <dir>   # the facts with their history, the prices, the policy and the saved searches, kept in a directory; put back where the store lacks them, no daemon running
 
-acq daemon status | stop | reset-tripwire   # inspect, closures included; stop (a login not in the keyring goes too); clear the tripwire's trip (no verb ends a closure)
+acq daemon status | stop   # inspect, closures included (no verb ends a closure); stop (a login not in the keyring goes too)
 acq dash --json   # one snapshot of the running daemon: each rate-limit policy's windows, the routes with no policy or closed, the recent sends and errors
 acq version [--json]   # build identity and sibling acqd
 acq diagnose [--lines N]   # what a bug report needs, account names, paths and tokens replaced: paste it into the issue
@@ -318,7 +318,7 @@ else every known account's.
 | `ACQ_ANNOTATION_WAIT=<s>` | 5 | how long a write waits for another writer's lock on the annotation file before it is refused as busy, and how long a first open of that file retries its switch to write-ahead logging | [annotations.rs][annotations] |
 | `ACQ_STORE_WAIT=<s>` | 5 | how long a statement on the fact store or the job queue waits for another connection's lock before it is refused as busy, and how long a first open of either file retries its switch to write-ahead logging; the annotation file is its own knob's | [lib.rs][store] |
 | `ACQ_JOB_RETENTION_DAYS`, `ACQ_FAILED_JOB_RETENTION_DAYS` | 7, 30 | finished-job retention for `acq result`; invalid values keep defaults | [start.rs][daemon] |
-| `ACQ_TRIPWIRE=1` | off | rail 1: halt on 429/401/403/503 until reset, persisted | [rails.rs][rails] |
+| `ACQ_TRIPWIRE` | — | retired, and arms nothing: no knob halts the daemon on an answer; a daemon started with it set says so in its log | [rails.rs][rails] |
 | `ACQ_MAX_SENDS=<n>` | off | rail 5: halt after `n` real sends this lifetime, not persisted | [rails.rs][rails] |
 | `ACQ_JOURNAL=<path>` | `<log dir>/sends.jsonl`, bounded; `0` disables | rail 4: one JSON line per send, never a token or body | [rails.rs][rails] |
 | `ACQ_MOCK_DEGRADED_HEAD=1` | off | the mock answers HEAD as GGG did in a December 2023 regression | [mockggg.rs][mock] |

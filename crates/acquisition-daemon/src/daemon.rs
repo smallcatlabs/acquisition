@@ -1688,9 +1688,9 @@ impl Daemon {
         self.choke.rails()
     }
 
-    /// Log a rails trip once, the first time any send path notices it,
+    /// Log a rails halt once, the first time any send path notices it,
     /// every write of the rails state that failed, and the ladder's news.
-    pub(super) fn announce_trip(&self) {
+    pub(super) fn announce_halt(&self) {
         for error in self.rails().take_unwritten() {
             self.note_error(&format!("RAILS STATE NOT WRITTEN: {error}"));
         }
@@ -1700,14 +1700,9 @@ impl Daemon {
         for news in self.choke.ladder().take_news() {
             self.note_error(&news);
         }
-        if let Some(cause) = self.rails().take_unannounced_trip() {
-            let until = if cause.starts_with("ceiling:") {
-                "for the rest of this daemon's lifetime"
-            } else {
-                "until `acq daemon reset-tripwire`"
-            };
+        if let Some(cause) = self.rails().take_unannounced_halt() {
             self.note_error(&format!(
-                "LIVE-TEST RAILS TRIPPED: {cause} — sends refused {until}"
+                "LIVE-TEST RAILS HALTED: {cause} — sends refused for the rest of this daemon's lifetime"
             ));
         }
     }

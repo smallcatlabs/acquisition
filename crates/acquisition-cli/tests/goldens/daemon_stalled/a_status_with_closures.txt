@@ -18,7 +18,7 @@ acqd:   <acqd> (sha256 <sha256>) — this client's sibling, the file a job comma
 connections: 1  waiting: 0  running: 0  in flight: 0/2  policies learned: 0 since this daemon started
 socket: <socket>
 log:    <scratch>/logs/<world>/mock/daemon.log
-rails:  tripwire off · sends 0 since this daemon started · journal off
+rails:  sends 0 since this daemon started · journal off
 CLOSED: every route — a block: Cloudflare answered in GGG's place; closed <age> ago for 11m; until ~10m from now, when one send goes as its trial
         nothing to run: each wait is at most an hour, then one send goes as its trial, and no verb opens it sooner; work under it waits
         the job Cloudflare answered failed for good: do not submit it again

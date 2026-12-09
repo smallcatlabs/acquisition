@@ -50,7 +50,7 @@ fn idle_verdict_follows_the_clock_the_connections_and_the_queue() {
         Provider::mock(BASE),
         refused(),
         clock.clone(),
-        tripwire_config(),
+        ceiling(1),
     );
     let knob = IDLE_SHUTDOWN;
     assert!(!daemon.is_idle(knob), "a fresh daemon's activity is now");
@@ -84,23 +84,22 @@ fn idle_verdict_follows_the_clock_the_connections_and_the_queue() {
         !daemon.is_idle(knob),
         "the waiting job holds an unhalted daemon"
     );
-    // GGG's 429 (it names its policy): a ladder trip, not a block (C129).
-    let ggg = json!({ "x-rate-limit-policy": "dispatcher-test-policy" });
+    // One send meets the ceiling of one.
     daemon.choke.rails().record(&crate::rails::SendReport {
         method: "HEAD",
         route: "fetch",
         url_path: "/fetch",
-        status: Some(429),
+        status: Some(204),
         error: None,
-        ok: false,
+        ok: true,
         counted: false,
         rate: &Value::Null,
         shape: None,
-        headers: &ggg,
+        headers: &Value::Null,
         wait: Duration::ZERO,
         session_set: false,
     });
-    assert!(daemon.rails().halted().is_some(), "the tripwire tripped");
+    assert!(daemon.rails().halted().is_some(), "the ceiling is met");
     assert!(
         daemon.is_idle(knob),
         "a halted daemon idles out over its waiting queue"

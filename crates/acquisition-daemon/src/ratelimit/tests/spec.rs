@@ -1962,20 +1962,22 @@ async fn full_200_with_truncated_body_is_network_after_observing_policy() {
     .await;
 }
 
+/// C25: a met ceiling refuses every later send before any permit, a GET,
+/// a HEAD and a token POST alike.
 #[tokio::test]
-async fn tripwire_halts_the_next_send_before_any_permit() {
+async fn the_ceiling_halts_the_next_send_before_any_permit() {
     use crate::rails::{Rails, RailsConfig};
-    let route = "tripwire-route";
+    let route = "ceiling-route";
     let raw = raw_response(
-        "429 Too Many Requests",
-        &full_rate_headers("tripwire-policy", Some(0)),
+        "200 OK",
+        &full_rate_headers("ceiling-policy", None),
         2,
         "{}",
     );
     let (served, seen) = answering(vec![("/test", answer(raw))]);
     let url = at("/test");
     let rails = Arc::new(Rails::with_config(RailsConfig {
-        tripwire: true,
+        max_sends: Some(1),
         ..RailsConfig::default()
     }));
     let choke = ChokePoint::with_transport(
@@ -1989,9 +1991,9 @@ async fn tripwire_halts_the_next_send_before_any_permit() {
         .get(route, &url, choke.now(), ALWAYS_WANTED)
         .await
         .unwrap();
-    assert_eq!(landed.status.as_u16(), 429);
+    assert_eq!(landed.status.as_u16(), 200);
     assert_eq!(*seen.lock().unwrap(), ["GET /test"]);
-    assert!(rails.halted().unwrap().contains("429 on GET /test"));
+    assert!(rails.halted().unwrap().contains("ceiling: 1 of 1"));
 
     // Nothing answers this URL: a send would fail as a transport error,
     // so a `Halted` result proves nothing was attempted.
@@ -2100,11 +2102,12 @@ async fn a_send_parked_in_the_gate_does_not_go_after_another_lanes_block() {
 }
 
 #[tokio::test]
-async fn a_send_parked_in_the_gate_is_refused_after_a_trip() {
+async fn a_send_parked_in_the_gate_is_refused_after_the_ceiling_is_met() {
     use crate::rails::{Rails, RailsConfig, SendReport};
     // A HEAD holds the exclusive reservation while its response is
-    // delayed; an ordinary GET parks in the gate behind it. The trip
-    // happens while it is parked; it must come out as Halted unsent.
+    // delayed; an ordinary GET parks in the gate behind it. A send
+    // elsewhere meets the ceiling while it is parked; it must come out
+    // as Halted unsent.
     let (head_arrived_tx, head_arrived) = oneshot::channel();
     let (release_tx, release) = oneshot::channel();
     let raw = raw_response(
@@ -2117,7 +2120,7 @@ async fn a_send_parked_in_the_gate_is_refused_after_a_trip() {
     // would come back as no `Halted`.
     let (served, hits) = answering(vec![("/probe", held_whole(raw, head_arrived_tx, release))]);
     let rails = Arc::new(Rails::with_config(RailsConfig {
-        tripwire: true,
+        max_sends: Some(1),
         ..RailsConfig::default()
     }));
     let choke = Arc::new(ChokePoint::with_transport(
@@ -2144,18 +2147,17 @@ async fn a_send_parked_in_the_gate_is_refused_after_a_trip() {
     let first = std::future::poll_fn(|cx| std::task::Poll::Ready(get.as_mut().poll(cx))).await;
     assert!(first.is_pending(), "the GET must be parked behind the HEAD");
 
-    // GGG's 429 (it names its policy): a ladder trip, not a block (C129).
-    let ggg = serde_json::json!({ "x-rate-limit-policy": "elsewhere-policy" });
+    // A send elsewhere, recorded: the ceiling of one is met.
     rails.record(&SendReport {
         method: "GET",
         route: "elsewhere",
         url_path: "/elsewhere",
-        status: Some(429),
+        status: Some(200),
         error: None,
-        ok: false,
+        ok: true,
         counted: true,
         rate: &serde_json::Value::Null,
-        headers: &ggg,
+        headers: &serde_json::Value::Null,
         shape: None,
         wait: Duration::ZERO,
         session_set: false,

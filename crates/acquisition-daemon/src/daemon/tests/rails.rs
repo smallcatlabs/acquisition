@@ -1,4 +1,4 @@
-//! The rails: the tripwire, the ceiling and the halted refresh, each a
+//! The rails: the ceiling and the halted refresh, each a
 //! scenario through the door (C158). A halt's bare cause is read through
 //! `DaemonStatus.rails.halted`, its full words through a quote's `halted`
 //! or the job's failure; a parked job through `Status` (Waiting, no retry
@@ -56,14 +56,6 @@ async fn status(door: &mut Door, id: JobId) -> JobInfo {
     }
 }
 
-/// `ResetTripwire`, acknowledged.
-async fn reset(door: &mut Door) {
-    match door.request(Request::ResetTripwire {}).await {
-        Response::Ack { .. } => {}
-        other => panic!("the reset answered {other:?}"),
-    }
-}
-
 /// `AuthCheck` for the sole session, refused: the refusal's kind and
 /// words.
 async fn auth_check_refused(door: &mut Door) -> (ErrorKind, String) {
@@ -89,14 +81,6 @@ fn assert_waiting_on_disk(dir: &std::path::Path, id: JobId, what: &str) {
     assert_eq!(row.outcome, None, "{what}: job {id} on disk");
 }
 
-/// The rails' config with a ceiling of `max_sends`.
-fn ceiling(max_sends: u64) -> RailsConfig {
-    RailsConfig {
-        max_sends: Some(max_sends),
-        ..RailsConfig::default()
-    }
-}
-
 /// A door on `script` with the rails `config`, its clock and credential
 /// store fresh.
 fn script_door(script: Vec<ScriptedResponse>, config: RailsConfig) -> DoorBuilder {
@@ -108,91 +92,10 @@ fn script_door(script: Vec<ScriptedResponse>, config: RailsConfig) -> DoorBuilde
     .rails(config)
 }
 
-/// C25: a trip leaves queued jobs waiting until the reset. The HEAD
-/// establishes the route, the first GET lands a 429 under the tripwire
-/// (tripping, the job re-queued with its retry spent); a second job is
-/// queued, and once the runtime has settled nothing else reached the
-/// wire and both wait. The trip is announced once in the error ring.
-/// The reset wakes the queue; the closure the 429 made over its lane
-/// (C216: its `Retry-After` of 0 and a minute) still holds the next GET,
-/// its trial, and both jobs go out.
-#[test]
-fn tripped_daemon_leaves_queued_jobs_waiting_until_reset() {
-    let script = vec![
-        ScriptedResponse::full("HEAD", "204 No Content", None, ""),
-        ScriptedResponse::full("GET", "429 Too Many Requests", Some(0), "{}"),
-        ScriptedResponse::full("GET", "200 OK", None, r#"{"ok":true}"#),
-        ScriptedResponse::full("GET", "200 OK", None, r#"{"ok":true}"#),
-    ];
-    script_door(script, tripwire_config()).run(|mut door| async move {
-        let first = door.submit("fetch", None).await;
-        let job = door
-            .await_job(first, |job| {
-                job.retries == 1 && job.state == JobState::Waiting
-            })
-            .await;
-        assert_eq!(
-            job.state,
-            JobState::Waiting,
-            "re-queued by the 429, then held"
-        );
-        let halted = rails_status(&mut door).await.halted;
-        assert!(
-            halted
-                .as_deref()
-                .is_some_and(|h| h.contains("429 on GET /fetch")),
-            "{halted:?}"
-        );
-        let second = door.submit("fetch", None).await;
-        door.settle().await;
-        assert_eq!(
-            door.journal_methods(),
-            ["HEAD", "GET"],
-            "a tripped daemon sends nothing"
-        );
-        for id in [first, second] {
-            let job = status(&mut door, id).await;
-            assert_eq!(job.state, JobState::Waiting, "job {id} waits out the halt");
-        }
-        let announced = dashboard_errors(&mut door)
-            .await
-            .into_iter()
-            .filter(|m| m.contains("LIVE-TEST RAILS TRIPPED"))
-            .count();
-        assert_eq!(announced, 1, "the trip is announced once in the error ring");
-
-        reset(&mut door).await;
-        for id in [first, second] {
-            let (job, outcome) = door.await_terminal(id).await;
-            assert_eq!(job.state, JobState::Done, "job {id}: {outcome:?}");
-        }
-        let sends: Vec<(String, u64)> = door
-            .journal()
-            .iter()
-            .map(|send| {
-                (
-                    send["method"].as_str().unwrap().to_string(),
-                    send["wait_ms"].as_u64().unwrap(),
-                )
-            })
-            .collect();
-        assert_eq!(
-            sends,
-            [
-                ("HEAD".to_string(), 0),
-                ("GET".to_string(), 0),
-                ("GET".to_string(), crate::ladder::FLOOR.as_millis() as u64),
-                ("GET".to_string(), 0),
-            ],
-            "the 429's closure holds the first GET after the reset"
-        );
-        door.finish().await;
-    });
-}
-
-/// C25: the ceiling halts after n sends and holds the queue. A ceiling
-/// of two is met exactly by a job's HEAD and GET; a second job then
-/// waits, nothing more is sent, and the rails count two sends.
+/// C25: the ceiling halts after n sends and holds the queue for the
+/// lifetime. A ceiling of two is met exactly by a job's HEAD and GET; a
+/// second job then waits, nothing more is sent, and the rails count two
+/// sends. The halt is announced once in the error ring.
 #[test]
 fn the_ceiling_halts_after_n_sends_and_holds_the_queue() {
     let script = vec![
@@ -224,33 +127,35 @@ fn the_ceiling_halts_after_n_sends_and_holds_the_queue() {
         );
         assert_eq!(rails_status(&mut door).await.sends, 2);
         assert_eq!(door.journal_methods(), ["HEAD", "GET"]);
+        let announced = dashboard_errors(&mut door)
+            .await
+            .into_iter()
+            .filter(|m| m.contains("LIVE-TEST RAILS HALTED: ceiling: 2 of 2"))
+            .count();
+        assert_eq!(announced, 1, "the halt is announced once in the error ring");
         door.finish().await;
     });
 }
 
-/// C25 and C129: a halted daemon refuses a refresh before any send. A
-/// job's probe is answered by GGG's 429 (it names its policy: a ladder
-/// trip under the tripwire, not a block); then `AuthCheck`, whose
-/// session's refresh is due, is refused in the halt's words, an
-/// upstream refusal and not a dead session, and nothing more reaches
-/// the wire: no token `POST`.
+/// C25: a halted daemon refuses a refresh before any send. A job's
+/// probe meets the ceiling of one; then `AuthCheck`, whose session's
+/// refresh is due, is refused in the halt's words, an upstream refusal
+/// and not a dead session, and nothing more reaches the wire: no token
+/// `POST`.
 #[test]
 fn halted_daemon_refuses_refresh_before_any_send() {
-    let script = vec![ScriptedResponse::full(
-        "HEAD",
-        "429 Too Many Requests",
-        Some(0),
-        "",
-    )];
-    script_door(script, tripwire_config())
+    let script = vec![ScriptedResponse::full("HEAD", "204 No Content", None, "")];
+    script_door(script, ceiling(1))
         .sessions(logged_in_sessions())
         .run(|mut door| async move {
             door.submit("fetch", None).await;
             door.settle().await;
             let halted = rails_status(&mut door).await.halted;
             assert!(
-                halted.as_deref().is_some_and(|h| h.contains("429")),
-                "the probe's 429 tripped the rails: {halted:?}"
+                halted
+                    .as_deref()
+                    .is_some_and(|h| h.contains("ceiling: 1 of 1")),
+                "the probe met the ceiling: {halted:?}"
             );
             let (kind, message) = auth_check_refused(&mut door).await;
             assert!(message.contains("halted by live-test rails"), "{message}");
@@ -428,12 +333,12 @@ fn a_token_522_refuses_quoting_no_page_and_halts_nothing() {
         });
 }
 
-/// C129 beside the tripwire: a GET answered by a 503 carrying
-/// Cloudflare's page trips the persisted tripwire, whose words never say
-/// "a restart clears it". The job fails as GGG not answering, and quotes
-/// none of Cloudflare's page.
+/// C129 and C25 (no answer halts the daemon): a GET answered by a 503
+/// carrying Cloudflare's page halts nothing, with the knob that once
+/// halted on one set or not. The job fails as GGG not answering, and
+/// quotes none of Cloudflare's page.
 #[test]
-fn a_cloudflare_503_under_the_tripwire_trips_and_its_job_quotes_no_page() {
+fn a_cloudflare_503_fails_its_job_quoting_no_page_and_halts_nothing() {
     let script = vec![
         ScriptedResponse::full("HEAD", "204 No Content", None, ""),
         ScriptedResponse {
@@ -441,7 +346,11 @@ fn a_cloudflare_503_under_the_tripwire_trips_and_its_job_quotes_no_page() {
             ..ScriptedResponse::cloudflare_522()
         },
     ];
-    script_door(script, tripwire_config()).run(|mut door| async move {
+    let config = RailsConfig {
+        warnings: vec![format!("{} is set", crate::rails::RETIRED_KNOB)],
+        ..RailsConfig::default()
+    };
+    script_door(script, config).run(|mut door| async move {
         let id = door.submit("fetch", None).await;
         let (job, outcome) = door.await_terminal(id).await;
         assert_eq!(job.state, JobState::Failed, "{job:?}");
@@ -450,12 +359,8 @@ fn a_cloudflare_503_under_the_tripwire_trips_and_its_job_quotes_no_page() {
         };
         assert_eq!(kind, Some(FailureKind::Upstream), "{error}");
         assert!(error.contains("Cloudflare could not reach GGG"), "{error}");
-        let halt = quote_halted(&mut door).await.expect("halted");
-        assert!(
-            halt.starts_with("halted by live-test rails: 503 on GET /fetch"),
-            "{halt}"
-        );
-        assert!(!halt.contains("restart"), "{halt}");
+        assert_eq!(quote_halted(&mut door).await, None, "no halt");
+        assert_eq!(rails_status(&mut door).await.halted, None, "no halt");
         for page in ["Ray ID", "Connection timed out", "DOCTYPE", "unable to"] {
             assert!(!error.contains(page), "{page}: {error}");
         }
@@ -466,7 +371,7 @@ fn a_cloudflare_503_under_the_tripwire_trips_and_its_job_quotes_no_page() {
 
 /// C25's cancel arm: a cancel that lands while the job runs, and that a
 /// halt then meets before the job's send, concludes the job cancelled.
-/// It never returns to waiting, where the reset would send it. The job's
+/// It never returns to waiting, where the next daemon would send it. The job's
 /// refresh POST is held on the wire and the job cancelled; once the
 /// runtime is quiet the POST is released, lands and meets the ceiling of
 /// one; the job's GET is refused by the halt, which comes before the
@@ -610,12 +515,9 @@ fn a_parked_whoami_is_not_picked_again_while_halted() {
 /// A rails write that fails is never silent: the mark this daemon holds
 /// but could not write, a dead grant's (a refresh `AuthCheck` asked,
 /// rejected 400), is logged as the daemon's error (a restart would not
-/// keep it), and a reset it could not write is refused. The reset has the
-/// dead grant to keep (C24), so it must write, not only remove: removing
-/// a file that cannot exist succeeds on some platforms, but writing one
-/// fails on all.
+/// keep it), and the lifetime keeps the mark (C24).
 #[test]
-fn a_rails_write_that_fails_is_logged_and_its_reset_refused() {
+fn a_rails_write_that_fails_is_logged() {
     // Under a regular file, which no platform opens as a directory.
     let temp = TestPath::dir();
     let blocker = temp.join("blocker");
@@ -641,15 +543,6 @@ fn a_rails_write_that_fails_is_logged_and_its_reset_refused() {
                 .filter(|m| m.contains("could not be written"))
                 .count();
             assert_eq!(unwritten, 1, "the unwritten grant is logged: {errors:?}");
-
-            let (kind, message) = match door.request(Request::ResetTripwire {}).await {
-                Response::Error { kind, message } => (kind, message),
-                other => {
-                    panic!("a reset that did not reach disk is not reported done: {other:?}")
-                }
-            };
-            assert_eq!(kind, ErrorKind::Internal, "{message}");
-            assert!(message.contains("could not be written"), "{message}");
             assert!(
                 rails_status(&mut door).await.refresh_failed.is_some(),
                 "the dead grant stands"

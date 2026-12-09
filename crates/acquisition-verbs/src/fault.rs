@@ -205,13 +205,13 @@ pub enum FactsWrite {
 /// C193: what a held world lock shows of its holder, and no more:
 /// another process, by the pid the lock's file gives where it gives one,
 /// which is a daemon or a command that writes the store, since those are
-/// what take the lock (a daemon's start, a restore, a rebuild, the
-/// offline reset, and a command making or migrating an account's file).
+/// what take the lock (a daemon's start, a restore, a rebuild, and a
+/// command making or migrating an account's file).
 /// Which of them it is, the lock does not say, and so no sentence does.
 ///
 /// The one maker of those words: every refusal a frontend gives because
-/// the world's lock is held is written over it ([`Fault::Held`], the
-/// offline reset's in the CLI), so none says a daemon runs where a
+/// the world's lock is held is written over it ([`Fault::Held`]), so
+/// none says a daemon runs where a
 /// command may hold the store. The daemon's start says the same of the
 /// same lock in its own words (`take_locks`): it links no frontend's
 /// crate.
@@ -230,7 +230,7 @@ impl std::fmt::Display for WorldHeld {
         write!(
             f,
             "held by another process{pid}, a daemon or a command that writes the store (a \
-             restore, a rebuild, a reset, or one making or migrating an account's file)"
+             restore, a rebuild, or one making or migrating an account's file)"
         )
     }
 }

@@ -147,7 +147,7 @@ impl Daemon {
                 entry.info().account.as_deref(),
             );
             // A halted daemon (the rails, `rails.rs`) sends nothing:
-            // network jobs wait, on disk, for `reset-tripwire`, and so do
+            // network jobs wait, on disk, for the next daemon, and so do
             // the kinds with no route that may still send (a probe's HEAD,
             // `whoami`'s refresh). A job a halt turned away after its pick
             // (C25) is so not picked again at once.
@@ -202,7 +202,7 @@ impl Daemon {
 
         // A halted daemon (C25) sends nothing — no probe, no pacing
         // wait, no permit. The job stays waiting (the dispatcher will not
-        // pick it again until the reset); its key is given back. A probe
+        // pick it again in this lifetime); its key is given back. A probe
         // and `whoami` (`sends_unrouted`) are held the same way.
         if self.rails().halted().is_some() && (route.is_some() || Self::sends_unrouted(&kind)) {
             return;
@@ -348,7 +348,7 @@ impl Daemon {
             }
             // C25: turned away by a halt after the pick. Back to waiting,
             // persisted, no retry spent; the key is given back on return,
-            // and the pick passes it over until the reset. A cancel that
+            // and the pick passes it over for the lifetime. A cancel that
             // landed while it ran is honoured here, under the lock `cancel`
             // takes: the job concludes cancelled instead.
             Exec::Parked(cause) => {

@@ -611,8 +611,8 @@ fi
 # apply's parameters built, a quote asked, the ledger read, the use
 # door — named by no frontend's
 # source, so a frontend that answers for itself is refused here, not
-# found by a review. `Client::observe` is not a door: `auth status`,
-# `daemon stop` and `reset-tripwire` observe with no semantics to move.
+# found by a review. `Client::observe` is not a door: `auth status` and
+# `daemon stop` observe with no semantics to move.
 # The grep reads every file under the source trees it names, the web UI's
 # module (`acquisition-cli/src/web`, C139) among them.
 # A door is named by its type and `::open`, so every opener of a facts,

@@ -6,10 +6,10 @@
 //! each would survive the weekly mutation run. `ACQ_NO_KEYRING`
 //! keeps every mock session and test daemon out of the OS keyring, the
 //! refresh token's home (invariant 5): with it set, a save, a load and a
-//! clear each refuse without reaching the keyring. `ACQ_TRIPWIRE` and
-//! `ACQ_MAX_SENDS` arm a live run's rails (invariant 3's halt among
-//! them): the words each takes, and a value neither takes, which is
-//! warned of and leaves the rail off.
+//! clear each refuse without reaching the keyring. `ACQ_MAX_SENDS` arms
+//! a live run's ceiling: the number it takes, and a value it does not,
+//! which is warned of and leaves the rail off. `ACQ_TRIPWIRE`, the knob
+//! that once halted on an answer, arms nothing, and is warned of.
 //!
 //! One test, since the variables are the process's: each step sets what
 //! it reads, and nothing else in this binary reads them.
@@ -30,10 +30,10 @@ fn knob(name: &str, value: Option<&str>) {
     }
 }
 
-/// The rails a start would build with `ACQ_TRIPWIRE` and `ACQ_MAX_SENDS`
-/// as given.
-fn rails_with(tripwire: Option<&str>, max_sends: Option<&str>) -> RailsConfig {
-    knob("ACQ_TRIPWIRE", tripwire);
+/// The rails a start would build with the retired knob and
+/// `ACQ_MAX_SENDS` as given.
+fn rails_with(retired: Option<&str>, max_sends: Option<&str>) -> RailsConfig {
+    knob("ACQ_TRIPWIRE", retired);
     knob("ACQ_MAX_SENDS", max_sends);
     knob("ACQ_JOURNAL", None);
     RailsConfig::from_env(Path::new("world/rails.json"), Path::new("logs/journal"))
@@ -59,26 +59,19 @@ fn the_daemons_knobs_read_as_the_environment_sets_them() {
     knob("ACQ_NO_KEYRING", None);
     assert_eq!(auth::keyring_disabled(), None, "the keyring is on unset");
 
-    // The tripwire: the words that arm it, the words that leave it off,
-    // and a value it does not take, warned of and off.
-    for on in ["1", "true", "yes", "on", " on "] {
-        let rails = rails_with(Some(on), None);
-        assert!(rails.tripwire, "ACQ_TRIPWIRE={on:?}");
-        assert_eq!(rails.warnings, Vec::<String>::new(), "ACQ_TRIPWIRE={on:?}");
+    // The knob that once halted the daemon on an answer: set at all,
+    // whatever its value, it arms nothing and is warned of; unset, it is
+    // not.
+    for set in ["1", "on", "", "0", "maybe"] {
+        let rails = rails_with(Some(set), None);
+        assert_eq!(
+            rails.warnings,
+            ["ACQ_TRIPWIRE is set and arms nothing: no knob halts the daemon on an answer"],
+            "ACQ_TRIPWIRE={set:?}"
+        );
+        assert_eq!(rails.max_sends, None, "ACQ_TRIPWIRE={set:?}");
     }
-    for off in ["", "0", "false", "no", "off"] {
-        let rails = rails_with(Some(off), None);
-        assert!(!rails.tripwire, "ACQ_TRIPWIRE={off:?}");
-        assert_eq!(rails.warnings, Vec::<String>::new(), "ACQ_TRIPWIRE={off:?}");
-    }
-    let unread = rails_with(Some("maybe"), None);
-    assert!(!unread.tripwire);
-    assert_eq!(
-        unread.warnings,
-        ["ACQ_TRIPWIRE=\"maybe\" not understood; tripwire is OFF"]
-    );
-    let unset = rails_with(None, None);
-    assert!(!unset.tripwire);
+    assert_eq!(rails_with(None, None).warnings, Vec::<String>::new());
 
     // The ceiling: a number, or a warning and none.
     assert_eq!(rails_with(None, Some(" 5 ")).max_sends, Some(5));

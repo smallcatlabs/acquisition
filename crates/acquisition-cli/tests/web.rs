@@ -3286,7 +3286,7 @@ fn every_request_an_answer_carries_is_a_way_on_its_page(
 /// too, and holds no `pre` either (#182); so is every answered plan,
 /// apply and jobs page (`GET plan`, `POST apply`, `GET jobs`), which
 /// outside attribute values also names none of the daemon's words:
-/// `rails`, `tripwire`, `prio` and `eta` as words, `web:`, `cli:` and
+/// `rails`, `prio` and `eta` as words, `web:`, `cli:` and
 /// `-limit` anywhere.
 #[test]
 fn an_answer_item_or_place_page_prints_no_command_line_and_no_flag() {
@@ -3346,7 +3346,7 @@ fn an_answer_item_or_place_page_prints_no_command_line_and_no_flag() {
                     let said = outside_attribute_values(line);
                     let words: Vec<&str> =
                         said.split(|c: char| !c.is_ascii_alphanumeric()).collect();
-                    for word in ["rails", "tripwire", "prio", "eta"] {
+                    for word in ["rails", "prio", "eta"] {
                         assert!(
                             !words.iter().any(|w| w.eq_ignore_ascii_case(word)),
                             "{}: {label}: {word}: {line}",
@@ -5059,11 +5059,12 @@ fn place_form(
     path
 }
 
-/// The jobs page under a halt: a trip staged in the mock world's rails,
-/// and beside it in its closures file (C216, the ladder) a block over
-/// every route and a run's closure at the cap, and the daemon started
-/// with the tripwire on. The page opens with the halt and each closure in
-/// its own words, then a job that waits under them, its start said;
+/// The jobs page under a halt: the daemon started under a send ceiling of
+/// none (C25: the one halt, the lifetime's), and in the mock world's
+/// closures file (C216, the ladder) a block over every route and a run's
+/// closure at the cap. The page opens with the halt, which ends with the
+/// daemon's lifetime, and each closure in its own words, then a job that
+/// waits under them, its start said;
 /// `daemon status` reads the same halt and closures (its words are
 /// `daemon_stalled/a_status_with_closures`'s golden). No deadline but the
 /// hang ceiling (C137).
@@ -5080,14 +5081,9 @@ fn the_jobs_page_opens_with_the_halt() {
     // next is its own: that one's kill leaves its socket on Unix, which
     // this guard, dropped after it, would count as a daemon left.
     drop(login);
-    let rails = base.join("store").join("mock").join("rails.json");
-    std::fs::create_dir_all(rails.parent().unwrap()).unwrap();
-    std::fs::write(
-        &rails,
-        r#"{"tripped":"429 on GET /stash/Standard (staged trip)"}"#,
-    )
-    .unwrap();
-    // C216 beside the trip: a block closed every route, its trial ten
+    let closures = base.join("store").join("mock").join("closures.json");
+    std::fs::create_dir_all(closures.parent().unwrap()).unwrap();
+    // C216 beside the halt: a block closed every route, its trial ten
     // minutes off; and a run of failed answers on one league's fetches
     // closed the account's `stash` route, which every league's tabs and
     // substashes share, and its trials have reached the cap: the next one
@@ -5095,7 +5091,7 @@ fn the_jobs_page_opens_with_the_halt() {
     // is far enough from a minute's edge that the words do not move.
     let now = harness::now();
     std::fs::write(
-        rails.with_file_name("closures.json"),
+        &closures,
         format!(
             r#"{{"closures":[{{"kind":"block","since":{},"secs":660,"until":{}}},{{"kind":"run","routes":["stash@u-a"],"since":{},"secs":3600,"until":{}}}]}}"#,
             now - 30,
@@ -5105,7 +5101,7 @@ fn the_jobs_page_opens_with_the_halt() {
         ),
     )
     .unwrap();
-    let (_daemon, _pid) = harness::start_daemon_with(&base, &[("ACQ_TRIPWIRE", "1")]);
+    let (_daemon, _pid) = harness::start_daemon_with(&base, &[("ACQ_MAX_SENDS", "0")]);
     let web = start_web(harness::command(&base, &["web", "--no-browser"]));
     let mut pages = Pages::new(&base, &web);
     // a listing submitted under the halt waits
@@ -5117,8 +5113,9 @@ fn the_jobs_page_opens_with_the_halt() {
         "GET jobs <the daemon halted>",
         &jobs,
         &[
-            "The daemon is sending nothing: 429 on GET /stash/Standard (staged trip)",
-            "A person clears this stop",
+            "The daemon is sending nothing: ceiling: 0 sends allowed",
+            "Its send ceiling holds for its lifetime",
+            "until it is stopped and the next daemon starts",
             "Every request is paused: Cloudflare answered in GGG&#39;s place. One waiting job tries again in ~10m; until then nothing is sent.",
             "Fetching tabs for u-a is paused",
             "five requests in a row",
@@ -5135,8 +5132,8 @@ fn the_jobs_page_opens_with_the_halt() {
     let status = harness::acq(&base, &["daemon", "status"]);
     let status = String::from_utf8(status.stdout).unwrap();
     for fact in [
-        "rails:  tripwire ON",
-        "HALTED: 429 on GET /stash/Standard (staged trip)",
+        "rails:  sends 0/0 since this daemon started",
+        "HALTED: ceiling: 0 sends allowed",
         "CLOSED: every route — a block",
         "CLOSED: stash@u-a — a run",
     ] {

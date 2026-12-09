@@ -91,12 +91,6 @@ fn text(d: &Diagnosis) -> String {
             );
             match state {
                 Some(state) if !state.holds_nothing() => {
-                    if let Some(cause) = &state.tripped {
-                        let _ = writeln!(
-                            out,
-                            "tripped: {cause} — a daemon started with the tripwire holds until `acq daemon reset-tripwire`"
-                        );
-                    }
                     let mut marks: Vec<_> = state.refresh_failed_by_id.iter().collect();
                     marks.sort();
                     for (account, cause) in marks {
@@ -114,7 +108,7 @@ fn text(d: &Diagnosis) -> String {
                         );
                     }
                 }
-                _ => out.push_str("nothing: no trip, no account's refresh disabled\n"),
+                _ => out.push_str("nothing: no account's refresh disabled\n"),
             }
         }
         Err(why) => unread(&mut out, why),

@@ -410,7 +410,7 @@ fn take_locks(world: &World) -> Result<Locks> {
         // refusals on the same lock say it in their crate's words
         // (`acquisition_verbs::fault::WorldHeld`)
         NotTaken::Held { .. } => anyhow::anyhow!(
-            "another process holds this world: {e} — it is a daemon, or a command that writes the store (a restore, a rebuild, a reset, or one making or migrating an account's file), and a daemon starts beside neither, so this one does not start: if a daemon is running, use it or stop it first; otherwise let the command finish"
+            "another process holds this world: {e} — it is a daemon, or a command that writes the store (a restore, a rebuild, or one making or migrating an account's file), and a daemon starts beside neither, so this one does not start: if a daemon is running, use it or stop it first; otherwise let the command finish"
         ),
         // no holder, so no holder's remedy: the cause, and what stands
         // at the lock's path
@@ -609,11 +609,12 @@ async fn run_with_log(
     daemon.log(&format!("provider: {provider_desc}"));
     let rails = daemon.rails().status();
     daemon.log(&format!(
-        "rails: tripwire {} | halted: {} | refresh-failed: {} | ceiling: {} | journal: {} | idle exit after {}s",
-        if rails.tripwire_enabled { "ON" } else { "off" },
+        "rails: halted: {} | refresh-failed: {} | ceiling: {} | journal: {} | idle exit after {}s",
         rails.halted.as_deref().unwrap_or("no"),
         rails.refresh_failed.as_deref().unwrap_or("no"),
-        rails.max_sends.map_or("none".to_string(), |n| n.to_string()),
+        rails
+            .max_sends
+            .map_or("none".to_string(), |n| n.to_string()),
         rails.journal.as_deref().unwrap_or("off"),
         idle_shutdown_from_env().as_secs(),
     ));
@@ -622,7 +623,7 @@ async fn run_with_log(
     }
     // C217: a closure whose trial was out when the last daemon ended, and
     // a closures file that could not be read, said before any send.
-    daemon.announce_trip();
+    daemon.announce_halt();
     let (retention, problems) = retention_from_env();
     for problem in problems {
         daemon.note_error(&format!("JOBS CONFIG: {problem}"));

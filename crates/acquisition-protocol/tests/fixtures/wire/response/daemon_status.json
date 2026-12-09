@@ -13,12 +13,11 @@
   "in_flight": 1,
   "max_in_flight": 2,
   "rails": {
-    "tripwire_enabled": true,
-    "halted": "tripwire: 429 on stash@Alice#1234",
+    "halted": "ceiling: 12 of 12 sends used this daemon lifetime",
     "stopping": true,
     "refresh_failed": null,
     "sends": 12,
-    "max_sends": 200,
+    "max_sends": 12,
     "journal": "/tmp/acq.sock.mock.sends.jsonl",
     "journal_path": "/tmp/acq.sock.mock.sends.jsonl",
     "closures": [

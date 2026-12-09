@@ -368,8 +368,7 @@ impl Mcp {
 
 /// The commands that are a person's act, which a refusal names as
 /// commands (C143's exception), longest first where one begins another.
-const PERSONS: [&str; 6] = [
-    "acq daemon reset-tripwire",
+const PERSONS: [&str; 5] = [
     "acq daemon stop",
     "acq auth check",
     "acq auth status",

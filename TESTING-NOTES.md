@@ -58,8 +58,8 @@ suite.
   code finds it, and a live run confirms it only where the fix is
   missing.
 - **A fix that is resolved only while a rail is armed.** With the
-  tripwire off, the shipped default, the product can still re-send a
-  dead grant per flight (C24).
+  live run's rails off, the shipped default, the product could still
+  re-send a dead grant per flight (C24).
 - **Read the sites before deciding what to do with them.** "Sixteen
   sequence-literal assertions" can be seven redundant literals and nine
   counts already the right shape, which asks for a cross-check, not a
@@ -86,9 +86,9 @@ contract oracle (`assert_wire_contract`) and pacing follows responses
 the counting mock) runs the contract oracle and never over the limit
 (`assert_never_over_the_limit`), the two pacing oracles being
 complements; where a scripted server records, `finish_harness_wire`
-adds the wire comparison (`assert_journal_matches_wire`). Two tests trip
-the rails by recording a forged probe answered 429, never a forged
-send. The rest are scenario pins:
+adds the wire comparison (`assert_journal_matches_wire`). Two tests meet
+the rails' ceiling by recording a forged answer, never a forged send.
+The rest are scenario pins:
 
 | Invariant | Source | Pins |
 | --- | --- | --- |

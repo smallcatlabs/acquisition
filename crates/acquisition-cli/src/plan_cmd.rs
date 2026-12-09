@@ -1938,13 +1938,11 @@ fn render_quote(quote: &Quote, now: i64, expand: bool) -> String {
         acquisition_store::age::ago(now, Some(quote.observed_at))
     );
     if let Some(cause) = &quote.halted {
-        // Report the cause only: a tripwire halt has a 360 s post-violation
-        // wait before `reset-tripwire` is appropriate, and a ceiling halt
-        // cannot be reset mid-lifetime at all (the live-run skill).
+        // The halt is the ceiling's, which ends with the daemon's
+        // lifetime (C25): nothing sends until the next daemon.
         out.push_str(&format!(
-            "  HALTED: {cause} — nothing sends while the halt stands, so every \
-             estimate below is a floor (after a trip, wait 360 s before clearing; \
-             a trip is evidence to read)\n"
+            "  HALTED: {cause} — nothing sends until the next daemon, so every \
+             estimate below is a floor\n"
         ));
     }
     let width = quote

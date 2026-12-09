@@ -37,8 +37,7 @@
 //!   the verbs crate, which refuses while a daemon is live): a restore
 //!   writes facts, so for its whole length it holds the world lock a
 //!   daemon's start takes (`acquisition_store::world::Lock` on the
-//!   world's `daemon.lock`, as the offline tripwire reset holds it). A
-//!   live daemon holds it, and so does a command that writes the store,
+//!   world's `daemon.lock`). A live daemon holds it, and so does a command that writes the store,
 //!   so the restore refuses where it is held, in the words of every
 //!   refusal that follows from that lock ([`Fault::Held`]): what the lock
 //!   shows of its holder, and both ways on. While the restore holds it,

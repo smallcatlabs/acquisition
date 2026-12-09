@@ -1,17 +1,17 @@
 //! The world (C83) through the binaries: the world lock and the
 //! real-mode lock, each staged with a second daemon that refuses to start
 //! and names the holder; a client on another world refusing the daemon
-//! and never replacing it (C83, C10); the rails state moving into the
-//! world once so a persisted trip survives (a directory macOS clears at
-//! reboot would lose it); and the diagnostics under the log directory,
-//! bounded by rotation.
+//! and never replacing it (C83, C10); the rails state in the world, so a
+//! dead grant's mark survives (a directory macOS clears at reboot would
+//! lose it); and the diagnostics under the log directory, bounded by
+//! rotation.
 //!
 //! `ACQ_PROVIDER=ggg` appears here on two daemons the real-mode lock test
 //! starts directly, and on the commands that observe and stop them. Nothing
 //! reaches GGG: the daemons start with no session (`ACQ_NO_KEYRING=1`,
 //! an empty scratch store, so nothing to restore), nothing is submitted
-//! to them, and belt and braces, `ACQ_TRIPWIRE=1 ACQ_MAX_SENDS=0` halts
-//! every send before it could happen. The real-mode lock is per OS user
+//! to them, and belt and braces, `ACQ_MAX_SENDS=0` halts every send
+//! before it could happen. The real-mode lock is per OS user
 //! at a fixed path in the user's own data directory (C132), which no
 //! variable the harness moves can relocate, so this test takes the
 //! owner's real lock: it contends with any real-mode daemon of his — a
@@ -369,11 +369,7 @@ fn c6_a_daemon_that_cannot_read_its_queue_refuses_to_start() {
 fn c83_c31_a_second_real_mode_daemon_for_this_user_refuses_naming_the_holder() {
     let scratch = scratch("real");
     let base = &scratch.0;
-    let real = [
-        ("ACQ_PROVIDER", "ggg"),
-        ("ACQ_TRIPWIRE", "1"),
-        ("ACQ_MAX_SENDS", "0"),
-    ];
+    let real = [("ACQ_PROVIDER", "ggg"), ("ACQ_MAX_SENDS", "0")];
     let (_first, pid) = start_daemon(base, "one", &real);
     let out = command(base, "one", &["daemon", "status", "--json"])
         .env("ACQ_PROVIDER", "ggg")
@@ -382,11 +378,8 @@ fn c83_c31_a_second_real_mode_daemon_for_this_user_refuses_naming_the_holder() {
     let status = sole_json(&out);
     assert_eq!(status["provider"], "ggg", "{status}");
     // Belt and braces (module doc): the ceiling is zero, so `Rails::halted`
-    // refuses every send before it could happen (`rails.rs`); the status
-    // document reports a halt only once a send has tripped one, so it
-    // shows the ceiling, not a cause.
+    // refuses every send before it could happen (`rails.rs`).
     assert_eq!(status["rails"]["max_sends"], 0, "{status}");
-    assert_eq!(status["rails"]["tripwire_enabled"], true, "{status}");
     assert_eq!(status["rails"]["sends"], 0, "{status}");
 
     // Another world, another socket, real mode, and every variable a temp,
@@ -557,235 +550,60 @@ fn c83_a_shell_on_another_world_has_its_own_rendezvous_and_never_replaces_this_d
     assert_eq!(sole_json(&out)["pid"], pid);
 }
 
-/// C83: the rails state persists in the world — a trip written there
-/// halts the next daemon on that root; `reset-tripwire` with no daemon
-/// clears the world's file, clears an empty directory in its place (the
-/// daemon refuses to start over one, naming the verb) and names a
-/// non-empty one for the hand.
+/// C83 and C24: the rails state persists in the world, and a dead
+/// grant's mark in it survives a restart. An earlier build's halt and
+/// block mark beside it halt nothing (C25, no halt outlives its
+/// lifetime): the daemon over them is not halted, and its dead grant
+/// stays dead. A state no daemon can read, a file or a directory in the
+/// file's place, refuses the start, naming the file, the hand that
+/// removes it and what removing it loses.
 #[test]
-fn c83_the_rails_state_lives_in_the_world_and_reset_tripwire_clears_it() {
+fn c83_the_rails_state_lives_in_the_world_and_a_state_no_daemon_reads_refuses_its_start() {
     let scratch = scratch("rails");
     let base = &scratch.0;
-    let env = [("ACQ_TRIPWIRE", "1")];
     let current = base.join("store").join("mock").join("rails.json");
     std::fs::create_dir_all(current.parent().unwrap()).unwrap();
-    std::fs::write(
-        &current,
-        r#"{"tripped":"429 on GET /stash/Standard (staged trip)"}"#,
-    )
-    .unwrap();
+    let staged = r#"{"tripped":"429 on GET /stash/Standard","blocked":"Cloudflare answered in GGG's place: 403 on GET stash@A#1 at 2026-10-22T00:00:00.000Z","refresh_failed_by_id":{"u-a":"400 invalid_grant"}}"#;
+    std::fs::write(&current, staged).unwrap();
 
-    let (_daemon, _pid) = start_daemon(base, "store", &env);
-    let out = acq_in(base, "store", &["daemon", "status", "--json"], &env);
+    let (_daemon, _pid) = start_daemon(base, "store", &[]);
+    let out = acq_in(base, "store", &["daemon", "status", "--json"], &[]);
     let status = sole_json(&out);
-    assert_eq!(status["rails"]["tripwire_enabled"], true, "{status}");
+    assert_eq!(status["rails"]["halted"], Value::Null, "{status}");
     assert!(
-        status["rails"]["halted"]
+        status["rails"]["refresh_failed"]
             .as_str()
-            .is_some_and(|h| h.contains("staged trip")),
-        "the trip in the world was not honoured: {status}"
+            .is_some_and(|marks| marks.contains("u-a: 400 invalid_grant")),
+        "the dead grant in the world was not honoured: {status}"
     );
-    let out = acq_in(base, "store", &["daemon", "stop", "--json"], &env);
+    let out = acq_in(base, "store", &["daemon", "stop", "--json"], &[]);
     assert!(out.status.success(), "{out:?}");
-    wait_stopped(base, "store", &env);
-
-    // With no daemon, the reset clears the world's file so the next
-    // daemon starts clear.
-    let out = acq_in(base, "store", &["daemon", "reset-tripwire", "--json"], &env);
-    assert!(out.status.success(), "{out:?}");
-    let cleared = sole_json(&out);
-    assert_eq!(cleared["cleared"], true, "{cleared}");
-    // The file is gone, so compare its directory (canonical on both
-    // sides) and its name.
-    let state = PathBuf::from(cleared["state"].as_str().unwrap());
-    assert_eq!(
-        state.parent().unwrap().canonicalize().unwrap(),
-        current.parent().unwrap().canonicalize().unwrap(),
-        "{cleared}"
-    );
-    assert_eq!(state.file_name(), current.file_name(), "{cleared}");
-    assert!(!current.exists(), "the world's rails state was not cleared");
-    let out = acq_in(base, "store", &["daemon", "reset-tripwire", "--json"], &env);
-    assert_eq!(sole_json(&out)["cleared"], false);
-
-    // A directory in the state file's place: the daemon
-    // refuses to start over it, naming this verb; the verb clears an
-    // empty one and names a non-empty one for the hand.
-    std::fs::create_dir(&current).unwrap();
-    let mut cmd = daemon_command(base, "store");
-    for (k, v) in &env {
-        cmd.env(k, v);
-    }
-    let (status, stderr) = refused_daemon(cmd);
-    assert!(
-        !status.success()
-            && stderr.contains("could not be read")
-            && stderr.contains("reset-tripwire"),
-        "{stderr}"
-    );
-    let out = acq_in(base, "store", &["daemon", "reset-tripwire", "--json"], &env);
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(sole_json(&out)["cleared"], true);
-    assert!(!current.exists(), "the empty directory was cleared");
-    std::fs::create_dir_all(current.join("inside")).unwrap();
-    let out = acq_in(base, "store", &["daemon", "reset-tripwire", "--json"], &env);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    let msg = sole_json(&out)["error"].as_str().unwrap().to_string();
-    assert!(
-        msg.contains("not empty") && msg.contains("by hand"),
-        "{msg}"
-    );
-    assert!(
-        current.join("inside").exists(),
-        "a non-empty directory was touched"
-    );
-    std::fs::remove_dir_all(&current).unwrap();
-}
-
-/// C24 (a dead grant's mark persists until `acq auth`) with C216 (no verb
-/// ends a closure): the offline reset clears the trip alone. An earlier
-/// build's block mark and closed routes, beside the trip in the same file,
-/// are read and dropped and refuse nothing; the dead-grant marks stay; the
-/// closures' own file is left as it was. A file nobody can read is still
-/// the verb's to remove. Each of its three answers says the trip alone is
-/// cleared, or nothing, and that each wait of a closure is at most an
-/// hour, then its trial: the golden's
-/// words.
-#[test]
-fn c24_the_offline_reset_clears_the_trip_alone_and_keeps_the_dead_grant_marks() {
-    let scratch = scratch("rails-owners");
-    let base = &scratch.0;
-    let current = base.join("store").join("mock").join("rails.json");
-    std::fs::create_dir_all(current.parent().unwrap()).unwrap();
-    std::fs::write(
-        &current,
-        r#"{"tripped":"429 on GET /stash/Standard","blocked":"Cloudflare answered in GGG's place: 403 on GET stash@A#1 at 2026-10-22T00:00:00.000Z","refresh_failed_by_id":{"u-a":"400 invalid_grant"},"closed_routes_by_id":{"stash@u-a":{"invalid":12,"status":400,"closed_at":1800000000,"cooldown_secs":3600,"until":1800003600}}}"#,
-    )
-    .unwrap();
-    let closures = current.with_file_name("closures.json");
-    let staged =
-        r#"{"closures":[{"kind":"block","since":1800000000,"secs":120,"until":1800000120}]}"#;
-    std::fs::write(&closures, staged).unwrap();
-    let out = acq_in(base, "store", &["daemon", "reset-tripwire", "--json"], &[]);
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(sole_json(&out)["cleared"], true);
-    assert_eq!(sole_json(&out)["unreadable"], false);
+    wait_stopped(base, "store", &[]);
     let held: Value = serde_json::from_str(&std::fs::read_to_string(&current).unwrap()).unwrap();
-    assert!(held.get("tripped").is_none_or(|t| t.is_null()), "{held}");
     assert_eq!(
         held["refresh_failed_by_id"]["u-a"], "400 invalid_grant",
         "the dead-grant mark was lost: {held}"
     );
-    assert_eq!(
-        std::fs::read_to_string(&closures).unwrap(),
-        staged,
-        "the reset touched a closure"
-    );
-    // Nothing left to clear: the marks stay, and the verb says so.
-    let out = acq_in(base, "store", &["daemon", "reset-tripwire", "--json"], &[]);
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(sole_json(&out)["cleared"], false);
-    assert!(current.exists(), "the dead-grant marks keep the file");
-    assert_eq!(sole_json(&out)["unreadable"], false);
-    // A file nobody can read is still the verb's to remove: the daemon
-    // refuses to start over it, naming this verb.
-    std::fs::write(&current, "{corrupt").unwrap();
-    let out = acq_in(base, "store", &["daemon", "reset-tripwire", "--json"], &[]);
-    assert!(out.status.success(), "{out:?}");
-    let removed = sole_json(&out);
-    assert_eq!(removed["cleared"], true, "{removed}");
-    assert_eq!(removed["unreadable"], true, "{removed}");
-    assert!(!current.exists(), "the unreadable state was not removed");
-    assert_eq!(std::fs::read_to_string(&closures).unwrap(), staged);
 
-    // The three answers in words: a trip cleared, nothing to clear, and
-    // a file removed unread, which never says a trip was cleared.
-    let mut t = Transcript::new(base);
-    std::fs::write(
-        &current,
-        r#"{"tripped":"429 on GET /stash/Standard","refresh_failed_by_id":{"u-a":"400 invalid_grant"}}"#,
-    )
-    .unwrap();
-    t.run(
-        &["daemon", "reset-tripwire"],
-        &[
-            "cleared the trip persisted in ",
-            ", and nothing else: a closure is no halt: each wait is at most an hour, then one send goes as its trial, whose answer ends the closure or closes it again, and no verb opens it sooner",
-        ],
-    );
-    t.run(
-        &["daemon", "reset-tripwire"],
-        &["no trip is persisted: nothing cleared; a closure is no halt"],
-    );
+    // A state no daemon can read: a file that is not the format, then a
+    // directory in the file's place.
     std::fs::write(&current, "{corrupt").unwrap();
-    let said = t.run(
-        &["daemon", "reset-tripwire"],
-        &[
-            "which could not be read as rails state: whatever it held is gone, a trip or dead-grant marks alike",
-            "each wait is at most an hour",
-        ],
-    );
-    let said = String::from_utf8_lossy(&said.stdout);
-    assert!(!said.contains("cleared the trip"), "{said}");
-    assert!(!current.exists(), "the unreadable state was not removed");
-    golden(file!(), "the_offline_reset", &t);
-}
-
-/// C83: the offline reset holds the world lock across its read and its
-/// write, so no daemon can start between them and have its marks
-/// overwritten; while another process holds the lock, it refuses and
-/// leaves the file as it was.
-#[test]
-fn the_offline_reset_holds_the_world_lock() {
-    let scratch = scratch("rails-lock");
-    let base = &scratch.0;
-    let current = base.join("store").join("mock").join("rails.json");
-    std::fs::create_dir_all(current.parent().unwrap()).unwrap();
-    let staged = r#"{"tripped":"429 on GET /stash/Standard"}"#;
-    std::fs::write(&current, staged).unwrap();
-    let world = acquisition_store::world::World::observe_at(&base.join("store")).unwrap();
-    let held = acquisition_store::world::Lock::acquire(&world.lock_path()).unwrap();
-    let out = acq_in(base, "store", &["daemon", "reset-tripwire", "--json"], &[]);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert!(sole_json(&out)["error"].is_string(), "{out:?}");
-    // the refusal's words are the golden's (C153): what the lock shows
-    // of its holder and no more, a process by its pid that is a daemon
-    // or a command that writes the store, with no path, and this command
-    // again as the way on under either
-    let mut t = Transcript::new(base);
-    let refused = t.run(
-        &["daemon", "reset-tripwire"],
-        &[
-            "this store is held by another process (pid ",
-            "a daemon or a command that writes the store",
-            "nothing was cleared",
-            "run `acq daemon reset-tripwire` again",
-        ],
-    );
-    // the pid is this test's own, the holder's: a golden normalises it,
-    // so it is asserted here
-    let said = String::from_utf8_lossy(&refused.stderr).into_owned();
-    assert!(
-        said.contains(&format!("(pid {})", std::process::id())),
-        "{said}"
-    );
-    // and no promise of what the command does when run again, which
-    // depends on what it then finds
-    for unsaid in [
-        "daemon.lock",
-        "a daemon took",
-        "it asks",
-        "clears the halt itself",
-    ] {
-        assert!(!said.contains(unsaid), "{unsaid:?} is in: {said}");
+    let corrupt = refused_daemon(daemon_command(base, "store"));
+    std::fs::remove_file(&current).unwrap();
+    std::fs::create_dir(&current).unwrap();
+    let directory = refused_daemon(daemon_command(base, "store"));
+    for ((status, stderr), what) in [(corrupt, "not readable"), (directory, "could not be read")] {
+        assert!(!status.success(), "{stderr}");
+        for words in [
+            what,
+            "rails.json",
+            "with no daemon running, remove the file by hand",
+            "its dead-grant marks go with it, and each such account's next refresh is rejected and marked again",
+        ] {
+            assert!(stderr.contains(words), "{words:?} is not in: {stderr}");
+        }
     }
-    golden(file!(), "world_lock_held", &t);
-    assert_eq!(std::fs::read_to_string(&current).unwrap(), staged);
-    drop(held);
-    let out = acq_in(base, "store", &["daemon", "reset-tripwire", "--json"], &[]);
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(sole_json(&out)["cleared"], true);
-    assert!(!current.exists());
+    std::fs::remove_dir_all(&current).unwrap();
 }
 
 /// C193 (a frontend's writes of the facts go through one door, which
@@ -885,71 +703,16 @@ fn c193_a_read_and_a_rebuild_where_the_world_is_held_say_what_to_stop() {
     assert_ne!(std::fs::read(&facts).unwrap(), before, "migrated as opened");
 }
 
-/// `path` at `mode` until this drops, then back at the mode it had, so
-/// the folder can go however the test ends. The daemon harness's
-/// `with_mode`, which this crate's tests cannot reach.
-#[cfg(unix)]
-struct WithMode<'a> {
-    path: &'a std::path::Path,
-    was: std::fs::Permissions,
-}
-
-#[cfg(unix)]
-fn with_mode(path: &std::path::Path, mode: u32) -> WithMode<'_> {
-    use std::os::unix::fs::PermissionsExt;
-    let was = std::fs::metadata(path).unwrap().permissions();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
-    WithMode { path, was }
-}
-
-#[cfg(unix)]
-impl Drop for WithMode<'_> {
-    fn drop(&mut self) {
-        let _ = std::fs::set_permissions(self.path, self.was.clone());
-    }
-}
-
-/// The offline reset names a lock it could not open for what failed,
-/// never as a lock another process holds: a read-only world with no
-/// daemon in it fails to create its lock file, and the file is left.
-#[cfg(unix)]
+/// The halt's advice: a ceiling is the lifetime's alone, so `daemon
+/// status` sends the reader to the next daemon.
 #[test]
-fn the_offline_reset_names_a_lock_it_could_not_open() {
-    let scratch = scratch("rails-lock-io");
-    let base = &scratch.0;
-    let root = base.join("store");
-    let current = root.join("mock").join("rails.json");
-    std::fs::create_dir_all(current.parent().unwrap()).unwrap();
-    let staged = r#"{"tripped":"429 on GET /stash/Standard"}"#;
-    std::fs::write(&current, staged).unwrap();
-    let read_only = with_mode(&root, 0o555);
-    let out = acq_in(base, "store", &["daemon", "reset-tripwire", "--json"], &[]);
-    drop(read_only);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    let msg = sole_json(&out)["error"].as_str().unwrap().to_string();
-    assert!(
-        msg.contains("could not take the lock")
-            && msg.contains("cleared nothing")
-            && !msg.contains("held by another process"),
-        "{msg}"
-    );
-    assert_eq!(std::fs::read_to_string(&current).unwrap(), staged);
-}
-
-/// The halt's advice follows its kind: a tripwire's persists in the world
-/// and waits out the post-violation time before `reset-tripwire`, which
-/// says it cleared the trip alone; a ceiling is the lifetime's alone, so
-/// `daemon status` sends the reader to the next daemon, never to the
-/// reset; a trip beside a ceiling met is advised as both, for the reset
-/// lifts the trip alone.
-#[test]
-fn a_ceiling_halt_is_advised_as_the_lifetimes_and_a_trip_as_a_reset() {
+fn a_ceiling_halt_is_advised_as_the_lifetimes() {
     let scratch = scratch("halts");
     let base = &scratch.0;
 
     // The mock's open fetch probes its route first: that one send meets a
     // ceiling of one exactly, and the fetch waits behind the halt.
-    let ceiling = [("ACQ_TRIPWIRE", "1"), ("ACQ_MAX_SENDS", "1")];
+    let ceiling = [("ACQ_MAX_SENDS", "1")];
     let (_daemon, _pid) = start_daemon(base, "store", &ceiling);
     let out = acq_in(base, "store", &["submit", "fetch", "--detach"], &ceiling);
     assert!(out.status.success(), "{out:?}");
@@ -972,67 +735,12 @@ fn a_ceiling_halt_is_advised_as_the_lifetimes_and_a_trip_as_a_reset() {
     }
     let said = text(&acq_in(base, "store", &["daemon", "status"], &ceiling));
     assert!(
-        said.contains("HALTED: ceiling")
-            && said.contains("the next one starts fresh")
-            && !said.contains("reset-tripwire"),
+        said.contains("HALTED: ceiling") && said.contains("the next one starts fresh"),
         "{said}"
     );
     let out = acq_in(base, "store", &["daemon", "stop", "--json"], &ceiling);
     assert!(out.status.success(), "{out:?}");
     wait_stopped(base, "store", &ceiling);
-
-    let trip = [("ACQ_TRIPWIRE", "1")];
-    let current = base.join("store").join("mock").join("rails.json");
-    std::fs::create_dir_all(current.parent().unwrap()).unwrap();
-    std::fs::write(
-        &current,
-        r#"{"tripped":"429 on GET /stash/Standard (staged trip)"}"#,
-    )
-    .unwrap();
-    let (_daemon, _pid) = start_daemon(base, "store", &trip);
-    let said = text(&acq_in(base, "store", &["daemon", "status"], &trip));
-    assert!(
-        said.contains("staged trip")
-            && said.contains("reset-tripwire")
-            && said.contains("post-violation"),
-        "{said}"
-    );
-    assert!(!said.contains("ceiling is met too"), "{said}");
-    // The reset clears the trip alone, and says what a closure's waits are.
-    let mut t = Transcript::new(base).knob("ACQ_TRIPWIRE", Some("1"));
-    t.run(
-        &["daemon", "reset-tripwire"],
-        &[
-            "the tripwire's trip cleared, and nothing else",
-            "a closure is no halt: each wait is at most an hour, then one send goes as its trial, whose answer ends the closure or closes it again, and no verb opens it sooner",
-            "a met send ceiling only a new daemon lifts",
-        ],
-    );
-    golden(file!(), "the_online_reset", &t);
-    let out = acq_in(base, "store", &["daemon", "stop", "--json"], &trip);
-    assert!(out.status.success(), "{out:?}");
-    wait_stopped(base, "store", &trip);
-    // the trip again, which the reset cleared from the world
-    std::fs::write(
-        &current,
-        r#"{"tripped":"429 on GET /stash/Standard (staged trip)"}"#,
-    )
-    .unwrap();
-
-    // The trip beside a ceiling already met: the reset lifts the trip
-    // alone, so the advice names the ceiling and the next daemon too.
-    let both = [("ACQ_TRIPWIRE", "1"), ("ACQ_MAX_SENDS", "0")];
-    let (_daemon, _pid) = start_daemon(base, "store", &both);
-    let said = text(&acq_in(base, "store", &["daemon", "status"], &both));
-    assert!(
-        said.contains("staged trip")
-            && said.contains("ceiling is met too, and a reset does not lift it")
-            && said.contains("the next daemon"),
-        "{said}"
-    );
-    let out = acq_in(base, "store", &["daemon", "stop", "--json"], &both);
-    assert!(out.status.success(), "{out:?}");
-    wait_stopped(base, "store", &both);
 }
 
 /// C83: the log and the default journal live under the log directory,

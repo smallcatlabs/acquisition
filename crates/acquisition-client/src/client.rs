@@ -14,7 +14,7 @@
 //!   (`ConnectOptions::autonomous`).
 //! - **Observe** — [`Client::observe`]: the verb reads the daemon (`jobs`,
 //!   `status`, `result`, `auth status`, `daemon status`, a quote) or acts
-//!   on the one that is there (`cancel`, `set-priority`, `reset-tripwire`).
+//!   on the one that is there (`cancel`, `set-priority`).
 //!   It takes no options because there is nothing to allow: it never
 //!   spawns or replaces, and it answers [`Observed::Absent`], a
 //!   [`Observed::Compatible`] client, or the [`DaemonId`] of an
@@ -75,7 +75,7 @@
 //! status, the subscription's turn — is bounded in [`Client::request`]
 //! by [`hello_within`], and its expiry is [`Stalled`], naming the
 //! peer's socket and pid, what was asked and the hand that stops it. An
-//! acting request (a submit, a cancel, a login step, a tripwire reset)
+//! acting request (a submit, a cancel, a login step)
 //! is not bounded here: its wait is legitimate and bounded where it is
 //! made; nor is a quote, which waits for the start's credential restore
 //! (C148) and is bounded by its one caller, the verbs crate's
@@ -523,8 +523,7 @@ fn asked(req: &Request) -> Option<&'static str> {
         | Request::SetPriority { .. }
         | Request::AuthStart {}
         | Request::AuthCheck { .. }
-        | Request::AuthLogout { .. }
-        | Request::ResetTripwire {} => None,
+        | Request::AuthLogout { .. } => None,
     }
 }
 

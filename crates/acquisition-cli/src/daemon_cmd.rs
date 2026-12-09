@@ -1,5 +1,4 @@
-//! `daemon status`'s text and the rails' (the tripwire's), the daemon
-//! log's path, and the remedy for a daemon of another build.
+//! `daemon status`'s text and the rails', the daemon log's path, and the remedy for a daemon of another build.
 //!
 //! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 
@@ -135,14 +134,13 @@ pub(crate) fn daemon_text(report: &DaemonReport) -> String {
 /// a job command that may start a daemon does then.
 const STOPPING: &str = "STOPPING: this daemon has begun to exit; it sends nothing new and refuses new work until it is gone, and then a job command that may start a daemon starts a new one";
 
-/// The daemon's rails as `daemon status` prints them: the tripwire, the
-/// sends against their ceiling, this daemon's lifetime's (C146: the
-/// limiter and the count are never persisted, while the journal beside
-/// them spans lifetimes), and the journal; then, when the daemon has
-/// begun to exit (C133), that it is stopping, a line of its own before
-/// any other; then each closure (C216, the ladder),
-/// and a halt (the trip or the ceiling) with its cause and what clears
-/// it. A journal that was not written is named by its path, the status's
+/// The daemon's rails as `daemon status` prints them: the sends against
+/// their ceiling, this daemon's lifetime's (C146: the limiter and the
+/// count are never persisted, while the journal beside them spans
+/// lifetimes), and the journal; then, when the daemon has begun to exit
+/// (C133), that it is stopping, a line of its own before any other; then
+/// each closure (C216, the ladder), and a halt (the ceiling met, C25:
+/// the only halt, the lifetime's) with its cause and how it ends. A journal that was not written is named by its path, the status's
 /// own field, before the daemon's words of why, which name none (C152).
 pub(crate) fn rails_text(rails: &acquisition_protocol::status::RailsStatus, now: i64) -> String {
     let journal = match (&rails.journal_path, &rails.journal) {
@@ -151,8 +149,7 @@ pub(crate) fn rails_text(rails: &acquisition_protocol::status::RailsStatus, now:
         (_, None) => "off".to_string(),
     };
     let mut out = format!(
-        "rails:  tripwire {} · sends {}{} since this daemon started · journal {journal}\n",
-        if rails.tripwire_enabled { "ON" } else { "off" },
+        "rails:  sends {}{} since this daemon started · journal {journal}\n",
         rails.sends,
         rails.max_sends.map_or(String::new(), |m| format!("/{m}")),
     );
@@ -169,24 +166,11 @@ pub(crate) fn rails_text(rails: &acquisition_protocol::status::RailsStatus, now:
         out.push('\n');
     };
     line(&format!("HALTED: {cause}"));
-    // A ceiling is this lifetime's and never persisted (rails.rs): no
-    // violation, nothing to reset — the next daemon starts under a fresh
-    // one. Met beside a trip, the reset lifts the trip only, so the
-    // advice names the ceiling too.
-    let ceiling_too =
-        !cause.starts_with("ceiling:") && rails.max_sends.is_some_and(|max| rails.sends >= max);
-    if cause.starts_with("ceiling:") {
-        line(
-            "        the ceiling is this daemon's alone: `acq daemon stop`, and the next one starts fresh (`acq jobs` first: queued jobs resume under it)",
-        );
-    } else {
-        line("        clear with `acq daemon reset-tripwire` after the post-violation wait");
-    }
-    if ceiling_too {
-        line(
-            "        the ceiling is met too, and a reset does not lift it: only the next daemon starts under a fresh one (`acq daemon stop`; `acq jobs` first: queued jobs resume under it)",
-        );
-    }
+    // The ceiling is this lifetime's and never persisted (rails.rs): the
+    // next daemon starts under a fresh one.
+    line(
+        "        the ceiling is this daemon's alone: `acq daemon stop`, and the next one starts fresh (`acq jobs` first: queued jobs resume under it)",
+    );
     out
 }
 
@@ -340,7 +324,7 @@ mod tests {
         use acquisition_protocol::status::RailsStatus;
         let rails = RailsStatus {
             stopping: true,
-            halted: Some("tripwire: 429 on stash@A#1".into()),
+            halted: Some("ceiling: 3 of 3 sends used this daemon lifetime".into()),
             ..RailsStatus::default()
         };
         let text = rails_text(&rails, 1_800_000_000);
@@ -370,7 +354,6 @@ mod tests {
         use acquisition_client::client::{DaemonId, Endpoint, Reported};
         use acquisition_protocol::status::RailsStatus;
         let rails = RailsStatus {
-            tripwire_enabled: false,
             halted: None,
             stopping: false,
             refresh_failed: None,
@@ -421,7 +404,7 @@ mod tests {
         );
         assert!(
             text.contains(
-                "rails:  tripwire off · sends 17 since this daemon started · journal /j/journal.jsonl\n"
+                "rails:  sends 17 since this daemon started · journal /j/journal.jsonl\n"
             ),
             "{text}"
         );

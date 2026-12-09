@@ -4607,7 +4607,7 @@ fn quote_words(planned: &acquisition_verbs::Planned, now: i64) -> String {
     let asked = acquisition_store::age::ago(now, Some(quote.observed_at));
     if quote.halted.is_some() {
         return format!(
-            "The daemon is sending nothing (asked {asked}): none of these requests would go until a person clears its stop."
+            "The daemon is sending nothing (asked {asked}): its send ceiling is met, and none of these requests would go until the daemon is stopped and the next one starts."
         );
     }
     if quote.scopes.is_empty() {
@@ -5220,13 +5220,14 @@ fn live_counts(listed: &acquisition_verbs::jobs::Listed) -> String {
 }
 
 /// The daemon's halts in prose: a halt, each closure (C216, the
-/// ladder), and a session it cannot renew; nothing of its
-/// tripwire, its sends or its journal.
+/// ladder), and a session it cannot renew; nothing of its sends or its
+/// journal. The one halt is the send ceiling's, which ends with the
+/// daemon's lifetime (C25).
 fn rails_words(rails: &acquisition_protocol::status::RailsStatus, now: i64) -> String {
     let mut out = String::new();
     if let Some(cause) = &rails.halted {
         out.push_str(&format!(
-            "<p class=\"halt\">The daemon is sending nothing: {}. A person clears this stop; until then no job here starts.</p>\n",
+            "<p class=\"halt\">The daemon is sending nothing: {}. Its send ceiling holds for its lifetime: no job here starts until it is stopped and the next daemon starts.</p>\n",
             esc(cause)
         ));
     }

@@ -1743,8 +1743,8 @@ pub(super) fn stray_callbacks(authorize_url: &str) -> [String; 4] {
 
 /// C160, the verdict: a door wait the daemon will never answer fails at
 /// the park where nothing the hook accounts for is pending, never at
-/// `HANG`. The halted daemon as `rails.rs` stages it: a tripwire's 429
-/// halts it, the first job waiting with its retry spent; a second job
+/// `HANG`. The halted daemon as `rails.rs` stages it: a ceiling met by
+/// the first job's HEAD and GET halts it, the job done; a second job
 /// submitted after the halt waits in the queue, the pick passing it over
 /// while halted, and the scenario awaits that job's end. Nothing is parked
 /// on the clock and no held request, blocking task or hold is pending, so the
@@ -1757,7 +1757,7 @@ pub(super) fn stray_callbacks(authorize_url: &str) -> [String; 4] {
 fn c160_a_wait_the_daemon_will_never_answer_fails_at_the_park() {
     let script = vec![
         ScriptedResponse::full("HEAD", "204 No Content", None, ""),
-        ScriptedResponse::full("GET", "429 Too Many Requests", Some(0), "{}"),
+        ScriptedResponse::full("GET", "200 OK", None, r#"{"ok":true}"#),
     ];
     type Seen = (JobId, Arc<Mutex<Counters>>, Counters);
     let seen: Arc<Mutex<Option<Seen>>> = Arc::default();
@@ -1768,13 +1768,11 @@ fn c160_a_wait_the_daemon_will_never_answer_fails_at_the_park() {
             Arc::new(ParkingClock::new()),
             Arc::new(RecordingCredentialStore::default()),
         )
-        .rails(tripwire_config())
+        .rails(ceiling(2))
         .run(|mut door| async move {
             let first = door.submit("fetch", None).await;
-            door.await_job(first, |job| {
-                job.retries == 1 && job.state == JobState::Waiting
-            })
-            .await;
+            door.await_job(first, |job| job.state == JobState::Done)
+                .await;
             let parked = door.submit("fetch", None).await;
             let counters = door.counters();
             let before = *counters.lock().unwrap();
@@ -1805,8 +1803,8 @@ fn c160_a_wait_the_daemon_will_never_answer_fails_at_the_park() {
 /// C160 through a door opened beside another: its waits have the verdict
 /// too, since it registers its accounting with the hook the first door's
 /// runtime runs under. The halted daemon of the pin above, staged on the
-/// door beside (its tripwire's 429 halts it, its second job waits in the
-/// queue), the first door facing nothing: the beside door's wait on that
+/// door beside (its ceiling met by its first job, its second job waits
+/// in the queue), the first door facing nothing: the beside door's wait on that
 /// job fails at the park where nothing either door accounts for is
 /// pending, in the verdict's words naming the job, never at `HANG`. And a
 /// door opened beside another on a clock of its own is refused before
@@ -1840,21 +1838,19 @@ fn c160_a_wait_on_a_door_beside_another_fails_at_the_park() {
 
             let script = vec![
                 ScriptedResponse::full("HEAD", "204 No Content", None, ""),
-                ScriptedResponse::full("GET", "429 Too Many Requests", Some(0), "{}"),
+                ScriptedResponse::full("GET", "200 OK", None, r#"{"ok":true}"#),
             ];
             let mut beside = Door::open(
                 Server::Script(script),
                 shared,
                 Arc::new(RecordingCredentialStore::default()),
             )
-            .rails(tripwire_config())
+            .rails(ceiling(2))
             .beside(&door)
             .await;
             let first = beside.submit("fetch", None).await;
             beside
-                .await_job(first, |job| {
-                    job.retries == 1 && job.state == JobState::Waiting
-                })
+                .await_job(first, |job| job.state == JobState::Done)
                 .await;
             let parked = beside.submit("fetch", None).await;
             *reads.lock().unwrap() = Some(parked);

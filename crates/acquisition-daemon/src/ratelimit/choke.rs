@@ -48,7 +48,7 @@ pub enum ProbeError {
     /// The status the probe landed with (`None` when it never landed —
     /// refused by a halt, or lost in transport) and the limiter's reason.
     /// The status is what lets the daemon act on a 401 (C87) without
-    /// parsing the reason. `halted`: the rails' trip, the ceiling or the
+    /// parsing the reason. `halted`: the rails' ceiling or the
     /// exit refused the probe before it was sent; its job waits (C25).
     Failed {
         status: Option<u16>,
@@ -104,7 +104,7 @@ pub enum SendError {
     StaleBearer,
     Transport(String),
     Protocol(PolicyObservationError),
-    /// Refused before any permit by the live-test rails (tripwire or
+    /// Refused before any permit by the live-test rails (their
     /// ceiling) or by the exit; nothing was sent.
     Halted(String),
     /// Refused before any permit: the send was to carry a bearer to a URL
@@ -538,7 +538,7 @@ impl ChokePoint {
         loop {
             // Re-checked every iteration and again after admission: a task
             // parked in a hold sleep or in the gate must not send after a
-            // trip that happened while it waited.
+            // halt that began while it waited.
             if let Some(cause) = self.rails.halted() {
                 return Err(SendError::Halted(cause));
             }
@@ -1100,7 +1100,7 @@ impl ChokePoint {
     }
 
     /// Every completed exchange — landed or not — passes through here: the
-    /// rails (journal, ceiling, tripwire), then the ladder (C216), which
+    /// rails (journal, ceiling), then the ladder (C216), which
     /// hears it as its ticket's answer, then the dashboard ring. Returns
     /// the words of each closure the answer made or closed again.
     #[allow(clippy::too_many_arguments)]
@@ -1133,7 +1133,7 @@ impl ChokePoint {
         let transport_error = result.as_ref().err().map(String::as_str);
         let status = result.as_ref().ok().map(|(status, _)| status.as_u16());
         // Recorded while the caller still holds the send's permit, so a
-        // trip halts every send admitted after it.
+        // met ceiling halts every send admitted after it.
         self.rails.record(&SendReport {
             method,
             route: endpoint,

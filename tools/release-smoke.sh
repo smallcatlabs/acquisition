@@ -55,7 +55,7 @@ fail() { echo "release-smoke: FAIL — $*" >&2; exit 1; }
 dir=
 desktop=
 work=$(mktemp -d)
-unset ACQ_GGG ACQ_TRIPWIRE ACQ_MAX_SENDS ACQ_IDLE_SHUTDOWN ACQ_NO_SPAWN
+unset ACQ_GGG ACQ_MAX_SENDS ACQ_IDLE_SHUTDOWN ACQ_NO_SPAWN
 export ACQ_PROVIDER=mock ACQ_NO_KEYRING=1
 export ACQ_STORE_DIR=$work/store ACQ_LOG_DIR=$work/logs
 cleanup() {

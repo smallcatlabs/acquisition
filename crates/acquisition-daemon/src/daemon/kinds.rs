@@ -40,7 +40,7 @@ pub(super) enum ApiError {
 }
 
 /// C25: a token refusal reaching its job. A halt's turns the job away to
-/// wait for the reset; a refresh called off when its owner was cancelled
+/// wait for the next daemon; a refresh called off when its owner was cancelled
 /// reaches a job only once that job is cancelled too (one still wanting
 /// the token asks again), and it concludes cancelled; any other fails it
 /// in the refusal's words.
@@ -901,7 +901,7 @@ impl Daemon {
                         other => break (other, cleared_for),
                     }
                 };
-                self.announce_trip();
+                self.announce_halt();
                 match probed {
                     Ok((status, policy, headers)) => {
                         // The name goes to the job's payload, not the log.
@@ -1087,7 +1087,7 @@ impl Daemon {
                 Err(SendError::Cancelled) => return Err(ApiError::Cancelled),
                 Ok(response) => response,
             };
-            self.announce_trip();
+            self.announce_halt();
             let status = response.status;
             let rate = response.rate;
             let retry_after = response.retry_after;

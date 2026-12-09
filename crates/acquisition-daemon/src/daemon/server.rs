@@ -1,5 +1,5 @@
 //! The connection and the lifecycle: a connection's frames, each request,
-//! the status documents, the rails reset, the idle verdict and watchdog,
+//! the status documents, the idle verdict and watchdog,
 //! and the exit. C148: `hello` is read and answered under no lock, the
 //! connection count and the activity stamp being atomics; a logout's
 //! landing runs on a blocking thread; the drain counts every landing
@@ -476,10 +476,6 @@ impl Daemon {
                     log: self.log_path.clone(),
                 }
             }
-            Request::ResetTripwire {} => match self.reset_rails() {
-                Ok(()) => Response::Ack { keyring: None },
-                Err(refusal) => refusal.into(),
-            },
             Request::Dashboard {} => {
                 let jobs = match self.job_list() {
                     Ok(jobs) => jobs,
@@ -529,23 +525,6 @@ impl Daemon {
                 }
             }
         }
-    }
-
-    /// Clear the tripwire's trip, and wake the jobs that were waiting on
-    /// it. A closure is no halt and stands (C216: no verb ends one). A
-    /// reset the rails could not write is refused, the trip standing.
-    pub(super) fn reset_rails(&self) -> Result<(), Refusal> {
-        if let Err(error) = self.rails().reset_tripwire() {
-            let message = format!("the halt stands, for the reset did not reach disk: {error}");
-            self.note_error(&message);
-            return Err(Refusal::new(ErrorKind::Internal, message));
-        }
-        self.log(
-            "halt reset by request: the tripwire's trip cleared; a closure is no halt: each wait is at most an hour, then one send goes as its trial",
-        );
-        self.announce_trip();
-        self.work.notify_one();
-        Ok(())
     }
 
     /// C148: this daemon, once the start's restore has landed, for a
@@ -1093,8 +1072,8 @@ async fn until(daemon: &Daemon, at: Option<Instant>) {
 
 impl Daemon {
     /// Whether any job keeps the daemon up. A halted daemon's waiting jobs
-    /// do not: they are on disk, and its successor holds them until the
-    /// reset (C25). A job `at_cap` says waits under a closure at the cap
+    /// do not: they are on disk, and its successor, under no halt, picks
+    /// them up (C25: no halt outlives its lifetime). A job `at_cap` says waits under a closure at the cap
     /// does not either (C217): the closure is on file, and the next daemon
     /// holds it. A parent holding its result runs no task of its own, so
     /// it holds the daemon through its children alone, each counted as it

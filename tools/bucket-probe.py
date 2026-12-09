@@ -44,7 +44,7 @@ a request is a sure hit only on a counter its own answer reported.
 
 `run` is a live run under `.claude/skills/live-run/SKILL.md`. It sends
 nothing itself: after the live drivers' shared preflight it starts `acqd`
-under the rails (the tripwire and a send ceiling) and runs ordinary `acq`
+under the rails (a send ceiling) and runs ordinary `acq`
 verbs at chosen instants of the UTC clock, so every request is the
 daemon's, through its choke point, in its journal. What it holds, and
 ends the run on, nothing more being sent:
@@ -102,7 +102,7 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ACQ = ROOT / "target" / "debug" / "acq"
 ACQD = ROOT / "target" / "debug" / "acqd"
-LEFTOVER = ["ACQ_GGG", "ACQ_TRIPWIRE", "ACQ_MAX_SENDS", "ACQ_IDLE_SHUTDOWN", "ACQ_JOURNAL", "ACQ_NO_SPAWN"]
+LEFTOVER = ["ACQ_GGG", "ACQ_MAX_SENDS", "ACQ_IDLE_SHUTDOWN", "ACQ_JOURNAL", "ACQ_NO_SPAWN"]
 ISOLATION = ["ACQ_PROVIDER", "ACQ_STORE_DIR", "ACQ_LOG_DIR", "ACQ_NO_KEYRING"]
 AUXILIARY = ("oauth-token", "profile")  # routes a run's daemon uses beside the five: a token, and a login's profile
 VERBS = {"character-list": "characters", "league": "leagues", "stash-list": "stashes", "character": "character", "stash": "stash"}
@@ -568,7 +568,7 @@ def sleeper(w, answers, status_default=None):
     """A daemon that only sleeps, and the stand-in's plan beside it."""
     child = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(120)"])
     plan = {"pid": child.pid, "answers": answers, "status_default": dict(
-        {"running": True, "pid": child.pid, "tripwire_enabled": True, "max_sends": 9}, **(status_default or {}))}
+        {"running": True, "pid": child.pid, "max_sends": 9}, **(status_default or {}))}
     (pathlib.Path(w) / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
     return child
 
@@ -597,13 +597,13 @@ def driver_cases():
         ("a verb that sent twice ends the run",
          {"answers": {0: [{"method": "GET", "counts": [1, 1]}, {"method": "GET", "counts": [2, 2]}]}}, 1, "should have sent"),
         ("another daemon answering ends the run before the next verb",
-         {"status": {"1": {"running": True, "pid": 1, "tripwire_enabled": True, "max_sends": 9}}}, 1, "no longer the one"),
+         {"status": {"1": {"running": True, "pid": 1, "max_sends": 9}}}, 1, "no longer the one"),
         ("a status that cannot be had ends the run",
          {"status": {"1": None}}, 1, "no longer the one"),
         ("a status answered late ends the run before the next verb",
          {"status_sleep": {"1": 2.2}}, 1, "would start"),
         ("a daemon without the rails sends nothing",
-         {"status_default": {"tripwire_enabled": False}}, 0, "does not report the tripwire"),
+         {"status_default": {"max_sends": None}}, 0, "does not report this run's ceiling"),
         ("a failed answer on another route ends the run",
          {"answers": {0: [{"method": "GET", "route": "profile", "status": 500}, {"method": "GET", "counts": [1, 1]}]}},
          1, "on profile was answered 500"),
@@ -741,7 +741,7 @@ def selftest(quiet=False, quick=False):
                     answers[k] = v
                 plan = {"pid": child.pid, "answers": answers, "status": change.get("status", {}),
                         "status_sleep": change.get("status_sleep", {}),
-                        "status_default": dict({"running": True, "pid": child.pid, "tripwire_enabled": True, "max_sends": 9},
+                        "status_default": dict({"running": True, "pid": child.pid, "max_sends": 9},
                                                **change.get("status_default", {}))}
                 (w / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
                 return child
@@ -805,7 +805,7 @@ def selftest(quiet=False, quick=False):
                 child = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(120)"])
                 children.append(child)
                 (w / "plan.json").write_text(json.dumps({"pid": child.pid, "answers": clean, "status_default": {
-                    "running": True, "pid": child.pid, "tripwire_enabled": True, "max_sends": 9}}), encoding="utf-8")
+                    "running": True, "pid": child.pid, "max_sends": 9}}), encoding="utf-8")
                 return child
             try:
                 drive(events, [sys.executable, "-I", __file__, "_fake"], lambda label: [VERBS[label]], start,
@@ -975,8 +975,8 @@ def body(ev, acq, argv, daemon, env, run_dir, journal, ceiling, origin, after_st
     else:
         raise Stop(1, f"*** the daemon this run started is not the one that answers; see {run_dir}/acqd.txt. Nothing was sent.")
     got = status(acq, env)
-    if find(got, "tripwire_enabled") is not True or find(got, "max_sends") != ceiling:
-        raise Stop(1, "*** the daemon does not report the tripwire and this run's ceiling; nothing was sent.")
+    if find(got, "max_sends") != ceiling:
+        raise Stop(1, "*** the daemon does not report this run's ceiling; nothing was sent.")
     with open(run_dir / "driver.tsv", "w", encoding="utf-8") as log, open(run_dir / "acq-stderr.txt", "w", encoding="utf-8") as errs:
         if after_start:
             after_start(errs)
@@ -1131,7 +1131,7 @@ def run(a):
 
     def start_daemon():
         return subprocess.Popen([str(ACQD)], stdout=open(run_dir / "acqd.txt", "w"), stderr=subprocess.STDOUT,
-                                env=dict(env, ACQ_TRIPWIRE="1", ACQ_MAX_SENDS=str(ceiling), ACQ_IDLE_SHUTDOWN="900",
+                                env=dict(env, ACQ_MAX_SENDS=str(ceiling), ACQ_IDLE_SHUTDOWN="900",
                                          ACQ_JOURNAL=str(journal)))
 
     code, said = drive(schedule(), acq, lambda label: [VERBS[label]] + words[label], start_daemon, env, run_dir, journal, ceiling,

@@ -133,7 +133,7 @@ pub struct TokenError {
     /// alone can tell from GGG's own 5xx.
     pub unreachable: bool,
     /// C25: the choke point refused the request under a halt (the rails'
-    /// trip, the ceiling or the exit); nothing was sent.
+    /// ceiling or the exit); nothing was sent.
     pub halted: bool,
     /// C25: the request's own check said it was no longer wanted (a
     /// refresh's is its flight owner's job, cancelled) when the choke

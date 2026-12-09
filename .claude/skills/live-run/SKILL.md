@@ -84,6 +84,10 @@ never provoked.
 
 ## The rails
 
+No live run until #524 lands, for until then a driver runs under its
+ceiling alone: the tripwire is gone, and nothing yet stops a driver on
+a 429 or a block.
+
 Knobs and defaults are the README's "Knobs" table; `acq daemon status`
 prints their state; each rail's mechanism is `rails.rs`'s doc. The
 tripwire (`ACQ_TRIPWIRE=1`: the first landed 429, 401, 403 or 503 halts
