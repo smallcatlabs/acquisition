@@ -1,7 +1,7 @@
 # lanes-1b — The tripwire and the reset verb go
 
 Builds #512: rulings 7 and 8 of `lanes-design.md` ("Inputs"), but
-for the driver's stop, which is #524 and waits on #523.
+for the driver's stop, which is #524 (its rule ruled in #523).
 
 ## Goal
 
@@ -64,7 +64,7 @@ Drafts, in one commit before the code:
 6. **`bucket-probe.py`** keeps its stop on any answer that is not a
    2xx and its ceiling check. Its start stops asking for
    `tripwire_enabled` and its environment loses the knob.
-7. **Waiting on #523: the drivers' stop is #524.** The shell drivers
+7. **The drivers' stop is #524.** The shell drivers
    and the live-run skill's rules are its. This step adds one sentence
    to the skill's "The rails": no live run until #524 lands, for until
    then a driver runs under its ceiling alone.
