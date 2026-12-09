@@ -62,7 +62,7 @@ use acquisition_protocol::status::RailsStatus;
 
 use crate::ratelimit::{Clock, SystemClock};
 
-use acquisition_store::world::{RailsState, rails_state_remedy};
+use acquisition_store::world::{RailsState, RailsStateUnread};
 use serde_json::{Value, json};
 
 /// How the rails are configured for one daemon lifetime.
@@ -145,55 +145,35 @@ impl RailsConfig {
 /// which the diagnosis reads too, linking no daemon (C1).
 pub type Persisted = RailsState;
 
-/// Why the world's rails state could not be carried into this lifetime.
-/// The daemon refuses to start on it (fail closed: a dead grant's mark,
-/// C24, must never be absent from a lifetime for want of a read): its
-/// cause, naming the file, and the remedy the store makes for that cause
-/// (`rails_state_remedy`).
+/// Why the world's rails state could not be carried into this lifetime:
+/// the store's strict read, refused (`RailsStateUnread`). The daemon
+/// refuses to start on it (fail closed: a dead grant's mark, C24, must
+/// never be absent from a lifetime for want of a read), naming the cause
+/// and its remedy.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StateError {
-    pub cause: String,
-    remedy: String,
-}
+pub struct StateError(pub RailsStateUnread);
 
 impl std::fmt::Display for StateError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "{} — the daemon does not start over rails state it cannot read; {}",
-            self.cause, self.remedy
+            "rails: {} — the daemon does not start over rails state it cannot read; {}",
+            self.0,
+            self.0.remedy()
         )
     }
 }
 
 impl std::error::Error for StateError {}
 
-/// The persisted state at `path`, read strictly and once: `None` when
-/// there is no file, the state when it reads, an error when there is one
-/// that cannot be read or parsed. The daemon calls this before the rails
-/// are built and builds them from what it returns (`Rails::restored`),
-/// so no second read can find less; it refuses to start on an error
-/// (fail closed).
+/// The persisted state at `path`, read strictly and once
+/// ([`RailsState::read`]): `None` when there is no file, the state when
+/// it reads, an error when it does not. The daemon calls this before the
+/// rails are built and builds them from what it returns
+/// (`Rails::restored`), so no second read can find less; it refuses to
+/// start on an error (fail closed).
 pub fn read_state(path: &Path) -> Result<Option<Persisted>, StateError> {
-    match std::fs::read_to_string(path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(StateError {
-            cause: format!(
-                "rails: the world's state {} could not be read ({e})",
-                path.display()
-            ),
-            remedy: rails_state_remedy(true),
-        }),
-        Ok(text) => serde_json::from_str::<Persisted>(&text)
-            .map(Some)
-            .map_err(|e| StateError {
-                cause: format!(
-                    "rails: the world's state {} is not readable ({e})",
-                    path.display()
-                ),
-                remedy: rails_state_remedy(false),
-            }),
-    }
+    RailsState::read(path).map_err(StateError)
 }
 
 #[derive(Debug, Default)]
@@ -1094,10 +1074,13 @@ mod tests {
         assert_eq!(rails.halted(), None, "ceiling trips never persist");
     }
 
-    /// C83: the world's rails state is read strictly before a lifetime
-    /// builds its rails — no file is a clean start, a well-formed file is
-    /// carried, and one that cannot be read or parsed refuses the start
-    /// naming the remedy and what it loses (fail closed, C24).
+    /// C83: the world's rails state is read strictly, once, before a
+    /// lifetime builds its rails: no file is a clean start, a well-formed
+    /// file is carried, and the rails hold what that read found, reading
+    /// nothing again. A state the read refuses refuses the start, naming
+    /// the cause and the store's remedy for it (fail closed, C24); which
+    /// remedy for which failure, and its words, are the store's
+    /// (`c83_a_rails_state_read_tells_a_failed_read_from_bytes_not_the_format`).
     #[test]
     fn c83_the_worlds_rails_state_is_read_strictly_once_before_a_lifetime() {
         let temp = tempfile::tempdir().unwrap();
@@ -1122,37 +1105,13 @@ mod tests {
         assert_eq!(rails.refresh_failed("u-a").as_deref(), Some("400"));
         drop(rails);
         let err = read_state(&current).unwrap_err();
-        assert!(err.cause.contains("not readable"), "{err}");
-        assert!(err.cause.contains(&current.display().to_string()), "{err}");
-        for words in ["remove the file by hand", "dead-grant marks go with it"] {
-            assert!(err.to_string().contains(words), "{err}");
-        }
-        assert!(!err.to_string().contains("mend what kept it"), "{err}");
-        // A state that is there but cannot be read is no clean start: a
-        // mark it may hold (a dead grant's, C24) is never dropped from a
-        // lifetime for want of a read.
-        let unreadable = dir.join("rails-dir.json");
-        std::fs::create_dir(&unreadable).unwrap();
-        let err = read_state(&unreadable).unwrap_err();
-        // A read that failed is mended and tried again, which keeps every
-        // mark; removal only if it still cannot be read.
-        let mended = "mend what kept it from being read, as named above, and start again, which keeps its dead-grant marks; only if it still cannot be read, with no daemon running, remove the file by hand";
-        assert!(err.cause.contains("could not be read"), "{err}");
-        assert!(err.to_string().contains(mended), "{err}");
-        // A file this user may not read is such a read, wherever the mode
-        // stops this user (a user it does not stop, as root, reads it):
-        // refused, never a clean start, and mended.
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let denied = dir.join("rails-denied.json");
-            std::fs::write(&denied, r#"{"refresh_failed_by_id":{"u-a":"400"}}"#).unwrap();
-            std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o000)).unwrap();
-            if std::fs::read(&denied).is_err() {
-                let err = read_state(&denied).expect_err("a denied read is no clean start");
-                assert!(err.to_string().contains(mended), "{err}");
-            }
-        }
+        let said = err.to_string();
+        assert!(said.contains(&current.display().to_string()), "{said}");
+        assert!(
+            said.contains("the daemon does not start over rails state it cannot read"),
+            "{said}"
+        );
+        assert!(said.ends_with(err.0.remedy()), "{said}");
     }
 
     /// The journal never carries a token or a body. Two things hold

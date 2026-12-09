@@ -556,9 +556,9 @@ fn c83_a_shell_on_another_world_has_its_own_rendezvous_and_never_replaces_this_d
 /// lifetime): the daemon over them is not halted, a job it is given goes
 /// to the mock and lands in the journal, and its dead grant stays dead.
 /// A state no daemon can read, a file or a directory in the
-/// file's place, refuses the start, naming the file, the hand that
-/// removes it and what removing it loses, and for a read that failed,
-/// its mending first.
+/// file's place, refuses the start, naming the file,
+/// with the remedy for what failed: a read mended, a file not the
+/// format removed by hand.
 #[test]
 fn c83_the_rails_state_lives_in_the_world_and_a_state_no_daemon_reads_refuses_its_start() {
     let scratch = scratch("rails");
@@ -618,26 +618,17 @@ fn c83_the_rails_state_lives_in_the_world_and_a_state_no_daemon_reads_refuses_it
     std::fs::remove_file(&current).unwrap();
     std::fs::create_dir(&current).unwrap();
     let directory = refused_daemon(daemon_command(base, "store"));
-    // A read that failed is mended first, which keeps every mark; a file
-    // that is not the format is not.
-    for ((status, stderr), what, mended) in [
-        (corrupt, "not readable", false),
-        (directory, "could not be read", true),
-    ] {
+    // Each refuses the start, naming the file, with the store's remedy
+    // for what failed (its words are the store's reader's test's).
+    for ((status, stderr), read_failed) in [(corrupt, false), (directory, true)] {
         assert!(!status.success(), "{stderr}");
-        assert_eq!(
-            stderr.contains("mend what kept it from being read, as named above, and start again, which keeps its dead-grant marks"),
-            mended,
-            "{stderr}"
-        );
-        for words in [
-            what,
-            "rails.json",
-            "with no daemon running, remove the file by hand",
-            "its dead-grant marks go with it, and each such account's next refresh is rejected and marked again",
-        ] {
-            assert!(stderr.contains(words), "{words:?} is not in: {stderr}");
+        assert!(stderr.contains("rails.json"), "{stderr}");
+        let remedy = acquisition_store::world::RailsStateUnread {
+            cause: String::new(),
+            read_failed,
         }
+        .remedy();
+        assert!(stderr.contains(remedy), "{remedy:?} is not in: {stderr}");
     }
     std::fs::remove_dir_all(&current).unwrap();
 }

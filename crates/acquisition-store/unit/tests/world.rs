@@ -589,6 +589,67 @@ fn c83_the_socket_derives_from_the_world_into_the_runtime_directory() {
     }
 }
 
+/// C83 and C24: the rails state's strict read tells a read that failed
+/// from bytes that are not the format, and the remedy follows. A read
+/// that failed (a directory in the file's place, a file this user may
+/// not read) is mended and the start tried again, the file and its
+/// dead-grant marks kept; never removed for it, for removing mends
+/// nothing. Bytes that are not the format (broken JSON, a byte that is
+/// not UTF-8) are removed by hand, which costs the marks. No file is a
+/// clean start. The remedy's words are held here alone; the daemon and
+/// the diagnosis print them as this reader gives them.
+#[test]
+fn c83_a_rails_state_read_tells_a_failed_read_from_bytes_not_the_format() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let mended = "mend what kept it from being read, as named above, and start again: the file is kept, and its dead-grant marks with it";
+    let removed = "with no daemon running, remove the file by hand: its dead-grant marks go with it, and each such account's next refresh is rejected and marked again";
+    assert_eq!(RailsState::read(&dir.join("none.json")), Ok(None));
+
+    let format = |name: &str, bytes: &[u8]| {
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        let unread = RailsState::read(&path).unwrap_err();
+        assert!(!unread.read_failed, "{name}: {unread}");
+        assert!(
+            unread.cause.contains(&path.display().to_string()),
+            "{unread}"
+        );
+        assert!(
+            unread.cause.contains("is not the format this build reads"),
+            "{unread}"
+        );
+        assert_eq!(unread.remedy(), removed, "{name}");
+    };
+    format("corrupt.json", b"{corrupt");
+    format(
+        "not-utf8.json",
+        b"{\"refresh_failed_by_id\":{\"u-a\":\"\xff\"}}",
+    );
+
+    let directory = dir.join("directory.json");
+    std::fs::create_dir(&directory).unwrap();
+    let unread = RailsState::read(&directory).unwrap_err();
+    assert!(unread.read_failed, "{unread}");
+    assert!(unread.cause.contains("could not be read"), "{unread}");
+    assert_eq!(unread.remedy(), mended);
+    // A file this user may not read, wherever the mode stops this user
+    // (a user it does not stop, as root, reads it): refused, never a
+    // clean start, and mended.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let denied = dir.join("denied.json");
+        std::fs::write(&denied, r#"{"refresh_failed_by_id":{"u-a":"400"}}"#).unwrap();
+        std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::read(&denied).is_err() {
+            let unread = RailsState::read(&denied).expect_err("a denied read is no clean start");
+            assert!(unread.read_failed, "{unread}");
+            assert_eq!(unread.remedy(), mended);
+        }
+    }
+}
+
 /// The rails state holds the dead grants; a field this build does not
 /// know is a later build's, or an earlier one's, and survives a read and
 /// a write unchanged. A file holding only such a field is kept. The write

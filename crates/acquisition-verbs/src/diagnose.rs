@@ -31,7 +31,7 @@ use std::path::{Path, PathBuf};
 
 use acquisition_protocol::protocol::Response;
 use acquisition_protocol::status::RailsStatus;
-use acquisition_store::world::{RailsState, World, rails_state_remedy};
+use acquisition_store::world::{RailsState, World};
 use acquisition_store::{Status, Store};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -406,29 +406,17 @@ const JOURNAL_NOT_WRITTEN: &str = "NOT WRITTEN";
 /// The world's rails file as the store's one format reads it (C1: the
 /// daemon's own reader); none is nothing held.
 fn rails_on_disk(path: &Path) -> Result<Rails, String> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str::<RailsState>(&text)
-            .map(|state| Rails::Disk {
-                path: path.to_path_buf(),
-                state: Some(state),
-            })
-            .map_err(|e| {
-                format!(
-                    "{} is not the rails state this build reads ({e}); a daemon refuses to start over it: {}",
-                    path.display(),
-                    rails_state_remedy(false)
-                )
-            }),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Rails::Disk {
+    RailsState::read(path)
+        .map(|state| Rails::Disk {
             path: path.to_path_buf(),
-            state: None,
-        }),
-        Err(e) => Err(format!(
-            "{} could not be read: {e}; a daemon refuses to start over it: {}",
-            path.display(),
-            rails_state_remedy(true)
-        )),
-    }
+            state,
+        })
+        .map_err(|unread| {
+            format!(
+                "{unread}; a daemon refuses to start over it: {}",
+                unread.remedy()
+            )
+        })
 }
 
 /// The last `n` lines of the file at `path`, read from its end so a
