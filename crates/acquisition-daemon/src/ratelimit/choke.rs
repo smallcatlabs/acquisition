@@ -466,35 +466,37 @@ impl ChokePoint {
 
     /// One queue position's ETA on `route`, a simulation a job: the
     /// oracle the listing's one pass ([`ChokePoint::etas_for`]) is held
-    /// to, and no production path's.
+    /// to, and no production path's. `None` as there.
     #[cfg(test)]
-    pub(crate) fn eta_for(&self, route: &str, ahead: u32) -> Duration {
-        let (from, left) = self.estimated_from(route);
-        self.limiter.lock().unwrap().eta_for(route, ahead, from) + left
+    pub(crate) fn eta_for(&self, route: &str, ahead: u32) -> Option<Duration> {
+        let (from, left) = self.estimated_from(route)?;
+        Some(self.limiter.lock().unwrap().eta_for(route, ahead, from) + left)
     }
 
     /// Every queue position's ETA on `route` under one limiter lock —
-    /// see `Limiter::etas_for`.
-    pub fn etas_for(&self, route: &str, count: usize) -> Vec<Duration> {
-        let (from, left) = self.estimated_from(route);
+    /// see `Limiter::etas_for`. `None` while a closure's trial over the
+    /// route is out: nothing says when it is answered, nor whether its
+    /// answer reopens the route, so no position has an estimate (C216).
+    pub fn etas_for(&self, route: &str, count: usize) -> Option<Vec<Duration>> {
+        let (from, left) = self.estimated_from(route)?;
         let mut etas = self.limiter.lock().unwrap().etas_for(route, count, from);
         for eta in &mut etas {
             *eta += left;
         }
-        etas
+        Some(etas)
     }
 
     /// C216: where an estimate on `route` starts, and how far that is from
     /// now: the end of its closure, the limiter's simulation run from
-    /// there, or now.
-    fn estimated_from(&self, route: &str) -> (Instant, Duration) {
+    /// there, or now; none while a closure's trial over it is out.
+    fn estimated_from(&self, route: &str) -> Option<(Instant, Duration)> {
         let now = self.now();
         let left = match self.ladder.hold(route) {
             Some(Hold::Until(left)) => left,
-            Some(Hold::Trial) => ASK_AGAIN,
+            Some(Hold::Trial) => return None,
             None => Duration::ZERO,
         };
-        (now.checked_add(left).unwrap_or(now), left)
+        Some((now.checked_add(left).unwrap_or(now), left))
     }
 
     /// The key under which in-flight requests on `route` must be

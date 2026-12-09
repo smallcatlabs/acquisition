@@ -950,7 +950,11 @@ impl Shared {
             let Some(&(_, deepest)) = wanted.last() else {
                 continue;
             };
-            let by_position = daemon.choke.etas_for(&route, deepest + 1);
+            // A route whose closure's trial is out gives its jobs no
+            // estimate (C216): they are left out of the map.
+            let Some(by_position) = daemon.choke.etas_for(&route, deepest + 1) else {
+                continue;
+            };
             for (id, ahead) in wanted {
                 etas.insert(id, by_position[ahead].as_secs());
             }

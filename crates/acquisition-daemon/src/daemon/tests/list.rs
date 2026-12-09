@@ -37,7 +37,10 @@ fn per_job_snapshot(s: &Shared, daemon: &Daemon, id: JobId) -> Option<JobInfo> {
                             .is_some_and(|(r, _)| r == route)
                     })
                     .count();
-                Some(daemon.choke.eta_for(&route, ahead as u32).as_secs())
+                daemon
+                    .choke
+                    .eta_for(&route, ahead as u32)
+                    .map(|eta| eta.as_secs())
             }
             None => Some(0),
         }
@@ -151,6 +154,59 @@ async fn list_matches_the_per_job_walk_on_a_mixed_queue() {
             .all(|j| (j.state == JobState::Waiting) == j.eta_seconds.is_some()),
         "{listed:?}"
     );
+}
+
+/// C216: a waiting job's estimate runs to the end of the closure over its
+/// route; while that closure's trial is out it has none, in the listing
+/// and its status alike, for nothing says when the trial is answered nor
+/// whether its answer reopens the route; once it reopens, the estimate
+/// is back.
+#[test]
+fn a_waiting_job_has_no_estimate_while_its_routes_trial_is_out() {
+    use crate::ladder::{Admit, Heard, Lane};
+    let clock = Arc::new(ParkingClock::new());
+    let (daemon, log) = test_daemon(Boundary::Function, refused(), clock.clone());
+    submit(&daemon, "fetch", json!({}), 0, None);
+    let eta = || {
+        let s = daemon.shared.lock().unwrap();
+        let listed = s.list(&daemon);
+        let [job] = listed.as_slice() else {
+            panic!("{listed:?}")
+        };
+        let status = s.snapshot(&daemon, job.id).unwrap();
+        assert_eq!(
+            job.eta_seconds, status.eta_seconds,
+            "the listing and the status"
+        );
+        job.eta_seconds
+    };
+    assert_eq!(eta(), Some(0), "nothing holds it");
+
+    let ladder = daemon.choke.ladder();
+    let lane = Lane::alone("fetch");
+    let Admit::Go(ticket) = ladder.admit("fetch") else {
+        panic!("no closure yet")
+    };
+    ladder.answer(
+        ticket,
+        &Heard::of(Some(429), false, false, Some(0), None),
+        &lane,
+    );
+    assert_eq!(eta(), Some(60), "a minute's closure");
+
+    clock.advance(crate::ladder::FLOOR);
+    let Admit::Go(trial) = ladder.admit("fetch") else {
+        panic!("the closure's trial is due")
+    };
+    assert_eq!(eta(), None, "its trial is out: no estimate");
+
+    ladder.answer(
+        trial,
+        &Heard::of(Some(200), false, false, None, None),
+        &lane,
+    );
+    assert_eq!(eta(), Some(0), "the trial's 2xx reopened it");
+    finish_harness(None, &log);
 }
 
 /// `List` over 20,000 waiting jobs, nine in ten on a learned route,

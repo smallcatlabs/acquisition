@@ -138,6 +138,42 @@ fn quote_projects_per_scope_reserves_nothing_and_names_what_it_cannot_see() {
             panic!("{:?}", closed.scopes)
         };
         assert_closed(scope, "fetch");
+
+        // C216: once the closure has run, its trial on the wire, the quote
+        // gives no time: nothing says when the trial is answered nor
+        // whether its answer reopens the route.
+        door.advance(crate::ladder::FLOOR);
+        let crate::ladder::Admit::Go(trial) = door.daemon().choke.ladder().admit("fetch") else {
+            panic!("the closure's trial is due")
+        };
+        let on_the_wire = match door
+            .request(Request::Quote {
+                jobs: vec![QuoteJob {
+                    kind: "fetch".into(),
+                    params: json!({}),
+                }],
+                account: None,
+            })
+            .await
+        {
+            Response::Quote { quote } => quote,
+            other => panic!("{other:?}"),
+        };
+        let [scope] = on_the_wire.scopes.as_slice() else {
+            panic!("{:?}", on_the_wire.scopes)
+        };
+        assert_eq!(scope.eta_seconds, None, "{scope:?}");
+        let [note] = scope.notes.as_slice() else {
+            panic!("one note, the trial's: {:?}", scope.notes)
+        };
+        assert!(
+            note.starts_with("fetch")
+                && note.contains("its trial is on the wire")
+                && note.contains("nothing says when")
+                && !note.chars().any(|c| c.is_ascii_digit()),
+            "{note}"
+        );
+        drop(trial);
         door.finish().await;
     });
 

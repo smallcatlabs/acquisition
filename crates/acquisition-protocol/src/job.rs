@@ -85,6 +85,9 @@ pub struct JobInfo {
     pub submitted_by: String,
     /// Predicted seconds until this job starts running. Only meaningful for
     /// waiting jobs; computed from limiter state + same-route queue depth.
+    /// Absent for a waiting job whose route waits on a trial already on
+    /// the wire: nothing says when it is answered, nor whether its answer
+    /// reopens the route.
     pub eta_seconds: Option<u64>,
     /// The job that submitted this one (a refresh's tabs, a deep tab's
     /// substashes). A parent finishes when its last descendant does.
