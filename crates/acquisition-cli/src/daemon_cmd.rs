@@ -160,7 +160,7 @@ pub(crate) fn rails_text(rails: &acquisition_protocol::status::RailsStatus, now:
         out.push_str(STOPPING);
         out.push('\n');
     }
-    out.push_str(&closed_routes_text(&rails.closed_routes, now));
+    out.push_str(&closed_routes_text(&rails.closures, now));
     let Some(cause) = &rails.halted else {
         return out;
     };
@@ -212,7 +212,7 @@ pub(crate) fn rails_text(rails: &acquisition_protocol::status::RailsStatus, now:
 /// it, that every request on it waits whatever its league, when the trial
 /// goes, what to check when it stands at the cap, and to list again once
 /// it reopens.
-fn closed_routes_text(closed: &[acquisition_protocol::status::ClosedRoute], now: i64) -> String {
+fn closed_routes_text(closed: &[acquisition_protocol::status::Closure], now: i64) -> String {
     let mut out = String::new();
     for route in closed {
         out.push_str(&format!(
@@ -222,7 +222,7 @@ fn closed_routes_text(closed: &[acquisition_protocol::status::ClosedRoute], now:
         out.push_str(
             "        every request on it waits, whatever its league; once it reopens, list the league again: what was fetched just before may be older than GGG's state\n",
         );
-        if route.cooldown_secs >= CAP_SECS {
+        if route.secs >= CAP_SECS {
             out.push_str(
                 "        at the cap: one trial an hour while jobs wait; a route that keeps failing may mean GGG's API changed — check whether a newer acq exists\n",
             );
@@ -238,9 +238,10 @@ const CAP_SECS: u64 = 3600;
 /// renderer `daemon status` and a progress line share; the web jobs page
 /// says it in its own words.
 pub(crate) fn closed_route_words(
-    route: &acquisition_protocol::status::ClosedRoute,
+    route: &acquisition_protocol::status::Closure,
     now: i64,
 ) -> String {
+    use acquisition_protocol::status::ClosureKind;
     let trial = if route.until > now {
         format!(
             "one waiting job goes as the trial in ~{}",
@@ -249,10 +250,17 @@ pub(crate) fn closed_route_words(
     } else {
         "the next job sent on it is the trial".to_string()
     };
-    format!(
-        "{} for {}s — GGG answered {} requests in a row on it as invalid, the last {}; {trial}",
-        route.route, route.cooldown_secs, route.invalid, route.status
-    )
+    let scope = if route.routes.is_empty() {
+        "every route".to_string()
+    } else {
+        route.routes.join(", ")
+    };
+    let cause = match route.kind {
+        ClosureKind::Block => "Cloudflare answered in GGG's place",
+        ClosureKind::Limited => "GGG limited it",
+        ClosureKind::Run => "GGG answered five requests in a row on it as failed",
+    };
+    format!("{scope} for {}s — {cause}; {trial}", route.secs)
 }
 
 #[cfg(test)]
@@ -266,15 +274,15 @@ mod tests {
     /// (`the_jobs_page_opens_with_the_halt`).
     #[test]
     fn c190_a_closed_route_says_when_its_trial_goes() {
-        use acquisition_protocol::status::{ClosedRoute, RailsStatus};
+        use acquisition_protocol::status::{Closure, ClosureKind, RailsStatus};
         let rails = RailsStatus {
-            closed_routes: vec![ClosedRoute {
-                route: "stash@A#1".into(),
-                invalid: 6,
-                status: 404,
-                closed_at: 1_800_000_000,
-                cooldown_secs: 120,
+            closures: vec![Closure {
+                kind: ClosureKind::Run,
+                routes: vec!["stash@A#1".into()],
+                since: 1_800_000_000,
+                secs: 120,
                 until: 1_800_000_120,
+                trial_out: false,
             }],
             ..RailsStatus::default()
         };
@@ -293,7 +301,7 @@ mod tests {
         // At the cap, the words say what a route that keeps failing
         // may mean, from the status's fields alone, and no verb is owed.
         let mut capped = rails.clone();
-        capped.closed_routes[0].cooldown_secs = 3600;
+        capped.closures[0].secs = 3600;
         let at_cap = rails_text(&capped, 1_800_000_080);
         assert!(
             at_cap.contains("at the cap: one trial an hour while jobs wait")
@@ -348,7 +356,7 @@ mod tests {
             max_sends: None,
             journal: Some("/j/journal.jsonl".into()),
             journal_path: Some("/j/journal.jsonl".into()),
-            closed_routes: vec![],
+            closures: vec![],
         };
         let status = Response::DaemonStatus {
             pid: 4242,

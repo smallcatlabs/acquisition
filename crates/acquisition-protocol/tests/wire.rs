@@ -22,7 +22,8 @@ use acquisition_protocol::protocol::{
     Response, SessionStatus, UNKNOWN, error_message,
 };
 use acquisition_protocol::status::{
-    ClosedRoute, DegradedEndpoint, PolicyStatus, RailsStatus, RuleStatus, SendRecord, WindowStatus,
+    Closure, ClosureKind, DegradedEndpoint, PolicyStatus, RailsStatus, RuleStatus, SendRecord,
+    WindowStatus,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -196,16 +197,27 @@ fn rails() -> RailsStatus {
         max_sends: Some(200),
         journal: Some("/tmp/acq.sock.mock.sends.jsonl".into()),
         journal_path: Some("/tmp/acq.sock.mock.sends.jsonl".into()),
-        // C190: one league's failures close the account's `stash` route,
-        // every league's tabs and substashes with it.
-        closed_routes: vec![ClosedRoute {
-            route: "stash@Alice#1234".into(),
-            invalid: 5,
-            status: 400,
-            closed_at: 1_800_000_000,
-            cooldown_secs: 60,
-            until: 1_800_000_060,
-        }],
+        // C216: a block closes every route, its trial out; a 429 closes
+        // its lane, the account's two stash routes, every league's tabs
+        // and substashes with them.
+        closures: vec![
+            Closure {
+                kind: ClosureKind::Block,
+                routes: vec![],
+                since: 1_800_000_000,
+                secs: 120,
+                until: 1_800_000_120,
+                trial_out: true,
+            },
+            Closure {
+                kind: ClosureKind::Limited,
+                routes: vec!["stash@Alice#1234".into(), "stash-list@Alice#1234".into()],
+                since: 1_800_000_000,
+                secs: 90,
+                until: 1_800_000_090,
+                trial_out: false,
+            },
+        ],
     }
 }
 
@@ -427,7 +439,6 @@ fn responses() -> Vec<Response> {
                 next_safe_in_seconds: 0.0,
                 last_observed_seconds_ago: 4.5,
                 history_len: 3,
-                retry_after_secs: None,
                 headers: json!({ "x-rate-limit-policy": "stash-request-limit" }),
             }],
             policyless_endpoints: vec!["profile@Alice#1234".into()],

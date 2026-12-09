@@ -1,21 +1,21 @@
 //! The status documents the daemon reports on the wire — inside
 //! `Response::DaemonStatus`, `Response::Dashboard` and a `Quote` — as a
 //! frontend reads them. Documents, not state: the daemon builds each one
-//! from its limiter and rails (`ratelimit/limiter.rs`'s `rule_statuses`,
-//! `ChokePoint::policy_statuses`, `Rails::status`), and nothing here knows
+//! from its limiter, its rails and its ladder (`ratelimit/limiter.rs`'s
+//! `rule_statuses`, `ChokePoint::policy_statuses`, `Rails::status`,
+//! `Ladder::closures`), and nothing here knows
 //! how. The fixtures under `tests/fixtures/wire/` pin their shape through
 //! the responses that carry them.
 
 use serde::{Deserialize, Serialize};
 
-/// The live-test rails and the Cloudflare block mark (C129), for
-/// `daemon status` and the dashboard (the live-run skill, "The rails").
+/// The live-test rails and the closures (C216), for `daemon status` and
+/// the dashboard (the live-run skill, "The rails").
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RailsStatus {
     pub tripwire_enabled: bool,
-    /// Why sends are refused, if they are: a Cloudflare block's mark
-    /// first (held by every daemon, tripwire or not), then the rails'
-    /// trip or ceiling.
+    /// Why sends are refused, if they are: the rails' trip, then the
+    /// ceiling. A closure is no halt: it is a wait, in `closures`.
     pub halted: Option<String>,
     /// C133, the one exit: true once the daemon has begun to exit; it
     /// sends nothing new and refuses new work until it is gone; ask
@@ -38,34 +38,48 @@ pub struct RailsStatus {
     /// that prints or redacts the journal's location reads this, never
     /// `journal`'s words.
     pub journal_path: Option<String>,
-    /// C190: the routes a run of invalid answers closed, by endpoint key.
-    /// Additive: absent from a status that holds none, and read as none
-    /// from a daemon that never sends it.
+    /// C216: the closures GGG's answers made, each its kind, its routes,
+    /// when it last closed, how long, until when, and whether its trial
+    /// is out. Additive: absent from a status that holds none, and read
+    /// as none from a daemon that never sends it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub closed_routes: Vec<ClosedRoute>,
+    pub closures: Vec<Closure>,
 }
 
-/// C190: one route a run of invalid answers closed — a 4xx of GGG's own
-/// other than 401, 403 and 429. Facts, never words: a frontend says them.
-/// Times are unix seconds on the daemon's wall clock.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub struct ClosedRoute {
-    /// The limiter's endpoint key: the route and the id of the account it
-    /// is for (`stash@<account id>`, C211), so one closure holds every tab
-    /// and substash of that account in every league, whatever the account
-    /// is named.
-    pub route: String,
-    /// The invalid answers in a row when it last closed: five at the
-    /// first closure, one more for each trial that failed.
-    pub invalid: u32,
-    /// The last invalid answer's status.
-    pub status: u16,
-    pub closed_at: i64,
-    /// How long this closure lasts; the next one after a failed trial is
-    /// twice as long, to a cap of an hour, where it stays.
-    pub cooldown_secs: u64,
-    /// When one waiting job goes as the trial.
+/// C216: what made a closure, and so what ends it.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ClosureKind {
+    /// Cloudflare answered in GGG's place (C129): over every route, and
+    /// ended by any answer of GGG's own.
+    Block,
+    /// A 429 of GGG's own, or a report of a restriction: over its lane,
+    /// and ended by a 2xx that reports none.
+    Limited,
+    /// Five failed answers in a row on a lane (C190): over its lane, and
+    /// ended by a 2xx.
+    Run,
+}
+
+/// C216: one closure, as the daemon holds it. Facts, never words: a
+/// frontend says them. Times are unix seconds on the daemon's wall clock.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Closure {
+    pub kind: ClosureKind,
+    /// The limiter's endpoint keys it is over (`stash@<account id>`,
+    /// C211), the routes on its lane when it was made; empty: every
+    /// route.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub routes: Vec<String>,
+    /// When it last closed.
+    pub since: i64,
+    /// How long it lasts from `since`: twice as long after a trial
+    /// answered as the one that made it, up to an hour.
+    pub secs: u64,
+    /// When one send goes as its trial.
     pub until: i64,
+    /// Its trial has started and is not answered yet.
+    pub trial_out: bool,
 }
 
 /// A degraded endpoint (N20), for the dashboard.
@@ -105,7 +119,6 @@ pub struct PolicyStatus {
     pub next_safe_in_seconds: f64,
     pub last_observed_seconds_ago: f64,
     pub history_len: usize,
-    pub retry_after_secs: Option<u64>,
     /// The raw `x-rate-limit-*` / `retry-after` headers last seen.
     pub headers: serde_json::Value,
 }

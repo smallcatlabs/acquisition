@@ -870,13 +870,13 @@ fn c211_a_wait_on_the_league_route_outlives_a_rename() {
     });
 }
 
-/// `DaemonStatus`'s `rails.closed_routes`, each by its key.
+/// `DaemonStatus`'s `rails.closures`' routes, each by its key.
 async fn closed_routes(door: &mut Door) -> Vec<String> {
     match door.request(Request::DaemonStatus {}).await {
         Response::DaemonStatus { rails, .. } => rails
-            .closed_routes
+            .closures
             .into_iter()
-            .map(|closed| closed.route)
+            .flat_map(|closed| closed.routes)
             .collect(),
         other => panic!("the daemon's status reads {other:?}"),
     }

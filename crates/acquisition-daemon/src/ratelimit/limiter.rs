@@ -143,9 +143,6 @@ pub(super) struct PolicyState {
     /// A 429 hold is independent of policy validity. It is installed from
     /// every landed 429 (C19) even when the landed policy set is malformed.
     retry_hold_until: Option<Instant>,
-    /// The last 429's `Retry-After` as the header carried it (none when it
-    /// carried no count), for the status; the hold above is the arithmetic.
-    last_retry_after_secs: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -659,7 +656,6 @@ impl Limiter {
                 last_response: now,
                 raw: serde_json::Value::Null,
                 retry_hold_until: None,
-                last_retry_after_secs: None,
             });
 
         // A same-name shape transition describes a different counter set:
@@ -703,10 +699,6 @@ impl Limiter {
             return;
         };
         state.retry_hold_until = Some(state.retry_hold_until.map_or(until, |old| old.max(until)));
-        // The status reports what the header carried, never the clamped
-        // `seconds` above: a missing value is not "0", an over-cap one is
-        // not the cap (invariant 2).
-        state.last_retry_after_secs = retry_after.carried_secs();
     }
 
     /// The route-local hold on `endpoint` runs to `until` at least.
@@ -772,10 +764,6 @@ impl Limiter {
                     .saturating_duration_since(s.last_response)
                     .as_secs_f64(),
                 history_len: s.history.len(),
-                retry_after_secs: s
-                    .retry_hold_until
-                    .filter(|until| *until > now)
-                    .and(s.last_retry_after_secs),
                 headers: s.raw.clone(),
             })
             .collect();

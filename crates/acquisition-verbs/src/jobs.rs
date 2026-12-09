@@ -14,7 +14,7 @@ use acquisition_protocol::job::{
 use acquisition_protocol::protocol::{
     ErrorKind, LIST_LIMIT_MAX, ListCounts, ListState, Request, Response,
 };
-use acquisition_protocol::status::ClosedRoute;
+use acquisition_protocol::status::Closure;
 use acquisition_store::bound::{LISTED, bounded};
 use acquisition_store::jobs::{Persisted, PersistedJob, PersistedRecord};
 use serde::Serialize;
@@ -49,7 +49,7 @@ pub struct ChildTally {
 pub struct Progress {
     pub job: JobInfo,
     pub children: Option<ChildTally>,
-    pub closed: Vec<ClosedRoute>,
+    pub closed: Vec<Closure>,
 }
 
 /// C51: the account a job of `kind` names to the daemon, chosen at the
@@ -157,23 +157,30 @@ pub async fn wait(
 /// of `account`, a job's own, so an id ([`of_account`]): one more request for each progress line
 /// drawn, since neither the job's status nor the list carries the rails. None when the status cannot be read:
 /// a progress line is a hint, never the wait's answer.
-async fn closed_routes(client: &mut Client, account: Option<&str>) -> Vec<ClosedRoute> {
+async fn closed_routes(client: &mut Client, account: Option<&str>) -> Vec<Closure> {
     let Ok(Response::DaemonStatus { rails, .. }) = client.request(&Request::DaemonStatus {}).await
     else {
         return Vec::new();
     };
-    of_account(rails.closed_routes, account)
+    of_account(rails.closures, account)
 }
 
-/// The closures among `closed` that can hold a job of `account`: its own
-/// routes (`route@<account id>`, C211) and every route no account owns
-/// (the token endpoint, whose refresh an account's job may wait on).
-fn of_account(closed: Vec<ClosedRoute>, account: Option<&str>) -> Vec<ClosedRoute> {
+/// The closures among `closed` that can hold a job of `account`: one over
+/// every route, and one naming a route of its own (`route@<account id>`,
+/// C211) or a route no account owns (the token endpoint, whose refresh an
+/// account's job may wait on).
+fn of_account(closed: Vec<Closure>, account: Option<&str>) -> Vec<Closure> {
     closed
         .into_iter()
-        .filter(|closed| match closed.route.split_once('@') {
-            Some((_, owner)) => Some(owner) == account,
-            None => true,
+        .filter(|closed| {
+            closed.routes.is_empty()
+                || closed
+                    .routes
+                    .iter()
+                    .any(|route| match route.split_once('@') {
+                        Some((_, owner)) => Some(owner) == account,
+                        None => true,
+                    })
         })
         .collect()
 }
@@ -1095,9 +1102,13 @@ mod tests {
     /// other account's.
     #[test]
     fn c190_a_jobs_closures_are_its_accounts_and_the_accountless() {
-        let closed = |route: &str| ClosedRoute {
-            route: route.into(),
-            ..ClosedRoute::default()
+        let closed = |route: &str| Closure {
+            kind: acquisition_protocol::status::ClosureKind::Run,
+            routes: vec![route.into()],
+            since: 0,
+            secs: 60,
+            until: 0,
+            trial_out: false,
         };
         let all = || {
             vec![
@@ -1106,9 +1117,9 @@ mod tests {
                 closed("oauth-token"),
             ]
         };
-        let routes = |kept: Vec<ClosedRoute>| {
+        let routes = |kept: Vec<Closure>| {
             kept.into_iter()
-                .map(|closed| closed.route)
+                .map(|closed| closed.routes.join(","))
                 .collect::<Vec<_>>()
         };
         assert_eq!(

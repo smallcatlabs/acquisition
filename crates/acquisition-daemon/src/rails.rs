@@ -86,7 +86,7 @@ use acquisition_protocol::status::RailsStatus;
 
 use crate::ratelimit::{Clock, SystemClock};
 
-use acquisition_protocol::status::ClosedRoute;
+use acquisition_protocol::status::{Closure, ClosureKind};
 use acquisition_store::world::{RailsState, RouteClosure};
 use serde_json::{Value, json};
 
@@ -902,16 +902,16 @@ impl Rails {
                 .journal_path
                 .as_ref()
                 .map(|path| path.display().to_string()),
-            closed_routes: s
+            closures: s
                 .closed
                 .iter()
-                .map(|(route, closure)| ClosedRoute {
-                    route: route.clone(),
-                    invalid: closure.invalid,
-                    status: closure.status,
-                    closed_at: closure.closed_at,
-                    cooldown_secs: closure.cooldown_secs,
+                .map(|(route, closure)| Closure {
+                    kind: ClosureKind::Run,
+                    routes: vec![route.clone()],
+                    since: closure.closed_at,
+                    secs: closure.cooldown_secs,
                     until: closure.until,
+                    trial_out: false,
                 })
                 .collect(),
         }
@@ -1216,11 +1216,11 @@ mod tests {
             assert_eq!(held(), Some(Duration::from_secs(cooldown)));
             assert_eq!(rails.halted(), None);
         }
-        assert_eq!(rails.status().closed_routes[0].invalid, 13);
+        assert_eq!(rails.status().closures[0].secs, 3600);
         // The reset opens it at once.
         rails.reset_tripwire().unwrap();
         assert_eq!(held(), None);
-        assert!(rails.status().closed_routes.is_empty());
+        assert!(rails.status().closures.is_empty());
         // A trial's 2xx reopens: close again, wait, answer 200.
         for _ in 0..5 {
             closes(on("GET", Some(400)));
@@ -1316,13 +1316,13 @@ mod tests {
             second.closed_for("stash@u-a"),
             Some(Duration::from_millis(40_750))
         );
-        let status = second.status().closed_routes;
+        let status = second.status().closures;
         assert_eq!(status.len(), 1);
-        assert_eq!((status[0].invalid, status[0].status), (5, 400));
+        assert_eq!(status[0].routes, ["stash@u-a"]);
         second.reset_tripwire().unwrap();
         let third = Rails::with_config_and_clock(config, clock.clone());
         assert_eq!(third.closed_for("stash@u-a"), None, "the reset was written");
-        assert!(third.status().closed_routes.is_empty());
+        assert!(third.status().closures.is_empty());
     }
 
     /// A ceiling met beside another halt is named with it, for a reset
@@ -2060,7 +2060,7 @@ mod tests {
         assert_eq!(rails.refresh_failed("Alice#1"), None);
         assert_eq!(rails.closed_for("stash@Alice#1"), None);
         let status = rails.status();
-        assert!(status.closed_routes.is_empty(), "{status:?}");
+        assert!(status.closures.is_empty(), "{status:?}");
         assert_eq!(rails.halted(), None);
         // this build's mark, under the id, joins the file; the earlier
         // build's fields ride as they were

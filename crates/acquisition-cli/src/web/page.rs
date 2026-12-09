@@ -5230,39 +5230,55 @@ fn rails_words(rails: &acquisition_protocol::status::RailsStatus, now: i64) -> S
             esc(cause)
         ));
     }
-    for route in &rails.closed_routes {
-        let (what, account) = match route.route.split_once('@') {
-            Some((what, account)) => (what, Some(account)),
-            None => (route.route.as_str(), None),
-        };
-        let what = match what {
-            "stash" => "Fetching tabs",
-            "stash-list" => "Listing stash tabs",
-            "character" => "Fetching characters",
-            "character-list" => "Listing characters",
-            "league" | "leagues" => "Fetching the league list",
-            "profile" => "Fetching the profile",
-            _ => "A kind of request",
-        };
-        let trial = if route.until > now {
-            format!(
-                "One waiting job tries again in ~{}",
-                span(route.until - now)
-            )
+    for closure in &rails.closures {
+        // An every-route closure names no route: it holds every request.
+        let routes = if closure.routes.is_empty() {
+            vec![String::new()]
         } else {
-            "The next job of it tries again".to_string()
+            closure.routes.clone()
         };
-        let cap = if route.cooldown_secs >= 3600 {
-            " It waits its longest now, an hour between tries; one that keeps failing may mean GGG's API changed, and a newer Acquisition may know it."
-        } else {
-            ""
-        };
-        out.push_str(&format!(
-            "<p class=\"halt\">{what}{} is paused: GGG answered {} in a row as invalid, the last with {}. {trial}; until then every such request waits, whatever its league. Once it reopens, list the league again: what was fetched just before may be older than GGG's.{cap}</p>\n",
-            esc(&account.map(|a| format!(" for {a}")).unwrap_or_default()),
-            plural(usize::try_from(route.invalid).unwrap_or(usize::MAX), "request", "requests"),
-            route.status,
-        ));
+        for route in &routes {
+            let (what, account) = match route.split_once('@') {
+                Some((what, account)) => (what, Some(account)),
+                None => (route.as_str(), None),
+            };
+            let what = match what {
+                "" => "Every request",
+                "stash" => "Fetching tabs",
+                "stash-list" => "Listing stash tabs",
+                "character" => "Fetching characters",
+                "character-list" => "Listing characters",
+                "league" | "leagues" => "Fetching the league list",
+                "profile" => "Fetching the profile",
+                _ => "A kind of request",
+            };
+            let trial = if closure.until > now {
+                format!(
+                    "One waiting job tries again in ~{}",
+                    span(closure.until - now)
+                )
+            } else {
+                "The next job of it tries again".to_string()
+            };
+            let cap = if closure.secs >= 3600 {
+                " It waits its longest now, an hour between tries; one that keeps failing may mean GGG's API changed, and a newer Acquisition may know it."
+            } else {
+                ""
+            };
+            let cause = match closure.kind {
+                acquisition_protocol::status::ClosureKind::Block => {
+                    "Cloudflare answered in GGG's place"
+                }
+                acquisition_protocol::status::ClosureKind::Limited => "GGG limited it",
+                acquisition_protocol::status::ClosureKind::Run => {
+                    "GGG answered five requests in a row as failed"
+                }
+            };
+            out.push_str(&format!(
+                "<p class=\"halt\">{what}{} is paused: {cause}. {trial}; until then every such request waits, whatever its league. Once it reopens, list the league again: what was fetched just before may be older than GGG's.{cap}</p>\n",
+                esc(&account.map(|a| format!(" for {a}")).unwrap_or_default()),
+            ));
+        }
     }
     if let Some(failed) = &rails.refresh_failed {
         out.push_str(&format!(

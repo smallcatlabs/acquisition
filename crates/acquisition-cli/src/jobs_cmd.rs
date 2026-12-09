@@ -703,7 +703,7 @@ mod tests {
     /// whose words `rails_text`'s test reads), after what it said before.
     #[test]
     fn c190_the_progress_line_says_a_closed_route() {
-        use acquisition_protocol::status::ClosedRoute;
+        use acquisition_protocol::status::{Closure, ClosureKind};
         let job = JobInfo {
             id: 7,
             kind: "stash".into(),
@@ -717,13 +717,13 @@ mod tests {
             params: serde_json::json!({}),
             times: Default::default(),
         };
-        let closed = ClosedRoute {
-            route: "stash@A#1".into(),
-            invalid: 5,
-            status: 400,
-            closed_at: 0,
-            cooldown_secs: 60,
+        let closed = Closure {
+            kind: ClosureKind::Run,
+            routes: vec!["stash@A#1".into()],
+            since: 0,
+            secs: 60,
             until: 0,
+            trial_out: false,
         };
         let line = progress_line(&Progress {
             job,

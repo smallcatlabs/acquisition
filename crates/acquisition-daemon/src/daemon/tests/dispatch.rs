@@ -3183,13 +3183,13 @@ fn halted_of(answer: Response) -> Option<String> {
     }
 }
 
-/// `DaemonStatus`'s `rails.closed_routes`, by route (C190).
+/// `DaemonStatus`'s `rails.closures`' routes, by route (C190).
 fn closed_of(answer: Response) -> Vec<String> {
     match answer {
         Response::DaemonStatus { rails, .. } => rails
-            .closed_routes
+            .closures
             .into_iter()
-            .map(|closed| closed.route)
+            .flat_map(|closed| closed.routes)
             .collect(),
         other => panic!("the daemon's status reads {other:?}"),
     }
