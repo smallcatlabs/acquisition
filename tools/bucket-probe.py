@@ -55,8 +55,8 @@ ends the run on, nothing more being sent:
   - every other line the journal gains: a token's or a login's, a 2xx,
     from that daemon, and nothing else, read before each verb starts;
   - a line that cannot be read, found before each verb starts and
-    before a verb's failure is reported, and at the end a last line
-    that was never finished;
+    before a verb's failure is reported: a last line still unfinished
+    150 ms after it was first seen is one;
   - a verb that fails, and one that would start a second late.
 The daemon is stopped through its own process on every way out, a
 terminating signal included. What it
@@ -160,17 +160,20 @@ def alive(reading, b, period, a, t):
 
 # ---------------------------------------------------------------- read
 
-def parse_journal(path, unread=None, writing=False):
+SHAPE = {"method": (str,), "route": (str, type(None)), "status": (int, type(None)), "pid": (int, type(None)),
+         "rate": (dict, type(None))}  # a send's fields as the daemon writes them; a status of none is no answer
+
+
+def parse_journal(path, unread=None):
     """One row per send: its time, method, status, route, policy, and {(rule, period): (count, limit)} or None.
     Every line is a send read, an object that is no send, or a line that cannot be read, and `unread` takes the
-    number of each of the last: bytes that are no text, text that is no object, a send whose time, method, route
-    or report has another shape. A last line with no end is read if it is whole. If it is not, it is one more
-    line that cannot be read, unless the journal is still being `writing`: then it is left for the next reading."""
+    number of each of the last: bytes that are no text, text that is no object, a send with a field of another
+    type than SHAPE's or a time that is none. A field is held to its type before any default stands in for it.
+    A last line with no end is read if it is whole, and is otherwise one more line that cannot be read."""
     rows = []
     lines = pathlib.Path(path).read_bytes().split(b"\n")
     if not lines[-1]:
         lines.pop()  # the journal ends with its last line's end
-        writing = False
     for number, line in enumerate(lines, 1):
         try:
             j = json.loads(line.decode("utf-8"))
@@ -178,13 +181,15 @@ def parse_journal(path, unread=None, writing=False):
                 raise ValueError("no object")
             if "method" not in j:
                 continue
+            if any(type(j.get(field)) not in types for field, types in SHAPE.items()) or not j["method"]:
+                raise ValueError("a field of another type")
             ts = datetime.datetime.strptime(j["ts"], "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=datetime.timezone.utc).timestamp()
             rate = {str(k).lower(): v for k, v in (j.get("rate") or {}).items()}
             policy, windows = rate.get("x-rate-limit-policy"), {}
-            if not all(isinstance(x, (str, type(None))) for x in (j["method"], j.get("route"), policy)) or not j["method"]:
-                raise ValueError("a method, a route or a policy that is no text")
-        except (ValueError, KeyError, TypeError, AttributeError):
-            if unread is not None and not (writing and number == len(lines)):
+            if not isinstance(policy, (str, type(None))):
+                raise ValueError("a policy that is no text")
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            if unread is not None:
                 unread.append(number)
             continue
         try:
@@ -461,11 +466,15 @@ def cases():
                            second, '{"method": "GET", "ts": "2026-']),
                 None, lambda res, text: "3 lines of the journal could not be read" in text and sliding_never_below(2)(res, text)))
     # Damage of other shapes is counted by its line as well: no object, bytes that are no text, a report that is no table.
-    listed = json.loads(line(101.0, "stash", "GET", [2, 2], "a"))
-    listed["rate"] = [1]
+    # A field of another type is damage too, where a default would hide it: a report that is an empty list, and a
+    # status in quotes, which no rule here would take for a 429.
+    listed, empty, quoted = (json.loads(line(101.0, "stash", "GET", [1, 1], "a")) for _ in range(3))
+    listed["rate"], empty["rate"], quoted["status"] = [1], [], "429"
     out.append(("a damaged line of any shape is said",
-                "\n".join([first, "[]", json.dumps(listed)]).encode() + b'\n\xff{"method": "GET"}\n' + second.encode() + b"\n",
-                None, lambda res, text: "3 lines of the journal could not be read" in text and sliding_never_below(2)(res, text)))
+                "\n".join([first, "[]", json.dumps(listed), json.dumps(empty), json.dumps(quoted)]).encode()
+                + b'\n\xff{"method": "GET"}\n' + second.encode() + b"\n",
+                None, lambda res, text: "5 lines of the journal could not be read (the first is line 2)" in text
+                and sliding_never_below(2)(res, text)))
     # A saved journal whose last line is whole and has no end is read to its last line.
     out.append(("a whole last line with no end is read",
                 first + "\n" + second,
@@ -558,13 +567,19 @@ def driver_cases():
         ("a line that cannot be read ends the run before a verb that is due while its writer still runs",
          {"events": [(1.0, "A", "league"), (2.0, "B", "league"), (3.0, "C", "stash")],
           "answers": {1: [{"raw": '{"method": "POST", "route": "oauth-token", "status": 429, "ts": "soon"}'}, {"sleep": 4}]}},
-         2, "cannot be read"),
+         2, "line 2 of the journal cannot be read"),
         ("a line that cannot be read is named when its verb fails",
          {"answers": {0: [{"raw": '{"method": "POST", "route": "oauth-token", "status": 429, "ts": "soon"}'}, {"exit": 3}]}},
          1, "cannot be read"),
         ("a last line never finished ends the run",
          {"answers": {2: [{"method": "GET", "counts": [2, 2]}, {"tail": '{"method": "POST", "route": "oauth-to'}]}},
-         3, "cannot be read"),
+         3, "line 5 of the journal cannot be read"),
+        ("a line its verb left unfinished ends the run before the next verb",
+         {"answers": {0: [{"method": "GET", "counts": [1, 1]}, {"tail": '{"method": "POST", "route": "oauth-to'}]}},
+         1, "line 2 of the journal cannot be read"),
+        ("a line left unfinished is named when its verb fails",
+         {"answers": {0: [{"method": "GET", "counts": [1, 1]}, {"tail": '{"method": "POST", "route": "oauth-to'}, {"exit": 3}]}},
+         1, "line 2 of the journal cannot be read"),
         ("a token's line beside a verb's is read and passed",
          {"answers": {0: [{"method": "POST", "route": "oauth-token"}, {"method": "GET", "counts": [1, 1]}]}}, 3, "sends:"),
     ]
@@ -869,16 +884,21 @@ def body(ev, acq, argv, daemon, env, run_dir, journal, ceiling, origin, after_st
             f"{int(origin + ev[-1][0] - now)} s from now; Ctrl-C stops it.")
         running, read_to, opened, others_to = [], {}, set(), [0]
 
-        def whole(writing=True):
-            """The journal's sends, every line of it read. While a verb may still be running, a last line with no
-            end is one being written; once every verb has ended it is a line that cannot be read."""
-            lost = []
-            rows = parse_journal(journal, lost, writing) if journal.exists() else []
-            if lost:
-                raise Stop(1, f"*** line {lost[0]} of the journal cannot be read, so what it holds was not judged.\n"
-                              f"*** Nothing more is sent. Read {journal} before anything else "
-                              f"(the live-run skill, \"If something trips\").")
-            return rows
+        def whole():
+            """The journal's sends, every line of it read. A last line with no end may be one the daemon is writing
+            at this instant, which takes it no time worth the name: it is looked at again, three times in 150 ms,
+            and one still unfinished then is a line that cannot be read, whoever wrote it and whatever still runs."""
+            for wait in (0.05, 0.05, 0.05, 0):
+                lost = []
+                rows = parse_journal(journal, lost) if journal.exists() else []
+                if not lost:
+                    return rows
+                if not wait or journal.read_bytes().endswith(b"\n"):
+                    break
+                time.sleep(wait)
+            raise Stop(1, f"*** line {lost[0]} of the journal cannot be read, so what it holds was not judged.\n"
+                          f"*** Nothing more is sent. Read {journal} before anything else "
+                          f"(the live-run skill, \"If something trips\").")
 
         def others(rows):
             """Every line off the five routes: a token's or a login's, answered 2xx, from the run's daemon."""
@@ -939,7 +959,7 @@ def body(ev, acq, argv, daemon, env, run_dir, journal, ceiling, origin, after_st
             if phase == "A":
                 reap(block=True)  # a route's first use is read before any other verb starts
         reap(block=True)
-        rows = whole(writing=False)
+        rows = whole()
         others(rows)
         for label in VERBS:
             if sum(1 for r in rows if r["route"].split("@")[0] == label) != read_to.get(label, 0):
