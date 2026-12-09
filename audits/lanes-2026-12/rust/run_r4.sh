@@ -27,5 +27,10 @@ B0-floor-2routes-f1-d10 --padding report-only:0 --policy syn-1-10 --routes 2 --f
 B0-sliding-2routes-f1-d10 --padding report-only:0 --policy syn-1-10 --routes 2 --foreign 1 --depth 10 --expiry sliding
 B2m0-floor-2routes-f1-d10 --padding arrival:0 --policy syn-1-10 --routes 2 --foreign 1 --depth 10
 B2m0-sliding-2routes-f1-d10 --padding arrival:0 --policy syn-1-10 --routes 2 --foreign 1 --depth 10 --expiry sliding
+B100-floor-1route-f2-d11 --padding report-only:100 --policy syn-2-10 --routes 1 --foreign 2 --depth 11
+B100-sliding-1route-f2-d11 --padding report-only:100 --policy syn-2-10 --routes 1 --foreign 2 --depth 11 --expiry sliding
+B100-floor-2routes-f1-d10 --padding report-only:100 --policy syn-1-10 --routes 2 --foreign 1 --depth 10
+B100-sliding-2routes-f1-d10 --padding report-only:100 --policy syn-1-10 --routes 2 --foreign 1 --depth 10 --expiry sliding
+B100-floor-flagged-d12 --padding report-only:100 --policy syn-9-10-1-60 --routes 1 --foreign 0 --flag 0 --depth 12
 LIST
 echo "ALL DONE"

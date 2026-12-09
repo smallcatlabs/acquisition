@@ -92,6 +92,8 @@ sliding server, with m = 0.**
 | syn-9-10-1-60, a route that takes no HEAD, depth 12 | nothing | nothing |
 | property, 50,000 cases, fitted / sliding | pass / pass | pass / pass |
 
+B with m = 100 gives the same five results (`results/r4/B100-*.txt`).
+
 **The #504 sequence** (`S0,R0r,S0,R1r,T5136,T10137,F,S0,R2r,S0`,
 fitted server).
 - B and B2 send #3 at 20,137 ms with m = 0 (20,237 with m = 100). The
@@ -175,8 +177,11 @@ sends: two conditions, three for the restated reading.
 
 ### What round 4 did not check
 
-- B with m = 100 under the fitted and the sliding server was run only
-  in the Q6 loop: no exhaustive search, no property.
+- B with m = 100, the margin the brief states, has the exhaustive
+  search under the fitted and the sliding server
+  (`results/r4/B100-*.txt`, the same five bounds as m = 0, with the
+  same result: only `UnseenForeign` and `Unshared`, and nothing on the
+  route that takes no HEAD). It has no property run.
 - The fallback was not searched exhaustively: the search stops at the
   first over, so overs per lifetime come from the 2-hour loop.
 - Restarts (F4).

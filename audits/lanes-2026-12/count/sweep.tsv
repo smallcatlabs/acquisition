@@ -1,0 +1,146 @@
+1	crates/acquisition-daemon/src/gate.rs	1	109	goes	gate.rs: module doc, MAX_ACTUAL_SENDS, SendGate, acquire, acquire_head	The send-lifetime gate: a cap of two live sends, one per policy, the HEAD's exclusive writer permit.
+1	crates/acquisition-daemon/src/gate.rs	135	266	goes	gate.rs: acquire_kind, SendPermit, Reservation, grant_waiters, policy_is_live	The rest of the gate; replaced by one send unanswered per lane and the spacing.
+1	crates/acquisition-daemon/src/ratelimit.rs	29	31	goes	module doc, the send-lifetime gate	Describes the gate.
+1	crates/acquisition-daemon/src/ratelimit.rs	49	49	goes	use of SendGate	The gate's import.
+1	crates/acquisition-daemon/src/ratelimit/choke.rs	506	515	goes	acquire_send: gate acquire and the post-permit halt and cancel rechecks	Taking a permit and re-asking what was asked before it, because the task waited in the gate.
+1	crates/acquisition-daemon/src/ratelimit/choke.rs	529	562	goes	fn acquire_head	The HEAD's own admission through the gate's exclusive writer permit.
+1	crates/acquisition-daemon/src/ratelimit/choke.rs	578	581	goes	fn actual_send_occupancy	The gate's occupancy for the status.
+2	crates/acquisition-daemon/src/ratelimit.rs	24	27	goes	module doc, the probe and its degrade	Describes the probe's cooldown.
+2	crates/acquisition-daemon/src/ratelimit/limiter.rs	66	68	goes	const PROBE_COOLDOWN	The failed probe's cooldown.
+2	crates/acquisition-daemon/src/ratelimit/limiter.rs	82	90	goes	EndpointState::Degraded	The failed probe's closure state.
+2	crates/acquisition-daemon/src/ratelimit/limiter.rs	385	385	goes	endpoint_state: the Degraded arm	An expired degrade reads as unknown.
+2	crates/acquisition-daemon/src/ratelimit/limiter.rs	390	417	goes	fn observe_probe, fn name_closure	A probe's failure degrades its endpoint; the job kind a closure fails with. A HEAD's report still teaches (a call to observe).
+2	crates/acquisition-daemon/src/ratelimit/limiter.rs	443	475	goes	fn setup_after_probe_429	A HEAD 429 establishes or degrades; rule 2 opens the route either way and rule 4 closes the lane.
+2	crates/acquisition-daemon/src/ratelimit/limiter.rs	493	509	goes	fn degrade_for, fn forget_degraded	Degrade and the login's early end of it.
+2	crates/acquisition-daemon/src/ratelimit/choke.rs	598	624	goes	degraded_endpoints, forget_degraded, degrade, name_closure	The choke point's face of the degrade; C128's refused probe used it and would need a smaller stand-in.
+2	crates/acquisition-daemon/src/ratelimit/choke.rs	838	842	goes	head: the Degraded arm	A probe reported as failed because its route was degraded.
+2	crates/acquisition-daemon/src/daemon/routes.rs	8	13	goes	module doc, C20	Describes the probe job.
+2	crates/acquisition-daemon/src/daemon/routes.rs	124	126	goes	serial_key: probes serialise with each other	The probe job's own scheduling key.
+2	crates/acquisition-daemon/src/daemon/routes.rs	137	143	goes	fn probe_pending	Whether a probe job is open on a route.
+2	crates/acquisition-daemon/src/daemon/routes.rs	178	200	goes	fn ensure_probe	Submits the probe job.
+2	crates/acquisition-daemon/src/daemon/dispatch.rs	137	141	goes	pick_runnable: the probing map	Asks once per route whether a probe is pending.
+2	crates/acquisition-daemon/src/daemon/dispatch.rs	157	165	goes	pick_runnable: skip a route being probed	A job waits while its route's probe job is open.
+2	crates/acquisition-daemon/src/daemon/dispatch.rs	211	213	goes	process: comment on probe and degrade	Describes the two arms below.
+2	crates/acquisition-daemon/src/daemon/dispatch.rs	216	230	goes	process: submit a probe, or fail on a degraded route	The job gives its key back for the probe, or fails while its route is degraded.
+2	crates/acquisition-daemon/src/daemon/kinds.rs	821	884	goes	the probe kind: params, token, HEAD loop	The probe as a job kind with its own token handling.
+2	crates/acquisition-daemon/src/daemon/kinds.rs	901	925	goes	the probe kind: success payload	The probe job's payload.
+2	crates/acquisition-daemon/src/daemon/kinds.rs	938	970	goes	the probe kind: failure kind and re-degrade	The failed probe's job outcome and the route's closure words.
+2	crates/acquisition-daemon/src/daemon/queue.rs	541	557	goes	restore_jobs: probe rows deleted	Probe rows are per lifetime and deleted at the restore.
+2	crates/acquisition-daemon/src/daemon.rs	324	325	goes	const PROBE_PRIORITY	The probe outranks every job.
+2	crates/acquisition-daemon/src/daemon/login.rs	400	402	goes	login: forget_degraded	A login ends a probe's cooldown early.
+3	crates/acquisition-daemon/src/ratelimit/limiter.rs	15	19	goes	module doc, C19 assume_counted	Describes the assumed hit.
+3	crates/acquisition-daemon/src/ratelimit/limiter.rs	539	547	goes	observe_landed: headerless and token_floor	Decides C131's hold on the token route.
+3	crates/acquisition-daemon/src/ratelimit/limiter.rs	558	576	goes	observe_landed: C131 hold; fn install_token_floor_hold	The token route's 60 s hold after a headerless 2xx; rule 1's 60 s wait for a lane no report reached replaces it.
+3	crates/acquisition-daemon/src/ratelimit/limiter.rs	622	635	goes	observe_impl: assume_counted on a headerless counted answer	C19's assumed hit; rule 1 keeps the send in the sum and moves the time.
+3	crates/acquisition-daemon/src/ratelimit/limiter.rs	725	742	goes	fn note_lost_send	C19 for a send lost in transport.
+3	crates/acquisition-daemon/src/ratelimit/limiter.rs	875	887	goes	fn assume_counted	One assumed hit in every window.
+3	crates/acquisition-daemon/src/ratelimit/choke.rs	927	936	goes	finish_send: note_lost_send call	Paces a lost send as counted.
+4	crates/acquisition-daemon/src/rails.rs	9	15	goes	module doc: tripwire	Describes the tripwire.
+4	crates/acquisition-daemon/src/rails.rs	21	25	goes	module doc: block mark	Describes the block mark.
+4	crates/acquisition-daemon/src/rails.rs	40	45	goes	module doc: unreachable origin	Describes the unreachable-origin halt.
+4	crates/acquisition-daemon/src/rails.rs	66	76	goes	module doc: C25	A halt leaves jobs waiting; the successor holds the queue under a persisted halt.
+4	crates/acquisition-daemon/src/rails.rs	96	96	goes	RailsConfig.tripwire	The tripwire switch.
+4	crates/acquisition-daemon/src/rails.rs	133	143	goes	from_env: ACQ_TRIPWIRE	Reads the tripwire switch.
+4	crates/acquisition-daemon/src/rails.rs	160	160	goes	from_env: tripwire field	The tripwire switch.
+4	crates/acquisition-daemon/src/rails.rs	176	216	goes	StateError, verify_state	Refuses to start over an unreadable rails file; ruling 6 reads it as empty.
+4	crates/acquisition-daemon/src/rails.rs	220	232	goes	State: tripped, dormant_trip, blocked, unreachable	The halts' state.
+4	crates/acquisition-daemon/src/rails.rs	320	323	goes	const CLOUDFLARE_5XX	Recognises Cloudflare's 5xx for the halt; ruling 5 makes any 5xx join the run.
+4	crates/acquisition-daemon/src/rails.rs	343	351	goes	Verdict.unreachable	The unreachable-origin verdict.
+4	crates/acquisition-daemon/src/rails.rs	364	367	goes	Verdict::of: unreachable	Computes it.
+4	crates/acquisition-daemon/src/rails.rs	371	371	goes	Verdict::of: unreachable field	Sets it.
+4	crates/acquisition-daemon/src/rails.rs	397	399	goes	SendReport.unreachable	Carries it to the rails.
+4	crates/acquisition-daemon/src/rails.rs	441	453	goes	with_config_and_clock: trip and block loaded	Loads the persisted halts.
+4	crates/acquisition-daemon/src/rails.rs	517	524	goes	halted: doc	The order of the persisted and lifetime halts' words.
+4	crates/acquisition-daemon/src/rails.rs	528	545	goes	halted: block, trip, unreachable	The halts' words; the ceiling and the exit stay.
+4	crates/acquisition-daemon/src/rails.rs	687	743	goes	record_halts: block, unreachable, tripwire	Sets the three halts.
+4	crates/acquisition-daemon/src/rails.rs	765	778	goes	fn cloudflare_cause	A halt's cause words.
+4	crates/acquisition-daemon/src/rails.rs	872	872	goes	status: tripwire_enabled	A status field (also a protocol field).
+4	crates/acquisition-daemon/src/rails.rs	877	880	goes	status: halted from block, trip, unreachable	The status's halt words.
+4	crates/acquisition-daemon/src/rails.rs	933	934	goes	persisted: tripped, blocked	Writes the halts.
+4	crates/acquisition-daemon/src/rails.rs	1076	1082	goes	BLOCK_REMEDY, UNREACHABLE_REMEDY	The halts' remedy words, naming the reset verb.
+4	crates/acquisition-daemon/src/ratelimit/choke.rs	49	49	goes	ProbeError::Failed doc: halted	Doc of the halted flag.
+4	crates/acquisition-daemon/src/ratelimit/choke.rs	53	53	goes	ProbeError::Failed.halted	The probe's halted flag.
+4	crates/acquisition-daemon/src/ratelimit/choke.rs	495	497	goes	acquire_send: halted check	The halt asked at each pass of the admission loop.
+4	crates/acquisition-daemon/src/ratelimit/choke.rs	658	658	goes	head: halted mapped	Carries a halt into the probe's error.
+4	crates/acquisition-daemon/src/ratelimit/choke.rs	745	747	goes	head: unreachable	The HEAD's unreachable verdict.
+4	crates/acquisition-daemon/src/ratelimit/choke.rs	801	816	goes	head: blocked or unreachable returns a halted failure	The probe fails in the halt's words and waits.
+4	crates/acquisition-daemon/src/ratelimit/choke.rs	845	845	goes	head: halted false	The halted flag.
+4	crates/acquisition-daemon/src/ratelimit/choke.rs	1095	1095	goes	record_completed: unreachable	Reports the unreachable verdict.
+4	crates/acquisition-daemon/src/daemon/dispatch.rs	21	23	goes	Exec::Parked	A job a halt turned away after its pick.
+4	crates/acquisition-daemon/src/daemon/dispatch.rs	136	136	goes	pick_runnable: halted	Read once per pick.
+4	crates/acquisition-daemon/src/daemon/dispatch.rs	149	156	goes	pick_runnable: skip under a halt	A halted daemon picks no network job.
+4	crates/acquisition-daemon/src/daemon/dispatch.rs	203	209	goes	process: return under a halt	The picked job gives its key back.
+4	crates/acquisition-daemon/src/daemon/dispatch.rs	252	257	goes	process pacing loop: turned away by a halt	The halt asked in the dispatcher's pacing loop.
+4	crates/acquisition-daemon/src/daemon/dispatch.rs	349	378	goes	process: the Parked arm	Back to waiting, persisted, no retry spent.
+4	crates/acquisition-daemon/src/daemon/dispatch.rs	637	637	goes	execute: Halted to Parked	Maps the error.
+4	crates/acquisition-daemon/src/daemon/routes.rs	165	170	goes	fn sends_unrouted	Only asked under a halt.
+4	crates/acquisition-daemon/src/daemon/kinds.rs	32	35	goes	ApiError::Halted	A halt refused a send the job needed.
+4	crates/acquisition-daemon/src/daemon/kinds.rs	92	93	goes	turned_away: halted arm	A refusal under a halt turns the job away.
+4	crates/acquisition-daemon/src/daemon/kinds.rs	926	937	goes	the probe kind: halted	A probe a halt refused waits.
+4	crates/acquisition-daemon/src/daemon/kinds.rs	1067	1072	goes	api_get: SendError::Halted	A GET a halt refused waits.
+4	crates/acquisition-daemon/src/daemon/kinds.rs	1265	1277	goes	cloudflare_failure: the halt's remedy words	Names the block mark's and the unreachable halt's remedy.
+4	crates/acquisition-daemon/src/daemon/entry.rs	144	148	goes	fn Entry::park	Running back to waiting under a halt.
+4	crates/acquisition-daemon/src/auth.rs	130	132	goes	TokenError.halted	A token request refused under a halt.
+4	crates/acquisition-daemon/src/auth.rs	152	152	goes	TokenError::transport: halted	The flag.
+4	crates/acquisition-daemon/src/auth.rs	158	163	goes	fn met_a_halt	Whether a token refusal turns its job away.
+4	crates/acquisition-daemon/src/auth.rs	298	301	goes	token_request: Halted mapped	Carries the halt.
+4	crates/acquisition-daemon/src/auth.rs	316	316	goes	token_request: halted false	The flag.
+4	crates/acquisition-daemon/src/auth.rs	324	348	goes	token_request: unreachable origin	The token route's unreachable halt.
+4	crates/acquisition-daemon/src/auth.rs	367	367	goes	token_request: halted false	The flag.
+4	crates/acquisition-daemon/src/auth.rs	386	386	goes	token_request: halted false	The flag.
+4	crates/acquisition-daemon/src/daemon/refresh.rs	524	524	goes	valid_access_token: halted	Carries the halt into the refusal.
+4	crates/acquisition-daemon/src/daemon.rs	390	395	goes	Refusal doc: halts	A halt never refuses a submit; a halted refusal turns a job away.
+4	crates/acquisition-daemon/src/daemon.rs	400	404	goes	Refusal.halted	The flag.
+4	crates/acquisition-daemon/src/daemon.rs	425	425	goes	Refusal::new: halted false	The flag.
+4	crates/acquisition-daemon/src/daemon.rs	1686	1697	goes	announce_trip: the block and the trip's words	The halts' log words; the ceiling's stays.
+4	crates/acquisition-daemon/src/daemon/start.rs	489	491	goes	run: comment on the strict read	Fail closed on the rails file.
+4	crates/acquisition-daemon/src/daemon/start.rs	493	493	goes	run: verify_state	Refuses the start.
+5	crates/acquisition-daemon/src/ratelimit/choke.rs	43	44	goes	ProbeError::StaleBearer	The token was rejected while the probe waited for its permit.
+5	crates/acquisition-daemon/src/ratelimit/choke.rs	67	67	goes	ProbeError Display: StaleBearer	Words.
+5	crates/acquisition-daemon/src/ratelimit/choke.rs	75	75	goes	const STALE_BEARER	Words.
+5	crates/acquisition-daemon/src/ratelimit/choke.rs	94	96	goes	SendError::StaleBearer	The same, for a GET.
+5	crates/acquisition-daemon/src/ratelimit/choke.rs	138	138	goes	SendError Display: StaleBearer	Words.
+5	crates/acquisition-daemon/src/ratelimit/choke.rs	662	663	goes	head: comment on reading after the exclusive permit	Why the probe reads its token late.
+5	crates/acquisition-daemon/src/ratelimit/choke.rs	667	667	goes	head: StaleBearer return	The probe returns stale.
+5	crates/acquisition-daemon/src/ratelimit/choke.rs	1157	1159	goes	get_bearer: StaleBearer return	The GET returns stale.
+5	crates/acquisition-daemon/src/daemon/kinds.rs	885	900	goes	the probe kind: refresh and try once more	The probe's second admission.
+5	crates/acquisition-daemon/src/daemon/kinds.rs	997	997	goes	api_get: retried	The once-more flag.
+5	crates/acquisition-daemon/src/daemon/kinds.rs	1023	1051	goes	api_get: refresh and try once more, or give up	The GET's second admission.
+6	crates/acquisition-daemon/src/gate.rs	110	134	goes	fn rekey_policy	Re-keys live permits and waiters when a route learns its policy.
+6	crates/acquisition-daemon/src/ratelimit/choke.rs	485	487	goes	acquire_send doc: re-keyed waiter	Describes #373.
+6	crates/acquisition-daemon/src/ratelimit/choke.rs	516	525	goes	acquire_send: mapping_is_current	A re-keyed grant is stale and queues again.
+6	crates/acquisition-daemon/src/ratelimit/choke.rs	892	897	goes	observe: rekey on discovery	Calls rekey_policy.
+7	crates/acquisition-daemon/src/rails.rs	790	831	goes	fn reset_tripwire	Clears the trip, the mark, the unreachable halt and every closure.
+7	crates/acquisition-daemon/src/daemon/server.rs	479	482	goes	Request::ResetTripwire	The verb's request.
+7	crates/acquisition-daemon/src/daemon/server.rs	534	551	goes	fn reset_rails	The verb's handler.
+8	crates/acquisition-daemon/src/ratelimit/limiter.rs	27	33	goes	INITIAL_BUCKET, SUSTAINED_BUCKET, BUFFER	The timing buckets and the second; ruling 10 replaces them with one period and 100 ms.
+8	crates/acquisition-daemon/src/ratelimit/limiter.rs	40	61	goes	fn bucket_for, fn bucket_for_policy	Positional bucket choice and the token policy's bucket.
+8	crates/acquisition-daemon/src/ratelimit/limiter.rs	65	65	goes	const HISTORY_CAP	The history's bound.
+8	crates/acquisition-daemon/src/ratelimit/limiter.rs	134	136	goes	PolicyState.history	Arrival times of counted responses.
+8	crates/acquisition-daemon/src/ratelimit/limiter.rs	256	378	goes	etas_for_keeping_every_send, fn simulate	The ETA simulation over the history and the seeded unknown hits; a quote's ETA needs a smaller replacement.
+8	crates/acquisition-daemon/src/ratelimit/limiter.rs	591	601	goes	observe_impl: history pushed under the admitted policy	The history point of a counted send.
+8	crates/acquisition-daemon/src/ratelimit/limiter.rs	665	672	goes	observe_impl: shape change clears history	The history's reset.
+8	crates/acquisition-daemon/src/ratelimit/limiter.rs	889	903	goes	fn push_history; window_frees_at doc	The history's push and the oldest-hit rule.
+8	crates/acquisition-daemon/src/ratelimit/limiter.rs	913	977	goes	fn window_frees_at, fn window_frees_at_seeded	Oldest in-window hit plus period, bucket and buffer.
+9	crates/acquisition-daemon/src/daemon/queue.rs	66	77	goes	FAULT_MARKER, FAULT_WORDS, PROBE_FAULT_WORDS	C134's marker and its words.
+9	crates/acquisition-daemon/src/daemon/queue.rs	321	354	goes	fn fault_marker_path, fn read_fault_marker	Where the marker is and its read.
+9	crates/acquisition-daemon/src/daemon/queue.rs	412	418	goes	restore_jobs: the marker read	Which job the last panic ran in.
+9	crates/acquisition-daemon/src/daemon/queue.rs	484	499	goes	restore_jobs: a faulted probe closes its route	C134's probe arm.
+9	crates/acquisition-daemon/src/daemon/queue.rs	610	638	goes	restore_jobs: the marker's job fails	C134's job arm; rule 5 fails every running row.
+9	crates/acquisition-daemon/src/daemon/queue.rs	671	677	goes	restore_jobs: no_probe_route	Which running rows replay.
+9	crates/acquisition-daemon/src/daemon/queue.rs	705	725	goes	restore_jobs: replay or not	The restore's second send; rule 5 fails the row instead.
+9	crates/acquisition-daemon/src/daemon/queue.rs	752	773	goes	restore_jobs: marker removal	Removes the marker once every write landed.
+9	crates/acquisition-daemon/src/daemon/entry.rs	150	153	goes	fn Entry::requeue	A running row restored to waiting.
+9	crates/acquisition-daemon/src/daemon/start.rs	273	283	goes	install_panic_hook: the marker's write	Writes fault.json.
+9	crates/acquisition-daemon/src/daemon/start.rs	563	563	goes	run: the marker's path	Passes it to the hook.
+10	crates/acquisition-daemon/src/rails.rs	552	567	may-stay	closed_for, take_route_news	C190's closure read; becomes the ladder's.
+10	crates/acquisition-daemon/src/rails.rs	622	681	may-stay	fn judge_route	C190's run and closure; becomes rule 4's ladder with scope, rung and trial.
+10	crates/acquisition-daemon/src/rails.rs	1003	1071	may-stay	C190 constants, Recorded, route_answer, closure_words	The ladder's constants and words.
+10	crates/acquisition-daemon/src/ratelimit/limiter.rs	679	719	may-stay	install_retry_hold, hold_route	C19's 429 hold; becomes the lane's closure, Retry-After plus 60 s.
+10	crates/acquisition-daemon/src/ratelimit/limiter.rs	979	1032	may-stay	fn next_safe_send	The pacing rule; rewritten as rule 1.
+10	crates/acquisition-daemon/src/ratelimit/choke.rs	479	488	may-stay	acquire_send doc and head	The admission loop; becomes the lane's one function.
+10	crates/acquisition-daemon/src/ratelimit/choke.rs	626	850	may-stay	fn head	The HEAD stays as rule 2's opening step.
+10	crates/acquisition-daemon/src/daemon/dispatch.rs	236	251	may-stay	process: the dispatcher's pacing loop	Pacing while waiting; becomes the lane's wait.
+10	crates/acquisition-daemon/src/daemon/dispatch.rs	258	282	may-stay	process: the dispatcher's pacing loop	The same.
+10	crates/acquisition-daemon/src/daemon/dispatch.rs	26	38	may-stay	RUNNING_JOB	Names the job in the panic's log line once the marker goes.
+10	crates/acquisition-daemon/src/daemon/server.rs	1090	1099	may-stay	fn has_live_jobs	Its halted arm becomes rule 4's work at the cap.

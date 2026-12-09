@@ -1,0 +1,755 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 125 and seed -8878545934579673614 with 4 workers on 24 cores with 2731MB heap and 64MB offheap memory [pid: 784428] (Linux 7.3.6-300.fc45.x86_64 amd64, Red Hat, Inc. 25.0.5 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file MCR3c.tla
+Parsing file R3c.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module R3c
+Semantic processing of module MCR3c
+Starting... (2026-12-09 00:49:21)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-09 00:49:21.
+Error: Invariant CostTotal2 is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ epoch = 0
+/\ bad = 0
+/\ dmk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ fresh = [A |-> FALSE]
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE]
+/\ mk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ drun = [A |-> 0]
+/\ wire = [j1 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ failedL = 0
+/\ underTotal = 0
+/\ cons = [A |-> 0]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ unclean = FALSE
+/\ grun = [A |-> 0]
+/\ ev = <<"Init">>
+/\ req = [A |-> [none |-> TRUE]]
+/\ opened = [A |-> FALSE]
+/\ djob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ mjob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ vLoop = FALSE
+/\ vRec = FALSE
+/\ hd = [A |-> 0]
+/\ crashes = 0
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ up = TRUE
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+State 2: <HeadE line 366, col 17 to line 366, col 92 of module R3c>
+/\ epoch = 0
+/\ bad = 0
+/\ dmk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ fresh = [A |-> TRUE]
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE]
+/\ mk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ drun = [A |-> 0]
+/\ wire = [j1 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ failedL = 0
+/\ underTotal = 0
+/\ cons = [A |-> 1]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ unclean = FALSE
+/\ grun = [A |-> 0]
+/\ ev = <<"Head", "A", "j1", "">>
+/\ req = [ A |->
+      [ trial |-> {},
+        head |-> TRUE,
+        job |-> "j1",
+        gtrial |-> {},
+        gk |-> "",
+        age |-> 0 ] ]
+/\ opened = [A |-> FALSE]
+/\ djob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ mjob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ vLoop = FALSE
+/\ vRec = FALSE
+/\ hd = [A |-> 1]
+/\ crashes = 0
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ up = TRUE
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+State 3: <AnswerE line 369, col 22 to line 372, col 64 of module R3c>
+/\ epoch = 0
+/\ bad = 0
+/\ dmk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ fresh = [A |-> TRUE]
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE]
+/\ mk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ drun = [A |-> 0]
+/\ wire = [j1 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ failedL = 0
+/\ underTotal = 0
+/\ cons = [A |-> 101]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 1, trial |-> FALSE] ]
+/\ unclean = FALSE
+/\ grun = [A |-> 0]
+/\ ev = <<"Answer(read)", "A", "HEAD", "blk", 1, "not-trial">>
+/\ req = [A |-> [none |-> TRUE]]
+/\ opened = [A |-> FALSE]
+/\ djob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ mjob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ vLoop = FALSE
+/\ vRec = FALSE
+/\ hd = [A |-> 1]
+/\ crashes = 0
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 1, trial |-> FALSE] ]
+/\ up = TRUE
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ pendC = TRUE
+/\ pendJ = {}
+
+State 4: <CrashE line 378, col 12 to line 378, col 37 of module R3c>
+/\ epoch = 1
+/\ bad = 0
+/\ dmk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ fresh = [A |-> TRUE]
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE]
+/\ mk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ drun = [A |-> 0]
+/\ wire = [j1 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ failedL = 0
+/\ underTotal = 0
+/\ cons = [A |-> 1]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 1, trial |-> FALSE] ]
+/\ unclean = TRUE
+/\ grun = [A |-> 0]
+/\ ev = <<"Crash">>
+/\ req = [A |-> [none |-> TRUE]]
+/\ opened = [A |-> FALSE]
+/\ djob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ mjob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ vLoop = FALSE
+/\ vRec = FALSE
+/\ hd = [A |-> 1]
+/\ crashes = 1
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 1, trial |-> FALSE] ]
+/\ up = FALSE
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+State 5: <RestartE line 380, col 13 to line 380, col 86 of module R3c>
+/\ epoch = 1
+/\ bad = 0
+/\ dmk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ fresh = [A |-> TRUE]
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE]
+/\ mk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ drun = [A |-> 0]
+/\ wire = [j1 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ failedL = 0
+/\ underTotal = 0
+/\ cons = [A |-> 1]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ unclean = FALSE
+/\ grun = [A |-> 0]
+/\ ev = <<"Restart(after crash)">>
+/\ req = [A |-> [none |-> TRUE]]
+/\ opened = [A |-> FALSE]
+/\ djob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ mjob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ vLoop = FALSE
+/\ vRec = FALSE
+/\ hd = [A |-> 0]
+/\ crashes = 1
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 1, trial |-> FALSE] ]
+/\ up = TRUE
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+State 6: <HeadE line 366, col 17 to line 366, col 92 of module R3c>
+/\ epoch = 1
+/\ bad = 0
+/\ dmk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ fresh = [A |-> TRUE]
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE]
+/\ mk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ drun = [A |-> 0]
+/\ wire = [j1 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ failedL = 0
+/\ underTotal = 1
+/\ cons = [A |-> 2]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ unclean = FALSE
+/\ grun = [A |-> 0]
+/\ ev = <<"Head", "A", "j1", "">>
+/\ req = [ A |->
+      [ trial |-> {},
+        head |-> TRUE,
+        job |-> "j1",
+        gtrial |-> {},
+        gk |-> "b",
+        age |-> 0 ] ]
+/\ opened = [A |-> FALSE]
+/\ djob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ mjob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ vLoop = FALSE
+/\ vRec = FALSE
+/\ hd = [A |-> 1]
+/\ crashes = 1
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 1, trial |-> FALSE] ]
+/\ up = TRUE
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+State 7: <CrashE line 378, col 12 to line 378, col 37 of module R3c>
+/\ epoch = 2
+/\ bad = 0
+/\ dmk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ fresh = [A |-> TRUE]
+/\ srv = { [ trial |-> {},
+    head |-> TRUE,
+    job |-> "j1",
+    gtrial |-> {},
+    gk |-> "b",
+    age |-> 0,
+    lane |-> "A",
+    ep |-> 1 ] }
+/\ blocked = [j1 |-> FALSE]
+/\ mk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ drun = [A |-> 0]
+/\ wire = [j1 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ failedL = 0
+/\ underTotal = 1
+/\ cons = [A |-> 2]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ unclean = TRUE
+/\ grun = [A |-> 0]
+/\ ev = <<"Crash">>
+/\ req = [A |-> [none |-> TRUE]]
+/\ opened = [A |-> FALSE]
+/\ djob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ mjob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ vLoop = FALSE
+/\ vRec = FALSE
+/\ hd = [A |-> 1]
+/\ crashes = 2
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 1, trial |-> FALSE] ]
+/\ up = FALSE
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+State 8: <RestartE line 380, col 13 to line 380, col 86 of module R3c>
+/\ epoch = 2
+/\ bad = 0
+/\ dmk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ fresh = [A |-> TRUE]
+/\ srv = { [ trial |-> {},
+    head |-> TRUE,
+    job |-> "j1",
+    gtrial |-> {},
+    gk |-> "b",
+    age |-> 0,
+    lane |-> "A",
+    ep |-> 1 ] }
+/\ blocked = [j1 |-> FALSE]
+/\ mk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ drun = [A |-> 0]
+/\ wire = [j1 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ failedL = 0
+/\ underTotal = 1
+/\ cons = [A |-> 2]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ unclean = FALSE
+/\ grun = [A |-> 0]
+/\ ev = <<"Restart(after crash)">>
+/\ req = [A |-> [none |-> TRUE]]
+/\ opened = [A |-> FALSE]
+/\ djob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ mjob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ vLoop = FALSE
+/\ vRec = FALSE
+/\ hd = [A |-> 0]
+/\ crashes = 2
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 1, trial |-> FALSE] ]
+/\ up = TRUE
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+State 9: <HeadE line 366, col 17 to line 366, col 92 of module R3c>
+/\ epoch = 2
+/\ bad = 0
+/\ dmk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ fresh = [A |-> TRUE]
+/\ srv = { [ trial |-> {},
+    head |-> TRUE,
+    job |-> "j1",
+    gtrial |-> {},
+    gk |-> "b",
+    age |-> 0,
+    lane |-> "A",
+    ep |-> 1 ] }
+/\ blocked = [j1 |-> FALSE]
+/\ mk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ drun = [A |-> 0]
+/\ wire = [j1 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ failedL = 0
+/\ underTotal = 2
+/\ cons = [A |-> 3]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ unclean = FALSE
+/\ grun = [A |-> 0]
+/\ ev = <<"Head", "A", "j1", "">>
+/\ req = [ A |->
+      [ trial |-> {},
+        head |-> TRUE,
+        job |-> "j1",
+        gtrial |-> {},
+        gk |-> "b",
+        age |-> 0 ] ]
+/\ opened = [A |-> FALSE]
+/\ djob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ mjob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ vLoop = TRUE
+/\ vRec = FALSE
+/\ hd = [A |-> 1]
+/\ crashes = 2
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 1, trial |-> FALSE] ]
+/\ up = TRUE
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+State 10: <AnswerE line 369, col 22 to line 372, col 64 of module R3c>
+/\ epoch = 2
+/\ bad = 0
+/\ dmk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ fresh = [A |-> TRUE]
+/\ srv = { [ trial |-> {},
+    head |-> TRUE,
+    job |-> "j1",
+    gtrial |-> {},
+    gk |-> "b",
+    age |-> 0,
+    lane |-> "A",
+    ep |-> 1 ] }
+/\ blocked = [j1 |-> FALSE]
+/\ mk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ drun = [A |-> 0]
+/\ wire = [j1 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ failedL = 0
+/\ underTotal = 2
+/\ cons = [A |-> 103]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 1, trial |-> FALSE] ]
+/\ unclean = FALSE
+/\ grun = [A |-> 0]
+/\ ev = <<"Answer(read)", "A", "HEAD", "blk", 1, "not-trial">>
+/\ req = [A |-> [none |-> TRUE]]
+/\ opened = [A |-> FALSE]
+/\ djob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ mjob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ vLoop = TRUE
+/\ vRec = FALSE
+/\ hd = [A |-> 1]
+/\ crashes = 2
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 1, trial |-> FALSE] ]
+/\ up = TRUE
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ pendC = TRUE
+/\ pendJ = {}
+
+State 11: <TickE line 377, col 12 to line 377, col 35 of module R3c>
+/\ epoch = 2
+/\ bad = 0
+/\ dmk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ fresh = [A |-> FALSE]
+/\ srv = { [ trial |-> {},
+    head |-> TRUE,
+    job |-> "j1",
+    gtrial |-> {},
+    gk |-> "b",
+    age |-> 1,
+    lane |-> "A",
+    ep |-> 1 ] }
+/\ blocked = [j1 |-> FALSE]
+/\ mk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ drun = [A |-> 0]
+/\ wire = [j1 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ failedL = 0
+/\ underTotal = 2
+/\ cons = [A |-> 103]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 0, trial |-> FALSE] ]
+/\ unclean = FALSE
+/\ grun = [A |-> 0]
+/\ ev = <<"Tick">>
+/\ req = [A |-> [none |-> TRUE]]
+/\ opened = [A |-> FALSE]
+/\ djob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ mjob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ vLoop = TRUE
+/\ vRec = FALSE
+/\ hd = [A |-> 1]
+/\ crashes = 2
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 0, trial |-> FALSE] ]
+/\ up = TRUE
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ pendC = TRUE
+/\ pendJ = {}
+
+State 12: <WriteFileE line 375, col 15 to line 375, col 48 of module R3c>
+/\ epoch = 2
+/\ bad = 0
+/\ dmk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ fresh = [A |-> FALSE]
+/\ srv = { [ trial |-> {},
+    head |-> TRUE,
+    job |-> "j1",
+    gtrial |-> {},
+    gk |-> "b",
+    age |-> 1,
+    lane |-> "A",
+    ep |-> 1 ] }
+/\ blocked = [j1 |-> FALSE]
+/\ mk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ drun = [A |-> 0]
+/\ wire = [j1 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 0, trial |-> FALSE] ]
+/\ failedL = 0
+/\ underTotal = 2
+/\ cons = [A |-> 0]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 0, trial |-> FALSE] ]
+/\ unclean = FALSE
+/\ grun = [A |-> 0]
+/\ ev = <<"WriteFile">>
+/\ req = [A |-> [none |-> TRUE]]
+/\ opened = [A |-> FALSE]
+/\ djob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ mjob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ vLoop = TRUE
+/\ vRec = FALSE
+/\ hd = [A |-> 1]
+/\ crashes = 2
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 0, trial |-> FALSE] ]
+/\ up = TRUE
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+State 13: <HeadE line 366, col 17 to line 366, col 92 of module R3c>
+/\ epoch = 2
+/\ bad = 0
+/\ dmk = [A |-> [on |-> TRUE, head |-> TRUE, scopes |-> {"ALL"}, sent |-> TRUE]]
+/\ fresh = [A |-> TRUE]
+/\ srv = { [ trial |-> {},
+    head |-> TRUE,
+    job |-> "j1",
+    gtrial |-> {},
+    gk |-> "b",
+    age |-> 1,
+    lane |-> "A",
+    ep |-> 1 ] }
+/\ blocked = [j1 |-> FALSE]
+/\ mk = [A |-> [on |-> TRUE, head |-> TRUE, scopes |-> {"ALL"}, sent |-> TRUE]]
+/\ drun = [A |-> 0]
+/\ wire = [j1 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 0, trial |-> FALSE] ]
+/\ failedL = 0
+/\ underTotal = 2
+/\ cons = [A |-> 1]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 0, trial |-> TRUE] ]
+/\ unclean = FALSE
+/\ grun = [A |-> 0]
+/\ ev = <<"Head", "A", "j1", "trial">>
+/\ req = [ A |->
+      [ trial |-> {"ALL"},
+        head |-> TRUE,
+        job |-> "j1",
+        gtrial |-> {"ALL"},
+        gk |-> "",
+        age |-> 0 ] ]
+/\ opened = [A |-> FALSE]
+/\ djob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ mjob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ vLoop = TRUE
+/\ vRec = FALSE
+/\ hd = [A |-> 2]
+/\ crashes = 2
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 0, trial |-> TRUE] ]
+/\ up = TRUE
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+State 14: <AnswerE line 369, col 22 to line 372, col 64 of module R3c>
+/\ epoch = 2
+/\ bad = 0
+/\ dmk = [A |-> [on |-> TRUE, head |-> TRUE, scopes |-> {"ALL"}, sent |-> TRUE]]
+/\ fresh = [A |-> TRUE]
+/\ srv = { [ trial |-> {},
+    head |-> TRUE,
+    job |-> "j1",
+    gtrial |-> {},
+    gk |-> "b",
+    age |-> 1,
+    lane |-> "A",
+    ep |-> 1 ] }
+/\ blocked = [j1 |-> FALSE]
+/\ mk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ drun = [A |-> 0]
+/\ wire = [j1 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 0, trial |-> FALSE] ]
+/\ failedL = 0
+/\ underTotal = 2
+/\ cons = [A |-> 101]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ unclean = FALSE
+/\ grun = [A |-> 0]
+/\ ev = <<"Answer(read)", "A", "HEAD", "ok", "-", "trial">>
+/\ req = [A |-> [none |-> TRUE]]
+/\ opened = [A |-> TRUE]
+/\ djob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ mjob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ vLoop = TRUE
+/\ vRec = FALSE
+/\ hd = [A |-> 2]
+/\ crashes = 2
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ up = TRUE
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ pendC = TRUE
+/\ pendJ = {}
+
+State 15: <Nxt line 387, col 8 to line 387, col 80 of module R3c>
+/\ epoch = 2
+/\ bad = 0
+/\ dmk = [A |-> [on |-> TRUE, head |-> TRUE, scopes |-> {"ALL"}, sent |-> TRUE]]
+/\ fresh = [A |-> TRUE]
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE]
+/\ mk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ drun = [A |-> 0]
+/\ wire = [j1 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 0, trial |-> FALSE] ]
+/\ failedL = 0
+/\ underTotal = 2
+/\ cons = [A |-> 101]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ unclean = FALSE
+/\ grun = [A |-> 0]
+/\ ev = <<"ServerFinish(unread)", "A", "HEAD", "blk", 1>>
+/\ req = [A |-> [none |-> TRUE]]
+/\ opened = [A |-> TRUE]
+/\ djob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ mjob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ vLoop = TRUE
+/\ vRec = FALSE
+/\ hd = [A |-> 2]
+/\ crashes = 2
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 1, trial |-> FALSE] ]
+/\ up = TRUE
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ pendC = TRUE
+/\ pendJ = {}
+
+State 16: <WriteFileE line 375, col 15 to line 375, col 48 of module R3c>
+/\ epoch = 2
+/\ bad = 0
+/\ dmk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ fresh = [A |-> TRUE]
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE]
+/\ mk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ drun = [A |-> 0]
+/\ wire = [j1 |-> 0]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ failedL = 0
+/\ underTotal = 2
+/\ cons = [A |-> 0]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ unclean = FALSE
+/\ grun = [A |-> 0]
+/\ ev = <<"WriteFile">>
+/\ req = [A |-> [none |-> TRUE]]
+/\ opened = [A |-> TRUE]
+/\ djob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ mjob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ vLoop = TRUE
+/\ vRec = FALSE
+/\ hd = [A |-> 2]
+/\ crashes = 2
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 1, trial |-> FALSE] ]
+/\ up = TRUE
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+State 17: <PickSendE line 367, col 17 to line 368, col 67 of module R3c>
+/\ epoch = 2
+/\ bad = 0
+/\ dmk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ fresh = [A |-> TRUE]
+/\ srv = {}
+/\ blocked = [j1 |-> FALSE]
+/\ mk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ drun = [A |-> 0]
+/\ wire = [j1 |-> 1]
+/\ vNotRun = FALSE
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ failedL = 0
+/\ underTotal = 3
+/\ cons = [A |-> 1]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ unclean = FALSE
+/\ grun = [A |-> 0]
+/\ ev = <<"PickSend", "j1", "">>
+/\ req = [ A |->
+      [ trial |-> {},
+        head |-> FALSE,
+        job |-> "j1",
+        gtrial |-> {},
+        gk |-> "b",
+        age |-> 0 ] ]
+/\ opened = [A |-> TRUE]
+/\ djob = [j1 |-> [st |-> "running", retries |-> 0]]
+/\ mjob = [j1 |-> [st |-> "running", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ vLoop = TRUE
+/\ vRec = FALSE
+/\ hd = [A |-> 2]
+/\ crashes = 2
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> TRUE, kind |-> "b", len |-> 1, rem |-> 1, trial |-> FALSE] ]
+/\ up = TRUE
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ pendC = FALSE
+/\ pendJ = {}
+
+285993 states generated, 45312 distinct states found, 10818 states left on queue.
+The depth of the complete state graph search is 19.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 17 and the 95th percentile is 4).
+Finished in 00s at (2026-12-09 00:49:22)

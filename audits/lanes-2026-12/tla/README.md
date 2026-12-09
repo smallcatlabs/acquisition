@@ -4,6 +4,10 @@ The modeller's record for `roadmap/briefs/lanes-0.md`, checking
 `roadmap/briefs/lanes-design.md` at main `3ad101ae`. Written before reading
 `audits/lanes-2026-12/PREDICTIONS.md` (not read).
 
+**Round 3** (sections 15 to 19, after round 2) checks the brief's crash rule
+at `fb71c8a02` in a third module, `R3.tla`. Where it supersedes a round-2
+statement, that is marked in place.
+
 **Round 2** (sections 8 to 13, at the end) answers the attacker's read
 (`audits/lanes-2026-12/attack/model-52e06cc2.md`) and models the revised design
 (R1 to R5) in a new module, `Rev.tla`. Where round 2 supersedes a round-1
@@ -525,6 +529,11 @@ one send in flight per lane (rule 1) holds throughout.
 
 ### R2 as worded, and its mend
 
+*[superseded in part: the brief at `fb71c8a02` does not take this mend. Its
+crash rule re-closes a marked trial's closure at its own rung, not the next
+and not every scope over the lane; section 17, C, checks that rule. R-F1's
+shape (a lost block of a lane's send) is still there: section 17, C.]*
+
 `rev_known_crash_narrow` (steps 6 to 11): A's 429 closure ends; the file
 records A's trial outstanding; the trial (A's GET) starts; a crash; the server
 answers the trial with a **block**; the start re-closes A at the next rung, as
@@ -620,6 +629,10 @@ In plain terms, with an honest server:
   that fails to teach the closure is one more: one lane, one crash, 3
   (`rev_cost1_K2.trace`: the HEAD under A's lost 429 is blocked, the
   every-lane trial is a 2xx, then the GET).
+
+*[superseded: section 17, B. With the brief's crash rule (a crash is an
+answer of nothing, the run on disk, marks) the loop is bounded by the run
+and the ladder, not by restarts.]*
 
 **A crash loop.** Nothing in R1 to R5 bounds the count across crashes: a
 daemon that crashes after each send's answer is read and before it is
@@ -765,6 +778,9 @@ ranked here by that, though more likely than R-F1 to R-F4 (it needs only a
 crash after an answer). Mend: a lane's next send waits on the previous
 job's outcome row.
 
+*[superseded in part: section 17, D. The brief took this mend; round 3
+checks it (at most one job failed a lane a crash) and finds no wedge.]*
+
 ### What part B's rules are not needed for, and what is
 
 R1 is needed for Q4 (`rev_q4_crash_noR1`). R2 is needed
@@ -804,3 +820,415 @@ What I would loosen or restate:
   second crash); the numbers are the evidence, the sentence my reading.
 - Liveness: "finitely many blocks, and each lane's server in time answers
   2xx" (A5), not a global budget.
+
+---
+
+# Round 3
+
+The brief at `fb71c8a02` (`roadmap/briefs/lanes-design.md`), its new crash
+rule: rule 4's file paragraph and the table's third row, rule 5's second
+paragraph, rule 2's mark. Read with `audits/lanes-2026-12/README.md` at the
+same commit. Questions A to G are the coordinator's. Same limits, run under
+the memory cap: one TLC at a time, `-Xmx3g`, four workers, metadir on disk
+(`/var/tmp/lanes-0-tlc/<name>`, deleted after each run).
+
+## 15. Files and the model
+
+*[N3 and N4 as read here are superseded by section 20: the coordinator's
+restated rule, one record a lane of its send out.]*
+
+| File | What |
+| --- | --- |
+| `R3.tla`, `MCR3.tla` | the brief's rules with the crash rule; `MCR3.tla` holds the constant functions |
+| `gen3.py` | writes `cfg/r3_*.cfg`; its table is the list of round-3 checks |
+| `run3.sh`, `findk3.sh` | run `MCR3.tla` checks one at a time; the least K that holds |
+| `briefr3.py` | prints an `R3.tla` trace one line per step (marks print as `lane:HEAD{scopes}` or `lane:trial{scopes}`, `(sent)` once the send started) |
+| `traces/r3_*.trace` | round 3's violations |
+
+The waits in `run3.sh`, `runr.sh`, `run.sh` and `runj.sh` now match only a
+`java` process (`ps -eo comm=,args=`): a pattern on the command line also
+matched the shell that had launched the script, which never ends.
+
+`R3.tla` keeps `Rev.tla`'s time (a tick is a deadline, about 60 s; a request
+may fly across a tick), its ghost, one send in flight per lane, R1, R3 in
+the "every" order (`WriteFile` must run before any send and any outcome row
+after a change), the check, the running write and the send start as one
+step, and R5's clamp. It drops clock jumps, the stale file, the hold and
+round 2's mend of R2 (not taken by the brief). New:
+
+| Brief | In `R3.tla` |
+| --- | --- |
+| N1, the table's third row | `RunLen` answers in a row of kind `f` (a 5xx, or a 4xx of GGG's but 401 and 429) or `none` (no answer) close the lane (kind `r`, first length `RunRA` = one tick: no Retry-After, 60 s). A 2xx or a 429 resets the run; a block leaves it (the brief names no rule for it); a 401 is not modelled. A HEAD's answers join the run (`HeadJoinsRun`; the brief's crash rule counts a HEAD's mark, so I read its live answers as joining too). The trial of a run's closure: a 2xx ends it, `f` climbs it, anything else re-closes it at its rung |
+| N2 | `run` (memory) and `drun` (the file), written with the closures and the marks by `WriteFile` |
+| N3 | `Mark(l)`: before a lane's trial or opening HEAD starts, the file holds a mark (`dmk[l]`) naming the HEAD and the scopes whose trial it is. A mark is written only when the send could start ("about to start"); a scope's trial has one mark at a time across lanes. `HeadMark = FALSE` marks only trials |
+| N4 | `Restart`: each row found running fails; each running row and each mark is one no-answer on its lane's run (`DoubleCount = TRUE`, as worded: a marked GET trial is two; `FALSE`, one); a run that reaches `RunLen` closes the lane; a marked scope whose closure has ended stands again at its rung (`SameRung`) or the next, its length from the start; the file is written whole |
+| N5 | `Ladder`: a trial answered `none` closes again at its rung |
+| R-F9's mend | `WaitRow`: no mark and no send on a lane while one of its outcome rows is owed |
+
+Bounds for every run below unless named: two lanes `A`, `B` (or one, `A`),
+one job a lane (`J2A`: two on `A`; `J3`: two on `A`, one on `B`), Retry-After
+1 or 2 ticks, cap 3, deadline 1, the server deciding a dead daemon's request
+within a tick, `RunLen = 2` for the brief's five, `MaxRetry` 0 (1 in the job
+checks). The ghost is kept only where read (`Ghost`). Counters saturate at 7.
+
+New properties:
+
+| Property | Meaning |
+| --- | --- |
+| `PRec` | round 2's: no send while a closure over it stands in memory or the file, and no trial of a scope while another lane's mark in the file names that scope |
+| `LoopBound` | B: `cons[l]` counts sends started on lane `l` since an answer outside the run (a 2xx, a 429, a block) last *reached the file*; once `cons[l] >= RunLen`, no send starts on `l` in the same tick as the last one. In words: after `RunLen` sends in a row with no answer read but failures, at most one send a tick (a first length) on that lane, whatever the crashes |
+| `FailedPerLane` | D: no start finds more than one row running on a lane (each fails) |
+| `CostTotal(K)` | C: as section 11, sends under a ghost closure the daemon has no record of; with `CountAny`, every send under a ghost closure (the rung's lag included) |
+| `Served` | F: every job's row ends terminal |
+
+## 16. Round 3 results
+
+Every run: `run3.sh`, `-Xmx3g`, four workers, at most 590 s. "Holds" is an
+exhaustive search of the bounds named; "timeout" is a search cut at ten
+minutes with no violation found.
+
+| Config | Bounds (beyond section 15's) | Result | Distinct states |
+| --- | --- | --- | --- |
+| `r3_prec_c1` | two lanes, one crash | `PRec` holds | 26,965,016 |
+| `r3_prec_c2_one` | one lane, two crashes | `PRec` holds | 31,622 |
+| `r3_prec_c2_small` | two lanes, two crashes, Retry-After 1, cap 2 | `PRec` holds | 19,759,184 |
+| `r3_prec_c0` | two lanes, no crash, ghost kept | timeout (11,256,010); subsumed by `r3_prec_c1` (a crash may not happen) | |
+| `r3_mut_prec` | mutation `MCR3m`: a send reads only its lane's closure | `PRec` **violated** at once (B's HEAD under A's block): `PRec` is not vacuous | |
+| `r3_w_runclose` | witness | a run closure is reached (two failures, `r` closure) | |
+| `r3_w_loop` | witness | `RunLen` sends with no reset are reached | |
+| `r3_loop_c1` .. `_c4` | one lane, only failures and no answers, 1 to 4 crashes | `LoopBound` holds | 229; 942; 2,375; 4,381 |
+| `r3_loop_c3_jobs2` | two jobs on one lane, 3 crashes | holds | 6,309 |
+| `r3_loop_c3_all` | one lane, every kind of answer, 3 crashes | holds | 61,710 |
+| `r3_loop_c3_two` | two lanes, failures, 3 crashes | holds | 875,985 |
+| `r3_loop_next_c3` | next rung instead of same, 3 crashes | holds | 2,436 |
+| `r3_single_count_loop_c3` | a marked GET trial counted once, 3 crashes, every kind | holds | 62,106 |
+| `r3_noreclose_loop_c3`, `_q` | N4's re-close removed | `LoopBound` **violated**, `traces/r3_noreclose_loop_c3_q.trace` | |
+| `r3_nomark_loop_c2`, `_c3` | the HEAD's mark removed (trials still marked) | `LoopBound` **violated**, `traces/r3_nomark_loop_c2.trace` | |
+| `r3_w_cleanmark_one` | one lane: a mark left at a clean exit | not reached | 1,811 |
+| `r3_w_cleanmark` | two lanes: the same | **reached**, `traces/r3_w_cleanmark.trace` | |
+| `r3_cost_{same,next}_*` | P-cost, honest server, `findk3.sh` | section 17, C | |
+| `r3_any_{same,next}_*` | every send under a ghost closure | section 17, C | |
+| `r3_q4_c2_one` | one lane, two jobs, two crashes, a re-send | `FailedPerLane`, `WireR1`, `C26Bound`, `BlockedNeverSentAgain`, `SentOnlyRunning`, `TerminalStays` hold | 944,374 |
+| `r3_q4_c1_small` | two lanes (`J3`), one crash, no block, Retry-After 1, cap 2 | all hold | 10,011,298 |
+| `r3_q4_c1` | two lanes (`J3`), one crash, every kind | timeout, none violated (35,033,054) | |
+| `r3_q4_c1_nowait` | R-F9's mend removed | `FailedPerLane` **violated**, `traces/r3_q4_c1_nowait.trace` | |
+| `r3_live_one` | one lane, two crashes, at most 3 answers but 2xx | `Served` holds | 20,243 |
+| `r3_live_jobs2` | two jobs on one lane, two crashes, at most 3 answers but 2xx | `Served` holds | 14,848 |
+| `r3_live_two` | two lanes, one crash, at most 2 answers but 2xx | `Served` holds | 304,052 |
+| `r3_live_unbounded` | no 2xx promised | violated, as it must be (blocks and no answers forever) | |
+
+## 17. Round 3, per question
+
+**A. P-rec.** Holds with N1 to N5 and R-F9's mend: two lanes and one crash
+(27.0M states), one lane and two crashes, two lanes and two crashes on a
+smaller ladder (19.8M). Not vacuous (`r3_mut_prec`). Strength: exhaustive at
+these bounds; the two-lane, two-crash run has one Retry-After length and a
+cap of two first lengths.
+
+**B. The crash loop.** Property `LoopBound`: once a lane has started
+`RunLen` sends since an answer outside the run (a 2xx, a 429, a block) last
+*reached the file*, no second send starts on it within one tick (the first
+length, 60 s), whatever the crashes. Holds for one lane with 1 to 4 crashes
+(only failures and no answers), 3 crashes with every kind of answer
+(a 2xx read and then lost to a crash counts as no reset), two jobs, and two
+lanes. The three placements all occur in the checked traces:
+
+- after the answer is read, before the file is written:
+  `traces/r3_noreclose_loop_c3_q.trace` steps 3 to 6 (a 429 read and lost;
+  the mark still in the file counts it) and, with the HEAD's mark removed,
+  `traces/r3_nomark_loop_c2.trace` steps 3 to 5 (nothing counts it);
+- after the mark, before the send (a phantom: counted, never sent): the
+  first trace, steps 7 to 9 (the run reaches 2 and closes the lane);
+- with the send on the wire: the first trace, steps 12 to 14.
+
+Both parts of N4 are load-bearing: without the re-close, a crash during the
+trial of an ended closure lets the next lifetime send the trial again at
+once, so the loop is bounded by restarts until the run fills again
+(`r3_noreclose_loop_c3_q`, steps 12 to 16: the trial, a crash, the trial again in the same tick). Without the HEAD's mark, E below.
+
+Not covered: `RunLen` is 2, not five (the argument does not depend on the
+number); the bound is "one send a first length", not the climbing rung (the
+rung stays when the trial meets no answer, N5, so one a minute is the bound
+for a dead network or a crash per send, as the brief says); clock jumps; a
+crash inside the write of the file itself (writes are atomic here, R-F2's
+durability assumed); the token refresh before a send (rule 6) is not a send
+in the model.
+
+**C. Same rung or next.** P-cost K, honest server (least K that holds):
+
+| Count | 1 lane, 1 crash | 1 lane, 2 crashes | 2 lanes, 1 crash |
+| --- | --- | --- | --- |
+| unrecorded (section 11's), same rung | 1 | 2 | at least 4 (K3 violated, K4 timeout) |
+| unrecorded, next rung | 1 | 2 | not run (the same size) |
+| every send under a ghost closure, same | 3 | 4 | not run |
+| every send under a ghost closure, next | 3 | 4 | not run |
+
+`LoopBound` holds for both. At these bounds "next" buys nothing measurable.
+In words, what "same" loses: when a crash eats a trial's answer and that
+answer was the one that climbs (the same 429, block or failure again), the
+next trial comes one rung early, after the rung's length instead of twice
+it; an honest server answers that early trial with the same restriction and
+its Retry-After, so it costs one send a crash-during-a-trial. What "next"
+loses: when the eaten answer was the 2xx (the likeliest answer to a trial
+after a restriction ends) or no answer (N5 keeps the rung for that), "next"
+waits a rung longer than the server asks. "Same" is also the rule a reader
+already holds: a crash is no answer, and no answer keeps the rung. Caveat:
+the model's ladder is short (first lengths 1 or 2, cap 3), so same and next
+often meet at the cap; a longer ladder could separate them by at most one
+send a crash.
+
+The 1-lane, 2-crash unrecorded trace (`r3_cost_same_1L2C_K1`): the HEAD's
+block is read and the daemon crashes before the file holds it; the next
+lifetime's HEAD goes under the block it never recorded (1), crashes on the
+wire, and its run closure's trial goes under it too (2). Each crash that
+eats a block costs one send; no rule can know an answer never read. The
+2-lane count (at least 4, `r3_cost_same_2L1C_K3`) is R-F1's shape plus a
+dead lifetime's request answered after the next lifetime ended the block.
+
+**D. FailedPerLane with the mend.** At most one job failed a lane a crash:
+holds for one lane, two crashes (944k states) and two lanes, one crash on a
+smaller ladder (10.0M); the full two-lane run timed out at 35.0M states with
+none violated. Without the mend it breaks (`r3_q4_c1_nowait`: j1's 2xx read,
+its done row unwritten, j3 sent, a crash: two rows running on A). No wedge:
+`Served` holds with two jobs on one lane and two crashes; a crash drops the
+owed rows from memory and the start fails the rows still running, so no
+lane waits on a row that cannot come. Not covered: an outcome row whose
+write fails without a crash (a full disk): the lane then waits for good,
+which is the safe side, and the brief does not say what the daemon does.
+
+**E. The HEAD's mark.** With it, a HEAD whose answer breaks the daemon every
+time is bounded as in B (`r3_loop_c3_all`: the HEAD's answer read and lost
+to a crash counts by its mark). Without it (`r3_nomark_loop_c2`): the HEAD's
+failure is read, the daemon crashes before the file, nothing on disk says a
+HEAD went, the next lifetime sends the HEAD again at once. A HEAD that
+breaks the daemon is then sent once a lifetime, bounded only by restarts,
+which is the loop the crash rule exists to stop. The mark is needed.
+
+**F. Liveness.** `Served` holds (one lane, two crashes, three answers but
+2xx; two jobs on one lane; two lanes, one crash, two such answers), under
+A5 restated: finitely many crashes and finitely many answers other than a
+2xx, with every request answered or timed out within a deadline. With no
+2xx promised it fails, as it must. Phantom counts alone cannot keep a lane
+closed for good: a phantom needs a start (one count a mark a start), and
+starts are finite when crashes are finite and a clean exit needs a closure
+at the cap, which needs answers other than a 2xx. A crash between a mark
+and its send, repeated forever, keeps the lane closed forever with nothing
+sent: that is B's bound working, not a fault.
+
+**G. The rule itself.** Section 18.
+
+## 18. Round 3 findings, most serious first
+
+**R3-F1. A mark outlives a send that never started, and the next start
+counts it.** *[Answered by the restated rule; unreachable there, section 20.]* (`traces/r3_w_cleanmark.trace`.) The file holds B's HEAD mark,
+"about to start"; A's block closes every lane before B starts; the daemon
+exits cleanly at the cap with B's mark still in the file; the next start
+counts it as a no-answer on B. A trial's stale mark also re-closes its
+closure at its rung for nothing sent, an hour at the cap. GGG loses
+nothing; a user loses a count, or an hour on an every-lane trial.
+Likelihood: needs two lanes and a block between one lane's mark and its
+send; rare, and harmless to the relationship. Simplest mend, and a rule
+fewer: the mark is written in the step that starts its send (the step that
+already joins the check, the running row and the start), so a mark exists
+only for a send that started or a crash inside that step.
+
+**R3-F2. "It and each mark" counts a GET trial twice.** *[Answered by the restated rule, section 20.]* A GET trial has a
+running row and a mark; N4 as worded makes them two no-answers for one
+send. The loop bound holds either way (`r3_single_count_loop_c3`); the run
+fills one count early on every crash during a GET trial. Likelihood: every
+such crash; cost: availability only. Restate: "each send found unanswered,
+a running row or a HEAD's mark, is one no-answer". Better still (fewer
+things to hold): the HEAD gets a row like a job's, and a row says whether
+its send is a trial; then N3 and N4 are one sentence about rows, and the
+mark goes as a separate thing (R3-F1 goes with it).
+
+**R3-F3. What resets the run is not fully named.** The table says five in
+a row of three kinds; the coordinator's reading resets on a 2xx, a 429 and
+a 401. The brief does not say whether a block breaks the row (the model
+leaves the run as it is), nor that a HEAD's live answers join the run (the
+crash rule counts a HEAD's mark; the model counts its answers too). And for
+a run's closure, rule 4's "the same answer" that climbs is unnamed: a 5xx
+for a run of 5xx, any of the five kinds, or none (the decision says no
+answer keeps the rung; the model climbs on a failure and keeps the rung on
+no answer). Likelihood: a builder's question on day one. State: "any
+answer of GGG's own outside the three kinds resets the run; a trial of a
+run's closure climbs on a 5xx or a GGG 4xx and keeps its rung on no
+answer".
+
+**R3-F4. R-F1's shape remains.** A lane's send whose block is read (or
+decided) but never written costs one send under the block a crash; with two
+lanes the other lane's HEAD or GET goes under it (`r3_cost_same_2L1C_K3`).
+The brief neither mends nor names it among its costs. Likelihood: a crash in
+the window between reading a block and syncing the file; rare. Name it.
+
+Nothing in N1 to N5 was found unnecessary: removing the re-close or the
+HEAD's mark breaks B; removing R-F9's mend breaks D; N2 (the run on disk)
+is what makes a crash between answer and write count at all.
+
+## 19. Round 3: what I did not check, and what I would restate
+
+Not checked: `RunLen` 5; P-rec with two crashes on the full ladder; the
+two-lane Q4 to the end (timeout at 35M); the two-lane next-rung cost; a 401
+(not modelled), the token refresh, the spacing, the reports and windows of
+rule 1; clock jumps and the stale file (rounds 1 and 2 only); clean
+restarts' "the next lifetime sends the trial" at the cap; liveness with
+more than two crashes or two lanes.
+
+Restate: N3 and N4 as rows (R3-F1, R3-F2); the run's reset and the run
+closure's climb in words (R3-F3); R-F1 named as a cost (R3-F4). Keep the
+same rung.
+
+## 20. Round 3b: the crash rule restated as one record of a lane's send out
+
+The coordinator's restatement, replacing N3 and N4 (N1, N2, N5 and R-F9's
+mend stand): the file holds each lane's send out (nothing, or one record:
+HEAD or not, and which closures it is the trial of), written for **every**
+send in the start step (check, record, running row, start); the answer's
+one file write carries its closure and run changes and takes the record
+out; at a start each record is one no-answer on its lane's run and
+re-closes its trials at their rung, then the records are cleared; a row
+found running fails and counts nothing. The run counts every send, the
+HEAD's too; a 2xx or a 429 ends it, a block leaves it; a run closure's
+trial ends on a 2xx, climbs on a 5xx or a GGG 4xx, keeps its rung otherwise
+(as `R3.tla` already read it).
+
+Model: `R3b.tla` (from `R3.tla`: the separate `Mark` step is gone;
+`SendCommon` writes the record to memory and file in the start step;
+`NoAns(l)` is the record alone; switch `FailRunning`), `MCR3b.tla`,
+`gen3b.py`; run with `MOD=MCR3b ./run3.sh <name>`. In `briefr3.py`'s output
+a plain GET's record prints as `trial{}` (no scopes).
+
+| Config | Bounds | Result | Distinct states |
+| --- | --- | --- | --- |
+| `r3b_prec_c1` | two lanes, one crash | `PRec` holds | 24,034,885 |
+| `r3b_prec_c2_one` | one lane, two crashes | `PRec` holds | 31,438 |
+| `r3b_loop_c1` .. `_c4` | one lane, failures and no answers | `LoopBound` holds | 165; 541; 1,246; 2,292 |
+| `r3b_loop_c3_all` | one lane, every kind, 3 crashes | holds | 56,383 |
+| `r3b_loop_c3_two` | two lanes, 3 crashes | holds | 147,916 |
+| `r3b_loop_c3_jobs2` | two jobs on one lane, 3 crashes | holds | 4,123 |
+| `r3b_w_runclose`, `r3b_w_loop` | witnesses | reached | |
+| `r3b_q4_c2_one` | as `r3_q4_c2_one` | `FailedPerLane`, `WireR1`, `C26Bound`, `BlockedNeverSentAgain`, `SentOnlyRunning`, `TerminalStays` hold | 987,903 |
+| `r3b_q4_c1_small` | as `r3_q4_c1_small` | all hold | 6,339,195 |
+| `r3b_live_one`, `_jobs2`, `_two` | as round 3 | `Served` holds | 16,505; 11,206; 187,088 |
+| `r3b_w_cleanmark` | R3-F1's witness, two lanes, no crash | **unreachable** (holds) | 6,351,046 |
+| `r3b_w_cleanmark_c1` | the same, one crash | **unreachable** | 24,034,885 |
+| `r3b_w_lostrow` | a 2xx on file, the daemon down before its done row | reached, `traces/r3b_w_lostrow.trace` | |
+| `r3b_nofail_loop_c3_all`, `_jobs2` | a row found running waits again instead of failing | `LoopBound` holds | 143,658; 5,532 |
+| `r3b_nofail_prec_c2_one` | the same, one lane, two crashes | `PRec` holds | 68,543 |
+| `r3b_nofail_prec_c1` | the same, two lanes, one crash | timeout, none violated (43,229,438) | |
+| `r3b_nofail_q4` | the same | `WireR1` **violated**, `traces/r3b_nofail_q4.trace`: the job sent twice | |
+
+Per item:
+
+1. `PRec` holds (two lanes one crash; one lane two crashes).
+2. `LoopBound` holds at every round-3 bound. The record alone now carries
+   every count a crash makes; nothing else is counted.
+3. `FailedPerLane` and the job properties hold at `r3_q4_c2_one`'s and
+   `r3_q4_c1_small`'s bounds; `Served` holds at the three `r3_live_*` bounds.
+4. R3-F1's witness is unreachable with two lanes, with no crash and with
+   one: a record exists only for a send that started, and the answer's write
+   takes it out before a clean exit (which needs every write done).
+5. The crash between the answer's file write and the job's outcome row is
+   reached (`r3b_w_lostrow`); no property breaks there (every check above
+   lets a crash fall anywhere). Its cost is the coordinator's reading: the
+   job fails though GGG answered it and the closures recorded the answer;
+   it is never sent again; at most one a lane a crash (the mend). No cost to
+   GGG. One more user cost to name: a 429 recorded so, whose row would have
+   gone back to waiting for its re-send (C26), fails instead.
+6. "A row found running fails" is not needed for `PRec` or `LoopBound`
+   (with it replaced by "waits again", both hold at the bounds that
+   finished; the two-lane `PRec` timed out unviolated). It is needed for the
+   job's own guarantees: without it a job is sent twice (`WireR1` broken),
+   which is R1's "never sent again". Also now unnecessary: the "about to
+   start" mark and its separate write, the HEAD's special case (every send
+   has a record), the double count (R3-F2), and `RowsOn` in any count.
+   R-F9's mend is still needed for `FailedPerLane` (round 3,
+   `r3_q4_c1_nowait`); not re-run here.
+
+Not checked in 3b: the P-cost tables (not asked; section 21 has the
+one-lane counts beside 3c's), the full two-lane Q4, a run of five.
+
+## 21. Round 3c: the "trial only" variant
+
+The coordinator's smaller variant: the file holds the closures and nothing
+else, each closure saying whether its trial is out (set in the start step,
+cleared by the write of the trial's answer); the run is in memory only and
+a crash or any restart forgets it; no record for a plain send or a HEAD; at
+a start a running row fails, a closure whose trial was out stands again at
+its rung, nothing is counted. N1, N5, R-F9's mend and the write order stand.
+
+Model: `R3c.tla` (from `R3b.tla`: the record is written only for a send
+with trials; `NoAns` is 0; the run starts at 0 in every lifetime; a counter
+`hd` of HEADs a lane a lifetime, property `HeadPerLife`), `MCR3c.tla`,
+`gen3c.py`; `MOD=MCR3c ./run3.sh <name>`. Both `R3b.tla` and `R3c.tla` gain
+`GGGOnly`: P-cost counted only under GGG's closures (a 429's, a block's),
+not under a run's closure, which is the rule's own and not a restriction of
+GGG's.
+
+| Config | Bounds | Result | Distinct states |
+| --- | --- | --- | --- |
+| `r3c_prec_c1` | two lanes, one crash | `PRec` holds | 18,689,342 |
+| `r3c_prec_c2_one` | one lane, two crashes | `PRec` holds | 19,812 |
+| `r3c_q4_c2_one` | as round 3 | job properties and `FailedPerLane` hold | 875,423 |
+| `r3c_q4_c1_small` | as round 3 | all hold | 7,216,335 |
+| `r3c_live_one`, `_jobs2`, `_two` | as round 3 | `Served` holds | 17,294; 20,430; 195,502 |
+| `r3c_loop_c1` .. `_c4`, `_c3_all` | as round 3 | `LoopBound` **violated**, `traces/r3c_loop_c1.trace` (9 steps) | |
+| `r3c_head_life` | one lane, 3 crashes, no block | `HeadPerLife` holds: one HEAD a lane a lifetime | 10,013 |
+| `r3c_head_life_two` | two lanes, 2 crashes, no block | holds | 1,482,052 |
+| `r3c_w_head_block` | with blocks | violated, as it must be: a block leaves the route unopened, so its trial is a second HEAD (under the ladder) | |
+| `r3c_w_cleanmark` | two lanes | unreachable | 1,016,287 |
+
+P-cost, honest server, least K, one lane (round 3's `R3.tla` beside):
+
+| Count | 1 crash | 2 crashes |
+| --- | --- | --- |
+| round 3 (N3/N4), every ghost closure the daemon has no record of | 1 | 2 |
+| 3b, the same | 1 | 2 |
+| 3c, the same | 3 | 5 |
+| 3b, GGG's closures only | 1 | 2 |
+| 3c, GGG's closures only | 1 | 3 |
+
+Per item:
+
+1. `PRec` holds (two lanes one crash; one lane two crashes).
+2. `FailedPerLane`, the job properties and `Served` hold at round 3's
+   bounds.
+3. `LoopBound` fails. Shortest trace (`r3c_loop_c1`, 9 steps): the HEAD's
+   5xx is read, a crash before the write, the next lifetime's HEAD at once,
+   its 5xx, the job's GET in the same tick. What holds: a lane has one send
+   in flight, so a lifetime that reads no answer starts at most one send a
+   lane; reading only the HEAD's answer, the HEAD and one GET; a further GET
+   needs the previous one's answer read and its row written (the mend).
+   One HEAD a lane a lifetime (`HeadPerLife`, no block). Each GET started
+   consumes its job (R1, `WireR1` holds): a crash with a GET out, or after
+   its answer is read, fails that job. So a crash loop consumes a job a
+   crash, except a crash with the opening HEAD out or its answer unwritten,
+   and that loop is unbounded but for restarts: one HEAD a lane a lifetime,
+   for as long as the daemon is restarted.
+4. P-cost (above): 3 and 5 against 3b's 1 and 2; under GGG's closures only,
+   1 and 3 against 1 and 2. `traces/r3c_gcost_1L2C_K2.trace`: a block is
+   read, a crash before the write; the next HEAD under it (1); a crash with
+   that HEAD on the wire, which no record notes; the third lifetime's HEAD at
+   once (2); 3b's records would have closed the lane by its run instead.
+5. Not named yet: **the run is forgotten at a clean restart too**, not only
+   at a crash (`traces/r3c_cost_1L1C_K2.trace`, steps 14 to 34: no answers
+   across two clean exits at the cap, each lifetime's run starting at 0,
+   while the server's run reaches the closure). A daemon that lives for one
+   command (C3: it exits when idle) never fills a run, so a dead network or
+   a failing endpoint is asked once a lifetime, bounded by how often a user
+   or an agent starts one, not by the ladder. The same holds for jobs: a
+   client that resubmits each failed job feeds the crash loop a job a crash.
+   Nothing else broke.
+
+## 22. Side by side
+
+- Both: `PRec`; at most one job failed a lane a crash; every job served
+  under A5; a trial's closure re-closed at its rung after a crash; R3-F1
+  unreachable.
+- 3b (every send recorded, two file writes a send): a lane's sends with no
+  answer are bounded by the ladder across crashes and restarts (five, then
+  one a rung); P-cost 1 and 2.
+- 3c (trial only): sends with no answer are bounded by the ladder within a
+  lifetime only; across lifetimes, one HEAD a lane and a job a GET a
+  lifetime, without end while the daemon is restarted; P-cost 3 and 5 (1
+  and 3 under GGG's closures).
