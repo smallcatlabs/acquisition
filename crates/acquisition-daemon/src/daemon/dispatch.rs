@@ -151,7 +151,7 @@ impl Daemon {
             // the kinds with no route that may still send (a probe's HEAD,
             // `whoami`'s refresh). A job a halt turned away after its pick
             // (C25) is so not picked again at once.
-            if halted && (route.is_some() || Self::sends_unrouted(&entry.info().kind)) {
+            if halted && Self::may_send(route.is_some(), &entry.info().kind) {
                 continue;
             }
             // A job whose route is still being probed has nothing to do yet.
@@ -203,8 +203,8 @@ impl Daemon {
         // A halted daemon (C25) sends nothing — no probe, no pacing
         // wait, no permit. The job stays waiting (the dispatcher will not
         // pick it again in this lifetime); its key is given back. A probe
-        // and `whoami` (`sends_unrouted`) are held the same way.
-        if self.rails().halted().is_some() && (route.is_some() || Self::sends_unrouted(&kind)) {
+        // and `whoami` (`may_send`) are held the same way.
+        if self.rails().halted().is_some() && Self::may_send(route.is_some(), &kind) {
             return;
         }
 

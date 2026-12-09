@@ -935,26 +935,25 @@ impl Shared {
                 &e.info().params,
                 e.info().account.as_deref(),
             ) {
-                Some((route, _)) => {
+                Some((route, _)) if !halted => {
                     let (passed, wanted_here) = routes.entry(route).or_default();
                     if wanted {
                         wanted_here.push((id, *passed));
                     }
                     *passed += 1;
                 }
-                None if wanted && !(halted && Daemon::sends_unrouted(&e.info().kind)) => {
+                route
+                    if wanted && !(halted && Daemon::may_send(route.is_some(), &e.info().kind)) =>
+                {
                     etas.insert(id, 0);
                 }
-                None => {}
+                _ => {}
             }
             if only == Some(id) {
                 break;
             }
         }
         for (route, (_, wanted)) in routes {
-            if halted {
-                continue;
-            }
             let Some(&(_, deepest)) = wanted.last() else {
                 continue;
             };

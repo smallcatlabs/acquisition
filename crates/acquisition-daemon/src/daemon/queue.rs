@@ -1561,7 +1561,7 @@ pub(super) const SLEEP_MAX_SECONDS: f64 = 3600.0;
 /// row is refused at the door, in words that list the protocol's client
 /// kinds. It is not the only place a kind is named: a new kind is also
 /// added to the protocol's `CLIENT_KINDS` or `MOCK_ONLY_KINDS` and its
-/// `target_of`, to `route_for`, `sends_unrouted` and `NO_PROBE_ROUTES`
+/// `target_of`, to `route_for`, `may_send` and `NO_PROBE_ROUTES`
 /// (`routes.rs`), to `kind_needs_account` (`daemon.rs`), to `admit_realm`
 /// (here), to the run arms and apply's vocabulary (`kinds.rs`), and to the
 /// store's `Endpoint::from_job`.
