@@ -1270,7 +1270,7 @@ impl ChokePoint {
 /// and when a 2xx's body did not arrive (no answer, as `Network` is); the
 /// verdict's block and Cloudflare 5xx (C129); what the `Retry-After`
 /// carried; and the longest restriction its report shows.
-fn heard_of(
+pub(crate) fn heard_of(
     result: &Result<(http::StatusCode, Result<String, String>), String>,
     verdict: Option<Verdict>,
     retry_after: &RetryAfter,
@@ -1291,7 +1291,7 @@ fn heard_of(
 
 /// The longest restriction a parsed report shows, in seconds; `None` for
 /// a report that did not parse.
-fn restricted_of(policy: &Result<Policy, PolicyParseError>) -> Option<u64> {
+pub(crate) fn restricted_of(policy: &Result<Policy, PolicyParseError>) -> Option<u64> {
     policy
         .as_ref()
         .ok()?

@@ -318,7 +318,17 @@ pub struct Verdict {
 
 impl Verdict {
     pub fn of(status: u16, headers: &Value, body: Option<&str>) -> Verdict {
-        let shape = body.map_or(BlockShape::Unclassified, BlockShape::of);
+        Verdict::judged(
+            status,
+            headers,
+            body.map_or(BlockShape::Unclassified, BlockShape::of),
+        )
+    }
+
+    /// The verdict from the body's shape, read once: what [`Verdict::of`]
+    /// judges once it has read the body, and what a reader of the journal,
+    /// which keeps the shape and never the body, judges by.
+    pub fn judged(status: u16, headers: &Value, shape: BlockShape) -> Verdict {
         let has = |name: &str| headers.get(name).is_some();
         let block = (400..500).contains(&status)
             && (has("cf-mitigated")

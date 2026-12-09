@@ -248,7 +248,7 @@ impl Heard {
 
     /// The first length of a closure this answer makes: what it asked,
     /// plus the floor, at most the cap.
-    fn first_secs(&self) -> u64 {
+    pub(crate) fn first_secs(&self) -> u64 {
         self.asked
             .saturating_add(FLOOR.as_secs())
             .min(CAP.as_secs())

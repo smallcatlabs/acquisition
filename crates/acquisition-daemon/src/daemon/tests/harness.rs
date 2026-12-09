@@ -760,7 +760,7 @@ pub(super) fn finish_harness_over(
 /// stands again as long from the start; any other, to its end on file.
 pub(super) struct OnFile {
     pub(super) scope: Option<HashSet<String>>,
-    pub(super) kind: &'static str,
+    pub(super) kind: crate::ladder::Kind,
     pub(super) at_ms: u64,
     pub(super) ms: u64,
 }
@@ -861,10 +861,11 @@ pub(super) fn full_hold_ms() -> u64 {
 }
 
 /// C216: a closure's first length, in milliseconds, for an answer that
-/// asked `asked` seconds: what it asked plus a minute, at most an hour.
+/// asked `asked` seconds: what it asked plus a minute, at most an hour,
+/// bounded in seconds by the ladder's own reading before it is counted in
+/// milliseconds.
 pub(super) fn closure_ms(asked: u64) -> u64 {
-    (asked * 1000 + crate::ladder::FLOOR.as_millis() as u64)
-        .min(crate::ladder::CAP.as_millis() as u64)
+    crate::ladder::Heard::of(Some(429), false, false, Some(asked), None).first_secs() * 1000
 }
 
 /// The rest of the wire contract the register walk (TESTING-NOTES,
@@ -926,7 +927,10 @@ fn probe_exempt(route: &str) -> bool {
 }
 
 /// The pacing invariant, derived from C19 and C216's words rather than
-/// from the code. A send is held only by what an earlier answer asked:
+/// from the code, but for what an answer was and what a trial's answer
+/// does, which it reads by the ladder's own functions on the journal's
+/// facts ([`heard_of_line`], `step`): a looser copy accepted what the
+/// daemon refuses. A send is held only by what an earlier answer asked:
 ///
 /// - C19: after a counted response that came back without rate headers
 ///   (an origin 503, N35), or a counted send lost in transport with no
@@ -960,16 +964,16 @@ fn probe_exempt(route: &str) -> bool {
 fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFile]) {
     /// One closure the journal shows: its scope (`None`, every route),
     /// its kind, when it was made or last closed again, and its length.
+    use crate::ladder::Kind;
     struct Shut {
         scope: Option<HashSet<String>>,
-        kind: &'static str,
+        kind: Kind,
         at: u64,
         ms: u64,
     }
     let over = |shut: &Shut, route: &str| shut.scope.as_ref().is_none_or(|s| s.contains(route));
     let pad = full_hold_ms();
-    let cap_ms = 3_600_000;
-    let floor_ms = 60_000;
+    let cap_ms = crate::ladder::CAP.as_millis() as u64;
     let mut last_on_route: HashMap<String, &Value> = HashMap::new();
     let mut longest_period_ms: HashMap<String, u64> = HashMap::new();
     let mut policy_of: HashMap<String, String> = HashMap::new();
@@ -1006,7 +1010,7 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
         for &k in &trial_of {
             assert!(
                 at >= shut[k].at + shut[k].ms,
-                "C216: the trial on {route} of a {} closure went {} ms after it closed for {} ms: {send}",
+                "C216: the trial on {route} of a {:?} closure went {} ms after it closed for {} ms: {send}",
                 shut[k].kind,
                 at - shut[k].at,
                 shut[k].ms
@@ -1049,9 +1053,7 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
         }
         // Window periods and the policy's name from every
         // `X-Rate-Limit-<rule>` header seen on the route:
-        // "hits:period:restriction" triplets, comma-separated; and the
-        // longest restriction its state reports.
-        let mut restricted = 0;
+        // "hits:period:restriction" triplets, comma-separated.
         if let Some(rate) = send["rate"].as_object() {
             for (key, value) in rate {
                 if key == "x-rate-limit-policy" {
@@ -1060,64 +1062,38 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
                     }
                     continue;
                 }
-                if !key.starts_with("x-rate-limit-") || key == "x-rate-limit-rules" {
+                if !key.starts_with("x-rate-limit-")
+                    || key == "x-rate-limit-rules"
+                    || key.ends_with("-state")
+                {
                     continue;
                 }
                 for triplet in value.as_str().unwrap_or("").split(',') {
-                    let field = |n| {
-                        triplet
-                            .split(':')
-                            .nth(n)
-                            .and_then(|p| p.parse::<u64>().ok())
-                    };
-                    if key.ends_with("-state") {
-                        restricted = restricted.max(field(2).unwrap_or(0));
-                    } else if let Some(period) = field(1) {
+                    if let Some(period) = triplet
+                        .split(':')
+                        .nth(1)
+                        .and_then(|p| p.parse::<u64>().ok())
+                    {
                         let slot = longest_period_ms.entry(route.clone()).or_default();
                         *slot = (*slot).max(period * 1000);
                     }
                 }
             }
         }
-        // What the ladder heard, from the ruling's words.
-        let status = send["status"].as_u64();
-        let policy_named = send["rate"]["x-rate-limit-policy"].is_string();
-        let class = |range: std::ops::Range<u64>| status.is_some_and(|s| range.contains(&s));
-        let block = class(400..500)
-            && (send["headers"]["cf-mitigated"].is_string()
-                || (!policy_named && (send["shape"] == "cloudflare" || status == Some(429))));
-        let cloudflare_5xx = class(500..600)
-            && (status.is_some_and(|s| (520..=527).contains(&s) || s == 530)
-                || (!policy_named && send["shape"] == "cloudflare"));
-        let nothing = status.is_none();
-        let own = !nothing && !block && !cloudflare_5xx;
-        let limited = (own && status == Some(429)) || restricted > 0;
-        let ok = own && class(200..300);
-        let failed = nothing
-            || (!block && class(500..600))
-            || (own && class(400..500) && !matches!(status, Some(401 | 429)));
-        let asked = send["rate"]["retry-after"]
-            .as_str()
-            .and_then(|raw| raw.trim().parse::<u64>().ok())
-            .unwrap_or(0)
-            .max(restricted);
-        let first_ms = (asked * 1000 + floor_ms).min(cap_ms);
+        // What the ladder heard, by its own functions on the line's facts.
+        let heard = heard_of_line(send);
+        let first_ms = heard.first_secs() * 1000;
         // The trial's answer, by the table.
         let mut ended = Vec::new();
         for &k in &trial_of {
-            let (ends, same) = match shut[k].kind {
-                "block" => (own, block),
-                "limited" => (ok && !limited, limited),
-                _ => (ok, failed && !nothing),
-            };
             let from = shut[k].at;
-            if same {
-                shut[k].ms = first_ms.max(shut[k].ms * 2).min(cap_ms);
-                shut[k].at = at;
-            } else if ends {
-                ended.push(k);
-            } else {
-                shut[k].at = at;
+            match crate::ladder::step(shut[k].kind, &heard) {
+                crate::ladder::Step::Twice => {
+                    shut[k].ms = first_ms.max(shut[k].ms * 2).min(cap_ms);
+                    shut[k].at = at;
+                }
+                crate::ladder::Step::End => ended.push(k),
+                crate::ladder::Step::Again => shut[k].at = at,
             }
             spans.push((shut[k].scope.clone(), from, at));
         }
@@ -1139,20 +1115,20 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
             .get(&route)
             .cloned()
             .unwrap_or_else(|| route.clone());
-        let run = if failed {
+        let run = if heard.failed {
             let run = runs.entry((pid, lane_key)).or_default();
             *run += 1;
             *run
         } else {
-            if own {
+            if heard.own {
                 runs.remove(&(pid, lane_key));
             }
             0
         };
         for (kind, made, scope) in [
-            ("block", block, None),
-            ("limited", limited, Some(lane.clone())),
-            ("run", run >= 5, Some(lane)),
+            (Kind::Block, heard.block, None),
+            (Kind::Limited, heard.limited, Some(lane.clone())),
+            (Kind::Run, run >= crate::ladder::RUN_TO_CLOSE, Some(lane)),
         ] {
             if made && !shut.iter().any(|s| s.kind == kind && over(s, &route)) {
                 shut.push(Shut {
@@ -1165,6 +1141,187 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
         }
         last_on_route.insert(route, send);
     }
+}
+
+/// What the ladder heard of the send a journal line records, by the
+/// production functions on the facts the line keeps (`Verdict::judged`,
+/// `heard_of`, `retry_after_from_headers`, `restricted_of`), never by a
+/// copy of their rules: the status that landed; the verdict on a landed
+/// non-2xx, from its headers and its body's shape; its `Retry-After`;
+/// the restriction its report shows. A 2xx line that is not `ok` and
+/// names no error is a body that did not arrive, which the ladder hears
+/// as no answer: the choke point writes no other such line (a 2xx it
+/// read whole is `ok`, or names its protocol failure).
+fn heard_of_line(send: &Value) -> crate::ladder::Heard {
+    use crate::rails::{BlockShape, Verdict};
+    let header_map = |value: &Value| {
+        let mut map = http::HeaderMap::new();
+        for (name, value) in value.as_object().into_iter().flatten() {
+            if let (Ok(name), Some(Ok(value))) = (
+                http::HeaderName::from_bytes(name.as_bytes()),
+                value.as_str().map(http::HeaderValue::from_str),
+            ) {
+                map.append(name, value);
+            }
+        }
+        map
+    };
+    let rate = header_map(&send["rate"]);
+    let landed = send["status"]
+        .as_u64()
+        .map(|status| http::StatusCode::from_u16(status as u16).expect("a journal status"));
+    let result = match landed {
+        Some(status) => {
+            let unread = status.is_success() && send["ok"] == false && send["error"].is_null();
+            Ok((
+                status,
+                if unread {
+                    Err(String::new())
+                } else {
+                    Ok(String::new())
+                },
+            ))
+        }
+        None => Err(String::new()),
+    };
+    // A line that names no shape read no body, which `Verdict::of`
+    // judges unclassified (a report a test records by hand).
+    let verdict = landed.filter(|status| !status.is_success()).map(|status| {
+        let shape = [BlockShape::Cloudflare, BlockShape::Origin]
+            .into_iter()
+            .find(|shape| send["shape"] == shape.as_str())
+            .unwrap_or(BlockShape::Unclassified);
+        Verdict::judged(status.as_u16(), &send["headers"], shape)
+    });
+    crate::ratelimit::heard_of(
+        &result,
+        verdict,
+        &crate::ratelimit::retry_after_from_headers(&rate),
+        crate::ratelimit::restricted_of(&crate::ratelimit::Policy::from_headers(&rate)),
+    )
+}
+
+/// The pacing oracle reads an answer by the facts the production verdict
+/// reads (`heard_of_line`), so it accepts the send the daemon prescribes
+/// and refuses one sent sooner. Each pair: the journal it must accept,
+/// and, sent sooner than the ladder allows, the one it must refuse.
+///
+/// - A 403 whose page carries Cloudflare's marker and that names its auth
+///   error (`WWW-Authenticate`), with no policy header and no
+///   `cf-mitigated`, is GGG's own (C129, what a block is): it closes no
+///   route, and a send on another goes at once.
+/// - A landed 2xx whose body did not arrive is no answer (C216): the
+///   trial it was closes its closure again as long.
+/// - A `Retry-After` past any number of milliseconds closes for the cap,
+///   bounded in seconds before it is counted.
+#[test]
+fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
+    let line = |at_s: u64, route: &str, status: Option<u16>, extra: Value| {
+        let mut line = json!({
+            "ts": format!(
+                "2000-01-01T{:02}:{:02}:{:02}.000Z",
+                at_s / 3600,
+                at_s / 60 % 60,
+                at_s % 60
+            ),
+            "pid": 1,
+            "method": "GET",
+            "route": route,
+            "status": status,
+            "error": null,
+            "ok": status.is_some_and(|s| (200..300).contains(&s)),
+            "counted": true,
+            "rate": { "x-rate-limit-policy": "p" },
+            "wait_ms": 0,
+        });
+        for (key, value) in extra.as_object().unwrap() {
+            line[key] = value.clone();
+        }
+        line
+    };
+    let ggg_429 = |retry_after: &str| {
+        line(
+            0,
+            "fetch",
+            Some(429),
+            json!({
+                "rate": { "x-rate-limit-policy": "p", "retry-after": retry_after },
+                "headers": { "x-rate-limit-policy": "p", "retry-after": retry_after },
+                "shape": "unclassified",
+            }),
+        )
+    };
+    let auth_403 = |www_authenticate: bool| {
+        let mut headers = json!({ "content-type": "text/html" });
+        if www_authenticate {
+            headers["www-authenticate"] = json!("Bearer error=\"invalid_token\"");
+        }
+        line(
+            0,
+            "fetch",
+            Some(403),
+            json!({ "rate": {}, "headers": headers, "shape": "cloudflare", "ok": false }),
+        )
+    };
+    let unread_2xx = line(60, "fetch", Some(200), json!({ "ok": false }));
+    let rows: Vec<(&str, Vec<Value>, bool)> = vec![
+        (
+            "GGG's own 403 closes no route",
+            vec![auth_403(true), line(1, "other", Some(200), json!({}))],
+            true,
+        ),
+        (
+            "Cloudflare's 403 closes every route",
+            vec![auth_403(false), line(1, "other", Some(200), json!({}))],
+            false,
+        ),
+        (
+            "a 2xx whose body did not arrive closes its trial's closure again",
+            vec![
+                ggg_429("0"),
+                unread_2xx.clone(),
+                line(120, "fetch", Some(200), json!({ "wait_ms": 59_000 })),
+            ],
+            true,
+        ),
+        (
+            "a send before the closure stood again its length",
+            vec![
+                ggg_429("0"),
+                unread_2xx,
+                line(61, "fetch", Some(200), json!({})),
+            ],
+            false,
+        ),
+        (
+            "an over-large Retry-After closes for the cap",
+            vec![
+                ggg_429("18446744073709551615"),
+                line(3600, "fetch", Some(200), json!({ "wait_ms": 3_600_000 })),
+            ],
+            true,
+        ),
+        (
+            "a send before the cap",
+            vec![
+                ggg_429("18446744073709551615"),
+                line(60, "fetch", Some(200), json!({})),
+            ],
+            false,
+        ),
+    ];
+    let misread: Vec<String> = rows
+        .into_iter()
+        .filter_map(|(case, journal, accepts)| {
+            let read =
+                std::panic::catch_unwind(|| assert_pacing_follows_responses(&journal, true, &[]));
+            (read.is_ok() != accepts).then(|| {
+                let verb = if accepts { "refused" } else { "accepted" };
+                format!("{verb}: {case}")
+            })
+        })
+        .collect();
+    assert!(misread.is_empty(), "{misread:#?}");
 }
 
 /// A journal line's `ts` (`2000-01-01T00:01:00.000Z`) as milliseconds

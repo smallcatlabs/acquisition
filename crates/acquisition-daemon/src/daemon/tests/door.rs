@@ -542,11 +542,8 @@ fn on_file(path: &std::path::Path, wall: std::time::SystemTime) -> Vec<OnFile> {
             let until_ms = closure["until"].as_u64().unwrap_or(0) * 1000;
             OnFile {
                 scope: (!routes.is_empty()).then_some(routes),
-                kind: match closure["kind"].as_str() {
-                    Some("block") => "block",
-                    Some("limited") => "limited",
-                    _ => "run",
-                },
+                kind: serde_json::from_value(closure["kind"].clone())
+                    .unwrap_or_else(|_| panic!("a closure's kind on file: {closure}")),
                 at_ms: if closure["trial_out"] == true {
                     start_ms
                 } else {
