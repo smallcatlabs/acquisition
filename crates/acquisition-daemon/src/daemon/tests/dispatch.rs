@@ -3005,40 +3005,60 @@ fn c165_a_job_behind_a_probe_whose_grant_was_rejected_fails_not_logged_in() {
     });
 }
 
-/// C165: a job whose token refresh GGG's origin answers 503, no page of
-/// Cloudflare's, is `not_retried`, as a GET's 503 is: nothing offered
-/// sends the refresh again; a person looks first.
+/// C165: a job whose token refresh is answered 503 takes the kind a GET's
+/// 503 takes, decided by the choke point's verdict (C129, what a block
+/// is): GGG's own 503 is `not_retried`, nothing offered sends the refresh
+/// again and a person looks first; a 503 whose page is Cloudflare's, no
+/// policy header, is Cloudflare unable to reach GGG, `upstream`, in words
+/// that quote none of its page.
 #[test]
-fn c165_a_refresh_answered_503_fails_its_job_not_retried() {
-    let clock = Arc::new(ParkingClock::new());
-    let sessions = Sessions::with(AuthSession {
-        access_token: Some("at-expired".into()),
-        access_expires_at: Some(clock.wall()),
-        refresh_token: Some("rt-old".into()),
-        username: Some("test-user".into()),
-        keyring: "ok".into(),
-        ..AuthSession::of(TEST_ID)
-    });
-    Door::open(
-        Server::Script(vec![token_answer(
-            "503 Service Unavailable",
+fn c165_a_refresh_answered_503_fails_its_job_by_the_verdict() {
+    let cloudflare_page = "<html><head><title>503 Service Unavailable</title></head><body><p>Cloudflare could not reach the origin.</p><p>Ray ID: 8a1f2c3d4e5f6a7b</p></body></html>";
+    for (case, headers, body, want) in [
+        (
+            "GGG's own 503",
             TOKEN_HEADERS,
-            Some(r#"{"error":"temporarily_unavailable"}"#),
-        )]),
-        clock,
-        Arc::new(RecordingCredentialStore::default()),
-    )
-    .sessions(sessions)
-    .run(|mut door| async move {
-        let id = door.submit("whoami", Some(TEST_ID)).await;
-        let (job, outcome) = door.await_terminal(id).await;
-        assert_eq!(job.state, JobState::Failed, "{outcome:?}");
-        let Outcome::Failure { kind, error, .. } = &outcome else {
-            panic!("{outcome:?}")
-        };
-        assert_eq!(*kind, Some(FailureKind::NotRetried), "{error}");
-        door.finish().await;
-    });
+            r#"{"error":"temporarily_unavailable"}"#,
+            FailureKind::NotRetried,
+        ),
+        (
+            "Cloudflare's page on a 503",
+            "",
+            cloudflare_page,
+            FailureKind::Upstream,
+        ),
+    ] {
+        let clock = Arc::new(ParkingClock::new());
+        let sessions = Sessions::with(AuthSession {
+            access_token: Some("at-expired".into()),
+            access_expires_at: Some(clock.wall()),
+            refresh_token: Some("rt-old".into()),
+            username: Some("test-user".into()),
+            keyring: "ok".into(),
+            ..AuthSession::of(TEST_ID)
+        });
+        Door::open(
+            Server::Script(vec![token_answer(
+                "503 Service Unavailable",
+                headers,
+                Some(body),
+            )]),
+            clock,
+            Arc::new(RecordingCredentialStore::default()),
+        )
+        .sessions(sessions)
+        .run(|mut door| async move {
+            let id = door.submit("whoami", Some(TEST_ID)).await;
+            let (job, outcome) = door.await_terminal(id).await;
+            assert_eq!(job.state, JobState::Failed, "{case}: {outcome:?}");
+            let Outcome::Failure { kind, error, .. } = &outcome else {
+                panic!("{case}: {outcome:?}")
+            };
+            assert_eq!(*kind, Some(want), "{case}: {error}");
+            assert!(!error.contains("Ray ID"), "{case}: {error}");
+            door.finish().await;
+        });
+    }
 }
 
 /// C165: a job whose token refresh GGG answers with its own

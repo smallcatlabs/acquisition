@@ -128,6 +128,10 @@ pub struct TokenError {
     /// status says nothing about the grant, and its answer closed every
     /// route (C216).
     pub blocked: bool,
+    /// C129: Cloudflare answered for an origin it could not reach (the
+    /// verdict's `unreachable`): no answer of GGG's own, which no status
+    /// alone can tell from GGG's own 5xx.
+    pub unreachable: bool,
     /// C25: the choke point refused the request under a halt (the rails'
     /// trip, the ceiling or the exit); nothing was sent.
     pub halted: bool,
@@ -150,6 +154,7 @@ impl TokenError {
         TokenError {
             status: None,
             blocked: false,
+            unreachable: false,
             halted: false,
             cancelled: false,
             message,
@@ -169,18 +174,22 @@ impl TokenError {
     }
 
     /// C165: the failure kind of a job this refresh ends, from its own
-    /// answer: a rejected grant (a 403 among them) is `not_logged_in`, a
-    /// login the way on; a block `blocked`, its job never sent again
-    /// (invariant 3); GGG's 429, never a block's, `rate_limited`; a 503
-    /// with no Cloudflare signature `not_retried`, as a GET's is; anything
-    /// else the provider not answering, `upstream`. A halt turns the job
-    /// away instead (C25), and fails nothing.
+    /// answer, decided by the choke point's verdict as a GET's is: a
+    /// rejected grant (a 403 among them) is `not_logged_in`, a login the
+    /// way on; a block `blocked`, its job never sent again (invariant 3);
+    /// Cloudflare unable to reach GGG `upstream`, whatever its status;
+    /// GGG's 429, never a block's, `rate_limited`; GGG's own 503
+    /// `not_retried`; anything else the provider not answering,
+    /// `upstream`. A halt turns the job away instead (C25), and fails
+    /// nothing.
     pub fn failure(&self) -> acquisition_protocol::job::FailureKind {
         use acquisition_protocol::job::FailureKind;
         if self.is_rejected_grant() {
             FailureKind::NotLoggedIn
         } else if self.blocked {
             FailureKind::Blocked
+        } else if self.unreachable {
+            FailureKind::Upstream
         } else {
             match self.status {
                 Some(429) => FailureKind::RateLimited,
@@ -308,6 +317,7 @@ async fn token_request(
         return Err(TokenError {
             status: Some(status.as_u16()),
             blocked: true,
+            unreachable: false,
             halted: false,
             cancelled: false,
             message: format!(
@@ -334,6 +344,7 @@ async fn token_request(
         return Err(TokenError {
             status: Some(status.as_u16()),
             blocked: false,
+            unreachable: true,
             halted: false,
             cancelled: false,
             message,
@@ -357,6 +368,7 @@ async fn token_request(
         return Err(TokenError {
             status: Some(status.as_u16()),
             blocked: false,
+            unreachable: false,
             halted: false,
             cancelled: false,
             message: format!("token endpoint returned {status} ({rate}): {code}"),
@@ -376,6 +388,7 @@ async fn token_request(
     let refused = |words: String| TokenError {
         status: Some(status.as_u16()),
         blocked: false,
+        unreachable: false,
         halted: false,
         cancelled: false,
         message: match &response.protocol {
