@@ -1291,3 +1291,44 @@ that costs. The answer side was already two events (`WriteFile`, then
    (a) a run one count early; (b) the closure again at its rung, an hour at
    the cap, for nothing sent; (c) a job failed that GGG never saw, never
    sent again; the user resubmits it.
+
+## 24. Round 3e: the ruled form, 3c's file with 3d's split start
+
+The owner ruled the "trial only" form (#507, `lanes-design.md`, ruling 11).
+Section 21 checked it with the start step as one transition, the fault
+section 23 mended for 3b alone. `R3e.tla` is `R3d.tla` (the start split into
+`Admit`, `Row` and `Wire`, each a crash point; admission serialized) with
+3c's four changes: the record is written only for a send that is a trial,
+`NoAns` is 0, a start closes no lane by its run, and the run starts at 0 in
+every lifetime. `MCR3e.tla`, `gen3e.py`; `MOD=MCR3e ./run3.sh <name>`. Not
+carried over: 3c's counter of HEADs a lane a lifetime, and the P-cost counts,
+which stand as section 21 gives them (the start step one transition).
+
+| Config | Bounds | Result | Distinct states |
+| --- | --- | --- | --- |
+| `r3e_prec_c1` | two lanes, one crash | `PRec`, `NoPlainRec` hold | 5,306,646 |
+| `r3e_prec_c2_one` | one lane, two crashes | hold | 20,865 |
+| `r3e_q4_c2_one` | as 3d | `FailedPerLane`, `WireR1`, `C26Bound`, `BlockedNeverSentAgain`, `SentOnlyRunning`, `TerminalStays` hold | 1,085,851 |
+| `r3e_q4_c1_small` | as 3d | all hold | 9,506,395 |
+| `r3e_live_one`, `_jobs2`, `_two` | as 3d | `Served` holds | 18,415; 24,468; 223,472 |
+| `r3e_loop_c1` | one lane, one crash | `LoopBound` **violated**, as 3c's, `traces/r3e_loop_c1.trace` | |
+| `r3e_w_runclose` | no crash | reached: within a lifetime a run still closes its lane | |
+| `r3e_w_trialnowire` | (b) a trial on file, never on the wire, a crash | reached, `traces/r3e_w_trialnowire.trace` | |
+| `r3e_w_rownowire` | (c) a row running, the request never left, a crash | reached, `traces/r3e_w_rownowire.trace` | |
+| `r3e_w_lostrow` | a 2xx read, the daemon down before its done row | reached | |
+| `r3e_w_cleanmark` | a record at a clean exit, two lanes | unreachable | 1,070,049 |
+| `r3e_il_prec_c0` | `Interleave = TRUE`, no crash | `PRec` **violated**, `traces/r3e_il_prec_c0.trace` | |
+
+1. Every property that held in 3c holds with the step split, and
+   `LoopBound` fails as it did there: the ladder bounds a lane's sends with
+   no answer read within a lifetime only.
+2. `NoPlainRec`: the file never holds a record for a send that is no trial.
+   Section 23's (a), a record on file for a plain send that never left, does
+   not exist in this form; (b) and (c) are reached and cost what section 23
+   says. A crash inside a plain send's start before the row leaves nothing
+   on disk, and the job is still waiting at the next start.
+3. The guard of section 23 is needed here too: with other lanes' answers
+   read between the check and the wire, `PRec` breaks with no crash.
+4. The state counts are smaller than 3d's and 3c's. By the session's
+   reading, not checked: the run and the plain records no longer cross a
+   restart, and 3c carried the HEAD counter.

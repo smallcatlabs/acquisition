@@ -39,6 +39,9 @@ as its send starts. No stop needs an undo or a person.
      full until one period after that report, in place of the
      padding: "i agree with the middle rule". No fallback is
      built; `tools/bucket-probe.py` asks GGG again.
+  11. 2026-12-09, #507: the file holds a closure's trial alone, in
+     place of every send and each lane's run: "yes, take the smaller
+     form".
 - Held: invariants 4 and 5; C24, C26, C32, C128, C130, C205, C169;
   `Verdict::of` (what a block is).
 - Evidence: N2, N4, N48, N62. Each event's cost (ruling 9) and each
@@ -83,13 +86,15 @@ as its send starts. No stop needs an undo or a person.
    Any other, or none, closes it again at its rung. At the cap, its
    work no longer keeps the daemon up (C3).
 
-   One file holds the closures, each lane's run and each lane's send
-   out, with the closures it is the trial of. The check of closures,
-   the send written out, the row written running and the send's start
-   are one step no answer enters, the file first. An
-   answer's changes and its send no longer out are one write, synced
-   before the job's row that follows and before any later send. An
-   end is wall-clock time, at most the cap from now.
+   One file holds the closures, each saying whether its trial is
+   out, and nothing else: a lane's run is in memory and starts at
+   none in each lifetime. The check of closures, a trial written out,
+   the row written running and the send's start are one step no
+   answer enters, the file first; a send that is no trial writes no
+   file. An answer's changes to the closures, its trial no longer out
+   among them, are one write, synced before the job's row that
+   follows and before any later send. An end is wall-clock time, at
+   most the cap from now.
 
    | Answer | Scope | Ended by |
    | --- | --- | --- |
@@ -108,9 +113,9 @@ as its send starts. No stop needs an undo or a person.
    waiting, its place and its re-sends unspent.
 
    **A crash is an answer of nothing.** At a start, a row found
-   running fails and is never sent again. Each send the file holds
-   out is one answer of nothing on its lane's run, and a closure it
-   was the trial of stands again at its rung, from then.
+   running fails and is never sent again, and a closure whose trial
+   the file holds out stands again at its rung, from then. Nothing
+   else is counted.
 6. **The token at send.** A token with no more life than a send's
    deadline is refreshed first, its job waiting. A 401 clears the token it was sent
    with, never a newer one, and fails its job (C87).
@@ -164,6 +169,9 @@ A live run follows step 2.
 - A table of declared limits.
 - Where a closure of every lane is filed (#457).
 - A job that sends nothing: its states stand.
+- A lane's run or its sends kept on file (#507): not until something
+  restarts the daemon by itself, its idle exit is much shorter than
+  an hour, or a frontend sends failed work again by itself.
 
 ## Rules
 
