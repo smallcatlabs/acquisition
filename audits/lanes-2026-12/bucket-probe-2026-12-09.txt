@@ -1,0 +1,140 @@
+A count is beside the least and the most each reading allows from this journal's own requests.
+Below the least: the reading is refuted if the requests arrived when this says they did.
+Above the most: a hit this journal does not hold, or a reading that lets hits go too soon.
+
+character-list-request-limit, account rule, 2 per 10 s: 6 reports
+     time  method  status  count      floor 5     sliding        up 5
+     38.2    HEAD     204      0       0-2 ok      0-2 ok      0-2 ok
+     38.4     GET     200      1       1-2 ok      1-2 ok      1-2 ok
+    305.1     GET     200      1         1 ok        1 ok        1 ok
+    356.1     GET     200      1         1 ok        1 ok        1 ok
+    372.1     GET     200      1         1 ok        1 ok        1 ok
+    383.4     GET     200      1         1 ok        1 ok       2 LOW
+     floor 5: 6 explained, 0 below, 0 above: explains every report
+     sliding: 6 explained, 0 below, 0 above: explains every report
+        up 5: 5 explained, 1 below, 0 above: REFUTED
+
+character-list-request-limit, account rule, 5 per 300 s: 6 reports
+     time  method  status  count     floor 60     floor 5     sliding       up 60        up 5
+     38.2    HEAD     204      0       0-2 ok      0-2 ok      0-2 ok      0-2 ok      0-2 ok
+     38.4     GET     200      1       1-2 ok      1-2 ok      1-2 ok      1-2 ok      1-2 ok
+    305.1     GET     200      1         1 ok     2-3 LOW     2-3 LOW     2-3 LOW     2-3 LOW
+    356.1     GET     200      2         2 ok        2 ok        2 ok     3-4 LOW        2 ok
+    372.1     GET     200      3         3 ok        3 ok        3 ok        3 ok        3 ok
+    383.4     GET     200      4         4 ok        4 ok        4 ok        4 ok        4 ok
+    floor 60: 6 explained, 0 below, 0 above: explains every report
+     floor 5: 5 explained, 1 below, 0 above: REFUTED
+     sliding: 5 explained, 1 below, 0 above: REFUTED
+       up 60: 4 explained, 2 below, 0 above: REFUTED
+        up 5: 5 explained, 1 below, 0 above: REFUTED
+
+character-request-limit, account rule, 5 per 10 s: 7 reports
+     time  method  status  count      floor 5     sliding        up 5
+     44.1    HEAD     204      0       0-2 ok      0-2 ok      0-2 ok
+     44.1     GET     200      1       1-2 ok      1-2 ok      1-2 ok
+    152.1     GET     200      1         1 ok        1 ok        1 ok
+    160.5     GET     200      1         1 ok       2 LOW       2 LOW
+    163.4     GET     200      2         2 ok        2 ok       3 LOW
+    304.1     GET     200      1         1 ok        1 ok        1 ok
+    355.1     GET     200      1         1 ok        1 ok        1 ok
+     floor 5: 7 explained, 0 below, 0 above: explains every report
+     sliding: 6 explained, 1 below, 0 above: REFUTED
+        up 5: 5 explained, 2 below, 0 above: REFUTED
+
+character-request-limit, account rule, 30 per 300 s: 7 reports
+     time  method  status  count     floor 60     floor 5     sliding       up 60        up 5
+     44.1    HEAD     204      0       0-2 ok      0-2 ok      0-2 ok      0-2 ok      0-2 ok
+     44.1     GET     200      1       1-2 ok      1-2 ok      1-2 ok      1-2 ok      1-2 ok
+    152.1     GET     200      2       2-3 ok      2-3 ok      2-3 ok      2-3 ok      2-3 ok
+    160.5     GET     200      3       3-4 ok      3-4 ok      3-4 ok      3-4 ok      3-4 ok
+    163.4     GET     200      4       4-5 ok      4-5 ok      4-5 ok      4-5 ok      4-5 ok
+    304.1     GET     200      4         4 ok     5-6 LOW     5-6 LOW     5-6 LOW     5-6 LOW
+    355.1     GET     200      5         5 ok        5 ok        5 ok     6-7 LOW        5 ok
+    floor 60: 7 explained, 0 below, 0 above: explains every report
+     floor 5: 6 explained, 1 below, 0 above: REFUTED
+     sliding: 6 explained, 1 below, 0 above: REFUTED
+       up 60: 5 explained, 2 below, 0 above: REFUTED
+        up 5: 6 explained, 1 below, 0 above: REFUTED
+
+league-request-limit, account rule, 5 per 10 s: 6 reports
+     time  method  status  count      floor 5     sliding        up 5
+     40.1     GET     200      1         1 ok        1 ok        1 ok
+     63.1     GET     200      1         1 ok        1 ok        1 ok
+    114.1     GET     200      1         1 ok        1 ok        1 ok
+    172.1     GET     200      1         1 ok        1 ok        1 ok
+    180.5     GET     200      1         1 ok       2 LOW       2 LOW
+    183.4     GET     200      2         2 ok        2 ok       3 LOW
+     floor 5: 6 explained, 0 below, 0 above: explains every report
+     sliding: 5 explained, 1 below, 0 above: REFUTED
+        up 5: 4 explained, 2 below, 0 above: REFUTED
+
+league-request-limit, account rule, 10 per 60 s: 6 reports
+     time  method  status  count     floor 60     floor 5     sliding       up 60        up 5
+     40.1     GET     200      1         1 ok        1 ok        1 ok        1 ok        1 ok
+     63.1     GET     200      1         1 ok       2 LOW       2 LOW       2 LOW       2 LOW
+    114.1     GET     200      2         2 ok        2 ok        2 ok       3 LOW        2 ok
+    172.1     GET     200      1         1 ok        1 ok       2 LOW       3 LOW       2 LOW
+    180.5     GET     200      1         1 ok       2 LOW       2 LOW       2 LOW       2 LOW
+    183.4     GET     200      2         2 ok       3 LOW       3 LOW       3 LOW       3 LOW
+    floor 60: 6 explained, 0 below, 0 above: explains every report
+     floor 5: 3 explained, 3 below, 0 above: REFUTED
+     sliding: 2 explained, 4 below, 0 above: REFUTED
+       up 60: 1 explained, 5 below, 0 above: REFUTED
+        up 5: 2 explained, 4 below, 0 above: REFUTED
+
+stash-list-request-limit, account rule, 10 per 15 s: 7 reports
+     time  method  status  count      floor 5     sliding        up 5
+     42.1    HEAD     204      0       0-2 ok      0-2 ok      0-2 ok
+     42.2     GET     200      1       1-2 ok      1-2 ok      1-2 ok
+     64.1     GET     200      1         1 ok        1 ok        1 ok
+    115.1     GET     200      1         1 ok        1 ok        1 ok
+    192.1     GET     200      1         1 ok        1 ok        1 ok
+    205.5     GET     200      1         1 ok       2 LOW       2 LOW
+    208.4     GET     200      2         2 ok        2 ok       3 LOW
+     floor 5: 7 explained, 0 below, 0 above: explains every report
+     sliding: 6 explained, 1 below, 0 above: REFUTED
+        up 5: 5 explained, 2 below, 0 above: REFUTED
+
+stash-list-request-limit, account rule, 30 per 60 s: 7 reports
+     time  method  status  count     floor 60     floor 5     sliding       up 60        up 5
+     42.1    HEAD     204      0       0-2 ok      0-2 ok      0-2 ok      0-2 ok      0-2 ok
+     42.2     GET     200      1       1-2 ok      1-2 ok      1-2 ok      1-2 ok      1-2 ok
+     64.1     GET     200      1         1 ok     2-3 LOW     2-3 LOW     2-3 LOW     2-3 LOW
+    115.1     GET     200      2         2 ok        2 ok        2 ok     3-4 LOW        2 ok
+    192.1     GET     200      1         1 ok        1 ok        1 ok        1 ok        1 ok
+    205.5     GET     200      2         2 ok        2 ok        2 ok        2 ok        2 ok
+    208.4     GET     200      3         3 ok        3 ok        3 ok        3 ok        3 ok
+    floor 60: 7 explained, 0 below, 0 above: explains every report
+     floor 5: 6 explained, 1 below, 0 above: REFUTED
+     sliding: 6 explained, 1 below, 0 above: REFUTED
+       up 60: 5 explained, 2 below, 0 above: REFUTED
+        up 5: 6 explained, 1 below, 0 above: REFUTED
+
+stash-request-limit, account rule, 15 per 10 s: 7 reports
+     time  method  status  count      floor 5     sliding        up 5
+     46.1    HEAD     204      0       0-2 ok      0-2 ok      0-2 ok
+     46.2     GET     200      1       1-2 ok      1-2 ok      1-2 ok
+    132.1     GET     200      1         1 ok        1 ok        1 ok
+    140.5     GET     200      1         1 ok       2 LOW       2 LOW
+    143.4     GET     200      2         2 ok        2 ok       3 LOW
+    303.2     GET     200      1         1 ok        1 ok        1 ok
+    354.1     GET     200      1         1 ok        1 ok        1 ok
+     floor 5: 7 explained, 0 below, 0 above: explains every report
+     sliding: 6 explained, 1 below, 0 above: REFUTED
+        up 5: 5 explained, 2 below, 0 above: REFUTED
+
+stash-request-limit, account rule, 30 per 300 s: 7 reports
+     time  method  status  count     floor 60     floor 5     sliding       up 60        up 5
+     46.1    HEAD     204      0       0-2 ok      0-2 ok      0-2 ok      0-2 ok      0-2 ok
+     46.2     GET     200      1       1-2 ok      1-2 ok      1-2 ok      1-2 ok      1-2 ok
+    132.1     GET     200      2       2-3 ok      2-3 ok      2-3 ok      2-3 ok      2-3 ok
+    140.5     GET     200      3       3-4 ok      3-4 ok      3-4 ok      3-4 ok      3-4 ok
+    143.4     GET     200      4       4-5 ok      4-5 ok      4-5 ok      4-5 ok      4-5 ok
+    303.2     GET     200      4         4 ok     5-6 LOW     5-6 LOW     5-6 LOW     5-6 LOW
+    354.1     GET     200      5         5 ok        5 ok        5 ok     6-7 LOW        5 ok
+    floor 60: 7 explained, 0 below, 0 above: explains every report
+     floor 5: 6 explained, 1 below, 0 above: REFUTED
+     sliding: 6 explained, 1 below, 0 above: REFUTED
+       up 60: 5 explained, 2 below, 0 above: REFUTED
+        up 5: 6 explained, 1 below, 0 above: REFUTED
+

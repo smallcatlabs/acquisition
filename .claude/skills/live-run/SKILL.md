@@ -183,6 +183,40 @@ path: the world's `sends.jsonl` under the log directory; a driver's
 daemons write the run directory's `sends.jsonl` instead, under
 `ACQ_JOURNAL`): the probe line must report 0 hits on its policy.
 
+## The bucket probe (how long GGG counts a hit)
+
+```sh
+tools/bucket-probe.py run --tab <id> --character <name> [--league L]
+```
+
+Run it again when GGG may have changed how its windows count: a game
+update, a 429 the limiter did not predict, a policy header that names
+other windows. It sends 29 GETs over the five account policies in six
+minutes, timed against the UTC grid so that each window's reports can
+come from one reading alone (N62), and no window passes its limit
+under any of them. `plan` prints the schedule and the fullest each
+window gets, character-list's nearest at 4 of 5; `selftest` holds the reader and the driver; `read
+<sends.jsonl>` reads any journal, the owner's own included.
+
+Before: nothing else on the account for six minutes (the C++ app
+closed, no other `acq`), and `acq daemon stop`, since a login leaves a
+daemon up and the tool refuses to start beside one. The tab's id and
+the character's name come from stored reads, `acq tabs --type
+PremiumStash` and `acq store characters`; a request to find them would
+count, and the tool stops at a first report that holds more than its
+own hits. It sets the rails, runs the shared preflight, starts and
+stops its own daemon, and judges every journal line as it is written;
+a stop says why and sends nothing more. Rehearse with `run --mock`,
+which is the same path in a scratch world and names the mock's sliding
+windows.
+
+It prints one line per window naming the readings that explain every
+report, and writes `reading.txt`, `driver.tsv`, `sends.jsonl` and
+`provenance.json` under `runs/<date>-bucket-probe-<time>/`. The answer
+on 2026-12-09 was the bucket's start on every window. Another answer
+is a change to N62 and to whatever pacing rule rests on it, which is
+the owner's before any code.
+
 ## After
 
 - The row in `RUN-LEDGER.md`, written by the session from the driver's

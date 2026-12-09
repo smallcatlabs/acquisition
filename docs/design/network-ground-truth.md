@@ -248,7 +248,7 @@ than 2." The current client adds bucket + 1s
 (`TIMING_BUCKET_BUFFER_SECS`).
 The advice is GGG's word and stands as that. Real traffic since does
 not show the need for it (N62): no hit was counted for longer than its
-period. Whether the advice was a round margin or describes a case the
+period, in the journals or in a run timed to find one. Whether the advice was a round margin or describes a case the
 data did not meet is open, and is a question for GGG (N14).
 
 **N14. Bucket resolutions can only be learned by asking GGG support per
@@ -1141,10 +1141,12 @@ answer is C205.
 
 **N62. A hit is counted from the start of the bucket it arrived in, on
 a grid fixed to UTC, so it is never counted for longer than its
-window's period.** [OBSERVED — High for `stash-request-limit`'s 10 s
-window and `character-request-limit`'s 300 s window; open for
-`stash-request-limit`'s 300 s window; 11,616 distinct requests of the
-C++ app and the Rust daemon, 13 August to 8 December 2026] In a 10 s
+window's period.** [OBSERVED — High for both windows of the stash,
+stash-list, character and league policies and for character-list's
+300 s window; character-list's 10 s window is shown not to round up,
+and no more; 11,616 distinct requests of the C++ app and the Rust
+daemon, 13 August to 8 December 2026, and a run timed to tell the
+readings apart, 9 December 2026] In a 10 s
 window of 5 s buckets (N12) a hit is counted from the start of its
 bucket, a multiple of 5 s of UTC, until 10 s after that start: for
 between 5 and 10 s. In a 300 s window of 60 s buckets it is counted
@@ -1156,9 +1158,9 @@ several hundred reports at every grid, and an exact sliding window by
 about a hundred; both fail by reporting fewer hits than the reading
 requires, which no other client's traffic can explain. Six two-hour
 slices of one eleven-hour run each fix the same grid, and August
-agrees with November. The stash policy's 300 s window fits this
-reading and a sliding window alike: no request in the data fell where
-they differ. In the same data: a request answered 400 is counted
+agrees with November. In that data the stash policy's 300 s window
+fits this reading and a sliding window alike, no request having fallen
+where they differ; the run below separates them. In the same data: a request answered 400 is counted
 (N60's ninety each stepped the count); a HEAD on a stash route is not;
 two leagues' stash requests share one counter (N6); no answer was a
 429 or carried a restriction or a `Retry-After`; no report was above
@@ -1167,6 +1169,29 @@ reading a wait of one period after a hit's arrival is enough, and why
 two more seconds were not enough before the buckets were known is not
 known. Record: `audits/lanes-2026-12/rust/README.md` ("Replay") and
 `audits/lanes-2026-12/fit-check.txt`, at b888079e.
+
+A run timed against the grid (`tools/bucket-probe.py`; `RUN-LEDGER.md`,
+2026-12-09) put three requests on each window where the three readings
+part: one 2 s after a bucket's start, one 0.4 s after the bucket start
+a period later, one 3.3 s after that start. On every window of the
+five account policies the second report had dropped the first hit:
+8.4 s after it arrived in a 10 s window, 13.4 s in the 15 s window,
+22 s in a 60 s window and 257 s in a 300 s window, which neither a
+sliding window nor a round-up can report. So a window counts whole
+buckets: the 10 s window is the current 5 s bucket and the one before
+it, a 60 s window is the current UTC minute alone, and a 300 s window
+is the current minute and the four before it. The run shows the 60 s
+bucket of the 60 s and 300 s windows (a 5 s bucket is refuted there)
+and does not measure a short window's bucket: 5 s is the journals'
+finding on stash's 10 s window and GGG's word for the rest (N12).
+Character-list's 10 s window, with a limit of 2, takes two timed
+requests, which tell a round-up from the other two readings and no
+more. The four HEADs reported 0 and each first GET 1 (N24). One
+account, one day, 29 GETs and no 429; the sender's clock was within a
+millisecond of NTP, and each deciding request was 0.4 s past the
+instant this reading drops the hit and at least 1.5 s short of the
+instant a sliding window would. Record:
+`audits/lanes-2026-12/bucket-probe-2026-12-09.txt`.
 
 ## Open questions
 
