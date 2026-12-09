@@ -156,16 +156,22 @@ def alive(reading, b, period, a, t):
 
 # ---------------------------------------------------------------- read
 
-def parse_journal(path):
-    """One row per send: its time, method, status, route, policy, and {(rule, period): (count, limit)} or None."""
+def parse_journal(path, unread=None):
+    """One row per send: its time, method, status, route, policy, and {(rule, period): (count, limit)} or None.
+    `unread` takes the number of each whole line that is no object, or a send whose time cannot be read: a send
+    this reader cannot place. A last line with no end is one still being written, and is left for the next reading."""
     rows = []
-    for line in open(path, encoding="utf-8"):
+    for number, line in enumerate(open(path, encoding="utf-8"), 1):
+        if not line.endswith("\n"):
+            break
         try:
             j = json.loads(line)
             if "method" not in j:
                 continue
             ts = datetime.datetime.strptime(j["ts"], "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=datetime.timezone.utc).timestamp()
         except (ValueError, KeyError, TypeError):
+            if unread is not None:
+                unread.append(number)
             continue
         rate = {str(k).lower(): v for k, v in (j.get("rate") or {}).items()}
         policy, windows = rate.get("x-rate-limit-policy"), {}
@@ -205,7 +211,8 @@ def parse_driver(path):
 
 def read(journal, driver=None, uncertainty=1.0, out=sys.stdout, table=False):
     """Prints the reading; returns {(policy, account index, rule, period): {reading: (explained, below, above)}}."""
-    rows = parse_journal(journal)
+    lost = []
+    rows = parse_journal(journal, lost)
     spans = parse_driver(driver) if driver else {}
     route_policy = {r["route"]: r["policy"] for r in rows if r["policy"]}
     counters = {}  # (policy, the account its route names) -> rows in the journal's order
@@ -220,8 +227,10 @@ def read(journal, driver=None, uncertainty=1.0, out=sys.stdout, table=False):
         lo, bounded = (min(owners) - 0.002, True) if owners else (r["ts"] - uncertainty, False)
         account = r["route"].split("@", 1)[1] if "@" in r["route"] else ""
         counters.setdefault((policy, account), []).append(dict(r, lo=min(lo, r["ts"]), bounded=bounded))
+    said = f"{len(lost)} line{'s' if len(lost) != 1 else ''} of the journal could not be read (the first is line " \
+           f"{lost[0]}): a send there is in no count below" if lost else ""
     if not counters:
-        print("no report in this journal", file=out)
+        print("no report in this journal" + (f"\n{said}" if said else ""), file=out)
         return {}
     origin = math.floor(min(r["ts"] for rs in counters.values() for r in rs) / 60) * 60
     print("A count is beside the least and the most each reading allows from this journal's own requests.\n"
@@ -254,7 +263,8 @@ def read(journal, driver=None, uncertainty=1.0, out=sys.stdout, table=False):
                 first = bisect.bisect_left(stamps, r["lo"] - period - 61 - widest)
                 last = bisect.bisect_right(stamps, r["ts"] + widest)
                 for (reading, b), name in zip(readings, names):
-                    least, most = (0 if r["method"] == "HEAD" else 1), 1  # a HEAD may be counted (N39)
+                    # a HEAD may be counted (N39); whether a request answered 429 is, is not known
+                    least, most = (0 if r["method"] == "HEAD" or r["status"] == 429 else 1), 1
                     for q in rs[first:k] + rs[k + 1:last]:
                         if q["lo"] > r["ts"]:
                             continue  # it arrived after this report's request did
@@ -263,7 +273,7 @@ def read(journal, driver=None, uncertainty=1.0, out=sys.stdout, table=False):
                         if any(alive(reading, b, period, x, max(r["lo"], x)) for x in {q["lo"], late, min(max(q["lo"], r["lo"]), late)}):
                             most += 1
                         # The least: a counted request that surely arrived first, as early and as long before as the lines allow.
-                        if q["method"] != "HEAD" and q["windows"] and (rule, period) in q["windows"] \
+                        if q["method"] != "HEAD" and q["status"] != 429 and q["windows"] and (rule, period) in q["windows"] \
                                 and q["ts"] <= r["lo"] and alive(reading, b, period, q["lo"], r["ts"]):
                             least += 1
                     c = r["windows"][(rule, period)][0]
@@ -287,6 +297,8 @@ def read(journal, driver=None, uncertainty=1.0, out=sys.stdout, table=False):
     unread = sum(1 for r in rows if r["policy"] and r["windows"] is None)
     if unread:
         print(f"{unread} reports could not be taken apart and were read as requests that may have arrived", file=out)
+    if said:
+        print(said, file=out)
     return result
 
 
@@ -417,6 +429,24 @@ def cases():
     out.append(("a request is a sure hit only on a counter its answer reported",
                 [line(100.0, "stash", "GET", [1, 1], "a"), json.dumps(both)],
                 None, sliding_never_below(4)))
+    # A request answered 429 may not have been counted: this one reports the hit before it and no more.
+    out.append(("a 429 is no sure hit as the report's own request",
+                [line(100.0, "stash", "GET", [1, 1], "a"), line(101.0, "stash", "GET", [1, 1], "a", status=429)],
+                None, sliding_never_below(2)))
+    out.append(("a 429 is no sure hit as an earlier request",
+                [line(100.0, "stash", "GET", [1, 1], "a"), line(101.0, "stash", "GET", [1, 1], "a", status=429),
+                 line(102.0, "stash", "GET", [2, 2], "a")],
+                None, sliding_never_below(2)))
+    # And it may have been: this one reports itself, and the request after it reports all three.
+    out.append(("a 429 that was counted is within the most",
+                [line(100.0, "stash", "GET", [1, 1], "a"), line(101.0, "stash", "GET", [2, 2], "a", status=429),
+                 line(102.0, "stash", "GET", [3, 3], "a")],
+                None, lambda res, text: len(res) == 2 and all(t["sliding"] == (3, 0, 0) for t in res.values())))
+    # A whole line that is no send this reader can place is counted and said; a last line still being written is not.
+    out.append(("a line that cannot be read is said",
+                [line(100.0, "stash", "GET", [1, 1], "a"), '{"method": "GET", "route": "stash@a", "status": 429, "ts": "soon"}',
+                 "not a journal line", line(102.0, "stash", "GET", [2, 2], "a"), '{"method": "GET", "ts": "2026-'],
+                None, lambda res, text: "2 lines of the journal could not be read" in text and sliding_never_below(2)(res, text)))
     # A HEAD that was counted (N39): its own report says one.
     out.append(("a HEAD that reports itself needs no other hit",
                 [line(100.0, "league", "HEAD", [1, 1], "a")],
@@ -439,6 +469,9 @@ def fake(args):
         f.write(label + "\n")
     with open(d / "sends.jsonl", "a", encoding="utf-8") as f:
         for spec in plan["answers"][len(started)]:
+            if "raw" in spec:
+                f.write(spec["raw"] + "\n")
+                continue
             f.write(line(time.time(), spec.get("route", label), spec["method"], spec.get("counts"), account="a",
                          status=spec.get("status", 200), rule=spec.get("rule", "Account"),
                          pid=spec.get("pid", plan["pid"])) + "\n")
@@ -489,6 +522,9 @@ def driver_cases():
          1, "on profile was answered 500"),
         ("a send on a route the run did not schedule ends the run",
          {"answers": {0: [{"method": "GET", "route": "trade"}, {"method": "GET", "counts": [1, 1]}]}}, 1, "did not schedule"),
+        ("a line that cannot be read ends the run",
+         {"answers": {0: [{"raw": '{"method": "POST", "route": "oauth-token", "status": 429, "ts": "soon"}'},
+                          {"method": "GET", "counts": [1, 1]}]}}, 1, "cannot be read"),
         ("a token's line beside a verb's is read and passed",
          {"answers": {0: [{"method": "POST", "route": "oauth-token"}, {"method": "GET", "counts": [1, 1]}]}}, 3, "sends:"),
     ]
@@ -531,7 +567,8 @@ def selftest(quiet=False, quick=False):
                     else:
                         told.add((label, period))
         for name, lines, record, holds in cases():
-            pathlib.Path(f"{d}/c").write_text("\n".join(lines) + "\n", encoding="utf-8")
+            # a case's last line that does not close is one still being written: it gets no newline
+            pathlib.Path(f"{d}/c").write_text("\n".join(lines) + ("\n" if lines[-1].endswith("}") else ""), encoding="utf-8")
             if record:
                 pathlib.Path(f"{d}/r").write_text(record, encoding="utf-8")
             with open(f"{d}/t", "w+", encoding="utf-8") as text:
@@ -790,6 +827,16 @@ def body(ev, acq, argv, daemon, env, run_dir, journal, ceiling, origin, after_st
             f"{int(origin + ev[-1][0] - now)} s from now; Ctrl-C stops it.")
         running, read_to, opened, others_to = [], {}, set(), [0]
 
+        def whole():
+            """The journal's sends, every whole line of it read."""
+            lost = []
+            rows = parse_journal(journal, lost)
+            if lost:
+                raise Stop(1, f"*** line {lost[0]} of the journal cannot be read, so what it holds was not judged.\n"
+                              f"*** Nothing more is sent. Read {journal} before anything else "
+                              f"(the live-run skill, \"If something trips\").")
+            return rows
+
         def others(rows):
             """Every line off the five routes: a token's or a login's, answered 2xx, from the run's daemon."""
             for r in rows[others_to[0]:]:
@@ -820,7 +867,7 @@ def body(ev, acq, argv, daemon, env, run_dir, journal, ceiling, origin, after_st
                     raise Stop(1, f"*** the verb for {label} (phase {phase}) failed; nothing more is sent.\n"
                                   f"*** Read {run_dir}/acq-stderr.txt and the journal before anything else "
                                   f"(the live-run skill, \"If something trips\").")
-                rows = parse_journal(journal)
+                rows = whole()
                 others(rows)
                 mine = [r for r in rows if r["route"].split("@")[0] == label]
                 wrong = judge(mine[read_to.get(label, 0):], label, label not in opened, daemon.pid)
@@ -847,7 +894,7 @@ def body(ev, acq, argv, daemon, env, run_dir, journal, ceiling, origin, after_st
             if phase == "A":
                 reap(block=True)  # a route's first use is read before any other verb starts
         reap(block=True)
-        rows = parse_journal(journal)
+        rows = whole()
         others(rows)
         for label in VERBS:
             if sum(1 for r in rows if r["route"].split("@")[0] == label) != read_to.get(label, 0):
