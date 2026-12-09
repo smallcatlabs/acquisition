@@ -329,7 +329,7 @@ p.write_text(s.replace(a, a + sys.argv[3], 1))
 PY
 }
 LET='        let production = acquisition_transport::Production::new(crate::provider::USER_AGENT);\n'
-BUILD='        let choke = ChokePoint::with_clock_and_rails(self.clock, rails, &self.provider);\n'
+BUILD='        let choke = ChokePoint::with_clock_and_rails(self.clock, rails, ladder, &self.provider);\n'
 run_case 'the one transport, the one choke point'                pass   'the production transport is named once' none
 run_case 'a second transport built in the daemon'                refuse "zz_breaker.rs:2 names the production transport outside the choke point's constructor: $PT" words crates/acquisition-daemon/src/zz_breaker.rs '// breaker\nfn f() { let _ = acquisition_transport::Production::new("x"); }\n'
 run_case 'the transport imported under another name'             refuse "zz_breaker.rs:1 names the production transport outside" words crates/acquisition-daemon/src/zz_breaker.rs 'use acquisition_transport::Production as Client;\nfn f() { let _ = Client::new("x"); }\n'
@@ -342,7 +342,7 @@ run_case 'the transport crate under another name'                refuse "zz_brea
 run_case 'the transport crate in a wrapped import'               refuse "zz_breaker.rs:2 $PF" words $ZZ 'pub(crate) use\n    acquisition_transport::{\n        Answer,\n    };\n'
 run_case 'the transport crate behind a cfg(test) item, not a tail module' refuse "zz_breaker.rs:2 $PF" words $ZZ '#[cfg(test)]\nuse acquisition_transport::Transport;\n'
 run_case 'the transport crate in a tail test module'             pass   'names the transport crate in crates/acquisition-daemon/src/ratelimit/choke.rs alone' words $ZZ '// breaker\n#[cfg(test)]\nmod tests {\n    use acquisition_transport::Transport;\n}\n'
-run_case 'the choke point re-exports a seam type to production'  refuse "choke.rs:18 re-exports the transport crate's items to the daemon's production source" inside $CHOKE_RS 'use acquisition_transport::{Answer, Prepared, Transport};'$'\n' 'pub(crate) use acquisition_transport::Answer as Reply;'$'\n'
+run_case 'the choke point re-exports a seam type to production'  refuse "choke.rs:21 re-exports the transport crate's items to the daemon's production source" inside $CHOKE_RS 'use acquisition_transport::{Answer, Prepared, Transport};'$'\n' 'pub(crate) use acquisition_transport::Answer as Reply;'$'\n'
 run_case 'a comment names the transport'                         pass   'the production transport is named once' words crates/acquisition-daemon/src/zz_breaker.rs '// acquisition_transport::Production::new is the choke point'"'"'s alone\n'
 run_case 'a second production choke point in the daemon'         refuse "zz_breaker.rs:2 builds a production choke point outside the daemon's builder: $PC" words crates/acquisition-daemon/src/zz_breaker.rs '// breaker\nfn f(c: std::sync::Arc<dyn crate::ratelimit::Clock>, r: std::sync::Arc<crate::rails::Rails>) { let _ = crate::ratelimit::ChokePoint::with_clock_and_rails(c, r, "x"); }\n'
 run_case 'the builder builds a second choke point'               refuse 'builds the production choke point 2 times in Builder::build' inside $DAEMON_RS "$(printf "$BUILD")"$'\n' '        let _second = ChokePoint::with_clock_and_rails(Arc::new(crate::ratelimit::SystemClock), Arc::new(Rails::disabled()), "x");'$'\n'
@@ -556,7 +556,7 @@ MOVED='no longer holds'
 # The widened operator's place is read from the config, never typed here:
 # a typed line would fail this suite on the day the line moves. It is the
 # first ` > ` of its line, which the sed below widens.
-WIDE=$(sed -nE 's/.*limiter\\\.rs:([0-9]+:[0-9]+): replace > with >= in Limiter::statuses.*/\1/p' .cargo/mutants.toml)
+WIDE=$(sed -nE 's/.*limiter\\\.rs:([0-9]+:[0-9]+): replace > with >= in Limiter::degraded_endpoints.*/\1/p' .cargo/mutants.toml)
 WIDE_LINE=${WIDE%%:*}
 operator_widened() { [[ -n $WIDE_LINE ]] && drift $LIMITER_RS "$(sed -n "${WIDE_LINE}p" $LIMITER_RS)" "$(sed -n "${WIDE_LINE}p" $LIMITER_RS | sed 's/ > / >= /')"; }
 run_case 'the exclusions as they stand'                          pass   'ok      excluded mutants' none
