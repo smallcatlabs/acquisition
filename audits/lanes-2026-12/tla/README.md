@@ -1128,9 +1128,14 @@ Per item:
 4. R3-F1's witness is unreachable with two lanes, with no crash and with
    one: a record exists only for a send that started, and the answer's write
    takes it out before a clean exit (which needs every write done).
+   *[Superseded in part by section 23: in `R3b.tla` the start step was one
+   transition, so no crash fell inside it. With the step split, a record can
+   exist for a send that never reached the wire, after a crash inside the
+   step; at a clean exit it is still unreachable.]*
 5. The crash between the answer's file write and the job's outcome row is
    reached (`r3b_w_lostrow`); no property breaks there (every check above
-   lets a crash fall anywhere). Its cost is the coordinator's reading: the
+   lets a crash fall anywhere). *[Section 23: anywhere but inside the start step, which
+   `R3b.tla` made one transition; split there, nothing breaks either.]* Its cost is the coordinator's reading: the
    job fails though GGG answered it and the closures recorded the answer;
    it is never sent again; at most one a lane a crash (the mend). No cost to
    GGG. One more user cost to name: a 429 recorded so, whose row would have
@@ -1232,3 +1237,57 @@ Per item:
   lifetime only; across lifetimes, one HEAD a lane and a job a GET a
   lifetime, without end while the daemon is restarted; P-cost 3 and 5 (1
   and 3 under GGG's closures).
+
+## 23. Round 3d: 3b's start step split in three
+
+The outside review's finding: `R3b.tla` made the check, the file write of
+the send out, the running row and the wire one transition, so no crash fell
+between them. `R3d.tla` (from `R3b.tla`; `MCR3d.tla`, `gen3d.py`,
+`MOD=MCR3d ./run3.sh`) splits it: `Admit` (the check, the trial flags, the
+record written to the file; phase `filed`, a HEAD straight to `rowed`),
+`Row` (the job's row running; `rowed`), `Wire` (the request leaves; the
+ghost, the loop count and the wire count move here; `idle`). A crash may
+fall after any of them (the phase is kept until the start, for the
+witnesses). Admission is serialized: while any lane is between `Admit` and
+`Wire`, no other admission and no tick; `Wire` waits for any file write
+owed. Other lanes' answers are **not** read between (1) and (3) by default
+(`Interleave = FALSE`): the daemon is read as holding one admission path
+from the check to the start. `Interleave = TRUE` lets them in, to see what
+that costs. The answer side was already two events (`WriteFile`, then
+`WriteJob`, with a crash between: `r3d_w_lostrow` reached).
+
+| Config | Bounds | Result | Distinct states |
+| --- | --- | --- | --- |
+| `r3d_prec_c1` | two lanes, one crash | `PRec` holds | 25,898,215 |
+| `r3d_prec_c2_one` | one lane, two crashes | holds | 35,241 |
+| `r3d_loop_c1` .. `_c4` | one lane | `LoopBound` holds | 354; 1,291; 2,934; 5,109 |
+| `r3d_loop_c3_all`, `_jobs2`, `_two` | as 3b | hold | 63,346; 7,962; 666,598 |
+| `r3d_q4_c2_one` | as 3b | `FailedPerLane`, `WireR1`, `C26Bound`, `BlockedNeverSentAgain`, `SentOnlyRunning`, `TerminalStays` hold | 1,290,840 |
+| `r3d_q4_c1_small` | as 3b | all hold | 13,842,916 |
+| `r3d_live_one`, `_jobs2`, `_two` | as 3b | `Served` holds | 22,526; 18,342; 267,829 |
+| `r3d_w_recnowire` | (a) a record on file, the send never on the wire, a crash | reached | |
+| `r3d_w_trialnowire` | (b) the same for a trial | reached, `traces/r3d_w_trialnowire.trace` | |
+| `r3d_w_rownowire` | (c) a row running, the request never left, a crash | reached, `traces/r3d_w_rownowire.trace` | |
+| `r3d_w_cleanmark` | a record at a clean exit, two lanes | unreachable | 6,636,338 |
+| `r3d_il_prec_c0` | `Interleave = TRUE`, no crash | `PRec` **violated**, `traces/r3d_il_prec_c0.trace` | |
+
+1. Every property that held in 3b holds with the step split.
+2. (a), (b) and (c) are all reached. At the next start, (a) is one
+   no-answer on its lane, (b) also stands its closure again at its rung, and
+   (c) fails the job.
+3. Restated: a record exists for a send that started, **or for one cut by a
+   crash inside the start step**. R3-F1 is unreachable at a clean exit and
+   reachable at a crash inside the step, which is (a). "At most one failed
+   job a lane a crash" still holds with (c): the mend keeps one row a lane.
+4. Nothing that held before breaks. If other lanes' answers are read
+   between the check and the wire, `PRec` breaks with no crash (7 steps: B
+   is admitted, A's block is read and written, B's HEAD goes under it). The
+   rule needs "admission holds the closures from the check until the request
+   leaves" (or a check again at the wire). The other order (row, then file)
+   does not change this; for (a) and (c) it would swap which one a crash in
+   the middle leaves (a row with no record: the job fails, nothing counted).
+   Not modelled.
+5. Costs. To GGG: nothing in (a), (b) or (c); nothing was sent. To a user:
+   (a) a run one count early; (b) the closure again at its rung, an hour at
+   the cap, for nothing sent; (c) a job failed that GGG never saw, never
+   sent again; the user resubmits it.

@@ -1,0 +1,140 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 80 and seed 9120847636808208945 with 4 workers on 24 cores with 2731MB heap and 64MB offheap memory [pid: 896517] (Linux 7.3.6-300.fc45.x86_64 amd64, Red Hat, Inc. 25.0.5 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file MCR3d.tla
+Parsing file R3d.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module R3d
+Semantic processing of module MCR3d
+Starting... (2026-12-09 01:08:31)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-09 01:08:31.
+Error: Invariant ReachRecNoWire is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ req = [A |-> [none |-> TRUE]]
+/\ mjob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ opened = [A |-> FALSE]
+/\ vRec = FALSE
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ ev = <<"Init">>
+/\ fresh = [A |-> FALSE]
+/\ grun = [A |-> 0]
+/\ wire = [j1 |-> 0]
+/\ epoch = 0
+/\ underTotal = 0
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ djob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ unclean = FALSE
+/\ mk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ crashes = 0
+/\ pendC = FALSE
+/\ pendJ = {}
+/\ ph = [A |-> "idle"]
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ vLoop = FALSE
+/\ drun = [A |-> 0]
+/\ dmk = [A |-> [on |-> FALSE, head |-> FALSE, scopes |-> {}, sent |-> FALSE]]
+/\ bad = 0
+/\ srv = {}
+/\ up = TRUE
+/\ blocked = [j1 |-> FALSE]
+/\ failedL = 0
+/\ pnd = [A |-> [none |-> TRUE]]
+/\ cons = [A |-> 0]
+/\ vNotRun = FALSE
+
+State 2: <HeadE line 392, col 17 to line 392, col 98 of module R3d>
+/\ req = [A |-> [none |-> TRUE]]
+/\ mjob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ opened = [A |-> FALSE]
+/\ vRec = FALSE
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ ev = <<"Head(file)", "A", "j1", "">>
+/\ fresh = [A |-> FALSE]
+/\ grun = [A |-> 0]
+/\ wire = [j1 |-> 0]
+/\ epoch = 0
+/\ underTotal = 0
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ djob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ unclean = FALSE
+/\ mk = [A |-> [on |-> TRUE, head |-> TRUE, scopes |-> {}, sent |-> TRUE]]
+/\ crashes = 0
+/\ pendC = FALSE
+/\ pendJ = {}
+/\ ph = [A |-> "rowed"]
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ vLoop = FALSE
+/\ drun = [A |-> 0]
+/\ dmk = [A |-> [on |-> TRUE, head |-> TRUE, scopes |-> {}, sent |-> TRUE]]
+/\ bad = 0
+/\ srv = {}
+/\ up = TRUE
+/\ blocked = [j1 |-> FALSE]
+/\ failedL = 0
+/\ pnd = [A |-> [trial |-> {}, head |-> TRUE, job |-> "j1"]]
+/\ cons = [A |-> 0]
+/\ vNotRun = FALSE
+
+State 3: <CrashE line 406, col 12 to line 406, col 37 of module R3d>
+/\ req = [A |-> [none |-> TRUE]]
+/\ mjob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ c26 = [j1 |-> 0]
+/\ cl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ opened = [A |-> FALSE]
+/\ vRec = FALSE
+/\ gcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ ev = <<"Crash">>
+/\ fresh = [A |-> FALSE]
+/\ grun = [A |-> 0]
+/\ wire = [j1 |-> 0]
+/\ epoch = 1
+/\ underTotal = 0
+/\ dcl = [ A |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE],
+  ALL |-> [on |-> FALSE, kind |-> "q", len |-> 0, rem |-> 0, trial |-> FALSE] ]
+/\ djob = [j1 |-> [st |-> "waiting", retries |-> 0]]
+/\ unclean = TRUE
+/\ mk = [A |-> [on |-> TRUE, head |-> TRUE, scopes |-> {}, sent |-> TRUE]]
+/\ crashes = 1
+/\ pendC = FALSE
+/\ pendJ = {}
+/\ ph = [A |-> "rowed"]
+/\ run = [A |-> 0]
+/\ vBlocked = FALSE
+/\ vLoop = FALSE
+/\ drun = [A |-> 0]
+/\ dmk = [A |-> [on |-> TRUE, head |-> TRUE, scopes |-> {}, sent |-> TRUE]]
+/\ bad = 0
+/\ srv = {}
+/\ up = FALSE
+/\ blocked = [j1 |-> FALSE]
+/\ failedL = 0
+/\ pnd = [A |-> [trial |-> {}, head |-> TRUE, job |-> "j1"]]
+/\ cons = [A |-> 0]
+/\ vNotRun = FALSE
+
+82 states generated, 37 distinct states found, 19 states left on queue.
+The depth of the complete state graph search is 7.
+The average outdegree of the complete state graph is 2 (minimum is 1, the maximum 8 and the 95th percentile is 8).
+Finished in 00s at (2026-12-09 01:08:31)

@@ -3,11 +3,17 @@
 # Each search stays under ten minutes on a 24-thread machine.
 set -u
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-/tmp/lanes-model-target}
-cargo build --release -q
+cargo build --release -q || exit 2
 B=$CARGO_TARGET_DIR/release/lanes
 R=results
 mkdir -p $R
-s() { local out=$1; shift; echo "== $out: $*"; timeout 900 $B search "$@" --out $R/$out.txt | grep -E '^(depth|==|no window)'; }
+failed=0
+# A search that does not finish leaves no result file and fails the batch.
+s() {
+  local out=$1 text; shift; echo "== $out: $*"; rm -f $R/$out.txt
+  if text=$(timeout 900 $B search "$@" --out $R/$out.txt); then echo "$text" | grep -E '^(depth|==|no window)'
+  else echo "(stopped at 15 min or failed: no result kept)"; rm -f $R/$out.txt; failed=1; fi
+}
 
 # ---- Q1: the design as written ----
 s q1-w-1route-foreign1      --policy syn-2-10 --routes 1 --foreign 1 --depth 13
@@ -49,4 +55,6 @@ s q5-w-no-buffer-1route-f0  --policy syn-2-10 --routes 1 --foreign 0 --buffer 0 
 s q5-w-no-spacing-1route-f0 --policy syn-2-10 --routes 1 --foreign 0 --spacing 0 --depth 13
 
 # ---- Q6 ----
-$B q6 --steps 20 --out $R/q6.txt > /dev/null && echo "== q6 written"
+rm -f $R/q6.txt
+$B q6 --steps 20 --out $R/q6.txt > /dev/null && echo "== q6 written" || { rm -f $R/q6.txt; failed=1; }
+[ $failed = 0 ] || { echo "NOT ALL DONE: a search above did not finish" >&2; exit 1; }

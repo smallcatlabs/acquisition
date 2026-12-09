@@ -7,7 +7,8 @@ each constant's reason, and what was restated as the work went. The
 detail is in the instruments' own records:
 
 - `tla/README.md`: questions 2 to 4 and the closures' share of 5, the
-  checked model, three rounds; the brief's crash rule is section 20.
+  checked model, three rounds; the brief's crash rule is sections 20
+  and 23.
 - `rust/README.md`: questions 1, 5 and 6, the search, and the replay
   of the owner's journals, four rounds.
 - `attack/`: the outside read of the first model.
@@ -28,7 +29,8 @@ Each answer is for the design as `lanes-design.md` now states it.
    yet in a report; a route not yet known to share its counter; and
    a lifetime's first GET on a route with no HEAD, which cannot see
    the last lifetime's hits. Against a server that kept a hit longer
-   than its period, which the run refutes, one over before each 429.
+   than its period, which the run refutes, one hit over a window (two
+   on the token's) before each 429.
    - Shown by `rust/run_r4.sh` (results in `rust/results/r4/`, each
      file's first line its command): every event sequence to depth 10
      to 12 on synthetic limits, one or two routes, up to two foreign
@@ -39,14 +41,21 @@ Each answer is for the design as `lanes-design.md` now states it.
 2. **Closures.** No send starts under a closure the daemon has
    recorded, in memory or on disk, and no second trial starts beside
    one recorded, with a crash at any instant: two lanes and one
-   crash; one lane and two crashes. Against
-   every answer the server gave, read or not, the sends that start
-   under a closure the daemon has no record of: one for one lane and
-   one crash, two for two crashes, at least four for two lanes and
-   one crash (three is exceeded; four ran out of time). A file that
-   cannot be read costs one send a lane with waiting work.
-   - Shown by `MOD=MCR3b tla/run3.sh r3b_prec_c1 r3b_prec_c2_one`
-     (24.0 million states for the first); the counts by
+   crash; one lane and two crashes. A crash may fall between the
+   file's write, the row's and the request's leaving. Against every
+   answer the server gave, read or not, each bound is of its own
+   model and count:
+   - Sends that start under a closure the daemon has no record of,
+     over a whole run, the brief's crash rule (`R3b.tla`), one lane:
+     one with one crash, two with two. Two lanes are not checked on
+     that model. On the round before it (`R3.tla`, the mark), two
+     lanes and one crash: more than three, and four ran out of time.
+   - A file that cannot be read (`Lanes.tla`): one send a lane with
+     waiting work, counted from that start to the first answer read.
+     Each further start before an answer is read adds as many
+     (`tla/traces/loss2_K2.trace`).
+   - Shown by `MOD=MCR3d tla/run3.sh r3d_prec_c1 r3d_prec_c2_one`
+     (25.9 million states for the first); the counts by
      `tla/findk3.sh` (`tla/README.md`, sections 17, C, and 21); the
      file by section 9, A2.
    - Breaking sequences, each a guard removed: `tla/traces/`.
@@ -55,14 +64,15 @@ Each answer is for the design as `lanes-design.md` now states it.
    or cut at its deadline: one lane and two crashes, two jobs on one
    lane, two lanes and one crash. With no 2xx ever promised it fails,
    as it must.
-   - Shown by `MOD=MCR3b tla/run3.sh r3b_live_one r3b_live_jobs2
-     r3b_live_two`; the failing case `tla/run3.sh r3_live_unbounded`.
+   - Shown by `MOD=MCR3d tla/run3.sh r3d_live_one r3d_live_jobs2
+     r3d_live_two`; the failing case `tla/run3.sh r3_live_unbounded`.
 4. **Jobs.** A job never written running is never sent. A job's
    request reaches the wire once, and again only where C26 sends it
-   again, whatever the crashes. A crash fails the job whose send was
-   out, at most one a lane, and it is never sent again: that job is
-   the one thing lost.
-   - Shown by `MOD=MCR3b tla/run3.sh r3b_q4_c2_one r3b_q4_c1_small`;
+   again, whatever the crashes. A crash fails the job whose row was
+   written running, at most one a lane, and it is never sent again:
+   that job is the one thing lost, whether its request was out, was
+   already answered or had not yet left.
+   - Shown by `MOD=MCR3d tla/run3.sh r3d_q4_c2_one r3d_q4_c1_small`;
      the full two-lane run was cut at ten minutes and 35.0 million
      states with nothing violated, under round 3's wording alone.
    - Breaking sequences: `tla/traces/rev_q4_crash_noR1.trace` (the
@@ -79,11 +89,15 @@ Each answer is for the design as `lanes-design.md` now states it.
    (`rust/results/r4/q6-floor.txt`): 60 runs a cell, two hours each,
    one route, no other client.
 
-   | Stash, a sustained hour | Sends |
-   | --- | --- |
-   | the limiter on `main` (burst, then stall) | 300 |
-   | the pacing rule ruled (ruling 10) | about 342 |
-   | the most any rule can, knowing GGG's grid and clock | 360 |
+   | Stash | First hour | Second hour |
+   | --- | --- | --- |
+   | the limiter on `main` (burst, then stall) | 300 | 300 |
+   | the pacing rule ruled (ruling 10) | 360 | 330 |
+   | the most any rule can, knowing GGG's grid and clock | 360 to 390 | 360 |
+
+   The ruled rule's hours differ because whole bursts fall into whole
+   hours: its cycle is 30 sends in 315.8 s, which is about 342 an
+   hour, a figure worked from the cycle and not measured.
 
    The most is a safe schedule and a matching bound, proved for the
    model (`rust/README.md`, "(d), the upper bound"). Reaching it
@@ -101,12 +115,15 @@ new lifetime cannot know, which the rule does not change); and what
 `rust/README.md`, "Replay". 11,616 distinct requests of the owner's,
 August to December 2026, from the Rust daemon, its spikes and the
 C++ app's captures. Exact: a report counts its own request (10,154
-pairs); a HEAD reports and is not counted; one policy name is one
-counter; rule 1's count never under-counts (5,269 sends). Bounded:
+pairs); a stash HEAD reports and is not counted (the data hold no
+league HEAD, and N39 records one that was counted); one policy name
+is one counter (19 reports); rule 1's count never under-counts (5,269
+sends). Bounded:
 when a hit left a window, by the bucket fit, then measured outright
 by the timed run. Not reachable from the journals: a 429, a
-restriction, `Retry-After` and another client's hits, none of which
-occurs in them.
+restriction and `Retry-After`, none of which occurs in them. Another
+client's hits: none is visible, which a report's total cannot rule
+out.
 
 ## The predictions
 
@@ -146,9 +163,12 @@ told nothing of what was expected: each item named, today's at its
   design's eight marks, the two widest of its four duties and its
   subtlest rule.
 - **What the brief left unsaid**, and where each is now said: a
-  restriction a report shows (rule 4's table); the job waiting while
-  its token is refreshed (rule 6); which file is written first (rule
-  4). Left to the steps' briefs: what a quote estimates from once the
+  restriction a report shows (rule 4's table: it closes the lane
+  whatever the status, so a 2xx that reports one keeps its body and
+  its job is done, and a trial so answered closes its closure again;
+  no model has an answer of two kinds, and step 1's tests pin it);
+  the job waiting while its token is refreshed (rule 6); which file
+  is written first (rule 4). Left to the steps' briefs: what a quote estimates from once the
   history of own hits is gone (the one function, run forward); the
   log's words for a closure and its end; which lane's send is an
   every-lane closure's trial (the first due); a route's own run when
@@ -156,7 +176,7 @@ told nothing of what was expected: each item named, today's at its
   naming it); and the reset verb's removal outside the daemon.
 
 Lines, second: `python3 -I ../../simpler-daemon-2026-12/lines.py
-ranges HEAD sweep.tsv`, from `count/`. Of the daemon's 18,015
+ranges fb71c8a02 sweep.tsv`, from `count/`. Of the daemon's 18,015
 production lines, 1,753 exist only for what goes. That is a ceiling,
 since some ranges need a smaller replacement. The counter's estimate
 of what the design adds is 900 to 1,600, so the net is between
@@ -194,18 +214,22 @@ number of requests, and none repeats without a new event of its kind.
 | a route not yet known to share its counter | one hit over, until a report names its policy | the same (`Unshared`); `tla/README.md`, F5 |
 | a restart, on a route with no HEAD or after a HEAD that failed | the lifetime's first GET is blind to the last lifetime's hits: one over | `rust/README.md`, F4 |
 | a closing answer no lifetime read (a crash, a deadline), a trial's too | one send on each lane it would have closed, until one is answered and read; a crash that eats a block costs one send a lane with waiting work | `tla/README.md`, sections 11 and 17 (C), R-F1, R-F3, R-F5, R3-F4 |
-| a closure file that cannot be read (ruling 6) | one send a lane with waiting work | `tla/README.md`, F8 and section 9, A2 |
+| a closure file that cannot be read (ruling 6) | one send a lane with waiting work, and as many again for each start before an answer is read | `tla/README.md`, section 3 (`loss2_K2`), F8 and section 9, A2 |
 | a crash with a send on the wire | its job fails and is not sent again, one a lane; the send counts one toward its lane's run of five | `tla/README.md`, sections 12, 17 (D) and 20 |
+| a crash inside a send's start, after the file's write or the row's and before the request leaves | nothing is sent. The lane's run counts one early; a trial's closure stands again at its rung, an hour at the cap; after the row's write the job fails though GGG never saw it | `tla/README.md`, section 23 (`r3d_w_recnowire`, `r3d_w_trialnowire`, `r3d_w_rownowire`) |
 | a crash after an answer is on file and before its job's row | that job fails though GGG answered it, a 429's too, whose row would have waited for its re-send; nothing more is sent | `tla/README.md`, section 20, item 5 (`r3b_w_lostrow`) |
 | a crash at every start (a send or an answer that breaks the daemon) | five sends a lane, then one a minute a lane, however many restarts | `tla/README.md`, sections 17 (B, E) and 20 |
 | a network that answers nothing | a lane's first five jobs fail, then one send a minute a lane until one is answered; the rest of the queue waits | `tla/README.md`, section 17 (B, F) |
 | a job's row that cannot be written (a full disk) | no send: the daemon takes no work until a restart, as today (C6) | `crates/acquisition-daemon/src/daemon/queue.rs`, `trip_queue_failure` |
 | a clock set forward while the daemon is down | its closures end early by the jump | `tla/README.md`, R-F4 |
-| GGG keeping a hit for longer than its period (N62 no longer true) | one hit over before each 429: two to nine in two hours on stash, more on the faster policies, until the probe is run and the rule changed | `rust/README.md`, "Rounding up: the cost" |
+| GGG keeping a hit for longer than its period (N62 no longer true) | one hit over a window before each 429, two on the token's; 429s in two hours: two to nine on stash, up to 61 on character, about 80 on the token, until the probe is run and the rule changed | `rust/README.md`, "Rounding up: the cost" (`rust/results/r4/q6-exclusive.txt`) |
 
 The last row is the price of ruling 10. A fall back to the padding
-after a 429 nobody predicted would cut it to one a lane a lifetime; it
-is not built, since the run that would call for it is the one N62's
+after a 429 nobody predicted would cut it to one 429 a lane a
+lifetime on every policy but the token's, where the search still
+counts about 60 in two hours (`rust/results/r4/q6-exclusive-fallback.txt`;
+the model gives the token a 60 s bucket there and the fall back adds
+5 s). It is not built, since the run that would call for it is the one N62's
 run refuted, a 429 is in the journal, and `tools/bucket-probe.py` asks
 GGG again.
 
@@ -224,6 +248,7 @@ Each by the sequence that breaks without it.
 | a row found running fails | `tla/README.md`, section 20, item 6: needed for a job sent once, and for no closure |
 | a lane's next send waiting for the last job's outcome row | `tla/README.md`, section 17, D (`r3_q4_c1_nowait`) |
 | the check, the row and the send as one step | `tla/README.md`, F3 (`ev3_nocheck`) |
+| no answer read into a closure between that check and the request's leaving | `tla/README.md`, section 23 (`r3d_il_prec_c0`): another lane's HEAD goes under a block, with no crash |
 | a row found running fails and is not sent again | `tla/README.md`, section 12 (`rev_q4_crash_noR1`) |
 
 Guarding no limit: the 200 ms spacing (ruling 4, a courtesy to the
@@ -268,8 +293,10 @@ a checkpoint, its reason recorded.
   that records its answer. A mark written ahead of its send could
   outlive a send that never started (R3-F1), and a trial's mark and
   its row counted one send twice (R3-F2). The restated rule holds
-  every property the marks held, and neither fault is reachable
-  (`tla/README.md`, section 20).
+  every property the marks held, with a crash allowed between the
+  file's write, the row's and the request's leaving (`tla/README.md`,
+  sections 20 and 23). A send on file that never left is reachable
+  only by a crash inside that step.
 - **What ends a run, and what climbs a run's closure**, were unnamed
   and are now in rule 4's words (R3-F3).
 - **A crash during a trial keeps the rung.** The next rung was tried

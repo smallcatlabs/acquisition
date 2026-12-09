@@ -282,9 +282,9 @@ nothing).
 
 ## Lines
 
-`python3 -I audits/simpler-daemon-2026-12/lines.py ranges HEAD sweep.tsv`,
+`python3 -I audits/simpler-daemon-2026-12/lines.py ranges fb71c8a02 sweep.tsv`,
 the sweep beside this file. Production lines of the daemon crate at
-HEAD: 18,015.
+that commit: 18,015.
 
 | Class | What goes | Rows | Lines |
 | --- | --- | --- | --- |
