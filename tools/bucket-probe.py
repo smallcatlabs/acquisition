@@ -32,10 +32,13 @@ hit can lower a count. Without one, `read` takes each request to have
 arrived within `--uncertainty` seconds before its line and says so beside
 every verdict; a slower answer can make a true reading look too low. A
 report above the most a reading allows refutes nothing: a hit the journal
-does not hold explains it. A request whose answer carried no report, a
-HEAD, and a request answered 429 may or may not have been counted: each
-raises the most and never the least, its own report's included. A line
-that cannot be read is counted and said: a send there is in no count. Counts are compared within one
+does not hold explains it. Only a GET or a POST answered 2xx is taken as
+surely counted. A HEAD, a request answered anything else (a 429 above
+all), and one whose answer carried no report may or may not have been:
+each raises the most and never the least, its own report's included. A
+line that cannot be read is counted and said: a send there is in no
+count. A line that is well formed and says what did not happen (a wrong
+time, a line written twice) is beyond this reader. Counts are compared within one
 counter: a policy, a rule, a period and the account its route names, and
 a request is a sure hit only on a counter its own answer reported.
 
@@ -47,13 +50,15 @@ daemon's, through its choke point, in its journal. What it holds, and
 ends the run on, nothing more being sent:
   - the daemon that answers is the one it started, under those rails,
     asked before each verb; no verb can start another;
-  - each verb's lines in the journal, read when the verb returns and
-    before the same route is used again (a route's first use, before any
-    other verb): written by that daemon, the methods the verb should
-    have sent, a 2xx, the route's policy under the Account rule with the
-    windows POLICIES names, and on a first use no hit but the run's own;
-  - every other line the journal gains: a token's or a login's, a 2xx,
-    from that daemon, and nothing else, read before each verb starts;
+  - every line the journal gains, read before each verb starts: on one
+    of the five routes or a token's or a login's, written by that
+    daemon, a 2xx;
+  - each verb's lines besides, read when the verb returns and before
+    the same route is used again (a route's first use, before any other
+    verb): the methods the verb should have sent, the route's policy
+    under the Account rule with the windows POLICIES names, no
+    restriction and no count over its limit, and on a first use no hit
+    but the run's own;
   - a line that cannot be read, found before each verb starts and
     before a verb's failure is reported: a last line still unfinished
     150 ms after it was first seen is one;
@@ -160,8 +165,15 @@ def alive(reading, b, period, a, t):
 
 # ---------------------------------------------------------------- read
 
-SHAPE = {"method": (str,), "route": (str, type(None)), "status": (int, type(None)), "pid": (int, type(None)),
-         "rate": (dict, type(None))}  # a send's fields as the daemon writes them; a status of none is no answer
+SHAPE = {"method": (str,), "route": (str,), "status": (int, type(None)), "pid": (int,),
+         "rate": (dict, type(None))}  # a send's fields, each in its line as the daemon writes it; a status of none is no answer
+
+
+def digits(x):
+    """A number of a rate-limit header: one to nine plain digits, and nothing else."""
+    if not re.fullmatch(r"[0-9]{1,9}", x):
+        raise ValueError("no plain number")
+    return int(x)
 
 
 def parse_journal(path, unread=None, data=None):
@@ -181,13 +193,14 @@ def parse_journal(path, unread=None, data=None):
                 raise ValueError("no object")
             if "method" not in j:
                 continue
-            if any(type(j.get(field)) not in types for field, types in SHAPE.items()) or not j["method"] or "status" not in j:
-                raise ValueError("a field of another type, or no status")
+            if any(field not in j or type(j[field]) not in types for field, types in SHAPE.items()) or not j["method"] or not j["route"]:
+                raise ValueError("a field left out, or of another type")
             ts = datetime.datetime.strptime(j["ts"], "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=datetime.timezone.utc).timestamp()
             rate = {str(k).lower(): v for k, v in (j.get("rate") or {}).items()}
-            policy, windows = rate.get("x-rate-limit-policy"), {}
+            policy, windows, restricted = rate.get("x-rate-limit-policy"), {}, 0
             if not isinstance(policy, (str, type(None))):
                 raise ValueError("a policy that is no text")
+            f"{j['method']}{j['route']}{policy}".encode("utf-8")  # text a file can hold, or a ValueError
         except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             if unread is not None:
                 unread.append(number)
@@ -197,27 +210,28 @@ def parse_journal(path, unread=None, data=None):
                 rule = rule.strip().lower()
                 if not rule:
                     continue
-                limit = [[int(x) for x in w.split(":")] for w in rate[f"x-rate-limit-{rule}"].split(",")]
-                state = [[int(x) for x in w.split(":")] for w in rate[f"x-rate-limit-{rule}-state"].split(",")]
+                limit = [[digits(x) for x in w.split(":")] for w in rate[f"x-rate-limit-{rule}"].split(",")]
+                state = [[digits(x) for x in w.split(":")] for w in rate[f"x-rate-limit-{rule}-state"].split(",")]
                 limits, counts = {w[1]: w[0] for w in limit}, {w[1]: w[0] for w in state}
                 if any(len(w) != 3 for w in limit + state) or len(limits) != len(limit) or len(counts) != len(state) \
                         or set(limits) != set(counts):
                     raise ValueError("a triplet short of three numbers, or the state's periods are not the limit's")
                 for period in limits:
                     windows[(rule, period)] = (counts[period], limits[period])
+                restricted = max([restricted] + [w[2] for w in state])
             if policy and not windows:
                 raise ValueError("a policy with no rule")
         except (KeyError, ValueError, IndexError, AttributeError, TypeError):
             windows = None  # a report this reader cannot take apart: its request counts as one that may have arrived
-        rows.append({"ts": ts, "method": j["method"], "status": j.get("status"), "route": j.get("route") or "",
-                     "pid": j.get("pid"), "policy": policy, "windows": windows if policy else None})
+        rows.append({"ts": ts, "method": j["method"], "status": j["status"], "route": j["route"], "pid": j["pid"],
+                     "policy": policy, "windows": windows if policy else None, "restricted": restricted})
     return rows
 
 
 def sure(r):
-    """Whether GGG surely counted this request, if it arrived: not a HEAD (N39), and answered with a status that is
-    not 429. A request with no answer, or one whose status is not known, is never a sure hit."""
-    return r["method"] != "HEAD" and isinstance(r["status"], int) and r["status"] != 429
+    """Whether GGG surely counted this request, if it arrived: a GET or a POST answered 2xx, which is all the
+    record shows counted without exception. A HEAD (N39), a 429, any other answer and none are never a sure hit."""
+    return r["method"] in ("GET", "POST") and isinstance(r["status"], int) and 200 <= r["status"] < 300
 
 
 def parse_driver(path):
@@ -335,11 +349,11 @@ def stamp(ts):
     return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
-def line(ts, label, method, counts, account="", status=200, upper=False, swap=False, rule="Account", pid=1):
+def line(ts, label, method, counts, account="", status=200, upper=False, swap=False, rule="Account", pid=1, restricted=0):
     """A journal line as the daemon writes one; `counts` None is an answer with no report."""
     rate = {}
     if counts is not None:
-        state = [f"{c}:{p}:0" for c, (_, p) in zip(counts, POLICIES[label])]
+        state = [f"{c}:{p}:{restricted}" for c, (_, p) in zip(counts, POLICIES[label])]
         rate = {"x-rate-limit-policy": f"{label}-request-limit", "x-rate-limit-rules": rule,
                 f"x-rate-limit-{rule.lower()}": ",".join(f"{m}:{p}:60" for m, p in POLICIES[label]),
                 f"x-rate-limit-{rule.lower()}-state": ",".join(reversed(state) if swap else state)}
@@ -433,12 +447,16 @@ def cases():
                 None, sliding_never_below(2)))
     # A report that cannot be taken apart is said, not thrown: a word for a number, a state short of a window,
     # and a state with a window its limit does not name.
-    odd = [json.loads(line(101.0 + i / 4, "stash", "GET", [2 + i, 2 + i], "a")) for i in range(3)]
-    for report, state in zip(odd, ("2:ten:0", "3:10:0", "4:10:0,4:300:0,4:900:0")):
+    # A number is plain digits: a count below nothing, one with a space or a sign, and one past any window are none.
+    states = ("2:ten:0", "3:10:0", "4:10:0,4:300:0,4:900:0", "-1:10:0,-1:300:0", " 5 :10:0,+5:300:0",
+              "7:10:0,7:" + "9" * 400 + ":0")
+    odd = [json.loads(line(101.0 + i / 8, "stash", "GET", [2 + i, 2 + i], "a")) for i in range(len(states))]
+    for report, state in zip(odd, states):
         report["rate"]["x-rate-limit-account-state"] = state
+    odd[-1]["rate"]["x-rate-limit-account"] = "15:10:60,30:" + "9" * 400 + ":300"
     out.append(("a malformed report is named",
-                [line(100.0, "stash", "GET", [1, 1], "a")] + [json.dumps(o) for o in odd] + [line(102.0, "stash", "GET", [5, 5], "a")],
-                None, lambda res, text: "3 reports could not be taken apart" in text and sliding_never_below(2)(res, text)))
+                [line(100.0, "stash", "GET", [1, 1], "a")] + [json.dumps(o) for o in odd] + [line(103.0, "stash", "GET", [5, 5], "a")],
+                None, lambda res, text: "6 reports could not be taken apart" in text and sliding_never_below(2)(res, text)))
     # Two verbs' spans overlap, and the first one's answer is late: it arrived at 100.0, its line at 109.0, inside
     # the second verb's span. At 112.0 a sliding 10 s window has let it go.
     out.append(("a line two verbs could own is bounded by the earlier",
@@ -468,6 +486,13 @@ def cases():
                 [line(100.0, "stash", "GET", [1, 1], "a"), json.dumps(bare)],
                 None, lambda res, text: "1 line of the journal could not be read" in text and "LOW" not in text
                 and sliding_never_below(2)(res, text)))
+    # Nor is an answer that is no 2xx, or a request by a method this tool does not hold GGG to count.
+    out.append(("an answer that is no 2xx is no sure hit",
+                [line(100.0, "stash", "GET", [1, 1], "a"), line(101.0, "stash", "GET", [1, 1], "a", status=500)],
+                None, sliding_never_below(2)))
+    out.append(("a method spelled another way is no sure hit",
+                [line(100.0, "stash", "GET", [1, 1], "a"), line(101.0, "stash", "head", [1, 1], "a")],
+                None, sliding_never_below(2)))
     # Nor is a report beside a status of none, which the daemon writes for a send with no answer.
     out.append(("a report with a status of none is no sure hit",
                 [line(100.0, "stash", "GET", [1, 1], "a"), line(101.0, "stash", "GET", [1, 1], "a", status=None)],
@@ -486,12 +511,17 @@ def cases():
     # Damage of other shapes is counted by its line as well: no object, bytes that are no text, a report that is no table.
     # A field of another type is damage too, where a default would hide it: a report that is an empty list, and a
     # status in quotes, which no rule here would take for a 429.
-    listed, empty, quoted = (json.loads(line(101.0, "stash", "GET", [1, 1], "a")) for _ in range(3))
-    listed["rate"], empty["rate"], quoted["status"] = [1], [], "429"
+    # So is a send with a field left out, and one whose text is no text a file can hold.
+    listed, empty, quoted, routeless, pidless, half, nowhere, nobody = (
+        json.loads(line(101.0, "stash", "GET", [1, 1], "a")) for _ in range(8))
+    listed["rate"], empty["rate"], quoted["status"], half["route"] = [1], [], "429", "stash@\ud800"
+    nowhere["route"], nobody["pid"] = "", None
+    del routeless["route"], pidless["pid"]
+    damaged = (listed, empty, quoted, routeless, pidless, half, nowhere, nobody)
     out.append(("a damaged line of any shape is said",
-                "\n".join([first, "[]", json.dumps(listed), json.dumps(empty), json.dumps(quoted)]).encode()
+                "\n".join([first, "[]"] + [json.dumps(o) for o in damaged]).encode()
                 + b'\n\xff{"method": "GET"}\n' + second.encode() + b"\n",
-                None, lambda res, text: "5 lines of the journal could not be read (the first is line 2)" in text
+                None, lambda res, text: "10 lines of the journal could not be read (the first is line 2)" in text
                 and sliding_never_below(2)(res, text)))
     # A saved journal whose last line is whole and has no end is read to its last line.
     out.append(("a whole last line with no end is read",
@@ -531,7 +561,7 @@ def fake(args):
                 continue
             f.write(line(time.time(), spec.get("route", label), spec["method"], spec.get("counts"), account="a",
                          status=spec.get("status", 200), rule=spec.get("rule", "Account"),
-                         pid=spec.get("pid", plan["pid"])) + "\n")
+                         pid=spec.get("pid", plan["pid"]), restricted=spec.get("restricted", 0)) + "\n")
 
 
 def sleeper(w, answers, status_default=None):
@@ -598,6 +628,14 @@ def driver_cases():
         ("a line left unfinished is named when its verb fails",
          {"answers": {0: [{"method": "GET", "counts": [1, 1]}, {"tail": '{"method": "POST", "route": "oauth-to'}, {"exit": 3}]}},
          1, "line 2 of the journal cannot be read"),
+        ("an answer that is no 2xx ends the run before a verb that is due while its own still runs",
+         {"events": [(1.0, "A", "league"), (2.0, "B", "league"), (3.0, "C", "stash")],
+          "answers": {1: [{"method": "GET", "counts": [2, 2], "status": 429}, {"sleep": 4}]}},
+         2, "on league was answered 429"),
+        ("a report of a restriction ends the run",
+         {"answers": {2: [{"method": "GET", "counts": [2, 2], "restricted": 60}]}}, 3, "a restriction"),
+        ("a count over its limit ends the run",
+         {"answers": {2: [{"method": "GET", "counts": [99, 99]}]}}, 3, "a restriction"),
         ("a token's line beside a verb's is read and passed",
          {"answers": {0: [{"method": "POST", "route": "oauth-token"}, {"method": "GET", "counts": [1, 1]}]}}, 3, "sends:"),
     ]
@@ -670,6 +708,10 @@ def selftest(quiet=False, quick=False):
         write_reading(pathlib.Path(d), pathlib.Path(f"{d}/only"), out=null)
         if "1 line of the journal could not be read" not in pathlib.Path(f"{d}/reading.txt").read_text(encoding="utf-8"):
             failures.append("run: a journal with no send that can be read leaves no reading")
+        # A journal that is not there is said in a line, not thrown.
+        gone = subprocess.run([sys.executable, "-I", __file__, "read", f"{d}/no-such-journal"], capture_output=True, text=True)
+        if gone.returncode != 1 or "cannot be opened" not in gone.stderr or "Traceback" in gone.stderr:
+            failures.append("read: a journal that is not there is thrown, not said")
         # A long journal of ordinary use is read in seconds, as a summary.
         lines = [line(1_000_000.0 + i * 12.0, "stash", "GET", [1, min(i + 1, 25)], "a") for i in range(12000)]
         pathlib.Path(f"{d}/big").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -819,18 +861,17 @@ def status(acq, env):
         return None
 
 
-def judge(new, label, first, pid):
+def judge(new, label, first):
     """What is wrong with the journal lines one verb left on its route, or None."""
     want = (["HEAD"] if first and label in PROBED else []) + ["GET"]
     if [r["method"] for r in new] != want:
         return f"{label}: the journal shows {[r['method'] for r in new] or 'no line'} where this verb should have sent {want}"
     for r in new:
-        if r["pid"] != pid:
-            return f"{label}: a journal line was written by a daemon this run did not start"
-        if not (isinstance(r["status"], int) and 200 <= r["status"] < 300):
-            return f"{label}: GGG answered {r['status']} (the live-run skill, \"If something trips\")"
         if r["policy"] != f"{label}-request-limit" or not r["windows"]:
             return f"{label}: a {r['method']} carries no report of {label}-request-limit that can be read"
+        if r["restricted"] or any(count > limit for count, limit in r["windows"].values()):
+            return (f"{label}: GGG reports a restriction, or a count over its limit, beside a {r['status']} "
+                    f"(the live-run skill, \"If something trips\")")
         said = sorted((rule, limit, period) for (rule, period), (_, limit) in r["windows"].items())
         held = sorted(("account", limit, period) for limit, period in POLICIES[label])
         if said != held:
@@ -954,12 +995,11 @@ def body(ev, acq, argv, daemon, env, run_dir, journal, ceiling, origin, after_st
             return settled(lambda: journal.read_bytes() if journal.exists() else b"", journal)
 
         def others(rows):
-            """Every line off the five routes: a token's or a login's, answered 2xx, from the run's daemon."""
+            """Every line not yet looked at, a running verb's too: on one of the five routes, or a token's or a
+            login's, and written by the run's daemon with a 2xx. What a verb's own lines must hold besides is judge's."""
             for r in rows[others_to[0]:]:
                 base = r["route"].split("@")[0]
-                if base in VERBS:
-                    continue
-                if base not in AUXILIARY:
+                if base not in VERBS and base not in AUXILIARY:
                     raise Stop(1, f"*** the journal holds a {r['method']} on {base or 'no route'}, which this run did not "
                                   f"schedule.\n*** Nothing more is sent.")
                 if r["pid"] != daemon.pid or not (isinstance(r["status"], int) and 200 <= r["status"] < 300):
@@ -987,7 +1027,7 @@ def body(ev, acq, argv, daemon, env, run_dir, journal, ceiling, origin, after_st
                 rows = whole()
                 others(rows)
                 mine = [r for r in rows if r["route"].split("@")[0] == label]
-                wrong = judge(mine[read_to.get(label, 0):], label, label not in opened, daemon.pid)
+                wrong = judge(mine[read_to.get(label, 0):], label, label not in opened)
                 read_to[label] = len(mine)
                 opened.add(label)
                 if wrong:
@@ -1140,7 +1180,10 @@ def main():
     elif a.cmd == "selftest":
         selftest()
     elif a.cmd == "read":
-        read(a.journal, a.driver, a.uncertainty, table=a.table)
+        try:
+            read(a.journal, a.driver, a.uncertainty, table=a.table)
+        except OSError as e:
+            sys.exit(f"*** {e.filename or a.journal} cannot be opened: {e.strerror}")
     else:
         run(a)
 
