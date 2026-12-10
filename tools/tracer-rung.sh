@@ -130,18 +130,15 @@ some() { if [ "$1" = 1 ]; then echo "1 $2"; else echo "$1 $2s"; fi; }
 stop() { echo "*** $*" >&2; exit 1; }
 
 COMPLETED=0
-INTERRUPTED=0
 cleanup() {
     [ "$COMPLETED" = 1 ] && return 0
     echo ""
     if [ -z "$DAEMON_PID" ]; then
         echo "*** stopped before any daemon started; nothing was sent."
-    elif [ -n "$WATCH_PID" ] && [ "$INTERRUPTED" = 1 ]; then
-        # Ctrl-C reaches the daemon too, and it drains and leaves by
-        # itself (C133); a signal of the driver's would cut the drain. Its
-        # watcher outlives the driver and writes stop.txt on a stop.
-        echo "*** stopped with daemon $DAEMON_PID up: after Ctrl-C it drains and leaves within 18 s."
     else
+        # A Ctrl-C reaches the daemon too, which then drains and leaves by
+        # itself (C133), and its watcher sends it nothing more.
+        if [ -n "$WATCH_PID" ]; then echo "*** stopping daemon $DAEMON_PID: it drains and leaves within 18 s."; fi
         stop_daemon || true
         echo "*** stopped; no daemon is up."
     fi
@@ -152,7 +149,6 @@ cleanup() {
     return 0
 }
 trap cleanup EXIT
-trap 'INTERRUPTED=1; exit 130' INT
 
 # The daemon's own report, saved per lifetime after its sends: the socket
 # it was reached on, its world, contract and artifact (C83, C84), the
@@ -202,16 +198,8 @@ fail_apply() { # <tag> <journal offset at cycle start> <ceiling>
 echo "tracer rung ($MODE): $ver at $tip, $REALM $LEAGUE, up to $(some "$CYCLES" cycle)"
 echo "bundle: $RUN_DIR"
 
-# A queue an earlier daemon left on disk resumes in the first daemon this
-# run starts, under no plan of the run's, and spends its ceiling. `jobs`
-# reads the queue with no daemon (C45).
-open_jobs=$("$ACQ" jobs --json | jq 'if .persisted == null then 0 else .persisted.total end')
-if [ "$open_jobs" != 0 ]; then
-    echo "refusing: $open_jobs job(s) an earlier daemon left on disk would resume in this run's first daemon:" >&2
-    "$ACQ" jobs >&2 || true
-    echo "the run ends here, and the queue is the owner's (the live-run skill, \"If a run stops\")" >&2
-    exit 2
-fi
+# No queue left on disk to resume under no plan of the run's.
+refuse_queue
 
 # ---- mock only: a login and a stored policy in the scratch world -------------
 

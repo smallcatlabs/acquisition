@@ -103,7 +103,6 @@ preflight
 status_json() { "$ACQ" daemon status --json 2>/dev/null || echo '{}'; }
 
 COMPLETED=0
-INTERRUPTED=0
 REFRESH_PID=
 cleanup() {
     if [ -n "$REFRESH_PID" ]; then kill "$REFRESH_PID" 2>/dev/null || true; fi
@@ -112,14 +111,10 @@ cleanup() {
         if [ -z "$DAEMON_PID" ]; then
             echo "*** aborted before any daemon started; nothing was sent."
         else
-            if [ -n "$WATCH_PID" ] && [ "$INTERRUPTED" = 1 ]; then
-                # Ctrl-C reaches the daemon too, and it drains and leaves
-                # by itself (C133); a signal of the driver's would cut the
-                # drain. Its watcher writes stop.txt on a stop.
-                echo "*** aborted with daemon $DAEMON_PID up: after Ctrl-C it drains and leaves within 18 s."
-            else
-                stop_daemon || true
-            fi
+            # A Ctrl-C reaches the daemon too, which then drains and leaves
+            # by itself (C133), and its watcher sends it nothing more.
+            if [ -n "$WATCH_PID" ]; then echo "*** stopping daemon $DAEMON_PID: it drains and leaves within 18 s."; fi
+            stop_daemon || true
             echo "*** aborted mid-run. The queue is on disk: \`acq jobs --all\` reads it (the live-run skill, \"If a run stops\")."
             if [ -e "$RUN_DIR/stop.txt" ]; then echo "*** the run stopped at a line its daemons journaled: $RUN_DIR/stop.txt"; fi
             echo "*** partial evidence is in $RUN_DIR and $JOURNAL"
@@ -128,7 +123,6 @@ cleanup() {
     return 0
 }
 trap cleanup EXIT
-trap 'INTERRUPTED=1; exit 130' INT
 
 # The wire phases gate on enter from a terminal; a mock rehearsal driven
 # from a pipe (no tty) proceeds without prompting, as the tracer does.

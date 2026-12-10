@@ -11,8 +11,10 @@
 # <sends> is the ceiling: 3 for a fresh daemon (a token POST, the HEAD
 # probe, the GET), 2 when the access token the daemon restores is still
 # fresh (C135, `acq auth status`), one fewer on a route sent with no probe.
-# Live, it logs nobody in (`acq auth`). Mock, it makes a scratch world
-# under runs/mock/, logs a mock account in, and logs it out after.
+# The command must end when its daemon goes away, so `web`, which runs
+# until Ctrl-C, is refused. Live, it logs nobody in (`acq auth`). Mock,
+# it makes a scratch world under runs/mock/, logs a mock account in, and
+# logs it out after.
 #
 # The bundle, runs/<date>-first-contact/, its path printed on every exit
 # once it exists:
@@ -37,6 +39,21 @@ shift
 # ---- the entry checks, before the preflight ---------------------------------
 
 ceiling_ok "$SENDS" || exit 2
+# The verb: the first word that is neither a flag nor `--account`'s value.
+verb=
+skip=0
+for arg in "$@"; do
+    if [ "$skip" = 1 ]; then skip=0; continue; fi
+    case "$arg" in
+    --account) skip=1 ;;
+    -*) ;;
+    *) verb=$arg; break ;;
+    esac
+done
+if [ "$verb" = web ]; then
+    echo "refusing: \`acq web\` runs until Ctrl-C, and a first contact's command must end when its daemon goes away: name the verb the page would run (\`acq refresh\`, \`acq leagues\`)" >&2
+    exit 2
+fi
 if [ "$MODE" = live ] && [ ! -t 0 ]; then
     echo "refusing: stdin is not a terminal — a live run is a person's (the live-run skill)" >&2
     exit 2
@@ -55,16 +72,12 @@ if [ -d "$RUN_DIR" ] && [ -n "$(ls -A "$RUN_DIR")" ]; then
 fi
 mkdir -p "$RUN_DIR"
 
-INTERRUPTED=0
 finish() {
     if [ -n "$WATCH_PID" ]; then
-        if [ "$INTERRUPTED" = 1 ]; then
-            # Ctrl-C reaches the daemon too, and it drains and leaves by
-            # itself (C133); a signal of the driver's would cut the drain.
-            echo "*** stopped with daemon $DAEMON_PID up: after Ctrl-C it drains and leaves within 18 s." >&2
-        else
-            stop_daemon || true
-        fi
+        # A Ctrl-C reaches the daemon too, which then drains and leaves by
+        # itself (C133), and its watcher sends it nothing more.
+        echo "*** stopping daemon $DAEMON_PID: it drains and leaves within 18 s." >&2
+        stop_daemon || true
     fi
     if [ -e "$RUN_DIR/stop.txt" ]; then
         echo "*** the run stopped at a line its daemon journaled: $RUN_DIR/stop.txt (the live-run skill, \"If a run stops\")" >&2
@@ -72,7 +85,6 @@ finish() {
     echo "bundle: $RUN_DIR"
 }
 trap finish EXIT
-trap 'INTERRUPTED=1; exit 130' INT
 
 # The socket derives from the world (C83): the owner's in live mode, the
 # run's scratch store in mock. The journal and log are this run's alone.
@@ -87,6 +99,8 @@ export ACQ_LOG_DIR="$RUN_DIR/log"
 
 # No spawn, a clean tree, no daemon, a locked build, and provenance.json.
 preflight
+# No queue left on disk to spend the ceiling before the command's send.
+refuse_queue
 echo "first contact ($MODE): $ver at $tip, acq $*, under a ceiling of $SENDS sends"
 
 if [ "$MODE" = mock ]; then

@@ -94,8 +94,9 @@ drivers set two things on every daemon they start:
   journal header (`tools/preflight.sh`). The first line that is a 429,
   a block (`"block": true`, C129) or a line the watch cannot judge ends
   the run: the watcher sends its daemon one SIGTERM (C133's exit, which
-  drains), writes the line and why to the bundle's `stop.txt`, and the
-  driver starts no daemon after it. The stop acts when the line is
+  drains), none to a daemon already exiting (a Ctrl-C at the terminal
+  reaches the daemon itself), writes the line and why to the bundle's
+  `stop.txt`, and the driver starts no daemon after it. The stop acts when the line is
   read, so a send already started is not recalled: the gate admits two
   concurrent sends, and one may land after the line. Its breakers are
   `tools/preflight-breakers.sh`.
@@ -187,8 +188,9 @@ valid access token (`acq auth status`), watched for the stop:
 tools/first-contact.sh 3 <acq args...>   # the real provider is the default (C88); no flag selects it
 ```
 
-It takes the drivers' entry checks and the shared preflight, starts
-`acqd` itself, runs the one command, stops the daemon, holds the
+It takes the drivers' entry checks and the shared preflight, refuses a
+queue left on disk and a command that does not end with its daemon
+(`web`), starts `acqd` itself, runs the one command, stops the daemon, holds the
 journal to `provenance.json`, prints the journal's sends and writes
 the bundle to `runs/<date>-first-contact/`, whose path it prints on
 every exit; its header lists the bundle's files. Rehearse first with
@@ -246,13 +248,18 @@ the owner's before any code.
 
 ## If a run stops
 
-A stop is evidence to read, never a retry prompt. Read the bundle's
-`stop.txt` (the line and why) and the journal around it. A 429's or a
+A stop is evidence to read, never a retry prompt. Read what the tool
+left of it, then the journal around it: a driver's (`tracer-rung.sh`,
+`persist-check.sh`, `first-contact.sh`) is the bundle's `stop.txt`, the
+line and why; the bucket probe writes none, and its stop is the `***`
+lines it prints and its run directory's `sends.jsonl`. A 429's or a
 block's closure waits in the world, and no verb or person ends it
 (C216): a later daemon on this world waits it out and then sends one
-trial. A line the watch could not judge made no closure: it is a fault
-in the journal or the watch, and it goes to the session as one. Either
-way, write the cause in the ledger row.
+trial. A line the watch could not judge leaves
+unknown what the daemon made of that answer, a closure included: it is
+a fault in the journal or the watch, and it goes to the session as one,
+and the world is treated as if a closure stood. Either way, write the
+cause in the ledger row.
 
 A stop, a ceiling's halt and an interrupted driver all leave the queue
 on disk, and the next daemon on this world resumes every job in it,

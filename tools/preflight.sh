@@ -159,15 +159,34 @@ refuse_leftovers() {
     unset ACQ_GGG ACQ_PROVIDER ACQ_MAX_SENDS ACQ_IDLE_SHUTDOWN   # ACQ_GGG is refused by every binary (C88)
 }
 
-# ceiling_ok <n>: a send ceiling is a positive whole number. The daemon
-# reads any other value as no ceiling at all (`rails.rs`), so the
-# launcher and the drivers' arguments refuse it first.
+# ceiling_ok <n>: a send ceiling is a whole number from 1 to 999999. The
+# daemon reads any value that is no 64-bit number as no ceiling at all
+# (`rails.rs`), so the launcher and the drivers' arguments refuse every
+# other value first, a number past what a run could ask among them.
 ceiling_ok() {
     case "${1:-}" in
-    '' | 0* | *[!0-9]*)
-        echo "refusing: a send ceiling is a positive whole number, and '${1:-}' is not" >&2
+    '' | 0* | *[!0-9]* | ???????*)
+        echo "refusing: a send ceiling is a whole number from 1 to 999999, and '${1:-}' is not" >&2
         return 1 ;;
     esac
+}
+
+# refuse_queue: a queue an earlier daemon left on disk resumes in the
+# first daemon a run starts, under nothing the run asked, and spends its
+# ceiling; a queue that cannot be read may hold such work. `acq jobs`
+# reads it with no daemon (C45). Before the first launch.
+refuse_queue() {
+    local open
+    if ! open=$("$ACQ" jobs --json 2>/dev/null | jq -e 'if .persisted == null then 0 else .persisted.total end' 2>/dev/null); then
+        echo "refusing: the queue on disk could not be read, so it may hold work this run's first daemon would resume; \`acq jobs --all\` says why" >&2
+        exit 2
+    fi
+    if [ "$open" != 0 ]; then
+        echo "refusing: $open job(s) an earlier daemon left on disk would resume in this run's first daemon:" >&2
+        "$ACQ" jobs >&2 || true
+        echo "the run ends here, and the queue is the owner's (the live-run skill, \"If a run stops\")" >&2
+        exit 2
+    fi
 }
 
 # ---- C218: the driver's stop -------------------------------------------------
@@ -176,8 +195,10 @@ ceiling_ok() {
 # daemon after it. One watcher per lifetime reads the journal from the
 # lifetime's offset and is the only thing that signals its daemon: once,
 # SIGTERM (C133's one exit), on a line that stops the run or on the
-# driver's request. A second signal would cut the daemon's drain, so the
-# driver never sends one. The stop acts when the line is read, so a send
+# driver's request, and never to a daemon that reports it has begun to
+# exit (a Ctrl-C at the terminal reaches the daemon itself, and so does
+# `acq daemon stop`): a second signal would cut the daemon's drain, so
+# the driver never sends one. The stop acts when the line is read, so a send
 # already started is not recalled. `tools/preflight-breakers.sh` stages
 # each form of the rule and each refusal of the launcher.
 
@@ -268,6 +289,15 @@ alive() {
     case "$state" in '' | *Z*) return 1 ;; esac
 }
 
+# signal_once <pid>: the watcher's one SIGTERM, unless its daemon says
+# it has begun to exit (`stopping`, C133), whatever began it. A daemon
+# that answers no status gets the signal.
+signal_once() {
+    local stopping
+    stopping=$("$ACQ" daemon status --json 2>/dev/null | jq -r --arg p "$1" 'select((.pid | tostring) == $p) | .rails.stopping // false' 2>/dev/null)
+    [ "$stopping" = true ] || kill -TERM "$1" 2>/dev/null || true
+}
+
 # watch_daemon <pid> <offset>: the lifetime's watcher, run in the
 # background by `launch_daemon`. It reads the journal whenever it grew,
 # and once more after the pid is gone: that scan sees every line the
@@ -298,14 +328,14 @@ watch_daemon() {
                     echo "*** the run stops at a line daemon $pid journaled:"
                     printf '%s\n' "$found" | sed 's/^/***   /'
                 } >&2
-                if [ "$signalled" = 0 ] && [ "$gone" = 0 ]; then kill -TERM "$pid" 2>/dev/null || true; fi
+                if [ "$signalled" = 0 ] && [ "$gone" = 0 ]; then signal_once "$pid"; fi
                 while alive "$pid"; do sleep 0.2; done
                 return 1
             fi
         fi
         [ "$gone" = 1 ] && return 0
         if [ "$signalled" = 0 ] && [ -e "$RUN_DIR/.stop-requested" ]; then
-            kill -TERM "$pid" 2>/dev/null || true
+            signal_once "$pid"
             signalled=1
         fi
         sleep 0.2
