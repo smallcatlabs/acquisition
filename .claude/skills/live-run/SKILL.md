@@ -93,13 +93,13 @@ drivers set two things on every daemon they start:
 - **The stop** (C218): each daemon is watched from its lifetime's
   journal header (`tools/preflight.sh`). The first line that is a 429,
   a block (`"block": true`, C129) or a line the watch cannot judge ends
-  the run: the watcher sends its daemon one SIGTERM (C133's exit, which
-  drains), none to a daemon already exiting (a Ctrl-C at the terminal
-  reaches the daemon itself), writes the line and why to the bundle's
-  `stop.txt`, and the driver starts no daemon after it. The stop acts when the line is
-  read, so a send already started is not recalled: the gate admits two
-  concurrent sends, and one may land after the line. Its breakers are
-  `tools/preflight-breakers.sh`.
+  the run: the watcher asks its daemon to stop, once (`acq daemon
+  stop`, C133's one exit, which drains, and which a Ctrl-C at the
+  terminal joins rather than cuts), writes the line and why to the
+  bundle's `stop.txt`, and the driver starts no daemon after it. The
+  stop acts when the line is read, so a send already started is not
+  recalled: the gate admits two concurrent sends, and one may land
+  after the line. Its breakers are `tools/preflight-breakers.sh`.
 
 On every daemon, whatever the knobs say: the dead-grant stop (C24); the
 closures (C216: a block closes every lane, a 429 of GGG's own or a

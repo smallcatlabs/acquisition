@@ -177,8 +177,10 @@ ceiling_ok() {
 # reads it with no daemon (C45). Before the first launch.
 refuse_queue() {
     local open
-    if ! open=$("$ACQ" jobs --json 2>/dev/null | jq -e 'if .persisted == null then 0 else .persisted.total end' 2>/dev/null); then
-        echo "refusing: the queue on disk could not be read, so it may hold work this run's first daemon would resume; \`acq jobs --all\` says why" >&2
+    # Read with no daemon up: a live answer (`running`) carries no
+    # `persisted`, and says nothing of the queue on disk.
+    if ! open=$("$ACQ" jobs --json 2>/dev/null | jq -e 'if .running == false and has("persisted") then (.persisted.total // 0) else error("no offline answer") end' 2>/dev/null); then
+        echo "refusing: the queue on disk could not be read with no daemon up, so it may hold work this run's first daemon would resume; \`acq jobs --all\` and \`acq daemon status\` say why" >&2
         exit 2
     fi
     if [ "$open" != 0 ]; then
@@ -193,14 +195,16 @@ refuse_queue() {
 #
 # A run ends at the first 429 or block its daemons journal, and starts no
 # daemon after it. One watcher per lifetime reads the journal from the
-# lifetime's offset and is the only thing that signals its daemon: once,
-# SIGTERM (C133's one exit), on a line that stops the run or on the
-# driver's request, and never to a daemon that reports it has begun to
-# exit (a Ctrl-C at the terminal reaches the daemon itself, and so does
-# `acq daemon stop`): a second signal would cut the daemon's drain, so
-# the driver never sends one. The stop acts when the line is read, so a send
-# already started is not recalled. `tools/preflight-breakers.sh` stages
-# each form of the rule and each refusal of the launcher.
+# lifetime's offset, and is the only thing that ends its daemon: it asks
+# once, on a line that stops the run or on the driver's request, through
+# `acq daemon stop`, the daemon's one exit (C133), which drains. A stop
+# request joins an exit already begun, a Ctrl-C at the terminal
+# included, and a signal that finds the exit begun by one is only
+# logged: a second signal would cut the drain, so nothing in a driver
+# ever sends one to a daemon it could ask. The stop acts when the line is
+# read, so a send already started is not recalled.
+# `tools/preflight-breakers.sh` stages each form of the rule and each
+# refusal of the launcher.
 
 # first_stop <journal> <offset> [final]: the one reader of the rule.
 # Prints the first finished line after byte <offset> that stops the run,
@@ -289,28 +293,33 @@ alive() {
     case "$state" in '' | *Z*) return 1 ;; esac
 }
 
-# signal_once <pid>: the watcher's one SIGTERM, unless its daemon says
-# it has begun to exit (`stopping`, C133), whatever began it. A daemon
-# that answers no status gets the signal.
-signal_once() {
-    local stopping
-    stopping=$("$ACQ" daemon status --json 2>/dev/null | jq -r --arg p "$1" 'select((.pid | tostring) == $p) | .rails.stopping // false' 2>/dev/null)
-    [ "$stopping" = true ] || kill -TERM "$1" 2>/dev/null || true
+# ask_stop <pid>: the watcher's one request, `acq daemon stop` in the
+# background (it waits for the exit), so the journal is read meanwhile.
+# A daemon that is not the one on the world's socket cannot be asked,
+# and gets SIGTERM; so does one the request could not see gone.
+ask_stop() {
+    if [ "$("$ACQ" daemon status --json 2>/dev/null | jq -r '.pid // empty' 2>/dev/null)" = "$1" ]; then
+        "$ACQ" daemon stop >/dev/null 2>&1 &
+        stopper=$!
+    else
+        kill -TERM "$1" 2>/dev/null || true
+    fi
 }
 
 # watch_daemon <pid> <offset>: the lifetime's watcher, run in the
-# background by `launch_daemon`. It reads the journal whenever it grew,
-# and once more after the pid is gone: that scan sees every line the
-# daemon wrote. Its status is 1 when the run stopped, else 0.
+# background by `launch_daemon`. Until the run stops, it reads the
+# journal whenever it grew, and once more after the pid is gone: that
+# scan sees every line the daemon wrote. Its status is 1 when the run
+# stopped, else 0.
 watch_daemon() {
     # Its own subshell: no failure of a command here ends the watch.
     set +e
-    local pid=$1 offset=$2 signalled=0 gone size seen=-1 found rc
+    local pid=$1 offset=$2 asked=0 stopped=0 stopper= gone size seen=-1 found rc
     while :; do
         gone=0
         alive "$pid" || gone=1
         size=$(journal_size)
-        if [ "$gone" = 1 ] || [ "$size" != "$seen" ]; then
+        if [ "$stopped" = 0 ] && { [ "$gone" = 1 ] || [ "$size" != "$seen" ]; }; then
             seen=$size
             rc=0
             if [ "$gone" = 1 ]; then
@@ -328,15 +337,20 @@ watch_daemon() {
                     echo "*** the run stops at a line daemon $pid journaled:"
                     printf '%s\n' "$found" | sed 's/^/***   /'
                 } >&2
-                if [ "$signalled" = 0 ] && [ "$gone" = 0 ]; then signal_once "$pid"; fi
-                while alive "$pid"; do sleep 0.2; done
-                return 1
+                stopped=1
             fi
         fi
-        [ "$gone" = 1 ] && return 0
-        if [ "$signalled" = 0 ] && [ -e "$RUN_DIR/.stop-requested" ]; then
-            signal_once "$pid"
-            signalled=1
+        if [ "$gone" = 1 ]; then
+            if [ -n "$stopper" ]; then wait "$stopper"; fi
+            return "$stopped"
+        fi
+        if [ "$asked" = 0 ] && { [ "$stopped" = 1 ] || [ -e "$RUN_DIR/.stop-requested" ]; }; then
+            ask_stop "$pid"
+            asked=1
+        fi
+        if [ -n "$stopper" ] && ! alive "$stopper"; then
+            wait "$stopper" || { alive "$pid" && kill -TERM "$pid" 2>/dev/null; }
+            stopper=
         fi
         sleep 0.2
     done

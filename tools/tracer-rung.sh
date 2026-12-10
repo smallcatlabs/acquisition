@@ -137,7 +137,7 @@ cleanup() {
         echo "*** stopped before any daemon started; nothing was sent."
     else
         # A Ctrl-C reaches the daemon too, which then drains and leaves by
-        # itself (C133), and its watcher sends it nothing more.
+        # itself (C133), and the watcher's stop request joins that exit.
         if [ -n "$WATCH_PID" ]; then echo "*** stopping daemon $DAEMON_PID: it drains and leaves within 18 s."; fi
         stop_daemon || true
         echo "*** stopped; no daemon is up."

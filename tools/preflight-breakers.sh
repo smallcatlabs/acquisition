@@ -10,11 +10,13 @@
 # expects in the refusal.
 #
 # Then C218, the driver's stop: each form of a journal line the rule
-# passes and each it stops on (`first_stop`); the launcher, its watcher
-# and `run_watched` against a stand-in `acqd` (it writes its header and
-# the lines a case gives it, and records each signal it gets) and a
-# stand-in `acq` (it answers `daemon status --json` with that pid); and
-# `first-contact.sh`'s entry checks. CI runs this (gate-linux.yml); a few
+# passes and each it stops on (`first_stop`); the ceiling's bounds; the
+# launcher, its watcher and `run_watched` against a stand-in `acqd` (it
+# writes its header and the lines a case gives it, and records each
+# signal it gets) and a stand-in `acq` (it answers `daemon status --json`
+# with that pid, records each `daemon stop` and carries it to the
+# stand-in, and reads a case's queue); the queue a run's first daemon
+# would resume; and `first-contact.sh`'s entry checks. CI runs this (gate-linux.yml); a few
 # seconds.
 set -uo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -149,14 +151,16 @@ expect_rule "a missing journal once its daemon is gone" stop "reason: the journa
 
 # ---- C218: the launcher and its watcher ----------------------------------------
 
-mkdir -p "$work/bin"
+mkdir -p "$work/bin" "$work/shim"
 # The stand-in daemon: its own pid and ceiling into $STANDIN/, then each
 # line of $STANDIN/script (`header [pid]`, `line <json>`, `torn <text>`,
-# `sleep <s>`, `exit`), then it waits for a signal, ten seconds at most;
-# at the first, it says it is stopping (as `acqd` does, C133), then each
-# line of $STANDIN/drain, then a second's drain. Every
-# signal is a line of $STANDIN/signals, written as it is delivered: a
-# shell's trap runs once for two signals that land in one `sleep`.
+# `sleep <s>`, `exit`), then it waits, ten seconds at most, for its exit
+# to begin: a signal, or a stop request ($STANDIN/stop-request, which
+# the stand-in `acq daemon stop` makes). Then it says it is stopping (as
+# `acqd` does, C133), runs each line of $STANDIN/drain, and drains a
+# second more. Every signal is a line of $STANDIN/signals, written as it
+# is delivered: a shell's trap runs once for two signals that land in
+# one `sleep`.
 cat >"$ACQD" <<'PY'
 #!/usr/bin/env python3
 import os, signal, sys, time
@@ -168,11 +172,12 @@ with open(f"{d}/ceiling", "w") as f:
 got = []
 def record(sig, _frame):
     got.append(sig)
-    open(f"{d}/stopping", "w").close()
     with open(f"{d}/signals", "a") as f:
         f.write(signal.Signals(sig).name + "\n")
 for sig in (signal.SIGTERM, signal.SIGINT):
     signal.signal(sig, record)
+def begun():
+    return bool(got) or os.path.exists(f"{d}/stop-request")
 def write(text):
     try:
         with open(journal, "a") as f:
@@ -192,37 +197,56 @@ def step(cmd):
     elif verb == "exit":
         sys.exit(0)
 for cmd in open(f"{d}/script").read().splitlines():
-    if got:
+    if begun():
         break
     step(cmd)
 waited = 0
-while not got and waited < 500:
+while not begun() and waited < 500:
     time.sleep(0.02)
     waited += 1
-if got and os.path.exists(f"{d}/drain"):
-    for cmd in open(f"{d}/drain").read().splitlines():
-        step(cmd)
-if got:
+if begun():
+    open(f"{d}/stopping", "w").close()
+    if os.path.exists(f"{d}/drain"):
+        for cmd in open(f"{d}/drain").read().splitlines():
+            step(cmd)
     time.sleep(1)
 PY
 # The stand-in acq: `daemon status --json` names the stand-in daemon's pid
 # while it runs, and whether it is stopping, as the real one names the
-# daemon on the world's socket; `jobs --json` is $STANDIN/jobs.json, and
-# fails where there is none.
+# daemon on the world's socket; `daemon stop` records the request, asks
+# the stand-in to begin its exit, and waits for it to be gone, as the
+# real one does, unless $STANDIN/deaf makes it reach no daemon;
+# `jobs --json` is $STANDIN/jobs.json, and fails where there is none.
 cat >"$ACQ" <<'SH'
 #!/bin/bash
+gone() { case "$(ps -p "${1:-0}" -o stat= 2>/dev/null)" in '' | *Z*) return 0 ;; esac; return 1; }
+pid=$(cat "$STANDIN/pid" 2>/dev/null)
 case "$*" in
 "daemon status --json")
-    pid=$(cat "$STANDIN/pid" 2>/dev/null)
     stopping=false; [ -e "$STANDIN/stopping" ] && stopping=true
-    state=$(ps -p "${pid:-0}" -o stat= 2>/dev/null)
-    case "$state" in '' | *Z*) echo '{}' ;; *) printf '{"pid":%s,"socket":"s","rails":{"stopping":%s}}\n' "$pid" "$stopping" ;; esac ;;
+    if gone "$pid"; then echo '{}'; else printf '{"pid":%s,"socket":"s","rails":{"stopping":%s}}\n' "$pid" "$stopping"; fi ;;
+"daemon stop")
+    echo stop >>"$STANDIN/requests"
+    if [ -e "$STANDIN/deaf" ]; then echo '{"stopped":false,"running":false}'; exit 1; fi
+    : >"$STANDIN/stop-request"
+    for _ in $(seq 1 400); do gone "$pid" && exit 0; sleep 0.05; done
+    exit 1 ;;
 "jobs --json") cat "$STANDIN/jobs.json" ;;
 jobs) echo "the stand-in's queue" ;;
-*) echo "the stand-in acq answers daemon status --json and jobs alone" >&2; exit 2 ;;
+*) echo "the stand-in acq answers daemon status and stop, and jobs, alone" >&2; exit 2 ;;
 esac
 SH
-chmod +x "$ACQD" "$ACQ"
+# A python3 ahead of the real one that holds every journal read the
+# watcher makes while $HOLD exists: the interval between a daemon's exit
+# and its watcher's last scan, made as long as a case needs.
+cat >"$work/shim/python3" <<'SH'
+#!/bin/bash
+if [ "${2:-}" = - ]; then while [ -e "$HOLD" ]; do sleep 0.05; done; fi
+exec "$REAL_PYTHON3" "$@"
+SH
+chmod +x "$ACQD" "$ACQ" "$work/shim/python3"
+REAL_PYTHON3=$(command -v python3)
+export REAL_PYTHON3
 
 # A fresh run for each case: its own bundle, journal and stand-in.
 fresh() { # <name>
@@ -231,7 +255,9 @@ fresh() { # <name>
     mkdir -p "$STANDIN"; : >"$STANDIN/script"
     DAEMON_PID=; WATCH_PID=
 }
-signals() { if [ -f "$STANDIN/signals" ]; then grep -c . "$STANDIN/signals"; else echo 0; fi; }
+count() { if [ -f "$STANDIN/$1" ]; then grep -c . "$STANDIN/$1"; else echo 0; fi; }
+signals() { count signals; }
+requests() { count requests; }
 started() { [ -f "$STANDIN/pid" ]; }
 verdict() { # <name> <ok?> <what was seen>
     if [ "$2" = yes ]; then echo "ok   $1"; else echo "FAIL $1: $3"; echo "$OUT" | sed 's/^/     /'; fails=$((fails+1)); fi
@@ -251,23 +277,30 @@ for n in ten 0 -3 1000000 18446744073709551615 18446744073709551616; do
     verdict "a ceiling of $n: refused" "$(is '[ $rc = 1 ] && [[ $OUT == *"from 1 to 999999"* ]]')" "rc $rc"
 done
 
-fresh whole
-printf '%s\n' header 'line {"pid":0,"method":"GET","status":200,"ok":true}' >"$STANDIN/script"
-rc=0; OUT=$(run_watched 3 daemon.out true 2>&1) || rc=$?
-verdict "a lifetime that journals no stop: launched, stopped by one signal, passed" \
-    "$(is '[ $rc = 0 ] && [ "$(signals)" = 1 ] && [ ! -e "$RUN_DIR/stop.txt" ] && [ "$(cat "$STANDIN/ceiling")" = 3 ]')" \
-    "rc $rc, $(signals) signal(s), ceiling $(cat "$STANDIN/ceiling" 2>/dev/null)"
+fresh past-u64
+rc=0; OUT=$(run_watched 18446744073709551616 daemon.out true 2>&1) || rc=$?
+verdict "a ceiling past 64 bits: refused, its daemon never started" "$(is '[ $rc = 2 ] && ! started')" "rc $rc"
 
 fresh ten
 rc=0; OUT=$(run_watched ten daemon.out true 2>&1) || rc=$?
 verdict "a ceiling of ten: refused, its daemon never started" \
     "$(is '[ $rc = 2 ] && ! started && [[ $OUT == *"from 1 to 999999"* ]]')" "rc $rc"
 
+# ---- C218: a lifetime ------------------------------------------------------------
+
+fresh whole
+printf '%s\n' header 'line {"pid":0,"method":"GET","status":200,"ok":true}' >"$STANDIN/script"
+rc=0; OUT=$(run_watched 3 daemon.out true 2>&1) || rc=$?
+verdict "a lifetime that journals no stop: launched, asked to stop once, no signal, passed" \
+    "$(is '[ $rc = 0 ] && [ "$(requests)" = 1 ] && [ "$(signals)" = 0 ] && [ ! -e "$RUN_DIR/stop.txt" ] && [ "$(cat "$STANDIN/ceiling")" = 3 ]')" \
+    "rc $rc, $(requests) request(s), $(signals) signal(s), ceiling $(cat "$STANDIN/ceiling" 2>/dev/null)"
+
 fresh other-pid
 printf '%s\n' 'header 1' >"$STANDIN/script"
 rc=0; OUT=$( (launch_daemon 3 daemon.out) 2>&1) || rc=$?
-verdict "a header naming another pid: the launch fails, its daemon stopped by one signal" \
-    "$(is '[ $rc = 1 ] && [ "$(signals)" = 1 ] && [[ $OUT == *"names pid 1, not"* ]]')" "rc $rc, $(signals) signal(s)"
+verdict "a header naming another pid: the launch fails, its daemon asked to stop once" \
+    "$(is '[ $rc = 1 ] && [ "$(requests)" = 1 ] && [ "$(signals)" = 0 ] && [[ $OUT == *"names pid 1, not"* ]]')" \
+    "rc $rc, $(requests) request(s), $(signals) signal(s)"
 
 fresh no-journal
 JOURNAL="$RUN_DIR/no-such-directory/sends.jsonl"
@@ -280,39 +313,52 @@ fresh mid-command
 printf '%s\n' header 'sleep 0.5' 'line {"pid":0,"method":"GET","route":"first","status":429,"block":false}' >"$STANDIN/script"
 printf '%s\n' 'line {"pid":0,"method":"GET","route":"draining","status":429,"block":false}' >"$STANDIN/drain"
 # A client that ends, and says it did well, as soon as the run stops,
-# while its daemon still drains: the driver's stop comes in the drain.
-# Ten seconds at most, so a watch that never stops fails the case.
-client() { local n=0; while [ ! -e "$RUN_DIR/stop.txt" ] && [ $n -lt 500 ]; do sleep 0.02; n=$((n + 1)); done; return 0; }
+# while its daemon still drains, so the driver's own stop comes in the
+# drain; it leaves `client-saw-stop` when it saw the stop, and gives up
+# after ten seconds, so a watch that never stops fails the case.
+client() {
+    local n=0
+    while [ ! -e "$RUN_DIR/stop.txt" ] && [ $n -lt 500 ]; do sleep 0.02; n=$((n + 1)); done
+    if [ -e "$RUN_DIR/stop.txt" ]; then : >"$RUN_DIR/client-saw-stop"; fi
+    return 0
+}
 rc=0; OUT=$(run_watched 3 daemon.out client 2>&1) || rc=$?
-verdict "a stop under a command still running: it fails, says the line and why, and its daemon gets one signal" \
-    "$(is '[ $rc != 0 ] && [[ $OUT == *"\"route\":\"first\""* ]] && [[ $OUT == *"reason: a 429"* ]] && [ "$(signals)" = 1 ] && grep -q "\"route\":\"first\"" "$RUN_DIR/stop.txt"')" \
-    "rc $rc, $(signals) signal(s)"
+verdict "a stop under a command still running: the client saw it, the driver fails saying the line and why, and the daemon is asked once" \
+    "$(is '[ -e "$RUN_DIR/client-saw-stop" ] && [ $rc != 0 ] && [[ $OUT == *"\"route\":\"first\""* ]] && [[ $OUT == *"reason: a 429"* ]] && [ "$(requests)" = 1 ] && [ "$(signals)" = 0 ] && grep -q "\"route\":\"first\"" "$RUN_DIR/stop.txt"')" \
+    "rc $rc, client saw the stop: $([ -e "$RUN_DIR/client-saw-stop" ] && echo yes || echo no), $(requests) request(s), $(signals) signal(s)"
 STANDIN="$RUN_DIR/successor"; mkdir -p "$STANDIN"; printf '%s\n' header >"$STANDIN/script"
 rc=0; OUT=$(launch_daemon 3 daemon2.out 2>&1) || rc=$?
 verdict "after a stop: refused, its successor never started" \
     "$(is '[ $rc = 2 ] && ! started && [[ $OUT == *"this run stopped"* ]]')" "rc $rc"
 
-fresh dies
-printf '%s\n' header 'sleep 0.5' 'line {"pid":0,"method":"GET","status":403,"block":true}' exit >"$STANDIN/script"
-rc=0; launch_daemon 3 daemon.out >"$RUN_DIR/launch.out" 2>&1 || rc=$?
+# A daemon that journals a block and exits, its watcher's every read
+# held (the python3 shim): its lifetime has not ended though its pid is
+# gone, and a launch then is refused for that; released, the watcher's
+# last scan stops the run, and a launch is refused for the stop.
+fresh pending
 first=$STANDIN
+HOLD="$RUN_DIR/hold"; export HOLD; : >"$HOLD"
+saved_path=$PATH; PATH="$work/shim:$PATH"
+printf '%s\n' header 'sleep 0.3' 'line {"pid":0,"method":"GET","status":403,"block":true}' exit >"$STANDIN/script"
+# In this shell, never `$(...)`: the lifetime is this shell's to end.
+rc=0; : >"$RUN_DIR/pending.out"; launch_daemon 3 daemon.out >>"$RUN_DIR/pending.out" 2>&1 || rc=$?
 while alive "$DAEMON_PID"; do sleep 0.05; done
 STANDIN="$RUN_DIR/successor"; mkdir -p "$STANDIN"; printf '%s\n' header >"$STANDIN/script"
-# In this shell, never `$(...)`: the lifetime is this shell's to end.
-rc2=0; launch_daemon 3 daemon2.out >>"$RUN_DIR/after.out" 2>&1 || rc2=$?
-rc3=0; end_lifetime >>"$RUN_DIR/after.out" 2>&1 || rc3=$?
-rc4=0; launch_daemon 3 daemon2.out >>"$RUN_DIR/after.out" 2>&1 || rc4=$?
-OUT=$(cat "$RUN_DIR/after.out")
-verdict "a daemon that journals a block and exits, then a launch at once: refused, its successor never started" \
-    "$(is '[ $rc = 0 ] && [ $rc2 = 2 ] && [ $rc3 = 1 ] && [ $rc4 = 2 ] && ! started && [ -e "$RUN_DIR/stop.txt" ] && [[ $OUT == *"this run stopped"* ]]')" \
-    "launch $rc, at once $rc2, end $rc3, after $rc4, successor $(started && echo started || echo 'not started')"
+rc2=0; launch_daemon 3 daemon2.out >>"$RUN_DIR/pending.out" 2>&1 || rc2=$?
+stop_before=no; [ -e "$RUN_DIR/stop.txt" ] && stop_before=yes
+rm -f "$HOLD"
+rc3=0; end_lifetime >>"$RUN_DIR/pending.out" 2>&1 || rc3=$?
+rc4=0; launch_daemon 3 daemon2.out >>"$RUN_DIR/pending.out" 2>&1 || rc4=$?
+PATH=$saved_path
+OUT=$(cat "$RUN_DIR/pending.out")
+verdict "a daemon gone, its watcher's last scan not made: a launch is refused for the open lifetime, then for the stop the scan finds" \
+    "$(is '[ $rc = 0 ] && [ $rc2 = 2 ] && [ $stop_before = no ] && [[ $OUT == *"has not ended"* ]] && [ $rc3 = 1 ] && [ $rc4 = 2 ] && [[ $OUT == *"this run stopped"* ]] && ! started')" \
+    "launch $rc, at once $rc2 (stop.txt then: $stop_before), end $rc3, after $rc4, successor $(started && echo started || echo 'not started')"
 STANDIN=$first
 
-# The refusal at once above may name either reason, as the watcher's
-# last scan is or is not made yet; this one is held to the lifetime's.
 fresh held
 printf '%s\n' header >"$STANDIN/script"
-rc=0; launch_daemon 3 daemon.out >"$RUN_DIR/held.out" 2>&1 || rc=$?
+rc=0; : >"$RUN_DIR/held.out"; launch_daemon 3 daemon.out >>"$RUN_DIR/held.out" 2>&1 || rc=$?
 first=$STANDIN
 STANDIN="$RUN_DIR/successor"; mkdir -p "$STANDIN"; printf '%s\n' header >"$STANDIN/script"
 rc2=0; launch_daemon 3 daemon2.out >>"$RUN_DIR/held.out" 2>&1 || rc2=$?
@@ -320,32 +366,50 @@ started_second=no; started && started_second=yes
 STANDIN=$first
 rc3=0; stop_daemon >>"$RUN_DIR/held.out" 2>&1 || rc3=$?
 OUT=$(cat "$RUN_DIR/held.out")
-verdict "a launch while a lifetime is still open: refused, its daemon never started" \
+verdict "a launch while a daemon still runs: refused, its daemon never started" \
     "$(is '[ $rc = 0 ] && [ $rc2 = 2 ] && [ $started_second = no ] && [ $rc3 = 0 ] && [[ $OUT == *"has not ended"* ]]')" \
     "launch $rc, the second $rc2 (started: $started_second), stop $rc3"
 
-# A Ctrl-C at the terminal reaches the daemon itself: it begins its one
-# exit, and a stop line it journals while it drains gets no signal more.
+# A Ctrl-C at the terminal reaches the daemon itself, before or after
+# the watcher's request: the daemon never gets a signal of the driver's.
 fresh interrupted
 printf '%s\n' header >"$STANDIN/script"
 printf '%s\n' 'sleep 0.3' 'line {"pid":0,"method":"GET","route":"draining","status":429,"block":false}' >"$STANDIN/drain"
-rc=0; launch_daemon 3 daemon.out >"$RUN_DIR/int.out" 2>&1 || rc=$?
+rc=0; : >"$RUN_DIR/int.out"; launch_daemon 3 daemon.out >>"$RUN_DIR/int.out" 2>&1 || rc=$?
 kill -INT "$DAEMON_PID"
 rc2=0; end_lifetime >>"$RUN_DIR/int.out" 2>&1 || rc2=$?
 OUT=$(cat "$RUN_DIR/int.out")
-verdict "a 429 journaled in a Ctrl-C's drain: the run stops, and the daemon gets no signal but the terminal's" \
+verdict "a Ctrl-C, then a 429 in its drain: the run stops, and the daemon's one signal is the terminal's" \
     "$(is '[ $rc = 0 ] && [ $rc2 = 1 ] && [ "$(cat "$STANDIN/signals")" = SIGINT ] && grep -q draining "$RUN_DIR/stop.txt"')" \
     "launch $rc, end $rc2, signals: $(tr '\n' ' ' <"$STANDIN/signals" 2>/dev/null)"
+
+fresh interrupted-after
+printf '%s\n' header 'sleep 0.3' 'line {"pid":0,"method":"GET","route":"first","status":429,"block":false}' >"$STANDIN/script"
+printf '%s\n' 'sleep 0.3' >"$STANDIN/drain"
+rc=0; : >"$RUN_DIR/int.out"; launch_daemon 3 daemon.out >>"$RUN_DIR/int.out" 2>&1 || rc=$?
+n=0; while [ "$(requests)" = 0 ] && [ $n -lt 500 ]; do sleep 0.02; n=$((n + 1)); done
+kill -INT "$DAEMON_PID"
+rc2=0; end_lifetime >>"$RUN_DIR/int.out" 2>&1 || rc2=$?
+OUT=$(cat "$RUN_DIR/int.out")
+verdict "a 429, the watcher's request, then a Ctrl-C: the run stops, and the daemon's one signal is the terminal's" \
+    "$(is '[ $rc = 0 ] && [ $rc2 = 1 ] && [ "$(requests)" = 1 ] && [ "$(cat "$STANDIN/signals")" = SIGINT ] && grep -q first "$RUN_DIR/stop.txt"')" \
+    "launch $rc, end $rc2, $(requests) request(s), signals: $(tr '\n' ' ' <"$STANDIN/signals" 2>/dev/null)"
+
+# A daemon the request cannot reach, though it runs: one SIGTERM.
+fresh deaf
+: >"$STANDIN/deaf"
+printf '%s\n' header 'sleep 0.3' 'line {"pid":0,"method":"GET","status":429,"block":false}' >"$STANDIN/script"
+rc=0; OUT=$( (launch_daemon 3 daemon.out && end_lifetime) 2>&1) || rc=$?
+verdict "a 429 from a daemon the request cannot reach: the run stops, and it gets one SIGTERM" \
+    "$(is '[ $rc = 1 ] && [ "$(requests)" = 1 ] && [ "$(cat "$STANDIN/signals" 2>/dev/null)" = SIGTERM ]')" \
+    "rc $rc, $(requests) request(s), signals: $(tr '\n' ' ' <"$STANDIN/signals" 2>/dev/null)"
 
 fresh torn-exit
 printf '%s\n' header 'sleep 0.5' 'torn {"pid":0,"method":"GET","sta' exit >"$STANDIN/script"
 rc=0; OUT=$( (launch_daemon 3 daemon.out && end_lifetime) 2>&1) || rc=$?
 verdict "a torn line its daemon leaves at its exit: the run stops" \
-    "$(is '[ $rc = 1 ] && [[ $OUT == *"never finished"* ]] && [ "$(signals)" = 0 ]')" "rc $rc, $(signals) signal(s)"
-
-fresh past-u64
-rc=0; OUT=$(run_watched 18446744073709551616 daemon.out true 2>&1) || rc=$?
-verdict "a ceiling past 64 bits: refused, its daemon never started" "$(is '[ $rc = 2 ] && ! started')" "rc $rc"
+    "$(is '[ $rc = 1 ] && [[ $OUT == *"never finished"* ]] && [ "$(signals)" = 0 ] && [ "$(requests)" = 0 ]')" \
+    "rc $rc, $(requests) request(s), $(signals) signal(s)"
 
 # ---- the queue a run's first daemon would resume -------------------------------
 
@@ -356,10 +420,11 @@ queue_case() { # <name> <jobs.json, or none> <0|2> <needle>
     OUT=$( (refuse_queue) 2>&1) || rc=$?
     verdict "$1" "$(is '[ $rc = $want ] && [[ $OUT == *"$needle"* ]]')" "rc $rc"
 }
-queue_case "no queue on disk: the run goes on" '{"persisted":null}' 0 ""
-queue_case "an empty queue on disk: the run goes on" '{"persisted":{"total":0}}' 0 ""
-queue_case "work left on disk: refused" '{"persisted":{"total":2}}' 2 "2 job(s) an earlier daemon left on disk"
+queue_case "no queue on disk: the run goes on" '{"running":false,"persisted":null}' 0 ""
+queue_case "an empty queue on disk: the run goes on" '{"running":false,"persisted":{"total":0}}' 0 ""
+queue_case "work left on disk: refused" '{"running":false,"persisted":{"total":2}}' 2 "2 job(s) an earlier daemon left on disk"
 queue_case "a queue that cannot be read: refused" none 2 "could not be read"
+queue_case "a daemon's live answer, which names no queue on disk: refused" '{"running":true,"total":0,"rows":[]}' 2 "could not be read"
 
 # ---- C218: first contact's entry checks ------------------------------------------
 

@@ -11,8 +11,8 @@
 # <sends> is the ceiling: 3 for a fresh daemon (a token POST, the HEAD
 # probe, the GET), 2 when the access token the daemon restores is still
 # fresh (C135, `acq auth status`), one fewer on a route sent with no probe.
-# The command must end when its daemon goes away, so `web`, which runs
-# until Ctrl-C, is refused. Live, it logs nobody in (`acq auth`). Mock,
+# The command must end when its daemon goes away: it gets no stdin, and
+# `web`, which runs until Ctrl-C, is refused. Live, it logs nobody in (`acq auth`). Mock,
 # it makes a scratch world under runs/mock/, logs a mock account in, and
 # logs it out after.
 #
@@ -75,7 +75,7 @@ mkdir -p "$RUN_DIR"
 finish() {
     if [ -n "$WATCH_PID" ]; then
         # A Ctrl-C reaches the daemon too, which then drains and leaves by
-        # itself (C133), and its watcher sends it nothing more.
+        # itself (C133), and the watcher's stop request joins that exit.
         echo "*** stopping daemon $DAEMON_PID: it drains and leaves within 18 s." >&2
         stop_daemon || true
     fi
@@ -107,7 +107,9 @@ if [ "$MODE" = mock ]; then
     run_watched 2 daemon-login.out mock_login first-contact
 fi
 
-contact() { "$ACQ" "$@" 2>&1 | tee "$RUN_DIR/acq.out"; }
+# Its stdin is closed: a command that waited on the terminal would
+# outlive its daemon.
+contact() { "$ACQ" "$@" </dev/null 2>&1 | tee "$RUN_DIR/acq.out"; }
 rc=0
 run_watched "$SENDS" daemon.out contact "$@" || rc=$?
 
