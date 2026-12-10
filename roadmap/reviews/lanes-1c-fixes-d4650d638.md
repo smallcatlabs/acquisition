@@ -1,0 +1,15 @@
+`d4650d638` — the fix round’s done-when does not hold. The new wait can report the wrong outcome, and the mid-apply tracer failure still lacks the requested pin.
+
+- **P1 — `crates/acquisition-verbs/src/jobs.rs:188` (shape 1).** A client waiting on the last planned GET can read `Running` at line 134, then read the ceiling halt and a job list in which the GET is already `Done`. `nothing_runs` returns true, so the CLI reports that a successful job is waiting on disk and the tracer treats the cycle as failed. A terminal root must return its actual outcome. Pin a completion between the two reads, including the case where the final upstream answer fails the job.
+- **P1 — `crates/acquisition-verbs/src/jobs.rs:206` (shape 1).** A waiting job can still run under a halt. For example, a client’s `submit sleep` can be listed as `Waiting` before dispatch picks it. The new wait reports it stranded, although the dispatcher explicitly admits jobs that cannot send (`daemon/dispatch.rs:154`). Base the refusal on whether the halt prevents the job from finishing, and pin a waiting non-network job completing in the same lifetime.
+- **P2 — `crates/acquisition-cli/tests/world.rs:771` (shape 2).** The process test submits a lone fetch *after* a numeric halt. It can pass even if a foreground multi-action apply hangs when an upstream 429 parks its remaining children. Pin that sequence through the tracer and check that it exits, preserves the queued work, writes the stopping line to `stop.txt`, and launches no successor. Bound the child while it runs. The elapsed assertion after blocking `Command::output()` cannot terminate a hung child.
+- **P2 — `.claude/skills/live-run/SKILL.md:187` (shapes 3 and 8).** The manual procedure still uses `acq` from `PATH` for its status checks and stop at lines 199–203. An older installed CLI can fail the handshake with the just-built daemon. Also, with the daemon down, `auth status` reports persisted account metadata without an access-token expiry, so it cannot distinguish the two-send case from the three-send case. Use the just-built CLI throughout and give a ceiling-selection rule the owner can evaluate from the available evidence.
+- **P3 — `tools/preflight.sh:313` (shape 7).** `DAEMONS` now counts each launch centrally, while the tracer independently counts the same launches in `LOGIN_LIFETIME` and `LIFETIMES`. A future replacement daemon counted only by the launcher would leave `cycles.tsv` pointing at the wrong journal lifetime. Use the launcher’s count for the cycle row and remove the parallel bookkeeping.
+
+**Execution — not verified.** The review was read-only, so I did not run the gate, tests, breakers, or mock tracer.
+
+**Nitpicks.** The duplicate lifetime count is a maintenance nitpick. The current launch paths increment both counts.
+
+**Brief.** The prior review already specifies the observable mid-apply failure and the evidence its pin should retain.  
+**Plan.** Include a successful final send and a waiting job that needs no send alongside the stranded-apply case.  
+**Prompt.** No change needed.
