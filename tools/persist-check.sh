@@ -108,12 +108,12 @@ cleanup() {
     if [ -n "$REFRESH_PID" ]; then kill "$REFRESH_PID" 2>/dev/null || true; fi
     if [ "$COMPLETED" != 1 ]; then
         echo ""
-        if [ -z "$DAEMON_PID" ]; then
+        if [ "$DAEMONS" = 0 ]; then
             echo "*** aborted before any daemon started; nothing was sent."
         else
             # A Ctrl-C reaches the daemon too, which then drains and leaves
             # by itself (C133), and the stop request joins that exit.
-            echo "*** stopping daemon $DAEMON_PID: it drains and leaves within 18 s."
+            if [ -n "$DAEMON_PID" ]; then echo "*** stopping daemon $DAEMON_PID: it drains and leaves within 18 s."; fi
             stop_daemon || true
             echo "*** aborted mid-run. The queue is on disk: \`acq jobs --all\` reads it (the live-run skill, \"If a run stops\")."
             if [ -e "$RUN_DIR/stop.txt" ]; then echo "*** the run stopped at a line its daemons journaled: $RUN_DIR/stop.txt"; fi

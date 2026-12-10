@@ -269,7 +269,11 @@ PY
 }
 
 # The run's stop, the line and its reason, is `$RUN_DIR/stop.txt`.
+# DAEMON_PID is the lifetime not yet ended; DAEMONS counts the daemons
+# this run started, so a driver's last words know whether anything could
+# have been sent.
 DAEMON_PID=
+DAEMONS=0
 LIFETIME_OFFSET=0
 
 journal_size() { if [ -f "$JOURNAL" ]; then wc -c <"$JOURNAL" | tr -d ' '; else echo 0; fi; }
@@ -306,6 +310,7 @@ launch_daemon() {
     env ACQ_MAX_SENDS="$max" ACQ_IDLE_SHUTDOWN=600 ACQ_JOURNAL="$JOURNAL" \
         "$ACQD" >"$RUN_DIR/$out" 2>&1 &
     DAEMON_PID=$!
+    DAEMONS=$((DAEMONS + 1))
     for i in $(seq 1 100); do
         header=$(tail -c +$((LIFETIME_OFFSET + 1)) "$JOURNAL" 2>/dev/null | grep -m 1 '"event":"open"' | jq -r '.pid // empty' 2>/dev/null || true)
         if [ -n "$header" ] && [ "$header" != "$DAEMON_PID" ]; then

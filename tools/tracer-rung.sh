@@ -132,12 +132,12 @@ COMPLETED=0
 cleanup() {
     [ "$COMPLETED" = 1 ] && return 0
     echo ""
-    if [ -z "$DAEMON_PID" ]; then
+    if [ "$DAEMONS" = 0 ]; then
         echo "*** stopped before any daemon started; nothing was sent."
     else
         # A Ctrl-C reaches the daemon too, which then drains and leaves by
         # itself (C133), and the stop request joins that exit.
-        echo "*** stopping daemon $DAEMON_PID: it drains and leaves within 18 s."
+        if [ -n "$DAEMON_PID" ]; then echo "*** stopping daemon $DAEMON_PID: it drains and leaves within 18 s."; fi
         stop_daemon || true
         echo "*** stopped; no daemon is up."
     fi

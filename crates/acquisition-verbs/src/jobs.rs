@@ -121,7 +121,10 @@ pub async fn submit(
 
 /// C4 (a rate-limit wait is a job state, never a blocked call): read the
 /// job until it is terminal and return its outcome. `progress` is given
-/// each reading, a parent's with its children's tally (C23).
+/// each reading, a parent's with its children's tally (C23). A job a
+/// halted daemon can no longer finish (`stranded`) ends the wait with
+/// the daemon's `upstream` refusal, naming the halt: the job waits on
+/// disk for the next daemon, and nothing sends until then (C25, C218).
 pub async fn wait(
     client: &mut Client,
     id: u64,
@@ -150,8 +153,59 @@ pub async fn wait(
         if terminal {
             return outcome_live(client, id).await;
         }
+        if let Some(halt) = stranded(client, id).await? {
+            return Err(Fault::Daemon(DaemonError {
+                kind: ErrorKind::Upstream,
+                message: format!(
+                    "the daemon halted ({halt}), and nothing sends until the next daemon: \
+                     job {id} waits on disk for it, and `jobs` reads it"
+                ),
+            }));
+        }
         tokio::time::sleep(POLL).await;
     }
+}
+
+/// C25 (a halt leaves jobs waiting for the lifetime) and C218 (a live
+/// run's ceiling halts at its first 429 or block): the daemon's halt, if
+/// it is halted and job `id` can no longer finish under it. A halted
+/// daemon picks no waiting job, so the job is stranded when nothing in its
+/// tree runs: no job of it is running with no unfinished child of its own
+/// (a parent holding its result for its children reads as running,
+/// C23). A send that met the halt still runs its job to its end, so the
+/// last send of a ceiling met exactly strands nothing. None when the
+/// daemon is not halted, or its status cannot be read: the wait goes on.
+async fn stranded(client: &mut Client, id: u64) -> Result<Option<String>, Fault> {
+    let Ok(Response::DaemonStatus { rails, .. }) = client.request(&Request::DaemonStatus {}).await
+    else {
+        return Ok(None);
+    };
+    let Some(halt) = rails.halted else {
+        return Ok(None);
+    };
+    let below = |jobs: &[JobInfo]| jobs.last().is_some_and(|job| job.id < id);
+    let jobs = pages(client, ListState::All, below).await?.0;
+    Ok(nothing_runs(jobs, id).then_some(halt))
+}
+
+/// [`stranded`]'s judgement over the daemon's list: no job in `id`'s tree
+/// is running with no unfinished child of its own.
+fn nothing_runs(mut jobs: Vec<JobInfo>, id: u64) -> bool {
+    // Oldest first, so a parent joins the tree before its children.
+    jobs.sort_by_key(|job| job.id);
+    let mut tree = std::collections::HashSet::from([id]);
+    for job in &jobs {
+        if job.parent.is_some_and(|parent| tree.contains(&parent)) {
+            tree.insert(job.id);
+        }
+    }
+    let unfinished_child = |parent: u64| {
+        jobs.iter()
+            .any(|job| job.parent == Some(parent) && !job.state.is_terminal())
+    };
+    !jobs.iter().any(|job| {
+        tree.contains(&job.id) && job.state == JobState::Running && !unfinished_child(job.id)
+    })
 }
 
 /// C216: the closures the daemon's status lists that can hold a job of
@@ -1104,6 +1158,82 @@ pub(crate) fn unexpected(response: Response) -> Fault {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// C25 and C218: under a halt, a waited job is stranded when nothing
+    /// in its tree runs. A parent holding its result for its children
+    /// reads as running and runs nothing; a parent whose children are all
+    /// done is concluding, and runs; a job outside the tree is not the
+    /// waited job's.
+    #[test]
+    fn a_job_is_stranded_when_nothing_in_its_tree_runs() {
+        use JobState::{Done, Running, Waiting};
+        let job = |id: u64, state: JobState, parent: Option<u64>| JobInfo {
+            id,
+            kind: "fetch".into(),
+            state,
+            priority: Default::default(),
+            submitted_by: "t".into(),
+            eta_seconds: None,
+            parent,
+            retries: 0,
+            account: None,
+            params: Value::Null,
+            times: JobTimes::default(),
+        };
+        let rows: [(&str, Vec<JobInfo>, bool); 8] = [
+            ("a lone job waiting", vec![job(5, Waiting, None)], true),
+            ("a lone job running", vec![job(5, Running, None)], false),
+            (
+                "a parent with a child running",
+                vec![
+                    job(5, Running, None),
+                    job(6, Running, Some(5)),
+                    job(7, Waiting, Some(5)),
+                ],
+                false,
+            ),
+            (
+                "a parent whose children all wait",
+                vec![
+                    job(5, Running, None),
+                    job(6, Done, Some(5)),
+                    job(7, Waiting, Some(5)),
+                ],
+                true,
+            ),
+            (
+                "a child holding for its own waiting child",
+                vec![
+                    job(5, Running, None),
+                    job(6, Running, Some(5)),
+                    job(8, Waiting, Some(6)),
+                ],
+                true,
+            ),
+            (
+                "a grandchild running",
+                vec![
+                    job(5, Running, None),
+                    job(6, Running, Some(5)),
+                    job(8, Running, Some(6)),
+                ],
+                false,
+            ),
+            (
+                "a parent whose children are all done, concluding",
+                vec![job(5, Running, None), job(6, Done, Some(5))],
+                false,
+            ),
+            (
+                "a job running outside the tree",
+                vec![job(4, Running, None), job(5, Waiting, None)],
+                true,
+            ),
+        ];
+        for (what, jobs, stranded) in rows {
+            assert_eq!(nothing_runs(jobs, 5), stranded, "{what}");
+        }
+    }
 
     /// C216 (the ladder): a job's progress names the closures that can
     /// hold it: one over every route, which a block makes and every

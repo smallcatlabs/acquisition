@@ -333,9 +333,9 @@ fn a_token_522_refuses_quoting_no_page_and_halts_nothing() {
         });
 }
 
-/// C129 and C25 (no answer halts the daemon): a GET answered by a 503
-/// carrying Cloudflare's page halts nothing, with the knob that once
-/// halted on one set or not. The job fails as GGG not answering, and
+/// C129 and C25 (with no ceiling, no answer halts the daemon): a GET
+/// answered by a 503 carrying Cloudflare's page halts nothing, with the
+/// knob that once halted on one set or not. The job fails as GGG not answering, and
 /// quotes none of Cloudflare's page.
 #[test]
 fn a_cloudflare_503_fails_its_job_quoting_no_page_and_halts_nothing() {
@@ -420,7 +420,9 @@ fn a_cancel_before_the_halt_parks_the_job_concludes_it_cancelled() {
 /// first 429 or block, however many sends the ceiling has left. A job's
 /// GET answered GGG's own 429, or Cloudflare's challenge, meets the
 /// ceiling of ten at its second send: the halt names the answer, a job
-/// submitted after it waits (C25), and the journal holds the two sends.
+/// submitted after it waits (C25), and past every closure the answer made
+/// (an hour, the longest a first closure lasts) the halt alone holds it:
+/// the journal holds the two sends.
 #[test]
 fn c218_a_429_or_a_block_meets_the_ceiling() {
     let ggg_429 = ScriptedResponse::full("GET", "429 Too Many Requests", Some(1), "{}");
@@ -444,6 +446,8 @@ fn c218_a_429_or_a_block_meets_the_ceiling() {
             assert!(halted.starts_with(words), "{what}: {halted}");
             assert_eq!(rails.sends, 2, "{what}");
             let second = door.submit("fetch", None).await;
+            door.settle().await;
+            door.advance(Duration::from_secs(2 * 3600));
             door.settle().await;
             assert_waiting(&mut door, second, what).await;
             assert_eq!(door.journal_methods(), ["HEAD", "GET"], "{what}");

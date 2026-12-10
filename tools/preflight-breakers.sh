@@ -232,7 +232,7 @@ fresh() { # <name>
     RUN_DIR="$work/run-$1"; JOURNAL="$RUN_DIR/sends.jsonl"; STANDIN="$RUN_DIR/standin"
     export STANDIN
     mkdir -p "$STANDIN"; : >"$STANDIN/script"
-    DAEMON_PID=
+    DAEMON_PID=; DAEMONS=0
 }
 count() { if [ -f "$STANDIN/$1" ]; then grep -c . "$STANDIN/$1"; else echo 0; fi; }
 signals() { count signals; }
@@ -296,8 +296,8 @@ verdict "a journal its daemon cannot write: the launch fails and the run stops" 
 fresh a-429
 printf '%s\n' header 'line {"pid":0,"method":"GET","route":"first","status":429,"block":false}' >"$STANDIN/script"
 rc=0; lifetime launch stop_daemon || rc=$?
-verdict "a 429 in a lifetime: its end fails saying the line and why, in stop.txt too" \
-    "$(is '[ $rc = 1 ] && [[ $OUT == *"\"route\":\"first\""* ]] && [[ $OUT == *"reason: a 429"* ]] && grep -q "\"route\":\"first\"" "$RUN_DIR/stop.txt" && [ "$(signals)" = 0 ]')" \
+verdict "a 429 in a lifetime: its end fails saying the line and why, in stop.txt too, and the run counts its daemon" \
+    "$(is '[ $rc = 1 ] && [[ $OUT == *"\"route\":\"first\""* ]] && [[ $OUT == *"reason: a 429"* ]] && grep -q "\"route\":\"first\"" "$RUN_DIR/stop.txt" && [ "$(signals)" = 0 ] && [ -z "$DAEMON_PID" ] && [ "$DAEMONS" = 1 ]')" \
     "rc $rc, $(signals) signal(s)"
 rc=0; lifetime successor || rc=$?
 verdict "after a stop: refused, its successor never started" \
@@ -305,9 +305,9 @@ verdict "after a stop: refused, its successor never started" \
 
 fresh drained
 printf '%s\n' header >"$STANDIN/script"
-printf '%s\n' 'line {"pid":0,"method":"GET","route":"draining","status":403,"block":true}' >"$STANDIN/drain"
+printf '%s\n' 'line {"pid":0,"method":"GET","route":"draining","status":429,"block":false}' >"$STANDIN/drain"
 rc=0; lifetime launch stop_daemon || rc=$?
-verdict "a block journaled in the drain the stop began: the run stops" \
+verdict "a 429 journaled in the drain the stop began: the run stops" \
     "$(is '[ $rc = 1 ] && grep -q draining "$RUN_DIR/stop.txt" && [ "$(signals)" = 0 ]')" "rc $rc, $(signals) signal(s)"
 
 fresh killed

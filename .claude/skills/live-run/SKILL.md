@@ -94,7 +94,9 @@ drivers set two things on every daemon they start:
 - **The stop** (C218): under its ceiling, a daemon's first 429 or
   block (`"block": true` in the journal, C129) meets the ceiling at
   once, so it sends nothing more; a send already admitted lands.
-  `acq daemon status` names the answer as the halt. A driver reads each
+  `acq daemon status` names the answer as the halt, and a command
+  waiting on work the halt leaves (an apply's children) ends, naming
+  it. A driver reads each
   lifetime's journal lines once its daemon is gone
   (`tools/preflight.sh`): a 429, a block or a line it cannot judge
   writes the line and why to the bundle's `stop.txt`, and the driver
@@ -115,10 +117,10 @@ deterministic tests against the mock (`daemon/tests/rails.rs`).
 
 ## Before
 
-1. `unset ACQ_GGG ACQ_PROVIDER ACQ_MAX_SENDS ACQ_IDLE_SHUTDOWN ACQ_STORE_DIR ACQ_LOG_DIR ACQ_NO_KEYRING`:
+1. `unset ACQ_GGG ACQ_PROVIDER ACQ_MAX_SENDS ACQ_IDLE_SHUTDOWN ACQ_STORE_DIR ACQ_LOG_DIR ACQ_NO_KEYRING ACQ_JOURNAL ACQ_NO_SPAWN`:
    the shell you were launched from may still export a previous run's
-   ceiling or a mock session's isolation, and a leftover `ACQ_GGG` is
-   refused by every binary (C88).
+   ceiling, a mock session's isolation or a journal turned off, and a
+   leftover `ACQ_GGG` is refused by every binary (C88).
 2. `acq daemon stop`, until it says "daemon is not running". Never
    rebuild under a live daemon.
 3. `git status --porcelain` must print nothing (the drivers check the
@@ -182,10 +184,16 @@ it exits), and a second Ctrl-C exits at once (C133).
 ## A first contact on a new endpoint
 
 A fresh daemon, under a ceiling of 3, or 2 if the daemon will restore a
-valid access token (`acq auth status`), after "Before":
+valid access token (`acq auth status`), after "Before", from the binary
+just built (an `acq` on the PATH may be another build, and spawns its
+own `acqd`). First the queue on disk, with no daemon up: a job an
+earlier daemon left resumes first and spends the ceiling, so work
+listed there, or a queue that cannot be read, ends the procedure for
+the owner ("If a run stops"):
 
 ```sh
-ACQ_MAX_SENDS=3 acq <command>   # the real provider is the default (C88); no flag selects it
+./target/debug/acq jobs --all                    # no daemon up: the queue on disk
+ACQ_MAX_SENDS=3 ./target/debug/acq <command>     # the real provider is the default (C88); no flag selects it
 ```
 
 Read the journal before anything else (`acq daemon status` prints its

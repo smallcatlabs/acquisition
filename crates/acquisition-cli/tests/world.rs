@@ -731,7 +731,9 @@ fn c193_a_read_and_a_rebuild_where_the_world_is_held_say_what_to_stop() {
 }
 
 /// The halt's advice: a ceiling is the lifetime's alone, so `daemon
-/// status` sends the reader to the next daemon.
+/// status` sends the reader to the next daemon; and a command that waits
+/// on a job the halt strands ends, naming the halt, rather than wait for
+/// a daemon that will send nothing more (C25, C218).
 #[test]
 fn a_ceiling_halt_is_advised_as_the_lifetimes() {
     let scratch = scratch("halts");
@@ -764,6 +766,19 @@ fn a_ceiling_halt_is_advised_as_the_lifetimes() {
     assert!(
         said.contains("HALTED: ceiling") && said.contains("the next one starts fresh"),
         "{said}"
+    );
+    let waited = Instant::now();
+    let out = acq_in(base, "store", &["submit", "fetch"], &ceiling);
+    let refusal = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{out:?}");
+    assert!(
+        refusal.contains("the daemon halted (ceiling: 1 of 1") && refusal.contains("waits on disk"),
+        "{refusal}"
+    );
+    assert!(
+        waited.elapsed() < Duration::from_secs(60),
+        "the wait ended late: {:?}",
+        waited.elapsed()
     );
     let out = acq_in(base, "store", &["daemon", "stop", "--json"], &ceiling);
     assert!(out.status.success(), "{out:?}");
