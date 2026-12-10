@@ -341,9 +341,10 @@ pub struct SendReport<'a> {
     /// The response headers of a non-2xx (`response_headers_snapshot`), or
     /// Null. A HEAD has no body, so for a failed probe this is the evidence.
     pub headers: &'a Value,
-    /// For a landed non-2xx, what the body looked like; `None` for a 2xx
-    /// and for a send that never landed.
-    pub shape: Option<BlockShape>,
+    /// For a landed non-2xx, the choke point's verdict on it (C129): the
+    /// journal's `shape` and `block` are both written from it, so the two
+    /// cannot disagree. `None` for a 2xx and for a send that never landed.
+    pub verdict: Option<Verdict>,
     /// How long the send was held before it reached the transport: from
     /// the moment it was ready (a job picked by the dispatcher, a token
     /// refresh entering the choke) to dispatch, on the monotonic clock.
@@ -648,7 +649,9 @@ impl Rails {
     ///   than pc as a suffix (`stash-list/xbox@<account id>`);
     /// - `rate`, the `X-Rate-Limit-*` and `Retry-After` headers;
     /// - `wait_ms`, how long the send was held from ready to dispatch;
-    /// - for a landed non-2xx, `shape` ([`BlockShape::as_str`]) and
+    /// - for a landed non-2xx, `shape` ([`BlockShape::as_str`]), `block`
+    ///   (C129: Cloudflare answered in GGG's place, the verdict's
+    ///   [`Verdict::block`], which a live run's driver stops on, C218) and
     ///   `headers`, those `response_headers_snapshot` keeps: for a failed
     ///   HEAD probe, the whole of the evidence;
     /// - `"session": "set"` where the reply set GGG's session, never its
@@ -672,8 +675,9 @@ impl Rails {
             "wait_ms": report.wait.as_millis() as u64,
         });
         let mut line = line;
-        if let Some(shape) = report.shape {
-            line["shape"] = Value::String(shape.as_str().to_string());
+        if let Some(verdict) = report.verdict {
+            line["shape"] = Value::String(verdict.shape.as_str().to_string());
+            line["block"] = Value::Bool(verdict.block);
         }
         if report.session_set {
             line["session"] = Value::String("set".into());
@@ -731,7 +735,7 @@ mod tests {
             ok: status.is_some_and(|s| (200..300).contains(&s)),
             counted: true,
             rate: &Value::Null,
-            shape: None,
+            verdict: None,
             headers: if status == Some(429) {
                 &GGG_429
             } else {
@@ -975,15 +979,18 @@ mod tests {
         });
         let cloudflare = json!({ "cf-mitigated": "challenge" });
         for status in [429, 401, 403, 503, 522, 400, 404] {
-            for (method, shape) in [
-                ("GET", Some(BlockShape::Cloudflare)),
-                ("GET", Some(BlockShape::Origin)),
+            for (method, body) in [
+                (
+                    "GET",
+                    Some("<title>Attention Required! | Cloudflare</title>"),
+                ),
+                ("GET", Some("<center>openresty</center>")),
                 ("HEAD", None),
-                ("POST", Some(BlockShape::Unclassified)),
+                ("POST", Some("")),
             ] {
                 let answer = SendReport {
                     method,
-                    shape,
+                    verdict: Some(Verdict::of(status, &cloudflare, body)),
                     headers: &cloudflare,
                     ..report(Some(status))
                 };
@@ -1186,7 +1193,7 @@ mod tests {
             counted: true,
             rate: &rate,
             headers: &headers,
-            shape: Some(BlockShape::of(&body)),
+            verdict: Some(Verdict::of(403, &headers, Some(&body))),
             session_set: crate::ratelimit::sets_session(&response),
             ..report(Some(403))
         });
@@ -1208,6 +1215,7 @@ mod tests {
             url_path: &url_path,
             counted: true,
             headers: &headers,
+            verdict: Some(Verdict::of(302, &headers, None)),
             ..report(Some(302))
         });
 
@@ -1239,6 +1247,13 @@ mod tests {
         // passing over an emptied line.
         assert_eq!(lines[3]["path"], "/oauth/token");
         assert_eq!(lines[3]["shape"], "origin");
+        // C218: the verdict's block beside its shape, on every landed
+        // non-2xx and on no other line: GGG's own 403 (it names its policy
+        // and its auth error) is none.
+        assert_eq!(lines[3]["block"], false);
+        assert_eq!(lines[4]["block"], false);
+        assert_eq!(lines[1].get("block"), None, "a 2xx");
+        assert_eq!(lines[2].get("block"), None, "a send that never landed");
         assert_eq!(lines[3]["rate"]["retry-after"], "7");
         assert_eq!(
             lines[3]["headers"]["x-rate-limit-policy"],
@@ -1255,9 +1270,9 @@ mod tests {
         );
 
         // A line's keys are the report's: the writer names nothing else.
-        const KEYS: [&str; 14] = [
+        const KEYS: [&str; 15] = [
             "ts", "pid", "method", "route", "path", "status", "error", "ok", "counted", "rate",
-            "wait_ms", "shape", "headers", "session",
+            "wait_ms", "shape", "block", "headers", "session",
         ];
         for line in &lines[1..] {
             for key in line.as_object().unwrap().keys() {

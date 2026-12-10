@@ -871,7 +871,7 @@ def judge(new, label, first):
             return f"{label}: a {r['method']} carries no report of {label}-request-limit that can be read"
         if r["restricted"] or any(count > limit for count, limit in r["windows"].values()):
             return (f"{label}: GGG reports a restriction, or a count over its limit, beside a {r['status']} "
-                    f"(the live-run skill, \"If something trips\")")
+                    f"(the live-run skill, \"If a run stops\")")
         said = sorted((rule, limit, period) for (rule, period), (_, limit) in r["windows"].items())
         held = sorted(("account", limit, period) for limit, period in POLICIES[label])
         if said != held:
@@ -901,7 +901,7 @@ def settled(look, journal, sleep=time.sleep):
         sleep(wait)
     raise Stop(1, f"*** line {lost[0]} of the journal cannot be read, so what it holds was not judged.\n"
                   f"*** Nothing more is sent. Read {journal} before anything else "
-                  f"(the live-run skill, \"If something trips\").")
+                  f"(the live-run skill, \"If a run stops\").")
 
 
 def write_reading(run_dir, journal, out=sys.stdout):
@@ -1004,7 +1004,7 @@ def body(ev, acq, argv, daemon, env, run_dir, journal, ceiling, origin, after_st
                                   f"schedule.\n*** Nothing more is sent.")
                 if r["pid"] != daemon.pid or not (isinstance(r["status"], int) and 200 <= r["status"] < 300):
                     raise Stop(1, f"*** a {r['method']} on {base} was answered {r['status']}, or written by a daemon this run "
-                                  f"did not start (the live-run skill, \"If something trips\").\n*** Nothing more is sent.")
+                                  f"did not start (the live-run skill, \"If a run stops\").\n*** Nothing more is sent.")
             others_to[0] = len(rows)
 
         def reap(only=None, block=False):
@@ -1023,7 +1023,7 @@ def body(ev, acq, argv, daemon, env, run_dir, journal, ceiling, origin, after_st
                     others(whole())  # what the journal says of it comes first
                     raise Stop(1, f"*** the verb for {label} (phase {phase}) failed; nothing more is sent.\n"
                                   f"*** Read {run_dir}/acq-stderr.txt and the journal before anything else "
-                                  f"(the live-run skill, \"If something trips\").")
+                                  f"(the live-run skill, \"If a run stops\").")
                 rows = whole()
                 others(rows)
                 mine = [r for r in rows if r["route"].split("@")[0] == label]

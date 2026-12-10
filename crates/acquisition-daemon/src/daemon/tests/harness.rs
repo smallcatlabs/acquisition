@@ -1150,7 +1150,8 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
 /// `heard_of`, `retry_after_from_headers`, `restricted_of`), never by a
 /// copy of their rules: the status that landed; the verdict on a landed
 /// non-2xx, from its headers and its body's shape; its `Retry-After`;
-/// the restriction its report shows. A 2xx line that is not `ok` and
+/// the restriction its report shows. It asserts the line's `block` equal
+/// to the verdict it rebuilds (C218). A 2xx line that is not `ok` and
 /// names no error is a body that did not arrive, which the ladder hears
 /// as no answer: the choke point writes no other such line (a 2xx it
 /// read whole is `ok`, or names its protocol failure).
@@ -1186,6 +1187,13 @@ fn heard_of_line(send: &Value) -> crate::ladder::Heard {
             .unwrap_or(BlockShape::Unclassified);
         Verdict::judged(status.as_u16(), &send["headers"], shape)
     });
+    // C218: the line's `block`, which a live run's driver stops on, is
+    // the verdict this reading rebuilds, and absent where it rebuilds none.
+    assert_eq!(
+        send.get("block"),
+        verdict.map(|verdict| Value::Bool(verdict.block)).as_ref(),
+        "the journal's block is the verdict's: {send}"
+    );
     crate::ratelimit::heard_of(
         &result,
         verdict,
@@ -1277,6 +1285,7 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
                 "rate": { "x-rate-limit-policy": "p", "retry-after": retry_after },
                 "headers": { "x-rate-limit-policy": "p", "retry-after": retry_after },
                 "shape": "unclassified",
+                "block": false,
             }),
         )
     };
@@ -1289,7 +1298,13 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
             0,
             "fetch",
             Some(403),
-            json!({ "rate": {}, "headers": headers, "shape": "cloudflare", "ok": false }),
+            json!({
+                "rate": {},
+                "headers": headers,
+                "shape": "cloudflare",
+                "block": !www_authenticate,
+                "ok": false,
+            }),
         )
     };
     let unread_2xx = line(60, "fetch", Some(200), json!({ "ok": false }));
@@ -1357,6 +1372,7 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
                 "rate": policy("60"),
                 "headers": { "x-rate-limit-policy": "p" },
                 "shape": "unclassified",
+                "block": false,
             }),
         ),
         line(
@@ -1390,7 +1406,7 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
                 0,
                 route,
                 Some(500),
-                json!({ "rate": policy("60"), "headers": {}, "ok": false }),
+                json!({ "rate": policy("60"), "headers": {}, "block": false, "ok": false }),
             )
         };
         let mut journal: Vec<Value> = (0..4).map(|_| failed("stash@a")).collect();

@@ -94,7 +94,7 @@ fn idle_verdict_follows_the_clock_the_connections_and_the_queue() {
         ok: true,
         counted: false,
         rate: &Value::Null,
-        shape: None,
+        verdict: None,
         headers: &Value::Null,
         wait: Duration::ZERO,
         session_set: false,

@@ -1,8 +1,10 @@
 #!/bin/bash
 # tracer-rung.sh — the evidence run of the refresh loop: the stored sync
 # policy applied cycle by cycle (plan → apply → replan) until the plan is
-# empty, each cycle on a fresh daemon under the tripwire and an exact
-# send ceiling, the journal verified after (tools/tracer-verify.py).
+# empty, each cycle on a fresh daemon under an exact send ceiling, every
+# daemon watched for the stop (C218: the run ends at the first 429 or
+# block its daemons journal), the journal verified after
+# (tools/tracer-verify.py).
 #
 # This is a live run's driver (C189): for a change to the path a send
 # takes, or a first start on a platform. Refreshing a store is `acq
@@ -31,6 +33,7 @@
 #   daemon-cN-status.json      the daemon's own report at the halt
 #   cycles.tsv                 per cycle: lifetime, requests, probes, ceiling, token POSTs, quote
 #   sends.jsonl, daemon.log    the run's journal and log
+#   stop.txt                   when the run stopped: the journal's line and why
 #   summary.txt, verify.sh     the verifier's per-send verdict, and the command that reproduces it
 #
 # What a cycle holds, and stops the run when it does not:
@@ -83,15 +86,10 @@ fi
 
 # ---- before any daemon ------------------------------------------------------
 
-# Isolation knobs left over from other work would silently redirect this
-# run; the rails knobs are set per daemon below, so a leftover is dropped.
-for v in ACQ_STORE_DIR ACQ_LOG_DIR ACQ_NO_KEYRING ACQ_NO_SPAWN ACQ_JOURNAL; do
-    if [ -n "${!v:-}" ]; then
-        echo "refusing: $v is set in this shell (leftover from other work); unset it first" >&2
-        exit 2
-    fi
-done
-unset ACQ_GGG ACQ_PROVIDER ACQ_TRIPWIRE ACQ_MAX_SENDS ACQ_IDLE_SHUTDOWN   # ACQ_GGG is refused by every binary (C88)
+# The shared preflight, the launcher and the stop (tools/preflight.sh).
+. "$here/tools/preflight.sh"
+# No leftover isolation knob; the ceiling is set per daemon below.
+refuse_leftovers
 
 RUN_START=$(date +%s)
 RUN_DIR="$here/runs/$(date -u +%F)-tracer"
@@ -118,7 +116,6 @@ daemon_log() { find "$RUN_DIR/log" -name daemon.log -type f 2>/dev/null | head -
 
 # No spawn, a clean tree, no daemon, a locked build, and provenance.json
 # (tools/preflight.sh). With no daemon up and no spawn, none can appear.
-. "$here/tools/preflight.sh"
 preflight
 
 ACCT=()
@@ -126,55 +123,36 @@ if [ -n "$ACCOUNT" ]; then ACCT=(--account "$ACCOUNT"); fi
 acq() { "$ACQ" ${ACCT[@]+"${ACCT[@]}"} "$@"; }
 status_json() { "$ACQ" daemon status --json 2>/dev/null || echo '{}'; }
 daemon_up() { [ "$(status_json | jq -r '.pid // empty')" != "" ]; }
-journal_size() { if [ -f "$JOURNAL" ]; then wc -c <"$JOURNAL" | tr -d ' '; else echo 0; fi; }
 # Sends journaled since a byte offset (event lines excluded).
 sends_since() { tail -c +$(($1 + 1)) "$JOURNAL" 2>/dev/null | grep -c '"method"' || true; }
 span() { if [ "$1" -lt 90 ]; then echo "$1 s"; else echo "$((($1 + 30) / 60)) min"; fi; }
 some() { if [ "$1" = 1 ]; then echo "1 $2"; else echo "$1 $2s"; fi; }
 stop() { echo "*** $*" >&2; exit 1; }
 
-DAEMON_STARTED=0
 COMPLETED=0
+INTERRUPTED=0
 cleanup() {
     [ "$COMPLETED" = 1 ] && return 0
     echo ""
-    if [ "$DAEMON_STARTED" = 0 ]; then
+    if [ -z "$DAEMON_PID" ]; then
         echo "*** stopped before any daemon started; nothing was sent."
-    elif daemon_up; then
-        # Ctrl-C reaches the daemon too, and it drains and leaves by itself (C133).
-        echo "*** stopped with a daemon up. After Ctrl-C it drains and leaves within 18 s;"
-        echo "*** otherwise \`acq daemon stop\` ends it. Its jobs stay on disk: \`acq jobs\`, then"
-        echo "*** \`acq cancel\` what should not resume (the live-run skill, \"If something trips\")."
+    elif [ -n "$WATCH_PID" ] && [ "$INTERRUPTED" = 1 ]; then
+        # Ctrl-C reaches the daemon too, and it drains and leaves by
+        # itself (C133); a signal of the driver's would cut the drain. Its
+        # watcher outlives the driver and writes stop.txt on a stop.
+        echo "*** stopped with daemon $DAEMON_PID up: after Ctrl-C it drains and leaves within 18 s."
     else
-        echo "*** stopped; no daemon is up. The queue is on disk: \`acq jobs\` reads it."
+        stop_daemon || true
+        echo "*** stopped; no daemon is up."
     fi
+    echo "*** the queue is on disk: \`acq jobs --all\` reads it (the live-run skill, \"If a run stops\")."
+    if [ -e "$RUN_DIR/stop.txt" ]; then echo "*** the run stopped at a line its daemons journaled: $RUN_DIR/stop.txt"; fi
     if [ "$MODE" = mock ]; then echo "*** this run's world: ACQ_PROVIDER=mock ACQ_STORE_DIR=$ACQ_STORE_DIR"; fi
     echo "*** what was written is in $RUN_DIR"
     return 0
 }
 trap cleanup EXIT
-
-spawn_daemon() { # <max_sends> <outfile>
-    DAEMON_STARTED=1
-    env ACQ_TRIPWIRE=1 ACQ_MAX_SENDS="$1" ACQ_IDLE_SHUTDOWN=600 ACQ_JOURNAL="$JOURNAL" \
-        "$ACQD" >"$RUN_DIR/$2" 2>&1 &
-    for _ in $(seq 1 100); do
-        daemon_up && return 0
-        sleep 0.1
-    done
-    echo "the daemon did not come up; see $RUN_DIR/$2 and $(daemon_log)" >&2
-    return 1
-}
-
-stop_daemon() {
-    "$ACQ" daemon stop >/dev/null 2>&1 || true
-    for _ in $(seq 1 100); do
-        daemon_up || return 0
-        sleep 0.1
-    done
-    echo "the daemon did not stop" >&2
-    return 1
-}
+trap 'INTERRUPTED=1; exit 130' INT
 
 # The daemon's own report, saved per lifetime after its sends: the socket
 # it was reached on, its world, contract and artifact (C83, C84), the
@@ -185,30 +163,25 @@ save_status() { # <tag>
         stop "$1: no daemon reported on this world's socket (daemon-$1-status.json)"
 }
 
-# The rails after a lifetime's sends, from the daemon that sent them. The
-# ceiling is exact, so the bound is reached at the last planned send: the
-# tripwire armed, the ceiling the plan's, that many sends counted and
-# journaled, and a ceiling halt in force. A journal count that merely
-# matches is no evidence the rail was there.
+# The ceiling after a lifetime's sends, from the daemon that sent them.
+# The ceiling is exact, so the bound is reached at the last planned send:
+# the ceiling the plan's, that many sends counted and journaled, and the
+# ceiling's halt in force. A journal count that merely matches is no
+# evidence the ceiling was there.
 check_rails() { # <what> <journal offset at its start> <expected sends>
-    local st armed max sends halted journaled ok=1
+    local st max sends halted journaled ok=1
     st=$(status_json)
-    armed=$(jq -r '.rails.tripwire_enabled // false' <<<"$st")
     max=$(jq -r '.rails.max_sends // "none"' <<<"$st")
     sends=$(jq -r '.rails.sends // "unknown"' <<<"$st")
     halted=$(jq -r '.rails.halted // empty' <<<"$st")
     journaled=$(sends_since "$2")
-    [ "$armed" = true ] || { echo "*** $1: the daemon reports the tripwire not armed" >&2; ok=0; }
     [ "$max" = "$3" ] || { echo "*** $1: the daemon's ceiling is $max, the plan's is $3" >&2; ok=0; }
     [ "$sends" = "$3" ] || { echo "*** $1: the daemon counted $sends send(s), $3 planned" >&2; ok=0; }
     [ "$journaled" = "$3" ] || { echo "*** $1: $journaled send(s) journaled, $3 planned" >&2; ok=0; }
     case "$halted" in
     "") echo "*** $1: no halt in force — the ceiling was not reached" >&2; ok=0 ;;
     *ceiling*) ;;
-    *)
-        echo "*** the tripwire tripped during $1: $halted" >&2
-        echo "*** stop here. Read $JOURNAL; wait 360 s before any reset (the live-run skill)." >&2
-        return 1 ;;
+    *) echo "*** $1: the daemon halted, and not on its ceiling: $halted" >&2; ok=0 ;;
     esac
     [ "$ok" = 1 ] || { echo "*** $1 did not end on its ceiling; read $JOURNAL, and \`acq jobs\` for what was refused" >&2; return 1; }
 }
@@ -221,8 +194,8 @@ fail_apply() { # <tag> <journal offset at cycle start> <ceiling>
     "$ACQ" jobs --all --json >"$RUN_DIR/jobs-$1.json" 2>/dev/null || true
     check_rails "cycle ${1#c}" "$2" "$3" || true
     status_json >"$RUN_DIR/daemon-$1-status.json"
-    if [ -n "$(daemon_log)" ]; then cp "$(daemon_log)" "$RUN_DIR/daemon.log"; fi
     stop_daemon || true
+    if [ -n "$(daemon_log)" ]; then cp "$(daemon_log)" "$RUN_DIR/daemon.log"; fi
     stop "cycle ${1#c} failed; the daemon is stopped and its evidence is in $RUN_DIR"
 }
 
@@ -236,7 +209,7 @@ open_jobs=$("$ACQ" jobs --json | jq 'if .persisted == null then 0 else .persiste
 if [ "$open_jobs" != 0 ]; then
     echo "refusing: $open_jobs job(s) an earlier daemon left on disk would resume in this run's first daemon:" >&2
     "$ACQ" jobs >&2 || true
-    echo "cancel them first (the live-run skill, \"If something trips\"), then run again" >&2
+    echo "the run ends here, and the queue is the owner's (the live-run skill, \"If a run stops\")" >&2
     exit 2
 fi
 
@@ -245,23 +218,11 @@ fi
 LOGIN_LIFETIME=0
 if [ "$MODE" = mock ]; then
     login_offset=$(journal_size)
-    spawn_daemon 2 daemon-login.out
-    "$ACQ" auth --no-browser --json >"$RUN_DIR/auth.json" 2>"$RUN_DIR/auth.err" &
-    AUTH_PID=$!
-    URL=
-    for _ in $(seq 1 50); do
-        URL=$(jq -r '.authorize_url // empty' "$RUN_DIR/auth.json" 2>/dev/null | head -1 || true)
-        [ -n "$URL" ] && break
-        sleep 0.1
-    done
-    [ -n "$URL" ] || stop "the mock login printed no authorize_url (auth.json, auth.err)"
-    # unquoted on purpose: bash 3.2 keeps a quoted replacement's backslash
-    APPROVE=${URL/\/authorize?/\/approve?}
-    curl -sL "$APPROVE&user=tracer-rung" >/dev/null || stop "the mock login's approval was refused ($APPROVE)"
-    wait "$AUTH_PID" || stop "the mock login did not complete (auth.json, auth.err)"
+    launch_daemon 2 daemon-login.out
+    mock_login tracer-rung || stop "the mock login failed"
     check_rails "the login" "$login_offset" 2
     save_status login
-    stop_daemon
+    stop_daemon || stop "the login's lifetime stopped the run"
     LOGIN_LIFETIME=1
     # stashes are PoE1 only: a poe2 entry covers characters alone
     facets='{"tabs": "all", "characters": "all"}'
@@ -390,14 +351,14 @@ for c in $(seq 1 "$CYCLES"); do
     posts=0
     ceiling=$((probes + logical))
     cycle_offset=$(journal_size)
-    spawn_daemon "$ceiling" "daemon-$tag.out"
+    launch_daemon "$ceiling" "daemon-$tag.out"
     LIFETIMES=$((LIFETIMES + 1))
     left=$(token_seconds)
     if [ -z "$left" ] || [ "$left" -lt "$need" ]; then
         # Stopped before it sent anything, and replaced by one whose
         # ceiling carries the refresh's POST: a token read, its own
         # lifetime in the journal.
-        stop_daemon
+        stop_daemon || stop "cycle $c: the token read's lifetime stopped the run"
         [ "$(sends_since "$cycle_offset")" = 0 ] || stop "the token read sent something"
         mv "$RUN_DIR/daemon-$tag.out" "$RUN_DIR/daemon-$tag-read.out"
         if [ -n "$left" ] && [ "$left" -gt 3 ]; then
@@ -408,20 +369,20 @@ for c in $(seq 1 "$CYCLES"); do
         fi
         posts=1
         ceiling=$((1 + probes + logical))
-        spawn_daemon "$ceiling" "daemon-$tag.out"
+        launch_daemon "$ceiling" "daemon-$tag.out"
         LIFETIMES=$((LIFETIMES + 1))
     fi
 
     # The same plan with the daemon's quote: the file that is applied.
     acq refresh --plan --realm "$REALM" --league "$LEAGUE" --json >"$plan" 2>"$RUN_DIR/plan-$tag.note" || {
-        cat "$RUN_DIR/plan-$tag.note" >&2; stop_daemon; exit 1; }
+        cat "$RUN_DIR/plan-$tag.note" >&2; stop_daemon || true; exit 1; }
     if [ "$(plan_identity "$offline")" != "$(plan_identity "$plan")" ]; then
         echo "*** cycle $c: the plan compiled with the daemon up is not the offline plan plus a quote:" >&2
         diff <(plan_identity "$offline") <(plan_identity "$plan") >&2 || true
-        stop_daemon
+        stop_daemon || true
         exit 1
     fi
-    [ "$(sends_since "$cycle_offset")" = 0 ] || { stop_daemon; stop "cycle $c: the quote sent something"; }
+    [ "$(sends_since "$cycle_offset")" = 0 ] || { stop_daemon || true; stop "cycle $c: the quote sent something"; }
     if [ "$(jq -r '.plan.quote != null' "$plan")" = true ]; then
         quote="quoted"
     else
@@ -474,7 +435,7 @@ for c in $(seq 1 "$CYCLES"); do
     fi
     check_rails "cycle $c" "$cycle_offset" "$ceiling"
     save_status "$tag"
-    stop_daemon
+    stop_daemon || stop "cycle $c: its lifetime stopped the run"
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$c" "$LIFETIMES" "$logical" "$probes" "$ceiling" "$posts" "$quote" >>"$CYCLE_ROWS"
     echo "cycle $c: $logical of $logical applied; the daemon halted on its ceiling at $ceiling of $ceiling sends"
 done
@@ -494,9 +455,9 @@ acq store events --hours "$hours" --limit 1000000 --summary --expand >"$RUN_DIR/
 [ "$(acq store events --hours "$hours" --limit 1000000 --json | jq '.limit_reached')" = false ] ||
     stop "the item events since the run started reached the readback's limit: store-events.txt is cut short"
 if [ "$MODE" = mock ]; then
-    spawn_daemon 2 daemon-logout.out
+    launch_daemon 2 daemon-logout.out
     acq auth logout >/dev/null 2>&1 || true
-    stop_daemon
+    stop_daemon || stop "the logout's lifetime stopped the run"
 fi
 # No daemon is left; what remains is reading.
 COMPLETED=1

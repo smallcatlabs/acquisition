@@ -741,7 +741,7 @@ fn c217_a_trial_whose_write_fails_starts_no_transport() {
             journal_projection(&door.journal()),
             [
                 probe_sent(),
-                json!(["GET", "/fetch", status, false, true, 0, shape]),
+                json!(["GET", "/fetch", status, false, true, 0, shape, true]),
             ],
             "no trial reached the wire"
         );
@@ -1490,8 +1490,8 @@ fn not_halted_then_after() -> Vec<Step> {
 }
 
 /// Each send as a row compares it: method, path, status, ok, counted,
-/// `wait_ms`, and the body's shape (`null` where the journal names none:
-/// a 2xx, a send that never landed).
+/// `wait_ms`, the body's shape and whether it was a block (each `null`
+/// where the journal names none: a 2xx, a send that never landed).
 fn journal_projection(sends: &[Value]) -> Vec<Value> {
     sends
         .iter()
@@ -1503,7 +1503,8 @@ fn journal_projection(sends: &[Value]) -> Vec<Value> {
                 l["ok"],
                 l["counted"],
                 l["wait_ms"],
-                l["shape"]
+                l["shape"],
+                l["block"]
             ])
         })
         .collect()
@@ -1574,7 +1575,7 @@ fn c130_redirect() -> ScriptedResponse {
 
 /// The probe every `/fetch` row's first use sends, landed at once.
 fn probe_sent() -> Value {
-    json!(["HEAD", "/fetch", 204, true, false, 0, null])
+    json!(["HEAD", "/fetch", 204, true, false, 0, null, null])
 }
 
 /// The rows, each written from the ruling it pins and the assertions of
@@ -1602,8 +1603,8 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", 429, false, true, 0, "unclassified"]),
-                json!(["GET", "/fetch", 200, true, true, hold, null]),
+                json!(["GET", "/fetch", 429, false, true, 0, "unclassified", false]),
+                json!(["GET", "/fetch", 200, true, true, hold, null, null]),
             ],
             ..Row::default()
         },
@@ -1628,9 +1629,18 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", 429, false, true, 0, "unclassified"]),
-                json!(["GET", "/fetch", 429, false, true, hold, "unclassified"]),
-                json!(["GET", "/fetch", 200, true, true, 2 * hold, null]),
+                json!(["GET", "/fetch", 429, false, true, 0, "unclassified", false]),
+                json!([
+                    "GET",
+                    "/fetch",
+                    429,
+                    false,
+                    true,
+                    hold,
+                    "unclassified",
+                    false
+                ]),
+                json!(["GET", "/fetch", 200, true, true, 2 * hold, null, null]),
             ],
             ..Row::default()
         },
@@ -1656,9 +1666,27 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", 429, false, true, 0, "unclassified"]),
-                json!(["GET", "/fetch", 429, false, true, hold, "unclassified"]),
-                json!(["GET", "/fetch", 429, false, true, 2 * hold, "unclassified"]),
+                json!(["GET", "/fetch", 429, false, true, 0, "unclassified", false]),
+                json!([
+                    "GET",
+                    "/fetch",
+                    429,
+                    false,
+                    true,
+                    hold,
+                    "unclassified",
+                    false
+                ]),
+                json!([
+                    "GET",
+                    "/fetch",
+                    429,
+                    false,
+                    true,
+                    2 * hold,
+                    "unclassified",
+                    false
+                ]),
             ],
             virtual_at_most: Some(Duration::from_millis(3 * hold)),
             ..Row::default()
@@ -1688,9 +1716,9 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", 429, false, true, 0, "unclassified"]),
-                json!(["GET", "/fetch", 200, true, true, hold, null]),
-                json!(["GET", "/fetch", 200, true, true, 0, null]),
+                json!(["GET", "/fetch", 429, false, true, 0, "unclassified", false]),
+                json!(["GET", "/fetch", 200, true, true, hold, null, null]),
+                json!(["GET", "/fetch", 200, true, true, 0, null, null]),
             ],
             ..Row::default()
         },
@@ -1707,8 +1735,17 @@ fn wire_rows() -> Vec<Row> {
             steps: fetched(Done),
             jobs: vec![Job::fetch(Done).marker("after-probe"), Job::probe(Done)],
             journal: vec![
-                json!(["HEAD", "/fetch", 429, false, false, 0, "unclassified"]),
-                json!(["GET", "/fetch", 200, true, true, hold, null]),
+                json!([
+                    "HEAD",
+                    "/fetch",
+                    429,
+                    false,
+                    false,
+                    0,
+                    "unclassified",
+                    false
+                ]),
+                json!(["GET", "/fetch", 200, true, true, hold, null, null]),
             ],
             ..Row::default()
         },
@@ -1746,8 +1783,8 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", 429, false, true, 0, "unclassified"]),
-                json!(["GET", "/fetch", 200, true, true, hold, null]),
+                json!(["GET", "/fetch", 429, false, true, 0, "unclassified", false]),
+                json!(["GET", "/fetch", 200, true, true, hold, null, null]),
             ],
             ..Row::default()
         });
@@ -1788,8 +1825,8 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", 429, false, true, 0, "unclassified"]),
-                json!(["GET", "/fetch", 200, true, true, held, null]),
+                json!(["GET", "/fetch", 429, false, true, 0, "unclassified", false]),
+                json!(["GET", "/fetch", 200, true, true, held, null, null]),
             ],
             ..Row::default()
         });
@@ -1828,7 +1865,8 @@ fn wire_rows() -> Vec<Row> {
                 false,
                 false,
                 0,
-                "unclassified"
+                "unclassified",
+                false
             ])],
             ..Row::default()
         });
@@ -1896,7 +1934,7 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", status, false, true, 0, shape]),
+                json!(["GET", "/fetch", status, false, true, 0, shape, true]),
             ],
             forbids,
             ..Row::default()
@@ -1923,6 +1961,7 @@ fn wire_rows() -> Vec<Row> {
                 true,
                 true,
                 closure_ms(30),
+                null,
                 null
             ]));
         }
@@ -1987,8 +2026,8 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", status, false, true, 0, shape]),
-                json!(["GET", "/fetch", 200, true, true, 0, null]),
+                json!(["GET", "/fetch", status, false, true, 0, shape, false]),
+                json!(["GET", "/fetch", 200, true, true, 0, null, null]),
             ],
             forbids: vec![
                 forbid("Ray ID", &[Surface::JobErrors, Surface::DashboardErrors]),
@@ -2041,8 +2080,8 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", status, false, true, 0, shape]),
-                json!(["GET", "/fetch", 200, true, true, 0, null]),
+                json!(["GET", "/fetch", status, false, true, 0, shape, false]),
+                json!(["GET", "/fetch", 200, true, true, 0, null, null]),
             ],
             ..Row::default()
         });
@@ -2131,8 +2170,8 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", status, false, true, 0, shape]),
-                json!(["GET", "/fetch", 200, true, true, 0, null]),
+                json!(["GET", "/fetch", status, false, true, 0, shape, false]),
+                json!(["GET", "/fetch", 200, true, true, 0, null, null]),
             ],
             ..Row::default()
         });
@@ -2157,7 +2196,7 @@ fn wire_rows() -> Vec<Row> {
         ],
         journal: vec![
             probe_sent(),
-            json!(["GET", "/fetch", 302, false, true, 0, "unclassified"]),
+            json!(["GET", "/fetch", 302, false, true, 0, "unclassified", false]),
         ],
         forbids: vec![forbid(
             C130_SENTINEL,
@@ -2213,8 +2252,8 @@ fn wire_rows() -> Vec<Row> {
         ],
         journal: vec![
             probe_sent(),
-            json!(["GET", "/fetch", 503, false, true, 0, "origin"]),
-            json!(["GET", "/fetch", 200, true, true, 16_000, null]),
+            json!(["GET", "/fetch", 503, false, true, 0, "origin", false]),
+            json!(["GET", "/fetch", 200, true, true, 16_000, null, null]),
         ],
         ..Row::default()
     });
@@ -2264,8 +2303,8 @@ fn wire_rows() -> Vec<Row> {
         ],
         journal: vec![
             probe_sent(),
-            json!(["GET", "/fetch", null, false, true, 0, null]),
-            json!(["GET", "/fetch", 200, true, true, 16_000, null]),
+            json!(["GET", "/fetch", null, false, true, 0, null, null]),
+            json!(["GET", "/fetch", 200, true, true, 16_000, null, null]),
         ],
         virtual_at_most: Some(REQUEST_TIMEOUT + Duration::from_secs(16)),
         ..Row::default()
@@ -2294,7 +2333,7 @@ fn wire_rows() -> Vec<Row> {
         ],
         journal: vec![
             probe_sent(),
-            json!(["GET", "/fetch", 200, false, true, 0, null]),
+            json!(["GET", "/fetch", 200, false, true, 0, null, null]),
         ],
         virtual_at_most: Some(REQUEST_TIMEOUT),
         ..Row::default()
@@ -2344,7 +2383,7 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", status, false, true, 0, shape]),
+                json!(["GET", "/fetch", status, false, true, 0, shape, false]),
             ],
             ..Row::default()
         });
@@ -2389,8 +2428,8 @@ fn wire_rows() -> Vec<Row> {
         ],
         journal: vec![
             probe_sent(),
-            json!(["GET", "/fetch", 200, true, true, 0, null]),
-            json!(["GET", "/fetch", 200, true, true, 0, null]),
+            json!(["GET", "/fetch", 200, true, true, 0, null, null]),
+            json!(["GET", "/fetch", 200, true, true, 0, null, null]),
         ],
         ..Row::default()
     });
@@ -2432,7 +2471,8 @@ fn wire_rows() -> Vec<Row> {
                 false,
                 false,
                 0,
-                "unclassified"
+                "unclassified",
+                false
             ])],
             ..Row::default()
         });
@@ -2467,7 +2507,7 @@ fn wire_rows() -> Vec<Row> {
         ],
         journal: vec![
             probe_sent(),
-            json!(["GET", "/fetch", 200, false, true, 0, null]),
+            json!(["GET", "/fetch", 200, false, true, 0, null, null]),
         ],
         ..Row::default()
     });
@@ -2495,7 +2535,7 @@ fn wire_rows() -> Vec<Row> {
         ],
         journal: vec![
             probe_sent(),
-            json!(["GET", "/fetch", 500, false, true, 0, "unclassified"]),
+            json!(["GET", "/fetch", 500, false, true, 0, "unclassified", false]),
         ],
         ..Row::default()
     });
@@ -2517,7 +2557,7 @@ fn wire_rows() -> Vec<Row> {
         ],
         journal: vec![
             probe_sent(),
-            json!(["GET", "/fetch", 200, true, true, 0, null]),
+            json!(["GET", "/fetch", 200, true, true, 0, null, null]),
         ],
         ..Row::default()
     });
@@ -2545,7 +2585,7 @@ fn wire_rows() -> Vec<Row> {
         ],
         journal: vec![
             probe_sent(),
-            json!(["GET", "/fetch", 200, false, true, 0, null]),
+            json!(["GET", "/fetch", 200, false, true, 0, null, null]),
         ],
         ..Row::default()
     });
@@ -2563,7 +2603,7 @@ fn wire_rows() -> Vec<Row> {
     };
     let landed = || ScriptedResponse::full("GET", "200 OK", None, r#"{"items":[]}"#);
     let sent = |status: u16, wait_ms: u64| match status {
-        200 => json!(["GET", "/fetch", 200, true, true, wait_ms, null]),
+        200 => json!(["GET", "/fetch", 200, true, true, wait_ms, null, null]),
         _ => json!([
             "GET",
             "/fetch",
@@ -2571,7 +2611,8 @@ fn wire_rows() -> Vec<Row> {
             false,
             true,
             wait_ms,
-            "unclassified"
+            "unclassified",
+            false
         ]),
     };
     let fetches = |n: usize| Step::Send((0..n).map(|_| submit("fetch")).collect());
@@ -2799,7 +2840,8 @@ fn wire_rows() -> Vec<Row> {
             false,
             true,
             0,
-            "unclassified"
+            "unclassified",
+            false
         ]));
         journal.push(sent(400, hold));
         rows.push(Row {
@@ -2836,7 +2878,9 @@ fn wire_rows() -> Vec<Row> {
         script.push(block);
         let mut journal = vec![probe_sent()];
         journal.extend((0..4).map(|_| sent(400, 0)));
-        journal.push(json!(["GET", "/fetch", status, false, true, 0, shape]));
+        journal.push(json!([
+            "GET", "/fetch", status, false, true, 0, shape, true
+        ]));
         rows.push(Row {
             name: "c190: a block is no failed answer and closes every route".into(),
             script,
@@ -2964,8 +3008,8 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", 200, true, true, 0, null]),
-                json!(["GET", "/fetch", 200, true, true, closure_ms(30), null]),
+                json!(["GET", "/fetch", 200, true, true, 0, null, null]),
+                json!(["GET", "/fetch", 200, true, true, closure_ms(30), null, null]),
             ],
             ..Row::default()
         });
@@ -3010,8 +3054,8 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", 403, false, true, 0, "unclassified"]),
-                json!(["GET", "/fetch", 200, true, true, hold, null]),
+                json!(["GET", "/fetch", 403, false, true, 0, "unclassified", true]),
+                json!(["GET", "/fetch", 200, true, true, hold, null, null]),
                 json!([
                     "POST",
                     "/token",
@@ -3019,6 +3063,7 @@ fn wire_rows() -> Vec<Row> {
                     true,
                     true,
                     late.as_millis() as u64,
+                    null,
                     null
                 ]),
             ],
@@ -3076,10 +3121,19 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", 403, false, true, 0, "unclassified"]),
-                json!(["GET", "/fetch", 429, false, true, hold, "unclassified"]),
-                json!(["POST", "/token", 200, true, true, 0, null]),
-                json!(["GET", "/fetch", 200, true, true, hold, null]),
+                json!(["GET", "/fetch", 403, false, true, 0, "unclassified", true]),
+                json!([
+                    "GET",
+                    "/fetch",
+                    429,
+                    false,
+                    true,
+                    hold,
+                    "unclassified",
+                    false
+                ]),
+                json!(["POST", "/token", 200, true, true, 0, null, null]),
+                json!(["GET", "/fetch", 200, true, true, hold, null, null]),
             ],
             ..Row::default()
         });

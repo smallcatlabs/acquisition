@@ -5,7 +5,7 @@
 # terminal (the daemon needs your keychain), and every wire phase waits for
 # an explicit enter.
 #
-#   tools/persist-check.sh [--account NAME] <tab1,...,tab6>   # live, rails on
+#   tools/persist-check.sh [--account NAME] <tab1,...,tab6>   # live, under a ceiling and the stop
 #   tools/persist-check.sh --mock <tab1,...,tab6>              # same flow, mock
 #
 # With more than one account known, every job needs a selector: pass
@@ -21,6 +21,8 @@
 #   lifetime 2 (ceiling 10): [POST], HEAD stash (probe reads the real
 #                            counters — its hits > 0 are OURS, expected),
 #                            rest of the children; the parent finishes done
+# Each daemon is watched (C218, tools/preflight.sh): the first 429 or
+# block either journals ends the run, and no daemon starts after it.
 # Mock mode is meant to prove the script itself on the in-process
 # provider first, and does not yet: a fresh mock world fetches no named
 # tab, so `--mock` aborts before its halt (#287). Its design:
@@ -60,13 +62,10 @@ fi
 
 # ---- preflight (no wire) ---------------------------------------------------
 
-for v in ACQ_STORE_DIR ACQ_LOG_DIR ACQ_NO_KEYRING ACQ_NO_SPAWN ACQ_JOURNAL; do
-    if [ -n "${!v:-}" ]; then
-        echo "refusing: $v is set in this shell (leftover from other work); unset it first" >&2
-        exit 2
-    fi
-done
-unset ACQ_GGG ACQ_PROVIDER ACQ_TRIPWIRE ACQ_MAX_SENDS ACQ_IDLE_SHUTDOWN   # ACQ_GGG is retired and refused (C88): a leftover export must not fail the run
+# The shared preflight, the launcher and the stop (tools/preflight.sh).
+. "$here/tools/preflight.sh"
+# No leftover isolation knob; the ceiling is set per daemon below.
+refuse_leftovers
 
 RUN_DIR="$here/runs/$(date -u +%F)-persist"
 # Mock rehearsals go under runs/mock/, as the tracer's do, so `ls -t runs/`
@@ -99,40 +98,37 @@ daemon_log() { find "$RUN_DIR/log" -name daemon.log -type f 2>/dev/null | head -
 
 # No spawn, a clean tree, no daemon, a locked build, no daemon, and the
 # run's provenance.json: the shared preflight (tools/preflight.sh).
-. "$here/tools/preflight.sh"
 preflight
 
 status_json() { "$ACQ" daemon status --json 2>/dev/null || echo '{}'; }
 
 COMPLETED=0
+INTERRUPTED=0
 REFRESH_PID=
 cleanup() {
     if [ -n "$REFRESH_PID" ]; then kill "$REFRESH_PID" 2>/dev/null || true; fi
     if [ "$COMPLETED" != 1 ]; then
         echo ""
-        if [ -z "${PID1:-}" ]; then
+        if [ -z "$DAEMON_PID" ]; then
             echo "*** aborted before any daemon started; nothing was sent."
         else
-            echo "*** aborted mid-run. The queue is on disk; a live daemon may still hold it."
-            echo "*** inspect with: acq jobs / acq daemon status; cancel what should not resume."
+            if [ -n "$WATCH_PID" ] && [ "$INTERRUPTED" = 1 ]; then
+                # Ctrl-C reaches the daemon too, and it drains and leaves
+                # by itself (C133); a signal of the driver's would cut the
+                # drain. Its watcher writes stop.txt on a stop.
+                echo "*** aborted with daemon $DAEMON_PID up: after Ctrl-C it drains and leaves within 18 s."
+            else
+                stop_daemon || true
+            fi
+            echo "*** aborted mid-run. The queue is on disk: \`acq jobs --all\` reads it (the live-run skill, \"If a run stops\")."
+            if [ -e "$RUN_DIR/stop.txt" ]; then echo "*** the run stopped at a line its daemons journaled: $RUN_DIR/stop.txt"; fi
             echo "*** partial evidence is in $RUN_DIR and $JOURNAL"
         fi
     fi
     return 0
 }
 trap cleanup EXIT
-
-spawn_daemon() { # <max_sends> <outfile>
-    env ACQ_TRIPWIRE=1 ACQ_MAX_SENDS="$1" ACQ_IDLE_SHUTDOWN=600 ACQ_JOURNAL="$JOURNAL" \
-        "$ACQD" >"$RUN_DIR/$2" 2>&1 &
-    for _ in $(seq 1 100); do
-        pid=$(status_json | jq -r '.pid // empty')
-        [ -n "$pid" ] && { echo "$pid"; return 0; }
-        sleep 0.1
-    done
-    echo "daemon did not come up; see $RUN_DIR/$2 and $(daemon_log)" >&2
-    return 1
-}
+trap 'INTERRUPTED=1; exit 130' INT
 
 # The wire phases gate on enter from a terminal; a mock rehearsal driven
 # from a pipe (no tty) proceeds without prompting, as the tracer does.
@@ -173,23 +169,12 @@ OFFSET=0
 # ---- lifetime 1: refresh into the ceiling halt -----------------------------
 
 confirm "lifetime 1: daemon with ceiling 6, refresh of 6 tabs; ~6 sends then a halt"
-PID1=$(spawn_daemon 6 daemon1.out)
+launch_daemon 6 daemon1.out
+PID1=$DAEMON_PID
 echo "daemon 1: pid $PID1"
 
 if [ "$MODE" = mock ]; then
-    # Scripted mock login (AGENTS.md): auth --no-browser, then approve.
-    "$ACQ" auth --no-browser >"$RUN_DIR/auth.out" 2>&1 &
-    AUTH_PID=$!
-    URL=
-    for _ in $(seq 1 50); do
-        URL=$(grep -o 'http://[^ ]*authorize[^ ]*' "$RUN_DIR/auth.out" | head -1 || true)
-        [ -n "$URL" ] && break
-        sleep 0.1
-    done
-    [ -n "$URL" ] || { echo "no login URL in auth.out" >&2; exit 1; }
-    APPROVE=$(echo "$URL" | sed 's|/authorize?|/approve?|')
-    curl -sL "$APPROVE&user=persist-check" >/dev/null
-    wait "$AUTH_PID"
+    mock_login persist-check || exit 1
 fi
 
 "$ACQ" ${ACCT[@]+"${ACCT[@]}"} refresh --tabs "$TABS" >"$RUN_DIR/refresh.out" 2>&1 &
@@ -205,6 +190,7 @@ for _ in $(seq 1 240); do
         jq -r '[.rows[] | select(.kind == "refresh")][0].id // empty' || true)
     HALTED=$(echo "$s" | jq -r '.rails.halted // empty')
     [ -n "$HALTED" ] && break
+    [ -e "$RUN_DIR/stop.txt" ] && exit 1
     if ! kill -0 "$REFRESH_PID" 2>/dev/null; then
         echo "refresh client exited before any halt — its output:" >&2
         cat "$RUN_DIR/refresh.out" >&2
@@ -216,8 +202,8 @@ done
 case "$HALTED" in
 *ceiling*) echo "halted as planned: $HALTED" ;;
 *)
-    echo "*** TRIPWIRE TRIP, not the ceiling: $HALTED" >&2
-    echo "*** stop. Read the journal; observe the 360s post-violation rule." >&2
+    echo "*** halted, and not on the ceiling: $HALTED" >&2
+    echo "*** read the journal, $JOURNAL" >&2
     exit 1 ;;
 esac
 [ -n "$PARENT" ] || { echo "never saw the refresh parent in acq jobs" >&2; exit 1; }
@@ -246,17 +232,20 @@ echo "parent job $PARENT held; $waiting stash children waiting, none failed:"
 
 confirm "kill -9 daemon pid $PID1 (mid-halt: nothing is in flight); queue stays on disk"
 kill -9 "$PID1"
-for _ in $(seq 1 50); do kill -0 "$PID1" 2>/dev/null || break; sleep 0.1; done
-kill -0 "$PID1" 2>/dev/null && { echo "pid $PID1 did not die" >&2; exit 1; }
+# Its watcher's last scan, made once the pid is gone, ends the lifetime:
+# a stop it finds there starts no successor.
+end_lifetime || exit 1
 echo "daemon 1 gone."
 
 confirm "lifetime 2: fresh daemon, ceiling 10; it restores the queue, probes, finishes (~6 sends)"
-PID2=$(spawn_daemon 10 daemon2.out)
+launch_daemon 10 daemon2.out
+PID2=$DAEMON_PID
 echo "daemon 2: pid $PID2 — waiting for parent job $PARENT to finish"
 
 STATE=
 for _ in $(seq 1 400); do
-    if ! kill -0 "$PID2" 2>/dev/null; then
+    [ -e "$RUN_DIR/stop.txt" ] && exit 1
+    if ! alive "$PID2"; then
         echo "*** daemon 2 died while the parent was still '${STATE:-unknown}':" >&2
         tail -5 "$RUN_DIR/daemon2.out" "$(daemon_log)" >&2 || true
         exit 1
@@ -282,7 +271,7 @@ if [ -n "$unknown" ]; then
     echo "note: requested id(s) not in the account's tab list, never fetched: $unknown"
 fi
 if [ "$MODE" = mock ]; then "$ACQ" ${ACCT[@]+"${ACCT[@]}"} auth logout >/dev/null 2>&1 || true; fi
-"$ACQ" daemon stop >/dev/null
+stop_daemon || exit 1
 # The wire phases are over and no daemon is left; what remains is analysis,
 # so the trap's "a daemon may still hold the queue" warning does not apply.
 COMPLETED=1

@@ -15,8 +15,8 @@ under this procedure. The invariants in `AGENTS.md` apply.
 A live run answers a question about the wire (C189): a first contact
 on an endpoint, a change to the path a send takes, a first start on a
 platform. The owner refreshing his own store is use, with the verbs a
-user has (`acq refresh`, `acq web`): no driver, no rails unless he
-sets them, and no row unless the use halts a daemon or teaches a fact
+user has (`acq refresh`, `acq web`): no driver, no ceiling unless he
+sets one, and no row unless the use halts a daemon or teaches a fact
 about GGG, which takes its row after. Never hand him a driver for a
 refresh. Every live
 run is one row in `RUN-LEDGER.md`, its evidence under gitignored
@@ -25,11 +25,11 @@ run is one row in `RUN-LEDGER.md`, its evidence under gitignored
 
 ## The standing rule: first contact
 
-- **The first live call on a new endpoint runs with the rails on,**
-  `ACQ_TRIPWIRE=1 ACQ_MAX_SENDS=3`, from a terminal, on a fresh daemon
-  (`acq daemon stop` first). Three, not one: a fresh daemon sends a
-  token POST, then the HEAD probe, then the GET, and the ceiling counts
-  every method (`rails.rs`,
+- **The first live call on a new endpoint is a driver's,**
+  `tools/first-contact.sh 3 <acq args...>`, from a terminal, on a fresh
+  daemon it starts under a ceiling of 3 and watches for the stop.
+  Three, not one: a fresh daemon sends a token POST, then the HEAD
+  probe, then the GET, and the ceiling counts every method (`rails.rs`,
   `the_ceiling_counts_every_method_and_halts_at_its_number`). Two if
   the daemon already holds a valid access token.
 - **Read the journal before anything else.** The probe line must report
@@ -42,14 +42,12 @@ run is one row in `RUN-LEDGER.md`, its evidence under gitignored
   GET) as one `RUN-LEDGER.md` row and as a ground-truth claim; that row
   is what `acquisition-daemon/src/ratelimit/tests/spec.rs`'s test table cites. The row carries where the
   evidence is and where each lesson landed, never the lesson's text.
-- **Post-violation: wait 360 s, then `reset-tripwire`; never
-  reset-and-retry.** After any trip write the cause in the ledger, wait
-  at least 360 s (the longest observed policy window plus the 60 s
-  bucket), and only then `acq daemon reset-tripwire`. A trip is
-  evidence to read, not a retry prompt.
+- **A stop ends the run, and is evidence to read, never a retry
+  prompt.** The first 429 or block a driver's daemons journal ends the
+  run, and no daemon starts after it (C218); "If a run stops" below.
 - **A failed probe leaves only headers.** A HEAD has no body, so a
   probe's non-2xx is classified from its response headers, which the
-  journal, the daemon log and the trip cause all carry. Routes known
+  journal and the daemon log carry. Routes known
   not to accept HEAD skip the probe (`route_probes` in `daemon/routes.rs`) and
   are taught by their first GET (C32).
 - **A soak derives its ceiling from cadence times intended duration**
@@ -82,35 +80,43 @@ the ledger row, and two claims nothing records yet: the real
 for a league that does not exist, recorded if a run ever meets it and
 never provoked.
 
-## The rails
-
-No live run until #524 lands: the tripwire is gone, and the drivers'
-stop that replaces it is #524's.
+## The rails: the ceiling and the stop
 
 Knobs and defaults are the README's "Knobs" table; `acq daemon status`
-prints their state; each rail's mechanism is `rails.rs`'s doc. The
-tripwire (`ACQ_TRIPWIRE=1`: the first landed 429, 401, 403 or 503 halts
-every later send until `reset-tripwire`, persisted per provider; queued
-jobs wait on disk, C25) and the send ceiling (`ACQ_MAX_SENDS=<n>`: a
-halt after n sends this lifetime, not persisted) are for first contacts
-and the drivers. On every daemon, whatever the knobs say: the
-dead-grant stop (C24), the Cloudflare block mark and the
-unreachable-origin stop (C129), closed routes (C190), the send's
-deadline (60 s from dispatch over its answer and body, C161; a send
-lost in transport is paced as counted, C19), the send journal
-(`ACQ_JOURNAL` moves it; the contract surface, `TESTING-NOTES.md`), the
-mock-only kinds refused in real mode, and a keyring save failure
-surfaced in `daemon status` as a stop condition.
-`ACQ_IDLE_SHUTDOWN=<secs>` is set per run. The gate admits two
-concurrent sends, so one already-dispatched request may land after a
-trip: a 2-send row is not a rail failure. Each rail has a deterministic
-test against the mock (`daemon/tests/rails.rs`).
+prints their state; the ceiling's mechanism is `rails.rs`'s doc. The
+drivers set two things on every daemon they start:
+
+- **The send ceiling** (`ACQ_MAX_SENDS=<n>`): a halt after n sends this
+  lifetime, not persisted; queued jobs wait on disk (C25). A driver
+  refuses a ceiling that is not a positive whole number, which the
+  daemon would read as none.
+- **The stop** (C218): each daemon is watched from its lifetime's
+  journal header (`tools/preflight.sh`). The first line that is a 429,
+  a block (`"block": true`, C129) or a line the watch cannot judge ends
+  the run: the watcher sends its daemon one SIGTERM (C133's exit, which
+  drains), writes the line and why to the bundle's `stop.txt`, and the
+  driver starts no daemon after it. The stop acts when the line is
+  read, so a send already started is not recalled: the gate admits two
+  concurrent sends, and one may land after the line. Its breakers are
+  `tools/preflight-breakers.sh`.
+
+On every daemon, whatever the knobs say: the dead-grant stop (C24); the
+closures (C216: a block closes every lane, a 429 of GGG's own or a
+reported restriction its lane, and five failed answers in a row on a
+lane close it too, C190; each ends by itself, reopens by one trial, and
+outlives the daemon, C217); the send's deadline (60 s from dispatch
+over its answer and body, C161; a send lost in transport is paced as
+counted, C19); the send journal (`ACQ_JOURNAL` moves it; the contract
+surface, `TESTING-NOTES.md`); the mock-only kinds refused in real mode;
+and a keyring save failure surfaced in `daemon status` as a stop
+condition. `ACQ_IDLE_SHUTDOWN=<secs>` is set per run. The ceiling has
+deterministic tests against the mock (`daemon/tests/rails.rs`).
 
 ## Before
 
-1. `unset ACQ_GGG ACQ_PROVIDER ACQ_TRIPWIRE ACQ_MAX_SENDS ACQ_IDLE_SHUTDOWN ACQ_STORE_DIR ACQ_LOG_DIR ACQ_NO_KEYRING`:
+1. `unset ACQ_GGG ACQ_PROVIDER ACQ_MAX_SENDS ACQ_IDLE_SHUTDOWN ACQ_STORE_DIR ACQ_LOG_DIR ACQ_NO_KEYRING`:
    the shell you were launched from may still export a previous run's
-   rails or a mock session's isolation, and a leftover `ACQ_GGG` is
+   ceiling or a mock session's isolation, and a leftover `ACQ_GGG` is
    refused by every binary (C88).
 2. `acq daemon stop`, until it says "daemon is not running". Never
    rebuild under a live daemon.
@@ -159,13 +165,13 @@ acq policy set --account <SEL> '<the realm whole, its league narrowed>' --json |
 That prints the command that puts the prior policy back, over the
 revision just written; keep it, run the driver, then run it. The
 driver logs nobody in: `acq auth` comes first if the session has
-lapsed. It sets the rails, derives each cycle's ceiling
-from the plan exactly, shows the plan as `acq` renders it, asks once
+lapsed. It derives each cycle's ceiling from the plan exactly, watches
+every daemon for the stop, shows the plan as `acq` renders it, asks once
 per cycle, leaves the apply's own progress line on the terminal,
 verifies the journal (`tools/tracer-verify.py`) and writes the
 evidence to `runs/<date>-tracer/`; its header lists the bundle's
 files. It refuses working-tree changes to its own files, leftover
-env, a running daemon and a queue left on disk. Rehearse first with
+env, a running daemon, a queue left on disk and a run that stopped. Rehearse first with
 `--mock` (a scratch world under `runs/mock/`). Expect holds: none while a cycle stays under 15 stash
 GETs, about 15 s before the 16th, about 343 s at most above 30: the
 limiter working, not a hang. macOS has no `timeout`. A Ctrl-C at a driver
@@ -174,17 +180,21 @@ it exits), and a second Ctrl-C exits at once (C133).
 
 ## A first contact on a new endpoint
 
-Fresh daemon, rails on, ceiling 3, or 2 if the daemon already holds a
-valid access token:
+A fresh daemon under a ceiling of 3, or 2 if the daemon will restore a
+valid access token (`acq auth status`), watched for the stop:
 
 ```sh
-ACQ_TRIPWIRE=1 ACQ_MAX_SENDS=3 acq <command>   # the real provider is the default (C88); no flag selects it
+tools/first-contact.sh 3 <acq args...>   # the real provider is the default (C88); no flag selects it
 ```
 
-Read the journal before anything else (`acq daemon status` prints its
-path: the world's `sends.jsonl` under the log directory; a driver's
-daemons write the run directory's `sends.jsonl` instead, under
-`ACQ_JOURNAL`): the probe line must report 0 hits on its policy.
+It takes the drivers' entry checks and the shared preflight, starts
+`acqd` itself, runs the one command, stops the daemon, holds the
+journal to `provenance.json`, prints the journal's sends and writes
+the bundle to `runs/<date>-first-contact/`, whose path it prints on
+every exit; its header lists the bundle's files. Rehearse first with
+`--mock` (a scratch world under `runs/mock/`, logged in and out by the
+driver). Read the journal before anything else (the bundle's
+`sends.jsonl`): the probe line must report 0 hits on its policy.
 
 ## The bucket probe (how long GGG counts a hit)
 
@@ -234,18 +244,22 @@ the owner's before any code.
 - `acq daemon stop`. Evidence stays in `runs/` (gitignored); the ledger
   cites the directory.
 
-## If something trips
+## If a run stops
 
-A tripwire trip is evidence to read, not a retry prompt: the standing
-rule's post-violation wait comes first. Never reset-and-retry. Either
-halt leaves the queue waiting on disk, and clearing it (`acq daemon
-reset-tripwire` after a trip, a respawn after a ceiling) wakes every
-job in it: first `acq jobs` (it reads the queue on disk once the
-halted daemon has idled out, C45) and `acq cancel` what should not go
-out. An interrupted
-driver leaves its `apply` parent persisted too: `acq cancel <id>`
-before the driver runs again, or the parent's remaining children go out
-during the next quote and the driver refuses the run.
+A stop is evidence to read, never a retry prompt. Read the bundle's
+`stop.txt` (the line and why) and the journal around it. A 429's or a
+block's closure waits in the world, and no verb or person ends it
+(C216): a later daemon on this world waits it out and then sends one
+trial. A line the watch could not judge made no closure: it is a fault
+in the journal or the watch, and it goes to the session as one. Either
+way, write the cause in the ledger row.
+
+A stop, a ceiling's halt and an interrupted driver all leave the queue
+on disk, and the next daemon on this world resumes every job in it,
+an interrupted driver's `apply` parent and its children included.
+`acq jobs --all` reads it with no daemon (C45). Unwanted work left
+there ends the procedure, for the owner: `acq cancel` needs a daemon,
+and a daemon restores the queue.
 
 Known costs, not stops: a lifetime restores the access token from the
 keyring and sends a token POST only once it has lapsed (C135; `acq auth

@@ -1144,7 +1144,7 @@ impl ChokePoint {
             counted,
             rate,
             headers,
-            shape: verdict.map(|verdict| verdict.shape),
+            verdict,
             wait,
             session_set,
         });
