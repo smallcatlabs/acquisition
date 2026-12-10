@@ -1,10 +1,9 @@
 #!/bin/bash
 # tracer-rung.sh — the evidence run of the refresh loop: the stored sync
 # policy applied cycle by cycle (plan → apply → replan) until the plan is
-# empty, each cycle on a fresh daemon under an exact send ceiling, every
-# daemon watched for the stop (C218: the run ends at the first 429 or
-# block its daemons journal), the journal verified after
-# (tools/tracer-verify.py).
+# empty, each cycle on a fresh daemon under an exact send ceiling, which
+# also stops the daemon's sends at its first 429 or block (C218: no daemon
+# starts after one), the journal verified after (tools/tracer-verify.py).
 #
 # This is a live run's driver (C189): for a change to the path a send
 # takes, or a first start on a platform. Refreshing a store is `acq
@@ -137,8 +136,8 @@ cleanup() {
         echo "*** stopped before any daemon started; nothing was sent."
     else
         # A Ctrl-C reaches the daemon too, which then drains and leaves by
-        # itself (C133), and the watcher's stop request joins that exit.
-        if [ -n "$WATCH_PID" ]; then echo "*** stopping daemon $DAEMON_PID: it drains and leaves within 18 s."; fi
+        # itself (C133), and the stop request joins that exit.
+        echo "*** stopping daemon $DAEMON_PID: it drains and leaves within 18 s."
         stop_daemon || true
         echo "*** stopped; no daemon is up."
     fi
@@ -176,7 +175,7 @@ check_rails() { # <what> <journal offset at its start> <expected sends>
     [ "$journaled" = "$3" ] || { echo "*** $1: $journaled send(s) journaled, $3 planned" >&2; ok=0; }
     case "$halted" in
     "") echo "*** $1: no halt in force — the ceiling was not reached" >&2; ok=0 ;;
-    *ceiling*) ;;
+    ceiling:*) ;;
     *) echo "*** $1: the daemon halted, and not on its ceiling: $halted" >&2; ok=0 ;;
     esac
     [ "$ok" = 1 ] || { echo "*** $1 did not end on its ceiling; read $JOURNAL, and \`acq jobs\` for what was refused" >&2; return 1; }

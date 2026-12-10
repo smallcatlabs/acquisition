@@ -66,7 +66,9 @@ fn the_daemons_knobs_read_as_the_environment_sets_them() {
         let rails = rails_with(Some(set), None);
         assert_eq!(
             rails.warnings,
-            ["ACQ_TRIPWIRE is set and arms nothing: no knob halts the daemon on an answer"],
+            [
+                "ACQ_TRIPWIRE is set and arms nothing: a send ceiling stops at the first 429 or block"
+            ],
             "ACQ_TRIPWIRE={set:?}"
         );
         assert_eq!(rails.max_sends, None, "ACQ_TRIPWIRE={set:?}");

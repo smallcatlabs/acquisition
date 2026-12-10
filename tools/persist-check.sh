@@ -21,8 +21,8 @@
 #   lifetime 2 (ceiling 10): [POST], HEAD stash (probe reads the real
 #                            counters — its hits > 0 are OURS, expected),
 #                            rest of the children; the parent finishes done
-# Each daemon is watched (C218, tools/preflight.sh): the first 429 or
-# block either journals ends the run, and no daemon starts after it.
+# Under its ceiling a daemon sends nothing after its first 429 or block,
+# and the driver starts no daemon after one (C218, tools/preflight.sh).
 # Mock mode is meant to prove the script itself on the in-process
 # provider first, and does not yet: a fresh mock world fetches no named
 # tab, so `--mock` aborts before its halt (#287). Its design:
@@ -112,8 +112,8 @@ cleanup() {
             echo "*** aborted before any daemon started; nothing was sent."
         else
             # A Ctrl-C reaches the daemon too, which then drains and leaves
-            # by itself (C133), and the watcher's stop request joins that exit.
-            if [ -n "$WATCH_PID" ]; then echo "*** stopping daemon $DAEMON_PID: it drains and leaves within 18 s."; fi
+            # by itself (C133), and the stop request joins that exit.
+            echo "*** stopping daemon $DAEMON_PID: it drains and leaves within 18 s."
             stop_daemon || true
             echo "*** aborted mid-run. The queue is on disk: \`acq jobs --all\` reads it (the live-run skill, \"If a run stops\")."
             if [ -e "$RUN_DIR/stop.txt" ]; then echo "*** the run stopped at a line its daemons journaled: $RUN_DIR/stop.txt"; fi
@@ -184,7 +184,6 @@ for _ in $(seq 1 240); do
         jq -r '[.rows[] | select(.kind == "refresh")][0].id // empty' || true)
     HALTED=$(echo "$s" | jq -r '.rails.halted // empty')
     [ -n "$HALTED" ] && break
-    [ -e "$RUN_DIR/stop.txt" ] && exit 1
     if ! kill -0 "$REFRESH_PID" 2>/dev/null; then
         echo "refresh client exited before any halt — its output:" >&2
         cat "$RUN_DIR/refresh.out" >&2
@@ -194,7 +193,7 @@ for _ in $(seq 1 240); do
 done
 [ -n "$HALTED" ] || { echo "no halt within 120s; read $JOURNAL" >&2; exit 1; }
 case "$HALTED" in
-*ceiling*) echo "halted as planned: $HALTED" ;;
+ceiling:*) echo "halted as planned: $HALTED" ;;
 *)
     echo "*** halted, and not on the ceiling: $HALTED" >&2
     echo "*** read the journal, $JOURNAL" >&2
@@ -226,8 +225,8 @@ echo "parent job $PARENT held; $waiting stash children waiting, none failed:"
 
 confirm "kill -9 daemon pid $PID1 (mid-halt: nothing is in flight); queue stays on disk"
 kill -9 "$PID1"
-# Its watcher's last scan, made once the pid is gone, ends the lifetime:
-# a stop it finds there starts no successor.
+# Its lines, read once the pid is gone, end the lifetime: a stop found
+# there starts no successor.
 end_lifetime || exit 1
 echo "daemon 1 gone."
 
@@ -238,7 +237,11 @@ echo "daemon 2: pid $PID2 — waiting for parent job $PARENT to finish"
 
 STATE=
 for _ in $(seq 1 400); do
-    [ -e "$RUN_DIR/stop.txt" ] && exit 1
+    HALTED=$(status_json | jq -r '.rails.halted // empty')
+    if [ -n "$HALTED" ]; then
+        echo "*** daemon 2 halted while the parent was still '${STATE:-unknown}': $HALTED" >&2
+        exit 1
+    fi
     if ! alive "$PID2"; then
         echo "*** daemon 2 died while the parent was still '${STATE:-unknown}':" >&2
         tail -5 "$RUN_DIR/daemon2.out" "$(daemon_log)" >&2 || true
@@ -255,7 +258,7 @@ failed | cancelled)
     "$ACQ" result "$PARENT" >&2 || true
     exit 1 ;;
 *)
-    echo "*** parent still '$STATE' after 400s — a limiter hold this long is unexpected here" >&2
+    echo "*** parent still '$STATE' after 400s; read $JOURNAL and \`acq jobs --all\`" >&2
     exit 1 ;;
 esac
 

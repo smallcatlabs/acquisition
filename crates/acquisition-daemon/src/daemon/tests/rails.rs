@@ -416,10 +416,47 @@ fn a_cancel_before_the_halt_parks_the_job_concludes_it_cancelled() {
     assert_eq!(row.job.state, "cancelled", "on disk");
 }
 
+/// C218: under a live run's ceiling, a daemon sends nothing after its
+/// first 429 or block, however many sends the ceiling has left. A job's
+/// GET answered GGG's own 429, or Cloudflare's challenge, meets the
+/// ceiling of ten at its second send: the halt names the answer, a job
+/// submitted after it waits (C25), and the journal holds the two sends.
+#[test]
+fn c218_a_429_or_a_block_meets_the_ceiling() {
+    let ggg_429 = ScriptedResponse::full("GET", "429 Too Many Requests", Some(1), "{}");
+    for (what, answer, words) in [
+        ("GGG's 429", ggg_429, "a 429 at send 2 of 10"),
+        (
+            "a block",
+            ScriptedResponse::cloudflare_403_challenge(),
+            "a block (Cloudflare answered in GGG's place) at send 2 of 10",
+        ),
+    ] {
+        let script = vec![
+            ScriptedResponse::full("HEAD", "204 No Content", None, ""),
+            answer,
+        ];
+        script_door(script, ceiling(10)).run(|mut door| async move {
+            door.submit("fetch", None).await;
+            door.settle().await;
+            let rails = rails_status(&mut door).await;
+            let halted = rails.halted.unwrap_or_default();
+            assert!(halted.starts_with(words), "{what}: {halted}");
+            assert_eq!(rails.sends, 2, "{what}");
+            let second = door.submit("fetch", None).await;
+            door.settle().await;
+            assert_waiting(&mut door, second, what).await;
+            assert_eq!(door.journal_methods(), ["HEAD", "GET"], "{what}");
+            door.finish().await;
+        });
+    }
+}
+
 /// Invariant 3 on the token route: a refresh answered by a Cloudflare
 /// block on the token POST fails the job that asked for good (C129: no
 /// rejected grant, no dead-grant mark), and its answer closes every route
-/// (C216), which is no halt. Failed on disk after the run, never re-sent.
+/// (C216), which is no halt with no ceiling (C218 is the next test's).
+/// Failed on disk after the run, never re-sent.
 #[test]
 fn a_blocked_token_post_fails_its_job_for_good() {
     let challenge = ScriptedResponse {
@@ -430,7 +467,7 @@ fn a_blocked_token_post_fails_its_job_for_good() {
     let dir = TestPath::dir();
     let ids: Mutex<Vec<JobId>> = Mutex::default();
     let failed = &ids;
-    script_door(vec![challenge], ceiling(10))
+    script_door(vec![challenge], RailsConfig::default())
         .sessions(logged_in_sessions())
         .jobs_db(JobDb::open(&daemon_db_path(&dir)).unwrap())
         .run(|mut door| async move {

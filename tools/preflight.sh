@@ -9,10 +9,9 @@
 # Needs `here` (the workspace root), `ACQ` (the binary path), `ACQD` (the
 # daemon beside it, which the driver starts and owns), `MODE`
 # (live|mock) and `RUN_DIR` (exists); leaves `head`, `tip`, `ver` set
-# and `$RUN_DIR/provenance.json` written. A driver starts, watches and
-# stops its daemons through `launch_daemon`, `stop_daemon`,
-# `end_lifetime` and `run_watched` below (C218, the driver's stop), which
-# also need `JOURNAL`. The socket is derived from the
+# and `$RUN_DIR/provenance.json` written. A driver starts and stops its
+# daemons through `launch_daemon`, `stop_daemon` and `end_lifetime`
+# below (C218, the driver's stop), which also need `JOURNAL`. The socket is derived from the
 # world (C83) and never named here. Neither binary carries a
 # commit (C84: the identity is the shared-contract revision both are
 # compiled against and, for `acqd`, the hash of its file), so a stale
@@ -193,36 +192,29 @@ refuse_queue() {
 
 # ---- C218: the driver's stop -------------------------------------------------
 #
-# A run ends at the first 429 or block its daemons journal, and starts no
-# daemon after it. One watcher per lifetime reads the journal from the
-# lifetime's offset, and is the only thing that ends its daemon: it asks
-# once, on a line that stops the run or on the driver's request, through
-# `acq daemon stop`, the daemon's one exit (C133), which drains. A stop
-# request joins an exit already begun, a Ctrl-C at the terminal
-# included, and a signal that finds the exit begun by one is only
-# logged: a second signal would cut the drain, so nothing in a driver
-# ever sends one to a daemon it could ask. The stop acts when the line is
-# read, so a send already started is not recalled.
-# `tools/preflight-breakers.sh` stages each form of the rule and each
-# refusal of the launcher.
+# Under its send ceiling a daemon sends nothing after its first 429 or
+# block (`rails.rs`): that is the run's stop, inside the daemon. A driver
+# starts and ends each daemon here, reads the lifetime's journal lines
+# once its daemon is gone, and starts no daemon after a line that stops
+# the run, or one it cannot judge. Nothing here watches a daemon while it
+# runs. `tools/preflight-breakers.sh` stages each form of the rule and
+# each refusal of the launcher.
 
-# first_stop <journal> <offset> [final]: the one reader of the rule.
-# Prints the first finished line after byte <offset> that stops the run,
-# then its reason, and exits 1; exits 0 when none does. A line passes
-# only as the lifetime's `open` header, or as a send (`method` a string)
-# whose `status` key is present and is null (no answer landed), a 2xx,
-# or a non-2xx other than 429 whose `"block"` is false. Every other line
-# stops: a 429, a block, a non-2xx whose block is absent or not the
-# boolean false, a send with no `status`, a line that is not JSON. A
-# torn last line is still being written while the daemon lives; with
-# `final` (its daemon is gone, so nothing more will be written) a
-# fragment, or a journal that cannot be read, stops.
+# first_stop <journal> <offset>: the one reader of the rule, run once the
+# daemon that wrote the lines is gone. Prints the first line after byte
+# <offset> that stops the run, then its reason, and exits 1; exits 0 when
+# none does. A line passes only as the lifetime's `open` header, or as a
+# send (`method` a string) whose `status` key is present and is null (no
+# answer landed), a 2xx, or a non-2xx other than 429 whose `"block"` is
+# false. Every other line stops: a 429, a block, a non-2xx whose block
+# is absent or not the boolean false, a send with no `status`, a line
+# that is not JSON, a last line its daemon never finished, and a journal
+# that cannot be read.
 first_stop() {
     python3 -I - "$@" <<'PY'
 import json, sys
 
 path, offset = sys.argv[1], int(sys.argv[2])
-final = len(sys.argv) > 3
 
 def stop(line, reason):
     print(line)
@@ -234,9 +226,7 @@ try:
         journal.seek(offset)
         data = journal.read()
 except OSError as error:
-    if final:
-        stop(path, f"the journal cannot be read ({error.strerror}), and its daemon is gone")
-    sys.exit(0)
+    stop(path, f"the journal cannot be read ({error.strerror})")
 
 *finished, torn = data.split(b"\n")
 
@@ -252,12 +242,12 @@ def judge(line):
     if not isinstance(l.get("method"), str):
         return "a line that is neither the lifetime's header nor a send"
     if "status" not in l:
-        return "a send with no status: the watch cannot judge it"
+        return "a send with no status: the driver cannot judge it"
     status = l["status"]
     if status is None:
         return None
     if isinstance(status, bool) or not isinstance(status, int):
-        return "a send whose status is not a number: the watch cannot judge it"
+        return "a send whose status is not a number: the driver cannot judge it"
     if 200 <= status < 300:
         return None
     block = l.get("block")
@@ -266,22 +256,21 @@ def judge(line):
     if status == 429:
         return "a 429: GGG limited the send"
     if block is not False:
-        return f"a {status} whose block is not the boolean false: the watch cannot judge it"
+        return f"a {status} whose block is not the boolean false: the driver cannot judge it"
     return None
 
 for raw in finished:
     reason = judge(raw)
     if reason:
         stop(raw.decode("utf-8", "replace"), reason)
-if torn and final:
-    stop(torn.decode("utf-8", "replace"), "a line its daemon never finished, and its daemon is gone")
+if torn:
+    stop(torn.decode("utf-8", "replace"), "a line its daemon never finished")
 PY
 }
 
-# The run's stop, the line and its reason, is `$RUN_DIR/stop.txt`; the
-# driver's request to stop a lifetime is `$RUN_DIR/.stop-requested`.
+# The run's stop, the line and its reason, is `$RUN_DIR/stop.txt`.
 DAEMON_PID=
-WATCH_PID=
+LIFETIME_OFFSET=0
 
 journal_size() { if [ -f "$JOURNAL" ]; then wc -c <"$JOURNAL" | tr -d ' '; else echo 0; fi; }
 
@@ -293,98 +282,32 @@ alive() {
     case "$state" in '' | *Z*) return 1 ;; esac
 }
 
-# ask_stop <pid>: the watcher's one request, `acq daemon stop` in the
-# background (it waits for the exit), so the journal is read meanwhile.
-# A daemon that is not the one on the world's socket cannot be asked,
-# and gets SIGTERM; so does one the request could not see gone.
-ask_stop() {
-    if [ "$("$ACQ" daemon status --json 2>/dev/null | jq -r '.pid // empty' 2>/dev/null)" = "$1" ]; then
-        "$ACQ" daemon stop >/dev/null 2>&1 &
-        stopper=$!
-    else
-        kill -TERM "$1" 2>/dev/null || true
-    fi
-}
-
-# watch_daemon <pid> <offset>: the lifetime's watcher, run in the
-# background by `launch_daemon`. Until the run stops, it reads the
-# journal whenever it grew, and once more after the pid is gone: that
-# scan sees every line the daemon wrote. Its status is 1 when the run
-# stopped, else 0.
-watch_daemon() {
-    # Its own subshell: no failure of a command here ends the watch.
-    set +e
-    local pid=$1 offset=$2 asked=0 stopped=0 stopper= gone size seen=-1 found rc
-    while :; do
-        gone=0
-        alive "$pid" || gone=1
-        size=$(journal_size)
-        if [ "$stopped" = 0 ] && { [ "$gone" = 1 ] || [ "$size" != "$seen" ]; }; then
-            seen=$size
-            rc=0
-            if [ "$gone" = 1 ]; then
-                found=$(first_stop "$JOURNAL" "$offset" final) || rc=$?
-            else
-                found=$(first_stop "$JOURNAL" "$offset") || rc=$?
-            fi
-            if [ "$rc" != 0 ]; then
-                if [ "$rc" != 1 ] || [ -z "$found" ]; then
-                    found="$JOURNAL"$'\n'"reason: the watch could not read the journal (status $rc)"
-                fi
-                printf '%s\n' "$found" >"$RUN_DIR/stop.txt"
-                {
-                    echo ""
-                    echo "*** the run stops at a line daemon $pid journaled:"
-                    printf '%s\n' "$found" | sed 's/^/***   /'
-                } >&2
-                stopped=1
-            fi
-        fi
-        if [ "$gone" = 1 ]; then
-            if [ -n "$stopper" ]; then wait "$stopper"; fi
-            return "$stopped"
-        fi
-        if [ "$asked" = 0 ] && { [ "$stopped" = 1 ] || [ -e "$RUN_DIR/.stop-requested" ]; }; then
-            ask_stop "$pid"
-            asked=1
-        fi
-        if [ -n "$stopper" ] && ! alive "$stopper"; then
-            wait "$stopper" || { alive "$pid" && kill -TERM "$pid" 2>/dev/null; }
-            stopper=
-        fi
-        sleep 0.2
-    done
-}
-
 # launch_daemon <max_sends> <outfile>: starts a daemon under that send
 # ceiling, writing its journal to $JOURNAL and its output to
-# $RUN_DIR/<outfile>, with its watcher, and sets DAEMON_PID. Never called
-# in `$(...)`: the pids are the driver's. It refuses a ceiling that is no
-# positive number, a run that stopped, and a start before the last
-# lifetime ended. It returns once the first `open` header after the
-# journal's offset names the pid it started and `daemon status` reports
-# that pid; otherwise its watcher stops the daemon and it fails.
+# $RUN_DIR/<outfile>, and sets DAEMON_PID. Never called in `$(...)`: the
+# pid is the driver's. It refuses a ceiling that is no positive number,
+# a run that stopped, and a start before the last lifetime ended. It
+# returns once the first `open` header after the journal's offset names
+# the pid it started and `daemon status` reports that pid; otherwise it
+# stops the daemon and fails.
 launch_daemon() {
-    local max=$1 out=$2 offset header i
+    local max=$1 out=$2 header i
     ceiling_ok "$max" || return 2
     if [ -e "$RUN_DIR/stop.txt" ]; then
         echo "refusing to start a daemon: this run stopped ($RUN_DIR/stop.txt)" >&2
         return 2
     fi
-    if [ -n "$WATCH_PID" ]; then
+    if [ -n "$DAEMON_PID" ]; then
         echo "refusing to start a daemon: daemon $DAEMON_PID's lifetime has not ended" >&2
         return 2
     fi
-    offset=$(journal_size)
-    rm -f "$RUN_DIR/.stop-requested"
+    LIFETIME_OFFSET=$(journal_size)
     # `env` execs the daemon, so `$!` is the daemon's own pid.
     env ACQ_MAX_SENDS="$max" ACQ_IDLE_SHUTDOWN=600 ACQ_JOURNAL="$JOURNAL" \
         "$ACQD" >"$RUN_DIR/$out" 2>&1 &
     DAEMON_PID=$!
-    watch_daemon "$DAEMON_PID" "$offset" &
-    WATCH_PID=$!
     for i in $(seq 1 100); do
-        header=$(tail -c +$((offset + 1)) "$JOURNAL" 2>/dev/null | grep -m 1 '"event":"open"' | jq -r '.pid // empty' 2>/dev/null || true)
+        header=$(tail -c +$((LIFETIME_OFFSET + 1)) "$JOURNAL" 2>/dev/null | grep -m 1 '"event":"open"' | jq -r '.pid // empty' 2>/dev/null || true)
         if [ -n "$header" ] && [ "$header" != "$DAEMON_PID" ]; then
             echo "the journal's first header after this start names pid $header, not the daemon started ($DAEMON_PID)" >&2
             break
@@ -405,42 +328,39 @@ launch_daemon() {
     return 1
 }
 
-# end_lifetime: joins the lifetime's watcher, which returns once its
-# daemon is gone and its last scan is made: this is how a lifetime ends.
-# It fails on a stop, naming stop.txt.
+# end_lifetime: waits for the daemon to be gone, then reads its lines
+# (`first_stop`). This is how a lifetime ends. A stop writes stop.txt and
+# fails, naming it.
 end_lifetime() {
-    local rc=0
-    [ -n "$WATCH_PID" ] || return 0
-    wait "$WATCH_PID" || rc=$?
+    local found rc=0
+    [ -n "$DAEMON_PID" ] || return 0
     wait "$DAEMON_PID" 2>/dev/null || true
-    WATCH_PID=
-    rm -f "$RUN_DIR/.stop-requested"
-    if [ "$rc" != 0 ] || [ -e "$RUN_DIR/stop.txt" ]; then
-        echo "*** the run stopped, and no daemon starts after it: $RUN_DIR/stop.txt (the live-run skill, \"If a run stops\")" >&2
-        return 1
+    DAEMON_PID=
+    found=$(first_stop "$JOURNAL" "$LIFETIME_OFFSET") || rc=$?
+    [ "$rc" = 0 ] && return 0
+    if [ "$rc" != 1 ] || [ -z "$found" ]; then
+        found="$JOURNAL"$'\n'"reason: the driver could not read the journal (status $rc)"
     fi
+    printf '%s\n' "$found" >"$RUN_DIR/stop.txt"
+    {
+        echo ""
+        echo "*** the run stops at a line its daemon journaled:"
+        printf '%s\n' "$found" | sed 's/^/***   /'
+        echo "*** no daemon starts after it: $RUN_DIR/stop.txt (the live-run skill, \"If a run stops\")"
+    } >&2
+    return 1
 }
 
-# stop_daemon: asks the watcher to stop its daemon, then ends the
-# lifetime.
+# stop_daemon: asks the daemon to exit through `acq daemon stop`, the
+# daemon's one exit (C133), which drains and joins an exit a Ctrl-C began;
+# a daemon the request cannot reach gets SIGTERM. Then ends the lifetime.
 stop_daemon() {
-    [ -n "$WATCH_PID" ] || return 0
-    : >"$RUN_DIR/.stop-requested"
+    [ -n "$DAEMON_PID" ] || return 0
+    if alive "$DAEMON_PID"; then
+        "$ACQ" daemon stop >/dev/null 2>&1 || true
+        if alive "$DAEMON_PID"; then kill -TERM "$DAEMON_PID" 2>/dev/null || true; fi
+    fi
     end_lifetime
-}
-
-# run_watched <max_sends> <outfile> <command...>: one lifetime around one
-# command. The command runs to its end (a daemon gone ends its client),
-# then the daemon is stopped; a stop fails it whatever the command said,
-# and otherwise its status is the command's. The command's status is
-# captured, so `set -e` never skips the stop.
-run_watched() {
-    local max=$1 out=$2 rc=0
-    shift 2
-    launch_daemon "$max" "$out" || return $?
-    "$@" || rc=$?
-    stop_daemon || return 1
-    return "$rc"
 }
 
 # mock_login <user>: the scripted mock login (the mock-session skill), its

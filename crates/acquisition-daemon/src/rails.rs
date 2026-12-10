@@ -6,8 +6,9 @@
 //! record. `ChokePoint` consults them immediately before acquiring any gate
 //! permit and reports every completed exchange to them afterward. A
 //! closure is no halt of theirs: it is the ladder's
-//! (`ladder.rs`, C216), which no verb ends. No answer halts the daemon:
-//! only the ceiling and the exit do, each for the lifetime (C25).
+//! (`ladder.rs`, C216), which no verb ends. Only the ceiling and the exit
+//! halt the daemon, each for the lifetime (C25); an answer halts it only
+//! under a ceiling, as the ceiling's (C218).
 //!
 //! - **Dead-token stop** (C24, every daemon): a 4xx other than 429 that
 //!   is not a block on a `refresh_token` grant marks the account
@@ -19,7 +20,11 @@
 //!   refuses to start over one it cannot read.
 //! - **Send ceiling** (`ACQ_MAX_SENDS=<n>`, ladder-only): after `n` real
 //!   sends in this daemon lifetime the daemon halts with cause `ceiling`.
-//!   Per-lifetime and never persisted.
+//!   Per-lifetime and never persisted. C218: under a ceiling, the first
+//!   answer that is a 429 or a block (the verdict's [`Verdict::block`])
+//!   meets it at once, so a live run sends nothing after its first
+//!   surprise; with no ceiling, an answer halts nothing and the ladder's
+//!   closure alone answers it.
 //! - **Send journal** (`ACQ_JOURNAL=<path>`, permanent): one JSON line per
 //!   actual send, flushed per line, never containing a token or body.
 //!   The default path is the world's `sends.jsonl` under the log
@@ -97,10 +102,11 @@ fn journal_path_from(knob: Option<&str>, default_journal: &Path) -> Option<PathB
     }
 }
 
-/// The knob that once halted the daemon on an answer. It is read only to
-/// warn that it arms nothing: a person who sets it believes a rail is
-/// armed, and a rail believed armed must not fail open silently (C25, no
-/// halt outlives its lifetime; C216, an answer makes a closure).
+/// The knob that once halted the daemon on an answer, its halt on file.
+/// It is read only to warn that it arms nothing: a person who sets it
+/// believes a rail is armed, and a rail believed armed must not fail open
+/// silently (C25, no halt outlives its lifetime; C218, the ceiling stops
+/// at the first 429 or block in its place).
 pub const RETIRED_KNOB: &str = "ACQ_TRIPWIRE";
 
 impl RailsConfig {
@@ -112,7 +118,7 @@ impl RailsConfig {
         let mut warnings = Vec::new();
         if std::env::var_os(RETIRED_KNOB).is_some() {
             warnings.push(format!(
-                "{RETIRED_KNOB} is set and arms nothing: no knob halts the daemon on an answer"
+                "{RETIRED_KNOB} is set and arms nothing: a send ceiling stops at the first 429 or block"
             ));
         }
         let max_sends = match std::env::var("ACQ_MAX_SENDS") {
@@ -179,7 +185,7 @@ pub fn read_state(path: &Path) -> Result<Option<Persisted>, StateError> {
 #[derive(Debug, Default)]
 struct State {
     /// The ceiling's halt, in the words it was met with (this lifetime
-    /// only).
+    /// only): its count reached, or C218's first 429 or block under it.
     ceiling_halt: Option<String>,
     /// C133: the daemon is on its way out (this lifetime only, never
     /// persisted).
@@ -496,6 +502,9 @@ impl Rails {
     /// lifetime's, and only the next daemon starts fresh.
     fn ceiling_met(&self, s: &State) -> Option<String> {
         let max = self.config.max_sends?;
+        if let Some(halt) = &s.ceiling_halt {
+            return Some(halt.clone());
+        }
         if max == 0 {
             return Some("ceiling: 0 sends allowed".to_string());
         }
@@ -512,20 +521,35 @@ impl Rails {
     /// Journal the exchange and count it toward the ceiling. Returns the
     /// cause if this report met the ceiling. The choke point calls this
     /// while the send's permit is still held, so no send admitted after
-    /// the ceiling is met can pass the halt check. No answer halts
-    /// anything: what GGG says makes a closure, the ladder's (C216).
+    /// the ceiling is met can pass the halt check. With no ceiling, no
+    /// answer halts anything: what GGG says makes a closure, the ladder's
+    /// (C216). Under one, C218: a 429 or a block meets it.
     pub fn record(&self, report: &SendReport<'_>) -> Option<String> {
         self.journal_line(report);
         let mut s = self.state.lock().unwrap();
         s.sends = s.sends.saturating_add(1);
         let max = self.config.max_sends?;
-        if s.sends < max || s.ceiling_halt.is_some() {
+        if s.ceiling_halt.is_some() {
             return None;
         }
-        let cause = format!(
-            "ceiling: {} of {max} sends used this daemon lifetime",
-            s.sends
-        );
+        let surprise = if report.verdict.is_some_and(|v| v.block) {
+            Some("a block (Cloudflare answered in GGG's place)")
+        } else if report.status == Some(429) {
+            Some("a 429")
+        } else {
+            None
+        };
+        let cause = match surprise {
+            Some(what) => format!(
+                "{what} at send {} of {max}: under a send ceiling, a daemon sends nothing after its first 429 or block",
+                s.sends
+            ),
+            None if s.sends < max => return None,
+            None => format!(
+                "ceiling: {} of {max} sends used this daemon lifetime",
+                s.sends
+            ),
+        };
         s.ceiling_halt = Some(cause.clone());
         s.unannounced.get_or_insert_with(|| cause.clone());
         Some(cause)
@@ -967,12 +991,13 @@ mod tests {
         );
     }
 
-    /// C25 (no halt outlives its lifetime): no answer halts the rails,
-    /// whatever its status, its shape or its method, under the knob that
-    /// once armed a halt on one or not; what GGG says makes a closure, the
-    /// ladder's (C216). The dead-grant mark is set once per account.
+    /// C25 (no halt outlives its lifetime): with no ceiling, no answer
+    /// halts the rails, whatever its status, its shape or its method,
+    /// under the knob that once armed a halt on one or not; what GGG says
+    /// makes a closure, the ladder's (C216). The dead-grant mark is set
+    /// once per account.
     #[test]
-    fn no_answer_halts_the_rails() {
+    fn no_answer_halts_the_rails_without_a_ceiling() {
         let rails = Rails::with_config(RailsConfig {
             warnings: vec![format!("{RETIRED_KNOB} is set")],
             ..RailsConfig::default()
@@ -1006,6 +1031,128 @@ mod tests {
         assert!(!rails.mark_refresh_failed("u-a", "400 again"), "set once");
         assert_eq!(rails.refresh_failed("u-a").as_deref(), Some("400"));
         assert_eq!(rails.refresh_failed("B#2"), None, "per account");
+    }
+
+    /// C218: under a ceiling, a 429 (GGG's own or Cloudflare's) or a
+    /// block meets it at the answer, whatever its method and however many
+    /// sends are left; every other answer, and no answer, counts as one
+    /// send. Once met, the halt is the first surprise's for the lifetime,
+    /// announced once.
+    #[test]
+    fn c218_under_a_ceiling_the_first_429_or_block_meets_it() {
+        let cloudflare = json!({ "cf-mitigated": "challenge" });
+        let ggg = json!({ "x-rate-limit-policy": "p", "www-authenticate": "Bearer" });
+        let challenge = Some("<title>Attention Required! | Cloudflare</title>");
+        let origin = Some("<center>openresty</center>");
+        // (what, method, status, headers, body, the halt's words or none)
+        let rows = [
+            (
+                "GGG's 429",
+                "GET",
+                429,
+                &*GGG_429,
+                Some("{}"),
+                Some("a 429 at send 1 of 10"),
+            ),
+            (
+                "Cloudflare's 1015",
+                "GET",
+                429,
+                &Value::Null,
+                challenge,
+                Some("a block"),
+            ),
+            (
+                "a challenge on a HEAD",
+                "HEAD",
+                403,
+                &cloudflare,
+                None,
+                Some("a block"),
+            ),
+            (
+                "a challenge on the token",
+                "POST",
+                403,
+                &cloudflare,
+                Some(""),
+                Some("a block"),
+            ),
+            (
+                "a 429 on a HEAD",
+                "HEAD",
+                429,
+                &*GGG_429,
+                None,
+                Some("a 429"),
+            ),
+            ("GGG's 401", "GET", 401, &ggg, Some("{}"), None),
+            ("GGG's 403", "GET", 403, &ggg, Some("{}"), None),
+            ("GGG's 503", "GET", 503, &Value::Null, origin, None),
+            (
+                "Cloudflare's 522",
+                "GET",
+                522,
+                &Value::Null,
+                challenge,
+                None,
+            ),
+            ("a 404", "GET", 404, &ggg, Some("{}"), None),
+        ];
+        for (what, method, status, headers, body, halt) in rows {
+            let rails = Rails::with_config(RailsConfig {
+                max_sends: Some(10),
+                ..RailsConfig::default()
+            });
+            let answer = SendReport {
+                method,
+                verdict: Some(Verdict::of(status, headers, body)),
+                headers,
+                ..report(Some(status))
+            };
+            let met = rails.record(&answer);
+            match halt {
+                Some(words) => {
+                    let met = met.unwrap_or_else(|| panic!("{what}: met no ceiling"));
+                    assert!(met.starts_with(words), "{what}: {met}");
+                    assert!(met.contains("first 429 or block"), "{what}: {met}");
+                    assert_eq!(
+                        rails.halted().as_deref(),
+                        Some(&*format!("halted by live-test rails: {met}")),
+                        "{what}"
+                    );
+                    assert_eq!(rails.status().halted.as_deref(), Some(&*met), "{what}");
+                    assert_eq!(rails.status().sends, 1, "{what}");
+                    assert_eq!(
+                        rails.take_unannounced_halt().as_deref(),
+                        Some(&*met),
+                        "{what}: announced"
+                    );
+                    assert_eq!(rails.record(&report(Some(200))), None, "{what}: met once");
+                    assert_eq!(
+                        rails.take_unannounced_halt(),
+                        None,
+                        "{what}: announced once"
+                    );
+                    assert_eq!(
+                        rails.status().halted.as_deref(),
+                        Some(&*met),
+                        "{what}: the first surprise's"
+                    );
+                }
+                None => {
+                    assert_eq!(met, None, "{what}");
+                    assert_eq!(rails.halted(), None, "{what}");
+                }
+            }
+        }
+        // No answer at all is no surprise.
+        let rails = Rails::with_config(RailsConfig {
+            max_sends: Some(10),
+            ..RailsConfig::default()
+        });
+        assert_eq!(rails.record(&report(None)), None, "no answer");
+        assert_eq!(rails.halted(), None, "no answer");
     }
 
     /// That the ceiling is per lifetime is the next test's: a second

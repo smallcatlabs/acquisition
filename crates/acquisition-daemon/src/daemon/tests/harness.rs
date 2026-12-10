@@ -1574,8 +1574,8 @@ fn assert_never_over_the_limit(sends: &[Value], _exact: bool) {
 }
 
 /// The rails' config with a ceiling of `max_sends`: the one halt a
-/// scenario can stage (C25: no answer halts the daemon), met after that
-/// many sends, and of none, halted from the start.
+/// scenario can stage (C25), met after that many sends or at the first
+/// 429 or block (C218), and of none, halted from the start.
 pub(super) fn ceiling(max_sends: u64) -> RailsConfig {
     RailsConfig {
         max_sends: Some(max_sends),

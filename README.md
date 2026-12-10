@@ -318,8 +318,8 @@ else every known account's.
 | `ACQ_ANNOTATION_WAIT=<s>` | 5 | how long a write waits for another writer's lock on the annotation file before it is refused as busy, and how long a first open of that file retries its switch to write-ahead logging | [annotations.rs][annotations] |
 | `ACQ_STORE_WAIT=<s>` | 5 | how long a statement on the fact store or the job queue waits for another connection's lock before it is refused as busy, and how long a first open of either file retries its switch to write-ahead logging; the annotation file is its own knob's | [lib.rs][store] |
 | `ACQ_JOB_RETENTION_DAYS`, `ACQ_FAILED_JOB_RETENTION_DAYS` | 7, 30 | finished-job retention for `acq result`; invalid values keep defaults | [start.rs][daemon] |
-| `ACQ_TRIPWIRE` | — | retired, and arms nothing: no knob halts the daemon on an answer; a daemon started with it set says so in its log | [rails.rs][rails] |
-| `ACQ_MAX_SENDS=<n>` | off | rail 5: halt after `n` real sends this lifetime, not persisted | [rails.rs][rails] |
+| `ACQ_TRIPWIRE` | — | retired, and arms nothing: a send ceiling stops at the first 429 or block; a daemon started with it set says so in its log | [rails.rs][rails] |
+| `ACQ_MAX_SENDS=<n>` | off | rail 5: halt after `n` real sends this lifetime, or at its first 429 or block, not persisted | [rails.rs][rails] |
 | `ACQ_JOURNAL=<path>` | `<log dir>/sends.jsonl`, bounded; `0` disables | rail 4: one JSON line per send, never a token or body | [rails.rs][rails] |
 | `ACQ_MOCK_DEGRADED_HEAD=1` | off | the mock answers HEAD as GGG did in a December 2023 regression | [mockggg.rs][mock] |
 | `ACQ_MOCK_WINDOW_DIVISOR=<n>` | 1 | the mock's rate-limit windows and restrictions divided by `n`, each at least a second, the request counts kept; for a test run that would otherwise wait them out; anything but a whole number of 1 or more stops the daemon's start | [mockggg.rs][mock] |
