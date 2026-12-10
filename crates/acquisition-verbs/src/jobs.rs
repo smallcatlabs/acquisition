@@ -122,14 +122,16 @@ pub async fn submit(
 /// C4 (a rate-limit wait is a job state, never a blocked call): read the
 /// job until it is terminal and return its outcome. `progress` is given
 /// each reading, a parent's with its children's tally (C23). A job a
-/// halted daemon can no longer finish (`stranded`) ends the wait with
-/// the daemon's `upstream` refusal, naming the halt: the job waits on
-/// disk for the next daemon, and nothing sends until then (C25, C218).
+/// halted daemon can no longer finish (`stranded`), so read twice in a
+/// row (`Strand`), ends the wait with the daemon's `upstream` refusal,
+/// naming the halt: the job waits on disk for the next daemon, and
+/// nothing sends until then (C25, C218).
 pub async fn wait(
     client: &mut Client,
     id: u64,
     mut progress: Option<&mut (dyn FnMut(&Progress) + Send)>,
 ) -> Result<Outcome, Fault> {
+    let mut strand = Strand::default();
     loop {
         let job = client.status(id).await.map_err(Fault::from_client)?;
         let terminal = job.state.is_terminal();
@@ -153,7 +155,7 @@ pub async fn wait(
         if terminal {
             return outcome_live(client, id).await;
         }
-        if let Some(halt) = stranded(client, id).await? {
+        if let Some(halt) = strand.read(stranded(client, id).await?) {
             return Err(Fault::Daemon(DaemonError {
                 kind: ErrorKind::Upstream,
                 message: format!(
@@ -163,6 +165,27 @@ pub async fn wait(
             }));
         }
         tokio::time::sleep(POLL).await;
+    }
+}
+
+/// The wait's judgement of a halt across its readings: a job is stranded
+/// only when two readings in a row, a poll apart, find it so. One reading
+/// can fall between a job's last answer and its end, or between a job
+/// that sends nothing (an apply's parent, which a halted daemon still
+/// runs) being listed and being picked; a poll later, the first has
+/// ended and the second runs.
+#[derive(Debug, Default)]
+struct Strand {
+    seen: bool,
+}
+
+impl Strand {
+    /// This reading (`stranded`'s halt, or none), and the halt to end the
+    /// wait on, if the last reading found the job stranded too.
+    fn read(&mut self, halt: Option<String>) -> Option<String> {
+        let again = self.seen;
+        self.seen = halt.is_some();
+        halt.filter(|_| again)
     }
 }
 
@@ -188,9 +211,17 @@ async fn stranded(client: &mut Client, id: u64) -> Result<Option<String>, Fault>
     Ok(nothing_runs(jobs, id).then_some(halt))
 }
 
-/// [`stranded`]'s judgement over the daemon's list: no job in `id`'s tree
-/// is running with no unfinished child of its own.
+/// `stranded`'s judgement over the daemon's list: `id` has not ended,
+/// and no job in its tree is running with no unfinished child of its own.
+/// A job that ended between the wait's reads is never stranded: the next
+/// read returns its outcome.
 fn nothing_runs(mut jobs: Vec<JobInfo>, id: u64) -> bool {
+    if jobs
+        .iter()
+        .any(|job| job.id == id && job.state.is_terminal())
+    {
+        return false;
+    }
     // Oldest first, so a parent joins the tree before its children.
     jobs.sort_by_key(|job| job.id);
     let mut tree = std::collections::HashSet::from([id]);
@@ -1180,7 +1211,7 @@ mod tests {
             params: Value::Null,
             times: JobTimes::default(),
         };
-        let rows: [(&str, Vec<JobInfo>, bool); 8] = [
+        let rows: [(&str, Vec<JobInfo>, bool); 10] = [
             ("a lone job waiting", vec![job(5, Waiting, None)], true),
             ("a lone job running", vec![job(5, Running, None)], false),
             (
@@ -1229,10 +1260,36 @@ mod tests {
                 vec![job(4, Running, None), job(5, Waiting, None)],
                 true,
             ),
+            (
+                "the waited job done between the reads",
+                vec![job(5, Done, None)],
+                false,
+            ),
+            (
+                "the waited job failed between the reads",
+                vec![job(5, JobState::Failed, None), job(6, Waiting, Some(5))],
+                false,
+            ),
         ];
         for (what, jobs, stranded) in rows {
             assert_eq!(nothing_runs(jobs, 5), stranded, "{what}");
         }
+    }
+
+    /// The wait ends on a halt only when two readings in a row find the
+    /// job stranded: one between a job's last answer and its end, or
+    /// between a send-free job's listing and its pick, is read again.
+    #[test]
+    fn a_wait_ends_on_a_halt_read_twice_in_a_row() {
+        let halt = || Some("ceiling: 2 of 2".to_string());
+        let mut strand = Strand::default();
+        assert_eq!(strand.read(halt()), None, "the first reading waits");
+        assert_eq!(strand.read(None), None, "the job ran again");
+        assert_eq!(strand.read(halt()), None, "a first reading again");
+        assert_eq!(strand.read(halt()), halt(), "the second in a row ends it");
+        let mut strand = Strand::default();
+        assert_eq!(strand.read(None), None);
+        assert_eq!(strand.read(None), None, "no halt, no end");
     }
 
     /// C216 (the ladder): a job's progress names the closures that can

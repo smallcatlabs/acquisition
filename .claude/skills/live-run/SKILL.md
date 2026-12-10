@@ -28,10 +28,11 @@ run is one row in `RUN-LEDGER.md`, its evidence under gitignored
 - **The first live call on a new endpoint runs under a ceiling,**
   `ACQ_MAX_SENDS=3`, from a terminal, on a fresh daemon (`acq daemon
   stop` first); the ceiling also halts the daemon at its first 429 or
-  block (C218). Three, not one: a fresh daemon sends a token POST, then the HEAD
-  probe, then the GET, and the ceiling counts every method (`rails.rs`,
-  `the_ceiling_counts_every_method_and_halts_at_its_number`). Two if
-  the daemon already holds a valid access token.
+  block (C218). Three, not one: a fresh daemon may send a token POST,
+  then the HEAD probe, then the GET, and the ceiling counts every method
+  (`rails.rs`, `the_ceiling_counts_every_method_and_halts_at_its_number`).
+  Three whether or not the access token is still valid: a ceiling is a
+  bound, and the send it leaves spare costs nothing.
 - **Read the journal before anything else.** The probe line must report
   0 hits on its policy; hits > 0 means something else is using this
   account (the C++ app, another CLI, another machine; counters are per
@@ -183,10 +184,9 @@ it exits), and a second Ctrl-C exits at once (C133).
 
 ## A first contact on a new endpoint
 
-A fresh daemon, under a ceiling of 3, or 2 if the daemon will restore a
-valid access token (`acq auth status`), after "Before", from the binary
-just built (an `acq` on the PATH may be another build, and spawns its
-own `acqd`). First the queue on disk, with no daemon up: a job an
+A fresh daemon under a ceiling of 3, after "Before", with the binary
+just built at every step (an `acq` on the PATH may be another build: it
+spawns its own `acqd`, or refuses to speak to this one). First the queue on disk, with no daemon up: a job an
 earlier daemon left resumes first and spends the ceiling, so work
 listed there, or a queue that cannot be read, ends the procedure for
 the owner ("If a run stops"):
@@ -194,13 +194,14 @@ the owner ("If a run stops"):
 ```sh
 ./target/debug/acq jobs --all                    # no daemon up: the queue on disk
 ACQ_MAX_SENDS=3 ./target/debug/acq <command>     # the real provider is the default (C88); no flag selects it
+./target/debug/acq daemon status                 # the journal's path, and a halt if one stands
+./target/debug/acq daemon stop
 ```
 
-Read the journal before anything else (`acq daemon status` prints its
-path: the world's `sends.jsonl` under the log directory): the probe
-line must report 0 hits on its policy. A halt `acq daemon status`
-names as a 429 or a block is the stop ("If a run stops"). Then `acq
-daemon stop`.
+Read the journal before anything else (the status names its path: the
+world's `sends.jsonl` under the log directory): the probe line must
+report 0 hits on its policy. A halt the status names as a 429 or a
+block is the stop ("If a run stops").
 
 ## The bucket probe (how long GGG counts a hit)
 
@@ -273,9 +274,9 @@ there ends the procedure, for the owner: `acq cancel` needs a daemon,
 and a daemon restores the queue.
 
 Known costs, not stops: a lifetime restores the access token from the
-keyring and sends a token POST only once it has lapsed (C135; `acq auth
-status` says how long it has left), so a by-hand ceiling counts that
-POST only then, and the drivers read the token before they fix one; a
+keyring and sends a token POST only once it has lapsed (C135), so a
+by-hand ceiling of 3 leaves room for it, and the drivers read the token
+from a running daemon before they fix one; a
 lifetime's first probe queues a few seconds behind such a POST; an unsigned `acqd` is asked twice per login after every
 rebuild. A signed one is asked once per keychain item on its first
 start under the identity (one prompt per persisted account, "Always
