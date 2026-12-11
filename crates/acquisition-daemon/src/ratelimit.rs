@@ -25,7 +25,8 @@
 //! sanctioned pattern; N24: HEADs report the policy without counting), so
 //! server-side residue and other tools' hits are known before we add to
 //! them. A HEAD that comes back partial (N20) opens its route all the
-//! same, and the first GET teaches it.
+//! same, and its next GET teaches it when that answer reports the rate
+//! limit.
 //!
 //! Every daemon-owned send, an API GET, a route's opening HEAD or an
 //! OAuth token request (P-B/N33), starts at one step: one send in flight

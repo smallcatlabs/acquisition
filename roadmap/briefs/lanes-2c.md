@@ -22,7 +22,7 @@ dispatcher knows nothing of opening, and no answer closes a route.
 - `audits/lanes-2026-12/step-2-readers.md`, table (c), M1, M2, M7,
   M10, Q2, Q6, Q8, Q11, read at `ad3bc0d13`: check each row against
   the tree.
-- CI on 2b's close: `gh run list --commit 35ec4b6b1`.
+- CI on 2b's close: `gh run list --commit "$(git rev-parse 35ec4b6b1)"`.
 
 ## Decisions
 
@@ -64,11 +64,12 @@ dispatcher knows nothing of opening, and no answer closes a route.
    refused before any send and fails its job (C128); a token missing
    for the HEAD fails its job as for a GET; a 3xx on a HEAD is any
    other answer (C130).
-7. **The restore.** A queue file's `probe` rows, from a daemon before
-   this one, are dropped as today; a fault marker naming one is
-   dropped with it, and C134 loses its probe arm.
-8. **The wire stays for 2d**: `degraded_endpoints` reads empty, and
-   the protocol keeps the `probe` kind so an old queue row parses.
+7. **The restore.** A queue file's `probe` rows, open or finished,
+   from a daemon before this one, are deleted before the load; a fault
+   marker naming one is dropped with it, and C134 loses its probe arm.
+8. **The wire stays for 2d**: `degraded_endpoints` reads empty, the
+   protocol keeps the `probe` kind so an old queue row parses, and a
+   plan an earlier build saved still parses.
 9. **The oracles, one rule.** A send is a HEAD exactly when its
    account-qualified route is unopened then: not excused, and no HEAD
    of it this lifetime answered but by a block or a 401. Both

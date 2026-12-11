@@ -658,6 +658,14 @@ X-Rate-Limit-Account: 2:10:60\r\nX-Rate-Limit-Account-State: 2:10:0\r\n";
             "{:?}",
             scope.notes
         );
+        assert!(
+            scope
+                .notes
+                .iter()
+                .any(|note| note.contains("when its answer reports the rate limit")),
+            "the GET teaches only when its answer reports: {:?}",
+            scope.notes
+        );
         let not_covered = quote.not_covered.join("\n");
         assert!(!not_covered.contains("HEAD"), "{not_covered}");
         door.finish().await;

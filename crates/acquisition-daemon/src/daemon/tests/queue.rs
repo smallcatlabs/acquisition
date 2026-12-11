@@ -2200,7 +2200,11 @@ fn restore_drops_probes_and_finishes_a_parent_whose_children_are_done() {
     // Per-lifetime: a probe from the previous daemon, and one it
     // finished (C223: no daemon now runs or shows either).
     seed.upsert(&row(3, "probe", "waiting", None)).unwrap();
-    seed.upsert(&row(9, "probe", "done", None)).unwrap();
+    // Finished now, so retention keeps it and only the probe rule
+    // removes it.
+    let mut finished = row(9, "probe", "done", None);
+    finished.updated_at = MANUAL_WALL_ORIGIN.as_secs() as i64;
+    seed.upsert(&finished).unwrap();
     // A running job that was asked to cancel: it never ran again.
     let mut cancelling = row(4, "sleep", "running", None);
     cancelling.cancel_requested = true;
@@ -2307,7 +2311,10 @@ fn restore_drops_probes_and_finishes_a_parent_whose_children_are_done() {
             );
             // The finished probe is looked up as no job.
             match door.request(Request::Status { id: 9 }).await {
-                Response::Error { .. } => {}
+                Response::Error {
+                    kind: ErrorKind::UnknownJob,
+                    ..
+                } => {}
                 other => panic!("the finished probe's status answered {other:?}"),
             }
             let next = submit_of("sleep", json!({}), 0, "client", None);
