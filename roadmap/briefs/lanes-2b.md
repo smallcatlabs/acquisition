@@ -26,8 +26,9 @@ side.
   `c1f3bdbe4`, "Left open".
 - Held: invariants 2 to 5; the probe job (2c's); the stale bearer's
   retry (step 3's).
-- CI: on `31e0deade`, which carries 2a's close, Gate (Linux)
-  48703739643 and Gate (Windows) 48703739693, in progress when written.
+- CI: `gh run list --branch main --workflow "Gate (Linux)" --limit 1`,
+  and `Gate (Windows)`: on `31e0deade`, which carries 2a's close, runs
+  48703739643 and 48703739693, in progress when written.
 
 ## Decisions
 
@@ -35,89 +36,108 @@ side.
    too: a report that moves a route moves its unanswered send, as
    C222 says. The count keeps 2a's decision 7 (counted where it
    started). This ends 2a's P1 by construction.
-2. **One start step.** `ChokePoint::start(route, counted, wanted)`
-   loops: `wanted` (it may take `shared`), then under the limiter's
-   lock the rails' halt, `Limiter::admit(endpoint, now)` (busy, a
-   wait, or go), `Ladder::admit`, and on `Go`
-   `Limiter::hand_off(endpoint, counted, now)`, which sets the last
-   start. The rails' and ladder's locks nest under the limiter's, a
-   new edge in `Daemon`'s lock-order doc. A busy lane waits on a
-   `tokio::sync::Notify` each send's end signals, enabled before the
-   step; a wait sleeps on the clock, clamped as today. `acquire_send`,
-   `acquire_head`, `mapping_is_current` and the recheck go.
-3. **The token is read after the step**, outside the limiter's lock.
-   A stale bearer withdraws the send (`Started::withdraw`,
-   `Limiter::withdraw`): out of the unanswered and the sends since, no
-   send; its ticket drops as today; the spacing stays spent.
+2. **The step's go is the handoff.** `ChokePoint::start` loops: it
+   reads `wanted` and the token and prepares and authorizes the
+   request, each of which may take `shared` or fail, then takes one
+   step under the limiter's lock: the rails' halt,
+   `Limiter::admit(endpoint, now)` (busy, a wait, or go),
+   `Ladder::admit`, and on `Go` `Limiter::hand_off`, its instant read
+   after the ladder's write. `carry` follows with no lock and nothing
+   that can fail, so no admitted send is withdrawn. The rails' and
+   ladder's locks nest under the limiter's, a new edge in `Daemon`'s
+   lock-order doc. `acquire_send`, `acquire_head`,
+   `mapping_is_current` and the recheck go.
+3. **C87 across the gap.** A token read before the step is checked in
+   it: an atomic count of the 401s published, read with the token,
+   unchanged in the step, else the loop reads the token again. A 401
+   is published before its send ends, so a step after that end sees
+   it. A stale bearer is refused before the step, as today: no send.
 4. **`Started`** replaces `SendPermit`, `Handed` and the ticket beside
    them. Only the step makes one; `carry` and `body_by` borrow it;
    `record_completed` consumes it: the rails record, the ladder
    answers, a 401 of GGG's own reaches the bearer, then the send ends
-   in the limiter at its exchange's end and signals. Dropped, it is an
-   answer of nothing (C161). A step after an end meets what the answer
-   made, with no recheck.
-5. **The spacing is the limiter's last start**, read by `wait_for`, so
+   in the limiter at its exchange's end. Dropped, it is an answer of
+   nothing (C161). A step after an end meets what the answer made. On
+   another lane each check is ordered at its own lock: a send admitted
+   before an answer's publication is one already admitted (C218) or on
+   the wire (C216), as under the gate.
+5. **A lane frees at a report or an end.** Every `heard` and every end
+   signals a `tokio::sync::Notify`; a busy lane waits on it, enabled
+   before the step. A wait sleeps on the clock, clamped as today.
+6. **The spacing is the limiter's last start**, read by `wait_for`, so
    admission, the dispatcher's hint, `is_live` and the ETA read one
    wait.
-6. **The HEAD takes the same step.** N18's exclusion goes.
-7. **The journal's `start`**: the clock's wall face at the step, in
-   `ts`'s form, on every line. `wait_ms` keeps its meaning and includes
-   the spacing.
-8. **The oracles.** The pacing oracle's limiter hands off at `start`
-   and hears at `ts`, events in instant order. On every journal the
-   harness checks each lifetime's starts at least 200 ms apart, and no
-   start on a lane the replay holds busy, the one overs below aside. A
-   wait is excused by the spacing when the send was ready within 200
-   ms of the previous start.
-9. **The wire.** `in_flight` is the sends unanswered; `max_in_flight`
+7. **The HEAD takes the same step.** N18's exclusion goes.
+8. **The journal's `start`**: the clock's wall face at the handoff, in
+   `ts`'s form, on every send's line; the header line is unchanged.
+   `wait_ms` keeps its meaning and includes the spacing.
+9. **The oracles**, on every journal. Starts in a lifetime are at
+   least 200 ms apart. An overlap on a lane is flagged only where every
+   header instant the lines allow puts both sends on it (the journal
+   has no header instant). A send that waited starts at the last of
+   its ready instant, the lifetime's previous start plus 200 ms, the
+   end of its lane's previous send and C219's or a closure's bound:
+   exactly on the manual clock, within `PACING_FLOOR` on a real one.
+10. **The wire.** `in_flight` is the sends unanswered; `max_in_flight`
    reads 0 and joins step 2's one wire removal (2a's decision 12);
    `acq daemon status` prints "in flight: N".
-10. **The registry, in the build's first commit.** C21 retires to
+11. **The registry, in the build's first commit.** C21 retires to
     C222. C22's adaptations: token traffic on its own lane, a lane's
-    order the dispatcher's, a 200 ms spacing. C87, C128, C130, C216,
-    C218 and daemon.md's C31 lose "gate" and "permit". Invariant 1's
+    order the dispatcher's, a 200 ms spacing. Each entry the words grep
+    finds claiming the send gate or its permit says the step and the
+    lane instead. Invariant 1's
     *Pinned* moves with its tests. P-B and N18 each gain a line naming
     C222; `GLOSSARY.md`'s send gate becomes a lane.
 
 ## Accepted, not built
 
 - **The discovery one over** and **the policy-change one over**: two
-  sends already out when a report joins their lanes (C219, C222).
+  sends already out when a report joins their lanes (C219, C222). A
+  HEAD is learned at its drain, so one with a held body is a discovery
+  too, and GGG does not count it (N24).
+- **A send on another lane that started before a 401 was published**
+  lands 401, as C87 says of a send on the wire.
+- **No order across lanes**, and **the spacing is a lifetime's**.
+
+## Left to 2c
+
 - **Rule 1's row clause** on a route excused from a probe that learns
   its policy mid-job: its sends never overlap, but another job of the
-  lane may start before its row is written. 2c's (M1).
-- **A token read before another lane's 401 was published** lands 401,
-  as C87 says of a send on the wire.
-- **No order across lanes**, and **the spacing is a lifetime's**.
+  lane may start before its row is written (M1).
 
 ## Find first
 
 - `python3 -I tools/bothy.py pack --path crates/acquisition-daemon/src/ratelimit/choke.rs crates/acquisition-daemon/src/ratelimit/limiter.rs crates/acquisition-daemon/src/gate.rs crates/acquisition-daemon/src/rails.rs crates/acquisition-daemon/src/daemon/tests/harness.rs`.
-- Retirement:
-  `git grep -nwE 'SendGate|SendPermit|MAX_ACTUAL_SENDS|acquire_head|rekey_policy|mapping_is_current|actual_send_occupancy|Handed' -- crates tools .cargo TESTING-NOTES.md GLOSSARY.md`.
-- Words: `git grep -nE 'the gate|gate (permit|slot)|the permit|its permit|send gate' -- crates decisions AGENTS.md GLOSSARY.md TESTING-NOTES.md docs/design .cargo tools`.
+- Retirement, Rust and tooling only:
+  `git grep -nwE 'SendGate|SendPermit|MAX_ACTUAL_SENDS|acquire_head|rekey_policy|mapping_is_current|actual_send_occupancy|Handed' -- '*.rs' '*.sh' '*.toml'`.
+- Candidates to read for the rewording, the quality gate among them:
+  `git grep -nE 'the gate|gate (permit|slot)|the permit|its permit|send gate' -- crates decisions AGENTS.md GLOSSARY.md TESTING-NOTES.md docs/design .cargo tools`.
 - Parks on the width of two:
-  `git grep -nE 'under_the_gate|left the gate|two wide|parked_in_the_gate' -- crates`.
-- Waits and sleepers: `git grep -nE 'wait_ms|sleepers\(\)' -- crates/acquisition-daemon/src`.
-- Journal readers: `git grep -n 'wait_ms' -- crates/acquisition-client/tests crates/acquisition-cli/tests crates/acquisition-verbs/tests tools`.
-- `git grep -n in_flight -- crates`; `grep -nE 'gate|limiter|choke' .cargo/mutants.toml tools/arch-check-breakers.sh`.
+  `git grep -nE 'under_the_gate|left the gate|two wide|parked_in_the_gate|common_gate_caps|third waits at the gate' -- crates AGENTS.md decisions`.
+- Waits: `git grep -nE 'wait_ms|journal_waits\(|sleepers\(\)' -- crates/acquisition-daemon/src`.
+- Journal readers: `git grep -nE 'wait_ms|provenance_matches_journal' -- crates/acquisition-client/tests crates/acquisition-cli/tests crates/acquisition-verbs/tests tools`.
+- `git grep -nE 'in_flight|in flight:' -- crates`; `grep -nE 'gate|limiter|choke' .cargo/mutants.toml tools/arch-check-breakers.sh`.
 
 ## Done when
 
 - C222 loses `Unbuilt`, pinned by `c222_` tests; the registry reads as
-  decision 10 says.
+  decision 11 says.
 - At the limiter: a busy lane refuses, another admits, a report moving
-  a route onto a busy lane makes it busy and frees the old, a
-  withdrawn send is no send, a start 199 ms after another waits 1 ms.
-- At a scripted transport: a second send on a lane reaches the
-  transport only after the first's body completes; two lanes' sends
-  both reach it, 200 ms apart; P1's moved route holds its new lane
-  until its body ends; the next send on a lane meets a 401's cleared
-  token, a met ceiling and a closure its predecessor's answer made.
-- Every journal line has `start`; decision 8's checks run on every
-  journal.
+  a route onto a busy lane makes it busy and frees the old, a start
+  199 ms after another waits 1 ms.
+- At a scripted transport, bodies held: a second send on a lane
+  arrives only after the first's body completes; three lanes' sends
+  all arrive, 200 ms apart, before any body is released; P1's moved
+  route holds its new lane until its body ends, and a waiter already
+  parked on its old lane arrives meanwhile; a token that is no header
+  value keeps its GET's and HEAD's outcomes; the next send on a lane
+  meets a 401's cleared token, a met ceiling and a closure its
+  predecessor's answer made.
+- Every send's journal line has `start`; decision 9's checks run on
+  every journal, with fixtures for a busy lane, a lost spacing and a
+  wait past its bound.
 - Each literal wait the diff changes moves by what the spacing
-  explains; the report counts them.
+  explains; the commit message counts them by the command it names.
 - The retirement grep prints nothing; `gate.rs` and its explorer are
   gone; the breakers pass; the commit closes #373; the gate is green.
 
