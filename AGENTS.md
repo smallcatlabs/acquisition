@@ -25,13 +25,14 @@ As few as possible, each a property, never a mechanism. Each names
 what fails if it breaks, and says where nothing does yet.
 
 1. **Every daemon-originated request to GGG goes through one rate-limit
-   choke point and one send-lifetime global gate**: API GET, HEAD
-   probe, OAuth code exchange and OAuth refresh (the token endpoint has
-   its own policy, ground truth N33). The browser-owned authorize
-   navigation is outside this boundary. A daemon HTTP path that
-   bypasses the choke point or the gate is a critical bug however
-   reasonable it looks locally. *Pinned:* `tools/arch-check.sh` (check
-   5: no member reaches an HTTP client but through the transport crate,
+   choke point**, which starts a request only when no other request
+   known to count against the same rate limit is unanswered, and never
+   within 200 ms of another request's start: API GET, HEAD, OAuth code
+   exchange and OAuth refresh (the token endpoint has its own policy,
+   ground truth N33). The browser-owned authorize navigation is outside
+   this boundary. A daemon HTTP path that bypasses the choke point is a
+   critical bug however reasonable it looks locally. *Pinned:*
+   `tools/arch-check.sh` (check 5: no member reaches an HTTP client but through the transport crate,
    which only the daemon links; check 15: one production transport,
    built by one choke point, whose file alone names the transport crate
    outside the daemon's tests); `acquisition-daemon/src/ratelimit/tests/spec.rs`,
