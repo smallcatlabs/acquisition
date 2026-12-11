@@ -67,11 +67,16 @@ Report in this form, nothing else:
 - Findings, most severe first, each: file:line, the shape number if
   one applies, what is wrong in one sentence, the concrete failing
   input or reading, and the rule a fix must hold, or what could be
-  removed instead. Where
-  several findings share one cause, say so once. Mark each finding P1
-  (an invariant, data loss or a wrong answer), P2 (a fault a user or
-  an agent will meet) or P3 (a fault in a case unlikely in practice,
-  or in words alone).
+  removed instead, and who meets the case and how often: a real
+  account in ordinary use, a rare state of GGG's, or only a hand-made
+  state or a test. Where several findings share one cause, say so
+  once. Mark each finding P1 (an invariant, data loss or a wrong
+  answer), P2 (a fault a user or an agent will meet) or P3 (a fault in
+  a case unlikely in practice, or in words alone).
+- Cases the brief accepts: a case its threat model, its "Not in
+  scope" or a ruling it cites accepts with a stated cost is no
+  finding. List each one met here, a line each, and make it a finding
+  only where the stated cost is wrong.
 - What you did not check and why.
 - Which findings you would call nitpicks for cases unlikely in practice.
 - Anything about the brief, the plan or this prompt that got in your
