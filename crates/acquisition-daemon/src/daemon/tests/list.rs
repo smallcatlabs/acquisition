@@ -143,10 +143,10 @@ async fn list_matches_the_per_job_walk_on_a_mixed_queue() {
         assert_eq!(as_json(&[status]), as_json(&[oracle]), "job {id}");
     }
 
-    // The queue is not trivial: a learned route's deep jobs wait, and
-    // only waiting jobs carry an eta.
+    // The queue is not trivial: a learned route's deep jobs wait four
+    // of its 10 s windows, and only waiting jobs carry an eta.
     let etas: Vec<u64> = listed.iter().filter_map(|j| j.eta_seconds).collect();
-    assert!(etas.iter().any(|&eta| eta >= 60), "{etas:?}");
+    assert!(etas.iter().any(|&eta| eta >= 40), "{etas:?}");
     assert!(etas.contains(&0), "{etas:?}");
     assert!(
         listed

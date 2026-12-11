@@ -1791,7 +1791,7 @@ fn wire_rows() -> Vec<Row> {
     }
     // C216: a landed GET 429 of GGG's own closes its lane for what its
     // `Retry-After` carried plus a minute, at most an hour, whatever the
-    // header carried. Such a 429 is not retried (C19), so a second job's
+    // header carried. Such a 429 is not retried (C26), so a second job's
     // send, the trial, shows the closure: a minute after a missing,
     // garbled or negative value, an hour after one past the cap.
     let missing = || ScriptedResponse::full("GET", "429 Too Many Requests", None, "{}");
@@ -2208,11 +2208,10 @@ fn wire_rows() -> Vec<Row> {
         )],
         ..Row::default()
     });
-    // C19: a 503 with no rate headers (N35's origin
-    // page) fails its job, never retried, and the next job's send is
-    // paced as if the 503 counted: its window full, it waits the 10 s
-    // period, the 5 s initial-window bucket and the 1 s buffer, measured
-    // from the 503 itself.
+    // C219: a 503 with no rate headers (N35's origin
+    // page) fails its job, never retried (C26), and stays counted: the
+    // next job's send finds its window full and waits the 10 s period and
+    // the margin, measured from the 503's end.
     let policy = "X-Rate-Limit-Policy: dispatcher-test-policy\r\nX-Rate-Limit-Rules: Account\r\nX-Rate-Limit-Account: 1:10:60\r\nX-Rate-Limit-Account-State: 0:10:0\r\n";
     rows.push(Row {
         name: "headerless_503_fails_its_job_and_paces_the_next_send".into(),
@@ -2253,21 +2252,20 @@ fn wire_rows() -> Vec<Row> {
         journal: vec![
             probe_sent(),
             json!(["GET", "/fetch", 503, false, true, 0, "origin", false]),
-            json!(["GET", "/fetch", 200, true, true, 16_000, null, null]),
+            json!(["GET", "/fetch", 200, true, true, 10_100, null, null]),
         ],
         ..Row::default()
     });
     // C161: a send's deadline is the choke point's, on the door's clock,
     // one instant REQUEST_TIMEOUT from the send's dispatch, over its answer
     // and its body; the hook moves the clock to it, so its expiry is a row.
-    // C19 for the first: a GET silent before its headers is cut at its
+    // C219 for the first: a GET silent before its headers is cut at its
     // dispatch plus 60 s and fails its job in the deadline's words, a send
-    // lost in transport, with no status; it is noted as lost on the
-    // probe's established policy (`1:10:60`), so the next job, picked at
-    // the cut (one job per route at a time), is held as if the lost send
-    // counted: the window full from the cut, the 10 s period, the 5 s
-    // initial-window bucket and the 1 s buffer, measured from its pick at
-    // the cut, as the headerless 503's is from the 503.
+    // lost in transport, with no status; it stays counted on the probe's
+    // established policy (`1:10:60`), so the next job, picked at the cut
+    // (one job per route at a time), finds the window full from the cut,
+    // its end, and waits the 10 s period and the margin, as the headerless
+    // 503's next does from the 503's end.
     rows.push(Row {
         name: "a_send_silent_before_its_headers_is_cut_at_its_deadline_and_paced_as_lost".into(),
         script: vec![
@@ -2304,9 +2302,9 @@ fn wire_rows() -> Vec<Row> {
         journal: vec![
             probe_sent(),
             json!(["GET", "/fetch", null, false, true, 0, null, null]),
-            json!(["GET", "/fetch", 200, true, true, 16_000, null, null]),
+            json!(["GET", "/fetch", 200, true, true, 10_100, null, null]),
         ],
-        virtual_at_most: Some(REQUEST_TIMEOUT + Duration::from_secs(16)),
+        virtual_at_most: Some(REQUEST_TIMEOUT + Duration::from_millis(10_100)),
         ..Row::default()
     });
     // C161: one instant for the whole exchange, no fresh budget for the
@@ -2561,11 +2559,11 @@ fn wire_rows() -> Vec<Row> {
         ],
         ..Row::default()
     });
-    // C165: a 200 whose rate-limit headers are malformed is GGG's answer
-    // the limiter could not read, `upstream` from its typed cause, never
-    // the daemon's own fault
+    // C220 (a body stands): a 200 whose rate-limit headers are malformed
+    // delivers its body to its job, which is done, while its journal line
+    // names the failure, not ok.
     rows.push(Row {
-        name: "a_200_with_malformed_rate_headers_fails_upstream".into(),
+        name: "c220_a_200_with_malformed_rate_headers_delivers_its_body".into(),
         script: vec![
             ScriptedResponse::full("HEAD", "204 No Content", None, ""),
             ScriptedResponse {
@@ -2573,16 +2571,11 @@ fn wire_rows() -> Vec<Row> {
                 path: "/fetch",
                 status: "200 OK",
                 headers: "X-Rate-Limit-Policy: dispatcher-test-policy\r\n".into(),
-                body: r#"{"items":[]}"#.into(),
+                body: r#"{"items":["kept"]}"#.into(),
             },
         ],
-        steps: fetched(Failed),
-        jobs: vec![
-            Job::fetch(Failed)
-                .fails(FailureKind::Upstream)
-                .carries(&["rate-limit protocol failure"]),
-            Job::probe(Done),
-        ],
+        steps: fetched(Done),
+        jobs: vec![Job::fetch(Done).marker("kept"), Job::probe(Done)],
         journal: vec![
             probe_sent(),
             json!(["GET", "/fetch", 200, false, true, 0, null, null]),

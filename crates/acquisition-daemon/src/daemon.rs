@@ -193,8 +193,7 @@ use start::idle_shutdown_from_env;
 /// C3: the idle exit, an hour, so an
 /// agent's session and a person's sitting meet the daemon they started a
 /// while ago. A live job holds the daemon however long it waits, and so
-/// does limiter history still inside a policy window, which a daemon
-/// respawned would have to assume the worst about (`Daemon::judge`).
+/// does a lane's wait still running (C219, `Daemon::judge`).
 const IDLE_SHUTDOWN: Duration = Duration::from_secs(3600);
 
 /// C157: how soon the idle verdict is judged again while a clause other

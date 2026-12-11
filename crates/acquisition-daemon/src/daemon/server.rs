@@ -670,10 +670,9 @@ impl Daemon {
     }
 
     /// The idle verdict (C3; the halted arm is C25): no connection, no
-    /// live job, the last activity at least `idle_shutdown` ago, and no
-    /// limiter history worth keeping — a pending wait or counted hits
-    /// inside a policy window, which a daemon respawned a minute later
-    /// would otherwise have to assume the worst about. Every clause reads
+    /// live job, the last activity at least `idle_shutdown` ago, and the
+    /// limiter not live (C219) — no lane's wait still running and no send
+    /// unanswered. Every clause reads
     /// the daemon's clock, so a test advances a manual clock past the
     /// knob instead of waiting. Pinned: `tests/idle.rs`'s `idle_verdict_*`,
     /// through this boolean; the lifecycle's driver reads [`Self::judge`].

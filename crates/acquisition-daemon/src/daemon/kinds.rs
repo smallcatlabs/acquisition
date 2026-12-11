@@ -49,19 +49,6 @@ fn refused(refusal: Refusal) -> Result<Outcome, ApiError> {
     turned_away(refusal, |message| Ok(Outcome::failure(kind, message)))
 }
 
-/// C165: the failure kind of a send whose rate-limit headers the limiter
-/// could not take: each cause is GGG's answer, headers it could not
-/// parse or a policy other than the route's, so `upstream`, never the
-/// daemon's own fault.
-fn observation_failure(error: &crate::ratelimit::PolicyObservationError) -> FailureKind {
-    use crate::ratelimit::PolicyObservationError;
-    match error {
-        PolicyObservationError::Parse(_) | PolicyObservationError::PolicyMismatch { .. } => {
-            FailureKind::Upstream
-        }
-    }
-}
-
 /// C165: the failure kind of a token refusal that fails its job: the
 /// kind its typed cause made (`Refusal::failure`: a refresh's answer),
 /// else by the refusal's own kind — a session that cannot give a token
@@ -1057,15 +1044,6 @@ impl Daemon {
                         ),
                     ));
                 }
-                Err(SendError::Protocol(error)) => {
-                    return Err(ApiError::Other(
-                        observation_failure(&error),
-                        format!(
-                            "GET {}: rate-limit protocol failure: {error}",
-                            url_path(url)
-                        ),
-                    ));
-                }
                 Err(SendError::Transport(error)) => {
                     return Err(ApiError::Other(
                         FailureKind::Upstream,
@@ -1092,8 +1070,15 @@ impl Daemon {
             let rate = response.rate;
             let retry_after = response.retry_after;
             let path = url_path(url);
+            // C220: a 2xx whose rate-limit headers were unusable keeps its
+            // body, and the log says so beside the journal's line.
+            let unusable = response
+                .protocol
+                .as_ref()
+                .map(|error| format!("; its rate-limit headers were unusable: {error}"))
+                .unwrap_or_default();
             self.log(&format!(
-                "GET {path} -> {status} | {}",
+                "GET {path} -> {status} | {}{unusable}",
                 crate::ratelimit::rate_words(&rate)
             ));
             let classified = classify_api_body(

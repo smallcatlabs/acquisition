@@ -53,7 +53,7 @@ fn token_user(token: &str) -> Option<&str> {
 /// limiter against: real sliding windows, real restrictions, real 429s with
 /// `Retry-After`, state headers that are post-increment and 1:1 (N25), and
 /// HEADs that report but don't count (N24). Not simulated: the server's
-/// timing-bucket quantization (N11–N12) — the limiter pads for it anyway.
+/// timing-bucket quantization (N11–N12).
 struct MockPolicy {
     name: &'static str,
     /// `Account` (counted per account: one policy instance per username)

@@ -116,21 +116,6 @@ impl Policy {
                 .map(str::to_string)
         })
     }
-
-    /// Ordered rule names and ordered window periods identify which counter
-    /// set a policy's local history describes. Limit values may change
-    /// dynamically within that shape without invalidating the history.
-    pub(super) fn has_same_shape(&self, other: &Policy) -> bool {
-        self.rules.len() == other.rules.len()
-            && self.rules.iter().zip(&other.rules).all(|(left, right)| {
-                left.name == right.name
-                    && left
-                        .limits
-                        .iter()
-                        .map(|w| w.period_secs)
-                        .eq(right.limits.iter().map(|w| w.period_secs))
-            })
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -74,7 +74,7 @@
 //! the hook moves virtual time beside it to the send's deadline, the
 //! choke point's on the door's clock (C161), and the send fails as the
 //! wire table's `// C161:` rows pin: cut before its headers, a transport
-//! failure with no status, paced as a lost send (C19); cut during its
+//! failure with no status, a send that stays counted (C219); cut during its
 //! body, its status kept and the body's failure named.
 //!
 //! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.

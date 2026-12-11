@@ -124,7 +124,23 @@ fn session_daemon(
     store_dir: Option<&std::path::Path>,
     journal: bool,
 ) -> (Arc<Daemon>, Arc<RecordingCredentialStore>, TestPath) {
-    let clock = Arc::new(ParkingClock::new());
+    session_daemon_on(
+        Arc::new(ParkingClock::new()),
+        base,
+        transport,
+        store_dir,
+        journal,
+    )
+}
+
+/// [`session_daemon`] on `clock`, which the test moves.
+fn session_daemon_on(
+    clock: Arc<ParkingClock>,
+    base: &str,
+    transport: InProcess,
+    store_dir: Option<&std::path::Path>,
+    journal: bool,
+) -> (Arc<Daemon>, Arc<RecordingCredentialStore>, TestPath) {
     let expired = clock.wall();
     let log_path = test_log_path();
     let log = std::fs::OpenOptions::new()
@@ -570,7 +586,8 @@ async fn authentication_completes_before_the_api_send_takes_a_gate_slot() {
 async fn abandoned_refresh_owner_completes_all_waiters_and_allows_retry() {
     let (transport, responses) =
         abandon_then_success_token_responses(token_body("at-retried", "rt-retried", "retry-user"));
-    let (daemon, store, log_path) = session_daemon(BASE, transport, None, true);
+    let clock = Arc::new(ParkingClock::new());
+    let (daemon, store, log_path) = session_daemon_on(clock.clone(), BASE, transport, None, true);
     let before = daemon.shared.lock().unwrap().auth.one().generations;
 
     let owner_daemon = daemon.clone();
@@ -625,6 +642,9 @@ async fn abandoned_refresh_owner_completes_all_waiters_and_allows_retry() {
     assert!(store.saves.lock().unwrap().is_empty());
 
     responses.release_first.send(()).unwrap();
+    // The abandoned POST may have been counted, and no report has reached
+    // the token route: the retry goes a minute after it (C219).
+    clock.advance(crate::ratelimit::UNREACHED_WAIT);
     let retry = tokio::time::timeout(HANG, daemon.valid_access_token(None, false, None))
         .await
         .expect("retry after owner abandonment completed")
@@ -650,7 +670,8 @@ async fn abandoned_refresh_owner_completes_all_waiters_and_allows_retry() {
 async fn abandoned_refresh_owner_without_waiters_allows_retry() {
     let (transport, responses) =
         abandon_then_success_token_responses(token_body("at-retried", "rt-retried", "retry-user"));
-    let (daemon, store, log_path) = session_daemon(BASE, transport, None, true);
+    let clock = Arc::new(ParkingClock::new());
+    let (daemon, store, log_path) = session_daemon_on(clock.clone(), BASE, transport, None, true);
     let before = daemon.shared.lock().unwrap().auth.one().generations;
 
     let owner_daemon = daemon.clone();
@@ -683,6 +704,9 @@ async fn abandoned_refresh_owner_without_waiters_allows_retry() {
     assert!(store.saves.lock().unwrap().is_empty());
 
     responses.release_first.send(()).unwrap();
+    // The abandoned POST may have been counted, and no report has reached
+    // the token route: the retry goes a minute after it (C219).
+    clock.advance(crate::ratelimit::UNREACHED_WAIT);
     let retry = tokio::time::timeout(HANG, daemon.valid_access_token(None, false, None))
         .await
         .expect("retry after owner abandonment completed")

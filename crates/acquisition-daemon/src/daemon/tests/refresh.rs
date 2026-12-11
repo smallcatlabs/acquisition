@@ -292,8 +292,8 @@ fn token_rows() -> Vec<Row> {
         },
         // C131: a token 2xx with no rate-limit header at all installs its
         // tokens and the refresh succeeds on them; the send stays a
-        // journaled protocol failure, and the unestablished route is held
-        // one timing bucket: the next grant, the rotated one, waits 60 s.
+        // journaled protocol failure and counted (C219): on a route no
+        // report has reached, the next grant, the rotated one, waits 60 s.
         Row {
             name: "a_headerless_token_2xx_installs_its_tokens_and_holds_the_route",
             script: vec![
@@ -304,8 +304,8 @@ fn token_rows() -> Vec<Row> {
             steps: vec![
                 Step::Check(Answer::Auth("test-user")),
                 // Crosses the access token's expiry on the wall (an hour,
-                // nothing parks on it) and leaves the C131 hold, parked on
-                // the monotonic face, ahead: an advance would expire the
+                // nothing parks on it) and leaves the route's hold, parked
+                // on the monotonic face, ahead: an advance would expire the
                 // hold too. The check forces its refresh whatever the
                 // expiry; the hold is what its POST meets.
                 Step::LaptopSleep(Duration::from_secs(3600)),
@@ -351,11 +351,11 @@ fn token_rows() -> Vec<Row> {
             saves: vec!["rt-rotated"],
             forbids: vec![],
         },
-        // C131's hold is for an answer with no rate-limit header at all:
-        // a header set present but malformed installs the tokens and
-        // holds nothing, so the next grant goes out at once.
+        // A header set present but malformed is no report either (C219):
+        // the answer installs its tokens and holds the route as a
+        // headerless one does, the next grant 60 s after it.
         Row {
-            name: "a_token_2xx_with_malformed_rate_headers_installs_its_tokens_without_a_hold",
+            name: "a_token_2xx_with_malformed_rate_headers_installs_its_tokens_and_holds_the_route",
             script: vec![
                 token_answer(
                     "200 OK",
@@ -368,13 +368,13 @@ fn token_rows() -> Vec<Row> {
             steps: vec![
                 Step::Check(Answer::Auth("test-user")),
                 // The access token's expiry on the wall, as the headerless
-                // row's; nothing is held here to stay ahead of.
+                // row's, the route's hold left ahead.
                 Step::LaptopSleep(Duration::from_secs(3600)),
                 Step::Check(Answer::Auth("test-user")),
             ],
             refresh_failed: None,
             halted: None,
-            journal: vec![post(200, false, 0), post(200, true, 0)],
+            journal: vec![post(200, false, 0), post(200, true, 60_000)],
             journal_errors: vec![],
             grants: vec!["rt-old", "rt-rotated"],
             saves: vec!["rt-rotated", "rt-rotated"],

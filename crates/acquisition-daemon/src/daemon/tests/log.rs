@@ -434,8 +434,8 @@ async fn names_a_provider_gives_its_policy_and_rules_log_none_of_their_text() {
     .await;
     assert_eq!(
         state,
-        JobState::Failed,
-        "unusable headers fail the send (C19)"
+        JobState::Done,
+        "a 2xx with unusable headers keeps its body (C220)"
     );
     assert!(
         !log.contains("rt_rules_x9") && !log.contains("x-rate-limit-rt_rules_x9"),

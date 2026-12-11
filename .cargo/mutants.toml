@@ -54,28 +54,15 @@ test_tool = "nextest"
 # hit counted in its window, a deadline chosen) is pinned instead, by a
 # boundary row at the instant the times are equal.
 exclude_re = [
-    # Reads at the instant a hold, a window or a cooldown ends: `is_live`
-    # or the degraded list says "still" for that one instant and writes
-    # nothing; the next read says "ended". (`is_live` only defers an idle
-    # exit to the next check.)
-    'limiter\.rs:720:54: replace > with >= in Limiter::is_live$',
-    'limiter\.rs:722:56: replace > with >= in Limiter::is_live$',
-    'limiter\.rs:735:72: replace < with <= in Limiter::is_live$',
-    'limiter\.rs:810:73: replace > with >= in Limiter::degraded_endpoints$',
-    # The seed's window, checked again: every caller passes a seed only
-    # when the same test already held (`seeded_in`) or passes none, so
-    # both arms always agree.
-    'limiter\.rs:893:62: replace < with <= in window_frees_at_seeded$',
-    # `window_frees_at_seeded`'s fallback arm with a seed: unreachable. The
-    # simulation calls it only once the window holds at least max hits,
-    # which takes the indexed arm, and `next_safe_send` passes no seed.
-    'limiter\.rs:917:32: replace > with (==|<|>=) in window_frees_at_seeded$',
+    # Reads at the instant a cooldown ends: the degraded list says "still"
+    # for that one instant and writes nothing; the next read says "ended".
+    'limiter\.rs:729:73: replace > with >= in Limiter::degraded_endpoints$',
     # A HEAD's body that fails to transfer: both arms fail the probe and
     # differ only in the degraded reason's words, and a HEAD response
     # carries no body for the client to fail on.
-    'choke\.rs:791:41: replace match guard status\.is_success\(\) with (true|false) in ChokePoint::head$',
+    'choke\.rs:819:41: replace match guard status\.is_success\(\) with (true|false) in ChokePoint::head$',
     # A send that carries a token a refresh installed while it waited:
     # the comparison decides only whether a log line says so, and the log
     # is diagnostic, read by no frontend.
-    'kinds\.rs:168:20: replace != with == in <impl Bearer for SessionBearer<._>>::token$',
+    'kinds\.rs:155:20: replace != with == in <impl Bearer for SessionBearer<._>>::token$',
 ]

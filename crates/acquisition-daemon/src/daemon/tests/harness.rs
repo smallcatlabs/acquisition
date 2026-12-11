@@ -857,10 +857,6 @@ pub(super) fn journal_sends(log_path: &std::path::Path) -> Vec<Value> {
     lines
 }
 
-pub(super) fn full_hold_ms() -> u64 {
-    (crate::ratelimit::RETRY_BUCKET_PAD + crate::ratelimit::BUFFER).as_millis() as u64
-}
-
 /// C216: a closure's first length, in milliseconds, for an answer that
 /// asked `asked` seconds: what it asked plus a minute, at most an hour,
 /// bounded in seconds by the ladder's own reading before it is counted in
@@ -927,17 +923,20 @@ fn probe_exempt(route: &str) -> bool {
     name == crate::ratelimit::TOKEN_ROUTE || Daemon::NO_PROBE_ROUTES.contains(&name)
 }
 
-/// The pacing invariant, derived from C19 and C216's words rather than
+/// The pacing invariant, derived from C219 and C216's words rather than
 /// from the code, but for what an answer was and what a trial's answer
 /// does, which it reads by the ladder's own functions on the journal's
 /// facts ([`heard_of_line`], `step`): a looser copy accepted what the
 /// daemon refuses. A send is held only by what an earlier answer asked:
 ///
-/// - C19: after a counted response that came back without rate headers
-///   (an origin 503, N35), or a counted send lost in transport with no
-///   status, the next send on its route may wait up to the longest window
-///   period of the route's last known policy plus `RETRY_BUCKET_PAD +
-///   BUFFER`: the hit is assumed counted.
+/// - C219, by what a journal line shows (its end, its route, its rate
+///   headers, never its start): after a counted response that came back
+///   without usable rate headers (an origin 503, N35), or a counted send
+///   lost in transport with no status, the send stays counted and the next
+///   send on its route may wait up to the longest window period of the
+///   policy the route is on plus `REPORT_MARGIN`, or `UNREACHED_WAIT` on a
+///   route no report has reached. A report naming another policy moves its
+///   route to that policy (#474).
 /// - C216, the closures: an answer of Cloudflare's in GGG's place (a 4xx
 ///   carrying `cf-mitigated`, or Cloudflare's page or a 429 with no
 ///   policy header) closes every route; a 429 of GGG's own, or a report
@@ -966,7 +965,7 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
     /// One closure the journal shows: its scope (`None`, every route),
     /// its kind, when it was made or last closed again, and its length.
     use crate::ladder::Kind;
-    use crate::ratelimit::{Policy, policy_name_of, policy_state_key, split_endpoint_key};
+    use crate::ratelimit::{Policy, policy_state_key, split_endpoint_key};
     struct Shut {
         scope: Option<HashSet<String>>,
         kind: Kind,
@@ -974,7 +973,8 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
         ms: u64,
     }
     let over = |shut: &Shut, route: &str| shut.scope.as_ref().is_none_or(|s| s.contains(route));
-    let pad = full_hold_ms();
+    let margin = crate::ratelimit::REPORT_MARGIN.as_millis() as u64;
+    let unreached = crate::ratelimit::UNREACHED_WAIT.as_millis() as u64;
     // Each lifetime's limiter starts with nothing learned: what follows
     // is kept by the pid that learned it, as the runs are.
     let mut last_on_route: HashMap<(u64, String), &Value> = HashMap::new();
@@ -994,10 +994,9 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
         .collect();
     // Every closure's span, (scope, from, to), for the waits it excuses.
     let mut spans: Vec<(Option<HashSet<String>>, u64, u64)> = Vec::new();
-    // C19: a counted send whose answer carried no rate headers the
+    // C219: a counted send whose answer carried no rate headers the
     // policy parser accepts (none, or a set it refuses), or that was lost
-    // in transport and carried no answer at all: the limiter paces each
-    // as counted.
+    // in transport and carried no answer at all: the send stays counted.
     let headerless =
         |send: &Value| send["counted"] == true && Policy::from_headers(&rate_of(send)).is_err();
     for send in sends {
@@ -1025,7 +1024,7 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
             let window = policy_of
                 .get(&on_route)
                 .and_then(|key| window_of.get(&(pid, key.clone())));
-            window.copied().unwrap_or(0) + pad
+            window.map_or(unreached, |window| window + margin)
         });
         let closed_while_waiting = spans.iter().any(|(scope, from, to)| {
             scope.as_ref().is_none_or(|s| s.contains(&route))
@@ -1061,16 +1060,12 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
             ),
         }
         // The policy the limiter's parser accepted from the answer, and
-        // nothing from one it refused or from another policy's answer on
-        // an established route (`observe_impl`): the key its state lives
-        // under, which names the lane, and its windows' longest period
-        // (each within the parser's bound, so counted in milliseconds
-        // without overflow), which replaces the one held under that key.
-        if let Ok(policy) = Policy::from_headers(&rate_of(send))
-            && policy_of
-                .get(&on_route)
-                .is_none_or(|key| policy_name_of(key) == policy.name)
-        {
+        // nothing from one it refused: the key its state lives under,
+        // which names the lane the route is on now, another policy's
+        // included (#474), and its windows' longest period (each within
+        // the parser's bound, so counted in milliseconds without
+        // overflow), which replaces the one held under that key.
+        if let Ok(policy) = Policy::from_headers(&rate_of(send)) {
             let key = policy_state_key(&policy, split_endpoint_key(&route).1);
             let period = policy
                 .rules
@@ -1240,7 +1235,7 @@ fn rate_of(send: &Value) -> http::HeaderMap {
 /// - A `Retry-After` past any number of milliseconds closes for the cap,
 ///   bounded in seconds before it is counted.
 /// - A rate header whose period the policy parser refuses gives the
-///   route no window: the answer is paced as counted (C19), by the
+///   route no window: the answer stays counted (C219), paced by the
 ///   window the parser last accepted, as the limiter paces it.
 /// - The window is the one the limiter holds now: a policy whose window
 ///   shrank paces by the shorter.
@@ -1335,7 +1330,7 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
             line(61, "fetch", Some(200), json!({ "wait_ms": waited })),
         ]
     };
-    let window = 60_000 + full_hold_ms();
+    let window = 60_000 + crate::ratelimit::REPORT_MARGIN.as_millis() as u64;
     // A minute's window, then a second's under the same policy, then an
     // answer whose headers the parser refuses, and the next send `waited`
     // ms: the limiter paces it by the second's window it holds now.
@@ -1356,7 +1351,7 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
             line(4, "fetch", Some(200), json!({ "wait_ms": waited })),
         ]
     };
-    let second = 1_000 + full_hold_ms();
+    let second = 1_000 + crate::ratelimit::REPORT_MARGIN.as_millis() as u64;
     // Two routes learn one policy in one lifetime; in the next, the first
     // is answered GGG's own 429 before the second has answered at all,
     // and the second sends a second later.
@@ -1460,7 +1455,7 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
             false,
         ),
         (
-            "a period the parser refuses gives no window, and the send is paced as counted",
+            "a period the parser refuses gives no window, and the send stays counted",
             unparsed(window),
             true,
         ),

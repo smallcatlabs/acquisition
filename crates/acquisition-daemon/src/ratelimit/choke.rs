@@ -103,7 +103,6 @@ pub enum SendError {
     /// and the permit is released; refresh, then try admission again.
     StaleBearer,
     Transport(String),
-    Protocol(PolicyObservationError),
     /// Refused before any permit by the live-test rails (their
     /// ceiling) or by the exit; nothing was sent.
     Halted(String),
@@ -120,9 +119,8 @@ pub enum SendError {
 /// clean 2xx transfer failures are returned as `SendError::Transport` before
 /// callers can inspect this package (D3/D8). A 3xx's `body` is not the
 /// server's: it says where the redirect pointed, redacted (C130).
-/// `protocol` names a clean 2xx's protocol failure, and is only ever set
-/// on the token path (`post_form`, C131); every other send returns it as
-/// `SendError::Protocol` with its body dropped.
+/// `protocol` names a clean 2xx's protocol failure: its body is kept on
+/// every method (C220, a body stands), and the journal line names it.
 pub struct CompletedResponse {
     pub status: http::StatusCode,
     pub rate: serde_json::Value,
@@ -132,7 +130,7 @@ pub struct CompletedResponse {
     /// was — its body's shape, and whether Cloudflare answered in GGG's
     /// place. `None` for a 2xx. Callers act on this, never on the body.
     pub verdict: Option<Verdict>,
-    /// C131: the 2xx's pacing headers were unusable; the send is
+    /// C220: the 2xx's pacing headers were unusable; the send is
     /// journaled as this failure, and its body is the server's.
     pub protocol: Option<PolicyObservationError>,
     /// C216: the words of each closure this answer made or closed again
@@ -148,9 +146,6 @@ impl fmt::Display for SendError {
             SendError::Halted(cause) => write!(f, "{cause}"),
             SendError::OffOrigin(reason) => write!(f, "{reason}"),
             SendError::Cancelled => f.write_str(CANCELLED),
-            SendError::Protocol(error) => {
-                write!(f, "rate-limit protocol failure: {error}")
-            }
         }
     }
 }
@@ -273,6 +268,27 @@ const HALT_POLL: Duration = Duration::from_secs(1);
 /// `wait_ms` under it on a real clock is scheduling, not pacing (the
 /// harness's pacing oracle reads it so).
 pub(crate) const PACING_FLOOR: Duration = Duration::from_millis(50);
+
+/// C219: a send the choke point handed to the transport, by the id its
+/// handoff took ([`Limiter::hand_off`]). Dropped, it ends the send's
+/// exchange at that instant ([`Limiter::end`]): its body complete or cut,
+/// its answer never come, or its permit dropped with the send unanswered,
+/// as a deadline's cut ends it (C161).
+struct Handed<'a> {
+    choke: &'a ChokePoint,
+    id: SendId,
+}
+
+impl Drop for Handed<'_> {
+    fn drop(&mut self) {
+        let now = self.choke.now();
+        self.choke
+            .limiter
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .end(self.id, now);
+    }
+}
 
 impl ChokePoint {
     /// The daemon's choke point: its clock, its rails, its ladder (C216),
@@ -403,13 +419,19 @@ impl ChokePoint {
     /// its answer's headers, as they land and before its body, replace it
     /// with any GGG set. A send anywhere else neither carries nor hears
     /// one.
+    ///
+    /// C219 — the one handoff: the request is handed to the transport
+    /// under the id the limiter issues here, and the send is the
+    /// returned [`Handed`]'s until its exchange ends.
     async fn carry(
         &self,
         _permit: &SendPermit,
         _ticket: &Ticket,
+        endpoint: &str,
+        counted: bool,
         mut request: Prepared,
         deadline: Instant,
-    ) -> Result<Answer, String> {
+    ) -> (Handed<'_>, Result<Answer, String>) {
         let session = self
             .destinations
             .of_url(&request.url)
@@ -418,13 +440,17 @@ impl ChokePoint {
         if let Some(session) = session {
             session.stamp(&mut request.headers);
         }
+        let handed = Handed {
+            choke: self,
+            id: self.limiter.lock().unwrap().hand_off(endpoint, counted),
+        };
         let answer = by_on(&*self.clock, deadline, self.transport.send(request))
             .await
             .unwrap_or_else(|Expired| Err(send_expired()));
         if let (Some(session), Ok(answer)) = (session, &answer) {
             session.hear(&answer.headers);
         }
-        answer
+        (handed, answer)
     }
 
     /// C161 — an answer's body, bounded by the same `deadline` as its
@@ -668,12 +694,7 @@ impl ChokePoint {
     /// failed probe.
     pub fn degrade(&self, route: &str, reason: &str, kind: FailureKind) {
         let mut limiter = self.limiter.lock().unwrap();
-        limiter.observe_probe(
-            route,
-            Err(reason.to_string()),
-            serde_json::Value::Null,
-            self.now(),
-        );
+        limiter.fail_probe(route, reason, self.now());
         limiter.name_closure(route, kind);
     }
 
@@ -740,10 +761,17 @@ impl ChokePoint {
         };
         // C161: the send's one deadline, taken as it is handed over.
         let deadline = self.now() + REQUEST_TIMEOUT;
-        let sent = match authorized {
-            Ok(()) => self.carry(&permit, &ticket, request, deadline).await,
-            Err(error) => Err(error),
+        let (handed, sent) = match authorized {
+            Ok(()) => {
+                let (handed, sent) = self
+                    .carry(&permit, &ticket, route, false, request, deadline)
+                    .await;
+                (Some(handed), sent)
+            }
+            Err(error) => (None, Err(error)),
         };
+        // C219: a report's time is when its headers came, before the drain.
+        let heard_at = self.now();
         let session_set = sent
             .as_ref()
             .is_ok_and(|answer| sets_session(&answer.headers));
@@ -806,29 +834,37 @@ impl ChokePoint {
             (!status.is_success()).then(|| Verdict::of(status.as_u16(), &headers, None))
         });
         let blocked = verdict.is_some_and(|verdict| verdict.block);
-        let now = self.now();
         let restricted = policy.as_ref().and_then(restricted_of);
+        let id = handed.as_ref().map(|handed| handed.id);
         if blocked {
             // No probe failure: the route learns no policy and is not
             // degraded from an answer that was not GGG's, so the job
             // waiting on it is probed afresh once the closure ends.
-        } else if completed
-            .as_ref()
-            .is_ok_and(|(status, _)| status.as_u16() == 429)
-        {
+        } else if let (Some(id), true) = (
+            id,
+            completed
+                .as_ref()
+                .is_ok_and(|(status, _)| status.as_u16() == 429),
+        ) {
             let _ = self.limiter.lock().unwrap().observe_probe_429(
+                id,
                 route,
                 policy.expect("a 429 is a landed response"),
                 &retry_after,
                 raw.clone(),
-                now,
+                heard_at,
             );
         } else {
-            self.limiter
-                .lock()
-                .unwrap()
-                .observe_probe(route, outcome.clone(), raw.clone(), now);
+            let mut limiter = self.limiter.lock().unwrap();
+            match (id, outcome.clone()) {
+                (Some(id), outcome) => {
+                    limiter.observe_probe(id, route, outcome, raw.clone(), heard_at)
+                }
+                (None, Err(reason)) => limiter.fail_probe(route, &reason, heard_at),
+                (None, Ok(_)) => unreachable!("a HEAD that was never sent learns no policy"),
+            }
         }
+        drop(handed);
         let protocol_failure = match (&completed, &outcome) {
             (Ok((status, Ok(_))), Err(error)) if status.is_success() => Some(error.as_str()),
             _ => None,
@@ -909,27 +945,25 @@ impl ChokePoint {
             .collect()
     }
 
-    /// Every response comes through here: the limiter learns from it and
-    /// the send log records it.
+    /// Every response comes through here, as its headers land: the
+    /// limiter learns from it and the send log records it.
     fn observe(
         &self,
         endpoint: &str,
         result: &Result<Answer, String>,
-        counted: bool,
+        handed: Option<&Handed<'_>>,
     ) -> Result<(), PolicyObservationError> {
-        if let Ok(r) = result {
+        if let (Ok(r), Some(handed)) = (result, handed) {
             let policy = Policy::from_headers(&r.headers);
             let raw = rate_limit_snapshot(&r.headers);
             let mut limiter = self.limiter.lock().unwrap();
-            let observation = limiter.observe_landed(
+            let observation = limiter.heard(
+                handed.id,
                 endpoint,
-                LandedObservation {
-                    policy,
-                    raw,
-                    counted,
-                    status: r.status.as_u16(),
-                    now: self.now(),
-                },
+                policy,
+                raw,
+                r.status.as_u16(),
+                self.now(),
             );
             if let EndpointState::Policy(policy) = limiter.endpoint_state(endpoint, self.now()) {
                 // Header discovery happens before body completion. Rekeying
@@ -945,15 +979,17 @@ impl ChokePoint {
     /// Observation is independent of status classification. Full matching
     /// headers update pacing on every landed response, while a malformed or
     /// mismatched observation becomes a protocol failure only when the HTTP
-    /// response would otherwise be a clean success (D8). With
-    /// `keep_protocol_body` (the token path alone, C131) that failure comes
-    /// back as the completed response with the failure named, its body
-    /// kept; otherwise it is `SendError::Protocol` and the body is dropped.
+    /// response would otherwise be a clean success (D8). That failure
+    /// comes back as the completed response with the failure named and its
+    /// body kept (C220, a body stands), the journal naming it. `handed` is
+    /// the send the transport carried, `None` for one never handed to it;
+    /// its exchange ends when its body does (C219).
     #[allow(clippy::too_many_arguments)]
     async fn finish_send(
         &self,
         permit: &SendPermit,
         ticket: Ticket,
+        handed: Option<Handed<'_>>,
         endpoint: &str,
         method: &'static str,
         url: &str,
@@ -961,7 +997,6 @@ impl ChokePoint {
         deadline: Instant,
         counted: bool,
         wait: Duration,
-        keep_protocol_body: bool,
     ) -> Result<CompletedResponse, SendError> {
         let retry_after = result.as_ref().map_or(RetryAfter::Missing, |answer| {
             retry_after_from_headers(&answer.headers)
@@ -972,17 +1007,7 @@ impl ChokePoint {
             .as_ref()
             .ok()
             .and_then(|answer| restricted_of(&Policy::from_headers(&answer.headers)));
-        let observation = self.observe(endpoint, &result, counted);
-        if counted && result.is_err() {
-            // A request that failed in transport may still have been
-            // counted server-side (the deadline's cut after the server
-            // answered is the obvious case, C161). Pace the next send as
-            // if it was (C19).
-            self.limiter
-                .lock()
-                .unwrap()
-                .note_lost_send(endpoint, self.now());
-        }
+        let observation = self.observe(endpoint, &result, handed.as_ref());
         let status = result.as_ref().ok().map(|answer| answer.status.as_u16());
         let session_set = result
             .as_ref()
@@ -1012,6 +1037,12 @@ impl ChokePoint {
             }
             Err(error) => Err(error),
         };
+        // C219: the exchange ends with its body, or with no answer. A send
+        // that brought no usable report stays counted, dated here; one
+        // lost in transport may still have been counted server-side (the
+        // deadline's cut after the server answered is the obvious case,
+        // C161).
+        drop(handed);
         // C129: decided once, here, from the status, the headers and the
         // whole body; the journal, the mark and the caller all read this.
         let verdict = verdict_of(&result, &headers);
@@ -1071,11 +1102,11 @@ impl ChokePoint {
                     closed,
                 })
             }
-            // C131: a token 2xx keeps its body, so the grant it carries
-            // is installed; the journal above already holds the failure.
-            (ResponseClassification::Protocol(error), Ok((status, Ok(body))))
-                if keep_protocol_body =>
-            {
+            // C220: a 2xx keeps its body whatever its headers were, so a
+            // token grant is installed (C131) and a GET's job gets what
+            // the send spent GGG's request on; the journal above already
+            // holds the failure.
+            (ResponseClassification::Protocol(error), Ok((status, Ok(body)))) => {
                 Ok(CompletedResponse {
                     status,
                     rate,
@@ -1086,7 +1117,6 @@ impl ChokePoint {
                     closed,
                 })
             }
-            (ResponseClassification::Protocol(error), _) => Err(SendError::Protocol(error)),
             (ResponseClassification::Network, Err(error)) => Err(SendError::Transport(error)),
             (ResponseClassification::Network, Ok((_, Err(error)))) => {
                 Err(SendError::Transport(error))
@@ -1175,8 +1205,9 @@ impl ChokePoint {
 
     /// The one way to send a form POST: waits for the limiter, then sends.
     /// The limiter lock is never held across an await. Its only caller is
-    /// the token request, so a clean 2xx whose pacing headers are unusable
-    /// comes back with its body and the failure named (C131).
+    /// the token request: a clean 2xx whose pacing headers are unusable
+    /// comes back with its body and the failure named (C220), and its
+    /// tokens are installed (C131).
     pub async fn post_form(
         &self,
         route: &str,
@@ -1195,9 +1226,20 @@ impl ChokePoint {
                 .collect(),
         );
         let deadline = self.now() + REQUEST_TIMEOUT;
-        let result = self.carry(&permit, &ticket, request, deadline).await;
+        let (handed, result) = self
+            .carry(&permit, &ticket, route, true, request, deadline)
+            .await;
         self.finish_send(
-            &permit, ticket, route, "POST", url, result, deadline, true, wait, true,
+            &permit,
+            ticket,
+            Some(handed),
+            route,
+            "POST",
+            url,
+            result,
+            deadline,
+            true,
+            wait,
         )
         .await
     }
@@ -1224,13 +1266,20 @@ impl ChokePoint {
         let wait = self.now().saturating_duration_since(since);
         let mut request = Prepared::new(http::Method::GET, url, crate::provider::USER_AGENT);
         let deadline = self.now() + REQUEST_TIMEOUT;
-        let result = match token.authorize(&mut request.headers) {
-            Ok(()) => self.carry(&permit, &ticket, request, deadline).await,
-            Err(error) => Err(error),
+        // A bearer that is no header value is never handed to the
+        // transport: no send, counted nowhere (C219).
+        let (handed, result) = match token.authorize(&mut request.headers) {
+            Ok(()) => {
+                let (handed, result) = self
+                    .carry(&permit, &ticket, route, true, request, deadline)
+                    .await;
+                (Some(handed), result)
+            }
+            Err(error) => (None, Err(error)),
         };
         let response = self
             .finish_send(
-                &permit, ticket, route, "GET", url, result, deadline, true, wait, false,
+                &permit, ticket, handed, route, "GET", url, result, deadline, true, wait,
             )
             .await;
         // C129: a 401 Cloudflare gave in GGG's place is no rejection of
@@ -1257,9 +1306,20 @@ impl ChokePoint {
         let wait = self.now().saturating_duration_since(since);
         let request = Prepared::new(http::Method::GET, url, crate::provider::USER_AGENT);
         let deadline = self.now() + REQUEST_TIMEOUT;
-        let result = self.carry(&permit, &ticket, request, deadline).await;
+        let (handed, result) = self
+            .carry(&permit, &ticket, route, true, request, deadline)
+            .await;
         self.finish_send(
-            &permit, ticket, route, "GET", url, result, deadline, true, wait, false,
+            &permit,
+            ticket,
+            Some(handed),
+            route,
+            "GET",
+            url,
+            result,
+            deadline,
+            true,
+            wait,
         )
         .await
     }

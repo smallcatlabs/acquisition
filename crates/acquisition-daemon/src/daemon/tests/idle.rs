@@ -112,13 +112,12 @@ fn idle_verdict_follows_the_clock_the_connections_and_the_queue() {
     finish_harness(None, &log);
 }
 
-/// The verdict's fourth clause: a counted hit inside a policy window
-/// holds an otherwise idle daemon until the window passes on the clock
-/// (C3: "stays up to 300 s"), so a successor never has to assume the
-/// worst about hits it cannot see.
+/// The verdict's fourth clause (C219, a lane's count): a lane's wait not
+/// yet over holds an otherwise idle daemon until it ends on the clock, so
+/// a successor never starts under a window its report showed full.
 #[tokio::test]
-async fn idle_verdict_waits_for_limiter_history_to_leave_the_window() {
-    let policy = "X-Rate-Limit-Policy: dispatcher-test-policy\r\nX-Rate-Limit-Rules: Account\r\nX-Rate-Limit-Account: 100:300:60\r\nX-Rate-Limit-Account-State: 0:300:0\r\n";
+async fn idle_verdict_waits_for_a_lanes_wait_to_end() {
+    let policy = "X-Rate-Limit-Policy: dispatcher-test-policy\r\nX-Rate-Limit-Rules: Account\r\nX-Rate-Limit-Account: 1:300:60\r\nX-Rate-Limit-Account-State: 0:300:0\r\n";
     let responses = vec![
         ScriptedResponse {
             method: "HEAD",
@@ -153,12 +152,12 @@ async fn idle_verdict_waits_for_limiter_history_to_leave_the_window() {
     clock.advance(knob);
     assert!(
         daemon.choke.is_live() && !daemon.is_idle(knob),
-        "a hit inside the 300 s window holds the daemon past the knob"
+        "the 300 s window its report showed full holds the daemon past the knob"
     );
     clock.advance(Duration::from_secs(300));
     assert!(
         !daemon.choke.is_live() && daemon.is_idle(knob),
-        "the window passed on the clock: nothing left to keep"
+        "the window freed on the clock: nothing left to keep"
     );
     finish_harness_wire(dispatcher, &log_path, &requests);
 }

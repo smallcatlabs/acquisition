@@ -43,7 +43,7 @@ what fails if it breaks, and says where nothing does yet.
    *Pinned:* `acquisition-daemon/src/ratelimit/tests/spec.rs`,
    `pacing_table` (a lower reported count opens admission),
    `eta_counts_reported_hits_the_local_history_never_saw` and
-   `eta_keeps_local_hits_a_lower_reported_count_leaves_out`;
+   `eta_follows_a_lower_reported_count_down`;
    `acquisition-daemon/src/daemon/tests/harness.rs`,
    `assert_never_over_the_limit`.
 3. **Never retry through a Cloudflare block.** The job a block answers

@@ -1,15 +1,16 @@
-//! The limiter's spec (C33): the tables of headers and history against the
-//! wait they must produce, and the choke point's sends against a local
-//! server.
+//! The limiter's spec (C33): the tables of reports and the sends since
+//! against the wait they must produce, and the choke point's sends against
+//! a local server.
 //!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 
 // ---- the spec: test tables -------------------------------------------------
 //
-// Each row: a policy's headers as the server sent them, when counted
-// responses arrived (seconds before "now"), and the wait the limiter must
-// compute. Times are exact because the limiter's arithmetic is; the
-// tolerance only absorbs float rounding.
+// Each row: a policy's headers as the server sent them, when the counted
+// sends they answered were answered (seconds before "now"), the sends since
+// the last, and the wait the limiter must compute (C219, a lane's count).
+// Times are exact because the limiter's arithmetic is; the tolerance only
+// absorbs float rounding.
 
 use super::*;
 use crate::provider::Provider;
@@ -128,9 +129,13 @@ struct Row {
     name: &'static str,
     claims: &'static str,
     headers: &'static [(&'static str, &'static str)],
-    /// Seconds before now at which counted responses arrived, oldest
-    /// first. The headers above are taken to be from the last one.
-    history: &'static [f64],
+    /// Seconds before now at which counted sends were each handed off and
+    /// answered at once by the headers above, oldest first: the last one's
+    /// report is the lane's.
+    reports: &'static [f64],
+    /// The counted sends since, in handoff order: each ended that many
+    /// seconds before now with no report, or unanswered (`None`).
+    since: &'static [Option<f64>],
     expect_wait: f64,
 }
 
@@ -222,8 +227,8 @@ fn full_rate_headers(policy: &str, retry_after: Option<u64>) -> String {
     )
 }
 
-/// Replay a row: feed every history point as a counted response under
-/// the row's policy, then ask for the wait at "now".
+/// Replay a row's reports: a counted send handed off and answered at once
+/// by the row's headers at each instant, oldest first.
 fn run(
     limiter: &mut Limiter,
     endpoint: &str,
@@ -624,121 +629,172 @@ fn observe_and_wait_for_are_total_at_and_above_deadline_bounds() {
             PolicyParseError::OutOfRangeTriplet { .. }
         ))
     ));
-    assert_eq!(limiter.wait_for("/rejected", now), Duration::ZERO);
+    // A counted send whose report was refused, on a lane no report has
+    // reached: a minute (C219).
+    assert_eq!(limiter.wait_for("/rejected", now), UNREACHED_WAIT);
 }
 
-/// The pacing rows: a policy's headers and history against the wait.
+/// The pacing rows: a lane's report and its sends since against the wait
+/// (C219, a lane's count).
 fn pacing_rows() -> Vec<Row> {
     vec![
         Row {
             name: "unknown endpoint sends immediately",
             claims: "no headers seen yet — nothing to obey (HEAD-at-boot is a later step, N16)",
             headers: &[],
-            history: &[],
+            reports: &[],
+            since: &[],
             expect_wait: 0.0,
         },
         Row {
             name: "under both windows",
             claims: "N25 post-increment: 1 of 2 used → go",
             headers: with_state(CHAR_LIST, "1:10:0,1:300:0").leak(),
-            history: &[0.0],
+            reports: &[0.0],
+            since: &[],
             expect_wait: 0.0,
         },
         Row {
             name: "initial window saturated",
-            claims: "N25 lookback to the oldest counted hit (3s ago) + 10s period + 5s bucket (N12) + 1s (N13)",
+            claims: "C219: a window its report shows full is full until one period and 100 ms after the report came (3 s ago); no bucket pads it (N62)",
             headers: with_state(CHAR_LIST, "2:10:0,2:300:0").leak(),
-            history: &[3.0, 0.0],
-            expect_wait: 10.0 + 5.0 + 1.0 - 3.0,
+            reports: &[3.0],
+            since: &[],
+            expect_wait: 10.0 + 0.1 - 3.0,
         },
         Row {
             name: "sustained window saturated",
-            claims: "oldest of the last 5 (200s ago) + 300s + 60s bucket (N12, second window) + 1s",
+            claims: "the same of the second window: 300 s and 100 ms after the report (200 s ago)",
             headers: with_state(CHAR_LIST, "1:10:0,5:300:0").leak(),
-            history: &[200.0, 150.0, 100.0, 50.0, 0.0],
-            expect_wait: 300.0 + 60.0 + 1.0 - 200.0,
+            reports: &[200.0],
+            since: &[],
+            expect_wait: 300.0 + 0.1 - 200.0,
         },
         Row {
             name: "both windows saturated → the later one wins",
             claims: "max over saturated windows",
             headers: with_state(CHAR_LIST, "2:10:0,5:300:0").leak(),
-            history: &[200.0, 150.0, 100.0, 3.0, 0.0],
-            expect_wait: 300.0 + 60.0 + 1.0 - 200.0,
+            reports: &[3.0],
+            since: &[],
+            expect_wait: 300.0 + 0.1 - 3.0,
         },
         Row {
-            name: "Q4 danger case: stash-list sustained rule has a 60s period",
-            claims: "positional classification pads the second window with 60s, not 5s (Q4 hypothesis, N12); the old 75s cutoff would say 66s",
+            name: "stash-list's 60 s sustained window",
+            claims: "each window frees one period after the report, whatever its place in the rule (Q4's classification and its buckets are gone, N62)",
             headers: &[
                 ("x-rate-limit-policy", "stash-list-request-limit"),
                 ("x-rate-limit-rules", "Account"),
                 ("x-rate-limit-account", "10:15:60,30:60:300"),
                 ("x-rate-limit-account-state", "10:15:0,30:60:0"),
             ],
-            history: &[
-                29.0, 28.0, 27.0, 26.0, 25.0, 24.0, 23.0, 22.0, 21.0, 20.0, //
-                19.0, 18.0, 17.0, 16.0, 15.0, 14.0, 13.0, 12.0, 11.0, 10.0, //
-                9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0, 0.0,
+            reports: &[0.0],
+            since: &[],
+            expect_wait: 60.0 + 0.1,
+        },
+        Row {
+            name: "the token policy's one window",
+            claims: "N33's single-window token-request-limit pads nothing either: 30 s and 100 ms",
+            headers: &[
+                ("x-rate-limit-policy", "token-request-limit"),
+                ("x-rate-limit-rules", "Ip"),
+                ("x-rate-limit-ip", "60:30:30"),
+                ("x-rate-limit-ip-state", "60:30:0"),
             ],
-            // initial: oldest-of-10 (9s ago) + 15 + 5 + 1 = 12s; sustained: 29s ago + 60 + 60 + 1 = 92s
-            expect_wait: 60.0 + 60.0 + 1.0 - 29.0,
+            reports: &[0.0],
+            since: &[],
+            expect_wait: 30.0 + 0.1,
         },
         Row {
-            name: "server-side residue: saturated but history too short",
-            claims: "N24 counters persist across restarts; assume unseen hits just happened → last response + period + bucket + 1s",
+            name: "a full report of hits this daemon never sent",
+            claims: "N23/N24: counters persist across restarts and other tools share the account; everything a report counts had arrived by the time it came, so the window frees one period after it",
             headers: with_state(CHAR_LIST, "2:10:0,2:300:0").leak(),
-            history: &[0.0],
-            expect_wait: 10.0 + 5.0 + 1.0,
+            reports: &[0.0],
+            since: &[],
+            expect_wait: 10.0 + 0.1,
         },
         Row {
-            name: "shared account: server says 2/2, our in-window history has 1",
-            claims: "N23 rules are account-scoped — another tool's hit is in the count but not our history; the unknown hit is assumed recent, so the window frees from our known one: 0 + 10 + 5 + 1",
-            headers: with_state(CHAR_LIST, "2:10:0,2:300:0").leak(),
-            // Our older hit aged out of the 10s window long ago; the
-            // positional lookback would have landed on it and said "go".
-            history: &[303.0, 0.0],
-            expect_wait: 10.0 + 5.0 + 1.0,
-        },
-        Row {
-            name: "server says 1/2, our in-window history has 2",
-            claims: "invariant 2: admission reads the state the server last reported, in both directions — two of our hits sit in the 10s window (our own count would wait 10 + 5 + 1 - 3) and the server counts one → go",
+            name: "server says 1/2 after two of our sends",
+            claims: "invariant 2: a report replaces the lane's count, up or down — two sends 3 s and 0 s ago, and the last report counts one → go",
             headers: with_state(CHAR_LIST, "1:10:0,1:300:0").leak(),
-            history: &[3.0, 0.0],
+            reports: &[3.0, 0.0],
+            since: &[],
             expect_wait: 0.0,
         },
         Row {
-            name: "over-full window: more of our hits in it than its max",
-            claims: "N25: a send needs hits below max, so the window frees when all but max-1 have left it: the second-oldest of three (1s ago) + 10 + 5 + 1, not the oldest (#86's mutants run)",
+            name: "over-full window",
+            claims: "N25: a report over the max frees no sooner than a full one: one period after it came",
             headers: with_state(CHAR_LIST, "3:10:0,3:300:0").leak(),
-            history: &[2.0, 1.0, 0.0],
-            expect_wait: 10.0 + 5.0 + 1.0 - 1.0,
+            reports: &[1.0],
+            since: &[],
+            expect_wait: 10.0 + 0.1 - 1.0,
         },
         Row {
-            name: "a hit exactly one period old has left its window",
-            claims: "the window counts hits younger than its period: the older hit is 10 s old in a 10 s window, so the window frees from the newer one, 0 + 10 + 5 + 1, not 6 s from the older (#86's review)",
+            name: "the window frees at one period and 100 ms",
+            claims: "the instant the report is 10.1 s old the window is free (the tie, pinned)",
             headers: with_state(CHAR_LIST, "2:10:0,2:300:0").leak(),
-            history: &[10.0, 0.0],
-            expect_wait: 10.0 + 5.0 + 1.0,
+            reports: &[10.1],
+            since: &[],
+            expect_wait: 0.0,
+        },
+        Row {
+            name: "the window is full just before",
+            claims: "50 ms before, it is full for those 50 ms",
+            headers: with_state(CHAR_LIST, "2:10:0,2:300:0").leak(),
+            reports: &[10.05],
+            since: &[],
+            expect_wait: 0.05,
         },
         Row {
             name: "restriction active",
-            claims: "C216: the limiter paces by the count alone, the older hit leaving its window (10 + 5 + 1 - 5); what the restriction asks is a closure, the ladder's",
+            claims: "C216: the limiter paces by the count alone, from the report (10.1 - 5); what the restriction asks is a closure, the ladder's",
             headers: with_state(CHAR_LIST, "2:10:30,2:300:0").leak(),
-            history: &[5.0, 0.0],
-            expect_wait: 10.0 + 5.0 + 1.0 - 5.0,
+            reports: &[5.0],
+            since: &[],
+            expect_wait: 10.0 + 0.1 - 5.0,
         },
         Row {
             name: "N26 observed burst: 15 sends at 0.2s spacing on stash-request-limit",
-            claims: "N26: the long-wait send landed at history[max_hits-1] + period + bucket + buffer",
+            claims: "N26: the send after the one whose report filled the window waits one period after that report",
             headers: &[
                 ("x-rate-limit-policy", "stash-request-limit"),
                 ("x-rate-limit-rules", "Account"),
                 ("x-rate-limit-account", "15:10:60,30:300:300"),
                 ("x-rate-limit-account-state", "15:10:0,15:300:0"),
             ],
-            history: &[
+            reports: &[
                 2.8, 2.6, 2.4, 2.2, 2.0, 1.8, 1.6, 1.4, 1.2, 1.0, 0.8, 0.6, 0.4, 0.2, 0.0,
             ],
-            expect_wait: 10.0 + 5.0 + 1.0 - 2.8,
+            since: &[],
+            expect_wait: 10.0 + 0.1,
+        },
+        Row {
+            name: "a send since that brought no report fills the window",
+            claims: "C219: the report (1 of 2, 3 s ago) plus a send since that ended 1 s ago with none is full, and the send's end moves the report's time: 10.1 - 1",
+            headers: with_state(CHAR_LIST, "1:10:0,1:300:0").leak(),
+            reports: &[3.0],
+            since: &[Some(1.0)],
+            expect_wait: 10.0 + 0.1 - 1.0,
+        },
+        Row {
+            name: "once the window frees, only the unanswered count",
+            claims: "C219: the report (1 of 2, 20 s ago) plus one unanswered send is full by count, but past one period after the report only the one unanswered counts → go",
+            headers: with_state(CHAR_LIST, "1:10:0,1:300:0").leak(),
+            reports: &[20.0],
+            since: &[None],
+            expect_wait: 0.0,
+        },
+        Row {
+            name: "a window its unanswered sends fill",
+            claims: "C219: one unanswered send fills a window of one past its period, and only its answer frees it: ask again in a second",
+            headers: &[
+                ("x-rate-limit-policy", "one-a-minute"),
+                ("x-rate-limit-rules", "Account"),
+                ("x-rate-limit-account", "1:60:60"),
+                ("x-rate-limit-account-state", "0:60:0"),
+            ],
+            reports: &[90.0],
+            since: &[None],
+            expect_wait: 1.0,
         },
     ]
 }
@@ -748,7 +804,13 @@ fn pacing_table() {
     for row in pacing_rows() {
         let now = far_future();
         let mut limiter = Limiter::new();
-        run(&mut limiter, "/ep", row.headers, row.history, now);
+        run(&mut limiter, "/ep", row.headers, row.reports, now);
+        for since in row.since {
+            let id = limiter.hand_off("/ep", true);
+            if let Some(ago) = since {
+                limiter.end(id, now - Duration::from_secs_f64(*ago));
+            }
+        }
         let got = limiter.wait_for("/ep", now);
         assert_wait(
             &format!("{} [{}]", row.name, row.claims),
@@ -762,7 +824,7 @@ fn pacing_table() {
 fn n6_same_policy_name_shares_counters_across_endpoints() {
     let now = far_future();
     let mut l = Limiter::new();
-    let p = parse(&with_state(CHAR_LIST, "2:10:0,2:300:0"));
+    let p = parse(&with_state(CHAR_LIST, "1:10:0,1:300:0"));
     l.observe(
         "/character",
         p.clone(),
@@ -771,19 +833,21 @@ fn n6_same_policy_name_shares_counters_across_endpoints() {
         now - Duration::from_secs(4),
     )
     .unwrap();
-    l.observe("/character/pc", p, serde_json::Value::Null, true, now)
-        .unwrap();
-    // Both endpoints see the same two-event history: oldest 4s ago.
-    assert_wait(
-        "shared",
-        l.wait_for("/character", now),
-        10.0 + 5.0 + 1.0 - 4.0,
-    );
-    assert_wait(
-        "shared",
-        l.wait_for("/character/pc", now),
-        10.0 + 5.0 + 1.0 - 4.0,
-    );
+    l.observe(
+        "/character/pc",
+        p,
+        serde_json::Value::Null,
+        true,
+        now - Duration::from_secs(2),
+    )
+    .unwrap();
+    // One lane: a send on the first route that brought no report joins
+    // the count the second route's report holds, 1 of 2, and fills it
+    // from its end.
+    let lost = l.hand_off("/character", true);
+    l.end(lost, now);
+    assert_wait("shared", l.wait_for("/character", now), 10.0 + 0.1);
+    assert_wait("shared", l.wait_for("/character/pc", now), 10.0 + 0.1);
 }
 
 #[test]
@@ -811,21 +875,24 @@ fn n6_n7_different_policies_are_independent() {
 }
 
 #[test]
-fn n24_uncounted_responses_do_not_enter_history() {
+fn n24_an_uncounted_send_is_no_send_since() {
     let now = far_future();
     let mut l = Limiter::new();
-    let p = parse(&with_state(CHAR_LIST, "0:10:0,0:300:0"));
+    let p = parse(&with_state(CHAR_LIST, "1:10:0,1:300:0"));
     l.observe("/character", p, serde_json::Value::Null, false, now)
         .unwrap();
+    // A HEAD out, unanswered, on a window one send from full.
+    let _head = l.hand_off("/character", false);
     assert_eq!(l.statuses(now)[0].history_len, 0);
     assert_eq!(l.wait_for("/character", now), Duration::ZERO);
 }
 
 #[test]
-fn n23_shared_account_with_no_known_in_window_hits() {
-    // Our hits are all older than the window; a HEAD at `now` (N24:
-    // uncounted) reports the window saturated by someone else. Nothing
-    // we know explains the count → assume it all just happened.
+fn n23_a_heads_full_report_holds_the_window_whoever_filled_it() {
+    // Our sends are all older than the window; a HEAD at `now` (N24:
+    // uncounted) reports the window saturated by someone else. The report
+    // is the count, and everything it counts had arrived by the time it
+    // came → full until one period after it.
     let now = far_future();
     let mut l = Limiter::new();
     let p = parse(&with_state(CHAR_LIST, "2:10:0,2:300:0"));
@@ -847,15 +914,13 @@ fn n23_shared_account_with_no_known_in_window_hits() {
     .unwrap();
     l.observe("/character", p, serde_json::Value::Null, false, now)
         .unwrap();
-    assert_wait(
-        "all unknown",
-        l.wait_for("/character", now),
-        10.0 + 5.0 + 1.0,
-    );
+    assert_wait("all unknown", l.wait_for("/character", now), 10.0 + 0.1);
 }
 
+/// C219: the limiter is live while a lane's wait runs or a send is
+/// unanswered, and not past either, the idle verdict's one clause from it.
 #[test]
-fn is_live_while_history_is_inside_a_window() {
+fn c219_is_live_while_a_wait_runs_or_a_send_is_unanswered() {
     let now = far_future();
     let mut l = Limiter::new();
     assert!(!l.is_live(now));
@@ -867,10 +932,20 @@ fn is_live_while_history_is_inside_a_window() {
         now,
     )
     .unwrap();
-    assert!(l.is_live(now));
-    // Longest window is 300s: still live at +299s, not at +301s.
-    assert!(l.is_live(now + Duration::from_secs(299)));
-    assert!(!l.is_live(now + Duration::from_secs(301)));
+    assert!(!l.is_live(now), "a report under its limits holds nothing");
+    let send = l.hand_off("/character", true);
+    assert!(l.is_live(now), "a send unanswered");
+    l.end(send, now);
+    // It brought no report: 2 of 2 until 10.1 s after its end.
+    assert!(l.is_live(now + Duration::from_millis(10_099)));
+    assert!(!l.is_live(now + Duration::from_millis(10_100)));
+
+    // A lane no report has reached holds a minute after a counted send
+    // that brought none.
+    let unreached = l.hand_off("/league", true);
+    l.end(unreached, now);
+    assert!(l.is_live(now + UNREACHED_WAIT - Duration::from_millis(1)));
+    assert!(!l.is_live(now + UNREACHED_WAIT));
 }
 
 #[test]
@@ -898,11 +973,53 @@ fn n9_new_definition_replaces_old() {
     assert_eq!(l.wait_for("/character", now), Duration::ZERO);
 }
 
+/// N9: a report of a new shape replaces the held one, and the sends since
+/// stay: they are still on GGG's counter.
+#[test]
+fn n9_a_new_shape_replaces_the_report_and_keeps_the_sends_since() {
+    let now = far_future();
+    let mut l = Limiter::new();
+    l.observe(
+        "/character",
+        parse(&with_state(CHAR_LIST, "1:10:0,1:300:0")),
+        serde_json::Value::Null,
+        true,
+        now - Duration::from_secs(2),
+    )
+    .unwrap();
+    // A send handed off, then a HEAD whose report has a 20 s window: the
+    // send was unanswered when the HEAD started, so the HEAD's report may
+    // not count it.
+    let send = l.hand_off("/character", true);
+    l.observe(
+        "/character",
+        parse(&[
+            ("x-rate-limit-policy", "character-list-request-limit"),
+            ("x-rate-limit-rules", "Account"),
+            ("x-rate-limit-account", "2:20:90,8:300:600"),
+            ("x-rate-limit-account-state", "1:20:0,1:300:0"),
+        ]),
+        serde_json::Value::Null,
+        false,
+        now - Duration::from_secs(1),
+    )
+    .unwrap();
+    assert_eq!(l.statuses(now)[0].history_len, 1, "the send since stays");
+    l.end(send, now);
+    assert_wait(
+        "1 reported + 1 since fills the new 20 s window from the send's end",
+        l.wait_for("/character", now),
+        20.0 + 0.1,
+    );
+}
+
+/// C219 run forward: each simulated send starts when the lane allows and
+/// is answered at once by a report of the count it makes.
 #[test]
 fn eta_simulates_the_pacing_rule_forward() {
     let now = far_future();
     let mut l = Limiter::new();
-    // 2 per 10s, both used: this instant and 4s ago.
+    // 2 per 10s and 5 per 300s; the last report, at this instant, 2 and 2.
     run(
         &mut l,
         "/character",
@@ -910,76 +1027,40 @@ fn eta_simulates_the_pacing_rule_forward() {
         &[4.0, 0.0],
         now,
     );
-    // Head of queue: 10 + 5 + 1 - 4 = 12s.
-    assert_wait("head", l.eta_for("/character", 0, now), 12.0);
-    // One ahead: the head lands at +12s. By then the hit at `now` is
-    // 12s old — already outside the 10s window (the bucket padding is
-    // what creates that slack) — so only the head's own hit counts and
-    // the next request goes out right behind it.
-    assert_wait("one ahead", l.eta_for("/character", 1, now), 12.0);
-    // Two ahead: two hits at +12 fill the window → +12 + 10 + 5 + 1 = 28s.
-    assert_wait("two ahead", l.eta_for("/character", 2, now), 28.0);
+    // Head of queue: one period and 100 ms after the report.
+    assert_wait("head", l.eta_for("/character", 0, now), 10.1);
+    // One ahead: the head's report counts 1 of 2 (the full window freed,
+    // and nothing is unanswered) and 3 of 5: the next goes behind it.
+    assert_wait("one ahead", l.eta_for("/character", 1, now), 10.1);
+    // Two ahead: 2 of 2 again, a period after the second's report.
+    assert_wait("two ahead", l.eta_for("/character", 2, now), 20.2);
+    // Three ahead: the 300 s window is 5 of 5 at 20.2.
+    assert_wait("three ahead", l.eta_for("/character", 3, now), 320.3);
 }
 
-#[test]
-fn eta_uses_policy_aware_bucket_selection() {
-    let now = far_future();
-    let token_headers = [
-        ("x-rate-limit-policy", "token-request-limit"),
-        ("x-rate-limit-rules", "Ip"),
-        ("x-rate-limit-ip", "60:30:30"),
-        ("x-rate-limit-ip-state", "1:30:0"),
-    ];
-    let generic_headers = [
-        ("x-rate-limit-policy", "generic-single-window"),
-        ("x-rate-limit-rules", "Ip"),
-        ("x-rate-limit-ip", "60:30:30"),
-        ("x-rate-limit-ip-state", "1:30:0"),
-    ];
-
-    let mut limiter = Limiter::new();
-    run(&mut limiter, "oauth-token", &token_headers, &[0.0], now);
-    assert_wait(
-        "N33 token ETA uses the conservative 60s bucket",
-        limiter.eta_for("oauth-token", 59, now),
-        30.0 + 60.0 + 1.0,
-    );
-
-    let mut limiter = Limiter::new();
-    run(&mut limiter, "/generic", &generic_headers, &[0.0], now);
-    assert_wait(
-        "non-token single-window ETA keeps the generic 5s bucket",
-        limiter.eta_for("/generic", 59, now),
-        30.0 + 5.0 + 1.0,
-    );
-}
-
-/// Reported hits the local history never saw — a restart probe reads
-/// counters this daemon didn't produce (N24), and other tools share
-/// the account's windows (N23) — must pace the forward simulation
-/// too, not only the head-of-queue wait. Breaker: drop the deficit
-/// seeding in `eta_for` and "one ahead" reads 0.
+/// Reported hits this daemon never sent — a restart probe reads counters
+/// this daemon didn't produce (N24), and other tools share the account's
+/// windows (N23) — pace the forward simulation too, not only the
+/// head-of-queue wait. Breaker: simulate the sends alone, from a count
+/// of zero, and "one ahead" reads 0.
 #[test]
 fn eta_counts_reported_hits_the_local_history_never_saw() {
     let now = far_future();
     let mut l = Limiter::new();
-    // A probe teaches 1-of-2 used in the 10s window; history is empty.
-    l.observe_probe(
+    // A probe teaches 1-of-2 used in the 10s window; nothing was sent.
+    l.probe(
         "/character",
         Ok(parse(&with_state(CHAR_LIST, "1:10:0,1:300:0")).unwrap()),
         serde_json::Value::Null,
         now,
     );
     assert_wait("head goes now", l.eta_for("/character", 0, now), 0.0);
-    // The second request meets a window holding the probe-reported
-    // hit plus the head's own: 10 + 5 + 1 = 16s, never 0.
-    assert_wait("one ahead", l.eta_for("/character", 1, now), 16.0);
-    // The deficit rides as a count, never materialized entries: a
-    // reported 299-of-300 must not truncate at the 256-entry history
-    // cap (pre-fix the second request read "free"), and a
-    // pathological u32 count must neither loop nor stall. Single
-    // 300-per-60s window, 299 used, empty history: the head goes now
-    // and the second request waits 60 + 5 + 1.
+    // The head's report counts the probe-reported hit and its own: 2 of
+    // 2, so the second waits one period after it, never 0.
+    assert_wait("one ahead", l.eta_for("/character", 1, now), 10.1);
+    // A count, never sends materialized: 299 of 300 and a u32 near its
+    // end each fill the window with the head's own send, and neither
+    // loops nor stalls.
     let mut l = Limiter::new();
     let big = [
         ("x-rate-limit-policy", "big-window"),
@@ -987,14 +1068,14 @@ fn eta_counts_reported_hits_the_local_history_never_saw() {
         ("x-rate-limit-account", "300:60:60"),
         ("x-rate-limit-account-state", "299:60:0"),
     ];
-    l.observe_probe(
+    l.probe(
         "/big",
         Ok(parse(&big).unwrap()),
         serde_json::Value::Null,
         now,
     );
     assert_wait("head under 299/300", l.eta_for("/big", 0, now), 0.0);
-    assert_wait("second under 299/300", l.eta_for("/big", 1, now), 66.0);
+    assert_wait("second under 299/300", l.eta_for("/big", 1, now), 60.1);
     let mut l = Limiter::new();
     let absurd = [
         ("x-rate-limit-policy", "absurd-window"),
@@ -1002,7 +1083,7 @@ fn eta_counts_reported_hits_the_local_history_never_saw() {
         ("x-rate-limit-account", "4000000000:60:60"),
         ("x-rate-limit-account-state", "3999999999:60:0"),
     ];
-    l.observe_probe(
+    l.probe(
         "/absurd",
         Ok(parse(&absurd).unwrap()),
         serde_json::Value::Null,
@@ -1016,22 +1097,22 @@ fn eta_counts_reported_hits_the_local_history_never_saw() {
     assert_wait(
         "second under an absurd count",
         l.eta_for("/absurd", 1, now),
-        66.0,
+        60.1,
     );
 }
 
-/// The mirror of the test above: the server reports fewer hits than the
-/// local history holds. Admission follows the report (invariant 2: the
-/// head goes now, as `pacing_table`'s lower-count row has it), and the
-/// forward simulation still counts every local hit, so it never predicts
-/// a send below the daemon's own count. Breaker: count the reported hits
-/// alone in `simulate` and "one ahead" reads 0.
+/// The mirror of the test above: the server reports fewer hits than this
+/// daemon has sent. A report replaces the lane's count, up or down
+/// (invariant 2), in the forward simulation as in admission: the head
+/// goes now, as `pacing_table`'s lower-count row has it, and so does the
+/// one behind it. Breaker: count the sends before the report again, and
+/// "one ahead" waits.
 #[test]
-fn eta_keeps_local_hits_a_lower_reported_count_leaves_out() {
+fn eta_follows_a_lower_reported_count_down() {
     let now = far_future();
     let mut l = Limiter::new();
-    // 3 per 10s. Our three hits are 2s, 1s and 0s old, and the server
-    // reports 1 of 3.
+    // 3 per 10s. Our three sends were answered 2s, 1s and 0s ago, and the
+    // last report counts 1 of 3.
     let headers = [
         ("x-rate-limit-policy", "lower-count-window"),
         ("x-rate-limit-rules", "Account"),
@@ -1045,21 +1126,18 @@ fn eta_keeps_local_hits_a_lower_reported_count_leaves_out() {
         0.0,
     );
     assert_wait("head goes now", l.eta_for("/lower", 0, now), 0.0);
-    // The head's send joins our three: four in a window of three, which
-    // frees when all but two have left it, from the hit 1s ago:
-    // 10 + 5 + 1 - 1. By the reported count it would be two in the
-    // window, and no wait.
-    assert_wait("one ahead", l.eta_for("/lower", 1, now), 15.0);
+    // The head's report counts 2 of 3, and the next goes behind it.
+    assert_wait("one ahead", l.eta_for("/lower", 1, now), 0.0);
+    // Its report counts 3 of 3: one period after it.
+    assert_wait("two ahead", l.eta_for("/lower", 2, now), 10.1);
 }
 
-/// `etas_for` is `eta_for` at every queue position, and forgetting
-/// simulated sends older than the longest window changes no estimate:
-/// held to the simulation that keeps every send, over queues long
-/// enough for the windows to slide many times, under a two-window
-/// policy with local history, a seeded deficit, the token policy's
-/// single window and a 299-of-300 window.
+/// `etas_for` is `eta_for` at every queue position, over queues long
+/// enough for the windows to fill and free many times, under a two-window
+/// policy, one a probe taught, the token policy's single window and a
+/// 299-of-300 window.
 #[test]
-fn etas_for_every_position_match_the_simulation_that_keeps_every_send() {
+fn etas_for_is_eta_for_at_every_position() {
     let now = far_future();
     let mut cases: Vec<(Limiter, &str)> = Vec::new();
 
@@ -1074,7 +1152,7 @@ fn etas_for_every_position_match_the_simulation_that_keeps_every_send() {
     cases.push((l, "/character"));
 
     let mut l = Limiter::new();
-    l.observe_probe(
+    l.probe(
         "/character",
         Ok(parse(&with_state(CHAR_LIST, "1:10:0,4:300:0")).unwrap()),
         serde_json::Value::Null,
@@ -1099,7 +1177,7 @@ fn etas_for_every_position_match_the_simulation_that_keeps_every_send() {
         ("x-rate-limit-account", "300:60:60"),
         ("x-rate-limit-account-state", "299:60:0"),
     ];
-    l.observe_probe(
+    l.probe(
         "/big",
         Ok(parse(&big).unwrap()),
         serde_json::Value::Null,
@@ -1109,11 +1187,6 @@ fn etas_for_every_position_match_the_simulation_that_keeps_every_send() {
 
     for (l, endpoint) in &cases {
         let etas = l.etas_for(endpoint, 700, now);
-        assert_eq!(
-            etas,
-            l.etas_for_keeping_every_send(endpoint, 700, now),
-            "{endpoint}"
-        );
         for k in [0, 1, 2, 57, 299, 300, 699] {
             assert_eq!(
                 etas[k],
@@ -1121,6 +1194,7 @@ fn etas_for_every_position_match_the_simulation_that_keeps_every_send() {
                 "{endpoint} at {k}"
             );
         }
+        assert_eq!(etas[0], l.wait_for(endpoint, now), "{endpoint}");
         assert!(etas.windows(2).all(|w| w[0] <= w[1]), "{endpoint}");
         assert!(etas[699] > etas[0], "{endpoint}: {:?}", etas[699]);
     }
@@ -1200,8 +1274,8 @@ fn fuzz_policy(rng: &mut SplitMix, name: &str) -> Policy {
 }
 
 /// The same policy under its name with new reported state and limits:
-/// a dynamic change within its shape (history kept, N9), or with one
-/// period moved, a new shape (history discarded).
+/// a dynamic change within its shape, or with one period moved, a new
+/// shape (N9: either replaces the report, and the sends since stay).
 fn fuzz_rekey(rng: &mut SplitMix, policy: &Policy) -> Policy {
     let mut next = policy.clone();
     let reshape = rng.chance(30);
@@ -1218,17 +1292,17 @@ fn fuzz_rekey(rng: &mut SplitMix, policy: &Policy) -> Policy {
     next
 }
 
-/// `etas_for`'s stale-send drop held to the simulation that keeps every
-/// send, over limiter states drawn from a fixed seed: one or two rules,
-/// one to three windows, periods 0 to 1800 s and max hits including 0,
-/// reported hits and active restrictions, the token policy's name,
-/// counted history out of order and some of it after `now`, rekeys of
-/// the policy under its name mid-history, 429s, uncounted probes
-/// and lost sends. The four hand-picked states above passed a drop made
-/// 3% too eager; this fuzz fails it (the independent check of the linear
-/// `List`, attack 3).
+/// C219's events in orders drawn from a fixed seed, held to what the
+/// listing's one pass promises: over one or two rules of one to three
+/// windows, periods 0 to 1800 s and max hits including 0, reported hits
+/// and active restrictions, sends handed off and answered out of order
+/// and at instants out of order, reports of older requests, new
+/// definitions of the policy under its name, 429s, HEADs, sends that end
+/// with no report and sends left unanswered, the limiter neither panics
+/// nor stalls, its head ETA is its wait, and `etas_for` is `eta_for` at
+/// every position, never falling.
 #[test]
-fn etas_for_match_the_simulation_that_keeps_every_send_over_fuzzed_states() {
+fn etas_for_is_eta_for_over_fuzzed_event_orders() {
     const STATES: usize = 1_000;
     const POSITIONS: usize = 160;
     let now = far_future();
@@ -1249,7 +1323,7 @@ fn etas_for_match_the_simulation_that_keeps_every_send_over_fuzzed_states() {
         };
         let first = at(&mut rng);
         if rng.chance(30) {
-            limiter.observe_probe(endpoint, Ok(policy.clone()), serde_json::Value::Null, first);
+            limiter.probe(endpoint, Ok(policy.clone()), serde_json::Value::Null, first);
         } else {
             let _ = limiter.observe(
                 endpoint,
@@ -1259,33 +1333,33 @@ fn etas_for_match_the_simulation_that_keeps_every_send_over_fuzzed_states() {
                 first,
             );
         }
+        // Sends handed off and not yet answered, answered in any order.
+        let mut out: Vec<SendId> = Vec::new();
         for _ in 0..rng.upto(40) {
             let when = at(&mut rng);
             match rng.upto(9) {
-                0 => {
-                    policy = fuzz_rekey(&mut rng, &policy);
-                    let _ = limiter.observe(
+                0 => policy = fuzz_rekey(&mut rng, &policy),
+                1 | 2 => out.push(limiter.hand_off(endpoint, !rng.chance(20))),
+                3 if !out.is_empty() => {
+                    // An answer with no report: the exchange ends.
+                    let id = out.remove(rng.upto(out.len() as u64 - 1) as usize);
+                    limiter.end(id, when);
+                }
+                4 if !out.is_empty() => {
+                    // A 429 or a 2xx with a report, then its end.
+                    let id = out.remove(rng.upto(out.len() as u64 - 1) as usize);
+                    let status = if rng.chance(30) { 429 } else { 200 };
+                    let _ = limiter.heard(
+                        id,
                         endpoint,
                         Ok(policy.clone()),
                         serde_json::Value::Null,
-                        true,
+                        status,
                         when,
                     );
+                    limiter.end(id, at(&mut rng));
                 }
-                1 => limiter.note_lost_send(endpoint, when),
-                2 => {
-                    let _ = limiter.observe_landed(
-                        endpoint,
-                        LandedObservation {
-                            policy: Ok(policy.clone()),
-                            raw: serde_json::Value::Null,
-                            counted: true,
-                            status: 429,
-                            now: when,
-                        },
-                    );
-                }
-                3 => {
+                5 => {
                     let _ = limiter.observe(
                         endpoint,
                         Ok(policy.clone()),
@@ -1307,8 +1381,12 @@ fn etas_for_match_the_simulation_that_keeps_every_send_over_fuzzed_states() {
         }
         let etas = limiter.etas_for(endpoint, POSITIONS, now);
         assert_eq!(
-            etas,
-            limiter.etas_for_keeping_every_send(endpoint, POSITIONS, now),
+            etas[0],
+            limiter.wait_for(endpoint, now),
+            "state {case}: {policy:?}"
+        );
+        assert!(
+            etas.windows(2).all(|w| w[0] <= w[1]),
             "state {case}: {policy:?}"
         );
         for k in [0, 1, 7, 99, POSITIONS - 1] {
@@ -1318,6 +1396,7 @@ fn etas_for_match_the_simulation_that_keeps_every_send_over_fuzzed_states() {
                 "state {case} at {k}: {policy:?}"
             );
         }
+        let _ = (limiter.statuses(now), limiter.is_live(now));
     }
 }
 
@@ -1328,7 +1407,7 @@ fn probes_teach_without_counting_and_degrade_on_n20_shapes() {
     assert_eq!(l.endpoint_state("/character", now), EndpointState::Unknown);
 
     // A good probe: policy learned, nothing counted, state respected.
-    l.observe_probe(
+    l.probe(
         "/character",
         parse(&with_state(CHAR_LIST, "2:10:0,2:300:0")).map_err(|error| error.to_string()),
         serde_json::Value::Null,
@@ -1339,12 +1418,13 @@ fn probes_teach_without_counting_and_degrade_on_n20_shapes() {
         EndpointState::Policy("character-list-request-limit".into())
     );
     assert_eq!(l.statuses(now)[0].history_len, 0);
-    // Server says 2/2 from hits we never made → assume recent → 16s.
-    assert_wait("residue via probe", l.wait_for("/character", now), 16.0);
+    // Server says 2/2 from hits we never made: full until one period
+    // after the report.
+    assert_wait("residue via probe", l.wait_for("/character", now), 10.1);
 
     // N20 shapes: 2xx but no policy header, or (the Dec-2023 regression)
     // a policy name with no rule definitions → degraded for the cooldown.
-    l.observe_probe(
+    l.probe(
         "/stash",
         parse(&[]).map_err(|error| error.to_string()),
         serde_json::Value::Null,
@@ -1354,7 +1434,7 @@ fn probes_teach_without_counting_and_degrade_on_n20_shapes() {
         l.endpoint_state("/stash", now),
         EndpointState::Degraded { .. }
     ));
-    l.observe_probe(
+    l.probe(
         "/stash/x",
         parse(&[("x-rate-limit-policy", "stash-request-limit")]).map_err(|error| error.to_string()),
         serde_json::Value::Null,
@@ -1371,7 +1451,7 @@ fn probes_teach_without_counting_and_degrade_on_n20_shapes() {
     );
 
     // Transport/HTTP failure degrades too; login clears it.
-    l.observe_probe(
+    l.probe(
         "/fetch",
         Err("HEAD returned 401".into()),
         serde_json::Value::Null,
@@ -1389,22 +1469,15 @@ fn probes_teach_without_counting_and_degrade_on_n20_shapes() {
     );
 }
 
-/// Non-Full headers cannot update the policy definition; the counted
-/// send behind them is assumed counted, so every window's predicted
-/// hits advance by exactly one.
-fn assert_policy_unchanged_but_one_hit_assumed(after: &Policy, before: &Policy) {
-    assert_eq!(after.name, before.name);
-    assert_eq!(after.rules.len(), before.rules.len());
-    for (a, b) in after.rules.iter().zip(&before.rules) {
-        assert_eq!(a.name, b.name);
-        assert_eq!(a.limits, b.limits, "non-Full headers cannot update policy");
-        assert_eq!(a.state.len(), b.state.len());
-        for (wa, wb) in a.state.iter().zip(&b.state) {
-            assert_eq!(wa.hits, wb.hits + 1, "one assumed hit per window");
-            assert_eq!(wa.period_secs, wb.period_secs);
-            assert_eq!(wa.restricted_secs, wb.restricted_secs);
-        }
-    }
+/// Non-Full headers cannot update the policy definition: the report is
+/// kept as it was, and the counted send behind them is one of its sends
+/// since (C219).
+fn assert_report_kept_and_the_send_counted(state: &PolicyState, before: &Policy, since: usize) {
+    assert_eq!(
+        state.policy, *before,
+        "non-Full headers cannot update the report"
+    );
+    assert_eq!(state.since.len(), since, "the send stays counted");
 }
 
 #[test]
@@ -1437,133 +1510,189 @@ fn malformed_observation_never_erases_a_known_policy() {
         state.raw, raw,
         "non-Full headers cannot replace observation"
     );
-    assert_eq!(state.history.len(), 2);
-    // The definition is untouched; the prediction advances by the one
-    // hit the server may have counted (N35's 503).
-    assert_policy_unchanged_but_one_hit_assumed(&state.policy, &original);
+    // The definition is untouched; the send the server may have counted
+    // (N35's 503) is counted.
+    assert_report_kept_and_the_send_counted(state, &original, 1);
 
     let result = l.observe("/token", parse(&[]), serde_json::Value::Null, true, now);
     assert!(matches!(result, Err(PolicyObservationError::Parse(_))));
     assert_eq!(l.endpoint_state("/token", now), EndpointState::Unknown);
 }
 
+/// #474's row (C219): a counted send whose report names another policy
+/// than its route's. The route moves to the named policy's lane, whose
+/// report it is, and its next send waits by that lane; the send stays
+/// counted on the lane it started on, as one with no report there, so
+/// that lane's other routes wait one period after its end. The log's
+/// reason is still the mismatch.
 #[test]
-fn mismatched_steady_state_observation_preserves_policy_and_topology() {
+fn c219_a_report_naming_another_policy_moves_its_route_and_counts_the_send_where_it_started() {
     let now = far_future();
     let mut limiter = Limiter::new();
-    limiter
-        .observe(
-            "/character",
-            parse(&with_state(CHAR_LIST, "1:10:0,1:300:0")),
-            serde_json::json!({ "source": "established" }),
-            true,
-            now - Duration::from_secs(1),
-        )
-        .unwrap();
-    let original = limiter
-        .policies
-        .get("character-list-request-limit")
-        .unwrap()
-        .policy
-        .clone();
-
+    for route in ["/character", "/character/pc"] {
+        limiter
+            .observe(
+                route,
+                parse(&[
+                    ("x-rate-limit-policy", "character-list-request-limit"),
+                    ("x-rate-limit-rules", "Account"),
+                    ("x-rate-limit-account", "2:10:60,5:300:300"),
+                    ("x-rate-limit-account-state", "1:10:0,1:300:0"),
+                ]),
+                serde_json::json!({ "source": "established" }),
+                true,
+                now - Duration::from_secs(2),
+            )
+            .unwrap();
+    }
     let mismatch = parse(&[
         ("x-rate-limit-policy", "renamed-policy"),
         ("x-rate-limit-rules", "Account"),
         ("x-rate-limit-account", "2:10:60,5:300:300"),
-        ("x-rate-limit-account-state", "2:10:0,2:300:0"),
+        ("x-rate-limit-account-state", "1:10:0,1:300:0"),
     ]);
+    let send = limiter.hand_off("/character", true);
     assert!(matches!(
-        limiter.observe(
+        limiter.heard(
+            send,
             "/character",
             mismatch,
             serde_json::json!({ "source": "mismatch" }),
-            true,
-            now,
+            200,
+            now - Duration::from_secs(1),
         ),
         Err(PolicyObservationError::PolicyMismatch { .. })
     ));
+    limiter.end(send, now);
 
     assert_eq!(
         limiter.endpoint_state("/character", now),
-        EndpointState::Policy("character-list-request-limit".into())
+        EndpointState::Policy("renamed-policy".into()),
+        "the route moved to the lane its report names"
     );
-    assert_eq!(limiter.policies.len(), 1);
-    let state = limiter
+    assert_eq!(
+        limiter.wait_for("/character", now),
+        Duration::ZERO,
+        "its next send waits by that lane: 1 of 2"
+    );
+    let old = limiter
         .policies
         .get("character-list-request-limit")
         .unwrap();
-    assert_eq!(state.policy, original);
-    assert_eq!(state.raw, serde_json::json!({ "source": "established" }));
-    assert_eq!(
-        state.history.len(),
-        2,
-        "the landed response was still counted"
+    assert_eq!(old.raw, serde_json::json!({ "source": "established" }));
+    assert_wait(
+        "the lane it started on counts it from its end: 2 of 2",
+        limiter.wait_for("/character/pc", now),
+        10.0 + 0.1,
     );
 }
 
+/// #504's first sequence (`audits/lanes-2026-12/main-limiter-f1.diff`),
+/// under C219 (a lane's count): an own hit answered at 5001 ms, fourteen
+/// foreign hits at 10000 ms the daemon never sees, and a second GET at
+/// 15000 ms whose report counts 15 of 15. The window is the report's,
+/// full until a period and the margin after it came, never anchored on
+/// the earlier own hit: refused at 25099 ms, admitted at 25100 ms.
 #[test]
-fn policy_shape_changes_clear_history_but_value_changes_retain_it() {
-    let now = far_future();
-    let mut limiter = Limiter::new();
-    limiter
-        .observe(
-            "/character",
-            parse(&with_state(CHAR_LIST, "1:10:0,1:300:0")),
-            serde_json::Value::Null,
-            true,
-            now - Duration::from_secs(2),
-        )
-        .unwrap();
-
-    // Same ordered rule names and periods: N9's dynamic values replace
-    // the definition without throwing away compatible hit history.
-    limiter
-        .observe(
-            "/character",
-            parse(&[
-                ("x-rate-limit-policy", "character-list-request-limit"),
-                ("x-rate-limit-rules", "Account"),
-                ("x-rate-limit-account", "4:10:90,8:300:600"),
-                ("x-rate-limit-account-state", "2:10:0,2:300:0"),
-            ]),
-            serde_json::Value::Null,
-            true,
-            now - Duration::from_secs(1),
-        )
-        .unwrap();
-    assert_eq!(limiter.statuses(now)[0].history_len, 2);
-
-    // A period change identifies a different counter shape. The just-
-    // landed event was admitted under the old shape too, so none of the
-    // old history is carried into the replacement.
-    limiter
-        .observe(
-            "/character",
-            parse(&[
-                ("x-rate-limit-policy", "character-list-request-limit"),
-                ("x-rate-limit-rules", "Account"),
-                ("x-rate-limit-account", "4:20:90,8:300:600"),
-                ("x-rate-limit-account-state", "1:20:0,1:300:0"),
-            ]),
-            serde_json::Value::Null,
-            true,
-            now,
-        )
-        .unwrap();
-    assert_eq!(limiter.statuses(now)[0].history_len, 0);
-
-    let account_only = parse(&with_state(CHAR_LIST, "1:10:0,1:300:0")).unwrap();
-    let account_and_ip = parse(&[
-        ("x-rate-limit-policy", "character-list-request-limit"),
-        ("x-rate-limit-rules", "Account,Ip"),
-        ("x-rate-limit-account", "2:10:60,5:300:300"),
-        ("x-rate-limit-account-state", "1:10:0,1:300:0"),
-        ("x-rate-limit-ip", "4:10:60,10:300:300"),
-        ("x-rate-limit-ip-state", "1:10:0,1:300:0"),
-    ])
+fn c219_a_full_report_holds_its_window_from_when_it_came() {
+    let t0 = far_future();
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    let stash = |state: &'static str| {
+        parse(&[
+            ("x-rate-limit-policy", "stash-request-limit"),
+            ("x-rate-limit-rules", "Account"),
+            ("x-rate-limit-account", "15:10:60,30:300:300"),
+            ("x-rate-limit-account-state", state),
+        ])
+    };
+    let mut l = Limiter::new();
+    l.probe(
+        "/stash",
+        Ok(stash("0:10:0,0:300:0").unwrap()),
+        serde_json::Value::Null,
+        at(0),
+    );
+    // The GET handed off at 4999 ms, its report at 5001 ms.
+    assert_eq!(l.wait_for("/stash", at(4999)), Duration::ZERO);
+    let first = l.hand_off("/stash", true);
+    l.heard(
+        first,
+        "/stash",
+        stash("1:10:0,1:300:0"),
+        serde_json::Value::Null,
+        200,
+        at(5001),
+    )
     .unwrap();
-    assert!(!account_only.has_same_shape(&account_and_ip));
+    l.end(first, at(5001));
+    assert_eq!(l.wait_for("/stash", at(15000)), Duration::ZERO);
+    let second = l.hand_off("/stash", true);
+    l.heard(
+        second,
+        "/stash",
+        stash("15:10:0,16:300:0"),
+        serde_json::Value::Null,
+        200,
+        at(15000),
+    )
+    .unwrap();
+    l.end(second, at(15000));
+    assert!(l.wait_for("/stash", at(25099)) > Duration::ZERO);
+    assert_eq!(l.wait_for("/stash", at(25100)), Duration::ZERO);
+    assert_eq!(
+        l.eta_for("/stash", 0, at(15000)),
+        Duration::from_millis(10_100)
+    );
+}
+
+/// #504's second sequence under C219, on a 2:10 window: a counted GET
+/// handed off at 200 ms and cut at its deadline ends there, a send
+/// since the probe's report, 1 of 2. The next GET goes at 65137 ms, one
+/// foreign hit before it, and its report counts 2 of 2: that report
+/// replaces the count, the lost send in it, and holds the window from
+/// when it came: refused at 75236 ms, admitted at 75237 ms. With the
+/// foreign hit at 68000 ms and the GET at 69000 ms: 79100 ms.
+#[test]
+fn c219_a_lost_send_ends_at_its_cut_and_the_next_report_replaces_the_count() {
+    let t0 = far_future();
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    let syn = |state: &'static str| {
+        parse(&[
+            ("x-rate-limit-policy", "syn-2-10"),
+            ("x-rate-limit-rules", "Account"),
+            ("x-rate-limit-account", "2:10:60"),
+            ("x-rate-limit-account-state", state),
+        ])
+    };
+    for (sent, admitted) in [(65137, 75237), (69000, 79100)] {
+        let mut l = Limiter::new();
+        l.probe(
+            "/syn",
+            Ok(syn("0:10:0").unwrap()),
+            serde_json::Value::Null,
+            at(0),
+        );
+        assert_eq!(l.wait_for("/syn", at(200)), Duration::ZERO);
+        let lost = l.hand_off("/syn", true);
+        l.end(lost, at(200) + REQUEST_TIMEOUT);
+        assert_eq!(l.wait_for("/syn", at(sent)), Duration::ZERO, "{sent}");
+        let next = l.hand_off("/syn", true);
+        l.heard(
+            next,
+            "/syn",
+            syn("2:10:0"),
+            serde_json::Value::Null,
+            200,
+            at(sent),
+        )
+        .unwrap();
+        l.end(next, at(sent));
+        assert!(
+            l.wait_for("/syn", at(admitted - 1)) > Duration::ZERO,
+            "{sent}"
+        );
+        assert_eq!(l.wait_for("/syn", at(admitted)), Duration::ZERO, "{sent}");
+    }
 }
 
 #[test]
@@ -1612,15 +1741,13 @@ fn retryable_429_records_before_classification_despite_bad_policy() {
         .clone();
     let retry_after = retry(Some("2"));
 
-    let observation = limiter.observe_landed(
+    let observation = limiter.landed(
         "/character",
-        LandedObservation {
-            policy: parse(&[]),
-            raw: serde_json::json!({ "source": "malformed-429" }),
-            counted: true,
-            status: 429,
-            now,
-        },
+        parse(&[]),
+        serde_json::json!({ "source": "malformed-429" }),
+        true,
+        429,
+        now,
     );
     // C129: GGG's 429 whose rate headers are unusable is still GGG's and
     // stays retryable; one with no `X-Rate-Limit-Policy` at all (this
@@ -1659,31 +1786,29 @@ fn retryable_429_records_before_classification_despite_bad_policy() {
         .policies
         .get("character-list-request-limit")
         .unwrap();
-    assert_eq!(state.history.len(), 2, "the counted 429 is retained");
     assert_eq!(limiter.violation_count(), 1);
-    assert_policy_unchanged_but_one_hit_assumed(&state.policy, &original);
+    assert_report_kept_and_the_send_counted(state, &original, 1);
     assert_eq!(
         state.raw, raw,
         "non-Full headers cannot replace observation"
     );
 }
 
-/// An unknown route's 429 with unusable rate headers teaches it nothing
-/// and the limiter holds it for nothing: the closure that 429 makes is
-/// the ladder's (C216).
+/// An unknown route's 429 with unusable rate headers teaches it nothing.
+/// What it asks is its closure's, the ladder's (C216); the limiter holds
+/// the route, a lane no report has reached, a minute after the send's end
+/// (C219).
 #[test]
-fn a_429_with_bad_policy_headers_leaves_an_unknown_route_unheld() {
+fn a_429_with_bad_policy_headers_teaches_an_unknown_route_nothing_and_holds_it_a_minute() {
     let now = far_future();
     let mut limiter = Limiter::new();
-    let observation = limiter.observe_landed(
+    let observation = limiter.landed(
         "oauth-token",
-        LandedObservation {
-            policy: parse(&[]),
-            raw: serde_json::Value::Null,
-            counted: true,
-            status: 429,
-            now,
-        },
+        parse(&[]),
+        serde_json::Value::Null,
+        true,
+        429,
+        now,
     );
 
     assert!(observation.is_err());
@@ -1691,38 +1816,11 @@ fn a_429_with_bad_policy_headers_leaves_an_unknown_route_unheld() {
         limiter.endpoint_state("oauth-token", now),
         EndpointState::Unknown
     );
-    assert_eq!(limiter.wait_for("oauth-token", now), Duration::ZERO);
+    assert_eq!(limiter.wait_for("oauth-token", now), UNREACHED_WAIT);
     assert_eq!(limiter.violation_count(), 1);
 }
 
-#[test]
-fn token_policy_uses_the_frozen_conservative_single_window_bucket() {
-    let now = far_future();
-    let mut limiter = Limiter::new();
-    limiter
-        .observe(
-            "oauth-token",
-            parse(&[
-                ("x-rate-limit-policy", "token-request-limit"),
-                ("x-rate-limit-rules", "Ip"),
-                ("x-rate-limit-ip", "60:30:30"),
-                ("x-rate-limit-ip-state", "60:30:0"),
-            ]),
-            serde_json::Value::Null,
-            true,
-            now,
-        )
-        .unwrap();
-
-    assert_wait(
-        "N33 single-window token policy",
-        limiter.wait_for("oauth-token", now),
-        30.0 + 60.0 + 1.0,
-    );
-    assert_eq!(limiter.statuses(now)[0].rules[0].windows[0].bucket_secs, 60);
-}
-
-/// C19: a landed 429 whose `Retry-After` is missing, malformed, negative
+/// C26: a landed 429 whose `Retry-After` is missing, malformed, negative
 /// or over the cap is terminal, recorded and counted; the closure it makes
 /// is the ladder's (C216), and the limiter holds nothing for it.
 #[test]
@@ -1747,18 +1845,16 @@ fn every_landed_429_with_an_unusable_retry_after_is_terminal() {
             )
             .unwrap();
         // GGG's 429 (it names its policy, C129) whose other rate headers
-        // are missing: what C19 governs. A 429 with no policy header at
-        // all is Cloudflare's, a block.
+        // are missing: it stays counted (C219). A 429 with no policy
+        // header at all is Cloudflare's, a block.
         let headers = [("x-rate-limit-policy", "character-list-request-limit")];
-        let observation = limiter.observe_landed(
+        let observation = limiter.landed(
             "/character",
-            LandedObservation {
-                policy: parse(&headers),
-                raw: serde_json::Value::Null,
-                counted: true,
-                status: 429,
-                now,
-            },
+            parse(&headers),
+            serde_json::Value::Null,
+            true,
+            429,
+            now,
         );
         let verdict = Verdict::of(
             429,
@@ -1783,7 +1879,7 @@ fn full_head_429_establishes_without_a_get_attempt() {
     let mut limiter = Limiter::new();
     let retry_after = retry(Some("0"));
     limiter
-        .observe_probe_429(
+        .probe_429(
             "/character",
             parse(&with_state(CHAR_LIST, "0:10:0,0:300:0")),
             &retry_after,
@@ -1797,7 +1893,8 @@ fn full_head_429_establishes_without_a_get_attempt() {
         EndpointState::Policy("character-list-request-limit".into())
     );
     assert_eq!(limiter.violation_count(), 1);
-    assert_eq!(limiter.statuses(now)[0].history_len, 1);
+    // A HEAD is never counted (N24): its report is the count.
+    assert_eq!(limiter.statuses(now)[0].history_len, 0);
 }
 
 #[test]
@@ -1817,7 +1914,7 @@ fn every_unacceptable_full_head_429_is_a_setup_failure() {
     for (retry_after, words) in cases {
         let now = far_future();
         let mut limiter = Limiter::new();
-        let result = limiter.observe_probe_429(
+        let result = limiter.probe_429(
             "/character",
             parse(&with_state(CHAR_LIST, "0:10:0,0:300:0")),
             &retry_after,
@@ -1848,7 +1945,7 @@ fn non_full_head_429_is_setup_failure_even_with_acceptable_retry_after() {
     let retry_after = retry(Some("120"));
     assert!(
         limiter
-            .observe_probe_429(
+            .probe_429(
                 "/character",
                 parse(&[]),
                 &retry_after,
@@ -2163,12 +2260,11 @@ async fn a_send_parked_in_the_gate_is_refused_after_the_ceiling_is_met() {
 }
 
 /// C19 (paced as counted; retired, its rule and reason at
-/// `ratelimit/limiter.rs`): a landed response with no usable policy
-/// headers is paced like a lost send: the server may have counted it, and
-/// nothing says otherwise.
-/// Were only the history point recorded, `wait_for` would read a window
-/// state that predated the send and let the next one go immediately — a
-/// run of headerless 503s would not be paced.
+/// `ratelimit/limiter.rs`), now C219 (a lane's count): a landed response
+/// with no usable policy headers is a send since the last report, as a
+/// lost send is: the server may have counted it, and nothing says
+/// otherwise. Were it not counted, a run of headerless 503s would not be
+/// paced.
 #[test]
 fn headerless_counted_response_paces_as_if_counted() {
     let mut limiter = Limiter::new();
@@ -2205,10 +2301,10 @@ fn headerless_counted_response_paces_as_if_counted() {
         matches!(error, PolicyObservationError::Parse(_)),
         "{error:?}"
     );
-    // Assumed counted: 15/15, window saturated, next send waits the
-    // period + the 5 s bucket + 1 s from the only known in-window hit.
+    // Counted: 14 reported and 1 since, 15/15, so the next send waits
+    // one period and the margin from the send's end.
     let wait = limiter.wait_for(route, now);
-    assert_eq!(wait, Duration::from_secs(10 + 5 + 1), "{wait:?}");
+    assert_eq!(wait, Duration::from_millis(10_100), "{wait:?}");
     // A HEAD (uncounted) with no headers changes nothing.
     let mut probe_only = Limiter::new();
     probe_only
@@ -2274,14 +2370,14 @@ async fn headerless_503_on_an_established_policy_paces_as_if_counted() {
         .expect("landed");
     assert_eq!(completed.status.as_u16(), 503);
     assert_eq!(*seen.lock().unwrap(), ["GET /test"]);
-    // Assumed counted: 2/2 in the 10 s window, saturated, so the next
-    // send waits the period + the 5 s bucket + 1 s from the last hit, which
-    // landed now: no time passes on the parking clock.
+    // Counted (C219): 1 reported and 1 since, 2/2 in the 10 s window, so
+    // the next send waits one period and the margin from the exchange's
+    // end, now: no time passes on the parking clock.
     let wait = choke.check(route).unwrap_err();
     assert_eq!(
         wait,
-        Duration::from_secs(10 + 5 + 1),
-        "the headerless 503 is assumed counted; window must be saturated, got {wait:?}"
+        Duration::from_millis(10_100),
+        "the headerless 503 stays counted; window must be full, got {wait:?}"
     );
 }
 
@@ -2316,14 +2412,14 @@ async fn transport_failure_on_an_established_policy_paces_as_if_counted() {
         .err()
         .expect("transport failure");
     assert!(matches!(refused, SendError::Transport(_)), "{refused}");
-    // Assumed counted: 2/2 in the 10 s window, saturated, so the next
-    // send waits the period + the 5 s bucket + 1 s from the lost send, at
-    // now on the parking clock.
+    // Counted (C219): 2/2 in the 10 s window, so the next send waits one
+    // period and the margin from the lost send's end, now on the parking
+    // clock.
     let wait = choke.check(route).unwrap_err();
     assert_eq!(
         wait,
-        Duration::from_secs(10 + 5 + 1),
-        "the lost send is assumed counted; window must be saturated, got {wait:?}"
+        Duration::from_millis(10_100),
+        "the lost send stays counted; window must be full, got {wait:?}"
     );
 
     // A HEAD that fails in transport is not counted and adds nothing.
@@ -2418,10 +2514,11 @@ fn establish_one_of_two(choke: &ChokePoint, route: &str, policy: &'static str) {
 /// C161: a bearer that is no valid header value fails where reqwest's
 /// builder error failed it, at the send under the permit, and goes on as
 /// any send that landed no answer: the transport is never called, and the
-/// words are the daemon's, naming no token text. The GET is journaled
-/// counted as a transport failure and the next send on its route is paced
-/// as after a lost send; the HEAD is journaled uncounted, degrades its
-/// route as a failed probe, and notes no lost send.
+/// words are the daemon's, naming no token text. Nothing was handed to
+/// the transport, so it is no send and counted nowhere (C219): the next
+/// send on its route goes at once. The GET is journaled counted as a
+/// transport failure; the HEAD is journaled uncounted, degrades its route
+/// as a failed probe, and holds no peer.
 #[tokio::test]
 async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words() {
     use crate::auth::INVALID_BEARER;
@@ -2459,11 +2556,10 @@ async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words
         matches!(&refused, SendError::Transport(words) if words == INVALID_BEARER),
         "{refused}"
     );
-    let wait = choke.check("c161-get").unwrap_err();
     assert_eq!(
-        wait,
-        Duration::from_secs(10 + 5 + 1),
-        "the failed send is paced as a lost one, got {wait:?}"
+        choke.check("c161-get"),
+        Ok(()),
+        "nothing was handed to the transport: no send to count"
     );
     assert_eq!(
         record_of(&choke, "c161-get").outcome,
@@ -2471,7 +2567,7 @@ async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words
     );
 
     // The HEAD row, on the same choke point, its policy its own and shared
-    // with a peer route: a lost send noted for the HEAD would fill the
+    // with a peer route: a send counted for the HEAD would fill the
     // policy's window, and the peer's next send would wait.
     establish_one_of_two(&choke, "c161-head", "c161-head-policy");
     establish_one_of_two(&choke, "c161-head-peer", "c161-head-policy");
@@ -2504,7 +2600,7 @@ async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words
     assert_eq!(
         choke.check("c161-head-peer"),
         Ok(()),
-        "the failed HEAD was paced as a lost send: its policy's peer waits"
+        "the failed HEAD was counted: its policy's peer waits"
     );
     assert_eq!(
         record_of(&choke, "c161-head").outcome,
@@ -3120,41 +3216,208 @@ async fn malformed_200_with_truncated_body_is_network_and_preserves_policy() {
     .await;
 }
 
+/// C220 (a body stands): a complete 2xx whose rate-limit headers cannot
+/// be used comes back to its caller with its body and the failure named,
+/// on a GET as on the token POST, and its send record names the failure
+/// and is not ok. The send stays counted (C219): on a route no report has
+/// reached, it holds the lane a minute; on an established one, it joins
+/// the count. A token-shaped body is a GET's body like any other.
 #[tokio::test]
-async fn complete_malformed_200_is_protocol() {
-    let route = "malformed-complete";
-    let (served, seen) = answering(vec![("/test", answer(raw_response("200 OK", "", 2, "{}")))]);
-    let (url, choke) = (at("/test"), parked_over(served));
+async fn c220_a_2xx_with_unusable_headers_keeps_its_body_and_names_its_failure() {
+    let body = r#"{"access_token":"at-x","refresh_token":"rt-x","expires_in":3600,"username":"u"}"#;
+    let (served, seen) = answering(vec![
+        (
+            "/headerless",
+            answer(raw_response("200 OK", "", body.len(), body)),
+        ),
+        (
+            "/malformed",
+            answer(raw_response(
+                "200 OK",
+                "X-Rate-Limit-Policy: character-list-request-limit\r\n",
+                2,
+                "{}",
+            )),
+        ),
+    ]);
+    let choke = parked_over(served);
 
-    assert!(matches!(
-        choke.get(route, &url, choke.now(), ALWAYS_WANTED).await,
-        Err(SendError::Protocol(_))
-    ));
-    let send = choke.recent_sends().pop().unwrap();
-    assert!(!send.ok);
-    assert!(send.outcome.contains("protocol failure"));
-    assert_eq!(*seen.lock().unwrap(), ["GET /test"]);
+    let completed = choke
+        .get(
+            "headerless-get",
+            &at("/headerless"),
+            choke.now(),
+            ALWAYS_WANTED,
+        )
+        .await
+        .expect("the 2xx comes back");
+    assert_eq!(completed.status, http::StatusCode::OK);
+    assert_eq!(completed.body.as_deref(), Ok(body));
+    assert!(
+        matches!(completed.protocol, Some(PolicyObservationError::Parse(_))),
+        "the failure is named"
+    );
+    let send = record_of(&choke, "headerless-get");
+    assert!(!send.ok, "{send:?}");
+    assert!(send.outcome.contains("protocol failure"), "{send:?}");
+    assert_eq!(
+        choke.check("headerless-get"),
+        Err(UNREACHED_WAIT),
+        "a lane no report has reached holds a minute"
+    );
+
+    let route = "malformed-complete";
+    choke
+        .limiter
+        .lock()
+        .unwrap()
+        .observe(
+            route,
+            parse(&with_state(CHAR_LIST, "1:10:0,1:300:0")),
+            serde_json::Value::Null,
+            false,
+            choke.now(),
+        )
+        .unwrap();
+    let completed = choke
+        .get(route, &at("/malformed"), choke.now(), ALWAYS_WANTED)
+        .await
+        .expect("the 2xx comes back");
+    assert_eq!(completed.body.as_deref(), Ok("{}"));
+    assert!(completed.protocol.is_some());
+    assert!(!record_of(&choke, route).ok);
+    assert_eq!(
+        choke.check(route),
+        Err(Duration::from_millis(10_100)),
+        "1 reported and the send counted fill 2 of 2 from its end"
+    );
+    assert_eq!(*seen.lock().unwrap(), ["GET /headerless", "GET /malformed"]);
 }
 
-/// C131's limit: a GET's protocol failure keeps nothing. A 200 carrying
-/// a token-shaped body and no rate-limit header at all, on a route not
-/// yet established, is still an error with no body, and installs no hold;
-/// the token route's keep and hold are the token route's alone.
+/// C219's two instants (decision 4) at the choke point: a GET whose head
+/// comes at 0 s and whose body completes at 50 s, on a 2:100 window. A
+/// usable report of 2 of 2 is dated when its headers came: the window
+/// frees at 100.1 s, 50.1 s after the body. Headers the parser refuses
+/// are no report: the send ends with its body, at 50 s, joining the
+/// count (1 of 2 reported, now 2 of 2) and holding the window to
+/// 150.1 s; on a lane no report has reached, to 110 s.
 #[tokio::test]
-async fn a_headerless_get_2xx_keeps_nothing_and_takes_no_hold() {
-    let route = "headerless-get";
-    let body = r#"{"access_token":"at-x","refresh_token":"rt-x","expires_in":3600,"username":"u"}"#;
-    let response = raw_response("200 OK", "", body.len(), body);
-    let (served, seen) = answering(vec![("/test", answer(response))]);
-    let (url, choke) = (at("/test"), parked_over(served));
+async fn c219_a_held_bodys_report_is_dated_at_its_headers_and_its_lost_report_at_its_end() {
+    let usable = "X-Rate-Limit-Policy: two-per-100\r\nX-Rate-Limit-Rules: Account\r\nX-Rate-Limit-Account: 2:100:60\r\nX-Rate-Limit-Account-State: 2:100:0\r\n";
+    let unusable = "X-Rate-Limit-Policy: two-per-100\r\n";
+    for (case, headers, established, wait) in [
+        ("usable", usable, false, Duration::from_millis(50_100)),
+        ("unusable", unusable, true, Duration::from_millis(100_100)),
+        ("unreached", unusable, false, UNREACHED_WAIT),
+    ] {
+        let clock = Arc::new(ParkingClock::new());
+        let (arrived, arrival) = oneshot::channel();
+        let (release, released) = oneshot::channel();
+        let (served, _) = answering(vec![(
+            "/held",
+            held_body(raw_response("200 OK", headers, 2, "{}"), arrived, released),
+        )]);
+        let choke = parked_on(&clock, served);
+        if established {
+            choke.limiter.lock().unwrap().probe(
+                "held",
+                Ok(parse(&[
+                    ("x-rate-limit-policy", "two-per-100"),
+                    ("x-rate-limit-rules", "Account"),
+                    ("x-rate-limit-account", "2:100:60"),
+                    ("x-rate-limit-account-state", "1:100:0"),
+                ])
+                .unwrap()),
+                serde_json::Value::Null,
+                clock.now(),
+            );
+        }
+        let send = tokio::spawn({
+            let choke = choke.clone();
+            async move {
+                let now = choke.now();
+                choke.get("held", &at("/held"), now, ALWAYS_WANTED).await
+            }
+        });
+        arrival.await.unwrap();
+        for _ in 0..8 {
+            tokio::task::yield_now().await;
+        }
+        clock.advance(Duration::from_secs(50));
+        release.send(()).unwrap();
+        let completed = tokio::time::timeout(HANG, send)
+            .await
+            .expect("the body completed")
+            .unwrap()
+            .expect("a 2xx comes back");
+        assert_eq!(completed.body.as_deref(), Ok("{}"), "{case}");
+        assert_eq!(choke.check("held"), Err(wait), "{case}");
+    }
+}
 
-    assert!(matches!(
-        choke.get(route, &url, choke.now(), ALWAYS_WANTED).await,
-        Err(SendError::Protocol(_))
-    ));
-    assert_eq!(choke.check(route), Ok(()), "a GET takes no hold");
-    assert!(!choke.recent_sends().pop().unwrap().ok);
-    assert_eq!(*seen.lock().unwrap(), ["GET /test"]);
+/// Decision 3 at the choke point: two GETs one after the other at one
+/// instant, the second handed off after the first was answered, its
+/// report counting both, 2 of 3: the first is never added to it again,
+/// and a third goes at once. A report at the widest count, `u32::MAX` of
+/// `u32::MAX`, holds its window a period and the margin; a send then,
+/// whose report is refused, joins that count, which saturates and holds
+/// the window again from the send's end, never wrapping to room.
+#[tokio::test]
+async fn c219_a_pair_at_one_instant_is_counted_once_and_a_maximum_count_saturates() {
+    let report = |hits: &str| {
+        format!(
+            "X-Rate-Limit-Policy: three-per-10\r\nX-Rate-Limit-Rules: Account\r\nX-Rate-Limit-Account: 3:10:60\r\nX-Rate-Limit-Account-State: {hits}:10:0\r\n"
+        )
+    };
+    let (served, seen) = answering(vec![
+        ("/1", answer(raw_response("200 OK", &report("1"), 2, "{}"))),
+        ("/2", answer(raw_response("200 OK", &report("2"), 2, "{}"))),
+    ]);
+    let choke = parked_over(served);
+    for path in ["/1", "/2"] {
+        choke
+            .get("pair", &at(path), choke.now(), ALWAYS_WANTED)
+            .await
+            .unwrap();
+    }
+    assert_eq!(*seen.lock().unwrap(), ["GET /1", "GET /2"]);
+    assert_eq!(choke.check("pair"), Ok(()), "2 of 3: room for a third");
+
+    let max = u32::MAX;
+    let (served, _) = answering(vec![(
+        "/max",
+        answer(raw_response(
+            "200 OK",
+            "X-Rate-Limit-Policy: widest\r\n",
+            2,
+            "{}",
+        )),
+    )]);
+    let clock = Arc::new(ParkingClock::new());
+    let choke = parked_on(&clock, served);
+    choke.limiter.lock().unwrap().probe(
+        "widest",
+        Ok(parse(&[
+            ("x-rate-limit-policy", "widest"),
+            ("x-rate-limit-rules", "Account"),
+            ("x-rate-limit-account", &format!("{max}:10:60")),
+            ("x-rate-limit-account-state", &format!("{max}:10:0")),
+        ])
+        .unwrap()),
+        serde_json::Value::Null,
+        choke.now(),
+    );
+    assert_eq!(choke.check("widest"), Err(Duration::from_millis(10_100)));
+    clock.advance(Duration::from_millis(10_100));
+    choke
+        .get("widest", &at("/max"), choke.now(), ALWAYS_WANTED)
+        .await
+        .unwrap();
+    assert_eq!(choke.check("widest"), Err(Duration::from_millis(10_100)));
+    assert_eq!(
+        choke.eta_for("widest", 3),
+        Some(Duration::from_millis(10_100))
+    );
 }
 
 /// A server that answers its first request with what `first` builds from
@@ -3788,10 +4051,10 @@ fn account_rules_are_paced_per_account() {
         &[1.0, 0.5],
         now,
     );
-    // Alice's window is full: the next send waits the period + the 5 s
-    // bucket + 1 s from her older hit, 1 s ago.
+    // Alice's window is full: the next send waits one period and the
+    // margin from her last report, half a second ago.
     let alice_wait = l.wait_for(&alice, now);
-    assert_wait("alice", alice_wait, 10.0 + 5.0 + 1.0 - 1.0);
+    assert_wait("alice", alice_wait, 10.0 + 0.1 - 0.5);
     assert_eq!(
         l.wait_for(&bob, now),
         Duration::ZERO,
@@ -4027,7 +4290,7 @@ async fn the_choke_point_reports_policyless_and_degraded_routes() {
 fn a_degraded_route_leaves_the_list_when_its_cooldown_ends() {
     let then = far_future();
     let mut l = Limiter::new();
-    l.observe_probe(
+    l.probe(
         "/ep",
         Err("HEAD returned 500".into()),
         serde_json::Value::Null,
@@ -4039,107 +4302,36 @@ fn a_degraded_route_leaves_the_list_when_its_cooldown_ends() {
     assert!(l.degraded_endpoints(after).is_empty());
 }
 
-/// The ETA reads a hit, or the server's residue, exactly one period old
-/// as gone from its window, as the pacing table does. (a) A counted hit at
-/// -110 s and an uncounted answer at -10 s reporting 3 of 4 in a 100 s
-/// window: the -110 s hit is a period older than that answer, so all 3 are
-/// residue at -10 s, and position 1 waits for them: 90 + 5 + 1 = 96 (the
-/// residue as 2 would say 0). (b) Only an uncounted answer at -100 s
-/// reporting 3 of 4: its residue is a period old now, so position 1 goes
-/// now too (counting it would say 106).
+/// The ETA frees a full window at its report's time plus its period and
+/// the margin (C219), as admission does, the instant itself included: a
+/// report of 4 of 4 in a 100 s window, 100.1 s ago, lets four go now and
+/// holds the fifth a period and the margin behind them; the same report
+/// 50 ms later holds all five 50 ms longer.
 #[test]
-fn the_eta_reads_a_hit_exactly_one_period_old_as_gone() {
+fn the_eta_frees_a_full_window_at_its_report_time_plus_period_and_margin() {
     let now = far_future();
-    let headers = |state: &'static str| {
-        parse(&[
-            ("x-rate-limit-policy", "p"),
-            ("x-rate-limit-rules", "Account"),
-            ("x-rate-limit-account", "4:100:60"),
-            ("x-rate-limit-account-state", state),
-        ])
-    };
-    let ago = |seconds| now - Duration::from_secs(seconds);
-    let etas = |l: &Limiter| -> Vec<f64> {
-        l.etas_for("/ep", 2, now)
-            .iter()
-            .map(Duration::as_secs_f64)
-            .collect()
-    };
-
-    let mut l = Limiter::new();
-    l.observe(
-        "/ep",
-        headers("1:100:0"),
-        serde_json::Value::Null,
-        true,
-        ago(110),
-    )
-    .unwrap();
-    l.observe(
-        "/ep",
-        headers("3:100:0"),
-        serde_json::Value::Null,
-        false,
-        ago(10),
-    )
-    .unwrap();
-    assert_eq!(etas(&l), [0.0, 96.0], "(a)");
-
-    let mut l = Limiter::new();
-    l.observe(
-        "/ep",
-        headers("3:100:0"),
-        serde_json::Value::Null,
-        false,
-        ago(100),
-    )
-    .unwrap();
-    assert_eq!(etas(&l), [0.0, 0.0], "(b)");
-}
-
-/// The ETA counts the server's residue (hits it reported that this daemon
-/// never sent, N23/N24) as hits at the last response, and the window frees
-/// from them once our own older hits have left it. One counted hit 50 s
-/// ago; an uncounted answer 10 s ago reporting 3 of 4 in a 100 s window,
-/// so 2 unseen hits at -10 s. Queue position 0 goes now; 1 waits for the
-/// -50 s hit: 50 + 5 + 1 = 56; 2 waits for the residue at -10 s:
-/// 90 + 5 + 1 = 96. Without the residue the third would say 106 (no other
-/// row gives the simulation a residue between two hits).
-#[test]
-fn the_eta_frees_a_window_from_the_servers_residue() {
-    let now = far_future();
-    let mut l = Limiter::new();
-    let headers = |state: &'static str| {
-        parse(&[
-            ("x-rate-limit-policy", "p"),
-            ("x-rate-limit-rules", "Account"),
-            ("x-rate-limit-account", "4:100:60"),
-            ("x-rate-limit-account-state", state),
-        ])
-    };
-    let ago = |seconds| now - Duration::from_secs(seconds);
-    l.observe(
-        "/ep",
-        headers("1:100:0"),
-        serde_json::Value::Null,
-        true,
-        ago(50),
-    )
-    .unwrap();
-    l.observe(
-        "/ep",
-        headers("3:100:0"),
-        serde_json::Value::Null,
-        false,
-        ago(10),
-    )
-    .unwrap();
-    let etas: Vec<f64> = l
-        .etas_for("/ep", 3, now)
-        .iter()
-        .map(Duration::as_secs_f64)
-        .collect();
-    assert_eq!(etas, [0.0, 56.0, 96.0]);
+    let headers = [
+        ("x-rate-limit-policy", "p"),
+        ("x-rate-limit-rules", "Account"),
+        ("x-rate-limit-account", "4:100:60"),
+        ("x-rate-limit-account-state", "4:100:0"),
+    ];
+    for (ago, expect) in [
+        (100.1, [0.0, 0.0, 0.0, 0.0, 100.1]),
+        (100.05, [0.05, 0.05, 0.05, 0.05, 100.15]),
+    ] {
+        let mut l = Limiter::new();
+        l.probe(
+            "/ep",
+            Ok(parse(&headers).unwrap()),
+            serde_json::Value::Null,
+            now - Duration::from_secs_f64(ago),
+        );
+        let etas = l.etas_for("/ep", 5, now);
+        for (k, (eta, expect)) in etas.iter().zip(expect).enumerate() {
+            assert_wait(&format!("{ago} s ago, position {k}"), *eta, expect);
+        }
+    }
 }
 
 /// A bearer that counts how often its token was read.
@@ -4710,8 +4902,8 @@ mod generated_headers {
         /// route, and the limiter read at now and at a drawn later instant.
         /// Every argument that changes how the limiter treats an
         /// observation is drawn: each history entry and the landing are
-        /// counted or not (a GET or a HEAD, N24). A probe's 429 counts
-        /// inside the limiter, whatever its caller says, so it draws none.
+        /// counted or not (a GET or a HEAD, N24). A probe's 429 is a
+        /// HEAD's, never counted, so it draws none.
         #[test]
         fn a_generated_header_set_parses_within_its_caps_and_the_limiter_survives_it(
             first in header_set(),
@@ -4742,17 +4934,15 @@ mod generated_headers {
             }
             let retry_after = parse_retry_after(get(&second));
             let _ = retry_after.carried_secs();
-            let _ = limiter.observe_landed(
+            let _ = limiter.landed(
                 "/ep",
-                LandedObservation {
-                    policy: second_policy.clone(),
-                    raw: raw(&second),
-                    counted,
-                    status,
-                    now,
-                },
+                second_policy.clone(),
+                raw(&second),
+                counted,
+                status,
+                now,
             );
-            let _ = limiter.observe_probe_429(
+            let _ = limiter.probe_429(
                 "/probe",
                 second_policy,
                 &retry_after,

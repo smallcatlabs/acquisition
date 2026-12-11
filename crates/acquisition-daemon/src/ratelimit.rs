@@ -10,9 +10,9 @@
 //!
 //! Source of truth for every rule here is `docs/design/network-ground-truth.md`,
 //! cited by claim number (N…/Q…/P-…). The limiter learns from GGG's
-//! responses (invariant 2, C18): the last `X-Rate-Limit-*` headers per
-//! policy plus when recent responses arrived. There is no local token
-//! counting. The frozen C++ design
+//! responses (invariant 2, C18): the last `X-Rate-Limit-*` report per
+//! policy plus the sends since (C219, a lane's count). There is no local
+//! token counting. The frozen C++ design
 //! is a property source, not a template (C22): its properties hold here
 //! with the three adaptations that entry records.
 //!
@@ -32,7 +32,7 @@
 //!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
