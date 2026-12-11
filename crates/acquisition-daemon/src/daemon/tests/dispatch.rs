@@ -1739,7 +1739,15 @@ fn wire_rows() -> Vec<Row> {
                 head,
                 ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["after"]}"#),
             ],
-            steps: fetched(Done),
+            // The closure is read while the GET waits on it: its news is
+            // in the dashboard's errors before the GET can start.
+            steps: vec![
+                Step::Send(vec![submit("fetch")]),
+                Step::Settle,
+                Step::Closed(vec!["limited fetch"]),
+                Step::Logged(vec!["CLOSED at", "fetch closed for"]),
+                Step::Await(vec![(0, Done)]),
+            ],
             jobs: vec![Job::fetch(Done).marker("after")],
             journal: vec![
                 json!([

@@ -325,6 +325,13 @@ impl JobDb {
         Ok(())
     }
 
+    /// Delete every row of `kind`, open or finished. Returns how many went.
+    pub fn delete_kind(&self, kind: &str) -> Result<usize> {
+        Ok(self
+            .conn
+            .execute("DELETE FROM jobs WHERE kind = ?1", params![kind])?)
+    }
+
     /// Every row, by id.
     pub fn load(&self) -> Result<Vec<JobRow>> {
         self.select("", [])

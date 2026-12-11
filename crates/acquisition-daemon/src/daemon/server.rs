@@ -479,6 +479,11 @@ impl Daemon {
                 }
             }
             Request::Dashboard {} => {
+                // The ring's one reader drains the news first, so what it
+                // answers never lags the send that made it: a closure a
+                // HEAD made while its GET waits included. Before `shared`
+                // is taken here, as the drain takes it.
+                self.announce_halt();
                 let jobs = match self.job_list() {
                     Ok(jobs) => jobs,
                     Err(refusal) => {

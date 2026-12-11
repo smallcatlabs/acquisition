@@ -363,9 +363,10 @@ impl Daemon {
     }
 
     /// Take the previous lifetime's open jobs from `daemon.db` (C6), in
-    /// this order, before the dispatcher starts. A `probe` row an earlier
-    /// daemon queued is dropped, and a fault marker naming one with it
-    /// (C134). The job a fault marker names fails unless cancelling or a
+    /// this order, before the dispatcher starts. Every `probe` row an
+    /// earlier daemon wrote, open or finished, is deleted first, in one
+    /// write, so none is restored, listed or looked up; a fault marker
+    /// naming one goes with it (C134). The job a fault marker names fails unless cancelling or a
     /// parent (C134). A login's
     /// profile fetch (kind `profile` under the daemon's own submitter,
     /// C136), waiting or running and not cancelling, fails: its login was
@@ -391,7 +392,7 @@ impl Daemon {
     /// `result`, pruned by age first.
     /// A read failure is fatal to startup, like an unopenable file: a
     /// daemon that cannot see the previous lifetime's rows would reissue
-    /// ids from 1 against them. A write at the restore, a `probe` row's
+    /// ids from 1 against them. A write at the restore, the `probe` rows'
     /// delete as much as a persist, is a queue write like any other: one
     /// that fails trips the sticky queue failure and the restore goes on
     /// (C6). Retention's prune is logged and not sticky: it deletes only
@@ -399,14 +400,17 @@ impl Daemon {
     /// on disk longer and no job that memory and disk disagree on.
     pub(super) fn restore_jobs(&self, retention: Retention) -> Result<()> {
         let db = &self.jobs_db;
-        let (rows, next_id, pruned) = {
+        let (rows, next_id, pruned, probes) = {
             let db = db.lock().unwrap();
             let pruned = db.prune(retention, self.unix_now()).unwrap_or_else(|e| {
                 self.log(&format!("JOBS: prune failed: {e:#}"));
                 0
             });
+            // C223: an earlier daemon's `probe` rows, which no daemon now
+            // runs or shows.
+            let probes = db.delete_kind("probe");
             match (db.load_open(), db.next_id()) {
-                (Ok(rows), Ok(next)) => (rows, next, pruned),
+                (Ok(rows), Ok(next)) => (rows, next, pruned, probes),
                 (Err(e), _) | (_, Err(e)) => {
                     anyhow::bail!("could not read {}: {e:#}", db.path().display());
                 }
@@ -484,8 +488,7 @@ impl Daemon {
             ));
         }
         let has_children: HashSet<JobId> = entries.iter().filter_map(|e| e.info().parent).collect();
-        let (mut requeued, mut held, mut not_replayed, mut dropped, mut fault, mut lost_login) =
-            (0, 0, 0, 0, 0, 0);
+        let (mut requeued, mut held, mut not_replayed, mut fault, mut lost_login) = (0, 0, 0, 0, 0);
         // C210: the ids the account index holds, which an open job's
         // account is judged against; `None` where this daemon keeps no
         // index or cannot read it, and then no job is judged here.
@@ -501,16 +504,27 @@ impl Daemon {
         });
         let mut no_account = 0;
         let mut unreadable_tree = 0;
-        // C134 with the one ending: every write this restore makes under
-        // the lock, each ending's, each re-queue's and each `probe` row's
-        // delete, is folded into one fact, and the marker is removed only
+        // C134 with the one ending: every write this restore makes, the
+        // `probe` rows' delete and, under the lock, each ending's and each
+        // re-queue's, is folded into one fact, and the marker is removed only
         // when all landed. A parent `maybe_finish_parent` ends after the
         // lock is outside it, the unreadable tree's parents among them:
         // the marker's job is never a parent (C134's
         // arm excludes one), so its failure is in the fact, and a
         // parent's write refused after the lock trips the sticky queue
         // failure, the parent finished by the next restore.
+        // C6: the `probe` rows' delete is a queue write like any other; a
+        // failed one is sticky, and the restore goes on, the rows left on
+        // disk and none of them restored.
         let mut every_write_landed = true;
+        let dropped = match probes {
+            Ok(dropped) => dropped,
+            Err(e) => {
+                every_write_landed = false;
+                self.trip_queue_failure("deleting earlier daemons' probe rows at the restore", &e);
+                0
+            }
+        };
         let mut finish_parents = Vec::new();
         let mut restored = Vec::new();
         {
@@ -525,24 +539,9 @@ impl Daemon {
             // still to be visited among it.
             let mut loaded: Vec<JobInfo> = Vec::with_capacity(entries.len());
             for entry in entries {
-                // An earlier daemon's `probe` row, which no daemon now
-                // runs (C223): dropped, and a fault marker naming it
-                // with it, as the marker is removed below (C134).
+                // A `probe` row the delete above left on disk, its write
+                // failed: never restored (`ended_elsewhere` answers it).
                 if entry.info().kind == "probe" {
-                    dropped += 1;
-                    // C6: the delete is a queue write like any other; a
-                    // failed one is sticky, and the restore goes on, the
-                    // row left on disk (`ended_elsewhere` answers it).
-                    if let Err(e) = db.lock().unwrap().delete(entry.info().id) {
-                        every_write_landed = false;
-                        self.trip_queue_failure(
-                            &format!(
-                                "deleting probe job {}: a probe row could not be deleted at the restore",
-                                entry.info().id
-                            ),
-                            &e,
-                        );
-                    }
                     continue;
                 }
                 loaded.push(entry.info().clone());

@@ -2197,8 +2197,10 @@ fn restore_drops_probes_and_finishes_a_parent_whose_children_are_done() {
     parent.deferred = Some(json!({ "outcome": "success", "payload": { "tabs_listed": 1 } }));
     seed.upsert(&parent).unwrap();
     seed.upsert(&row(2, "stash", "done", Some(1))).unwrap();
-    // Per-lifetime: a probe from the previous daemon.
+    // Per-lifetime: a probe from the previous daemon, and one it
+    // finished (C223: no daemon now runs or shows either).
     seed.upsert(&row(3, "probe", "waiting", None)).unwrap();
+    seed.upsert(&row(9, "probe", "done", None)).unwrap();
     // A running job that was asked to cancel: it never ran again.
     let mut cancelling = row(4, "sleep", "running", None);
     cancelling.cancel_requested = true;
@@ -2303,18 +2305,25 @@ fn restore_drops_probes_and_finishes_a_parent_whose_children_are_done() {
                 }),
                 "the interrupted parent carries its children's tally as a field"
             );
+            // The finished probe is looked up as no job.
+            match door.request(Request::Status { id: 9 }).await {
+                Response::Error { .. } => {}
+                other => panic!("the finished probe's status answered {other:?}"),
+            }
             let next = submit_of("sleep", json!({}), 0, "client", None);
             assert_eq!(
                 submitted(door.request(next).await, "a sleep after the restore"),
-                9,
+                10,
                 "ids continue past the restored rows"
             );
             door.finish().await;
         });
-    assert!(
-        on_disk(&dir, 3).is_none(),
-        "the probe row is gone from the table too"
-    );
+    for id in [3, 9] {
+        assert!(
+            on_disk(&dir, id).is_none(),
+            "the probe row {id} is gone from the table too"
+        );
+    }
 }
 /// C47 (a row is input): a held result is kept only on a running row,
 /// the one state this daemon writes one in, and a row that carries one in
@@ -2437,10 +2446,10 @@ fn a_held_result_on_a_row_that_is_not_running_is_dropped_at_the_restore() {
 }
 
 /// C6 (a failed queue write is sticky, the restore's delete
-/// too): a probe row whose delete the table refuses (a `BEFORE DELETE`
-/// trigger) trips the sticky queue failure, logged once with the probe's
-/// id; the restore goes on, the row left on disk, and a submit after it
-/// is refused as `queue_failed`.
+/// too): probe rows whose delete the table refuses (a `BEFORE DELETE`
+/// trigger) trip the sticky queue failure, logged once; the restore goes
+/// on, the rows left on disk and none restored, and a submit after it is
+/// refused as `queue_failed`.
 #[tokio::test]
 async fn c6_a_probe_row_the_restore_cannot_delete_fails_the_queue() {
     let db = test_db_path();
@@ -2459,10 +2468,17 @@ async fn c6_a_probe_row_the_restore_cannot_delete_fails_the_queue() {
     let (daemon, log) = persisting_daemon(&db);
     let failure = daemon.queue_failed().expect("the failed delete is sticky");
     assert!(failure.contains("staged refusal"), "{failure}");
-    assert!(
-        daemon.shared.lock().unwrap().jobs.contains_key(&4),
-        "the restore went on past the probe"
-    );
+    {
+        let s = daemon.shared.lock().unwrap();
+        assert!(
+            s.jobs.contains_key(&4),
+            "the restore went on past the probe"
+        );
+        assert!(
+            !s.jobs.contains_key(&3),
+            "the probe left on disk is not restored"
+        );
+    }
     assert!(
         JobDb::open(&db).unwrap().get(3).unwrap().is_some(),
         "the probe row is left on disk"
@@ -2474,7 +2490,7 @@ async fn c6_a_probe_row_the_restore_cannot_delete_fails_the_queue() {
         .collect();
     assert_eq!(lines.len(), 1, "{text}");
     assert!(
-        lines[0].contains("deleting probe job 3: a probe row could not be deleted at the restore"),
+        lines[0].contains("deleting earlier daemons' probe rows at the restore"),
         "{}",
         lines[0]
     );

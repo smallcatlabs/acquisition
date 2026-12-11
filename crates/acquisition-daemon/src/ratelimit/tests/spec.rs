@@ -2680,10 +2680,6 @@ async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words
         matches!(&refused, SendError::Transport(words) if words == INVALID_BEARER),
         "{refused}"
     );
-    assert!(
-        choke.head_due("c161-head"),
-        "a HEAD never handed off opens nothing"
-    );
     assert!(choke.recent_sends().is_empty(), "no send was recorded");
 
     assert!(

@@ -2439,7 +2439,8 @@ mod tests {
             observed_seconds_ago: None,
             eta_seconds: None,
             notes: vec![format!(
-                "policy not yet learned: the next GET on {key} teaches the limiter"
+                "policy not yet learned: the next GET on {key} teaches the limiter when its \
+                 answer reports the rate limit"
             )],
         })
         .collect();

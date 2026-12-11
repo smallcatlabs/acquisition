@@ -124,7 +124,8 @@ impl Daemon {
                         )
                     } else {
                         format!(
-                            "policy not yet learned: the next GET on {route} teaches the limiter"
+                            "policy not yet learned: the next GET on {route} teaches the \
+                             limiter when its answer reports the rate limit"
                         )
                     };
                     (None, None, vec![note])
