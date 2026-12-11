@@ -345,7 +345,7 @@ pub struct SendReport<'a> {
     /// The `X-Rate-Limit-*` and `Retry-After` snapshot (an object), or Null.
     pub rate: &'a Value,
     /// The response headers of a non-2xx (`response_headers_snapshot`), or
-    /// Null. A HEAD has no body, so for a failed probe this is the evidence.
+    /// Null. A HEAD has no body, so for its non-2xx this is the evidence.
     pub headers: &'a Value,
     /// For a landed non-2xx, the choke point's verdict on it (C129): the
     /// journal's `shape` and `block` are both written from it, so the two
@@ -687,8 +687,8 @@ impl Rails {
     /// - for a landed non-2xx, `shape` ([`BlockShape::as_str`]), `block`
     ///   (C129: Cloudflare answered in GGG's place, the verdict's
     ///   [`Verdict::block`], which a live run's driver stops on, C218) and
-    ///   `headers`, those `response_headers_snapshot` keeps: for a failed
-    ///   HEAD probe, the whole of the evidence;
+    ///   `headers`, those `response_headers_snapshot` keeps: for a HEAD's
+    ///   non-2xx, the whole of the evidence;
     /// - `"session": "set"` where the reply set GGG's session, never its
     ///   value (C205).
     ///

@@ -384,10 +384,10 @@ async fn an_api_answer_echoing_a_token_logs_none_of_its_text() {
     );
 }
 
-/// A successful HEAD probe whose headers carry a
-/// token logs the parsed rate, not the headers.
+/// A route's opening HEAD (C223) whose headers carry a token: the log
+/// keeps none of its text, and the GET's line after it the parsed rate.
 #[tokio::test]
-async fn a_probe_answer_echoing_a_token_logs_none_of_its_text() {
+async fn a_heads_answer_echoing_a_token_logs_none_of_its_text() {
     let (log, state) = api_answered_by(
         "X-Rate-Limit-Debug: rt-probe-h7Kd\r\n",
         "200 OK",
@@ -398,10 +398,10 @@ async fn a_probe_answer_echoing_a_token_logs_none_of_its_text() {
     assert_eq!(state, JobState::Done, "the GET succeeds");
     assert!(
         !log.contains("rt-probe-h7Kd"),
-        "the probe's token is in the log:\n{log}"
+        "the HEAD's token is in the log:\n{log}"
     );
     assert!(
-        log.contains("HEAD /character -> 204 No Content | rate Account"),
+        log.contains("GET /character -> 200 OK | rate Account"),
         "{log}"
     );
 }
@@ -445,15 +445,15 @@ async fn names_a_provider_gives_its_policy_and_rules_log_none_of_their_text() {
 }
 
 /// A `Retry-After` over the cap is all digits but
-/// need not fit a number, so a token of digits could ride in one. A HEAD
+/// need not fit a number, so a token of digits could ride in one. A GET
 /// carrying one past `u64` logs the cap's words, never the digits.
 #[tokio::test]
 async fn an_over_cap_retry_after_logs_none_of_its_digits() {
     const DIGITS: &str = "18446744073709551616000123456789";
     let (log, _) = api_answered_by(
-        "Retry-After: 18446744073709551616000123456789\r\n",
+        "",
         "200 OK",
-        API_RATE,
+        "X-Rate-Limit-Policy: log-policy\r\nX-Rate-Limit-Rules: Account\r\nX-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 1:1:0\r\nRetry-After: 18446744073709551616000123456789\r\n",
         r#"{"characters":[]}"#,
     )
     .await;

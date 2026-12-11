@@ -2,9 +2,10 @@
 //! bearer and the session a send carries (C128, C205), the send errors and
 //! the classification of a landed response, and every send's start: one
 //! step under the limiter's lock (C222, [`ChokePoint::start`]) reads the
-//! rails' halt, the lane, the count and the spacing, and the ladder's
-//! closures (C216), and the send it starts is one [`Started`] value until
-//! its answer is heard ([`ChokePoint::record_completed`]).
+//! rails' halt, the lane, the count and the spacing, the ladder's
+//! closures (C216) and whether the route is opened (C223), and the send
+//! it starts is one [`Started`] value until its answer is heard
+//! ([`ChokePoint::record_completed`]).
 //!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 //!
@@ -30,6 +31,18 @@
 //!   such a regression a stopped route where the first GET teaches as
 //!   well, and a probe job was a second kind of work for the dispatcher
 //!   to order.
+//! - **C223** (a route's opening): the step chooses the HEAD. A send on a
+//!   route neither excused nor opened this lifetime starts as its HEAD,
+//!   uncounted (N24), and a send's exchange ([`ChokePoint::exchange`])
+//!   asks the step again until its own method goes: a second job meets
+//!   the route opened. The HEAD's answer takes the one answer path every
+//!   send takes (its report at its headers, the rails, the ladder, the
+//!   bearer), and the record that frees its lane opens its route unless a
+//!   block or a 401 answered it. A block or a 401 ends the exchange with
+//!   the HEAD's answer, for its job to fail as a GET's would (C129, C87);
+//!   any other answer, or none, leaves the job to its own send, and fails
+//!   nothing. A HEAD never handed off (a halt, a cancel, a stale bearer,
+//!   a bearer that is no header value) opens nothing.
 
 use super::session::{Destinations, SiteSession};
 use super::*;
@@ -62,46 +75,6 @@ pub trait Bearer: Send + Sync {
     fn token(&self) -> Option<crate::auth::Secret>;
     /// A 401 of GGG's own landed on `token`; called before its send ends.
     fn rejected(&self, token: &crate::auth::Secret);
-}
-
-/// Why a HEAD probe did not leave its route with a policy.
-#[derive(Debug, Clone)]
-pub enum ProbeError {
-    /// The bearer read before the step was gone (C87): nothing was sent.
-    StaleBearer,
-    /// The status the probe landed with (`None` when it never landed —
-    /// refused by a halt, or lost in transport) and the limiter's reason.
-    /// The status is what lets the daemon act on a 401 (C87) without
-    /// parsing the reason. `halted`: the rails' ceiling or the
-    /// exit refused the probe before it was sent; its job waits (C25).
-    Failed {
-        status: Option<u16>,
-        reason: String,
-        halted: bool,
-    },
-    /// C129: Cloudflare answered the probe in GGG's place. No probe
-    /// failure: the route learns no policy and is not degraded, and the
-    /// words carry the closure the answer made (C216, the ladder).
-    Blocked(String),
-    /// The probe was to carry a bearer to a URL off the provider's API
-    /// origin (C128): nothing was sent, and the route is closed for a
-    /// cooldown so its waiting job does not ask again at once.
-    OffOrigin(String),
-    /// C25: the probe was no longer wanted before its step; nothing was
-    /// sent and the route is untouched.
-    Cancelled,
-}
-
-impl std::fmt::Display for ProbeError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            ProbeError::StaleBearer => f.write_str(STALE_BEARER),
-            ProbeError::Failed { reason, .. } => f.write_str(reason),
-            ProbeError::Blocked(reason) => f.write_str(reason),
-            ProbeError::OffOrigin(reason) => f.write_str(reason),
-            ProbeError::Cancelled => f.write_str(CANCELLED),
-        }
-    }
 }
 
 const STALE_BEARER: &str = "the bearer this send was to carry was rejected before the send started";
@@ -147,6 +120,9 @@ pub enum SendError {
 /// `protocol` names a clean 2xx's protocol failure: its body is kept on
 /// every method (C220, a body stands), and the journal line names it.
 pub struct CompletedResponse {
+    /// The method of the send that answered: a route's opening HEAD whose
+    /// answer was a block or a 401 ends its exchange (C223).
+    pub method: &'static str,
     pub status: http::StatusCode,
     pub rate: serde_json::Value,
     pub retry_after: RetryAfter,
@@ -233,8 +209,9 @@ const SEND_HISTORY: usize = 100;
 
 /// Callers name the *route* they're sending on (`character-list`,
 /// `stash-list`, …), not the URL: one route covers every league/id variant
-/// of a path, so it gets one probe and one policy, and a per-tab route can
-/// never turn into a probe per tab (the shape of the 2024 incident, N2).
+/// of a path, so it gets one opening HEAD and one policy, and a per-tab
+/// route can never turn into a HEAD per tab (the shape of the 2024
+/// incident, N2).
 pub struct ChokePoint {
     // Private on purpose: the transport (the transport crate's, C161)
     // privately owns the workspace's only HTTP client, so every HTTP
@@ -307,7 +284,8 @@ pub(crate) struct Started<'a> {
     choke: &'a ChokePoint,
     id: SendId,
     route: &'a str,
-    counted: bool,
+    /// C223: the route's opening HEAD, uncounted (N24).
+    head: bool,
     /// `None` once its answer was heard, or as its drop begins.
     ticket: Option<Ticket>,
     bearer: Option<(&'a dyn Bearer, crate::auth::Secret)>,
@@ -336,11 +314,12 @@ impl Drop for Started<'_> {
         };
         drop(ticket);
         let now = self.choke.now();
+        // An answer of nothing opens a HEAD's route (C223).
         self.choke
             .limiter
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .end(self.id, now);
+            .end(self.id, now, true);
         self.choke.freed.notify_waiters();
     }
 }
@@ -523,6 +502,22 @@ impl ChokePoint {
         self.limiter.lock().unwrap().declare_policyless(route);
     }
 
+    /// See `Limiter::declare_excused`.
+    pub fn declare_excused(&self, route: &str) {
+        self.limiter.lock().unwrap().declare_excused(route);
+    }
+
+    /// C223: whether `route` is excused from its opening HEAD.
+    pub fn excused(&self, route: &str) -> bool {
+        self.limiter.lock().unwrap().excused(route)
+    }
+
+    /// C223: whether the next send on `route` would be its opening HEAD,
+    /// as the step would read it now.
+    pub fn head_due(&self, route: &str) -> bool {
+        self.limiter.lock().unwrap().head_due(route)
+    }
+
     /// Ask whether `route` may send now, or learn how long to wait: its
     /// lane's count and the spacing (C222), and the closures over it. This
     /// is a pacing hint for the cancellation-aware dispatcher; the step of
@@ -580,12 +575,7 @@ impl ChokePoint {
     /// its policy's state key once known (same-name policies share
     /// counters across routes, N6), else the route itself.
     pub fn serial_key(&self, route: &str) -> String {
-        match self
-            .limiter
-            .lock()
-            .unwrap()
-            .endpoint_state(route, self.now())
-        {
+        match self.limiter.lock().unwrap().endpoint_state(route) {
             EndpointState::Policy(name) => name,
             _ => route.to_string(),
         }
@@ -599,23 +589,23 @@ impl ChokePoint {
     /// lock: the rails' halt; [`Limiter::admit`] (its lane busy,
     /// its count's or the spacing's wait, or go); the ladder's admission
     /// (C216), which may write a trial out; and on go the handoff
-    /// ([`Limiter::hand_off`]), its instant read after the ladder's write.
-    /// Nothing after the step can fail before the transport is called,
-    /// so no send the step admitted is withdrawn. A busy lane waits for a
-    /// report or an end, its wake enabled before the step; a wait sleeps
-    /// on the clock, at most [`HALT_POLL`] at a time.
+    /// ([`Limiter::hand_off`]), its instant read after the ladder's write,
+    /// as the route's opening HEAD where one is due ([`Limiter::head_due`],
+    /// C223), uncounted (N24), the request's method then HEAD and its form
+    /// none. Nothing after the step can fail before the transport is
+    /// called, so no send the step admitted is withdrawn. A busy lane waits
+    /// for a report or an end, its wake enabled before the step; a wait
+    /// sleeps on the clock, at most [`HALT_POLL`] at a time.
     ///
     /// A bearer that is no header value fails here, before the step: no
     /// send, counted nowhere, its words the transport failure's (C161).
-    #[allow(clippy::too_many_arguments)]
     async fn start<'a>(
         &'a self,
         route: &'a str,
-        counted: bool,
         since: Instant,
         wanted: Wanted<'_>,
         bearer: Option<&'a dyn Bearer>,
-        prepare: impl Fn() -> Prepared,
+        prepare: &impl Fn() -> Prepared,
     ) -> Result<(Started<'a>, Prepared), SendError> {
         loop {
             if !wanted() {
@@ -646,11 +636,16 @@ impl ChokePoint {
                         Admit::Wait(wait) => Step::Wait(wait),
                         Admit::Go(ticket) => {
                             let at = self.now();
+                            let head = limiter.head_due(route);
+                            if head {
+                                request.method = http::Method::HEAD;
+                                request.form = None;
+                            }
                             Step::Go(Started {
                                 choke: self,
-                                id: limiter.hand_off(route, counted, at),
+                                id: limiter.hand_off(route, !head, at),
                                 route,
-                                counted,
+                                head,
                                 ticket: Some(ticket),
                                 bearer: bearer.zip(token),
                                 wait: at.saturating_duration_since(since),
@@ -699,238 +694,7 @@ impl ChokePoint {
     }
 
     pub fn endpoint_state(&self, route: &str) -> EndpointState {
-        self.limiter
-            .lock()
-            .unwrap()
-            .endpoint_state(route, self.now())
-    }
-
-    pub fn degraded_endpoints(&self) -> Vec<DegradedEndpoint> {
-        self.limiter.lock().unwrap().degraded_endpoints(self.now())
-    }
-
-    pub fn forget_degraded(&self) {
-        self.limiter.lock().unwrap().forget_degraded();
-    }
-
-    /// Close an endpoint without a probe round-trip (e.g. no session to
-    /// probe with), its jobs failing as `kind` (C165). Same cooldown as a
-    /// failed probe.
-    pub fn degrade(&self, route: &str, reason: &str, kind: FailureKind) {
-        let mut limiter = self.limiter.lock().unwrap();
-        limiter.fail_probe(route, reason, self.now());
-        limiter.name_closure(route, kind);
-    }
-
-    /// C165: the closure a probe left `route` under fails its jobs as
-    /// `kind`, the probe's own failure.
-    pub fn name_closure(&self, route: &str, kind: FailureKind) {
-        self.limiter.lock().unwrap().name_closure(route, kind);
-    }
-
-    /// The HEAD probe (N16). Not counted by the server (N24); teaches the
-    /// limiter the endpoint's policy, or degrades the endpoint (N20). A
-    /// block (C129) does neither: its answer closes every route (C216) and
-    /// fails the probe in the closure's words, leaving the route unknown,
-    /// so the job that needed the probe waits for the next one, which the
-    /// closure's end makes its trial. Its start is any send's (C222): its
-    /// route's lane and the spacing, and its answer is the ladder's as any
-    /// send's is: a HEAD joins its lane's run and may be a trial.
-    /// Returns the raw rate headers on success for the probe job's payload;
-    /// a failure carries the status the probe landed with, if it landed,
-    /// so the caller can tell a rejected bearer (401, C87) from a closed
-    /// route without reading the reason.
-    pub async fn head(
-        &self,
-        route: &str,
-        url: &str,
-        bearer: Option<&dyn Bearer>,
-        since: Instant,
-        wanted: Wanted<'_>,
-    ) -> Result<(http::StatusCode, Policy, serde_json::Value), ProbeError> {
-        if bearer.is_some()
-            && let Err(reason) = self.admit_bearer_url(url)
-        {
-            // Closed like a probe with no session to probe with, so the
-            // job waiting on this route does not queue another at once.
-            self.degrade(route, &reason, FailureKind::Upstream);
-            return Err(ProbeError::OffOrigin(reason));
-        }
-        let prepare = || Prepared::new(http::Method::HEAD, url, crate::provider::USER_AGENT);
-        let (mut started, request) = match self
-            .start(route, false, since, wanted, bearer, prepare)
-            .await
-        {
-            Ok(started) => started,
-            Err(SendError::Cancelled) => return Err(ProbeError::Cancelled),
-            Err(SendError::StaleBearer) => return Err(ProbeError::StaleBearer),
-            // A bearer that is no header value: nothing was sent, and the
-            // route is closed as a failed probe's is.
-            Err(SendError::Transport(error)) => {
-                let now = self.now();
-                self.limiter.lock().unwrap().fail_probe(
-                    route,
-                    &format!("HEAD failed: {error}"),
-                    now,
-                );
-                return Err(self.probe_failed(route, None));
-            }
-            Err(error) => {
-                return Err(ProbeError::Failed {
-                    status: None,
-                    halted: matches!(error, SendError::Halted(_)),
-                    reason: error.to_string(),
-                });
-            }
-        };
-        let sent = self.carry(&started, request).await;
-        // C219: a report's time is when its headers came, before the drain.
-        let heard_at = self.now();
-        started.heard = sent.is_ok().then(|| self.wall());
-        let session_set = sent
-            .as_ref()
-            .is_ok_and(|answer| sets_session(&answer.headers));
-        let (policy, retry_after, raw, headers) = sent.as_ref().map_or_else(
-            |_| {
-                (
-                    None,
-                    RetryAfter::Missing,
-                    serde_json::Value::Null,
-                    serde_json::Value::Null,
-                )
-            },
-            |answer| {
-                (
-                    Some(Policy::from_headers(&answer.headers)),
-                    retry_after_from_headers(&answer.headers),
-                    rate_limit_snapshot(&answer.headers),
-                    if answer.status.is_success() {
-                        serde_json::Value::Null
-                    } else {
-                        response_headers_snapshot(&answer.headers)
-                    },
-                )
-            },
-        );
-        // A HEAD normally has no body, but draining it keeps its lane
-        // through the complete exchange even for a malformed server
-        // response that does carry one.
-        let completed = match sent {
-            Ok(answer) => Ok((answer.status, self.body_by(&started, answer.body).await)),
-            Err(error) => Err(error),
-        };
-        let outcome: Result<Policy, String> = match &completed {
-            Ok((status, _)) if status.as_u16() == 429 => policy
-                .clone()
-                .expect("landed responses have a policy parse result")
-                .map_err(|error| error.to_string()),
-            Ok((status, Ok(_))) if status.is_success() => policy
-                .clone()
-                .expect("landed responses have a policy parse result")
-                .map_err(|error| error.to_string()),
-            Ok((status, Err(error))) if status.is_success() => {
-                Err(format!("HEAD body transfer failed: {error}"))
-            }
-            // A HEAD has no body: the headers are the whole of the evidence.
-            // The headers' text stays the journal's; the reason, which
-            // reaches the log, carries the rate line as parsed.
-            Ok((status, _)) => Err(format!("HEAD returned {status}; {}", rate_words(&headers))),
-            Err(error) => Err(format!("HEAD failed: {error}")),
-        };
-        // C129: a HEAD has no body, so no page marker counts here; only
-        // `cf-mitigated`, or a 429 with no policy header, makes a block,
-        // which is no probe failure. A 403 without `cf-mitigated` is no
-        // block and degrades the route as any failed probe does, and so
-        // does Cloudflare's 5xx, a failed answer of no one's (C190).
-        let verdict = completed.as_ref().ok().and_then(|(status, _)| {
-            (!status.is_success()).then(|| Verdict::of(status.as_u16(), &headers, None))
-        });
-        let blocked = verdict.is_some_and(|verdict| verdict.block);
-        // A failure is dated when the exchange ended, the drain included.
-        let ended_at = self.now();
-        let restricted = policy.as_ref().and_then(restricted_of);
-        if blocked {
-            // No probe failure: the route learns no policy and is not
-            // degraded from an answer that was not GGG's, so the job
-            // waiting on it is probed afresh once the closure ends.
-        } else if completed
-            .as_ref()
-            .is_ok_and(|(status, _)| status.as_u16() == 429)
-        {
-            let _ = self.limiter.lock().unwrap().observe_probe_429(
-                started.id,
-                route,
-                policy.expect("a 429 is a landed response"),
-                &retry_after,
-                raw.clone(),
-                ProbeAt {
-                    heard: heard_at,
-                    ended: ended_at,
-                },
-            );
-        } else {
-            self.limiter.lock().unwrap().observe_probe(
-                started.id,
-                route,
-                outcome.clone(),
-                raw.clone(),
-                ProbeAt {
-                    heard: heard_at,
-                    ended: ended_at,
-                },
-            );
-        }
-        // C222: what it learned may move its route off a lane.
-        self.freed.notify_waiters();
-        let protocol_failure = match (&completed, &outcome) {
-            (Ok((status, Ok(_))), Err(error)) if status.is_success() => Some(error.as_str()),
-            _ => None,
-        };
-        let closed = self.record_completed(
-            started,
-            "HEAD",
-            url,
-            &completed,
-            protocol_failure,
-            &raw,
-            &headers,
-            verdict,
-            &retry_after,
-            restricted,
-            session_set,
-            ended_at,
-        );
-        let status = completed.as_ref().ok().map(|(status, _)| status.as_u16());
-        if blocked {
-            // Cloudflare's answer is no rejection of the bearer either.
-            return Err(ProbeError::Blocked(format!(
-                "HEAD returned {}; Cloudflare answered in GGG's place — NOT retrying; {}",
-                status.map_or_else(String::new, |status| status.to_string()),
-                crate::ladder::block_words(&closed)
-            )));
-        }
-        // The limiter decided whether that was good enough; report what it
-        // concluded so the probe job's outcome matches the endpoint state.
-        match (self.endpoint_state(route), outcome, completed) {
-            (EndpointState::Policy(_), Ok(policy), Ok((status, _))) => Ok((status, policy, raw)),
-            _ => Err(self.probe_failed(route, status)),
-        }
-    }
-
-    /// C20: a probe that left `route` with no policy, in the words of the
-    /// state it left: a degraded route's reason and its cooldown.
-    fn probe_failed(&self, route: &str, status: Option<u16>) -> ProbeError {
-        let reason = match self.endpoint_state(route) {
-            EndpointState::Degraded { reason, .. } => {
-                format!("{reason}; endpoint closed for a cooldown")
-            }
-            other => format!("unexpected endpoint state after probe: {other:?}"),
-        };
-        ProbeError::Failed {
-            status,
-            halted: false,
-            reason,
-        }
+        self.limiter.lock().unwrap().endpoint_state(route)
     }
 
     /// Recent sends, newest first.
@@ -977,7 +741,13 @@ impl ChokePoint {
 
     /// One send of a GET or a POST from its start to its record: `method`
     /// to `url`, its request what `prepare` makes, its bearer's token
-    /// read before its step ([`Self::start`]).
+    /// read before its step ([`Self::start`]). C223: where the step hands
+    /// off the route's opening HEAD in its place, the HEAD's answer is
+    /// recorded as any send's, and the step is asked again, until `method`
+    /// goes, ready from the HEAD's end; but a HEAD that a block or a 401
+    /// answered ends the exchange with its answer ([`keeps_unopened`]),
+    /// and a cancel, a halt or a stale bearer before the next step ends it
+    /// as for any send.
     #[allow(clippy::too_many_arguments)]
     async fn exchange(
         &self,
@@ -989,11 +759,57 @@ impl ChokePoint {
         wanted: Wanted<'_>,
         prepare: impl Fn() -> Prepared,
     ) -> Result<CompletedResponse, SendError> {
-        let (started, request) = self
-            .start(route, true, since, wanted, bearer, prepare)
-            .await?;
+        let mut since = since;
+        loop {
+            let (started, request) = self.start(route, since, wanted, bearer, &prepare).await?;
+            let head = started.head;
+            let result = self.carry(&started, request).await;
+            let answer = self.finish_send(started, method, url, result).await;
+            match &answer {
+                Ok(response) if head && !keeps_unopened(response.status, response.verdict) => {}
+                Err(SendError::Transport(_)) if head => {}
+                _ => return answer,
+            }
+            since = self.now();
+        }
+    }
+
+    /// C223: `route` opened as a headerless HEAD's answer opens it,
+    /// teaching nothing and counting nothing: a test whose subject is a
+    /// GET starts from here.
+    #[cfg(test)]
+    pub(crate) fn opened(&self, route: &str) {
+        let none = Policy::parse(|_| None);
+        let now = self.now();
+        let _ = self.limiter.lock().unwrap().landed(
+            route,
+            none,
+            serde_json::Value::Null,
+            false,
+            200,
+            now,
+        );
+    }
+
+    /// C223: a test's one send on `route` to `url`, the first step of a
+    /// GET's exchange: the route's opening HEAD where one is due, recorded
+    /// as the exchange records it, and no send after it.
+    #[cfg(test)]
+    pub(crate) async fn opening(
+        &self,
+        route: &str,
+        url: &str,
+        bearer: Option<&dyn Bearer>,
+        since: Instant,
+        wanted: Wanted<'_>,
+    ) -> Result<CompletedResponse, SendError> {
+        if bearer.is_some() {
+            self.admit_bearer_url(url).map_err(SendError::OffOrigin)?;
+        }
+        let prepare = || Prepared::new(http::Method::GET, url, crate::provider::USER_AGENT);
+        let (started, request) = self.start(route, since, wanted, bearer, &prepare).await?;
         let result = self.carry(&started, request).await;
-        self.finish_send(started, method, url, result).await
+        self.finish_send(started, "GET", url, result).await
     }
 
     /// Observation is independent of status classification. Full matching
@@ -1010,6 +826,7 @@ impl ChokePoint {
         url: &str,
         result: Result<Answer, String>,
     ) -> Result<CompletedResponse, SendError> {
+        let method = if started.head { "HEAD" } else { method };
         let retry_after = result.as_ref().map_or(RetryAfter::Missing, |answer| {
             retry_after_from_headers(&answer.headers)
         });
@@ -1091,6 +908,7 @@ impl ChokePoint {
             | (ResponseClassification::Blocked, Ok((status, Ok(body))))
             | (ResponseClassification::RateLimited(_), Ok((status, Ok(body))))
             | (ResponseClassification::Http(_), Ok((status, Ok(body)))) => Ok(CompletedResponse {
+                method,
                 status,
                 rate,
                 retry_after,
@@ -1103,6 +921,7 @@ impl ChokePoint {
             | (ResponseClassification::RateLimited(_), Ok((status, Err(error))))
             | (ResponseClassification::Http(_), Ok((status, Err(error)))) => {
                 Ok(CompletedResponse {
+                    method,
                     status,
                     rate,
                     retry_after,
@@ -1118,6 +937,7 @@ impl ChokePoint {
             // holds the failure.
             (ResponseClassification::Protocol(error), Ok((status, Ok(body)))) => {
                 Ok(CompletedResponse {
+                    method,
                     status,
                     rate,
                     retry_after,
@@ -1145,10 +965,11 @@ impl ChokePoint {
     /// a 401 of GGG's own told to the bearer that carried it (C87, never
     /// one Cloudflare gave in GGG's place, C129); the
     /// dashboard ring; then the send's end in the limiter at `ended`, the
-    /// instant its exchange ended, which frees its lane (C222). So the next
-    /// send on its lane meets the ceiling, the closure and the cleared
-    /// token its answer made. Returns the words of each closure the answer
-    /// made or closed again.
+    /// instant its exchange ended, which frees its lane (C222) and opens a
+    /// HEAD's route unless a block or a 401 answered it (C223). So the next
+    /// send on its lane meets the ceiling, the closure, the cleared token
+    /// and the opened route its answer made. Returns the words of each
+    /// closure the answer made or closed again.
     #[allow(clippy::too_many_arguments)]
     fn record_completed(
         &self,
@@ -1184,7 +1005,7 @@ impl ChokePoint {
             status,
             error: transport_error.or(protocol_failure),
             ok,
-            counted: started.counted,
+            counted: !started.head,
             rate,
             headers,
             verdict,
@@ -1195,7 +1016,7 @@ impl ChokePoint {
         });
         // The lane is read from the limiter first, its lock let go: the
         // ladder's lock is taken under the limiter's only in the step.
-        let lane = self.limiter.lock().unwrap().lane(endpoint, self.now());
+        let lane = self.limiter.lock().unwrap().lane(endpoint);
         let ticket = started
             .ticket
             .take()
@@ -1225,7 +1046,8 @@ impl ChokePoint {
                 ok,
             });
         }
-        self.limiter.lock().unwrap().end(started.id, ended);
+        let opens = !keeps_unopened_by(status, verdict);
+        self.limiter.lock().unwrap().end(started.id, ended, opens);
         self.freed.notify_waiters();
         closed
     }
@@ -1311,6 +1133,18 @@ pub(crate) fn heard_of(
         retry_after.carried_secs(),
         restricted,
     )
+}
+
+/// C223: whether a route's opening HEAD answered `status` with `verdict`
+/// leaves its route unopened: a block (C129) or a 401 (C87), whose job
+/// fails as a GET's would. Any other answer opens it.
+fn keeps_unopened(status: http::StatusCode, verdict: Option<Verdict>) -> bool {
+    keeps_unopened_by(Some(status.as_u16()), verdict)
+}
+
+/// [`keeps_unopened`] of an answer that may not have landed: none opens.
+fn keeps_unopened_by(status: Option<u16>, verdict: Option<Verdict>) -> bool {
+    verdict.is_some_and(|verdict| verdict.block) || status == Some(401)
 }
 
 /// The longest restriction a parsed report shows, in seconds; `None` for

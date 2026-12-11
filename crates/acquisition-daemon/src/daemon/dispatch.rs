@@ -135,10 +135,6 @@ impl Daemon {
         let mut busy: HashSet<String> = s.active_jobs.values().cloned().collect();
         let halted = self.rails().halted().is_some();
         let mut picks = Vec::new();
-        // Whether a route's probe is pending, asked once per route: the
-        // question scans every job, and a queue waiting on one probe
-        // would otherwise scan it once per job.
-        let mut probing: HashMap<String, bool> = HashMap::new();
         for id in s.queue_order() {
             let entry = &s.jobs[&id];
             let route = self.keyed_route_for(
@@ -147,20 +143,11 @@ impl Daemon {
                 entry.info().account.as_deref(),
             );
             // A halted daemon (the rails, `rails.rs`) sends nothing:
-            // network jobs wait, on disk, for the next daemon, and so do
-            // the kinds with no route that may still send (a probe's HEAD,
-            // `whoami`'s refresh). A job a halt turned away after its pick
-            // (C25) is so not picked again at once.
+            // network jobs wait, on disk, for the next daemon, and so does
+            // the kind with no route that may still send (`whoami`'s
+            // refresh). A job a halt turned away after its pick (C25) is
+            // so not picked again at once.
             if halted && Self::may_send(route.is_some(), &entry.info().kind) {
-                continue;
-            }
-            // A job whose route is still being probed has nothing to do yet.
-            if let Some((route, _)) = route
-                && self.choke.endpoint_state(&route) == EndpointState::Unknown
-                && *probing
-                    .entry(route)
-                    .or_insert_with_key(|route| Self::probe_pending(&s, route))
-            {
                 continue;
             }
             let key = self.serial_key(entry);
@@ -200,37 +187,13 @@ impl Daemon {
             }
         };
 
-        // A halted daemon (C25) sends nothing — no probe, no pacing
-        // wait, no start. The job stays waiting (the dispatcher will not
-        // pick it again in this lifetime); its key is given back. A probe
-        // and `whoami` (`may_send`) are held the same way.
+        // A halted daemon (C25) sends nothing — no pacing wait, no
+        // start. The job stays waiting (the dispatcher will not pick it
+        // again in this lifetime); its key is given back. `whoami`
+        // (`may_send`) is held the same way. Whether its first send is
+        // its route's opening HEAD is the choke point's step's (C223).
         if self.rails().halted().is_some() && Self::may_send(route.is_some(), &kind) {
             return;
-        }
-
-        // A route we've never heard from gets a probe first (N16, N24) —
-        // unless HEAD is known not to be accepted there; a degraded one
-        // (N20) fails its jobs cleanly until the cooldown ends.
-        if let Some((route, url)) = &route {
-            match self.choke.endpoint_state(route) {
-                EndpointState::Unknown if Self::route_probes(route) => {
-                    self.ensure_probe(route, url, account);
-                    return; // scheduling key released; the probe outranks us
-                }
-                EndpointState::Degraded {
-                    until,
-                    reason,
-                    kind,
-                } => {
-                    let left = until.saturating_duration_since(self.choke.now()).as_secs();
-                    let error = format!("route {route} is degraded for another {left}s: {reason}");
-                    self.note_error(&format!("job {id}: {error}"));
-                    self.start_and_finish(id, Outcome::failure(kind, error));
-                    return;
-                }
-                // A no-probe route's first GET is what teaches the limiter.
-                EndpointState::Unknown | EndpointState::Policy(_) | EndpointState::Policyless => {}
-            }
         }
 
         // Dispatcher pacing remains while the job is still `waiting`, in
@@ -293,7 +256,8 @@ impl Daemon {
             entry.start(self.unix_now());
             if !self.persist(entry) {
                 // Disk still says waiting: after a restart this run would
-                // be invisible (a no-probe job would replay blind). A send
+                // be invisible (a job on a route that sends no HEAD first
+                // would replay blind). A send
                 // the queue cannot see must not happen — revert, don't run,
                 // and keep no start that did not happen (C165).
                 entry.revert_start(first_start);
@@ -523,7 +487,8 @@ impl Daemon {
     }
 
     /// A job's end, as a caller of [`Self::end`] finishes it once the lock
-    /// is released: `start_and_finish` and `maybe_finish_parent` land here.
+    /// is released: `maybe_finish_parent` lands here, and a test's
+    /// `start_and_finish`.
     /// Emits the job's terminal info and tells its parent, after the lock.
     pub(super) fn finish(&self, id: JobId, outcome: Outcome) {
         let ended = {
@@ -595,8 +560,9 @@ impl Daemon {
         }
     }
 
-    /// For jobs that fail before they ever run: pass through `running` so
+    /// A test's job ended before it ever ran: through `running`, so
     /// subscribers see the same state sequence as every other job.
+    #[cfg(test)]
     pub(super) fn start_and_finish(&self, id: JobId, outcome: Outcome) {
         let info = {
             let mut s = self.shared.lock().unwrap();

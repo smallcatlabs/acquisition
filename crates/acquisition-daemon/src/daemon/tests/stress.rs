@@ -205,13 +205,12 @@ fn n6_integration_stress_mixes_policies_refresh_rotation_and_cancellation_under_
         assert_eq!(saves[0].1, "rt-rotated");
         assert_eq!(saves[0].2, "test-user");
 
-        let jobs = daemon.job_list().unwrap();
-        let probes: Vec<_> = jobs.iter().filter(|job| job.kind == "probe").collect();
-        assert_eq!(probes.len(), 4, "one probe per exercised API route");
-        assert!(probes.iter().all(|job| job.state == JobState::Done));
-
         let sends = daemon.choke.recent_sends();
-        assert_eq!(sends.iter().filter(|send| send.method == "HEAD").count(), 4);
+        assert_eq!(
+            sends.iter().filter(|send| send.method == "HEAD").count(),
+            4,
+            "one opening HEAD per exercised API route (C223)"
+        );
         assert_eq!(
             sends
                 .iter()

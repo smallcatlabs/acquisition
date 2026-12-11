@@ -1651,119 +1651,51 @@ fn a_fault_marker_fails_its_job_once() {
     assert_eq!(state(1), "failed", "the failure stays on disk");
 }
 
-/// The queue a probe's panic leaves in `dir`: the probe on `fetch`,
-/// recorded running, the `fetch` job waiting behind it, and the marker
-/// naming the probe. The probe's URL is its row's alone: a restore drops
-/// probes, never sending one.
-fn seed_faulted_probe(dir: &std::path::Path) {
-    let db = JobDb::open(&acquisition_store::jobs::daemon_db_path(dir)).unwrap();
-    db.upsert(&acquisition_store::jobs::JobRow {
-        kind: "probe".into(),
-        params: json!({ "route": "fetch", "url": "http://127.0.0.1:1/fetch" }),
-        ..sleep_row(1, "running")
-    })
-    .unwrap();
-    db.upsert(&acquisition_store::jobs::JobRow {
-        kind: "fetch".into(),
-        params: json!({}),
-        ..sleep_row(2, "waiting")
-    })
-    .unwrap();
-    stage_fault_marker(dir);
-}
-
-/// Job 2 of [`seed_faulted_probe`]'s queue, awaited to its end: failed,
-/// its words naming the closed route and why it is closed.
-async fn assert_failed_on_the_closed_route(door: &mut Door) {
-    let (info, outcome) = door.await_terminal(2).await;
-    assert_eq!(info.state, JobState::Failed, "{outcome:?}");
-    let Outcome::Failure {
-        error,
-        kind: Some(FailureKind::Interrupted),
-        ..
-    } = &outcome
-    else {
-        panic!("the waiting job failed: {outcome:?}")
-    };
-    assert!(error.contains("route fetch"), "{error}");
-    assert!(
-        error.contains("a probe on this route broke the daemon"),
-        "{error}"
-    );
-}
-
-/// C134: a marker naming a probe closes that probe's route for its
-/// cooldown, so the job waiting on the route fails instead of recreating
-/// the probe, and nothing is sent in the lifetime after the fault: no
-/// HEAD, no GET. The job's failure names the closed route; a job
-/// submitted on the route in the cooldown fails as the route's degraded.
-/// Through the door ([`fault_door`], the dispatcher running): the
-/// probe's row, the job's and the marker are staged inputs; the account
-/// server would answer the probe and the GET, so a restore that let the
-/// job recreate its probe would put both on its record and the journal.
+/// C134 with C223 (a route's opening): a fault marker naming a `probe`
+/// row, which an earlier daemon queued and no daemon now runs, is dropped
+/// with the row. The job waiting behind it on the route is restored as
+/// any other and runs, its route's opening HEAD first. Through the door
+/// ([`fault_door`], the dispatcher running): the probe's row, the job's
+/// and the marker are staged inputs; the probe's URL is its row's alone,
+/// so a restore that sent it would fail on its record.
 #[test]
-fn a_faulted_probe_closes_its_route() {
+fn a_marker_naming_an_earlier_daemons_probe_is_dropped_with_it() {
     let dir = TestPath::dir();
-    seed_faulted_probe(&dir);
+    {
+        let db = JobDb::open(&acquisition_store::jobs::daemon_db_path(&dir)).unwrap();
+        db.upsert(&acquisition_store::jobs::JobRow {
+            kind: "probe".into(),
+            params: json!({ "route": "fetch", "url": "http://127.0.0.1:1/fetch" }),
+            ..sleep_row(1, "running")
+        })
+        .unwrap();
+        db.upsert(&acquisition_store::jobs::JobRow {
+            kind: "fetch".into(),
+            params: json!({}),
+            ..sleep_row(2, "waiting")
+        })
+        .unwrap();
+    }
+    stage_fault_marker(&dir);
+    let marker = dir.join("fault.json");
     fault_door(&dir).run(|mut door| async move {
-        assert_failed_on_the_closed_route(&mut door).await;
-        let submitted = door.submit("fetch", None).await;
-        let (info, outcome) = door.await_terminal(submitted).await;
-        assert_eq!(info.state, JobState::Failed, "{outcome:?}");
-        assert!(
-            matches!(&outcome, Outcome::Failure { error, .. }
-                if error.contains("route fetch is degraded")
-                    && error.contains("a probe on this route broke the daemon")),
-            "a job submitted in the cooldown fails on the closed route: {outcome:?}"
+        let (info, outcome) = door.await_terminal(2).await;
+        assert_eq!(info.state, JobState::Done, "{outcome:?}");
+        assert_eq!(
+            listed_states(&mut door).await,
+            [(2, JobState::Done)],
+            "the probe row is dropped"
         );
-        assert!(
-            door.journal().is_empty(),
-            "the lifetime after the fault sent: {:?}",
-            door.journal()
-        );
-        assert!(door.sent().is_empty(), "the server was reached");
+        let methods: Vec<String> = door
+            .journal()
+            .iter()
+            .map(|send| send["method"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(methods, ["HEAD", "GET"]);
         door.finish().await;
     });
-}
-
-/// C134: the jobs a faulted probe's route holds fail at the restore, not
-/// only while the closure lasts. A daemon that starts halted (a ceiling
-/// of none) dispatches nothing; a job still waiting would recreate the
-/// probe and send once a lifetime that is not halted picked it. The job
-/// is already failed, in words naming the closed route, and nothing is
-/// sent. Through the door ([`fault_door`]): the halt read through
-/// `DaemonStatus`; the cooldown passes by the scenario's hand, since
-/// nothing parks on it; the row read on disk by the observer once the
-/// run is over (C45).
-#[test]
-fn a_faulted_probe_fails_its_route_jobs_even_when_halted() {
-    let dir = TestPath::dir();
-    seed_faulted_probe(&dir);
-    fault_door(&dir)
-        .rails(ceiling(0))
-        .run(|mut door| async move {
-            let halted = match door.request(Request::DaemonStatus {}).await {
-                Response::DaemonStatus { rails, .. } => rails.halted,
-                other => panic!("the daemon's status reads {other:?}"),
-            };
-            assert!(halted.is_some(), "the daemon starts halted");
-            assert_failed_on_the_closed_route(&mut door).await;
-            door.settle().await;
-            door.advance(crate::ratelimit::PROBE_COOLDOWN + Duration::from_secs(1));
-            door.settle().await;
-            assert!(
-                door.journal().is_empty(),
-                "the lifetime after the fault sent: {:?}",
-                door.journal()
-            );
-            assert!(door.sent().is_empty(), "the server was reached");
-            door.finish().await;
-        });
-    assert_eq!(
-        on_disk(&dir, 2).expect("the row").job.state,
-        "failed",
-        "the failure is on disk"
-    );
+    assert!(!marker.exists(), "the marker outlived its dropped row");
+    assert!(on_disk(&dir, 1).is_none(), "the probe row is on disk");
 }
 
 /// C134: a fault whose failure the queue could not write keeps its

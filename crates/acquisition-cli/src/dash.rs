@@ -2,8 +2,8 @@
 //!
 //! Pure client: one request, printed whole. An observation (C10): it never
 //! spawns or replaces the daemon it reads. The snapshot is its one form,
-//! and the one frontend door to each policy's windows, the policyless and
-//! degraded routes, the recent sends and the recent errors: `daemon
+//! and the one frontend door to each policy's windows, the policyless
+//! routes, the recent sends and the recent errors: `daemon
 //! status` counts the policies and says the rails, and `jobs` the queue.
 
 use acquisition_protocol::protocol::Request;

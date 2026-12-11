@@ -1,27 +1,21 @@
-//! The routes a job sends on, the per-route knowledge headers cannot teach,
-//! and the probes that come before a route's first send.
+//! The routes a job sends on, and the per-route knowledge headers cannot
+//! teach.
 //!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 //!
 //! # Rulings held here
 //!
-//! - **C20** (the probe job): a route's first send waits behind a `probe`
-//!   job the daemon queues for itself (`ensure_probe`), visible in the
-//!   queue like any job, one HEAD per route per daemon lifetime; a route
-//!   whose probe came back degraded is unknown again after its cooldown
-//!   and is probed once more. A daemon-only kind, so no client submits one
-//!   (C127, `admit_client` in `queue.rs`).
 //! - **C32** (per-route knowledge headers cannot teach): the knowledge is
 //!   in two declarations here and one acceptance in the limiter.
-//!   `declare_route_knowledge` declares `/profile` policyless (N38);
-//!   `NO_PROBE_ROUTES` names the routes whose first send has no HEAD
-//!   probe, `/profile` and `/account/leagues` (N39). A route declared
-//!   policyless accepts a 2xx with **no** rate-limit header (a partial set
-//!   is still a failure; a policy that later appears is learned strictly),
-//!   becomes `EndpointState::Policyless` (`ratelimit/limiter.rs`), and is
-//!   paced by nothing but its lane and the spacing (C222); a declared
-//!   no-probe route goes
-//!   straight to its GET.
+//!   `declare_route_knowledge` declares `/profile` policyless (N38), and
+//!   declares excused from a route's opening HEAD (C223) the routes
+//!   `NO_PROBE_ROUTES` names, `/profile` and `/account/leagues` (N39). A
+//!   route declared policyless accepts a 2xx with **no** rate-limit header
+//!   (a partial set is still a failure; a policy that later appears is
+//!   learned strictly), becomes `EndpointState::Policyless`
+//!   (`ratelimit/limiter.rs`), and is paced by nothing but its lane and
+//!   the spacing (C222); a declared excused route goes straight to its
+//!   GET.
 
 use super::*;
 
@@ -29,8 +23,8 @@ impl Daemon {
     /// The route label and URL a job sends on, if it sends at all. Routes,
     /// not URLs, key the limiter: every league shares `stash-list`. A
     /// realm other than pc is a segment on the URL *and* on the label
-    /// (`stash-list/xbox`): a realm's URL shape gets its own free HEAD
-    /// probe before its first counted send, and whether it shares the pc
+    /// (`stash-list/xbox`): a realm's URL shape gets its own free opening
+    /// HEAD before its first counted send (C223), and whether it shares the pc
     /// policy is learned from its headers (same-name policies already
     /// share state, N6). pc adds nothing to either, so every pc URL and
     /// journal route is byte-identical to the pre-realm ones. A param on
@@ -79,7 +73,7 @@ impl Daemon {
                 ))
             }
             // One tab, or one substash of a map/unique tab: same route, same
-            // policy (stash-request-limit), one probe for all of them.
+            // policy (stash-request-limit), one opening HEAD for all of them.
             "stash" => {
                 let r = realm(Family::Stashes)?;
                 let league = params
@@ -101,7 +95,7 @@ impl Daemon {
 
     /// `route_for`, keyed by the job's account: the limiter paces
     /// `Account`-scoped policies per account (N37) and serializes per
-    /// `(account, policy)`; probes are per `(account, route)`.
+    /// `(account, policy)`; a route is opened per `(account, route)`.
     pub(super) fn keyed_route_for(
         &self,
         kind: &str,
@@ -118,13 +112,9 @@ impl Daemon {
         self.provider.is_real() || route != "fetch"
     }
 
-    /// What a job must not overlap with: probes with each other (N18),
-    /// network jobs with anything under the same policy, everything else
-    /// only with itself.
+    /// What a job must not overlap with: network jobs with anything under
+    /// the same policy, everything else only with itself.
     pub(super) fn serial_key(&self, e: &Entry) -> String {
-        if e.info().kind == "probe" {
-            return "probe".into();
-        }
         match self.keyed_route_for(
             &e.info().kind,
             &e.info().params,
@@ -135,77 +125,42 @@ impl Daemon {
         }
     }
 
-    pub(super) fn probe_pending(s: &Shared, route: &str) -> bool {
-        s.jobs.values().any(|e| {
-            e.info().kind == "probe"
-                && !e.info().state.is_terminal()
-                && e.info().params.get("route").and_then(Value::as_str) == Some(route)
-        })
-    }
-
     /// Per-route knowledge about GGG that headers cannot teach, in two
-    /// declarations: this function declares the policyless route, and
-    /// `NO_PROBE_ROUTES` below names the routes that are not probed:
+    /// declarations, both given to the choke point here: the policyless
+    /// route, and in `NO_PROBE_ROUTES` the routes excused from a route's
+    /// opening HEAD (C223):
     /// - `/profile`: HEAD is answered 403, and GET answers 200 with no
-    ///   `X-Rate-Limit-*` headers at all — not probed, declared policyless.
+    ///   `X-Rate-Limit-*` headers at all — excused, declared policyless.
     /// - `/account/leagues`: HEAD is answered 200 and **counted** as a hit
-    ///   (state `1:10:0` after the probe; N24's free HEAD is per endpoint),
-    ///   so a probe costs what the GET costs — not probed; the GET teaches.
+    ///   (state `1:10:0` after the HEAD; N24's free HEAD is per endpoint),
+    ///   so a HEAD costs what the GET costs — excused; the GET teaches.
     ///
-    /// Every other route is probed (HEAD uncounted) and observed strictly.
-    /// GGG's word on both is recorded: N38 (`/profile`) and N39
+    /// Every other route is opened by a HEAD (uncounted) and observed
+    /// strictly. GGG's word on both is recorded: N38 (`/profile`) and N39
     /// (`/account/leagues`).
     pub(super) fn declare_route_knowledge(choke: &ChokePoint) {
         for route in Self::POLICYLESS_ROUTES {
             choke.declare_policyless(route);
+        }
+        for route in Self::NO_PROBE_ROUTES {
+            choke.declare_excused(route);
         }
     }
 
     /// The routes declared policyless (see `declare_route_knowledge`).
     pub(super) const POLICYLESS_ROUTES: &'static [&'static str] = &["profile"];
 
-    /// Routes whose first use is not preceded by a HEAD probe (see
+    /// Routes excused from a route's opening HEAD (C223; see
     /// `declare_route_knowledge`).
     pub(super) const NO_PROBE_ROUTES: &'static [&'static str] = &["profile", "league"];
 
     /// Whether a job of `kind`, routed or not, may send, and so is held
-    /// by a halt (C25): every routed job, and the kinds with no route of
-    /// their own that may still send, a probe (its HEAD) and the mock's
-    /// `whoami` (a refresh when its token is due). The dispatcher's pick,
-    /// its run and the estimate each ask this, so none can hold a job
-    /// the others let go.
+    /// by a halt (C25): every routed job, and the kind with no route of
+    /// its own that may still send, the mock's `whoami` (a refresh when
+    /// its token is due). The dispatcher's pick, its run and the estimate
+    /// each ask this, so none can hold a job the others let go.
     pub(super) fn may_send(routed: bool, kind: &str) -> bool {
-        routed || matches!(kind, "probe" | "whoami")
-    }
-
-    /// Whether a route's first use is preceded by a HEAD probe. `route` is
-    /// the endpoint key (`profile@user`).
-    pub(super) fn route_probes(route: &str) -> bool {
-        !Self::NO_PROBE_ROUTES.contains(&crate::ratelimit::split_endpoint_key(route).0)
-    }
-
-    /// Make sure a probe for `route` is queued or running; submit one if not.
-    /// One probe per route per daemon lifetime in the normal case — the
-    /// sanctioned "one HEAD at startup" (N16), sent lazily on first use.
-    pub(super) fn ensure_probe(&self, route: &str, url: &str, account: Option<String>) {
-        let pending = Self::probe_pending(&self.shared.lock().unwrap(), route);
-        if !pending {
-            self.log(&format!(
-                "route {route} unknown; probing {} first",
-                url_path(url)
-            ));
-            if let Err(e) = self.submit(
-                "probe".into(),
-                json!({ "route": route, "url": url }),
-                PROBE_PRIORITY,
-                DAEMON_SUBMITTER.into(),
-                account,
-            ) {
-                // Queue failed: the dispatcher has stopped picking, so the
-                // jobs behind this probe wait rather than spin.
-                self.log(&format!("JOBS: could not queue a probe for {route}: {e}"));
-            }
-        }
+        routed || kind == "whoami"
     }
 }
 

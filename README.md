@@ -189,7 +189,7 @@ acq auth [--no-browser]   # log in on GGG's page
 acq auth status | check | logout   # live sessions, or with no daemon what one would restore; token check; logout
 acq accounts [--expand]   # accounts this machine has logged into, ten and their count (no daemon)
 
-# jobs: fetched through the daemon, which starts on demand; a route's first use probes its limits
+# jobs: fetched through the daemon, which starts on demand; a route's first use sends a HEAD to learn its limits
 acq profile   # profile
 acq leagues   # account leagues
 acq characters [--realm R]   # character list
@@ -323,7 +323,7 @@ else every known account's.
 | `ACQ_TRIPWIRE` | — | retired, and arms nothing: a send ceiling stops at the first 429 or block; a daemon started with it set says so in its log | [rails.rs][rails] |
 | `ACQ_MAX_SENDS=<n>` | off | rail 5: halt after `n` real sends this lifetime, or at its first 429 or block, not persisted | [rails.rs][rails] |
 | `ACQ_JOURNAL=<path>` | `<log dir>/sends.jsonl`, bounded; `0` disables | rail 4: one JSON line per send, never a token or body | [rails.rs][rails] |
-| `ACQ_MOCK_DEGRADED_HEAD=1` | off | the mock answers HEAD as GGG did in a December 2023 regression | [mockggg.rs][mock] |
+| `ACQ_MOCK_DEGRADED_HEAD=1` | off | the mock answers HEAD as GGG did in a December 2023 regression; the HEAD still opens its route, and the first GET teaches its limits | [mockggg.rs][mock] |
 | `ACQ_MOCK_WINDOW_DIVISOR=<n>` | 1 | the mock's rate-limit windows and restrictions divided by `n`, each at least a second, the request counts kept; for a test run that would otherwise wait them out; anything but a whole number of 1 or more stops the daemon's start | [mockggg.rs][mock] |
 | `ACQ_NOW=<secs>` | the system clock | now, fixed at this many whole seconds since 1970, for every age said and every time the store stamps; a test seam, so every process of one test reads one instant; the daemon's rate limiting, deadlines and waits keep the real clock; anything but whole seconds stops the process at start | [lib.rs][store] |
 

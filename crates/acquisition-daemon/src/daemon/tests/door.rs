@@ -1991,9 +1991,9 @@ fn c160_the_transports_hold_holds_the_clock_through_the_door() {
                 );
                 daemon
                     .choke
-                    .head(&route, &url, None, daemon.choke.now(), ALWAYS_WANTED)
+                    .opening(&route, &url, None, daemon.choke.now(), ALWAYS_WANTED)
                     .await
-                    .expect("the row's probe");
+                    .expect("the row's opening HEAD");
             }
             let sends: Vec<_> = paths
                 .iter()
@@ -2113,9 +2113,9 @@ fn c160_a_wait_behind_its_own_holds_fails_where_they_are_all_that_is_pending() {
             let url = format!("{}/a", transport::BASE);
             daemon
                 .choke
-                .head("row-a", &url, None, daemon.choke.now(), ALWAYS_WANTED)
+                .opening("row-a", &url, None, daemon.choke.now(), ALWAYS_WANTED)
                 .await
-                .expect("the row's probe");
+                .expect("the row's opening HEAD");
             let _send = tokio::spawn(async move {
                 daemon
                     .choke

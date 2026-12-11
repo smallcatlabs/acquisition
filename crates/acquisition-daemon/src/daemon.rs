@@ -14,7 +14,7 @@
 //! under `daemon/`, one line each:
 //!
 //! - `endpoint.rs`: the socket or named pipe on each platform.
-//! - `routes.rs`: the routes, the per-route knowledge and the probes.
+//! - `routes.rs`: the routes and the per-route knowledge.
 //! - `queue.rs`: the persisted queue and its admission.
 //! - `dispatch.rs`: the dispatcher and a job's life.
 //! - `kinds.rs`: what each job kind does and what it records.
@@ -44,7 +44,7 @@
 //!   counters (ground truth's layer 2): what they share is the per-IP
 //!   Cloudflare bound (layer 1) and the `Ip`-scoped token endpoint, which
 //!   is what the one choke point exists for. Every persisted account is
-//!   restored as a live session at start. Limiter and probe scope keying
+//!   restored as a live session at start. Limiter and opened-route keying
 //!   is a **precondition of the session map, not an optimization**: with
 //!   two live sessions on one policy each response would overwrite shared
 //!   state with a different account's counters, and the next send from
@@ -55,8 +55,8 @@
 //!   bare name (over-waits at worst), one notch more conservative than
 //!   "Account rules per account" if GGG ever mixes scopes in one policy.
 //!   The token route (`oauth-token`) is deliberately accountless: it is
-//!   `Ip`-scoped and has no probe, so an accounted key would be unpaced on
-//!   an account's first login.
+//!   `Ip`-scoped and is sent no HEAD first (C223), so an accounted key
+//!   would be unpaced on an account's first login.
 //! - **C49** (only the session layer interprets accounts; retired, its
 //!   reason is this comment): everywhere else an account is data — a
 //!   field on the job, a path segment for the store, an opaque key
@@ -96,16 +96,17 @@
 //!   made before an id exists, names no account (`login.rs`).
 //! - **C211** (what the daemon remembers is filed under the id): the
 //!   endpoint key is built from the job's account (`keyed_route_for`),
-//!   so the limiter's state, a held wait, a probe and a closed route are
-//!   under `route@<account id>`, and the dead-grant mark's calls take the
+//!   so the limiter's state, a held wait, an opened route and a closed
+//!   route are under `route@<account id>`, and the dead-grant mark's calls take the
 //!   id; a refresh that reports a new username changes the session's
 //!   `username` and the index alone.
-//! - **Per-endpoint probes** (N24, N38, N39): the free HEAD probe is per
+//! - **Per-endpoint HEADs** (N24, N38, N39): the free HEAD is per
 //!   endpoint, not an API property — `HEAD /account/leagues` is counted
 //!   and `HEAD /profile` is 403, so both routes are in `NO_PROBE_ROUTES`
-//!   (`daemon/routes.rs`, C32) and taught by their first GET; pacing was
-//!   never wrong (headers are post-increment and trusted), a probe there
-//!   is just a wasted hit.
+//!   (`daemon/routes.rs`, C32), excused from a route's opening HEAD
+//!   (C223) and taught by their first GET; pacing was never wrong
+//!   (headers are post-increment and trusted), a HEAD there is just a
+//!   wasted hit.
 //! - **Store and keyring:** under `store/<provider>/`, the facts file the
 //!   account's index entry names (`AccountEntry::facts_path`, C201),
 //!   opened lazily on first record; `tabs`/`items`/`store` take the selector and never
@@ -141,14 +142,13 @@ use crate::frame::{Frame, FrameReader};
 use crate::provider::{CALLBACK_PATH, Provider, SCOPES};
 use crate::rails::{BlockShape, Rails, RailsConfig, Verdict, read_state};
 use crate::ratelimit::{
-    Bearer, ChokePoint, Clock, EndpointState, ProbeError, RetryAfter, SendError, SystemClock,
-    url_path,
+    Bearer, ChokePoint, Clock, EndpointState, RetryAfter, SendError, SystemClock, url_path,
 };
 use crate::ratelimit::{Expired, endpoint_key, split_endpoint_key, within_on};
 use acquisition_protocol::artifact::Artifact;
 use acquisition_protocol::job::{
-    CLIENT_KINDS, Children, FailureKind, JobId, JobInfo, JobState, JobTimes, MAX_429_RETRIES,
-    MOCK_ONLY_KINDS, Outcome, Priority, client_kinds, target_of,
+    Children, FailureKind, JobId, JobInfo, JobState, JobTimes, MAX_429_RETRIES, MOCK_ONLY_KINDS,
+    Outcome, Priority, client_kinds, target_of,
 };
 use acquisition_protocol::protocol::{
     Bootstrap, BootstrapReply, EXIT_BOUND, ErrorKind, ErrorRecord, LIST_LIMIT_MAX, ListCounts,
@@ -320,8 +320,6 @@ impl Default for Exit {
     }
 }
 const ERROR_HISTORY: usize = 50;
-/// Probes outrank everything: every job on that route is waiting on one.
-const PROBE_PRIORITY: Priority = u8::MAX;
 
 /// The login's own profile job: interactive, and nothing else on the
 /// account can run before the login completes anyway.

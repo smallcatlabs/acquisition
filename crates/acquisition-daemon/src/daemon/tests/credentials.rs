@@ -190,7 +190,7 @@ async fn c148_a_send_at_its_start_reads_the_installed_token_while_the_save_block
             let ready = daemon.choke.now();
             daemon
                 .choke
-                .head("c148-bearer", &url, Some(&bearer), ready, ALWAYS_WANTED)
+                .opening("c148-bearer", &url, Some(&bearer), ready, ALWAYS_WANTED)
                 .await
                 // The account server answers without rate headers, as
                 // GGG serves the profile, so the probe may not parse;

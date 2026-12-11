@@ -29,16 +29,16 @@ run is one row in `RUN-LEDGER.md`, its evidence under gitignored
   `ACQ_MAX_SENDS=3`, from a terminal, on a fresh daemon (`acq daemon
   stop` first); the ceiling also halts the daemon at its first 429 or
   block (C218). Three, not one: a fresh daemon may send a token POST,
-  then the HEAD probe, then the GET, and the ceiling counts every method
+  then the route's first HEAD, then the GET, and the ceiling counts every method
   (`rails.rs`, `the_ceiling_counts_every_method_and_halts_at_its_number`).
   Three whether or not the access token is still valid: a ceiling is a
   bound, and the send it leaves spare costs nothing.
-- **Read the journal before anything else.** The probe line must report
+- **Read the journal before anything else.** The HEAD line must report
   0 hits on its policy; hits > 0 means something else is using this
   account (the C++ app, another CLI, another machine; counters are per
-  account, N24): stop and find it. The probe learns the policy before
-  the first counted send; a probe that fails or returns no rules closes
-  the endpoint for 60 s (N20).
+  account, N24): stop and find it. The HEAD learns the policy before
+  the first counted send; one that returns no rules (N20) opens its
+  route all the same, and the first GET teaches it (C223).
 - **Record the observed policy** (name, windows, the state after the
   GET) as one `RUN-LEDGER.md` row and as a ground-truth claim; that row
   is what `acquisition-daemon/src/ratelimit/tests/spec.rs`'s test table cites. The row carries where the
@@ -47,11 +47,11 @@ run is one row in `RUN-LEDGER.md`, its evidence under gitignored
   prompt.** Under its ceiling a daemon sends nothing after its first
   429 or block, and a driver starts no daemon after one (C218); "If a
   run stops" below.
-- **A failed probe leaves only headers.** A HEAD has no body, so a
-  probe's non-2xx is classified from its response headers, which the
-  journal and the daemon log carry. Routes known
-  not to accept HEAD skip the probe (`route_probes` in `daemon/routes.rs`) and
-  are taught by their first GET (C32).
+- **A failed HEAD leaves only headers.** A HEAD has no body, so its
+  non-2xx is classified from its response headers, which the journal
+  carries. Routes known not to accept HEAD are sent none
+  (`NO_PROBE_ROUTES` in `daemon/routes.rs`) and are taught by their
+  first GET (C32).
 - **A soak derives its ceiling from cadence times intended duration**
   (200 sends at one per 10 min is 33 h), and from the run's own
   listing, never another run's count.
@@ -64,10 +64,10 @@ could not teach is declared route knowledge (C32; N38, N39).
 
 A new league is a new string on routes already contacted, so it is no
 first contact (C59, an unobserved URL shape is never sent: the shape
-is observed): a daemon that has already contacted a route probes it
-no further for the new league, while a fresh daemon probes the stash
-and character routes with a HEAD on their first use, and its ceiling
-counts those probes. The league and profile routes are never probed
+is observed): a daemon that has already contacted a route sends it
+no HEAD for the new league, while a fresh daemon sends the stash
+and character routes a HEAD on their first use, and its ceiling
+counts those HEADs. The league and profile routes are sent none
 (`NO_PROBE_ROUTES` in `daemon/routes.rs`), so `acq leagues` costs one
 GET, and a token refresh if the access token has expired, and no HEAD.
 Run it first, under a ceiling of that count, and check the name it
@@ -199,7 +199,7 @@ ACQ_MAX_SENDS=3 ./target/debug/acq <command>     # the real provider is the defa
 ```
 
 Read the journal before anything else (the status names its path: the
-world's `sends.jsonl` under the log directory): the probe line must
+world's `sends.jsonl` under the log directory): the HEAD line must
 report 0 hits on its policy. A halt the status names as a 429 or a
 block is the stop ("If a run stops").
 
@@ -277,7 +277,7 @@ Known costs, not stops: a lifetime restores the access token from the
 keyring and sends a token POST only once it has lapsed (C135), so a
 by-hand ceiling of 3 leaves room for it, and the drivers read the token
 from a running daemon before they fix one; a
-lifetime's first probe queues a few seconds behind such a POST; an unsigned `acqd` is asked twice per login after every
+lifetime's first HEAD queues a few seconds behind such a POST; an unsigned `acqd` is asked twice per login after every
 rebuild. A signed one is asked once per keychain item on its first
 start under the identity (one prompt per persisted account, "Always
 Allow") and never again; the release archive's Developer ID `acqd` is

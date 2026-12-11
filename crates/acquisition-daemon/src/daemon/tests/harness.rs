@@ -864,12 +864,15 @@ pub(super) fn closure_ms(asked: u64) -> u64 {
 /// experiment 3) found expressible over the journal alone and true of
 /// the product with rails off:
 ///
-/// - N16/N24, probe-before-send, and C159, its exempt routes: within one
-///   daemon lifetime the first send on a route is a HEAD, unless the
-///   route is the token endpoint (`TOKEN_ROUTE`) or one the daemon
-///   declares (`Daemon::NO_PROBE_ROUTES`, C32), whose first send is
-///   never a HEAD ([`probe_exempt`]); the route's name is the part of its
-///   endpoint key before `@`, as the client harness's rule reads it.
+/// - C223, a route's opening (N16/N24), and C159, its excused routes: in
+///   one daemon lifetime a send is a HEAD exactly when its route, its
+///   endpoint key with the account, is unopened then: not excused (the
+///   token endpoint, `TOKEN_ROUTE`, or one the daemon declares,
+///   `Daemon::NO_PROBE_ROUTES`, C32: [`probe_exempt`]; the route's name
+///   is the part of its endpoint key before `@`, as the client harness's
+///   rule reads it), and no HEAD of it this lifetime answered but by a
+///   block or a 401. A route's sends share one lane at a time, so each
+///   route's are read in the order they started.
 /// - N24, accounting: a HEAD is never counted; everything else is.
 ///
 /// Not here: "after a 401 the next send is the refresh". The journal
@@ -884,24 +887,22 @@ pub(super) fn closure_ms(asked: u64) -> u64 {
 /// that read its token before waiting on its lane,
 /// `c222_a_send_waiting_on_its_lane_reads_the_cleared_token_at_its_next_try`.
 fn assert_wire_contract(sends: &[Value]) {
-    let mut seen: HashSet<(u64, String)> = HashSet::new();
-    for send in sends {
+    let mut opened: HashSet<(u64, String)> = HashSet::new();
+    let mut order: Vec<&Value> = sends.iter().collect();
+    order.sort_by_key(|send| send["start"].as_str().map(journal_ms));
+    for send in order {
         let pid = send["pid"].as_u64().unwrap();
         let route = send["route"].as_str().unwrap().to_string();
         let method = send["method"].as_str().unwrap();
-        if seen.insert((pid, route.clone())) {
-            if probe_exempt(&route) {
-                assert_ne!(
-                    method, "HEAD",
-                    "first send on {route} in pid {pid} was a probe, on a route whose first \
-                     send carries none (C159): {send}"
-                );
-            } else {
-                assert_eq!(
-                    method, "HEAD",
-                    "first send on {route} in pid {pid} was not a probe: {send}"
-                );
-            }
+        let unopened = !probe_exempt(&route) && !opened.contains(&(pid, route.clone()));
+        assert_eq!(
+            method == "HEAD",
+            unopened,
+            "C223: a send on {route} in pid {pid} is a HEAD exactly when its route is \
+             unopened: {send}"
+        );
+        if method == "HEAD" && send["block"] != true && send["status"] != 401 {
+            opened.insert((pid, route));
         }
         assert_eq!(
             send["counted"],
@@ -915,8 +916,8 @@ fn assert_wire_contract(sends: &[Value]) {
 /// of a send ready within 200 ms of the start before it (C222).
 pub(super) const SPACING_MS: u64 = crate::ratelimit::SPACING.as_millis() as u64;
 
-/// C159: whether `route`'s first send in a lifetime carries no probe:
-/// the token endpoint and the routes the daemon declares, read from the
+/// C159: whether `route` is excused from its opening HEAD (C223): the
+/// token endpoint and the routes the daemon declares, read from the
 /// daemon's own constants, the one set (the copies outside the daemon
 /// crate are held equal to it by check 11 of `tools/arch-check.sh`).
 fn probe_exempt(route: &str) -> bool {
@@ -931,8 +932,8 @@ fn probe_exempt(route: &str) -> bool {
 /// (C216; one a journal, as its file outlives a lifetime, holding at the
 /// start the closures `on_file`, C217), told the events each line
 /// records: the send handed off at its `start`; its report taken at its
-/// `heard`, as the choke point hears headers (a HEAD's at its end, dated
-/// `heard`, as the choke point takes a probe's); and at its `ts`, its
+/// `heard`, as the choke point hears headers, a HEAD's as any send's;
+/// and at its `ts`, its
 /// answer told to the ladder, by what [`heard_of_line`] reads, and its
 /// exchange ended. In one millisecond, whose order the journal does not
 /// keep, the replay takes the order that admits: ends, then the start,
@@ -956,7 +957,7 @@ fn assert_paced(
     lids: &[(std::time::SystemTime, Duration)],
 ) {
     use crate::ladder::{Admit, Ladder};
-    use crate::ratelimit::{Admission, Limiter, Policy, ProbeAt, retry_after_from_headers};
+    use crate::ratelimit::{Admission, Limiter, Policy};
     use std::collections::BTreeSet;
     let ms_of = |send: &Value, key: &str| send[key].as_str().map(journal_ms);
     let clock = Arc::new(ParkingClock::new());
@@ -1035,37 +1036,12 @@ fn assert_paced(
             }
             let heard = heard_of_line(send);
             let (id, ticket) = sent.remove(&i).expect("a send ends once");
-            if send["method"] == "HEAD" && !heard.block {
-                let probe_at = ProbeAt {
-                    heard: at(ms_of(send, "heard").unwrap_or(t)),
-                    ended: at(t),
-                };
-                let raw = send["rate"].clone();
-                if status == Some(429) {
-                    let retry_after = retry_after_from_headers(&rate);
-                    let _ = limiter.observe_probe_429(
-                        id,
-                        &route,
-                        Policy::from_headers(&rate),
-                        &retry_after,
-                        raw,
-                        probe_at,
-                    );
-                } else {
-                    let learned = status.is_some_and(|s| (200..300).contains(&s))
-                        && !(send["ok"] == false && send["error"].is_null());
-                    let outcome = if learned {
-                        Policy::from_headers(&rate).map_err(|e| e.to_string())
-                    } else {
-                        Err("no policy".into())
-                    };
-                    limiter.observe_probe(id, &route, outcome, raw, probe_at);
-                }
-            }
             move_to(t);
-            let lane = limiter.lane(&route, at(t));
+            let lane = limiter.lane(&route);
             ladder.answer(ticket, &heard, &lane);
-            limiter.end(id, at(t));
+            // C223: a HEAD's end opens its route but for a block's or a
+            // 401's, as the choke point's does.
+            limiter.end(id, at(t), !(heard.block || status == Some(401)));
         }
         let Some(i) = next else { break };
         let send = &sends[i];
@@ -1095,7 +1071,7 @@ fn assert_paced(
         };
         sent.insert(i, (id, ticket));
         match ms_of(send, "heard") {
-            Some(heard) if send["method"] != "HEAD" => {
+            Some(heard) => {
                 assert!(
                     (start..=end).contains(&heard),
                     "a send heard outside its exchange: {send}"

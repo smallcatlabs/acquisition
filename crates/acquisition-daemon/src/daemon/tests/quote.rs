@@ -104,7 +104,7 @@ fn quote_projects_per_scope_reserves_nothing_and_names_what_it_cannot_see() {
         assert_eq!(unknown.eta_seconds, None);
         assert_eq!(unknown.observed_seconds_ago, None);
         assert!(
-            unknown.notes[0].contains("HEAD probe"),
+            unknown.notes[0].contains("a HEAD (its own send) precedes"),
             "{:?}",
             unknown.notes
         );
@@ -422,7 +422,7 @@ async fn quote_counts_queued_jobs_ahead_and_keys_scopes_per_account() {
         .identify(ALICE_ID, "Alice#1234");
     daemon
         .choke
-        .head(
+        .opening(
             "fetch",
             &format!("{base}/fetch"),
             None,
@@ -565,4 +565,101 @@ a sync policy that covers fewer tabs or characters plans fewer actions",
         )
     );
     finish_harness(None, &log);
+}
+
+/// C223 (a route's opening) at the door: a job's route's opening HEAD is
+/// the job's own step, not a job of its own. Its HEAD reads a full window,
+/// which its GET waits out: through that wait the job is running, with no
+/// ETA, and the queue lists it alone. A quote then, after a headerless
+/// HEAD and a headerless GET on another route, names no HEAD due there:
+/// the route is opened, though it taught nothing.
+#[test]
+fn c223_a_jobs_head_is_its_own_step_and_a_quote_after_one_names_none_due() {
+    let full_window = "X-Rate-Limit-Policy: dispatcher-test-policy\r\nX-Rate-Limit-Rules: Account\r\n\
+X-Rate-Limit-Account: 2:10:60\r\nX-Rate-Limit-Account-State: 2:10:0\r\n";
+    let script = vec![
+        ScriptedResponse {
+            method: "HEAD",
+            path: "/fetch",
+            status: "204 No Content",
+            headers: full_window.into(),
+            body: String::new(),
+        },
+        ScriptedResponse::full("GET", "200 OK", None, r#"{"items":[]}"#),
+    ];
+    Door::open(
+        Server::Script(script),
+        Arc::new(ParkingClock::new()),
+        Arc::new(RecordingCredentialStore::default()),
+    )
+    .run(|mut door| async move {
+        let id = door.submit("fetch", None).await;
+        door.settle().await;
+        let jobs = door.every_job().await;
+        let [job] = jobs.as_slice() else {
+            panic!("the queue lists the job alone: {jobs:?}")
+        };
+        assert_eq!((job.id, job.state), (id, JobState::Running));
+        assert_eq!(job.eta_seconds, None, "a running job has no ETA");
+        let methods: Vec<String> = door
+            .journal()
+            .iter()
+            .map(|send| send["method"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(methods, ["HEAD"], "its GET waits out the window");
+        let (info, outcome) = door.await_terminal(id).await;
+        assert_eq!(info.state, JobState::Done, "{outcome:?}");
+        door.finish().await;
+    });
+
+    let script = vec![
+        ScriptedResponse {
+            method: "HEAD",
+            path: "/fetch",
+            status: "204 No Content",
+            headers: String::new(),
+            body: String::new(),
+        },
+        ScriptedResponse {
+            method: "GET",
+            path: "/fetch",
+            status: "200 OK",
+            headers: String::new(),
+            body: r#"{"items":[]}"#.into(),
+        },
+    ];
+    Door::open(
+        Server::Script(script),
+        Arc::new(ParkingClock::new()),
+        Arc::new(RecordingCredentialStore::default()),
+    )
+    .run(|mut door| async move {
+        let id = door.submit("fetch", None).await;
+        door.await_terminal(id).await;
+        let quote = match door
+            .request(Request::Quote {
+                jobs: vec![QuoteJob {
+                    kind: "fetch".into(),
+                    params: json!({}),
+                }],
+                account: None,
+            })
+            .await
+        {
+            Response::Quote { quote } => quote,
+            other => panic!("{other:?}"),
+        };
+        let [scope] = quote.scopes.as_slice() else {
+            panic!("one scope: {:?}", quote.scopes)
+        };
+        assert_eq!(scope.policy, None, "the route taught nothing");
+        assert!(
+            scope.notes.iter().all(|note| !note.contains("HEAD")),
+            "{:?}",
+            scope.notes
+        );
+        let not_covered = quote.not_covered.join("\n");
+        assert!(!not_covered.contains("HEAD"), "{not_covered}");
+        door.finish().await;
+    });
 }

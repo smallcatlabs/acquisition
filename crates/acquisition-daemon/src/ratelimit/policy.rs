@@ -413,7 +413,7 @@ fn parse_state(header: &str, raw: &str) -> Result<Vec<WindowState>, PolicyParseE
 
 /// The response headers worth keeping from a non-2xx: everything the rate
 /// snapshot keeps plus the ones that say *who* answered (Cloudflare or the
-/// origin) and *what* it sent. A HEAD has no body, so for a probe these
+/// origin) and *what* it sent. A HEAD has no body, so for a HEAD these
 /// headers are the only evidence a failure leaves. Never `set-cookie`.
 /// A 3xx's `location` is kept with its query and fragment reduced (C130).
 /// A header sent twice is kept as its first field, as

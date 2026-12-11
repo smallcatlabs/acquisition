@@ -288,7 +288,8 @@ async fn token_request(
     wanted: Wanted<'_>,
 ) -> Result<TokenResponse, TokenError> {
     // Accountless on purpose: the token endpoint is `Ip`-scoped (N33) and
-    // never probed, so every account's login shares this one known key.
+    // sent no HEAD first (C223), so every account's login shares this one
+    // known key.
     let response = choke
         .post_form(
             crate::ratelimit::TOKEN_ROUTE,

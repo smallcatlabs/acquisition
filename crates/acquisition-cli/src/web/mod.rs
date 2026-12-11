@@ -3655,7 +3655,7 @@ async fn list(
 }
 
 /// "Fetch the league list": the `leagues`
-/// job, as `acq leagues` submits it — one request, no probe — through the
+/// job, as `acq leagues` submits it — one request, no HEAD first — through the
 /// human door and as the served account, landing on the jobs page with
 /// the way back to the page it was fetched from. It takes no field but
 /// `from`.

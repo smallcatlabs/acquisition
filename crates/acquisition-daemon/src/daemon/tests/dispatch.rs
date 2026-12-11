@@ -165,7 +165,7 @@ fn dispatcher_rate_waits_do_not_cap_independent_job_progress() {
         ] {
             daemon
                 .choke
-                .head(
+                .opening(
                     route,
                     &format!("{base}/{path}"),
                     None,
@@ -371,61 +371,6 @@ fn declared_route_knowledge_holds_against_the_mock() {
     });
 }
 
-/// C216 for a probe: a HEAD's 429 of GGG's own that fails setup closes
-/// its lane, the route alone, for what its `Retry-After` carried plus a
-/// minute. A login clears the setup failure's cooldown at once
-/// (`forget_degraded`, as `login` does), so the next job's probe is held
-/// by the closure alone, and is its trial. Through the door, a component
-/// test (C158): the private `forget_degraded`, reached on the door's
-/// daemon, stands in for that login.
-#[test]
-fn a_head_429_that_fails_setup_closes_its_lane_to_the_next_probe() {
-    let full_missing = || ScriptedResponse::full("HEAD", "429 Too Many Requests", None, "");
-    let cases = [
-        ("Full, missing", full_missing(), closure_ms(0)),
-        (
-            "Full, over the cap",
-            full_missing().with_raw_retry_after("901"),
-            closure_ms(901),
-        ),
-        (
-            "non-Full",
-            ScriptedResponse::malformed_head_429(),
-            closure_ms(0),
-        ),
-    ];
-    for (name, rejected, hold) in cases {
-        let responses = vec![
-            rejected,
-            ScriptedResponse::full("HEAD", "204 No Content", None, ""),
-            ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["after"]}"#),
-        ];
-        Door::open(
-            Server::Script(responses),
-            Arc::new(ParkingClock::new()),
-            Arc::new(RecordingCredentialStore::default()),
-        )
-        .run(|mut door| async move {
-            let first = door.submit("fetch", None).await;
-            let (info, _) = door.await_terminal(first).await;
-            assert_eq!(info.state, JobState::Failed, "{name}");
-            door.daemon().choke.forget_degraded();
-            let second = door.submit("fetch", None).await;
-            // The hook moves the clock across the 429's closure, which
-            // parks the next probe.
-            let (_, outcome) = door.await_terminal(second).await;
-            assert_eq!(fetch_payload_marker(&outcome), "after", "{name}");
-            assert_eq!(
-                journal_waits(&door),
-                [0, hold, SPACING_MS],
-                "{name}: the next probe waits out the closure, and goes as its trial, \
-                 its GET the spacing after it"
-            );
-            door.finish().await;
-        });
-    }
-}
-
 #[tokio::test]
 async fn whoami_is_refused_in_real_mode_without_a_token_request() {
     // Real in name only: every URL is the in-process token fixture's, so
@@ -466,20 +411,19 @@ async fn whoami_is_refused_in_real_mode_without_a_token_request() {
     finish_harness(None, &log_path);
 }
 
-/// C129 on HEAD: a probe Cloudflare answers is no probe failure. Two
-/// shapes, each with no GGG header (a HEAD has no body, so no page marker
-/// counts): the 1015's 429 with `Retry-After: 30` (N48), and a 403
-/// carrying `cf-mitigated`. Either closes every route (C216) for what it
-/// asked plus a minute, and is no halt; the route learns no policy and is
-/// not degraded. The probe job fails for good, as a block's job does
-/// (invariant 3), and the job that asked for it stays waiting rather than
-/// failing as "route degraded"; nothing more is sent while the closure
-/// stands. Once it ends, a fresh probe goes as its trial, and the job
-/// goes out. Through the door, a component test (C158): it reads, on the
-/// door's daemon, the jobs' table, the route's state (`endpoint_state`)
-/// and the ladder's closures, none of which crosses the protocol.
+/// C223 (a route's opening) with C129: a route's opening HEAD that
+/// Cloudflare answers fails its job, as a block's job fails (invariant 3),
+/// and opens nothing. Two shapes, each with no GGG header (a HEAD has no
+/// body, so no page marker counts): the 1015's 429 with `Retry-After: 30`
+/// (N48), and a 403 carrying `cf-mitigated`. Either closes every route
+/// (C216) for what it asked plus a minute, and is no halt; the route
+/// learns no policy. A job submitted on the route then sends its route's
+/// opening HEAD again, the closure's trial, once the closure ends, and
+/// its GET after it. Through the door, a component test (C158): it reads,
+/// on the door's daemon, the route's state and the ladder's closures,
+/// neither of which crosses the protocol.
 #[test]
-fn a_blocked_probe_is_no_probe_failure() {
+fn c223_a_heads_block_fails_its_job_and_the_next_job_opens_the_route() {
     let head_1015 = ScriptedResponse {
         method: "HEAD",
         path: "/fetch",
@@ -504,31 +448,14 @@ fn a_blocked_probe_is_no_probe_failure() {
             Arc::new(RecordingCredentialStore::default()),
         )
         .run(|mut door| async move {
-            let id = door.submit("fetch", None).await;
-            // Settled: the daemon has done all it can before the clock
-            // moves, the fresh probe parked on the closure.
-            door.settle().await;
             let daemon = door.daemon().clone();
-            let probes: Vec<JobInfo> = door
-                .every_job()
-                .await
-                .into_iter()
-                .filter(|job| job.kind == "probe")
-                .collect();
-            let [blocked, fresh] = probes.as_slice() else {
-                panic!("{name}: the blocked probe and a fresh one: {probes:?}")
-            };
-            assert_eq!(
-                fresh.state,
-                JobState::Running,
-                "{name}: parked on the closure"
-            );
-            let probe = blocked.id;
-            let (_, outcome) = door.await_terminal(probe).await;
+            let blocked = door.submit("fetch", None).await;
+            let (info, outcome) = door.await_terminal(blocked).await;
             let Outcome::Failure { error, kind, .. } = outcome else {
-                panic!("{name}: the probe did not fail: {outcome:?}")
+                panic!("{name}: the job did not fail: {outcome:?}")
             };
             assert_eq!(kind, Some(FailureKind::Blocked), "{name}: {error}");
+            assert_eq!(info.retries, 0, "{name}");
             assert!(error.contains("every route closed"), "{name}: {error}");
             assert_eq!(daemon.choke.rails().halted(), None, "{name}: no halt");
             let closures = daemon.choke.ladder().closures();
@@ -541,19 +468,20 @@ fn a_blocked_probe_is_no_probe_failure() {
                 EndpointState::Unknown,
                 "{name}: a block teaches the route nothing"
             );
-            let state = daemon.shared.lock().unwrap().jobs[&id].info().state;
-            assert_ne!(state, JobState::Failed, "{name}: the job waits");
-            assert_ne!(probe, id);
+            assert!(daemon.choke.head_due("fetch"), "{name}: and opens nothing");
             assert_eq!(received_methods(&door), ["HEAD"], "{name}");
 
             // The hook moves the clock across the closure, which parks the
-            // fresh probe, its trial.
-            let (info, _) = door.await_terminal(id).await;
+            // next job's HEAD, its trial.
+            let next = door.submit("fetch", None).await;
+            let (info, outcome) = door.await_terminal(next).await;
             assert_eq!(info.state, JobState::Done, "{name}");
+            assert_eq!(fetch_payload_marker(&outcome), "after", "{name}");
+            assert_eq!(received_methods(&door), ["HEAD", "HEAD", "GET"], "{name}");
             assert_eq!(
                 journal_waits(&door),
                 [0, closure_ms(asked), SPACING_MS],
-                "{name}: the fresh probe waits out the closure, and only it; its GET \
+                "{name}: the next HEAD waits out the closure, and only it; its GET \
                  the spacing"
             );
             door.finish().await;
@@ -742,7 +670,7 @@ fn c217_a_trial_whose_write_fails_starts_no_transport() {
         assert_eq!(
             journal_projection(&door.journal()),
             [
-                probe_sent(),
+                opening_sent(),
                 json!([
                     "GET", "/fetch", status, false, true, SPACING_MS, shape, true
                 ]),
@@ -1325,8 +1253,6 @@ enum Step {
     /// `Request::DaemonStatus {}`: its `rails.halted` carries these words,
     /// or is `None`.
     DaemonStatus { halted: Option<String> },
-    /// `Request::Dashboard {}`: its `degraded_endpoints` name these.
-    Dashboard { degraded: Vec<&'static str> },
     /// `Request::DaemonStatus {}`: its `rails.closures` are these, each
     /// its kind and its routes as [`closed_of`] reads it (C216).
     Closed(Vec<&'static str>),
@@ -1378,14 +1304,6 @@ impl Job {
             carries: Vec::new(),
             lacks: Vec::new(),
             fails: None,
-        }
-    }
-
-    /// A probe the daemon made for a route's first use, ending `end`.
-    fn probe(end: JobState) -> Job {
-        Job {
-            kind: "probe",
-            ..Job::fetch(end)
         }
     }
 
@@ -1589,8 +1507,9 @@ fn c130_redirect() -> ScriptedResponse {
 /// end before its length.
 const ROUNDED: u64 = 1000 - SPACING_MS;
 
-/// The probe every `/fetch` row's first use sends, landed at once.
-fn probe_sent() -> Value {
+/// The opening HEAD every `/fetch` row's first job sends (C223), landed
+/// at once.
+fn opening_sent() -> Value {
     json!(["HEAD", "/fetch", 204, true, false, 0, null, null])
 }
 
@@ -1613,12 +1532,9 @@ fn wire_rows() -> Vec<Row> {
                 ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["after the closure"]}"#),
             ],
             steps: fetched(Done),
-            jobs: vec![
-                Job::fetch(Done).retries(1).marker("after the closure"),
-                Job::probe(Done),
-            ],
+            jobs: vec![Job::fetch(Done).retries(1).marker("after the closure")],
             journal: vec![
-                probe_sent(),
+                opening_sent(),
                 json!([
                     "GET",
                     "/fetch",
@@ -1648,12 +1564,9 @@ fn wire_rows() -> Vec<Row> {
                 ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["done"]}"#),
             ],
             steps: fetched(Done),
-            jobs: vec![
-                Job::fetch(Done).retries(MAX_429_RETRIES).marker("done"),
-                Job::probe(Done),
-            ],
+            jobs: vec![Job::fetch(Done).retries(MAX_429_RETRIES).marker("done")],
             journal: vec![
-                probe_sent(),
+                opening_sent(),
                 json!([
                     "GET",
                     "/fetch",
@@ -1696,10 +1609,9 @@ fn wire_rows() -> Vec<Row> {
                     .fails(FailureKind::RateLimited)
                     .retries(MAX_429_RETRIES)
                     .carries(&["giving up"]),
-                Job::probe(Done),
             ],
             journal: vec![
-                probe_sent(),
+                opening_sent(),
                 json!([
                     "GET",
                     "/fetch",
@@ -1755,10 +1667,9 @@ fn wire_rows() -> Vec<Row> {
             jobs: vec![
                 Job::fetch(Done).retries(1).marker("first"),
                 Job::fetch(Done).marker("second"),
-                Job::probe(Done),
             ],
             journal: vec![
-                probe_sent(),
+                opening_sent(),
                 json!([
                     "GET",
                     "/fetch",
@@ -1774,18 +1685,19 @@ fn wire_rows() -> Vec<Row> {
             ],
             ..Row::default()
         },
-        // C216 for a probe: a HEAD's 429 with GGG's full headers and an
-        // acceptable `Retry-After` establishes the route and closes its
-        // lane; the probe and the job each end with no retry, and the GET
-        // waits the whole closure, its trial.
+        // C216 for a route's opening HEAD (C223): a HEAD's 429 with GGG's
+        // full headers and an acceptable `Retry-After` establishes the
+        // route and closes its lane; the job ends with no retry (C26: a
+        // HEAD's 429 re-queues nothing), and its GET waits the whole
+        // closure, its trial.
         Row {
             name: "full_acceptable_head_429_establishes_under_its_closure_without_job_retry".into(),
             script: vec![
                 ScriptedResponse::full("HEAD", "429 Too Many Requests", Some(0), ""),
-                ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["after-probe"]}"#),
+                ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["after-head"]}"#),
             ],
             steps: fetched(Done),
-            jobs: vec![Job::fetch(Done).marker("after-probe"), Job::probe(Done)],
+            jobs: vec![Job::fetch(Done).marker("after-head")],
             journal: vec![
                 json!([
                     "HEAD",
@@ -1802,6 +1714,49 @@ fn wire_rows() -> Vec<Row> {
             ..Row::default()
         },
     ];
+    // C223 with C216: a route's opening HEAD answered a 429 of GGG's own
+    // closes its lane for what its `Retry-After` carried plus a minute,
+    // however unusable its report or its `Retry-After`, and opens its
+    // route: it re-queues nothing and spends no retry (C26), and the
+    // job's GET waits out the closure as its trial.
+    let full_missing = || ScriptedResponse::full("HEAD", "429 Too Many Requests", None, "");
+    for (case, head, closure) in [
+        ("Full, missing", full_missing(), closure_ms(0)),
+        (
+            "Full, over the cap",
+            full_missing().with_raw_retry_after("901"),
+            closure_ms(901),
+        ),
+        (
+            "non-Full",
+            ScriptedResponse::malformed_head_429(),
+            closure_ms(0),
+        ),
+    ] {
+        rows.push(Row {
+            name: format!("c223_a_heads_429_closes_its_lane_and_its_get_goes_after: {case}"),
+            script: vec![
+                head,
+                ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["after"]}"#),
+            ],
+            steps: fetched(Done),
+            jobs: vec![Job::fetch(Done).marker("after")],
+            journal: vec![
+                json!([
+                    "HEAD",
+                    "/fetch",
+                    429,
+                    false,
+                    false,
+                    0,
+                    "unclassified",
+                    false
+                ]),
+                json!(["GET", "/fetch", 200, true, true, closure, null, null]),
+            ],
+            ..Row::default()
+        });
+    }
     // C216 over a header GGG sends twice: the daemon reads the first of
     // its fields, and its journal keeps what it read, so the pacing
     // oracle that reads the journal hears the answer as the ladder did.
@@ -1829,12 +1784,9 @@ fn wire_rows() -> Vec<Row> {
                 ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["after the closure"]}"#),
             ],
             steps: fetched(Done),
-            jobs: vec![
-                Job::fetch(Done).retries(1).marker("after the closure"),
-                Job::probe(Done),
-            ],
+            jobs: vec![Job::fetch(Done).retries(1).marker("after the closure")],
             journal: vec![
-                probe_sent(),
+                opening_sent(),
                 json!([
                     "GET",
                     "/fetch",
@@ -1881,11 +1833,10 @@ fn wire_rows() -> Vec<Row> {
             ],
             jobs: vec![
                 Job::fetch(Failed).fails(FailureKind::RateLimited),
-                Job::probe(Done),
                 Job::fetch(Done).marker("after"),
             ],
             journal: vec![
-                probe_sent(),
+                opening_sent(),
                 json!([
                     "GET",
                     "/fetch",
@@ -1898,46 +1849,6 @@ fn wire_rows() -> Vec<Row> {
                 ]),
                 json!(["GET", "/fetch", 200, true, true, held + ROUNDED, null, null]),
             ],
-            ..Row::default()
-        });
-    }
-    // A HEAD 429 whose policy header is malformed, or whose `Retry-After`
-    // is missing, fails setup: the probe and its job fail with no retry,
-    // nothing more is sent, and the route is degraded under a cooldown.
-    for (case, head) in [
-        ("malformed", ScriptedResponse::malformed_head_429()),
-        (
-            "unacceptable",
-            ScriptedResponse::full("HEAD", "429 Too Many Requests", None, ""),
-        ),
-    ] {
-        rows.push(Row {
-            name: format!("malformed_or_unacceptable_head_429_fails_under_cooldown: {case}"),
-            script: vec![head],
-            steps: fetched(Failed)
-                .into_iter()
-                .chain([Step::Dashboard {
-                    degraded: vec!["fetch"],
-                }])
-                .collect(),
-            jobs: vec![
-                // the probe's cause handed to the job its closed route
-                // fails
-                Job::fetch(Failed).fails(FailureKind::RateLimited),
-                // the HEAD's own 429 ends the probe; its job meets the
-                // closed route
-                Job::probe(Failed).fails(FailureKind::RateLimited),
-            ],
-            journal: vec![json!([
-                "HEAD",
-                "/fetch",
-                429,
-                false,
-                false,
-                0,
-                "unclassified",
-                false
-            ])],
             ..Row::default()
         });
     }
@@ -2000,11 +1911,10 @@ fn wire_rows() -> Vec<Row> {
                     .fails(FailureKind::Blocked)
                     .carries(&["Cloudflare answered in GGG's place", "every route closed"])
                     .lacks(&["acq daemon"]),
-                Job::probe(Done),
                 Job::fetch(Waiting).kind("profile"),
             ],
             journal: vec![
-                probe_sent(),
+                opening_sent(),
                 json!([
                     "GET", "/fetch", status, false, true, SPACING_MS, shape, true
                 ]),
@@ -2025,7 +1935,7 @@ fn wire_rows() -> Vec<Row> {
                 None,
                 r#"{"items":["after the block"]}"#,
             ));
-            row.jobs[2] = Job::fetch(Cancelled).kind("profile");
+            row.jobs[1] = Job::fetch(Cancelled).kind("profile");
             row.jobs.push(Job::fetch(Done).marker("after the block"));
             row.journal.push(json!([
                 "GET",
@@ -2094,11 +2004,10 @@ fn wire_rows() -> Vec<Row> {
                     .fails(FailureKind::Upstream)
                     .carries(&["Cloudflare could not reach GGG", "NOT retrying"])
                     .lacks(&["acq daemon", "this daemon lifetime"]),
-                Job::probe(Done),
                 Job::fetch(Done).marker("after"),
             ],
             journal: vec![
-                probe_sent(),
+                opening_sent(),
                 json!([
                     "GET", "/fetch", status, false, true, SPACING_MS, shape, false
                 ]),
@@ -2150,11 +2059,10 @@ fn wire_rows() -> Vec<Row> {
                 Job::fetch(Failed)
                     .fails(fails)
                     .lacks(&["Cloudflare could not"]),
-                Job::probe(Done),
                 Job::fetch(Done).marker("after"),
             ],
             journal: vec![
-                probe_sent(),
+                opening_sent(),
                 json!([
                     "GET", "/fetch", status, false, true, SPACING_MS, shape, false
                 ]),
@@ -2242,11 +2150,10 @@ fn wire_rows() -> Vec<Row> {
                 Job::fetch(Failed)
                     .fails(fails)
                     .lacks(&["Cloudflare answered"]),
-                Job::probe(Done),
                 Job::fetch(Done).marker("after"),
             ],
             journal: vec![
-                probe_sent(),
+                opening_sent(),
                 json!([
                     "GET", "/fetch", status, false, true, SPACING_MS, shape, false
                 ]),
@@ -2271,10 +2178,9 @@ fn wire_rows() -> Vec<Row> {
             Job::fetch(Failed)
                 .fails(FailureKind::Upstream)
                 .carries(&["302 Found", "https://www.pathofexile.com/login?…"]),
-            Job::probe(Done),
         ],
         journal: vec![
-            probe_sent(),
+            opening_sent(),
             json!([
                 "GET",
                 "/fetch",
@@ -2335,10 +2241,9 @@ fn wire_rows() -> Vec<Row> {
                 .fails(FailureKind::NotRetried)
                 .carries(&["origin error page"]),
             Job::fetch(Done).marker("done"),
-            Job::probe(Done),
         ],
         journal: vec![
-            probe_sent(),
+            opening_sent(),
             json!([
                 "GET", "/fetch", 503, false, true, SPACING_MS, "origin", false
             ]),
@@ -2387,10 +2292,9 @@ fn wire_rows() -> Vec<Row> {
                 &send_expired(),
             ]),
             Job::fetch(Done).marker("done"),
-            Job::probe(Done),
         ],
         journal: vec![
-            probe_sent(),
+            opening_sent(),
             json!(["GET", "/fetch", null, false, true, SPACING_MS, null, null]),
             json!(["GET", "/fetch", 200, true, true, 10_100, null, null]),
         ],
@@ -2411,16 +2315,13 @@ fn wire_rows() -> Vec<Row> {
         ],
         quiet: vec![(1, Quiet::Delayed(Duration::from_secs(20)))],
         steps: fetched(Failed),
-        jobs: vec![
-            Job::fetch(Failed).fails(FailureKind::Upstream).carries(&[
-                "GET http://",
-                "/fetch failed: ",
-                &body_expired(),
-            ]),
-            Job::probe(Done),
-        ],
+        jobs: vec![Job::fetch(Failed).fails(FailureKind::Upstream).carries(&[
+            "GET http://",
+            "/fetch failed: ",
+            &body_expired(),
+        ])],
         journal: vec![
-            probe_sent(),
+            opening_sent(),
             json!(["GET", "/fetch", 200, false, true, SPACING_MS, null, null]),
         ],
         virtual_at_most: Some(REQUEST_TIMEOUT + crate::ratelimit::SPACING),
@@ -2467,10 +2368,9 @@ fn wire_rows() -> Vec<Row> {
                 Job::fetch(Failed)
                     .fails(FailureKind::NotRetried)
                     .carries(&["NOT retrying", words]),
-                Job::probe(Done),
             ],
             journal: vec![
-                probe_sent(),
+                opening_sent(),
                 json!([
                     "GET", "/fetch", status, false, true, SPACING_MS, shape, false
                 ]),
@@ -2514,56 +2414,84 @@ fn wire_rows() -> Vec<Row> {
         jobs: vec![
             Job::fetch(Done).marker("second"),
             Job::fetch(Done).marker("first"),
-            Job::probe(Done),
         ],
         journal: vec![
-            probe_sent(),
+            opening_sent(),
             json!(["GET", "/fetch", 200, true, true, SPACING_MS, null, null]),
             json!(["GET", "/fetch", 200, true, true, SPACING_MS, null, null]),
         ],
         ..Row::default()
     });
-    // The narrow HEAD rule (C129, the owner's choice): a HEAD 403 with no
+    // C223 (a route's opening): a HEAD answered by anything but a block or
+    // a 401 opens its route, and its job's GET goes after it, held by
+    // what the HEAD's report says (C219, a report whatever its status).
+    // A full report of a full window holds the GET till the window frees;
+    // a HEAD that taught nothing, a 204 with a policy's name alone (N20)
+    // or a 403 with no GGG header, lets it go the spacing behind. The
+    // narrow HEAD rule (C129, the owner's choice): a HEAD 403 with no
     // `cf-mitigated` is no block, even with no GGG header (`/profile`'s
-    // HEAD is answered so, N38). It degrades the route as before, its job
-    // fails as "route degraded", and nothing is halted. A HEAD 503 with
-    // no page of Cloudflare's the same. Each probe is `not_retried`, as a
-    // GET's 403 or 503 is (C165).
-    for (status, code) in [("403 Forbidden", 403), ("503 Service Unavailable", 503)] {
+    // HEAD is answered so, N38), and a HEAD 503 with no page of
+    // Cloudflare's the same. Nothing is halted.
+    let full_window = "X-Rate-Limit-Policy: dispatcher-test-policy\r\nX-Rate-Limit-Rules: Account\r\n\
+X-Rate-Limit-Account: 2:10:60\r\nX-Rate-Limit-Account-State: 2:10:0\r\n";
+    let partial = "X-Rate-Limit-Policy: dispatcher-test-policy\r\n";
+    let unclassified = json!("unclassified");
+    for (case, status, code, headers, head_line, wait) in [
+        (
+            "a full report",
+            "204 No Content",
+            204,
+            full_window,
+            [json!(true), Value::Null, Value::Null],
+            10_100,
+        ),
+        (
+            "partial headers",
+            "204 No Content",
+            204,
+            partial,
+            [json!(false), Value::Null, Value::Null],
+            SPACING_MS,
+        ),
+        (
+            "a 403",
+            "403 Forbidden",
+            403,
+            "",
+            [json!(false), unclassified.clone(), json!(false)],
+            SPACING_MS,
+        ),
+        (
+            "a 503 with a full report",
+            "503 Service Unavailable",
+            503,
+            full_window,
+            [json!(false), unclassified.clone(), json!(false)],
+            10_100,
+        ),
+    ] {
+        let [ok, shape, block] = head_line;
         rows.push(Row {
-            name: format!("a_head_403_without_cf_mitigated_still_degrades: {code}"),
-            script: vec![ScriptedResponse {
-                method: "HEAD",
-                path: "/fetch",
-                status,
-                headers: String::new(),
-                body: String::new(),
-            }],
-            steps: fetched(Failed)
-                .into_iter()
-                .chain([
-                    Step::DaemonStatus { halted: None },
-                    Step::Dashboard {
-                        degraded: vec!["fetch"],
-                    },
-                ])
-                .collect(),
-            jobs: vec![
-                Job::fetch(Failed)
-                    .fails(FailureKind::NotRetried)
-                    .carries(&["degraded"]),
-                Job::probe(Failed).fails(FailureKind::NotRetried),
+            name: format!("c223_a_heads_answer_opens_its_route: {case}"),
+            script: vec![
+                ScriptedResponse {
+                    method: "HEAD",
+                    path: "/fetch",
+                    status,
+                    headers: headers.into(),
+                    body: String::new(),
+                },
+                ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["opened"]}"#),
             ],
-            journal: vec![json!([
-                "HEAD",
-                "/fetch",
-                code,
-                false,
-                false,
-                0,
-                "unclassified",
-                false
-            ])],
+            steps: fetched(Done)
+                .into_iter()
+                .chain([Step::DaemonStatus { halted: None }])
+                .collect(),
+            jobs: vec![Job::fetch(Done).marker("opened")],
+            journal: vec![
+                json!(["HEAD", "/fetch", code, ok, false, 0, shape, block]),
+                json!(["GET", "/fetch", 200, true, true, wait, null, null]),
+            ],
             ..Row::default()
         });
     }
@@ -2593,10 +2521,9 @@ fn wire_rows() -> Vec<Row> {
             Job::fetch(Failed).fails(FailureKind::Upstream)
                 .carries(&["GET http://", "/fetch failed: ", crate::transport::SHORT_BODY])
                 .lacks(&["bad JSON"]),
-            Job::probe(Done),
         ],
         journal: vec![
-            probe_sent(),
+            opening_sent(),
             json!(["GET", "/fetch", 200, false, true, SPACING_MS, null, null]),
         ],
         ..Row::default()
@@ -2621,10 +2548,9 @@ fn wire_rows() -> Vec<Row> {
                     crate::transport::SHORT_BODY
                 ),
             ]),
-            Job::probe(Done),
         ],
         journal: vec![
-            probe_sent(),
+            opening_sent(),
             json!(["GET", "/fetch", 500, false, true, SPACING_MS, "unclassified", false]),
         ],
         ..Row::default()
@@ -2643,10 +2569,9 @@ fn wire_rows() -> Vec<Row> {
             Job::fetch(Failed)
                 .fails(FailureKind::Upstream)
                 .carries(&["bad JSON"]),
-            Job::probe(Done),
         ],
         journal: vec![
-            probe_sent(),
+            opening_sent(),
             json!(["GET", "/fetch", 200, true, true, SPACING_MS, null, null]),
         ],
         ..Row::default()
@@ -2667,9 +2592,9 @@ fn wire_rows() -> Vec<Row> {
             },
         ],
         steps: fetched(Done),
-        jobs: vec![Job::fetch(Done).marker("kept"), Job::probe(Done)],
+        jobs: vec![Job::fetch(Done).marker("kept")],
         journal: vec![
-            probe_sent(),
+            opening_sent(),
             json!(["GET", "/fetch", 200, false, true, SPACING_MS, null, null]),
         ],
         ..Row::default()
@@ -2719,7 +2644,7 @@ fn wire_rows() -> Vec<Row> {
         five.extend((0..5).map(|_| invalid()));
         five
     };
-    let five_sent: Vec<Value> = std::iter::once(probe_sent())
+    let five_sent: Vec<Value> = std::iter::once(opening_sent())
         .chain((0..5).map(|_| sent(400, SPACING_MS)))
         .collect();
     let five_failed = || {
@@ -2743,7 +2668,7 @@ fn wire_rows() -> Vec<Row> {
             Step::Closed(vec!["run fetch"]),
             Step::DaemonStatus { halted: None },
         ],
-        jobs: [five_failed(), vec![Job::fetch(Waiting), Job::probe(Done)]]
+        jobs: [five_failed(), vec![Job::fetch(Waiting)]]
             .into_iter()
             .flatten()
             .collect(),
@@ -2767,7 +2692,7 @@ fn wire_rows() -> Vec<Row> {
         ],
         jobs: [
             five_failed(),
-            vec![Job::fetch(Done), Job::fetch(Done), Job::probe(Done)],
+            vec![Job::fetch(Done), Job::fetch(Done)],
         ]
         .into_iter().flatten().collect(),
         journal: [five_sent.clone(), vec![sent(200, 60_000), sent(200, SPACING_MS)]].into_iter().flatten().collect(),
@@ -2787,7 +2712,6 @@ fn wire_rows() -> Vec<Row> {
             vec![
                 closing(&["fetch closed for 120 s after 5 sends in a row failed (answered as failed, or not at all)"]),
                 Job::fetch(Done),
-                Job::probe(Done),
             ],
         ]
         .into_iter()
@@ -2822,12 +2746,11 @@ fn wire_rows() -> Vec<Row> {
             (0..4).map(|_| failed()).collect::<Vec<_>>(),
             vec![Job::fetch(Done)],
             (0..4).map(|_| failed().lacks(&["closed for"])).collect(),
-            vec![Job::probe(Done)],
         ]
         .into_iter()
         .flatten()
         .collect(),
-        journal: std::iter::once(probe_sent())
+        journal: std::iter::once(opening_sent())
             .chain((0..4).map(|_| sent(400, SPACING_MS)))
             .chain(std::iter::once(sent(200, SPACING_MS)))
             .chain((0..4).map(|_| sent(400, SPACING_MS)))
@@ -2847,7 +2770,7 @@ fn wire_rows() -> Vec<Row> {
             "{}",
         ));
         script.push(invalid());
-        let mut journal = vec![probe_sent()];
+        let mut journal = vec![opening_sent()];
         journal.extend((0..4).map(|_| sent(400, SPACING_MS)));
         journal.push(sent(401, SPACING_MS));
         journal.push(sent(400, SPACING_MS));
@@ -2855,12 +2778,9 @@ fn wire_rows() -> Vec<Row> {
             name: "c190: GGG's 401 ends a run".into(),
             script,
             steps: vec![fetches(6), each(0..6, Failed), Step::Closed(vec![])],
-            jobs: [
-                (0..6)
-                    .map(|_| failed().lacks(&["closed for"]))
-                    .collect::<Vec<_>>(),
-                vec![Job::probe(Done)],
-            ]
+            jobs: [(0..6)
+                .map(|_| failed().lacks(&["closed for"]))
+                .collect::<Vec<_>>()]
             .into_iter()
             .flatten()
             .collect(),
@@ -2875,7 +2795,7 @@ fn wire_rows() -> Vec<Row> {
         let mut script = vec![ScriptedResponse::full("HEAD", "204 No Content", None, "")];
         script.extend((0..4).map(|_| invalid()));
         script.push(ScriptedResponse::full("GET", fifth, None, "{}"));
-        let mut journal = vec![probe_sent()];
+        let mut journal = vec![opening_sent()];
         journal.extend((0..4).map(|_| sent(400, SPACING_MS)));
         journal.push(sent(code, SPACING_MS));
         rows.push(Row {
@@ -2892,7 +2812,6 @@ fn wire_rows() -> Vec<Row> {
                     Job::fetch(Failed)
                         .fails(kind)
                         .carries(&["fetch closed for 60 s after 5 sends in a row failed (answered as failed, or not at all)"]),
-                    Job::probe(Done),
                 ],
             ]
             .into_iter()
@@ -2916,7 +2835,7 @@ fn wire_rows() -> Vec<Row> {
             "{}",
         ));
         script.push(invalid());
-        let mut journal = vec![probe_sent()];
+        let mut journal = vec![opening_sent()];
         journal.extend((0..4).map(|_| sent(400, SPACING_MS)));
         journal.push(json!([
             "GET",
@@ -2944,7 +2863,6 @@ fn wire_rows() -> Vec<Row> {
                         .retries(1)
                         .carries(&["fetch closed for 60 s after GGG limited it"])
                         .lacks(&["sends in a row failed"]),
-                    Job::probe(Done),
                 ],
             ]
             .into_iter()
@@ -2961,7 +2879,7 @@ fn wire_rows() -> Vec<Row> {
         let mut script = vec![ScriptedResponse::full("HEAD", "204 No Content", None, "")];
         script.extend((0..4).map(|_| invalid()));
         script.push(block);
-        let mut journal = vec![probe_sent()];
+        let mut journal = vec![opening_sent()];
         journal.extend((0..4).map(|_| sent(400, SPACING_MS)));
         journal.push(json!([
             "GET", "/fetch", status, false, true, SPACING_MS, shape, true
@@ -2981,7 +2899,6 @@ fn wire_rows() -> Vec<Row> {
                     Job::fetch(Failed)
                         .fails(FailureKind::Blocked)
                         .lacks(&["sends in a row failed"]),
-                    Job::probe(Done),
                 ],
             ]
             .into_iter()
@@ -3005,10 +2922,7 @@ fn wire_rows() -> Vec<Row> {
                 other_lane: false,
             },
         ],
-        jobs: [five_failed(), vec![Job::probe(Done)]]
-            .into_iter()
-            .flatten()
-            .collect(),
+        jobs: five_failed(),
         journal: five_sent.clone(),
         ..Row::default()
     });
@@ -3035,7 +2949,6 @@ fn wire_rows() -> Vec<Row> {
             "fetch closed for 3600 s after 5 sends in a row failed (answered as failed, or not at all)",
         ]));
         jobs.push(Job::fetch(Done));
-        jobs.push(Job::probe(Done));
         rows.push(Row {
             name: "c190: at the cap the cooldown stays an hour, and the next trial is sent".into(),
             script,
@@ -3088,11 +3001,10 @@ fn wire_rows() -> Vec<Row> {
             ],
             jobs: vec![
                 Job::fetch(Done).marker("restricted"),
-                Job::probe(Done),
                 Job::fetch(Done).marker("after"),
             ],
             journal: vec![
-                probe_sent(),
+                opening_sent(),
                 json!(["GET", "/fetch", 200, true, true, SPACING_MS, null, null]),
                 json!([
                     "GET",
@@ -3143,12 +3055,11 @@ fn wire_rows() -> Vec<Row> {
             ],
             jobs: vec![
                 Job::fetch(Failed).fails(FailureKind::Blocked),
-                Job::probe(Done),
                 Job::fetch(Done).marker("the trial"),
                 Job::fetch(Done).kind("whoami"),
             ],
             journal: vec![
-                probe_sent(),
+                opening_sent(),
                 json!([
                     "GET",
                     "/fetch",
@@ -3219,12 +3130,11 @@ fn wire_rows() -> Vec<Row> {
             ],
             jobs: vec![
                 Job::fetch(Failed).fails(FailureKind::Blocked),
-                Job::probe(Done),
                 Job::fetch(Done).retries(1).marker("after"),
                 Job::fetch(Done).kind("whoami"),
             ],
             journal: vec![
-                probe_sent(),
+                opening_sent(),
                 json!([
                     "GET",
                     "/fetch",
@@ -3486,19 +3396,6 @@ fn c158_the_wire_table_through_the_door() {
                         let read = halted_of(door.request(Request::DaemonStatus {}).await);
                         assert_halted(&name, "this lifetime", read.as_deref(), halted.as_deref());
                         halts.extend(read);
-                    }
-                    Step::Dashboard { degraded } => {
-                        let Response::Dashboard {
-                            degraded_endpoints, ..
-                        } = door.request(Request::Dashboard {}).await
-                        else {
-                            panic!("{name}: the dashboard did not answer")
-                        };
-                        let named: Vec<&str> = degraded_endpoints
-                            .iter()
-                            .map(|endpoint| endpoint.endpoint.as_str())
-                            .collect();
-                        assert_eq!(named, degraded, "{name}: the degraded endpoints");
                     }
                     Step::Logged(fragments) => {
                         let Response::Dashboard { errors, .. } =

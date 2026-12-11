@@ -18,7 +18,7 @@
 //!   at start is `restore_jobs`'s doc. Ids continue from the table's
 //!   sequence (`AUTOINCREMENT`, never reused, so a stale `acq result <id>`
 //!   can never name a different job). A queue **write** failure is
-//!   sticky, at runtime and at the restore alike (a probe row's delete is
+//!   sticky, at runtime and at the restore alike (a `probe` row's delete is
 //!   a queue write like any other; the row it leaves is answered by
 //!   `ended_elsewhere`; retention's prune is not, see `restore_jobs`): a submit whose insert fails is refused with its id rolled
 //!   back (a job exists only once its row does), later submits are refused
@@ -69,12 +69,6 @@ pub(super) const FAULT_MARKER: &str = "fault.json";
 /// C134: what the job a panic ran in concludes with in the next lifetime.
 const FAULT_WORDS: &str = "interrupted by a fault in the daemon while it ran (the daemon log has the \
 panic), and not replayed, so whatever broke the daemon is not sent again; resubmit if still wanted";
-
-/// C134: why a route whose probe a panic ran in is closed, in the words a
-/// job waiting on it fails with.
-const PROBE_FAULT_WORDS: &str = "a probe on this route broke the daemon the last time it ran, \
-so the route is closed for its cooldown and nothing is sent on it; resubmit after the cooldown if \
-still wanted";
 
 /// C50: what a login's profile fetch left open by the last lifetime
 /// concludes with in this one.
@@ -316,7 +310,7 @@ impl Daemon {
     /// first failure of a lifetime logged (safe under `shared`: `log`
     /// takes no lock but its own). From here new submits are refused as
     /// `queue_failed` and the dispatcher picks nothing. Its callers are
-    /// `persist` and the restore's probe delete; retention's prune is
+    /// `persist` and the restore's `probe` delete; retention's prune is
     /// not one (`restore_jobs`).
     pub(super) fn trip_queue_failure(&self, what: &str, e: &anyhow::Error) {
         let mut failure = self.queue_failure.lock().unwrap();
@@ -369,12 +363,10 @@ impl Daemon {
     }
 
     /// Take the previous lifetime's open jobs from `daemon.db` (C6), in
-    /// this order, before the dispatcher starts. Probes are per lifetime
-    /// and dropped. The job a fault marker names, and the jobs open on the
-    /// route of a probe it names, fail unless cancelling or a parent
-    /// (C134); that route is degraded for the cooldown, so neither they
-    /// nor a job submitted on it then recreate the probe, until a completed
-    /// login lifts the closure (`forget_degraded`, `login.rs`). A login's
+    /// this order, before the dispatcher starts. A `probe` row an earlier
+    /// daemon queued is dropped, and a fault marker naming one with it
+    /// (C134). The job a fault marker names fails unless cancelling or a
+    /// parent (C134). A login's
     /// profile fetch (kind `profile` under the daemon's own submitter,
     /// C136), waiting or running and not cancelling, fails: its login was
     /// lost with the lifetime that ran it, and nothing is sent for it
@@ -389,16 +381,17 @@ impl Daemon {
     /// it; a parent whose children exist is mid-fan-out (its held result
     /// was not yet written) — re-running it would submit a duplicate child
     /// set, so it is held for its existing children with a synthetic
-    /// result; a job on a declared no-probe route would send blind, so it
-    /// fails as interrupted; the rest are re-queued as waiting, where a
-    /// probe will read GGG's current counters before the send. Every other
+    /// result; a job on a route excused from its opening HEAD (C223) would
+    /// send blind, so it fails as interrupted; the rest are re-queued as
+    /// waiting, where the route's opening HEAD reads GGG's current
+    /// counters before the send. Every other
     /// waiting job resumes as it was. An open parent's finished children
     /// come back with it (its summary counts them). Ids continue from the
     /// table's sequence. Other terminal rows stay in the table for
     /// `result`, pruned by age first.
     /// A read failure is fatal to startup, like an unopenable file: a
     /// daemon that cannot see the previous lifetime's rows would reissue
-    /// ids from 1 against them. A write at the restore, a probe row's
+    /// ids from 1 against them. A write at the restore, a `probe` row's
     /// delete as much as a persist, is a queue write like any other: one
     /// that fails trips the sticky queue failure and the restore goes on
     /// (C6). Retention's prune is logged and not sticky: it deletes only
@@ -491,22 +484,6 @@ impl Daemon {
             ));
         }
         let has_children: HashSet<JobId> = entries.iter().filter_map(|e| e.info().parent).collect();
-        // C134: a marker naming a probe closes the probe's route. The jobs
-        // open on it now fail below, whenever they would have dispatched
-        // (a halt can hold them past any cooldown); the degrade covers a
-        // job submitted on the route during the cooldown.
-        let closed_route = entries
-            .iter()
-            .find(|e| faulted == Some(e.info().id) && e.info().kind == "probe")
-            .and_then(|e| e.info().params.get("route").and_then(Value::as_str))
-            .map(str::to_string);
-        if let Some(route) = &closed_route {
-            self.choke
-                .degrade(route, PROBE_FAULT_WORDS, FailureKind::Upstream);
-            self.log(&format!(
-                "FAULT: a probe on route {route} broke the daemon the last time it ran; the route is closed for its cooldown, and the jobs open on it fail"
-            ));
-        }
         let (mut requeued, mut held, mut not_replayed, mut dropped, mut fault, mut lost_login) =
             (0, 0, 0, 0, 0, 0);
         // C210: the ids the account index holds, which an open job's
@@ -525,7 +502,7 @@ impl Daemon {
         let mut no_account = 0;
         let mut unreadable_tree = 0;
         // C134 with the one ending: every write this restore makes under
-        // the lock, each ending's, each re-queue's and each probe row's
+        // the lock, each ending's, each re-queue's and each `probe` row's
         // delete, is folded into one fact, and the marker is removed only
         // when all landed. A parent `maybe_finish_parent` ends after the
         // lock is outside it, the unreadable tree's parents among them:
@@ -548,6 +525,9 @@ impl Daemon {
             // still to be visited among it.
             let mut loaded: Vec<JobInfo> = Vec::with_capacity(entries.len());
             for entry in entries {
+                // An earlier daemon's `probe` row, which no daemon now
+                // runs (C223): dropped, and a fault marker naming it
+                // with it, as the marker is removed below (C134).
                 if entry.info().kind == "probe" {
                     dropped += 1;
                     // C6: the delete is a queue write like any other; a
@@ -617,35 +597,18 @@ impl Daemon {
                         Some(Outcome::failure(FailureKind::Internal, error))
                     }
                 } else {
-                    // C134: the marker's job, or a job on its probe's
-                    // closed route, open and neither cancelling nor a
-                    // parent (a parent's held or mid-fan-out finish is
-                    // never a replay), fails whether its task had set it
-                    // running or was still at the limiter.
-                    let on_closed_route = closed_route.as_deref().is_some_and(|closed| {
-                        self.keyed_route_for(
-                            &entry.info().kind,
-                            &entry.info().params,
-                            entry.info().account.as_deref(),
-                        )
-                        .is_some_and(|(route, _)| route == closed)
-                    });
-                    if (faulted == Some(id) || on_closed_route)
+                    // C134: the marker's job, open and neither cancelling
+                    // nor a parent (a parent's held or mid-fan-out finish
+                    // is never a replay), fails whether its task had set
+                    // it running or was still at the limiter.
+                    if faulted == Some(id)
                         && open
                         && !entry.cancel_requested()
                         && entry.deferred().is_none()
                         && !has_children.contains(&id)
                     {
                         fault += 1;
-                        Some(Outcome::failure(
-                            FailureKind::Interrupted,
-                            match &closed_route {
-                                Some(route) if on_closed_route => {
-                                    format!("not sent on route {route}: {PROBE_FAULT_WORDS}")
-                                }
-                                _ => FAULT_WORDS.to_string(),
-                            },
-                        ))
+                        Some(Outcome::failure(FailureKind::Interrupted, FAULT_WORDS))
                     } else if entry.info().kind == "profile"
                         && entry.info().submitted_by == DAEMON_SUBMITTER
                         && open
@@ -678,13 +641,13 @@ impl Daemon {
                             Some(failure)
                         }
                     } else if state == JobState::Running {
-                        let no_probe_route = self
+                        let excused = self
                             .keyed_route_for(
                                 &entry.info().kind,
                                 &entry.info().params,
                                 entry.info().account.as_deref(),
                             )
-                            .is_some_and(|(route, _)| !Self::route_probes(&route));
+                            .is_some_and(|(route, _)| self.choke.excused(&route));
                         if entry.cancel_requested() {
                             Some(Outcome::Cancelled)
                         } else if entry.deferred().is_some() {
@@ -712,17 +675,18 @@ impl Daemon {
                             finish_parents.push(id);
                             every_write_landed &= self.persist(entry);
                             None
-                        } else if no_probe_route {
-                            // The replay premise — a probe reads the
-                            // previous lifetime's hits before anything
-                            // sends — does not hold on a no-probe route; a
-                            // replay would go out against an empty limiter.
+                        } else if excused {
+                            // The replay premise — the route's opening HEAD
+                            // reads the previous lifetime's hits before
+                            // anything sends — does not hold on an excused
+                            // route; a replay would go out against an empty
+                            // limiter.
                             not_replayed += 1;
                             Some(Outcome::failure(
                                 FailureKind::Interrupted,
                                 format!(
                                     "interrupted by a daemon restart and not replayed: \
-{} sends without a probe, so a replay could not learn the previous lifetime's hits first; \
+{} sends no HEAD first, so a replay could not learn the previous lifetime's hits first; \
 resubmit if still wanted",
                                     entry.info().kind
                                 ),
@@ -783,7 +747,7 @@ resubmit if still wanted",
         }
         if !restored.is_empty() || dropped > 0 {
             self.log(&format!(
-                "JOBS: restored {} from {} ({requeued} re-queued from running, {held} parents held mid-fan-out, {not_replayed} not replayed on no-probe routes, {fault} failed by a fault, {lost_login} lost logins' profile fetches failed, {no_account} failed under an account that is no known id, {unreadable_tree} failed in trees holding an unreadable row, {dropped} probes dropped, {pruned} old rows pruned); next id {next_id}",
+                "JOBS: restored {} from {} ({requeued} re-queued from running, {held} parents held mid-fan-out, {not_replayed} not replayed on excused routes, {fault} failed by a fault, {lost_login} lost logins' profile fetches failed, {no_account} failed under an account that is no known id, {unreadable_tree} failed in trees holding an unreadable row, {dropped} earlier daemons' probes dropped, {pruned} old rows pruned); next id {next_id}",
                 restored.len(),
                 db.lock().unwrap().path().display()
             ));
@@ -1131,7 +1095,9 @@ resubmit if still wanted",
         Ok(rows)
     }
 
-    /// The daemon's own submit of a root job (a probe, a test's).
+    /// A test's submit of a root job as the daemon's own work would be
+    /// submitted.
+    #[cfg(test)]
     pub(super) fn submit(
         &self,
         kind: String,
@@ -1419,8 +1385,8 @@ resubmit if still wanted",
     /// C6: how a job this daemon does not hold in memory ended, read from
     /// the table after `shared` is released. A job not in memory is read
     /// and never acted on: a terminal row is its end, for the caller's
-    /// `wrong_state` refusal; a row still open on disk (a probe whose
-    /// delete failed at the restore) is `queue_failed`, since a queue
+    /// `wrong_state` refusal; a row still open on disk (an earlier
+    /// daemon's `probe` whose delete failed at the restore) is `queue_failed`, since a queue
     /// write left it there, in words that say this daemon does not hold
     /// it and the next start drops or replays it; no row at all is no
     /// job; a table that cannot be read is an error.
@@ -1530,8 +1496,6 @@ pub(super) enum Door {
     /// A client submits it against the mock alone: it sends nothing real,
     /// or sends only to the mock's fake endpoints.
     MockOnly,
-    /// Only the daemon submits it, for itself.
-    DaemonOnly,
 }
 
 /// A kind's further check of its params: the refusal's words, or nothing.
@@ -1561,8 +1525,8 @@ pub(super) const SLEEP_MAX_SECONDS: f64 = 3600.0;
 /// row is refused at the door, in words that list the protocol's client
 /// kinds. It is not the only place a kind is named: a new kind is also
 /// added to the protocol's `CLIENT_KINDS` or `MOCK_ONLY_KINDS` and its
-/// `target_of`, to `route_for`, `may_send` and `NO_PROBE_ROUTES`
-/// (`routes.rs`), to `kind_needs_account` (`daemon.rs`), to `admit_realm`
+/// `target_of`, to `route_for`, `may_send` and, where it is sent no HEAD
+/// first, `NO_PROBE_ROUTES` (`routes.rs`), to `kind_needs_account` (`daemon.rs`), to `admit_realm`
 /// (here), to the run arms and apply's vocabulary (`kinds.rs`), and to the
 /// store's `Endpoint::from_job`.
 pub(super) const KINDS: &[KindRow] = &[
@@ -1626,25 +1590,17 @@ pub(super) const KINDS: &[KindRow] = &[
         required: &[],
         check: None,
     },
-    KindRow {
-        kind: "probe",
-        segments: &[],
-        required: &[],
-        check: None,
-    },
 ];
 
-/// C127 — A kind's door, as the protocol names the kinds a client may
+/// C127 — A row's door, as the protocol names the kinds a client may
 /// submit (`acquisition_protocol::job::CLIENT_KINDS` and
-/// `MOCK_ONLY_KINDS`, the lists every frontend prints): a kind in neither
-/// is the daemon's own.
+/// `MOCK_ONLY_KINDS`, the lists every frontend prints): every row is a
+/// kind one of the lists names, and only the second's are the mock's.
 pub(super) fn door(kind: &str) -> Door {
-    if CLIENT_KINDS.contains(&kind) {
-        Door::Client
-    } else if MOCK_ONLY_KINDS.contains(&kind) {
+    if MOCK_ONLY_KINDS.contains(&kind) {
         Door::MockOnly
     } else {
-        Door::DaemonOnly
+        Door::Client
     }
 }
 
@@ -1925,8 +1881,8 @@ pub(super) fn admit_submitter(submitted_by: &str) -> Result<(), Refusal> {
 }
 
 /// C136 — The submitter the daemon's own work carries: the login's
-/// profile fetch (`login.rs`) and a route's probe (`routes.rs`). Both
-/// call `submit` directly and never pass the client's door.
+/// profile fetch (`login.rs`), which calls `submit` directly and never
+/// passes the client's door.
 pub(super) const DAEMON_SUBMITTER: &str = "daemon";
 
 /// C136 — A client's submit may not carry the daemon's own submitter, so
@@ -1948,15 +1904,12 @@ submit under it; name the frontend instead"
 /// C127 — Admission at the client's door (`Request::Submit`, in
 /// `server.rs`), before account resolution and before an id exists: the
 /// kind is a row of `KINDS` a client may name in this provider mode, and
-/// its params pass the row's checks. A daemon-only kind is one the daemon
-/// submits for itself: `probe`, whose route and URL are the daemon's to
-/// choose (`ensure_probe`, one HEAD per route, N16); a client's pair would
-/// carry the bearer to any host and install that host's policy on the
-/// route. The daemon's own submissions call `submit` directly and never
-/// pass this door; `submit` still judges an `apply`'s tuples.
+/// its params pass the row's checks. The daemon's own submissions call
+/// `submit` directly and never pass this door; `submit` still judges an
+/// `apply`'s tuples.
 ///
-/// Before an id exists the door refuses an unknown kind, the daemon's own
-/// `probe`, a mock-only kind in real mode, a path param missing where
+/// Before an id exists the door refuses an unknown kind (an earlier
+/// daemon's own `probe` among them), a mock-only kind in real mode, a path param missing where
 /// required, too long, or not one segment as any server reads it
 /// ([`admit_segments`]), a `sleep` beyond its bound ([`check_sleep`], the
 /// row's check), and params over theirs ([`admit_params_size`] and
@@ -1971,12 +1924,6 @@ pub(super) fn admit_client(kind: &str, params: &Value, real: bool) -> Result<(),
         )));
     };
     match door(row.kind) {
-        Door::DaemonOnly => {
-            return Err(refused(format!(
-                "a {kind} is queued by the daemon itself before a route's first use; \
-a client cannot submit one"
-            )));
-        }
         Door::MockOnly if real => {
             return Err(refused(format!(
                 "{kind} is a mock-only kind and is refused in real mode"

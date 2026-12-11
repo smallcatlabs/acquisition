@@ -53,13 +53,6 @@ test_tool = "nextest"
 # hit counted in its window, a deadline chosen) is pinned instead, by a
 # boundary row at the instant the times are equal.
 exclude_re = [
-    # Reads at the instant a cooldown ends: the degraded list says "still"
-    # for that one instant and writes nothing; the next read says "ended".
-    'limiter\.rs:855:73: replace > with >= in Limiter::degraded_endpoints$',
-    # A HEAD's body that fails to transfer: both arms fail the probe and
-    # differ only in the degraded reason's words, and a HEAD response
-    # carries no body for the client to fail on.
-    'choke\.rs:831:41: replace match guard status\.is_success\(\) with (true|false) in ChokePoint::head$',
     # A send that carries a token a refresh installed while it waited:
     # the comparison decides only whether a log line says so, and the log
     # is diagnostic, read by no frontend.

@@ -40,6 +40,7 @@ fn bounded_429_requeue_keeps_the_existing_two_retry_contract() {
 #[test]
 fn acceptable_429_is_the_only_body_outcome_that_requeues() {
     let error = classify_api_body(
+        "GET",
         reqwest::StatusCode::TOO_MANY_REQUESTS,
         &RetryAfter::Acceptable { seconds: 1 },
         "/character",
@@ -53,6 +54,7 @@ fn acceptable_429_is_the_only_body_outcome_that_requeues() {
 
     let headerless = Verdict::of(429, &serde_json::json!({ "retry-after": "30" }), Some("{}"));
     let error = classify_api_body(
+        "GET",
         reqwest::StatusCode::TOO_MANY_REQUESTS,
         &RetryAfter::Acceptable { seconds: 30 },
         "/character",
@@ -88,6 +90,7 @@ fn acceptable_429_is_the_only_body_outcome_that_requeues() {
     ];
     for retry_after in terminal {
         let error = classify_api_body(
+            "GET",
             reqwest::StatusCode::TOO_MANY_REQUESTS,
             &retry_after,
             "/character",
@@ -114,6 +117,7 @@ fn a_cloudflare_5xx_fails_as_upstream_and_says_the_closure_it_made() {
     let page = "<html><title>Cloudflare</title>cf-error-details</html>";
     let closed = ["the stash lane is closed for 60s".to_string()];
     let error = classify_api_body(
+        "GET",
         reqwest::StatusCode::BAD_GATEWAY,
         &RetryAfter::Missing,
         "/stash/Standard",
@@ -137,6 +141,7 @@ fn a_cloudflare_5xx_fails_as_upstream_and_says_the_closure_it_made() {
     let block = Verdict::of(429, &serde_json::json!({ "retry-after": "30" }), Some("{}"));
     let made = ["every route is closed for 90s".to_string()];
     let error = classify_api_body(
+        "GET",
         reqwest::StatusCode::TOO_MANY_REQUESTS,
         &RetryAfter::Acceptable { seconds: 30 },
         "/character",
@@ -155,6 +160,7 @@ fn a_cloudflare_5xx_fails_as_upstream_and_says_the_closure_it_made() {
 #[test]
 fn body_read_transport_failure_is_not_recast_as_bad_json() {
     let error = classify_api_body(
+        "GET",
         reqwest::StatusCode::OK,
         &RetryAfter::Missing,
         "/character",
@@ -178,6 +184,7 @@ fn body_read_transport_failure_is_not_recast_as_bad_json() {
 fn http_status_keeps_precedence_over_error_body_transport_failure() {
     for cause in ["body reset".to_string(), crate::ratelimit::body_expired()] {
         let error = classify_api_body(
+            "GET",
             reqwest::StatusCode::INTERNAL_SERVER_ERROR,
             &RetryAfter::Missing,
             "/character",
@@ -204,6 +211,7 @@ fn http_status_keeps_precedence_over_error_body_transport_failure() {
 #[test]
 fn malformed_success_body_remains_a_json_failure() {
     let error = classify_api_body(
+        "GET",
         reqwest::StatusCode::OK,
         &RetryAfter::Missing,
         "/character",
@@ -239,6 +247,7 @@ fn c165_a_failed_responses_kind_is_read_from_its_status() {
         (reqwest::StatusCode::BAD_GATEWAY, FailureKind::Upstream),
     ] {
         let error = classify_api_body(
+            "GET",
             status,
             &RetryAfter::Missing,
             "/stash/Standard/t9",

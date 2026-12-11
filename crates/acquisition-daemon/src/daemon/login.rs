@@ -408,9 +408,6 @@ impl Daemon {
                 // account back under another name clears it.
                 self.rails().clear_refresh_failed(uuid);
                 self.announce_halt();
-                // A probe that failed for lack of a session would succeed
-                // now; don't make the user sit out the cooldown.
-                self.choke.forget_degraded();
                 self.log(&format!("logged in as {username} ({uuid})"));
                 if let Some(warning) = warning {
                     self.note_error(&warning);

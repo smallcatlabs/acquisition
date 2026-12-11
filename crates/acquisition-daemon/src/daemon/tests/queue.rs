@@ -11,8 +11,7 @@
 use super::door::*;
 use super::harness::*;
 use crate::daemon::queue::{
-    APPLY_MAX_ACTIONS, Door as KindDoor, KINDS, PARAMS_MAX_BYTES, SEGMENT_MAX_BYTES,
-    SUBMITTER_MAX_BYTES, door as kind_door,
+    APPLY_MAX_ACTIONS, KINDS, PARAMS_MAX_BYTES, SEGMENT_MAX_BYTES, SUBMITTER_MAX_BYTES,
 };
 use crate::daemon::*;
 use acquisition_store::index::account_path;
@@ -216,8 +215,8 @@ fn admission_rows() -> Vec<Admission> {
         submit_of(kind, params, 0, "client", account)
     };
 
-    // C127 (a client never submits a daemon-only kind): a client's
-    // `probe`, naming a route and a URL of its own.
+    // C127: a client's `probe`, naming a route and a URL of its own, as
+    // an older daemon's kind: no kind now (C223), refused as unknown.
     rows.push(Admission::new(
         "c127_a_client_probe_is_refused_and_sends_nothing".into(),
         client(
@@ -225,7 +224,7 @@ fn admission_rows() -> Vec<Admission> {
             json!({ "route": "fetch", "url": "http://127.0.0.1:1/fetch" }),
             None,
         ),
-        &["probe", "daemon itself", "a client cannot submit"],
+        &["probe", "unknown job kind"],
     ));
 
     // C127 (a path param is one segment), through `Submit` and through an
@@ -1710,22 +1709,25 @@ fn c127_legitimate_values_render_to_these_wire_paths() {
 /// C127 (one list of the kinds a client may submit): every kind the
 /// protocol names, the list each frontend prints and the refusal above
 /// lists, is a row of the daemon's table, so none is refused as unknown
-/// in the words that name it; and the one row no list names is the
-/// daemon's own. A component test: a table, no daemon built.
+/// in the words that name it; and every row is a kind a list names, so
+/// no kind is the daemon's own (C223: a route's opening HEAD is no job).
+/// A component test: a table, no daemon built.
 #[test]
 fn c127_every_kind_the_protocol_names_is_a_row_of_the_table() {
+    use acquisition_protocol::job::CLIENT_KINDS;
     for kind in CLIENT_KINDS.iter().chain(MOCK_ONLY_KINDS) {
         assert!(
             KINDS.iter().any(|row| row.kind == *kind),
             "{kind} is listed and not run"
         );
     }
-    let own: Vec<&str> = KINDS
-        .iter()
-        .filter(|row| kind_door(row.kind) == KindDoor::DaemonOnly)
-        .map(|row| row.kind)
-        .collect();
-    assert_eq!(own, ["probe"]);
+    for row in KINDS {
+        assert!(
+            CLIENT_KINDS.contains(&row.kind) || MOCK_ONLY_KINDS.contains(&row.kind),
+            "{} is run and listed nowhere",
+            row.kind
+        );
+    }
 }
 
 /// C47: an answer that cannot be serialized is answered, not a panic in

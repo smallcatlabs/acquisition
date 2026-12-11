@@ -30,8 +30,8 @@ pub(super) enum ApiError {
     /// knows it.
     Other(FailureKind, String),
     /// C25: a halt refused a send this job needed, after the pick (its
-    /// own, its refresh's, or its probe's), or the block that sets one
-    /// answered it. GGG saw nothing of the job: it returns to waiting.
+    /// own, its route's opening HEAD, or its refresh's), or the block
+    /// that sets one answered it. It returns to waiting.
     Halted(String),
     /// C25: the job was cancelled while it waited at the choke point
     /// (its own send's admission, or its refresh's), and nothing of it
@@ -806,164 +806,6 @@ impl Daemon {
                     }),
                 }
             }
-            // The HEAD probe (N16): discovers an endpoint's policy and the
-            // account's current counters before the first real send, without
-            // counting against the policy (N24). Submitted by the daemon
-            // itself; visible like any other job so it can be inspected.
-            "probe" => {
-                let (Some(route), Some(url)) = (
-                    params
-                        .get("route")
-                        .and_then(Value::as_str)
-                        .map(str::to_string),
-                    params
-                        .get("url")
-                        .and_then(Value::as_str)
-                        .map(str::to_string),
-                ) else {
-                    return Ok(Outcome::failure(
-                        FailureKind::Internal,
-                        "probe needs a route and a url",
-                    ));
-                };
-                let mut session = if self.needs_auth(&route) {
-                    match self.valid_access_token(account, false, Some(id)).await {
-                        Ok(pair) => Some(pair),
-                        // C25: a halt closes nothing; the probe waits too,
-                        // and a cancel closes nothing either.
-                        Err(error) => {
-                            let kind = token_failure(&error);
-                            return turned_away(error, |message| {
-                                // Close the endpoint too, or the waiting job
-                                // would just ask for another probe; login
-                                // reopens it. The job meets the closure
-                                // with this kind (C165).
-                                self.choke.degrade(&route, &message, kind);
-                                Ok(Outcome::failure(kind, message))
-                            });
-                        }
-                    }
-                } else {
-                    None
-                };
-                let mut retried = false;
-                let wanted = || !self.cancel_asked(id);
-                let (probed, cleared_for) = loop {
-                    let bearer = session.as_ref().map(|(token, username)| {
-                        SessionBearer::new(self, account, username, token)
-                    });
-                    let probed = self
-                        .choke
-                        .head(
-                            &route,
-                            &url,
-                            bearer.as_ref().map(|b| b as &dyn Bearer),
-                            ready,
-                            &wanted,
-                        )
-                        .await;
-                    let cleared = bearer
-                        .as_ref()
-                        .and_then(|b| Some((b.username.to_string(), b.cleared_at()?)));
-                    if let Some((_, (key, generations))) = &cleared {
-                        self.land_rejection(key, *generations).await;
-                    }
-                    let cleared_for = cleared.map(|(username, _)| username);
-                    match probed {
-                        // C87: the token this probe was to carry was rejected
-                        // while it waited for its start. Refresh and try
-                        // once more.
-                        Err(ProbeError::StaleBearer) if !retried => {
-                            retried = true;
-                            match self.valid_access_token(account, false, Some(id)).await {
-                                Ok(pair) => session = Some(pair),
-                                Err(error) => {
-                                    let kind = token_failure(&error);
-                                    return turned_away(error, |message| {
-                                        self.choke.degrade(&route, &message, kind);
-                                        Ok(Outcome::failure(kind, message))
-                                    });
-                                }
-                            }
-                        }
-                        other => break (other, cleared_for),
-                    }
-                };
-                self.announce_halt();
-                match probed {
-                    Ok((status, policy, headers)) => {
-                        // The name goes to the job's payload, not the log.
-                        let name = policy.name;
-                        // The headers' text stays the payload's and
-                        // the journal's; the line carries the parsed rate.
-                        self.log(&format!(
-                            "HEAD {} -> {status} | {}",
-                            url_path(&url),
-                            crate::ratelimit::rate_words(&headers)
-                        ));
-                        Outcome::Success {
-                            payload: json!({
-                                "route": route,
-                                "endpoint": url_path(&url),
-                                "status": status.as_u16(),
-                                "policy": name,
-                                "rate_limit": headers,
-                            }),
-                        }
-                    }
-                    // C25: cancelled before the HEAD went out; the route
-                    // is untouched.
-                    Err(ProbeError::Cancelled) => return Err(ApiError::Cancelled),
-                    // C25: a probe a halt refused waits like any job.
-                    // Failed, it would fail every job waiting on its route.
-                    Err(error @ ProbeError::Failed { halted: true, .. }) => {
-                        return Err(ApiError::Halted(format!(
-                            "HEAD {}: {error}",
-                            url_path(&url)
-                        )));
-                    }
-                    // C129: Cloudflare answered the probe. It fails for
-                    // good, as a block's job does (invariant 3); the route
-                    // is neither taught nor degraded, so the job that
-                    // needed it stays waiting, and the next probe, after
-                    // the closure's end, is its trial (C216).
-                    Err(error @ ProbeError::Blocked(_)) => Outcome::failure(
-                        FailureKind::Blocked,
-                        format!("HEAD {}: {error}", url_path(&url)),
-                    ),
-                    Err(error) => {
-                        // C165: the HEAD's landed status, as a GET's: its
-                        // 429 a rate limit ending it, a 403 or 503 (a
-                        // block fails as one, above) never retried, any
-                        // other failure of the probe GGG's
-                        let kind = match &error {
-                            ProbeError::Failed {
-                                status: Some(429), ..
-                            } => FailureKind::RateLimited,
-                            ProbeError::Failed {
-                                status: Some(403 | 503),
-                                ..
-                            } => FailureKind::NotRetried,
-                            _ => FailureKind::Upstream,
-                        };
-                        let mut message = format!("HEAD {}: {error}", url_path(&url));
-                        if let Some(username) = cleared_for {
-                            message.push_str(&format!(
-                                " — the access token for {username} was rejected and is forgotten; the next send refreshes it first"
-                            ));
-                            // The limiter closed the route with the bare
-                            // HEAD status as its reason; the job waiting
-                            // on this probe reports that reason, so it
-                            // is re-closed with the whole story.
-                            self.choke.degrade(&route, &message, kind);
-                        } else {
-                            // the closure its route's jobs meet, with its kind
-                            self.choke.name_closure(&route, kind);
-                        }
-                        Outcome::failure(kind, message)
-                    }
-                }
-            }
             // The door refuses a kind outside the table (C127); this is a
             // restored row from a build with another table.
             other => Outcome::failure(
@@ -980,7 +822,10 @@ impl Daemon {
     /// One rate-limited GET: sends with the receipt, logs the rate headers,
     /// and turns non-2xx into a typed error. A 429 is distinguishable so the
     /// caller can re-queue the job behind the limiter's hold (P-A); a
-    /// Cloudflare-shaped 403/503 is never retried (invariant 3).
+    /// Cloudflare-shaped 403/503 is never retried (invariant 3). Where the
+    /// route is unopened, the choke point sends its opening HEAD first
+    /// (C223): the answer here is the HEAD's only where a block or a 401
+    /// answered it, and its words name the HEAD.
     async fn api_get(
         self: &Arc<Self>,
         id: JobId,
@@ -1067,6 +912,7 @@ impl Daemon {
                 Ok(response) => response,
             };
             self.announce_halt();
+            let method = response.method;
             let status = response.status;
             let rate = response.rate;
             let retry_after = response.retry_after;
@@ -1079,10 +925,11 @@ impl Daemon {
                 .map(|error| format!("; its rate-limit headers were unusable: {error}"))
                 .unwrap_or_default();
             self.log(&format!(
-                "GET {path} -> {status} | {}{unusable}",
+                "{method} {path} -> {status} | {}{unusable}",
                 crate::ratelimit::rate_words(&rate)
             ));
             let classified = classify_api_body(
+                method,
                 status,
                 &retry_after,
                 &path,
@@ -1220,6 +1067,7 @@ fn fan_out_stopped(cancelled: bool, submitted: usize, why: &str) -> Outcome {
 /// GGG not answering, with the words of a closure its answer made, the
 /// fifth failed answer of its lane's run (C190).
 fn cloudflare_failure(
+    method: &str,
     path: &str,
     status: http::StatusCode,
     rate: &Value,
@@ -1231,13 +1079,13 @@ fn cloudflare_failure(
         return ApiError::Other(
             FailureKind::Blocked,
             format!(
-                "GET {path} returned {status}; {rate} — Cloudflare answered in GGG's place; NOT retrying; {}",
+                "{method} {path} returned {status}; {rate} — Cloudflare answered in GGG's place; NOT retrying; {}",
                 crate::ladder::block_words(closed)
             ),
         );
     }
     let mut words = format!(
-        "GET {path} returned {status}; {rate} — Cloudflare could not reach GGG; NOT retrying"
+        "{method} {path} returned {status}; {rate} — Cloudflare could not reach GGG; NOT retrying"
     );
     for closure in closed {
         words.push_str(&format!(" — {closure}"));
@@ -1251,8 +1099,11 @@ fn cloudflare_failure(
 /// not from the 300 characters another failure's text keeps. A block
 /// and Cloudflare's 5xx keep none of Cloudflare's page. `closed` is the
 /// words of each closure the answer made or closed again (C216), which
-/// the failure says: its reason outlives the closure.
+/// the failure says: its reason outlives the closure. `method` is the
+/// send's that answered: a GET's, or its route's opening HEAD's (C223).
+#[allow(clippy::too_many_arguments)]
 pub(super) fn classify_api_body(
+    method: &str,
     status: http::StatusCode,
     retry_after: &RetryAfter,
     path: &str,
@@ -1266,7 +1117,9 @@ pub(super) fn classify_api_body(
     // empty content.
     if !status.is_success() {
         if let Some(verdict) = verdict.filter(|verdict| verdict.block || verdict.unreachable) {
-            return Err(cloudflare_failure(path, status, &rate, verdict, closed));
+            return Err(cloudflare_failure(
+                method, path, status, &rate, verdict, closed,
+            ));
         }
         let shape = verdict.map_or(BlockShape::Unclassified, |verdict| verdict.shape);
         let body = match body {
@@ -1277,7 +1130,7 @@ pub(super) fn classify_api_body(
             Err(error) => format!("a body read transport failure: {error}"),
         };
         let mut evidence = format!(
-            "GET {path} returned {status}; {}; {body}",
+            "{method} {path} returned {status}; {}; {body}",
             crate::ratelimit::rate_words(&rate)
         );
         for closure in closed {
@@ -1309,7 +1162,8 @@ pub(super) fn classify_api_body(
     }
 
     let body = body.map_err(|error| {
-        let mut words = format!("GET {path} body read transport failure after {status}: {error}");
+        let mut words =
+            format!("{method} {path} body read transport failure after {status}: {error}");
         for closure in closed {
             words.push_str(&format!(" — {closure}"));
         }

@@ -982,7 +982,7 @@ fn render_wire(plan: &RefreshPlan) -> String {
     let extras = if plan.wire_sends.prerequisites.is_empty() {
         ""
     } else {
-        "; plus first-contact probes and token refresh if needed"
+        "; plus first-contact HEADs and token refresh if needed"
     };
     format!("wire: {range} sends{extras}\n")
 }
@@ -1976,7 +1976,7 @@ fn render_scope(scope: &QuoteScope, width: usize, expand: bool) -> String {
     let eta = match scope.eta_seconds {
         Some(0) => "ready now".into(),
         Some(s) => format!("last could dispatch in ~{s}s"),
-        None if unlearned => "no ETA until its policy is learned (probe first)".into(),
+        None if unlearned => "no ETA until its policy is learned (a HEAD first)".into(),
         None => "no ETA".into(),
     };
     let count = format!(
@@ -2438,7 +2438,7 @@ mod tests {
             rules: Vec::new(),
             observed_seconds_ago: None,
             eta_seconds: None,
-            notes: vec!["policy not yet learned; probe first".into()],
+            notes: vec!["policy not yet learned; a HEAD first".into()],
         })
         .collect();
         let quote = Quote {
@@ -2507,7 +2507,7 @@ mod tests {
         assert_eq!(expanded.matches("no quote").count(), 1, "{expanded}");
         assert!(expanded.contains("basis:"), "{expanded}");
         assert!(expanded.contains("MapStash"), "{expanded}");
-        assert!(expanded.contains("HEAD probe"), "{expanded}");
+        assert!(expanded.contains("a HEAD on first contact"), "{expanded}");
         // Rendered from a file, the next step names that file.
         let from_file = render_plan(
             &plan,

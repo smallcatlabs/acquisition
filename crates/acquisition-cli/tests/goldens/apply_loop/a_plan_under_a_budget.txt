@@ -20,7 +20,7 @@ skipped 2 characters: 2 fresh
 
 quote (<age> ago):
   stash-request-limit  3 requests — ready
-wire: 3–9 sends; plus first-contact probes and token refresh if needed
+wire: 3–9 sends; plus first-contact HEADs and token refresh if needed
 next: acq refresh --apply --max-requests 3 --account ExileTester --realm pc --league Standard
 
 $ acq refresh --apply --max-requests 1
@@ -52,7 +52,7 @@ skipped 2 characters: 2 fresh
 
 quote (<age> ago):
   stash-request-limit  1 request — ready
-wire: 1–3 sends; plus first-contact probes and token refresh if needed
+wire: 1–3 sends; plus first-contact HEADs and token refresh if needed
 next: acq refresh --apply --max-requests 5 --account ExileTester --realm pc --league Standard
 
 $ acq refresh --apply=<scratch>/budgeted.json

@@ -60,7 +60,7 @@ async fn learned_daemon() -> Arc<Daemon> {
     for route in ["fetch", "fetch@alice"] {
         daemon
             .choke
-            .head(
+            .opening(
                 route,
                 &format!("{base}/fetch"),
                 None,

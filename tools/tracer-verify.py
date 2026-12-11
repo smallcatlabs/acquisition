@@ -13,8 +13,8 @@ Checks, per daemon lifetime in this run's slice of the journal: every
 exact route's (account-qualified) first send is its probe (declared
 no-probe routes and the token endpoint excepted); every send answered
 2xx, nothing else; every probe carries at least one parseable
-`*-state` window (a probe without rules closes the endpoint — standing
-rule) with no active restriction, and its reported hits, per window,
+`*-state` window (a HEAD without rules teaches its route nothing —
+standing rule) with no active restriction, and its reported hits, per window,
 are at most this run's own GETs on that exact route inside that window
 plus GGG's timing bucket for the window's position (N11/N12: 5 s on a
 rule's first window, 60 s on the later ones — `bucket_for` in
@@ -188,7 +188,7 @@ def verify(journal, offset, rows_path, login_lifetime, closed, mode, out=print, 
                         restricted = True
                 verdict = ""
                 if not rules:
-                    verdict = "  <-- no rate-limit state in the probe's answer (a probe without rules closes the endpoint)"
+                    verdict = "  <-- no rate-limit state in the probe's answer (a HEAD without rules teaches its route nothing)"
                     short_verdict = "NO STATE"
                     fail.append(f"lifetime {i}: probe on {r} returned no parseable *-state window")
                 elif restricted:

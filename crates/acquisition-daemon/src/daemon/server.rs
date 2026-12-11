@@ -513,7 +513,9 @@ impl Daemon {
                     max_in_flight: 0,
                     policies: self.choke.policy_statuses(),
                     policyless_endpoints: self.choke.policyless_endpoints(),
-                    degraded_endpoints: self.choke.degraded_endpoints(),
+                    // Nothing closes a route (C223): empty until the
+                    // wire drops the field (#528).
+                    degraded_endpoints: Vec::new(),
                     jobs,
                     sends: self.choke.recent_sends(),
                     rails: self.rails_status(),
@@ -1095,20 +1097,14 @@ impl Daemon {
     }
 
     /// C217: whether job `e` waits on a route under a closure at the cap,
-    /// its trial not out: the route it sends on, or a probe's for it.
+    /// its trial not out: the route it sends on.
     fn waits_at_cap(&self, e: &Entry) -> bool {
-        let route = match e.info().kind.as_str() {
-            "probe" => e
-                .info()
-                .params
-                .get("route")
-                .and_then(Value::as_str)
-                .map(str::to_string),
-            kind => self
-                .keyed_route_for(kind, &e.info().params, e.info().account.as_deref())
-                .map(|(route, _)| route),
-        };
-        route.is_some_and(|route| self.choke.ladder().at_cap(&route))
+        self.keyed_route_for(
+            &e.info().kind,
+            &e.info().params,
+            e.info().account.as_deref(),
+        )
+        .is_some_and(|(route, _)| self.choke.ladder().at_cap(&route))
     }
 }
 

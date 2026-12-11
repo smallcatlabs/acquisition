@@ -59,18 +59,14 @@ impl Daemon {
             }
         }
         // Jobs already here compete for the same scopes; the estimate puts
-        // them ahead of the quoted work. Probes stay out (their own key, and
-        // named under `not_covered` instead), and so does a parent holding a
-        // deferred result: its own request already happened — it is only
-        // waiting for its children, who count for themselves.
+        // them ahead of the quoted work. A parent holding a deferred result
+        // stays out: its own request already happened — it is only waiting
+        // for its children, who count for themselves.
         let mut queued: HashMap<String, u64> = HashMap::new();
         {
             let s = self.shared.lock().unwrap();
             for e in s.jobs.values() {
-                if e.info().state.is_terminal()
-                    || e.info().kind == "probe"
-                    || e.deferred().is_some()
-                {
+                if e.info().state.is_terminal() || e.deferred().is_some() {
                     continue;
                 }
                 if let Some((endpoint, _)) = self.keyed_route_for(
@@ -82,9 +78,16 @@ impl Daemon {
                 }
             }
         }
-        let mut unprobed: BTreeSet<String> = BTreeSet::new();
+        // C223: the routes whose next send is their opening HEAD, read from
+        // whether each is opened, never from what the limiter has learned.
+        let mut unopened: BTreeSet<String> = BTreeSet::new();
         let mut out = Vec::new();
         for (key, (endpoints, requests)) in scopes {
+            for endpoint in &endpoints {
+                if self.choke.head_due(endpoint) {
+                    unopened.insert(split_endpoint_key(endpoint).0.to_string());
+                }
+            }
             // Endpoints share a scope only through a learned common policy,
             // so any one of them names the scope's state. The projection is
             // taken under one limiter lock, so its rules, observation age,
@@ -110,41 +113,22 @@ impl Daemon {
                 ),
                 EndpointState::Unknown => {
                     let route = split_endpoint_key(&sample).0.to_string();
-                    let note = if Self::route_probes(&sample) {
-                        unprobed.insert(route.clone());
+                    let note = if self.choke.head_due(&sample) {
                         format!(
-                            "policy not yet learned: a HEAD probe (its own send) precedes the \
+                            "policy not yet learned: a HEAD (its own send) precedes the \
                              first request on {route}"
                         )
                     } else {
                         format!(
-                            "policy not yet learned: {route} is a declared no-probe route — \
-                             its first GET teaches the limiter"
+                            "policy not yet learned: the next GET on {route} teaches the limiter"
                         )
                     };
                     (None, None, vec![note])
                 }
-                EndpointState::Degraded { until, reason, .. } => {
-                    // The cooldown expires into `Unknown`, so the eventual
-                    // replacement probe is a future send too.
-                    let route = split_endpoint_key(&sample).0.to_string();
-                    if Self::route_probes(&sample) {
-                        unprobed.insert(route);
-                    }
-                    (
-                        None,
-                        None,
-                        vec![format!(
-                            "endpoint closed by a failed probe for another {}s: {reason}",
-                            until.saturating_duration_since(self.choke.now()).as_secs()
-                        )],
-                    )
-                }
             };
             // C216: a scope with an endpoint under a closure has no
             // estimate, whatever the limiter knows of its route, and the
-            // note says why: as a route closed by a failed probe or not yet
-            // learned has none.
+            // note says why: as a route not yet learned has none.
             let mut notes = notes;
             let mut eta_seconds = eta_seconds;
             for endpoint in &endpoints {
@@ -181,11 +165,11 @@ impl Daemon {
         }
         let total: u64 = out.iter().map(|s| s.requests).sum();
         let mut not_covered = Vec::new();
-        if !unprobed.is_empty() {
+        if !unopened.is_empty() {
             not_covered.push(format!(
-                "a HEAD probe before the first request on {} — its own send, outside \
+                "a HEAD before the first request on {} — its own send, outside \
                  every estimate",
-                unprobed.into_iter().collect::<Vec<_>>().join(", ")
+                unopened.into_iter().collect::<Vec<_>>().join(", ")
             ));
         }
         if needs_token {

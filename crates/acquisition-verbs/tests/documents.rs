@@ -1693,10 +1693,9 @@ fn c165_a_failures_way_on_follows_its_kind() {
         "{}",
         not_retried.words
     );
-    // a client's job its probe's closure failed takes the probe's kind
-    // and that kind's way on: after a rejected grant, a login named and
-    // nothing resubmitted; after a HEAD's 429, the same job once the
-    // closure that 429 made has ended
+    // a client's job takes its failure's way on: after a rejected grant,
+    // a login named and nothing resubmitted; after a 429 that ended it,
+    // the same job once the closure that 429 made has ended
     let characters = json!({ "realm": "pc" });
     assert_eq!(
         ways(FailureKind::NotLoggedIn, ("characters", &characters)),

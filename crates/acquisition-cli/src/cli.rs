@@ -97,12 +97,12 @@ pub(crate) enum Cmd {
     },
     /// The account profile (account:profile).
     Profile,
-    /// List characters on the logged-in account. A route's first use
-    /// queues a visible `probe` job — one HEAD that learns the policy and
-    /// the account's current counters before anything real is sent.
+    /// List characters on the logged-in account. A route's first use in a
+    /// daemon's life sends one HEAD before its request — it learns the
+    /// policy and the account's current counters, and is not counted.
     Characters {
         /// pc (default), xbox, sony, or poe2. pc is omitted on the wire;
-        /// another realm is its own route segment, with its own probe.
+        /// another realm is its own route segment, with its own first HEAD.
         #[arg(long, default_value = "pc", value_parser = acquisition_verbs::realm)]
         realm: Realm,
     },
@@ -346,7 +346,7 @@ summary.")]
     /// One snapshot of the running daemon as JSON, with --json alone. It
     /// shows what `acq daemon status` only counts: every rate-limit
     /// policy's windows (hits against the limit), the routes with no
-    /// policy or closed after a failed probe, the recent HTTP sends and
+    /// policy, the recent HTTP sends and
     /// the recent errors. It carries the jobs and the rails too, which
     /// `acq jobs` and `acq daemon status` say in words. Observes only,
     /// never spawning a daemon.

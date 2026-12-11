@@ -275,28 +275,34 @@ fn the_ceiling_turns_jobs_away_after_and_at_the_pick() {
 }
 
 /// C129 on HEAD: a status only Cloudflare sends is the evidence, and a
-/// probe answered 522 with no body (a HEAD has none) is a failed probe
-/// like any other (C190: Cloudflare's 5xx is no answer of GGG's own, and
-/// joins its lane's run): no halt and no mark, the route degraded, and the
-/// job that needed it failed with it. One failed answer closes nothing.
+/// route's opening HEAD answered 522 with no body (a HEAD has none) is a
+/// failed answer like any other (C190: Cloudflare's 5xx is no answer of
+/// GGG's own, and joins its lane's run): no halt and no mark. It fails no
+/// job (C223): it opens its route, and the job's GET goes after it. One
+/// failed answer closes nothing.
 #[test]
-fn a_head_522_is_a_failed_probe_and_no_halt() {
-    let script = vec![ScriptedResponse {
-        method: "HEAD",
-        body: String::new(),
-        ..ScriptedResponse::cloudflare_522()
-    }];
+fn a_head_522_opens_its_route_and_halts_nothing() {
+    let script = vec![
+        ScriptedResponse {
+            method: "HEAD",
+            body: String::new(),
+            ..ScriptedResponse::cloudflare_522()
+        },
+        ScriptedResponse::full("GET", "200 OK", None, r#"{"items":[]}"#),
+    ];
     script_door(script, RailsConfig::default()).run(|mut door| async move {
         let id = door.submit("fetch", None).await;
         let (job, outcome) = door.await_terminal(id).await;
-        assert_eq!(job.state, JobState::Failed, "{outcome:?}");
+        assert_eq!(job.state, JobState::Done, "{outcome:?}");
         let rails = rails_status(&mut door).await;
         assert_eq!(rails.halted, None, "no halt");
         assert!(rails.closures.is_empty(), "one failed answer: {rails:?}");
         assert_eq!(quote_halted(&mut door).await, None);
         let sends = door.journal();
-        assert_eq!(sends.len(), 1, "{sends:?}");
+        assert_eq!(sends.len(), 2, "{sends:?}");
+        assert_eq!(sends[0]["method"], "HEAD");
         assert_eq!(sends[0]["status"], 522);
+        assert_eq!(sends[1]["method"], "GET");
         door.finish().await;
     });
 }

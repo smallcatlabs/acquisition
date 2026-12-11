@@ -21,15 +21,17 @@
 //! so nothing can send a request without first asking the limiter, and
 //! every response is observed by it.
 //!
-//! Endpoints are discovered by a HEAD probe before their first real send
-//! (N16's sanctioned pattern; N24: HEADs report the policy without counting),
-//! so server-side residue and other tools' hits are known before we add to
-//! them. A degraded probe (N20) puts the endpoint in a cooldown.
+//! A route's first send in a lifetime is its opening HEAD (C223; N16's
+//! sanctioned pattern; N24: HEADs report the policy without counting), so
+//! server-side residue and other tools' hits are known before we add to
+//! them. A HEAD that comes back partial (N20) opens its route all the
+//! same, and the first GET teaches it.
 //!
-//! Every daemon-owned send, an API GET, a HEAD probe or an OAuth token
-//! request (P-B/N33), starts at one step: one send in flight per lane and
-//! 200 ms between any two starts (C222, invariant 1). The dispatcher keeps
-//! one task per scheduling key and no global cap (C21, retired to C222).
+//! Every daemon-owned send, an API GET, a route's opening HEAD or an
+//! OAuth token request (P-B/N33), starts at one step: one send in flight
+//! per lane and 200 ms between any two starts (C222, invariant 1). The
+//! dispatcher keeps one task per scheduling key and no global cap (C21,
+//! retired to C222).
 //!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 
@@ -42,10 +44,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
-use acquisition_protocol::job::FailureKind;
-use acquisition_protocol::status::{
-    DegradedEndpoint, PolicyStatus, RuleStatus, SendRecord, WindowStatus,
-};
+use acquisition_protocol::status::{PolicyStatus, RuleStatus, SendRecord, WindowStatus};
 
 use crate::rails::{Rails, SendReport, Verdict};
 

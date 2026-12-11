@@ -808,7 +808,7 @@ fn pacing_table() {
         for since in row.since {
             let id = limiter.issue("/ep", true);
             if let Some(ago) = since {
-                limiter.end(id, now - Duration::from_secs_f64(*ago));
+                limiter.end(id, now - Duration::from_secs_f64(*ago), true);
             }
         }
         let got = limiter.wait_for("/ep", now);
@@ -845,7 +845,7 @@ fn n6_same_policy_name_shares_counters_across_endpoints() {
     // the count the second route's report holds, 1 of 2, and fills it
     // from its end.
     let lost = l.issue("/character", true);
-    l.end(lost, now);
+    l.end(lost, now, true);
     assert_wait("shared", l.wait_for("/character", now), 10.0 + 0.1);
     assert_wait("shared", l.wait_for("/character/pc", now), 10.0 + 0.1);
 }
@@ -935,7 +935,7 @@ fn c219_is_live_while_a_wait_runs_or_a_send_is_unanswered() {
     assert!(!l.is_live(now), "a report under its limits holds nothing");
     let send = l.issue("/character", true);
     assert!(l.is_live(now), "a send unanswered");
-    l.end(send, now);
+    l.end(send, now, true);
     // It brought no report: 2 of 2 until 10.1 s after its end.
     assert!(l.is_live(now + Duration::from_millis(10_099)));
     assert!(!l.is_live(now + Duration::from_millis(10_100)));
@@ -943,7 +943,7 @@ fn c219_is_live_while_a_wait_runs_or_a_send_is_unanswered() {
     // A lane no report has reached holds a minute after a counted send
     // that brought none.
     let unreached = l.issue("/league", true);
-    l.end(unreached, now);
+    l.end(unreached, now, true);
     assert!(l.is_live(now + UNREACHED_WAIT - Duration::from_millis(1)));
     assert!(!l.is_live(now + UNREACHED_WAIT));
 }
@@ -1006,9 +1006,9 @@ fn n9_a_new_shape_replaces_the_report_and_keeps_the_sends_since() {
         now - Duration::from_secs(1),
     )
     .unwrap();
-    l.end(head, now - Duration::from_secs(1));
+    l.end(head, now - Duration::from_secs(1), true);
     assert_eq!(l.statuses(now)[0].history_len, 1, "the send since stays");
-    l.end(send, now);
+    l.end(send, now, true);
     assert_wait(
         "1 reported + 1 since fills the new 20 s window from the send's end",
         l.wait_for("/character", now),
@@ -1064,13 +1064,20 @@ fn c222_a_busy_lane_refuses_and_another_admits() {
     let now = far_future();
     let mut l = Limiter::new();
     for (route, policy) in [("a", "p"), ("b", "q")] {
-        l.probe(route, Ok(roomy(policy)), serde_json::Value::Null, now);
+        l.observe(
+            route,
+            Ok(roomy(policy)),
+            serde_json::Value::Null,
+            false,
+            now,
+        )
+        .unwrap();
     }
     let out = l.hand_off("a", true, now);
     let later = now + SPACING;
     assert_eq!(l.admit("a", later), Admission::Busy, "its own lane");
     assert_eq!(l.admit("b", later), Admission::Go, "another lane");
-    l.end(out, later);
+    l.end(out, later, true);
     assert_eq!(l.admit("a", later), Admission::Go, "its lane freed");
 }
 
@@ -1083,7 +1090,14 @@ fn c222_a_report_that_moves_a_route_moves_its_send_with_it() {
     let now = far_future();
     let mut l = Limiter::new();
     for (route, policy) in [("x", "q"), ("w", "q"), ("y", "p")] {
-        l.probe(route, Ok(roomy(policy)), serde_json::Value::Null, now);
+        l.observe(
+            route,
+            Ok(roomy(policy)),
+            serde_json::Value::Null,
+            false,
+            now,
+        )
+        .unwrap();
     }
     let out = l.hand_off("x", true, now);
     let later = now + SPACING;
@@ -1114,7 +1128,7 @@ fn c222_a_start_199_ms_after_another_waits_1_ms() {
     let now = far_future();
     let mut l = Limiter::new();
     let out = l.hand_off("a", true, now);
-    l.end(out, now);
+    l.end(out, now, true);
     let soon = now + Duration::from_millis(199);
     assert_eq!(
         l.admit("b", soon),
@@ -1135,12 +1149,14 @@ fn eta_counts_reported_hits_the_local_history_never_saw() {
     let now = far_future();
     let mut l = Limiter::new();
     // A probe teaches 1-of-2 used in the 10s window; nothing was sent.
-    l.probe(
+    l.observe(
         "/character",
         Ok(parse(&with_state(CHAR_LIST, "1:10:0,1:300:0")).unwrap()),
         serde_json::Value::Null,
+        false,
         now,
-    );
+    )
+    .unwrap();
     assert_wait("head goes now", l.eta_for("/character", 0, now), 0.0);
     // The head's report counts the probe-reported hit and its own: 2 of
     // 2, so the second waits one period after it, never 0.
@@ -1155,12 +1171,14 @@ fn eta_counts_reported_hits_the_local_history_never_saw() {
         ("x-rate-limit-account", "300:60:60"),
         ("x-rate-limit-account-state", "299:60:0"),
     ];
-    l.probe(
+    l.observe(
         "/big",
         Ok(parse(&big).unwrap()),
         serde_json::Value::Null,
+        false,
         now,
-    );
+    )
+    .unwrap();
     assert_wait("head under 299/300", l.eta_for("/big", 0, now), 0.0);
     assert_wait("second under 299/300", l.eta_for("/big", 1, now), 60.1);
     let mut l = Limiter::new();
@@ -1170,12 +1188,14 @@ fn eta_counts_reported_hits_the_local_history_never_saw() {
         ("x-rate-limit-account", "4000000000:60:60"),
         ("x-rate-limit-account-state", "3999999999:60:0"),
     ];
-    l.probe(
+    l.observe(
         "/absurd",
         Ok(parse(&absurd).unwrap()),
         serde_json::Value::Null,
+        false,
         now,
-    );
+    )
+    .unwrap();
     assert_wait(
         "head under an absurd count",
         l.eta_for("/absurd", 0, now),
@@ -1240,12 +1260,14 @@ fn etas_for_is_eta_for_at_every_position() {
     cases.push((l, "/character"));
 
     let mut l = Limiter::new();
-    l.probe(
+    l.observe(
         "/character",
         Ok(parse(&with_state(CHAR_LIST, "1:10:0,4:300:0")).unwrap()),
         serde_json::Value::Null,
+        false,
         now,
-    );
+    )
+    .unwrap();
     cases.push((l, "/character"));
 
     let mut l = Limiter::new();
@@ -1265,12 +1287,14 @@ fn etas_for_is_eta_for_at_every_position() {
         ("x-rate-limit-account", "300:60:60"),
         ("x-rate-limit-account-state", "299:60:0"),
     ];
-    l.probe(
+    l.observe(
         "/big",
         Ok(parse(&big).unwrap()),
         serde_json::Value::Null,
+        false,
         now,
-    );
+    )
+    .unwrap();
     cases.push((l, "/big"));
 
     for (l, endpoint) in &cases {
@@ -1411,7 +1435,15 @@ fn etas_for_is_eta_for_over_fuzzed_event_orders() {
         };
         let first = at(&mut rng);
         if rng.chance(30) {
-            limiter.probe(endpoint, Ok(policy.clone()), serde_json::Value::Null, first);
+            limiter
+                .observe(
+                    endpoint,
+                    Ok(policy.clone()),
+                    serde_json::Value::Null,
+                    false,
+                    first,
+                )
+                .unwrap();
         } else {
             let _ = limiter.observe(
                 endpoint,
@@ -1431,7 +1463,7 @@ fn etas_for_is_eta_for_over_fuzzed_event_orders() {
                 3 if !out.is_empty() => {
                     // An answer with no report: the exchange ends.
                     let id = out.remove(rng.upto(out.len() as u64 - 1) as usize);
-                    limiter.end(id, when);
+                    limiter.end(id, when, true);
                 }
                 4 if !out.is_empty() => {
                     // A 429 or a 2xx with a report, then its end.
@@ -1445,7 +1477,7 @@ fn etas_for_is_eta_for_over_fuzzed_event_orders() {
                         status,
                         when,
                     );
-                    limiter.end(id, at(&mut rng));
+                    limiter.end(id, at(&mut rng), true);
                 }
                 5 => {
                     let _ = limiter.observe(
@@ -1488,73 +1520,80 @@ fn etas_for_is_eta_for_over_fuzzed_event_orders() {
     }
 }
 
+/// C223 (a route's opening) at the limiter: a HEAD's report teaches its
+/// route's lane without counting (N24); one with no usable report (N20's
+/// shapes) leaves the route on a lane of its own. The end that frees a
+/// HEAD's lane opens its route, unless the answer was a block or a 401;
+/// a route excused from its HEAD is never due one.
 #[test]
-fn probes_teach_without_counting_and_degrade_on_n20_shapes() {
+fn c223_a_heads_end_opens_its_route_and_its_report_teaches_without_counting() {
     let now = far_future();
     let mut l = Limiter::new();
-    assert_eq!(l.endpoint_state("/character", now), EndpointState::Unknown);
+    assert_eq!(l.endpoint_state("/character"), EndpointState::Unknown);
+    assert!(l.head_due("/character"));
 
-    // A good probe: policy learned, nothing counted, state respected.
-    l.probe(
+    let head = l.hand_off("/character", false, now);
+    l.heard(
+        head,
         "/character",
-        parse(&with_state(CHAR_LIST, "2:10:0,2:300:0")).map_err(|error| error.to_string()),
+        parse(&with_state(CHAR_LIST, "2:10:0,2:300:0")),
         serde_json::Value::Null,
+        200,
         now,
-    );
+    )
+    .unwrap();
+    assert!(l.head_due("/character"), "its headers open nothing");
+    l.end(head, now, true);
+    assert!(!l.head_due("/character"), "its end opens the route");
     assert_eq!(
-        l.endpoint_state("/character", now),
+        l.endpoint_state("/character"),
         EndpointState::Policy("character-list-request-limit".into())
     );
     assert_eq!(l.statuses(now)[0].history_len, 0);
     // Server says 2/2 from hits we never made: full until one period
     // after the report.
-    assert_wait("residue via probe", l.wait_for("/character", now), 10.1);
+    assert_wait("residue via a HEAD", l.wait_for("/character", now), 10.1);
 
     // N20 shapes: 2xx but no policy header, or (the Dec-2023 regression)
-    // a policy name with no rule definitions → degraded for the cooldown.
-    l.probe(
-        "/stash",
-        parse(&[]).map_err(|error| error.to_string()),
-        serde_json::Value::Null,
-        now,
-    );
-    assert!(matches!(
-        l.endpoint_state("/stash", now),
-        EndpointState::Degraded { .. }
-    ));
-    l.probe(
-        "/stash/x",
-        parse(&[("x-rate-limit-policy", "stash-request-limit")]).map_err(|error| error.to_string()),
-        serde_json::Value::Null,
-        now,
-    );
-    assert!(matches!(
-        l.endpoint_state("/stash/x", now),
-        EndpointState::Degraded { .. }
-    ));
-    assert_eq!(l.degraded_endpoints(now).len(), 2);
-    assert_eq!(
-        l.endpoint_state("/stash", now + PROBE_COOLDOWN),
-        EndpointState::Unknown
-    );
+    // a policy name with no rule definitions. The route learns nothing,
+    // and is opened all the same: its first GET teaches it.
+    let shapes: [(&str, &[(&str, &str)]); 2] = [
+        ("/stash", &[]),
+        (
+            "/stash/x",
+            &[("x-rate-limit-policy", "stash-request-limit")],
+        ),
+    ];
+    for (route, headers) in shapes {
+        let head = l.hand_off(route, false, now);
+        l.heard(
+            head,
+            route,
+            parse(headers),
+            serde_json::Value::Null,
+            200,
+            now,
+        )
+        .unwrap_err();
+        l.end(head, now, true);
+        assert_eq!(l.endpoint_state(route), EndpointState::Unknown, "{route}");
+        assert!(!l.head_due(route), "{route}");
+    }
 
-    // Transport/HTTP failure degrades too; login clears it.
-    l.probe(
-        "/fetch",
-        Err("HEAD returned 401".into()),
-        serde_json::Value::Null,
-        now,
-    );
-    assert!(matches!(
-        l.endpoint_state("/fetch", now),
-        EndpointState::Degraded { .. }
-    ));
-    l.forget_degraded();
-    assert_eq!(l.endpoint_state("/fetch", now), EndpointState::Unknown);
-    assert_eq!(
-        l.endpoint_state("/character", now),
-        EndpointState::Policy("character-list-request-limit".into())
-    );
+    // A block's or a 401's end opens nothing: the next send is a HEAD.
+    let head = l.hand_off("/fetch", false, now);
+    l.end(head, now, false);
+    assert!(l.head_due("/fetch"));
+
+    // Opened per account: another account's key is still due its HEAD.
+    assert!(l.head_due("/character@other"));
+
+    // Excused: the token route, and a route declared so, under any
+    // account.
+    assert!(!l.head_due(TOKEN_ROUTE));
+    l.declare_excused("/profile");
+    assert!(!l.head_due("/profile"));
+    assert!(!l.head_due("/profile@acct"));
 }
 
 /// Non-Full headers cannot update the policy definition: the report is
@@ -1590,7 +1629,7 @@ fn malformed_observation_never_erases_a_known_policy() {
     let result = l.observe("/character", parse(&[]), serde_json::Value::Null, true, now);
     assert!(matches!(result, Err(PolicyObservationError::Parse(_))));
     assert_eq!(
-        l.endpoint_state("/character", now),
+        l.endpoint_state("/character"),
         EndpointState::Policy("character-list-request-limit".into())
     );
     let state = l.policies.get("character-list-request-limit").unwrap();
@@ -1604,7 +1643,7 @@ fn malformed_observation_never_erases_a_known_policy() {
 
     let result = l.observe("/token", parse(&[]), serde_json::Value::Null, true, now);
     assert!(matches!(result, Err(PolicyObservationError::Parse(_))));
-    assert_eq!(l.endpoint_state("/token", now), EndpointState::Unknown);
+    assert_eq!(l.endpoint_state("/token"), EndpointState::Unknown);
 }
 
 /// #474's row (C219): a counted send whose report names another policy
@@ -1651,10 +1690,10 @@ fn c219_a_report_naming_another_policy_moves_its_route_and_counts_the_send_where
         ),
         Err(PolicyObservationError::PolicyMismatch { .. })
     ));
-    limiter.end(send, now);
+    limiter.end(send, now, true);
 
     assert_eq!(
-        limiter.endpoint_state("/character", now),
+        limiter.endpoint_state("/character"),
         EndpointState::Policy("renamed-policy".into()),
         "the route moved to the lane its report names"
     );
@@ -1694,12 +1733,14 @@ fn c219_a_full_report_holds_its_window_from_when_it_came() {
         ])
     };
     let mut l = Limiter::new();
-    l.probe(
+    l.observe(
         "/stash",
         Ok(stash("0:10:0,0:300:0").unwrap()),
         serde_json::Value::Null,
+        false,
         at(0),
-    );
+    )
+    .unwrap();
     // The GET handed off at 4999 ms, its report at 5001 ms.
     assert_eq!(l.wait_for("/stash", at(4999)), Duration::ZERO);
     let first = l.issue("/stash", true);
@@ -1712,7 +1753,7 @@ fn c219_a_full_report_holds_its_window_from_when_it_came() {
         at(5001),
     )
     .unwrap();
-    l.end(first, at(5001));
+    l.end(first, at(5001), true);
     assert_eq!(l.wait_for("/stash", at(15000)), Duration::ZERO);
     let second = l.issue("/stash", true);
     l.heard(
@@ -1724,7 +1765,7 @@ fn c219_a_full_report_holds_its_window_from_when_it_came() {
         at(15000),
     )
     .unwrap();
-    l.end(second, at(15000));
+    l.end(second, at(15000), true);
     assert!(l.wait_for("/stash", at(25099)) > Duration::ZERO);
     assert_eq!(l.wait_for("/stash", at(25100)), Duration::ZERO);
     assert_eq!(
@@ -1754,15 +1795,17 @@ fn c219_a_lost_send_ends_at_its_cut_and_the_next_report_replaces_the_count() {
     };
     for (sent, admitted) in [(65137, 75237), (69000, 79100)] {
         let mut l = Limiter::new();
-        l.probe(
+        l.observe(
             "/syn",
             Ok(syn("0:10:0").unwrap()),
             serde_json::Value::Null,
+            false,
             at(0),
-        );
+        )
+        .unwrap();
         assert_eq!(l.wait_for("/syn", at(200)), Duration::ZERO);
         let lost = l.issue("/syn", true);
-        l.end(lost, at(200) + REQUEST_TIMEOUT);
+        l.end(lost, at(200) + REQUEST_TIMEOUT, true);
         assert_eq!(l.wait_for("/syn", at(sent)), Duration::ZERO, "{sent}");
         let next = l.issue("/syn", true);
         l.heard(
@@ -1774,7 +1817,7 @@ fn c219_a_lost_send_ends_at_its_cut_and_the_next_report_replaces_the_count() {
             at(sent),
         )
         .unwrap();
-        l.end(next, at(sent));
+        l.end(next, at(sent), true);
         assert!(
             l.wait_for("/syn", at(admitted - 1)) > Duration::ZERO,
             "{sent}"
@@ -1901,7 +1944,7 @@ fn a_429_with_bad_policy_headers_teaches_an_unknown_route_nothing_and_holds_it_a
 
     assert!(observation.is_err());
     assert_eq!(
-        limiter.endpoint_state("oauth-token", now),
+        limiter.endpoint_state("oauth-token"),
         EndpointState::Unknown
     );
     assert_eq!(limiter.wait_for("oauth-token", now), UNREACHED_WAIT);
@@ -1961,92 +2004,30 @@ fn every_landed_429_with_an_unusable_retry_after_is_terminal() {
     }
 }
 
+/// C223: a HEAD's 429 carrying its policy's full report is a report
+/// like any other (C219): it teaches its route's lane, counts as GGG's
+/// violation, and adds no send to the count (N24). The closure it makes
+/// is the ladder's (C216), as for a GET's.
 #[test]
-fn full_head_429_establishes_without_a_get_attempt() {
+fn c223_a_heads_full_429_teaches_its_lane_and_counts_no_send() {
     let now = far_future();
     let mut limiter = Limiter::new();
-    let retry_after = retry(Some("0"));
     limiter
-        .probe_429(
+        .landed(
             "/character",
             parse(&with_state(CHAR_LIST, "0:10:0,0:300:0")),
-            &retry_after,
             serde_json::json!({ "retry-after": "0" }),
+            false,
+            429,
             now,
         )
         .unwrap();
-
     assert_eq!(
-        limiter.endpoint_state("/character", now),
+        limiter.endpoint_state("/character"),
         EndpointState::Policy("character-list-request-limit".into())
     );
     assert_eq!(limiter.violation_count(), 1);
-    // A HEAD is never counted (N24): its report is the count.
     assert_eq!(limiter.statuses(now)[0].history_len, 0);
-}
-
-#[test]
-fn every_unacceptable_full_head_429_is_a_setup_failure() {
-    // Each with the words the degraded reason must carry (C53: a failure
-    // names its evidence), written out rather than read back through
-    // `Display`, which an empty rendering would satisfy.
-    let cases = [
-        (retry(None), "missing Retry-After"),
-        (retry(Some("soon")), "malformed Retry-After"),
-        (retry(Some("-1")), "negative Retry-After"),
-        (
-            retry(Some("901")),
-            "a Retry-After over the 900s product cap",
-        ),
-    ];
-    for (retry_after, words) in cases {
-        let now = far_future();
-        let mut limiter = Limiter::new();
-        let result = limiter.probe_429(
-            "/character",
-            parse(&with_state(CHAR_LIST, "0:10:0,0:300:0")),
-            &retry_after,
-            serde_json::Value::Null,
-            now,
-        );
-        assert!(result.is_err(), "{retry_after} unexpectedly established");
-        match limiter.endpoint_state("/character", now) {
-            EndpointState::Degraded { reason, .. } => {
-                assert!(reason.contains(words), "{reason:?} names no {words:?}");
-                // The reason reaches the log; the header's text never.
-                assert!(
-                    !reason.contains("soon") && !reason.contains("-1") && !reason.contains("901"),
-                    "{reason:?} quotes the header"
-                );
-            }
-            state => panic!("{words}: {state:?}, not degraded"),
-        }
-        assert!(limiter.statuses(now).is_empty());
-        assert_eq!(limiter.violation_count(), 1);
-    }
-}
-
-#[test]
-fn non_full_head_429_is_setup_failure_even_with_acceptable_retry_after() {
-    let now = far_future();
-    let mut limiter = Limiter::new();
-    let retry_after = retry(Some("120"));
-    assert!(
-        limiter
-            .probe_429(
-                "/character",
-                parse(&[]),
-                &retry_after,
-                serde_json::Value::Null,
-                now,
-            )
-            .is_err()
-    );
-    let EndpointState::Degraded { until, .. } = limiter.endpoint_state("/character", now) else {
-        panic!("non-Full HEAD 429 must degrade setup")
-    };
-    assert_eq!(until.duration_since(now), Duration::from_secs(120));
-    assert_eq!(limiter.violation_count(), 1);
 }
 
 #[test]
@@ -2132,6 +2113,7 @@ async fn full_200_with_truncated_body_is_network_after_observing_policy() {
             &Provider::mock(NO_BEARER_API),
         );
 
+        choke.opened(route);
         let result = choke.get(route, &url, choke.now(), ALWAYS_WANTED).await;
         assert!(matches!(result, Err(SendError::Transport(_))));
         assert_eq!(
@@ -2171,6 +2153,8 @@ async fn the_ceiling_halts_the_next_send_before_its_start() {
         &Provider::mock(NO_BEARER_API),
         Box::new(served),
     );
+    // Excused from its opening HEAD, so the ceiling's one send is a GET.
+    choke.declare_excused(route);
 
     let landed = choke
         .get(route, &url, choke.now(), ALWAYS_WANTED)
@@ -2189,14 +2173,16 @@ async fn the_ceiling_halts_the_next_send_before_its_start() {
         .err()
         .expect("halted");
     assert!(matches!(refused, SendError::Halted(_)), "{refused}");
+    // C223: a route's opening HEAD is refused at the step as any send,
+    // and a HEAD never handed off opens nothing.
+    let unopened = "unopened-route";
     let head = choke
-        .head(route, unreachable, None, choke.now(), ALWAYS_WANTED)
+        .get(unopened, unreachable, choke.now(), ALWAYS_WANTED)
         .await
-        .unwrap_err();
-    assert!(
-        matches!(&head, ProbeError::Failed { reason, .. } if reason.contains("halted by live-test rails")),
-        "{head}"
-    );
+        .err()
+        .expect("halted");
+    assert!(matches!(head, SendError::Halted(_)), "{head}");
+    assert!(choke.head_due(unopened));
     let post = choke
         .post_form(
             "oauth-token",
@@ -2241,9 +2227,10 @@ async fn a_send_spaced_behind_another_lanes_send_does_not_go_after_its_block() {
 
     let head_choke = choke.clone();
     let head_url = at("/probe");
+    // Lane a's route is unopened: its send is its opening HEAD (C223).
     let head = tokio::spawn(async move {
         head_choke
-            .head("lane-a", &head_url, None, head_choke.now(), ALWAYS_WANTED)
+            .get("lane-a", &head_url, head_choke.now(), ALWAYS_WANTED)
             .await
     });
     head_arrived.await.unwrap();
@@ -2271,11 +2258,12 @@ async fn a_send_spaced_behind_another_lanes_send_does_not_go_after_its_block() {
     );
 
     release_tx.send(()).unwrap();
-    let blocked = head.await.unwrap();
-    assert!(
-        matches!(blocked, Err(ProbeError::Blocked(_))),
-        "{blocked:?}"
+    let blocked = head.await.unwrap().unwrap();
+    assert_eq!(
+        blocked.method, "HEAD",
+        "a block ends the exchange at its HEAD"
     );
+    assert!(blocked.verdict.is_some_and(|v| v.block));
     let woke = clock.advance_to_next().expect("the GET's sleep");
     assert_eq!(woke - origin, SPACING, "the spacing, and no more");
     // The GET wakes at the spacing's end, meets the closure, and sleeps
@@ -2326,11 +2314,12 @@ async fn a_send_its_lane_held_is_refused_after_the_ceiling_is_met() {
         Box::new(served),
     ));
 
+    // The route is unopened: the first send is its opening HEAD (C223).
     let head_choke = choke.clone();
     let head_url = at("/probe");
     let head = tokio::spawn(async move {
         head_choke
-            .head("parked", &head_url, None, head_choke.now(), ALWAYS_WANTED)
+            .get("parked", &head_url, head_choke.now(), ALWAYS_WANTED)
             .await
     });
     head_arrived.await.unwrap();
@@ -2344,7 +2333,9 @@ async fn a_send_its_lane_held_is_refused_after_the_ceiling_is_met() {
     assert!(first.is_pending(), "the GET must wait for the HEAD's lane");
 
     release_tx.send(()).unwrap();
-    head.await.unwrap().unwrap();
+    // The HEAD's own GET, after it, meets the ceiling too.
+    let after_head = head.await.unwrap().err().expect("halted");
+    assert!(matches!(after_head, SendError::Halted(_)), "{after_head}");
     let refused = tokio::time::timeout(HANG, get)
         .await
         .expect("parked GET must resolve after the HEAD releases")
@@ -2521,39 +2512,54 @@ async fn transport_failure_on_an_established_policy_paces_as_if_counted() {
         "the lost send stays counted; window must be full, got {wait:?}"
     );
 
-    // A HEAD that fails in transport is not counted and adds nothing.
+    // C223: a route's opening HEAD that fails in transport counts
+    // nothing and opens its route; the GET after it, failing the same
+    // way, is the send its exchange ends on.
     let head_choke = parked_choke();
-    head_choke
-        .limiter
-        .lock()
-        .unwrap()
-        .observe(
-            route,
-            parse(&[
-                ("x-rate-limit-policy", "lost-send-policy"),
-                ("x-rate-limit-rules", "account"),
-                ("x-rate-limit-account", "2:10:60"),
-                ("x-rate-limit-account-state", "1:10:0"),
-            ]),
-            serde_json::Value::Null,
-            false,
-            head_choke.now(),
-        )
-        .unwrap();
-    let _ = head_choke
-        .head(
+    let failed = driven(
+        &head_choke,
+        head_choke.get(
             route,
             "http://127.0.0.1:9/lost",
-            None,
-            choke.now(),
+            head_choke.now(),
             ALWAYS_WANTED,
-        )
-        .await;
-    assert_ne!(
-        head_choke.endpoint_state(route),
-        EndpointState::Policy("lost-send-policy".into()),
-        "a failed HEAD degrades the route as before"
-    );
+        ),
+    )
+    .await
+    .err()
+    .expect("transport failure");
+    assert!(matches!(failed, SendError::Transport(_)), "{failed}");
+    assert!(!head_choke.head_due(route), "its HEAD opened the route");
+    let methods: Vec<String> = head_choke
+        .recent_sends()
+        .into_iter()
+        .rev()
+        .map(|send| send.method)
+        .collect();
+    assert_eq!(methods, ["HEAD", "GET"]);
+}
+
+/// Drive `send` on `choke`'s clock, letting each spacing pass (C222) and no
+/// longer wait: a route's opening HEAD and its GET start 200 ms apart.
+async fn driven<T>(choke: &ChokePoint, send: impl std::future::Future<Output = T>) -> T {
+    let clock = choke.clock();
+    let clock = clock
+        .parking()
+        .expect("the spec's choke points run on a parking clock");
+    let mut send = std::pin::pin!(send);
+    tokio::time::timeout(HANG, async {
+        loop {
+            let polled =
+                std::future::poll_fn(|cx| std::task::Poll::Ready(send.as_mut().poll(cx))).await;
+            if let std::task::Poll::Ready(out) = polled {
+                return out;
+            }
+            clock.pass_spacing();
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the send ends within its spacing")
 }
 
 /// A transport that keeps every request it is handed and answers each a
@@ -2615,9 +2621,9 @@ fn establish_one_of_two(choke: &ChokePoint, route: &str, policy: &'static str) {
 /// start), and keeps its outcomes: the transport is never called, and
 /// the words are the daemon's, naming no token text. Nothing started, so
 /// it is no send: counted nowhere (C219), journaled nowhere, and the
-/// next send on its route goes at once. The GET fails as a transport
-/// failure; the HEAD degrades its route as a failed probe and holds no
-/// peer.
+/// next send on its route goes at once. The GET and a route's opening
+/// HEAD alike fail as a transport failure, and the HEAD, never handed
+/// off, opens nothing.
 #[tokio::test]
 async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words() {
     use crate::auth::INVALID_BEARER;
@@ -2661,41 +2667,21 @@ async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words
         "nothing was handed to the transport: no send to count"
     );
 
-    // The HEAD row, on the same choke point, its policy its own and shared
-    // with a peer route: a send counted for the HEAD would fill the
-    // policy's window, and the peer's next send would wait.
-    establish_one_of_two(&choke, "c161-head", "c161-head-policy");
-    establish_one_of_two(&choke, "c161-head-peer", "c161-head-policy");
-    assert_eq!(choke.check("c161-head-peer"), Ok(()));
-    let probe = choke
-        .head(
-            "c161-head",
-            &url,
-            Some(&Unwritable as &dyn Bearer),
-            choke.now(),
-            ALWAYS_WANTED,
-        )
+    // The HEAD row: on a route not yet opened its send would be the
+    // route's opening HEAD (C223). It fails the same way, before its
+    // step, so it was never handed off and opens nothing.
+    let refused = choke
+        .get_bearer("c161-head", &url, &Unwritable, choke.now(), ALWAYS_WANTED)
         .await
-        .unwrap_err();
+        .err()
+        .expect("a transport failure");
     assert!(
-        matches!(
-            &probe,
-            ProbeError::Failed { status: None, halted: false, reason }
-                if reason.contains(&format!("HEAD failed: {INVALID_BEARER}"))
-        ),
-        "{probe}"
+        matches!(&refused, SendError::Transport(words) if words == INVALID_BEARER),
+        "{refused}"
     );
     assert!(
-        matches!(
-            choke.endpoint_state("c161-head"),
-            EndpointState::Degraded { .. }
-        ),
-        "a failed probe degrades its route"
-    );
-    assert_eq!(
-        choke.check("c161-head-peer"),
-        Ok(()),
-        "the failed HEAD was counted: its policy's peer waits"
+        choke.head_due("c161-head"),
+        "a HEAD never handed off opens nothing"
     );
     assert!(choke.recent_sends().is_empty(), "no send was recorded");
 
@@ -2717,7 +2703,10 @@ async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words
 
 /// One send of the seam's table: what the choke point is asked to send,
 /// and what the request it prepares must carry. Every row but the
-/// unauthenticated GET carries `CountingBearer`'s token.
+/// unauthenticated GET carries `CountingBearer`'s token. The HEAD row is a
+/// route's opening HEAD (C223), sent by a bearer GET on a route not yet
+/// opened, its GET after it ([`requests_of`]); every other row's route is
+/// opened first ([`ChokePoint::opened`]), so it is sent alone.
 struct SeamRow {
     route: &'static str,
     method: &'static str,
@@ -2763,6 +2752,26 @@ const SEAM_TABLE: &[SeamRow] = &[
 /// The bearer header `CountingBearer` writes.
 const SEAM_BEARER: &str = "Bearer c128-token";
 
+/// The methods of the requests a row of the seam's table reaches the
+/// transport with, in order: the HEAD row's opening HEAD and its GET, or
+/// the row's own.
+fn requests_of(row: &SeamRow) -> &'static [&'static str] {
+    match row.method {
+        "HEAD" => &["HEAD", "GET"],
+        "POST" => &["POST"],
+        _ => &["GET"],
+    }
+}
+
+/// Each request the seam's table reaches the transport with, beside the
+/// row that sent it and its method.
+fn seam_requests() -> Vec<(&'static SeamRow, &'static str)> {
+    SEAM_TABLE
+        .iter()
+        .flat_map(|row| requests_of(row).iter().map(move |method| (row, *method)))
+        .collect()
+}
+
 /// Each row of the seam's table sent through `choke`, its URL on `base`,
 /// each landing the 200 its transport answers.
 async fn send_the_seam_table(choke: &ChokePoint, base: &str) {
@@ -2787,18 +2796,17 @@ async fn send_seam_row_as(
     url: &str,
 ) -> Result<u16, String> {
     let bearer = CountingBearer(std::sync::atomic::AtomicUsize::new(0));
+    if row.method != "HEAD" {
+        choke.opened(route);
+    }
     match (row.method, row.bearer) {
-        ("HEAD", _) => choke
-            .head(
-                route,
-                url,
-                Some(&bearer as &dyn Bearer),
-                choke.now(),
-                ALWAYS_WANTED,
-            )
-            .await
-            .map(|(status, _, _)| status.as_u16())
-            .map_err(|error| error.to_string()),
+        ("HEAD", _) => driven(
+            choke,
+            choke.get_bearer(route, url, &bearer, choke.now(), ALWAYS_WANTED),
+        )
+        .await
+        .map(|landed| landed.status.as_u16())
+        .map_err(|error| error.to_string()),
         ("POST", _) => choke
             .post_form(route, url, row.form, choke.now(), ALWAYS_WANTED)
             .await
@@ -2880,10 +2888,10 @@ async fn c161_each_send_is_prepared_by_the_choke_point_and_reaches_the_wire_as_p
         send_the_seam_table(&choke, NO_BEARER_API).await;
         let in_process = seam_records(&choke);
         let prepared = std::mem::take(&mut *recording.0.lock().unwrap());
-        assert_eq!(prepared.len(), SEAM_TABLE.len());
-        for (row, request) in SEAM_TABLE.iter().zip(&prepared) {
-            let name = format!("{} {}", row.method, row.route);
-            assert_eq!(request.method.as_str(), row.method, "{name}");
+        assert_eq!(prepared.len(), seam_requests().len());
+        for ((row, method), request) in seam_requests().into_iter().zip(&prepared) {
+            let name = format!("{method} {}", row.route);
+            assert_eq!(request.method.as_str(), method, "{name}");
             assert_eq!(url_path(&request.url), row.path, "{name}");
             assert_eq!(
                 request
@@ -2940,10 +2948,10 @@ async fn c161_each_send_is_prepared_by_the_choke_point_and_reaches_the_wire_as_p
         send_the_seam_table(&choke, &base).await;
         server.abort();
         let received = std::mem::take(&mut *received.lock().unwrap());
-        assert_eq!(received.len(), SEAM_TABLE.len());
-        for (row, request) in SEAM_TABLE.iter().zip(&received) {
-            let name = format!("{} {}", row.method, row.route);
-            assert_eq!(request.method, row.method, "{name}");
+        assert_eq!(received.len(), seam_requests().len());
+        for ((row, method), request) in seam_requests().into_iter().zip(&received) {
+            let name = format!("{method} {}", row.route);
+            assert_eq!(request.method, method, "{name}");
             assert_eq!(request.path, row.path, "{name}");
             assert_eq!(
                 request.headers.get("user-agent").map(String::as_str),
@@ -3012,9 +3020,10 @@ async fn parked(clock: &ParkingClock, count: usize) {
 /// C161, the deadline's expiry (C137, forced by moving the clock): each
 /// send of the seam's table, its transport silent before its headers, is
 /// cut at exactly its dispatch plus `REQUEST_TIMEOUT` on the choke
-/// point's clock, not a moment before. It fails in the deadline's words
-/// (the HEAD within the probe's own failure), its record says so, and
-/// its lane frees at the cut.
+/// point's clock, not a moment before. It fails in the deadline's words,
+/// its record says so, and its lane frees at the cut. The HEAD row's cut
+/// is no answer, which opens its route (C223): its GET goes at once, and
+/// is cut at its own deadline in the same words.
 #[tokio::test]
 async fn c161_each_send_is_cut_at_its_deadline_and_frees_its_lane() {
     let bound = format!("within {} s", REQUEST_TIMEOUT.as_secs());
@@ -3042,23 +3051,26 @@ async fn c161_each_send_is_cut_at_its_deadline_and_frees_its_lane() {
         assert!(!send.is_finished(), "{name}: cut before its deadline");
 
         clock.advance_to(deadline);
+        if row.method == "HEAD" {
+            parked(&clock, 1).await;
+            let deadline = deadline + REQUEST_TIMEOUT;
+            assert_eq!(clock.next_deadline(), Some(deadline), "{name}'s GET");
+            assert_eq!(choke.in_flight(), 1, "{name}: its lane freed for its GET");
+            clock.advance_to(deadline);
+        }
         let failed = tokio::time::timeout(HANG, send)
             .await
             .expect("the deadline cut the send")
             .unwrap();
-        let words = if row.method == "HEAD" {
-            format!("HEAD failed: {}", send_expired())
-        } else {
-            send_expired()
-        };
+        let words = send_expired();
         let error = failed.expect_err("the send was cut");
         assert!(error.contains(&words), "{name}: {error}");
         assert!(words.ends_with(&bound), "{name}: the words name the bound");
-        assert_eq!(
-            record_of(&choke, row.route).outcome,
-            format!("error: {}", send_expired()),
-            "{name}"
-        );
+        let records = choke.recent_sends();
+        assert_eq!(records.len(), requests_of(row).len(), "{name}");
+        for record in records {
+            assert_eq!(record.outcome, format!("error: {words}"), "{name}");
+        }
         assert_eq!(choke.in_flight(), 0, "{name}: the send in flight");
         assert_eq!(clock.sleepers(), 0, "{name}: the deadline's sleep");
     }
@@ -3083,6 +3095,7 @@ async fn c161_a_silent_body_after_a_500_keeps_its_status() {
             async move { Reply::SilentBody(head) }
         }),
     );
+    choke.opened("silent-body");
     let dispatch = clock.now();
     let send = tokio::spawn({
         let choke = choke.clone();
@@ -3189,6 +3202,7 @@ async fn c161_the_deadline_closes_the_production_transports_connection() {
             Arc::new(Rails::disabled()),
             &Provider::mock(NO_BEARER_API),
         ));
+        choke.opened("silent");
         let dispatch = clock.now();
         let send = tokio::spawn({
             let choke = choke.clone();
@@ -3228,8 +3242,9 @@ fn record_of(choke: &ChokePoint, endpoint: &str) -> SendRecord {
 
 /// A HEAD's send record says what the GET's does: a complete 2xx that
 /// taught no policy is a protocol failure and not ok; a refusal is its
-/// status, never a protocol failure, whatever headers it carried. No
-/// other row reads a HEAD's record.
+/// status, never a protocol failure, whatever headers it carried. Each
+/// HEAD here is a route's opening one (C223), and its GET after it finds
+/// the spec's server has answered its path.
 #[tokio::test]
 async fn a_heads_record_names_a_protocol_failure_only_on_a_2xx() {
     let (served, seen) = answering(vec![
@@ -3245,32 +3260,41 @@ async fn a_heads_record_names_a_protocol_failure_only_on_a_2xx() {
         ),
     ]);
     let choke = parked_over(served);
-    let _ = choke
-        .head(
+    let head_of = |route: &str| {
+        let mut records: Vec<SendRecord> = choke
+            .recent_sends()
+            .into_iter()
+            .filter(|send| send.endpoint == route && send.method == "HEAD")
+            .collect();
+        assert_eq!(records.len(), 1, "{route}: {records:?}");
+        records.remove(0)
+    };
+    let _ = driven(
+        &choke,
+        choke.get(
             "headerless-head",
             &at("/headerless"),
-            None,
             choke.now(),
             ALWAYS_WANTED,
-        )
-        .await;
-    assert_eq!(*seen.lock().unwrap(), ["HEAD /headerless"]);
-    let send = record_of(&choke, "headerless-head");
+        ),
+    )
+    .await;
+    assert_eq!(
+        *seen.lock().unwrap(),
+        ["HEAD /headerless", "GET /headerless"]
+    );
+    let send = head_of("headerless-head");
     assert!(!send.ok, "{send:?}");
     assert!(send.outcome.contains("protocol failure"), "{send:?}");
 
     spaced(&choke);
-    let _ = choke
-        .head(
-            "refused-head",
-            &at("/refused"),
-            None,
-            choke.now(),
-            ALWAYS_WANTED,
-        )
-        .await;
-    assert_eq!(seen.lock().unwrap().len(), 2);
-    let send = record_of(&choke, "refused-head");
+    let _ = driven(
+        &choke,
+        choke.get("refused-head", &at("/refused"), choke.now(), ALWAYS_WANTED),
+    )
+    .await;
+    assert_eq!(seen.lock().unwrap().len(), 4);
+    let send = head_of("refused-head");
     assert!(!send.ok, "{send:?}");
     assert_eq!(send.outcome, "403 Forbidden", "{send:?}");
 }
@@ -3339,6 +3363,7 @@ async fn c220_a_2xx_with_unusable_headers_keeps_its_body_and_names_its_failure()
         ),
     ]);
     let choke = parked_over(served);
+    choke.opened("headerless-get");
 
     let completed = choke
         .get(
@@ -3436,19 +3461,26 @@ async fn c219_a_held_bodys_report_is_dated_at_its_headers_and_its_lost_report_at
             Box::new(served),
         ));
         if established {
-            choke.limiter.lock().unwrap().probe(
-                "held",
-                Ok(parse(&[
-                    ("x-rate-limit-policy", "two-per-100"),
-                    ("x-rate-limit-rules", "Account"),
-                    ("x-rate-limit-account", "2:100:60"),
-                    ("x-rate-limit-account-state", "1:100:0"),
-                ])
-                .unwrap()),
-                serde_json::Value::Null,
-                clock.now(),
-            );
+            choke
+                .limiter
+                .lock()
+                .unwrap()
+                .observe(
+                    "held",
+                    Ok(parse(&[
+                        ("x-rate-limit-policy", "two-per-100"),
+                        ("x-rate-limit-rules", "Account"),
+                        ("x-rate-limit-account", "2:100:60"),
+                        ("x-rate-limit-account-state", "1:100:0"),
+                    ])
+                    .unwrap()),
+                    serde_json::Value::Null,
+                    false,
+                    clock.now(),
+                )
+                .unwrap();
         }
+        choke.opened("held");
         let send = tokio::spawn({
             let choke = choke.clone();
             async move {
@@ -3507,6 +3539,7 @@ async fn c219_a_pair_at_one_instant_is_counted_once_and_a_maximum_count_saturate
         ("/2", answer(raw_response("200 OK", &report("2"), 2, "{}"))),
     ]);
     let choke = parked_over(served);
+    choke.opened("pair");
     for path in ["/1", "/2"] {
         choke
             .get("pair", &at(path), choke.now(), ALWAYS_WANTED)
@@ -3529,18 +3562,24 @@ async fn c219_a_pair_at_one_instant_is_counted_once_and_a_maximum_count_saturate
     )]);
     let clock = Arc::new(ParkingClock::new());
     let choke = parked_on(&clock, served);
-    choke.limiter.lock().unwrap().probe(
-        "widest",
-        Ok(parse(&[
-            ("x-rate-limit-policy", "widest"),
-            ("x-rate-limit-rules", "Account"),
-            ("x-rate-limit-account", &format!("{max}:10:60")),
-            ("x-rate-limit-account-state", &format!("{max}:10:0")),
-        ])
-        .unwrap()),
-        serde_json::Value::Null,
-        choke.now(),
-    );
+    choke
+        .limiter
+        .lock()
+        .unwrap()
+        .observe(
+            "widest",
+            Ok(parse(&[
+                ("x-rate-limit-policy", "widest"),
+                ("x-rate-limit-rules", "Account"),
+                ("x-rate-limit-account", &format!("{max}:10:60")),
+                ("x-rate-limit-account-state", &format!("{max}:10:0")),
+            ])
+            .unwrap()),
+            serde_json::Value::Null,
+            false,
+            choke.now(),
+        )
+        .unwrap();
     assert_eq!(choke.check("widest"), Err(Duration::from_millis(10_100)));
     clock.advance(Duration::from_millis(10_100));
     choke
@@ -3590,18 +3629,28 @@ fn shared_lane(
     let clock = Arc::new(ParkingClock::new());
     let choke = parked_on(&clock, served);
     for route in established {
-        choke.limiter.lock().unwrap().probe(
-            route,
-            Ok(parse(&[
-                ("x-rate-limit-policy", "shared-2-10"),
-                ("x-rate-limit-rules", "Account"),
-                ("x-rate-limit-account", "2:10:60"),
-                ("x-rate-limit-account-state", "0:10:0"),
-            ])
-            .unwrap()),
-            serde_json::Value::Null,
-            clock.now(),
-        );
+        choke
+            .limiter
+            .lock()
+            .unwrap()
+            .observe(
+                route,
+                Ok(parse(&[
+                    ("x-rate-limit-policy", "shared-2-10"),
+                    ("x-rate-limit-rules", "Account"),
+                    ("x-rate-limit-account", "2:10:60"),
+                    ("x-rate-limit-account-state", "0:10:0"),
+                ])
+                .unwrap()),
+                serde_json::Value::Null,
+                false,
+                clock.now(),
+            )
+            .unwrap();
+    }
+    // C222's lanes are the subject: each route is opened, its sends GETs.
+    for route in ["a", "b", "c"] {
+        choke.opened(route);
     }
     (choke, held, seen)
 }
@@ -3702,7 +3751,7 @@ fn c219_the_eta_of_a_lane_no_report_has_reached_waits_its_minute() {
     let now = far_future();
     let mut l = Limiter::new();
     let send = l.issue("league", true);
-    l.end(send, now);
+    l.end(send, now, true);
     let spaced = |first: Duration, k: u32| first + SPACING * k;
     assert_eq!(l.wait_for("league", now), UNREACHED_WAIT);
     assert_eq!(
@@ -3726,7 +3775,7 @@ fn c219_the_eta_of_a_lane_no_report_has_reached_waits_its_minute() {
 fn c219_the_eta_lets_a_below_limit_count_expire_before_a_simulated_send() {
     let now = far_future();
     let mut l = Limiter::new();
-    l.probe(
+    l.observe(
         "/ep",
         Ok(parse(&[
             ("x-rate-limit-policy", "p"),
@@ -3736,55 +3785,174 @@ fn c219_the_eta_lets_a_below_limit_count_expire_before_a_simulated_send() {
         ])
         .unwrap()),
         serde_json::Value::Null,
+        false,
         now - Duration::from_secs(20),
-    );
+    )
+    .unwrap();
     let etas = l.etas_for("/ep", 3, now);
     for (k, (eta, expect)) in etas.iter().zip([0.0, 0.2, 10.3]).enumerate() {
         assert_wait(&format!("position {k}"), *eta, expect);
     }
 }
 
-/// A usable report is dated when its headers came (C219); a probe's
-/// failure is dated when its exchange ends: a HEAD whose headers come at
-/// once and whose body is cut at its deadline closes its route for the
-/// cooldown from the cut, and says so, never reading as a route its
-/// cooldown has already let go.
+/// C223 with C222 (a send's start): a route's opening HEAD whose report
+/// names a lane holds that lane until its exchange ends, as any send's
+/// does: its body held, until it is let go; its body failed, until the
+/// cut at its deadline. Another route's GET on that lane waits for it,
+/// and goes once the HEAD's exchange ends; the HEAD's own GET follows it
+/// too, the route opened.
 #[tokio::test]
-async fn a_probe_whose_drain_fails_at_its_deadline_is_closed_from_the_cut() {
-    let clock = Arc::new(ParkingClock::new());
-    let head = raw_response("200 OK", &full_rate_headers("drained-policy", None), 2, "");
-    let choke = parked_on(
-        &clock,
-        InProcess::new(&Hold::new(), move |_| {
-            let head = head.clone();
-            async move { Reply::SilentBody(head) }
-        }),
-    );
-    let dispatch = clock.now();
-    let probe = tokio::spawn({
-        let choke = choke.clone();
-        async move {
-            let now = choke.now();
+async fn c223_a_heads_report_holds_its_lane_until_its_body_ends() {
+    // A roomy window: only the lane holds a send here, never the count.
+    let report = "X-Rate-Limit-Policy: shared-policy\r\nX-Rate-Limit-Rules: Account\r\n\
+X-Rate-Limit-Account: 10:10:60\r\nX-Rate-Limit-Account-State: 1:10:0\r\n";
+    for failed in [false, true] {
+        let case = if failed {
+            "its body failed"
+        } else {
+            "its body held"
+        };
+        let (arrived_tx, arrived) = oneshot::channel();
+        let (release_tx, release) = oneshot::channel();
+        let head = raw_response("200 OK", report, 2, "{}");
+        let opening: Answer1 = if failed {
+            Box::new(move || {
+                let _ = arrived_tx.send(());
+                Box::pin(async move { Reply::SilentBody(head) })
+            })
+        } else {
+            held_body(head, arrived_tx, release)
+        };
+        let (served, seen) = answering(vec![
+            ("/opening", opening),
+            ("/peer", answer(raw_response("200 OK", report, 2, "{}"))),
+        ]);
+        let clock = Arc::new(ParkingClock::new());
+        let choke = parked_on(&clock, served);
+        establish_one_of_two(&choke, "peer", "shared-policy");
+
+        let opening = tokio::spawn({
+            let choke = choke.clone();
+            async move {
+                choke
+                    .get("opening", &at("/opening"), choke.now(), ALWAYS_WANTED)
+                    .await
+            }
+        });
+        arrived.await.unwrap();
+        within_hang(async {
+            while choke.endpoint_state("opening") != EndpointState::Policy("shared-policy".into()) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
+        assert_eq!(
             choke
-                .head("drained", &at("/drained"), None, now, ALWAYS_WANTED)
-                .await
+                .limiter
+                .lock()
+                .unwrap()
+                .admit("peer", choke.now() + SPACING),
+            Admission::Busy,
+            "{case}: the HEAD's report put it on the peer's lane"
+        );
+        let peer = tokio::spawn({
+            let choke = choke.clone();
+            async move {
+                choke
+                    .get("peer", &at("/peer"), choke.now(), ALWAYS_WANTED)
+                    .await
+            }
+        });
+        for _ in 0..64 {
+            clock.pass_spacing();
+            tokio::task::yield_now().await;
         }
-    });
-    parked(&clock, 1).await;
-    let deadline = dispatch + REQUEST_TIMEOUT;
-    clock.advance_to(deadline);
-    let failed = within_hang(probe).await.unwrap().unwrap_err();
-    assert!(
-        matches!(&failed, ProbeError::Failed { reason, .. } if reason.contains("endpoint closed for a cooldown")),
-        "{failed}"
-    );
-    assert!(
-        matches!(
-            choke.endpoint_state("drained"),
-            EndpointState::Degraded { until, .. } if until == deadline + PROBE_COOLDOWN
+        assert!(
+            !peer.is_finished(),
+            "{case}: the peer's GET went past a busy lane"
+        );
+        assert_eq!(*seen.lock().unwrap(), ["HEAD /opening"], "{case}");
+
+        // Let the body go, or let the clock reach the HEAD's deadline.
+        let _ = release_tx.send(());
+        within_hang(async {
+            while !(peer.is_finished() && opening.is_finished()) {
+                if !clock.pass_spacing() && failed {
+                    clock.advance_to_next();
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
+        assert_eq!(peer.await.unwrap().unwrap().status.as_u16(), 200, "{case}");
+        assert!(
+            !choke.head_due("opening"),
+            "{case}: the HEAD opened its route"
+        );
+        let seen = seen.lock().unwrap().clone();
+        assert_eq!(seen[0], "HEAD /opening", "{case}");
+        assert_eq!(seen.len(), 3, "{case}: {seen:?}");
+        assert!(seen.contains(&"GET /peer".to_string()), "{case}: {seen:?}");
+        assert!(
+            seen.contains(&"GET /opening".to_string()),
+            "{case}: {seen:?}"
+        );
+    }
+}
+
+/// C223 with C222: two sends on one route not yet opened, the first's
+/// opening HEAD out with its body held. The second waits for the lane,
+/// and once the HEAD's body ends the route is opened: each goes as a GET,
+/// so the wire reads `HEAD, GET, GET` and never a second HEAD.
+#[tokio::test]
+async fn c223_two_sends_on_one_route_behind_a_held_head_body_go_head_get_get() {
+    let (arrived_tx, arrived) = oneshot::channel();
+    let (release_tx, release) = oneshot::channel();
+    let report = "X-Rate-Limit-Policy: one-route-policy\r\nX-Rate-Limit-Rules: Account\r\n\
+X-Rate-Limit-Account: 10:10:60\r\nX-Rate-Limit-Account-State: 1:10:0\r\n";
+    let (served, seen) = answering(vec![
+        (
+            "/first",
+            held_body(raw_response("200 OK", report, 2, "{}"), arrived_tx, release),
         ),
-        "{:?}",
-        choke.endpoint_state("drained")
+        ("/second", answer(raw_response("200 OK", report, 2, "{}"))),
+    ]);
+    let clock = Arc::new(ParkingClock::new());
+    let choke = parked_on(&clock, served);
+    let send = |path: &'static str| {
+        let choke = choke.clone();
+        tokio::spawn(async move {
+            choke
+                .get("one", &at(path), choke.now(), ALWAYS_WANTED)
+                .await
+        })
+    };
+    let first = send("/first");
+    arrived.await.unwrap();
+    let second = send("/second");
+    for _ in 0..64 {
+        clock.pass_spacing();
+        tokio::task::yield_now().await;
+    }
+    assert!(!second.is_finished(), "the second went past a busy lane");
+    assert_eq!(*seen.lock().unwrap(), ["HEAD /first"]);
+
+    release_tx.send(()).unwrap();
+    within_hang(async {
+        while !(first.is_finished() && second.is_finished()) {
+            clock.pass_spacing();
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    let _ = first.await.unwrap();
+    assert_eq!(second.await.unwrap().unwrap().status.as_u16(), 200);
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 3, "{seen:?}");
+    assert_eq!(seen[0], "HEAD /first");
+    assert!(
+        seen[1..].iter().all(|request| request.starts_with("GET ")),
+        "{seen:?}"
     );
 }
 
@@ -3806,7 +3974,7 @@ fn c219_the_rules_age_from_their_report_and_a_send_with_none_moves_only_the_wait
     )
     .unwrap();
     let send = l.issue("/character", true);
-    l.end(send, now);
+    l.end(send, now, true);
     assert_wait("the wait", l.wait_for("/character", now), 10.1);
     assert_eq!(
         l.project("/character", 0, now).observed_seconds_ago,
@@ -3915,6 +4083,7 @@ async fn a_3xx_is_one_send_one_journal_line_and_no_second_request() {
                         .await
                 }
                 _ => {
+                    choke.opened("c130-get");
                     choke
                         .get("c130-get", &url, choke.now(), ALWAYS_WANTED)
                         .await
@@ -3968,6 +4137,7 @@ async fn a_3xx_is_one_send_one_journal_line_and_no_second_request() {
                 &Provider::mock(&base),
             );
             let bearer = CountingBearer(std::sync::atomic::AtomicUsize::new(0));
+            choke.opened("c130-bearer");
             let landed = choke
                 .get_bearer(
                     "c130-bearer",
@@ -4079,6 +4249,7 @@ async fn truncated_429_and_500_keep_status_and_record_transfer_evidence() {
                 &Provider::mock(NO_BEARER_API),
             );
 
+            choke.opened(&route);
             let response = choke
                 .get(&route, &url, choke.now(), ALWAYS_WANTED)
                 .await
@@ -4282,12 +4453,15 @@ async fn c222_a_moved_route_holds_its_new_lane_until_its_body_ends() {
     {
         let mut limiter = choke.limiter.lock().unwrap();
         for (route, policy) in [("x", "q"), ("w", "q"), ("y", "p")] {
-            limiter.probe(
-                route,
-                Ok(roomy(policy)),
-                serde_json::Value::Null,
-                clock.now(),
-            );
+            limiter
+                .observe(
+                    route,
+                    Ok(roomy(policy)),
+                    serde_json::Value::Null,
+                    false,
+                    clock.now(),
+                )
+                .unwrap();
         }
     }
 
@@ -4333,12 +4507,18 @@ async fn c222_the_next_send_on_a_lane_meets_the_closure_its_predecessor_made() {
     let (served, hits) = answering(vec![("/first", held_whole(limited, arrived_tx, release))]);
     let clock = Arc::new(ParkingClock::new());
     let choke = parked_on(&clock, served);
-    choke.limiter.lock().unwrap().probe(
-        "closing",
-        Ok(roomy("closing-policy")),
-        serde_json::Value::Null,
-        clock.now(),
-    );
+    choke
+        .limiter
+        .lock()
+        .unwrap()
+        .observe(
+            "closing",
+            Ok(roomy("closing-policy")),
+            serde_json::Value::Null,
+            false,
+            clock.now(),
+        )
+        .unwrap();
 
     let first = spawn_get(&choke, "closing", "/first");
     arrived.await.unwrap();
@@ -4560,7 +4740,7 @@ fn a_declared_policyless_route_accepts_a_headerless_2xx_and_nothing_else_does() 
     // Declared route, no headers at all: Policyless, unpaced, Ok.
     l.observe(&profile, parse(none), serde_json::json!({}), true, now)
         .expect("declared policyless");
-    assert_eq!(l.endpoint_state(&profile, now), EndpointState::Policyless);
+    assert_eq!(l.endpoint_state(&profile), EndpointState::Policyless);
     assert_eq!(l.wait_for(&profile, now), Duration::ZERO);
     assert_eq!(l.policyless_endpoints(), std::slice::from_ref(&profile));
     // The same answer on an undeclared route is still a protocol failure.
@@ -4591,7 +4771,7 @@ fn a_declared_policyless_route_accepts_a_headerless_2xx_and_nothing_else_does() 
     )
     .expect("a real policy is learned");
     assert!(matches!(
-        l.endpoint_state(&profile, now),
+        l.endpoint_state(&profile),
         EndpointState::Policy(_)
     ));
     assert!(
@@ -4600,16 +4780,11 @@ fn a_declared_policyless_route_accepts_a_headerless_2xx_and_nothing_else_does() 
     );
 }
 
-/// The choke point's status reads are the limiter's, unchanged: the
-/// policyless routes and the degraded ones a status reports (no other
-/// row reads either through the choke point).
-#[tokio::test]
-async fn the_choke_point_reports_policyless_and_degraded_routes() {
-    let (served, seen) = answering(vec![(
-        "/test",
-        answer(raw_response("403 Forbidden", "", 0, "")),
-    )]);
-    let (url, choke) = (at("/test"), parked_over(served));
+/// The choke point's status read of the policyless routes is the
+/// limiter's, unchanged (no other row reads it through the choke point).
+#[test]
+fn the_choke_point_reports_policyless_routes() {
+    let choke = parked_choke();
     {
         let mut limiter = choke.limiter.lock().unwrap();
         limiter.declare_policyless("profile");
@@ -4625,34 +4800,6 @@ async fn the_choke_point_reports_policyless_and_degraded_routes() {
             .expect("declared policyless");
     }
     assert_eq!(choke.policyless_endpoints(), ["profile".to_string()]);
-
-    let _ = choke
-        .head("refused-head", &url, None, choke.now(), ALWAYS_WANTED)
-        .await;
-    assert_eq!(*seen.lock().unwrap(), ["HEAD /test"]);
-    let degraded = choke.degraded_endpoints();
-    assert_eq!(degraded.len(), 1, "{degraded:?}");
-    assert_eq!(degraded[0].endpoint, "refused-head");
-    assert!(degraded[0].reason.contains("403"), "{degraded:?}");
-}
-
-/// A degraded route leaves the degraded list when its cooldown ends, as
-/// it reads `Unknown` then (`endpoint_state`); a status names only the
-/// routes still closed.
-#[test]
-fn a_degraded_route_leaves_the_list_when_its_cooldown_ends() {
-    let then = far_future();
-    let mut l = Limiter::new();
-    l.probe(
-        "/ep",
-        Err("HEAD returned 500".into()),
-        serde_json::Value::Null,
-        then,
-    );
-    assert_eq!(l.degraded_endpoints(then).len(), 1);
-    let after = then + PROBE_COOLDOWN + Duration::from_secs(1);
-    assert_eq!(l.endpoint_state("/ep", after), EndpointState::Unknown);
-    assert!(l.degraded_endpoints(after).is_empty());
 }
 
 /// The ETA frees a full window at its report's time plus its period and
@@ -4675,12 +4822,14 @@ fn the_eta_frees_a_full_window_at_its_report_time_plus_period_and_margin() {
         (100.05, [0.05, 0.25, 0.45, 0.65, 100.75]),
     ] {
         let mut l = Limiter::new();
-        l.probe(
+        l.observe(
             "/ep",
             Ok(parse(&headers).unwrap()),
             serde_json::Value::Null,
+            false,
             now - Duration::from_secs_f64(ago),
-        );
+        )
+        .unwrap();
         let etas = l.etas_for("/ep", 5, now);
         for (k, (eta, expect)) in etas.iter().zip(expect).enumerate() {
             assert_wait(&format!("{ago} s ago, position {k}"), *eta, expect);
@@ -4709,9 +4858,10 @@ fn at_first_poll<T>(send: impl std::future::Future<Output = T>) -> Option<T> {
     }
 }
 
-/// C128: a bearer goes only to the provider's API origin. A GET or a HEAD
-/// carrying one to another port, another host name or another scheme is
-/// refused before its start, the token is never read, and no connection
+/// C128: a bearer goes only to the provider's API origin. A send carrying
+/// one to another port, another host name or another scheme is refused
+/// before its start, on a route not yet opened before its opening HEAD
+/// as much as before a GET (C223), the token is never read, and no connection
 /// reaches the foreign server or the API's own listener (the other host
 /// name and the other scheme point at it). The refusal is the send's
 /// answer at its first poll: a send that pends there has waited on
@@ -4757,20 +4907,11 @@ async fn c128_a_bearer_goes_only_to_the_api_origin_and_nothing_reaches_either_se
                 .map(ToString::to_string)
                 .unwrap_or_default();
             assert!(words.contains(&refused), "{words:?} names no {refused}");
-            let head = at_first_poll(choke.head(
-                "c128",
-                url,
-                Some(&bearer as &dyn Bearer),
-                choke.now(),
-                ALWAYS_WANTED,
-            ))
-            .unwrap_or_else(|| panic!("a bearer HEAD to {url} was not refused at its first poll"));
-            assert!(
-                matches!(&head, Err(ProbeError::OffOrigin(_))),
-                "a bearer HEAD to {url}: {:?}",
-                head.as_ref().err()
-            );
         }
+        assert!(
+            choke.head_due("c128"),
+            "a refused send is no HEAD handed off: it opens nothing"
+        );
         assert_eq!(
             bearer.0.load(std::sync::atomic::Ordering::SeqCst),
             0,
@@ -4804,6 +4945,7 @@ async fn c128_a_bearer_goes_only_to_the_api_origin_and_nothing_reaches_either_se
                 .unwrap();
             request
         });
+        choke.opened("c128-control");
         let landed = choke
             .get_bearer(
                 "c128-control",
@@ -4865,7 +5007,8 @@ impl Transport for Issuing {
 /// token endpoint alone, on every send method, and only an answer from
 /// one of those two replaces it. GGG's shape, the token endpoint on
 /// another host than the API: a code exchange carries none and is issued
-/// one; a GET, a probe and a bearer GET to the API carry it; a GET to the
+/// one; a GET, a route's opening HEAD (C223) and its GET, and a bearer
+/// GET to the API carry it; a GET to the
 /// token's host off its endpoint carries none, and the session its answer
 /// sets is not heard; a later answer's session replaces the first, and
 /// the refresh carries that one.
@@ -4894,14 +5037,18 @@ async fn c205_the_session_goes_to_the_api_and_the_token_endpoint_alone() {
         &["POESESSID=second; path=/"],
         &[],
         &[],
+        &[],
     ]);
     let bearer = CountingBearer(std::sync::atomic::AtomicUsize::new(0));
     let profile = format!("{API}/profile");
     let forum = "http://www.c205.test/forum";
     let now = choke.now();
+    for route in ["c205-get", "c205-forum", "c205-bearer"] {
+        choke.opened(route);
+    }
     choke
         .post_form(
-            "c205-exchange",
+            TOKEN_ROUTE,
             TOKEN,
             &[("grant_type", "authorization_code")],
             now,
@@ -4920,16 +5067,12 @@ async fn c205_the_session_goes_to_the_api_and_the_token_endpoint_alone() {
         .await
         .unwrap();
     spaced(&choke);
-    choke
-        .head(
-            "c205-probe",
-            &profile,
-            Some(&bearer as &dyn Bearer),
-            now,
-            ALWAYS_WANTED,
-        )
-        .await
-        .unwrap();
+    driven(
+        &choke,
+        choke.get_bearer("c205-opening", &profile, &bearer, now, ALWAYS_WANTED),
+    )
+    .await
+    .unwrap();
     spaced(&choke);
     choke
         .get_bearer("c205-bearer", &profile, &bearer, now, ALWAYS_WANTED)
@@ -4938,7 +5081,7 @@ async fn c205_the_session_goes_to_the_api_and_the_token_endpoint_alone() {
     spaced(&choke);
     choke
         .post_form(
-            "c205-refresh",
+            TOKEN_ROUTE,
             TOKEN,
             &[("grant_type", "refresh_token")],
             now,
@@ -4954,6 +5097,7 @@ async fn c205_the_session_goes_to_the_api_and_the_token_endpoint_alone() {
             (profile.clone(), cookie("first")),
             (forum.to_string(), None),
             (profile.clone(), cookie("first")),
+            (profile.clone(), cookie("second")),
             (profile.clone(), cookie("second")),
             (TOKEN.to_string(), cookie("second")),
         ]
@@ -5247,8 +5391,8 @@ mod generated_headers {
         let _ = limiter.etas_for(endpoint, ahead as usize, at);
         let _ = limiter.statuses(at);
         let _ = limiter.project(endpoint, ahead, at);
-        let _ = limiter.endpoint_state(endpoint, at);
-        let _ = limiter.degraded_endpoints(at);
+        let _ = limiter.endpoint_state(endpoint);
+        let _ = limiter.head_due(endpoint);
         let _ = limiter.is_live(at);
     }
 
@@ -5257,12 +5401,12 @@ mod generated_headers {
 
         /// A header set, then a second as the next response on the route:
         /// each parsed, the first observed as the history before now, the
-        /// second landed as a 200 or a 429, a probe's 429 on a second
+        /// second landed as a 200 or a 429, a HEAD's 429 on a second
         /// route, and the limiter read at now and at a drawn later instant.
         /// Every argument that changes how the limiter treats an
         /// observation is drawn: each history entry and the landing are
-        /// counted or not (a GET or a HEAD, N24). A probe's 429 is a
-        /// HEAD's, never counted, so it draws none.
+        /// counted or not (a GET or a HEAD, N24). The second route's 429
+        /// is a HEAD's, never counted, so it draws none.
         #[test]
         fn a_generated_header_set_parses_within_its_caps_and_the_limiter_survives_it(
             first in header_set(),
@@ -5301,13 +5445,7 @@ mod generated_headers {
                 status,
                 now,
             );
-            let _ = limiter.probe_429(
-                "/probe",
-                second_policy,
-                &retry_after,
-                raw(&second),
-                now,
-            );
+            let _ = limiter.landed("/probe", second_policy, raw(&second), false, 429, now);
             for endpoint in ["/ep", "/probe"] {
                 read_all(&limiter, endpoint, ahead, now);
                 read_all(&limiter, endpoint, ahead, now + Duration::from_secs(later));

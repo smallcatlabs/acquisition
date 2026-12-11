@@ -60,7 +60,7 @@
 //! policy revision or selection, account uuid, snapshot time and the
 //! response the snapshot was read under), exact
 //! `logical_requests`, and a coarse `wire_sends` range with named
-//! prerequisites (probe, OAuth refresh) — never a precise wire
+//! prerequisites (a route's first HEAD, OAuth refresh) — never a precise wire
 //! accounting. A plan is authorized on one of two bases, exactly one,
 //! which its basis names: the stored policy at a revision (`plan_refresh`;
 //! apply refuses it once the row moves, C44), or an explicit selection
@@ -122,7 +122,7 @@
 //! - **C38** (plans are binding): [`RefreshPlan`] is the operation-specific
 //!   type; a universal grammar waits for the second plan-bearing consumer.
 //!   Work has two dimensions: `logical_requests` (exact: one per action)
-//!   and `wire_sends` (a coarse range plus named prerequisites — probe,
+//!   and `wire_sends` (a coarse range plus named prerequisites — a HEAD,
 //!   token refresh, possible 429 retries — never a precise accounting).
 //!   Dynamic `--deep` fan-out is excluded (a vanished tab fails or is
 //!   reported skipped; newly discovered tabs wait for the next plan).
@@ -1300,7 +1300,7 @@ fn wire_estimate(logical_requests: u64) -> WireEstimate {
             Vec::new()
         } else {
             vec![
-                "a HEAD probe on first contact with each route this daemon lifetime".into(),
+                "a HEAD on first contact with each route this daemon lifetime".into(),
                 "an OAuth token refresh if the access token has expired".into(),
             ]
         },

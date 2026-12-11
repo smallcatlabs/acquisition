@@ -694,8 +694,9 @@ pub struct Window {
 
 /// One journaled send, by field: the daemon's pid, the method, the route
 /// (the endpoint key with its account, `stash@ExileTester`), the status,
-/// whether it counted against a window, how long it was held before
-/// dispatch, and every window its response reported.
+/// whether it was a block (C129), whether it counted against a window,
+/// how long it was held before dispatch, and every window its response
+/// reported.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Send {
     pub pid: u64,
@@ -705,6 +706,7 @@ pub struct Send {
     /// send's league is, since its route names none.
     pub path: String,
     pub status: Option<u64>,
+    pub block: bool,
     pub counted: bool,
     pub wait_ms: u64,
     pub windows: Vec<Window>,
@@ -787,6 +789,7 @@ pub fn sends(base: &Path) -> Vec<Send> {
             route: v["route"].as_str().unwrap_or_default().to_string(),
             path: v["path"].as_str().unwrap_or_default().to_string(),
             status: v["status"].as_u64(),
+            block: v["block"] == true,
             counted: v["counted"]
                 .as_bool()
                 .unwrap_or_else(|| panic!("no counted: {v}")),
@@ -812,11 +815,13 @@ pub fn league_of(path: &str) -> Option<String> {
 
 /// The journal invariants a whole session can hold, by field
 /// (`TESTING-NOTES.md`, "The journal is the contract surface"): a header
-/// and the one daemon `pid` across every send; the first send per
-/// `(pid, route)` a HEAD, except the token endpoint and the routes the
-/// daemon never probes (`profile`, `league`); `counted` exactly when the
-/// method is not HEAD; a HEAD only as that first send, so a new string
-/// on a contacted route (a new league) is never probed again; no send
+/// and the one daemon `pid` across every send; a send a HEAD exactly when
+/// its `(pid, route)` is unopened (C223, a route's opening): not the
+/// token endpoint or a route the daemon sends no HEAD (`profile`,
+/// `league`), and no HEAD of it answered but by a block or a 401, so a
+/// new string on a contacted route (a new league) sends no HEAD again
+/// (a route's sends share one lane, so the journal's order is theirs);
+/// `counted` exactly when the method is not HEAD; no send
 /// answered 429 and every reported window at or under its maximum; and
 /// the GETs per route, its account left off, and per league where the
 /// path names one ([`league_of`]), exactly `gets`, beside `token_posts`
@@ -844,30 +849,25 @@ pub fn assert_journal_holds(
         base.display()
     );
     let name = |route: &str| route.split('@').next().unwrap_or(route).to_string();
-    let mut first: Vec<(u64, String)> = Vec::new();
+    let mut opened: Vec<(u64, String)> = Vec::new();
     let mut counted_gets: HashMap<(String, Option<String>), usize> = HashMap::new();
     let mut posts = 0;
     for send in &all {
         assert_eq!(send.pid, pid, "a send from another daemon: {send:?}");
         let key = (send.pid, send.route.clone());
-        if !first.contains(&key) {
-            first.push(key);
-            let probed = !matches!(
-                name(&send.route).as_str(),
-                "oauth-token" | "profile" | "league"
-            );
-            if probed {
-                assert_eq!(
-                    send.method, "HEAD",
-                    "the first send on {} is no probe: {send:?}",
-                    send.route
-                );
-            }
-        } else {
-            assert_ne!(
-                send.method, "HEAD",
-                "a second probe on a contacted route: {send:?}"
-            );
+        let probed = !matches!(
+            name(&send.route).as_str(),
+            "oauth-token" | "profile" | "league"
+        );
+        let unopened = probed && !opened.contains(&key);
+        assert_eq!(
+            send.method == "HEAD",
+            unopened,
+            "a send on {} is a HEAD exactly when its route is unopened: {send:?}",
+            send.route
+        );
+        if send.method == "HEAD" && !send.block && send.status != Some(401) {
+            opened.push(key);
         }
         assert_eq!(
             send.counted,

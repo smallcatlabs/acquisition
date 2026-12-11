@@ -59,7 +59,7 @@ characters: none in Rehearsal (the realm's character listing, listed <age> befor
 
 quote (<age> ago):
   stash-list-request-limit  1 request — ready
-wire: 1–3 sends; plus first-contact probes and token refresh if needed
+wire: 1–3 sends; plus first-contact HEADs and token refresh if needed
 next: acq refresh --apply --account ExileTester --realm pc --league Rehearsal
 
 $ acq refresh --apply --league Rehearsal
@@ -96,7 +96,7 @@ characters: none in Rehearsal (the realm's character listing, listed <age> befor
 
 quote (<age> ago):
   stash-request-limit  7 requests — ~<eta>s
-wire: 7–21 sends; plus first-contact probes and token refresh if needed
+wire: 7–21 sends; plus first-contact HEADs and token refresh if needed
 next: acq refresh --apply --account ExileTester --realm pc --league Rehearsal
 
 $ acq refresh --apply --league Rehearsal
@@ -223,7 +223,7 @@ note: Typo is not among the leagues fetched <age> ago (`acq leagues`)
 
 quote (<age> ago):
   stash-list-request-limit  1 request — ready
-wire: 1–3 sends; plus first-contact probes and token refresh if needed
+wire: 1–3 sends; plus first-contact HEADs and token refresh if needed
 next: acq refresh --apply --account ExileTester --realm pc --league Typo
 
 $ acq refresh --apply --league Typo

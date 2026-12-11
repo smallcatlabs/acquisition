@@ -142,8 +142,8 @@ fn methods_of(sends: &[Value]) -> Vec<&str> {
 /// provider rejects (C87): one job meets the 401, and the journal
 /// after it must read refresh, then sends under the new bearer — never
 /// the rejected bearer again. `probe_checks_bearer` picks which send
-/// meets the 401: the HEAD probe, or the GET behind a probe that
-/// passed; the journal's methods are `methods`.
+/// meets the 401: the route's opening HEAD, or the GET behind a HEAD
+/// that passed; the journal's methods are `methods`.
 fn rejected_access_token_scenario(probe_checks_bearer: bool, methods: [&str; 4]) {
     let clock = Arc::new(ParkingClock::new());
     let sessions = stale_session(&clock);
@@ -155,12 +155,8 @@ fn rejected_access_token_scenario(probe_checks_bearer: bool, methods: [&str; 4])
     .sessions(sessions)
     .run(|mut door| async move {
         let first = characters_job(&mut door).await;
-        // The degraded route's cooldown (`PROBE_COOLDOWN`): a failed probe
-        // closes the route that long, and nothing parks on its end, so the
-        // hand crosses it; the second job is then decided by the session,
-        // not by the closed route. Where the GET met the 401 the probe
-        // passed, and the move crosses nothing the second job meets.
-        door.advance(crate::ratelimit::PROBE_COOLDOWN + Duration::from_secs(1));
+        // C223: a HEAD answered a 401 opens nothing, so the second job's
+        // first send is its route's opening HEAD again.
         let second = characters_job(&mut door).await;
         let sends = door.journal();
         assert_rejected_bearer_refreshed(&sends, &first, &second);
@@ -202,10 +198,11 @@ fn assert_rejected_bearer_refreshed(
     assert_eq!(second.0.state, JobState::Done, "{:?}\n{sends:?}", second.1);
 }
 
-/// C87 on the probe: the HEAD carries the rejected bearer and lands
-/// 401. Breaker: drop `reject_access_token` from the probe job's
-/// failure arm and the second job's probe re-sends the same bearer — a
-/// second 401, and the journal rule fails on it.
+/// C87 on the route's opening HEAD: it carries the rejected bearer and
+/// lands 401, which is a GET's (C223), so its job fails and the route
+/// stays unopened. Breaker: drop `reject_access_token` from
+/// `SessionBearer::rejected` and the second job's HEAD re-sends the same
+/// bearer — a second 401, and the journal rule fails on it.
 #[test]
 fn rejected_access_token_on_the_probe_is_refreshed_before_the_next_send() {
     rejected_access_token_scenario(true, ["HEAD", "POST", "HEAD", "GET"]);
@@ -763,9 +760,10 @@ impl CredentialStore for HeldRefreshSave {
 }
 
 /// C87's one retry, at the door: a bearer cleared twice under one send.
-/// The routes are learned by jobs of their own first, `stashes`'s too
-/// when `learn_stashes` (left unlearned, the waiter is its HEAD probe),
-/// and the access token is then dropped. The waiter, a `stashes` job,
+/// The routes are learned by jobs of their own first, and the access
+/// token is then dropped (a route left unopened would make the waiter's
+/// first step its opening HEAD, which reads its bearer as its GET does,
+/// C223). The waiter, a `stashes` job,
 /// owns the refresh that hands out `at-old`; a holder submitted while
 /// it stands joins it, is handed `at-old` before the owner's held save
 /// lands, and is sent and held. Released, the waiter reaches its start
@@ -776,10 +774,7 @@ impl CredentialStore for HeldRefreshSave {
 /// and a second holder repeats the round, so the waiter reads a cleared
 /// session a second time. Returns the held phase's jobs, in order of
 /// id, and its sends.
-fn bearer_stale_twice(
-    learn_stashes: bool,
-    assert: impl FnOnce(&[(JobInfo, Outcome)], &[Value]) + 'static,
-) {
+fn bearer_stale_twice(assert: impl FnOnce(&[(JobInfo, Outcome)], &[Value]) + 'static) {
     let clock = Arc::new(ParkingClock::new());
     let sessions = stale_session(&clock);
     let (recording, recorded) = oneshot::channel();
@@ -807,8 +802,7 @@ fn bearer_stale_twice(
                 ("character", json!({"name": "x"})),
                 ("stashes", json!({})),
             ];
-            let learned = if learn_stashes { 3 } else { 2 };
-            for (kind, params) in &routes[..learned] {
+            for (kind, params) in &routes {
                 let id = submit_with(&mut door, kind, params.clone()).await;
                 let (job, outcome) = door.await_terminal(id).await;
                 assert_eq!(
@@ -932,7 +926,7 @@ fn error_of(outcome: &Outcome) -> &str {
 /// send refreshes a third time and lands under the third bearer.
 #[test]
 fn a_get_whose_bearer_is_cleared_twice_retries_once_and_gives_up() {
-    bearer_stale_twice(true, |jobs, sends| {
+    bearer_stale_twice(|jobs, sends| {
         let gave_up: Vec<&str> = jobs
             .iter()
             .map(|(_, outcome)| error_of(outcome))
@@ -949,37 +943,6 @@ fn a_get_whose_bearer_is_cleared_twice_retries_once_and_gives_up() {
             jobs.iter().all(|(job, _)| job.state == JobState::Failed),
             "no job got past two cleared bearers: {jobs:#?}"
         );
-    });
-}
-
-/// C87 on the probe: a HEAD probe whose bearer is cleared while it
-/// waits for its start retries once; cleared again, it gives up and
-/// fails, and its route's job is served by the probe queued after it. Killed mutants: the probe's `!retried` replaced with
-/// `true`, the one probe retries a second time and no probe fails; with
-/// `false`, or its `!` deleted, the probe never retries, fails at the
-/// first clear, and the job it served fails too.
-#[test]
-fn a_probe_whose_bearer_is_cleared_twice_retries_once_and_gives_up() {
-    bearer_stale_twice(false, |jobs, sends| {
-        let probes: Vec<&(JobInfo, Outcome)> =
-            jobs.iter().filter(|(job, _)| job.kind == "probe").collect();
-        assert_eq!(
-            probes.len(),
-            2,
-            "the probe that gave up, and its successor: {jobs:#?}"
-        );
-        assert_eq!(probes[0].0.state, JobState::Failed, "{jobs:#?}");
-        assert!(
-            error_of(&probes[0].1).contains("rejected before the send started"),
-            "{:?}",
-            probes[0].1
-        );
-        assert_eq!(probes[1].0.state, JobState::Done, "{jobs:#?}");
-        let (stashes, outcome) = jobs
-            .iter()
-            .find(|(job, _)| job.kind == "stashes")
-            .expect("the stashes job");
-        assert_eq!(stashes.state, JobState::Done, "{outcome:?}\n{sends:?}");
     });
 }
 

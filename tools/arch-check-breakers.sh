@@ -553,22 +553,39 @@ run_case 'jq absent'                                             refuse 'jq fail
 run_case 'cargo metadata misspelled, both calls'                 refuse 'cargo metadata failed' with_staged tool "$META_CMD" "${META_CMD//cargo metadata/cargo metadataa}"
 
 echo '== the config: an excluded mutant stands where its pattern says (check 16, C200)'
-LIMITER_RS=crates/acquisition-daemon/src/ratelimit/limiter.rs
+KINDS_RS=crates/acquisition-daemon/src/daemon/kinds.rs
 MOVED='no longer holds'
-# The widened operator's place is read from the config, never typed here:
-# a typed line would fail this suite on the day the line moves. It is the
-# first ` > ` of its line, which the sed below widens.
-WIDE=$(sed -nE 's/.*limiter\\\.rs:([0-9]+:[0-9]+): replace > with >= in Limiter::degraded_endpoints.*/\1/p' .cargo/mutants.toml)
-WIDE_LINE=${WIDE%%:*}
-operator_widened() { [[ -n $WIDE_LINE ]] && drift $LIMITER_RS "$(sed -n "${WIDE_LINE}p" $LIMITER_RS)" "$(sed -n "${WIDE_LINE}p" $LIMITER_RS | sed 's/ > / >= /')"; }
+# The excluded operator's place is read from the config, never typed
+# here: a typed line would fail this suite on the day the line moves.
+OP=$(sed -nE 's/.*kinds\\\.rs:([0-9]+:[0-9]+): replace != with == in .*/\1/p' .cargo/mutants.toml)
+OP_LINE=${OP%%:*}
+operator_changed() { [[ -n $OP_LINE ]] && drift $KINDS_RS "$(sed -n "${OP_LINE}p" $KINDS_RS)" "$(sed -n "${OP_LINE}p" $KINDS_RS | sed 's/ != / == /')"; }
+# No guard is excluded today; the guard cases stage one on a guard of
+# the examined choke point, its place read from the source.
+GUARD_SRC='Ok((status, body)) if !(status.is_success() && body.is_err()) =>'
+GUARD_AT=$(python3 -I - "$CHOKE_RS" "$GUARD_SRC" <<'PY'
+import sys
+lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+at = [(n, l.index(sys.argv[2])) for n, l in enumerate(lines, 1) if sys.argv[2] in l]
+if len(at) == 1:
+    n, c = at[0]
+    print(f"{n}:{c + len(sys.argv[2].split(' if ', 1)[0]) + len(' if ') + 1}")
+PY
+)
+staged_guard() { [[ -n $GUARD_AT ]] && drift .cargo/mutants.toml 'exclude_re = [' 'exclude_re = [
+    '"'"'choke\.rs:'"$GUARD_AT"': replace match guard \!\(status\.is_success\(\) && body\.is_err\(\)\) with true in heard_of$'"'"','; }
+guard_moved()      { staged_guard && inside $CHOKE_RS '    pub fn check(&self, route: &str) -> Result<(), Duration> {'$'\n' '        // breaker: one line more'$'\n'; }
+guard_renamed()    { staged_guard && drift $CHOKE_RS "$GUARD_SRC" 'Ok((status, body)) if !(status.is_redirection() && body.is_err()) =>'; }
+guard_lengthened() { staged_guard && drift $CHOKE_RS "$GUARD_SRC" 'Ok((status, body)) if !(status.is_success() && body.is_err()) && status.as_u16() != 204 =>'; }
 run_case 'the exclusions as they stand'                          pass   'ok      excluded mutants' none
-run_case 'a line added above an excluded guard'                  refuse "$MOVED \`status.is_success()\`" inside $CHOKE_RS '    pub fn check(&self, route: &str) -> Result<(), Duration> {'$'\n' '        // breaker: one line more'$'\n'
-run_case 'an excluded guard renamed where it stands'             refuse "$MOVED \`status.is_success()\`" drift $CHOKE_RS 'Ok((status, Err(error))) if status.is_success() => {' 'Ok((status, Err(error))) if status.is_redirection() => {'
-run_case 'an excluded guard lengthened where it stands'          refuse "$MOVED \`status.is_success()\`" drift $CHOKE_RS 'Ok((status, Err(error))) if status.is_success() => {' 'Ok((status, Err(error))) if status.is_success() && status.as_u16() != 204 => {'
-run_case 'an excluded operator widened where it stands'          refuse "$LIMITER_RS:$WIDE $MOVED \`>\`" operator_widened
+run_case 'a guard staged where it stands'                        pass   'ok      excluded mutants' staged_guard
+run_case 'a line added above an excluded guard'                  refuse "$MOVED \`!(status.is_success() && body.is_err())\`" guard_moved
+run_case 'an excluded guard renamed where it stands'             refuse "$MOVED \`!(status.is_success() && body.is_err())\`" guard_renamed
+run_case 'an excluded guard lengthened where it stands'          refuse "$MOVED \`!(status.is_success() && body.is_err())\`" guard_lengthened
+run_case 'an excluded operator changed where it stands'          refuse "$KINDS_RS:$OP $MOVED \`!=\`" operator_changed
 run_case 'an exclusion of a whole function'                      refuse 'replaces or deletes something this check cannot place' drift .cargo/mutants.toml 'exclude_re = [' 'exclude_re = [
     '"'"'choke\.rs:354:9: replace ChokePoint::sleep with \(\)$'"'"','
-run_case 'an exclusion whose escape is a class, not a character' refuse 'replaces or deletes something this check cannot place' drift .cargo/mutants.toml 'replace match guard status' 'replace match guard \status'
+run_case 'an exclusion whose escape is a class, not a character' refuse 'replaces or deletes something this check cannot place' drift .cargo/mutants.toml 'replace != with ==' 'replace \s!= with =='
 run_case 'an exclusion that names no line'                       refuse 'an exclusion names its line' drift .cargo/mutants.toml 'exclude_re = [' 'exclude_re = [
     '"'"'replace > with >= in Limiter::statuses$'"'"','
 

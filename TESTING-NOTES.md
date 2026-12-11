@@ -91,7 +91,7 @@ The rest are scenario pins:
 | Invariant | Source | Pins |
 | --- | --- | --- |
 | journal send methods == wire, in order, header as line 0 | R4 | the oracle itself |
-| per `(pid, route)` the first send is `HEAD`, except `oauth-token` and the two routes the daemon never probes, `profile` and `league` | N16/N24 | probe before send |
+| per `(pid, route)` a send is `HEAD` exactly when its route is unopened: not `oauth-token` or the two routes the daemon sends no HEAD, `profile` and `league`, and no `HEAD` of it answered but by a block or a 401 | N16/N24, C223 | a route's opening |
 | `counted == (method != HEAD)` | N24 | the product's accounting |
 | no send starts where the daemon's own limiter and ladder, replaying the journal's events (each send's `start`, its `heard`, its end at `ts`) in instant order (in one millisecond: ends, the start, then reports; an instant is the test clock's wall less the lid closes before it), refuse it at that instant: its lane as it stood then with one out, within 200 ms of the start before it, before its count's wait ends (a period and `REPORT_MARGIN` from the headers that reported a full window), or under a closure (`assert_paced`); that no send waited longer than its rules asked is each scenario's to pin, by its literal waits (`journal_waits`, the wire tables, the pacing table) | N19, C219, C190, C216, C222 | the safety floor, on every journal |
 | after a 401 the account's next send is `POST oauth-token` (sequential, over the journal); no HEAD or GET reads the rejected bearer once its 401 has landed (concurrent, at the server) | N34, C87 | refresh on rejection |
@@ -176,8 +176,8 @@ mock's items is one edit there and one regeneration.
 Each test starts its own daemon with the journal on its own command,
 and after the stop checks the journal by field through the shared
 reader (`assert_journal_holds`): the header and one pid across every
-send, the first send per route a probe but where the daemon never
-probes, `counted` exactly on non-HEAD sends, no 429 and no window over
+send, a send a HEAD exactly when its route is unopened (C223), `counted`
+exactly on non-HEAD sends, no 429 and no window over
 its maximum, and the GETs per route exactly what the plans named.
 
 The user-agent is no journal field; the mock holds it instead. It

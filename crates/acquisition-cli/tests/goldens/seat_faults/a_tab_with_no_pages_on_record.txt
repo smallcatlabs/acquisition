@@ -16,7 +16,7 @@ pages of "Maps (empty)": none to fetch on record — its fetch lists any it has,
 quote (<age> ago):
   stash-list-request-limit  1 request — ready
   stash                     1 request — ETA unavailable (unlearned)
-wire: 2–6 sends; plus first-contact probes and token refresh if needed
+wire: 2–6 sends; plus first-contact HEADs and token refresh if needed
 applying 2 requests as job <j1>
 job <j1> done: 2 requests, 2 done (jobs <j2>–<j3>)
 changed: no items — 2 responses recorded, nothing added, changed, moved, or removed
@@ -39,7 +39,7 @@ pages of "Maps (empty)": none to fetch on record — its fetch lists any it has,
 quote (<age> ago):
   stash-list-request-limit  1 request — ready
   stash-request-limit       1 request — ready
-wire: 2–6 sends; plus first-contact probes and token refresh if needed
+wire: 2–6 sends; plus first-contact HEADs and token refresh if needed
 applying 2 requests as job <j4>
 job <j4> done: 2 requests, 2 done (jobs <j5>–<j6>)
 changed: no items — 2 responses recorded, nothing added, changed, moved, or removed

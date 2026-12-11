@@ -530,6 +530,9 @@ async fn a_send_held_on_another_lane_holds_neither_a_refresh_nor_its_send() {
 
     let base = BASE;
     let (daemon, _, _log_path) = session_daemon(BASE, transport, None, false);
+    // C222's lanes are the subject: each route opened, its sends GETs.
+    daemon.choke.opened("hold-route");
+    daemon.choke.opened("character-list");
     let hold = {
         let daemon = daemon.clone();
         let url = format!("{base}/hold");

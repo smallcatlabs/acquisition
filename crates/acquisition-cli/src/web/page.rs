@@ -4575,8 +4575,8 @@ fn left_out(planned: &acquisition_verbs::Planned) -> Vec<String> {
 /// nothing. A scope's estimate is when its *last* request could go, so the
 /// largest known one is the time for every request whose timing is known; a
 /// scope with none is counted as not yet known while its route's policy is
-/// unlearned, and as paused while its route is closed (a failed probe, or a
-/// closure, C216). Only a quote the daemon refused for want
+/// unlearned, and as paused while its route is closed (a closure,
+/// C216). Only a quote the daemon refused for want
 /// of a session says "not signed in": no daemon, a timeout or another miss
 /// observed no session and says nothing of one.
 fn quote_words(planned: &acquisition_verbs::Planned, now: i64) -> String {
@@ -4625,9 +4625,9 @@ fn quote_words(planned: &acquisition_verbs::Planned, now: i64) -> String {
     let timed = requests(&mut known.iter().copied());
     let untimed = |unlearned: bool| {
         requests(&mut quote.scopes.iter().filter(|s| {
-            // The daemon's note says a closure in these words, a failed
-            // probe's and the ladder's alike; a closed route may be
-            // unlearned too, and its closure is what holds it.
+            // The daemon's note says a closure in these words; a closed
+            // route may be unlearned too, and its closure is what holds
+            // it.
             let closed = s.notes.iter().any(|note| note.contains(" closed "));
             s.eta_seconds.is_none() && closed != unlearned
         }))
@@ -4663,7 +4663,7 @@ fn quote_words(planned: &acquisition_verbs::Planned, now: i64) -> String {
     }
     if paused > 0 {
         said.push(format!(
-            "{}{} is not known: {} kind of request is paused (by a failed probe, or by a closure: a Cloudflare block, a rate limit (a 429, or a restriction GGG reported), or five sends in a row that failed), and the daemon tries again after a wait",
+            "{}{} is not known: {} kind of request is paused (by a closure: a Cloudflare block, a rate limit (a 429, or a restriction GGG reported), or five sends in a row that failed), and the daemon tries again after a wait",
             lead(&said),
             plural(paused, "request", "requests"),
             if paused == 1 { "its" } else { "their" }
@@ -4881,7 +4881,6 @@ fn job_what(kind: &str, params: &Value) -> String {
                 "requests"
             )
         ),
-        "probe" => "A first check of a route before its requests".to_string(),
         "sleep" => "A wait (the test world's)".to_string(),
         "fetch" => "A test fetch (the test world's)".to_string(),
         "whoami" => "An account check (the test world's)".to_string(),

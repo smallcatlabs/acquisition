@@ -40,6 +40,13 @@
 //!   send since that ends with no usable report on its lane; the rules'
 //!   age a quote gives stays the report's. A HEAD has an id and is never
 //!   counted (N24).
+//! - **C223** (a route's opening): a route is opened by the end of a HEAD
+//!   on it ([`Limiter::end`]) unless a block or a 401 answered it, and
+//!   the opened routes are a lifetime's; [`Limiter::head_due`] reads it,
+//!   and the excused routes, under the step's lock. Opening is apart from
+//!   a route's lane: a route opened unlearned is on its own lane until a
+//!   report names its policy, and a route learned by a HEAD a 401
+//!   answered stays unopened.
 //!
 //! - **C222** (a send's start): a lane is busy while a send on a route
 //!   that is on it now is unanswered, a HEAD's too ([`Limiter::admit`]),
@@ -65,19 +72,17 @@ pub const UNREACHED_WAIT: Duration = Duration::from_secs(60);
 /// C++ app's pace, which GGG has seen for years (N26), five starts a
 /// second across every lane.
 pub const SPACING: Duration = Duration::from_millis(200);
-/// The OAuth token endpoint's route: never probed, accountless (N33).
+/// The OAuth token endpoint's route: accountless (N33), and sent no HEAD
+/// first (C223, an excused route).
 pub const TOKEN_ROUTE: &str = "oauth-token";
 
 // ---- the limiter ----------------------------------------------------------
 
-/// How long an endpoint whose probe came back degraded (N20) stays closed
-/// before another probe is tried. Login clears it early.
-pub const PROBE_COOLDOWN: Duration = Duration::from_secs(60);
-
-/// What the limiter knows about one endpoint (URL path).
+/// Which lane one endpoint (URL path) is on, as the limiter knows it.
+/// Whether a HEAD is due on it is apart ([`Limiter::head_due`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EndpointState {
-    /// Never heard from: needs a probe before the first real send.
+    /// No report has named its policy: it is on a lane of its own.
     Unknown,
     /// Governed by the named policy.
     Policy(String),
@@ -87,15 +92,6 @@ pub enum EndpointState {
     /// spacing (C222).
     /// Strict observation never creates it for any other route.
     Policyless,
-    /// The probe failed or came back without a policy (N20); closed until
-    /// `until`, then probed again. C165: `kind` is the failure a job that
-    /// meets the closure takes: the one the daemon named for it, or
-    /// upstream for a closure no probe of the daemon's classified.
-    Degraded {
-        until: Instant,
-        reason: String,
-        kind: FailureKind,
-    },
 }
 
 /// The limiter's endpoint key: the route, plus the account the send is for
@@ -149,19 +145,11 @@ struct Unanswered {
     /// The lane it started on: its policy's state key, or the endpoint
     /// itself while no report has reached the route.
     lane: String,
-    /// A GET or a POST; a HEAD is not counted (N24).
+    /// A GET or a POST; a HEAD is not counted (N24), and it is the one
+    /// send that is not.
     counted: bool,
     /// Its headers carried a usable report, whichever lane took it.
     reported: bool,
-}
-
-/// A probe's two instants: when its headers came, which dates a usable
-/// report (C219), and when its exchange ended, its drain included, which
-/// dates a failure's cooldown.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct ProbeAt {
-    pub(crate) heard: Instant,
-    pub(crate) ended: Instant,
 }
 
 /// One of a lane's sends since its report.
@@ -253,9 +241,14 @@ impl std::error::Error for PolicyObservationError {}
 #[derive(Default)]
 pub struct Limiter {
     pub(super) policies: HashMap<String, PolicyState>,
-    /// Endpoint key (URL path) → what we know, learned from probes and
-    /// responses. Absent means `Unknown`.
+    /// Endpoint key (URL path) → the lane a report put it on. Absent
+    /// means `Unknown`.
     endpoints: HashMap<String, EndpointState>,
+    /// C223: the endpoint keys a HEAD opened this lifetime.
+    opened: HashSet<String>,
+    /// C223: the bare routes sent no HEAD first: the token endpoint's and
+    /// those the daemon declares (`Limiter::declare_excused`).
+    excused: HashSet<String>,
     /// Every landed 429, including setup failures and stopped/malformed
     /// responses. Bookkeeping happens before caller classification.
     violations: u64,
@@ -296,6 +289,25 @@ impl Limiter {
     /// appear, are learned strictly as on any other route.
     pub fn declare_policyless(&mut self, route: &str) {
         self.policyless_routes.insert(route.to_string());
+    }
+
+    /// C223: declare that `route` (bare, no account) is sent no HEAD
+    /// first: its first send in a lifetime is its own.
+    pub fn declare_excused(&mut self, route: &str) {
+        self.excused.insert(route.to_string());
+    }
+
+    /// C223: whether `endpoint` is excused from its opening HEAD: the
+    /// token endpoint, or a route declared so.
+    pub fn excused(&self, endpoint: &str) -> bool {
+        let route = split_endpoint_key(endpoint).0;
+        route == TOKEN_ROUTE || self.excused.contains(route)
+    }
+
+    /// C223: whether a send on `endpoint` now is its route's opening HEAD:
+    /// neither excused nor opened this lifetime.
+    pub fn head_due(&self, endpoint: &str) -> bool {
+        !self.excused(endpoint) && !self.opened.contains(endpoint)
     }
 
     /// How long to wait before sending to `endpoint`, by its lane's count
@@ -407,7 +419,7 @@ impl Limiter {
             };
             let id = lane.hand_off(endpoint, true, t);
             let _ = lane.take(id, endpoint, Ok(report), serde_json::Value::Null, t);
-            lane.end(id, t);
+            lane.end(id, t, true);
         }
         eta
     }
@@ -430,6 +442,8 @@ impl Limiter {
                 .map(|state| (endpoint.to_string(), state))
                 .into_iter()
                 .collect(),
+            opened: HashSet::new(),
+            excused: HashSet::new(),
             violations: 0,
             unreached: self
                 .unreached
@@ -444,14 +458,12 @@ impl Limiter {
         }
     }
 
-    /// What the limiter knows about `endpoint` right now; an expired
-    /// cooldown reads as `Unknown` (time to probe again).
-    pub fn endpoint_state(&self, endpoint: &str, now: Instant) -> EndpointState {
-        match self.endpoints.get(endpoint) {
-            None => EndpointState::Unknown,
-            Some(EndpointState::Degraded { until, .. }) if *until <= now => EndpointState::Unknown,
-            Some(state) => state.clone(),
-        }
+    /// The lane the limiter knows `endpoint` is on.
+    pub fn endpoint_state(&self, endpoint: &str) -> EndpointState {
+        self.endpoints
+            .get(endpoint)
+            .cloned()
+            .unwrap_or(EndpointState::Unknown)
     }
 
     /// C219: the send of `endpoint` the choke point hands to the transport
@@ -592,11 +604,19 @@ impl Limiter {
     /// the pacing basis to now. One on a lane no report has reached that
     /// brought none holds that lane [`UNREACHED_WAIT`], a declared
     /// policyless route aside.
-    pub(crate) fn end(&mut self, id: SendId, now: Instant) {
+    ///
+    /// C223: a HEAD's end opens its route where `opens`, which is false
+    /// only for an answer that was a block or a 401: the end that frees
+    /// its lane is the one that opens it, so the next send on the route
+    /// meets it opened.
+    pub(crate) fn end(&mut self, id: SendId, now: Instant, opens: bool) {
         let Some(send) = self.unanswered.remove(&id) else {
             return;
         };
         if !send.counted {
+            if opens {
+                self.opened.insert(send.endpoint);
+            }
             return;
         }
         match self.policies.get_mut(&send.lane) {
@@ -617,110 +637,6 @@ impl Limiter {
             }
             None => {}
         }
-    }
-
-    /// Record a probe's outcome: a Full policy teaches the policy without
-    /// counting a hit (N24), its report dated `heard`, when its headers
-    /// came (C219); every partial/malformed set and transport/HTTP failure
-    /// closes the endpoint for `PROBE_COOLDOWN` (N20/D8) from `ended`, when
-    /// its exchange ended.
-    pub(crate) fn observe_probe(
-        &mut self,
-        id: SendId,
-        endpoint: &str,
-        outcome: Result<Policy, String>,
-        raw: serde_json::Value,
-        at: ProbeAt,
-    ) {
-        let ProbeAt { heard, ended } = at;
-        let reason = match outcome {
-            Ok(policy) => match self.take(id, endpoint, Ok(policy), raw, heard) {
-                Ok(()) => return,
-                Err(error) => format!("probe observation failed: {error}"),
-            },
-            Err(e) => format!("probe failed: {e}"),
-        };
-        self.degrade_for(endpoint, reason, PROBE_COOLDOWN, ended);
-    }
-
-    /// Close `endpoint` as a probe that failed for `reason` would, with no
-    /// probe sent.
-    pub(super) fn fail_probe(&mut self, endpoint: &str, reason: &str, now: Instant) {
-        self.degrade_for(
-            endpoint,
-            format!("probe failed: {reason}"),
-            PROBE_COOLDOWN,
-            now,
-        );
-    }
-
-    /// C165: the closure `endpoint` is under fails the jobs that meet it
-    /// as `kind`. Nothing where the endpoint is not closed.
-    pub fn name_closure(&mut self, endpoint: &str, kind: FailureKind) {
-        if let Some(EndpointState::Degraded { kind: named, .. }) = self.endpoints.get_mut(endpoint)
-        {
-            *named = kind;
-        }
-    }
-
-    /// Frozen D4 behavior for a setup probe that lands as 429. Only a Full
-    /// policy plus acceptable Retry-After establishes the endpoint; any
-    /// other 429 is a setup failure that degrades it. The HEAD itself
-    /// consumes no job retry, but it is a counted violation. What its
-    /// `Retry-After` asks is the closure its answer makes (C216, the
-    /// ladder), on the probe's route and every route of its lane; a login
-    /// that clears the degrade leaves the closure.
-    pub(crate) fn observe_probe_429(
-        &mut self,
-        id: SendId,
-        endpoint: &str,
-        observation: Result<Policy, PolicyParseError>,
-        retry_after: &RetryAfter,
-        raw: serde_json::Value,
-        at: ProbeAt,
-    ) -> Result<(), String> {
-        let ProbeAt { heard, ended } = at;
-        self.violations = self.violations.saturating_add(1);
-        match (observation, retry_after) {
-            (Ok(policy), RetryAfter::Acceptable { .. }) => self
-                .take(id, endpoint, Ok(policy), raw, heard)
-                .map_err(|error| error.to_string()),
-            (Ok(_), retry_after) => {
-                let reason = format!("HEAD returned 429 with {retry_after}");
-                self.degrade_for(endpoint, reason.clone(), PROBE_COOLDOWN, ended);
-                Err(reason)
-            }
-            (Err(policy_error), retry_after) => {
-                let cooldown = retry_after
-                    .seconds()
-                    .map(Duration::from_secs)
-                    .unwrap_or(Duration::ZERO)
-                    .max(PROBE_COOLDOWN);
-                let reason = format!(
-                    "HEAD returned 429 with non-Full policy headers ({policy_error}) and {retry_after}"
-                );
-                self.degrade_for(endpoint, reason.clone(), cooldown, ended);
-                Err(reason)
-            }
-        }
-    }
-
-    fn degrade_for(&mut self, endpoint: &str, reason: String, cooldown: Duration, now: Instant) {
-        self.endpoints.insert(
-            endpoint.to_string(),
-            EndpointState::Degraded {
-                until: now.checked_add(cooldown).unwrap_or(now),
-                reason,
-                kind: FailureKind::Upstream,
-            },
-        );
-    }
-
-    /// Forget every degraded endpoint (login changed what a probe would
-    /// see, so don't make the user sit out the cooldown).
-    pub fn forget_degraded(&mut self) {
-        self.endpoints
-            .retain(|_, st| !matches!(st, EndpointState::Degraded { .. }));
     }
 
     pub fn violation_count(&self) -> u64 {
@@ -782,7 +698,7 @@ impl Limiter {
     /// call so the rules, the observation age, and the ETA describe the
     /// same instant — separate reads could straddle a landing response.
     pub fn project(&self, endpoint: &str, ahead: u32, now: Instant) -> ScopeProjection {
-        let state = self.endpoint_state(endpoint, now);
+        let state = self.endpoint_state(endpoint);
         let (rules, observed_seconds_ago, eta) = match &state {
             EndpointState::Policy(name) => {
                 let (rules, observed) = self
@@ -804,7 +720,7 @@ impl Limiter {
             EndpointState::Policyless => {
                 (Vec::new(), None, Some(self.eta_for(endpoint, ahead, now)))
             }
-            _ => (Vec::new(), None, None),
+            EndpointState::Unknown => (Vec::new(), None, None),
         };
         ScopeProjection {
             state,
@@ -818,8 +734,8 @@ impl Limiter {
     /// key its run is counted under (the policy's state key once known,
     /// as [`Limiter::admit`] reads it, else the route itself), and
     /// the endpoint keys the policy maps then, else the route alone.
-    pub(crate) fn lane(&self, endpoint: &str, now: Instant) -> crate::ladder::Lane {
-        let EndpointState::Policy(name) = self.endpoint_state(endpoint, now) else {
+    pub(crate) fn lane(&self, endpoint: &str) -> crate::ladder::Lane {
+        let EndpointState::Policy(name) = self.endpoint_state(endpoint) else {
             return crate::ladder::Lane {
                 key: endpoint.to_string(),
                 routes: vec![endpoint.to_string()],
@@ -844,25 +760,6 @@ impl Limiter {
             .map(|(k, _)| k.clone())
             .collect();
         v.sort();
-        v
-    }
-
-    pub fn degraded_endpoints(&self, now: Instant) -> Vec<DegradedEndpoint> {
-        let mut v: Vec<DegradedEndpoint> = self
-            .endpoints
-            .iter()
-            .filter_map(|(k, st)| match st {
-                EndpointState::Degraded { until, reason, .. } if *until > now => {
-                    Some(DegradedEndpoint {
-                        endpoint: k.clone(),
-                        seconds_left: until.saturating_duration_since(now).as_secs_f64(),
-                        reason: reason.clone(),
-                    })
-                }
-                _ => None,
-            })
-            .collect();
-        v.sort_by(|a, b| a.endpoint.cmp(&b.endpoint));
         v
     }
 }
@@ -897,55 +794,8 @@ impl Limiter {
     ) -> Result<(), PolicyObservationError> {
         let id = self.issue(endpoint, counted);
         let taken = self.heard(id, endpoint, observation, raw, status, now);
-        self.end(id, now);
+        self.end(id, now, true);
         taken
-    }
-
-    /// A HEAD on `endpoint` handed off and answered at once at `now`.
-    pub(crate) fn probe(
-        &mut self,
-        endpoint: &str,
-        outcome: Result<Policy, String>,
-        raw: serde_json::Value,
-        now: Instant,
-    ) {
-        let id = self.issue(endpoint, false);
-        self.observe_probe(
-            id,
-            endpoint,
-            outcome,
-            raw,
-            ProbeAt {
-                heard: now,
-                ended: now,
-            },
-        );
-        self.end(id, now);
-    }
-
-    /// A HEAD on `endpoint` answered 429 at once at `now`.
-    pub(crate) fn probe_429(
-        &mut self,
-        endpoint: &str,
-        observation: Result<Policy, PolicyParseError>,
-        retry_after: &RetryAfter,
-        raw: serde_json::Value,
-        now: Instant,
-    ) -> Result<(), String> {
-        let id = self.issue(endpoint, false);
-        let setup = self.observe_probe_429(
-            id,
-            endpoint,
-            observation,
-            retry_after,
-            raw,
-            ProbeAt {
-                heard: now,
-                ended: now,
-            },
-        );
-        self.end(id, now);
-        setup
     }
 }
 

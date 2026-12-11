@@ -4762,7 +4762,7 @@ fn the_refresh_loop_runs_through_the_pages() {
     assert_eq!(apply.field("plan"), Some(envelope.as_str()));
     let from = apply.field("from").expect("the plan's `from`").to_string();
     landed_at_a_job(&web, &send(&web, &apply, false), Some(&from));
-    let jobs = probes_in_order(until_done(&web));
+    let jobs = until_done(&web);
     pages.page(
         "GET jobs <every job done>",
         &jobs,
@@ -5220,31 +5220,6 @@ fn until_done(web: &WebUi) -> harness::Reply {
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
-}
-
-/// A jobs page with its probes' rows alike: the daemon starts the two
-/// routes' first-contact probes together, so which takes the lower id is
-/// the scheduler's; their rows say the same words, and their anchors'
-/// ids are masked.
-fn probes_in_order(mut jobs: harness::Reply) -> harness::Reply {
-    let masked: Vec<String> = jobs
-        .body
-        .lines()
-        .map(|line| match line.find("\" id=\"j-") {
-            Some(at) if line.contains("A first check of a route") => {
-                let digits = at + "\" id=\"j-".len();
-                let end = digits
-                    + line[digits..]
-                        .bytes()
-                        .take_while(u8::is_ascii_digit)
-                        .count();
-                format!("{}<n>{}", &line[..digits], &line[end..])
-            }
-            _ => line.to_string(),
-        })
-        .collect();
-    jobs.body = masked.join("\n");
-    jobs
 }
 
 /// The jobs page with no daemon, and a job opened by its URL: the

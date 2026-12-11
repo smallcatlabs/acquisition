@@ -255,8 +255,8 @@ impl Entry {
 
     /// A row as an entry, and beside it the row's outcome as this build
     /// reads it: `None` where the row holds none or one that no longer
-    /// reads. What a restart does with `running` (re-queue) or `probe`
-    /// (drop), and with the outcome, is decided by the caller; this is the
+    /// reads. What a restart does with `running` (re-queue) or an earlier
+    /// daemon's `probe` (drop), and with the outcome, is decided by the caller; this is the
     /// plain mapping. The entry keeps no outcome: a finished row's is on
     /// disk, which is where it was read from. A held result (`deferred`)
     /// is kept only on a running row, the one state this daemon writes
