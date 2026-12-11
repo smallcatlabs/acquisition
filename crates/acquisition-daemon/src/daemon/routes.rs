@@ -155,8 +155,13 @@ impl Daemon {
     /// GGG's word on both is recorded: N38 (`/profile`) and N39
     /// (`/account/leagues`).
     pub(super) fn declare_route_knowledge(choke: &ChokePoint) {
-        choke.declare_policyless("profile");
+        for route in Self::POLICYLESS_ROUTES {
+            choke.declare_policyless(route);
+        }
     }
+
+    /// The routes declared policyless (see `declare_route_knowledge`).
+    pub(super) const POLICYLESS_ROUTES: &'static [&'static str] = &["profile"];
 
     /// Routes whose first use is not preceded by a HEAD probe (see
     /// `declare_route_knowledge`).

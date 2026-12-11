@@ -834,6 +834,8 @@ impl ChokePoint {
             (!status.is_success()).then(|| Verdict::of(status.as_u16(), &headers, None))
         });
         let blocked = verdict.is_some_and(|verdict| verdict.block);
+        // A failure is dated when the exchange ended, the drain included.
+        let ended_at = self.now();
         let restricted = policy.as_ref().and_then(restricted_of);
         let id = handed.as_ref().map(|handed| handed.id);
         if blocked {
@@ -852,15 +854,25 @@ impl ChokePoint {
                 policy.expect("a 429 is a landed response"),
                 &retry_after,
                 raw.clone(),
-                heard_at,
+                ProbeAt {
+                    heard: heard_at,
+                    ended: ended_at,
+                },
             );
         } else {
             let mut limiter = self.limiter.lock().unwrap();
             match (id, outcome.clone()) {
-                (Some(id), outcome) => {
-                    limiter.observe_probe(id, route, outcome, raw.clone(), heard_at)
-                }
-                (None, Err(reason)) => limiter.fail_probe(route, &reason, heard_at),
+                (Some(id), outcome) => limiter.observe_probe(
+                    id,
+                    route,
+                    outcome,
+                    raw.clone(),
+                    ProbeAt {
+                        heard: heard_at,
+                        ended: ended_at,
+                    },
+                ),
+                (None, Err(reason)) => limiter.fail_probe(route, &reason, ended_at),
                 (None, Ok(_)) => unreachable!("a HEAD that was never sent learns no policy"),
             }
         }

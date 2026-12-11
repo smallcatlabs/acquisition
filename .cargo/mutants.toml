@@ -56,7 +56,7 @@ test_tool = "nextest"
 exclude_re = [
     # Reads at the instant a cooldown ends: the degraded list says "still"
     # for that one instant and writes nothing; the next read says "ended".
-    'limiter\.rs:729:73: replace > with >= in Limiter::degraded_endpoints$',
+    'limiter\.rs:826:73: replace > with >= in Limiter::degraded_endpoints$',
     # A HEAD's body that fails to transfer: both arms fail the probe and
     # differ only in the degraded reason's words, and a HEAD response
     # carries no body for the client to fail on.

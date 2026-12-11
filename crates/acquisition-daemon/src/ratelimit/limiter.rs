@@ -26,15 +26,20 @@
 //!   ids then unanswered), its headers ([`Limiter::heard`], at the instant
 //!   they came) and its exchange's end ([`Limiter::end`]: its body
 //!   complete or cut, or its permit dropped). A lane holds its last
-//!   report, the request it is of and when it came, and its sends since:
-//!   each counted send handed off after that request, or unanswered at its
-//!   handoff. Order is by those events, never by clock readings, so a send
-//!   answered before the next handoff is never added twice. A report of an
-//!   older request than the held one's is dropped; a newer one replaces
-//!   the count, up or down, whatever its shape (N9). A window full by its
-//!   report's hits plus the sends since is full until one period and
-//!   [`REPORT_MARGIN`] after the report came, and from then only the
-//!   unanswered count. A HEAD has an id and is never counted (N24).
+//!   report, the request it is of and when it came, and the counted sends
+//!   on top of it: each handed off after that request, or unanswered at
+//!   its handoff. Order is by those events, never by clock readings, so a
+//!   send answered before the next handoff is never added twice. A send the
+//!   report counts is kept while a newer report may still come from a send
+//!   handed off while it was unanswered, since that report may leave it
+//!   out. A report of an older request than the held one's is dropped; a
+//!   newer one replaces the count, up or down, whatever its shape (N9). A
+//!   window full by its report's hits plus the sends on top is full until
+//!   one period and [`REPORT_MARGIN`] after its count is dated, and from
+//!   then only the unanswered count. The count is dated when the report's
+//!   headers came, and moved to the end of each send on top that ends with
+//!   no report; the rules' age a quote gives stays the report's. A HEAD
+//!   has an id and is never counted (N24).
 //!
 //! The limiter paces by the count alone. What a 429 or a reported
 //! restriction asks is a closure's, the ladder's (`ladder.rs`, C216): no
@@ -126,6 +131,7 @@ pub(crate) fn policy_name_of(state_key: &str) -> &str {
 pub(crate) struct SendId(u64);
 
 /// A send handed to the transport whose exchange has not ended.
+#[derive(Clone)]
 struct Unanswered {
     endpoint: String,
     /// The lane it started on: its policy's state key, or the endpoint
@@ -140,6 +146,15 @@ struct Unanswered {
     overlapped: Vec<SendId>,
 }
 
+/// A probe's two instants: when its headers came, which dates a usable
+/// report (C219), and when its exchange ended, its drain included, which
+/// dates a failure's cooldown.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ProbeAt {
+    pub(super) heard: Instant,
+    pub(super) ended: Instant,
+}
+
 /// One of a lane's sends since its report.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Since {
@@ -149,18 +164,79 @@ pub(super) struct Since {
 
 /// What the limiter remembers about one lane: its last report and the
 /// sends since (C219).
+#[derive(Clone)]
 pub(super) struct PolicyState {
     /// The report: the policy and each window's count as GGG gave them.
     pub(super) policy: Policy,
     /// The request the report is of.
     report: SendId,
-    /// When the report came, moved to the end of each send since that
-    /// ended with no report this lane took.
-    report_at: Instant,
-    /// The counted sends since the report, in handoff order.
+    /// The sends unanswered when that request was handed off: the report
+    /// may not count them.
+    report_overlapped: Vec<SendId>,
+    /// When the report's headers came: the age a quote and the dashboard
+    /// give its rules.
+    headers_at: Instant,
+    /// When the lane's count is dated, for its windows to free from: the
+    /// report's headers, moved to the end of each send counted on top of
+    /// it that ended with no report this lane took.
+    pacing_basis: Instant,
+    /// The lane's counted sends since an older report, in handoff order:
+    /// each the held report may not count ([`PolicyState::on_top`]), and
+    /// each it counts that a newer report still to come may not.
     pub(super) since: Vec<Since>,
     /// The raw headers, for the dashboard.
     pub(super) raw: serde_json::Value,
+}
+
+impl PolicyState {
+    /// C219: whether the held report may leave `send` out, so it counts on
+    /// top of the report: handed off after the report's request, or
+    /// unanswered when that request was.
+    fn on_top(&self, send: &Since) -> bool {
+        send.id > self.report || self.report_overlapped.contains(&send.id)
+    }
+
+    /// The sends counted on top of the report, and those of them not yet
+    /// answered.
+    fn counts(&self) -> (u32, u32) {
+        let on_top = || self.since.iter().filter(|s| self.on_top(s));
+        (
+            count_of(on_top().count()),
+            count_of(on_top().filter(|s| !s.answered).count()),
+        )
+    }
+
+    /// The report a send handed off at `t` and answered at once would
+    /// bring: each window's count as admission reads it at `t`
+    /// ([`window_at`]), the sends on top still unanswered left out (the
+    /// report may not count them, and they stay on top of it), plus the
+    /// send itself.
+    fn report_at(&self, t: Instant) -> Policy {
+        let (on_top, unanswered) = self.counts();
+        let mut report = self.policy.clone();
+        for rule in &mut report.rules {
+            for (limit, state) in rule.limits.iter().zip(rule.state.iter_mut()) {
+                let count = state.hits.saturating_add(on_top);
+                let (at_t, _) = window_at(count, unanswered, limit, self.pacing_basis, t);
+                state.hits = at_t.saturating_sub(unanswered).saturating_add(1);
+            }
+        }
+        report
+    }
+
+    /// Keep a send the report counts only while a newer report may still
+    /// come from a send that was handed off while it was unanswered, and
+    /// so may leave it out.
+    fn prune(&mut self, unanswered: &BTreeMap<SendId, Unanswered>) {
+        let (report, overlapped) = (self.report, &self.report_overlapped);
+        self.since.retain(|s| {
+            s.id > report
+                || overlapped.contains(&s.id)
+                || unanswered
+                    .range(SendId(report.0.saturating_add(1))..)
+                    .any(|(_, later)| later.overlapped.contains(&s.id))
+        });
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -269,12 +345,13 @@ impl Limiter {
 
     /// C219's wait run forward, behind `eta_for` and `etas_for`: `each` is
     /// called with the ETA at every position `0..=ahead`, in order, and
-    /// the last is returned. The first send starts when [`Self::wait_for`]
-    /// says; each is answered at once by a report of the count it makes,
-    /// its lane's count at its start plus itself, so its sends since are
-    /// none, and the next starts when that report lets it. Each window's
-    /// count at a start and the instant it frees are [`window_at`]'s, the
-    /// one rule admission reads.
+    /// the last is returned. One rule: on a copy of the lane alone, each
+    /// position starts when admission's own [`Self::wait_for`] says, and
+    /// its send is handed off, answered at once by the report of the count
+    /// it makes ([`PolicyState::report_at`]) and ended there, through the
+    /// events a real send goes through, before the next position reads
+    /// the wait. A lane no report has reached adds no send: nothing says
+    /// what its next report counts, so every position reads its hold.
     fn simulate(
         &self,
         endpoint: &str,
@@ -282,49 +359,55 @@ impl Limiter {
         now: Instant,
         mut each: impl FnMut(Duration),
     ) -> Duration {
-        let Some(state) = self.policy_for(endpoint) else {
-            for _ in 0..=ahead {
-                each(Duration::ZERO);
+        let mut lane = self.lane_alone(endpoint);
+        let mut t = now;
+        let mut eta = Duration::ZERO;
+        for k in 0..=ahead {
+            t = t.checked_add(lane.wait_for(endpoint, t)).unwrap_or(t);
+            eta = t.saturating_duration_since(now);
+            each(eta);
+            if k == ahead {
+                break;
             }
-            return Duration::ZERO;
-        };
-        let since = count_of(state.since.len());
-        let mut unanswered = count_of(state.since.iter().filter(|s| !s.answered).count());
-        // Each window's count as the lane holds it; a window the report
-        // gives no state for paces nothing, as admission reads it.
-        let mut counts: Vec<Vec<Option<u32>>> = state
-            .policy
-            .rules
-            .iter()
-            .map(|rule| {
-                (0..rule.limits.len())
-                    .map(|i| rule.state.get(i).map(|s| s.hits.saturating_add(since)))
-                    .collect()
-            })
-            .collect();
-        let mut report_at = state.report_at;
-        let mut t = now.checked_add(self.wait_for(endpoint, now)).unwrap_or(now);
-        each(t.saturating_duration_since(now));
-        for _ in 0..ahead {
-            let mut next = t;
-            for (rule, counts) in state.policy.rules.iter().zip(&mut counts) {
-                for (limit, count) in rule.limits.iter().zip(counts.iter_mut()) {
-                    let Some(count) = count else {
-                        continue;
-                    };
-                    let (at_start, _) = window_at(*count, unanswered, limit, report_at, t);
-                    *count = at_start.saturating_add(1);
-                    if let (_, Some(frees)) = window_at(*count, 0, limit, t, t) {
-                        next = next.max(frees);
-                    }
-                }
-            }
-            report_at = t;
-            unanswered = 0;
-            t = next;
-            each(t.saturating_duration_since(now));
+            let Some(report) = lane.policy_for(endpoint).map(|state| state.report_at(t)) else {
+                continue;
+            };
+            let id = lane.hand_off(endpoint, true);
+            let _ = lane.take(id, endpoint, Ok(report), serde_json::Value::Null, t);
+            lane.end(id, t);
         }
-        t.saturating_duration_since(now)
+        eta
+    }
+
+    /// A copy of what admission reads for `endpoint`: its route's state,
+    /// its lane, the sends unanswered and its hold, and nothing of any
+    /// other lane.
+    fn lane_alone(&self, endpoint: &str) -> Limiter {
+        let state = self.endpoints.get(endpoint).cloned();
+        let lane = match &state {
+            Some(EndpointState::Policy(key)) => self
+                .policies
+                .get(key)
+                .map(|lane| (key.clone(), lane.clone())),
+            _ => None,
+        };
+        Limiter {
+            policies: lane.into_iter().collect(),
+            endpoints: state
+                .map(|state| (endpoint.to_string(), state))
+                .into_iter()
+                .collect(),
+            violations: 0,
+            unreached: self
+                .unreached
+                .get(endpoint)
+                .map(|until| (endpoint.to_string(), *until))
+                .into_iter()
+                .collect(),
+            policyless_routes: self.policyless_routes.clone(),
+            next_send: self.next_send,
+            unanswered: self.unanswered.clone(),
+        }
     }
 
     /// What the limiter knows about `endpoint` right now; an expired
@@ -435,20 +518,21 @@ impl Limiter {
         let key = policy_state_key(&policy, split_endpoint_key(endpoint).1);
         self.endpoints
             .insert(endpoint.to_string(), EndpointState::Policy(key.clone()));
-        let send = self.unanswered.get_mut(&id);
-        let overlapped: &[SendId] = match send {
+        let overlapped = match self.unanswered.get_mut(&id) {
             Some(send) => {
                 send.reported = true;
-                &send.overlapped
+                send.overlapped.clone()
             }
-            None => &[],
+            None => Vec::new(),
         };
         match self.policies.entry(key) {
             std::collections::hash_map::Entry::Vacant(lane) => {
                 lane.insert(PolicyState {
                     policy,
                     report: id,
-                    report_at: now,
+                    report_overlapped: overlapped,
+                    headers_at: now,
+                    pacing_basis: now,
                     since: Vec::new(),
                     raw,
                 });
@@ -456,13 +540,13 @@ impl Limiter {
             std::collections::hash_map::Entry::Occupied(lane) => {
                 let state = lane.into_mut();
                 if id > state.report {
-                    state
-                        .since
-                        .retain(|s| s.id > id || overlapped.contains(&s.id));
                     state.policy = policy;
                     state.report = id;
-                    state.report_at = now;
+                    state.report_overlapped = overlapped;
+                    state.headers_at = now;
+                    state.pacing_basis = now;
                     state.raw = raw;
+                    state.prune(&self.unanswered);
                 }
             }
         }
@@ -484,9 +568,11 @@ impl Limiter {
         }
         match self.policies.get_mut(&send.lane) {
             Some(state) => {
-                if let Some(since) = state.since.iter_mut().find(|s| s.id == id) {
-                    since.answered = true;
-                    state.report_at = state.report_at.max(now);
+                if let Some(at) = state.since.iter().position(|s| s.id == id) {
+                    state.since[at].answered = true;
+                    if state.on_top(&state.since[at]) {
+                        state.pacing_basis = state.pacing_basis.max(now);
+                    }
                 }
             }
             None if !send.reported
@@ -500,27 +586,35 @@ impl Limiter {
             }
             None => {}
         }
+        // A send a report counts and this one's report might have left out
+        // is needed no longer.
+        for state in self.policies.values_mut() {
+            state.prune(&self.unanswered);
+        }
     }
 
     /// Record a probe's outcome: a Full policy teaches the policy without
-    /// counting a hit (N24); every partial/malformed set and transport/HTTP
-    /// failure closes the endpoint for `PROBE_COOLDOWN` (N20/D8).
+    /// counting a hit (N24), its report dated `heard`, when its headers
+    /// came (C219); every partial/malformed set and transport/HTTP failure
+    /// closes the endpoint for `PROBE_COOLDOWN` (N20/D8) from `ended`, when
+    /// its exchange ended.
     pub(super) fn observe_probe(
         &mut self,
         id: SendId,
         endpoint: &str,
         outcome: Result<Policy, String>,
         raw: serde_json::Value,
-        now: Instant,
+        at: ProbeAt,
     ) {
+        let ProbeAt { heard, ended } = at;
         let reason = match outcome {
-            Ok(policy) => match self.take(id, endpoint, Ok(policy), raw, now) {
+            Ok(policy) => match self.take(id, endpoint, Ok(policy), raw, heard) {
                 Ok(()) => return,
                 Err(error) => format!("probe observation failed: {error}"),
             },
             Err(e) => format!("probe failed: {e}"),
         };
-        self.degrade_for(endpoint, reason, PROBE_COOLDOWN, now);
+        self.degrade_for(endpoint, reason, PROBE_COOLDOWN, ended);
     }
 
     /// Close `endpoint` as a probe that failed for `reason` would, with no
@@ -557,16 +651,17 @@ impl Limiter {
         observation: Result<Policy, PolicyParseError>,
         retry_after: &RetryAfter,
         raw: serde_json::Value,
-        now: Instant,
+        at: ProbeAt,
     ) -> Result<(), String> {
+        let ProbeAt { heard, ended } = at;
         self.violations = self.violations.saturating_add(1);
         match (observation, retry_after) {
             (Ok(policy), RetryAfter::Acceptable { .. }) => self
-                .take(id, endpoint, Ok(policy), raw, now)
+                .take(id, endpoint, Ok(policy), raw, heard)
                 .map_err(|error| error.to_string()),
             (Ok(_), retry_after) => {
                 let reason = format!("HEAD returned 429 with {retry_after}");
-                self.degrade_for(endpoint, reason.clone(), PROBE_COOLDOWN, now);
+                self.degrade_for(endpoint, reason.clone(), PROBE_COOLDOWN, ended);
                 Err(reason)
             }
             (Err(policy_error), retry_after) => {
@@ -578,7 +673,7 @@ impl Limiter {
                 let reason = format!(
                     "HEAD returned 429 with non-Full policy headers ({policy_error}) and {retry_after}"
                 );
-                self.degrade_for(endpoint, reason.clone(), cooldown, now);
+                self.degrade_for(endpoint, reason.clone(), cooldown, ended);
                 Err(reason)
             }
         }
@@ -633,10 +728,12 @@ impl Limiter {
                 next_safe_in_seconds: next_safe_send(s, now)
                     .map(|t| t.saturating_duration_since(now).as_secs_f64())
                     .unwrap_or(0.0),
-                last_observed_seconds_ago: now.saturating_duration_since(s.report_at).as_secs_f64(),
-                // The sends since: the wire's field keeps its old name
-                // until the plan schema steps (#528).
-                history_len: s.since.len(),
+                last_observed_seconds_ago: now
+                    .saturating_duration_since(s.headers_at)
+                    .as_secs_f64(),
+                // The sends counted on top of the report: the wire's field
+                // keeps its old name until the plan schema steps (#528).
+                history_len: s.counts().0 as usize,
                 headers: s.raw.clone(),
             })
             .collect();
@@ -668,7 +765,7 @@ impl Limiter {
                     .map(|ps| {
                         (
                             rule_statuses(ps),
-                            now.saturating_duration_since(ps.report_at).as_secs(),
+                            now.saturating_duration_since(ps.headers_at).as_secs(),
                         )
                     })
                     .unwrap_or_default();
@@ -782,7 +879,16 @@ impl Limiter {
         now: Instant,
     ) {
         let id = self.hand_off(endpoint, false);
-        self.observe_probe(id, endpoint, outcome, raw, now);
+        self.observe_probe(
+            id,
+            endpoint,
+            outcome,
+            raw,
+            ProbeAt {
+                heard: now,
+                ended: now,
+            },
+        );
         self.end(id, now);
     }
 
@@ -796,7 +902,17 @@ impl Limiter {
         now: Instant,
     ) -> Result<(), String> {
         let id = self.hand_off(endpoint, false);
-        let setup = self.observe_probe_429(id, endpoint, observation, retry_after, raw, now);
+        let setup = self.observe_probe_429(
+            id,
+            endpoint,
+            observation,
+            retry_after,
+            raw,
+            ProbeAt {
+                heard: now,
+                ended: now,
+            },
+        );
         self.end(id, now);
         setup
     }
@@ -808,12 +924,14 @@ fn count_of(sends: usize) -> u32 {
 }
 
 /// C219, one window at `at`: `count` is its report's hits plus its sends
-/// since, `unanswered` those of them not yet answered. A window full by
-/// `count` is full until one period and [`REPORT_MARGIN`] after
-/// `report_at`, and from then counts only `unanswered`; full by those
-/// alone, it asks again in a second, since only their answers free it.
-/// Returns the window's count at `at`, and when it frees if that is past
-/// `at`.
+/// on top, `unanswered` those of them not yet answered. Until one period
+/// and [`REPORT_MARGIN`] after `report_at` the window counts `count`, and
+/// from then only `unanswered`. Full by `count`, it frees at that instant;
+/// full by the unanswered alone, it asks again in a second
+/// ([`crate::ladder::ASK_AGAIN`], a choice: only their answers free it,
+/// and nothing says when they come). Returns the window's count at `at`,
+/// as admission and the forward simulation read it, and when it frees if
+/// that is past `at`.
 fn window_at(
     count: u32,
     unanswered: u32,
@@ -821,23 +939,21 @@ fn window_at(
     report_at: Instant,
     at: Instant,
 ) -> (u32, Option<Instant>) {
-    if count < limit.max_hits {
-        return (count, None);
-    }
     // Within the parser's bounds no sum here leaves the clock's range.
-    let Some(frees) = report_at
+    let expires = report_at
         .checked_add(Duration::from_secs(limit.period_secs))
-        .and_then(|t| t.checked_add(REPORT_MARGIN))
-    else {
-        return (count, None);
+        .and_then(|t| t.checked_add(REPORT_MARGIN));
+    let Some(expires) = expires.filter(|expires| at < *expires) else {
+        return if unanswered < limit.max_hits {
+            (unanswered, None)
+        } else {
+            (unanswered, at.checked_add(crate::ladder::ASK_AGAIN))
+        };
     };
-    if at < frees {
-        return (count, Some(frees));
-    }
-    if unanswered < limit.max_hits {
-        (unanswered, None)
+    if count < limit.max_hits {
+        (count, None)
     } else {
-        (unanswered, at.checked_add(crate::ladder::ASK_AGAIN))
+        (count, Some(expires))
     }
 }
 
@@ -847,8 +963,7 @@ fn window_at(
 /// sends since; a reported restriction is no deadline here: it is the
 /// closure its answer makes (C216, the ladder).
 fn next_safe_send(s: &PolicyState, now: Instant) -> Option<Instant> {
-    let since = count_of(s.since.len());
-    let unanswered = count_of(s.since.iter().filter(|s| !s.answered).count());
+    let (since, unanswered) = s.counts();
     let mut next: Option<Instant> = None;
     for rule in &s.policy.rules {
         for (i, limit) in rule.limits.iter().enumerate() {
@@ -856,7 +971,7 @@ fn next_safe_send(s: &PolicyState, now: Instant) -> Option<Instant> {
                 continue;
             };
             let count = st.hits.saturating_add(since);
-            if let (_, Some(frees)) = window_at(count, unanswered, limit, s.report_at, now) {
+            if let (_, Some(frees)) = window_at(count, unanswered, limit, s.pacing_basis, now) {
                 next = Some(next.map_or(frees, |n| n.max(frees)));
             }
         }
@@ -874,9 +989,8 @@ pub struct ScopeProjection {
     /// The governing policy's windows as last reported; empty unless
     /// `state` is `Policy`.
     pub rules: Vec<RuleStatus>,
-    /// Seconds since the policy's report came (or a send since ended with
-    /// none), the basis of `rules`, older than any "as of now" the caller
-    /// stamps.
+    /// Seconds since the policy's report came, the basis of `rules`,
+    /// older than any "as of now" the caller stamps.
     pub observed_seconds_ago: Option<u64>,
     /// Forward-simulated wait for a request with `ahead` others before
     /// it; `None` unless `state` is `Policy` (a `Policyless` route is the

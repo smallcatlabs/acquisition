@@ -929,14 +929,14 @@ fn probe_exempt(route: &str) -> bool {
 /// facts ([`heard_of_line`], `step`): a looser copy accepted what the
 /// daemon refuses. A send is held only by what an earlier answer asked:
 ///
-/// - C219, by what a journal line shows (its end, its route, its rate
-///   headers, never its start): after a counted response that came back
-///   without usable rate headers (an origin 503, N35), or a counted send
-///   lost in transport with no status, the send stays counted and the next
-///   send on its route may wait up to the longest window period of the
-///   policy the route is on plus `REPORT_MARGIN`, or `UNREACHED_WAIT` on a
-///   route no report has reached. A report naming another policy moves its
-///   route to that policy (#474).
+/// - C219, by the daemon's own limiter told what each journal line shows
+///   (its route, whether it counted, its status and its rate headers, at
+///   its end, never its start): the next send on a route waits at most
+///   what that limiter says at the end of the route's last send. A report
+///   is dated there, no sooner than its headers came, so the wait it reads
+///   is a bound, never the daemon's exact wait; a probe learns only from
+///   a 2xx, or a 429 whose `Retry-After` it accepts, as the choke point's
+///   HEAD does.
 /// - C216, the closures: an answer of Cloudflare's in GGG's place (a 4xx
 ///   carrying `cf-mitigated`, or Cloudflare's page or a 429 with no
 ///   policy header) closes every route; a 429 of GGG's own, or a report
@@ -956,7 +956,7 @@ fn probe_exempt(route: &str) -> bool {
 /// A lifetime that started over closures on file starts under them
 /// (`on_file`, C217). A send that was already on the wire when a closure
 /// was made lands at the closure's own instant, and is not under it. Everything else goes
-/// out at once: a wait is excused only by the headerless rule, or by a
+/// out at once: a wait is excused only by the C219 bound above, or by a
 /// closure over its route while it waited.
 /// Runs over every journal a scripted server's or a serverless daemon
 /// writes (`finish_harness`), so a rewrite that paces slower (or stops
@@ -973,14 +973,24 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
         ms: u64,
     }
     let over = |shut: &Shut, route: &str| shut.scope.as_ref().is_none_or(|s| s.contains(route));
-    let margin = crate::ratelimit::REPORT_MARGIN.as_millis() as u64;
-    let unreached = crate::ratelimit::UNREACHED_WAIT.as_millis() as u64;
+    // C219 by the daemon's own limiter, one a lifetime, told each line as
+    // its end shows it: a send handed off, its report heard and its
+    // exchange ended at the line's instant. A report is dated at the end,
+    // no sooner than its headers came, so the wait it reads is a bound.
+    let origin = journal_ms(
+        sends
+            .first()
+            .and_then(|send| send["ts"].as_str())
+            .unwrap_or("2000-01-01T00:00:00.000Z"),
+    );
+    let instant_of = {
+        let base = Instant::now();
+        move |ms: u64| base + Duration::from_millis(ms.saturating_sub(origin))
+    };
+    let mut model: HashMap<u64, crate::ratelimit::Limiter> = HashMap::new();
     // Each lifetime's limiter starts with nothing learned: what follows
     // is kept by the pid that learned it, as the runs are.
     let mut last_on_route: HashMap<(u64, String), &Value> = HashMap::new();
-    // By the key the limiter keeps a policy's state under: the longest
-    // window of the policy it holds now, replaced by each answer it takes.
-    let mut window_of: HashMap<(u64, String), u64> = HashMap::new();
     let mut policy_of: HashMap<(u64, String), String> = HashMap::new();
     let mut runs: HashMap<(u64, String), u32> = HashMap::new();
     let mut shut: Vec<Shut> = on_file
@@ -994,11 +1004,6 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
         .collect();
     // Every closure's span, (scope, from, to), for the waits it excuses.
     let mut spans: Vec<(Option<HashSet<String>>, u64, u64)> = Vec::new();
-    // C219: a counted send whose answer carried no rate headers the
-    // policy parser accepts (none, or a set it refuses), or that was lost
-    // in transport and carried no answer at all: the send stays counted.
-    let headerless =
-        |send: &Value| send["counted"] == true && Policy::from_headers(&rate_of(send)).is_err();
     for send in sends {
         let route = send["route"].as_str().unwrap().to_string();
         let wait = send["wait_ms"].as_u64().expect("wait_ms");
@@ -1020,19 +1025,29 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
         }
         let on_route = (pid, route.clone());
         let prev = last_on_route.get(&on_route);
-        let headerless_ceiling = prev.filter(|prev| headerless(prev)).map(|_| {
-            let window = policy_of
-                .get(&on_route)
-                .and_then(|key| window_of.get(&(pid, key.clone())));
-            window.map_or(unreached, |window| window + margin)
+        // The send was picked no sooner than the route's last send ended,
+        // so it waits at most what the limiter says at that end, with
+        // every line before it told.
+        let lifetime = model.entry(pid).or_insert_with(|| {
+            let mut limiter = crate::ratelimit::Limiter::new();
+            for route in Daemon::POLICYLESS_ROUTES {
+                limiter.declare_policyless(route);
+            }
+            limiter
         });
+        let paced_ceiling = prev
+            .map(|prev| {
+                let ended = journal_ms(prev["ts"].as_str().expect("ts"));
+                lifetime.wait_for(&route, instant_of(ended)).as_millis() as u64
+            })
+            .filter(|ceiling| *ceiling > 0);
         let closed_while_waiting = spans.iter().any(|(scope, from, to)| {
             scope.as_ref().is_none_or(|s| s.contains(&route))
                 && *from <= at
                 && to.saturating_add(wait) >= at
         }) || !trial_of.is_empty();
         let longest_closure = trial_of.iter().map(|&k| shut[k].ms).max();
-        match (headerless_ceiling, longest_closure) {
+        match (paced_ceiling, longest_closure) {
             (ceiling, Some(closure)) if exact => {
                 let allowed = closure.max(ceiling.unwrap_or(0));
                 assert!(
@@ -1043,8 +1058,8 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
             _ if closed_while_waiting => {}
             (Some(ceiling), _) => assert!(
                 wait <= ceiling,
-                "after a headerless or lost counted send the next send on {route} \
-                     waited {wait} ms; allowed at most {ceiling}: {send}"
+                "the limiter, told every line before it, lets the next send on {route} \
+                     wait at most {ceiling} ms, and it waited {wait} ms: {send}"
             ),
             // Exact on a manual clock; on a real one, under the pacing
             // floor (C137: no wall-clock bound a slow machine can miss,
@@ -1059,22 +1074,35 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
                  pacing floor: {send}"
             ),
         }
+        // The line, told to the lifetime's limiter at its end.
+        let counted = send["counted"] == true;
+        let ended = instant_of(at);
+        let report = Policy::from_headers(&rate_of(send));
+        let raw = send["rate"].clone();
+        match (send["method"].as_str(), send["status"].as_u64()) {
+            // A probe learns from a 2xx, and from a 429 whose `Retry-After`
+            // it accepts, as the choke point's HEAD does; from nothing else.
+            (Some("HEAD"), Some(status)) if (200..300).contains(&status) => {
+                lifetime.probe(&route, report.map_err(|e| e.to_string()), raw, ended);
+            }
+            (Some("HEAD"), Some(429)) => {
+                let retry_after = crate::ratelimit::retry_after_from_headers(&rate_of(send));
+                let _ = lifetime.probe_429(&route, report, &retry_after, raw, ended);
+            }
+            (Some(method), Some(status)) if method != "HEAD" => {
+                let _ = lifetime.landed(&route, report, raw, counted, status as u16, ended);
+            }
+            _ => {
+                let id = lifetime.hand_off(&route, counted);
+                lifetime.end(id, ended);
+            }
+        }
         // The policy the limiter's parser accepted from the answer, and
         // nothing from one it refused: the key its state lives under,
         // which names the lane the route is on now, another policy's
-        // included (#474), and its windows' longest period (each within
-        // the parser's bound, so counted in milliseconds without
-        // overflow), which replaces the one held under that key.
+        // included (#474).
         if let Ok(policy) = Policy::from_headers(&rate_of(send)) {
             let key = policy_state_key(&policy, split_endpoint_key(&route).1);
-            let period = policy
-                .rules
-                .iter()
-                .flat_map(|rule| &rule.limits)
-                .map(|window| window.period_secs * 1000)
-                .max()
-                .unwrap_or(0);
-            window_of.insert((pid, key.clone()), period);
             policy_of.insert(on_route.clone(), key);
         }
         // What the ladder heard, by its own functions on the line's facts.
@@ -1235,10 +1263,13 @@ fn rate_of(send: &Value) -> http::HeaderMap {
 /// - A `Retry-After` past any number of milliseconds closes for the cap,
 ///   bounded in seconds before it is counted.
 /// - A rate header whose period the policy parser refuses gives the
-///   route no window: the answer stays counted (C219), paced by the
-///   window the parser last accepted, as the limiter paces it.
+///   route no window: the answer stays counted (C219), on top of the
+///   report the parser last accepted, which it fills.
 /// - The window is the one the limiter holds now: a policy whose window
 ///   shrank paces by the shorter.
+/// - A report whose window is full holds the next send a period and the
+///   margin; a 2xx with no rate-limit header at all on the declared
+///   policyless route holds nothing (C32).
 /// - A field that was no text is heard as unreadable, as on the wire: a
 ///   policy named so is refused, and its report closes nothing.
 /// - What the limiter learns is its lifetime's: a lane is the routes
@@ -1303,12 +1334,13 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
         )
     };
     let unread_2xx = line(60, "fetch", Some(200), json!({ "ok": false }));
-    // A policy of one window of `period` seconds, reported once.
+    // A policy of one window of `period` seconds, reported 1 of 2: a send
+    // on top of it fills it.
     let policy = |period: &str| {
         json!({
             "x-rate-limit-policy": "p",
             "x-rate-limit-rules": "Account",
-            "x-rate-limit-account": format!("100:{period}:0"),
+            "x-rate-limit-account": format!("2:{period}:0"),
             "x-rate-limit-account-state": format!("1:{period}:0"),
         })
     };
@@ -1409,7 +1441,58 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
         journal.push(line(1, last, Some(200), json!({ "rate": policy("60") })));
         journal
     };
+    // A report of 2 of 2 in a 10 s window, and the next send `waited` ms.
+    let reported_full = |waited: u64| {
+        vec![
+            line(
+                0,
+                "fetch",
+                Some(200),
+                json!({ "rate": {
+                    "x-rate-limit-policy": "p",
+                    "x-rate-limit-rules": "Account",
+                    "x-rate-limit-account": "2:10:60",
+                    "x-rate-limit-account-state": "2:10:0",
+                } }),
+            ),
+            line(10, "fetch", Some(200), json!({ "wait_ms": waited })),
+        ]
+    };
+    let full = 10_000 + crate::ratelimit::REPORT_MARGIN.as_millis() as u64;
+    // A 2xx with no rate-limit header at all on the declared policyless
+    // route, and the next send there `waited` ms.
+    let policyless = |waited: u64| {
+        vec![
+            line(0, "profile", Some(200), json!({ "rate": {} })),
+            line(
+                1,
+                "profile",
+                Some(200),
+                json!({ "rate": {}, "wait_ms": waited }),
+            ),
+        ]
+    };
     let rows: Vec<(&str, Vec<Value>, bool)> = vec![
+        (
+            "a reported full window holds the next send a period and the margin",
+            reported_full(full),
+            true,
+        ),
+        (
+            "a send held past the reported full window",
+            reported_full(full + 1),
+            false,
+        ),
+        (
+            "a headerless 2xx on the declared policyless route holds nothing",
+            policyless(0),
+            true,
+        ),
+        (
+            "a send held after a headerless 2xx on the declared policyless route",
+            policyless(crate::ratelimit::UNREACHED_WAIT.as_millis() as u64),
+            false,
+        ),
         (
             "GGG's own 403 closes no route",
             vec![auth_403(true), line(1, "other", Some(200), json!({}))],

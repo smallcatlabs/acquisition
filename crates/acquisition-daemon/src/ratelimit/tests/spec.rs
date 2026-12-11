@@ -3294,13 +3294,13 @@ async fn c220_a_2xx_with_unusable_headers_keeps_its_body_and_names_its_failure()
     assert_eq!(*seen.lock().unwrap(), ["GET /headerless", "GET /malformed"]);
 }
 
-/// C219's two instants (decision 4) at the choke point: a GET whose head
-/// comes at 0 s and whose body completes at 50 s, on a 2:100 window. A
-/// usable report of 2 of 2 is dated when its headers came: the window
-/// frees at 100.1 s, 50.1 s after the body. Headers the parser refuses
-/// are no report: the send ends with its body, at 50 s, joining the
-/// count (1 of 2 reported, now 2 of 2) and holding the window to
-/// 150.1 s; on a lane no report has reached, to 110 s.
+/// C219's two instants at the choke point, its headers' and its end's: a
+/// GET whose head comes at 0 s and whose body completes at 50 s, on a
+/// 2:100 window. A usable report of 2 of 2 is dated when its headers
+/// came: the window frees at 100.1 s, 50.1 s after the body. Headers the
+/// parser refuses are no report: the send ends with its body, at 50 s,
+/// joining the count (1 of 2 reported, now 2 of 2) and holding the window
+/// to 150.1 s; on a lane no report has reached, to 110 s.
 #[tokio::test]
 async fn c219_a_held_bodys_report_is_dated_at_its_headers_and_its_lost_report_at_its_end() {
     let usable = "X-Rate-Limit-Policy: two-per-100\r\nX-Rate-Limit-Rules: Account\r\nX-Rate-Limit-Account: 2:100:60\r\nX-Rate-Limit-Account-State: 2:100:0\r\n";
@@ -3355,13 +3355,14 @@ async fn c219_a_held_bodys_report_is_dated_at_its_headers_and_its_lost_report_at
     }
 }
 
-/// Decision 3 at the choke point: two GETs one after the other at one
-/// instant, the second handed off after the first was answered, its
-/// report counting both, 2 of 3: the first is never added to it again,
-/// and a third goes at once. A report at the widest count, `u32::MAX` of
-/// `u32::MAX`, holds its window a period and the margin; a send then,
-/// whose report is refused, joins that count, which saturates and holds
-/// the window again from the send's end, never wrapping to room.
+/// C219's order by events at the choke point: two GETs one after the
+/// other at one instant, the second handed off after the first was
+/// answered, its report counting both, 2 of 3: the first is never added
+/// to it again, and a third goes at once. A report at the widest count,
+/// `u32::MAX` of `u32::MAX`, holds its window a period and the margin; a
+/// send then, whose report is refused, joins that count, which saturates
+/// and holds the window again from the send's end, never wrapping to
+/// room.
 #[tokio::test]
 async fn c219_a_pair_at_one_instant_is_counted_once_and_a_maximum_count_saturates() {
     let report = |hits: &str| {
@@ -3417,6 +3418,193 @@ async fn c219_a_pair_at_one_instant_is_counted_once_and_a_maximum_count_saturate
     assert_eq!(
         choke.eta_for("widest", 3),
         Some(Duration::from_millis(10_100))
+    );
+}
+
+/// C219, a send another report may still leave out stays counted: GET A
+/// on a route established under a 2:10 policy, then GET B on a route no
+/// report has reached, handed off while A is unanswered. GGG counts B
+/// first (1 of 2) and A second (2 of 2), and A's headers reach the
+/// daemon first. A's report counts A, but B's, newer and taken after
+/// it, may not, since A was unanswered when B started: A stays one of
+/// the lane's sends since on top of B's report, and the lane is full,
+/// 2 of 2, for a period and the margin after B's headers.
+#[tokio::test]
+async fn c219_a_send_a_newer_report_may_leave_out_stays_counted_across_an_older_report() {
+    let report = |hits: &str| {
+        raw_response(
+            "200 OK",
+            &format!(
+                "X-Rate-Limit-Policy: shared-2-10\r\nX-Rate-Limit-Rules: Account\r\nX-Rate-Limit-Account: 2:10:60\r\nX-Rate-Limit-Account-State: {hits}:10:0\r\n"
+            ),
+            2,
+            "{}",
+        )
+    };
+    let (a_arrived, a_arrival) = oneshot::channel();
+    let (release_a, a_released) = oneshot::channel();
+    let (b_arrived, b_arrival) = oneshot::channel();
+    let (release_b, b_released) = oneshot::channel();
+    let (served, seen) = answering(vec![
+        ("/a", held_whole(report("2"), a_arrived, a_released)),
+        ("/b", held_whole(report("1"), b_arrived, b_released)),
+    ]);
+    let clock = Arc::new(ParkingClock::new());
+    let choke = parked_on(&clock, served);
+    choke.limiter.lock().unwrap().probe(
+        "a",
+        Ok(parse(&[
+            ("x-rate-limit-policy", "shared-2-10"),
+            ("x-rate-limit-rules", "Account"),
+            ("x-rate-limit-account", "2:10:60"),
+            ("x-rate-limit-account-state", "0:10:0"),
+        ])
+        .unwrap()),
+        serde_json::Value::Null,
+        clock.now(),
+    );
+    let get = |route: &'static str, path: &'static str| {
+        let choke = choke.clone();
+        tokio::spawn(async move {
+            let now = choke.now();
+            choke.get(route, &at(path), now, ALWAYS_WANTED).await
+        })
+    };
+    let a = get("a", "/a");
+    a_arrival.await.unwrap();
+    let b = get("b", "/b");
+    b_arrival.await.unwrap();
+    release_a.send(()).unwrap();
+    within_hang(a).await.unwrap().unwrap();
+    release_b.send(()).unwrap();
+    within_hang(b).await.unwrap().unwrap();
+    assert_eq!(*seen.lock().unwrap(), ["GET /a", "GET /b"]);
+    assert_eq!(
+        choke.serial_key("b"),
+        "shared-2-10",
+        "both routes on one lane"
+    );
+    assert_eq!(
+        choke.check("a"),
+        Err(Duration::from_millis(10_100)),
+        "1 reported and A on top: 2 of 2"
+    );
+}
+
+/// C219's ETA is admission's wait run forward, every wait admission
+/// reads in it: a lane no report has reached, held a minute after a
+/// counted send that brought none, holds every queue position as long.
+#[test]
+fn c219_the_eta_of_a_lane_no_report_has_reached_waits_its_minute() {
+    let now = far_future();
+    let mut l = Limiter::new();
+    let send = l.hand_off("league", true);
+    l.end(send, now);
+    assert_eq!(l.wait_for("league", now), UNREACHED_WAIT);
+    assert_eq!(l.etas_for("league", 3, now), [UNREACHED_WAIT; 3]);
+    assert_eq!(l.eta_for("league", 2, now), UNREACHED_WAIT);
+    let later = now + Duration::from_secs(45);
+    assert_eq!(l.etas_for("league", 2, later), [Duration::from_secs(15); 2]);
+}
+
+/// C219's ETA reads each simulated send's count as admission would at
+/// its start, a count past its period included: a report of 1 of 2 in a
+/// 10 s window, 20 s ago, nothing unanswered, lets the first two queued
+/// sends go now, and the third a period and the margin after them.
+#[test]
+fn c219_the_eta_lets_a_below_limit_count_expire_before_a_simulated_send() {
+    let now = far_future();
+    let mut l = Limiter::new();
+    l.probe(
+        "/ep",
+        Ok(parse(&[
+            ("x-rate-limit-policy", "p"),
+            ("x-rate-limit-rules", "Account"),
+            ("x-rate-limit-account", "2:10:60"),
+            ("x-rate-limit-account-state", "1:10:0"),
+        ])
+        .unwrap()),
+        serde_json::Value::Null,
+        now - Duration::from_secs(20),
+    );
+    let etas = l.etas_for("/ep", 3, now);
+    for (k, (eta, expect)) in etas.iter().zip([0.0, 0.0, 10.1]).enumerate() {
+        assert_wait(&format!("position {k}"), *eta, expect);
+    }
+}
+
+/// A usable report is dated when its headers came (C219); a probe's
+/// failure is dated when its exchange ends: a HEAD whose headers come at
+/// once and whose body is cut at its deadline closes its route for the
+/// cooldown from the cut, and says so, never reading as a route its
+/// cooldown has already let go.
+#[tokio::test]
+async fn a_probe_whose_drain_fails_at_its_deadline_is_closed_from_the_cut() {
+    let clock = Arc::new(ParkingClock::new());
+    let head = raw_response("200 OK", &full_rate_headers("drained-policy", None), 2, "");
+    let choke = parked_on(
+        &clock,
+        InProcess::new(&Hold::new(), move |_| {
+            let head = head.clone();
+            async move { Reply::SilentBody(head) }
+        }),
+    );
+    let dispatch = clock.now();
+    let probe = tokio::spawn({
+        let choke = choke.clone();
+        async move {
+            let now = choke.now();
+            choke
+                .head("drained", &at("/drained"), None, now, ALWAYS_WANTED)
+                .await
+        }
+    });
+    parked(&clock, 1).await;
+    let deadline = dispatch + REQUEST_TIMEOUT;
+    clock.advance_to(deadline);
+    let failed = within_hang(probe).await.unwrap().unwrap_err();
+    assert!(
+        matches!(&failed, ProbeError::Failed { reason, .. } if reason.contains("endpoint closed for a cooldown")),
+        "{failed}"
+    );
+    assert!(
+        matches!(
+            choke.endpoint_state("drained"),
+            EndpointState::Degraded { until, .. } if until == deadline + PROBE_COOLDOWN
+        ),
+        "{:?}",
+        choke.endpoint_state("drained")
+    );
+}
+
+/// C219's two instants of a lane: a quote's and the dashboard's age of
+/// the rules is when their report came, and a send since that ends with
+/// no report moves only when the lane frees. A report 50 s old, then a
+/// counted send ending now with none: the rules read 50 s old, and the
+/// window the send fills frees a period and the margin from now.
+#[test]
+fn c219_the_rules_age_from_their_report_and_a_send_with_none_moves_only_the_wait() {
+    let now = far_future();
+    let mut l = Limiter::new();
+    l.observe(
+        "/character",
+        parse(&with_state(CHAR_LIST, "1:10:0,1:300:0")),
+        serde_json::Value::Null,
+        true,
+        now - Duration::from_secs(50),
+    )
+    .unwrap();
+    let send = l.hand_off("/character", true);
+    l.end(send, now);
+    assert_wait("the wait", l.wait_for("/character", now), 10.1);
+    assert_eq!(
+        l.project("/character", 0, now).observed_seconds_ago,
+        Some(50)
+    );
+    assert_wait(
+        "the dashboard's age",
+        Duration::from_secs_f64(l.statuses(now)[0].last_observed_seconds_ago),
+        50.0,
     );
 }
 
