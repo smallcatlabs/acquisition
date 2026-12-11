@@ -12,11 +12,17 @@
 //!   hypothesis). That hypothesis does not classify N33's single-window
 //!   `token-request-limit`, which takes the conservative 60s bucket until
 //!   GGG confirms its hidden resolution through N14's support channel.
-//! - **C19** (a headerless counted send is paced as counted): one
-//!   predicted hit in every window as of that response (`assume_counted`,
-//!   which moves `last_response` to it); the policy's definition is
-//!   untouched; the next response with headers replaces the prediction
-//!   (invariant 2).
+//! - **C19** (paced as counted; retired to C219, a lane's count, its rule
+//!   and reason this bullet): a counted send whose answer carries no
+//!   usable policy headers is paced as if the server counted it, as a send
+//!   lost in transport is, since a run of headerless origin 503s (N35, the
+//!   origin's bare 503) went out unpaced; this bounds an outage at the
+//!   policy's own rate with no new policy. A 2xx's job keeps its body
+//!   (C220, a body stands), and any other such job fails and is never
+//!   sent again (C26, a 429's fate). The mechanism: one predicted hit in
+//!   every window as of that response (`assume_counted`, which moves
+//!   `last_response` to it); the policy's definition is untouched; the
+//!   next response with headers replaces the prediction (invariant 2).
 //!
 //! The limiter paces by the count alone. What a 429 or a reported
 //! restriction asks is a closure's, the ladder's (`ladder.rs`, C216): no

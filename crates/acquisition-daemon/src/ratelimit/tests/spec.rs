@@ -2162,8 +2162,10 @@ async fn a_send_parked_in_the_gate_is_refused_after_the_ceiling_is_met() {
     );
 }
 
-/// A landed response with no usable policy headers is paced like a lost
-/// send: the server may have counted it, and nothing says otherwise.
+/// C19 (paced as counted; retired, its rule and reason at
+/// `ratelimit/limiter.rs`): a landed response with no usable policy
+/// headers is paced like a lost send: the server may have counted it, and
+/// nothing says otherwise.
 /// Were only the history point recorded, `wait_for` would read a window
 /// state that predated the send and let the next one go immediately — a
 /// run of headerless 503s would not be paced.
