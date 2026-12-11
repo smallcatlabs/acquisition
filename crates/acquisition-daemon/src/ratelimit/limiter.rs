@@ -22,24 +22,24 @@
 //!   its exchange's end ([`Limiter::end`]).
 //! - **C219** (a lane's count): the choke point tells the limiter three
 //!   events of each send, under its lock: its handoff to the transport
-//!   ([`Limiter::hand_off`], which issues its [`SendId`] and records the
-//!   ids then unanswered), its headers ([`Limiter::heard`], at the instant
-//!   they came) and its exchange's end ([`Limiter::end`]: its body
-//!   complete or cut, or its permit dropped). A lane holds its last
-//!   report, the request it is of and when it came, and the counted sends
-//!   on top of it: each handed off after that request, or unanswered at
-//!   its handoff. Order is by those events, never by clock readings, so a
-//!   send answered before the next handoff is never added twice. A send the
-//!   report counts is kept while a newer report may still come from a send
-//!   handed off while it was unanswered, since that report may leave it
-//!   out. A report of an older request than the held one's is dropped; a
-//!   newer one replaces the count, up or down, whatever its shape (N9). A
-//!   window full by its report's hits plus the sends on top is full until
-//!   one period and [`REPORT_MARGIN`] after its count is dated, and from
-//!   then only the unanswered count. The count is dated when the report's
-//!   headers came, and moved to the end of each send on top that ends with
-//!   no report; the rules' age a quote gives stays the report's. A HEAD
-//!   has an id and is never counted (N24).
+//!   ([`Limiter::hand_off`], which issues its [`SendId`]), its headers
+//!   ([`Limiter::heard`], at the instant they came) and its exchange's end
+//!   ([`Limiter::end`]: its body complete or cut, or its permit dropped).
+//!   A lane holds its last report, the request it is of and when it came,
+//!   and the counted sends since: each handed off after that request.
+//!   Order is by those events, never by clock readings, so a send answered
+//!   before the next handoff is never added twice. Two routes that learn
+//!   they share a lane may each have a send the other's report leaves
+//!   out: the one over C219 names, which the gate's one send per lane
+//!   allows only at that discovery. A report of an older request than the
+//!   held one's is dropped; a newer one replaces the count, up or down,
+//!   whatever its shape (N9). A window full by its report's hits plus the
+//!   sends since is full until one period and [`REPORT_MARGIN`] after its
+//!   count is dated, and from then only the unanswered count. The count is
+//!   dated when the report's headers came, and moved to the end of each
+//!   send since that ends with no usable report on its lane; the rules'
+//!   age a quote gives stays the report's. A HEAD has an id and is never
+//!   counted (N24).
 //!
 //! The limiter paces by the count alone. What a 429 or a reported
 //! restriction asks is a closure's, the ladder's (`ladder.rs`, C216): no
@@ -141,9 +141,6 @@ struct Unanswered {
     counted: bool,
     /// Its headers carried a usable report, whichever lane took it.
     reported: bool,
-    /// The sends unanswered at its handoff: the ones its report may not
-    /// count, since they may reach the server after it.
-    overlapped: Vec<SendId>,
 }
 
 /// A probe's two instants: when its headers came, which dates a usable
@@ -170,72 +167,44 @@ pub(super) struct PolicyState {
     pub(super) policy: Policy,
     /// The request the report is of.
     report: SendId,
-    /// The sends unanswered when that request was handed off: the report
-    /// may not count them.
-    report_overlapped: Vec<SendId>,
     /// When the report's headers came: the age a quote and the dashboard
     /// give its rules.
     headers_at: Instant,
     /// When the lane's count is dated, for its windows to free from: the
-    /// report's headers, moved to the end of each send counted on top of
-    /// it that ended with no report this lane took.
+    /// report's headers, moved to the end of each send since that ended
+    /// with no report this lane took.
     pacing_basis: Instant,
-    /// The lane's counted sends since an older report, in handoff order:
-    /// each the held report may not count ([`PolicyState::on_top`]), and
-    /// each it counts that a newer report still to come may not.
+    /// The lane's counted sends handed off after the report's request, in
+    /// handoff order.
     pub(super) since: Vec<Since>,
     /// The raw headers, for the dashboard.
     pub(super) raw: serde_json::Value,
 }
 
 impl PolicyState {
-    /// C219: whether the held report may leave `send` out, so it counts on
-    /// top of the report: handed off after the report's request, or
-    /// unanswered when that request was.
-    fn on_top(&self, send: &Since) -> bool {
-        send.id > self.report || self.report_overlapped.contains(&send.id)
-    }
-
-    /// The sends counted on top of the report, and those of them not yet
-    /// answered.
+    /// The sends since, and those of them not yet answered.
     fn counts(&self) -> (u32, u32) {
-        let on_top = || self.since.iter().filter(|s| self.on_top(s));
         (
-            count_of(on_top().count()),
-            count_of(on_top().filter(|s| !s.answered).count()),
+            count_of(self.since.len()),
+            count_of(self.since.iter().filter(|s| !s.answered).count()),
         )
     }
 
     /// The report a send handed off at `t` and answered at once would
     /// bring: each window's count as admission reads it at `t`
-    /// ([`window_at`]), the sends on top still unanswered left out (the
-    /// report may not count them, and they stay on top of it), plus the
-    /// send itself.
+    /// ([`window_at`]), every send before it included, plus the send
+    /// itself.
     fn report_at(&self, t: Instant) -> Policy {
-        let (on_top, unanswered) = self.counts();
+        let (since, unanswered) = self.counts();
         let mut report = self.policy.clone();
         for rule in &mut report.rules {
             for (limit, state) in rule.limits.iter().zip(rule.state.iter_mut()) {
-                let count = state.hits.saturating_add(on_top);
+                let count = state.hits.saturating_add(since);
                 let (at_t, _) = window_at(count, unanswered, limit, self.pacing_basis, t);
-                state.hits = at_t.saturating_sub(unanswered).saturating_add(1);
+                state.hits = at_t.saturating_add(1);
             }
         }
         report
-    }
-
-    /// Keep a send the report counts only while a newer report may still
-    /// come from a send that was handed off while it was unanswered, and
-    /// so may leave it out.
-    fn prune(&mut self, unanswered: &BTreeMap<SendId, Unanswered>) {
-        let (report, overlapped) = (self.report, &self.report_overlapped);
-        self.since.retain(|s| {
-            s.id > report
-                || overlapped.contains(&s.id)
-                || unanswered
-                    .range(SendId(report.0.saturating_add(1))..)
-                    .any(|(_, later)| later.overlapped.contains(&s.id))
-        });
     }
 }
 
@@ -422,7 +391,7 @@ impl Limiter {
 
     /// C219: the send of `endpoint` the choke point hands to the transport
     /// now: its id, the next in handoff order. A counted one joins its
-    /// lane's sends since, and each records the sends then unanswered.
+    /// lane's sends since.
     pub(crate) fn hand_off(&mut self, endpoint: &str, counted: bool) -> SendId {
         let id = SendId(self.next_send);
         self.next_send = self.next_send.saturating_add(1);
@@ -436,7 +405,6 @@ impl Limiter {
                 answered: false,
             });
         }
-        let overlapped = self.unanswered.keys().copied().collect();
         self.unanswered.insert(
             id,
             Unanswered {
@@ -444,7 +412,6 @@ impl Limiter {
                 lane,
                 counted,
                 reported: false,
-                overlapped,
             },
         );
         id
@@ -518,19 +485,14 @@ impl Limiter {
         let key = policy_state_key(&policy, split_endpoint_key(endpoint).1);
         self.endpoints
             .insert(endpoint.to_string(), EndpointState::Policy(key.clone()));
-        let overlapped = match self.unanswered.get_mut(&id) {
-            Some(send) => {
-                send.reported = true;
-                send.overlapped.clone()
-            }
-            None => Vec::new(),
-        };
+        if let Some(send) = self.unanswered.get_mut(&id) {
+            send.reported = true;
+        }
         match self.policies.entry(key) {
             std::collections::hash_map::Entry::Vacant(lane) => {
                 lane.insert(PolicyState {
                     policy,
                     report: id,
-                    report_overlapped: overlapped,
                     headers_at: now,
                     pacing_basis: now,
                     since: Vec::new(),
@@ -542,11 +504,10 @@ impl Limiter {
                 if id > state.report {
                     state.policy = policy;
                     state.report = id;
-                    state.report_overlapped = overlapped;
                     state.headers_at = now;
                     state.pacing_basis = now;
                     state.raw = raw;
-                    state.prune(&self.unanswered);
+                    state.since.retain(|s| s.id > id);
                 }
             }
         }
@@ -555,8 +516,9 @@ impl Limiter {
 
     /// C219: the send `id`'s exchange ended at `now`: its body complete or
     /// cut, its answer never come, or its permit dropped. A counted send
-    /// among its lane's sends since is answered there and moves the
-    /// report's time to now; one on a lane no report has reached that
+    /// still among its lane's sends since brought no usable report there
+    /// (one that did is no longer among them): it is answered, and moves
+    /// the pacing basis to now. One on a lane no report has reached that
     /// brought none holds that lane [`UNREACHED_WAIT`], a declared
     /// policyless route aside.
     pub(crate) fn end(&mut self, id: SendId, now: Instant) {
@@ -568,11 +530,9 @@ impl Limiter {
         }
         match self.policies.get_mut(&send.lane) {
             Some(state) => {
-                if let Some(at) = state.since.iter().position(|s| s.id == id) {
-                    state.since[at].answered = true;
-                    if state.on_top(&state.since[at]) {
-                        state.pacing_basis = state.pacing_basis.max(now);
-                    }
+                if let Some(since) = state.since.iter_mut().find(|s| s.id == id) {
+                    since.answered = true;
+                    state.pacing_basis = state.pacing_basis.max(now);
                 }
             }
             None if !send.reported
@@ -585,11 +545,6 @@ impl Limiter {
                 *held = (*held).max(until);
             }
             None => {}
-        }
-        // A send a report counts and this one's report might have left out
-        // is needed no longer.
-        for state in self.policies.values_mut() {
-            state.prune(&self.unanswered);
         }
     }
 
@@ -731,7 +686,7 @@ impl Limiter {
                 last_observed_seconds_ago: now
                     .saturating_duration_since(s.headers_at)
                     .as_secs_f64(),
-                // The sends counted on top of the report: the wire's field
+                // The sends since the report: the wire's field
                 // keeps its old name until the plan schema steps (#528).
                 history_len: s.counts().0 as usize,
                 headers: s.raw.clone(),

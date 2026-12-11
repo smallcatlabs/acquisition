@@ -1459,6 +1459,34 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
         ]
     };
     let full = 10_000 + crate::ratelimit::REPORT_MARGIN.as_millis() as u64;
+    // Two routes learning they share a 2:10 lane, their sends overlapping:
+    // `a` reports 2 of 2 first, then `b`, the newer request, 1 of 2, its
+    // count leaving `a`'s send out (C219's one over); then a send on `b`
+    // `waited` ms, and, if `then` holds a wait, one on `a` after it.
+    let discovered = |waited: u64, then: Option<u64>| {
+        let shared = |hits: &str| {
+            json!({
+                "x-rate-limit-policy": "p",
+                "x-rate-limit-rules": "Account",
+                "x-rate-limit-account": "2:10:60",
+                "x-rate-limit-account-state": format!("{hits}:10:0"),
+            })
+        };
+        let mut journal = vec![
+            line(0, "a", Some(200), json!({ "rate": shared("2") })),
+            line(0, "b", Some(200), json!({ "rate": shared("1") })),
+            line(
+                0,
+                "b",
+                Some(200),
+                json!({ "rate": shared("2"), "wait_ms": waited }),
+            ),
+        ];
+        if let Some(then) = then {
+            journal.push(line(0, "a", Some(200), json!({ "wait_ms": then })));
+        }
+        journal
+    };
     // A 2xx with no rate-limit header at all on the declared policyless
     // route, and the next send there `waited` ms.
     let policyless = |waited: u64| {
@@ -1481,6 +1509,26 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
         (
             "a send held past the reported full window",
             reported_full(full + 1),
+            false,
+        ),
+        (
+            "the discovery overlap's one over goes at once",
+            discovered(0, None),
+            true,
+        ),
+        (
+            "a send held for a count the newer report left out",
+            discovered(full, None),
+            false,
+        ),
+        (
+            "after the one over, the shared lane is full a period and the margin",
+            discovered(0, Some(full)),
+            true,
+        ),
+        (
+            "a send held past the full window after the one over",
+            discovered(0, Some(full + 1)),
             false,
         ),
         (

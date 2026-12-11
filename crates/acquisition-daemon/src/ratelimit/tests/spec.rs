@@ -987,11 +987,13 @@ fn n9_a_new_shape_replaces_the_report_and_keeps_the_sends_since() {
         now - Duration::from_secs(2),
     )
     .unwrap();
-    // A send handed off, then a HEAD whose report has a 20 s window: the
-    // send was unanswered when the HEAD started, so the HEAD's report may
-    // not count it.
+    // A HEAD handed off, then a send, then the HEAD's report, with a 20 s
+    // window: the send started after the HEAD's request, so it is one of
+    // the sends since.
+    let head = l.hand_off("/character", false);
     let send = l.hand_off("/character", true);
-    l.observe(
+    l.heard(
+        head,
         "/character",
         parse(&[
             ("x-rate-limit-policy", "character-list-request-limit"),
@@ -1000,10 +1002,11 @@ fn n9_a_new_shape_replaces_the_report_and_keeps_the_sends_since() {
             ("x-rate-limit-account-state", "1:20:0,1:300:0"),
         ]),
         serde_json::Value::Null,
-        false,
+        200,
         now - Duration::from_secs(1),
     )
     .unwrap();
+    l.end(head, now - Duration::from_secs(1));
     assert_eq!(l.statuses(now)[0].history_len, 1, "the send since stays");
     l.end(send, now);
     assert_wait(
@@ -3295,18 +3298,20 @@ async fn c220_a_2xx_with_unusable_headers_keeps_its_body_and_names_its_failure()
 }
 
 /// C219's two instants at the choke point, its headers' and its end's: a
-/// GET whose head comes at 0 s and whose body completes at 50 s, on a
-/// 2:100 window. A usable report of 2 of 2 is dated when its headers
-/// came: the window frees at 100.1 s, 50.1 s after the body. Headers the
-/// parser refuses are no report: the send ends with its body, at 50 s,
-/// joining the count (1 of 2 reported, now 2 of 2) and holding the window
-/// to 150.1 s; on a lane no report has reached, to 110 s.
+/// GET on a lane reported 1 of 2 in a 2:100 window, whose head comes at
+/// 0 s and whose body completes at 50 s. A usable report of 2 of 2 is
+/// dated when its headers came: the window frees at 100.1 s, 50.1 s after
+/// the body, and the late end of a send that brought its lane a usable
+/// report moves nothing, so the next send goes then, not later. Headers
+/// the parser refuses are no report: the send ends with its body, at
+/// 50 s, joining the count (1 of 2 reported, now 2 of 2) and holding the
+/// window to 150.1 s; on a lane no report has reached, to 110 s.
 #[tokio::test]
 async fn c219_a_held_bodys_report_is_dated_at_its_headers_and_its_lost_report_at_its_end() {
     let usable = "X-Rate-Limit-Policy: two-per-100\r\nX-Rate-Limit-Rules: Account\r\nX-Rate-Limit-Account: 2:100:60\r\nX-Rate-Limit-Account-State: 2:100:0\r\n";
     let unusable = "X-Rate-Limit-Policy: two-per-100\r\n";
     for (case, headers, established, wait) in [
-        ("usable", usable, false, Duration::from_millis(50_100)),
+        ("usable", usable, true, Duration::from_millis(50_100)),
         ("unusable", unusable, true, Duration::from_millis(100_100)),
         ("unreached", unusable, false, UNREACHED_WAIT),
     ] {
@@ -3352,6 +3357,8 @@ async fn c219_a_held_bodys_report_is_dated_at_its_headers_and_its_lost_report_at
             .expect("a 2xx comes back");
         assert_eq!(completed.body.as_deref(), Ok("{}"), "{case}");
         assert_eq!(choke.check("held"), Err(wait), "{case}");
+        clock.advance(wait);
+        assert_eq!(choke.check("held"), Ok(()), "{case}: admitted then");
     }
 }
 
@@ -3421,73 +3428,136 @@ async fn c219_a_pair_at_one_instant_is_counted_once_and_a_maximum_count_saturate
     );
 }
 
-/// C219, a send another report may still leave out stays counted: GET A
-/// on a route established under a 2:10 policy, then GET B on a route no
-/// report has reached, handed off while A is unanswered. GGG counts B
-/// first (1 of 2) and A second (2 of 2), and A's headers reach the
-/// daemon first. A's report counts A, but B's, newer and taken after
-/// it, may not, since A was unanswered when B started: A stays one of
-/// the lane's sends since on top of B's report, and the lane is full,
-/// 2 of 2, for a period and the margin after B's headers.
-#[tokio::test]
-async fn c219_a_send_a_newer_report_may_leave_out_stays_counted_across_an_older_report() {
-    let report = |hits: &str| {
-        raw_response(
-            "200 OK",
-            &format!(
-                "X-Rate-Limit-Policy: shared-2-10\r\nX-Rate-Limit-Rules: Account\r\nX-Rate-Limit-Account: 2:10:60\r\nX-Rate-Limit-Account-State: {hits}:10:0\r\n"
-            ),
-            2,
-            "{}",
-        )
-    };
-    let (a_arrived, a_arrival) = oneshot::channel();
-    let (release_a, a_released) = oneshot::channel();
-    let (b_arrived, b_arrival) = oneshot::channel();
-    let (release_b, b_released) = oneshot::channel();
-    let (served, seen) = answering(vec![
-        ("/a", held_whole(report("2"), a_arrived, a_released)),
-        ("/b", held_whole(report("1"), b_arrived, b_released)),
-    ]);
+/// A 2:10 report of `hits` on the policy two routes learn they share,
+/// as GGG answers a GET.
+fn shared_report(hits: &str) -> String {
+    raw_response(
+        "200 OK",
+        &format!(
+            "X-Rate-Limit-Policy: shared-2-10\r\nX-Rate-Limit-Rules: Account\r\nX-Rate-Limit-Account: 2:10:60\r\nX-Rate-Limit-Account-State: {hits}:10:0\r\n"
+        ),
+        2,
+        "{}",
+    )
+}
+
+/// A held send's arrival at the server and its release.
+type Held = (oneshot::Receiver<()>, oneshot::Sender<()>);
+
+/// A choke point on a parked clock whose server holds each of `paths`
+/// whole until its release, `established` already reported 0 of 2 on
+/// the shared policy; each path's arrival and release, in order.
+fn shared_lane(
+    paths: [(&'static str, &'static str); 3],
+    established: &[&str],
+) -> (Arc<ChokePoint>, Vec<Held>, Arc<Mutex<Vec<String>>>) {
+    let mut held = Vec::new();
+    let mut answers = Vec::new();
+    for (path, hits) in paths {
+        let (arrived, arrival) = oneshot::channel();
+        let (release, released) = oneshot::channel();
+        answers.push((path, held_whole(shared_report(hits), arrived, released)));
+        held.push((arrival, release));
+    }
+    let (served, seen) = answering(answers);
     let clock = Arc::new(ParkingClock::new());
     let choke = parked_on(&clock, served);
-    choke.limiter.lock().unwrap().probe(
-        "a",
-        Ok(parse(&[
-            ("x-rate-limit-policy", "shared-2-10"),
-            ("x-rate-limit-rules", "Account"),
-            ("x-rate-limit-account", "2:10:60"),
-            ("x-rate-limit-account-state", "0:10:0"),
-        ])
-        .unwrap()),
-        serde_json::Value::Null,
-        clock.now(),
-    );
-    let get = |route: &'static str, path: &'static str| {
-        let choke = choke.clone();
-        tokio::spawn(async move {
-            let now = choke.now();
-            choke.get(route, &at(path), now, ALWAYS_WANTED).await
-        })
-    };
-    let a = get("a", "/a");
+    for route in established {
+        choke.limiter.lock().unwrap().probe(
+            route,
+            Ok(parse(&[
+                ("x-rate-limit-policy", "shared-2-10"),
+                ("x-rate-limit-rules", "Account"),
+                ("x-rate-limit-account", "2:10:60"),
+                ("x-rate-limit-account-state", "0:10:0"),
+            ])
+            .unwrap()),
+            serde_json::Value::Null,
+            clock.now(),
+        );
+    }
+    (choke, held, seen)
+}
+
+fn get_on(
+    choke: &Arc<ChokePoint>,
+    route: &'static str,
+    path: &'static str,
+) -> tokio::task::JoinHandle<Result<CompletedResponse, SendError>> {
+    let choke = choke.clone();
+    tokio::spawn(async move {
+        let now = choke.now();
+        choke.get(route, &at(path), now, ALWAYS_WANTED).await
+    })
+}
+
+/// C219's one over: a report counts the sends handed off after its
+/// request, so two routes that learn they share a lane may each have a
+/// send the other's report leaves out. GET A, then GET B on the other
+/// route while A is unanswered, in both discovery orders (A's route
+/// established and B's not, then the reverse); GGG counts B first (1 of
+/// 2) and A second (2 of 2), and A's headers reach the daemon first. B's
+/// report, the newer, is the count: 1 of 2, so one send more goes, the
+/// one over, and no second: with that send out, the lane is full again.
+/// A lane whose policy both routes knew before either handoff never
+/// admits one over: the gate holds B until A has ended, so B's report
+/// counts A.
+#[tokio::test]
+async fn c219_the_discovery_overlap_admits_at_most_one_send_over() {
+    for established in ["a", "b"] {
+        let (choke, held, seen) =
+            shared_lane([("/a", "2"), ("/b", "1"), ("/c", "2")], &[established]);
+        let mut held = held.into_iter();
+        let (a_arrival, release_a) = held.next().unwrap();
+        let (b_arrival, release_b) = held.next().unwrap();
+        let (c_arrival, release_c) = held.next().unwrap();
+        let a = get_on(&choke, "a", "/a");
+        a_arrival.await.unwrap();
+        let b = get_on(&choke, "b", "/b");
+        b_arrival.await.unwrap();
+        release_a.send(()).unwrap();
+        within_hang(a).await.unwrap().unwrap();
+        release_b.send(()).unwrap();
+        within_hang(b).await.unwrap().unwrap();
+        assert_eq!(choke.serial_key("a"), "shared-2-10", "{established}");
+        assert_eq!(choke.serial_key("b"), "shared-2-10", "{established}");
+        assert_eq!(choke.check("a"), Ok(()), "{established}: the one over");
+        let c = get_on(&choke, "a", "/c");
+        c_arrival.await.unwrap();
+        assert_eq!(
+            choke.check("b"),
+            Err(Duration::from_millis(10_100)),
+            "{established}: no second over"
+        );
+        release_c.send(()).unwrap();
+        within_hang(c).await.unwrap().unwrap();
+        assert_eq!(
+            *seen.lock().unwrap(),
+            ["GET /a", "GET /b", "GET /c"],
+            "{established}"
+        );
+    }
+
+    let (choke, held, seen) = shared_lane([("/a", "1"), ("/b", "2"), ("/c", "2")], &["a", "b"]);
+    let mut held = held.into_iter();
+    let (a_arrival, release_a) = held.next().unwrap();
+    let (b_arrival, release_b) = held.next().unwrap();
+    let a = get_on(&choke, "a", "/a");
     a_arrival.await.unwrap();
-    let b = get("b", "/b");
-    b_arrival.await.unwrap();
+    let b = get_on(&choke, "b", "/b");
+    for _ in 0..16 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(*seen.lock().unwrap(), ["GET /a"], "one send per known lane");
     release_a.send(()).unwrap();
     within_hang(a).await.unwrap().unwrap();
+    b_arrival.await.unwrap();
     release_b.send(()).unwrap();
     within_hang(b).await.unwrap().unwrap();
-    assert_eq!(*seen.lock().unwrap(), ["GET /a", "GET /b"]);
-    assert_eq!(
-        choke.serial_key("b"),
-        "shared-2-10",
-        "both routes on one lane"
-    );
     assert_eq!(
         choke.check("a"),
         Err(Duration::from_millis(10_100)),
-        "1 reported and A on top: 2 of 2"
+        "B's report counts A: 2 of 2"
     );
 }
 
