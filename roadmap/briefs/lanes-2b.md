@@ -44,11 +44,10 @@ starts within 200 ms; the journal shows each start.
    ladder's locks nest under the limiter's, a new edge in `Daemon`'s
    lock-order doc. `acquire_send`, `acquire_head`,
    `mapping_is_current` and the recheck go.
-3. **C87 across the gap.** A token read before the step is checked in
-   it: an atomic count of the 401s published, read with the token,
-   unchanged in the step, else the loop reads the token again. A 401
-   is published before its send ends, so a step after that end sees
-   it. A stale bearer is refused before the step, as today: no send.
+3. **C87 by the loop.** Each turn reads the token afresh, and a 401
+   is published before its send ends, so a send that waited on its
+   lane reads the cleared token. A stale bearer is refused before the
+   step, as today: no send.
 4. **`Started`** replaces `SendPermit`, `Handed` and the ticket beside
    them. Only the step makes one; `carry` and `body_by` borrow it;
    `record_completed` consumes it: the rails record, the ladder
@@ -86,8 +85,9 @@ starts within 200 ms; the journal shows each start.
 - **The discovery one over** and **the policy-change one over**: two
   sends already out when a report joins their lanes (C219, C222); a
   HEAD with a held body among them, uncounted (N24).
-- **A send on another lane that started before a 401 was published**
-  lands 401, as C87 says of a send on the wire.
+- **A token read before a 401 was published**, on another lane or on
+  its own in the instant that 401 lands, lands 401 too, as C87 says of
+  a send on the wire; nothing guards the instant.
 - **No order across lanes**, and **the spacing is a lifetime's**.
 
 ## Find first
