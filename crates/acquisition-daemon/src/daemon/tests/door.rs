@@ -1546,9 +1546,8 @@ impl Door {
     /// been asked whole, and the delayed token transport until its refresh
     /// was answered, each then found without a fault (a request it did
     /// not expect); the journal must exist, and the oracles run: the
-    /// contract oracle and the pacing replay, exact since the door's clock
-    /// is manual, told the closures on file and the lid closes, and
-    /// "never over the limit" against the mock; a script's journal is
+    /// contract oracle and the pacing replay over the closures on file,
+    /// and "never over the limit" against the mock; a script's journal is
     /// held equal to its wire too. A fixture's end fails at the park where nothing
     /// the hook accounts for can bring it (C160), `HANG` the backstop
     /// behind that verdict.
@@ -1587,11 +1586,7 @@ impl Door {
             assert_journal_matches_wire(&self.log_path, &wire);
         }
         let mock = matches!(self.fixture, Fixture::Mock(_) | Fixture::ByPath { .. });
-        let unjournaled = Unjournaled {
-            on_file: std::mem::take(&mut self.on_file),
-            lids: self.clock.lid_closes(),
-        };
-        finish_with(self.dispatcher.take(), &self.log_path, &unjournaled, mock);
+        finish_with(self.dispatcher.take(), &self.log_path, &self.on_file, mock);
         self.doors
             .lock()
             .unwrap()

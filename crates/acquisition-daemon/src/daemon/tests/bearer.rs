@@ -1,6 +1,6 @@
 //! The dead bearer: an access token the provider rejects is refreshed
-//! before the next send, and no send carrying it starts after its 401
-//! lands.
+//! before the account's next send made after it, and no send reads it
+//! once its 401 has landed (one that read it before may still go).
 //!
 //! C158, a scenario crosses the daemon's frontend boundary only: every
 //! scenario here is a door facing a server the scenario builds itself

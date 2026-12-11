@@ -66,12 +66,16 @@ starts within 200 ms; the journal shows each start.
    `wait_ms` keeps its meaning and includes the spacing. (Fix round:
    `heard` beside it, the wall face when the headers came, `null` for
    a send that never landed.)
-9. **The oracle**, on every journal (fix round: a replay, not bounds).
+9. **The oracle**, on every journal (second fix round: safety only).
    The journal's events, each send's `start`, `heard` and `ts`, are
    replayed in instant order through the daemon's own limiter and
-   ladder; each send starts at the first instant the replay allows
-   after its ready instant, no sooner and no later: exactly on the
-   manual clock, within `PACING_FLOOR` on a real one.
+   ladder, at an equal instant ends and reports before starts; at each
+   start the replayed state must admit the send: its lane not busy,
+   the spacing kept, the count's wait zero, no closure over it. Exact
+   on both clocks, with no ready instant and no tolerance. That no send
+   waited longer than asked is not the replay's: a millisecond journal
+   establishes neither readiness nor the step's polls, so each scenario
+   pins its literal waits.
 10. **The wire.** `in_flight` is the sends unanswered; `max_in_flight`
     reads 0 and joins step 2's one wire removal (2a's decision 12);
     `acq daemon status` prints "in flight: N".
