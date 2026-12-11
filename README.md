@@ -4,6 +4,8 @@ This is an experimental rewrite of [acquisition-qt](https://github.com/smallcatl
 
 This project is changing rapidly, but still incomplete. For example, the desktop app only shows your items so far, there are only a few local web pages (`acq web`), and the documentation is mainly for agents. All you get right now are a CLI, an MCP, that app, those pages, and the ability to run trade site searches against your own downloaded stash by copying and pasting search URLs as arguments. It will probably take several months of work to get this into a decent enough shape to seriously compete with the original acquisition, so I plan on maintaining both.
 
+It is open source and built in the open, mostly with AI coding agents, but I am not taking code from outside yet: the design still changes every day, so pull requests are closed for now. Bug reports are very welcome as issues, and ideas and questions in [Discussions](https://github.com/smallcatlabs/acquisition/discussions). Most of the open issues are my working backlog, written for me and the agents, so do not let them put you off filing yours. `CONTRIBUTING.md` says more.
+
 --@gerwaric
 
 ---
@@ -368,13 +370,14 @@ updates.
 ## Reporting and contributing
 
 A security problem: `SECURITY.md`, which asks for GitHub's private
-reporting. A bug or a request: an issue on this repository. For a bug,
-paste the output of `acq diagnose` into the issue, between two lines of
-three backticks: the build, the daemon, the store's counts, the rails
-and the ends of the send journal and the daemon log. It replaces your
-account names, your paths and anything shaped like a token, and keeps
-character, league and tab names; read it before you post. A change:
-`CONTRIBUTING.md`.
+reporting. A bug: an issue on this repository, through its "Report a
+bug" form, which asks for the output of `acq diagnose`: the build, the
+daemon, the store's counts, the rails and the ends of the send journal
+and the daemon log. It replaces your account names, your paths and
+anything shaped like a token, and keeps character, league and tab
+names; read it before you post. An idea or a question: a discussion on
+this repository. Pull requests are closed to outside contributors for
+now; `CONTRIBUTING.md` says why.
 
 ## Licence
 

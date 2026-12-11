@@ -1,0 +1,41 @@
+name: Report a bug
+description: Acquisition did something wrong, stopped, or refused something it should do.
+labels: ["trigger:user", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting it. An idea or a question goes to Discussions, and a security problem to private reporting: the links are on the page before this one.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - The command line (acq)
+        - An AI agent, through acq-mcp
+        - The desktop window (acq-desktop)
+        - The pages in the browser (acq web)
+        - Somewhere else, or not sure
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead. Paste the command and its output if there was one.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Can you make it happen again?
+      description: The steps, if you know them.
+  - type: textarea
+    id: diagnose
+    attributes:
+      label: Output of acq diagnose
+      description: |
+        Run `acq diagnose` and paste what it prints. It carries the build, your platform, the daemon's state and the ends of its logs. It replaces your account names, your paths and anything shaped like a token, and keeps character, league and tab names: read it before you post.
+      render: text
+    validations:
+      required: true
