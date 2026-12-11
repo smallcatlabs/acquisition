@@ -1286,7 +1286,7 @@ fn etas_for_is_eta_for_at_every_position() {
         assert!(etas.windows(2).all(|w| w[0] <= w[1]), "{endpoint}");
         assert!(etas[699] > etas[0], "{endpoint}: {:?}", etas[699]);
     }
-    assert!(Limiter::new().etas_for("/unknown", 3, now) == [Duration::ZERO; 3]);
+    assert!(Limiter::new().etas_for("/unknown", 3, now) == [0, 1, 2].map(|k| SPACING * k));
     assert!(cases[0].0.etas_for("/character", 0, now).is_empty());
 }
 
@@ -3401,7 +3401,9 @@ async fn c220_a_2xx_with_unusable_headers_keeps_its_body_and_names_its_failure()
 /// report moves nothing, so the next send goes then, not later. Headers
 /// the parser refuses are no report: the send ends with its body, at
 /// 50 s, joining the count (1 of 2 reported, now 2 of 2) and holding the
-/// window to 150.1 s; on a lane no report has reached, to 110 s.
+/// window to 150.1 s; on a lane no report has reached, to 110 s. The
+/// journal's line says so: `heard` at its start, `ts` 50 s after, in
+/// every case.
 #[tokio::test]
 async fn c219_a_held_bodys_report_is_dated_at_its_headers_and_its_lost_report_at_its_end() {
     let usable = "X-Rate-Limit-Policy: two-per-100\r\nX-Rate-Limit-Rules: Account\r\nX-Rate-Limit-Account: 2:100:60\r\nX-Rate-Limit-Account-State: 2:100:0\r\n";
@@ -3418,7 +3420,21 @@ async fn c219_a_held_bodys_report_is_dated_at_its_headers_and_its_lost_report_at
             "/held",
             held_body(raw_response("200 OK", headers, 2, "{}"), arrived, released),
         )]);
-        let choke = parked_on(&clock, served);
+        let temp = tempfile::tempdir().unwrap();
+        let journal = temp.path().join("c219-journal.jsonl");
+        let rails = Rails::with_config_and_clock(
+            crate::rails::RailsConfig {
+                journal_path: Some(journal.clone()),
+                ..crate::rails::RailsConfig::default()
+            },
+            clock.clone(),
+        );
+        let choke = Arc::new(ChokePoint::with_transport(
+            clock.clone(),
+            Arc::new(rails),
+            &Provider::mock(BASE),
+            Box::new(served),
+        ));
         if established {
             choke.limiter.lock().unwrap().probe(
                 "held",
@@ -3452,6 +3468,19 @@ async fn c219_a_held_bodys_report_is_dated_at_its_headers_and_its_lost_report_at
             .unwrap()
             .expect("a 2xx comes back");
         assert_eq!(completed.body.as_deref(), Ok("{}"), "{case}");
+        let text = std::fs::read_to_string(&journal).unwrap();
+        let line: serde_json::Value = serde_json::from_str(text.lines().last().unwrap()).unwrap();
+        let instants = ["start", "heard", "ts"].map(|key| line[key].clone());
+        assert_eq!(
+            instants,
+            [
+                "2000-01-01T00:00:00.000Z",
+                "2000-01-01T00:00:00.000Z",
+                "2000-01-01T00:00:50.000Z"
+            ]
+            .map(serde_json::Value::from),
+            "{case}: {line}"
+        );
         assert_eq!(choke.check("held"), Err(wait), "{case}");
         clock.advance(wait);
         assert_eq!(choke.check("held"), Ok(()), "{case}: admitted then");
@@ -3666,18 +3695,26 @@ async fn c219_the_discovery_overlap_admits_at_most_one_send_over() {
 
 /// C219's ETA is admission's wait run forward, every wait admission
 /// reads in it: a lane no report has reached, held a minute after a
-/// counted send that brought none, holds every queue position as long.
+/// counted send that brought none, holds every queue position as long,
+/// each the spacing after the one before (C222).
 #[test]
 fn c219_the_eta_of_a_lane_no_report_has_reached_waits_its_minute() {
     let now = far_future();
     let mut l = Limiter::new();
     let send = l.issue("league", true);
     l.end(send, now);
+    let spaced = |first: Duration, k: u32| first + SPACING * k;
     assert_eq!(l.wait_for("league", now), UNREACHED_WAIT);
-    assert_eq!(l.etas_for("league", 3, now), [UNREACHED_WAIT; 3]);
-    assert_eq!(l.eta_for("league", 2, now), UNREACHED_WAIT);
+    assert_eq!(
+        l.etas_for("league", 3, now),
+        [0, 1, 2].map(|k| spaced(UNREACHED_WAIT, k))
+    );
+    assert_eq!(l.eta_for("league", 2, now), spaced(UNREACHED_WAIT, 2));
     let later = now + Duration::from_secs(45);
-    assert_eq!(l.etas_for("league", 2, later), [Duration::from_secs(15); 2]);
+    assert_eq!(
+        l.etas_for("league", 2, later),
+        [0, 1].map(|k| spaced(Duration::from_secs(15), k))
+    );
 }
 
 /// C219's ETA reads each simulated send's count as admission would at

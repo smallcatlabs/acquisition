@@ -39,6 +39,8 @@ struct Parked {
     next_id: u64,
     parked: std::collections::BTreeMap<(Instant, u64), std::task::Waker>,
     woken: HashSet<u64>,
+    /// Each lid close: the wall when it closed, and for how long.
+    lids: Vec<(SystemTime, Duration)>,
 }
 
 impl ParkingClock {
@@ -50,6 +52,7 @@ impl ParkingClock {
                 next_id: 0,
                 parked: Default::default(),
                 woken: HashSet::new(),
+                lids: Vec::new(),
             }),
         }
     }
@@ -128,7 +131,17 @@ impl ParkingClock {
     /// The lid closes: the wall clock moves, the monotonic clock does not,
     /// and no sleeper wakes (nothing parked is due on the wall).
     pub(crate) fn laptop_sleep(&self, duration: Duration) {
-        self.inner.lock().unwrap().wall += duration;
+        let mut p = self.inner.lock().unwrap();
+        let closed = p.wall;
+        p.lids.push((closed, duration));
+        p.wall += duration;
+    }
+
+    /// Every lid close so far ([`Self::laptop_sleep`]), in order: the wall
+    /// when it closed, and for how long. A journal's walls step over each,
+    /// its instants do not.
+    pub(crate) fn lid_closes(&self) -> Vec<(SystemTime, Duration)> {
+        self.inner.lock().unwrap().lids.clone()
     }
 
     fn park(&self, deadline: Instant) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {

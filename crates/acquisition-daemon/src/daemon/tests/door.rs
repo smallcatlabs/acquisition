@@ -512,20 +512,6 @@ pub(super) struct DoorBuilder {
     exit_bound: Option<Duration>,
 }
 
-/// C217, a closure the ladder opened over its file holds at the start,
-/// as the ladder itself reads it ([`crate::ladder::Ladder::open`]: a
-/// closure whose trial was out stands again as long from the start, and
-/// each end is bounded), on the journal's clock in milliseconds.
-fn on_file(closure: &crate::ladder::Closure) -> OnFile {
-    let secs = |at: i64| u64::try_from(at).unwrap_or(0);
-    OnFile {
-        scope: (!closure.routes.is_empty()).then(|| closure.routes.iter().cloned().collect()),
-        kind: closure.kind,
-        at_ms: secs(closure.until).saturating_sub(closure.secs) * 1000,
-        ms: closure.secs * 1000,
-    }
-}
-
 /// The door a scenario holds: the daemon behind it, reached through the
 /// protocol.
 pub(super) struct Door {
@@ -560,8 +546,8 @@ pub(super) struct Door {
     stuck: StuckSlot,
     finished: bool,
     /// C217: the closures its file held at the build, as the start
-    /// stands them, for the pacing oracle ([`OnFile`]).
-    on_file: Vec<OnFile>,
+    /// stands them, for the pacing oracle's ladder.
+    on_file: Vec<crate::ladder::Closure>,
     /// The world's endpoint ([`DoorBuilder::world`]) and, on Unix, the
     /// folder its socket is in: held open while the door stands.
     _endpoint: Option<(Listener, Option<TestPath>)>,
@@ -889,7 +875,7 @@ impl DoorBuilder {
         let mut on_file = Vec::new();
         if let Some(path) = self.closures {
             let ladder = crate::ladder::Ladder::open(Some(path), self.clock.clone());
-            on_file = ladder.closures().iter().map(self::on_file).collect();
+            on_file = ladder.closures();
             builder = builder.ladder(ladder);
         }
         if let Some(within) = self.login_within {
@@ -1559,11 +1545,11 @@ impl Door {
     /// teardown); a scripted transport is awaited until its script has
     /// been asked whole, and the delayed token transport until its refresh
     /// was answered, each then found without a fault (a request it did
-    /// not expect); the journal must exist, and the oracles the fixture
-    /// kind selects run: the contract oracle with "never over the limit"
-    /// against the mock, with "pacing follows responses" otherwise, exact
-    /// since the door's clock is manual; a script's journal is held equal
-    /// to its wire too. A fixture's end fails at the park where nothing
+    /// not expect); the journal must exist, and the oracles run: the
+    /// contract oracle and the pacing replay, exact since the door's clock
+    /// is manual, told the closures on file and the lid closes, and
+    /// "never over the limit" against the mock; a script's journal is
+    /// held equal to its wire too. A fixture's end fails at the park where nothing
     /// the hook accounts for can bring it (C160), `HANG` the backstop
     /// behind that verdict.
     pub(super) async fn finish(mut self) {
@@ -1600,11 +1586,12 @@ impl Door {
         if let Some(wire) = wire {
             assert_journal_matches_wire(&self.log_path, &wire);
         }
-        if matches!(self.fixture, Fixture::Mock(_) | Fixture::ByPath { .. }) {
-            finish_harness_mock(self.dispatcher.take(), &self.log_path);
-        } else {
-            finish_harness_over(self.dispatcher.take(), &self.log_path, &self.on_file);
-        }
+        let mock = matches!(self.fixture, Fixture::Mock(_) | Fixture::ByPath { .. });
+        let unjournaled = Unjournaled {
+            on_file: std::mem::take(&mut self.on_file),
+            lids: self.clock.lid_closes(),
+        };
+        finish_with(self.dispatcher.take(), &self.log_path, &unjournaled, mock);
         self.doors
             .lock()
             .unwrap()

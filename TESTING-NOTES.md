@@ -79,14 +79,12 @@ and the recorder's coupling by the journal.
 
 Invariants derived from the register, not from the code. The oracles
 are in `crates/acquisition-daemon/src/daemon/tests/harness.rs`, and
-every journaling harness daemon ends through one of two teardowns: the
-scripted one (`finish_harness`, a scripted server or none) runs the
-contract oracle (`assert_wire_contract`) and pacing follows responses
-(`assert_pacing_follows_responses`); the mock one (`finish_harness_mock`,
-the counting mock) runs the contract oracle and never over the limit
-(`assert_never_over_the_limit`), the two pacing oracles being
-complements; where a scripted server records, `finish_harness_wire`
-adds the wire comparison (`assert_journal_matches_wire`). Two tests meet
+every journaling harness daemon ends through one teardown
+(`finish_with`): the contract oracle (`assert_wire_contract`) and the
+pacing replay (`assert_paced`), and against the counting mock never over
+the limit (`assert_never_over_the_limit`); where a scripted server
+records, `finish_harness_wire` adds the wire comparison
+(`assert_journal_matches_wire`). Two tests meet
 the rails' ceiling by recording a forged answer, never a forged send.
 The rest are scenario pins:
 
@@ -95,9 +93,8 @@ The rest are scenario pins:
 | journal send methods == wire, in order, header as line 0 | R4 | the oracle itself |
 | per `(pid, route)` the first send is `HEAD`, except `oauth-token` and the two routes the daemon never probes, `profile` and `league` | N16/N24 | probe before send |
 | `counted == (method != HEAD)` | N24 | the product's accounting |
-| a send is held only by a full window, its lane's last report plus the counted sends started after that report's request at a limit (until one period and `REPORT_MARGIN` after the report's headers came, or after the end of a send since that brought no usable report), by `UNREACHED_WAIT` after a counted send that brought no report on a route no report has reached, by a closure over its route (C216: a block's over every route, a 429's, a restriction's or a C190 run's over its lane; the trial no sooner than its end), by the 200 ms after the start before it, or by its lane's previous send until that send ended; a waited send starts at the last of those bounds, exactly on the manual clock; otherwise `wait_ms == 0` | N19, C219, C190, C216, C222 | safety floor and performance ceiling at once (scripted servers only; against a counting mock the limiter holds before a violation and the last row applies) |
-| every line carries its `start`; within a lifetime two starts stand at least 200 ms apart, and two sends every header instant puts on one lane never overlap (`assert_starts`) | C222 | a send's start, on every journal |
-| after a 401 the account's next send is `POST oauth-token` (sequential, over the journal); no HEAD or GET carrying the rejected bearer reaches the server after a 401 was answered (concurrent, at the server) | N34, C87 | refresh on rejection |
+| every send starts at the first instant the daemon's own limiter and ladder, replaying the journal's events (each send's `start`, its `heard`, its end at `ts`) in instant order, let it after it was ready (`start - wait_ms`): no sooner and no later, exactly on the manual clock; so two starts stand at least 200 ms apart, no send starts while its lane as it stood then has one out, a full window holds a period and `REPORT_MARGIN` from the headers that reported it, a closure holds to its end, and a send nothing held has `wait_ms == 0` | N19, C219, C190, C216, C222 | safety floor and performance ceiling at once, on every journal (`assert_paced`) |
+| after a 401 the account's next send is `POST oauth-token` (sequential, over the journal); no HEAD or GET reads the rejected bearer once its 401 has landed (concurrent, at the server) | N34, C87 | refresh on rejection |
 | after a laptop sleep past expiry, no 401, a refresh reaches the wire, all sends within 60 virtual s | R8 | wall-clock expiry |
 | a restored session with an unexpired access token sends no `POST oauth-token` in ordinary reuse (a 401 or `auth check` refreshes sooner) until within the refresh margin of expiry, and one there | C135 | the access token kept beside the refresh token |
 | no send answered 429; every reported window state `hits ≤ max` with no restriction active (`assert_never_over_the_limit`) | N4/N25 | never over the limit; real only against a counting mock (`MockPolicy`), in the mock teardown's tests |

@@ -63,13 +63,15 @@ starts within 200 ms; the journal shows each start.
 7. **The HEAD takes the same step.** N18's exclusion goes.
 8. **The journal's `start`**: the clock's wall face at the handoff, in
    `ts`'s form, on every send's line; the header line is unchanged.
-   `wait_ms` keeps its meaning and includes the spacing.
-9. **The oracles**, on every journal. Starts in a lifetime are at
-   least 200 ms apart. An overlap on a lane is flagged only where every
-   header instant the lines allow puts both sends on it. A send that waited starts at the last of
-   its ready instant, the lifetime's previous start plus 200 ms, the
-   end of its lane's previous send and C219's or a closure's bound:
-   exactly on the manual clock, within `PACING_FLOOR` on a real one.
+   `wait_ms` keeps its meaning and includes the spacing. (Fix round:
+   `heard` beside it, the wall face when the headers came, `null` for
+   a send that never landed.)
+9. **The oracle**, on every journal (fix round: a replay, not bounds).
+   The journal's events, each send's `start`, `heard` and `ts`, are
+   replayed in instant order through the daemon's own limiter and
+   ladder; each send starts at the first instant the replay allows
+   after its ready instant, no sooner and no later: exactly on the
+   manual clock, within `PACING_FLOOR` on a real one.
 10. **The wire.** `in_flight` is the sends unanswered; `max_in_flight`
     reads 0 and joins step 2's one wire removal (2a's decision 12);
     `acq daemon status` prints "in flight: N".

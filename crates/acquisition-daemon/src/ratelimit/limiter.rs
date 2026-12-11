@@ -159,9 +159,9 @@ struct Unanswered {
 /// report (C219), and when its exchange ended, its drain included, which
 /// dates a failure's cooldown.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct ProbeAt {
-    pub(super) heard: Instant,
-    pub(super) ended: Instant,
+pub(crate) struct ProbeAt {
+    pub(crate) heard: Instant,
+    pub(crate) ended: Instant,
 }
 
 /// One of a lane's sends since its report.
@@ -380,8 +380,10 @@ impl Limiter {
     /// its send is handed off, answered at once by the report of the count
     /// it makes ([`PolicyState::report_at`]) and ended there, through the
     /// events a real send goes through, before the next position reads
-    /// the wait. A lane no report has reached adds no send: nothing says
-    /// what its next report counts, so every position reads its hold.
+    /// the wait. Every position starts the spacing afresh (C222), report
+    /// or none; a lane no report has reached adds no send to its count:
+    /// nothing says what its next report counts, so every position reads
+    /// its hold.
     fn simulate(
         &self,
         endpoint: &str,
@@ -400,6 +402,7 @@ impl Limiter {
                 break;
             }
             let Some(report) = lane.policy_for(endpoint).map(|state| state.report_at(t)) else {
+                lane.last_start = Some(t);
                 continue;
             };
             let id = lane.hand_off(endpoint, true, t);
@@ -489,7 +492,7 @@ impl Limiter {
     /// 429 is a violation, counted before anything else. A usable report
     /// is taken (C219); an unusable one is the error the send's journal
     /// line names, and the send stays counted until its end (C220).
-    pub(super) fn heard(
+    pub(crate) fn heard(
         &mut self,
         id: SendId,
         endpoint: &str,
@@ -621,7 +624,7 @@ impl Limiter {
     /// came (C219); every partial/malformed set and transport/HTTP failure
     /// closes the endpoint for `PROBE_COOLDOWN` (N20/D8) from `ended`, when
     /// its exchange ended.
-    pub(super) fn observe_probe(
+    pub(crate) fn observe_probe(
         &mut self,
         id: SendId,
         endpoint: &str,
@@ -667,7 +670,7 @@ impl Limiter {
     /// `Retry-After` asks is the closure its answer makes (C216, the
     /// ladder), on the probe's route and every route of its lane; a login
     /// that clears the degrade leaves the closure.
-    pub(super) fn observe_probe_429(
+    pub(crate) fn observe_probe_429(
         &mut self,
         id: SendId,
         endpoint: &str,
@@ -798,6 +801,9 @@ impl Limiter {
                     Some(self.eta_for(endpoint, ahead, now)),
                 )
             }
+            EndpointState::Policyless => {
+                (Vec::new(), None, Some(self.eta_for(endpoint, ahead, now)))
+            }
             _ => (Vec::new(), None, None),
         };
         ScopeProjection {
@@ -893,12 +899,6 @@ impl Limiter {
         let taken = self.heard(id, endpoint, observation, raw, status, now);
         self.end(id, now);
         taken
-    }
-
-    /// A send on `endpoint` handed off and ended at `now` with no answer.
-    pub(crate) fn lost(&mut self, endpoint: &str, counted: bool, now: Instant) {
-        let id = self.issue(endpoint, counted);
-        self.end(id, now);
     }
 
     /// A HEAD on `endpoint` handed off and answered at once at `now`.

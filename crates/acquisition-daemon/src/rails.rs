@@ -354,6 +354,10 @@ pub struct SendReport<'a> {
     /// C222: when the send started, its handoff to the transport, on the
     /// clock's wall face: the journal's `start`.
     pub start: SystemTime,
+    /// When its headers came, on the clock's wall face, where the choke
+    /// point hears them: the journal's `heard`. `None` for a send whose
+    /// answer never landed.
+    pub heard: Option<SystemTime>,
     /// How long the send was held before it reached the transport: from
     /// the moment it was ready (a job picked by the dispatcher, a token
     /// refresh entering the choke) to its start, on the monotonic clock.
@@ -669,7 +673,9 @@ impl Rails {
     ///
     /// - `ts` (the clock's wall face when the line is written, at the
     ///   send's end, UTC to the millisecond), `start` (its wall face at the
-    ///   send's start, its handoff, in `ts`'s form, C222), `pid`,
+    ///   send's start, its handoff, in `ts`'s form, C222), `heard` (its
+    ///   wall face when its headers came, in `ts`'s form; `null` for a
+    ///   send that never landed), `pid`,
     ///   `method`, `path`, `status` (`null` for a send that never landed),
     ///   `error` (a transport failure's words), `ok` and `counted`;
     /// - `route`, the limiter's endpoint key, so the journal names the
@@ -693,6 +699,7 @@ impl Rails {
         let line = json!({
             "ts": iso_utc(self.clock.wall()),
             "start": iso_utc(report.start),
+            "heard": report.heard.map(iso_utc),
             "pid": std::process::id(),
             "method": report.method,
             "route": report.route,
@@ -772,6 +779,7 @@ mod tests {
                 &Value::Null
             },
             start: UNIX_EPOCH,
+            heard: None,
             wait: Duration::ZERO,
             session_set: false,
         }
@@ -1424,9 +1432,9 @@ mod tests {
         );
 
         // A line's keys are the report's: the writer names nothing else.
-        const KEYS: [&str; 16] = [
-            "ts", "start", "pid", "method", "route", "path", "status", "error", "ok", "counted",
-            "rate", "wait_ms", "shape", "block", "headers", "session",
+        const KEYS: [&str; 17] = [
+            "ts", "start", "heard", "pid", "method", "route", "path", "status", "error", "ok",
+            "counted", "rate", "wait_ms", "shape", "block", "headers", "session",
         ];
         for line in &lines[1..] {
             for key in line.as_object().unwrap().keys() {

@@ -290,6 +290,32 @@ fn quote_projects_per_scope_reserves_nothing_and_names_what_it_cannot_see() {
             panic!("a policyless scope and one of two lists: {open:?}")
         };
         assert_eq!(profile.eta_seconds, Some(0), "{profile:?}");
+        // C222 on the policyless route: six starts there stand five
+        // spacings apart, so the sixth is a second out at least.
+        let six = vec![
+            QuoteJob {
+                kind: "profile".into(),
+                params: json!({}),
+            };
+            6
+        ];
+        let sixth = match door
+            .request(Request::Quote {
+                jobs: six,
+                account: None,
+            })
+            .await
+        {
+            Response::Quote { quote } => quote.scopes,
+            other => panic!("{other:?}"),
+        };
+        let [sixth] = sixth.as_slice() else {
+            panic!("the policyless scope alone: {sixth:?}")
+        };
+        assert!(
+            sixth.eta_seconds.is_some_and(|eta| eta >= 1),
+            "six policyless starts span a second: {sixth:?}"
+        );
         assert_eq!(lists.endpoints.len(), 2, "{lists:?}");
         assert!(lists.eta_seconds.is_some(), "{lists:?}");
         // One endpoint of the two closed, and the policyless route.

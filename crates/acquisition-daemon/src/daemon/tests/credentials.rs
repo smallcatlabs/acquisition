@@ -401,11 +401,13 @@ async fn c148_a_stop_waits_for_a_logout_whose_clear_is_held() {
 /// route held (`choke.check`) while the lookup has neither answered nor
 /// sent its POST. This test moves its clock only past the spacing after
 /// the first POST and nothing else is in flight on the route, so a hold
-/// there cannot end and the lookup can never send. The hold is read before the POSTs: the account transport
-/// records a POST at its arrival, before the limiter observes its
-/// landing, so a second POST read first could be followed by a hold its
-/// own send installed. `ANSWERED_WITHIN` stays around the wait as the
-/// starvation bound.
+/// there cannot end and the lookup can never send. The hold is read
+/// first, then the sends out, then the POSTs: a send's start installs
+/// the spacing (C222) before the account transport records its POST at
+/// its arrival, and it stays out until after that record, so a hold its
+/// own send installed is read with that send out (the wait goes on) or
+/// its POST recorded.
+/// `ANSWERED_WITHIN` stays around the wait as the starvation bound.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn c148_a_token_rejected_while_its_save_is_held_is_not_handed_out_again() {
     let (daemon, _store, mut held, sent_log, _base, log_path) = saving_daemon().await;
@@ -444,13 +446,18 @@ async fn c148_a_token_rejected_while_its_save_is_held_is_not_handed_out_again() 
         let (posts, daemon) = (posts.clone(), daemon.clone());
         answered(async move {
             loop {
-                // The route's hold first, then the POSTs (the doc above).
+                // The route's hold first, then the sends out, then the
+                // POSTs (the doc above).
                 let route = daemon.choke.check(crate::ratelimit::TOKEN_ROUTE);
+                let out = daemon.choke.in_flight();
                 if looked_up.load(Ordering::SeqCst) || posts() >= 2 {
                     return Ok(());
                 }
-                // Held, and neither came: the lookup can never send.
-                route?;
+                // Held with nothing out, and neither came: the lookup can
+                // never send.
+                if out == 0 {
+                    route?;
+                }
                 // The poll's interval: a component test on a plain runtime has no
                 // park hook to wake it when the state it waits for holds.
                 tokio::time::sleep(Duration::from_millis(5)).await;

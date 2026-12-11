@@ -316,9 +316,9 @@ fn bearer_recording_server(
 /// C87 across a send's start (C222). Three jobs on three routes hold the
 /// same valid token; the first two, on two lanes, start 200 ms apart and
 /// are held by the server, and the third waits, holding what it
-/// learned: with its GET on the first's lane, busy, when its route was
-/// learned up front, or with its HEAD probe on the spacing when it was
-/// not, the clock standing still under the held two. The held two are
+/// learned: queued behind the first's lane when its route was learned
+/// up front, or with its HEAD probe on the spacing when it was not, the
+/// clock standing still under the held two. The held two are
 /// then answered 401. The rejection is published before the rejecting
 /// send ends, and the waiter reads the session at each try at its step:
 /// it finds no token, refreshes, and sends the new one. A session
@@ -379,8 +379,8 @@ fn rejected_bearer_at_the_start(
         // The arrival barrier: two GETs held at the server, the second
         // let go by the spacing the scenario's hand waits out, as the
         // clock stands still under a held request; then the runtime
-        // quiet, every task parked on what it waits for (the third send
-        // on its busy lane or its probe on the spacing).
+        // quiet, every task parked on what it waits for (the third job
+        // queued behind its lane, or its probe on the spacing).
         for k in 0..2 {
             door.await_behind_own_holds("awaiting two GETs held at the server", held.recv())
                 .await
@@ -483,13 +483,111 @@ fn assert_rejected_bearer_not_dispatched(
     );
 }
 
-/// The waiting send is a GET on a busy lane. Breakers: make
-/// `SessionBearer::token` return `expected` regardless, or end the send
-/// in the limiter before the choke's `rejected` call — the third arrival
-/// carries the rejected bearer and this fails.
+/// The waiting job is on the first's lane, so the dispatcher keeps it
+/// queued until that lane's send ends (one job per lane), and it reads
+/// the session when it is picked. Breakers: make `SessionBearer::token`
+/// return `expected` regardless, or end the send in the limiter before
+/// the choke's `rejected` call — the third arrival carries the rejected
+/// bearer and this fails. A send that read its token before waiting on
+/// its lane is
+/// `c222_a_send_waiting_on_its_lane_reads_the_cleared_token_at_its_next_try`.
 #[test]
-fn c222_the_next_send_on_a_lane_meets_its_401s_cleared_token() {
+fn rejected_access_token_is_not_dispatched_by_a_job_queued_on_its_lane_after_its_401() {
     rejected_bearer_at_the_start(true, assert_rejected_bearer_not_dispatched);
+}
+
+/// C87 at a send's start (C222), the mechanism itself: a send that read
+/// the token and waits on its busy lane reads it afresh at its next try.
+/// Two sends on one lane are started as the dispatcher never starts two
+/// (it keeps one job per lane), through the component's own door to a
+/// job's work: the first, under `at-old`, is held at the server; the
+/// second has its token and waits for the lane. The first is answered
+/// 401; its rejection is published before its send ends, so the second,
+/// woken by that end, finds the session cleared, refreshes, and its GET
+/// carries `at-new`. Breaker: read the bearer's token once, before the
+/// start's loop, and the second GET carries the rejected `at-old`.
+#[test]
+fn c222_a_send_waiting_on_its_lane_reads_the_cleared_token_at_its_next_try() {
+    let clock = Arc::new(ParkingClock::new());
+    let sessions = stale_session(&clock);
+    let (recording, recorded) = oneshot::channel();
+    Door::open(
+        bearer_recording_server("at-old", "at-new", recording),
+        clock,
+        Arc::new(NoopCredentialStore),
+    )
+    .sessions(sessions)
+    .run(|mut door| async move {
+        let Recording {
+            arrivals,
+            holding,
+            mut held,
+            release,
+        } = recorded
+            .await
+            .expect("the door built the scenario's server");
+        let jobs = [
+            ("characters", json!({})),
+            ("character", json!({"name": "x"})),
+        ];
+        for (kind, params) in &jobs {
+            let id = submit_with(&mut door, kind, params.clone()).await;
+            let (job, outcome) = door.await_terminal(id).await;
+            assert_eq!(
+                job.state,
+                JobState::Done,
+                "{kind} learns its route: {outcome:?}"
+            );
+        }
+        holding.store(true, Ordering::SeqCst);
+        let daemon = door.daemon().clone();
+        // The account `stale_session` identifies.
+        const ACCOUNT: &str = "uuid-scenario-user";
+        let run = |id: JobId, (kind, params): (&'static str, Value)| {
+            let daemon = daemon.clone();
+            tokio::spawn(async move {
+                let (route, _) = daemon
+                    .keyed_route_for(kind, &params, Some(ACCOUNT))
+                    .expect("a network kind");
+                let ready = daemon.choke.now();
+                daemon
+                    .execute_inner(id, kind, params, Some(route), Some(ACCOUNT), ready)
+                    .await
+            })
+        };
+        let [first, second] = jobs;
+        let first = run(9_001, first);
+        door.await_behind_own_holds("awaiting the first GET held", held.recv())
+            .await
+            .expect("the server announces the held GET");
+        // The clock stands under the held GET: the spacing passes by the
+        // scenario's hand, and the second waits on its lane alone.
+        door.advance(crate::ratelimit::SPACING);
+        let second = run(9_002, second);
+        door.quiet().await;
+        assert_eq!(
+            *arrivals.lock().unwrap(),
+            [("GET".to_string(), "at-old".to_string(), false)],
+            "the second waits for its lane, its token read"
+        );
+        release.send(true).unwrap();
+        let second = tokio::time::timeout(HANG, second)
+            .await
+            .expect("the second send lands")
+            .unwrap();
+        assert!(matches!(second, Ok(Outcome::Success { .. })), "{second:?}");
+        let _ = tokio::time::timeout(HANG, first).await;
+        let arrivals = arrivals.lock().unwrap().clone();
+        assert_eq!(
+            arrivals,
+            [
+                ("GET".to_string(), "at-old".to_string(), false),
+                ("GET".to_string(), "at-new".to_string(), true),
+            ],
+            "the second GET carries the refreshed bearer, never the rejected one"
+        );
+        door.finish().await;
+    });
 }
 
 /// The waiting send is the third route's HEAD probe, waiting out the

@@ -306,6 +306,9 @@ pub(crate) struct Started<'a> {
     at: Instant,
     /// Its start on the clock's wall face: the journal's `start`.
     start: SystemTime,
+    /// When its headers came, on the clock's wall face: the journal's
+    /// `heard`. `None` until they come.
+    heard: Option<SystemTime>,
 }
 
 impl Started<'_> {
@@ -642,6 +645,7 @@ impl ChokePoint {
                                 wait: at.saturating_duration_since(since),
                                 at,
                                 start: self.wall(),
+                                heard: None,
                             })
                         }
                     },
@@ -742,7 +746,7 @@ impl ChokePoint {
             return Err(ProbeError::OffOrigin(reason));
         }
         let prepare = || Prepared::new(http::Method::HEAD, url, crate::provider::USER_AGENT);
-        let (started, request) = match self
+        let (mut started, request) = match self
             .start(route, false, since, wanted, bearer, prepare)
             .await
         {
@@ -771,6 +775,7 @@ impl ChokePoint {
         let sent = self.carry(&started, request).await;
         // C219: a report's time is when its headers came, before the drain.
         let heard_at = self.now();
+        started.heard = sent.is_ok().then(|| self.wall());
         let session_set = sent
             .as_ref()
             .is_ok_and(|answer| sets_session(&answer.headers));
@@ -934,17 +939,19 @@ impl ChokePoint {
             .collect()
     }
 
-    /// Every response comes through here, as its headers land: the
-    /// limiter learns from it, and a send its lane held tries its step
-    /// again, as the report may have moved a route off it (C222).
+    /// Every response comes through here, as its headers land: the send
+    /// keeps the instant for its journal line's `heard`, the limiter
+    /// learns from it, and a send its lane held tries its step again, as
+    /// the report may have moved a route off it (C222).
     fn observe(
         &self,
-        started: &Started<'_>,
+        started: &mut Started<'_>,
         result: &Result<Answer, String>,
     ) -> Result<(), PolicyObservationError> {
         let Ok(answer) = result else {
             return Ok(());
         };
+        started.heard = Some(self.wall());
         let observation = self.limiter.lock().unwrap().heard(
             started.id,
             started.route,
@@ -987,7 +994,7 @@ impl ChokePoint {
     /// exchange ends when its body does (C219).
     async fn finish_send(
         &self,
-        started: Started<'_>,
+        mut started: Started<'_>,
         method: &'static str,
         url: &str,
         result: Result<Answer, String>,
@@ -1001,7 +1008,7 @@ impl ChokePoint {
             .as_ref()
             .ok()
             .and_then(|answer| restricted_of(&Policy::from_headers(&answer.headers)));
-        let observation = self.observe(&started, &result);
+        let observation = self.observe(&mut started, &result);
         let status = result.as_ref().ok().map(|answer| answer.status.as_u16());
         let session_set = result
             .as_ref()
@@ -1171,6 +1178,7 @@ impl ChokePoint {
             headers,
             verdict,
             start: started.start,
+            heard: started.heard,
             wait: started.wait,
             session_set,
         });

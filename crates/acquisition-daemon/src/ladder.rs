@@ -516,6 +516,21 @@ impl Ladder {
         Arc::new(ladder)
     }
 
+    /// A ladder over no file holding `closures` as one just opened holds
+    /// them: the harness's replay of a journal (C217, closures on file).
+    #[cfg(test)]
+    pub(crate) fn holding(closures: Vec<Closure>, clock: Arc<dyn Clock>) -> Arc<Ladder> {
+        Arc::new(Ladder {
+            path: None,
+            clock,
+            state: Mutex::new(State {
+                next_id: closures.len() as u64,
+                closures: (0..).zip(closures).collect(),
+                ..State::default()
+            }),
+        })
+    }
+
     /// The closures under their lock and the wall clock read once under
     /// it, each end bounded by that reading first ([`State::bound`]): the
     /// one way in, and the one reading a caller compares an end with, so

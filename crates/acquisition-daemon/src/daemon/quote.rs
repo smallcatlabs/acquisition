@@ -100,7 +100,7 @@ impl Daemon {
                 }
                 EndpointState::Policyless => (
                     None,
-                    Some(0),
+                    Some(projection.eta.unwrap_or_default().as_secs()),
                     vec![
                         "declared policyless: paced only by one send at a time on the route \
                          and 200 ms between any two starts; headers, if they ever appear, are \
