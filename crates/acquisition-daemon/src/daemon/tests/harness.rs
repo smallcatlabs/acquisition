@@ -1463,6 +1463,10 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
     // `a` reports 2 of 2 first, then `b`, the newer request, 1 of 2, its
     // count leaving `a`'s send out (C219's one over); then a send on `b`
     // `waited` ms, and, if `then` holds a wait, one on `a` after it.
+    // The journal dates each line at its answer's end, so it cannot say
+    // which of two overlapping sends was handed off first, and a wait on
+    // `b` is valid in either order: no row refuses one until the journal
+    // carries a send's start.
     let discovered = |waited: u64, then: Option<u64>| {
         let shared = |hits: &str| {
             json!({
@@ -1515,11 +1519,6 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
             "the discovery overlap's one over goes at once",
             discovered(0, None),
             true,
-        ),
-        (
-            "a send held for a count the newer report left out",
-            discovered(full, None),
-            false,
         ),
         (
             "after the one over, the shared lane is full a period and the margin",

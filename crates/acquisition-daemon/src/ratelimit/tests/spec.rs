@@ -3512,9 +3512,9 @@ async fn c219_the_discovery_overlap_admits_at_most_one_send_over() {
         let (b_arrival, release_b) = held.next().unwrap();
         let (c_arrival, release_c) = held.next().unwrap();
         let a = get_on(&choke, "a", "/a");
-        a_arrival.await.unwrap();
+        within_hang(a_arrival).await.unwrap();
         let b = get_on(&choke, "b", "/b");
-        b_arrival.await.unwrap();
+        within_hang(b_arrival).await.unwrap();
         release_a.send(()).unwrap();
         within_hang(a).await.unwrap().unwrap();
         release_b.send(()).unwrap();
@@ -3523,7 +3523,7 @@ async fn c219_the_discovery_overlap_admits_at_most_one_send_over() {
         assert_eq!(choke.serial_key("b"), "shared-2-10", "{established}");
         assert_eq!(choke.check("a"), Ok(()), "{established}: the one over");
         let c = get_on(&choke, "a", "/c");
-        c_arrival.await.unwrap();
+        within_hang(c_arrival).await.unwrap();
         assert_eq!(
             choke.check("b"),
             Err(Duration::from_millis(10_100)),
@@ -3543,7 +3543,7 @@ async fn c219_the_discovery_overlap_admits_at_most_one_send_over() {
     let (a_arrival, release_a) = held.next().unwrap();
     let (b_arrival, release_b) = held.next().unwrap();
     let a = get_on(&choke, "a", "/a");
-    a_arrival.await.unwrap();
+    within_hang(a_arrival).await.unwrap();
     let b = get_on(&choke, "b", "/b");
     for _ in 0..16 {
         tokio::task::yield_now().await;
@@ -3551,7 +3551,7 @@ async fn c219_the_discovery_overlap_admits_at_most_one_send_over() {
     assert_eq!(*seen.lock().unwrap(), ["GET /a"], "one send per known lane");
     release_a.send(()).unwrap();
     within_hang(a).await.unwrap().unwrap();
-    b_arrival.await.unwrap();
+    within_hang(b_arrival).await.unwrap();
     release_b.send(()).unwrap();
     within_hang(b).await.unwrap().unwrap();
     assert_eq!(
