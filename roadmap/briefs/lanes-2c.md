@@ -3,41 +3,34 @@
 Builds the third part of #528: rule 2 of `lanes-design.md` (ruling 3:
 "the HEAD becomes the lane's private opening step"; "a failed HEAD does
 not close the lane"). C223 (a route's opening) states it, `Unbuilt`.
-Supersedes #346. 2d is step 2's one wire removal (`bucket_secs`,
-`history_len`, `max_in_flight`, `degraded_endpoints`, the `probe`
-kind), briefed from the tree this step leaves. Threat model:
-`lanes-2a.md`'s. The brief's review and its answer:
-`roadmap/reviews/lanes-2c-brief-29c812016.md`.
+Supersedes #346. 2d, step 2's wire removal, is briefed from the tree
+this step leaves. Threat model:
+`lanes-2a.md`'s.
 
 ## Goal
 
-The dispatcher knows nothing of a route's opening. A job on a route
-not yet opened sends its HEAD and then its GET in its own turn, both
-through the one start step and the one answer path every send takes.
-No answer closes a route: a route is opened or not, and on a lane.
+A job on an unopened route sends its HEAD, then its GET, in its own
+turn, through the one start step and the one answer path. The
+dispatcher knows nothing of opening, and no answer closes a route.
 
 ## Inputs
 
 - `lanes-design.md`, rule 2 and ruling 3; C223; C222 (a send's
   start); C219 (a lane's count); C216 (the ladder); C129 (a block);
-  C87 (a 401's token is dead); C26 (a 429); C190 (a lane's run); C218
-  (the ceiling); C32 (declared route knowledge).
+  C87 (a dead token); C26 (a 429); C190 (a run); C218 (the ceiling);
+  C32 (declared route knowledge).
 - `audits/lanes-2026-12/step-2-readers.md`, table (c), M1, M2, M7,
-  M10 and section 3's Q2, Q6, Q8, Q11: a read of `ad3bc0d13`, so
-  check each row against the tree; its wire rows are 2d's.
-- 2b's build reviews, each raising the HEAD finding decision 2 ends:
-  `git ls-tree --name-only HEAD roadmap/reviews/ | grep lanes-2b- | grep -v -- -brief-`.
+  M10, Q2, Q6, Q8, Q11, read at `ad3bc0d13`: check each row against
+  the tree.
 - CI on 2b's close: `gh run list --commit 35ec4b6b1`.
 
 ## Decisions
 
 1. **The step chooses the HEAD.** A route's opening is limiter state,
    read under the step's lock: at admission the step hands off a HEAD
-   when the route is neither opened this lifetime nor excused by the
-   route table (`NO_PROBE_ROUTES`, the token route), else the GET. A
-   job's GET call loops through `start` until its GET goes, so a
-   second job on a route whose HEAD is out waits for the lane and then
-   meets it opened. The probe kind, `PROBE_PRIORITY`, `ensure_probe`,
+   when the route is neither opened this lifetime nor excused
+   (`NO_PROBE_ROUTES`, the token route), else the GET,
+   looping until the GET goes: a second job meets the route opened. The probe kind, `PROBE_PRIORITY`, `ensure_probe`,
    `probe_pending`, `route_probes`, the `"probe"` scheduling key and
    the dispatcher's arms on `EndpointState` go.
 2. **One answer path.** A HEAD's answer goes where a GET's does: its
@@ -47,10 +40,9 @@ No answer closes a route: a route is opened or not, and on a lane.
    This ends 2b's HEAD finding by construction: a held or failed HEAD
    body keeps the report its headers brought.
 3. **A HEAD's answer, three facts apart.**
-   - *Its lane*, as any send's: a report teaches the lane whatever its
-     status; a 429 closes it (C216); a failed answer joins its run
-     (C190); a block closes per C129; under a live run's ceiling, a
-     429 or a block meets it (C218).
+   - *Its lane*, as any send's: a report teaches whatever its status;
+     a 429 closes (C216); a failure joins the run (C190); a block
+     closes (C129); a 429 or a block meets a ceiling (C218).
    - *Its route*: opened by the record that frees the HEAD's lane, when
      the HEAD was handed off and answered by anything but a block or a
      401, or by nothing. A HEAD never handed off (a halt, a cancel, a
@@ -64,10 +56,10 @@ No answer closes a route: a route is opened or not, and on a lane.
    until a report names a policy. The quote reads `opened` to say a
    HEAD is due, never policy knowledge. `Degraded`, `PROBE_COOLDOWN`,
    `degrade`, `degrade_for`, `probe_failed`, `name_closure` and
-   `forget_degraded` go; a login has nothing to forget.
+   `forget_degraded` go.
 5. **Running includes the HEAD.** The job's row is written running
    before its HEAD; a full window the HEAD reads is waited out
-   running, with no ETA (M7). Rule 5's running at the wire is step 3's.
+   running, with no ETA (M7).
 6. **What closed a route closes nothing.** An off-origin bearer is
    refused before any send and fails its job (C128); a token missing
    for the HEAD fails its job as for a GET; a 3xx on a HEAD is any
@@ -79,11 +71,10 @@ No answer closes a route: a route is opened or not, and on a lane.
    the protocol keeps the `probe` kind so an old queue row parses.
 9. **The oracles, one rule.** A send is a HEAD exactly when its
    account-qualified route is unopened then: not excused, and no HEAD
-   of it this lifetime answered but by a block or a 401. The client
-   harness's `Send` keeps the journal's `block` so
-   `assert_journal_holds` can read it; `assert_wire_contract` says the
-   same; check 11's copies are unchanged. `assert_paced` replays a HEAD
-   as any send, its report at `heard`; its probe branch goes.
+   of it this lifetime answered but by a block or a 401. Both
+   `assert_wire_contract` and `assert_journal_holds` say it, the
+   client harness's `Send` keeping the journal's `block`.
+   `assert_paced` replays a HEAD as any send; its probe branch goes.
 10. **The registry, in the build's first commit.** C20 retires to
     C223. C26 says its 429 is a GET's; C190 that a HEAD's failed answer
     joins the run and fails no job; C128, C130 and C134 say decisions 6's and
@@ -91,17 +82,13 @@ No answer closes a route: a route is opened or not, and on a lane.
 
 ## Accepted, not built
 
-- **A crash between a HEAD's block and its job's failure**: the next
-  lifetime re-queues the running job, and once the closure ends its
-  HEAD is the trial, the wire today's probe gives. A GET's block has
-  the same window now; step 3's crash rule ends both.
-- **A job picked under its route's own key** while another's HEAD
-  teaches a shared lane: sends never overlap (C222), but another job
-  on the lane may start before its row is written (M1).
+- **A crash between a HEAD's block and its job's failure** re-queues
+  the job, its HEAD the closure's trial: today's wire, and a GET's
+  window too. Step 3's crash rule ends both.
+- **A job picked under its route's own key** while a HEAD teaches a
+  shared lane (M1): sends never overlap (C222).
 - **Which send is a closure's trial** is C216's: the first eligible,
   not the job whose HEAD drew the 429.
-- **A HEAD per lifetime per route**, as today; a block or a 401 on it
-  costs one more at the next job.
 - **`ACQ_MOCK_DEGRADED_HEAD`** now opens its route, the first GET
   teaching; its README row says so.
 
@@ -124,30 +111,26 @@ No answer closes a route: a route is opened or not, and on a lane.
 - C223 loses `Unbuilt`, pinned by `c223_` tests; C20 is a retired line;
   the commit says `closes #346`, superseded by ruling 3.
 - The retirement grep prints nothing in production code.
-- At a scripted transport, one job a row: a route's first job sends
-  its HEAD then its GET; a HEAD reporting a full window holds the GET
-  until it frees; a HEAD's 429 closes the lane and the GET goes after
-  it; a block fails the job and the next job sends a HEAD; so does a
-  401, by C87; a 403, a 503 (one with a full report holding the GET),
-  partial headers and no answer each open the route and the GET goes;
-  a bearer that is no header value opens nothing, and the next job
-  sends a HEAD; an excused route sends no HEAD; a HEAD whose body is
-  held or fails after a full report holds another route's GET on that
+- At a scripted transport, a job a row: HEAD then GET; a HEAD's full
+  report holds the GET till it frees; its 429 closes the lane, the GET
+  after; a block fails the job; after a block, a 401 (C87) or a bearer
+  that is no header value, the next job sends a HEAD; a 403, a 503
+  (one with a full report holding the GET), partial headers and no
+  answer open the route; an excused route sends no HEAD; a HEAD body
+  held or failed after a full report holds another route's GET on its
   lane.
 - Two jobs on one route, the HEAD's body held: `HEAD, GET, GET`.
 - At the door: the job is running, with no ETA, through its HEAD's
   wait, and the queue holds no probe row; a quote after a headerless
   HEAD and a headerless GET names no HEAD due.
-- Each regenerated golden's diff is read: the probe rows gone, each
-  later id lower by the rows removed before it, the words of decision
-  3; the commit says which.
+- Each regenerated golden's diff is read (probe rows gone, later ids
+  lower by the rows removed before them); the commit says which.
 - The gate is green; the breakers pass.
 
 ## Not in scope
 
 - The wire's removals and the `probe` kind's: 2d.
-- Rules 5 and 6 (running at the wire, a crash, the stale bearer's
-  retry): step 3.
+- Rules 5 and 6 (a crash, the stale bearer): step 3.
 - A live run: after step 2.
 - A route table of declared limits; the mock's windows (#505).
 
