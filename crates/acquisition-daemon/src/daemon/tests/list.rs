@@ -56,7 +56,7 @@ async fn learned_daemon() -> Arc<Daemon> {
     let clock = Arc::new(ParkingClock::new());
     let (transport, _mock) = crate::transport::mock(&Hold::new(), clock.clone());
     let base = BASE;
-    let (daemon, _log_path) = test_daemon(Boundary::Function, transport, clock);
+    let (daemon, _log_path) = test_daemon(Boundary::Function, transport, clock.clone());
     for route in ["fetch", "fetch@alice"] {
         daemon
             .choke
@@ -69,6 +69,8 @@ async fn learned_daemon() -> Arc<Daemon> {
             )
             .await
             .unwrap();
+        // C222: the next probe waits out the spacing, by the test's hand.
+        clock.advance(crate::ratelimit::SPACING);
     }
     daemon
 }

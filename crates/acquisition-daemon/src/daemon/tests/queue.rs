@@ -2740,8 +2740,8 @@ fn freeze_queue_row(db: &std::path::Path, id: JobId) {
 /// row still says running, as the start left it. Memory is ahead of disk
 /// until the next lifetime, which restores the row as `restore_jobs`
 /// says. Two accounts' `whoami` under a ceiling of one send: the first
-/// refresh is held at the server while the other job waits behind it at
-/// the gate; the waiting job's row alone is frozen; the release lands the
+/// refresh is held at the server while the other job waits behind it on
+/// the token's lane; the waiting job's row alone is frozen; the release lands the
 /// first, the ceiling halts, and the halt turns the other away.
 #[test]
 fn a_job_parked_after_a_failed_queue_write_is_waiting_in_memory_and_running_on_disk() {

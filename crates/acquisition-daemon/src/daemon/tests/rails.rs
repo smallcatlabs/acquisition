@@ -440,6 +440,9 @@ fn c218_a_429_or_a_block_meets_the_ceiling() {
         ];
         script_door(script, ceiling(10)).run(|mut door| async move {
             door.submit("fetch", None).await;
+            // The probe, then the GET the spacing after it (C222).
+            door.settle().await;
+            door.advance(crate::ratelimit::SPACING);
             door.settle().await;
             let rails = rails_status(&mut door).await;
             let halted = rails.halted.unwrap_or_default();

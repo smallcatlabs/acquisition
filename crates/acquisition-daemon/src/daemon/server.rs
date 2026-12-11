@@ -449,7 +449,7 @@ impl Daemon {
             }
             Request::DaemonStatus {} => {
                 let s = self.shared.lock().unwrap();
-                let (in_flight, max_in_flight) = self.choke.actual_send_occupancy();
+                let in_flight = self.choke.in_flight();
                 let (waiting, running) =
                     s.jobs
                         .values()
@@ -470,7 +470,9 @@ impl Daemon {
                     jobs_running: running,
                     policies_known: self.choke.policy_statuses().len(),
                     in_flight,
-                    max_in_flight,
+                    // C222: no cap across lanes; the field goes with step
+                    // 2's wire removals (#528).
+                    max_in_flight: 0,
                     rails: self.rails_status(),
                     keyring: self.keyring_summary(&s),
                     log: self.log_path.clone(),
@@ -486,7 +488,7 @@ impl Daemon {
                 };
                 let now = self.choke.now();
                 let s = self.shared.lock().unwrap();
-                let (in_flight, max_in_flight) = self.choke.actual_send_occupancy();
+                let in_flight = self.choke.in_flight();
                 Response::Dashboard {
                     pid: std::process::id(),
                     version: acquisition_protocol::VERSION.to_string(),
@@ -506,7 +508,9 @@ impl Daemon {
                         }),
                     keyring: self.keyring_summary(&s),
                     in_flight,
-                    max_in_flight,
+                    // C222: no cap across lanes; the field goes with step
+                    // 2's wire removals (#528).
+                    max_in_flight: 0,
                     policies: self.choke.policy_statuses(),
                     policyless_endpoints: self.choke.policyless_endpoints(),
                     degraded_endpoints: self.choke.degraded_endpoints(),

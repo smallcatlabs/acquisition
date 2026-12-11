@@ -792,7 +792,7 @@ printf '%s\n' "$spawns"
 
 # ---- 10. every blocking task the daemon spawns is counted ---------------
 # A door scenario's park hook (C158) moves virtual time only when nothing
-# the scenario started can run: no send in flight (the gate's occupancy)
+# the scenario started can run: no send in flight (the transports' holds)
 # and no blocking task in flight, the count `Daemon::blocking` keeps from
 # before its spawn until a runtime task has observed its completion. A `spawn_blocking` written
 # anywhere else in the daemon runs uncounted, the runtime parks beside
@@ -1141,8 +1141,7 @@ printf '%s\n' "$clock"
 # build the seam's types are that file's own, and the compiler refuses
 # another file that names one, or a function of one, through
 # `crate::ratelimit`. What that file itself does with them is not read
-# here: a send is made there, and the limiter's spec and the gate's
-# tests hold its sends. The crate's name is the one Cargo gives it; a
+# here: a send is made there, and the limiter's spec holds its sends. The crate's name is the one Cargo gives it; a
 # dependency renamed in the daemon's manifest is no slip, and is not read.
 if ! production=$(python3 -I -c "$(tail_reader)
 $(cat <<'PY'

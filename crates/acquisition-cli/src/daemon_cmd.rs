@@ -81,7 +81,7 @@ pub(crate) fn daemon_text(report: &DaemonReport) -> String {
                 jobs_running,
                 policies_known,
                 in_flight,
-                max_in_flight,
+                max_in_flight: _,
                 rails,
                 keyring,
                 log,
@@ -111,7 +111,7 @@ pub(crate) fn daemon_text(report: &DaemonReport) -> String {
                     (None, _) => line!("acqd:   not reported"),
                 }
                 line!(
-                    "connections: {connections}  waiting: {jobs_waiting}  running: {jobs_running}  in flight: {in_flight}/{max_in_flight}  policies learned: {policies_known} since this daemon started"
+                    "connections: {connections}  waiting: {jobs_waiting}  running: {jobs_running}  in flight: {in_flight}  policies learned: {policies_known} since this daemon started"
                 );
                 line!("socket: {}", found.socket());
                 line!("log:    {}", log.as_deref().unwrap_or("not reported"));
@@ -375,7 +375,7 @@ mod tests {
             jobs_running: 0,
             policies_known: 3,
             in_flight: 0,
-            max_in_flight: 2,
+            max_in_flight: 0,
             rails,
             keyring: "ok".into(),
             log: None,

@@ -102,8 +102,9 @@ impl Daemon {
                     None,
                     Some(0),
                     vec![
-                        "declared policyless: paced by the send gate alone; headers, if they \
-                         ever appear, are learned strictly"
+                        "declared policyless: paced only by one send at a time on the route \
+                         and 200 ms between any two starts; headers, if they ever appear, are \
+                         learned strictly"
                             .into(),
                     ],
                 ),

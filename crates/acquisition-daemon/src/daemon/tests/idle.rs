@@ -96,6 +96,7 @@ fn idle_verdict_follows_the_clock_the_connections_and_the_queue() {
         rate: &Value::Null,
         verdict: None,
         headers: &Value::Null,
+        start: daemon.choke.wall(),
         wait: Duration::ZERO,
         session_set: false,
     });

@@ -581,13 +581,41 @@ pub(super) fn state_of(daemon: &Daemon, id: JobId) -> JobState {
     held(daemon, id).expect("a job the daemon issued").0.state
 }
 
+/// Job `id`'s end. On a parking clock (C158) the wait moves the clock to
+/// its next sleeper's deadline once the daemon has been quiet a while
+/// with no send in flight and no blocking task: what a door's park hook
+/// does, read from the yields a component test's runtime gives, so a
+/// send that waits out the spacing (C222, a send's start) or a lane's
+/// count still ends. A send in flight is never cut by it: its deadline
+/// moves only with the scenario's own advances.
 pub(super) async fn wait_terminal(daemon: &Daemon, id: JobId) -> (JobInfo, Outcome) {
+    /// Yields of a quiet daemon before the clock moves: far past what a
+    /// current-thread runtime's ready tasks need to run out.
+    const QUIET: u32 = 256;
+    let clock = daemon.choke.clock();
     tokio::time::timeout(HANG, async {
+        let mut quiet = 0;
         loop {
             if let Some((info, Some(outcome))) = held(daemon, id)
                 && info.state.is_terminal()
             {
                 return (info, outcome);
+            }
+            let parked = clock.parking().filter(|clock| {
+                clock.sleepers() > 0
+                    && daemon.choke.in_flight() == 0
+                    && daemon
+                        .blocking_in_flight
+                        .load(std::sync::atomic::Ordering::SeqCst)
+                        == 0
+            });
+            match parked {
+                Some(clock) if quiet >= QUIET => {
+                    clock.advance_to_next();
+                    quiet = 0;
+                }
+                Some(_) => quiet += 1,
+                None => quiet = 0,
             }
             tokio::task::yield_now().await;
         }
@@ -800,6 +828,7 @@ fn finish_with(
             .first()
             .is_some_and(|header| header["clock"] == "manual");
         assert_wire_contract(&sends);
+        assert_starts(&sends, exact);
         pacing(&sends, exact);
     }
 }
@@ -878,11 +907,11 @@ pub(super) fn closure_ms(asked: u64) -> u64 {
 /// - N24, accounting: a HEAD is never counted; everything else is.
 ///
 /// Not here: "after a 401 the next send is the refresh". The journal
-/// records completed sends in completion order, and the gate is two
-/// wide, so a send admitted beside the rejected one lands after it — as
+/// records completed sends in completion order, and sends on other lanes
+/// overlap, so a send started beside the rejected one lands after it — as
 /// a second 401, or as another account's send. What C87 promises is
-/// about dispatch, not adjacency: no send leaves the gate carrying a
-/// bearer whose rejection has landed. The sequential shape is pinned
+/// about dispatch, not adjacency: no send starts carrying a bearer whose
+/// rejection has landed. The sequential shape is pinned
 /// over the journal by the `rejected_access_token_*` scenarios, the
 /// concurrent shape at the server by
 /// `rejected_access_token_is_not_dispatched_*`.
@@ -911,6 +940,120 @@ fn assert_wire_contract(sends: &[Value]) {
             method != "HEAD",
             "HEADs are not counted and everything else is: {send}"
         );
+    }
+}
+
+/// How late past the instant its wait is explained by a send on a real
+/// clock may start: the scheduler's, never the daemon's (Gate (Windows)
+/// run 41243257231: 2 ms on a send nothing held). A manual clock's
+/// journal is held exactly.
+const PACING_FLOOR: u64 = 50;
+
+/// [`crate::ratelimit::SPACING`] in the journal's milliseconds: the wait
+/// of a send ready within 200 ms of the start before it (C222).
+pub(super) const SPACING_MS: u64 = crate::ratelimit::SPACING.as_millis() as u64;
+
+/// A send line's start and end on the journal's clock, in milliseconds
+/// (`start` and `ts`, C222).
+fn span_of(send: &Value) -> (u64, u64) {
+    let start = journal_ms(
+        send["start"]
+            .as_str()
+            .unwrap_or_else(|| panic!("C222: every send's line carries its start: {send}")),
+    );
+    let end = journal_ms(send["ts"].as_str().expect("ts"));
+    assert!(start <= end, "a send ended before it started: {send}");
+    (start, end)
+}
+
+/// C222 over the journal, on every journal the harness reads: within a
+/// lifetime, no two sends start within [`SPACING`] of each other (a real
+/// clock's millisecond aside: its `ts` and `start` are wall readings),
+/// and no two sends known to count against one lane overlap. A route is
+/// on one lane at any instant, so two of its sends never overlap. Two
+/// routes' sends overlap on a lane only where every instant their
+/// headers may have come puts both routes on it: each route's lane as
+/// the last of its lines that ended by the overlap's start reported it
+/// (a route of its own before any report, and at a HEAD's start, which
+/// is sent only on a route with no policy), and neither send's own
+/// report naming another. So the discovery overlap and the policy
+/// change's one over (C219) pass, and so does a HEAD beside another
+/// route's send (N24): the journal has no instant for a send's headers.
+///
+/// [`SPACING`]: crate::ratelimit::SPACING
+fn assert_starts(sends: &[Value], exact: bool) {
+    use crate::ratelimit::{Policy, SPACING, policy_state_key, split_endpoint_key};
+    let spacing = SPACING.as_millis() as u64 - u64::from(!exact);
+    let mut lifetimes: HashMap<u64, Vec<(u64, u64, &Value)>> = HashMap::new();
+    for send in sends {
+        let (start, end) = span_of(send);
+        let pid = send["pid"].as_u64().unwrap_or_default();
+        lifetimes.entry(pid).or_default().push((start, end, send));
+    }
+    let route_of = |send: &Value| send["route"].as_str().unwrap().to_string();
+    // The lane a line's report names, if its report parsed.
+    let named = |send: &Value| {
+        Policy::from_headers(&rate_of(send))
+            .ok()
+            .map(|policy| policy_state_key(&policy, split_endpoint_key(&route_of(send)).1))
+    };
+    for (pid, mut lines) in lifetimes {
+        lines.sort_by_key(|(start, _, _)| *start);
+        for pair in lines.windows(2) {
+            let ((first, _, a), (next, _, b)) = (pair[0], pair[1]);
+            assert!(
+                next - first >= spacing,
+                "C222: two sends of pid {pid} started {} ms apart: {a} then {b}",
+                next - first
+            );
+        }
+        // A route's lane at `t`: what the last of its lines that ended by
+        // then reported, a HEAD's route its own. `None`: its own.
+        let lane_at = |route: &str, t: u64| -> Option<String> {
+            let mut known = None;
+            let mut ended: Vec<&(u64, u64, &Value)> = lines
+                .iter()
+                .filter(|(_, end, send)| *end <= t && route_of(send) == route)
+                .collect();
+            ended.sort_by_key(|(_, end, _)| *end);
+            for (_, _, send) in ended {
+                let head = send["method"] == "HEAD";
+                let learned = send["status"]
+                    .as_u64()
+                    .is_some_and(|status| (200..300).contains(&status) || status == 429);
+                match named(send) {
+                    Some(key) if !head || learned => known = Some(key),
+                    _ if head => known = None,
+                    _ => {}
+                }
+            }
+            known
+        };
+        for (i, (a_start, a_end, a)) in lines.iter().enumerate() {
+            for (b_start, b_end, b) in &lines[i + 1..] {
+                if b_start >= a_end {
+                    break;
+                }
+                let _ = b_end;
+                let (ra, rb) = (route_of(a), route_of(b));
+                let shared = if ra == rb {
+                    true
+                } else {
+                    let at = (*a_start).max(*b_start);
+                    let lane_of = |route: &str, send: &Value| {
+                        (send["method"] != "HEAD")
+                            .then(|| lane_at(route, at))
+                            .flatten()
+                            .filter(|lane| named(send).is_none_or(|own| own == *lane))
+                    };
+                    matches!((lane_of(&ra, a), lane_of(&rb, b)), (Some(x), Some(y)) if x == y)
+                };
+                assert!(
+                    !shared,
+                    "C222: two sends of pid {pid} on one lane overlapped: {a} and {b}"
+                );
+            }
+        }
     }
 }
 
@@ -1004,22 +1147,69 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
         .collect();
     // Every closure's span, (scope, from, to), for the waits it excuses.
     let mut spans: Vec<(Option<HashSet<String>>, u64, u64)> = Vec::new();
+    // C222, what else holds a send: the spacing since the lifetime's
+    // previous start, and the end of its lane's previous send, a lane
+    // read wide (the route, or any route that ever reported a policy key
+    // it reported in the lifetime), so the bound is never short.
+    let keys: HashMap<(u64, String), HashSet<String>> =
+        sends.iter().fold(HashMap::new(), |mut keys, send| {
+            let route = send["route"].as_str().unwrap().to_string();
+            let pid = send["pid"].as_u64().unwrap_or_default();
+            let entry: &mut HashSet<String> = keys.entry((pid, route.clone())).or_default();
+            if let Ok(policy) = Policy::from_headers(&rate_of(send)) {
+                entry.insert(policy_state_key(&policy, split_endpoint_key(&route).1));
+            }
+            keys
+        });
+    let held_until = |send: &Value| -> u64 {
+        let pid = send["pid"].as_u64().unwrap_or_default();
+        let route = send["route"].as_str().unwrap().to_string();
+        let (start, _) = span_of(send);
+        let mine = &keys[&(pid, route.clone())];
+        sends
+            .iter()
+            .filter(|other| other["pid"].as_u64().unwrap_or_default() == pid)
+            .filter_map(|other| {
+                let (other_start, other_end) = span_of(other);
+                let other_route = other["route"].as_str().unwrap().to_string();
+                let lane = other_route == route || !keys[&(pid, other_route)].is_disjoint(mine);
+                let spaced = (other_start < start).then(|| other_start + SPACING_MS);
+                let freed =
+                    (lane && other_end <= start && other_start < start).then_some(other_end);
+                spaced.max(freed)
+            })
+            .max()
+            .unwrap_or(0)
+    };
+    // A wait within `bound`: exactly on a manual clock, and within the
+    // pacing floor on a real one.
+    let within = |wait: u64, bound: u64| {
+        if exact {
+            wait <= bound
+        } else {
+            wait < bound + PACING_FLOOR
+        }
+    };
     for send in sends {
         let route = send["route"].as_str().unwrap().to_string();
         let wait = send["wait_ms"].as_u64().expect("wait_ms");
         let at = journal_ms(send["ts"].as_str().expect("ts"));
+        let (start, _) = span_of(send);
         let pid = send["pid"].as_u64().unwrap_or_default();
+        // The wait the spacing and its lane's previous send explain, from
+        // its ready instant.
+        let spaced = held_until(send).saturating_sub(start.saturating_sub(wait));
         // The trial of each closure over the route made before this
-        // send's instant.
+        // send's start.
         let trial_of: Vec<usize> = (0..shut.len())
-            .filter(|&k| over(&shut[k], &route) && shut[k].at < at)
+            .filter(|&k| over(&shut[k], &route) && shut[k].at < start)
             .collect();
         for &k in &trial_of {
             assert!(
-                at >= shut[k].at + shut[k].ms,
+                start >= shut[k].at + shut[k].ms,
                 "C216: the trial on {route} of a {:?} closure went {} ms after it closed for {} ms: {send}",
                 shut[k].kind,
-                at - shut[k].at,
+                start - shut[k].at,
                 shut[k].ms
             );
         }
@@ -1043,13 +1233,19 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
             .filter(|ceiling| *ceiling > 0);
         let closed_while_waiting = spans.iter().any(|(scope, from, to)| {
             scope.as_ref().is_none_or(|s| s.contains(&route))
-                && *from <= at
-                && to.saturating_add(wait) >= at
+                && *from <= start
+                && to.saturating_add(wait) >= start
         }) || !trial_of.is_empty();
-        let longest_closure = trial_of.iter().map(|&k| shut[k].ms).max();
+        // A closure's wait: from the send's ready instant to its end, the
+        // ladder keeping its instants in whole seconds of the wall.
+        let ready = start.saturating_sub(wait);
+        let longest_closure = trial_of
+            .iter()
+            .map(|&k| (shut[k].at.div_ceil(1000) * 1000 + shut[k].ms).saturating_sub(ready))
+            .max();
         match (paced_ceiling, longest_closure) {
             (ceiling, Some(closure)) if exact => {
-                let allowed = closure.max(ceiling.unwrap_or(0));
+                let allowed = closure.max(ceiling.unwrap_or(0)).max(spaced);
                 assert!(
                     wait <= allowed,
                     "the trial on {route} waited {wait} ms, past its closure's {closure} ms: {send}"
@@ -1057,21 +1253,17 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
             }
             _ if closed_while_waiting => {}
             (Some(ceiling), _) => assert!(
-                wait <= ceiling,
+                within(wait, ceiling.max(spaced)),
                 "the limiter, told every line before it, lets the next send on {route} \
-                     wait at most {ceiling} ms, and it waited {wait} ms: {send}"
+                     wait at most {ceiling} ms, the spacing and its lane {spaced} ms, and it \
+                     waited {wait} ms: {send}"
             ),
-            // Exact on a manual clock; on a real one, under the pacing
-            // floor (C137: no wall-clock bound a slow machine can miss,
-            // and a wait the limiter asked for is never shorter).
-            _ if exact => assert_eq!(
-                wait, 0,
-                "nothing demanded a hold on {route}, yet the send waited: {send}"
-            ),
+            // Exact on a manual clock; on a real one, within the pacing
+            // floor (C137: no wall-clock bound a slow machine can miss).
             _ => assert!(
-                wait < crate::ratelimit::PACING_FLOOR.as_millis() as u64,
-                "nothing demanded a hold on {route}, yet the send waited past the \
-                 pacing floor: {send}"
+                within(wait, spaced),
+                "nothing but the spacing and its lane held {route} ({spaced} ms), yet the \
+                 send waited {wait} ms: {send}"
             ),
         }
         // The line, told to the lifetime's limiter at its end.
@@ -1092,10 +1284,7 @@ fn assert_pacing_follows_responses(sends: &[Value], exact: bool, on_file: &[OnFi
             (Some(method), Some(status)) if method != "HEAD" => {
                 let _ = lifetime.landed(&route, report, raw, counted, status as u16, ended);
             }
-            _ => {
-                let id = lifetime.hand_off(&route, counted);
-                lifetime.end(id, ended);
-            }
+            _ => lifetime.lost(&route, counted, ended),
         }
         // The policy the limiter's parser accepted from the answer, and
         // nothing from one it refused: the key its state lives under,
@@ -1277,16 +1466,51 @@ fn rate_of(send: &Value) -> http::HeaderMap {
 /// - A lane is the key the limiter keeps a policy's state under: under a
 ///   policy of `Account` rules alone, one per account, so failed answers
 ///   on two accounts are two runs (C190), and five on one close it.
+///
+/// And the starts (C222, a send's start): a line names its `start` where
+/// its exchange took time, and otherwise starts as it ends, a later line
+/// of its lifetime moved on to 200 ms past the one before.
+/// - Two sends on one route that overlap are refused, and so are two
+///   starts 199 ms apart; 200 ms apart is accepted.
+/// - A send that waited what the spacing and its lane's previous send
+///   explain is accepted, and one that waited a millisecond more is not.
 #[test]
 fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
+    let ts_of = |ms: u64| {
+        format!(
+            "2000-01-01T{:02}:{:02}:{:02}.{:03}Z",
+            ms / 3_600_000,
+            ms / 60_000 % 60,
+            ms / 1000 % 60,
+            ms % 1000
+        )
+    };
+    // A journal's lines without a `start` start as they end, each moved
+    // on to the spacing past its lifetime's previous start.
+    let timed = |journal: Vec<Value>| -> Vec<Value> {
+        let epoch = journal_ms(&ts_of(0));
+        let journal_ms = |ts: &str| journal_ms(ts) - epoch;
+        let mut last: HashMap<u64, u64> = HashMap::new();
+        journal
+            .into_iter()
+            .map(|mut line| {
+                let pid = line["pid"].as_u64().unwrap();
+                if line.get("start").is_none() {
+                    let end = journal_ms(line["ts"].as_str().unwrap());
+                    let start = last
+                        .get(&pid)
+                        .map_or(end, |prev| end.max(prev + SPACING_MS));
+                    line["ts"] = json!(ts_of(start));
+                    line["start"] = json!(ts_of(start));
+                }
+                last.insert(pid, journal_ms(line["start"].as_str().unwrap()));
+                line
+            })
+            .collect()
+    };
     let line = |at_s: u64, route: &str, status: Option<u16>, extra: Value| {
         let mut line = json!({
-            "ts": format!(
-                "2000-01-01T{:02}:{:02}:{:02}.000Z",
-                at_s / 3600,
-                at_s / 60 % 60,
-                at_s % 60
-            ),
+            "ts": ts_of(at_s * 1000),
             "pid": 1,
             "method": "GET",
             "route": route,
@@ -1476,20 +1700,69 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
                 "x-rate-limit-account-state": format!("{hits}:10:0"),
             })
         };
+        // `a` out from 0 to 500 ms, `b` from 200 to 400 ms.
         let mut journal = vec![
-            line(0, "a", Some(200), json!({ "rate": shared("2") })),
-            line(0, "b", Some(200), json!({ "rate": shared("1") })),
+            line(
+                0,
+                "a",
+                Some(200),
+                json!({ "rate": shared("2"), "start": ts_of(0), "ts": ts_of(500) }),
+            ),
             line(
                 0,
                 "b",
                 Some(200),
-                json!({ "rate": shared("2"), "wait_ms": waited }),
+                json!({ "rate": shared("1"), "start": ts_of(200), "ts": ts_of(400) }),
+            ),
+            line(
+                0,
+                "b",
+                Some(200),
+                json!({
+                    "rate": shared("2"),
+                    "wait_ms": waited,
+                    "start": ts_of(500 + waited),
+                    "ts": ts_of(500 + waited),
+                }),
             ),
         ];
         if let Some(then) = then {
-            journal.push(line(0, "a", Some(200), json!({ "wait_ms": then })));
+            journal.push(line(
+                0,
+                "a",
+                Some(200),
+                json!({
+                    "wait_ms": then,
+                    "start": ts_of(500 + waited + then),
+                    "ts": ts_of(500 + waited + then),
+                }),
+            ));
         }
         journal
+    };
+    // C222: two sends `apart` ms apart, the first out `out` ms, on `a` and
+    // then `second`; the second waited `waited` ms from its ready instant
+    // at the first's start.
+    let started = |apart: u64, out: u64, second: &str, waited: u64| {
+        vec![
+            line(
+                0,
+                "a",
+                Some(200),
+                json!({ "rate": policy("60"), "start": ts_of(0), "ts": ts_of(out) }),
+            ),
+            line(
+                0,
+                second,
+                Some(200),
+                json!({
+                    "rate": policy("60"),
+                    "start": ts_of(apart),
+                    "ts": ts_of(apart),
+                    "wait_ms": waited,
+                }),
+            ),
+        ]
     };
     // A 2xx with no rate-limit header at all on the declared policyless
     // route, and the next send there `waited` ms.
@@ -1505,6 +1778,38 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
         ]
     };
     let rows: Vec<(&str, Vec<Value>, bool)> = vec![
+        ("two starts 200 ms apart", started(200, 0, "b", 0), true),
+        ("two starts 199 ms apart", started(199, 0, "b", 0), false),
+        (
+            "two sends on one route that overlap",
+            started(300, 400, "a", 0),
+            false,
+        ),
+        (
+            "a send on another route beside one out",
+            started(300, 400, "b", 0),
+            true,
+        ),
+        (
+            "a send that waited out the spacing",
+            started(200, 0, "b", 200),
+            true,
+        ),
+        (
+            "a send that waited past the spacing",
+            started(201, 0, "b", 201),
+            false,
+        ),
+        (
+            "a send that waited for its route's previous send to end",
+            started(400, 400, "a", 400),
+            true,
+        ),
+        (
+            "a send that waited past its route's previous send",
+            started(401, 400, "a", 401),
+            false,
+        ),
         (
             "a reported full window holds the next send a period and the margin",
             reported_full(full),
@@ -1628,8 +1933,11 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
     let misread: Vec<String> = rows
         .into_iter()
         .filter_map(|(case, journal, accepts)| {
-            let read =
-                std::panic::catch_unwind(|| assert_pacing_follows_responses(&journal, true, &[]));
+            let journal = timed(journal);
+            let read = std::panic::catch_unwind(|| {
+                assert_starts(&journal, true);
+                assert_pacing_follows_responses(&journal, true, &[]);
+            });
             (read.is_ok() != accepts).then(|| {
                 let verb = if accepts { "refused" } else { "accepted" };
                 format!("{verb}: {case}")

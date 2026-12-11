@@ -200,7 +200,7 @@ ceiling:*) echo "halted as planned: $HALTED" ;;
     exit 1 ;;
 esac
 [ -n "$PARENT" ] || { echo "never saw the refresh parent in acq jobs" >&2; exit 1; }
-sleep 2 # let an already-dispatched send land (the gate admits two)
+sleep 2 # let a send already started land (one per lane may be out)
 
 # The client leaves; its jobs stay (C27).
 { kill "$REFRESH_PID" && wait "$REFRESH_PID"; } 2>/dev/null || true

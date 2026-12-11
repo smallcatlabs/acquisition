@@ -1,5 +1,5 @@
-# cargo-mutants over the rate-limit choke point, the limiter, the policy
-# parse and the send gate: invariants 1 and 2 broken by machine, as
+# cargo-mutants over the rate-limit choke point, the limiter and its
+# step, and the policy parse: invariants 1 and 2 broken by machine, as
 # TESTING-NOTES.md breaks them by hand; and over the code of
 # invariants 3 to 5: the rails (a block's verdict, `rails.rs`), the
 # ladder (a block's closure, persisted, and its one trial, `ladder.rs`),
@@ -10,10 +10,10 @@
 # both run the same set. A run is hours, never the gate's.
 #
 # Each mutant is judged by the daemon package's own tests, the lowest crate
-# that holds the limiter and the gate (C122, a behaviour pinned once at the
+# that holds the limiter and the choke point (C122, a behaviour pinned once at the
 # lowest crate that holds it). A mutant those tests miss is pinned there as
 # a test, or listed below with its reason or issue. A mutant that hangs the
-# suite (a gate that never grants) is reported as a timeout, and counts as
+# suite (a step that never starts a send) is reported as a timeout, and counts as
 # caught.
 #
 # The production transport (C161, its own crate) is examined
@@ -26,7 +26,6 @@
 examine_globs = [
     "crates/acquisition-daemon/src/ratelimit.rs",
     "crates/acquisition-daemon/src/ratelimit/*.rs",
-    "crates/acquisition-daemon/src/gate.rs",
     "crates/acquisition-transport/src/lib.rs",
     "crates/acquisition-daemon/src/rails.rs",
     "crates/acquisition-daemon/src/ladder.rs",
@@ -56,13 +55,13 @@ test_tool = "nextest"
 exclude_re = [
     # Reads at the instant a cooldown ends: the degraded list says "still"
     # for that one instant and writes nothing; the next read says "ended".
-    'limiter\.rs:781:73: replace > with >= in Limiter::degraded_endpoints$',
+    'limiter\.rs:849:73: replace > with >= in Limiter::degraded_endpoints$',
     # A HEAD's body that fails to transfer: both arms fail the probe and
     # differ only in the degraded reason's words, and a HEAD response
     # carries no body for the client to fail on.
-    'choke\.rs:819:41: replace match guard status\.is_success\(\) with (true|false) in ChokePoint::head$',
+    'choke\.rs:815:41: replace match guard status\.is_success\(\) with (true|false) in ChokePoint::head$',
     # A send that carries a token a refresh installed while it waited:
     # the comparison decides only whether a log line says so, and the log
     # is diagnostic, read by no frontend.
-    'kinds\.rs:155:20: replace != with == in <impl Bearer for SessionBearer<._>>::token$',
+    'kinds\.rs:156:20: replace != with == in <impl Bearer for SessionBearer<._>>::token$',
 ]

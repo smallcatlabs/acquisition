@@ -228,7 +228,7 @@ fn token_rows() -> Vec<Row> {
             ],
             refresh_failed: None,
             halted: None,
-            journal: vec![post(503, false, 0), post(200, true, 0)],
+            journal: vec![post(503, false, 0), post(200, true, SPACING_MS)],
             journal_errors: vec![],
             grants: vec!["rt-old", "rt-old"],
             saves: vec!["rt-rotated"],
@@ -402,7 +402,7 @@ fn token_rows() -> Vec<Row> {
             ],
             refresh_failed: None,
             halted: None,
-            journal: vec![post(200, true, 0), post(200, true, 0)],
+            journal: vec![post(200, true, 0), post(200, true, SPACING_MS)],
             journal_errors: vec![],
             grants: vec!["rt-old", "rt-old"],
             saves: vec!["rt-rotated"],
@@ -778,8 +778,9 @@ fn c144_a_refresh_that_renames_clears_the_old_names_entry() {
 /// submitted, as every job of the account is, under its id. The league
 /// route asks nothing before its first send, so a key that followed the
 /// name would send the second job at once, into the wait. The journal is
-/// the oracle: the rename's `POST` stands at the 429's own instant (the
-/// scenario holds the clock through it), no `GET` follows the 429 before
+/// the oracle: the rename's `POST` stands the spacing after the 429's
+/// own instant (the scenario holds the clock through it but for that
+/// spacing, C222), no `GET` follows the 429 before
 /// the clock has passed the wait, and the 429's line and each later
 /// `GET`'s carry one route key, the account's id in it.
 #[test]
@@ -804,6 +805,10 @@ fn c211_a_wait_on_the_league_route_outlives_a_rename() {
     landing_door(script, &store, &store_dir).run(|mut door| async move {
         let hold = door.hold_clock();
         let first = door.submit("leagues", Some("u-1")).await;
+        // the refresh went; the GET waits the spacing after it (C222),
+        // which passes by the scenario's hand
+        door.quiet().await;
+        door.advance(crate::ratelimit::SPACING);
         // the 429 landed: the job waits again behind the route's hold
         door.await_job(first, |job| job.retries == 1).await;
         // the access token is spent: the check refreshes, and the answer
@@ -814,6 +819,8 @@ fn c211_a_wait_on_the_league_route_outlives_a_rename() {
             session.access_token = None;
             session.access_expires_at = None;
         }
+        // the spacing after the 429's start passes the same way
+        door.advance(crate::ratelimit::SPACING);
         assert_eq!(check(&mut door).await, "New#2");
         let second = door.submit("leagues", Some("u-1")).await;
         // the clock moves: the hold ends, and both jobs go
@@ -839,8 +846,8 @@ fn c211_a_wait_on_the_league_route_outlives_a_rename() {
         assert_eq!(limited["status"], 429, "{limited}");
         assert_eq!(
             at(rename),
-            at(limited),
-            "the rename landed inside the wait: {journal:?}"
+            at(limited) + SPACING_MS,
+            "the rename landed inside the wait, the spacing after: {journal:?}"
         );
         let key = limited["route"].as_str().expect("a journaled route");
         let (_, account) = crate::ratelimit::split_endpoint_key(key);
@@ -914,8 +921,10 @@ fn c211_a_route_closed_before_a_rename_is_closed_after_it_and_after_a_restart() 
             door.settle().await;
             assert_eq!(closed_routes(&mut door).await, [KEY]);
 
-            // the rename, and a job after it, while the clock stands
+            // the rename, and a job after it, while the clock stands but
+            // for the spacing after the last start (C222)
             let hold = door.hold_clock();
+            door.advance(crate::ratelimit::SPACING);
             {
                 let mut s = door.daemon().shared.lock().unwrap();
                 let session = s.auth.find_mut("u-1").unwrap();

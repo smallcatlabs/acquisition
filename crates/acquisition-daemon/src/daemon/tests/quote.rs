@@ -141,8 +141,10 @@ fn quote_projects_per_scope_reserves_nothing_and_names_what_it_cannot_see() {
 
         // C216: once the closure has run, its trial on the wire, the quote
         // gives no time: nothing says when the trial is answered nor
-        // whether its answer reopens the route.
-        door.advance(crate::ladder::FLOOR);
+        // whether its answer reopens the route. The closure stands to a
+        // whole second of the wall, and the sends before it start the
+        // spacing apart (C222): a second more passes it.
+        door.advance(crate::ladder::FLOOR + Duration::from_secs(1));
         let crate::ladder::Admit::Go(trial) = door.daemon().choke.ladder().admit("fetch") else {
             panic!("the closure's trial is due")
         };

@@ -84,7 +84,7 @@ fn turned_away<T>(
 }
 
 /// How a GET authenticates (C87): through the account's session, whose
-/// token is read after gate admission and told of a 401; through a
+/// token is read before the send's step and told of a 401; through a
 /// login's staged tokens, which no session holds yet (a 401 fails the
 /// login whole, C50); or not at all (the mock's fake data endpoint).
 enum Auth {
@@ -102,12 +102,13 @@ enum Auth {
 const SUPERSEDED_LOGIN_WORDS: &str = "this profile fetch was a login's, and a newer login took \
 its place before it was sent, so nothing is sent for it";
 
-/// C87 — the session's token, as the choke point reads it after admission.
+/// C87 — the session's token, as the choke point reads it before each try
+/// at the send's step.
 /// `expected` is the token the job learned before it waited; what goes out
 /// is whatever the session holds *now*: the same token, or the one a
 /// refresh installed meanwhile, or nothing — the token was rejected while
 /// this send waited, and the send does not go out. A rejection reaches
-/// the session through `rejected`, under the rejecting send's permit.
+/// the session through `rejected`, before the rejecting send ends.
 pub(super) struct SessionBearer<'a> {
     daemon: &'a Daemon,
     /// The job's account, as its token was taken under
@@ -870,8 +871,8 @@ impl Daemon {
                     let cleared_for = cleared.map(|(username, _)| username);
                     match probed {
                         // C87: the token this probe was to carry was rejected
-                        // while it waited for the exclusive permit. Refresh
-                        // outside it and try admission once more.
+                        // while it waited for its start. Refresh and try
+                        // once more.
                         Err(ProbeError::StaleBearer) if !retried => {
                             retried = true;
                             match self.valid_access_token(account, false, Some(id)).await {
@@ -990,7 +991,7 @@ impl Daemon {
         ready: Instant,
     ) -> Result<(Value, Value), ApiError> {
         let mut retried = false;
-        // C25: a cancel reaches the send until the gate admits it.
+        // C25: a cancel reaches the send until its step starts it.
         let wanted = || !self.cancel_asked(id);
         loop {
             let (sent, cleared_for) = match &auth {
@@ -1016,8 +1017,8 @@ impl Daemon {
             };
             let response = match sent {
                 // C87: the token this send was to carry was rejected while
-                // it waited at the gate. The permit is released; refresh
-                // outside it and try admission once more.
+                // it waited for its start. Nothing was sent; refresh and
+                // try once more.
                 Err(SendError::StaleBearer) if !retried => {
                     retried = true;
                     match self.valid_access_token(account, false, Some(id)).await {

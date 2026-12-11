@@ -237,8 +237,8 @@ impl Daemon {
 
     /// A 401 landed on a send that carried `token` (C87): the session
     /// forgets it and the log says so. Reached from the choke point through
-    /// `Bearer::rejected`, while the rejecting send still holds its permit,
-    /// so every send admitted after it reads the cleared session. The job
+    /// `Bearer::rejected`, before the rejecting send ends, so a send its
+    /// lane held reads the cleared session at its next try. The job
     /// that met the 401 fails as it did; the next send for that account is
     /// the refresh (`TESTING-NOTES.md`, the C87 scenarios). Returns the
     /// key of the session whose token was cleared (its account's id,

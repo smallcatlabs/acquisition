@@ -15,7 +15,7 @@ $ acq daemon status
 daemon <version> (contract <contract>) pid <pid>, up 61s, provider mock, idle exit after 30s
 world:  <scratch>/store
 acqd:   <acqd> (sha256 <sha256>) — this client's sibling, the file a job command would start
-connections: 1  waiting: 0  running: 0  in flight: 0/2  policies learned: 0 since this daemon started
+connections: 1  waiting: 0  running: 0  in flight: 0  policies learned: 0 since this daemon started
 socket: <socket>
 log:    <scratch>/logs/<world>/mock/daemon.log
 rails:  sends 0 since this daemon started · journal off

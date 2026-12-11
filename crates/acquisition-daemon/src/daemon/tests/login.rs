@@ -782,7 +782,7 @@ fn a_login_is_refused_under_a_closure_and_goes_as_its_trial_after_it() {
 
 /// C25, the login arm: a flow a newer login superseded sends nothing.
 /// Its callback still lands (the browser was already sent), but its code
-/// exchange is turned away before the gate admits it: no POST reaches
+/// exchange is turned away before its start: no POST reaches
 /// the wire, the newer flow stays pending, and the journal agrees. The
 /// account server records any POST that reaches it and holds none (its
 /// hold matches no request); the stale end notifies nothing, so the
@@ -1979,14 +1979,18 @@ fn a_logins_landing_saves_the_access_token_beside_the_refresh_token() {
             Some("at-Alice#1")
         );
         assert_eq!(entry.refresh_token, "rt-Alice#1");
-        let wall_seconds = wall
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap()
-            .as_secs();
         let reported = landed
             .access_expires_in_seconds
             .expect("the session's expiry is reported");
-        assert_eq!(entry.access_expires_at, Some(wall_seconds + reported));
+        // The whole seconds from the wall to the saved expiry: the wall
+        // stands the spacing past the exchange (C222), so it falls inside
+        // a second.
+        let saved = entry.access_expires_at.expect("the expiry is saved");
+        let left = (SystemTime::UNIX_EPOCH + Duration::from_secs(saved))
+            .duration_since(wall)
+            .unwrap()
+            .as_secs();
+        assert_eq!(left, reported);
         door.finish().await;
     });
 }

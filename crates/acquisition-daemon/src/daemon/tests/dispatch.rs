@@ -417,8 +417,9 @@ fn a_head_429_that_fails_setup_closes_its_lane_to_the_next_probe() {
             assert_eq!(fetch_payload_marker(&outcome), "after", "{name}");
             assert_eq!(
                 journal_waits(&door),
-                [0, hold, 0],
-                "{name}: the next probe waits out the closure, and goes as its trial"
+                [0, hold, SPACING_MS],
+                "{name}: the next probe waits out the closure, and goes as its trial, \
+                 its GET the spacing after it"
             );
             door.finish().await;
         });
@@ -551,8 +552,9 @@ fn a_blocked_probe_is_no_probe_failure() {
             assert_eq!(info.state, JobState::Done, "{name}");
             assert_eq!(
                 journal_waits(&door),
-                [0, closure_ms(asked), 0],
-                "{name}: the fresh probe waits out the closure, and only it"
+                [0, closure_ms(asked), SPACING_MS],
+                "{name}: the fresh probe waits out the closure, and only it; its GET \
+                 the spacing"
             );
             door.finish().await;
         });
@@ -659,7 +661,7 @@ fn c217_a_start_over_a_trial_out_sends_nothing_until_the_closure_has_run_again()
         let id = door.submit("fetch", None).await;
         let (info, outcome) = door.await_terminal(id).await;
         assert_eq!(info.state, JobState::Done, "{outcome:?}");
-        assert_eq!(journal_waits(&door), [120_000, 0]);
+        assert_eq!(journal_waits(&door), [120_000, SPACING_MS]);
         let logged = logged(&mut door).await;
         assert!(
             logged
@@ -695,7 +697,7 @@ fn c217_over_a_file_that_cannot_be_read_the_daemon_logs_and_sends() {
         let id = door.submit("fetch", None).await;
         let (info, outcome) = door.await_terminal(id).await;
         assert_eq!(info.state, JobState::Done, "{outcome:?}");
-        assert_eq!(journal_waits(&door), [0, 0]);
+        assert_eq!(journal_waits(&door), [0, SPACING_MS]);
         let logged = logged(&mut door).await;
         assert!(
             logged
@@ -741,7 +743,9 @@ fn c217_a_trial_whose_write_fails_starts_no_transport() {
             journal_projection(&door.journal()),
             [
                 probe_sent(),
-                json!(["GET", "/fetch", status, false, true, 0, shape, true]),
+                json!([
+                    "GET", "/fetch", status, false, true, SPACING_MS, shape, true
+                ]),
             ],
             "no trial reached the wire"
         );
@@ -815,11 +819,11 @@ async fn outcome_of(door: &mut Door, id: JobId) -> Outcome {
 /// the token route. `other` refreshes once, so the route's policy is
 /// learned; the clock moves past the token that refresh installed, so
 /// `other`'s second job refreshes again, and that POST is held on the
-/// wire, holding the route's one permit; `test-user`'s job, already
-/// running, owns its own refresh flight and waits behind it at the gate
-/// (the runtime quiet under the held send). The job is cancelled and the
-/// POST released: the job's refresh is turned away once the gate admits
-/// it, nothing is sent for it, and it concludes cancelled. The next job
+/// wire, holding the token's lane (C222, a send's start); `test-user`'s
+/// job, already running, owns its own refresh flight and waits for the
+/// lane (the runtime quiet under the held send). The job is cancelled and
+/// the POST released: the job's refresh is turned away at its next try at
+/// its start, nothing is sent for it, and it concludes cancelled. The next job
 /// for the same account refreshes and goes out.
 #[test]
 fn a_cancel_reaches_a_job_waiting_on_the_token_route() {
@@ -837,6 +841,9 @@ fn a_cancel_reaches_a_job_waiting_on_the_token_route() {
             .await
             .expect("other's second refresh reached the server")
             .unwrap();
+        // The clock stands still under the held POST: the spacing a
+        // send beside it waits (C222) passes by the scenario's hand.
+        door.advance(crate::ratelimit::SPACING);
         let parked = door.submit("profile", Some(TEST_ID)).await;
         door.await_job(parked, |job| job.state == JobState::Running)
             .await;
@@ -962,6 +969,9 @@ fn a_cancel_of_one_job_on_a_shared_refresh_keeps_it_for_the_other() {
                 .await
                 .expect("other's refresh reached the server")
                 .unwrap();
+            // The clock stands still under the held POST: the spacing a
+            // send beside it waits (C222) passes by the scenario's hand.
+            door.advance(crate::ratelimit::SPACING);
             let owner = door.submit("profile", Some(TEST_ID)).await;
             door.await_job(owner, |job| job.state == JobState::Running)
                 .await;
@@ -1573,6 +1583,12 @@ fn c130_redirect() -> ScriptedResponse {
     redirect
 }
 
+/// C216 at the ladder, which keeps a closure's instants in whole seconds
+/// of the wall: a closure made the spacing into a second, as a GET's
+/// answer is the spacing after its probe (C222), stands to that second's
+/// end before its length.
+const ROUNDED: u64 = 1000 - SPACING_MS;
+
 /// The probe every `/fetch` row's first use sends, landed at once.
 fn probe_sent() -> Value {
     json!(["HEAD", "/fetch", 204, true, false, 0, null, null])
@@ -1603,8 +1619,17 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", 429, false, true, 0, "unclassified", false]),
-                json!(["GET", "/fetch", 200, true, true, hold, null, null]),
+                json!([
+                    "GET",
+                    "/fetch",
+                    429,
+                    false,
+                    true,
+                    SPACING_MS,
+                    "unclassified",
+                    false
+                ]),
+                json!(["GET", "/fetch", 200, true, true, hold + ROUNDED, null, null]),
             ],
             ..Row::default()
         },
@@ -1629,14 +1654,23 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", 429, false, true, 0, "unclassified", false]),
                 json!([
                     "GET",
                     "/fetch",
                     429,
                     false,
                     true,
-                    hold,
+                    SPACING_MS,
+                    "unclassified",
+                    false
+                ]),
+                json!([
+                    "GET",
+                    "/fetch",
+                    429,
+                    false,
+                    true,
+                    hold + ROUNDED,
                     "unclassified",
                     false
                 ]),
@@ -1666,14 +1700,23 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", 429, false, true, 0, "unclassified", false]),
                 json!([
                     "GET",
                     "/fetch",
                     429,
                     false,
                     true,
-                    hold,
+                    SPACING_MS,
+                    "unclassified",
+                    false
+                ]),
+                json!([
+                    "GET",
+                    "/fetch",
+                    429,
+                    false,
+                    true,
+                    hold + ROUNDED,
                     "unclassified",
                     false
                 ]),
@@ -1688,7 +1731,7 @@ fn wire_rows() -> Vec<Row> {
                     false
                 ]),
             ],
-            virtual_at_most: Some(Duration::from_millis(3 * hold)),
+            virtual_at_most: Some(Duration::from_millis(3 * hold + SPACING_MS + ROUNDED)),
             ..Row::default()
         },
         // C26: a re-queued job keeps its place; two queued together land
@@ -1716,9 +1759,18 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", 429, false, true, 0, "unclassified", false]),
-                json!(["GET", "/fetch", 200, true, true, hold, null, null]),
-                json!(["GET", "/fetch", 200, true, true, 0, null, null]),
+                json!([
+                    "GET",
+                    "/fetch",
+                    429,
+                    false,
+                    true,
+                    SPACING_MS,
+                    "unclassified",
+                    false
+                ]),
+                json!(["GET", "/fetch", 200, true, true, hold + ROUNDED, null, null]),
+                json!(["GET", "/fetch", 200, true, true, SPACING_MS, null, null]),
             ],
             ..Row::default()
         },
@@ -1783,8 +1835,17 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", 429, false, true, 0, "unclassified", false]),
-                json!(["GET", "/fetch", 200, true, true, hold, null, null]),
+                json!([
+                    "GET",
+                    "/fetch",
+                    429,
+                    false,
+                    true,
+                    SPACING_MS,
+                    "unclassified",
+                    false
+                ]),
+                json!(["GET", "/fetch", 200, true, true, hold + ROUNDED, null, null]),
             ],
             ..Row::default()
         });
@@ -1825,8 +1886,17 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", 429, false, true, 0, "unclassified", false]),
-                json!(["GET", "/fetch", 200, true, true, held, null, null]),
+                json!([
+                    "GET",
+                    "/fetch",
+                    429,
+                    false,
+                    true,
+                    SPACING_MS,
+                    "unclassified",
+                    false
+                ]),
+                json!(["GET", "/fetch", 200, true, true, held + ROUNDED, null, null]),
             ],
             ..Row::default()
         });
@@ -1876,8 +1946,9 @@ fn wire_rows() -> Vec<Row> {
     // the words of the closure its answer made over every route, which is
     // no halt; it admits no further send on any route (a second account's
     // job, whose session would need a refresh first and whose route
-    // needs no probe, submitted only after the block landed, since the
-    // gate is two wide, stays waiting with nothing on the wire for it,
+    // needs no probe, submitted only after the block landed, since a
+    // send on another lane could start beside it, stays waiting with
+    // nothing on the wire for it,
     // and nothing is made for it); and the closure is on file, so a later
     // daemon reads it and sends nothing either. No fragment of the page
     // reaches the job's failure or the log, and no header the response
@@ -1934,7 +2005,9 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", status, false, true, 0, shape, true]),
+                json!([
+                    "GET", "/fetch", status, false, true, SPACING_MS, shape, true
+                ]),
             ],
             forbids,
             ..Row::default()
@@ -1960,7 +2033,7 @@ fn wire_rows() -> Vec<Row> {
                 200,
                 true,
                 true,
-                closure_ms(30),
+                closure_ms(30) + ROUNDED,
                 null,
                 null
             ]));
@@ -2026,8 +2099,10 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", status, false, true, 0, shape, false]),
-                json!(["GET", "/fetch", 200, true, true, 0, null, null]),
+                json!([
+                    "GET", "/fetch", status, false, true, SPACING_MS, shape, false
+                ]),
+                json!(["GET", "/fetch", 200, true, true, SPACING_MS, null, null]),
             ],
             forbids: vec![
                 forbid("Ray ID", &[Surface::JobErrors, Surface::DashboardErrors]),
@@ -2080,8 +2155,10 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", status, false, true, 0, shape, false]),
-                json!(["GET", "/fetch", 200, true, true, 0, null, null]),
+                json!([
+                    "GET", "/fetch", status, false, true, SPACING_MS, shape, false
+                ]),
+                json!(["GET", "/fetch", 200, true, true, SPACING_MS, null, null]),
             ],
             ..Row::default()
         });
@@ -2170,8 +2247,10 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", status, false, true, 0, shape, false]),
-                json!(["GET", "/fetch", 200, true, true, 0, null, null]),
+                json!([
+                    "GET", "/fetch", status, false, true, SPACING_MS, shape, false
+                ]),
+                json!(["GET", "/fetch", 200, true, true, SPACING_MS, null, null]),
             ],
             ..Row::default()
         });
@@ -2196,7 +2275,16 @@ fn wire_rows() -> Vec<Row> {
         ],
         journal: vec![
             probe_sent(),
-            json!(["GET", "/fetch", 302, false, true, 0, "unclassified", false]),
+            json!([
+                "GET",
+                "/fetch",
+                302,
+                false,
+                true,
+                SPACING_MS,
+                "unclassified",
+                false
+            ]),
         ],
         forbids: vec![forbid(
             C130_SENTINEL,
@@ -2251,7 +2339,9 @@ fn wire_rows() -> Vec<Row> {
         ],
         journal: vec![
             probe_sent(),
-            json!(["GET", "/fetch", 503, false, true, 0, "origin", false]),
+            json!([
+                "GET", "/fetch", 503, false, true, SPACING_MS, "origin", false
+            ]),
             json!(["GET", "/fetch", 200, true, true, 10_100, null, null]),
         ],
         ..Row::default()
@@ -2301,10 +2391,10 @@ fn wire_rows() -> Vec<Row> {
         ],
         journal: vec![
             probe_sent(),
-            json!(["GET", "/fetch", null, false, true, 0, null, null]),
+            json!(["GET", "/fetch", null, false, true, SPACING_MS, null, null]),
             json!(["GET", "/fetch", 200, true, true, 10_100, null, null]),
         ],
-        virtual_at_most: Some(REQUEST_TIMEOUT + Duration::from_millis(10_100)),
+        virtual_at_most: Some(REQUEST_TIMEOUT + Duration::from_millis(10_100 + SPACING_MS)),
         ..Row::default()
     });
     // C161: one instant for the whole exchange, no fresh budget for the
@@ -2331,9 +2421,9 @@ fn wire_rows() -> Vec<Row> {
         ],
         journal: vec![
             probe_sent(),
-            json!(["GET", "/fetch", 200, false, true, 0, null, null]),
+            json!(["GET", "/fetch", 200, false, true, SPACING_MS, null, null]),
         ],
-        virtual_at_most: Some(REQUEST_TIMEOUT),
+        virtual_at_most: Some(REQUEST_TIMEOUT + crate::ratelimit::SPACING),
         ..Row::default()
     });
     // C26: a 403 or a 503 is never retried and never waited on (invariant
@@ -2381,7 +2471,9 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", status, false, true, 0, shape, false]),
+                json!([
+                    "GET", "/fetch", status, false, true, SPACING_MS, shape, false
+                ]),
             ],
             ..Row::default()
         });
@@ -2426,8 +2518,8 @@ fn wire_rows() -> Vec<Row> {
         ],
         journal: vec![
             probe_sent(),
-            json!(["GET", "/fetch", 200, true, true, 0, null, null]),
-            json!(["GET", "/fetch", 200, true, true, 0, null, null]),
+            json!(["GET", "/fetch", 200, true, true, SPACING_MS, null, null]),
+            json!(["GET", "/fetch", 200, true, true, SPACING_MS, null, null]),
         ],
         ..Row::default()
     });
@@ -2505,7 +2597,7 @@ fn wire_rows() -> Vec<Row> {
         ],
         journal: vec![
             probe_sent(),
-            json!(["GET", "/fetch", 200, false, true, 0, null, null]),
+            json!(["GET", "/fetch", 200, false, true, SPACING_MS, null, null]),
         ],
         ..Row::default()
     });
@@ -2533,7 +2625,7 @@ fn wire_rows() -> Vec<Row> {
         ],
         journal: vec![
             probe_sent(),
-            json!(["GET", "/fetch", 500, false, true, 0, "unclassified", false]),
+            json!(["GET", "/fetch", 500, false, true, SPACING_MS, "unclassified", false]),
         ],
         ..Row::default()
     });
@@ -2555,7 +2647,7 @@ fn wire_rows() -> Vec<Row> {
         ],
         journal: vec![
             probe_sent(),
-            json!(["GET", "/fetch", 200, true, true, 0, null, null]),
+            json!(["GET", "/fetch", 200, true, true, SPACING_MS, null, null]),
         ],
         ..Row::default()
     });
@@ -2578,7 +2670,7 @@ fn wire_rows() -> Vec<Row> {
         jobs: vec![Job::fetch(Done).marker("kept"), Job::probe(Done)],
         journal: vec![
             probe_sent(),
-            json!(["GET", "/fetch", 200, false, true, 0, null, null]),
+            json!(["GET", "/fetch", 200, false, true, SPACING_MS, null, null]),
         ],
         ..Row::default()
     });
@@ -2628,7 +2720,7 @@ fn wire_rows() -> Vec<Row> {
         five
     };
     let five_sent: Vec<Value> = std::iter::once(probe_sent())
-        .chain((0..5).map(|_| sent(400, 0)))
+        .chain((0..5).map(|_| sent(400, SPACING_MS)))
         .collect();
     let five_failed = || {
         let mut jobs: Vec<Job> = (0..4).map(|_| failed()).collect();
@@ -2669,8 +2761,8 @@ fn wire_rows() -> Vec<Row> {
             Step::Await(vec![(5, Done), (6, Done)]),
             Step::Closed(vec![]),
             Step::Logged(vec![
-                "CLOSED at 2000-01-01T00:00:00.000Z: fetch closed for 60 s after 5 sends in a row failed (answered as failed, or not at all)",
-                "REOPENED at 2000-01-01T00:01:00.000Z: fetch, its trial answered 200; list the league again",
+                "CLOSED at 2000-01-01T00:00:01.000Z: fetch closed for 60 s after 5 sends in a row failed (answered as failed, or not at all)",
+                "REOPENED at 2000-01-01T00:01:01.000Z: fetch, its trial answered 200; list the league again",
             ]),
         ],
         jobs: [
@@ -2678,7 +2770,7 @@ fn wire_rows() -> Vec<Row> {
             vec![Job::fetch(Done), Job::fetch(Done), Job::probe(Done)],
         ]
         .into_iter().flatten().collect(),
-        journal: [five_sent.clone(), vec![sent(200, 60_000), sent(200, 0)]].into_iter().flatten().collect(),
+        journal: [five_sent.clone(), vec![sent(200, 60_000), sent(200, SPACING_MS)]].into_iter().flatten().collect(),
         ..Row::default()
     });
     // Answered with a failed answer, the trial closes the lane for twice
@@ -2736,9 +2828,9 @@ fn wire_rows() -> Vec<Row> {
         .flatten()
         .collect(),
         journal: std::iter::once(probe_sent())
-            .chain((0..4).map(|_| sent(400, 0)))
-            .chain(std::iter::once(sent(200, 0)))
-            .chain((0..4).map(|_| sent(400, 0)))
+            .chain((0..4).map(|_| sent(400, SPACING_MS)))
+            .chain(std::iter::once(sent(200, SPACING_MS)))
+            .chain((0..4).map(|_| sent(400, SPACING_MS)))
             .collect(),
         ..Row::default()
     });
@@ -2756,9 +2848,9 @@ fn wire_rows() -> Vec<Row> {
         ));
         script.push(invalid());
         let mut journal = vec![probe_sent()];
-        journal.extend((0..4).map(|_| sent(400, 0)));
-        journal.push(sent(401, 0));
-        journal.push(sent(400, 0));
+        journal.extend((0..4).map(|_| sent(400, SPACING_MS)));
+        journal.push(sent(401, SPACING_MS));
+        journal.push(sent(400, SPACING_MS));
         rows.push(Row {
             name: "c190: GGG's 401 ends a run".into(),
             script,
@@ -2784,8 +2876,8 @@ fn wire_rows() -> Vec<Row> {
         script.extend((0..4).map(|_| invalid()));
         script.push(ScriptedResponse::full("GET", fifth, None, "{}"));
         let mut journal = vec![probe_sent()];
-        journal.extend((0..4).map(|_| sent(400, 0)));
-        journal.push(sent(code, 0));
+        journal.extend((0..4).map(|_| sent(400, SPACING_MS)));
+        journal.push(sent(code, SPACING_MS));
         rows.push(Row {
             name: format!("c190: a {case} of GGG's own counts toward a run"),
             script,
@@ -2825,14 +2917,14 @@ fn wire_rows() -> Vec<Row> {
         ));
         script.push(invalid());
         let mut journal = vec![probe_sent()];
-        journal.extend((0..4).map(|_| sent(400, 0)));
+        journal.extend((0..4).map(|_| sent(400, SPACING_MS)));
         journal.push(json!([
             "GET",
             "/fetch",
             429,
             false,
             true,
-            0,
+            SPACING_MS,
             "unclassified",
             false
         ]));
@@ -2870,9 +2962,9 @@ fn wire_rows() -> Vec<Row> {
         script.extend((0..4).map(|_| invalid()));
         script.push(block);
         let mut journal = vec![probe_sent()];
-        journal.extend((0..4).map(|_| sent(400, 0)));
+        journal.extend((0..4).map(|_| sent(400, SPACING_MS)));
         journal.push(json!([
-            "GET", "/fetch", status, false, true, 0, shape, true
+            "GET", "/fetch", status, false, true, SPACING_MS, shape, true
         ]));
         rows.push(Row {
             name: "c190: a block is no failed answer and closes every route".into(),
@@ -2954,8 +3046,8 @@ fn wire_rows() -> Vec<Row> {
                 Step::Closed(vec![]),
                 Step::DaemonStatus { halted: None },
                 Step::Logged(vec![
-                    "CLOSED AGAIN at 2000-01-01T02:03:00.000Z: fetch closed for 3600 s after 5 sends in a row failed (answered as failed, or not at all)",
-                    "CLOSED AGAIN at 2000-01-01T03:03:00.000Z: fetch closed for 3600 s after 5 sends in a row failed (answered as failed, or not at all)",
+                    "CLOSED AGAIN at 2000-01-01T02:03:01.000Z: fetch closed for 3600 s after 5 sends in a row failed (answered as failed, or not at all)",
+                    "CLOSED AGAIN at 2000-01-01T03:03:01.000Z: fetch closed for 3600 s after 5 sends in a row failed (answered as failed, or not at all)",
                     "its trial was answered 400",
                     "fetch, its trial answered 200; list the league again",
                 ]),
@@ -3001,8 +3093,17 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", 200, true, true, 0, null, null]),
-                json!(["GET", "/fetch", 200, true, true, closure_ms(30), null, null]),
+                json!(["GET", "/fetch", 200, true, true, SPACING_MS, null, null]),
+                json!([
+                    "GET",
+                    "/fetch",
+                    200,
+                    true,
+                    true,
+                    closure_ms(30) + ROUNDED,
+                    null,
+                    null
+                ]),
             ],
             ..Row::default()
         });
@@ -3011,7 +3112,8 @@ fn wire_rows() -> Vec<Row> {
     // open on the wire twenty seconds, a send offered meanwhile on another
     // lane, the token's (a `whoami`'s refresh), whose own closure there
     // is none, waits for that answer; GGG's 200 ends the block, and only
-    // then does the token's send go, having waited the twenty seconds.
+    // then does the token's send go, having waited the twenty seconds and
+    // the spacing its asks of the ladder are phased by (C222).
     {
         let (_, challenge, _, _) = cloudflare_blocks().into_iter().nth(1).unwrap();
         let late = Duration::from_secs(20);
@@ -3031,7 +3133,7 @@ fn wire_rows() -> Vec<Row> {
                 Step::Await(vec![(0, Failed)]),
                 Step::Send(vec![submit("fetch")]),
                 Step::Await(vec![(1, Waiting)]),
-                Step::Advance(crate::ladder::FLOOR),
+                Step::Advance(crate::ladder::FLOOR + Duration::from_millis(ROUNDED)),
                 Step::Settle,
                 Step::Send(vec![submit("whoami")]),
                 Step::Settle,
@@ -3047,15 +3149,24 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", 403, false, true, 0, "unclassified", true]),
-                json!(["GET", "/fetch", 200, true, true, hold, null, null]),
+                json!([
+                    "GET",
+                    "/fetch",
+                    403,
+                    false,
+                    true,
+                    SPACING_MS,
+                    "unclassified",
+                    true
+                ]),
+                json!(["GET", "/fetch", 200, true, true, hold + ROUNDED, null, null]),
                 json!([
                     "POST",
                     "/token",
                     200,
                     true,
                     true,
-                    late.as_millis() as u64,
+                    late.as_millis() as u64 + SPACING_MS,
                     null,
                     null
                 ]),
@@ -3089,10 +3200,10 @@ fn wire_rows() -> Vec<Row> {
                 Step::Send(vec![submit("fetch")]),
                 Step::Await(vec![(1, Waiting)]),
                 Step::Closed(vec!["block"]),
-                Step::Advance(crate::ladder::FLOOR),
+                Step::Advance(crate::ladder::FLOOR + Duration::from_millis(ROUNDED)),
                 Step::Await(vec![(1, Waiting)]),
                 Step::Logged(vec![
-                    "REOPENED at 2000-01-01T00:01:00.000Z: every route, its trial answered 429",
+                    "REOPENED at 2000-01-01T00:01:01.000Z: every route, its trial answered 429",
                 ]),
                 Step::Closed(vec!["limited fetch"]),
                 Step::Send(vec![submit("whoami")]),
@@ -3114,18 +3225,27 @@ fn wire_rows() -> Vec<Row> {
             ],
             journal: vec![
                 probe_sent(),
-                json!(["GET", "/fetch", 403, false, true, 0, "unclassified", true]),
+                json!([
+                    "GET",
+                    "/fetch",
+                    403,
+                    false,
+                    true,
+                    SPACING_MS,
+                    "unclassified",
+                    true
+                ]),
                 json!([
                     "GET",
                     "/fetch",
                     429,
                     false,
                     true,
-                    hold,
+                    hold + ROUNDED,
                     "unclassified",
                     false
                 ]),
-                json!(["POST", "/token", 200, true, true, 0, null, null]),
+                json!(["POST", "/token", 200, true, true, SPACING_MS, null, null]),
                 json!(["GET", "/fetch", 200, true, true, hold, null, null]),
             ],
             ..Row::default()
@@ -3745,21 +3865,19 @@ fn c158_a_blocking_task_holds_the_clock_until_the_runtime_observes_its_end() {
     });
 }
 
-/// `daemon status`'s count: the gate's occupancy, which `DaemonStatus`
-/// and `Dashboard` report as `in_flight` (`server.rs`'s two reads), is
-/// zero at rest and one under a held send, beside its bound:
-/// `SendGate::occupancy` on a gate of its own, then
-/// `ChokePoint::actual_send_occupancy` on the daemon's, at rest and while
-/// the account transport holds a profile `GET`. The door's park hook does
-/// not read it (it reads the transports' hold: C160, retired, its rule
-/// and reason in `door.rs`'s module doc), so a
-/// mutant that replaces either count with a send always in flight fails
+/// `daemon status`'s count: the sends started whose answer is not yet
+/// heard (C222), which `DaemonStatus` and `Dashboard` report as
+/// `in_flight` (`server.rs`'s two reads), is zero at rest and one under
+/// a held send: `ChokePoint::in_flight` on the daemon's choke point, at
+/// rest and while the account transport holds a profile `GET`. The
+/// door's park hook does not read it (it reads the transports' hold:
+/// C160, retired, its rule and reason in `door.rs`'s module doc), so a
+/// mutant that replaces the count with a send always in flight fails
 /// these assertions at rest at once and stalls nothing; the weekly
 /// mutants run does not list them. A component test of the count
 /// (`door.daemon()`), on the door's runtime.
 #[test]
 fn c160_the_hooks_count_is_zero_at_rest_and_one_under_a_held_send() {
-    use crate::gate::{MAX_ACTUAL_SENDS, SendGate};
     Door::open(
         Server::Account(("GET", "/profile", 0)),
         Arc::new(ParkingClock::new()),
@@ -3767,32 +3885,18 @@ fn c160_the_hooks_count_is_zero_at_rest_and_one_under_a_held_send() {
     )
     .sessions(logged_in_sessions())
     .run(|mut door| async move {
-        let gate = SendGate::new();
-        assert_eq!(gate.occupancy(), (0, MAX_ACTUAL_SENDS), "a fresh gate");
-        let permit = gate.acquire("policy").await;
-        assert_eq!(gate.occupancy(), (1, MAX_ACTUAL_SENDS), "one permit held");
-        drop(permit);
-        assert_eq!(
-            gate.occupancy(),
-            (0, MAX_ACTUAL_SENDS),
-            "the permit released"
-        );
-
         let daemon = door.daemon().clone();
-        let at_rest = daemon.choke.actual_send_occupancy();
-        assert_eq!(at_rest, (0, MAX_ACTUAL_SENDS), "the daemon's gate at rest");
+        assert_eq!(daemon.choke.in_flight(), 0, "nothing in flight at rest");
         let (arrived, release) = door.held();
         let id = door.submit("profile", Some(TEST_ID)).await;
         tokio::time::timeout(HANG, arrived)
             .await
             .expect("the GET reached the server")
             .unwrap();
-        let held = daemon.choke.actual_send_occupancy();
-        assert_eq!(held, (1, MAX_ACTUAL_SENDS), "one send held at the server");
+        assert_eq!(daemon.choke.in_flight(), 1, "one send held at the server");
         release.send(()).unwrap();
         door.await_terminal(id).await;
-        let landed = daemon.choke.actual_send_occupancy();
-        assert_eq!(landed, (0, MAX_ACTUAL_SENDS), "the send landed");
+        assert_eq!(daemon.choke.in_flight(), 0, "the send landed");
         door.finish().await;
     });
 }

@@ -1417,6 +1417,26 @@ fn an_apply_retried_while_its_requests_wait_queues_nothing_more() {
         );
         assert!(out.status.success(), "{}", text(&out));
     }
+    let open_jobs = || {
+        sole_json(&acq(&base, &["jobs", "--all", "--json"]))["rows"]
+            .as_array()
+            .expect("a list of jobs")
+            .clone()
+    };
+    // The burst's first fetch lands, so the tab it fetched is spent by
+    // its fetch and not by the jobs still queued behind it: sends start
+    // 200 ms apart, the first that long after the route's probe.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    while !open_jobs()
+        .iter()
+        .any(|j| j["kind"] == "stash" && j["state"] == "done")
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the burst's first fetch never landed"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 
     // The caller that gives up: the apply is started and never read.
     let mut first = harness::command(&base, &["refresh", &apply, "--json"])
@@ -1424,13 +1444,6 @@ fn an_apply_retried_while_its_requests_wait_queues_nothing_more() {
         .stderr(std::process::Stdio::null())
         .spawn()
         .expect("spawning acq");
-    let open_jobs = || {
-        sole_json(&acq(&base, &["jobs", "--all", "--json"]))["rows"]
-            .as_array()
-            .expect("a list of jobs")
-            .clone()
-    };
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
     let parent = loop {
         let jobs = open_jobs();
         let fanned_out = jobs.iter().find(|j| j["kind"] == "apply").filter(|apply| {

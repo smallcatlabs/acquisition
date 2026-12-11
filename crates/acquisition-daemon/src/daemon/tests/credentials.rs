@@ -83,7 +83,9 @@ async fn saving_daemon() -> (
 }
 
 /// A refresh forced as `auth check` forces one, its landing held in the
-/// save; returns once the save is under way.
+/// save; returns once the save is under way, the clock moved past the
+/// spacing after its POST's start (C222), as this clock moves nowhere
+/// else.
 async fn refresh_held_in_its_save(
     daemon: &Arc<Daemon>,
     held: &mut HeldSave,
@@ -95,6 +97,11 @@ async fn refresh_held_in_its_save(
     (&mut held.started)
         .await
         .expect("the refresh reached its save");
+    let clock = daemon.choke.clock();
+    clock
+        .parking()
+        .expect("the saving daemon's parking clock")
+        .advance(crate::ratelimit::SPACING);
     refresh
 }
 
@@ -163,14 +170,14 @@ async fn c148_hello_is_answered_while_a_refresh_saves() {
     finish_harness(None, &log_path);
 }
 
-/// C148: a send past admission (the route's first, its HEAD probe),
-/// holding its gate permit, reads its bearer from the session while a
-/// refresh's save is held, and carries the token that refresh installed,
-/// where it waited behind the lock the save ran under, its permit held.
+/// C148: a send at its start (the route's first, its HEAD probe) reads
+/// its bearer from the session while a refresh's save is held, and
+/// carries the token that refresh installed, where it waited behind the
+/// lock the save ran under.
 /// Under the read the session's mark says the save has not landed;
 /// released, it lands `ok`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn c148_a_permit_holder_reads_the_installed_token_while_the_save_blocks() {
+async fn c148_a_send_at_its_start_reads_the_installed_token_while_the_save_blocks() {
     let (daemon, _store, mut held, sent_log, base, log_path) = saving_daemon().await;
     let refresh = refresh_held_in_its_save(&daemon, &mut held).await;
 
@@ -201,7 +208,7 @@ async fn c148_a_permit_holder_reads_the_installed_token_while_the_save_blocks() 
 
     let refused = carried.expect("the bearer is read while the save is held");
     assert!(
-        !matches!(refused.as_deref(), Some(e) if e.contains("rejected before it left the gate")),
+        !matches!(refused.as_deref(), Some(e) if e.contains("rejected before the send started")),
         "the send went out: {refused:?}"
     );
     assert_eq!(
@@ -392,9 +399,9 @@ async fn c148_a_stop_waits_for_a_logout_whose_clear_is_held() {
 ///
 /// The wait for that refresh fails on its exact signal: the token
 /// route held (`choke.check`) while the lookup has neither answered nor
-/// sent its POST. This test never moves its clock and nothing else is
-/// in flight on the route, so a hold there cannot end and the lookup can
-/// never send. The hold is read before the POSTs: the account transport
+/// sent its POST. This test moves its clock only past the spacing after
+/// the first POST and nothing else is in flight on the route, so a hold
+/// there cannot end and the lookup can never send. The hold is read before the POSTs: the account transport
 /// records a POST at its arrival, before the limiter observes its
 /// landing, so a second POST read first could be followed by a hold its
 /// own send installed. `ANSWERED_WITHIN` stays around the wait as the
@@ -456,7 +463,7 @@ async fn c148_a_token_rejected_while_its_save_is_held_is_not_handed_out_again() 
     match waited.expect("the lookup refreshed or answered while the save was held") {
         Ok(()) => {}
         Err(hold) => panic!(
-            "the token route is held for {hold:?} on a clock this test never moves, with \
+            "the token route is held for {hold:?} on a clock this test moves no further, with \
              {posts_while_held} POST sent and the lookup unanswered: it can never send its \
              refresh"
         ),

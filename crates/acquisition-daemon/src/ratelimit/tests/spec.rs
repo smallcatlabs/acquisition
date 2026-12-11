@@ -806,7 +806,7 @@ fn pacing_table() {
         let mut limiter = Limiter::new();
         run(&mut limiter, "/ep", row.headers, row.reports, now);
         for since in row.since {
-            let id = limiter.hand_off("/ep", true);
+            let id = limiter.issue("/ep", true);
             if let Some(ago) = since {
                 limiter.end(id, now - Duration::from_secs_f64(*ago));
             }
@@ -844,7 +844,7 @@ fn n6_same_policy_name_shares_counters_across_endpoints() {
     // One lane: a send on the first route that brought no report joins
     // the count the second route's report holds, 1 of 2, and fills it
     // from its end.
-    let lost = l.hand_off("/character", true);
+    let lost = l.issue("/character", true);
     l.end(lost, now);
     assert_wait("shared", l.wait_for("/character", now), 10.0 + 0.1);
     assert_wait("shared", l.wait_for("/character/pc", now), 10.0 + 0.1);
@@ -882,7 +882,7 @@ fn n24_an_uncounted_send_is_no_send_since() {
     l.observe("/character", p, serde_json::Value::Null, false, now)
         .unwrap();
     // A HEAD out, unanswered, on a window one send from full.
-    let _head = l.hand_off("/character", false);
+    let _head = l.issue("/character", false);
     assert_eq!(l.statuses(now)[0].history_len, 0);
     assert_eq!(l.wait_for("/character", now), Duration::ZERO);
 }
@@ -933,7 +933,7 @@ fn c219_is_live_while_a_wait_runs_or_a_send_is_unanswered() {
     )
     .unwrap();
     assert!(!l.is_live(now), "a report under its limits holds nothing");
-    let send = l.hand_off("/character", true);
+    let send = l.issue("/character", true);
     assert!(l.is_live(now), "a send unanswered");
     l.end(send, now);
     // It brought no report: 2 of 2 until 10.1 s after its end.
@@ -942,7 +942,7 @@ fn c219_is_live_while_a_wait_runs_or_a_send_is_unanswered() {
 
     // A lane no report has reached holds a minute after a counted send
     // that brought none.
-    let unreached = l.hand_off("/league", true);
+    let unreached = l.issue("/league", true);
     l.end(unreached, now);
     assert!(l.is_live(now + UNREACHED_WAIT - Duration::from_millis(1)));
     assert!(!l.is_live(now + UNREACHED_WAIT));
@@ -990,8 +990,8 @@ fn n9_a_new_shape_replaces_the_report_and_keeps_the_sends_since() {
     // A HEAD handed off, then a send, then the HEAD's report, with a 20 s
     // window: the send started after the HEAD's request, so it is one of
     // the sends since.
-    let head = l.hand_off("/character", false);
-    let send = l.hand_off("/character", true);
+    let head = l.issue("/character", false);
+    let send = l.issue("/character", true);
     l.heard(
         head,
         "/character",
@@ -1016,8 +1016,9 @@ fn n9_a_new_shape_replaces_the_report_and_keeps_the_sends_since() {
     );
 }
 
-/// C219 run forward: each simulated send starts when the lane allows and
-/// is answered at once by a report of the count it makes.
+/// C219 run forward: each simulated send starts when the lane allows, at
+/// least 200 ms after the one before (C222, a send's start), and is
+/// answered at once by a report of the count it makes.
 #[test]
 fn eta_simulates_the_pacing_rule_forward() {
     let now = far_future();
@@ -1033,12 +1034,95 @@ fn eta_simulates_the_pacing_rule_forward() {
     // Head of queue: one period and 100 ms after the report.
     assert_wait("head", l.eta_for("/character", 0, now), 10.1);
     // One ahead: the head's report counts 1 of 2 (the full window freed,
-    // and nothing is unanswered) and 3 of 5: the next goes behind it.
-    assert_wait("one ahead", l.eta_for("/character", 1, now), 10.1);
+    // and nothing is unanswered) and 3 of 5: the next goes the spacing
+    // behind it.
+    assert_wait("one ahead", l.eta_for("/character", 1, now), 10.3);
     // Two ahead: 2 of 2 again, a period after the second's report.
-    assert_wait("two ahead", l.eta_for("/character", 2, now), 20.2);
-    // Three ahead: the 300 s window is 5 of 5 at 20.2.
-    assert_wait("three ahead", l.eta_for("/character", 3, now), 320.3);
+    assert_wait("two ahead", l.eta_for("/character", 2, now), 20.4);
+    // Three ahead: the 300 s window is 5 of 5 at 20.4.
+    assert_wait("three ahead", l.eta_for("/character", 3, now), 320.5);
+}
+
+/// A policy of one roomy window under `name`, for the lane tests: its
+/// count never holds a send.
+fn roomy(name: &str) -> Policy {
+    parse(&[
+        ("x-rate-limit-policy", name),
+        ("x-rate-limit-rules", "Account"),
+        ("x-rate-limit-account", "100:60:60"),
+        ("x-rate-limit-account-state", "1:60:0"),
+    ])
+    .unwrap()
+}
+
+/// C222 (a send's start) at the limiter: a send out holds its lane, and
+/// only its lane. While a send on a route is unanswered, a send on that
+/// route is refused as busy, and a send on another route, its own lane,
+/// goes once the spacing allows; at its end its lane frees.
+#[test]
+fn c222_a_busy_lane_refuses_and_another_admits() {
+    let now = far_future();
+    let mut l = Limiter::new();
+    for (route, policy) in [("a", "p"), ("b", "q")] {
+        l.probe(route, Ok(roomy(policy)), serde_json::Value::Null, now);
+    }
+    let out = l.hand_off("a", true, now);
+    let later = now + SPACING;
+    assert_eq!(l.admit("a", later), Admission::Busy, "its own lane");
+    assert_eq!(l.admit("b", later), Admission::Go, "another lane");
+    l.end(out, later);
+    assert_eq!(l.admit("a", later), Admission::Go, "its lane freed");
+}
+
+/// C222: a send counts against the lane its route is on now. Route `x`
+/// and route `w` share policy `q`'s lane, `y` is on policy `p`'s; `x`'s
+/// send is out. Its report names `p`: from then `y`, on the lane `x`
+/// joined, is busy, and `w`, on the lane `x` left, goes.
+#[test]
+fn c222_a_report_that_moves_a_route_moves_its_send_with_it() {
+    let now = far_future();
+    let mut l = Limiter::new();
+    for (route, policy) in [("x", "q"), ("w", "q"), ("y", "p")] {
+        l.probe(route, Ok(roomy(policy)), serde_json::Value::Null, now);
+    }
+    let out = l.hand_off("x", true, now);
+    let later = now + SPACING;
+    assert_eq!(l.admit("w", later), Admission::Busy, "w shares x's lane");
+    assert_eq!(l.admit("y", later), Admission::Go, "y's lane is free");
+    l.heard(
+        out,
+        "x",
+        Ok(roomy("p")),
+        serde_json::Value::Null,
+        200,
+        later,
+    )
+    .unwrap_err();
+    assert_eq!(
+        l.admit("y", later),
+        Admission::Busy,
+        "x's send moved onto y's lane"
+    );
+    assert_eq!(l.admit("w", later), Admission::Go, "and off w's");
+}
+
+/// C222's spacing at the limiter: a start 199 ms after another, on
+/// another lane, waits the 1 ms left; at 200 ms it goes. The spacing is
+/// the wait every reader sees: `wait_for` and the ETA.
+#[test]
+fn c222_a_start_199_ms_after_another_waits_1_ms() {
+    let now = far_future();
+    let mut l = Limiter::new();
+    let out = l.hand_off("a", true, now);
+    l.end(out, now);
+    let soon = now + Duration::from_millis(199);
+    assert_eq!(
+        l.admit("b", soon),
+        Admission::Wait(Duration::from_millis(1))
+    );
+    assert_eq!(l.wait_for("b", soon), Duration::from_millis(1));
+    assert_eq!(l.eta_for("b", 0, soon), Duration::from_millis(1));
+    assert_eq!(l.admit("b", now + SPACING), Admission::Go);
 }
 
 /// Reported hits this daemon never sent — a restart probe reads counters
@@ -1129,10 +1213,11 @@ fn eta_follows_a_lower_reported_count_down() {
         0.0,
     );
     assert_wait("head goes now", l.eta_for("/lower", 0, now), 0.0);
-    // The head's report counts 2 of 3, and the next goes behind it.
-    assert_wait("one ahead", l.eta_for("/lower", 1, now), 0.0);
+    // The head's report counts 2 of 3, and the next goes the spacing
+    // behind it.
+    assert_wait("one ahead", l.eta_for("/lower", 1, now), 0.2);
     // Its report counts 3 of 3: one period after it.
-    assert_wait("two ahead", l.eta_for("/lower", 2, now), 10.1);
+    assert_wait("two ahead", l.eta_for("/lower", 2, now), 10.3);
 }
 
 /// `etas_for` is `eta_for` at every queue position, over queues long
@@ -1342,7 +1427,7 @@ fn etas_for_is_eta_for_over_fuzzed_event_orders() {
             let when = at(&mut rng);
             match rng.upto(9) {
                 0 => policy = fuzz_rekey(&mut rng, &policy),
-                1 | 2 => out.push(limiter.hand_off(endpoint, !rng.chance(20))),
+                1 | 2 => out.push(limiter.issue(endpoint, !rng.chance(20))),
                 3 if !out.is_empty() => {
                     // An answer with no report: the exchange ends.
                     let id = out.remove(rng.upto(out.len() as u64 - 1) as usize);
@@ -1554,7 +1639,7 @@ fn c219_a_report_naming_another_policy_moves_its_route_and_counts_the_send_where
         ("x-rate-limit-account", "2:10:60,5:300:300"),
         ("x-rate-limit-account-state", "1:10:0,1:300:0"),
     ]);
-    let send = limiter.hand_off("/character", true);
+    let send = limiter.issue("/character", true);
     assert!(matches!(
         limiter.heard(
             send,
@@ -1617,7 +1702,7 @@ fn c219_a_full_report_holds_its_window_from_when_it_came() {
     );
     // The GET handed off at 4999 ms, its report at 5001 ms.
     assert_eq!(l.wait_for("/stash", at(4999)), Duration::ZERO);
-    let first = l.hand_off("/stash", true);
+    let first = l.issue("/stash", true);
     l.heard(
         first,
         "/stash",
@@ -1629,7 +1714,7 @@ fn c219_a_full_report_holds_its_window_from_when_it_came() {
     .unwrap();
     l.end(first, at(5001));
     assert_eq!(l.wait_for("/stash", at(15000)), Duration::ZERO);
-    let second = l.hand_off("/stash", true);
+    let second = l.issue("/stash", true);
     l.heard(
         second,
         "/stash",
@@ -1676,10 +1761,10 @@ fn c219_a_lost_send_ends_at_its_cut_and_the_next_report_replaces_the_count() {
             at(0),
         );
         assert_eq!(l.wait_for("/syn", at(200)), Duration::ZERO);
-        let lost = l.hand_off("/syn", true);
+        let lost = l.issue("/syn", true);
         l.end(lost, at(200) + REQUEST_TIMEOUT);
         assert_eq!(l.wait_for("/syn", at(sent)), Duration::ZERO, "{sent}");
-        let next = l.hand_off("/syn", true);
+        let next = l.issue("/syn", true);
         l.heard(
             next,
             "/syn",
@@ -2062,10 +2147,10 @@ async fn full_200_with_truncated_body_is_network_after_observing_policy() {
     .await;
 }
 
-/// C25: a met ceiling refuses every later send before any permit, a GET,
+/// C25: a met ceiling refuses every later send before its start, a GET,
 /// a HEAD and a token POST alike.
 #[tokio::test]
-async fn the_ceiling_halts_the_next_send_before_any_permit() {
+async fn the_ceiling_halts_the_next_send_before_its_start() {
     use crate::rails::{Rails, RailsConfig};
     let route = "ceiling-route";
     let raw = raw_response(
@@ -2131,21 +2216,22 @@ async fn the_ceiling_halts_the_next_send_before_any_permit() {
     );
 }
 
-/// C216 on several workers: a send that passed the pacing check and
-/// waits in the gate for its permit while another lane's block lands
-/// does not go. A HEAD on one lane holds the gate's exclusive
-/// reservation while its answer, Cloudflare's challenge, is withheld; a
-/// GET on another lane parks behind it. The answer lands on another
-/// worker, closing every route before the HEAD's permit is let go, and
-/// the GET, admitted to the gate after it, meets the closure: it waits,
-/// and nothing of it reaches the server.
+/// C216 on several workers, through C222's step (a send's start): a send
+/// that passed the pacing check and waits out the spacing while another
+/// lane's block lands does not go. A HEAD on one lane is out while its
+/// answer, Cloudflare's challenge, is withheld; a GET on another lane
+/// comes to its step at once and sleeps the 200 ms the spacing asks.
+/// The answer lands on another worker, closing every route, and the
+/// GET, waking at the spacing's end, meets the closure in the same step:
+/// it waits, and nothing of it reaches the server.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_send_parked_in_the_gate_does_not_go_after_another_lanes_block() {
+async fn a_send_spaced_behind_another_lanes_send_does_not_go_after_its_block() {
     let (head_arrived_tx, head_arrived) = oneshot::channel();
     let (release_tx, release) = oneshot::channel();
     let raw = raw_response("403 Forbidden", "cf-mitigated: challenge\r\n", 0, "");
     let (served, hits) = answering(vec![("/probe", held_whole(raw, head_arrived_tx, release))]);
     let clock = Arc::new(ParkingClock::new());
+    let origin = clock.now();
     let choke = Arc::new(ChokePoint::with_transport(
         clock.clone(),
         Arc::new(Rails::disabled()),
@@ -2163,9 +2249,10 @@ async fn a_send_parked_in_the_gate_does_not_go_after_another_lanes_block() {
     head_arrived.await.unwrap();
 
     let get_url = at("/data");
-    assert!(
-        choke.check("lane-b").is_ok(),
-        "the GET passes the pacing check"
+    assert_eq!(
+        choke.check("lane-b"),
+        Err(SPACING),
+        "the GET waits the spacing alone"
     );
     let mut get = std::pin::pin!(choke.get("lane-b", &get_url, choke.now(), ALWAYS_WANTED));
     macro_rules! poll_once {
@@ -2175,7 +2262,12 @@ async fn a_send_parked_in_the_gate_does_not_go_after_another_lanes_block() {
     }
     assert!(
         poll_once!().is_pending(),
-        "the GET must be parked behind the HEAD"
+        "the GET must wait out the spacing"
+    );
+    assert_eq!(
+        clock.next_deadline(),
+        Some(origin + SPACING),
+        "the GET sleeps on the spacing, the HEAD on its deadline"
     );
 
     release_tx.send(()).unwrap();
@@ -2184,8 +2276,10 @@ async fn a_send_parked_in_the_gate_does_not_go_after_another_lanes_block() {
         matches!(blocked, Err(ProbeError::Blocked(_))),
         "{blocked:?}"
     );
-    // The GET is let into the gate, meets the closure, and sleeps on the
-    // clock, which no one moves.
+    let woke = clock.advance_to_next().expect("the GET's sleep");
+    assert_eq!(woke - origin, SPACING, "the spacing, and no more");
+    // The GET wakes at the spacing's end, meets the closure, and sleeps
+    // on the clock again, which no one moves.
     for _ in 0..10_000 {
         assert!(poll_once!().is_pending(), "the GET went");
         if clock.sleepers() > 0 {
@@ -2193,7 +2287,7 @@ async fn a_send_parked_in_the_gate_does_not_go_after_another_lanes_block() {
         }
         tokio::task::yield_now().await;
     }
-    assert!(clock.sleepers() > 0, "the GET parked on the closure");
+    assert!(clock.sleepers() > 0, "the GET waits on the closure");
     assert_eq!(
         *hits.lock().unwrap(),
         ["HEAD /probe"],
@@ -2201,13 +2295,15 @@ async fn a_send_parked_in_the_gate_does_not_go_after_another_lanes_block() {
     );
 }
 
+/// C222 (a send's start) and C218 (the ceiling): a send its lane holds
+/// meets, at its next step, the ceiling its lane's previous send met. A
+/// HEAD is out on a route while its response is delayed; a GET on the
+/// same route finds its lane busy and waits for it to free. The HEAD's
+/// answer meets a ceiling of one before the HEAD ends; the GET comes
+/// out as Halted, unsent.
 #[tokio::test]
-async fn a_send_parked_in_the_gate_is_refused_after_the_ceiling_is_met() {
+async fn a_send_its_lane_held_is_refused_after_the_ceiling_is_met() {
     use crate::rails::{Rails, RailsConfig};
-    // A HEAD holds the exclusive reservation while its response is
-    // delayed; an ordinary GET parks in the gate behind it. The HEAD's
-    // own answer, landing while the GET is parked, meets a ceiling of
-    // one; the GET must come out as Halted unsent.
     let (head_arrived_tx, head_arrived) = oneshot::channel();
     let (release_tx, release) = oneshot::channel();
     let raw = raw_response(
@@ -2239,13 +2335,13 @@ async fn a_send_parked_in_the_gate_is_refused_after_the_ceiling_is_met() {
     });
     head_arrived.await.unwrap();
 
-    // Polled once, the GET runs to the gate and registers there: a
-    // parked sender waits on the gate's grant, no clock sleep, so nothing
-    // counts it and no sleep is owed for it to arrive.
+    // Polled once, the GET runs to its step and finds its lane busy: it
+    // waits for the lane to free, no clock sleep, so nothing counts it
+    // and no sleep is owed for it to arrive.
     let get_url = at("/data");
     let mut get = std::pin::pin!(choke.get("parked", &get_url, choke.now(), ALWAYS_WANTED));
     let first = std::future::poll_fn(|cx| std::task::Poll::Ready(get.as_mut().poll(cx))).await;
-    assert!(first.is_pending(), "the GET must be parked behind the HEAD");
+    assert!(first.is_pending(), "the GET must wait for the HEAD's lane");
 
     release_tx.send(()).unwrap();
     head.await.unwrap().unwrap();
@@ -2515,13 +2611,13 @@ fn establish_one_of_two(choke: &ChokePoint, route: &str, policy: &'static str) {
 }
 
 /// C161: a bearer that is no valid header value fails where reqwest's
-/// builder error failed it, at the send under the permit, and goes on as
-/// any send that landed no answer: the transport is never called, and the
-/// words are the daemon's, naming no token text. Nothing was handed to
-/// the transport, so it is no send and counted nowhere (C219): the next
-/// send on its route goes at once. The GET is journaled counted as a
-/// transport failure; the HEAD is journaled uncounted, degrades its route
-/// as a failed probe, and holds no peer.
+/// builder error failed it, before the send's step (C222, a send's
+/// start), and keeps its outcomes: the transport is never called, and
+/// the words are the daemon's, naming no token text. Nothing started, so
+/// it is no send: counted nowhere (C219), journaled nowhere, and the
+/// next send on its route goes at once. The GET fails as a transport
+/// failure; the HEAD degrades its route as a failed probe and holds no
+/// peer.
 #[tokio::test]
 async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words() {
     use crate::auth::INVALID_BEARER;
@@ -2564,10 +2660,6 @@ async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words
         Ok(()),
         "nothing was handed to the transport: no send to count"
     );
-    assert_eq!(
-        record_of(&choke, "c161-get").outcome,
-        format!("error: {INVALID_BEARER}")
-    );
 
     // The HEAD row, on the same choke point, its policy its own and shared
     // with a peer route: a send counted for the HEAD would fill the
@@ -2605,10 +2697,7 @@ async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words
         Ok(()),
         "the failed HEAD was counted: its policy's peer waits"
     );
-    assert_eq!(
-        record_of(&choke, "c161-head").outcome,
-        format!("error: {INVALID_BEARER}")
-    );
+    assert!(choke.recent_sends().is_empty(), "no send was recorded");
 
     assert!(
         recording.0.lock().unwrap().is_empty(),
@@ -2619,13 +2708,7 @@ async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert_eq!(lines.len(), 3, "the header and one line a send: {text}");
-    for (line, method, counted) in [(&lines[1], "GET", true), (&lines[2], "HEAD", false)] {
-        assert_eq!(line["method"], method, "{text}");
-        assert_eq!(line["counted"], counted, "{method}: {text}");
-        assert_eq!(line["status"], serde_json::Value::Null, "{method}: {text}");
-        assert_eq!(line["error"], INVALID_BEARER, "{method}: {text}");
-    }
+    assert_eq!(lines.len(), 1, "the header alone: {text}");
     assert!(
         !text.contains("c161-token"),
         "the journal named the token: {text}"
@@ -2686,6 +2769,7 @@ async fn send_the_seam_table(choke: &ChokePoint, base: &str) {
     for row in SEAM_TABLE {
         let landed = send_seam_row(choke, row, base).await;
         assert_eq!(landed, Ok(200), "{} {}", row.method, row.route);
+        spaced(choke);
     }
 }
 
@@ -2904,6 +2988,16 @@ fn parked_on(clock: &Arc<ParkingClock>, transport: InProcess) -> Arc<ChokePoint>
     ))
 }
 
+/// C222: the spacing a next send waits out (a send's start), let go by
+/// the test's hand on `choke`'s parking clock.
+fn spaced(choke: &ChokePoint) {
+    let clock = choke.clock();
+    clock
+        .parking()
+        .expect("the spec's choke points run on a parking clock")
+        .advance(SPACING);
+}
+
 /// Under the hang ceiling, until `clock` has `count` sleeps parked.
 async fn parked(clock: &ParkingClock, count: usize) {
     tokio::time::timeout(HANG, async {
@@ -2920,9 +3014,9 @@ async fn parked(clock: &ParkingClock, count: usize) {
 /// cut at exactly its dispatch plus `REQUEST_TIMEOUT` on the choke
 /// point's clock, not a moment before. It fails in the deadline's words
 /// (the HEAD within the probe's own failure), its record says so, and
-/// its permit is released at the cut.
+/// its lane frees at the cut.
 #[tokio::test]
-async fn c161_each_send_is_cut_at_its_deadline_and_releases_its_permit() {
+async fn c161_each_send_is_cut_at_its_deadline_and_frees_its_lane() {
     let bound = format!("within {} s", REQUEST_TIMEOUT.as_secs());
     for row in SEAM_TABLE {
         let name = format!("{} {}", row.method, row.route);
@@ -2939,7 +3033,7 @@ async fn c161_each_send_is_cut_at_its_deadline_and_releases_its_permit() {
         parked(&clock, 1).await;
         let deadline = dispatch + REQUEST_TIMEOUT;
         assert_eq!(clock.next_deadline(), Some(deadline), "{name}");
-        assert_eq!(choke.actual_send_occupancy().0, 1, "{name}: the permit");
+        assert_eq!(choke.in_flight(), 1, "{name}: the send in flight");
 
         clock.advance_to(deadline - Duration::from_millis(1));
         for _ in 0..8 {
@@ -2965,14 +3059,14 @@ async fn c161_each_send_is_cut_at_its_deadline_and_releases_its_permit() {
             format!("error: {}", send_expired()),
             "{name}"
         );
-        assert_eq!(choke.actual_send_occupancy().0, 0, "{name}: the permit");
+        assert_eq!(choke.in_flight(), 0, "{name}: the send in flight");
         assert_eq!(clock.sleepers(), 0, "{name}: the deadline's sleep");
     }
 }
 
 /// C161 with D8's precedence: a 500 whose body never completes is cut at
 /// the send's one deadline and keeps its status first, the body's failure
-/// in the deadline's words beside it, and its permit goes at the cut.
+/// in the deadline's words beside it, and its lane frees at the cut.
 #[tokio::test]
 async fn c161_a_silent_body_after_a_500_keeps_its_status() {
     let clock = Arc::new(ParkingClock::new());
@@ -3017,16 +3111,16 @@ async fn c161_a_silent_body_after_a_500_keeps_its_status() {
             body_expired()
         )
     );
-    assert_eq!(choke.actual_send_occupancy().0, 0, "the permit");
+    assert_eq!(choke.in_flight(), 0, "the send in flight");
 }
 
 /// C161 with C21: a send dropped mid-exchange, its future polled until
 /// its request is held and then dropped (a protocol cancel stops a job
 /// only at admission, so the component test drops it directly), lets go
-/// of the transport's hold, the gate's permit and the deadline's sleep,
+/// of the transport's hold, its lane and the deadline's sleep,
 /// before its headers and during its body alike.
 #[tokio::test]
-async fn c161_a_dropped_send_releases_its_hold_its_permit_and_its_deadline() {
+async fn c161_a_dropped_send_releases_its_hold_its_lane_and_its_deadline() {
     let response = raw_response(
         "200 OK",
         &full_rate_headers("dropped-policy", None),
@@ -3059,10 +3153,10 @@ async fn c161_a_dropped_send_releases_its_hold_its_permit_and_its_deadline() {
         // The first poll took the hold and parked the deadline.
         assert_eq!(clock.sleepers(), 1, "{name}: the deadline's sleep");
         assert_eq!(hold.count(), 1, "{name}: the hold");
-        assert_eq!(choke.actual_send_occupancy().0, 1, "{name}: the permit");
+        assert_eq!(choke.in_flight(), 1, "{name}: the send in flight");
         drop(send);
         assert_eq!(hold.count(), 0, "{name}: the hold");
-        assert_eq!(choke.actual_send_occupancy().0, 0, "{name}: the permit");
+        assert_eq!(choke.in_flight(), 0, "{name}: the send in flight");
         assert_eq!(clock.sleepers(), 0, "{name}: the deadline's sleep");
     }
 }
@@ -3070,7 +3164,7 @@ async fn c161_a_dropped_send_releases_its_hold_its_permit_and_its_deadline() {
 /// C161, the deadline on the wire: the production transport sends to a
 /// listener that reads the request whole and never answers, from a choke
 /// point on a parking clock the test moves to the send's deadline by
-/// hand. The send fails in the deadline's words, its permit goes, and the
+/// hand. The send fails in the deadline's words, its lane frees, and the
 /// listener's next read is the end of the stream: the transport's future,
 /// dropped at the cut, closed its connection, as reqwest's own timer did
 /// before the deadline was the choke point's. A real-wiring test of the
@@ -3103,7 +3197,7 @@ async fn c161_the_deadline_closes_the_production_transports_connection() {
         assert_eq!(arrived.await.unwrap(), "/silent");
         parked(&clock, 1).await;
         assert_eq!(clock.next_deadline(), Some(dispatch + REQUEST_TIMEOUT));
-        assert_eq!(choke.actual_send_occupancy().0, 1, "the permit");
+        assert_eq!(choke.in_flight(), 1, "the send in flight");
         clock.advance_to(dispatch + REQUEST_TIMEOUT);
         let cut = send.await.unwrap();
         assert!(
@@ -3111,7 +3205,7 @@ async fn c161_the_deadline_closes_the_production_transports_connection() {
             "{:?}",
             cut.map(|landed| landed.status)
         );
-        assert_eq!(choke.actual_send_occupancy().0, 0, "the permit");
+        assert_eq!(choke.in_flight(), 0, "the send in flight");
         assert_eq!(
             server.await.unwrap().unwrap(),
             0,
@@ -3165,6 +3259,7 @@ async fn a_heads_record_names_a_protocol_failure_only_on_a_2xx() {
     assert!(!send.ok, "{send:?}");
     assert!(send.outcome.contains("protocol failure"), "{send:?}");
 
+    spaced(&choke);
     let _ = choke
         .head(
             "refused-head",
@@ -3269,6 +3364,7 @@ async fn c220_a_2xx_with_unusable_headers_keeps_its_body_and_names_its_failure()
         "a lane no report has reached holds a minute"
     );
 
+    spaced(&choke);
     let route = "malformed-complete";
     choke
         .limiter
@@ -3363,9 +3459,9 @@ async fn c219_a_held_bodys_report_is_dated_at_its_headers_and_its_lost_report_at
 }
 
 /// C219's order by events at the choke point: two GETs one after the
-/// other at one instant, the second handed off after the first was
-/// answered, its report counting both, 2 of 3: the first is never added
-/// to it again, and a third goes at once. A report at the widest count,
+/// other, the second handed off the spacing after the first was answered
+/// (C222), its report counting both, 2 of 3: the first is never added to
+/// it again, and a third goes once the spacing allows. A report at the widest count,
 /// `u32::MAX` of `u32::MAX`, holds its window a period and the margin; a
 /// send then, whose report is refused, joins that count, which saturates
 /// and holds the window again from the send's end, never wrapping to
@@ -3387,6 +3483,7 @@ async fn c219_a_pair_at_one_instant_is_counted_once_and_a_maximum_count_saturate
             .get("pair", &at(path), choke.now(), ALWAYS_WANTED)
             .await
             .unwrap();
+        spaced(&choke);
     }
     assert_eq!(*seen.lock().unwrap(), ["GET /1", "GET /2"]);
     assert_eq!(choke.check("pair"), Ok(()), "2 of 3: room for a third");
@@ -3424,7 +3521,8 @@ async fn c219_a_pair_at_one_instant_is_counted_once_and_a_maximum_count_saturate
     assert_eq!(choke.check("widest"), Err(Duration::from_millis(10_100)));
     assert_eq!(
         choke.eta_for("widest", 3),
-        Some(Duration::from_millis(10_100))
+        Some(Duration::from_millis(10_100) + 3 * SPACING),
+        "the window, then the spacing between each of the four"
     );
 }
 
@@ -3500,8 +3598,9 @@ fn get_on(
 /// report, the newer, is the count: 1 of 2, so one send more goes, the
 /// one over, and no second: with that send out, the lane is full again.
 /// A lane whose policy both routes knew before either handoff never
-/// admits one over: the gate holds B until A has ended, so B's report
-/// counts A.
+/// admits one over: A holds the lane until it has ended (C222, a send's
+/// start), so B's report counts A. Each next start waits out the
+/// spacing, by the test's hand.
 #[tokio::test]
 async fn c219_the_discovery_overlap_admits_at_most_one_send_over() {
     for established in ["a", "b"] {
@@ -3514,6 +3613,7 @@ async fn c219_the_discovery_overlap_admits_at_most_one_send_over() {
         let a = get_on(&choke, "a", "/a");
         within_hang(a_arrival).await.unwrap();
         let b = get_on(&choke, "b", "/b");
+        spaced(&choke);
         within_hang(b_arrival).await.unwrap();
         release_a.send(()).unwrap();
         within_hang(a).await.unwrap().unwrap();
@@ -3521,13 +3621,15 @@ async fn c219_the_discovery_overlap_admits_at_most_one_send_over() {
         within_hang(b).await.unwrap().unwrap();
         assert_eq!(choke.serial_key("a"), "shared-2-10", "{established}");
         assert_eq!(choke.serial_key("b"), "shared-2-10", "{established}");
+        spaced(&choke);
         assert_eq!(choke.check("a"), Ok(()), "{established}: the one over");
         let c = get_on(&choke, "a", "/c");
         within_hang(c_arrival).await.unwrap();
         assert_eq!(
             choke.check("b"),
-            Err(Duration::from_millis(10_100)),
-            "{established}: no second over"
+            Err(Duration::from_millis(10_100) - SPACING),
+            "{established}: no second over, its window from B's report, a \
+             spacing before"
         );
         release_c.send(()).unwrap();
         within_hang(c).await.unwrap().unwrap();
@@ -3551,6 +3653,7 @@ async fn c219_the_discovery_overlap_admits_at_most_one_send_over() {
     assert_eq!(*seen.lock().unwrap(), ["GET /a"], "one send per known lane");
     release_a.send(()).unwrap();
     within_hang(a).await.unwrap().unwrap();
+    spaced(&choke);
     within_hang(b_arrival).await.unwrap();
     release_b.send(()).unwrap();
     within_hang(b).await.unwrap().unwrap();
@@ -3568,7 +3671,7 @@ async fn c219_the_discovery_overlap_admits_at_most_one_send_over() {
 fn c219_the_eta_of_a_lane_no_report_has_reached_waits_its_minute() {
     let now = far_future();
     let mut l = Limiter::new();
-    let send = l.hand_off("league", true);
+    let send = l.issue("league", true);
     l.end(send, now);
     assert_eq!(l.wait_for("league", now), UNREACHED_WAIT);
     assert_eq!(l.etas_for("league", 3, now), [UNREACHED_WAIT; 3]);
@@ -3580,7 +3683,8 @@ fn c219_the_eta_of_a_lane_no_report_has_reached_waits_its_minute() {
 /// C219's ETA reads each simulated send's count as admission would at
 /// its start, a count past its period included: a report of 1 of 2 in a
 /// 10 s window, 20 s ago, nothing unanswered, lets the first two queued
-/// sends go now, and the third a period and the margin after them.
+/// sends go now and the spacing after (C222), and the third a period and
+/// the margin after them.
 #[test]
 fn c219_the_eta_lets_a_below_limit_count_expire_before_a_simulated_send() {
     let now = far_future();
@@ -3598,7 +3702,7 @@ fn c219_the_eta_lets_a_below_limit_count_expire_before_a_simulated_send() {
         now - Duration::from_secs(20),
     );
     let etas = l.etas_for("/ep", 3, now);
-    for (k, (eta, expect)) in etas.iter().zip([0.0, 0.0, 10.1]).enumerate() {
+    for (k, (eta, expect)) in etas.iter().zip([0.0, 0.2, 10.3]).enumerate() {
         assert_wait(&format!("position {k}"), *eta, expect);
     }
 }
@@ -3664,7 +3768,7 @@ fn c219_the_rules_age_from_their_report_and_a_send_with_none_moves_only_the_wait
         now - Duration::from_secs(50),
     )
     .unwrap();
-    let send = l.hand_off("/character", true);
+    let send = l.issue("/character", true);
     l.end(send, now);
     assert_wait("the wait", l.wait_for("/character", now), 10.1);
     assert_eq!(
@@ -3967,314 +4071,267 @@ async fn truncated_429_and_500_keep_status_and_record_transfer_evidence() {
     .await;
 }
 
-/// C21 (the burst bound at the send boundary; retired, its rule and
-/// reason at `ratelimit/choke.rs`), the permit spans the body: each send of the seam's table that
+/// C222 (a send's start) at the seam: each send of the seam's table that
 /// carries a body (the bearer GET, the token POST, the plain GET) holds
-/// its gate permit until its body completes. Per row, three sends of it on
-/// three routes, each answered with its head at once and its body held:
-/// two reach the transport, the third waits at the gate until one of the
-/// first two bodies completes (invariant 1).
+/// its lane until its body completes, and no lane holds another. Per
+/// row, on the parking clock, with every body held: three sends on three
+/// routes, three lanes, all reach the transport before any body is let
+/// go, each 200 ms after the one before; then two sends on one route,
+/// the second reaching the transport only after the first's body
+/// completes, and 200 ms after the first's start at the soonest
+/// (invariant 1).
 #[tokio::test]
-async fn common_gate_caps_each_send_until_its_body_completes() {
+async fn c222_each_send_holds_its_lane_until_its_body_completes() {
     for row in SEAM_TABLE.iter().filter(|row| row.method != "HEAD") {
         let name = format!("{} {}", row.method, row.route);
+        let clock = Arc::new(ParkingClock::new());
+        let origin = clock.now();
         let (arrived_tx, mut arrived_rx) = mpsc::unbounded_channel();
         let mut release_senders = Vec::new();
         let mut paths = Vec::new();
-        for (index, path) in ["/0", "/1", "/2"].into_iter().enumerate() {
+        for (index, path) in ["/0", "/1", "/2", "/3", "/4"].into_iter().enumerate() {
             let (sender, release) = oneshot::channel();
             release_senders.push(Some(sender));
             let arrived = arrived_tx.clone();
+            let at_arrival = clock.clone();
             let headers = full_rate_headers(&format!("body-policy-{index}"), None);
             let response = raw_response("200 OK", &headers, 2, "{}");
             let held: Answer1 = Box::new(move || {
-                arrived.send(index).unwrap();
+                arrived.send((index, at_arrival.now() - origin)).unwrap();
                 Box::pin(async move { Reply::Held(response, release) })
             });
             paths.push((path, held));
         }
         let (served, seen) = answering(paths);
+        let choke = parked_on(&clock, served);
+        let send = |index: usize, route: String| {
+            let choke = choke.clone();
+            let url = at(&format!("/{index}"));
+            tokio::spawn(async move { send_seam_row_as(&choke, row, &route, &url).await })
+        };
 
-        let choke = parked_on(&Arc::new(ParkingClock::new()), served);
-        let sends: Vec<_> = (0..3)
-            .map(|index| {
-                let choke = choke.clone();
-                let route = format!("{}-{index}", row.route);
-                let url = at(&format!("/{index}"));
-                tokio::spawn(async move { send_seam_row_as(&choke, row, &route, &url).await })
-            })
+        // Three lanes: each starts as the spacing lets it, none held by
+        // another's body.
+        let lanes: Vec<_> = (0..3)
+            .map(|index| send(index, format!("{}-{index}", row.route)))
             .collect();
-
-        let first = arrived_rx.recv().await.unwrap();
-        let second = arrived_rx.recv().await.unwrap();
-        assert!(
-            tokio::time::timeout(Duration::from_millis(50), arrived_rx.recv())
+        // Each send out sleeps its deadline on the clock, each other its
+        // spacing: three sleeps at each start, the spacing's the soonest.
+        let mut starts = Vec::new();
+        for k in 0..3 {
+            parked(&clock, 3).await;
+            let next = tokio::time::timeout(HANG, arrived_rx.recv())
                 .await
-                .is_err(),
-            "{name}: a third actual send bypassed the global cap"
-        );
-        release_senders[first].take().unwrap().send(()).unwrap();
-        let third = tokio::time::timeout(HANG, arrived_rx.recv())
-            .await
-            .expect("a body completion releases the permit")
-            .unwrap();
-        for index in [second, third] {
-            release_senders[index].take().unwrap().send(()).unwrap();
+                .expect("a send on a free lane starts")
+                .unwrap();
+            starts.push(next);
+            if k < 2 {
+                clock.advance_to_next();
+            }
         }
-        for send in sends {
+        let at: Vec<_> = starts.iter().map(|(_, at)| *at).collect();
+        assert_eq!(
+            at,
+            [Duration::ZERO, SPACING, 2 * SPACING],
+            "{name}: three lanes start 200 ms apart, no body let go"
+        );
+        for (index, _) in &starts {
+            release_senders[*index].take().unwrap().send(()).unwrap();
+        }
+        for send in lanes {
             assert_eq!(send.await.unwrap(), Ok(200), "{name}");
         }
-        assert_eq!(seen.lock().unwrap().len(), 3, "{name}");
+
+        // One lane: the second send waits for the first's body.
+        let shared = format!("{}-shared", row.route);
+        let first = send(3, shared.clone());
+        // The spacing since the third lane's start.
+        parked(&clock, 1).await;
+        clock.advance_to_next();
+        let (_, first_at) = tokio::time::timeout(HANG, arrived_rx.recv())
+            .await
+            .expect("the first send on the lane starts")
+            .unwrap();
+        let second = send(4, shared);
+        for _ in 0..100 {
+            tokio::task::yield_now().await;
+        }
+        clock.advance(SPACING * 2);
+        for _ in 0..100 {
+            tokio::task::yield_now().await;
+        }
+        assert!(
+            arrived_rx.try_recv().is_err(),
+            "{name}: a second send on a lane went beside its first's body"
+        );
+        release_senders[3].take().unwrap().send(()).unwrap();
+        assert_eq!(first.await.unwrap(), Ok(200), "{name}");
+        let (index, second_at) = tokio::time::timeout(HANG, arrived_rx.recv())
+            .await
+            .expect("the lane freed at the first's end")
+            .unwrap();
+        assert_eq!(index, 4, "{name}");
+        assert!(second_at >= first_at + SPACING, "{name}");
+        release_senders[4].take().unwrap().send(()).unwrap();
+        assert_eq!(second.await.unwrap(), Ok(200), "{name}");
+        assert_eq!(seen.lock().unwrap().len(), 5, "{name}");
     }
 }
 
+/// [`roomy`]'s report as an answer's headers.
+fn roomy_headers(policy: &str) -> String {
+    format!(
+        "X-Rate-Limit-Policy: {policy}\r\nX-Rate-Limit-Rules: Account\r\nX-Rate-Limit-Account: 100:60:60\r\nX-Rate-Limit-Account-State: 1:60:0\r\n"
+    )
+}
+
+/// `choke`'s GET on `route` at `path`, spawned: its status, or its error.
+fn spawn_get(
+    choke: &Arc<ChokePoint>,
+    route: &'static str,
+    path: &str,
+) -> tokio::task::JoinHandle<Result<u16, String>> {
+    let (choke, url) = (choke.clone(), at(path));
+    tokio::spawn(async move {
+        choke
+            .get(route, &url, choke.now(), ALWAYS_WANTED)
+            .await
+            .map(|response| response.status.as_u16())
+            .map_err(|error| error.to_string())
+    })
+}
+
+/// The runtime let run, `choke`'s clock unmoved, so a send that can
+/// start does.
+async fn let_run() {
+    for _ in 0..1_000 {
+        tokio::task::yield_now().await;
+    }
+}
+
+/// C222 (a send's start): a send counts against the lane its route is
+/// on now, through the seam. Routes `x` and `w` share lane `q`, `y` is
+/// on lane `p`. `x`'s GET is out, its answer withheld, and `w`'s waits
+/// for lane `q`. `x`'s headers come, reporting `p`: `x`'s send moves to
+/// lane `p`, so `w`, parked on the lane it left, starts while `x`'s body
+/// is still withheld, and `y`, on the lane it joined, waits until that
+/// body ends.
 #[tokio::test]
-async fn head_waits_exclusively_for_an_incomplete_get_body() {
-    let (get_url, head_url) = (at("/get"), at("/head"));
-    let (get_arrived_tx, get_arrived) = oneshot::channel();
-    let (release_get, release_get_rx) = oneshot::channel();
-    let get_answer = raw_response(
-        "200 OK",
-        &full_rate_headers("ordinary-policy", None),
+async fn c222_a_moved_route_holds_its_new_lane_until_its_body_ends() {
+    let (x_arrived_tx, x_arrived) = oneshot::channel();
+    let (headers_tx, headers) = oneshot::channel::<()>();
+    let (body_tx, body) = oneshot::channel();
+    let x_answer = raw_response("200 OK", &roomy_headers("p"), 2, "{}");
+    let x: Answer1 = Box::new(move || {
+        let _ = x_arrived_tx.send(());
+        Box::pin(async move {
+            let _ = headers.await;
+            Reply::Held(x_answer, body)
+        })
+    });
+    let (served, hits) = answering(vec![
+        ("/x", x),
+        (
+            "/w",
+            answer(raw_response("200 OK", &roomy_headers("q"), 2, "{}")),
+        ),
+        (
+            "/y",
+            answer(raw_response("200 OK", &roomy_headers("p"), 2, "{}")),
+        ),
+    ]);
+    let clock = Arc::new(ParkingClock::new());
+    let choke = parked_on(&clock, served);
+    {
+        let mut limiter = choke.limiter.lock().unwrap();
+        for (route, policy) in [("x", "q"), ("w", "q"), ("y", "p")] {
+            limiter.probe(
+                route,
+                Ok(roomy(policy)),
+                serde_json::Value::Null,
+                clock.now(),
+            );
+        }
+    }
+
+    let x = spawn_get(&choke, "x", "/x");
+    x_arrived.await.unwrap();
+    spaced(&choke);
+    let w = spawn_get(&choke, "w", "/w");
+    let_run().await;
+    assert_eq!(*hits.lock().unwrap(), ["GET /x"], "w waits for lane q");
+
+    headers_tx.send(()).unwrap();
+    assert_eq!(w.await.unwrap(), Ok(200), "w starts on the lane x left");
+    spaced(&choke);
+    let y = spawn_get(&choke, "y", "/y");
+    let_run().await;
+    assert_eq!(
+        *hits.lock().unwrap(),
+        ["GET /x", "GET /w"],
+        "y waits for lane p, which x's body holds"
+    );
+
+    body_tx.send(()).unwrap();
+    assert_eq!(x.await.unwrap(), Ok(200));
+    assert_eq!(y.await.unwrap(), Ok(200), "y starts at x's end");
+    assert_eq!(*hits.lock().unwrap(), ["GET /x", "GET /w", "GET /y"]);
+}
+
+/// C222 with C216 (a 429 closes its lane): the next send on a lane meets
+/// the closure its predecessor's answer made. A GET is out on a route,
+/// its answer withheld, and a second GET on the same route waits for the
+/// lane. The first is answered GGG's own 429: the lane frees closed, and
+/// the second, at its next step, waits on the closure, unsent.
+#[tokio::test]
+async fn c222_the_next_send_on_a_lane_meets_the_closure_its_predecessor_made() {
+    let (arrived_tx, arrived) = oneshot::channel();
+    let (release_tx, release) = oneshot::channel();
+    let limited = raw_response(
+        "429 Too Many Requests",
+        &full_rate_headers("closing-policy", Some(30)),
         2,
         "{}",
     );
-    let (head_arrived_tx, head_arrived) = oneshot::channel();
-    let head_answer = raw_response(
-        "204 No Content",
-        &full_rate_headers("head-policy", None),
-        0,
-        "",
-    );
-    let head: Answer1 = Box::new(move || {
-        head_arrived_tx.send(()).unwrap();
-        Box::pin(async move { Reply::Bytes(head_answer) })
-    });
-    let (served, seen) = answering(vec![
-        (
-            "/get",
-            held_body(get_answer, get_arrived_tx, release_get_rx),
-        ),
-        ("/head", head),
-    ]);
-
-    let choke = Arc::new(parked_over(served));
-    let get = {
-        let choke = choke.clone();
-        tokio::spawn(async move {
-            choke
-                .get("ordinary-route", &get_url, choke.now(), ALWAYS_WANTED)
-                .await
-        })
-    };
-    get_arrived.await.unwrap();
-    let head = {
-        let choke = choke.clone();
-        tokio::spawn(async move {
-            choke
-                .head("head-route", &head_url, None, choke.now(), ALWAYS_WANTED)
-                .await
-        })
-    };
-    let mut head_arrived = Box::pin(head_arrived);
-    assert!(
-        tokio::time::timeout(Duration::from_millis(50), &mut head_arrived)
-            .await
-            .is_err(),
-        "HEAD overlapped an ordinary response body"
-    );
-    release_get.send(()).unwrap();
-    tokio::time::timeout(HANG, &mut head_arrived)
-        .await
-        .expect("HEAD starts after the ordinary permit drains")
-        .unwrap();
-
-    get.await.unwrap().unwrap();
-    head.await.unwrap().unwrap();
-    assert_eq!(*seen.lock().unwrap(), ["GET /get", "HEAD /head"]);
-}
-
-#[tokio::test]
-async fn waiting_head_has_writer_preference_over_later_mixed_policy_send() {
-    /// A GET on `path` whose head is answered at once and whose body is
-    /// held: its URL, its arrival, its release and its answer.
-    fn held_get(
-        path: &'static str,
-        policy: &'static str,
-    ) -> (
-        String,
-        oneshot::Receiver<()>,
-        oneshot::Sender<()>,
-        (&'static str, Answer1),
-    ) {
-        let (arrived_tx, arrived) = oneshot::channel();
-        let (release, release_rx) = oneshot::channel();
-        let response = raw_response("200 OK", &full_rate_headers(policy, None), 2, "{}");
-        let answer = held_body(response, arrived_tx, release_rx);
-        (at(path), arrived, release, (path, answer))
-    }
-
-    let (first_url, first_arrived, release_first, first_answer) =
-        held_get("/first", "writer-first-policy");
-    let (second_url, second_arrived, release_second, second_answer) =
-        held_get("/second", "writer-second-policy");
-    let (later_url, later_arrived, release_later, later_answer) =
-        held_get("/later", "writer-later-policy");
-    let (canceled_arrived_tx, canceled_arrived) = oneshot::channel();
-    let (_never, never) = oneshot::channel();
-    let canceled_answer = held_whole(String::new(), canceled_arrived_tx, never);
-    let (head_arrived_tx, head_arrived) = oneshot::channel();
-    let (release_head, release_head_rx) = oneshot::channel();
-    let head_answer = held_whole(
-        raw_response(
-            "204 No Content",
-            &full_rate_headers("writer-head-policy", None),
-            0,
-            "",
-        ),
-        head_arrived_tx,
-        release_head_rx,
-    );
-    let (served, seen) = answering(vec![
-        first_answer,
-        second_answer,
-        later_answer,
-        ("/canceled", canceled_answer),
-        ("/head", head_answer),
-    ]);
-    let choke = Arc::new(parked_over(served));
-    let first = {
-        let choke = choke.clone();
-        tokio::spawn(async move {
-            choke
-                .get("writer-first-route", &first_url, choke.now(), ALWAYS_WANTED)
-                .await
-        })
-    };
-    let second = {
-        let choke = choke.clone();
-        tokio::spawn(async move {
-            choke
-                .get(
-                    "writer-second-route",
-                    &second_url,
-                    choke.now(),
-                    ALWAYS_WANTED,
-                )
-                .await
-        })
-    };
-    first_arrived.await.unwrap();
-    second_arrived.await.unwrap();
-
-    let canceled_url = at("/canceled");
-    let canceled = {
-        let choke = choke.clone();
-        tokio::spawn(async move {
-            choke
-                .get(
-                    "writer-canceled-route",
-                    &canceled_url,
-                    choke.now(),
-                    ALWAYS_WANTED,
-                )
-                .await
-        })
-    };
-    let mut canceled_arrived = Box::pin(canceled_arrived);
-    assert!(
-        tokio::time::timeout(Duration::from_millis(50), &mut canceled_arrived)
-            .await
-            .is_err(),
-        "ordinary send bypassed the full gate before cancellation"
-    );
-    canceled.abort();
-    match canceled.await {
-        Err(error) => assert!(error.is_cancelled()),
-        Ok(_) => panic!("canceled gate waiter completed normally"),
-    }
-    drop(canceled_arrived);
-
-    let head_url = at("/head");
-    let head = {
-        let choke = choke.clone();
-        tokio::spawn(async move {
-            choke
-                .head(
-                    "writer-head-route",
-                    &head_url,
-                    None,
-                    choke.now(),
-                    ALWAYS_WANTED,
-                )
-                .await
-        })
-    };
-    let mut head_arrived = Box::pin(head_arrived);
-    assert!(
-        tokio::time::timeout(Duration::from_millis(50), &mut head_arrived)
-            .await
-            .is_err(),
-        "HEAD overlapped the two live ordinary bodies"
+    let (served, hits) = answering(vec![("/first", held_whole(limited, arrived_tx, release))]);
+    let clock = Arc::new(ParkingClock::new());
+    let choke = parked_on(&clock, served);
+    choke.limiter.lock().unwrap().probe(
+        "closing",
+        Ok(roomy("closing-policy")),
+        serde_json::Value::Null,
+        clock.now(),
     );
 
-    let later = {
-        let choke = choke.clone();
-        tokio::spawn(async move {
-            choke
-                .get("writer-later-route", &later_url, choke.now(), ALWAYS_WANTED)
-                .await
-        })
-    };
-    let mut later_arrived = Box::pin(later_arrived);
-    assert!(
-        tokio::time::timeout(Duration::from_millis(50), &mut later_arrived)
-            .await
-            .is_err(),
-        "later ordinary send bypassed the full gate"
-    );
-
-    release_first.send(()).unwrap();
-    assert!(
-        tokio::time::timeout(Duration::from_millis(50), &mut head_arrived)
-            .await
-            .is_err(),
-        "exclusive HEAD started before every ordinary permit drained"
-    );
-    assert!(
-        tokio::time::timeout(Duration::from_millis(50), &mut later_arrived)
-            .await
-            .is_err(),
-        "later ordinary send bypassed a waiting HEAD writer"
-    );
-
-    release_second.send(()).unwrap();
-    tokio::time::timeout(HANG, &mut head_arrived)
-        .await
-        .expect("HEAD starts when the last ordinary body completes")
-        .unwrap();
-    assert!(
-        tokio::time::timeout(Duration::from_millis(50), &mut later_arrived)
-            .await
-            .is_err(),
-        "later ordinary send overlapped the live HEAD writer"
-    );
-
-    release_head.send(()).unwrap();
-    head.await.unwrap().unwrap();
-    tokio::time::timeout(HANG, &mut later_arrived)
-        .await
-        .expect("ordinary send resumes after the HEAD writer completes")
-        .unwrap();
-    release_later.send(()).unwrap();
-
-    first.await.unwrap().unwrap();
-    second.await.unwrap().unwrap();
-    later.await.unwrap().unwrap();
+    let first = spawn_get(&choke, "closing", "/first");
+    arrived.await.unwrap();
+    spaced(&choke);
+    let second = spawn_get(&choke, "closing", "/second");
+    let_run().await;
     assert_eq!(
-        *seen.lock().unwrap(),
-        ["GET /first", "GET /second", "HEAD /head", "GET /later"]
+        *hits.lock().unwrap(),
+        ["GET /first"],
+        "the second waits for the lane"
     );
+
+    release_tx.send(()).unwrap();
+    assert_eq!(first.await.unwrap(), Ok(429));
+    // The first's deadline gone, the one sleep is the second's.
+    parked(&clock, 1).await;
+    let_run().await;
+    assert!(!second.is_finished(), "the second went past the closure");
+    assert!(
+        choke
+            .check("closing")
+            .is_err_and(|wait| wait > Duration::from_secs(30)),
+        "the lane is closed past the 429's wait"
+    );
+    assert_eq!(
+        *hits.lock().unwrap(),
+        ["GET /first"],
+        "nothing of the second was sent"
+    );
+    second.abort();
 }
 
 #[test]
@@ -4563,9 +4620,10 @@ fn a_degraded_route_leaves_the_list_when_its_cooldown_ends() {
 
 /// The ETA frees a full window at its report's time plus its period and
 /// the margin (C219), as admission does, the instant itself included: a
-/// report of 4 of 4 in a 100 s window, 100.1 s ago, lets four go now and
-/// holds the fifth a period and the margin behind them; the same report
-/// 50 ms later holds all five 50 ms longer.
+/// report of 4 of 4 in a 100 s window, 100.1 s ago, lets four go now,
+/// each the spacing after the one before (C222), and holds the fifth a
+/// period and the margin behind them; the same report 50 ms later holds
+/// all five 50 ms longer.
 #[test]
 fn the_eta_frees_a_full_window_at_its_report_time_plus_period_and_margin() {
     let now = far_future();
@@ -4576,8 +4634,8 @@ fn the_eta_frees_a_full_window_at_its_report_time_plus_period_and_margin() {
         ("x-rate-limit-account-state", "4:100:0"),
     ];
     for (ago, expect) in [
-        (100.1, [0.0, 0.0, 0.0, 0.0, 100.1]),
-        (100.05, [0.05, 0.05, 0.05, 0.05, 100.15]),
+        (100.1, [0.0, 0.2, 0.4, 0.6, 100.7]),
+        (100.05, [0.05, 0.25, 0.45, 0.65, 100.75]),
     ] {
         let mut l = Limiter::new();
         l.probe(
@@ -4616,11 +4674,11 @@ fn at_first_poll<T>(send: impl std::future::Future<Output = T>) -> Option<T> {
 
 /// C128: a bearer goes only to the provider's API origin. A GET or a HEAD
 /// carrying one to another port, another host name or another scheme is
-/// refused before any permit, the token is never read, and no connection
+/// refused before its start, the token is never read, and no connection
 /// reaches the foreign server or the API's own listener (the other host
 /// name and the other scheme point at it). The refusal is the send's
 /// answer at its first poll: a send that pends there has waited on
-/// something, a permit or the wire. The same bearer to the API origin
+/// something, its lane, the spacing or the wire. The same bearer to the API origin
 /// still goes out, carrying the token.
 ///
 /// A real-wiring test of the production transport, which stays TCP for
@@ -4814,14 +4872,17 @@ async fn c205_the_session_goes_to_the_api_and_the_token_endpoint_alone() {
         )
         .await
         .unwrap();
+    spaced(&choke);
     choke
         .get("c205-get", &profile, now, ALWAYS_WANTED)
         .await
         .unwrap();
+    spaced(&choke);
     choke
         .get("c205-forum", forum, now, ALWAYS_WANTED)
         .await
         .unwrap();
+    spaced(&choke);
     choke
         .head(
             "c205-probe",
@@ -4832,10 +4893,12 @@ async fn c205_the_session_goes_to_the_api_and_the_token_endpoint_alone() {
         )
         .await
         .unwrap();
+    spaced(&choke);
     choke
         .get_bearer("c205-bearer", &profile, &bearer, now, ALWAYS_WANTED)
         .await
         .unwrap();
+    spaced(&choke);
     choke
         .post_form(
             "c205-refresh",

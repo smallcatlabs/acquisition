@@ -29,8 +29,8 @@
 //! property); and
 //! `reauthentication_during_refresh_keeps_new_session_and_rejects_old_completion`
 //! (a re-login as the same account while its refresh is held: the
-//! exchange's POST would wait behind the held refresh on the token
-//! route's one permit, so no boundary interleaving lands before the
+//! exchange's POST would wait behind the held refresh on the token's
+//! lane, so no boundary interleaving lands before the
 //! release). They run on the harness's daemon and the manual clock.
 //!
 //! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
@@ -444,14 +444,16 @@ async fn wait_for_refresh_waiters(daemon: &Daemon, expected: usize) {
     .expect("refresh waiters joined the flight");
 }
 
-/// A refresh needed by an API send completes before that send takes a
-/// gate slot, so the token request can use the slot that remains. A
+/// A refresh needed by an API send completes before that send starts,
+/// and a send held on another lane holds neither (C222, a send's start:
+/// no cap across lanes), each start the spacing after the one before. A
 /// component test: the choke point and `execute_inner` are called
-/// directly, beside a held send on a route of the test's own. Its daemon
-/// journals nothing: that send is fabricated (no probe precedes it), and
-/// the wire contract's oracles judge the daemon's own sends alone.
+/// directly, beside a held send on a route of the test's own, the
+/// spacing passed by the test's hand. Its daemon journals nothing: that
+/// send is fabricated (no probe precedes it), and the wire contract's
+/// oracles judge the daemon's own sends alone.
 #[tokio::test]
-async fn authentication_completes_before_the_api_send_takes_a_gate_slot() {
+async fn a_send_held_on_another_lane_holds_neither_a_refresh_nor_its_send() {
     let (hold_arrived_tx, hold_arrived) = oneshot::channel();
     let (release_hold, release_hold_rx) = oneshot::channel();
     let (token_arrived_tx, token_arrived) = oneshot::channel();
@@ -560,10 +562,21 @@ async fn authentication_completes_before_the_api_send_takes_a_gate_slot() {
         })
     };
 
-    tokio::time::timeout(HANG, token_arrived)
-        .await
-        .expect("refresh can use the remaining gate slot before the API send")
-        .unwrap();
+    let clock = daemon.choke.clock();
+    let clock = clock.parking().expect("the session daemon's parking clock");
+    let mut token_arrived = std::pin::pin!(token_arrived);
+    tokio::time::timeout(HANG, async {
+        while !api.is_finished() {
+            clock.pass_spacing();
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the refresh and the API send start beside the held send");
+    assert!(
+        token_arrived.as_mut().await.is_ok(),
+        "the refresh reached the server"
+    );
     assert!(matches!(
         api.await.unwrap().unwrap(),
         Outcome::Success { .. }
@@ -905,7 +918,7 @@ fn logout_during_refresh_rejects_stale_completion_in_memory_and_keyring() {
 
 /// A component test: a re-login as the same account while its refresh
 /// is held. Through the door the exchange's POST would wait behind the
-/// held refresh on the token route's one permit, so no boundary
+/// held refresh on the token's lane, so no boundary
 /// interleaving lands the login before the release; the login completes
 /// here through the private `complete_login`.
 #[tokio::test]

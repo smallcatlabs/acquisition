@@ -26,9 +26,10 @@
 //! so server-side residue and other tools' hits are known before we add to
 //! them. A degraded probe (N20) puts the endpoint in a cooldown.
 //!
-//! The send-lifetime gate bounds actual daemon-owned HTTP exchanges across
-//! API GETs, HEAD probes, and OAuth token requests (P-B/N33). The
-//! dispatcher keeps one task per scheduling key and no global cap (C21).
+//! Every daemon-owned send, an API GET, a HEAD probe or an OAuth token
+//! request (P-B/N33), starts at one step: one send in flight per lane and
+//! 200 ms between any two starts (C222, invariant 1). The dispatcher keeps
+//! one task per scheduling key and no global cap (C21, retired to C222).
 //!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 
@@ -46,12 +47,9 @@ use acquisition_protocol::status::{
     DegradedEndpoint, PolicyStatus, RuleStatus, SendRecord, WindowStatus,
 };
 
-use crate::gate::{SendGate, SendPermit};
 use crate::rails::{Rails, SendReport, Verdict};
 
 mod choke;
-#[cfg(test)]
-pub(crate) use choke::PACING_FLOOR;
 mod limiter;
 mod policy;
 mod session;
@@ -97,6 +95,13 @@ pub(crate) trait Clock: Send + Sync {
     /// `"system"` or `"manual"`: written into the journal header so a
     /// fake-clock journal can never pass for live evidence.
     fn kind(&self) -> &'static str;
+
+    /// The tests' parking clock (C158) this is, if it is one, for a
+    /// harness wait that moves it.
+    #[cfg(test)]
+    fn parking(&self) -> Option<&crate::testing::ParkingClock> {
+        None
+    }
 }
 
 pub(crate) struct SystemClock;

@@ -3,8 +3,8 @@
 //! hold every daemon.
 //!
 //! The rails never add a send and never delay a halt; they only refuse or
-//! record. `ChokePoint` consults them immediately before acquiring any gate
-//! permit and reports every completed exchange to them afterward. A
+//! record. `ChokePoint` consults them in each send's step, before its start
+//! (C222), and reports every completed exchange to them afterward. A
 //! closure is no halt of theirs: it is the ladder's
 //! (`ladder.rs`, C216), which no verb ends. Only the ceiling and the exit
 //! halt the daemon, each for the lifetime (C25); an answer halts it only
@@ -351,9 +351,12 @@ pub struct SendReport<'a> {
     /// journal's `shape` and `block` are both written from it, so the two
     /// cannot disagree. `None` for a 2xx and for a send that never landed.
     pub verdict: Option<Verdict>,
+    /// C222: when the send started, its handoff to the transport, on the
+    /// clock's wall face: the journal's `start`.
+    pub start: SystemTime,
     /// How long the send was held before it reached the transport: from
     /// the moment it was ready (a job picked by the dispatcher, a token
-    /// refresh entering the choke) to dispatch, on the monotonic clock.
+    /// refresh entering the choke) to its start, on the monotonic clock.
     /// Pacing made observable without recording reasons.
     pub wait: Duration,
     /// C205: the reply set GGG's anonymous session (`Set-Cookie:
@@ -475,8 +478,8 @@ impl Rails {
     }
 
     /// Why a send must be refused right now, if it must: the ceiling met,
-    /// or the exit begun, each the lifetime's. Consulted before any gate
-    /// permit is acquired.
+    /// or the exit begun, each the lifetime's. Consulted in each send's
+    /// step, under the limiter's lock (C222).
     pub fn halted(&self) -> Option<String> {
         let s = self.state.lock().unwrap();
         if let Some(cause) = self.ceiling_met(&s) {
@@ -520,7 +523,7 @@ impl Rails {
 
     /// Journal the exchange and count it toward the ceiling. Returns the
     /// cause if this report met the ceiling. The choke point calls this
-    /// while the send's permit is still held, so no send admitted after
+    /// before the send ends and frees its lane, so no send started after
     /// the ceiling is met can pass the halt check. With no ceiling, no
     /// answer halts anything: what GGG says makes a closure, the ladder's
     /// (C216). Under one, C218: a 429 or a block meets it.
@@ -664,7 +667,9 @@ impl Rails {
     /// Write and flush one send's line. The daemon exits via
     /// `process::exit`, so nothing may be left in a buffer. Its fields:
     ///
-    /// - `ts` (the clock's wall face, UTC to the millisecond), `pid`,
+    /// - `ts` (the clock's wall face when the line is written, at the
+    ///   send's end, UTC to the millisecond), `start` (its wall face at the
+    ///   send's start, its handoff, in `ts`'s form, C222), `pid`,
     ///   `method`, `path`, `status` (`null` for a send that never landed),
     ///   `error` (a transport failure's words), `ok` and `counted`;
     /// - `route`, the limiter's endpoint key, so the journal names the
@@ -672,7 +677,7 @@ impl Rails {
     ///   `oauth-token` for the account-blind token endpoint, a realm other
     ///   than pc as a suffix (`stash-list/xbox@<account id>`);
     /// - `rate`, the `X-Rate-Limit-*` and `Retry-After` headers;
-    /// - `wait_ms`, how long the send was held from ready to dispatch;
+    /// - `wait_ms`, how long the send was held from ready to its start;
     /// - for a landed non-2xx, `shape` ([`BlockShape::as_str`]), `block`
     ///   (C129: Cloudflare answered in GGG's place, the verdict's
     ///   [`Verdict::block`], which a live run's driver stops on, C218) and
@@ -687,6 +692,7 @@ impl Rails {
         let Some(file) = guard.as_mut() else { return };
         let line = json!({
             "ts": iso_utc(self.clock.wall()),
+            "start": iso_utc(report.start),
             "pid": std::process::id(),
             "method": report.method,
             "route": report.route,
@@ -765,6 +771,7 @@ mod tests {
             } else {
                 &Value::Null
             },
+            start: UNIX_EPOCH,
             wait: Duration::ZERO,
             session_set: false,
         }
@@ -1417,9 +1424,9 @@ mod tests {
         );
 
         // A line's keys are the report's: the writer names nothing else.
-        const KEYS: [&str; 15] = [
-            "ts", "pid", "method", "route", "path", "status", "error", "ok", "counted", "rate",
-            "wait_ms", "shape", "block", "headers", "session",
+        const KEYS: [&str; 16] = [
+            "ts", "start", "pid", "method", "route", "path", "status", "error", "ok", "counted",
+            "rate", "wait_ms", "shape", "block", "headers", "session",
         ];
         for line in &lines[1..] {
             for key in line.as_object().unwrap().keys() {

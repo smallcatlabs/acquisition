@@ -282,7 +282,7 @@ fn token_route_door(db: &std::path::Path) -> DoorBuilder {
 }
 
 /// `other`'s refresh held on the wire and `test-user`'s profile job
-/// parked Running behind it at the token route's gate: the parked job,
+/// parked Running behind it on the token's lane: the parked job,
 /// `other`'s job whose POST is held, what was sent before the park and
 /// the held POST's release.
 struct Parked {
@@ -296,8 +296,9 @@ struct Parked {
 /// first job refreshes and ends Done, its access token is then dropped
 /// (as an expiry would), so its next job refreshes again and that POST
 /// is held; `test-user`'s job, admitted Running, owns its own refresh
-/// and waits behind it at the gate. The runtime quiet under the held
-/// POST is the park's word that the parked refresh reached the gate.
+/// and waits for the lane the held POST holds (C222, a send's start). The
+/// runtime quiet under the held POST is the park's word that the parked
+/// refresh reached its step.
 async fn park_a_job_at_the_token_route(door: &mut Door) -> Parked {
     let (arrived, release) = door.held();
     let warm = submitted(
@@ -321,6 +322,9 @@ async fn park_a_job_at_the_token_route(door: &mut Door) -> Parked {
     door.await_behind_own_holds("awaiting other's second refresh at the server", arrived)
         .await
         .unwrap();
+    // The clock stands still under the held POST: the spacing a send
+    // beside it waits (C222) passes by the scenario's hand.
+    door.advance(crate::ratelimit::SPACING);
     let parked = submitted(
         door.request(submit_request("profile", json!({}), Some(TEST_ID)))
             .await,
@@ -343,7 +347,7 @@ async fn park_a_job_at_the_token_route(door: &mut Door) -> Parked {
 }
 
 /// C133 with C25: a job parked Running before its send, here behind
-/// another account's refresh at the token route's gate, is turned away
+/// another account's refresh on the token's lane, is turned away
 /// by the exit and returns to waiting with no retry spent, in memory and
 /// on disk. The held POST, already on the wire, lands; the job it was
 /// for is turned away before its GET. Nothing more is sent. Through the
@@ -712,6 +716,8 @@ async fn exit_turns_away_a_job_held_at_the_limiter() {
             if held && clock.sleepers() >= 1 {
                 break;
             }
+            // The spacing after the probe (C222) passes by hand.
+            clock.pass_spacing();
             // The poll's interval: a component test on a plain runtime has no
             // park hook to wake it when the state it waits for holds.
             tokio::time::sleep(Duration::from_millis(1)).await;

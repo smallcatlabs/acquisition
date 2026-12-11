@@ -39,7 +39,7 @@ fn refresh_waiters(daemon: &Daemon) -> usize {
 /// seeds the session and its expiry under `shared` and reads private
 /// state on the door's daemon. Its private reads, by their twins at the
 /// boundary: the send
-/// counts (the journal, `Dashboard.sends`), the occupancy
+/// counts (the journal, `Dashboard.sends`), the sends in flight
 /// (`DaemonStatus.in_flight`), the policies (`Dashboard.policies`), the
 /// probes (`List`) and the refresh token (the credential store's save,
 /// read here too) have exact ones; the access token (the mock records no
@@ -121,6 +121,10 @@ fn n6_integration_stress_mixes_policies_refresh_rotation_and_cancellation_under_
         door.await_behind_own_holds("awaiting the refresh's arrival", token_arrived)
             .await
             .expect("the token transport announces the refresh");
+        // The clock stands under the held refresh: the spacing after its
+        // start (C222), which the pick reads as each route's wait, passes
+        // by the scenario's hand.
+        door.advance(crate::ratelimit::SPACING);
         door.quiet().await;
         let waiters = refresh_waiters(&daemon);
         assert!(
@@ -167,10 +171,13 @@ fn n6_integration_stress_mixes_policies_refresh_rotation_and_cancellation_under_
             .filter(|s| s["route"] == "fetch" && s["method"] == "GET")
             .map(|s| s["wait_ms"].as_u64().unwrap())
             .collect();
+        // The five wait only the spacing behind the starts before them
+        // (C222), under a second; the sixth waits the window out, less
+        // that second at most.
         assert!(
             fetch_waits.len() == 6
-                && fetch_waits[..5].iter().all(|&w| w == 0)
-                && fetch_waits[5] > 0,
+                && fetch_waits[..5].iter().all(|&w| w < 1_000)
+                && fetch_waits[5] >= 9_000,
             "five fetches fill the 5-per-10 s window at once and the sixth is held: {fetch_waits:?}"
         );
         // The mock's windows expire on the daemon's clock: were they to
@@ -220,7 +227,7 @@ fn n6_integration_stress_mixes_policies_refresh_rotation_and_cancellation_under_
             6,
             "six fetches, none retried"
         );
-        assert_eq!(daemon.choke.actual_send_occupancy(), (0, 2));
+        assert_eq!(daemon.choke.in_flight(), 0);
 
         let mut policies: Vec<_> = daemon
             .choke

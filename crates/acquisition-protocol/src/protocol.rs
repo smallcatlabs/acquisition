@@ -739,7 +739,10 @@ pub enum Response {
         /// Rate-limit policies learned from responses since this daemon
         /// started: the limiter is never persisted.
         policies_known: usize,
+        /// The sends started whose answer is not yet heard, on every lane.
         in_flight: usize,
+        /// Reads 0: no cap holds across lanes. Removed with the wire's
+        /// other retired fields (#528).
         max_in_flight: usize,
         /// Live-test rails state (ceiling, journal).
         rails: RailsStatus,
@@ -769,8 +772,10 @@ pub enum Response {
         username: Option<String>,
         access_expires_in_seconds: Option<u64>,
         keyring: String,
-        /// Requests currently holding a slot, and the burst bound (P-B).
+        /// The sends started whose answer is not yet heard, on every lane.
         in_flight: usize,
+        /// Reads 0: no cap holds across lanes. Removed with the wire's
+        /// other retired fields (#528).
         max_in_flight: usize,
         /// Sorted by policy name.
         policies: Vec<PolicyStatus>,

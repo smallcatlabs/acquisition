@@ -19,9 +19,9 @@
 //!
 //! An [`Answer`] is the status, the response headers and a body that
 //! completes later. The body is a future on purpose: the limiter observes
-//! the headers before the body is read, and the gate's permit spans the
-//! body's completion (C21), so the choke point awaits it under the same
-//! permit, after the observation.
+//! the headers before the body is read, and a send holds its lane until
+//! the body completes (C222, a send's start), so the choke point awaits
+//! it after the observation, before the send ends.
 //!
 //! The production transport, [`Production`], owns the one reqwest client
 //! privately. What holds the one client: the graph holds that no other
@@ -105,7 +105,7 @@ pub struct Answer {
 }
 
 /// What carries a prepared request and answers. The choke point holds
-/// one, privately, and awaits it under the send's permit.
+/// one, privately, and awaits it for a send its step started.
 pub trait Transport: Send + Sync {
     /// Carries `request`: its answer, or a transport failure in words.
     fn send(&self, request: Prepared) -> Pending<'_, Result<Answer, String>>;
@@ -159,7 +159,7 @@ fn build_client(user_agent: &'static str) -> reqwest::Client {
     // C130: no redirect is followed. A 3xx lands as the response it is,
     // observed and journaled with its `location`; a followed 307 would
     // re-send a token request's form body wherever `Location` points, as
-    // a second send under this one's permit and journal line.
+    // a second send under this one's start and journal line.
     reqwest::Client::builder()
         .user_agent(user_agent)
         .redirect(reqwest::redirect::Policy::none())

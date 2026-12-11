@@ -1086,9 +1086,9 @@ impl Door {
     /// a credential read on its blocking thread) still resolves it first.
     /// Under that held request every task the daemon runs for a request
     /// has either answered or parked on what it waits for (the refresh
-    /// flight's result, the gate's queue), so the park is the runtime's
-    /// own word that the waiters joined and a parked job reached the
-    /// gate, never a count of receivers. Where nothing is held and the
+    /// flight's result, its lane's freeing, the spacing), so the park is
+    /// the runtime's own word that the waiters joined and a parked job
+    /// reached its start, never a count of receivers. Where nothing is held and the
     /// state must hold once the daemon has done all it can, the wait is
     /// [`Self::settle`]'s.
     pub(super) async fn quiet(&self) {
@@ -2033,6 +2033,9 @@ fn c160_the_transports_hold_holds_the_clock_through_the_door() {
                 )
                 .await
                 .expect("the row's transport announces each GET");
+                // The clock stands under a held request: the spacing the
+                // next GET waits (C222) passes by the scenario's hand.
+                door.advance(crate::ratelimit::SPACING);
             }
             let origin = clock.now();
             let sleeper = tokio::spawn({

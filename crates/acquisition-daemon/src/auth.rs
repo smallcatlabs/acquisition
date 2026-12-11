@@ -1040,6 +1040,9 @@ mod tests {
             .await
             .expect("a grant at the bound is installed");
         assert_eq!(taken.expires_in, bound);
+        // C222: the next start waits out the spacing, by the test's hand.
+        let clock = choke.clock();
+        clock.parking().unwrap().advance(crate::ratelimit::SPACING);
         let error = refresh(&choke, &provider, &"rt-test".into(), ALWAYS_WANTED)
             .await
             .unwrap_err();
@@ -1143,6 +1146,10 @@ mod tests {
 
         release_first.send(()).unwrap();
         exchange.await.unwrap().unwrap();
+        // C222: the refresh, on the token's lane, waited for the exchange
+        // to end, and waits out the spacing, by the test's hand.
+        let clock = choke.clock();
+        clock.parking().unwrap().advance(crate::ratelimit::SPACING);
         let second = tokio::time::timeout(std::time::Duration::from_secs(1), arrived_rx.recv())
             .await
             .expect("refresh proceeds under the learned token policy")

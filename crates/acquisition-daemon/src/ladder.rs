@@ -12,9 +12,11 @@
 //! Two calls write, and nothing else does:
 //!
 //! - [`Ladder::admit`] answers wait this long, or go, with a [`Ticket`]
-//!   naming the closures the send is the trial of. A send starts at its
-//!   return: the caller holds no `.await` and no I/O between it and the
-//!   transport's call, so only this lock orders a start and an answer.
+//!   naming the closures the send is the trial of. It is called in the
+//!   choke point's step, under the limiter's lock, and a send starts at
+//!   its return: the caller holds no `.await` and no I/O between it and
+//!   the transport's call, so only this lock orders a start and an
+//!   answer.
 //! - [`Ladder::answer`] takes the ticket and what was heard ([`Heard`]):
 //!   what the answer ends, lengthens and makes is one write.
 //!

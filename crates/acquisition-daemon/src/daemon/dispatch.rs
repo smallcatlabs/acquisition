@@ -96,8 +96,8 @@ fn unreadable_held_result(pid: JobId, tally: Children) -> Outcome {
 impl Daemon {
     // ---- dispatcher -----------------------------------------------------
 
-    /// Starts at most one task per scheduling key. The send gate (C21,
-    /// P-B's bound), not this dispatcher, owns actual-send capacity. Woken by submits, completions,
+    /// Starts at most one task per scheduling key. The choke point's step
+    /// (C222, P-B's bound), not this dispatcher, owns the send bound. Woken by submits, completions,
     /// and reprioritization.
     pub(super) async fn dispatcher(self: Arc<Self>) {
         loop {
@@ -201,7 +201,7 @@ impl Daemon {
         };
 
         // A halted daemon (C25) sends nothing — no probe, no pacing
-        // wait, no permit. The job stays waiting (the dispatcher will not
+        // wait, no start. The job stays waiting (the dispatcher will not
         // pick it again in this lifetime); its key is given back. A probe
         // and `whoami` (`may_send`) are held the same way.
         if self.rails().halted().is_some() && Self::may_send(route.is_some(), &kind) {
@@ -235,8 +235,8 @@ impl Daemon {
 
         // Dispatcher pacing remains while the job is still `waiting`, in
         // short slices so cancellation and reprioritization stay responsive.
-        // This is only a scheduling hint: after authentication, ChokePoint
-        // repeats the final limiter check under the actual-send permit.
+        // This is only a scheduling hint: after authentication, the choke
+        // point's step decides (C222).
         if let Some((route, _)) = &route {
             loop {
                 // C133 with C25: the exit, or a halt, turns a job held here

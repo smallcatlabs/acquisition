@@ -22,8 +22,8 @@
 //! daemon serves. A send takes it in its first poll, where the fixture
 //! records the request before anything returns `Pending`, and keeps it
 //! until the answer's body completes or the future or the body is
-//! dropped (a guard, so a cancel releases it): the span the gate's permit
-//! covers (C21). A fixture that answers its headers and holds its body
+//! dropped (a guard, so a cancel releases it): the span a send holds its
+//! lane (C222, a send's start). A fixture that answers its headers and holds its body
 //! behind a release ([`Reply::Held`]) keeps the hold through the body. A
 //! silent reply, before its headers or after them, holds nothing and
 //! never completes by itself: the choke point's deadline cuts it (C161),

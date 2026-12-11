@@ -19,7 +19,8 @@
 //!   policyless accepts a 2xx with **no** rate-limit header (a partial set
 //!   is still a failure; a policy that later appears is learned strictly),
 //!   becomes `EndpointState::Policyless` (`ratelimit/limiter.rs`), and is
-//!   paced by nothing but the send gate; a declared no-probe route goes
+//!   paced by nothing but its lane and the spacing (C222); a declared
+//!   no-probe route goes
 //!   straight to its GET.
 
 use super::*;

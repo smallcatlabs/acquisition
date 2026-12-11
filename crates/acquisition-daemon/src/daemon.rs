@@ -33,9 +33,9 @@
 //!
 //! # Rulings held here
 //!
-//! - **C31** (one daemon, many sessions): the Cloudflare bound is
-//!   `SendGate` (`gate.rs`, `MAX_ACTUAL_SENDS`, two live sends), per
-//!   process; the real-mode lock that keeps a second real daemon from
+//! - **C31** (one daemon, many sessions): the Cloudflare bound is the
+//!   choke point's step (C222: one send in flight per lane, 200 ms
+//!   between any two starts), per process; the real-mode lock that keeps a second real daemon from
 //!   doubling it (C83, C132) is taken in `run` (`start.rs`) before the log
 //!   directory is made, the log rotated or opened, or anything sends,
 //!   whatever the root — a refused contender may append its refusal to an
@@ -43,7 +43,7 @@
 //!   (N37), so two accounts never contend on the policies'
 //!   counters (ground truth's layer 2): what they share is the per-IP
 //!   Cloudflare bound (layer 1) and the `Ip`-scoped token endpoint, which
-//!   is what the single gate exists for. Every persisted account is
+//!   is what the one choke point exists for. Every persisted account is
 //!   restored as a live session at start. Limiter and probe scope keying
 //!   is a **precondition of the session map, not an optimization**: with
 //!   two live sessions on one policy each response would overwrite shared
@@ -835,8 +835,8 @@ struct Shared {
     errors: VecDeque<(Instant, String)>,
     /// Jobs with an active dispatcher task → their scheduling key.
     ///
-    /// This is ordering ownership, not HTTP capacity: N4's send gate owns the
-    /// actual-send bound. One active task per key keeps same-policy priority
+    /// This is ordering ownership, not HTTP capacity: the choke point's
+    /// step owns the send bound (C222). One active task per key keeps same-policy priority
     /// and FIFO stable without letting auth or pacing waits block other keys.
     active_jobs: HashMap<JobId, String>,
 }
@@ -1056,9 +1056,11 @@ impl Connections {
 /// after it: `credentials` → `store` → `shared` → `jobs_db` →
 /// `queue_failure` → `log`. `credentials` is taken only on a blocking
 /// thread, and nothing holding `shared` takes it (C148).
-/// Under `shared`, the choke point's `limiter` (and under it the gate's
-/// `state`), the gate's `state`, the choke point's `sends` and the rails'
-/// `state` are leaves: none takes a daemon lock. `log` is innermost. No
+/// Under `shared`, the choke point's `limiter` (and under it, in a send's
+/// step, the rails' `state` and the ladder's `state`), the ladder's
+/// `state`, the choke point's `sends` and the rails' `state` are leaves:
+/// none takes a daemon lock, and none of the last four takes the
+/// `limiter`. `log` is innermost. No
 /// std guard is held across an `.await` (clippy's `await_holding_lock`,
 /// denied by the gate). A guard in a `match` scrutinee lives through
 /// every arm, so a result that is reported is bound to a local first
@@ -1574,8 +1576,8 @@ impl Daemon {
     /// caller awaits the handle returned or drops it (the start's restore
     /// drops it); the handle returned is that task's, carrying `f`'s
     /// value or its panic, and no caller aborts it. A door scenario's park
-    /// hook moves virtual time only while this count and the gate's
-    /// occupancy are zero, since a runtime parked beside a blocking
+    /// hook moves virtual time only while this count and the transports'
+    /// holds are zero, since a runtime parked beside a blocking
     /// thread is not idle: time moved under a landing or the idle
     /// verdict would change what it reads. `tools/arch-check.sh` (check
     /// 10) refuses any other `spawn_blocking` in the daemon's sources, so

@@ -100,6 +100,21 @@ impl ParkingClock {
         Some(next)
     }
 
+    /// C222: a sleep no longer than the spacing (a send's start) ends: the
+    /// clock moves to the next deadline if it is due within
+    /// [`crate::ratelimit::SPACING`] of now, and says whether it moved. A
+    /// component test that drives its clock by hand lets the spacing pass
+    /// so, never a deadline, a closure or a count's wait.
+    pub(crate) fn pass_spacing(&self) -> bool {
+        let due = self
+            .next_deadline()
+            .filter(|at| *at <= self.now() + crate::ratelimit::SPACING);
+        if let Some(at) = due {
+            self.advance_to(at);
+        }
+        due.is_some()
+    }
+
     /// How many sleeps are parked now.
     pub(crate) fn sleepers(&self) -> usize {
         self.inner.lock().unwrap().parked.len()
@@ -184,6 +199,10 @@ impl Clock for ParkingClock {
 
     fn kind(&self) -> &'static str {
         "manual"
+    }
+
+    fn parking(&self) -> Option<&ParkingClock> {
+        Some(self)
     }
 
     fn sleep(&self, duration: Duration) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
