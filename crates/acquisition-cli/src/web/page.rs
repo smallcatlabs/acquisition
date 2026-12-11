@@ -4881,6 +4881,9 @@ fn job_what(kind: &str, params: &Value) -> String {
                 "requests"
             )
         ),
+        // An earlier daemon's own kind, kept for the rows retention still
+        // holds; it goes with the kind from the protocol.
+        "probe" => "A first check of a route before its requests".to_string(),
         "sleep" => "A wait (the test world's)".to_string(),
         "fetch" => "A test fetch (the test world's)".to_string(),
         "whoami" => "An account check (the test world's)".to_string(),

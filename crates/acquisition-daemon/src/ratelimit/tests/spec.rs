@@ -2623,7 +2623,8 @@ fn establish_one_of_two(choke: &ChokePoint, route: &str, policy: &'static str) {
 /// it is no send: counted nowhere (C219), journaled nowhere, and the
 /// next send on its route goes at once. The GET and a route's opening
 /// HEAD alike fail as a transport failure, and the HEAD, never handed
-/// off, opens nothing.
+/// off, opens nothing: the next send on its route, its bearer a header
+/// value, goes as the route's HEAD and then its GET.
 #[tokio::test]
 async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words() {
     use crate::auth::INVALID_BEARER;
@@ -2699,6 +2700,30 @@ async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words
         !text.contains("c161-token"),
         "the journal named the token: {text}"
     );
+
+    // The next send on the HEAD row's route, its bearer a valid header
+    // value, is the route's opening: a HEAD, then its GET.
+    let sent = driven(
+        &choke,
+        choke.get_bearer(
+            "c161-head",
+            &url,
+            &CountingBearer(Default::default()),
+            choke.now(),
+            ALWAYS_WANTED,
+        ),
+    )
+    .await;
+    let status = sent.map(|response| response.status.as_u16());
+    assert!(matches!(status, Ok(200)), "{status:?}");
+    let methods: Vec<String> = recording
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|request| request.method.to_string())
+        .collect();
+    assert_eq!(methods, ["HEAD", "GET"], "the next send opens the route");
 }
 
 /// One send of the seam's table: what the choke point is asked to send,
@@ -2796,7 +2821,9 @@ async fn send_seam_row_as(
     url: &str,
 ) -> Result<u16, String> {
     let bearer = CountingBearer(std::sync::atomic::AtomicUsize::new(0));
-    if row.method != "HEAD" {
+    // A GET row's subject is the GET, so its route is opened first; a POST
+    // row's route is left unopened, as a POST is never a HEAD (C223).
+    if row.method == "GET" {
         choke.opened(route);
     }
     match (row.method, row.bearer) {

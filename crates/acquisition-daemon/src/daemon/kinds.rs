@@ -860,6 +860,10 @@ impl Daemon {
                 ),
                 Auth::None => (self.choke.get(route, url, ready, &wanted).await, None),
             };
+            // Whatever the exchange ended in, a refusal or a halt
+            // included: a halt or closure one of its sends made (the
+            // route's opening HEAD among them) is said now.
+            self.announce_halt();
             let response = match sent {
                 // C87: the token this send was to carry was rejected while
                 // it waited for its start. Nothing was sent; refresh and
@@ -911,7 +915,6 @@ impl Daemon {
                 Err(SendError::Cancelled) => return Err(ApiError::Cancelled),
                 Ok(response) => response,
             };
-            self.announce_halt();
             let method = response.method;
             let status = response.status;
             let rate = response.rate;

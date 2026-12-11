@@ -1976,7 +1976,7 @@ fn render_scope(scope: &QuoteScope, width: usize, expand: bool) -> String {
     let eta = match scope.eta_seconds {
         Some(0) => "ready now".into(),
         Some(s) => format!("last could dispatch in ~{s}s"),
-        None if unlearned => "no ETA until its policy is learned (a HEAD first)".into(),
+        None if unlearned => "no ETA until its policy is learned".into(),
         None => "no ETA".into(),
     };
     let count = format!(
@@ -2438,7 +2438,9 @@ mod tests {
             rules: Vec::new(),
             observed_seconds_ago: None,
             eta_seconds: None,
-            notes: vec!["policy not yet learned; a HEAD first".into()],
+            notes: vec![format!(
+                "policy not yet learned: the next GET on {key} teaches the limiter"
+            )],
         })
         .collect();
         let quote = Quote {
@@ -2454,6 +2456,17 @@ mod tests {
             render_decision_quote(&quote, 2_000),
             "quote: ETA unavailable until 4 rate-limit policies are learned\n"
         );
+        // C223: routes opened unlearned (a headerless HEAD, then a
+        // headerless GET) are due no HEAD, and the daemon names none; the
+        // quote says the unknown policy and no HEAD of its own.
+        for expand in [false, true] {
+            let full = render_quote(&quote, 2_000, expand);
+            assert!(
+                full.contains("no ETA until its policy is learned"),
+                "{full}"
+            );
+            assert!(!full.contains("HEAD"), "{full}");
+        }
     }
 
     #[test]
@@ -2507,7 +2520,10 @@ mod tests {
         assert_eq!(expanded.matches("no quote").count(), 1, "{expanded}");
         assert!(expanded.contains("basis:"), "{expanded}");
         assert!(expanded.contains("MapStash"), "{expanded}");
-        assert!(expanded.contains("a HEAD on first contact"), "{expanded}");
+        assert!(
+            expanded.contains("a HEAD probe on first contact"),
+            "{expanded}"
+        );
         // Rendered from a file, the next step names that file.
         let from_file = render_plan(
             &plan,

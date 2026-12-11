@@ -1052,6 +1052,39 @@ fn the_plan_round_trips_through_serde_unchanged() {
     assert_eq!(back, plan);
 }
 
+/// C38 — a plan a user saved outlives the build that wrote it: a one-action
+/// plan as the build before the route's opening HEAD (C223) wrote it still
+/// parses, its wire prerequisites in schema 1's words. `wire_estimate`'s
+/// words are part of what a saved plan claims, so they change only with
+/// the plan's schema.
+#[test]
+fn a_one_action_plan_an_earlier_build_saved_still_parses() {
+    let saved = json!({
+        "plan_schema": 7, "operation": "refresh", "provider": "mock",
+        "account_uuid": "u-1", "account_name": "tom", "realm": "pc", "league": "Standard",
+        "generated_at": 100000,
+        "basis": { "snapshot_taken_at": 1796999096, "snapshot_response": 2,
+                   "stash_listing": null, "character_listing": null, "policy_revision": 1 },
+        "max_age_seconds": 3600,
+        "actions": [{ "action": "list_stashes", "realm": "pc", "league": "Standard",
+                      "reason": { "kind": "never_listed" } }],
+        "skipped_tabs": [{ "id": "x1", "name": "Fetched", "reason": { "kind": "awaiting_listing" } }],
+        "unknown_tabs": [], "skipped_characters": [], "unknown_characters": [],
+        "logical_requests": 1,
+        "wire_sends": { "min": 1, "max": 3, "prerequisites": [
+            "a HEAD probe on first contact with each route this daemon lifetime",
+            "an OAuth token refresh if the access token has expired"
+        ] }
+    });
+    let plan = RefreshPlan::from_value(&saved).expect("a saved plan parses");
+    assert_eq!(plan.logical_requests, 1);
+    assert_eq!(
+        serde_json::to_value(&plan).unwrap(),
+        saved,
+        "it writes back as saved"
+    );
+}
+
 /// C40 — the quote is optional enrichment with its own observation time; C38 — it must speak about exactly this plan's work.
 #[test]
 fn a_quote_enriches_a_plan_optionally_and_must_speak_about_it() {

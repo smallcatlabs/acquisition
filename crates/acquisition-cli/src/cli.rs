@@ -97,9 +97,10 @@ pub(crate) enum Cmd {
     },
     /// The account profile (account:profile).
     Profile,
-    /// List characters on the logged-in account. A route's first use in a
-    /// daemon's life sends one HEAD before its request — it learns the
-    /// policy and the account's current counters, and is not counted.
+    /// List characters on the logged-in account. The route's first use in
+    /// a daemon's life sends one HEAD before its request, not counted;
+    /// when its answer reports the rate limit, it teaches the policy and
+    /// the account's current counters.
     Characters {
         /// pc (default), xbox, sony, or poe2. pc is omitted on the wire;
         /// another realm is its own route segment, with its own first HEAD.

@@ -79,14 +79,18 @@ impl Daemon {
             }
         }
         // C223: the routes whose next send is their opening HEAD, read from
-        // whether each is opened, never from what the limiter has learned.
+        // whether each is opened, never from what the limiter has learned;
+        // read once per endpoint, so the scope's note and `not_covered`
+        // say the one observation.
         let mut unopened: BTreeSet<String> = BTreeSet::new();
         let mut out = Vec::new();
         for (key, (endpoints, requests)) in scopes {
-            for endpoint in &endpoints {
-                if self.choke.head_due(endpoint) {
-                    unopened.insert(split_endpoint_key(endpoint).0.to_string());
-                }
+            let due: BTreeSet<&String> = endpoints
+                .iter()
+                .filter(|endpoint| self.choke.head_due(endpoint))
+                .collect();
+            for endpoint in &due {
+                unopened.insert(split_endpoint_key(endpoint).0.to_string());
             }
             // Endpoints share a scope only through a learned common policy,
             // so any one of them names the scope's state. The projection is
@@ -113,7 +117,7 @@ impl Daemon {
                 ),
                 EndpointState::Unknown => {
                     let route = split_endpoint_key(&sample).0.to_string();
-                    let note = if self.choke.head_due(&sample) {
+                    let note = if due.contains(&sample) {
                         format!(
                             "policy not yet learned: a HEAD (its own send) precedes the \
                              first request on {route}"

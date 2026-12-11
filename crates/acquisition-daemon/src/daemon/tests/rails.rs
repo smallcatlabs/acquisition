@@ -138,7 +138,9 @@ fn the_ceiling_halts_after_n_sends_and_holds_the_queue() {
 }
 
 /// C25: a halted daemon refuses a refresh before any send. A job's
-/// probe meets the ceiling of one; then `AuthCheck`, whose session's
+/// opening HEAD meets the ceiling of one, and its GET is refused by the
+/// halt, which is announced once in the error ring as a GET's would be;
+/// then `AuthCheck`, whose session's
 /// refresh is due, is refused in the halt's words, an upstream refusal
 /// and not a dead session, and nothing more reaches the wire: no token
 /// `POST`.
@@ -155,7 +157,16 @@ fn halted_daemon_refuses_refresh_before_any_send() {
                 halted
                     .as_deref()
                     .is_some_and(|h| h.contains("ceiling: 1 of 1")),
-                "the probe met the ceiling: {halted:?}"
+                "the HEAD met the ceiling: {halted:?}"
+            );
+            let announced = dashboard_errors(&mut door)
+                .await
+                .into_iter()
+                .filter(|m| m.contains("LIVE-TEST RAILS HALTED: ceiling: 1 of 1"))
+                .count();
+            assert_eq!(
+                announced, 1,
+                "the HEAD's halt is announced once in the error ring"
             );
             let (kind, message) = auth_check_refused(&mut door).await;
             assert!(message.contains("halted by live-test rails"), "{message}");

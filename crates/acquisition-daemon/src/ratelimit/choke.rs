@@ -590,9 +590,9 @@ impl ChokePoint {
     /// its count's or the spacing's wait, or go); the ladder's admission
     /// (C216), which may write a trial out; and on go the handoff
     /// ([`Limiter::hand_off`]), its instant read after the ladder's write,
-    /// as the route's opening HEAD where one is due ([`Limiter::head_due`],
-    /// C223), uncounted (N24), the request's method then HEAD and its form
-    /// none. Nothing after the step can fail before the transport is
+    /// as the route's opening HEAD where a GET's route is due one
+    /// ([`Limiter::head_due`], C223), uncounted (N24), the request's method
+    /// then HEAD; a POST is never one. Nothing after the step can fail before the transport is
     /// called, so no send the step admitted is withdrawn. A busy lane waits
     /// for a report or an end, its wake enabled before the step; a wait
     /// sleeps on the clock, at most [`HALT_POLL`] at a time.
@@ -636,10 +636,10 @@ impl ChokePoint {
                         Admit::Wait(wait) => Step::Wait(wait),
                         Admit::Go(ticket) => {
                             let at = self.now();
-                            let head = limiter.head_due(route);
+                            let head =
+                                request.method == http::Method::GET && limiter.head_due(route);
                             if head {
                                 request.method = http::Method::HEAD;
-                                request.form = None;
                             }
                             Step::Go(Started {
                                 choke: self,
