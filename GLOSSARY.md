@@ -78,11 +78,9 @@ that says "door" says which it means.
   trade request.
 - **gate** (the quality gate): `tools/gate.sh` and its stages, whose
   exit status decides a push.
-- **gate** (the send gate): the daemon's cap on sends in flight, each
-  held from its dispatch until its body completes (`gate.rs`,
-  invariant 1). C14's "single gate" is the daemon itself, the one
-  sender every client's work passes through. The store's write gate is
-  under "Door".
+- **gate** (C14's single gate): the daemon itself, the one sender
+  every client's work passes through. The store's write gate is under
+  "Door".
 - **golden**: a recorded wording a frontend test compares against,
   regenerated under `ACQ_UPDATE_FIXTURES=1`, and naming the facts a
   reader must find (C122, one harness for every test).
@@ -96,6 +94,11 @@ that says "door" says which it means.
   surface tests read for what was sent.
 - **knob**: an environment variable a user may set, such as
   `ACQ_STORE_DIR`; each has a row in the README's knob table.
+- **lane**: one rate-limit counter, a policy's (per account where its
+  rules are all `Account`'s) or a route's own until a report names its
+  policy. A send starts on it only when none of its sends is unanswered,
+  each held from its start until its answer is heard, and no two starts
+  are within 200 ms (C222, a send's start; invariant 1).
 - **ledger**: a table of dated rows read from its newest end:
   `RUN-LEDGER.md` for live runs, `SEAT-LEDGER.md` for seats;
   `roadmap/LEDGER.md` for the steps closed before a close became its

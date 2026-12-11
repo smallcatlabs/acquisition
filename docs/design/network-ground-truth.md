@@ -97,7 +97,9 @@ requests in a minute, and policy-compliant traffic is inherently slow
 ("seconds-per-request", N4), so a small in-flight cap plus strict HEAD
 serialization (N18) is what keeps layer 1 invisible. Any design that
 re-parallelizes (the F56 fix) must state its global bound explicitly.
-Cites: N2, N4, N6, N7, N18.
+Cites: N2, N4, N6, N7, N18. The Rust daemon's bound is C222 (a send's
+start): one send in flight per lane and 200 ms between any two
+starts, so every lane together starts at most five a second.
 
 ---
 
@@ -329,7 +331,11 @@ ever.** [INCIDENT + CODE — Confirmed as a constraint we impose]
 Direct lesson of N2, implemented as the F5 nested-event-loop block in
 `RateLimiter::SetupEndpoint`. Today's accidental full serialization
 (F56) makes overlap impossible; any re-parallelization must preserve
-this property deliberately (noted in the F56 pause note).
+this property deliberately (noted in the F56 pause note). The Rust
+daemon replaces the exclusion with C222 (a send's start): a HEAD takes
+the step every send takes, alone on its route's lane and 200 ms from
+any other start, so probes overlap only across lanes and start at most
+five a second, never N2's thousand a minute.
 
 **N19. `Retry-After` alone is probably insufficient — the retried
 request likely needs bucket padding on top.** [TOM — Provisional]
@@ -741,8 +747,8 @@ learned and enforced.
 Consequence: a limiter that treats "2xx without a policy header" as a
 protocol failure (the strict reading N33 justified) cannot use this
 endpoint. The daemon declares `/profile` policyless per route — now
-confirmed rather than merely accepted: paced by the send gate alone
-(layer 1 applies regardless of GGG's answer), called at most once per
+confirmed rather than merely accepted: paced by its lane and the
+spacing alone (C222, a send's start; layer 1 applies regardless of GGG's answer), called at most once per
 login for the `uuid`. The declaration stays until GGG adds headers, at
 which point strict observation takes over and the declaration is
 deleted.

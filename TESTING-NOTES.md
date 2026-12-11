@@ -48,8 +48,8 @@ suite.
 - **A rule over inputs that never carry the case.** A 401 rule over
   journals none of which carries a 401 pins nothing: one that carries a
   401 can show the product re-sending the rejected bearer (C87), and
-  sequential scenarios are blind to the gate, so the pin sits at the
-  server, where dispatch order is visible.
+  sequential scenarios are blind to sends that overlap, so the pin sits
+  at the server, where dispatch order is visible.
 - **The rails verify behaviour, not which code.** A soak can run a
   binary predating the fix it was restarted for, every rail correct and
   blind to it. Provenance is its own category (C84).

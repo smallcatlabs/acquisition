@@ -3967,7 +3967,8 @@ async fn truncated_429_and_500_keep_status_and_record_transfer_evidence() {
     .await;
 }
 
-/// C21, the permit spans the body: each send of the seam's table that
+/// C21 (the burst bound at the send boundary; retired, its rule and
+/// reason at `ratelimit/choke.rs`), the permit spans the body: each send of the seam's table that
 /// carries a body (the bearer GET, the token POST, the plain GET) holds
 /// its gate permit until its body completes. Per row, three sends of it on
 /// three routes, each answered with its head at once and its body held:

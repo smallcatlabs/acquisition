@@ -6,6 +6,18 @@
 //! exchange is its ticket's answer.
 //!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
+//!
+//! # Rulings held here
+//!
+//! - **C21** (the burst bound at the send boundary; retired to C222, a
+//!   send's start, its rule and reason this bullet): every send the daemon
+//!   makes, OAuth's code exchange and refresh included, is held from its
+//!   start until its body completes, and the dispatcher keeps no global
+//!   cap on job tasks. Cloudflare watches bursts across policies and
+//!   fronts the token endpoint (N33, the token endpoint's policy), so the
+//!   bound describes sends, never waiting work. Its cap of two sends
+//!   across lanes gives way to C222's one send in flight per lane and
+//!   200 ms between any two starts.
 
 use super::session::{Destinations, SiteSession};
 use super::*;
