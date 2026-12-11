@@ -56,8 +56,9 @@ as its send starts. No stop needs an undo or a person.
    it only when none of its is unanswered and the last job's outcome
    row is written. For each window it holds the
    last report's count, when that report came, and the sends since:
-   each started after that report's request or unanswered when it
-   started. A window at its limit by that sum is full until one
+   each started after that report's request (a send unanswered when
+   it started is left out: only two routes learning they share a lane
+   meet it, the one over this design accepts, C219). A window at its limit by that sum is full until one
    period and 100 ms after the report came; then only unanswered
    sends count. A send ending with no usable report stays in the sum
    and moves that time to its end. A report from a request older than
