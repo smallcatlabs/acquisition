@@ -760,7 +760,7 @@ pub(super) fn finish_harness(
     dispatcher: impl Into<Option<tokio::task::JoinHandle<()>>>,
     log_path: &std::path::Path,
 ) {
-    finish_with(dispatcher, log_path, &[], false);
+    finish_with(dispatcher, log_path, &[], &[], false);
 }
 
 /// The teardown of a harness daemon that faces the counting mock
@@ -769,13 +769,14 @@ pub(super) fn finish_harness_mock(
     dispatcher: impl Into<Option<tokio::task::JoinHandle<()>>>,
     log_path: &std::path::Path,
 ) {
-    finish_with(dispatcher, log_path, &[], true);
+    finish_with(dispatcher, log_path, &[], &[], true);
 }
 
 /// Abort the dispatcher, if the test started one and still holds it,
 /// so no task writes while the oracles read; read the journal and hold
 /// it to the contract oracle and the pacing replay ([`assert_paced`],
-/// over the closures `on_file` its daemon started under, C217), and,
+/// over the closures `on_file` its daemon started under, C217, and the
+/// lid closes its clock went through), and,
 /// against the counting mock, to `assert_never_over_the_limit`. A
 /// daemon whose rails journal nothing has no file beside its log, and
 /// the read is skipped. The log and the journal go with the test's
@@ -784,6 +785,7 @@ pub(super) fn finish_with(
     dispatcher: impl Into<Option<tokio::task::JoinHandle<()>>>,
     log_path: &std::path::Path,
     on_file: &[crate::ladder::Closure],
+    lids: &[(std::time::SystemTime, Duration)],
     mock: bool,
 ) {
     if let Some(dispatcher) = dispatcher.into() {
@@ -792,7 +794,7 @@ pub(super) fn finish_with(
     if journal_of(log_path).exists() {
         let sends = journal_sends(log_path);
         assert_wire_contract(&sends);
-        assert_paced(&sends, on_file);
+        assert_paced(&sends, on_file, lids);
         if mock {
             assert_never_over_the_limit(&sends);
         }
@@ -812,14 +814,7 @@ pub(super) fn wire_posts(requests: &Arc<Mutex<Vec<String>>>) -> Vec<String> {
 /// entries are compared by method, which is what the scripted servers
 /// record; the journal is read back here, before the harness deletes it.
 pub(super) fn assert_journal_matches_wire(log_path: &std::path::Path, wire: &[String]) {
-    let journal = journal_of(log_path);
-    let lines = read_journal(&journal);
-    let (header, sends) = lines.split_first().expect("journal has a header");
-    assert_eq!(header["event"], "open", "first journal line is the header");
-    assert_eq!(
-        header["clock"], "manual",
-        "harness daemons run on the test clock"
-    );
+    let sends = journal_sends(log_path);
     let journaled: Vec<&str> = sends
         .iter()
         .map(|l| l["method"].as_str().expect("journal method"))
@@ -841,12 +836,17 @@ pub(super) fn finish_harness_wire(
     finish_harness(dispatcher, log_path);
 }
 
-/// The journal's send lines, header dropped.
+/// The journal's send lines, header dropped. Every harness daemon runs
+/// on the test clock (C158), whose instants and walls are one reading,
+/// so [`assert_paced`] can replay its walls exactly; on a real clock
+/// they are sampled apart, to the millisecond.
 pub(super) fn journal_sends(log_path: &std::path::Path) -> Vec<Value> {
     let mut lines = read_journal(&journal_of(log_path));
+    let header = lines.first().expect("journal has a header");
+    assert_eq!(header["event"], "open", "first journal line is the header");
     assert_eq!(
-        lines.first().map(|l| l["event"].clone()),
-        Some("open".into())
+        header["clock"], "manual",
+        "harness daemons run on the test clock"
     );
     lines.remove(0);
     lines
@@ -934,37 +934,73 @@ fn probe_exempt(route: &str) -> bool {
 /// `heard`, as the choke point hears headers (a HEAD's at its end, dated
 /// `heard`, as the choke point takes a probe's); and at its `ts`, its
 /// answer told to the ladder, by what [`heard_of_line`] reads, and its
-/// exchange ended. At each send's start the state stands as every event
-/// before it left it, ends and reports at the same instant included, and
-/// must admit it: its lane, as it stood then, with nothing out; the
-/// spacing kept; the count's wait zero; no closure over its route. Exact
-/// on either clock: the journal's walls are read after a start and
-/// before an end, so the instants it names never narrow what happened.
+/// exchange ended. In one millisecond, whose order the journal does not
+/// keep, the replay takes the order that admits: ends, then the start,
+/// then reports (a report heard in its own end's millisecond goes with
+/// that end), so a report beside a start is the discovery overlap C219
+/// accepts. At each start the state must admit it: its lane, as it
+/// stood then, with nothing out; the spacing kept; the count's wait
+/// zero; no closure over its route. The journal is the test clock's
+/// ([`journal_sends`]), whose walls and instants are one reading but
+/// for each lid close in `lids`, which the walls step over: an event's
+/// instant is its wall less the lid closes before it, and the replay's
+/// ladder reads the walls, as the daemon's does.
 ///
 /// The other half, that no send waited longer than its rules asked, is
 /// no replay's: it needs when each send was ready and how the step
 /// polled, which no journal can establish. Each scenario pins it by its
 /// literal waits (`journal_waits`, the wire tables, the pacing table).
-fn assert_paced(sends: &[Value], on_file: &[crate::ladder::Closure]) {
+fn assert_paced(
+    sends: &[Value],
+    on_file: &[crate::ladder::Closure],
+    lids: &[(std::time::SystemTime, Duration)],
+) {
     use crate::ladder::{Admit, Ladder};
     use crate::ratelimit::{Admission, Limiter, Policy, ProbeAt, retry_after_from_headers};
     use std::collections::BTreeSet;
     let ms_of = |send: &Value, key: &str| send[key].as_str().map(journal_ms);
     let clock = Arc::new(ParkingClock::new());
     let (base, origin) = (clock.now(), MANUAL_WALL_ORIGIN.as_millis() as u64);
+    let lids: Vec<(u64, Duration)> = lids
+        .iter()
+        .map(|(closed, slept)| {
+            let closed = closed.duration_since(std::time::UNIX_EPOCH);
+            (
+                closed.expect("a wall after the epoch").as_millis() as u64,
+                *slept,
+            )
+        })
+        .collect();
+    let slept = |ms: u64| -> Duration {
+        let before = lids.iter().filter(|(closed, _)| *closed < ms);
+        before.map(|(_, slept)| *slept).sum()
+    };
     let at = |ms: u64| {
-        base + Duration::from_millis(
-            ms.checked_sub(origin)
-                .expect("a journal instant after the manual clock's origin"),
-        )
+        let wall = ms.checked_sub(origin);
+        let wall = wall.expect("a journal instant after the manual clock's origin");
+        base + Duration::from_millis(wall) - slept(ms)
+    };
+    // The replay's clock to `ms`: its walls through the lid closes before
+    // it, then both faces.
+    let move_to = |ms: u64| {
+        let wall = clock.wall().duration_since(std::time::UNIX_EPOCH);
+        let elapsed = wall.expect("a wall after the epoch") - MANUAL_WALL_ORIGIN;
+        clock.laptop_sleep(slept(ms) - (elapsed - (clock.now() - base)));
+        clock.advance_to(at(ms));
     };
     let ladder = Ladder::holding(on_file.to_vec(), clock.clone());
     let mut limiters: HashMap<u64, Limiter> = HashMap::new();
     let mut sent: HashMap<usize, (crate::ratelimit::SendId, crate::ladder::Ticket)> =
         HashMap::new();
-    // The heard (0) and end (1) of each send handed off, by instant, then
-    // the journal's order.
-    let mut pending: BTreeSet<(u64, usize, u8)> = BTreeSet::new();
+    // Each send's heard and end, by (instant, rank, send, kind): at one
+    // instant ends rank before a start and reports after it; a report
+    // heard in its own end's millisecond ranks with that end, just before.
+    const ENDS: u8 = 0;
+    const STARTS: u8 = 1;
+    const REPORTS: u8 = 2;
+    const HEARD: u8 = 0;
+    const END: u8 = 1;
+    let mut pending: BTreeSet<(u64, u8, usize, u8)> = BTreeSet::new();
     let route_of = |send: &Value| send["route"].as_str().expect("route").to_string();
     let pid_of = |send: &Value| send["pid"].as_u64().unwrap_or_default();
     let start_of = |send: &Value| {
@@ -975,8 +1011,10 @@ fn assert_paced(sends: &[Value], on_file: &[crate::ladder::Closure]) {
     order.sort_by_key(|&i| (start_of(&sends[i]), i));
     // Each start in order, then a last pass that tells the rest.
     for next in order.into_iter().map(Some).chain([None]) {
-        let upto = next.map_or(u64::MAX, |i| start_of(&sends[i]));
-        while let Some(&(t, i, phase)) = pending.first().filter(|(t, ..)| *t <= upto) {
+        let upto = next.map_or((u64::MAX, STARTS), |i| (start_of(&sends[i]), STARTS));
+        while let Some(&(t, _, i, kind)) =
+            pending.first().filter(|(t, rank, ..)| (*t, *rank) < upto)
+        {
             pending.pop_first();
             let send = &sends[i];
             let (route, rate) = (route_of(send), rate_of(send));
@@ -984,7 +1022,7 @@ fn assert_paced(sends: &[Value], on_file: &[crate::ladder::Closure]) {
                 .get_mut(&pid_of(send))
                 .expect("a lifetime's limiter");
             let status = send["status"].as_u64().map(|status| status as u16);
-            if phase == 0 {
+            if kind == HEARD {
                 let _ = limiter.heard(
                     sent[&i].0,
                     &route,
@@ -1024,7 +1062,7 @@ fn assert_paced(sends: &[Value], on_file: &[crate::ladder::Closure]) {
                     limiter.observe_probe(id, &route, outcome, raw, probe_at);
                 }
             }
-            clock.advance_to(at(t));
+            move_to(t);
             let lane = limiter.lane(&route, at(t));
             ladder.answer(ticket, &heard, &lane);
             limiter.end(id, at(t));
@@ -1051,7 +1089,7 @@ fn assert_paced(sends: &[Value], on_file: &[crate::ladder::Closure]) {
             }
         }
         let id = limiter.hand_off(&route, send["counted"] == true, at(start));
-        clock.advance_to(at(start));
+        move_to(start);
         let Admit::Go(ticket) = ladder.admit(&route) else {
             panic!("C216: {route} started inside a closure: {send}");
         };
@@ -1062,14 +1100,15 @@ fn assert_paced(sends: &[Value], on_file: &[crate::ladder::Closure]) {
                     (start..=end).contains(&heard),
                     "a send heard outside its exchange: {send}"
                 );
-                pending.insert((heard, i, 0));
+                let rank = if heard == end { ENDS } else { REPORTS };
+                pending.insert((heard, rank, i, HEARD));
             }
             None if !send["status"].is_null() => {
                 panic!("a send that landed names when it was heard: {send}")
             }
             _ => {}
         }
-        pending.insert((end, i, 1));
+        pending.insert((end, ENDS, i, END));
     }
 }
 
@@ -1189,12 +1228,12 @@ fn rate_of(send: &Value) -> http::HeaderMap {
 /// lifetime moved on to 200 ms past the one before; a line that landed
 /// is heard as it ends unless it names its `heard`.
 /// - Two sends on one route that overlap are refused, by a millisecond
-///   too (a real clock's journal); a start at the instant the other
-///   ended is accepted. Two starts 199 ms apart are refused; 200 ms
-///   apart are accepted.
+///   too; a start at the instant the other ended is accepted. Two starts
+///   199 ms apart are refused; 200 ms apart are accepted, and a lid
+///   close between them counts for nothing.
 /// - A lane is read as it stood at the instant: a send beside another
 ///   route's send out goes where its own route was on another lane
-///   then, whatever it reported after.
+///   then, whatever it reported after, in that millisecond too.
 /// - Two routes' sends out when their reports reveal one lane (the
 ///   discovery overlap) go; the lane's next send waits for the count the
 ///   later report and the send after it leave.
@@ -1454,6 +1493,26 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
         journal[3]["rate"] = reported("p", "60", 1);
         journal
     };
+    // `a` on `q` and `b` on `p`; `a` out from 400 to 1000 ms, heard at
+    // 600 ms reporting `p`; `b` starts on `p` in that millisecond.
+    let reported_beside = || {
+        let out = json!({ "start": ts_of(400), "heard": ts_of(600), "ts": ts_of(1000) });
+        let mut journal = vec![
+            line(0, "a", Some(200), json!({ "rate": reported("q", "60", 1) })),
+            line(0, "b", Some(200), json!({ "rate": reported("p", "60", 1) })),
+            line(0, "a", Some(200), out),
+            line(0, "b", Some(200), sent_at(600)),
+        ];
+        journal[2]["rate"] = reported("p", "60", 1);
+        journal[3]["rate"] = reported("p", "60", 1);
+        journal
+    };
+    // A lid closed 100 ms after the first send, for an hour.
+    let lid = [(
+        std::time::UNIX_EPOCH + MANUAL_WALL_ORIGIN + Duration::from_millis(100),
+        Duration::from_secs(3600),
+    )];
+    let hour = 3_600_000;
     // C222: two sends `apart` ms apart, the first out `out` ms, on `a` and
     // then `second`.
     let started = |apart: u64, out: u64, second: &str| {
@@ -1516,6 +1575,11 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
         (
             "a send beside one on the lane its route joined only after",
             moved(),
+            true,
+        ),
+        (
+            "a start in the millisecond another route's send reports its lane",
+            reported_beside(),
             true,
         ),
         (
@@ -1643,11 +1707,23 @@ fn the_pacing_oracle_reads_an_answer_as_the_verdict_does() {
             false,
         ),
     ];
-    let misread: Vec<String> = rows
-        .into_iter()
-        .filter_map(|(case, journal, accepts)| {
+    let across_a_lid: Vec<(&str, Vec<Value>, bool)> = vec![
+        (
+            "two starts 200 ms apart, a lid close between",
+            started(hour + 200, 0, "b"),
+            true,
+        ),
+        (
+            "two starts 199 ms apart, a lid close between",
+            started(hour + 199, 0, "b"),
+            false,
+        ),
+    ];
+    let misread: Vec<String> = (rows.into_iter().map(|row| (row, &[][..])))
+        .chain(across_a_lid.into_iter().map(|row| (row, &lid[..])))
+        .filter_map(|((case, journal, accepts), lids)| {
             let journal = timed(journal);
-            let read = std::panic::catch_unwind(|| assert_paced(&journal, &[]));
+            let read = std::panic::catch_unwind(|| assert_paced(&journal, &[], lids));
             (read.is_ok() != accepts).then(|| {
                 let verb = if accepts { "refused" } else { "accepted" };
                 format!("{verb}: {case}")

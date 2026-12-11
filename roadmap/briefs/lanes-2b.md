@@ -66,16 +66,15 @@ starts within 200 ms; the journal shows each start.
    `wait_ms` keeps its meaning and includes the spacing. (Fix round:
    `heard` beside it, the wall face when the headers came, `null` for
    a send that never landed.)
-9. **The oracle**, on every journal (second fix round: safety only).
-   The journal's events, each send's `start`, `heard` and `ts`, are
-   replayed in instant order through the daemon's own limiter and
-   ladder, at an equal instant ends and reports before starts; at each
-   start the replayed state must admit the send: its lane not busy,
-   the spacing kept, the count's wait zero, no closure over it. Exact
-   on both clocks, with no ready instant and no tolerance. That no send
-   waited longer than asked is not the replay's: a millisecond journal
-   establishes neither readiness nor the step's polls, so each scenario
-   pins its literal waits.
+9. **The oracle**, on every journal (safety only; #533). Each send's
+   `start`, `heard` and `ts` are replayed in instant order through the
+   daemon's own limiter and ladder; in one millisecond, ends, then the
+   start, then reports, the order that admits. At each start the
+   replayed state must admit the send: lane not busy, spacing kept,
+   count's wait zero, no closure. Harness journals are the test
+   clock's: an instant is its wall less the lid closes before it. Late
+   starts are each scenario's literal waits; a delay added after
+   admission is caught only where a scenario pins that wait.
 10. **The wire.** `in_flight` is the sends unanswered; `max_in_flight`
     reads 0 and joins step 2's one wire removal (2a's decision 12);
     `acq daemon status` prints "in flight: N".
@@ -125,8 +124,8 @@ starts within 200 ms; the journal shows each start.
   meets a 401's cleared token, a met ceiling and a closure its
   predecessor's answer made.
 - Every send's journal line has `start`; decision 9's checks run on
-  every journal, with fixtures for a busy lane, a lost spacing and a
-  wait past its bound.
+  every journal, with fixtures for a busy lane, a lost spacing, a
+  report in a start's millisecond and a lid close.
 - Each literal wait the diff changes moves by what the spacing
   explains; the commit message counts them by the command it names.
 - The retirement grep prints nothing; `gate.rs` and its explorer are

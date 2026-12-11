@@ -1586,7 +1586,14 @@ impl Door {
             assert_journal_matches_wire(&self.log_path, &wire);
         }
         let mock = matches!(self.fixture, Fixture::Mock(_) | Fixture::ByPath { .. });
-        finish_with(self.dispatcher.take(), &self.log_path, &self.on_file, mock);
+        let lids = self.clock.lid_closes();
+        finish_with(
+            self.dispatcher.take(),
+            &self.log_path,
+            &self.on_file,
+            &lids,
+            mock,
+        );
         self.doors
             .lock()
             .unwrap()
