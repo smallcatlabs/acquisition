@@ -19,6 +19,17 @@
 //!   bound describes sends, never waiting work. Its cap of two sends
 //!   across lanes gives way to C222's one send in flight per lane and
 //!   200 ms between any two starts.
+//! - **C20** (the probe job; retired to C223, a route's opening, its rule
+//!   and reason this bullet): a route's first send in a lifetime was a
+//!   visible `probe` job, one HEAD queued ahead of the route's jobs, and
+//!   a probe that failed closed its route for a cooldown, so that one
+//!   failed probe did not close it until a restart. HEAD probing is
+//!   GGG's sanctioned pattern (N16, HEAD probes sanctioned), so the HEAD
+//!   stays, as the first send of its job's own turn. HEAD has regressed
+//!   server-side before (N20, HEAD carries the headers): a cooldown made
+//!   such a regression a stopped route where the first GET teaches as
+//!   well, and a probe job was a second kind of work for the dispatcher
+//!   to order.
 
 use super::session::{Destinations, SiteSession};
 use super::*;
