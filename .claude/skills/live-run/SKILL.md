@@ -192,8 +192,9 @@ listed there, or a queue that cannot be read, ends the procedure for
 the owner ("If a run stops"):
 
 ```sh
+export ACQ_PROVIDER=ggg ACQ_STORE_DIR="$(. tools/preflight.sh; users_store)"   # the tree's build defaults to the mock and its own world (C88): every command of this procedure, its queue read and its stop among them, names the real provider and the owner's store; unset both after, since a driver refuses a store left set
 ./target/debug/acq jobs --all                    # no daemon up: the queue on disk
-ACQ_PROVIDER=ggg ACQ_STORE_DIR="$(. tools/preflight.sh; users_store)" ACQ_MAX_SENDS=3 ./target/debug/acq <command>     # the tree's build defaults to the mock and its own world (C88): a live run names the real provider and the owner's store
+ACQ_MAX_SENDS=3 ./target/debug/acq <command>
 ./target/debug/acq daemon status                 # the journal's path, and a halt if one stands
 ./target/debug/acq daemon stop
 ```

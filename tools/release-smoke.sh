@@ -13,7 +13,9 @@
 #   2b. The archive is a released build (C88, the build decides its
 #      world): with no provider and no store named, the extracted `acq`
 #      wants the real provider, and on macOS and Linux, under a scratch
-#      home, it looks for its store in that home's data directory. Read
+#      home, it looks for its store in that home's data directory, at
+#      the path the live drivers name it by (`users_store` in
+#      `tools/preflight.sh`, so the two cannot drift apart unseen). Read
 #      from two verbs that observe only: no daemon is started and
 #      nothing is sent. An archive packed from a build without
 #      `ACQ_RELEASE_BUILD` set at compile time fails here. Not the root
@@ -147,9 +149,10 @@ case "$looked" in
     *dev-world*) fail "with no store named the extracted acq looks in a development world: $looked" ;;
 esac
 if [ -z "$windows" ]; then
+    expected=$(unset XDG_DATA_HOME; HOME=$work/home; . "$(dirname "$0")/preflight.sh"; users_store)/ggg
     case "$looked" in
-        *"$work/home/"*"(provider ggg)"*) ;;
-        *) fail "with no store named the extracted acq does not look under its user's home, $work/home: $looked" ;;
+        *"$expected (provider ggg)"*) ;;
+        *) fail "with no store named the extracted acq does not look in its user's data directory, $expected: $looked" ;;
     esac
 fi
 echo "release-smoke: a released build's defaults ok (provider ggg${windows:+, root not read on Windows})"

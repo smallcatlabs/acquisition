@@ -34,14 +34,21 @@ fn c88_a_development_build_wants_the_mock_and_a_world_in_its_tree_and_the_retire
     // Neither word named. The harness names both and the log directory;
     // remove them to see the build's defaults. The protocol crate picks
     // the provider and the store the root, each from the stamp it reads
-    // itself, and one command shows both: a read of a world no login
-    // made says where it looked. It observes only, so the tree's own
-    // world is not created.
+    // itself, and one command shows both: a read for an account no
+    // login made names the provider's directory, in its refusal where
+    // the world has no account and in each known account's store where
+    // a session has logged into the tree's world. It observes only, so
+    // that world is neither created nor changed, and the home it is
+    // given, a scratch one, is left empty.
+    let home = base.join("home");
+    std::fs::create_dir_all(&home).unwrap();
     let bare = |args: &[&str]| {
         command(base, args)
             .env_remove("ACQ_PROVIDER")
             .env_remove("ACQ_STORE_DIR")
             .env_remove("ACQ_LOG_DIR")
+            .env_remove("XDG_DATA_HOME")
+            .env("HOME", &home)
             .output()
             .unwrap()
     };
@@ -53,11 +60,28 @@ fn c88_a_development_build_wants_the_mock_and_a_world_in_its_tree_and_the_retire
         .nth(2)
         .unwrap();
     let world = workspace.join("target").join("dev-world");
-    let out = bare(&["store", "status", "--account", "nobody", "--json"]);
-    let error = sole_json(&out)["error"].as_str().unwrap().to_string();
-    assert!(
-        error.contains(&world.join("mock").display().to_string()),
-        "{error}"
+    let out = bare(&[
+        "store",
+        "status",
+        "--account",
+        "no-login-made-this-c88",
+        "--json",
+    ]);
+    let said = sole_json(&out);
+    let provider_dir = world.join("mock").display().to_string();
+    fn names(value: &serde_json::Value, path: &str) -> bool {
+        match value {
+            serde_json::Value::String(s) => s.contains(path),
+            serde_json::Value::Array(a) => a.iter().any(|v| names(v, path)),
+            serde_json::Value::Object(o) => o.values().any(|v| names(v, path)),
+            _ => false,
+        }
+    }
+    assert!(names(&said, &provider_dir), "{said}");
+    assert_eq!(
+        std::fs::read_dir(&home).unwrap().count(),
+        0,
+        "a bare development build wrote under its user's home"
     );
     // Either provider, named: the word decides in any build.
     let out = command(base, &["version", "--json"])

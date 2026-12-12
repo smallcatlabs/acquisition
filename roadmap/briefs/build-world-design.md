@@ -105,13 +105,16 @@ may use it as a user does."
 
 ## Done when
 Step 1:
-- A test runs the built `acq` and `acqd` with no `ACQ_*` word and a
-  scratch home, and reads provider mock and a root under the tree's
-  `target/` from both; nothing is written under that home.
+- A test runs the built `acq` with neither word named and a scratch
+  home, and reads provider mock and a root under the tree's `target/`
+  whatever that world holds; nothing is written under that home. No
+  test starts a bare `acqd`, which would create and lock the tree's own
+  world: it reads the same two functions.
 - `tools/release-smoke.sh` holds decision 4, and `release.yml`'s build
   step is the one place the stamp is set.
-- C88 reads as drafted with its pin line, recorded in the commit before
-  the code's; `README.md`, the references and the mock-session skill
+- C88 reads as drafted with its pin line, but for its sentence on who
+  starts a real-mode daemon, which step 2 replaces, recorded in the
+  commit before the code's; `README.md`, the references and the mock-session skill
   say what is now true.
 - The gate exits 0 on the step's tree.
 
