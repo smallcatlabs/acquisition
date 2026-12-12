@@ -12,7 +12,8 @@
 # stage the workflow's count and never one of their own. The positive
 # case's missed mutant on a drifted listed line is built from the first
 # plain `exclude_re` pattern of .cargo/mutants.toml at HEAD, its line
-# moved, so the case follows the config.
+# moved, so the case follows the config: where the config lists none,
+# the case stages no such mutant and expects none in that list.
 #
 # The timed-out mutant's log carries nextest's `SIGTERM` lines (one test
 # named twice, as nextest repeats them in its summary), and every outcome
@@ -58,18 +59,20 @@ def mutant(file, line, col, desc, function):
 # A listed exclusion, its line moved: the first pattern with no group.
 config = tomllib.loads(subprocess.run(["git", "show", "HEAD:.cargo/mutants.toml"],
                                       check=True, capture_output=True, text=True).stdout)
-plain = [p for p in config["exclude_re"] if "(" not in p.replace("\\(", "")]
-m = re.match(r"^(\w+)\\\.rs:(\d+):(\d+): (.*)\$$", plain[0])
-assert m, plain[0]
-listed_desc = m.group(4).replace("\\(", "(").replace("\\)", ")").replace("\\.", ".")
-listed_fn = listed_desc.rsplit(" in ", 1)[1]
-listed_file = DAEMON + ("ratelimit/" if m.group(1) != "gate" else "") + m.group(1) + ".rs"
+plain = [p for p in config.get("exclude_re", []) if "(" not in p.replace("\\(", "")]
+listed = []
+if plain:
+    m = re.match(r"^(\w+)\\\.rs:(\d+):(\d+): (.*)\$$", plain[0])
+    assert m, plain[0]
+    listed_desc = m.group(4).replace("\\(", "(").replace("\\)", ")").replace("\\.", ".")
+    listed_fn = listed_desc.rsplit(" in ", 1)[1]
+    listed_file = DAEMON + ("ratelimit/" if m.group(1) != "gate" else "") + m.group(1) + ".rs"
+    listed = [(mutant(listed_file, int(m.group(2)) + 100, int(m.group(3)), listed_desc, listed_fn), "MissedMutant", "MissedMutant")]
 
 # (mutant, outcome before, outcome after)
 rows = [(mutant(DAEMON + "gate.rs", 10 + k, 5, f"replace f{k} -> bool with true in f{k}", f"f{k}"),
          "CaughtMutant", "CaughtMutant") for k in range(2 * n)]
-rows += [
-    (mutant(listed_file, int(m.group(2)) + 100, int(m.group(3)), listed_desc, listed_fn), "MissedMutant", "MissedMutant"),
+rows += listed + [
     (mutant(DAEMON + "gate.rs", 200, 9, "replace survivor -> bool with true in survivor", "survivor"), "MissedMutant", "MissedMutant"),
     (mutant(DAEMON + "gate.rs", 210, 9, "replace introduced -> bool with true in introduced", "introduced"), "CaughtMutant", "MissedMutant"),
     (mutant(DAEMON + "gate.rs", 220, 9, "replace slow -> bool with true in slow", "slow"), "Timeout", "Timeout"),
@@ -137,10 +140,16 @@ compare() {  # compare <case>: the script over $scratch/<case>/{before,after}
 # The one positive case: a whole pair compares, every mutant paired.
 mkdir -p "$scratch/whole"
 stage "$scratch/whole/before" before none && stage "$scratch/whole/after" after none || { echo "FAIL    staging the whole pair"; exit 1; }
-total=$((2 * shards + 5))
+# 1 where the config at HEAD lists a plain exclusion, as `stage` reads it
+listed=$(git show HEAD:.cargo/mutants.toml | python3 -I -c '
+import sys, tomllib
+patterns = tomllib.loads(sys.stdin.read()).get("exclude_re", [])
+print(int(any("(" not in p.replace("\\(", "") for p in patterns)))')
+[[ $listed =~ ^[01]$ ]] || { echo "FAIL    the config at HEAD could not be read for its exclusions: '$listed'"; exit 1; }
+total=$((2 * shards + 4 + listed))
 out=$(compare whole); rc=$?
-want=("paired $total, added 0, removed 0" "listed, line drifted: 1" "baseline survivor: 1" "introduced: 1"
-      "replace introduced -> bool with true in introduced" "missed after: 3"
+want=("paired $total, added 0, removed 0" "listed, line drifted: $listed" "baseline survivor: 1" "introduced: 1"
+      "replace introduced -> bool with true in introduced" "missed after: $((2 + listed))"
       "timeouts after: 1, each with the tests its log names as cut"
       $'  gate.rs:220:9: replace slow -> bool with true in slow\n    daemon::tests::dispatch::a_held_probe\n    daemon::tests::door::a_stalled_wait\n'
       "after: minutes by shard" $'mutants-shard-0: wall 60.0; ' $'    baseline: build 2.0, test 0.1\n'
@@ -148,7 +157,7 @@ want=("paired $total, added 0, removed 0" "listed, line drifted: 1" "baseline su
 miss=""
 for w in "${want[@]}"; do [[ $out == *"$w"* ]] || miss+=" [$w]"; done
 if ((rc == 0)) && [[ -z $miss ]]; then
-  echo "ok      a whole pair of $shards shards compares: $total paired, one in each list, its cut tests and minutes"
+  echo "ok      a whole pair of $shards shards compares: $total paired, $listed listed and drifted, one in each other list, its cut tests and minutes"
 else
   echo "FAIL    the whole pair (exit $rc), lacking:$miss"; echo "$out"; bad=1
 fi
