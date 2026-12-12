@@ -18,7 +18,7 @@ Not committed: the nine build worlds and their diffs and logs, the nine answer s
 3. **Where the conditions did differ, my rubric was not looking.** All six runs that had the skills and `decisions/process.md` said, unprompted, that an outside review was owed and recorded it in the commit. None of the three minimal runs knew a review existed. The three minimal runs also edited the verb's help and regenerated `CLI-REFERENCE.md`; none of the others did. So the text that earned its place was a process obligation with no failing check behind it.
 4. **That gives the sort rule.** Prose is needed exactly where an obligation is silent when skipped. Where a check fails loudly, or the code already says it, the prose is a copy. By clause count, 57% of `AGENTS.md`'s rule sections and 35% of `decisions/process.md` are held by a machine or restated elsewhere.
 5. **The single most valuable conversion is not about text volume.** The first hard rule (never reach the real provider or the owner's store from an agent's shell) is only partly structural today: a bare `acq` from an agent shell can connect to the owner's running daemon, can read and write his real store offline, and `acqd` run directly starts in real mode. About 20 lines and 2 tests close it.
-6. **The archive is 10 MB of markdown that is almost never reopened, and it does cost something.** In two weeks, 62 sessions touched 39 of 1,305 archive files a week or more after they were written. But a search for a ruling id returns a median 62% archive lines. Deleting it all fails as stated: about 140 gate-check citations point in, some briefs are live inputs to open road items, and one holds owner rulings recorded nowhere else. Retire-at-close with a short keep list works.
+6. **The archive is 10 MB of markdown that is almost never reopened, and it does cost something.** In two weeks, 62 sessions touched 39 of 1,305 archive files a week or more after they were written. But a search for a ruling id returns a median 62% archive lines. Deleting it all fails as stated: about 140 gate-check citations point in, and some briefs are live inputs to open road items. Retire-at-close with a short keep list works.
 7. **Side findings worth the owner's eye**: a test that times out whenever two or more full suites run at once on this machine; a stale auto-mode rule in his user settings; five briefs over the cap that no check holds; four hand-kept copies of the mock-world isolation list that disagree.
 
 ## 1. Inventory, before
@@ -157,7 +157,7 @@ Reader 1's numbers, `readers/archives.md`.
 - The `cold-review` skill reads the two prompts and counts rounds by `ls roadmap/reviews`.
 - 71 of 124 open issues cite an archive path.
 - Briefs of open road items are live inputs.
-- `roadmap/briefs/lanes-design.md`, rules 5 and 6, are owner rulings recorded nowhere else. That is a fault whatever is decided about the archive: they belong in `decisions/network.md`.
+- A reader reported that rules 5 and 6 of `roadmap/briefs/lanes-design.md` are owner rulings recorded nowhere else. Checked before filing, that is mostly wrong: a crash as an answer of nothing is C217, a 401's dead token is C87 and a rejected refresh C24. What no entry was found to say is rule 6's first sentence, that a token with no more life than a send's deadline is refreshed first. That one sentence is for the lanes step that builds it.
 - `roadmap/TEST-SHAPE.md` is not superseded; #142 and #143 cite it.
 
 **What works.**
@@ -277,8 +277,8 @@ The "after" figures are arithmetic on the proposals. None was built or tested, e
 
 ## 6. What I would do, in order
 
-1. **Build the agent-shell guard** (conversion 1). Parts (a) and (b) are inside C88; part (c) needs the owner's word. It protects the asset the project names as its most valuable, and no amount of prose does.
-2. **Record the two orphaned owner rulings** from `lanes-design.md` in `decisions/network.md`. This is a fault today.
+1. **Build the agent-shell guard** (conversion 1). It protects the asset the project names as its most valuable, and no amount of prose does. Its home already exists: issue 458, where the owner ruled on 2026-12-05 that the terminal check goes and a building session's mock world gets a structural guard. This audit's source reading and proposal are a comment there.
+2. ~~Record the two orphaned owner rulings from `lanes-design.md`.~~ Withdrawn: the claim did not survive a check (section 3).
 3. **Make the close check for its review** (conversion 2), then shrink the restatements of C175–C177.
 4. **Thin `AGENTS.md`** to roughly `build/router-B.md`'s shape, and drop `docs-check` check 8 with the stage list it guards. Before doing it, run one more ablation on a task that is not at the ceiling (below).
 5. **Retire-at-close for briefs and reviews**, with the keep list, after the citations in code are rewritten. The `.ignore` file can go in first, on its own.
@@ -317,4 +317,4 @@ This one could not separate the conditions. A better one:
 
 ## 9. What followed
 
-On 2026-12-11 the owner asked for this record to be committed and its work filed. The issues carry the work; this page is not amended as they close.
+On 2026-12-11 the owner asked for this record to be committed and its work filed. Each proposal's premise was checked against the tracker and the tree before filing, which withdrew one (the lanes rulings) and folded one into an open issue (458). The issues carry the work; this page is not amended as they close.
