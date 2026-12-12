@@ -673,9 +673,7 @@ impl Limiter {
                 last_observed_seconds_ago: now
                     .saturating_duration_since(s.headers_at)
                     .as_secs_f64(),
-                // The sends since the report: the wire's field
-                // keeps its old name until the plan schema steps (#528).
-                history_len: s.counts().0 as usize,
+                sends_since: s.counts().0 as usize,
                 headers: s.raw.clone(),
             })
             .collect();
@@ -881,8 +879,6 @@ pub struct ScopeProjection {
 
 /// A policy's rules and window states as `RuleStatus` rows — the one
 /// renderer, shared by the dashboard's `statuses` and a quote's scopes.
-/// No window is padded (C219): `bucket_secs` reads 0 until the plan
-/// schema steps (#528).
 fn rule_statuses(ps: &PolicyState) -> Vec<RuleStatus> {
     ps.policy
         .rules
@@ -901,7 +897,6 @@ fn rule_statuses(ps: &PolicyState) -> Vec<RuleStatus> {
                         period_secs: w.period_secs,
                         restriction_secs: w.restriction_secs,
                         restricted_secs: st.map(|s| s.restricted_secs).unwrap_or(0),
-                        bucket_secs: 0,
                     }
                 })
                 .collect(),

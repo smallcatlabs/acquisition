@@ -22,8 +22,7 @@ use acquisition_protocol::protocol::{
     Response, SessionStatus, UNKNOWN, error_message,
 };
 use acquisition_protocol::status::{
-    Closure, ClosureKind, DegradedEndpoint, PolicyStatus, RailsStatus, RuleStatus, SendRecord,
-    WindowStatus,
+    Closure, ClosureKind, PolicyStatus, RailsStatus, RuleStatus, SendRecord, WindowStatus,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -229,7 +228,6 @@ fn rule() -> RuleStatus {
             period_secs: 60,
             restriction_secs: 60,
             restricted_secs: 0,
-            bucket_secs: 1,
         }],
     }
 }
@@ -410,7 +408,6 @@ fn responses() -> Vec<Response> {
             jobs_running: 1,
             policies_known: 1,
             in_flight: 1,
-            max_in_flight: 2,
             rails: rails(),
             keyring: "ok".into(),
             log: Some("/home/alice/.local/state/acq/log/0123456789ab/mock/daemon.log".into()),
@@ -428,22 +425,16 @@ fn responses() -> Vec<Response> {
             access_expires_in_seconds: Some(3500),
             keyring: "ok".into(),
             in_flight: 1,
-            max_in_flight: 2,
             policies: vec![PolicyStatus {
                 policy: "stash-request-limit@Alice#1234".into(),
                 endpoints: vec!["stash@Alice#1234".into()],
                 rules: vec![rule()],
                 next_safe_in_seconds: 0.0,
                 last_observed_seconds_ago: 4.5,
-                history_len: 3,
+                sends_since: 3,
                 headers: json!({ "x-rate-limit-policy": "stash-request-limit" }),
             }],
             policyless_endpoints: vec!["profile@Alice#1234".into()],
-            degraded_endpoints: vec![DegradedEndpoint {
-                endpoint: "leagues".into(),
-                seconds_left: 30.5,
-                reason: "HEAD answered 403".into(),
-            }],
             jobs: vec![job()],
             sends: vec![SendRecord {
                 seconds_ago: 1.5,

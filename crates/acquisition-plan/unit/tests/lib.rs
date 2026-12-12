@@ -1052,13 +1052,14 @@ fn the_plan_round_trips_through_serde_unchanged() {
     assert_eq!(back, plan);
 }
 
-/// C38 — a plan a user saved outlives the build that wrote it: a one-action
-/// plan as the build before the route's opening HEAD (C223) wrote it still
-/// parses, its wire prerequisites in schema 1's words. `wire_estimate`'s
-/// words are part of what a saved plan claims, so they change only with
-/// the plan's schema.
+/// C38 — a plan an earlier build saved is refused by its schema stamp,
+/// never read under this build's words: a one-action plan as schema 7
+/// wrote it (its prerequisite said "a HEAD probe") answers the schema
+/// refusal, naming the stamp it carries and the one this build reads.
+/// `wire_estimate`'s words are part of what a saved plan claims, so they
+/// change only with the plan's schema.
 #[test]
-fn a_one_action_plan_an_earlier_build_saved_still_parses() {
+fn a_plan_an_earlier_build_saved_is_refused_by_its_schema() {
     let saved = json!({
         "plan_schema": 7, "operation": "refresh", "provider": "mock",
         "account_uuid": "u-1", "account_name": "tom", "realm": "pc", "league": "Standard",
@@ -1076,12 +1077,17 @@ fn a_one_action_plan_an_earlier_build_saved_still_parses() {
             "an OAuth token refresh if the access token has expired"
         ] }
     });
-    let plan = RefreshPlan::from_value(&saved).expect("a saved plan parses");
-    assert_eq!(plan.logical_requests, 1);
+    let refused = RefreshPlan::from_value(&saved).unwrap_err();
     assert_eq!(
-        serde_json::to_value(&plan).unwrap(),
-        saved,
-        "it writes back as saved"
+        refused,
+        PlanError::PlanSchemaUnsupported {
+            found: 7,
+            supported: 8
+        }
+    );
+    assert_eq!(
+        refused.to_string(),
+        "refresh plan declares schema 7, not this build's v8"
     );
 }
 
@@ -1130,7 +1136,7 @@ fn a_quote_enriches_a_plan_optionally_and_must_speak_about_it() {
             eta_seconds: None,
             notes: vec!["policy not yet learned".into()],
         }],
-        not_covered: vec!["a HEAD probe before the first request (N16)".into()],
+        not_covered: vec!["a HEAD before the first request (N16)".into()],
     };
     let enriched = bare.clone().with_quote(quote.clone()).unwrap();
     assert_eq!(enriched.quote.as_ref(), Some(&quote));

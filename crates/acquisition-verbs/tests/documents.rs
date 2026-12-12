@@ -1466,7 +1466,6 @@ fn a_daemons_report_is_flat_whether_it_is_this_clients_or_another() {
         jobs_running: 0,
         policies_known: 0,
         in_flight: 0,
-        max_in_flight: 2,
         rails: RailsStatus {
             halted: None,
             stopping: false,

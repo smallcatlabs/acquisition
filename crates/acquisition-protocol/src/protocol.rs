@@ -69,7 +69,7 @@ use serde_json::Value;
 
 use crate::artifact::Artifact;
 use crate::job::{JobId, JobInfo, JobState, JobTimes, Outcome, Priority};
-use crate::status::{DegradedEndpoint, PolicyStatus, RailsStatus, RuleStatus, SendRecord};
+use crate::status::{PolicyStatus, RailsStatus, RuleStatus, SendRecord};
 
 /// The bound on one frame, in bytes, both directions (C85). Nothing
 /// legitimate approaches it — an `apply` of a whole league's actions is
@@ -416,12 +416,12 @@ pub struct QuoteScope {
     /// simulating the pacing rule forward over current limiter state and
     /// the queue. An estimate, never a promise or a reservation. `None`:
     /// unquotable while the policy is unlearned, or while an endpoint of
-    /// the scope is closed, by a failed probe or by a run of invalid
-    /// answers (C190), whatever the policy (see `notes`).
+    /// the scope is under a closure (C216, the ladder), whatever the
+    /// policy (see `notes`).
     pub eta_seconds: Option<u64>,
-    /// What this scope's numbers cannot see, named: an unlearned policy,
-    /// a degraded probe cooldown, a route a run of invalid answers closed,
-    /// a declared-policyless route.
+    /// What this scope's numbers cannot see, named: an unlearned policy
+    /// and whether a HEAD precedes its first request (C223, a route's
+    /// opening), a closure over an endpoint, a declared-policyless route.
     pub notes: Vec<String>,
 }
 
@@ -741,9 +741,6 @@ pub enum Response {
         policies_known: usize,
         /// The sends started whose answer is not yet heard, on every lane.
         in_flight: usize,
-        /// Reads 0: no cap holds across lanes. Removed with the wire's
-        /// other retired fields (#528).
-        max_in_flight: usize,
         /// Live-test rails state (ceiling, journal).
         rails: RailsStatus,
         /// "ok" or the keyring failure; a failed save after refresh-token
@@ -774,15 +771,10 @@ pub enum Response {
         keyring: String,
         /// The sends started whose answer is not yet heard, on every lane.
         in_flight: usize,
-        /// Reads 0: no cap holds across lanes. Removed with the wire's
-        /// other retired fields (#528).
-        max_in_flight: usize,
         /// Sorted by policy name.
         policies: Vec<PolicyStatus>,
         /// Endpoints that answered without any X-Rate-Limit headers.
         policyless_endpoints: Vec<String>,
-        /// Endpoints closed by a failed/degraded probe (N20), with cooldown.
-        degraded_endpoints: Vec<DegradedEndpoint>,
         jobs: Vec<JobInfo>,
         /// Newest first.
         sends: Vec<SendRecord>,

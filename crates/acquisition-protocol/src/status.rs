@@ -85,14 +85,6 @@ pub struct Closure {
     pub trial_out: bool,
 }
 
-/// A degraded endpoint (N20), for the dashboard.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DegradedEndpoint {
-    pub endpoint: String,
-    pub seconds_left: f64,
-    pub reason: String,
-}
-
 // `WindowStatus`/`RuleStatus` also travel inside a `Quote`, which a
 // `RefreshPlan` may embed — so they are `Eq` and parse strictly, like
 // everything else a serialized plan carries.
@@ -104,7 +96,6 @@ pub struct WindowStatus {
     pub period_secs: u64,
     pub restriction_secs: u64,
     pub restricted_secs: u64,
-    pub bucket_secs: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,7 +112,9 @@ pub struct PolicyStatus {
     pub rules: Vec<RuleStatus>,
     pub next_safe_in_seconds: f64,
     pub last_observed_seconds_ago: f64,
-    pub history_len: usize,
+    /// The sends started on the lane since its last report (C219, a
+    /// lane's count), which the lane's count adds to the report's.
+    pub sends_since: usize,
     /// The raw `x-rate-limit-*` / `retry-after` headers last seen.
     pub headers: serde_json::Value,
 }

@@ -883,7 +883,7 @@ fn n24_an_uncounted_send_is_no_send_since() {
         .unwrap();
     // A HEAD out, unanswered, on a window one send from full.
     let _head = l.issue("/character", false);
-    assert_eq!(l.statuses(now)[0].history_len, 0);
+    assert_eq!(l.statuses(now)[0].sends_since, 0);
     assert_eq!(l.wait_for("/character", now), Duration::ZERO);
 }
 
@@ -1007,7 +1007,7 @@ fn n9_a_new_shape_replaces_the_report_and_keeps_the_sends_since() {
     )
     .unwrap();
     l.end(head, now - Duration::from_secs(1), true);
-    assert_eq!(l.statuses(now)[0].history_len, 1, "the send since stays");
+    assert_eq!(l.statuses(now)[0].sends_since, 1, "the send since stays");
     l.end(send, now, true);
     assert_wait(
         "1 reported + 1 since fills the new 20 s window from the send's end",
@@ -1549,7 +1549,7 @@ fn c223_a_heads_end_opens_its_route_and_its_report_teaches_without_counting() {
         l.endpoint_state("/character"),
         EndpointState::Policy("character-list-request-limit".into())
     );
-    assert_eq!(l.statuses(now)[0].history_len, 0);
+    assert_eq!(l.statuses(now)[0].sends_since, 0);
     // Server says 2/2 from hits we never made: full until one period
     // after the report.
     assert_wait("residue via a HEAD", l.wait_for("/character", now), 10.1);
@@ -1999,7 +1999,7 @@ fn every_landed_429_with_an_unusable_retry_after_is_terminal() {
             ResponseClassification::RateLimited(retry_after.clone())
         );
         assert!(!retry_after.is_acceptable());
-        assert_eq!(limiter.statuses(now)[0].history_len, 1);
+        assert_eq!(limiter.statuses(now)[0].sends_since, 1);
         assert_eq!(limiter.violation_count(), 1);
     }
 }
@@ -2027,7 +2027,7 @@ fn c223_a_heads_full_429_teaches_its_lane_and_counts_no_send() {
         EndpointState::Policy("character-list-request-limit".into())
     );
     assert_eq!(limiter.violation_count(), 1);
-    assert_eq!(limiter.statuses(now)[0].history_len, 0);
+    assert_eq!(limiter.statuses(now)[0].sends_since, 0);
 }
 
 #[test]

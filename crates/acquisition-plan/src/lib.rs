@@ -240,8 +240,12 @@ use acquisition_store::{
 /// `unknown_tabs`, and two character disagreement arms on `FetchReason`.
 /// Version 7 adds the optional `budget` ([`PlanBudget`], C42): a plan
 /// compiled under one carries it, and the order its actions are in is the
-/// one a budget keeps the first of.
-pub const REFRESH_PLAN_SCHEMA: i64 = 7;
+/// one a budget keeps the first of. Version 8 is the quote's windows
+/// without their padding, which no window has (C219, a lane's count), and
+/// the prerequisite that says "a HEAD", not "a HEAD probe" (C223, a
+/// route's opening): a plan an earlier build saved is refused by its
+/// stamp, and compiled again.
+pub const REFRESH_PLAN_SCHEMA: i64 = 8;
 
 /// The sync-policy value schema this build reads ([`SyncPolicy::version`]).
 /// The store carries the row opaquely; its shape is this crate's business.
@@ -1290,7 +1294,7 @@ pub struct WireEstimate {
 /// The one place the wire projection is computed — the compiler builds
 /// it and the deserialization validator compares against it, so the two
 /// cannot drift. Any change here (the retry bound, the prerequisite
-/// wording) changes what serialized schema-1 plans claim, so it is a
+/// wording) changes what every serialized plan claims, so it is a
 /// plan-schema event, not a silent edit.
 fn wire_estimate(logical_requests: u64) -> WireEstimate {
     WireEstimate {
@@ -1300,7 +1304,7 @@ fn wire_estimate(logical_requests: u64) -> WireEstimate {
             Vec::new()
         } else {
             vec![
-                "a HEAD probe on first contact with each route this daemon lifetime".into(),
+                "a HEAD on first contact with each route this daemon lifetime".into(),
                 "an OAuth token refresh if the access token has expired".into(),
             ]
         },

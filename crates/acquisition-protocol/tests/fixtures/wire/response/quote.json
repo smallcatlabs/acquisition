@@ -32,8 +32,7 @@
                 "max_hits": 45,
                 "period_secs": 60,
                 "restriction_secs": 60,
-                "restricted_secs": 0,
-                "bucket_secs": 1
+                "restricted_secs": 0
               }
             ]
           }

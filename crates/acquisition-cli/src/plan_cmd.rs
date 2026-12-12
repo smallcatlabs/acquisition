@@ -2521,10 +2521,7 @@ mod tests {
         assert_eq!(expanded.matches("no quote").count(), 1, "{expanded}");
         assert!(expanded.contains("basis:"), "{expanded}");
         assert!(expanded.contains("MapStash"), "{expanded}");
-        assert!(
-            expanded.contains("a HEAD probe on first contact"),
-            "{expanded}"
-        );
+        assert!(expanded.contains("a HEAD on first contact"), "{expanded}");
         // Rendered from a file, the next step names that file.
         let from_file = render_plan(
             &plan,

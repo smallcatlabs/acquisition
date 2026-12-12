@@ -470,9 +470,6 @@ impl Daemon {
                     jobs_running: running,
                     policies_known: self.choke.policy_statuses().len(),
                     in_flight,
-                    // C222: no cap across lanes; the field goes with step
-                    // 2's wire removals (#528).
-                    max_in_flight: 0,
                     rails: self.rails_status(),
                     keyring: self.keyring_summary(&s),
                     log: self.log_path.clone(),
@@ -513,14 +510,8 @@ impl Daemon {
                         }),
                     keyring: self.keyring_summary(&s),
                     in_flight,
-                    // C222: no cap across lanes; the field goes with step
-                    // 2's wire removals (#528).
-                    max_in_flight: 0,
                     policies: self.choke.policy_statuses(),
                     policyless_endpoints: self.choke.policyless_endpoints(),
-                    // Nothing closes a route (C223): empty until the
-                    // wire drops the field (#528).
-                    degraded_endpoints: Vec::new(),
                     jobs,
                     sends: self.choke.recent_sends(),
                     rails: self.rails_status(),
