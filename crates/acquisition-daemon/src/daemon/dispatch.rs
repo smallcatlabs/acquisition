@@ -221,7 +221,10 @@ impl Daemon {
             if halted && Self::may_send(route.is_some(), &entry.info().kind) {
                 continue;
             }
-            if !busy.insert(self.serial_key(entry)) {
+            // By its id first: a report can rename a lane between the
+            // read above and this one, and a job has one task whatever
+            // its lane is called.
+            if s.active_jobs.contains(&id) || !busy.insert(self.serial_key(entry)) {
                 continue;
             }
             picks.push(id);
