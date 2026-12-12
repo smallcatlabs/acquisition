@@ -934,9 +934,14 @@ impl Shared {
     }
 
     /// The eta, in seconds, of each waiting job (only `only`'s, when
-    /// given). Only same-route jobs ahead of a job compete for its
-    /// policy, so its estimate is its route's forward simulation at the
-    /// count of those; a job whose kind sends nothing waits for nothing.
+    /// given). The jobs ahead of a job on its lane compete for its rate
+    /// limit, whichever route each is on (C222), so its estimate is its
+    /// own route's forward simulation at the count of those, one
+    /// simulation a route: a closure is held over routes (C216), and two
+    /// routes of one lane may start from different instants. Every lane
+    /// is read under one hold of the limiter's lock, taken under
+    /// `shared` as the dispatcher's pass takes it (C226). A job whose
+    /// kind sends nothing waits for nothing.
     /// Under a halt no send goes in this lifetime (C25), so a job the
     /// dispatcher holds under one (a routed job, or one that sends
     /// unrouted) has no estimate, as under a closure whose trial is out:
@@ -944,9 +949,11 @@ impl Shared {
     fn waiting_etas(&self, daemon: &Daemon, only: Option<JobId>) -> HashMap<JobId, u64> {
         let mut etas = HashMap::new();
         let halted = daemon.rails().halted().is_some();
-        // Per route: how many of its jobs the walk has passed, and the
-        // waiting jobs it must estimate, with their counts ahead.
-        let mut routes: HashMap<String, (usize, Vec<(JobId, usize)>)> = HashMap::new();
+        let lanes = daemon.choke.lanes();
+        // Per lane: how many of its jobs the walk has passed. Per route:
+        // the waiting jobs it must estimate, with their counts ahead.
+        let mut passed: HashMap<String, usize> = HashMap::new();
+        let mut routes: HashMap<String, Vec<(JobId, usize)>> = HashMap::new();
         for id in self.queue_order() {
             let e = &self.jobs[&id];
             let wanted = only.is_none_or(|o| o == id);
@@ -956,9 +963,9 @@ impl Shared {
                 e.info().account.as_deref(),
             ) {
                 Some((route, _)) if !halted => {
-                    let (passed, wanted_here) = routes.entry(route).or_default();
+                    let passed = passed.entry(lanes.key(&route).to_string()).or_default();
                     if wanted {
-                        wanted_here.push((id, *passed));
+                        routes.entry(route).or_default().push((id, *passed));
                     }
                     *passed += 1;
                 }
@@ -973,13 +980,13 @@ impl Shared {
                 break;
             }
         }
-        for (route, (_, wanted)) in routes {
+        for (route, wanted) in routes {
             let Some(&(_, deepest)) = wanted.last() else {
                 continue;
             };
             // A route whose closure's trial is out gives its jobs no
             // estimate (C216): they are left out of the map.
-            let Some(by_position) = daemon.choke.etas_for(&route, deepest + 1) else {
+            let Some(by_position) = lanes.etas_for(&route, deepest + 1) else {
                 continue;
             };
             for (id, ahead) in wanted {

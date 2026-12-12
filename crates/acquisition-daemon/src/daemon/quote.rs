@@ -36,15 +36,22 @@ impl Daemon {
                 None
             }
         };
-        // Group the work by scheduling scope: the policy state key once the
-        // route is learned (same-name policies share counters, N6; `Account`
-        // rules count per account, N37), else the endpoint key itself.
+        let accounts = jobs
+            .iter()
+            .map(|job| self.resolve_account(&job.kind, account.as_deref()))
+            .collect::<Result<Vec<_>, _>>()?;
+        // C226: the scopes, the queue's counts and the projections are one
+        // reading of the lanes, taken under `shared` as the dispatcher's
+        // pass takes it.
+        let s = self.shared.lock().unwrap();
+        let lanes = self.choke.lanes();
+        // Group the work by scheduling scope: the lane each route is on
+        // ([`Lanes::key`]; `Account` rules count per account, N37).
         let mut scopes: BTreeMap<String, (BTreeSet<String>, u64)> = BTreeMap::new();
         let mut sends_nothing: BTreeMap<String, u64> = BTreeMap::new();
         let mut resolved_account: Option<String> = account.clone();
         let mut needs_token = false;
-        for job in jobs {
-            let acct = self.resolve_account(&job.kind, account.as_deref())?;
+        for (job, acct) in jobs.iter().zip(accounts) {
             if let Some(a) = &acct {
                 resolved_account.get_or_insert_with(|| a.clone());
             }
@@ -52,7 +59,7 @@ impl Daemon {
                 None => *sends_nothing.entry(job.kind.clone()).or_insert(0) += 1,
                 Some((endpoint, _)) => {
                     needs_token |= self.needs_auth(split_endpoint_key(&endpoint).0);
-                    let slot = scopes.entry(self.choke.serial_key(&endpoint)).or_default();
+                    let slot = scopes.entry(lanes.key(&endpoint).to_string()).or_default();
                     slot.0.insert(endpoint);
                     slot.1 += 1;
                 }
@@ -63,19 +70,16 @@ impl Daemon {
         // stays out: its own request already happened — it is only waiting
         // for its children, who count for themselves.
         let mut queued: HashMap<String, u64> = HashMap::new();
-        {
-            let s = self.shared.lock().unwrap();
-            for e in s.jobs.values() {
-                if e.info().state.is_terminal() || e.deferred().is_some() {
-                    continue;
-                }
-                if let Some((endpoint, _)) = self.keyed_route_for(
-                    &e.info().kind,
-                    &e.info().params,
-                    e.info().account.as_deref(),
-                ) {
-                    *queued.entry(self.choke.serial_key(&endpoint)).or_insert(0) += 1;
-                }
+        for e in s.jobs.values() {
+            if e.info().state.is_terminal() || e.deferred().is_some() {
+                continue;
+            }
+            if let Some((endpoint, _)) = self.keyed_route_for(
+                &e.info().kind,
+                &e.info().params,
+                e.info().account.as_deref(),
+            ) {
+                *queued.entry(lanes.key(&endpoint).to_string()).or_insert(0) += 1;
             }
         }
         // C223: the routes whose next send is their opening HEAD, read from
@@ -87,7 +91,7 @@ impl Daemon {
         for (key, (endpoints, requests)) in scopes {
             let due: BTreeSet<&String> = endpoints
                 .iter()
-                .filter(|endpoint| self.choke.head_due(endpoint))
+                .filter(|endpoint| lanes.head_due(endpoint))
                 .collect();
             for endpoint in &due {
                 unopened.insert(split_endpoint_key(endpoint).0.to_string());
@@ -99,7 +103,7 @@ impl Daemon {
             let sample = endpoints.iter().next().cloned().unwrap_or_default();
             let queued_ahead = queued.get(&key).copied().unwrap_or(0);
             let ahead = (queued_ahead + requests - 1) as u32;
-            let projection = self.choke.project(&sample, ahead);
+            let projection = lanes.project(&sample, ahead);
             let (policy, eta_seconds, notes) = match projection.state {
                 EndpointState::Policy(name) => {
                     let eta = projection.eta.unwrap_or_default().as_secs();
@@ -168,6 +172,8 @@ impl Daemon {
                 notes,
             });
         }
+        drop(lanes);
+        drop(s);
         let total: u64 = out.iter().map(|s| s.requests).sum();
         let mut not_covered = Vec::new();
         if !unopened.is_empty() {

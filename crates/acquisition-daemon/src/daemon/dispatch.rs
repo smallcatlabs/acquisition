@@ -271,7 +271,7 @@ impl Daemon {
         let s = &mut *shared;
         let mut lanes = self.choke.lanes();
         let lane_of = |lanes: &Lanes<'_>, route: Option<&str>, id: JobId| match route {
-            Some(route) => lanes.key(route),
+            Some(route) => lanes.key(route).to_string(),
             None => format!("solo:{id}"),
         };
         let routed = |entry: &Entry| {

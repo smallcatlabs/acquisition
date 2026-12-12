@@ -325,9 +325,8 @@ pub(crate) fn next_secs(kind: Kind, secs: u64, heard: &Heard) -> Option<u64> {
 }
 
 /// The lane a send was on when it was answered, read from the limiter
-/// then: the key its run is counted under (the choke point's
-/// `serial_key`) and the endpoint keys on it, which a closure the
-/// answer makes is over.
+/// then: the key its run is counted under (`Limiter::lane_of`) and the
+/// endpoint keys on it, which a closure the answer makes is over.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Lane {
     pub(crate) key: String,

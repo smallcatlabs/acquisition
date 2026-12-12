@@ -587,12 +587,6 @@ impl ChokePoint {
         self.limiter.lock().unwrap().excused(route)
     }
 
-    /// C223: whether the next send on `route` would be its opening HEAD,
-    /// as the step would read it now.
-    pub fn head_due(&self, route: &str) -> bool {
-        self.limiter.lock().unwrap().head_due(route)
-    }
-
     /// Ask whether `route` may send now, or learn how long to wait: its
     /// lane's count and the spacing (C222), and the closures over it: a
     /// test's reading of what the step ([`Lanes::step`]) would say,
@@ -613,25 +607,12 @@ impl ChokePoint {
     }
 
     /// One queue position's ETA on `route`, a simulation a job: the
-    /// oracle the listing's one pass ([`ChokePoint::etas_for`]) is held
+    /// oracle the listing's one pass ([`Lanes::etas_for`]) is held
     /// to, and no production path's. `None` as there.
     #[cfg(test)]
     pub(crate) fn eta_for(&self, route: &str, ahead: u32) -> Option<Duration> {
         let (from, left) = self.estimated_from(route)?;
         Some(self.limiter.lock().unwrap().eta_for(route, ahead, from) + left)
-    }
-
-    /// Every queue position's ETA on `route` under one limiter lock —
-    /// see `Limiter::etas_for`. `None` while a closure's trial over the
-    /// route is out: nothing says when it is answered, nor whether its
-    /// answer reopens the route, so no position has an estimate (C216).
-    pub fn etas_for(&self, route: &str, count: usize) -> Option<Vec<Duration>> {
-        let (from, left) = self.estimated_from(route)?;
-        let mut etas = self.limiter.lock().unwrap().etas_for(route, count, from);
-        for eta in &mut etas {
-            *eta += left;
-        }
-        Some(etas)
     }
 
     /// C216: where an estimate on `route` starts, and how far that is from
@@ -645,12 +626,6 @@ impl ChokePoint {
             None => Duration::ZERO,
         };
         Some((now.checked_add(left).unwrap_or(now), left))
-    }
-
-    /// The key of the lane `route` is on (`lane_key`), under a hold of
-    /// its own: the quote's read, until its reads are one (#549).
-    pub fn serial_key(&self, route: &str) -> String {
-        lane_key(&self.limiter.lock().unwrap(), route)
     }
 
     /// C222: told after every report and every end, the two events that
@@ -721,16 +696,6 @@ impl ChokePoint {
 
     pub fn policy_statuses(&self) -> Vec<PolicyStatus> {
         self.limiter.lock().unwrap().statuses(self.now())
-    }
-
-    /// One endpoint's quote-relevant state under a single limiter lock —
-    /// see `Limiter::project`. A closure is the quote's to say (C216):
-    /// this projects the limiter alone.
-    pub fn project(&self, route: &str, ahead: u32) -> ScopeProjection {
-        self.limiter
-            .lock()
-            .unwrap()
-            .project(route, ahead, self.now())
     }
 
     /// C222: the sends started whose answer is not yet heard, on every
@@ -1189,17 +1154,43 @@ impl ChokePoint {
 /// and the step taken under it ([`ChokePoint::lanes`]). The dispatcher's
 /// pass holds one for the whole pass, under the daemon's lock, so each
 /// job's lane, its token and its step are read under one hold; a refresh
-/// and a login hold one for each try ([`ChokePoint::start`]). The rails'
-/// and the ladder's locks are taken under it, never it under theirs.
+/// and a login hold one for each try ([`ChokePoint::start`]); a job's
+/// estimates and a quote hold one for their whole read, under the
+/// daemon's lock, so every job they group by lane is grouped by one
+/// reading. The rails' and the ladder's locks are taken under it, never
+/// it under theirs.
 pub(crate) struct Lanes<'a> {
     choke: &'a Arc<ChokePoint>,
     limiter: std::sync::MutexGuard<'a, Limiter>,
 }
 
 impl Lanes<'_> {
-    /// The key of the lane `route` is on now ([`lane_key`]).
-    pub(crate) fn key(&self, route: &str) -> String {
-        lane_key(&self.limiter, route)
+    /// The key of the lane `route` is on now ([`Limiter::lane_of`]).
+    pub(crate) fn key<'b>(&'b self, route: &'b str) -> &'b str {
+        self.limiter.lane_of(route)
+    }
+
+    /// C223: whether the next send on `route` would be its opening HEAD,
+    /// as the step would read it now.
+    pub(crate) fn head_due(&self, route: &str) -> bool {
+        self.limiter.head_due(route)
+    }
+
+    /// One endpoint's quote-relevant state ([`Limiter::project`]). A
+    /// closure is the quote's to say (C216): this projects the limiter
+    /// alone.
+    pub(crate) fn project(&self, route: &str, ahead: u32) -> ScopeProjection {
+        self.limiter.project(route, ahead, self.choke.now())
+    }
+
+    /// Every queue position's ETA on `route` ([`Limiter::etas_for`]).
+    /// `None` while a closure's trial over the route is out: nothing says
+    /// when it is answered, nor whether its answer reopens the route, so
+    /// no position has an estimate (C216).
+    pub(crate) fn etas_for(&self, route: &str, count: usize) -> Option<Vec<Duration>> {
+        let (from, left) = self.choke.estimated_from(route)?;
+        let etas = self.limiter.etas_for(route, count, from);
+        Some(etas.into_iter().map(|eta| eta + left).collect())
     }
 
     /// C222, C226 — a send's start, the one way a request reaches the
@@ -1304,16 +1295,6 @@ impl Lanes<'_> {
                 .map_err(SendError::Transport)?;
         }
         Ok(self.step(route, request, bearer, since, begin))
-    }
-}
-
-/// The key of the lane `route` is on: its policy's state key once known
-/// (same-name policies share counters across routes, N6), else the route
-/// itself.
-fn lane_key(limiter: &Limiter, route: &str) -> String {
-    match limiter.endpoint_state(route) {
-        EndpointState::Policy(name) => name,
-        _ => route.to_string(),
     }
 }
 

@@ -2185,7 +2185,7 @@ async fn the_ceiling_halts_the_next_send_before_its_start() {
         .err()
         .expect("halted");
     assert!(matches!(head, SendError::Halted(_)), "{head}");
-    assert!(choke.head_due(unopened));
+    assert!(choke.lanes().head_due(unopened));
     let post = choke
         .post_form(
             "oauth-token",
@@ -2527,7 +2527,10 @@ async fn transport_failure_on_an_established_policy_paces_as_if_counted() {
     .err()
     .expect("transport failure");
     assert!(matches!(failed, SendError::Transport(_)), "{failed}");
-    assert!(!head_choke.head_due(route), "its HEAD opened the route");
+    assert!(
+        !head_choke.lanes().head_due(route),
+        "its HEAD opened the route"
+    );
     let methods: Vec<String> = head_choke
         .recent_sends()
         .into_iter()
@@ -3703,8 +3706,8 @@ async fn c219_the_discovery_overlap_admits_at_most_one_send_over() {
         within_hang(a).await.unwrap().unwrap();
         release_b.send(()).unwrap();
         within_hang(b).await.unwrap().unwrap();
-        assert_eq!(choke.serial_key("a"), "shared-2-10", "{established}");
-        assert_eq!(choke.serial_key("b"), "shared-2-10", "{established}");
+        assert_eq!(choke.lanes().key("a"), "shared-2-10", "{established}");
+        assert_eq!(choke.lanes().key("b"), "shared-2-10", "{established}");
         spaced(&choke);
         assert_eq!(choke.check("a"), Ok(()), "{established}: the one over");
         let c = get_on(&choke, "a", "/c");
@@ -3888,7 +3891,7 @@ X-Rate-Limit-Account: 10:10:60\r\nX-Rate-Limit-Account-State: 1:10:0\r\n";
         .await;
         assert_eq!(peer.await.unwrap().unwrap().status.as_u16(), 200, "{case}");
         assert!(
-            !choke.head_due("opening"),
+            !choke.lanes().head_due("opening"),
             "{case}: the HEAD opened its route"
         );
         let seen = seen.lock().unwrap().clone();
@@ -4948,7 +4951,7 @@ async fn c128_a_bearer_goes_only_to_the_api_origin_and_nothing_reaches_either_se
             assert!(words.contains(&refused), "{words:?} names no {refused}");
         }
         assert!(
-            choke.head_due("c128"),
+            choke.lanes().head_due("c128"),
             "a refused send is no HEAD handed off: it opens nothing"
         );
         for (name, listener) in [("the foreign server", &foreign), ("the API's", &api)] {

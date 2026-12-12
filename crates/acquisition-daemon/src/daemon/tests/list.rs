@@ -11,9 +11,10 @@ use crate::daemon::*;
 
 /// The per-job snapshot as it stood before `List` computed the queue
 /// once (C4: a job's eta is part of its state): the queue order rebuilt
-/// for one job, the same-route jobs ahead of it counted by walking that
-/// order, and its route's simulation run to that count. The oracle the
-/// one-pass `list` and `snapshot` are held to.
+/// for one job, the jobs ahead of it on its lane (C222: whichever route
+/// each is on) counted by walking that order, and its route's
+/// simulation run to that count. The oracle the one-pass `list` and
+/// `snapshot` are held to.
 fn per_job_snapshot(s: &Shared, daemon: &Daemon, id: JobId) -> Option<JobInfo> {
     let queue = s.queue_order();
     let entry = s.jobs.get(&id)?;
@@ -21,6 +22,8 @@ fn per_job_snapshot(s: &Shared, daemon: &Daemon, id: JobId) -> Option<JobInfo> {
     info.eta_seconds = if info.state == JobState::Waiting {
         match daemon.keyed_route_for(&info.kind, &entry.info().params, info.account.as_deref()) {
             Some((route, _)) => {
+                let lanes = daemon.choke.lanes();
+                let lane = lanes.key(&route);
                 let ahead = queue
                     .iter()
                     .take_while(|&&q| q != id)
@@ -34,9 +37,10 @@ fn per_job_snapshot(s: &Shared, daemon: &Daemon, id: JobId) -> Option<JobInfo> {
                                     e.info().account.as_deref(),
                                 )
                             })
-                            .is_some_and(|(r, _)| r == route)
+                            .is_some_and(|(r, _)| lanes.key(&r) == lane)
                     })
                     .count();
+                drop(lanes);
                 daemon
                     .choke
                     .eta_for(&route, ahead as u32)
@@ -51,13 +55,15 @@ fn per_job_snapshot(s: &Shared, daemon: &Daemon, id: JobId) -> Option<JobInfo> {
 }
 
 /// A daemon whose mock `fetch` policy is learned, for `alice` too, so
-/// the queue's etas are forward simulations rather than zeros.
+/// the queue's etas are forward simulations rather than zeros; alice's
+/// character list is taught the same policy, so two of her routes are
+/// one lane.
 async fn learned_daemon() -> Arc<Daemon> {
     let clock = Arc::new(ParkingClock::new());
     let (transport, _mock) = crate::transport::mock(&Hold::new(), clock.clone());
     let base = BASE;
     let (daemon, _log_path) = test_daemon(Boundary::Function, transport, clock.clone());
-    for route in ["fetch", "fetch@alice"] {
+    for route in ["fetch", "fetch@alice", "character-list@alice"] {
         daemon
             .choke
             .opening(
@@ -93,9 +99,11 @@ fn as_json(jobs: &[JobInfo]) -> String {
 
 /// The one-pass `list` reports, byte for byte, what the per-job walk
 /// reports, on a queue that mixes a learned route, the same route under
-/// another account, an unlearned route and a kind that sends nothing,
-/// across priorities, with running, finished, failed and cancelled jobs
-/// among the waiting; `status` agrees for every job.
+/// another account, a second route on that account's lane, an unlearned
+/// route and a kind that sends nothing, across priorities, with
+/// running, finished, failed and cancelled jobs among the waiting;
+/// `status` agrees for every job. A job on the shared lane counts the
+/// other route's jobs ahead of it.
 #[tokio::test]
 async fn list_matches_the_per_job_walk_on_a_mixed_queue() {
     let daemon = learned_daemon().await;
@@ -103,8 +111,9 @@ async fn list_matches_the_per_job_walk_on_a_mixed_queue() {
     for i in 0..84 {
         let priority = priorities[i % priorities.len()];
         match i % 6 {
-            0 | 3 => submit(&daemon, "fetch", json!({}), priority, None),
+            0 => submit(&daemon, "fetch", json!({}), priority, None),
             1 => submit(&daemon, "fetch", json!({}), priority, Some("alice")),
+            3 => submit(&daemon, "characters", json!({}), priority, Some("alice")),
             2 => submit(&daemon, "characters", json!({}), priority, None),
             4 => submit(&daemon, "sleep", json!({ "seconds": 1.0 }), priority, None),
             _ => submit(&daemon, "leagues", json!({}), priority, None),

@@ -485,7 +485,10 @@ fn c223_a_heads_block_fails_its_job_and_the_next_job_opens_the_route() {
                 EndpointState::Unknown,
                 "{name}: a block teaches the route nothing"
             );
-            assert!(daemon.choke.head_due("fetch"), "{name}: and opens nothing");
+            assert!(
+                daemon.choke.lanes().head_due("fetch"),
+                "{name}: and opens nothing"
+            );
             assert_eq!(received_methods(&door), ["HEAD"], "{name}");
 
             // The hook moves the clock across the closure, which parks the

@@ -339,8 +339,10 @@ impl Limiter {
     }
 
     /// The key of the lane `endpoint` is on now: its policy's state key
-    /// once a report named it, else the endpoint itself (C18, C222).
-    fn lane_of<'a>(&'a self, endpoint: &'a str) -> &'a str {
+    /// once a report named it (same-name policies share counters across
+    /// routes, N6), else the endpoint itself (C18, C222). The one
+    /// derivation of a lane's name.
+    pub(crate) fn lane_of<'a>(&'a self, endpoint: &'a str) -> &'a str {
         match self.endpoints.get(endpoint) {
             Some(EndpointState::Policy(key)) => key,
             _ => endpoint,
@@ -733,20 +735,21 @@ impl Limiter {
     /// as [`Limiter::admit`] reads it, else the route itself), and
     /// the endpoint keys the policy maps then, else the route alone.
     pub(crate) fn lane(&self, endpoint: &str) -> crate::ladder::Lane {
-        let EndpointState::Policy(name) = self.endpoint_state(endpoint) else {
-            return crate::ladder::Lane {
-                key: endpoint.to_string(),
-                routes: vec![endpoint.to_string()],
-            };
+        let key = self.lane_of(endpoint);
+        let mut routes: Vec<String> = match self.endpoints.get(endpoint) {
+            Some(EndpointState::Policy(_)) => self
+                .endpoints
+                .iter()
+                .filter(|(_, state)| matches!(state, EndpointState::Policy(p) if p == key))
+                .map(|(route, _)| route.clone())
+                .collect(),
+            _ => vec![endpoint.to_string()],
         };
-        let mut routes: Vec<String> = self
-            .endpoints
-            .iter()
-            .filter(|(_, state)| matches!(state, EndpointState::Policy(p) if *p == name))
-            .map(|(key, _)| key.clone())
-            .collect();
         routes.sort();
-        crate::ladder::Lane { key: name, routes }
+        crate::ladder::Lane {
+            key: key.to_string(),
+            routes,
+        }
     }
 
     /// Endpoints that have answered without any policy header.
