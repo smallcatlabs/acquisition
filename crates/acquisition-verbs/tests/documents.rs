@@ -64,7 +64,7 @@ fn frontend(dir: &Path) -> Frontend {
 fn login(dir: &Path, username: &str, uuid: &str) {
     Index::load(dir)
         .unwrap()
-        .record_login(username, uuid, false, 1_000, &[])
+        .record_login(username, uuid, false, 1_000)
         .unwrap();
 }
 
@@ -76,7 +76,6 @@ fn row(username: &str) -> acquisition_verbs::AccountRow {
         last_login: 1_000,
         persisted: false,
         uuid: None,
-        keyring_names: Vec::new(),
         facts_file: None,
     };
     acquisition_verbs::AccountRow::of(&entry, Path::new("/stores"), 1_000)
@@ -308,7 +307,6 @@ fn c53_an_account_row_says_its_last_login_as_an_age() {
         last_login: 1_000,
         persisted: true,
         uuid: Some(UUID.into()),
-        keyring_names: Vec::new(),
         facts_file: None,
     };
     let dir = Path::new("/stores");

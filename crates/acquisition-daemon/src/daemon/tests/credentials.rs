@@ -339,7 +339,7 @@ async fn c148_a_stop_waits_for_a_logout_whose_clear_is_held() {
     let dir = TestPath::dir();
     Index::load(&dir)
         .unwrap()
-        .record_login("test-user", TEST_ID, true, 1, &[])
+        .record_login("test-user", TEST_ID, true, 1)
         .unwrap();
     {
         let d = Arc::get_mut(&mut daemon).unwrap();
@@ -610,12 +610,13 @@ async fn restoring_daemon_on(
     let dir = TestPath::dir();
     Index::load(&dir)
         .unwrap()
-        .record_login("test-user", "u-1", true, 1, &[])
+        .record_login("test-user", "u-1", true, 1)
         .unwrap();
     let store = Arc::new(RecordingCredentialStore::default());
     store.entries.lock().unwrap().insert(
-        "test-user".into(),
+        "u-1".into(),
         auth::KeyringEntry::new(
+            "u-1",
             "rt-kept".into(),
             Some(("at-kept".into(), clock.wall() + Duration::from_secs(3600))),
         )
@@ -918,7 +919,7 @@ async fn c148_an_unmatched_selector_is_judged_under_credentials_off_the_request_
     let dir = TestPath::dir();
     Index::load(&dir)
         .unwrap()
-        .record_login("Held#1", "u-held", false, 1, &[])
+        .record_login("Held#1", "u-held", false, 1)
         .unwrap();
     Arc::get_mut(&mut daemon).unwrap().store_dir = Some(dir.to_path_buf());
     let submit = |kind: &str, params: Value, account: Option<&str>| Request::Submit {

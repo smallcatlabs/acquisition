@@ -40,7 +40,7 @@ fn seed(world: &Path) {
     let mock = world.join("mock");
     std::fs::create_dir_all(&mock).unwrap();
     let mut index = Index::load(&mock).unwrap();
-    index.record_login(USER, "u-web", false, 1, &[]).unwrap();
+    index.record_login(USER, "u-web", false, 1).unwrap();
     let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     let mut record = |ep: Endpoint, body: Value, at: i64| {
         store
@@ -262,7 +262,7 @@ fn a_store_with_no_league_list_moves_between_the_leagues_it_holds() {
     let mock = scratch.0.join("mock");
     std::fs::create_dir_all(&mock).unwrap();
     let mut index = Index::load(&mock).unwrap();
-    index.record_login(USER, "u-held", false, 1, &[]).unwrap();
+    index.record_login(USER, "u-held", false, 1).unwrap();
     let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     store
         .record(

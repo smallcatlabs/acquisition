@@ -423,9 +423,7 @@ impl Seeded {
         let mut index = Index::load(&mock).unwrap();
         let via = Provenance::via("test");
         for a in &self.accounts {
-            index
-                .record_login(&a.name, &a.uuid, false, at, &[])
-                .unwrap();
+            index.record_login(&a.name, &a.uuid, false, at).unwrap();
             let mut store = FactsWriter::open(&account_path(&mock, &a.name)).unwrap();
             store
                 .record(

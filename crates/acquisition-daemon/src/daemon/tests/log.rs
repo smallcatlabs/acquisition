@@ -126,7 +126,7 @@ fn no_token_reaches_the_log_on_the_login_send_and_refresh_paths() {
                 .entries
                 .lock()
                 .unwrap()
-                .get("log-user")
+                .get("uuid-log-user")
                 .is_some_and(|secret| secret.contains(REFRESH_REFRESHED)),
             "the refreshed tokens were saved"
         );

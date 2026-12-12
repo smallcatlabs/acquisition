@@ -484,10 +484,13 @@ pub fn oauth_error_words(code: &str) -> &'static str {
 // gnome-keyring (`gate-linux.yml`, and on the Ubuntu VM). Reopened by a
 // sandboxed package (`decisions/daemon.md`, "Not doing").
 //
-// One keyring entry per account: the entry's user is the GGG username
-// (`name#discriminator`), so two accounts on one provider never share a
-// secret. The account index (`acquisition_store::Index`) is how a daemon
-// knows which entries exist — the keyring cannot enumerate.
+// C224 (a keyring entry is filed under its account's id): one keyring
+// entry per account, whose user is the account's profile uuid, so two
+// accounts on one provider never share a secret, whatever names they
+// wear, and a rename at GGG moves none. The account index
+// (`acquisition_store::Index`) is how a daemon knows which entries exist
+// — the keyring cannot enumerate. An item an earlier build filed under a
+// username is never read, moved or deleted.
 //
 // The calls block, and they run on the daemon's runtime threads (a save
 // happens under the auth lock). On Linux the crate bridges its async D-Bus
@@ -504,28 +507,19 @@ pub fn oauth_error_words(code: &str) -> &'static str {
 /// sends no token POST until within the refresh margin
 /// (`daemon::refresh::REFRESH_MARGIN`) of that access token's expiry. The
 /// entry is one JSON object the daemon alone writes ([`Self::to_secret`])
-/// and reads ([`Self::from_secret`]); a secret that is no such object is
-/// the bare refresh token an earlier daemon saved, which restores with no
-/// access token and is rewritten in this form at the first save. No version
-/// number: the object's shape is the version, a later field is optional,
-/// and the bare string is the form before it. Holds both tokens, so its
+/// and reads ([`Self::read`]). No version number: the object's shape is
+/// the version, and a later field is optional. Holds both tokens, so its
 /// `Debug` names neither (C144).
 ///
-/// C210 (an account is its id): the entry says whose tokens it holds,
-/// by the account's id. The keyring files an entry under a username,
-/// which two accounts can share and which a keyring may fold the case
-/// of, so the name an entry is found under does not say whose it is;
-/// a restore gives an entry to the account it names alone
-/// ([`Self::is_anothers`]). An entry an earlier daemon saved names none,
-/// and a restore gives it to the account whose name it is under only
-/// where no other account holds that name (`daemon/start.rs`,
-/// `load_reached`).
+/// C224 (a keyring entry is filed under its account's id): the entry
+/// names the account whose tokens it holds, always, and a read gives it
+/// to that account alone ([`Filed`]). An entry that names another id or
+/// none, a bare token and a secret that is no object restore nothing.
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 pub struct KeyringEntry {
-    /// The id of the account whose tokens these are; absent from an
-    /// entry an earlier daemon saved.
-    #[serde(default)]
-    pub account: Option<String>,
+    /// The id of the account whose tokens these are, the id the entry is
+    /// filed under.
+    pub account: String,
     pub refresh_token: Secret,
     #[serde(default)]
     pub access_token: Option<Secret>,
@@ -541,8 +535,7 @@ pub struct KeyringEntry {
 /// turn its tokens into a string.
 #[derive(Serialize)]
 struct KeyringEntryForm<'a> {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    account: Option<&'a str>,
+    account: &'a str,
     refresh_token: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     access_token: Option<&'a str>,
@@ -550,10 +543,33 @@ struct KeyringEntryForm<'a> {
     access_expires_at: Option<u64>,
 }
 
+/// What a secret read under an account's id is to that account (C224).
+#[derive(Debug, PartialEq, Eq)]
+pub enum Filed {
+    /// The account's own entry.
+    Own(KeyringEntry),
+    /// Not this account's: an entry naming another id or none, a bare
+    /// token, or a secret that is no entry's object. Nothing restores
+    /// from it, and the account's next login saves over it.
+    NotOwn,
+}
+
+/// A test's read of what it knows is the account's own entry.
+#[cfg(test)]
+impl Filed {
+    pub fn own(self) -> KeyringEntry {
+        match self {
+            Filed::Own(entry) => entry,
+            Filed::NotOwn => panic!("the secret is not the account's own entry"),
+        }
+    }
+}
+
 impl KeyringEntry {
-    /// The entry for a session's tokens: the refresh token, and the
-    /// access token with its wall-clock expiry when the session holds one.
-    pub fn new(refresh_token: Secret, access: Option<(Secret, SystemTime)>) -> Self {
+    /// The entry for the account `id`'s tokens: the refresh token, and
+    /// the access token with its wall-clock expiry when the session holds
+    /// one.
+    pub fn new(id: &str, refresh_token: Secret, access: Option<(Secret, SystemTime)>) -> Self {
         let (access_token, access_expires_at) = match access {
             Some((token, expires)) => (
                 Some(token),
@@ -565,32 +581,17 @@ impl KeyringEntry {
             None => (None, None),
         };
         KeyringEntry {
-            account: None,
+            account: id.to_string(),
             refresh_token,
             access_token: access_expires_at.and(access_token),
             access_expires_at,
         }
     }
 
-    /// The entry, saying whose tokens it holds: the account `id`.
-    pub fn held_for(mut self, id: &str) -> Self {
-        self.account = Some(id.to_string());
-        self
-    }
-
-    /// Whether the entry names an account other than `id`: another
-    /// account saved under the name this entry was read from, and its
-    /// tokens are not `id`'s to send with. An entry that names none (an
-    /// earlier daemon's) is not known to be another's; the restore asks
-    /// who else holds its name.
-    pub fn is_anothers(&self, id: &str) -> bool {
-        self.account.as_deref().is_some_and(|held| held != id)
-    }
-
     /// The secret the keyring holds: the entry as one JSON object.
     pub fn to_secret(&self) -> Secret {
         let form = KeyringEntryForm {
-            account: self.account.as_deref(),
+            account: &self.account,
             refresh_token: self.refresh_token.expose(),
             access_token: self.access_token.as_ref().map(Secret::expose),
             access_expires_at: self.access_expires_at,
@@ -598,22 +599,20 @@ impl KeyringEntry {
         Secret(serde_json::to_string(&form).expect("an entry of strings and a number serializes"))
     }
 
-    /// The entry a secret holds, read at `now` on the daemon's wall
-    /// clock. A secret that is not the entry's object is a bare refresh
-    /// token. An access token without its expiry, or one whose expiry is
-    /// past `now` plus [`MAX_ACCESS_TOKEN_LIFETIME_SECS`], is malformed
-    /// input (C47) and restores no access token: the refresh token still
-    /// does, and the first use refreshes. An expiry already past is kept:
-    /// the daemon's one expiry check decides at the first use.
-    pub fn from_secret(secret: &Secret, now: SystemTime) -> Self {
-        let Ok(mut entry) = serde_json::from_str::<KeyringEntry>(secret.expose()) else {
-            return KeyringEntry {
-                account: None,
-                refresh_token: secret.clone(),
-                access_token: None,
-                access_expires_at: None,
-            };
+    /// What a secret read under the account `id` is to it, read at `now`
+    /// on the daemon's wall clock: its own entry only where the secret is
+    /// the entry's object and names `id` (C224). An access token without
+    /// its expiry, or one whose expiry is past `now` plus
+    /// [`MAX_ACCESS_TOKEN_LIFETIME_SECS`], is malformed input (C47) and
+    /// restores no access token: the refresh token still does, and the
+    /// first use refreshes. An expiry already past is kept: the daemon's
+    /// one expiry check decides at the first use.
+    pub fn read(secret: &Secret, id: &str, now: SystemTime) -> Filed {
+        let entry = match serde_json::from_str::<KeyringEntry>(secret.expose()) {
+            Ok(entry) if entry.account == id => entry,
+            _ => return Filed::NotOwn,
         };
+        let mut entry = entry;
         let bound = now
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs())
@@ -624,7 +623,7 @@ impl KeyringEntry {
             entry.access_token = None;
             entry.access_expires_at = None;
         }
-        entry
+        Filed::Own(entry)
     }
 
     /// The access token's expiry on the wall clock, when the entry holds
@@ -656,25 +655,26 @@ pub fn keyring_disabled() -> Option<&'static str> {
     std::env::var_os("ACQ_NO_KEYRING").map(|_| "disabled by ACQ_NO_KEYRING")
 }
 
-fn entry(service: &str, username: &str) -> Result<keyring::Entry, String> {
+fn entry(service: &str, id: &str) -> Result<keyring::Entry, String> {
     if let Some(why) = keyring_disabled() {
         return Err(why.into());
     }
-    keyring::Entry::new(service, username).map_err(|e| e.to_string())
+    keyring::Entry::new(service, id).map_err(|e| e.to_string())
 }
 
-/// Save `secret` (a [`KeyringEntry`]'s, which this never parses) as one
-/// account's entry.
-pub fn keyring_save(service: &str, secret: &Secret, username: &str) -> Result<(), String> {
-    entry(service, username)?
+/// Save `secret` (a [`KeyringEntry`]'s, which this never parses) as the
+/// account `id`'s entry, filed under its id (C224).
+pub fn keyring_save(service: &str, secret: &Secret, id: &str) -> Result<(), String> {
+    entry(service, id)?
         .set_password(secret.expose())
         .map_err(|e| e.to_string())
 }
 
-/// The stored secret for one account, read by [`KeyringEntry::from_secret`];
-/// Ok(None) means the keyring works but holds no entry for it.
-pub fn keyring_load(service: &str, username: &str) -> Result<Option<Secret>, String> {
-    match entry(service, username)?.get_password() {
+/// The secret filed under the account `id`, read by
+/// [`KeyringEntry::read`]; Ok(None) means the keyring works but holds no
+/// entry under it.
+pub fn keyring_load(service: &str, id: &str) -> Result<Option<Secret>, String> {
+    match entry(service, id)?.get_password() {
         Ok(secret) => Ok(Some(Secret(secret))),
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(e) => Err(e.to_string()),
@@ -701,15 +701,15 @@ impl std::fmt::Display for NotCleared {
     }
 }
 
-/// Remove one account's entry; an entry already gone is cleared. With the
-/// keyring disabled (`ACQ_NO_KEYRING`) nothing is tried, and that is
-/// `NotCleared::Off`, never a clear: an entry a run with the keyring on
-/// saved is still there.
-pub fn keyring_clear(service: &str, username: &str) -> Result<(), NotCleared> {
+/// Remove the entry filed under the account `id`; an entry already gone
+/// is cleared. With the keyring disabled (`ACQ_NO_KEYRING`) nothing is
+/// tried, and that is `NotCleared::Off`, never a clear: an entry a run
+/// with the keyring on saved is still there.
+pub fn keyring_clear(service: &str, id: &str) -> Result<(), NotCleared> {
     if let Some(why) = keyring_disabled() {
         return Err(NotCleared::Off(why.into()));
     }
-    match entry(service, username)
+    match entry(service, id)
         .map_err(NotCleared::Failed)?
         .delete_credential()
     {
@@ -768,20 +768,21 @@ mod tests {
     }
 
     /// C47 at its bound: a saved access token whose expiry is exactly
-    /// `now` plus a year's lifetime restores; one a second past it
-    /// restores the refresh token alone.
+    /// `now` plus a year's lifetime restores; one a second past it, or
+    /// as far as a number goes, restores the refresh token alone.
     #[test]
     fn a_saved_access_token_restores_up_to_the_lifetime_bound_and_not_past_it() {
         let now = SystemTime::UNIX_EPOCH + Duration::from_secs(946_684_800);
         let saved = |expires: u64| {
             let secret = serde_json::json!({
+                "account": "u-a",
                 "refresh_token": "rt-bound",
                 "access_token": "at-bound",
                 "access_expires_at": expires,
             })
             .to_string()
             .into();
-            KeyringEntry::from_secret(&secret, now)
+            KeyringEntry::read(&secret, "u-a", now).own()
         };
         let bound = 946_684_800 + 366 * 24 * 60 * 60;
         assert_eq!(
@@ -794,33 +795,28 @@ mod tests {
             (true, None)
         );
         assert_eq!(past.refresh_token, "rt-bound");
+        let far = saved(u64::MAX);
+        assert_eq!((far.access_token.is_none(), far.expires_at()), (true, None));
+        assert_eq!(far.refresh_token, "rt-bound");
     }
 
     /// C135: an entry written is the entry read, both tokens and the
-    /// expiry, and its `Debug` names neither token. C210: so is the id
-    /// of the account it is held for, which makes it another's to every
-    /// other id; an entry that names no account is nobody else's.
+    /// expiry, and its `Debug` names neither token. C224: so is the id of
+    /// the account it is filed for, whose own entry it is to no other id.
     #[test]
     fn a_keyring_entry_round_trips_through_its_secret() {
         let now = SystemTime::UNIX_EPOCH + Duration::from_secs(946_684_800);
-        let unnamed = KeyringEntry::new(
+        let entry = KeyringEntry::new(
+            "u-a",
             "rt-kept".into(),
             Some(("at-kept".into(), now + Duration::from_secs(3600))),
         );
-        let read = KeyringEntry::from_secret(&unnamed.to_secret(), now);
-        assert_eq!(
-            (read.account.as_deref(), read.is_anothers("u-a")),
-            (None, false)
-        );
-        let entry = unnamed.held_for("u-a");
         let secret = entry.to_secret();
         assert!(secret.expose().starts_with('{'), "{secret}");
-        let read = KeyringEntry::from_secret(&secret, now);
+        assert_eq!(KeyringEntry::read(&secret, "u-b", now), Filed::NotOwn);
+        let read = KeyringEntry::read(&secret, "u-a", now).own();
         assert_eq!(read, entry);
-        assert_eq!(
-            (read.is_anothers("u-a"), read.is_anothers("u-b")),
-            (false, true)
-        );
+        assert_eq!(read.account, "u-a");
         assert_eq!(
             read.access_token.as_ref().map(Secret::exposed_for_test),
             Some("at-kept")
@@ -881,37 +877,21 @@ mod tests {
         assert!(!(&SerializeProbe::<Secret>(std::marker::PhantomData)).serializes());
     }
 
-    /// C135: a secret an earlier daemon saved, the bare refresh token,
-    /// reads as that refresh token with no access token; so does an
-    /// expiry past the lifetime bound (C47), keeping its refresh token.
+    /// C224 (a keyring entry is filed under its account's id): a secret
+    /// that does not name the account it is read for is no entry of its:
+    /// the bare refresh token an earlier build saved, an entry that names
+    /// no account, and a secret that is no object.
     #[test]
-    fn a_bare_secret_reads_as_a_refresh_token() {
+    fn c224_a_secret_that_does_not_name_its_account_is_not_its_own() {
         let now = SystemTime::UNIX_EPOCH + Duration::from_secs(946_684_800);
-        let read = KeyringEntry::from_secret(&"rt-old".into(), now);
-        assert_eq!(read.refresh_token, "rt-old");
-        assert_eq!(
-            (
-                read.access_token.as_ref().map(Secret::exposed_for_test),
-                read.expires_at()
-            ),
-            (None, None)
-        );
-
-        let far = serde_json::json!({
-            "refresh_token": "rt-far",
-            "access_token": "at-far",
-            "access_expires_at": u64::MAX,
-        })
-        .to_string();
-        let read = KeyringEntry::from_secret(&far.into(), now);
-        assert_eq!(read.refresh_token, "rt-far");
-        assert_eq!(
-            (
-                read.access_token.as_ref().map(Secret::exposed_for_test),
-                read.expires_at()
-            ),
-            (None, None)
-        );
+        let unnamed = serde_json::json!({ "refresh_token": "rt-old" }).to_string();
+        for secret in ["rt-old", unnamed.as_str(), "42", "[]"] {
+            assert_eq!(
+                KeyringEntry::read(&secret.into(), "u-a", now),
+                Filed::NotOwn,
+                "{secret}"
+            );
+        }
     }
 
     use crate::rails::Rails;
@@ -953,19 +933,16 @@ mod tests {
             return;
         }
         let service = "acquisition-keyring-check";
-        let username = random_token("roundtrip");
+        let id = random_token("roundtrip");
         let token = Secret(random_token("rt"));
-        keyring_save(service, &token, &username).expect("save");
+        keyring_save(service, &token, &id).expect("save");
         assert_eq!(
-            keyring_load(service, &username).expect("load"),
+            keyring_load(service, &id).expect("load"),
             Some(token),
             "the token saved through one Entry must load through another"
         );
-        keyring_clear(service, &username).expect("clear");
-        assert_eq!(
-            keyring_load(service, &username).expect("load after clear"),
-            None
-        );
+        keyring_clear(service, &id).expect("clear");
+        assert_eq!(keyring_load(service, &id).expect("load after clear"), None);
     }
 
     #[tokio::test]

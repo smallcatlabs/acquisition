@@ -116,71 +116,44 @@ impl Daemon {
     /// `credentials` (`held.rs`: the value only the lock gives, so a
     /// persist outside it does not compile) and never runs
     /// under `shared` (C148), so the keyring and the index land together,
-    /// ordered with logout and forget. The
-    /// index holds `username` before the token is saved under it
-    /// ([`Index::hold_keyring_name`]): an index that cannot be written
-    /// then means no save, the keyring status and a warning say so, and
-    /// no credential exists that the index does not know, however many
-    /// renames follow. The token is saved under `username`; a failed save clears the entry it
-    /// would have replaced, which holds a token the grant rotated away or
-    /// the previous login's. The account index then records the login at
-    /// `at` (by the account's uuid, so a rename moves the entry)
-    /// and, in that same write, every name a keyring entry for the
-    /// account may now be under (`AccountEntry::keyring_names`): the name
-    /// just saved, the session's old name (`old_name`, a refresh that
-    /// renamed), the name the index mapped the uuid to (a re-login under
-    /// a renamed username), and every name the index already held. Only
-    /// then is each old name cleared, and a name leaves the index only
-    /// once its clear succeeds: one whose clear fails stays held, however
-    /// many renames follow, so logout and forget still reach it. An index
-    /// that cannot be written leaves the old names alone: the index still
-    /// reaches them. Every clear that fails is a warning.
+    /// ordered with logout and forget. C224 (a keyring entry is filed
+    /// under its account's id): the entry is saved under the id it names,
+    /// so a rename at GGG moves nothing in the keyring. The index lists
+    /// the account before its entry is saved ([`Index::list_account`]):
+    /// an index that cannot be read or cannot list it means no save, the
+    /// keyring status and a warning say so, and no credential exists for
+    /// an account the index does not know. A listed account is saved
+    /// though the index cannot be written: its entry is in reach by its
+    /// id. A failed save clears the entry it would have replaced, which
+    /// holds a token the grant rotated away or the previous login's. The
+    /// account index then records the login at `at` under `username`
+    /// (by the account's id, so a rename moves the entry's name alone).
     pub(super) fn persist_credentials(
         &self,
         credentials: &held::CredentialsHeld<'_>,
         username: &str,
         entry: &auth::KeyringEntry,
-        uuid: &str,
-        old_name: Option<&str>,
         at: i64,
     ) -> Persisted {
         let service = self.provider.keyring_service;
-        let mut old_names: Vec<String> = old_name.map(str::to_string).into_iter().collect();
-        // An index that cannot be read fails the write below, which says so.
-        if let Some(dir) = &self.store_dir
-            && let Ok(index) = Index::load(dir)
+        let id = entry.account.as_str();
+        // The index lists the account before the keyring holds its entry:
+        // an index that cannot list it means no save, so no credential
+        // lands for an account no verb can find. The session keeps its
+        // tokens in memory.
+        if let Err(e) = self.index_apply(credentials, |index| index.list_account(id, username, at))
         {
-            // The account's entry is the one carrying its id (C210): a
-            // name another account wears is never this account's reach.
-            if let Some(entry) = index.by_id(uuid) {
-                for name in entry.keyring_reach() {
-                    if !old_names.contains(&name) {
-                        old_names.push(name);
-                    }
-                }
-            }
-        }
-        old_names.retain(|old| !old.is_empty() && old != username);
-        // The index knows the name before the keyring does: an index that
-        // cannot hold it means no save, so no credential lands where no
-        // verb can find it. The session keeps its tokens in memory.
-        if let Err(e) = self.index_apply(credentials, |index| {
-            index.hold_keyring_name(uuid, username, at)
-        }) {
             return Persisted {
-                keyring: format!("unavailable: not saved, the account index could not hold its name: {e}"),
+                keyring: format!("unavailable: not saved, the account index could not list the account: {e}"),
                 warnings: vec![
-                    "keyring save skipped: the account index could not hold the name first (session is in-memory only)"
+                    "keyring save skipped: the account index could not list the account first (session is in-memory only)"
                         .to_string(),
                 ],
                 indexed: Err(e),
             };
         }
-        let saved = self
-            .credential_store
-            .save(service, &entry.to_secret(), username);
+        let saved = self.credential_store.save(service, &entry.to_secret(), id);
         let mut warnings = Vec::new();
-        let mut released = Vec::new();
         let keyring = match &saved {
             Ok(()) => "ok".to_string(),
             Err(e) => {
@@ -189,45 +162,20 @@ impl Daemon {
                 ));
                 // A keyring turned off fails the save too, and its warning
                 // says so; only a clear the keyring refused adds one.
-                match self.credential_store.clear(service, username) {
-                    Ok(()) => released.push(username.to_string()),
-                    Err(auth::NotCleared::Failed(clear)) => warnings.push(format!(
+                if let Err(auth::NotCleared::Failed(clear)) =
+                    self.credential_store.clear(service, id)
+                {
+                    warnings.push(format!(
                         "the entry the save would have replaced, for {username}, could not be cleared: {clear}"
-                    )),
-                    Err(auth::NotCleared::Off(_)) => {}
+                    ));
                 }
                 format!("unavailable: {e}")
             }
         };
-        // Persisted is the save's result alone: a clear that fails beside
-        // a good save warns, and the entry the index points at is the one
-        // just saved.
         let persisted = saved.is_ok();
-        let mut hold = old_names.clone();
-        if persisted {
-            hold.push(username.to_string());
-        }
         let indexed = self.index_apply(credentials, |index| {
-            index.record_login(username, uuid, persisted, at, &hold)
+            index.record_login(username, id, persisted, at)
         });
-        if indexed.is_ok() {
-            for old in &old_names {
-                match self.credential_store.clear(service, old) {
-                    Ok(()) => released.push(old.clone()),
-                    Err(auth::NotCleared::Failed(clear)) => warnings.push(format!(
-                        "the keyring entry under the old name {old} could not be cleared: {clear}"
-                    )),
-                    Err(auth::NotCleared::Off(_)) => {}
-                }
-            }
-            if !released.is_empty()
-                && let Err(e) = self.index_apply(credentials, |index| {
-                    index.settle_keyring_names(uuid, username, &[], &released, None)
-                })
-            {
-                warnings.push(e);
-            }
-        }
         Persisted {
             keyring,
             warnings,
@@ -291,15 +239,15 @@ impl Daemon {
     }
 
     /// [`Self::land_rejection`]'s body, on the landing's thread. `account`
-    /// is the session's key (its account's id, C210); the keyring entry
-    /// is the one under the session's username.
+    /// is the session's key (its account's id, C210), the key its keyring
+    /// entry is filed under (C224).
     ///
     /// C135 with C87: the write is a narrowing, saved without the account index.
-    /// The index-first hold of [`Self::persist_credentials`] guards a
-    /// name: no credential lands under a name no verb can find. This
-    /// rewrite adds none: it saves under the session's own name, which
-    /// its `ok` keyring already holds, the refresh token the entry held
-    /// and no access token. So an index that cannot be read at the 401
+    /// The index-first listing of [`Self::persist_credentials`] guards an
+    /// account: no credential lands for one no verb can find. This
+    /// rewrite adds none: it saves under the session's own id, whose
+    /// entry its `ok` keyring already holds, the refresh token the entry
+    /// held and no access token. So an index that cannot be read at the 401
     /// does not keep the rejected bearer for the next lifetime. A save
     /// that fails leaves the entry and warns: its refresh token is still
     /// the live grant, and clearing it would trade one 401 after a
@@ -322,10 +270,9 @@ impl Daemon {
             };
             (entry, session.username.clone().unwrap_or_default())
         };
-        let username = username.as_str();
         let saved =
             self.credential_store
-                .save(self.provider.keyring_service, &entry.to_secret(), username);
+                .save(self.provider.keyring_service, &entry.to_secret(), account);
         if let Err(e) = &saved {
             let mut s = self.shared.lock().unwrap();
             if let Some(session) = s.auth.find_mut(account)
@@ -579,26 +526,21 @@ impl Daemon {
                         // name ever differs (a rename), the session's
                         // `username` takes it and nothing else moves
                         // (C210: the session, its routes and its marks are
-                        // the id's), and the index follows the session's
-                        // uuid (`record_login`).
+                        // the id's; C224: so is its keyring entry), and the
+                        // index follows the session's uuid (`record_login`).
                         let was = session.username.clone().unwrap_or_default();
                         if tokens.username != was {
                             renamed = Some((was.clone(), tokens.username.clone()));
                         }
                         let result = (tokens.access_token.clone(), tokens.username.clone());
                         let username = tokens.username.clone();
-                        let old_name =
-                            Some(was).filter(|old| !old.is_empty() && *old != tokens.username);
                         self.install_tokens_locked(session, tokens);
                         // C135: what is saved is what the session holds,
                         // the access token and its expiry beside the
                         // refresh token, taken at the install.
-                        landing = session.keyring_entry().map(|entry| Landing {
-                            username,
-                            entry,
-                            uuid: session.uuid.clone(),
-                            old_name,
-                        });
+                        landing = session
+                            .keyring_entry()
+                            .map(|entry| Landing { username, entry });
                         // C144: `auth status` says no `ok` for a save that
                         // has not landed.
                         session.keyring = "saving".into();
@@ -630,8 +572,6 @@ impl Daemon {
                 credentials,
                 &landing.username,
                 &landing.entry,
-                &landing.uuid,
-                landing.old_name.as_deref(),
                 self.unix_now(),
             );
             let mut warnings = persisted.warnings;
@@ -687,8 +627,6 @@ impl Daemon {
 struct Landing {
     username: String,
     entry: auth::KeyringEntry,
-    uuid: String,
-    old_name: Option<String>,
 }
 
 /// What [`Daemon::persist_credentials`] did: the session's keyring

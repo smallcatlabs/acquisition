@@ -259,7 +259,7 @@ fn saved_searches_are_listed_shown_set_and_cleared_at_a_terminal() {
     // and no account is refused for the realm, each held offered
     acquisition_store::Index::load(&mock)
         .unwrap()
-        .record_login("Bob#9", "u-bob", false, harness::now(), &[])
+        .record_login("Bob#9", "u-bob", false, harness::now())
         .unwrap();
     acquisition_store::FactsWriter::open(&acquisition_store::index::account_path(&mock, "Bob#9"))
         .unwrap()
@@ -581,7 +581,7 @@ fn the_printed_run_carries_the_account_and_every_offer_runs_with_two_accounts() 
     let mock = world(&base);
     acquisition_store::Index::load(&mock)
         .unwrap()
-        .record_login("Bob#9", "u-bob", false, harness::now(), &[])
+        .record_login("Bob#9", "u-bob", false, harness::now())
         .unwrap();
     let alice = "Alice#1234";
     let written = acq(

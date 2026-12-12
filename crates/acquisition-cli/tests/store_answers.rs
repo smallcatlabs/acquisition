@@ -28,7 +28,7 @@ fn world(base: &Path, seed: impl FnOnce(&mut FactsWriter, i64)) -> PathBuf {
     std::fs::create_dir_all(&mock).unwrap();
     let at = harness::now();
     let mut index = Index::load(&mock).unwrap();
-    index.record_login(USER, UUID, false, at, &[]).unwrap();
+    index.record_login(USER, UUID, false, at).unwrap();
     let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     store
         .record(
@@ -299,7 +299,7 @@ fn a_refused_list_shorter_than_the_whole_says_so_and_how_to_list_them_all() {
     });
     Index::load(&mock)
         .unwrap()
-        .record_login("Bob#9", "u-bob", false, 1, &[])
+        .record_login("Bob#9", "u-bob", false, 1)
         .unwrap();
     let out = acq(
         &base,
@@ -345,7 +345,7 @@ fn accounts_json_is_the_layers_document_and_the_text_counts_what_it_left_out() {
     for n in 0..11 {
         Index::load(&mock)
             .unwrap()
-            .record_login(&format!("Exile{n:02}"), &format!("u-{n}"), false, 1, &[])
+            .record_login(&format!("Exile{n:02}"), &format!("u-{n}"), false, 1)
             .unwrap();
     }
     let listed = sole_json(&acq(&base, &["accounts", "--json"]));
@@ -367,7 +367,7 @@ fn accounts_json_is_the_layers_document_and_the_text_counts_what_it_left_out() {
     let refreshed = harness::now() - 19 * 86_400;
     Index::load(&mock)
         .unwrap()
-        .record_login("Exile00", "u-0", false, refreshed, &[])
+        .record_login("Exile00", "u-0", false, refreshed)
         .unwrap();
     let text = String::from_utf8_lossy(&acq(&base, &["accounts", "--expand"]).stdout).to_string();
     let row = text
@@ -391,7 +391,7 @@ fn two_runs_in_one_test_say_one_age_and_their_documents_are_equal_whole() {
     let mock = world(&base, |_, _| {});
     Index::load(&mock)
         .unwrap()
-        .record_login(USER, UUID, false, harness::now() - 89, &[])
+        .record_login(USER, UUID, false, harness::now() - 89)
         .unwrap();
     let first = sole_json(&acq(&base, &["accounts", "--json"]));
     let second = sole_json(&acq(&base, &["accounts", "--json"]));

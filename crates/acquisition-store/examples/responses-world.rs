@@ -34,7 +34,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&mock)?;
     let at = acquisition_store::now();
     let mut index = Index::load(&mock)?;
-    index.record_login(NAME, UUID, false, at, &[])?;
+    index.record_login(NAME, UUID, false, at)?;
     let facts = index
         .by_id(UUID)
         .ok_or("the index just written names no entry for the account")?

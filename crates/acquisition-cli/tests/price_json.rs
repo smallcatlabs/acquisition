@@ -834,7 +834,7 @@ fn a_rows_refusal_names_the_account_it_ran_as_so_its_command_runs_with_two_known
     let mock = written(&base);
     Index::load(&mock)
         .unwrap()
-        .record_login("Bob#5678", "u-bob", false, harness::now(), &[])
+        .record_login("Bob#5678", "u-bob", false, harness::now())
         .unwrap();
     Annotations::open_for(&mock, UUID)
         .unwrap()
@@ -887,7 +887,7 @@ fn a_rows_refusal_in_another_league_prints_the_show_that_displays_it() {
     let mock = written(&base);
     Index::load(&mock)
         .unwrap()
-        .record_login("Bob#5678", "u-bob", false, harness::now(), &[])
+        .record_login("Bob#5678", "u-bob", false, harness::now())
         .unwrap();
     let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     store
@@ -1365,7 +1365,7 @@ fn every_printed_price_command_carries_its_scope_and_runs_as_printed() {
     let at = harness::now();
     Index::load(&mock)
         .unwrap()
-        .record_login("Bob#5678", "u-bob", false, at, &[])
+        .record_login("Bob#5678", "u-bob", false, at)
         .unwrap();
     let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     let item = |id: String, x: usize, note: Option<&str>| {
@@ -1670,7 +1670,7 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
     let mock = written(&base);
     Index::load(&mock)
         .unwrap()
-        .record_login("Bob#5678", "u-bob", false, harness::now(), &[])
+        .record_login("Bob#5678", "u-bob", false, harness::now())
         .unwrap();
     let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     let at = harness::now();
@@ -1869,7 +1869,7 @@ fn two_accounts_and_xbox(base: &Path) {
     let mock = written(base);
     Index::load(&mock)
         .unwrap()
-        .record_login("Bob#5678", "u-bob", false, harness::now(), &[])
+        .record_login("Bob#5678", "u-bob", false, harness::now())
         .unwrap();
     let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     let at = harness::now();

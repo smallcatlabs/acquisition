@@ -110,7 +110,8 @@
 //! - **Store and keyring:** under `store/<provider>/`, the facts file the
 //!   account's index entry names (`AccountEntry::facts_path`, C201),
 //!   opened lazily on first record; `tabs`/`items`/`store` take the selector and never
-//!   span accounts. Keyring: one entry per account; the index file is how
+//!   span accounts. Keyring: one entry per account, filed under its id
+//!   (C224, a keyring entry is filed under its account's id); the index file is how
 //!   the daemon knows which entries to restore (the keyring crate cannot
 //!   enumerate). Restore continues past a dead grant — the terminal-grant
 //!   mark is per session. The `jobs` table lives in the per-daemon
@@ -800,12 +801,12 @@ impl AuthSession {
     }
 
     /// C135: the keyring entry for the tokens this session holds, the
-    /// access token beside the refresh token, saying whose they are
-    /// (C210); `None` with no refresh token.
+    /// access token beside the refresh token, naming its account's id
+    /// (C224); `None` with no refresh token.
     fn keyring_entry(&self) -> Option<auth::KeyringEntry> {
         let refresh_token = self.refresh_token.clone()?;
         let access = self.access_token.clone().zip(self.access_expires_at);
-        Some(auth::KeyringEntry::new(refresh_token, access).held_for(&self.uuid))
+        Some(auth::KeyringEntry::new(&self.uuid, refresh_token, access))
     }
 
     fn advance_access_token(&mut self) {
@@ -1448,27 +1449,29 @@ impl Builder {
 /// fails at any of the three.
 /// C135: what is saved and loaded is the entry's secret
 /// ([`auth::KeyringEntry`]), a string the store never parses.
+/// C224: every call names the account by its id, the key its entry is
+/// filed under.
 trait CredentialStore: Send + Sync + std::any::Any {
-    fn save(&self, service: &str, secret: &auth::Secret, username: &str) -> Result<(), String>;
+    fn save(&self, service: &str, secret: &auth::Secret, id: &str) -> Result<(), String>;
     /// The stored secret; `Ok(None)` when the store works and holds no
-    /// entry for the account.
-    fn load(&self, service: &str, username: &str) -> Result<Option<auth::Secret>, String>;
-    fn clear(&self, service: &str, username: &str) -> Result<(), auth::NotCleared>;
+    /// entry under the id.
+    fn load(&self, service: &str, id: &str) -> Result<Option<auth::Secret>, String>;
+    fn clear(&self, service: &str, id: &str) -> Result<(), auth::NotCleared>;
 }
 
 struct OsCredentialStore;
 
 impl CredentialStore for OsCredentialStore {
-    fn save(&self, service: &str, secret: &auth::Secret, username: &str) -> Result<(), String> {
-        auth::keyring_save(service, secret, username)
+    fn save(&self, service: &str, secret: &auth::Secret, id: &str) -> Result<(), String> {
+        auth::keyring_save(service, secret, id)
     }
 
-    fn load(&self, service: &str, username: &str) -> Result<Option<auth::Secret>, String> {
-        auth::keyring_load(service, username)
+    fn load(&self, service: &str, id: &str) -> Result<Option<auth::Secret>, String> {
+        auth::keyring_load(service, id)
     }
 
-    fn clear(&self, service: &str, username: &str) -> Result<(), auth::NotCleared> {
-        auth::keyring_clear(service, username)
+    fn clear(&self, service: &str, id: &str) -> Result<(), auth::NotCleared> {
+        auth::keyring_clear(service, id)
     }
 }
 

@@ -741,7 +741,7 @@ struct HeldRefreshSave {
 }
 
 impl CredentialStore for HeldRefreshSave {
-    fn save(&self, _service: &str, secret: &auth::Secret, _username: &str) -> Result<(), String> {
+    fn save(&self, _service: &str, secret: &auth::Secret, _id: &str) -> Result<(), String> {
         let entry: Value = serde_json::from_str(secret.exposed_for_test()).unwrap_or_default();
         if matches!(entry["access_token"].as_str(), Some("at-old" | "at-new")) {
             let _ = self.saving.send(());
@@ -750,11 +750,11 @@ impl CredentialStore for HeldRefreshSave {
         Ok(())
     }
 
-    fn load(&self, _service: &str, _username: &str) -> Result<Option<auth::Secret>, String> {
+    fn load(&self, _service: &str, _id: &str) -> Result<Option<auth::Secret>, String> {
         Ok(None)
     }
 
-    fn clear(&self, _service: &str, _username: &str) -> Result<(), auth::NotCleared> {
+    fn clear(&self, _service: &str, _id: &str) -> Result<(), auth::NotCleared> {
         Ok(())
     }
 }
@@ -1150,17 +1150,18 @@ fn a_token_rejected_is_not_restored_after_a_restart() {
         let store_dir = TestPath::dir();
         Index::load(&store_dir)
             .unwrap()
-            .record_login("scenario-user", "u-1", true, 1, &[])
+            .record_login("scenario-user", "u-1", true, 1)
             .unwrap();
         let index_path = store_dir.join("accounts.json");
         let index_bytes = std::fs::read(&index_path).unwrap();
         let kept = auth::KeyringEntry::new(
+            "u-1",
             "rt-kept".into(),
             Some(("at-kept".into(), clock.wall() + Duration::from_secs(3600))),
         );
         let store = Arc::new(RecordingCredentialStore::default());
         store.entries.lock().unwrap().insert(
-            "scenario-user".into(),
+            "u-1".into(),
             kept.to_secret().exposed_for_test().to_string(),
         );
         let lifetime = |clock: &Arc<ParkingClock>| {
@@ -1184,12 +1185,12 @@ fn a_token_rejected_is_not_restored_after_a_restart() {
             }
             let (info, _) = characters_job(&mut door).await;
             assert_eq!(info.state, JobState::Failed, "{name}: the job met the 401");
-            let entry = auth::KeyringEntry::from_secret(
-                &read.entries.lock().unwrap()["scenario-user"]
-                    .as_str()
-                    .into(),
+            let entry = auth::KeyringEntry::read(
+                &read.entries.lock().unwrap()["u-1"].as_str().into(),
+                "u-1",
                 wall.wall(),
-            );
+            )
+            .own();
             assert_eq!(entry.refresh_token, "rt-kept", "{name}");
             assert_eq!(
                 entry.access_token, None,

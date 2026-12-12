@@ -27,9 +27,8 @@
 //! door takes as an argument);
 //! `c144_a_logout_where_a_refresh_releases_the_lock_keeps_its_mark` (the
 //! landing's own hook, `refresh_landed`, on the blocking thread: the
-//! staging point has no surface); `c144_restore_reaches_a_token_under_a_held_name`
-//! and `c144_restore_reports_a_held_names_failed_load` (`restore_sessions`
-//! as a function); and `a_token_3xx_keeps_its_target_out_of_the_daemon_log`
+//! staging point has no surface); `c144_restore_reports_a_failed_load`
+//! (`restore_sessions` as a function); and `a_token_3xx_keeps_its_target_out_of_the_daemon_log`
 //! (the daemon log, which the door does not read).
 //!
 //! Rulings: `decisions/network.md`, `decisions/daemon.md`; the
@@ -38,6 +37,9 @@
 use super::door::*;
 use super::harness::*;
 use crate::daemon::*;
+// Read only by the logouts of the tests that freeze the index, which are
+// Unix-only.
+#[cfg(unix)]
 use acquisition_protocol::protocol::KeyringOutcome;
 use acquisition_store::Store;
 use acquisition_store::index::account_path;
@@ -555,8 +557,8 @@ fn c158_the_token_table_through_the_door() {
                 assert_eq!(grants_on_the_wire(&door), grants, "{name}: the grants");
                 let rotated: Vec<String> = saved_refresh_tokens(&saved.saves.lock().unwrap())
                     .into_iter()
-                    .map(|(_, token, user)| {
-                        assert_eq!(user, "test-user", "{name}");
+                    .map(|(_, token, id)| {
+                        assert_eq!(id, TEST_ID, "{name}: filed under the id");
                         token
                     })
                     .collect();
@@ -647,7 +649,7 @@ async fn a_bare_harness_daemon_saves_a_rotated_token_into_the_test_store() {
         [(
             daemon.provider.keyring_service.to_string(),
             "rt-rotated".to_string(),
-            "test-user".to_string()
+            "u-1".to_string()
         )],
         "the rotated refresh token is saved into the test store"
     );
@@ -671,7 +673,7 @@ fn indexed_sessions() -> Sessions {
 }
 
 /// The landing family's door: `script` answering, `store` holding
-/// `test-user`'s entry `rt-old`, an account index in `store_dir` listing
+/// `test-user`'s entry `rt-old` under its id `u-1`, an account index in `store_dir` listing
 /// `test-user` (uuid `u-1`) persisted, and that session live.
 fn landing_door(
     script: Vec<ScriptedResponse>,
@@ -682,10 +684,10 @@ fn landing_door(
         .entries
         .lock()
         .unwrap()
-        .insert("test-user".into(), "rt-old".into());
+        .insert("u-1".into(), own_secret("u-1", "rt-old"));
     Index::load(store_dir)
         .unwrap()
-        .record_login("test-user", "u-1", true, 1, &[])
+        .record_login("test-user", "u-1", true, 1)
         .unwrap();
     Door::open(
         Server::Script(script),
@@ -716,7 +718,9 @@ async fn check(door: &mut Door) -> String {
     }
 }
 
-/// `AuthLogout` of `account`, as the CLI sends it.
+/// `AuthLogout` of `account`, as the CLI sends it; its callers freeze the
+/// index, so it is Unix-only as they are.
+#[cfg(unix)]
 async fn logout(door: &mut Door, account: &str) -> Response {
     door.request(Request::AuthLogout {
         account: Some(account.into()),
@@ -748,24 +752,31 @@ fn entries(store: &RecordingCredentialStore) -> HashMap<String, String> {
     entry_refresh_tokens(&store.entries.lock().unwrap())
 }
 
-/// C144 (a rename clears the entry it leaves behind): a refresh whose
-/// answer names the account differently saves under the new name and
-/// clears the old name's entry, which nothing could reach again:
-/// restore reads the index, and the index follows the new name.
+/// C224 (a keyring entry is filed under its account's id): a refresh
+/// whose answer names the account differently saves under the account's
+/// id, as every save does, and clears nothing; the index's entry, found
+/// by the id, takes the new name and stays persisted.
 #[test]
-fn c144_a_refresh_that_renames_clears_the_old_names_entry() {
+fn c224_a_refresh_that_renames_saves_under_its_id_and_clears_nothing() {
     let store = Arc::new(RecordingCredentialStore::default());
     let store_dir = TestPath::dir();
-    let read = store.clone();
+    let (read, dir) = (store.clone(), store_dir.to_path_buf());
     landing_door(vec![renamed_answer("NewName#2")], &store, &store_dir).run(
         |mut door| async move {
             assert_eq!(check(&mut door).await, "NewName#2");
+            assert_eq!(keyring_of(&mut door, "NewName#2").await, "ok");
             assert_eq!(
                 entries(&read),
-                HashMap::from([("NewName#2".to_string(), "rt-NewName#2".to_string())]),
-                "one entry, under the new name; the old name's is cleared"
+                HashMap::from([("u-1".to_string(), "rt-NewName#2".to_string())]),
+                "one entry, under the id"
             );
-            assert_eq!(read.cleared.lock().unwrap().as_slice(), ["test-user"]);
+            assert!(read.cleared.lock().unwrap().is_empty());
+            let index = Index::load(&dir).unwrap();
+            let entry = index.by_id("u-1").unwrap();
+            assert_eq!(
+                (entry.username.as_str(), entry.persisted),
+                ("NewName#2", true)
+            );
             door.finish().await;
         },
     );
@@ -1018,164 +1029,17 @@ fn c144_a_failed_save_clears_the_entry_it_would_have_replaced() {
             read.entries.lock().unwrap().is_empty(),
             "no stale entry stays"
         );
-        assert_eq!(read.cleared.lock().unwrap().as_slice(), ["test-user"]);
-        door.finish().await;
-    });
-}
-
-/// C144: a clear that fails beside a rename reaches the error list in
-/// words that name the old entry; the save itself stood, so the account
-/// stays persisted under its new name.
-#[test]
-fn c144_a_rename_whose_old_entry_cannot_be_cleared_says_so() {
-    let store = Arc::new(RecordingCredentialStore::failing(
-        "clear",
-        "keychain locked",
-    ));
-    let store_dir = TestPath::dir();
-    let read = store.clone();
-    landing_door(vec![renamed_answer("NewName#2")], &store, &store_dir).run(
-        |mut door| async move {
-            assert_eq!(check(&mut door).await, "NewName#2");
-            assert_eq!(keyring_of(&mut door, "NewName#2").await, "ok");
-            let errors = dashboard_errors(&mut door).await;
-            assert!(
-                errors.iter().any(|m| m.contains(
-                    "the keyring entry under the old name test-user could not be cleared: keychain locked"
-                )),
-                "{errors:?}"
-            );
-            assert!(read.entries.lock().unwrap().contains_key("NewName#2"));
-            door.finish().await;
-        },
-    );
-}
-
-/// C144 (no keyring entry out of the index's reach): a rename whose
-/// clear of the old name fails leaves the index holding that name beside
-/// the new one, with the account still persisted under the new name, so
-/// a later logout of the account clears both. An index that followed the
-/// new name alone would leave the old name's entry out of every verb's
-/// reach.
-#[test]
-fn c144_a_rename_whose_old_clear_fails_stays_in_the_logouts_reach() {
-    let store = Arc::new(RecordingCredentialStore::failing(
-        "clear",
-        "keychain locked",
-    ));
-    let store_dir = TestPath::dir();
-    let (read, dir) = (store.clone(), store_dir.to_path_buf());
-    landing_door(vec![renamed_answer("NewName#2")], &store, &store_dir).run(
-        |mut door| async move {
-            assert_eq!(check(&mut door).await, "NewName#2");
-            {
-                let index = Index::load(&dir).unwrap();
-                assert!(
-                    entry_named(&index, "test-user").is_none(),
-                    "the entry follows the uuid"
-                );
-                let entry = entry_named(&index, "NewName#2").unwrap();
-                assert!(entry.persisted);
-                assert!(
-                    entry.keyring_names.iter().any(|n| n == "test-user"),
-                    "{entry:?}"
-                );
-            }
-            assert_eq!(read.entries.lock().unwrap().len(), 2);
-
-            // The keyring works again: the logout reaches both names.
-            *read.fail_clear.lock().unwrap() = None;
-            let answer = logout(&mut door, "u-1").await;
-            assert!(
-                matches!(
-                    answer,
-                    Response::Ack {
-                        keyring: Some(KeyringOutcome::Cleared)
-                    }
-                ),
-                "{answer:?}"
-            );
-            assert!(
-                read.entries.lock().unwrap().is_empty(),
-                "no entry is left behind"
-            );
-            let index = Index::load(&dir).unwrap();
-            let entry = entry_named(&index, "NewName#2").unwrap();
-            assert!(!entry.persisted);
-            assert!(
-                entry.keyring_names.is_empty(),
-                "every held name is released: {entry:?}"
-            );
-            door.finish().await;
-        },
-    );
-}
-
-/// C144 (no keyring entry out of the index's reach): two renames,
-/// test-user to B and B to C, each failing its old names' clears, leave
-/// the index holding every uncleared name, so a logout of C with the
-/// keyring working again clears all three. An index holding one old
-/// name would see the second rename replace test-user with B, and leave
-/// test-user's entry out of every verb's reach.
-#[test]
-fn c144_two_renames_whose_clears_fail_keep_every_name_in_reach() {
-    let store = Arc::new(RecordingCredentialStore::failing(
-        "clear",
-        "keychain locked",
-    ));
-    let store_dir = TestPath::dir();
-    let (read, dir) = (store.clone(), store_dir.to_path_buf());
-    landing_door(
-        vec![renamed_answer("B#2"), renamed_answer("C#3")],
-        &store,
-        &store_dir,
-    )
-    .run(|mut door| async move {
-        assert_eq!(check(&mut door).await, "B#2");
-        assert_eq!(check(&mut door).await, "C#3");
-        assert_eq!(grants_on_the_wire(&door), ["rt-old", "rt-B#2"]);
-        assert_eq!(read.entries.lock().unwrap().len(), 3);
-        {
-            let index = Index::load(&dir).unwrap();
-            let entry = entry_named(&index, "C#3").unwrap();
-            for name in ["test-user", "B#2", "C#3"] {
-                assert!(
-                    entry.keyring_reach().iter().any(|n| n == name),
-                    "{name} in reach of {entry:?}"
-                );
-            }
-        }
-
-        *read.fail_clear.lock().unwrap() = None;
-        let answer = logout(&mut door, "u-1").await;
-        assert!(
-            matches!(
-                answer,
-                Response::Ack {
-                    keyring: Some(KeyringOutcome::Cleared)
-                }
-            ),
-            "{answer:?}"
-        );
-        assert!(
-            read.entries.lock().unwrap().is_empty(),
-            "no entry is left behind: {:?}",
-            read.entries.lock().unwrap()
-        );
-        let index = Index::load(&dir).unwrap();
-        let entry = entry_named(&index, "C#3").unwrap();
-        assert!(!entry.persisted);
-        assert!(entry.keyring_names.is_empty(), "{entry:?}");
+        assert_eq!(read.cleared.lock().unwrap().as_slice(), ["u-1"]);
         door.finish().await;
     });
 }
 
 /// C144 (logout finds the account by its uuid): a refresh that renames
-/// test-user to B cannot write the index, which still lists the account as test-user,
-/// persisted, with test-user's entry uncleared (and B unsaved: the index
-/// could not hold its name first). A logout of B, once the index is
-/// writable again, finds the entry by the session's uuid, clears every
-/// name and marks it not persisted, so a start restores nothing: a
+/// test-user to B cannot write the index, which still lists the account
+/// as test-user, persisted; the rotated token is saved under the id the
+/// index lists (C224). A logout of B, once the index is writable again,
+/// finds the entry by the session's uuid, clears the id's entry and marks
+/// it not persisted, so a start restores nothing: a
 /// second door on the same store directory and store, restoring as a
 /// start does, lists no account. A logout that looked the entry up by B
 /// would find none, mark nothing and acknowledge, and a restart would
@@ -1196,16 +1060,16 @@ fn c144_a_logout_after_an_unindexed_rename_finds_the_account_by_its_uuid() {
             "the rename's index write failed"
         );
         assert_eq!(
-            read.entries.lock().unwrap().len(),
-            1,
-            "the index could not hold B, so nothing was saved under it"
+            entries(&read),
+            HashMap::from([("u-1".to_string(), "rt-B#2".to_string())]),
+            "the one entry, under the id"
         );
 
         let answer = logout(&mut door, "u-1").await;
         assert!(matches!(answer, Response::Ack { .. }), "{answer:?}");
         assert!(
             read.entries.lock().unwrap().is_empty(),
-            "both names cleared: {:?}",
+            "the entry is cleared: {:?}",
             read.entries.lock().unwrap()
         );
         let index = Index::load(&dir).unwrap();
@@ -1226,16 +1090,14 @@ fn c144_a_logout_after_an_unindexed_rename_finds_the_account_by_its_uuid() {
         });
 }
 
-/// C144 (no keyring entry out of the index's reach): two renames,
-/// test-user to B and B to C, while the index directory cannot be written and the keyring
-/// saves work, then a logout of C with the index writable again. The
-/// index holds a name before a credential is saved under it, so neither
-/// rename saved anything: no credential is left under any of the three
-/// names and the logout's `cleared` is earned. Were each rename to save
-/// under its new name and fail its index write, the index would still
-/// name test-user, the logout would clear test-user and C and answer
-/// `cleared`, and B's credential would stay where no verb could reach
-/// it.
+/// C144 with C224 (a keyring entry is filed under its account's id): two
+/// renames, test-user to B and B to C, while the index directory cannot
+/// be written and the keyring saves work, then a logout of C with the
+/// index writable again. The index lists the account by its id, so each
+/// rename saves under that id, and the index-write failure is reported:
+/// one entry stands, the logout clears it, and its `cleared` is earned.
+/// A save filed under each new name would leave B's credential where no
+/// verb could reach it.
 #[cfg(unix)]
 #[test]
 fn c144_renames_under_an_unwritable_index_leave_no_credential_behind() {
@@ -1256,17 +1118,21 @@ fn c144_renames_under_an_unwritable_index_leave_no_credential_behind() {
             "the session runs on, in memory"
         );
         drop(frozen);
-        let keyring = keyring_of(&mut door, "C#3").await;
-        assert!(keyring.starts_with("unavailable: not saved"), "{keyring}");
+        assert_eq!(keyring_of(&mut door, "C#3").await, "ok");
+        assert_eq!(
+            entries(&read),
+            HashMap::from([("u-1".to_string(), "rt-C#3".to_string())]),
+            "one entry, under the id"
+        );
         let errors = dashboard_errors(&mut door).await;
         assert!(
-            errors.iter().any(|m| m.contains("keyring save skipped")),
-            "{errors:?}"
+            errors.iter().any(|m| m.contains("accounts index")),
+            "the index write's failure is reported: {errors:?}"
         );
 
         let answer = logout(&mut door, "u-1").await;
         let left = read.entries.lock().unwrap().clone();
-        assert!(left.is_empty(), "no credential under any name: {left:?}");
+        assert!(left.is_empty(), "no credential is left: {left:?}");
         assert!(
             matches!(
                 answer,
@@ -1280,17 +1146,16 @@ fn c144_renames_under_an_unwritable_index_leave_no_credential_behind() {
     });
 }
 
-/// C144 (no keyring entry out of the index's reach) with C210 (an
-/// account is its id on the socket): a refresh renames test-user to B
+/// C210 (an account is its id on the socket) with C224 (a keyring entry
+/// is filed under its account's id): a refresh renames test-user to B
 /// while the index cannot be written, so the index still names the
 /// account test-user. A logout of the account, with the index writable
-/// again and the keyring's clears failing, holds B among the entry's
-/// names and prints `acq auth logout --account u-1`, the account's id,
-/// which a rename moves under no name. That command's request, as a
-/// door sends it once the session is gone and the keyring works, reaches
-/// the account by its id, clears every name it holds and the index
-/// releases them. A retry printed under either name would name what the
-/// index, or the account, no longer goes by.
+/// again and the keyring's clear failing, leaves the id's entry and
+/// prints `acq auth logout --account u-1`, the account's id, which a
+/// rename moves under no name. That command's request, as a door sends
+/// it once the session is gone and the keyring works, reaches the
+/// account by its id and clears its entry. A retry printed under either
+/// name would name what the index, or the account, no longer goes by.
 #[cfg(unix)]
 #[test]
 fn the_printed_retry_runs_after_a_rename_whose_index_write_failed() {
@@ -1305,11 +1170,10 @@ fn the_printed_retry_runs_after_a_rename_whose_index_write_failed() {
             "the session runs on, in memory"
         );
         drop(frozen);
-        {
-            let index = Index::load(&dir).unwrap();
-            let entry = entry_named(&index, "test-user").expect("the index still names test-user");
-            assert_eq!(entry.keyring_reach(), ["test-user"], "{entry:?}");
-        }
+        assert!(
+            entry_named(&Index::load(&dir).unwrap(), "test-user").is_some(),
+            "the index still names test-user"
+        );
 
         *read.fail_clear.lock().unwrap() = Some("keychain locked".into());
         let answer = logout(&mut door, "u-1").await;
@@ -1317,14 +1181,10 @@ fn the_printed_retry_runs_after_a_rename_whose_index_write_failed() {
             panic!("a failed clear is the logout's answer: {answer:?}")
         };
         assert_eq!(*kind, ErrorKind::Internal, "{message}");
-        {
-            let index = Index::load(&dir).unwrap();
-            let entry = entry_named(&index, "test-user").unwrap();
-            assert!(
-                entry.keyring_names.iter().any(|n| n == "B#2"),
-                "the failed clear holds B: {entry:?}"
-            );
-        }
+        assert!(
+            read.entries.lock().unwrap().contains_key("u-1"),
+            "the failed clear leaves the id's entry"
+        );
         let printed = message
             .split_once("`acq auth logout --account ")
             .and_then(|(_, rest)| rest.split_once('`'))
@@ -1364,7 +1224,6 @@ fn the_printed_retry_runs_after_a_rename_whose_index_write_failed() {
         let index = Index::load(&dir).unwrap();
         let entry = entry_named(&index, "test-user").unwrap();
         assert!(!entry.persisted);
-        assert!(entry.keyring_names.is_empty(), "B is released: {entry:?}");
         door.finish().await;
     });
 }
@@ -1401,11 +1260,11 @@ async fn c144_a_logout_where_a_refresh_releases_the_lock_keeps_its_mark() {
         .entries
         .lock()
         .unwrap()
-        .insert("test-user".into(), "rt-old".into());
+        .insert("u-1".into(), own_secret("u-1", "rt-old"));
     let dir = TestPath::dir();
     Index::load(&dir)
         .unwrap()
-        .record_login("test-user", "u-1", true, 1, &[])
+        .record_login("test-user", "u-1", true, 1)
         .unwrap();
     {
         let daemon = Arc::get_mut(&mut daemon).unwrap();
@@ -1450,7 +1309,7 @@ async fn c144_a_logout_where_a_refresh_releases_the_lock_keeps_its_mark() {
     );
     assert_eq!(
         entry_refresh_tokens(&store.entries.lock().unwrap())
-            .get("test-user")
+            .get("u-1")
             .map(String::as_str),
         Some("rt-rotated"),
         "the refresh's save landed before the logout"
@@ -1460,64 +1319,26 @@ async fn c144_a_logout_where_a_refresh_releases_the_lock_keeps_its_mark() {
     finish_harness(None, &log_path);
 }
 
-/// C144: a start whose username's keyring entry is missing reads the
-/// names the index holds, in order, so a token saved under a name a
-/// rename left behind is restored under the account's current name. A
-/// component test: `restore_sessions` as a function.
-#[test]
-fn c144_restore_reaches_a_token_under_a_held_name() {
-    let temp = tempfile::tempdir().unwrap();
-    let dir = temp.path().to_path_buf();
-    Index::load(&dir)
-        .unwrap()
-        .record_login("New#2", "u-1", true, 1, &["Old#1".into()])
-        .unwrap();
-    let store = RecordingCredentialStore::default();
-    store
-        .entries
-        .lock()
-        .unwrap()
-        .insert("Old#1".into(), "rt-held".into());
-    let mut log = Vec::new();
-    let sessions =
-        start::restore_sessions(&store, "acq-mock", &dir, None, SystemTime::now(), &mut log);
-    assert_eq!(
-        sessions
-            .find("u-1")
-            .unwrap()
-            .refresh_token
-            .as_ref()
-            .map(auth::Secret::exposed_for_test),
-        Some("rt-held")
-    );
-    let log = log.join("\n");
-    assert!(
-        log.contains("New#2 restored from its keyring entry under the old name Old#1"),
-        "{log}"
-    );
-}
-
 /// C144 (every load result reaches the words): the index lists B
-/// persisted, holding the old name A; the keyring has no entry under B
-/// and refuses the read under A. The start reports A's failure as it
-/// reports a username's own, and the keyring status follows it: a held
-/// name's failure dropped would have the start log that the keyring had
-/// no entry and call the keyring healthy. A component test:
-/// `restore_sessions` as a function.
+/// persisted, and the keyring refuses the read under its id. The start
+/// reports the failure, and the keyring status follows it: a failure
+/// dropped would have the start log that the keyring had no entry and
+/// call the keyring healthy. A component test: `restore_sessions` as a
+/// function.
 #[test]
-fn c144_restore_reports_a_held_names_failed_load() {
+fn c144_restore_reports_a_failed_load() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path().to_path_buf();
     Index::load(&dir)
         .unwrap()
-        .record_login("B#2", "u-1", true, 1, &["A#1".into()])
+        .record_login("B#2", "u-1", true, 1)
         .unwrap();
     let store = RecordingCredentialStore::default();
     store
         .fail_load_under
         .lock()
         .unwrap()
-        .insert("A#1".into(), "access denied".into());
+        .insert("u-1".into(), "access denied".into());
     let mut log = Vec::new();
     let sessions =
         start::restore_sessions(&store, "acq-mock", &dir, None, SystemTime::now(), &mut log);
@@ -1525,7 +1346,7 @@ fn c144_restore_reports_a_held_names_failed_load() {
     assert_eq!(sessions.keyring, "unavailable: access denied");
     let log = log.join("\n");
     assert!(
-        log.contains("keyring read for B#2 under the old name A#1 failed: access denied"),
+        log.contains("keyring read for B#2 failed: access denied"),
         "{log}"
     );
     assert!(!log.contains("has no entry"), "{log}");
@@ -1552,7 +1373,7 @@ fn profile_answer() -> ScriptedResponse {
 }
 
 /// The restart family's door: `script` answering, on `clock`, a store
-/// holding `secret` under `test-user`, an account index in `store_dir`
+/// holding `secret` under `test-user`'s id `u-1`, an account index in `store_dir`
 /// listing `test-user` (uuid `u-1`) persisted, and the daemon restoring
 /// its sessions from them as a start does.
 fn restored_door(
@@ -1566,20 +1387,21 @@ fn restored_door(
         .entries
         .lock()
         .unwrap()
-        .insert("test-user".into(), secret.into());
+        .insert("u-1".into(), secret.into());
     Index::load(store_dir)
         .unwrap()
-        .record_login("test-user", "u-1", true, 1, &[])
+        .record_login("test-user", "u-1", true, 1)
         .unwrap();
     Door::open(Server::Script(script), clock.clone(), store.clone())
         .store_dir(store_dir.to_path_buf())
         .restore()
 }
 
-/// The keyring entry an hour-old login saved: `at-kept` expiring an hour
-/// past `clock`'s wall, beside `rt-old`.
+/// The keyring entry an hour-old login of `u-1` saved: `at-kept`
+/// expiring an hour past `clock`'s wall, beside `rt-old`.
 fn kept_entry(clock: &ParkingClock) -> String {
     json!({
+        "account": "u-1",
         "refresh_token": "rt-old",
         "access_token": "at-kept",
         "access_expires_at": unix_secs(clock.wall()) + 3600,
@@ -1705,51 +1527,6 @@ fn a_restored_session_refreshes_within_the_margin_of_expiry() {
     });
 }
 
-/// C135: an entry an earlier daemon saved, the bare refresh token,
-/// restores as before, with no access token: the first use refreshes
-/// once, on that grant, and that refresh's landing rewrites the entry in
-/// the new form, the access token and its expiry beside the rotated
-/// refresh token.
-#[test]
-fn an_entry_an_earlier_daemon_saved_restores_and_is_rewritten_at_its_first_refresh() {
-    let clock = Arc::new(ParkingClock::new());
-    let store = Arc::new(RecordingCredentialStore::default());
-    let store_dir = TestPath::dir();
-    let (read, wall) = (store.clone(), clock.clone());
-    restored_door(
-        vec![token_answer("200 OK", TOKEN_HEADERS, None)],
-        &clock,
-        &store,
-        &store_dir,
-        "rt-old",
-    )
-    .run(|mut door| async move {
-        let restored = door.await_auth(|_| true).await;
-        assert_eq!(restored.username.as_deref(), Some("test-user"));
-        assert_eq!(restored.access_expires_in_seconds, None, "{restored:?}");
-
-        assert_eq!(check(&mut door).await, "test-user");
-        assert_eq!(door.journal_methods(), ["POST"], "one token POST");
-        assert_eq!(grants_on_the_wire(&door), ["rt-old"]);
-        let secret = read.entries.lock().unwrap()["test-user"].clone();
-        assert!(
-            secret.starts_with('{'),
-            "rewritten in the new form: {secret:?}"
-        );
-        let entry = auth::KeyringEntry::from_secret(&secret.as_str().into(), wall.wall());
-        assert_eq!(entry.refresh_token, "rt-rotated");
-        assert_eq!(
-            entry
-                .access_token
-                .as_ref()
-                .map(auth::Secret::exposed_for_test),
-            Some("at-new")
-        );
-        assert_eq!(entry.access_expires_at, Some(unix_secs(wall.wall()) + 3600));
-        door.finish().await;
-    });
-}
-
 /// C135: a refresh's landing saves what the session holds after the
 /// install: the installed access token, its expiry as unix seconds (the
 /// clock's wall plus what `AuthCheck` reads left of it) and the rotated
@@ -1773,8 +1550,8 @@ fn a_refreshs_landing_saves_the_access_token_beside_the_refresh_token() {
             } => left,
             other => panic!("the check answered {other:?}"),
         };
-        let secret = read.entries.lock().unwrap()["test-user"].clone();
-        let entry = auth::KeyringEntry::from_secret(&secret.as_str().into(), wall.wall());
+        let secret = read.entries.lock().unwrap()[TEST_ID].clone();
+        let entry = own_entry(&secret, TEST_ID);
         assert_eq!(
             entry
                 .access_token
@@ -1970,10 +1747,8 @@ fn c201_a_renamed_account_keeps_its_history() {
 async fn c201_landings_across_a_rename_whose_index_write_failed_keep_one_file() {
     let dir = TestPath::dir();
     let mut index = Index::load(&dir).unwrap();
-    index.record_login("First#0", "u-1", true, 1, &[]).unwrap();
-    index
-        .record_login("test-user", "u-1", true, 2, &[])
-        .unwrap();
+    index.record_login("First#0", "u-1", true, 1).unwrap();
+    index.record_login("test-user", "u-1", true, 2).unwrap();
     let first = account_path(&dir, "First#0");
     assert_eq!(
         entry_named(&index, "test-user").unwrap().facts_path(&dir),

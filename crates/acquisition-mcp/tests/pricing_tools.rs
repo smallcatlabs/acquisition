@@ -1339,7 +1339,7 @@ fn a_policy_receipts_undo_sent_back_as_printed_puts_the_prior_back() {
     std::fs::create_dir_all(&mock).unwrap();
     Index::load(&mock)
         .unwrap()
-        .record_login(USER, UUID, false, harness::now(), &[])
+        .record_login(USER, UUID, false, harness::now())
         .unwrap();
     let mut mcp = Mcp::start(&dir.0, &[]);
     let pc = json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":

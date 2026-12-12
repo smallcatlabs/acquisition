@@ -23,7 +23,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mock = std::path::Path::new(&dir).join("mock");
     std::fs::create_dir_all(&mock)?;
     let mut index = Index::load(&mock)?;
-    index.record_login(&name, &uuid, false, acquisition_store::now(), &[])?;
+    index.record_login(&name, &uuid, false, acquisition_store::now())?;
     let to = index
         .find(&uuid, &name)
         .ok_or("the index just written names no entry for the copy's account")?

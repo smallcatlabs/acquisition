@@ -203,7 +203,7 @@ fn n6_integration_stress_mixes_policies_refresh_rotation_and_cancellation_under_
         assert_eq!(saves.len(), 1, "rotated refresh token persisted once");
         assert_eq!(saves[0].0, "acq-mock");
         assert_eq!(saves[0].1, "rt-rotated");
-        assert_eq!(saves[0].2, "test-user");
+        assert_eq!(saves[0].2, "uuid-old-user", "filed under the session's id");
 
         let sends = daemon.choke.recent_sends();
         assert_eq!(

@@ -26,7 +26,7 @@ fn seed(base: &std::path::Path) {
     let at = harness::now();
     Index::load(&mock)
         .unwrap()
-        .record_login(USER, UUID, false, at, &[])
+        .record_login(USER, UUID, false, at)
         .unwrap();
     FactsWriter::open(&account_path(&mock, USER))
         .unwrap()
@@ -517,7 +517,7 @@ fn seed_two(base: &std::path::Path) {
     for (name, uuid) in [(USER, UUID), ("Bob#5678", "u-bob")] {
         Index::load(&mock)
             .unwrap()
-            .record_login(name, uuid, false, at, &[])
+            .record_login(name, uuid, false, at)
             .unwrap();
         FactsWriter::open(&account_path(&mock, name))
             .unwrap()

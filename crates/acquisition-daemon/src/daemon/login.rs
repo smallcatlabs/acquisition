@@ -323,22 +323,19 @@ impl Daemon {
         let done = match staged {
             Err(done) => done,
             Ok(staging) => {
-                // A failed save clears the entry it would have replaced,
-                // and a re-login under a renamed username clears the name
-                // the index mapped the uuid to (C144).
+                // A failed save clears the entry it would have replaced
+                // (C144), filed under the account's id (C224).
                 // C135: the staged access token and its expiry are saved
                 // beside the refresh token, as the session will hold them.
                 let entry = auth::KeyringEntry::new(
+                    uuid,
                     staging.refresh_token.clone(),
                     Some((staging.access_token.clone(), staging.access_expires_at)),
-                )
-                .held_for(uuid);
+                );
                 let persisted = self.persist_credentials(
                     &credentials,
                     username,
                     &entry,
-                    uuid,
-                    None,
                     acquisition_store::now(),
                 );
                 let keyring = persisted.keyring;
@@ -349,7 +346,7 @@ impl Daemon {
                     if keyring == "ok"
                         && let Err(clear) = self
                             .credential_store
-                            .clear(self.provider.keyring_service, username)
+                            .clear(self.provider.keyring_service, uuid)
                     {
                         error = format!(
                             "{error}; the keyring entry could not be rolled back either: {clear}"
@@ -514,13 +511,10 @@ impl Daemon {
     /// forget's index read comes before its second look at the live
     /// sessions; the clears and the write run under `credentials` alone.
     /// It blocks: the request handler runs it on a blocking thread
-    /// ([`Self::logout_blocking`]). The account's index entry is found by
-    /// its id, never by a username a rename may have moved, and every
-    /// name a keyring entry may be under is cleared: the entry's username
-    /// and held names, and the session's own name. The index then holds
-    /// each name whose clear failed, releases each that succeeded and
-    /// marks the account not persisted, in one write. Every result
-    /// reaches the caller (`settle`).
+    /// ([`Self::logout_blocking`]). The account's keyring entry is the one
+    /// filed under its id (C224), cleared; its index entry is found by
+    /// its id, never by a username a rename may have moved, and marked
+    /// not persisted. Every result reaches the caller (`settle`).
     pub(super) fn logout(&self, account: Option<&str>) -> Result<KeyringOutcome, Refusal> {
         let credentials = self.hold_credentials();
         let live = {
@@ -534,29 +528,19 @@ impl Daemon {
             }
             live
         };
-        let (id, username, dropped, entry) = match (live, account) {
-            (Ok((id, username)), _) => {
-                let entry = self
-                    .store_dir
-                    .as_ref()
-                    .and_then(|dir| Index::load(dir).ok()?.find(&id, &username).cloned());
-                (id, username, true, entry)
-            }
+        let (id, username, dropped) = match (live, account) {
+            (Ok((id, username)), _) => (id, username, true),
             (Err(_), Some(id)) => {
                 let entry = self.known_account(id)?;
-                (id.to_string(), entry.username.clone(), false, Some(entry))
+                (id.to_string(), entry.username.clone(), false)
             }
             (Err(refusal), None) => return Err(refusal),
         };
-        let mut names = vec![username.clone()];
-        for name in entry.iter().flat_map(AccountEntry::keyring_reach) {
-            if !names.contains(&name) {
-                names.push(name);
-            }
-        }
-        let (cleared, released, failed) = self.clear_account_entries(&names);
+        let cleared = self
+            .credential_store
+            .clear(self.provider.keyring_service, &id);
         let indexed = self.index_apply(&credentials, |index| {
-            index.settle_keyring_names(&id, &username, &failed, &released, Some(false))
+            index.mark_not_persisted(&id, &username)
         });
         drop(credentials);
         if dropped {
@@ -705,39 +689,6 @@ struct Settled<'a> {
     session_dropped: bool,
     cleared: Result<(), auth::NotCleared>,
     indexed: Result<(), String>,
-}
-
-impl Daemon {
-    /// C144 (no keyring entry out of the index's reach): clear the
-    /// account's keyring entry under every name in `names`. Every clear
-    /// runs; the first failure is the result, beside the names whose
-    /// clear succeeded (released from the index) and those whose clear
-    /// failed (held by it). A keyring turned off clears nothing and
-    /// moves no name.
-    fn clear_account_entries(
-        &self,
-        names: &[String],
-    ) -> (Result<(), auth::NotCleared>, Vec<String>, Vec<String>) {
-        let service = self.provider.keyring_service;
-        let mut result = Ok(());
-        let (mut released, mut failed) = (Vec::new(), Vec::new());
-        for (i, name) in names.iter().enumerate() {
-            match self.credential_store.clear(service, name) {
-                Ok(()) => released.push(name.clone()),
-                Err(auth::NotCleared::Failed(e)) => {
-                    failed.push(name.clone());
-                    let e = if i == 0 {
-                        e
-                    } else {
-                        format!("under the old name {name}: {e}")
-                    };
-                    result = result.and(Err(auth::NotCleared::Failed(e)));
-                }
-                Err(off) => result = result.and(Err(off)),
-            }
-        }
-        (result, released, failed)
-    }
 }
 
 /// One argument of a printed command, quoted for the shell it will be

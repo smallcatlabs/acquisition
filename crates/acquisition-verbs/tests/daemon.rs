@@ -118,7 +118,7 @@ async fn a_quote_with_no_daemon_is_the_one_note() {
     // A plan to quote: the documents test's fixture, in the session's world.
     acquisition_store::Index::load(&dir)
         .unwrap()
-        .record_login("Alice#1234", "u-q", false, 1, &[])
+        .record_login("Alice#1234", "u-q", false, 1)
         .unwrap();
     acquisition_store::FactsWriter::open(&acquisition_store::index::account_path(
         &dir,
@@ -902,12 +902,12 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
     let mock = s.base.join("store").join("mock");
     acquisition_store::Index::load(&mock)
         .unwrap()
-        .record_login(PLANTED_USER, PLANTED_UUID, false, 1_000, &[])
+        .record_login(PLANTED_USER, PLANTED_UUID, false, 1_000)
         .unwrap();
     // the same name under another id: an entry and a facts file of its own
     let mut index = acquisition_store::Index::load(&mock).unwrap();
     index
-        .record_login(PLANTED_USER, PLANTED_TWIN_UUID, false, 500, &[])
+        .record_login(PLANTED_USER, PLANTED_TWIN_UUID, false, 500)
         .unwrap();
     let twin_file = index.facts_for(PLANTED_TWIN_UUID, PLANTED_USER);
     let twin_file = twin_file.trim_end_matches(".db").to_string();
@@ -1128,7 +1128,7 @@ async fn an_index_entry_with_an_empty_uuid_does_not_stall_the_diagnosis() {
     let mock = s.base.join("store").join("mock");
     acquisition_store::Index::load(&mock)
         .unwrap()
-        .record_login(PLANTED_USER, "", false, 1_000, &[])
+        .record_login(PLANTED_USER, "", false, 1_000)
         .unwrap();
     let diagnosis = Frontend::agent("test")
         .unwrap()
@@ -1629,7 +1629,7 @@ async fn c193_the_facts_are_read_made_migrated_or_refused_by_what_the_file_is_an
     let frontend = Frontend::agent("test").unwrap();
     acquisition_store::Index::load(&frontend.dir())
         .unwrap()
-        .record_login("Alice#1234", "u-door", false, 1, &[])
+        .record_login("Alice#1234", "u-door", false, 1)
         .unwrap();
     let account = frontend.account(None).unwrap();
     // the intent file made, so the read-only door's answer is the facts'
@@ -2471,7 +2471,7 @@ mod kept {
         let (s, _) = seeded_world(seeded::Seeded::owner());
         Index::load(&s.mock)
             .unwrap()
-            .record_login("Alicia#9", seeded::ALICE_UUID, false, KEPT_AT, &[])
+            .record_login("Alicia#9", seeded::ALICE_UUID, false, KEPT_AT)
             .unwrap();
         let alicia = frontend(&s.mock).account(Some("Alicia#9")).unwrap();
         let file = account_path(&s.mock, seeded::ALICE);

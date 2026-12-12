@@ -27,7 +27,7 @@ fn seed_two_leagues_at(base: &Path, at: i64) {
     std::fs::create_dir_all(&mock).unwrap();
     Index::load(&mock)
         .unwrap()
-        .record_login(USER, UUID, false, at, &[])
+        .record_login(USER, UUID, false, at)
         .unwrap();
     let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     let mut record = |ep: Endpoint, params: Value, body: Value| {
@@ -247,7 +247,7 @@ fn an_account_that_cannot_be_picked_says_which_failure_and_lists_the_accounts() 
     seed_two_leagues(&base);
     Index::load(&base.join("store").join("mock"))
         .unwrap()
-        .record_login("Bob#5678", "u-bob", false, harness::now(), &[])
+        .record_login("Bob#5678", "u-bob", false, harness::now())
         .unwrap();
 
     // One case through the binary: exit 1 and the fault's fields under
@@ -336,7 +336,6 @@ fn an_account_that_cannot_be_picked_says_which_failure_and_lists_the_accounts() 
                 &format!("u-x{n}"),
                 false,
                 harness::now(),
-                &[],
             )
             .unwrap();
     }
@@ -374,7 +373,7 @@ fn an_account_that_cannot_be_picked_says_which_failure_and_lists_the_accounts() 
     let mock = base.join("store").join("mock");
     Index::load(&mock)
         .unwrap()
-        .record_login("Bob#5678", "u-bob", false, harness::now(), &[])
+        .record_login("Bob#5678", "u-bob", false, harness::now())
         .unwrap();
     FactsWriter::open(&account_path(&mock, "Bob#5678"))
         .unwrap()
@@ -1698,7 +1697,7 @@ fn the_scope_line_names_the_never_fetched_by_tab_type_and_the_lists_its_age_is_t
     let mock = base.join("store").join("mock");
     Index::load(&mock)
         .unwrap()
-        .record_login("Bob#5678", "u-bare", false, harness::now(), &[])
+        .record_login("Bob#5678", "u-bare", false, harness::now())
         .unwrap();
     FactsWriter::open(&account_path(&mock, "Bob#5678"))
         .unwrap()
@@ -2549,7 +2548,7 @@ fn the_total_says_how_old_the_matches_are_and_the_scope_its_counts() {
     let now = harness::now();
     Index::load(&mock)
         .unwrap()
-        .record_login(USER, "u-seat", false, now, &[])
+        .record_login(USER, "u-seat", false, now)
         .unwrap();
     let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     let mut record = |ep: Endpoint, body: Value, at: i64| {
@@ -2716,7 +2715,7 @@ fn a_count_of_none_says_which_none_and_what_to_do() {
     // a second account, its store holding no event at all
     Index::load(&mock)
         .unwrap()
-        .record_login("Bob#5678", "u-empty", false, harness::now(), &[])
+        .record_login("Bob#5678", "u-empty", false, harness::now())
         .unwrap();
     drop(FactsWriter::open(&account_path(&mock, "Bob#5678")).unwrap());
     t.run(
@@ -3370,7 +3369,7 @@ fn an_ambiguous_clauses_line_says_what_its_other_reading_adds_and_drops() {
     let at = harness::now();
     Index::load(&mock)
         .unwrap()
-        .record_login("Alice#1234", "u-seat", false, at, &[])
+        .record_login("Alice#1234", "u-seat", false, at)
         .unwrap();
     let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
     let mut record = |ep: Endpoint, params: Value, body: Value| {
@@ -3694,7 +3693,7 @@ fn show_prints_the_price_show_command_for_its_item() {
     // a second account, so no account is the default
     Index::load(&mock)
         .unwrap()
-        .record_login("Bob#5678", "u-bob", false, harness::now(), &[])
+        .record_login("Bob#5678", "u-bob", false, harness::now())
         .unwrap();
     // and an Xbox item of Alice's, whose realm is not the default
     let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
@@ -3979,7 +3978,7 @@ fn every_undo_a_price_receipt_prints_runs_as_printed_with_a_second_account_known
     seed_two_leagues(&base);
     Index::load(&base.join("store").join("mock"))
         .unwrap()
-        .record_login("Bob#9", "u-bob", false, harness::now(), &[])
+        .record_login("Bob#9", "u-bob", false, harness::now())
         .unwrap();
     let account = ["--account", "Alice#1234"];
     let price = |base: &Path| -> Value {
@@ -4116,7 +4115,7 @@ fn seed_one_account(base: &Path, user: &str, uuid: &str) -> PathBuf {
     std::fs::create_dir_all(&mock).unwrap();
     let mut index = Index::load(&mock).unwrap();
     index
-        .record_login(user, uuid, false, harness::now(), &[])
+        .record_login(user, uuid, false, harness::now())
         .unwrap();
     FactsWriter::open(&account_path(&mock, user)).unwrap();
     mock
@@ -4143,7 +4142,7 @@ fn an_undo_names_the_account_the_write_ran_as_even_when_implied() {
     // A second account arrives after the write, before the undo is pasted.
     Index::load(&mock)
         .unwrap()
-        .record_login("Bob#1", "u-bob", false, harness::now(), &[])
+        .record_login("Bob#1", "u-bob", false, harness::now())
         .unwrap();
     let run = run_as_printed(base, &undo);
     assert!(
@@ -4426,7 +4425,7 @@ fn a_price_conflict_offers_the_write_at_the_revision_it_names() {
     seed_two_leagues(&base);
     Index::load(&base.join("store").join("mock"))
         .unwrap()
-        .record_login("Bob#9", "u-bob", false, harness::now(), &[])
+        .record_login("Bob#9", "u-bob", false, harness::now())
         .unwrap();
     let manual = |base: &Path| -> Value {
         sole_json(&acq(
@@ -4646,7 +4645,7 @@ fn the_first_policy_a_show_offers_is_the_create_as_its_account() {
     seed_two_leagues(&base);
     Index::load(&base.join("store").join("mock"))
         .unwrap()
-        .record_login("Bob#9", "u-bob", false, harness::now(), &[])
+        .record_login("Bob#9", "u-bob", false, harness::now())
         .unwrap();
     let out = acq(&base, &["policy", "show", "--account", "Alice#1234"]);
     let said = text(&out);

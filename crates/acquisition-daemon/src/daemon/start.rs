@@ -794,97 +794,20 @@ impl AcceptErrors {
     }
 }
 
-/// C144 (no keyring entry out of the index's reach): an account's keyring
-/// secret, read under its username and, when that read fails or finds
-/// nothing, under each name the index holds for it in turn, so a rotated
-/// token saved under a name a rename left behind is still reached. A
-/// token found under a held name is logged. When no name yields a token,
-/// every load result still reaches the words: the username's own failure
-/// is the answer, else the first held name's failure, as `(name, error)`,
-/// and only a username and held names that all read empty answer none.
-/// C210: a name does not say which account, so an entry found under one
-/// is this account's to send with only when it is known to be. An entry
-/// that says it is another account's (two accounts under one name, the
-/// other's save the later) is not; nor is one that names no account (an
-/// earlier daemon's) under a name another account of `index` holds too,
-/// exactly or case aside, as a keyring may fold it. Either is logged and
-/// read as no entry under that name, so the account restores no session
-/// and logs in again, and the entry its login saves names it.
-fn load_reached(
-    store: &dyn CredentialStore,
-    service: &str,
-    index: &Index,
-    entry: &acquisition_store::AccountEntry,
-    wall: SystemTime,
-    log: &mut Vec<String>,
-) -> Result<Option<auth::Secret>, (String, String)> {
-    let mut own = |name: &str, token: auth::Secret| {
-        let kept = auth::KeyringEntry::from_secret(&token, wall);
-        let id = entry.uuid.as_deref();
-        let shared = || {
-            index.entries().iter().any(|other| {
-                other.uuid.as_deref() != id
-                    && std::iter::once(&other.username)
-                        .chain(&other.keyring_names)
-                        .any(|held| acquisition_store::same_name(held, name))
-            })
-        };
-        let why = if id.is_some_and(|id| kept.is_anothers(id)) {
-            "is another account's, which saved under that name since"
-        } else if kept.account.is_none() && shared() {
-            "does not say whose it is, and another account holds that name too"
-        } else {
-            return Some(token);
-        };
-        log.push(format!(
-            "ACCOUNTS: the keyring entry under {name} {why}; {} is not restored from it: log in again (`acq auth`)",
-            entry.username
-        ));
-        None
-    };
-    let first = store
-        .load(service, &entry.username)
-        .map(|found| found.and_then(|token| own(&entry.username, token)));
-    if let Ok(Some(token)) = first {
-        return Ok(Some(token));
-    }
-    let mut held_failure = None;
-    for name in entry.keyring_names.iter().filter(|n| **n != entry.username) {
-        match store
-            .load(service, name)
-            .map(|found| found.and_then(|token| own(name, token)))
-        {
-            Ok(Some(token)) => {
-                log.push(format!(
-                    "ACCOUNTS: {} restored from its keyring entry under the old name {name}",
-                    entry.username
-                ));
-                return Ok(Some(token));
-            }
-            Ok(None) => {}
-            Err(e) => {
-                held_failure.get_or_insert((name.clone(), e));
-            }
-        }
-    }
-    match (first, held_failure) {
-        (Err(e), _) => Err((entry.username.clone(), e)),
-        (Ok(_), Some(failure)) => Err(failure),
-        (Ok(_), None) => Ok(None),
-    }
-}
-
 /// The sessions a start restores: every account the index marks
 /// persisted comes back as a live session from its credential-store entry
 /// (C31), under its id (C210, an account is its id on the socket), and
 /// one unreadable entry never blocks the rest. An entry with no id
 /// restores no session: a session is held by its account's id, and a
-/// login gives the entry one. C135: the entry
-/// is read here alone ([`auth::KeyringEntry::from_secret`], at `wall` on
-/// the daemon's clock), and the session gets the refresh token and, when
-/// the entry holds them, the access token and its expiry; an entry an
-/// earlier daemon saved, the bare refresh token, restores with none. No
-/// expiry is judged here: the one check in `valid_access_token_once`
+/// login gives the entry one. C224 (a keyring entry is filed under its
+/// account's id): the entry is read under the id alone, and restores
+/// only where it names that id; one that does not (another id, none, a
+/// bare token) restores nothing and is logged, and the account's next
+/// login saves over it. An item an earlier build filed under a username
+/// is never read. C135: the entry is read here alone
+/// ([`auth::KeyringEntry::read`], at `wall` on the daemon's clock), and
+/// the session gets the refresh token and, when the entry holds them,
+/// the access token and its expiry. No expiry is judged here: the one check in `valid_access_token_once`
 /// decides at the first use, so a token outside the refresh margin
 /// ([`refresh::REFRESH_MARGIN`]) of its expiry sends no POST. Every
 /// result of a load reaches the words (C144): an entry the store does
@@ -918,9 +841,11 @@ pub(super) fn restore_sessions(
                     ));
                     continue;
                 };
-                match load_reached(store, service, &index, entry, wall, log) {
-                    Ok(Some(secret)) => {
-                        let kept = auth::KeyringEntry::from_secret(&secret, wall);
+                let read = store
+                    .load(service, id)
+                    .map(|found| found.map(|secret| auth::KeyringEntry::read(&secret, id, wall)));
+                match read {
+                    Ok(Some(auth::Filed::Own(kept))) => {
                         let expires = kept.expires_at();
                         sessions.replace(AuthSession {
                             access_token: expires.and(kept.access_token),
@@ -931,21 +856,22 @@ pub(super) fn restore_sessions(
                             ..AuthSession::of(id)
                         });
                     }
+                    Ok(Some(auth::Filed::NotOwn)) => {
+                        log.push(format!(
+                            "ACCOUNTS: the keyring entry filed for {0} does not name {0}, so its session is not restored: log in again (`acq auth`)",
+                            entry.username
+                        ));
+                    }
                     Ok(None) => {
                         log.push(format!(
                             "ACCOUNTS: index lists {} as persisted but the keyring has no entry of its own",
                             entry.username
                         ));
                     }
-                    Err((name, e)) => {
+                    Err(e) => {
                         sessions.keyring = format!("unavailable: {e}");
-                        let under = if name == entry.username {
-                            String::new()
-                        } else {
-                            format!(" under the old name {name}")
-                        };
                         log.push(format!(
-                            "ACCOUNTS: keyring read for {}{under} failed: {e}",
+                            "ACCOUNTS: keyring read for {} failed: {e}",
                             entry.username
                         ));
                     }

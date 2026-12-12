@@ -920,7 +920,7 @@ pub fn known(base: &Path, username: &str) {
     std::fs::create_dir_all(&dir).unwrap();
     acquisition_store::Index::load(&dir)
         .unwrap()
-        .record_login(username, &format!("u-{username}"), false, now(), &[])
+        .record_login(username, &format!("u-{username}"), false, now())
         .unwrap();
 }
 

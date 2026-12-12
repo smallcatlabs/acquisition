@@ -691,7 +691,7 @@ fn c193_a_read_and_a_rebuild_where_the_world_is_held_say_what_to_stop() {
     std::fs::create_dir_all(&mock).unwrap();
     Index::load(&mock)
         .unwrap()
-        .record_login(USER, "u-held", false, harness::now(), &[])
+        .record_login(USER, "u-held", false, harness::now())
         .unwrap();
     let facts = account_path(&mock, USER);
     FactsWriter::open(&facts)

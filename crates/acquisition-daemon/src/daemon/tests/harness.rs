@@ -23,21 +23,22 @@ pub(super) use crate::transport::{
 pub(super) struct NoopCredentialStore;
 
 impl CredentialStore for NoopCredentialStore {
-    fn save(&self, _service: &str, _secret: &auth::Secret, _username: &str) -> Result<(), String> {
+    fn save(&self, _service: &str, _secret: &auth::Secret, _id: &str) -> Result<(), String> {
         Ok(())
     }
 
-    fn load(&self, _service: &str, _username: &str) -> Result<Option<auth::Secret>, String> {
+    fn load(&self, _service: &str, _id: &str) -> Result<Option<auth::Secret>, String> {
         Ok(None)
     }
 
-    fn clear(&self, _service: &str, _username: &str) -> Result<(), auth::NotCleared> {
+    fn clear(&self, _service: &str, _id: &str) -> Result<(), auth::NotCleared> {
         Ok(())
     }
 }
 
 /// An in-memory keyring that records every call and can be told to fail
-/// any of the three (C144: every result reaches the caller). A save
+/// any of the three (C144: every result reaches the caller), keyed as
+/// the OS keyring is, by the account's id (C224). A save
 /// records its attempt and, when it succeeds, holds the entry; a clear
 /// records its attempt and, when it succeeds, removes it. It keeps each
 /// secret as its text, for a test to assert on (the text is read
@@ -46,12 +47,12 @@ impl CredentialStore for NoopCredentialStore {
 pub(super) struct RecordingCredentialStore {
     pub(super) saves: Mutex<Vec<(String, String, String)>>,
     pub(super) cleared: Mutex<Vec<String>>,
-    /// The entries a load reads, by username.
+    /// The entries a load reads, by the id each is filed under.
     pub(super) entries: Mutex<HashMap<String, String>>,
     pub(super) fail_save: Mutex<Option<String>>,
     pub(super) fail_load: Mutex<Option<String>>,
-    /// A load under one of these names fails with its reason; a load
-    /// under any other name reads as usual.
+    /// A load under one of these ids fails with its reason; a load
+    /// under any other reads as usual.
     pub(super) fail_load_under: Mutex<HashMap<String, String>>,
     pub(super) fail_clear: Mutex<Option<String>>,
     /// The keyring turned off, as `ACQ_NO_KEYRING` turns it off: a clear
@@ -85,28 +86,27 @@ impl RecordingCredentialStore {
 }
 
 impl CredentialStore for RecordingCredentialStore {
-    fn save(&self, service: &str, secret: &auth::Secret, username: &str) -> Result<(), String> {
+    fn save(&self, service: &str, secret: &auth::Secret, id: &str) -> Result<(), String> {
         let secret = secret.exposed_for_test();
         let hook = self.on_save.lock().unwrap().take();
         if let Some(hook) = hook {
             hook();
         }
-        self.saves.lock().unwrap().push((
-            service.to_string(),
-            secret.to_string(),
-            username.to_string(),
-        ));
+        self.saves
+            .lock()
+            .unwrap()
+            .push((service.to_string(), secret.to_string(), id.to_string()));
         if let Some(why) = self.fail_save.lock().unwrap().clone() {
             return Err(why);
         }
         self.entries
             .lock()
             .unwrap()
-            .insert(username.to_string(), secret.to_string());
+            .insert(id.to_string(), secret.to_string());
         Ok(())
     }
 
-    fn load(&self, _service: &str, username: &str) -> Result<Option<auth::Secret>, String> {
+    fn load(&self, _service: &str, id: &str) -> Result<Option<auth::Secret>, String> {
         let hook = self.on_load.lock().unwrap().take();
         if let Some(hook) = hook {
             hook();
@@ -114,18 +114,18 @@ impl CredentialStore for RecordingCredentialStore {
         if let Some(why) = self.fail_load.lock().unwrap().clone() {
             return Err(why);
         }
-        if let Some(why) = self.fail_load_under.lock().unwrap().get(username) {
+        if let Some(why) = self.fail_load_under.lock().unwrap().get(id) {
             return Err(why.clone());
         }
         Ok(self
             .entries
             .lock()
             .unwrap()
-            .get(username)
+            .get(id)
             .map(|text| text.as_str().into()))
     }
 
-    fn clear(&self, _service: &str, username: &str) -> Result<(), auth::NotCleared> {
+    fn clear(&self, _service: &str, id: &str) -> Result<(), auth::NotCleared> {
         let hook = self.on_clear.lock().unwrap().take();
         if let Some(hook) = hook {
             hook();
@@ -133,11 +133,11 @@ impl CredentialStore for RecordingCredentialStore {
         if let Some(why) = self.keyring_off.lock().unwrap().clone() {
             return Err(auth::NotCleared::Off(why));
         }
-        self.cleared.lock().unwrap().push(username.to_string());
+        self.cleared.lock().unwrap().push(id.to_string());
         if let Some(why) = self.fail_clear.lock().unwrap().clone() {
             return Err(auth::NotCleared::Failed(why));
         }
-        self.entries.lock().unwrap().remove(username);
+        self.entries.lock().unwrap().remove(id);
         Ok(())
     }
 }
@@ -154,36 +154,57 @@ pub(super) fn entry_named<'a>(
 }
 
 /// C135: the saves a store recorded, each secret read as the restore
-/// reads it and shown as the refresh token it holds.
+/// reads it, under the id it was filed under (C224), and shown as the
+/// refresh token it holds. Panics on a save that is not its id's own
+/// entry.
 pub(super) fn saved_refresh_tokens(
     saves: &[(String, String, String)],
 ) -> Vec<(String, String, String)> {
     saves
         .iter()
-        .map(|(service, secret, username)| {
-            let entry = auth::KeyringEntry::from_secret(&secret.as_str().into(), SystemTime::now());
+        .map(|(service, secret, id)| {
             (
                 service.clone(),
-                entry.refresh_token.exposed_for_test().to_string(),
-                username.clone(),
+                own_entry(secret, id)
+                    .refresh_token
+                    .exposed_for_test()
+                    .to_string(),
+                id.clone(),
             )
         })
         .collect()
 }
 
 /// C135: a store's entries, each secret shown as the refresh token it
-/// holds.
+/// holds; each must be the own entry of the id it is filed under (C224).
 pub(super) fn entry_refresh_tokens(entries: &HashMap<String, String>) -> HashMap<String, String> {
     entries
         .iter()
-        .map(|(username, secret)| {
-            let entry = auth::KeyringEntry::from_secret(&secret.as_str().into(), SystemTime::now());
+        .map(|(id, secret)| {
             (
-                username.clone(),
-                entry.refresh_token.exposed_for_test().to_string(),
+                id.clone(),
+                own_entry(secret, id)
+                    .refresh_token
+                    .exposed_for_test()
+                    .to_string(),
             )
         })
         .collect()
+}
+
+/// The secret of the account `id`'s own entry holding `refresh` alone,
+/// as a fake store files it under `id` (C224).
+pub(super) fn own_secret(id: &str, refresh: &str) -> String {
+    auth::KeyringEntry::new(id, refresh.into(), None)
+        .to_secret()
+        .exposed_for_test()
+        .to_string()
+}
+
+/// The entry a fake store's `secret`, filed under `id`, holds, read as
+/// the restore reads it now; panics where it is not `id`'s own (C224).
+pub(super) fn own_entry(secret: &str, id: &str) -> auth::KeyringEntry {
+    auth::KeyringEntry::read(&secret.into(), id, SystemTime::now()).own()
 }
 
 /// The recording store a harness daemon from `test_daemon_with` saves

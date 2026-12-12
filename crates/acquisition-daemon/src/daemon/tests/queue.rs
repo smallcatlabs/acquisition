@@ -1861,7 +1861,7 @@ fn c210_a_job_queued_under_its_accounts_name_fails_at_the_restore() {
     let dir = TestPath::dir();
     Index::load(&dir)
         .unwrap()
-        .record_login("A#1", "u-a", false, 1, &[])
+        .record_login("A#1", "u-a", false, 1)
         .unwrap();
     let seed = JobDb::open(&daemon_db_path(&dir)).unwrap();
     let row = |id: u64, kind: &str, account: Option<&str>| JobRow {

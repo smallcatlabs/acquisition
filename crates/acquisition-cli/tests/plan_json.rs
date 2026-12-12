@@ -35,7 +35,7 @@ fn seed_store(base: &Path) -> PathBuf {
     // never-fetched tab (an ancient listing would add a re-list).
     let at = harness::now();
     let mut index = Index::load(&mock).unwrap();
-    index.record_login(USER, UUID, false, at, &[]).unwrap();
+    index.record_login(USER, UUID, false, at).unwrap();
     let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
     store
         .record(
@@ -444,7 +444,7 @@ fn a_policy_receipts_undo_runs_as_printed_and_so_does_a_clears() {
     let mock = seed_store(&base);
     Index::load(&mock)
         .unwrap()
-        .record_login("Bob#5678", "u-bob", false, harness::now(), &[])
+        .record_login("Bob#5678", "u-bob", false, harness::now())
         .unwrap();
     // a league beyond ASCII, which the undo carries whole through the
     // platform's shell (a pipe under Windows PowerShell 5.1 would make

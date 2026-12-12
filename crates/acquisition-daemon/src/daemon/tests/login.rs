@@ -23,6 +23,7 @@
 //! (`wait_callback`, the callback listener's own reads); `c144_a_forget_logs_only_the_clear_that_worked_as_cleared`
 //! (the daemon log, which the door does not read);
 //! `c144_restore_reads_through_the_credential_store_and_reports_a_failed_load`
+//! and `c224_an_entry_that_does_not_name_its_account_restores_nothing`
 //! (`restore_sessions` as a function);
 //! `c144_a_login_finalised_under_an_unwritable_index_leaves_nothing_to_restore`
 //! (a freeze between the profile's write and the landing);
@@ -449,7 +450,10 @@ fn a_completed_login_clears_the_dead_grant_mark() {
 /// replaced by the second login. A leagues job under each id is sent
 /// with that account's bearer, paced under that account's key (the
 /// journal's `route`), and both accounts' landings go into two facts
-/// files, each entry of the index naming its own. Through the door on a
+/// files, each entry of the index naming its own. C224: each keyring
+/// entry is filed under its account's id, so a restart restores both,
+/// each with its own bearer; a logout of one leaves the other's entry,
+/// and a second restart restores the other alone. Through the door on a
 /// script: the bearers are read where the server received them.
 #[test]
 fn c210_two_accounts_under_one_name_each_send_as_themselves() {
@@ -544,19 +548,12 @@ fn c210_two_accounts_under_one_name_each_send_as_themselves() {
             );
         }
 
-        // The next lifetime, restored from the same world. A keyring
-        // entry is filed under its account's username, so under one
-        // name the second login's save replaced the first's entry. The
-        // entry says whose it is: it restores that account alone, and
-        // the other, whose tokens it no longer holds, is not logged in
-        // and sends nothing. Two names that differ in case are two
-        // entries of this store, and both accounts return as themselves.
-        let shared = second == "Twin#1";
-        let returned: &[(&str, &str)] = match shared {
-            true => &[("u-b", "at-b")],
-            false => &[("u-a", "at-a"), ("u-b", "at-b")],
-        };
-        let script = returned.iter().map(|_| leagues()).collect();
+        // C224 (a keyring entry is filed under its account's id): the
+        // next lifetime, restored from the same world, gives each
+        // account its own entry, whatever name the two share, and each
+        // sends its own bearer. A logout of one clears its entry alone.
+        let script = vec![leagues(), leagues()];
+        let (read, case_) = (credentials.clone(), case);
         Door::open(
             Server::Script(script),
             Arc::new(ParkingClock::new()),
@@ -566,39 +563,13 @@ fn c210_two_accounts_under_one_name_each_send_as_themselves() {
         .restore()
         .run(|mut door| async move {
             let status = door.await_auth(|answer| !answer.pending).await;
-            assert_eq!(
-                status.accounts.len(),
-                returned.len(),
-                "{case}: {:?}",
-                status.accounts
-            );
-            if shared {
-                let answer = door
-                    .request(Request::Submit {
-                        kind: "leagues".into(),
-                        params: json!({}),
-                        priority: 0,
-                        submitted_by: "test".into(),
-                        account: Some("u-a".into()),
-                    })
-                    .await;
-                assert!(
-                    matches!(
-                        &answer,
-                        Response::Error {
-                            kind: ErrorKind::NotLoggedIn,
-                            ..
-                        }
-                    ),
-                    "{case}: the account whose entry was replaced: {answer:?}"
-                );
-            }
-            for (id, _) in returned {
+            assert_eq!(status.accounts.len(), 2, "{case_}: {:?}", status.accounts);
+            for id in ["u-a", "u-b"] {
                 let job = door.submit("leagues", Some(id)).await;
                 let (_, outcome) = door.await_terminal(job).await;
                 assert!(
                     matches!(outcome, Outcome::Success { .. }),
-                    "{case}: {outcome:?}"
+                    "{case_}: {outcome:?}"
                 );
             }
             let bearers: Vec<Option<String>> = door
@@ -606,11 +577,74 @@ fn c210_two_accounts_under_one_name_each_send_as_themselves() {
                 .into_iter()
                 .map(|request| request.bearer)
                 .collect();
-            let own: Vec<Option<String>> = returned
+            assert_eq!(
+                bearers,
+                [Some("at-a".to_string()), Some("at-b".to_string())],
+                "{case_}: each restored account's own bearer"
+            );
+            let answer = door
+                .request(Request::AuthLogout {
+                    account: Some("u-a".into()),
+                })
+                .await;
+            assert!(
+                matches!(answer, Response::Ack { .. }),
+                "{case_}: {answer:?}"
+            );
+            let mut left: Vec<String> = read.entries.lock().unwrap().keys().cloned().collect();
+            left.sort();
+            assert_eq!(left, ["u-b"], "{case_}: the other's entry stands");
+            door.finish().await;
+        });
+
+        // A second restart: the other account restores, and the one
+        // logged out is not logged in and sends nothing.
+        Door::open(
+            Server::Script(vec![leagues()]),
+            Arc::new(ParkingClock::new()),
+            credentials.clone(),
+        )
+        .store_dir(dir.clone())
+        .restore()
+        .run(|mut door| async move {
+            let status = door.await_auth(|answer| !answer.pending).await;
+            let live: Vec<&str> = status
+                .accounts
                 .iter()
-                .map(|(_, bearer)| Some(bearer.to_string()))
+                .map(|a| a.username.as_str())
                 .collect();
-            assert_eq!(bearers, own, "{case}: each restored account's own bearer");
+            assert_eq!(live, [second], "{case}: {:?}", status.accounts);
+            let answer = door
+                .request(Request::Submit {
+                    kind: "leagues".into(),
+                    params: json!({}),
+                    priority: 0,
+                    submitted_by: "test".into(),
+                    account: Some("u-a".into()),
+                })
+                .await;
+            assert!(
+                matches!(
+                    &answer,
+                    Response::Error {
+                        kind: ErrorKind::NotLoggedIn,
+                        ..
+                    }
+                ),
+                "{case}: the account logged out: {answer:?}"
+            );
+            let job = door.submit("leagues", Some("u-b")).await;
+            let (_, outcome) = door.await_terminal(job).await;
+            assert!(
+                matches!(outcome, Outcome::Success { .. }),
+                "{case}: {outcome:?}"
+            );
+            let bearers: Vec<Option<String>> = door
+                .received()
+                .into_iter()
+                .map(|request| request.bearer)
+                .collect();
+            assert_eq!(bearers, [Some("at-b".to_string())], "{case}");
             door.finish().await;
         });
     }
@@ -1060,10 +1094,11 @@ fn a_headerless_code_exchange_2xx_installs_its_tokens() {
                     .iter()
                     .map(|(_, token, user)| (token.as_str(), user.as_str()))
                     .collect::<Vec<_>>(),
-                [("rt-rotated", "test-user")]
+                [("rt-rotated", TEST_ID)]
             );
-            let saved = store.entries.lock().unwrap()["test-user"].clone();
-            let entry = auth::KeyringEntry::from_secret(&saved.as_str().into(), parking.wall());
+            let saved = store.entries.lock().unwrap()[TEST_ID].clone();
+            let entry =
+                auth::KeyringEntry::read(&saved.as_str().into(), TEST_ID, parking.wall()).own();
             assert_eq!(
                 entry
                     .access_token
@@ -1258,10 +1293,10 @@ fn keyring_door(
         .entries
         .lock()
         .unwrap()
-        .insert("test-user".into(), "rt-old".into());
+        .insert(TEST_ID.into(), own_secret(TEST_ID, "rt-old"));
     Index::load(store_dir)
         .unwrap()
-        .record_login("test-user", "uuid-test-user", true, 1, &[])
+        .record_login("test-user", TEST_ID, true, 1)
         .unwrap();
     let sessions = if live {
         logged_in_sessions()
@@ -1323,13 +1358,7 @@ fn c144_a_logout_whose_keyring_clear_fails_says_so_on_the_wire() {
             "the session is dropped: {after:?}"
         );
         assert!(!persisted(&dir, "test-user"));
-        assert!(
-            credentials
-                .entries
-                .lock()
-                .unwrap()
-                .contains_key("test-user")
-        );
+        assert!(credentials.entries.lock().unwrap().contains_key(TEST_ID));
 
         // The keyring works again: the retry reaches the entry.
         *credentials.fail_clear.lock().unwrap() = None;
@@ -1368,10 +1397,7 @@ fn a_logout_clears_the_keyring_entry_and_acks() {
             "{answer:?}"
         );
         assert!(credentials.entries.lock().unwrap().is_empty());
-        assert_eq!(
-            credentials.cleared.lock().unwrap().as_slice(),
-            ["test-user"]
-        );
+        assert_eq!(credentials.cleared.lock().unwrap().as_slice(), [TEST_ID]);
         door.finish().await;
     });
 }
@@ -1389,7 +1415,7 @@ fn c144_forget_clears_an_unmarked_entry_and_reports_a_failed_clear() {
     let door = keyring_door(Server::None, &store, &store_dir, false);
     Index::load(&store_dir)
         .unwrap()
-        .settle_keyring_names(TEST_ID, "test-user", &[], &[], Some(false))
+        .mark_not_persisted(TEST_ID, "test-user")
         .unwrap();
     door.run(|mut door| async move {
         let answer = logout(&mut door, Some(TEST_ID)).await;
@@ -1411,7 +1437,7 @@ fn c144_forget_clears_an_unmarked_entry_and_reports_a_failed_clear() {
             .entries
             .lock()
             .unwrap()
-            .insert("test-user".into(), "rt-old".into());
+            .insert(TEST_ID.into(), own_secret(TEST_ID, "rt-old"));
         *credentials.fail_clear.lock().unwrap() = Some("keychain locked".into());
         let answer = logout(&mut door, Some(TEST_ID)).await;
         let Response::Error { kind, message } = &answer else {
@@ -1436,10 +1462,10 @@ async fn c144_a_forget_logs_only_the_clear_that_worked_as_cleared() {
         .entries
         .lock()
         .unwrap()
-        .insert("test-user".into(), "rt-old".into());
+        .insert(TEST_ID.into(), own_secret(TEST_ID, "rt-old"));
     Index::load(&dir)
         .unwrap()
-        .record_login("test-user", TEST_ID, false, 1, &[])
+        .record_login("test-user", TEST_ID, false, 1)
         .unwrap();
 
     daemon.logout(Some(TEST_ID)).unwrap();
@@ -1447,7 +1473,7 @@ async fn c144_a_forget_logs_only_the_clear_that_worked_as_cleared() {
         .entries
         .lock()
         .unwrap()
-        .insert("test-user".into(), "rt-old".into());
+        .insert(TEST_ID.into(), own_secret(TEST_ID, "rt-old"));
     *store.fail_clear.lock().unwrap() = Some("keychain locked".into());
     daemon.logout(Some(TEST_ID)).unwrap_err();
     let log = std::fs::read_to_string(&log_path).unwrap();
@@ -1459,61 +1485,136 @@ async fn c144_a_forget_logs_only_the_clear_that_worked_as_cleared() {
     );
 }
 
-/// C210: an entry that names no account (an earlier daemon's: the bare
-/// refresh token, or the object with no `account`) does not say whose
-/// it is, and the name it is filed under says so only where one account
-/// holds that name. Where another account of the index holds it too,
-/// exactly or case aside (a keyring may fold case), the entry restores
-/// neither: a session sending with the other account's tokens would
-/// land that account's stash in this one's facts file. Each logs in
-/// again, and the log says so; an account alone under its name restores
-/// from its unnamed entry as before (C135). A component test:
+/// C224 (a keyring entry is filed under its account's id): an entry read
+/// under an account's id restores only where it names that id. One that
+/// names another id, one that names none, a bare refresh token and a
+/// secret that is no object each restore nothing, and the log says the
+/// entry filed for the account does not name it; the account logs in
+/// again, and its login saves over the entry. A component test:
 /// `restore_sessions` as a function, over a directory and a store.
 #[test]
-fn c210_an_entry_naming_no_account_restores_only_where_one_account_holds_its_name() {
+fn c224_an_entry_that_does_not_name_its_account_restores_nothing() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path().to_path_buf();
     {
         let mut index = Index::load(&dir).unwrap();
-        index.record_login("Twin#1", "u-a", true, 4, &[]).unwrap();
-        index.record_login("Twin#1", "u-b", true, 3, &[]).unwrap();
-        index.record_login("twin#1", "u-e", true, 2, &[]).unwrap();
-        index.record_login("Solo#2", "u-c", true, 1, &[]).unwrap();
+        for (at, (name, id)) in [
+            ("A#1", "u-a"),
+            ("B#2", "u-b"),
+            ("C#3", "u-c"),
+            ("D#4", "u-d"),
+            ("E#5", "u-e"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            index.record_login(name, id, true, at as i64).unwrap();
+        }
     }
     let store = RecordingCredentialStore::default();
     {
         let mut entries = store.entries.lock().unwrap();
-        entries.insert("Twin#1".into(), "rt-b".into());
-        entries.insert(
-            "twin#1".into(),
-            json!({ "refresh_token": "rt-e" }).to_string(),
-        );
-        entries.insert("Solo#2".into(), "rt-c".into());
+        entries.insert("u-a".into(), own_secret("u-z", "rt-a"));
+        entries.insert("u-b".into(), json!({ "refresh_token": "rt-b" }).to_string());
+        entries.insert("u-c".into(), "rt-c".into());
+        entries.insert("u-d".into(), "42".into());
+        entries.insert("u-e".into(), own_secret("u-e", "rt-e"));
     }
     let mut log = Vec::new();
     let sessions =
         start::restore_sessions(&store, "acq-mock", &dir, None, SystemTime::now(), &mut log);
     let log = log.join("\n");
     assert_eq!(
-        ["u-a", "u-b", "u-e", "u-c"].map(|id| sessions.find(id).is_some()),
-        [false, false, false, true],
+        ["u-a", "u-b", "u-c", "u-d", "u-e"].map(|id| sessions.find(id).is_some()),
+        [false, false, false, false, true],
         "{log}"
     );
     assert_eq!(
         sessions
-            .find("u-c")
+            .find("u-e")
             .unwrap()
             .refresh_token
             .as_ref()
             .map(auth::Secret::exposed_for_test),
-        Some("rt-c")
+        Some("rt-e")
     );
-    assert_eq!(
-        log.matches("does not say whose it is").count(),
-        3,
-        "each of the three is told: {log}"
-    );
-    assert!(log.contains("log in again (`acq auth`)"), "{log}");
+    for name in ["A#1", "B#2", "C#3", "D#4"] {
+        assert!(
+            log.contains(&format!(
+                "the keyring entry filed for {name} does not name {name}, so its session is not restored: log in again (`acq auth`)"
+            )),
+            "{name}: {log}"
+        );
+    }
+    assert_eq!(sessions.keyring, "ok", "the keyring itself answered");
+}
+
+/// C224 (a keyring entry is filed under its account's id): an earlier
+/// build's world, whose index marks two accounts persisted, one entry
+/// naming its keyring items (`keyring_names`) and one not, and whose
+/// keyring holds a bare refresh token under each username. The start
+/// reads under each id, finds nothing, restores neither, and the store
+/// records no save and no clear: an item filed under a name is never
+/// read, moved or deleted. A login of one then saves under its id, the
+/// item under its name still stands beside it, and the index the login
+/// writes holds no name.
+#[test]
+fn c224_an_earlier_builds_world_restores_nothing_and_leaves_its_items_under_names() {
+    let clock = Arc::new(ParkingClock::new());
+    let credentials = Arc::new(RecordingCredentialStore::default());
+    let store_dir = TestPath::dir();
+    std::fs::write(
+        acquisition_store::index_path(&store_dir),
+        json!({ "accounts": [
+            { "username": "Old#1", "last_login": 2, "persisted": true,
+              "uuid": "uuid-Old#1", "keyring_names": ["Old#1"] },
+            { "username": "Bare#2", "last_login": 1, "persisted": true,
+              "uuid": "uuid-Bare#2" },
+        ] })
+        .to_string(),
+    )
+    .unwrap();
+    {
+        let mut entries = credentials.entries.lock().unwrap();
+        entries.insert("Old#1".into(), "rt-old1".into());
+        entries.insert("Bare#2".into(), "rt-old2".into());
+    }
+    let (store, dir) = (credentials.clone(), store_dir.to_path_buf());
+    logged_out(
+        Server::Account(("GET", "/never", 0)),
+        &clock,
+        &credentials,
+        &store_dir,
+    )
+    .restore()
+    .run(|mut door| async move {
+        let restored = door.await_auth(|_| true).await;
+        assert!(
+            !restored.logged_in && restored.accounts.is_empty(),
+            "{restored:?}"
+        );
+        assert!(store.saves.lock().unwrap().is_empty());
+        assert!(store.cleared.lock().unwrap().is_empty());
+
+        let landed = log_in(&mut door, "Old#1").await;
+        assert_eq!(landed.login_ok.as_deref(), Some("Old#1"), "{landed:?}");
+        let entries = store.entries.lock().unwrap().clone();
+        let mut keys: Vec<&str> = entries.keys().map(String::as_str).collect();
+        keys.sort();
+        assert_eq!(keys, ["Bare#2", "Old#1", "uuid-Old#1"]);
+        assert_eq!(
+            entries["Old#1"], "rt-old1",
+            "the item under the name stands"
+        );
+        assert_eq!(
+            own_entry(&entries["uuid-Old#1"], "uuid-Old#1").refresh_token,
+            "rt-Old#1"
+        );
+        assert!(store.cleared.lock().unwrap().is_empty());
+        let text = std::fs::read_to_string(acquisition_store::index_path(&dir)).unwrap();
+        assert!(!text.contains("keyring_name"), "{text}");
+        door.finish().await;
+    });
 }
 
 /// C144: restore reads through the credential store, so a load
@@ -1527,8 +1628,8 @@ fn c144_restore_reads_through_the_credential_store_and_reports_a_failed_load() {
     let dir = temp.path().to_path_buf();
     {
         let mut index = Index::load(&dir).unwrap();
-        index.record_login("alice", "u-a", true, 2, &[]).unwrap();
-        index.record_login("bob", "u-b", true, 1, &[]).unwrap();
+        index.record_login("alice", "u-a", true, 2).unwrap();
+        index.record_login("bob", "u-b", true, 1).unwrap();
     }
 
     let store = RecordingCredentialStore::default();
@@ -1536,7 +1637,7 @@ fn c144_restore_reads_through_the_credential_store_and_reports_a_failed_load() {
         .entries
         .lock()
         .unwrap()
-        .insert("alice".into(), "rt-a".into());
+        .insert("u-a".into(), own_secret("u-a", "rt-a"));
     let mut log = Vec::new();
     let sessions =
         start::restore_sessions(&store, "acq-mock", &dir, None, SystemTime::now(), &mut log);
@@ -1660,13 +1761,12 @@ fn c144_a_re_login_whose_save_fails_clears_the_previous_entry() {
     let store_dir = TestPath::dir();
     Index::load(&store_dir)
         .unwrap()
-        .record_login("Alice#1", "uuid-Alice#1", true, 1, &[])
+        .record_login("Alice#1", "uuid-Alice#1", true, 1)
         .unwrap();
-    credentials
-        .entries
-        .lock()
-        .unwrap()
-        .insert("Alice#1".into(), "rt-previous".into());
+    credentials.entries.lock().unwrap().insert(
+        "uuid-Alice#1".into(),
+        own_secret("uuid-Alice#1", "rt-previous"),
+    );
     *credentials.fail_save.lock().unwrap() = Some("keychain locked".into());
     let dir = store_dir.to_path_buf();
     let store = credentials.clone();
@@ -1683,7 +1783,7 @@ fn c144_a_re_login_whose_save_fails_clears_the_previous_entry() {
             store.entries.lock().unwrap().is_empty(),
             "the previous login's entry is cleared"
         );
-        assert_eq!(store.cleared.lock().unwrap().as_slice(), ["Alice#1"]);
+        assert_eq!(store.cleared.lock().unwrap().as_slice(), ["uuid-Alice#1"]);
         assert!(!persisted(&dir, "Alice#1"));
         assert_eq!(
             accounts(&landed),
@@ -1696,21 +1796,21 @@ fn c144_a_re_login_whose_save_fails_clears_the_previous_entry() {
     });
 }
 
-/// C144 (a rename clears the entry it leaves behind): a re-login under a
-/// renamed username moves the uuid's index entry to the new name and clears the entry under the
-/// name the index mapped the uuid to, which nothing could reach again.
-/// The index knows the uuid the account server answers for the new name.
+/// C224 (a keyring entry is filed under its account's id): a re-login
+/// under a renamed username moves the uuid's index entry to the new name
+/// and saves over the entry under the id, clearing nothing. The index
+/// knows the uuid the account server answers for the new name.
 /// C201 (the history is kept state): the login's profile, which carries
 /// that uuid, lands in the facts file the account had under its old
 /// name, and no file is made for the new name.
 #[test]
-fn c144_a_re_login_under_a_renamed_username_clears_the_old_names_entry() {
+fn c224_a_re_login_under_a_renamed_username_saves_under_its_id() {
     let clock = Arc::new(ParkingClock::new());
     let credentials = Arc::new(RecordingCredentialStore::default());
     let store_dir = TestPath::dir();
     Index::load(&store_dir)
         .unwrap()
-        .record_login("Old#1", "uuid-New#1", true, 1, &[])
+        .record_login("Old#1", "uuid-New#1", true, 1)
         .unwrap();
     let old = acquisition_store::index::account_path(&store_dir, "Old#1");
     FactsWriter::open(&old)
@@ -1727,7 +1827,7 @@ fn c144_a_re_login_under_a_renamed_username_clears_the_old_names_entry() {
         .entries
         .lock()
         .unwrap()
-        .insert("Old#1".into(), "rt-old".into());
+        .insert("uuid-New#1".into(), own_secret("uuid-New#1", "rt-old"));
     let dir = store_dir.to_path_buf();
     let store = credentials.clone();
     logged_out(
@@ -1741,10 +1841,10 @@ fn c144_a_re_login_under_a_renamed_username_clears_the_old_names_entry() {
         assert_eq!(landed.login_ok.as_deref(), Some("New#1"), "{landed:?}");
         assert_eq!(
             entry_refresh_tokens(&store.entries.lock().unwrap()),
-            HashMap::from([("New#1".to_string(), "rt-New#1".to_string())]),
-            "one entry, under the new name"
+            HashMap::from([("uuid-New#1".to_string(), "rt-New#1".to_string())]),
+            "one entry, under the id"
         );
-        assert_eq!(store.cleared.lock().unwrap().as_slice(), ["Old#1"]);
+        assert!(store.cleared.lock().unwrap().is_empty());
         let index = Index::load(&dir).unwrap();
         assert!(entry_named(&index, "Old#1").is_none());
         let entry = entry_named(&index, "New#1").unwrap();
@@ -1803,11 +1903,7 @@ fn c144_a_logout_with_the_keyring_off_says_nothing_was_cleared() {
         assert!(!after.logged_in && after.accounts.is_empty(), "{after:?}");
         assert!(!persisted(&dir, "test-user"));
         assert!(
-            credentials
-                .entries
-                .lock()
-                .unwrap()
-                .contains_key("test-user"),
+            credentials.entries.lock().unwrap().contains_key(TEST_ID),
             "the entry a run with the keyring on saved is still there"
         );
         door.finish().await;
@@ -1892,13 +1988,13 @@ async fn c144_a_login_cannot_land_between_a_forgets_clear_and_its_mark() {
     let (daemon, credentials, store_dir, _log_path) = login_daemon();
     Index::load(&store_dir)
         .unwrap()
-        .record_login("Alice#1", "u-a", true, 1, &[])
+        .record_login("Alice#1", "u-a", true, 1)
         .unwrap();
     credentials
         .entries
         .lock()
         .unwrap()
-        .insert("Alice#1".into(), "rt-previous".into());
+        .insert("u-a".into(), own_secret("u-a", "rt-previous"));
     let generation = staged_login(&daemon, "Alice#1");
     let deferred = Arc::new(Mutex::new(false));
     {
@@ -1941,7 +2037,7 @@ async fn c144_a_login_cannot_land_between_a_forgets_clear_and_its_mark() {
     );
     assert_eq!(
         entry_refresh_tokens(&credentials.entries.lock().unwrap())
-            .get("Alice#1")
+            .get("u-a")
             .map(String::as_str),
         Some("rt-Alice#1"),
         "the login's credential stands"
@@ -1969,8 +2065,8 @@ fn a_logins_landing_saves_the_access_token_beside_the_refresh_token() {
         let landed = log_in(&mut door, "Alice#1").await;
         assert_eq!(landed.login_ok.as_deref(), Some("Alice#1"), "{landed:?}");
         let wall = parking.wall();
-        let secret = store.entries.lock().unwrap()["Alice#1"].clone();
-        let entry = auth::KeyringEntry::from_secret(&secret.as_str().into(), wall);
+        let secret = store.entries.lock().unwrap()["uuid-Alice#1"].clone();
+        let entry = auth::KeyringEntry::read(&secret.as_str().into(), "uuid-Alice#1", wall).own();
         assert_eq!(
             entry
                 .access_token

@@ -29,8 +29,12 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
+/// C224 (a keyring entry is filed under its account's id): an entry
+/// names no keyring item, since the item is found by the entry's
+/// `uuid`. A file an earlier build wrote may carry `keyring_name` or
+/// `keyring_names`; both are read and ignored, and the next write drops
+/// them.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(from = "StoredEntry")]
 pub struct AccountEntry {
     /// GGG username as the token response reports it: `name#discriminator`.
     pub username: String,
@@ -38,7 +42,8 @@ pub struct AccountEntry {
     /// and a refresh's persist both write it, through
     /// [`Index::record_login`].
     pub last_login: i64,
-    /// A refresh token for this account is in the keyring. False for
+    /// A refresh token for this account is in the keyring, under its
+    /// `uuid` (C224). False for
     /// one-off sessions (`ACQ_NO_KEYRING`, a failed keyring save) and after
     /// logout; the account stays listed because its store file remains.
     pub persisted: bool,
@@ -48,17 +53,6 @@ pub struct AccountEntry {
     /// re-auth fixes that, no migration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uuid: Option<String>,
-    /// C144 (no keyring entry out of the index's reach): every name a
-    /// keyring entry for this account may be held under. A name enters
-    /// when a credential is saved under it, in the same write that
-    /// records the username ([`Index::record_login`]), and leaves only
-    /// when a clear under it succeeds ([`Index::settle_keyring_names`]);
-    /// a failed clear never drops one. Logout and forget clear every name
-    /// here and the username; restore tries them when the username's
-    /// entry cannot be read. Absent when empty, so a file written before
-    /// it reads and writes unchanged.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub keyring_names: Vec<String>,
     /// C201: the name of the account's facts file in the store directory,
     /// where it differs from what the username gives: the file an
     /// account renamed at GGG already had, or one made from its uuid where
@@ -67,43 +61,6 @@ pub struct AccountEntry {
     /// that has a file never changes it ([`AccountEntry::facts_name`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub facts_file: Option<String>,
-}
-
-/// An entry as a file may hold it: files an earlier build wrote carry
-/// the single `keyring_name`, read once into `keyring_names` and
-/// never written again.
-#[derive(Deserialize)]
-struct StoredEntry {
-    username: String,
-    last_login: i64,
-    persisted: bool,
-    #[serde(default)]
-    uuid: Option<String>,
-    #[serde(default)]
-    keyring_names: Vec<String>,
-    #[serde(default)]
-    keyring_name: Option<String>,
-    #[serde(default)]
-    facts_file: Option<String>,
-}
-
-impl From<StoredEntry> for AccountEntry {
-    fn from(e: StoredEntry) -> AccountEntry {
-        let mut names = e.keyring_names;
-        if let Some(name) = e.keyring_name
-            && !names.contains(&name)
-        {
-            names.push(name);
-        }
-        AccountEntry {
-            username: e.username,
-            last_login: e.last_login,
-            persisted: e.persisted,
-            uuid: e.uuid,
-            keyring_names: names,
-            facts_file: e.facts_file,
-        }
-    }
 }
 
 impl AccountEntry {
@@ -125,27 +82,6 @@ impl AccountEntry {
     /// gives another.
     fn keep_facts(&mut self, file: String) {
         self.facts_file = (file != facts_name_of(&self.username)).then_some(file);
-    }
-
-    /// Add each of `names` the entry does not carry yet, in order.
-    fn hold(&mut self, names: &[String]) {
-        for name in names {
-            if !name.is_empty() && !self.keyring_names.contains(name) {
-                self.keyring_names.push(name.clone());
-            }
-        }
-    }
-
-    /// Every name a keyring entry for this account may be under: the
-    /// username first, then the held names.
-    pub fn keyring_reach(&self) -> Vec<String> {
-        let mut names = vec![self.username.clone()];
-        for name in &self.keyring_names {
-            if !names.contains(name) {
-                names.push(name.clone());
-            }
-        }
-        names
     }
 }
 
@@ -381,8 +317,7 @@ pub fn index_path(dir: &Path) -> PathBuf {
 
 /// Whether a selector names this account: the exact username, the name
 /// without its `#discriminator` (both case-insensitive), or the uuid.
-/// Never a prefix. When no entry matches so, [`Index::resolve`] tries
-/// the names entries hold for their keyrings, exactly.
+/// Never a prefix.
 pub fn account_matches(selector: &str, username: &str, uuid: Option<&str>) -> bool {
     let sel = selector.to_lowercase();
     let u = username.to_lowercase();
@@ -491,17 +426,13 @@ impl Index {
     /// account was renamed — the entry follows the new name (a mapping
     /// update; the uuid-named annotation file is untouched) and keeps the
     /// facts file it had, named in the entry ([`Self::facts_for`], C201).
-    /// C144: `hold` is every name a keyring entry for the account may now be under —
-    /// the name just saved and the old names not yet cleared — added to
-    /// the entry in this same write, so no stop between two writes leaves
-    /// a name the index does not reach.
+    /// The keyring item is the uuid's, so a rename moves none (C224).
     pub fn record_login(
         &mut self,
         username: &str,
         uuid: &str,
         persisted: bool,
         at: i64,
-        hold: &[String],
     ) -> Result<()> {
         // C201: the file the account has, read before the entry moves.
         let file = self.facts_for(uuid, username);
@@ -515,7 +446,6 @@ impl Index {
             e.username = username.to_string();
             e.last_login = at;
             e.persisted = persisted;
-            e.hold(hold);
             e.keep_facts(file);
             // A uuid-less entry already wearing this name is a pre-uuid
             // leftover for the same account: drop it rather than leave an
@@ -537,7 +467,6 @@ impl Index {
                 e.last_login = at;
                 e.persisted = persisted;
                 e.uuid = Some(uuid.to_string());
-                e.hold(hold);
                 e.keep_facts(file);
             }
             None => {
@@ -546,10 +475,8 @@ impl Index {
                     last_login: at,
                     persisted,
                     uuid: Some(uuid.to_string()),
-                    keyring_names: Vec::new(),
                     facts_file: None,
                 };
-                e.hold(hold);
                 e.keep_facts(file);
                 self.entries.push(e);
             }
@@ -557,69 +484,30 @@ impl Index {
         self.save()
     }
 
-    /// C144 — the index knows a name before the keyring does: `username`,
-    /// about to hold a credential for the account `uuid`, joins the held
-    /// names of the account's entry ([`Self::find`]) in one write, made
-    /// before the save; an account the index does not list yet gets a
-    /// not-persisted entry holding it. A name already in the entry's
-    /// reach needs no write. A failed write is the caller's cue not to
-    /// save.
-    pub fn hold_keyring_name(&mut self, uuid: &str, username: &str, at: i64) -> Result<()> {
-        let name = [username.to_string()];
-        match self.position(uuid, username) {
-            Some(i) => {
-                let e = &mut self.entries[i];
-                if e.keyring_reach().iter().any(|n| n == username) {
-                    return Ok(());
-                }
-                e.hold(&name);
-            }
-            None => {
-                // C201: a new entry takes the file the account would have
-                let file = self.facts_for(uuid, username);
-                let mut e = AccountEntry {
-                    username: username.to_string(),
-                    last_login: at,
-                    persisted: false,
-                    uuid: Some(uuid.to_string()),
-                    keyring_names: Vec::new(),
-                    facts_file: None,
-                };
-                e.hold(&name);
-                e.keep_facts(file);
-                self.entries.push(e);
-            }
+    /// C144 with C224 — the index lists an account before the keyring
+    /// holds an entry under its id: the account `uuid`, known as
+    /// `username` now, is recorded not persisted ([`Self::record_login`])
+    /// where no entry carries its id, in one write made before the save;
+    /// an account listed needs no write, whatever name its entry wears.
+    /// A failed write is the caller's cue not to save.
+    pub fn list_account(&mut self, uuid: &str, username: &str, at: i64) -> Result<()> {
+        match self.by_id(uuid) {
+            Some(_) => Ok(()),
+            None => self.record_login(username, uuid, false, at),
         }
-        self.save()
     }
 
-    /// C144 — what a pass of keyring clears did, for the account's entry
-    /// found by [`Self::find`], in one write: each name whose clear
-    /// failed is held (it may still hold a credential), each whose clear
-    /// succeeded is released, and `persisted`, when given, is set. A name
-    /// never leaves on a failed clear. No entry, nothing to write.
-    pub fn settle_keyring_names(
-        &mut self,
-        uuid: &str,
-        username: &str,
-        failed: &[String],
-        cleared: &[String],
-        persisted: Option<bool>,
-    ) -> Result<()> {
+    /// C144 — a logout's or a forget's mark: the account's entry, found
+    /// by [`Self::find`], is no longer persisted, so no start tries to
+    /// restore it. No entry, or one already marked, needs no write.
+    pub fn mark_not_persisted(&mut self, uuid: &str, username: &str) -> Result<()> {
         let Some(i) = self.position(uuid, username) else {
             return Ok(());
         };
-        let e = &mut self.entries[i];
-        let before = e.clone();
-        e.hold(failed);
-        e.keyring_names.retain(|name| !cleared.contains(name));
-        if let Some(persisted) = persisted {
-            e.persisted = persisted;
+        match std::mem::replace(&mut self.entries[i].persisted, false) {
+            true => self.save(),
+            false => Ok(()),
         }
-        if *e != before {
-            self.save()?;
-        }
-        Ok(())
     }
 
     /// Accounts with a keyring entry, most recent login first: the order
@@ -632,13 +520,7 @@ impl Index {
 
     /// Pick one account. A selector matches the exact username, the
     /// username without its `#discriminator`, or the exact uuid — never a
-    /// prefix. Only when no entry matches so does it try the names
-    /// entries hold for their keyrings, and a held name matches only
-    /// whole (case-insensitive), never without its discriminator (the
-    /// retry a failed logout prints names the session in full,
-    /// which a rename the index could not record left only as a held
-    /// name; a current username always wins over another entry's held
-    /// name). A selector two entries match is ambiguous. No selector
+    /// prefix. A selector two entries match is ambiguous. No selector
     /// picks the sole account, or fails as ambiguous.
     pub fn resolve(&self, selector: Option<&str>) -> Result<&AccountEntry, Resolve> {
         if self.entries.is_empty() {
@@ -650,23 +532,11 @@ impl Index {
                 _ => Err(Resolve::Ambiguous(self.entries.clone())),
             },
             Some(sel) => {
-                let mut hits: Vec<&AccountEntry> = self
+                let hits: Vec<&AccountEntry> = self
                     .entries
                     .iter()
                     .filter(|e| account_matches(sel, &e.username, e.uuid.as_deref()))
                     .collect();
-                if hits.is_empty() {
-                    let sel = sel.to_lowercase();
-                    hits = self
-                        .entries
-                        .iter()
-                        .filter(|e| {
-                            e.keyring_names
-                                .iter()
-                                .any(|held| held.to_lowercase() == sel)
-                        })
-                        .collect();
-                }
                 match hits.as_slice() {
                     [one] => Ok(one),
                     [] => Err(Resolve::NotFound(sel.to_string())),

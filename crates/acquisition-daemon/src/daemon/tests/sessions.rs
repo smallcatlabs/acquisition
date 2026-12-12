@@ -776,11 +776,7 @@ fn successful_refresh_rotation_advances_token_generations_and_persists_new_token
         assert_eq!(after.username.as_deref(), Some("rotated-user"));
         assert_eq!(
             saved_refresh_tokens(&credentials.saves.lock().unwrap()),
-            [(
-                "acq-mock".into(),
-                "rt-rotated".into(),
-                "rotated-user".into()
-            )]
+            [("acq-mock".into(), "rt-rotated".into(), TEST_ID.into())]
         );
         assert_eq!(door.journal_methods(), ["POST"]);
         door.finish().await;
@@ -909,10 +905,7 @@ fn logout_during_refresh_rejects_stale_completion_in_memory_and_keyring() {
             !after.logged_in && after.accounts.is_empty(),
             "the session is gone"
         );
-        assert_eq!(
-            credentials.cleared.lock().unwrap().as_slice(),
-            ["test-user"]
-        );
+        assert_eq!(credentials.cleared.lock().unwrap().as_slice(), [TEST_ID]);
         assert!(credentials.saves.lock().unwrap().is_empty());
         assert_eq!(door.journal_methods(), ["POST"]);
         door.finish().await;
@@ -985,7 +978,7 @@ async fn reauthentication_during_refresh_keeps_new_session_and_rejects_old_compl
     }
     assert_eq!(
         saved_refresh_tokens(&store.saves.lock().unwrap()),
-        [("acq-mock".into(), "rt-reauth".into(), "old-user".into())]
+        [("acq-mock".into(), "rt-reauth".into(), OLD_ID.into())]
     );
     assert_whole(&ends);
     finish_harness(None, &log_path);
@@ -1001,7 +994,7 @@ fn a_refresh_rename_updates_the_index_mapping_in_place() {
     let store_dir = TestPath::dir();
     Index::load(&store_dir)
         .unwrap()
-        .record_login("test-user", "u-1", true, 1, &[])
+        .record_login("test-user", "u-1", true, 1)
         .unwrap();
     let dir = store_dir.to_path_buf();
     refresh_door(
@@ -1150,7 +1143,7 @@ async fn c121_a_string_that_is_no_known_id_is_unknown_account_and_a_held_id_not_
     let store_dir = TestPath::dir();
     Index::load(&store_dir)
         .unwrap()
-        .record_login("Held#1", "u-held", false, 1, &[])
+        .record_login("Held#1", "u-held", false, 1)
         .unwrap();
     let (daemon, _, log_path) = session_daemon(BASE, refused(), Some(&store_dir), true);
     for (selector, kind) in [
@@ -1232,7 +1225,7 @@ fn c210_a_replaced_index_naming_another_id_is_not_logged_in_and_sends_nothing() 
     let dir = store_dir.to_path_buf();
     Index::load(&dir)
         .unwrap()
-        .record_login("Alice#1234", ALICE_ID, false, 1, &[])
+        .record_login("Alice#1234", ALICE_ID, false, 1)
         .unwrap();
     Door::open(
         Server::Script(Vec::new()),
@@ -1246,7 +1239,7 @@ fn c210_a_replaced_index_naming_another_id_is_not_logged_in_and_sends_nothing() 
         std::fs::remove_file(dir.join("accounts.json")).unwrap();
         Index::load(&dir)
             .unwrap()
-            .record_login("Alice#1234", "u-replaced", false, 2, &[])
+            .record_login("Alice#1234", "u-replaced", false, 2)
             .unwrap();
         let answer = door
             .request(Request::Submit {
