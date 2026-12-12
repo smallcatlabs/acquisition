@@ -1279,7 +1279,9 @@ X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n",
 /// the two jobs. Two lanes' first sends: the second reaches the
 /// transport the spacing after the first reached it, to the millisecond.
 /// Breaker: leave the transport's first poll to the task that carries
-/// the send, and the transport has seen nothing when the pass returns.
+/// the send, and the transport has seen nothing when the pass returns;
+/// or make that poll under the dispatcher's cooperative budget, which is
+/// spent here, and the deadline's select answers pending unpolled.
 #[tokio::test]
 async fn c226_a_send_reaches_the_transport_in_the_pass_that_hands_it_off() {
     let clock = Arc::new(ParkingClock::new());
@@ -1319,6 +1321,18 @@ X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n",
     let first = clock.now();
     let spacing = crate::ratelimit::SPACING;
     let short = Duration::from_millis(1);
+
+    // The dispatcher's task has spent its cooperative budget when the
+    // pass hands off, as a busy one can: the transport's first poll is
+    // the handoff's all the same, and waits for no budget. Spent here by
+    // receiving until the runtime answers pending with messages left.
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    for n in 0..1_000 {
+        tx.send(n).unwrap();
+    }
+    let mut idle = std::task::Context::from_waker(std::task::Waker::noop());
+    while rx.poll_recv(&mut idle).is_ready() {}
+    assert!(!rx.is_empty(), "the task's budget is spent");
 
     assert_eq!(daemon.dispatch(), Some(spacing), "the next lane's wait");
     assert_eq!(

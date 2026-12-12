@@ -365,7 +365,7 @@ impl Leaving {
     /// run. What comes back is the send from that poll on, to its
     /// record ([`ChokePoint::finish_send`]): a task awaits it. The poll
     /// takes no waker: whoever awaits [`Carried`] polls it again with
-    /// its own.
+    /// its own, and it waits for no budget of the caller's task.
     pub(crate) fn carry(self) -> Carried {
         let Leaving {
             started,
@@ -379,7 +379,11 @@ impl Leaving {
             choke.finish_send(started, method, &url, result).await
         });
         let mut first = std::task::Context::from_waker(std::task::Waker::noop());
-        match send.as_mut().poll(&mut first) {
+        // Outside the caller's cooperative budget: with it spent, the
+        // deadline's select would answer pending before it polled the
+        // transport, and the request would leave whenever its task ran.
+        let polled = std::pin::pin!(tokio::task::unconstrained(send.as_mut())).poll(&mut first);
+        match polled {
             std::task::Poll::Ready(sent) => Carried(Box::pin(std::future::ready(sent))),
             std::task::Poll::Pending => Carried(send),
         }
