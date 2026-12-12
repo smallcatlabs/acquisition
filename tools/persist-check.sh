@@ -80,9 +80,9 @@ fi
 mkdir -p "$RUN_DIR"
 
 # The socket derives from the world (C83): the owner's data directory in
-# live mode, the run's scratch store in mock — nothing names it.
+# live mode, the run's scratch store in mock.
 if [ "$MODE" = live ]; then
-    export ACQ_PROVIDER=ggg   # the default (C88), said so the run's environment reads whole
+    name_the_live_world   # the real provider and the owner's store, each named (C88: the tree's build defaults to neither)
     PROVIDER=ggg
 else
     export ACQ_PROVIDER=mock

@@ -193,7 +193,7 @@ the owner ("If a run stops"):
 
 ```sh
 ./target/debug/acq jobs --all                    # no daemon up: the queue on disk
-ACQ_MAX_SENDS=3 ./target/debug/acq <command>     # the real provider is the default (C88); no flag selects it
+ACQ_PROVIDER=ggg ACQ_STORE_DIR="$(. tools/preflight.sh; users_store)" ACQ_MAX_SENDS=3 ./target/debug/acq <command>     # the tree's build defaults to the mock and its own world (C88): a live run names the real provider and the owner's store
 ./target/debug/acq daemon status                 # the journal's path, and a halt if one stands
 ./target/debug/acq daemon stop
 ```

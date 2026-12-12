@@ -91,7 +91,10 @@ is; the link is followed.
 
 On every platform, run `acq` at your desktop, not over ssh: over ssh
 the keyring is out of reach, and on Windows the daemon ends with the
-session. From source: `cargo build --release`.
+session. From source: `ACQ_RELEASE_BUILD=1 cargo build --release`.
+A build without that stamp is a development build: until
+`ACQ_PROVIDER` and `ACQ_STORE_DIR` name others, it uses the stand-in
+below and a store under its own `target/`, never yours.
 
 ## Log in
 
@@ -306,9 +309,9 @@ else every known account's.
 
 | Knob | Default | Effect | Read in |
 | --- | --- | --- | --- |
-| `ACQ_PROVIDER=mock` | `ggg` | the built-in stand-in for GGG; a real daemon starts only from a terminal; the retired `ACQ_GGG` is refused | [provider.rs][provider] |
-| `ACQ_STORE_DIR=<dir>` | `store` under the platform data dir | the store root (its `mock/` or `ggg/` holds the databases), and the daemon that serves it: one daemon per directory | [world.rs][world] |
-| `ACQ_LOG_DIR=<dir>` | the platform log dir | bounded daemon log and default journal, by store and provider | [world.rs][world] |
+| `ACQ_PROVIDER=mock` | `ggg` (a development build: `mock`) | the built-in stand-in for GGG; a real daemon starts only from a terminal; the retired `ACQ_GGG` is refused | [provider.rs][provider] |
+| `ACQ_STORE_DIR=<dir>` | `store` under the platform data dir (a development build: `target/dev-world` of its tree) | the store root (its `mock/` or `ggg/` holds the databases), and the daemon that serves it: one daemon per directory | [world.rs][world] |
+| `ACQ_LOG_DIR=<dir>` | the platform log dir (a development build: `target/dev-logs` of its tree) | bounded daemon log and default journal, by store and provider | [world.rs][world] |
 | `ACQ_NO_KEYRING=1` | off | logins in memory only, never plaintext on disk | [auth.rs][auth] |
 | `ACQ_SHELL=<shell>` | detected | the shell the commands acq prints are quoted for: `posix`, `pwsh` (PowerShell 7.3 or newer), `powershell5` (Windows PowerShell 5.1) or `cmd` (cmd.exe); unset, PowerShell 7.3 on Windows outside Git Bash and a POSIX shell elsewhere | [answer.rs][answer] |
 | `ACQ_NO_SPAWN=1` | off | never start or replace a daemon; for cron, ssh and headless shells | [client.rs][client]; keyring context: [auth.rs][auth] |

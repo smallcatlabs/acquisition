@@ -20,7 +20,7 @@ use crate::search_cmd;
     // handshake identity (C10, C84); `acq version --json` is the
     // structured form, with the sibling `acqd` beside it.
     version = acquisition_protocol::VERSION_WITH_CONTRACT,
-    about = "Acquisition CLI: the real GGG API by default; ACQ_PROVIDER=mock talks to the daemon's built-in mock"
+    about = "Acquisition CLI: the real GGG API in a released build; ACQ_PROVIDER=mock talks to the daemon's built-in mock, which a build from source does by default (ACQ_PROVIDER=ggg names the real API there)"
 )]
 pub(crate) struct Cli {
     /// Emit structured JSON instead of human-readable output: one

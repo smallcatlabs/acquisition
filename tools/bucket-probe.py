@@ -1115,6 +1115,14 @@ def run(a):
             sys.exit("*** --mock wants a mock world: ACQ_PROVIDER=mock and ACQ_STORE_DIR (the mock-session skill)")
     elif not (sys.stdin.isatty() and sys.stderr.isatty()):
         sys.exit("*** a live run is started from a terminal, by the owner")
+    if not a.mock:
+        # The tree's build defaults to the mock and a world in the tree (C88): a live run names the real
+        # provider and the owner's store, by the drivers' one function.
+        named = subprocess.run(["bash", "-c", 'set -euo pipefail; . "$1/tools/preflight.sh"; name_the_live_world; printf %s "$ACQ_STORE_DIR"',
+                                "bash", str(ROOT)], env=env, capture_output=True, text=True)
+        if named.returncode != 0:
+            sys.exit("*** " + named.stderr.strip())
+        env.update(ACQ_PROVIDER="ggg", ACQ_STORE_DIR=named.stdout)
     acq = [str(ACQ)]
     name = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d-bucket-probe-%H%M%S")
     run_dir = ROOT / "runs" / (("mock/" if a.mock else "") + name)

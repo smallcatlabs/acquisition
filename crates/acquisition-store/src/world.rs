@@ -18,7 +18,9 @@
 //!   - **The root.** [`intended_root`] is the path the environment names:
 //!     `ACQ_STORE_DIR` (a relative value made absolute against the current
 //!     directory, so the same spelling crosses into a spawned `acqd`), else
-//!     the platform data directory's `store` — the base [`store_dir`] has
+//!     the build's default ([`default_root`]; C88): the platform data
+//!     directory's `store` in a released build, `target/dev-world` of its
+//!     own tree in a development build — the base [`store_dir`] has
 //!     always put the provider directories under. [`World::create`] is the
 //!     use path: it creates the root (mode 0700 on Unix) and canonicalises
 //!     it; [`World::observe`] is the observation path: it canonicalises
@@ -74,7 +76,8 @@
 //!   - **Diagnostics elsewhere, bounded.** The daemon log and the default
 //!     send journal live under [`log_base_dir`] — `ACQ_LOG_DIR`, else the
 //!     platform's log directory (`~/Library/Logs/acq` on
-//!     macOS, the XDG state directory's `log` on Linux) — one subdirectory
+//!     macOS, the XDG state directory's `log` on Linux), a development
+//!     build's being `target/dev-logs` of its tree — one subdirectory
 //!     per world ([`World::id`], twelve hex digits of the canonical root's
 //!     SHA-256, beside a `world` file naming the root for a human browsing
 //!     there) and provider: [`World::log_path`] is
@@ -150,11 +153,9 @@ fn project_dirs() -> Option<ProjectDirs> {
 }
 
 /// The world's root before canonicalisation: `ACQ_STORE_DIR` made
-/// absolute, else the platform data directory's `store` (no home
-/// directory at all — a bare service account — falls back to `store`
-/// under the current directory). What [`store_dir`] has always put the
-/// provider directories under; the daemon and the frontends read the
-/// same value.
+/// absolute, else the build's default ([`default_root`]). What
+/// [`store_dir`] has always put the provider directories under; the
+/// daemon and the frontends read the same value.
 pub fn intended_root() -> PathBuf {
     match std::env::var_os("ACQ_STORE_DIR") {
         Some(d) => absolute(Path::new(&d)),
@@ -162,15 +163,39 @@ pub fn intended_root() -> PathBuf {
     }
 }
 
-/// The root a world has when `ACQ_STORE_DIR` names none: the platform
-/// data directory's `store` (or `store` under the current directory with
-/// no home at all), made absolute.
+/// The root a world has when `ACQ_STORE_DIR` names none (C88, the build
+/// decides its world). A released build's is the platform data
+/// directory's `store` (or `store` under the current directory with no
+/// home at all — a bare service account), made absolute. A development
+/// build's is `target/dev-world` of the tree it was compiled in, fixed
+/// at compile time: a build that has not passed a release's gate opens
+/// no user's store unless someone names it, and two trees are two
+/// worlds.
 pub fn default_root() -> PathBuf {
+    if !RELEASED {
+        return development_dir("dev-world");
+    }
     absolute(
         &project_dirs()
             .map(|p| p.data_dir().join("store"))
             .unwrap_or_else(|| PathBuf::from("store")),
     )
+}
+
+/// Whether this build is a released one (C88): the stamp the protocol
+/// crate reads for its default provider
+/// (`acquisition_protocol::provider::RELEASED`), read here too because
+/// neither crate links the other (C1).
+const RELEASED: bool = option_env!("ACQ_RELEASE_BUILD").is_some();
+
+/// `name` under `target/` of the workspace this crate was compiled in:
+/// where a development build keeps what a released one keeps in its
+/// user's directories. This crate's manifest is two levels below the
+/// workspace's.
+fn development_dir(name: &str) -> PathBuf {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let workspace = manifest.ancestors().nth(2).unwrap_or(manifest);
+    workspace.join("target").join(name)
 }
 
 /// `path` made absolute against the current directory, lexically —
@@ -915,14 +940,19 @@ fn real_mode_lock_made_under(home: &Path) -> std::io::Result<PathBuf> {
 }
 
 /// Where the daemon log and the default journal live: `ACQ_LOG_DIR`
-/// (made absolute), else the platform's log directory —
-/// `~/Library/Logs/acq` on macOS, the XDG state
+/// (made absolute), else in a released build the platform's log
+/// directory — `~/Library/Logs/acq` on macOS, the XDG state
 /// directory's `log` on Linux, the local data directory's `logs`
-/// elsewhere; `logs` under the current directory with no home at all.
+/// elsewhere; `logs` under the current directory with no home at all —
+/// and in a development build `target/dev-logs` of its tree, beside its
+/// default world (C88), so a bare run writes nothing outside the tree.
 /// One subdirectory per world and provider under it ([`World::log_dir`]).
 pub fn log_base_dir() -> PathBuf {
     if let Some(d) = std::env::var_os("ACQ_LOG_DIR") {
         return absolute(Path::new(&d));
+    }
+    if !RELEASED {
+        return development_dir("dev-logs");
     }
     if cfg!(target_os = "macos")
         && let Some(home) = BaseDirs::new().map(|b| b.home_dir().to_path_buf())

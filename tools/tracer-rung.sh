@@ -104,7 +104,7 @@ mkdir -p "$RUN_DIR"
 # run's scratch store in mock. The run's journal and log are written
 # into the bundle, so both are this run's alone.
 if [ "$MODE" = live ]; then
-    export ACQ_PROVIDER=ggg   # the default (C88), said so the run's environment reads whole
+    name_the_live_world   # the real provider and the owner's store, each named (C88: the tree's build defaults to neither)
 else
     export ACQ_PROVIDER=mock
     export ACQ_STORE_DIR="$RUN_DIR/store"

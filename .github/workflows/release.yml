@@ -85,7 +85,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
+      # The one place a build is stamped a release (C88, the build decides
+      # its world): without it the binaries default to the mock and a
+      # world in their tree, and `release-smoke.sh` refuses the archive.
       - name: Build
+        env:
+          ACQ_RELEASE_BUILD: "1"
         run: cargo build --release --locked --target ${{ matrix.target }} -p acquisition-cli -p acquisition-daemon -p acquisition-mcp -p acquisition-desktop
       - uses: actions/download-artifact@v8
         with:

@@ -185,7 +185,7 @@ a session the app starts. What differs from the CLI and MCP doors:
 - **No redirect means no plan file.** A verb's output becomes a file
   another verb reads only through `run --out NAME`; without it a
   runner cannot try `--apply=FILE` at all.
-- **The real provider is the default (C88).** The door sets
+- **A released build's default is the real provider (C88).** The door sets
   `ACQ_PROVIDER=mock` and the store directory on every command and
   drops a leftover `ACQ_GGG`; a runner that reaches `acq` any other way
   has left the rehearsal. The brief forbids it and says why it is safe

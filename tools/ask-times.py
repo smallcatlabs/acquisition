@@ -39,8 +39,8 @@ second tab is public, so an eighth of the items are priced. The generator
 is seeded and its input is fixed, so a size is one world on every machine
 and at every commit.
 
-Every `acq` it starts is in a mock world and reaches no daemon (C88, the
-real provider is the default): `ACQ_PROVIDER=mock`, `ACQ_NO_SPAWN=1`,
+Every `acq` it starts is in a mock world and reaches no daemon (C88, a
+released build's default is the real provider): `ACQ_PROVIDER=mock`, `ACQ_NO_SPAWN=1`,
 `ACQ_NO_KEYRING=1`, its store and its log under `HINDSIGHT_DIR`, and no
 other `ACQ_*` of the caller's; nor any `MIMALLOC_*`, which `acq`'s
 allocator would read (C213).

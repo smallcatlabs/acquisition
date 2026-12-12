@@ -1,5 +1,7 @@
-//! C88 through the binaries: the real provider is the default and the
-//! mock is opted into; the retired knob and an unknown provider word are
+//! C88 through the binaries: a development build, which every build the
+//! gate makes is, wants the mock and a world in its own tree where the
+//! environment names neither, and either provider where it names one;
+//! the retired knob and an unknown provider word are
 //! refused at start by `acq` and by `acqd`, naming the remedy; and a
 //! real-mode daemon is started by a human — a use verb in real mode
 //! without a terminal on stderr (every process here has its streams
@@ -24,18 +26,45 @@ const SLEEP: [&str; 5] = [
 ];
 
 #[test]
-fn c88_the_real_provider_is_the_default_and_the_retired_knob_is_refused() {
+fn c88_a_development_build_wants_the_mock_and_a_world_in_its_tree_and_the_retired_knob_is_refused()
+{
     let scratch = scratch("c88-knob");
     let base = &scratch.0;
 
-    // Unset: ggg. The harness sets the mock; unset it to see the default.
+    // Neither word named. The harness names both and the log directory;
+    // remove them to see the build's defaults. The protocol crate picks
+    // the provider and the store the root, each from the stamp it reads
+    // itself, and one command shows both: a read of a world no login
+    // made says where it looked. It observes only, so the tree's own
+    // world is not created.
+    let bare = |args: &[&str]| {
+        command(base, args)
+            .env_remove("ACQ_PROVIDER")
+            .env_remove("ACQ_STORE_DIR")
+            .env_remove("ACQ_LOG_DIR")
+            .output()
+            .unwrap()
+    };
+    let out = bare(&["version", "--json"]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert_eq!(sole_json(&out)["provider"], "mock");
+    let workspace = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap();
+    let world = workspace.join("target").join("dev-world");
+    let out = bare(&["store", "status", "--account", "nobody", "--json"]);
+    let error = sole_json(&out)["error"].as_str().unwrap().to_string();
+    assert!(
+        error.contains(&world.join("mock").display().to_string()),
+        "{error}"
+    );
+    // Either provider, named: the word decides in any build.
     let out = command(base, &["version", "--json"])
-        .env_remove("ACQ_PROVIDER")
+        .env("ACQ_PROVIDER", "ggg")
         .output()
         .unwrap();
-    assert!(out.status.success(), "{}", text(&out));
     assert_eq!(sole_json(&out)["provider"], "ggg");
-    // Opted in: mock.
     let out = acq(base, &["version", "--json"]);
     assert_eq!(sole_json(&out)["provider"], "mock");
 

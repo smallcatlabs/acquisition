@@ -144,6 +144,33 @@ preflight_refuse_daemon() { # <when>
 
 # ---- the drivers' entry ------------------------------------------------------
 
+# users_store: the store a released `acq` opens for this user where
+# nothing names one (`crates/acquisition-store/src/world.rs`,
+# `default_root`). The drivers run the tree's build, a development build
+# whose own default is the mock and a world in the tree (C88, the build
+# decides its world), so a live run names the real provider and this
+# store, each on purpose.
+users_store() {
+    case "$(uname -s)" in
+        Darwin) printf '%s\n' "$HOME/Library/Application Support/com.smallcatlabs.acq/store" ;;
+        Linux) printf '%s\n' "${XDG_DATA_HOME:-$HOME/.local/share}/acq/store" ;;
+        *) printf '%s\n' "$APPDATA\\smallcatlabs\\acq\\data\\store" ;;
+    esac
+}
+
+# name_the_live_world: a live run's provider and world, exported. A store
+# with no real-provider directory is refused before anything starts: the
+# login that makes one is the user's, with the released `acq`.
+name_the_live_world() {
+    export ACQ_PROVIDER=ggg
+    ACQ_STORE_DIR=$(users_store)
+    export ACQ_STORE_DIR
+    if [ ! -d "$ACQ_STORE_DIR/ggg" ]; then
+        echo "refusing: no real-provider store at $ACQ_STORE_DIR — a live run reads the user's own, which a login with the released acq makes" >&2
+        exit 2
+    fi
+}
+
 # refuse_leftovers: isolation knobs left over from other work would
 # silently redirect a run, so a set one refuses it; the knobs the driver
 # sets per daemon are dropped. Before the preflight.

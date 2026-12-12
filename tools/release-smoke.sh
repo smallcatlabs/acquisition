@@ -10,6 +10,14 @@
 #      one, by file, not by spelling — and the version `acq` and
 #      `acq-desktop` report is the one the archive's name carries
 #      (`acquisition-<version>-<target>`, as the packager names it).
+#   2b. The archive is a released build (C88, the build decides its
+#      world): with no provider and no store named, the extracted `acq`
+#      wants the real provider, and on macOS and Linux, under a scratch
+#      home, it looks for its store in that home's data directory. Read
+#      from two verbs that observe only: no daemon is started and
+#      nothing is sent. An archive packed from a build without
+#      `ACQ_RELEASE_BUILD` set at compile time fails here. Not the root
+#      on Windows, whose data directory no variable moves.
 #   3. On macOS and Linux, `acq` symlinked from another directory names
 #      the same `acqd` (the locator canonicalises first). Not on Windows:
 #      a standard user's symlink is an untrusted mount point there
@@ -128,6 +136,23 @@ desktop_version=$(tr -d '\r' <<<"$desktop_version")
 [ "$desktop_version" = "acq-desktop $built" ] \
     || fail "acq-desktop --version says \"$desktop_version\", not the archive's version, $built"
 echo "release-smoke: acq-desktop's version ok ($desktop_version)"
+
+# 2b. A released build's defaults, read by verbs that observe only.
+mkdir "$work/home"
+bare() { (unset ACQ_PROVIDER ACQ_STORE_DIR ACQ_LOG_DIR XDG_DATA_HOME; HOME=$work/home ACQ_NO_SPAWN=1 "$dir/acq$exe" "$@"); }
+wants=$(bare version --json | jq -r .provider | tr -d '\r')
+[ "$wants" = ggg ] || fail "with no provider named the extracted acq wants \"$wants\", not the real provider: the build was not stamped a release (ACQ_RELEASE_BUILD at compile time)"
+looked=$(bare store status --account nobody --json | jq -r .error | tr -d '\r') || true
+case "$looked" in
+    *dev-world*) fail "with no store named the extracted acq looks in a development world: $looked" ;;
+esac
+if [ -z "$windows" ]; then
+    case "$looked" in
+        *"$work/home/"*"(provider ggg)"*) ;;
+        *) fail "with no store named the extracted acq does not look under its user's home, $work/home: $looked" ;;
+    esac
+fi
+echo "release-smoke: a released build's defaults ok (provider ggg${windows:+, root not read on Windows})"
 
 # 3. A symlinked acq resolves the same acqd.
 if [ -z "$windows" ]; then
