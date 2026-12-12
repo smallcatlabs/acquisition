@@ -14,6 +14,7 @@ use crate::daemon::queue::{
     APPLY_MAX_ACTIONS, KINDS, PARAMS_MAX_BYTES, SEGMENT_MAX_BYTES, SUBMITTER_MAX_BYTES,
 };
 use crate::daemon::*;
+use crate::transport::reply;
 use acquisition_store::index::account_path;
 use acquisition_store::jobs::daemon_db_path;
 
@@ -935,6 +936,156 @@ fn c164_a_stash_job_for_a_tab_the_stored_listing_does_not_name_is_refused_and_se
         );
         door.finish().await;
     });
+}
+
+/// C227 (without it, an apply spends a request and a 404 on each tab its
+/// own listing has just dropped): a landing judges the account's waiting
+/// stash fetches. Alice's store lists A, G and map tab M, with M's
+/// substashes S1 and S2, from fetches weeks old. A plan made from it
+/// asks for the listing, A, G, M, S1 and S2, queued together as an
+/// apply's children, which pass no door at submit. GGG now lists A and M
+/// alone, and M's body names S1 alone. The listing lands before any tab
+/// is fetched, and M before its substashes: G and S2 end not found, in
+/// the door's words and saying nothing was sent, and no request for
+/// either is in the journal; A, M and S1 are fetched. Breaker: drop the
+/// landing's judging, and G and S2 are each sent and answered 404.
+#[test]
+fn c227_a_landing_ends_the_waiting_fetches_the_store_no_longer_names_unsent() {
+    let store_dir = TestPath::dir();
+    let mut store = FactsWriter::open(&account_path(&store_dir, "Alice#1234")).unwrap();
+    let tab = |id: &str, kind: &str, index: usize| json!({ "id": id, "name": id, "type": kind, "index": index });
+    let sub = |id: &str| json!({ "id": id, "name": "", "type": "MapStash", "parent": "M", "metadata": { "items": 1 } });
+    let map = |subs: Vec<Value>| json!({ "stash": { "id": "M", "name": "M", "type": "MapStash", "items": [], "children": subs } });
+    let at = acquisition_store::now() - 23 * 86_400;
+    store
+        .record(
+            &Endpoint::Stashes {
+                realm: "pc".into(),
+                league: "Standard".into(),
+            },
+            &json!({ "league": "Standard" }),
+            200,
+            &json!({ "stashes": [ tab("A", "PremiumStash", 0), tab("G", "PremiumStash", 1),
+                                  tab("M", "MapStash", 2) ] }),
+            at,
+        )
+        .unwrap();
+    store
+        .record(
+            &Endpoint::Stash {
+                realm: "pc".into(),
+                league: "Standard".into(),
+                id: "M".into(),
+                sub: None,
+            },
+            &json!({ "league": "Standard", "id": "M" }),
+            200,
+            &map(vec![sub("S1"), sub("S2")]),
+            at,
+        )
+        .unwrap();
+    drop(store);
+    let listing = json!({ "stashes": [ tab("A", "PremiumStash", 0), tab("M", "MapStash", 1) ] });
+    let fresh_map = map(vec![sub("S1")]);
+    let server = Server::own(move |request: mockggg::HttpRequest| {
+        let list = request.path == "/stash/Standard";
+        let headers = format!(
+            "X-Rate-Limit-Policy: c227-{}\r\nX-Rate-Limit-Rules: Account\r\n\
+X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n",
+            if list { "list" } else { "tab" }
+        );
+        let body = match request.path.as_str() {
+            "/stash/Standard" => Some(listing.to_string()),
+            "/stash/Standard/A" => Some(
+                json!({ "stash": { "id": "A", "name": "A", "type": "PremiumStash", "items": [] } })
+                    .to_string(),
+            ),
+            "/stash/Standard/M" => Some(fresh_map.to_string()),
+            "/stash/Standard/M/S1" => Some(
+                json!({ "stash": { "id": "S1", "name": "", "type": "MapStash", "parent": "M", "items": [] } })
+                    .to_string(),
+            ),
+            _ => None,
+        };
+        let answer = match body {
+            _ if request.method == "HEAD" => reply("204 No Content", &headers, ""),
+            Some(body) => reply("200 OK", &headers, &body),
+            None => reply(
+                "404 Not Found",
+                &headers,
+                r#"{"error":{"code":1,"message":"Resource not found"}}"#,
+            ),
+        };
+        async move { answer }
+    });
+    let clock = Arc::new(ParkingClock::new());
+    let sessions = live_sessions(&clock);
+    Door::open(server, clock, Arc::new(RecordingCredentialStore::default()))
+        .sessions(sessions)
+        .store_dir(store_dir.to_path_buf())
+        .run(|mut door| async move {
+            let stash = |id: &str, sub: Option<&str>| {
+                let mut params = json!({ "league": "Standard", "id": id });
+                if let Some(sub) = sub {
+                    params["sub"] = json!(sub);
+                }
+                json!({ "kind": "stash", "params": params })
+            };
+            let plan = json!({ "jobs": [
+                { "kind": "stashes", "params": { "league": "Standard" } },
+                stash("A", None), stash("G", None), stash("M", None),
+                stash("M", Some("S1")), stash("M", Some("S2")),
+            ] });
+            let apply = submit_of("apply", plan, 0, "client", Some(ALICE_ID));
+            let parent = submitted(door.request(apply).await, "the apply");
+            door.await_terminal(parent).await;
+            // the children, in the plan's order, after their parent
+            let child = |n: u64| parent + n;
+            for (id, quoted, again) in [
+                (
+                    child(3),
+                    r#""G""#,
+                    "a stashes job for pc \"Standard\" fetches the listing again",
+                ),
+                (
+                    child(6),
+                    r#""S2""#,
+                    "a stash job for tab \"M\" fetches its substashes again",
+                ),
+            ] {
+                let (job, outcome) = door.await_terminal(id).await;
+                assert_eq!(job.state, JobState::Failed, "{outcome:?}");
+                let Outcome::Failure { error, kind, .. } = outcome else {
+                    panic!("job {id} failed")
+                };
+                assert_eq!(kind, Some(FailureKind::NotFound), "{error}");
+                for words in ["not sent: ", quoted, again] {
+                    assert!(error.contains(words), "{words:?} in {error:?}");
+                }
+            }
+            for id in [child(1), child(2), child(4), child(5)] {
+                let (job, outcome) = door.await_terminal(id).await;
+                assert_eq!(job.state, JobState::Done, "job {id}: {outcome:?}");
+            }
+            let paths: Vec<String> = door
+                .journal()
+                .iter()
+                .filter_map(|send| send["path"].as_str().map(str::to_string))
+                .collect();
+            for unsent in ["/G", "/S2"] {
+                assert!(
+                    paths.iter().all(|path| !path.ends_with(unsent)),
+                    "{unsent} was sent: {paths:?}"
+                );
+            }
+            for sent in ["/Standard", "/Standard/A", "/Standard/M", "/M/S1"] {
+                assert!(
+                    paths.iter().any(|path| path.ends_with(sent)),
+                    "{sent} was not sent: {paths:?}"
+                );
+            }
+            door.finish().await;
+        });
 }
 
 /// C164: a substash's refusal names the fetch that makes the retry pass.

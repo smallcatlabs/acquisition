@@ -143,6 +143,14 @@ pub(super) enum Ready {
     Failed(Outcome),
 }
 
+/// Why a stash job is not one the stored listing lets through (C164).
+enum Unlisted {
+    /// The store could not be read, or whether it is there not told.
+    Unread(String),
+    /// The stored listing, or its parent's stored rows, do not name it.
+    Unnamed(String),
+}
+
 impl Daemon {
     /// Apply one change to the account index, reporting failure to the
     /// caller. The one writer of the index: it requires the credentials
@@ -248,6 +256,7 @@ impl Daemon {
                         None => String::new(),
                     }
                 ));
+                self.end_unlisted(Some(account), &endpoint);
                 Ok(())
             }
             Err(e) => match e.downcast_ref::<acquisition_store::MalformedBody>() {
@@ -316,7 +325,21 @@ impl Daemon {
         params: &Value,
         account: Option<&str>,
     ) -> Result<(), Refusal> {
-        let refused = |message: String| Refusal::new(ErrorKind::Refused, message);
+        self.judge_stored(kind, params, account).map_err(
+            |(Unlisted::Unread(words) | Unlisted::Unnamed(words))| {
+                Refusal::new(ErrorKind::Refused, words)
+            },
+        )
+    }
+
+    /// C164's judging ([`Self::admit_listed`]), telling a tab the store
+    /// does not name from a store that could not be read.
+    fn judge_stored(
+        &self,
+        kind: &str,
+        params: &Value,
+        account: Option<&str>,
+    ) -> Result<(), Unlisted> {
         let (Some(dir), Some(account)) = (&self.store_dir, account) else {
             return Ok(());
         };
@@ -335,7 +358,7 @@ impl Daemon {
         // quotes (C127)
         let quoted = describe_str(&league);
         let unread = |fault: String| {
-            refused(format!(
+            Unlisted::Unread(format!(
                 "the stash listing stored for {realm} {quoted} could not be read to judge this tab: {fault}"
             ))
         };
@@ -368,7 +391,68 @@ impl Daemon {
             sub.as_deref(),
             acquisition_store::now(),
         )
-        .map_err(refused)
+        .map_err(Unlisted::Unnamed)
+    }
+
+    /// C227 — a landing's judging: `landed`, a listing or a tab's fetch,
+    /// has just been recorded for `account`, and each of the account's
+    /// waiting stash jobs it could have changed the answer for (a
+    /// listing: those of its realm and league; a tab: its substashes')
+    /// is judged as at the door (C164). One the store no longer names
+    /// ends not found, unsent. Called with no lock held: the store is
+    /// read first, and the job is ended under `shared` only if it is
+    /// waiting still, its row not written running (C225), so one whose
+    /// request has started goes to its answer. A store that cannot be
+    /// read ends nothing.
+    fn end_unlisted(&self, account: Option<&str>, landed: &Endpoint) {
+        let (realm, league, parent) = match landed {
+            Endpoint::Stashes { realm, league } => (realm, league, None),
+            Endpoint::Stash {
+                realm,
+                league,
+                id,
+                sub: None,
+            } => (realm, league, Some(id)),
+            _ => return,
+        };
+        let touched = |info: &JobInfo| {
+            info.state == JobState::Waiting
+                && info.account.as_deref() == account
+                && matches!(
+                    Endpoint::from_job(&info.kind, &info.params),
+                    Some(Endpoint::Stash { realm: r, league: l, id, sub })
+                        if r == *realm && l == *league
+                            && parent.is_none_or(|parent| *parent == id && sub.is_some())
+                )
+        };
+        let waiting: Vec<(JobId, Value)> = {
+            let s = self.shared.lock().unwrap();
+            s.jobs
+                .values()
+                .map(Entry::info)
+                .filter(|info| touched(info))
+                .map(|info| (info.id, info.params.clone()))
+                .collect()
+        };
+        for (id, params) in waiting {
+            let Err(Unlisted::Unnamed(words)) = self.judge_stored("stash", &params, account) else {
+                continue;
+            };
+            let words = format!("not sent: {words}");
+            let ended = {
+                let mut s = self.shared.lock().unwrap();
+                let waits = |e: &Entry| e.info().state == JobState::Waiting;
+                s.jobs
+                    .get(&id)
+                    .is_some_and(waits)
+                    .then(|| self.end(&mut s, id, Outcome::failure(FailureKind::NotFound, &words)))
+                    .flatten()
+            };
+            if let Some(ended) = ended {
+                self.note_error(&format!("job {id} (stash): {words}"));
+                self.after_end(ended);
+            }
+        }
     }
 
     /// C226 — the access token of `account`'s session as a send would
