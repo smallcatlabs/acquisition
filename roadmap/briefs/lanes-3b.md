@@ -2,8 +2,8 @@
 
 Builds the rest of #544: rule 6 of `lanes-design.md`, in the shape
 the owner ruled on #550 (bind a job to its send at the step). C226
-states it, `Unbuilt`. The plan is #544's comment "The plan for 3b";
-the reasons are `roadmap/reviews/lanes-3a-fixes-fcf5730a6.md`.
+states it, `Unbuilt`; the reasons are
+`roadmap/reviews/lanes-3a-fixes-fcf5730a6.md`.
 Threat model: `lanes-2a.md`'s.
 
 ## Goal
@@ -22,7 +22,7 @@ its job waiting, and a 401 clears only the token it was sent with.
   waiting); C26 (a 429's re-queue); C133 (the one exit); C134 (a
   fault's marker); C148 (landings); C160 (timers through the clock).
 - `lanes-3a.md` and its close, `git log --grep='^Step: lanes-3a'`.
-- CI: `gh run list --branch main --commit 61990cbcb1e8`, both gates.
+- CI: `gh run list --branch main --commit 61990cbcb34c37534d4b71564eddf12a7e8b9261`.
 
 ## Decisions
 
@@ -32,10 +32,18 @@ its job waiting, and a 401 clears only the token it was sent with.
    that order under the limiter's lock. It takes the request and the
    token already read and answers go, busy, wait or halted. `start`
    stays for a refresh and a login as the loop over `step`, its turn
-   a plain `Fn() -> bool`. Nothing in the step's order changes.
+   a plain `Fn() -> bool`. Nothing in the step's order changes, but
+   one answer: while a closure's trial is out the ladder answers
+   that, not a second's wait (`ASK_AGAIN`), and the step answers
+   busy, woken by `freed` at the trial's end.
 2. **`Started` owns what it borrows**: the choke point by `Arc`
-   (`Daemon.choke` becomes one), its route, its token. It moves into
-   the task that carries it and is made only by `step`.
+   (`Daemon.choke` becomes one), its route, its token, and is made
+   only by `step`. **A pass ends at its first go**: the dispatcher
+   drops its locks, calls the transport and polls that send once
+   itself, then spawns the task with the polled send and passes
+   again. No await, spawn or I/O stands between a handoff and the
+   transport's first poll (invariant 1; the spacing allows no second
+   go in one pass anyway).
 3. **`Daemon::pass` replaces `pick_runnable`.** Under `shared`, then
    one limiter guard for the whole pass: walk `queue_order()`; read
    each job's lane from that guard; skip a lane a job with a task is
@@ -48,7 +56,9 @@ its job waiting, and a 401 clears only the token it was sent with.
    - otherwise `step`: go writes the row running (`begin_in`) and
      spawns the job's task holding the `Started`; busy or wait
      skips the lane; a halt ends the pass for jobs that send.
-   The lock order stays `shared`, then the limiter.
+   The lock order stays `shared`, then the limiter. Each job's work
+   in the pass runs under `RUNNING_JOB.sync_scope`, so a panic there
+   writes C134's marker as one in its task does.
 4. **A route's opening HEAD keeps its job.** Where the step hands
    off a HEAD, no row is written and the job stays waiting, with a
    task that carries the HEAD: a block or a 401 on it fails that job
@@ -62,16 +72,18 @@ its job waiting, and a 401 clears only the token it was sent with.
    `api_get` is one call with no loop.
 7. **The margin is the deadline.** `REFRESH_MARGIN` goes;
    `valid_access_token` and the pass ask one function whether a
-   token outlives `REQUEST_TIMEOUT`. A token granted with no more
-   life than that is used for the send that asked, once, and the
-   log says so: never a loop. The mock's token lives 600 s.
+   token outlives `REQUEST_TIMEOUT`. A refresh that grants a token
+   with no more life than that fails the job that asked, in words
+   that give the life granted and the deadline: no allowance, no
+   state, no loop. The mock's token lives 600 s.
 8. **What goes**: `Turn`, `Entered`, `Unrecorded`, `JobTurn`,
    `JobEntered`, `ALWAYS` as a trait object; `Exec::TurnedAway` and
    `ApiError::Halted` where no task waits; `Bearer::token`,
    `SessionBearer.expected`, its log line and its exclusion in
    `.cargo/mutants.toml` (with the breaker case that reads it);
    `SendError::StaleBearer` and the retry in `api_get`; `HALT_POLL`
-   for a job; `ChokePoint::serial_key`; the id check in the pick.
+   for a job; the dispatcher's use of `serial_key` (the quote keeps
+   `ChokePoint::serial_key` until #549); the id check in the pick.
 9. **What stays**: `admit`, the ladder, `hand_off`,
    `record_completed` and their order; the refresh's single flight
    and its landing; `reject_access_token`'s compare, which is the
@@ -93,7 +105,9 @@ its job waiting, and a 401 clears only the token it was sent with.
   limiter (`refresh.rs`, `finish_refresh`); every borrow in
   `Started` and `carry`; what reads the mock's 60 s
   (`git grep -n 'ACCESS_TOKEN_TTL\|expires_in' -- crates`).
-- Callers: `git grep -nE 'Turn|Entered|ALWAYS|StaleBearer|serial_key|pick_runnable|REFRESH_MARGIN|execute_inner|TurnedAway|HALT_POLL' -- crates`.
+- Callers, to read: `git grep -nwE 'Turn|Entered|ALWAYS|StaleBearer|serial_key|pick_runnable|REFRESH_MARGIN|execute_inner|TurnedAway|HALT_POLL|ASK_AGAIN' -- crates/acquisition-daemon/src`
+  (`server.rs`'s own `Turn` is another thing and stays).
+- Retirement, to print nothing at the close: `git grep -nE 'dyn Turn|trait (Turn|Entered)|JobTurn|JobEntered|Unrecorded|fn token\(|expected:|StaleBearer|TurnedAway|REFRESH_MARGIN|HALT_POLL' -- crates/acquisition-daemon/src`.
 - Tests that read a waiting job's task, the log's "turned away" or
   a second GET after a 401:
   `git grep -nE 'turned away|active_jobs|picked_fixture|twice; giving up|carries the token' -- crates`.
@@ -103,14 +117,18 @@ its job waiting, and a 401 clears only the token it was sent with.
 ## Done when
 
 - C226 loses `Unbuilt`, pinned by `c226_` tests; the registry reads
-  as decision 10 says; the callers' grep prints nothing in
-  production code for what decision 8 removes.
+  as decision 10 says; the
+  retirement grep prints nothing.
 - At the door: a job whose token has 60 s of life or less sends its
   account's refresh before its GET and reads waiting through it; a
   token that expires while its job waits out a full window costs no
-  401, the journal `POST` then `GET`; a token granted with 60 s or
-  less is used once and the log says so, with one `POST` in the
-  journal.
+  401, the journal `POST` then `GET`; a refresh granting 60 s or
+  less fails its job in decision 7's words, one `POST` in the
+  journal and no GET.
+- Through the dispatcher, a transport whose send is slow to be
+  polled: the next lane's send reaches the transport 200 ms after
+  the first reached it, not after its journal `start` alone.
+- A panic in a job's work in the pass leaves the marker naming it.
 - A 401 clears the token it was sent with and fails its job, and a
   token a refresh installed meanwhile stands; the journal holds no
   second GET for that job.
@@ -120,9 +138,9 @@ its job waiting, and a 401 clears only the token it was sent with.
 - A pass with a report landing between two of its reads is not
   writable: the lanes are read from one guard, and a test reads the
   pick twice over a renamed lane as 3a's does.
-- A waiting job costs no wake: with one job behind a 60 s window
-  and nothing else, the clock's sleepers are one, and no log line
-  is written until it sends.
+- A waiting job costs no wake: with one job behind a 60 s window,
+  and with one behind another lane's held trial, the clock's
+  sleepers are at most one and no log line is written till it sends.
 - Each regenerated golden's diff is read; the commit says which.
 - The gate is green; `tools/arch-check-breakers.sh` passes.
 
