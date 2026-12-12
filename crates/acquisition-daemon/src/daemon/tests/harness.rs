@@ -868,7 +868,7 @@ pub(super) fn closure_ms(asked: u64) -> u64 {
 ///   one daemon lifetime a send is a HEAD exactly when its route, its
 ///   endpoint key with the account, is unopened then: not excused (the
 ///   token endpoint, `TOKEN_ROUTE`, or one the daemon declares,
-///   `Daemon::NO_PROBE_ROUTES`, C32: [`probe_exempt`]; the route's name
+///   `Daemon::NO_HEAD_ROUTES`, C32: [`head_exempt`]; the route's name
 ///   is the part of its endpoint key before `@`, as the client harness's
 ///   rule reads it), and no HEAD of it this lifetime answered but by a
 ///   block or a 401. A route's sends share one lane at a time, so each
@@ -894,7 +894,7 @@ fn assert_wire_contract(sends: &[Value]) {
         let pid = send["pid"].as_u64().unwrap();
         let route = send["route"].as_str().unwrap().to_string();
         let method = send["method"].as_str().unwrap();
-        let unopened = !probe_exempt(&route) && !opened.contains(&(pid, route.clone()));
+        let unopened = !head_exempt(&route) && !opened.contains(&(pid, route.clone()));
         assert_eq!(
             method == "HEAD",
             unopened,
@@ -920,9 +920,9 @@ pub(super) const SPACING_MS: u64 = crate::ratelimit::SPACING.as_millis() as u64;
 /// token endpoint and the routes the daemon declares, read from the
 /// daemon's own constants, the one set (the copies outside the daemon
 /// crate are held equal to it by check 11 of `tools/arch-check.sh`).
-fn probe_exempt(route: &str) -> bool {
+fn head_exempt(route: &str) -> bool {
     let name = crate::ratelimit::split_endpoint_key(route).0;
-    name == crate::ratelimit::TOKEN_ROUTE || Daemon::NO_PROBE_ROUTES.contains(&name)
+    name == crate::ratelimit::TOKEN_ROUTE || Daemon::NO_HEAD_ROUTES.contains(&name)
 }
 
 /// The pacing invariant's safety half, on every journal a harness daemon

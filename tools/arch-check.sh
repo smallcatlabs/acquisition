@@ -57,7 +57,7 @@
 #  11. The routes whose first send carries no probe are one set (C159):
 #      each copy outside the daemon crate (the client harness's journal
 #      oracle, the two live-run verifiers) holds the set the daemon's
-#      `NO_PROBE_ROUTES` and `TOKEN_ROUTE` compose.
+#      `NO_HEAD_ROUTES` and `TOKEN_ROUTE` compose.
 #
 #  12. Every tokio timer in the daemon sleeps through its clock (C160):
 #      under `crates/acquisition-daemon/src`, outside `tests/` and
@@ -843,7 +843,7 @@ printf '%s\n' "$blocking"
 
 # ---- 11. the routes whose first send carries no probe, held in one set ----
 # C159: the routes whose first send in a lifetime carries no probe are the
-# daemon's declaration (`NO_PROBE_ROUTES`, `daemon/routes.rs`) and the
+# daemon's declaration (`NO_HEAD_ROUTES`, `daemon/routes.rs`) and the
 # token endpoint (`TOKEN_ROUTE`, `ratelimit/limiter.rs`); the daemon
 # harness's wire oracle reads the two constants. Three copies of the set
 # live where the daemon crate cannot be linked or read: the client
@@ -933,9 +933,9 @@ def python_set(path, what):
 ROUTES = "crates/acquisition-daemon/src/daemon/routes.rs"
 LIMITER = "crates/acquisition-daemon/src/ratelimit/limiter.rs"
 CLIENT = "crates/acquisition-client/tests/harness/mod.rs"
-declared = once(ROUTES, r"const NO_PROBE_ROUTES: &'static \[&'static str\] = &\[([^\]]*)\];", "NO_PROBE_ROUTES")
+declared = once(ROUTES, r"const NO_HEAD_ROUTES: &'static \[&'static str\] = &\[([^\]]*)\];", "NO_HEAD_ROUTES")
 token = once(LIMITER, r'^pub const TOKEN_ROUTE: &str = "([^"\\]*)";', "TOKEN_ROUTE")
-declared = None if declared is None else rust_strings(ROUTES, "NO_PROBE_ROUTES", declared, ",")
+declared = None if declared is None else rust_strings(ROUTES, "NO_HEAD_ROUTES", declared, ",")
 if declared is None or token is None:
     print("\n".join(bad)); sys.exit(1)
 daemon = declared | {token}
@@ -948,10 +948,10 @@ copies = [
 ]
 for path, what, copy in copies:
     if copy is not None and copy != daemon:
-        bad.append(f"EXEMPT  {path}: {what} is {sorted(copy)}, the daemon's set is {sorted(daemon)} (NO_PROBE_ROUTES with TOKEN_ROUTE): a copy of the routes whose first send carries no probe holds the daemon's set (C159)")
+        bad.append(f"EXEMPT  {path}: {what} is {sorted(copy)}, the daemon's set is {sorted(daemon)} (NO_HEAD_ROUTES with TOKEN_ROUTE): a copy of the routes whose first send carries no probe holds the daemon's set (C159)")
 if bad:
     print("\n".join(bad)); sys.exit(1)
-print(f"ok      {'exempt':<13} {len(copies)} copies of the routes whose first send carries no probe, each read whole, equal the daemon's {sorted(daemon)}, NO_PROBE_ROUTES with TOKEN_ROUTE (C159)")
+print(f"ok      {'exempt':<13} {len(copies)} copies of the routes whose first send carries no probe, each read whole, equal the daemon's {sorted(daemon)}, NO_HEAD_ROUTES with TOKEN_ROUTE (C159)")
 PY
 ); then fail=1; fi
 printf '%s\n' "$exempt"

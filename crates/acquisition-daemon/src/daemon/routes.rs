@@ -9,7 +9,7 @@
 //!   in two declarations here and one acceptance in the limiter.
 //!   `declare_route_knowledge` declares `/profile` policyless (N38), and
 //!   declares excused from a route's opening HEAD (C223) the routes
-//!   `NO_PROBE_ROUTES` names, `/profile` and `/account/leagues` (N39). A
+//!   `NO_HEAD_ROUTES` names, `/profile` and `/account/leagues` (N39). A
 //!   route declared policyless accepts a 2xx with **no** rate-limit header
 //!   (a partial set is still a failure; a policy that later appears is
 //!   learned strictly), becomes `EndpointState::Policyless`
@@ -127,7 +127,7 @@ impl Daemon {
 
     /// Per-route knowledge about GGG that headers cannot teach, in two
     /// declarations, both given to the choke point here: the policyless
-    /// route, and in `NO_PROBE_ROUTES` the routes excused from a route's
+    /// route, and in `NO_HEAD_ROUTES` the routes excused from a route's
     /// opening HEAD (C223):
     /// - `/profile`: HEAD is answered 403, and GET answers 200 with no
     ///   `X-Rate-Limit-*` headers at all — excused, declared policyless.
@@ -142,7 +142,7 @@ impl Daemon {
         for route in Self::POLICYLESS_ROUTES {
             choke.declare_policyless(route);
         }
-        for route in Self::NO_PROBE_ROUTES {
+        for route in Self::NO_HEAD_ROUTES {
             choke.declare_excused(route);
         }
     }
@@ -152,7 +152,7 @@ impl Daemon {
 
     /// Routes excused from a route's opening HEAD (C223; see
     /// `declare_route_knowledge`).
-    pub(super) const NO_PROBE_ROUTES: &'static [&'static str] = &["profile", "league"];
+    pub(super) const NO_HEAD_ROUTES: &'static [&'static str] = &["profile", "league"];
 
     /// Whether a job of `kind`, routed or not, may send, and so is held
     /// by a halt (C25): every routed job, and the kind with no route of

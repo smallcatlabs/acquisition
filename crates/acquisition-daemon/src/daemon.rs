@@ -102,7 +102,7 @@
 //!   `username` and the index alone.
 //! - **Per-endpoint HEADs** (N24, N38, N39): the free HEAD is per
 //!   endpoint, not an API property — `HEAD /account/leagues` is counted
-//!   and `HEAD /profile` is 403, so both routes are in `NO_PROBE_ROUTES`
+//!   and `HEAD /profile` is 403, so both routes are in `NO_HEAD_ROUTES`
 //!   (`daemon/routes.rs`, C32), excused from a route's opening HEAD
 //!   (C223) and taught by their first GET; pacing was never wrong
 //!   (headers are post-increment and trusted), a HEAD there is just a

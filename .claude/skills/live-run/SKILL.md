@@ -52,7 +52,7 @@ run is one row in `RUN-LEDGER.md`, its evidence under gitignored
 - **A failed HEAD leaves only headers.** A HEAD has no body, so its
   non-2xx is classified from its response headers, which the journal
   carries. Routes known not to accept HEAD are sent none
-  (`NO_PROBE_ROUTES` in `daemon/routes.rs`) and are taught by their
+  (`NO_HEAD_ROUTES` in `daemon/routes.rs`) and are taught by their
   first GET (C32).
 - **A soak derives its ceiling from cadence times intended duration**
   (200 sends at one per 10 min is 33 h), and from the run's own
@@ -70,7 +70,7 @@ is observed): a daemon that has already contacted a route sends it
 no HEAD for the new league, while a fresh daemon sends the stash
 and character routes a HEAD on their first use, and its ceiling
 counts those HEADs. The league and profile routes are sent none
-(`NO_PROBE_ROUTES` in `daemon/routes.rs`), so `acq leagues` costs one
+(`NO_HEAD_ROUTES` in `daemon/routes.rs`), so `acq leagues` costs one
 GET, and a token refresh if the access token has expired, and no HEAD.
 Run it first, under a ceiling of that count, and check the name it
 lists before any policy names it: a policy naming a league the list
