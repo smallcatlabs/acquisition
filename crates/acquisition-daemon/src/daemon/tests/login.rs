@@ -1675,6 +1675,8 @@ fn c144_restore_reads_through_the_credential_store_and_reports_a_failed_load() {
         log.contains("keyring read for alice failed: keychain locked"),
         "{log}"
     );
+    // A failure dropped would read as a missing entry, the keyring healthy.
+    assert!(!log.contains("has no entry"), "{log}");
 }
 
 /// A login of `user` staged to the point its profile's uuid lands: the

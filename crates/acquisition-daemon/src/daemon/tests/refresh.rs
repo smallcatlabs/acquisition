@@ -1319,39 +1319,6 @@ async fn c144_a_logout_where_a_refresh_releases_the_lock_keeps_its_mark() {
     finish_harness(None, &log_path);
 }
 
-/// C144 (every load result reaches the words): the index lists B
-/// persisted, and the keyring refuses the read under its id. The start
-/// reports the failure, and the keyring status follows it: a failure
-/// dropped would have the start log that the keyring had no entry and
-/// call the keyring healthy. A component test: `restore_sessions` as a
-/// function.
-#[test]
-fn c144_restore_reports_a_failed_load() {
-    let temp = tempfile::tempdir().unwrap();
-    let dir = temp.path().to_path_buf();
-    Index::load(&dir)
-        .unwrap()
-        .record_login("B#2", "u-1", true, 1)
-        .unwrap();
-    let store = RecordingCredentialStore::default();
-    store
-        .fail_load_under
-        .lock()
-        .unwrap()
-        .insert("u-1".into(), "access denied".into());
-    let mut log = Vec::new();
-    let sessions =
-        start::restore_sessions(&store, "acq-mock", &dir, None, SystemTime::now(), &mut log);
-    assert!(sessions.by_id.is_empty());
-    assert_eq!(sessions.keyring, "unavailable: access denied");
-    let log = log.join("\n");
-    assert!(
-        log.contains("keyring read for B#2 failed: access denied"),
-        "{log}"
-    );
-    assert!(!log.contains("has no entry"), "{log}");
-}
-
 // ---- C135: the saved access token's lifetime -----------------------------
 
 /// The unix seconds of a wall-clock time, as the keyring entry holds it.
