@@ -5229,8 +5229,9 @@ fn until_done(web: &WebUi) -> harness::Reply {
 /// failure by kind and its failed child a link to that child's own
 /// result; that child opened, its refused token said in the page's words
 /// and never the daemon's sentence, which names a command; the league
-/// the URL names linked. The JSON is the `jobs` document whatever the
-/// URL opens.
+/// the URL names linked. A row of a kind the page does not name, as an
+/// earlier build's may be, lists and opens by its kind alone. The JSON is
+/// the `jobs` document whatever the URL opens.
 #[test]
 fn the_jobs_page_opens_a_job_the_list_leaves_out_by_its_url() {
     use acquisition_store::jobs::{JobDb, JobRow, daemon_db_path};
@@ -5303,6 +5304,8 @@ fn the_jobs_page_opens_a_job_the_list_leaves_out_by_its_url() {
             account: Some("u-bob".into()),
             ..row(23, "stash", "waiting", None, tab("gems"))
         },
+        // a kind the page does not name, with params it does not read
+        row(24, "no-such-kind", "waiting", None, json!({ "route": "x" })),
         // what was fetched and could not be recorded, kept with the result
         finished(
             row(30, "stash", "failed", None, tab("cur1")),
@@ -5335,12 +5338,13 @@ fn the_jobs_page_opens_a_job_the_list_leaves_out_by_its_url() {
         &queue,
         &[
             "No daemon is running. The queue on record",
-            "4 jobs, 3 waiting, 1 running when the daemon stopped",
+            "5 jobs, 4 waiting, 1 running when the daemon stopped",
             "The next job submitted starts a daemon, which resumes them",
             "<td>\u{21b3} Tab uniq in Standard</td><td>waiting</td>",
             // a job of an account the page does not serve says whose it
             // is
             "<td>Tab gems in Standard, for u-bob</td><td>waiting</td>",
+            "<td>no-such-kind</td><td>waiting</td>",
         ],
     );
     assert!(
@@ -5370,6 +5374,12 @@ fn the_jobs_page_opens_a_job_the_list_leaves_out_by_its_url() {
             "Signing in again is a person",
             "\">Back to the stash tabs</a></p>",
         ],
+    );
+    let unnamed = web.get("jobs?job=24");
+    pages.page(
+        "GET jobs?job=24 <a kind the page does not name>",
+        &unnamed,
+        &["id=\"j-24\"><td>no-such-kind</td><td>waiting</td>"],
     );
     // a result's offer of itself is the page shown, and none
     let kept = web.get("jobs?job=30");
