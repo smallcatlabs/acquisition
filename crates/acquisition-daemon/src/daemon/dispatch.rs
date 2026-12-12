@@ -442,7 +442,7 @@ impl Daemon {
             }
             Task::Refresh => self.refresh_for(id).await,
             Task::Judge => {
-                self.end_if_unnamed(id);
+                self.judge_listed_job(id);
                 None
             }
             // C223: a block or a 401 on its route's opening HEAD fails

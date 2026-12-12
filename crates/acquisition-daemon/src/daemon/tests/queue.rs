@@ -942,18 +942,20 @@ fn c164_a_stash_job_for_a_tab_the_stored_listing_does_not_name_is_refused_and_se
 /// own listing has just dropped): a landing judges the account's waiting
 /// stash fetches. Alice's store lists A, G and map tab M, with M's
 /// substashes S1 and S2, from fetches weeks old. A plan made from it
-/// asks for the listing, A, G, M, S1 and S2, queued together as an
+/// asks for the listing, G, A, M, S1 and S2, queued together as an
 /// apply's children, which pass no door at submit. GGG now lists A and M
-/// alone, and M's body names S1 alone. The listing lands before any tab
-/// is fetched, and M before its substashes: G and S2 end not found, in
-/// the door's words and saying nothing was sent, and no request for
-/// either is in the journal; A, M and S1 are fetched. Then the plan's
-/// fetch of G applied again, with no listing ahead of it: the store no
-/// longer names G, and the fetch ends the same way before any pass
-/// takes it for its send, A beside it fetched. Breaker: drop the
-/// landing's judging, and G and S2 are each sent and answered 404; let
-/// the pass take a stash job the store was not asked about, and the
-/// second G is.
+/// alone, and M's body names S1 alone. G is its lane's first job, so the
+/// store is asked about it while it still names G, and G then waits out
+/// the spacing behind the listing's requests: the listing lands on a
+/// fetch already judged and waiting. M lands before its substashes are
+/// asked about. G and S2 end not found, in the door's words and saying
+/// nothing was sent, and no request for either is in the journal; A, M
+/// and S1 are fetched. Then the plan's fetch of G applied again, with no
+/// listing ahead of it: the store no longer names G, and the fetch ends
+/// the same way, A beside it fetched. Breaker: let a landing leave the
+/// waiting fetches judged, and G is sent and answered 404; let the pass
+/// take a stash job the store was not asked about, and S2 and the
+/// second G are.
 #[test]
 fn c227_a_landing_ends_the_waiting_fetches_the_store_no_longer_names_unsent() {
     let store_dir = TestPath::dir();
@@ -1038,7 +1040,7 @@ X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n",
             };
             let plan = json!({ "jobs": [
                 { "kind": "stashes", "params": { "league": "Standard" } },
-                stash("A", None), stash("G", None), stash("M", None),
+                stash("G", None), stash("A", None), stash("M", None),
                 stash("M", Some("S1")), stash("M", Some("S2")),
             ] });
             let apply = submit_of("apply", plan, 0, "client", Some(ALICE_ID));
@@ -1048,7 +1050,7 @@ X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n",
             let child = |n: u64| parent + n;
             for (id, quoted, again) in [
                 (
-                    child(3),
+                    child(2),
                     r#""G""#,
                     "a stashes job for pc \"Standard\" fetches the listing again",
                 ),
@@ -1079,7 +1081,7 @@ X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n",
                     if error.contains("not sent: ") && error.contains(r#""G""#)),
                 "{outcome:?}"
             );
-            for id in [child(1), child(2), child(4), child(5), second + 2] {
+            for id in [child(1), child(3), child(4), child(5), second + 2] {
                 let (job, outcome) = door.await_terminal(id).await;
                 assert_eq!(job.state, JobState::Done, "job {id}: {outcome:?}");
             }
@@ -1100,6 +1102,100 @@ X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n",
                     "{sent} was not sent: {paths:?}"
                 );
             }
+            door.finish().await;
+        });
+}
+
+/// C227 at a 429's retry: a fetch that was judged, sent and answered a
+/// recoverable 429 is asked about again before it is sent again. Alice's
+/// store names G, and her fetch of it is answered 429. While that
+/// request is out the store comes to name A alone, written by the
+/// fixture as it answers: what a landing that passed the running fetch
+/// over leaves. The
+/// retry ends not found, in the door's words, and the journal holds the
+/// one GET for G that was answered 429. Breaker: leave a re-queued fetch
+/// judged, and G is sent again and answered 404.
+#[test]
+fn c227_a_fetch_put_back_by_a_429_is_judged_again_before_its_retry() {
+    let store_dir = TestPath::dir();
+    let path = account_path(&store_dir, "Alice#1234");
+    let listing = Endpoint::Stashes {
+        realm: "pc".into(),
+        league: "Standard".into(),
+    };
+    let tabs = |ids: &[&str]| {
+        let tabs: Vec<Value> = ids
+            .iter()
+            .enumerate()
+            .map(|(index, id)| json!({ "id": id, "name": id, "type": "PremiumStash", "index": index }))
+            .collect();
+        json!({ "stashes": tabs })
+    };
+    let at = acquisition_store::now() - 3600;
+    FactsWriter::open(&path)
+        .unwrap()
+        .record(
+            &listing,
+            &json!({ "league": "Standard" }),
+            200,
+            &tabs(&["A", "G"]),
+            at,
+        )
+        .unwrap();
+    let headers = "X-Rate-Limit-Policy: c227-tab\r\nX-Rate-Limit-Rules: Account\r\n\
+X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n";
+    let limited = format!("{headers}Retry-After: 0\r\n");
+    let gets = Arc::new(AtomicUsize::new(0));
+    let server = {
+        let (gets, path, listing) = (gets.clone(), path.clone(), listing.clone());
+        let fresh = tabs(&["A"]);
+        Server::own(move |request: mockggg::HttpRequest| {
+            let answer = if request.method == "HEAD" {
+                reply("204 No Content", headers, "")
+            } else if gets.fetch_add(1, Ordering::SeqCst) == 0 {
+                FactsWriter::open(&path)
+                    .unwrap()
+                    .record(
+                        &listing,
+                        &json!({ "league": "Standard" }),
+                        200,
+                        &fresh,
+                        at + 60,
+                    )
+                    .unwrap();
+                reply("429 Too Many Requests", &limited, "{}")
+            } else {
+                reply(
+                    "404 Not Found",
+                    headers,
+                    r#"{"error":{"code":1,"message":"Resource not found"}}"#,
+                )
+            };
+            async move { answer }
+        })
+    };
+    let clock = Arc::new(ParkingClock::new());
+    let sessions = live_sessions(&clock);
+    Door::open(server, clock, Arc::new(RecordingCredentialStore::default()))
+        .sessions(sessions)
+        .store_dir(store_dir.to_path_buf())
+        .run(move |mut door| async move {
+            let fetch = submit_of(
+                "stash",
+                json!({ "league": "Standard", "id": "G" }),
+                0,
+                "client",
+                Some(ALICE_ID),
+            );
+            let id = submitted(door.request(fetch).await, "the fetch of G");
+            let (job, outcome) = door.await_terminal(id).await;
+            assert_eq!(job.state, JobState::Failed, "{outcome:?}");
+            assert!(
+                matches!(&outcome, Outcome::Failure { error, kind: Some(FailureKind::NotFound), .. }
+                    if error.contains("not sent: ") && error.contains(r#""G""#)),
+                "{outcome:?}"
+            );
+            assert_eq!(gets.load(Ordering::SeqCst), 1, "{:?}", door.journal());
             door.finish().await;
         });
 }

@@ -256,7 +256,7 @@ impl Daemon {
                         None => String::new(),
                     }
                 ));
-                self.end_unlisted(Some(account), &endpoint);
+                self.unjudge_after(Some(account), &endpoint);
                 Ok(())
             }
             Err(e) => match e.downcast_ref::<acquisition_store::MalformedBody>() {
@@ -394,17 +394,16 @@ impl Daemon {
         .map_err(Unlisted::Unnamed)
     }
 
-    /// C227 — a landing's judging: `landed`, a listing or a tab's fetch,
-    /// has just been recorded for `account`, and each of the account's
-    /// waiting stash jobs it could have changed the answer for (a
-    /// listing: those of its realm and league; a tab: its substashes')
-    /// is judged as at the door (C164). One the store no longer names
-    /// ends not found, unsent. Called with no lock held: the store is
-    /// read first, and the job is ended under `shared` only if it is
-    /// waiting still, its row not written running (C225), so one whose
-    /// request has started goes to its answer. A store that cannot be
-    /// read ends nothing.
-    fn end_unlisted(&self, account: Option<&str>, landed: &Endpoint) {
+    /// C227 — what a landing does to the judgments made before it:
+    /// `landed`, a listing or a tab's fetch, has just been recorded for
+    /// `account`, and each of the account's waiting stash jobs it could
+    /// have changed the answer for (a listing: those of its realm and
+    /// league; a tab: its substashes') is unjudged again, so the pass
+    /// asks the store about it before its send ([`Self::judge_listed_job`]). No
+    /// store is read here. A job whose request has started goes to its
+    /// answer, and is unjudged if that answer puts it back to waiting
+    /// ([`Entry::requeue_429`]).
+    fn unjudge_after(&self, account: Option<&str>, landed: &Endpoint) {
         let (realm, league, parent) = match landed {
             Endpoint::Stashes { realm, league } => (realm, league, None),
             Endpoint::Stash {
@@ -425,49 +424,49 @@ impl Daemon {
                             && parent.is_none_or(|parent| *parent == id && sub.is_some())
                 )
         };
-        let waiting: Vec<JobId> = {
-            let s = self.shared.lock().unwrap();
-            s.jobs
-                .values()
-                .map(Entry::info)
-                .filter(|info| touched(info))
-                .map(|info| info.id)
-                .collect()
-        };
-        for id in waiting {
-            self.end_if_unnamed(id);
+        let mut s = self.shared.lock().unwrap();
+        for entry in s.jobs.values_mut().filter(|entry| touched(entry.info())) {
+            entry.unjudge();
         }
+        drop(s);
+        self.work.notify_one();
     }
 
-    /// C227 — one queued stash job judged against the store as it is
-    /// now, and ended not found, unsent, where the store does not name
-    /// it and its row is waiting still. Whatever the verdict the job is
-    /// judged from here ([`Entry::judged`]): the pass takes no stash job
-    /// that is not, so this runs for every one before its send, however
-    /// it was queued, a restored row included, and again at each landing
-    /// that could change its answer ([`Self::end_unlisted`]).
-    pub(super) fn end_if_unnamed(&self, id: JobId) {
+    /// C227 — the one judging: a waiting stash job the pass found
+    /// unjudged, asked of the store as it is now with no lock held, and
+    /// ended not found, unsent, where the store does not name it and its
+    /// row is waiting still. The pass takes no stash job for its send
+    /// that is unjudged, and one is unjudged when it is made (a submit,
+    /// a restored row), when a landing could have changed its answer
+    /// ([`Self::unjudge_after`]) and when a 429 puts it back to waiting.
+    /// It is marked judged before the store is read, so a landing
+    /// recorded during the read unjudges it again. A store that cannot
+    /// be read ends nothing.
+    pub(super) fn judge_listed_job(&self, id: JobId) {
         let job = {
-            let s = self.shared.lock().unwrap();
-            s.jobs.get(&id).map(|e| e.info().clone())
-        };
-        let words = job.and_then(|job| {
-            match self.judge_stored(&job.kind, &job.params, job.account.as_deref()) {
-                Err(Unlisted::Unnamed(words)) => Some(format!("not sent: {words}")),
-                _ => None,
-            }
-        });
-        let ended = {
             let mut s = self.shared.lock().unwrap();
-            let waits = s.jobs.get_mut(&id).is_some_and(|entry| {
+            s.jobs.get_mut(&id).map(|entry| {
                 entry.judged();
-                entry.info().state == JobState::Waiting
-            });
-            words.as_ref().filter(|_| waits).and_then(|words| {
-                self.end(&mut s, id, Outcome::failure(FailureKind::NotFound, words))
+                entry.info().clone()
             })
         };
-        if let (Some(ended), Some(words)) = (ended, words) {
+        let Some(job) = job else { return };
+        let Err(Unlisted::Unnamed(words)) =
+            self.judge_stored(&job.kind, &job.params, job.account.as_deref())
+        else {
+            return;
+        };
+        let words = format!("not sent: {words}");
+        let ended = {
+            let mut s = self.shared.lock().unwrap();
+            let waits = |entry: &Entry| entry.info().state == JobState::Waiting;
+            s.jobs
+                .get(&id)
+                .is_some_and(waits)
+                .then(|| self.end(&mut s, id, Outcome::failure(FailureKind::NotFound, &words)))
+                .flatten()
+        };
+        if let Some(ended) = ended {
             self.note_error(&format!("job {id} (stash): {words}"));
             self.after_end(ended);
         }

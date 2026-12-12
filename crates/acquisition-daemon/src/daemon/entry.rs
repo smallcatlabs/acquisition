@@ -65,10 +65,11 @@ pub(super) struct Entry {
     /// A parent's own result, held back until its descendants finish. Set
     /// means "running, waiting on children, with no active dispatcher task".
     deferred: Option<Outcome>,
-    /// C227: a stash job not yet judged against the store, as every one
-    /// is when it is made, whoever queued it and from a row too. The
-    /// pass takes none for its send; in memory alone, so a restored row
-    /// is judged again.
+    /// C227: a stash job the store must be asked about before its send:
+    /// every one when it is made, whoever queued it and from a row too,
+    /// when a landing could have changed its answer, and when a 429
+    /// puts it back to waiting. The pass takes none for its send; in
+    /// memory alone, so a restored row is judged again.
     unjudged: bool,
     /// A test's outcomes with no JSON form ([`Entry::unwritable`]): no
     /// outcome a job makes lacks one, so a test marks one.
@@ -96,9 +97,14 @@ impl Entry {
         self.unjudged
     }
 
-    /// C227: the store has been asked about this job as it is now.
+    /// C227: the store is being asked about this job as it is now.
     pub(super) fn judged(&mut self) {
         self.unjudged = false;
+    }
+
+    /// C227: what the store said of this stash job may no longer hold.
+    pub(super) fn unjudge(&mut self) {
+        self.unjudged = self.info.kind == "stash";
     }
 
     /// A test's job in a given state, holding no outcome: a fixture,
@@ -172,6 +178,8 @@ impl Entry {
     pub(super) fn requeue_429(&mut self) {
         self.info.retries += 1;
         self.info.state = JobState::Waiting;
+        // C227: a landing passed it over while its request was out
+        self.unjudge();
     }
 
     /// C6: a job that sends nothing, found running at a start, re-queued
