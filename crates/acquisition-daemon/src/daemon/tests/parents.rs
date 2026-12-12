@@ -69,9 +69,9 @@ fn apply_fans_out_exactly_its_tuples_and_records_through_the_store() {
         assert_eq!(payload["child_jobs"].as_array().unwrap().len(), 2);
         assert_eq!(payload["children"]["done"], json!(2));
         // Exactly the tuples became children — same kinds, same params,
-        // same order (ids ascend in submission order), nothing more (the
-        // probes the routes needed are daemon jobs, not children of the
-        // apply) — and the payload's child_jobs echoes them in that order.
+        // same order (ids ascend in submission order), nothing more (a
+        // route's opening HEAD is its child's own send, no job) — and the
+        // payload's child_jobs echoes them in that order.
         let jobs = door.every_job().await;
         let children: Vec<(JobId, String, Value, Option<String>)> = jobs
             .into_iter()

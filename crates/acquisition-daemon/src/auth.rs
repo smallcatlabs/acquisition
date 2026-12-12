@@ -1070,7 +1070,7 @@ mod tests {
         let transport =
             InProcess::new(&Hold::new(), move |request: crate::mockggg::HttpRequest| {
                 let answer = if request.method != "POST" {
-                    Reply::Failed("token traffic must not HEAD-probe".into())
+                    Reply::Failed("token traffic sends no HEAD".into())
                 } else {
                     let index = index.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                     arrived_tx.send(request.body.clone()).unwrap();

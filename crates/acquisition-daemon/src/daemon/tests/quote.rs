@@ -9,11 +9,11 @@ use crate::daemon::*;
 /// C40 — `quote` is its own request: read-only, non-reserving, per scope, with observation age and named prerequisites.
 /// The `quote` protocol request: a read-only, non-reserving
 /// projection. A learned policy's scope carries per-window headroom and
-/// a forward-simulated ETA; an unlearned route is unquotable and says so; probes, OAuth, 429s, and
+/// a forward-simulated ETA; an unlearned route is unquotable and says so; opening HEADs, OAuth, 429s, and
 /// non-sending jobs are named as not covered instead of silently
 /// omitted. Nothing is sent, enqueued, or remembered. Through the door:
 /// a client's `fetch` (open in mock mode) teaches the mock's
-/// 5-per-10 s policy through its probe and its one GET, which counts
+/// 5-per-10 s policy through its opening HEAD and its one GET, which counts
 /// (N24: the HEAD does not); then the quote, with `List` and the journal
 /// read unchanged across it.
 #[test]

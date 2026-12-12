@@ -109,7 +109,7 @@ impl Realm {
     /// splice: `""` for pc, `"/poe2"` otherwise. Used for URLs
     /// (`/character{infix}/{name}`) and for the limiter's route labels
     /// (`character-list{infix}`), so a realm's URL shape gets its own
-    /// probe before its first counted send — whether it shares the pc
+    /// opening HEAD before its first counted send — whether it shares the pc
     /// policy is learned from headers, never assumed.
     pub fn infix(self) -> &'static str {
         match self {

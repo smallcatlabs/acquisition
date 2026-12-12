@@ -875,7 +875,7 @@ impl Driver {
     /// idle verdict, a live job, a pending login, a landing or a live
     /// limiter comes only from work a connection brings (a submit, an
     /// auth) or from work the verdict already counted (a live job's
-    /// children and probes, a pending login's exchange, a landing); the
+    /// children, a pending login's exchange, a landing); the
     /// start's restore is a landing counted before the driver starts, and
     /// the activity stamp moves only with these. The time clause moves
     /// only toward idle.

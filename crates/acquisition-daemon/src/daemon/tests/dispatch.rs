@@ -9,8 +9,8 @@
 //! component tests, each saying the boundary it needs: progress beside
 //! rate waits, the log's redaction, real mode's whoami, the cancels at
 //! the choke point and the store that cannot record; and, on the door
-//! with an internal reached through its daemon, a probe's 429 under a
-//! private login, a blocked probe (the pick) and the mark on disk.
+//! with an internal reached through its daemon, an opening HEAD's 429
+//! under a private login, a blocked HEAD (the pick) and the mark on disk.
 //!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 
@@ -1191,8 +1191,8 @@ fn c144_a_restart_after_a_failed_record_keeps_the_failure_and_replays_nothing() 
 /// One row of the wire table: a script the server answers, the steps a
 /// frontend takes through the door in order, and what crosses the
 /// boundary back. Every job the daemon lists at the row's end, in id
-/// order (the submitted and the probes the daemon makes, as
-/// `Request::List` lists them under `all`), ends as [`Job`] says; the journal's sends
+/// order (as `Request::List` lists them under `all`), ends as [`Job`]
+/// says; the journal's sends
 /// are the row's as [`journal_projection`] reads them; each fragment of
 /// `forbids` is absent from every surface it names; and the parking
 /// clock moved at most `virtual_at_most` over the row. A step of the
@@ -2390,7 +2390,7 @@ fn wire_rows() -> Vec<Row> {
     // comment): waiting jobs are ordered by priority, higher first, so a
     // reorder is a field write, never a data-structure migration. A client
     // submits at the level it names and `set-priority` moves a waiting
-    // job's; the daemon's own logins and probes take the top two levels.
+    // job's; the daemon's own login takes the level one below the top.
     // Here: on one scheduling key the higher priority goes out first,
     // whatever the order of submission: two jobs queued together, the later
     // at the higher priority, which holds the server's first answer.
@@ -3173,12 +3173,11 @@ X-Rate-Limit-Account: 2:10:60\r\nX-Rate-Limit-Account-State: 2:10:0\r\n";
     rows
 }
 
-/// C165: a client's job behind a probe whose refresh GGG answers
-/// `400 invalid_grant` fails `not_logged_in`, the probe's own kind,
-/// handed through the route the probe closed, never `upstream` in its
-/// place: a login is its way on, not a resubmit.
+/// C165: a client's job whose token refresh, asked for before its
+/// opening HEAD, GGG answers `400 invalid_grant` fails `not_logged_in`,
+/// never `upstream` in its place: a login is its way on, not a resubmit.
 #[test]
-fn c165_a_job_behind_a_probe_whose_grant_was_rejected_fails_not_logged_in() {
+fn c165_a_job_whose_grant_was_rejected_before_its_head_fails_not_logged_in() {
     let clock = Arc::new(ParkingClock::new());
     let sessions = Sessions::with(AuthSession {
         access_token: Some("at-expired".into()),

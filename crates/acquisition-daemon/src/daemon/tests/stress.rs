@@ -40,8 +40,8 @@ fn refresh_waiters(daemon: &Daemon) -> usize {
 /// state on the door's daemon. Its private reads, by their twins at the
 /// boundary: the send
 /// counts (the journal, `Dashboard.sends`), the sends in flight
-/// (`DaemonStatus.in_flight`), the policies (`Dashboard.policies`), the
-/// probes (`List`) and the refresh token (the credential store's save,
+/// (`DaemonStatus.in_flight`), the policies (`Dashboard.policies`) and
+/// the refresh token (the credential store's save,
 /// read here too) have exact ones; the access token (the mock records no
 /// bearer) and the refresh flight have none.
 #[test]
@@ -71,7 +71,7 @@ fn n6_integration_stress_mixes_policies_refresh_rotation_and_cancellation_under_
         }
 
         // Establish every authenticated route before expiry so the refresh
-        // phase is not serialized behind the one-at-a-time probe key.
+        // phase does not wait behind each route's opening HEAD.
         // No refresh is due yet, so a request the door holds while they
         // run is the token transport's, released only below: their ends
         // are awaited behind the scenario's own holds (C160).
