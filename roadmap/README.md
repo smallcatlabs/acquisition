@@ -16,6 +16,8 @@ agent-friendly and agent-forward.
 ## Next
 
 - #528
+- #536
+- #458
 - #447
 - #535
 - #366
@@ -32,3 +34,7 @@ agent-friendly and agent-forward.
 - #477
 - #475
 - #476
+- #537
+- #538
+- #539
+- #540
