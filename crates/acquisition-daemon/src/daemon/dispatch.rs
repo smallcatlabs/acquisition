@@ -475,10 +475,10 @@ impl Daemon {
     /// surfaced, unless it keeps happening. Its answer closed its lane
     /// for its Retry-After and a minute (C216); putting the job back to
     /// waiting (it keeps its place: order is priority, then id) makes it
-    /// go out once that closure ends, with the ETA visible meanwhile. It
-    /// is waiting again and has no task from one hold of `shared`
-    /// (C226), so the pass that next finds it waiting finds its lane its
-    /// own. `None`: re-queued; else its failure.
+    /// go out once that closure ends, with the ETA visible meanwhile. Its
+    /// task is still its own until [`Self::run`] gives it up, the one
+    /// place a job's task is given up, so no pass takes the job before
+    /// then. `None`: re-queued; else its failure.
     fn requeue_429(&self, id: JobId, kind: &str, evidence: String) -> Option<Outcome> {
         let requeued = {
             let mut s = self.shared.lock().unwrap();
@@ -486,9 +486,7 @@ impl Daemon {
             if may_requeue_429(entry.info().retries, entry.cancel_requested()) {
                 entry.requeue_429();
                 self.persist(entry);
-                let info = entry.info().clone();
-                s.active_jobs.remove(&id);
-                Some(info)
+                Some(entry.info().clone())
             } else {
                 None
             }

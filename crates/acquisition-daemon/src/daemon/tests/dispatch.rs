@@ -1035,9 +1035,10 @@ fn c226_a_token_with_no_more_life_than_a_sends_deadline_is_refreshed_first_its_j
 
 /// C226 at the door: a token that expires while its job waits out a full
 /// window costs no 401. The token has seventy seconds when the route's
-/// HEAD carries it; the window the HEAD reports holds the job a minute,
-/// waiting; the pass that then takes its step reads ten seconds of life,
-/// so the refresh goes first and the GET carries the new token. Breaker:
+/// HEAD carries it; the window the HEAD reports holds the job ninety,
+/// waiting, so the token has expired by twenty seconds when the pass
+/// takes the job's step: the refresh goes first and the GET carries the
+/// new token. Breaker:
 /// read the token when the job is first taken and keep it across the
 /// wait, and the GET carries `at-old`, answered 401.
 #[test]
@@ -1047,7 +1048,7 @@ fn c226_a_token_that_expires_while_its_job_waits_out_a_window_costs_no_401() {
     let seen: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
     let wire = seen.clone();
     Door::open(
-        one_a_window_server(60, seen),
+        one_a_window_server(90, seen),
         clock,
         Arc::new(RecordingCredentialStore::default()),
     )
