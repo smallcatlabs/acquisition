@@ -35,7 +35,7 @@ const NO_BEARER_API: &str = "http://127.0.0.1:9";
 /// for a test that sends through the production transport to a local
 /// server.
 fn production_choke(clock: Arc<dyn Clock>, rails: Arc<Rails>, provider: &Provider) -> ChokePoint {
-    let ladder = crate::ladder::Ladder::open(None, clock.clone());
+    let ladder = crate::ladder::Ladder::open(None, clock.clone(), rails.news().clone());
     ChokePoint::with_clock_and_rails(clock, rails, ladder, provider)
 }
 
@@ -3476,6 +3476,7 @@ async fn c219_a_held_bodys_report_is_dated_at_its_headers_and_its_lost_report_at
                 ..crate::rails::RailsConfig::default()
             },
             clock.clone(),
+            crate::news::News::scratch(clock.clone()),
         );
         let choke = Arc::new(ChokePoint::with_transport(
             clock.clone(),

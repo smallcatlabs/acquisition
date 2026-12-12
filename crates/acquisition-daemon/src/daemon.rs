@@ -122,6 +122,8 @@
 //!   two-account tests can distinguish per-account from shared counting.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+// The signal watcher's stderr line (`start::watch`, Unix alone).
+#[cfg(unix)]
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -140,6 +142,7 @@ use tokio::sync::{Notify, broadcast, watch};
 use std::collections::VecDeque;
 
 use crate::frame::{Frame, FrameReader};
+use crate::news::{News, write_log_line};
 use crate::provider::{CALLBACK_PATH, Provider, SCOPES};
 use crate::rails::{BlockShape, Rails, RailsConfig, Verdict, read_state};
 use crate::ratelimit::{
@@ -320,7 +323,6 @@ impl Default for Exit {
         Exit::with_bound(EXIT_BOUND)
     }
 }
-const ERROR_HISTORY: usize = 50;
 
 /// The login's own profile job: interactive, and nothing else on the
 /// account can run before the login completes anyway.
@@ -844,9 +846,6 @@ struct Shared {
     /// account-index write the exit's drain waits for
     /// ([`Daemon::spawn_landing`]).
     landings: usize,
-    /// Recent errors for the dashboard, newest last (bounded ring). Every
-    /// entry is also in the log; this is the structured, queryable subset.
-    errors: VecDeque<(Instant, String)>,
     /// Jobs with an active dispatcher task → their scheduling key.
     ///
     /// This is ordering ownership, not HTTP capacity: the choke point's
@@ -1068,13 +1067,15 @@ impl Connections {
 
 /// The lock order. A thread that holds one of these takes only those
 /// after it: `credentials` → `store` → `shared` → `jobs_db` →
-/// `queue_failure` → `log`. `credentials` is taken only on a blocking
+/// `queue_failure` → `news`. `credentials` is taken only on a blocking
 /// thread, and nothing holding `shared` takes it (C148).
 /// Under `shared`, the choke point's `limiter` (and under it, in a send's
 /// step, the rails' `state` and the ladder's `state`), the ladder's
 /// `state`, the choke point's `sends` and the rails' `state` are leaves:
-/// none takes a daemon lock, and none of the last four takes the
-/// `limiter`. `log` is innermost. No
+/// none takes a daemon lock but `news`'s, and none of the last four takes
+/// the `limiter`. `news`'s two locks (its errors, then its log, never
+/// both at once) are innermost: the ladder and the rails say their news
+/// under their own `state`. No
 /// std guard is held across an `.await` (clippy's `await_holding_lock`,
 /// denied by the gate). A guard in a `match` scrutinee lives through
 /// every arm, so a result that is reported is bound to a local first
@@ -1112,12 +1113,13 @@ pub struct Daemon {
     /// daemon reads it; a door scenario's `await_auth` does, a hint
     /// whose truth is the `AuthStatus` it then reads.
     auth_changed: Notify,
-    /// On `Daemon`, not `Shared`, so `log`'s uptime prefix needs no lock:
-    /// `persist` logs failures while holding `shared`.
-    started: Instant,
     events: broadcast::Sender<JobInfo>,
     work: Notify,
-    log: Mutex<std::fs::File>,
+    /// The log and the recent errors, the rails' and the ladder's news
+    /// said in them as it is made: the one `News` the three share.
+    /// Outside `shared`, so its uptime stamp and its ring need no daemon
+    /// lock: `persist` logs failures while holding `shared`.
+    news: Arc<News>,
     /// The single rate-limit choke point (`AGENTS.md` invariant 1). It owns the
     /// HTTP client, so all outbound requests — OAuth included — consult the
     /// header-driven limiter and feed their responses back to it.
@@ -1208,8 +1210,9 @@ pub struct Daemon {
 /// through it, so the struct's literal exists here alone. What every
 /// daemon shares (the locks, the counters, the channels) is made here;
 /// what a caller varies is an option, its default the in-process
-/// harness's: the rails off on the given clock, a ladder that keeps its
-/// closures in memory (C216), an in-memory queue, no
+/// harness's: the rails off on the news' clock, a ladder that keeps its
+/// closures in memory (C216), each saying its news in the daemon's, an
+/// in-memory queue, no
 /// session, the restore landed, no world, the login's browser wait of
 /// [`LOGIN_WITHIN`]; the exit is C133's, its bound and grace the
 /// constants' unless a test passes its own ([`Builder::exit`]). The choke point
@@ -1219,9 +1222,8 @@ pub struct Daemon {
 #[must_use = "a builder does nothing until it is built"]
 struct Builder {
     provider: Provider,
-    clock: Arc<dyn Clock>,
     credential_store: Arc<dyn CredentialStore>,
-    log: std::fs::File,
+    news: Arc<News>,
     rails: Option<Arc<Rails>>,
     ladder: Option<Arc<crate::ladder::Ladder>>,
     jobs_db: Option<JobDb>,
@@ -1244,18 +1246,16 @@ struct Builder {
 
 impl Daemon {
     /// A [`Builder`] over what every daemon is built from: its provider,
-    /// its clock, its credential store and its log's file.
+    /// its credential store and its news, whose clock is the daemon's.
     fn builder(
         provider: Provider,
-        clock: Arc<dyn Clock>,
         credential_store: Arc<dyn CredentialStore>,
-        log: std::fs::File,
+        news: Arc<News>,
     ) -> Builder {
         Builder {
             provider,
-            clock,
             credential_store,
-            log,
+            news,
             rails: None,
             ladder: None,
             jobs_db: None,
@@ -1276,14 +1276,16 @@ impl Daemon {
 }
 
 impl Builder {
-    /// The rails the choke point consults (C25); off by default.
+    /// The rails the choke point consults (C25); off by default. They
+    /// say their news in the daemon's.
     fn rails(mut self, rails: Arc<Rails>) -> Builder {
         self.rails = Some(rails);
         self
     }
 
     /// The closures (C216, C217): `run` opens them over
-    /// the world's file; in memory by default.
+    /// the world's file; in memory by default. They say their news in the
+    /// daemon's.
     fn ladder(mut self, ladder: Arc<crate::ladder::Ladder>) -> Builder {
         self.ladder = Some(ladder);
         self
@@ -1371,19 +1373,27 @@ impl Builder {
 
     /// The daemon.
     fn build(self) -> Arc<Daemon> {
+        let clock = self.news.clock().clone();
         let rails = self.rails.unwrap_or_else(|| {
             Arc::new(Rails::with_config_and_clock(
                 RailsConfig::default(),
-                self.clock.clone(),
+                clock.clone(),
+                self.news.clone(),
             ))
         });
         let ladder = self
             .ladder
-            .unwrap_or_else(|| crate::ladder::Ladder::open(None, self.clock.clone()));
+            .unwrap_or_else(|| crate::ladder::Ladder::open(None, clock.clone(), self.news.clone()));
+        // What the rails and the ladder make is said in the daemon's log
+        // and its recent errors, or nowhere a person reads.
+        assert!(
+            Arc::ptr_eq(rails.news(), &self.news) && Arc::ptr_eq(ladder.news(), &self.news),
+            "the rails and the ladder say their news in the daemon's"
+        );
         // The one production choke point, and with it the one production
         // transport (`tools/arch-check.sh`, check 15); a test's transport
         // takes the production one's place.
-        let choke = ChokePoint::with_clock_and_rails(self.clock, rails, ladder, &self.provider);
+        let choke = ChokePoint::with_clock_and_rails(clock, rails, ladder, &self.provider);
         #[cfg(test)]
         let choke = match self.transport {
             Some(transport) => choke.carried_by(transport),
@@ -1404,17 +1414,15 @@ impl Builder {
                 evicted: Evicted::default(),
                 auth: self.sessions,
                 landings: 0,
-                errors: VecDeque::new(),
                 active_jobs: HashMap::new(),
             }),
             connections: Connections::default(),
             last_activity: AtomicU64::new(0),
             blocking_in_flight: AtomicUsize::new(0),
             auth_changed: Notify::new(),
-            started: choke.now(),
             events: broadcast::channel(self.events_capacity).0,
             work: Notify::new(),
-            log: Mutex::new(self.log),
+            news: self.news,
             choke,
             provider: self.provider,
             artifact: self.artifact,
@@ -1475,52 +1483,6 @@ impl CredentialStore for OsCredentialStore {
     }
 }
 
-/// The one function that writes a line to the daemon's log, with
-/// its uptime stamp when the daemon has one (a line before it is built, a
-/// startup refusal, has none). Every writer calls it: [`Daemon::log`]
-/// and so every `note_error`, the exit that ends at once and the panic
-/// hook through their clones of the file, and the startup lines.
-///
-/// The guarantee is that no token reaches the log, and it has two halves.
-/// What the daemon holds: every token is an [`auth::Secret`], whose text
-/// no code outside `auth.rs` reads and whose formatting is a placeholder.
-/// What it receives: a line's words are values the daemon chose or parsed
-/// into its own types, never upstream text judged safe by its shape (a
-/// token can be a lowercase word, a string of digits, or sit in a
-/// header).
-/// - A rate line (`ratelimit::rate_words`) is the windows the limiter
-///   parsed, each rule by its label (`ratelimit::rule_label`: `Ip`,
-///   `Account`, `Client`, else "a rule outside GGG's"), and a
-///   `Retry-After` as its seconds or named as malformed, negative or over
-///   the cap. A policy is never named; a line names the route the daemon
-///   keys it on. The parser's own words name rules the same way.
-/// - An OAuth `error` is one of RFC 6749's codes
-///   (`auth::oauth_error_words`), else "an error code outside OAuth's".
-/// - A token endpoint's refusal body is its OAuth code or "an unreadable
-///   body", and a grant that does not parse "a malformed body"; an API
-///   failure's body is GGG's numeric error code or its size, and a 2xx
-///   that is not JSON serde's category and position.
-///
-/// What is kept raw, as GGG's contract evidence: each send's rate
-/// snapshot and a non-2xx's response-header snapshot in the journal
-/// (`rails::SendReport`), and an API 2xx's body with
-/// its rate snapshot in the job's payload. A token endpoint's body is
-/// kept nowhere. Kept in the words: the account names and uuids (the
-/// diagnosis redacts them), a job's kind and params (client text, which
-/// C7 keeps free of secrets), the OS keyring's and the transport's own
-/// error words, and C130's redirect target with its query redacted (a
-/// ruling's words). A type guards what is held; text received goes
-/// around it, so this rule is the second half until #132 types it too.
-/// A write that fails is dropped: the log is a
-/// diagnostic, and the caller may be the thread that ends the process.
-fn write_log_line(log: &std::fs::File, uptime: Option<u64>, line: &str) {
-    let mut log = log;
-    let _ = match uptime {
-        Some(uptime) => writeln!(log, "[{uptime:>5}s] {line}"),
-        None => writeln!(log, "{line}"),
-    };
-}
-
 impl Daemon {
     /// Seconds since the Unix epoch on the daemon's clock, for persisted
     /// rows — the same wall face the journal stamps, so a scenario's rows
@@ -1537,7 +1499,7 @@ impl Daemon {
     fn uptime_seconds(&self) -> u64 {
         self.choke
             .now()
-            .saturating_duration_since(self.started)
+            .saturating_duration_since(self.news.started())
             .as_secs()
     }
 
@@ -1667,22 +1629,22 @@ impl Daemon {
     /// A stamp never moves back: an older `now` that lands late is kept
     /// out by the maximum.
     fn mark_activity(&self, now: Instant) {
-        let nanos = now.saturating_duration_since(self.started).as_nanos();
+        let nanos = now
+            .saturating_duration_since(self.news.started())
+            .as_nanos();
         self.last_activity
             .fetch_max(u64::try_from(nanos).unwrap_or(u64::MAX), Ordering::SeqCst);
     }
 
     /// The last activity [`Self::mark_activity`] stamped.
     fn last_activity(&self) -> Instant {
-        self.started + Duration::from_nanos(self.last_activity.load(Ordering::SeqCst))
+        self.news.started() + Duration::from_nanos(self.last_activity.load(Ordering::SeqCst))
     }
 
-    /// Takes only `log`, the innermost lock: the uptime stamp reads the
-    /// clock, not `shared`, so it may be called under any other lock.
+    /// A line in the log ([`News::log`]): it takes only the news' log
+    /// lock, innermost, so it may be called under any other lock.
     fn log(&self, msg: &str) {
-        let uptime = self.uptime_seconds();
-        let f = self.log.lock().unwrap();
-        write_log_line(&f, Some(uptime), msg);
+        self.news.log(msg);
     }
 
     fn emit(&self, info: JobInfo) {
@@ -1690,45 +1652,15 @@ impl Daemon {
         let _ = self.events.send(info);
     }
 
-    /// Log an error and keep it in the dashboard's recent-errors ring.
+    /// Log an error and keep it in the dashboard's recent-errors ring
+    /// ([`News::error`]): it takes only the news' locks, innermost, so it
+    /// may be called under any other lock.
     fn note_error(&self, msg: &str) {
-        {
-            let mut s = self.shared.lock().unwrap();
-            self.keep_error(&mut s, msg);
-        }
-        self.log(msg);
-    }
-
-    /// [`Self::note_error`]'s ring, for a caller already under `shared`,
-    /// which logs the error itself.
-    fn keep_error(&self, s: &mut Shared, msg: &str) {
-        if s.errors.len() >= ERROR_HISTORY {
-            s.errors.pop_front();
-        }
-        s.errors.push_back((self.choke.now(), msg.to_string()));
+        self.news.error(msg);
     }
 
     fn rails(&self) -> &Arc<Rails> {
         self.choke.rails()
-    }
-
-    /// Log a rails halt once, the first time any send path notices it,
-    /// every write of the rails state that failed, and the ladder's news.
-    pub(super) fn announce_halt(&self) {
-        for error in self.rails().take_unwritten() {
-            self.note_error(&format!("RAILS STATE NOT WRITTEN: {error}"));
-        }
-        // C216: each closure made, closed again or ended, and each read
-        // or write of its file that failed, with its scope and its time,
-        // said where a halt is said.
-        for news in self.choke.ladder().take_news() {
-            self.note_error(&news);
-        }
-        if let Some(cause) = self.rails().take_unannounced_halt() {
-            self.note_error(&format!(
-                "LIVE-TEST RAILS HALTED: {cause} — sends refused for the rest of this daemon's lifetime"
-            ));
-        }
     }
 
     /// C210 — the account a job runs as, from the `account` a request

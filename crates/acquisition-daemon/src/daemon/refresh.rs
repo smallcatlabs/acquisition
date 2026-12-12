@@ -420,7 +420,6 @@ impl Daemon {
                 let wanted = || party.is_none_or(|job| !self.cancel_asked(job));
                 let refresh =
                     auth::refresh(&self.choke, &self.provider, &refresh_token, &wanted).await;
-                self.announce_halt();
                 // The dead-token stop (C24): mark a rejected grant before
                 // the flight is closed, so no caller can pass the fast path
                 // and re-send the dead token in between; and only while
@@ -444,8 +443,6 @@ impl Daemon {
                             "AUTH: {username}: {cause}; further refreshes disabled until `acq auth` ({error})"
                         ));
                     }
-                    // The mark's write, if it failed, is logged.
-                    self.announce_halt();
                 }
                 // A rejected grant is a dead session (`not_logged_in`: the
                 // remedy is login); a Cloudflare block (C129: no rejected

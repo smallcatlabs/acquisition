@@ -542,21 +542,23 @@ pub(super) fn test_daemon_at(
     log_path: TestPath,
     sessions: Sessions,
 ) -> (Arc<Daemon>, TestPath) {
-    let rails = Arc::new(Rails::with_config_and_clock(
-        RailsConfig {
-            journal_path: Some(journal_of(&log_path)),
-            ..config
-        },
-        clock.clone(),
-    ));
     let log = std::fs::OpenOptions::new()
         .create(true)
         .truncate(true)
         .write(true)
         .open(&log_path)
         .unwrap();
+    let news = News::new(log, clock.clone());
+    let rails = Arc::new(Rails::with_config_and_clock(
+        RailsConfig {
+            journal_path: Some(journal_of(&log_path)),
+            ..config
+        },
+        clock,
+        news.clone(),
+    ));
     let credentials: Arc<dyn CredentialStore> = Arc::new(RecordingCredentialStore::default());
-    let daemon = Daemon::builder(provider, clock, credentials, log)
+    let daemon = Daemon::builder(provider, credentials, news)
         .transport(Box::new(transport))
         .rails(rails)
         .sessions(sessions)

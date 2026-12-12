@@ -622,6 +622,10 @@ fn c217_over_a_file_that_cannot_be_read_the_daemon_logs_and_sends() {
     )
     .closures(path.to_path_buf())
     .run(|mut door| async move {
+        // Said in the log of the daemon that opened it, as the read finds
+        // it, before any request.
+        let log = door.log_text();
+        assert!(log.contains("CLOSURES NOT READ at "), "{log}");
         let id = door.submit("fetch", None).await;
         let (info, outcome) = door.await_terminal(id).await;
         assert_eq!(info.state, JobState::Done, "{outcome:?}");
@@ -1258,8 +1262,12 @@ enum Step {
     Closed(Vec<&'static str>),
     /// `Request::Dashboard {}`: its `errors`, the daemon log's lines that
     /// a person reads, carry each fragment (C216: a close, each trial and
-    /// a reopen, said where a halt is).
+    /// a reopen, said as it is made).
     Logged(Vec<&'static str>),
+    /// The daemon's log file as it stands ([`Door::log_text`]), read with
+    /// no request, so nothing a request does can have said its lines:
+    /// one line carries every fragment.
+    InLog(Vec<&'static str>),
     /// A second lifetime while this one is live: a door opened beside
     /// this one on the same rails state and closures' file, facing no
     /// server, whose `DaemonStatus` `rails.halted` carries these words or
@@ -1740,10 +1748,13 @@ fn wire_rows() -> Vec<Row> {
                 ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["after"]}"#),
             ],
             // The closure is read while the GET waits on it: its news is
-            // in the dashboard's errors before the GET can start.
+            // in the daemon log as the HEAD's answer lands, before any
+            // request reads it, and in the dashboard's errors, before the
+            // GET can start.
             steps: vec![
                 Step::Send(vec![submit("fetch")]),
                 Step::Settle,
+                Step::InLog(vec!["CLOSED at", "fetch closed for"]),
                 Step::Closed(vec!["limited fetch"]),
                 Step::Logged(vec!["CLOSED at", "fetch closed for"]),
                 Step::Await(vec![(0, Done)]),
@@ -3418,6 +3429,14 @@ fn c158_the_wire_table_through_the_door() {
                                 "{name}: the log lacks {fragment:?}: {logged:#?}"
                             );
                         }
+                    }
+                    Step::InLog(fragments) => {
+                        let log = door.log_text();
+                        assert!(
+                            log.lines()
+                                .any(|line| fragments.iter().all(|f| line.contains(f))),
+                            "{name}: no line of the daemon log carries {fragments:?}:\n{log}"
+                        );
                     }
                     Step::Closed(routes) => {
                         let read = closed_of(door.request(Request::DaemonStatus {}).await);

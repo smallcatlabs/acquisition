@@ -2,7 +2,8 @@
 //! C82; the binary is `acqd`, `main.rs`): the header-driven rate limiter
 //! and its choke point (`ratelimit.rs` with its children under
 //! `ratelimit/`), the ladder of closures (`ladder.rs`), the
-//! live-test rails and the send journal (`rails.rs`), the OAuth client mechanics (`auth.rs`), the provider (`provider.rs`),
+//! live-test rails and the send journal (`rails.rs`), the daemon's log
+//! and recent errors, which each of them says its news in (`news.rs`), the OAuth client mechanics (`auth.rs`), the provider (`provider.rs`),
 //! the mock provider (`mockggg.rs`), the daemon's own executable identified
 //! and hashed at startup (`artifact.rs`, C84), and the daemon itself
 //! (`daemon.rs` with its children under `daemon/`: queue, dispatcher, socket or
@@ -36,6 +37,7 @@ pub mod frame;
 mod generated;
 pub(crate) mod ladder;
 pub mod mockggg;
+pub(crate) mod news;
 pub mod provider;
 pub mod rails;
 pub mod ratelimit;

@@ -509,6 +509,12 @@ async fn run_with_log(
     };
     // Same limiter in both modes: empty until responses teach it policies.
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    // The log's one owner from here on, and where the rails and the
+    // ladder say their news as they make it; the panic hook and the exit
+    // that ends at once write through clones of the file.
+    let signal_log = log.try_clone()?;
+    let log_for_panics = log.try_clone()?;
+    let news = News::new(log, clock.clone());
     // The default journal is bounded like the log; one `ACQ_JOURNAL`
     // names is the caller's and is left alone.
     let default_journal = world.journal_path(provider.name);
@@ -520,7 +526,12 @@ async fn run_with_log(
     };
     let mut rails_config = RailsConfig::from_env(&rails_state, &default_journal);
     rails_config.daemon_artifact = Some(artifact.sha256.clone());
-    let rails = Arc::new(Rails::restored(rails_config, clock.clone(), persisted));
+    let rails = Arc::new(Rails::restored(
+        rails_config,
+        clock.clone(),
+        news.clone(),
+        persisted,
+    ));
 
     // Sessions survive daemon restarts through the keyring (C144: read
     // through the credential store, as every keyring call is), read by
@@ -541,13 +552,66 @@ async fn run_with_log(
             );
         }
     };
-    let signal_log = log.try_clone()?;
-    let log_for_panics = log.try_clone()?;
+    // Who this daemon is and what it serves, said before the closures are
+    // read, so what their read finds follows it in the log.
+    news.log(&format!(
+        "daemon {} contract {} artifact {} ({}) listening on {} (pid {})",
+        acquisition_protocol::VERSION,
+        acquisition_protocol::CONTRACT_REVISION,
+        artifact.sha256,
+        artifact.file.path,
+        path.display(),
+        std::process::id()
+    ));
+    news.log(&format!(
+        "world: {} (lock {}{}) | log: {} | rails state: {}",
+        world.name(),
+        world.lock_path().display(),
+        match real_mode_lock {
+            Some(lock) => format!("; real-mode lock {}", lock.path().display()),
+            None => String::new(),
+        },
+        log_path,
+        rails_state.display(),
+    ));
+    if let Err(why) = &locks.build {
+        news.log(why);
+    }
+    if let Some(what) = journal_rotated {
+        news.log(&format!("journal: {what}"));
+    }
+    // The keyring and the sessions are the restore's to log, when it
+    // lands (C148).
+    let provider_desc = if provider.is_real() {
+        "ggg (REAL GGG — requests leave this machine)".to_string()
+    } else {
+        format!("mock at {}", provider.api_base)
+    };
+    news.log(&format!("provider: {provider_desc}"));
+    let status = rails.status();
+    news.log(&format!(
+        "rails: halted: {} | refresh-failed: {} | ceiling: {} | journal: {} | idle exit after {}s",
+        status.halted.as_deref().unwrap_or("no"),
+        status.refresh_failed.as_deref().unwrap_or("no"),
+        status
+            .max_sends
+            .map_or("none".to_string(), |n| n.to_string()),
+        status.journal.as_deref().unwrap_or("off"),
+        idle_shutdown_from_env().as_secs(),
+    ));
+    for warning in rails.startup_warnings() {
+        news.error(&format!("RAILS CONFIG: {warning}"));
+    }
     // C217: the closures, in their file beside the rails state, read once
-    // before anything can send; what the read found is logged below.
-    let ladder =
-        crate::ladder::Ladder::open(Some(world.closures_path(provider.name)), clock.clone());
-    let daemon = Daemon::builder(provider, clock, credential_store, log)
+    // before anything can send; a closure whose trial was out when the
+    // last daemon ended, and a file that could not be read, are said as
+    // the read finds them.
+    let ladder = crate::ladder::Ladder::open(
+        Some(world.closures_path(provider.name)),
+        clock,
+        news.clone(),
+    );
+    let daemon = Daemon::builder(provider, credential_store, news)
         .rails(rails)
         .ladder(ladder)
         .jobs_db(jobs_db)
@@ -566,64 +630,9 @@ async fn run_with_log(
     install_panic_hook(
         log_for_panics,
         daemon.fault_marker_path(),
-        daemon.started,
+        daemon.news.started(),
         std::process::abort,
     );
-
-    {
-        let artifact = daemon.artifact.as_ref().expect("run sets the artifact");
-        daemon.log(&format!(
-            "daemon {} contract {} artifact {} ({}) listening on {} (pid {})",
-            acquisition_protocol::VERSION,
-            acquisition_protocol::CONTRACT_REVISION,
-            artifact.sha256,
-            artifact.file.path,
-            path.display(),
-            std::process::id()
-        ));
-        daemon.log(&format!(
-            "world: {} (lock {}{}) | log: {} | rails state: {}",
-            world.name(),
-            world.lock_path().display(),
-            match real_mode_lock {
-                Some(lock) => format!("; real-mode lock {}", lock.path().display()),
-                None => String::new(),
-            },
-            log_path,
-            rails_state.display(),
-        ));
-        if let Err(why) = &locks.build {
-            daemon.log(why);
-        }
-        if let Some(what) = journal_rotated {
-            daemon.log(&format!("journal: {what}"));
-        }
-    }
-    // The keyring and the sessions are the restore's to log, when it
-    // lands (C148).
-    let provider_desc = if daemon.provider.is_real() {
-        "ggg (REAL GGG — requests leave this machine)".to_string()
-    } else {
-        format!("mock at {}", daemon.provider.api_base)
-    };
-    daemon.log(&format!("provider: {provider_desc}"));
-    let rails = daemon.rails().status();
-    daemon.log(&format!(
-        "rails: halted: {} | refresh-failed: {} | ceiling: {} | journal: {} | idle exit after {}s",
-        rails.halted.as_deref().unwrap_or("no"),
-        rails.refresh_failed.as_deref().unwrap_or("no"),
-        rails
-            .max_sends
-            .map_or("none".to_string(), |n| n.to_string()),
-        rails.journal.as_deref().unwrap_or("off"),
-        idle_shutdown_from_env().as_secs(),
-    ));
-    for warning in daemon.rails().startup_warnings() {
-        daemon.note_error(&format!("RAILS CONFIG: {warning}"));
-    }
-    // C217: a closure whose trial was out when the last daemon ended, and
-    // a closures file that could not be read, said before any send.
-    daemon.announce_halt();
     let (retention, problems) = retention_from_env();
     for problem in problems {
         daemon.note_error(&format!("JOBS CONFIG: {problem}"));

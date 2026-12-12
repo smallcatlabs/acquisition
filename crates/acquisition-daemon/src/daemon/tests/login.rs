@@ -73,9 +73,8 @@ fn login_daemon() -> (
         .unwrap();
     let daemon = Daemon::builder(
         Provider::mock(BASE),
-        Arc::new(ParkingClock::new()),
         credentials.clone(),
-        log,
+        News::new(log, Arc::new(ParkingClock::new())),
     )
     .transport(Box::new(refused()))
     .store_dir(store_dir.to_path_buf())

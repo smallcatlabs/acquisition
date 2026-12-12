@@ -837,24 +837,26 @@ impl DoorBuilder {
         let clock: Arc<dyn Clock> = self.clock.clone();
         let log_path = test_log_path();
         let journal = journal_of(&log_path);
-        let rails = Arc::new(Rails::with_config_and_clock(
-            RailsConfig {
-                journal_path: Some(journal.clone()),
-                ..self.rails
-            },
-            clock.clone(),
-        ));
-        assert!(
-            journal.exists(),
-            "the door's journal could not be opened at {}",
-            journal.display()
-        );
         let log = std::fs::OpenOptions::new()
             .create(true)
             .truncate(true)
             .write(true)
             .open(&log_path)
             .unwrap();
+        let news = News::new(log, clock.clone());
+        let rails = Arc::new(Rails::with_config_and_clock(
+            RailsConfig {
+                journal_path: Some(journal.clone()),
+                ..self.rails
+            },
+            clock.clone(),
+            news.clone(),
+        ));
+        assert!(
+            journal.exists(),
+            "the door's journal could not be opened at {}",
+            journal.display()
+        );
         let provider = if self.real_named {
             Provider {
                 name: acquisition_protocol::provider::GGG,
@@ -863,7 +865,7 @@ impl DoorBuilder {
         } else {
             Provider::mock(base)
         };
-        let mut builder = Daemon::builder(provider, clock, self.credentials, log)
+        let mut builder = Daemon::builder(provider, self.credentials, news.clone())
             .transport(transport)
             .rails(rails)
             .sessions(self.sessions)
@@ -874,7 +876,7 @@ impl DoorBuilder {
         }
         let mut on_file = Vec::new();
         if let Some(path) = self.closures {
-            let ladder = crate::ladder::Ladder::open(Some(path), self.clock.clone());
+            let ladder = crate::ladder::Ladder::open(Some(path), self.clock.clone(), news);
             on_file = ladder.closures();
             builder = builder.ladder(ladder);
         }

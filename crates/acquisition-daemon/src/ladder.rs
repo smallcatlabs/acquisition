@@ -33,6 +33,10 @@
 //! and read as holding none. A lane's run of failed sends (C190) is in
 //! memory, the lifetime's.
 //!
+//! Each closure made, closed again or ended, and each read or write of
+//! the file that failed, is said as it happens, under the ladder's lock,
+//! in the daemon's news ([`News`]), whose locks are innermost.
+//!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 
 use std::collections::{BTreeMap, HashMap};
@@ -42,6 +46,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+use crate::news::News;
 use crate::rails::iso_utc;
 use crate::ratelimit::Clock;
 
@@ -399,9 +404,6 @@ struct State {
     next_id: u64,
     /// C190: per lane key, the sends in a row that failed. The lifetime's.
     runs: HashMap<String, u32>,
-    /// What nobody has logged yet, in order: each closure made, closed
-    /// again or ended, and each read or write of the file that failed.
-    news: Vec<String>,
     /// The last write failed, so the next failure is not said again.
     unwritten: bool,
 }
@@ -436,6 +438,7 @@ impl State {
         heard: &Heard,
         now: i64,
         at: &str,
+        news: &News,
     ) -> String {
         let mut closure = Closure {
             kind,
@@ -447,7 +450,7 @@ impl State {
         };
         closure.close(heard.first_secs(), now);
         let words = closure.words();
-        self.news.push(format!(
+        news.error(&format!(
             "CLOSED at {at}: {words} (answered {})",
             heard.words()
         ));
@@ -463,6 +466,9 @@ pub(crate) struct Ladder {
     path: Option<PathBuf>,
     clock: Arc<dyn Clock>,
     state: Mutex<State>,
+    /// Where each closure made, closed again or ended, and each failed
+    /// read or write of the file, is said as it happens.
+    news: Arc<News>,
 }
 
 impl std::fmt::Debug for Ladder {
@@ -475,9 +481,13 @@ impl Ladder {
     /// The ladder over the file at `path`, read once. A closure whose
     /// trial the file holds out stands again as long, from now (C217: a
     /// crash is an answer of nothing), and an end read is at most the cap
-    /// from now. A file that cannot be read is logged and read as holding
-    /// none.
-    pub(crate) fn open(path: Option<PathBuf>, clock: Arc<dyn Clock>) -> Arc<Ladder> {
+    /// from now. A file that cannot be read is said in `news` and read as
+    /// holding none.
+    pub(crate) fn open(
+        path: Option<PathBuf>,
+        clock: Arc<dyn Clock>,
+        news: Arc<News>,
+    ) -> Arc<Ladder> {
         let now = wall_secs(clock.wall());
         let at = iso_utc(clock.wall());
         let mut state = State::default();
@@ -489,7 +499,7 @@ impl Ladder {
                     if closure.trial_out {
                         closure.close(closure.secs, now);
                         stood_again = true;
-                        state.news.push(format!(
+                        news.error(&format!(
                             "CLOSED AGAIN at {at}: {}; its trial was out when the last daemon ended",
                             closure.words()
                         ));
@@ -498,7 +508,7 @@ impl Ladder {
                     state.next_id += 1;
                 }
             }
-            Some(Err(error)) => state.news.push(format!(
+            Some(Err(error)) => news.error(&format!(
                 "CLOSURES NOT READ at {at}: {error}; read as holding none, and the next closure's write replaces the file"
             )),
         }
@@ -506,6 +516,7 @@ impl Ladder {
             path,
             clock,
             state: Mutex::new(state),
+            news,
         };
         // The first read bounds each end, and writes what it moved.
         let (mut s, _) = ladder.state();
@@ -517,11 +528,13 @@ impl Ladder {
     }
 
     /// A ladder over no file holding `closures` as one just opened holds
-    /// them: the harness's replay of a journal (C217, closures on file).
+    /// them: the harness's replay of a journal (C217, closures on file),
+    /// which reads none of its news.
     #[cfg(test)]
     pub(crate) fn holding(closures: Vec<Closure>, clock: Arc<dyn Clock>) -> Arc<Ladder> {
         Arc::new(Ladder {
             path: None,
+            news: News::scratch(clock.clone()),
             clock,
             state: Mutex::new(State {
                 next_id: closures.len() as u64,
@@ -635,7 +648,7 @@ impl Ladder {
             if secs.is_none() {
                 s.closures.remove(id);
             }
-            s.news.push(line);
+            self.news.error(&line);
         }
         // C190: a failed answer joins its lane's run, any other answer of
         // GGG's own ends it, and a block does neither.
@@ -661,7 +674,7 @@ impl Ladder {
         ];
         for (kind, made, routes) in makes {
             if made && !s.exists(kind, route) {
-                said.push(s.make(kind, routes, heard, now, &at));
+                said.push(s.make(kind, routes, heard, now, &at, &self.news));
                 changed = true;
             }
         }
@@ -686,7 +699,7 @@ impl Ladder {
                 "CLOSED AGAIN at {at}: {}; its trial was not answered",
                 closure.words()
             );
-            s.news.push(line);
+            self.news.error(&line);
         }
         self.write_logged(s);
     }
@@ -738,13 +751,13 @@ impl Ladder {
         self.state().0.closures.values().cloned().collect()
     }
 
-    /// What nobody has logged yet, once: one line for each closure made,
-    /// closed again or ended, and for each read or write that failed.
-    pub(crate) fn take_news(&self) -> Vec<String> {
-        std::mem::take(&mut self.state().0.news)
+    /// Where the ladder says its news: the daemon's builder holds the
+    /// daemon's to it.
+    pub(crate) fn news(&self) -> &Arc<News> {
+        &self.news
     }
 
-    /// Write the closures; a failure is logged once until a write
+    /// Write the closures; a failure is said once until a write
     /// succeeds. Returns whether the file holds what memory does.
     fn write_logged(&self, s: &mut State) -> bool {
         let Some(path) = &self.path else {
@@ -770,7 +783,7 @@ impl Ladder {
             }
             Err(error) => {
                 if !s.unwritten {
-                    s.news.push(format!(
+                    self.news.error(&format!(
                         "CLOSURES NOT WRITTEN at {}: {} could not be written ({error}); a trial does not start until it can be, and what a restart keeps differs from what this daemon holds",
                         iso_utc(self.clock.wall()),
                         path.display()

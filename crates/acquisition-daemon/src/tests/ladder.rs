@@ -4,6 +4,7 @@
 //! with them is the wire table's (`daemon/tests/dispatch.rs`).
 
 use super::*;
+use crate::news::News;
 use crate::testing::ParkingClock;
 
 const STASH: &str = "stash@id-1";
@@ -11,7 +12,13 @@ const LIST: &str = "stash-list@id-1";
 const CHARACTER: &str = "character@id-1";
 
 fn at(path: Option<PathBuf>, clock: &Arc<ParkingClock>) -> Arc<Ladder> {
-    Ladder::open(path, clock.clone())
+    Ladder::open(path, clock.clone(), News::scratch(clock.clone()))
+}
+
+/// What `ladder` has said, oldest first: the ring of the news it was
+/// opened with, which no one else says in.
+fn news_of(ladder: &Ladder) -> Vec<String> {
+    ladder.news.said()
 }
 
 fn fresh() -> (Arc<Ladder>, Arc<ParkingClock>) {
@@ -522,7 +529,7 @@ fn a_blocks_trial_answered_a_429_of_gggs_own_opens_the_other_lanes_and_closes_it
     assert_eq!(second.closures(), expected);
     assert!(!go(&second, CHARACTER).is_trial());
     assert_eq!(waits(&second, STASH), secs(70));
-    assert_eq!(second.take_news(), Vec::<String>::new());
+    assert_eq!(news_of(&second), Vec::<String>::new());
 }
 
 #[test]
@@ -585,7 +592,7 @@ fn c217_a_start_over_a_trial_out_stands_the_closure_again_as_long() {
     assert_eq!(second.closures(), vec![stood.clone()]);
     assert_eq!(read(&path).unwrap().unwrap().closures, vec![stood]);
     assert_eq!(waits(&second, CHARACTER), secs(120));
-    let news = second.take_news();
+    let news = news_of(&second);
     assert_eq!(news.len(), 1, "{news:?}");
     assert!(news[0].starts_with("CLOSED AGAIN at "), "{news:?}");
     clock.advance(secs(120));
@@ -601,7 +608,7 @@ fn c217_a_file_that_cannot_be_read_is_logged_and_read_as_holding_none() {
         std::fs::write(&path, text).unwrap();
         let ladder = at(Some(path.clone()), &clock);
         assert_eq!(ladder.closures(), vec![], "{text:?}");
-        let news = ladder.take_news();
+        let news = news_of(&ladder);
         assert_eq!(news.len(), 1, "{text:?}: {news:?}");
         assert!(news[0].starts_with("CLOSURES NOT READ at "), "{news:?}");
         assert!(!go(&ladder, STASH).is_trial(), "{text:?}: it sends");
@@ -612,7 +619,7 @@ fn c217_a_file_that_cannot_be_read_is_logged_and_read_as_holding_none() {
     // No file is no fault, and a field of a later build's is read past.
     std::fs::remove_file(&path).unwrap();
     assert_eq!(
-        at(Some(path.clone()), &clock).take_news(),
+        news_of(&at(Some(path.clone()), &clock)),
         Vec::<String>::new()
     );
     let now = wall_secs(clock.wall());
@@ -625,7 +632,7 @@ fn c217_a_file_that_cannot_be_read_is_logged_and_read_as_holding_none() {
     )
     .unwrap();
     let ladder = at(Some(path), &clock);
-    assert_eq!(ladder.take_news(), Vec::<String>::new());
+    assert_eq!(news_of(&ladder), Vec::<String>::new());
     assert_eq!(waits(&ladder, STASH), secs(60));
 }
 
@@ -690,7 +697,7 @@ fn an_end_read_is_at_most_the_cap_from_now() {
 fn a_clock_set_back_between_two_readings_starts_no_trial_early() {
     let inner = Arc::new(ParkingClock::new());
     let clock = SetBack::over(&inner);
-    let ladder = Ladder::open(None, clock.clone());
+    let ladder = Ladder::open(None, clock.clone(), News::scratch(clock.clone()));
     send(&ladder, STASH, &block());
     // An admission reads the wall clock once: a clock that reads a day
     // earlier at a second reading has no first one to be compared with.
@@ -707,10 +714,14 @@ fn an_end_moved_whose_write_failed_is_written_at_the_next_read() {
     let path = dir.path().join("closures.json");
     let inner = Arc::new(ParkingClock::new());
     let clock = SetBack::over(&inner);
-    let ladder = Ladder::open(Some(path.clone()), clock.clone());
+    let ladder = Ladder::open(
+        Some(path.clone()),
+        clock.clone(),
+        News::scratch(clock.clone()),
+    );
     send(&ladder, STASH, &block());
     let made = read(&path).unwrap().unwrap().closures.remove(0);
-    ladder.take_news();
+    assert_eq!(news_of(&ladder).len(), 1, "the closure made");
     // The clock is set back a day while nothing can be written (the
     // write's own partial file cannot be made). The status is the first
     // to read: it gives the end bounded, and the file keeps the old one.
@@ -723,15 +734,15 @@ fn an_end_moved_whose_write_failed_is_written_at_the_next_read() {
     };
     assert_eq!(ladder.closures(), vec![bounded.clone()]);
     assert_eq!(read(&path).unwrap().unwrap().closures, vec![made]);
-    let news = ladder.take_news();
-    assert!(news[0].starts_with("CLOSURES NOT WRITTEN at "), "{news:?}");
+    let news = news_of(&ladder);
+    assert!(news[1].starts_with("CLOSURES NOT WRITTEN at "), "{news:?}");
     // It can be written again: the next read writes it, and a start
     // partway through counts on from it, never a second hour.
     std::fs::remove_dir(&partial).unwrap();
     assert_eq!(ladder.closures(), vec![bounded.clone()]);
     assert_eq!(read(&path).unwrap().unwrap().closures, vec![bounded]);
     inner.advance(secs(3000));
-    let second = Ladder::open(Some(path), clock.clone());
+    let second = Ladder::open(Some(path), clock.clone(), News::scratch(clock.clone()));
     assert_eq!(second.hold(STASH), Some(Hold::Until(secs(600))));
 }
 
@@ -744,7 +755,7 @@ fn c217_a_trial_whose_write_fails_does_not_start_and_an_answers_is_logged() {
     let clock = Arc::new(ParkingClock::new());
     let ladder = at(Some(path.clone()), &clock);
     send(&ladder, STASH, &limited(0));
-    assert_eq!(ladder.take_news().len(), 1);
+    assert_eq!(news_of(&ladder).len(), 1, "the closure made");
     clock.advance(secs(60));
 
     // The file's directory goes: the trial's write fails.
@@ -752,9 +763,9 @@ fn c217_a_trial_whose_write_fails_does_not_start_and_an_answers_is_logged() {
     assert_eq!(waits(&ladder, STASH), ASK_AGAIN, "no ticket, no send");
     assert!(!ladder.closures()[0].trial_out);
     assert_eq!(waits(&ladder, STASH), ASK_AGAIN);
-    let news = ladder.take_news();
-    assert_eq!(news.len(), 1, "said once while it lasts: {news:?}");
-    assert!(news[0].starts_with("CLOSURES NOT WRITTEN at "), "{news:?}");
+    let news = news_of(&ladder);
+    assert_eq!(news.len(), 2, "said once while it lasts: {news:?}");
+    assert!(news[1].starts_with("CLOSURES NOT WRITTEN at "), "{news:?}");
     assert!(
         !go(&ladder, CHARACTER).is_trial(),
         "a send that is no trial writes nothing"
@@ -771,9 +782,10 @@ fn c217_a_trial_whose_write_fails_does_not_start_and_an_answers_is_logged() {
     let closure = ladder.closures().remove(0);
     assert_eq!((closure.secs, closure.trial_out), (120, false));
     assert_eq!(waits(&ladder, STASH), secs(120));
-    let news = ladder.take_news();
+    let news = news_of(&ladder);
     assert!(
-        news.iter()
+        news[2..]
+            .iter()
             .any(|line| line.starts_with("CLOSURES NOT WRITTEN at ")),
         "{news:?}"
     );
@@ -827,7 +839,7 @@ fn the_words_of_a_closure_made_closed_again_and_ended() {
         ]
     );
     assert_eq!(
-        ladder.take_news(),
+        news_of(&ladder),
         [
             "CLOSED at 2000-01-01T00:00:00.000Z: every route closed for 90 s after Cloudflare answered in GGG's place; nothing is sent there until 2000-01-01T00:01:30.000Z, when one send goes as the trial, and no verb opens it sooner (answered 429)",
             "CLOSED AGAIN at 2000-01-01T00:01:30.000Z: every route closed for 90 s after Cloudflare answered in GGG's place; nothing is sent there until 2000-01-01T00:03:00.000Z, when one send goes as the trial, and no verb opens it sooner; its trial was answered by nothing",

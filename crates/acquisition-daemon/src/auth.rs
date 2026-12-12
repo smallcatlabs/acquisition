@@ -45,7 +45,7 @@ pub fn pkce_pair() -> (Secret, String) {
 /// It formats as a placeholder under `Debug` and `Display`, and has no
 /// `Serialize`, `Deref` or `AsRef<str>`; so no string the rest of the
 /// daemon builds, for its log or anything else, can hold a token, and
-/// the log's one writer (`daemon::write_log_line`) needs no rule of its
+/// the log's one writer (`news::write_log_line`) needs no rule of its
 /// own about them.
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 #[serde(transparent)]

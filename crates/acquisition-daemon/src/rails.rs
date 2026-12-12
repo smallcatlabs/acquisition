@@ -65,7 +65,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use acquisition_protocol::status::RailsStatus;
 
-use crate::ratelimit::{Clock, SystemClock};
+use crate::news::News;
+use crate::ratelimit::Clock;
+#[cfg(test)]
+use crate::ratelimit::SystemClock;
 
 use acquisition_store::world::{RailsState, RailsStateUnread};
 use serde_json::{Value, json};
@@ -199,12 +202,6 @@ struct State {
     /// daemon's writes.
     unknown: std::collections::BTreeMap<String, Value>,
     sends: u64,
-    /// A halt nobody has logged yet; drained by the daemon's
-    /// `announce_halt`.
-    unannounced: Option<String>,
-    /// Writes of the persisted state that failed, nobody has logged yet;
-    /// drained by the daemon's `announce_halt` as the halt is.
-    unwritten: Vec<String>,
 }
 
 /// What a non-2xx body looked like: evidence [`Verdict::of`] weighs, and
@@ -381,11 +378,15 @@ pub struct Rails {
     /// scenario's, not the machine's — which is what makes "finished within
     /// N virtual seconds" a real assertion instead of one that cannot fail.
     clock: Arc<dyn Clock>,
+    /// Where a halt and a failed write of the state are said, as each is
+    /// made: the daemon's log and its recent errors.
+    news: Arc<News>,
 }
 
 impl Rails {
     /// Everything off and nothing persisted: the default for unit tests.
-    pub fn disabled() -> Rails {
+    #[cfg(test)]
+    pub(crate) fn disabled() -> Rails {
         Rails::with_config(RailsConfig::default())
     }
 
@@ -394,26 +395,37 @@ impl Rails {
     /// stage, a path no state reads from among them (a write that fails
     /// is staged so). The daemon's start reads the state strictly
     /// ([`read_state`]) and builds with `Rails::restored`, refusing to
-    /// start where it cannot.
-    pub fn with_config(config: RailsConfig) -> Rails {
-        Rails::with_config_and_clock(config, Arc::new(SystemClock))
+    /// start where it cannot. Its news is said in a ring of its own
+    /// ([`News::scratch`]).
+    #[cfg(test)]
+    pub(crate) fn with_config(config: RailsConfig) -> Rails {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+        Rails::with_config_and_clock(config, clock.clone(), News::scratch(clock))
     }
 
-    pub(crate) fn with_config_and_clock(config: RailsConfig, clock: Arc<dyn Clock>) -> Rails {
+    /// The rails over `config`, its state read leniently as
+    /// `Rails::with_config` reads it, on `clock`, saying its news in `news`.
+    pub(crate) fn with_config_and_clock(
+        config: RailsConfig,
+        clock: Arc<dyn Clock>,
+        news: Arc<News>,
+    ) -> Rails {
         let persisted = config
             .state_path
             .as_deref()
             .and_then(|path| read_state(path).ok().flatten());
-        Rails::restored(config, clock, persisted)
+        Rails::restored(config, clock, news, persisted)
     }
 
     /// The rails over `config`, holding `persisted`, the state read from
     /// the world before them ([`read_state`]): the file is not read
     /// again, so the marks the strict read found are the marks this
-    /// lifetime holds.
+    /// lifetime holds. Each halt and each failed write of the state is
+    /// said in `news` as it is made.
     pub(crate) fn restored(
         config: RailsConfig,
         clock: Arc<dyn Clock>,
+        news: Arc<News>,
         persisted: Option<Persisted>,
     ) -> Rails {
         let mut state = State::default();
@@ -443,6 +455,7 @@ impl Rails {
             journal: Mutex::new(journal),
             journal_error,
             clock,
+            news,
         };
         rails.journal_header();
         rails
@@ -558,18 +571,17 @@ impl Rails {
             ),
         };
         s.ceiling_halt = Some(cause.clone());
-        s.unannounced.get_or_insert_with(|| cause.clone());
+        // Said once: the ceiling is met once in a lifetime.
+        self.news.error(&format!(
+            "LIVE-TEST RAILS HALTED: {cause} — sends refused for the rest of this daemon's lifetime"
+        ));
         Some(cause)
     }
 
-    /// The halt that has not been logged yet, once.
-    pub fn take_unannounced_halt(&self) -> Option<String> {
-        self.state.lock().unwrap().unannounced.take()
-    }
-
-    /// The failed writes of the persisted state not logged yet, once.
-    pub fn take_unwritten(&self) -> Vec<String> {
-        std::mem::take(&mut self.state.lock().unwrap().unwritten)
+    /// Where the rails say their news: the daemon's builder holds the
+    /// daemon's to it.
+    pub(crate) fn news(&self) -> &Arc<News> {
+        &self.news
     }
 
     /// Mark the account's grant dead. `cause` is persisted to disk:
@@ -638,13 +650,12 @@ impl Rails {
         }
     }
 
-    /// Write what persists. A write that fails is held for the daemon's
-    /// error log (`take_unwritten`): this lifetime keeps what it marked,
-    /// and a restart would not.
+    /// Write what persists. A write that fails is said as an error: this
+    /// lifetime keeps what it marked, and a restart would not.
     fn persist_locked(&self, s: &mut State) {
         if let Err(error) = self.write(&Self::persisted(s)) {
-            s.unwritten.push(format!(
-                "{error}; what a restart keeps differs from what this daemon holds"
+            self.news.error(&format!(
+                "RAILS STATE NOT WRITTEN: {error}; what a restart keeps differs from what this daemon holds"
             ));
         }
     }
@@ -1040,7 +1051,7 @@ mod tests {
         assert_eq!(rails.record(&report(None)), None, "no answer");
         assert_eq!(rails.halted(), None);
         assert_eq!(rails.status().halted, None);
-        assert_eq!(rails.take_unannounced_halt(), None);
+        assert_eq!(rails.news.said(), Vec::<String>::new(), "no halt is said");
         assert!(rails.mark_refresh_failed("u-a", "400"));
         assert_eq!(rails.refresh_failed("u-a").as_deref(), Some("400"));
         assert!(!rails.mark_refresh_failed("u-a", "400 again"), "set once");
@@ -1052,7 +1063,7 @@ mod tests {
     /// block meets it at the answer, whatever its method and however many
     /// sends are left; every other answer, and no answer, counts as one
     /// send. Once met, the halt is the first surprise's for the lifetime,
-    /// announced once.
+    /// said once.
     #[test]
     fn c218_under_a_ceiling_the_first_429_or_block_meets_it() {
         let cloudflare = json!({ "cf-mitigated": "challenge" });
@@ -1138,17 +1149,12 @@ mod tests {
                     );
                     assert_eq!(rails.status().halted.as_deref(), Some(&*met), "{what}");
                     assert_eq!(rails.status().sends, 1, "{what}");
-                    assert_eq!(
-                        rails.take_unannounced_halt().as_deref(),
-                        Some(&*met),
-                        "{what}: announced"
-                    );
+                    let said = [format!(
+                        "LIVE-TEST RAILS HALTED: {met} — sends refused for the rest of this daemon's lifetime"
+                    )];
+                    assert_eq!(rails.news.said(), said, "{what}: said");
                     assert_eq!(rails.record(&report(Some(200))), None, "{what}: met once");
-                    assert_eq!(
-                        rails.take_unannounced_halt(),
-                        None,
-                        "{what}: announced once"
-                    );
+                    assert_eq!(rails.news.said(), said, "{what}: said once");
                     assert_eq!(
                         rails.status().halted.as_deref(),
                         Some(&*met),
@@ -1193,14 +1199,15 @@ mod tests {
         assert!(rails.halted().unwrap().contains("ceiling: 2 of 2"));
         assert!(rails.status().halted.unwrap().contains("ceiling"));
         assert_eq!(rails.status().sends, 2);
-        // Announced once, and never met again in the lifetime.
+        // Said once, and never met again in the lifetime.
+        let said = rails.news.said();
+        assert_eq!(said.len(), 1, "{said:?}");
         assert!(
-            rails
-                .take_unannounced_halt()
-                .is_some_and(|halt| halt.starts_with("ceiling: 2 of 2"))
+            said[0].starts_with("LIVE-TEST RAILS HALTED: ceiling: 2 of 2"),
+            "{said:?}"
         );
-        assert_eq!(rails.take_unannounced_halt(), None);
         assert_eq!(rails.record(&report(Some(200))), None, "met once");
+        assert_eq!(rails.news.said(), said, "said once");
         assert!(rails.halted().unwrap().contains("ceiling: 2 of 2"));
     }
 
@@ -1239,8 +1246,28 @@ mod tests {
             rails.record(&report(Some(200)));
             assert!(rails.halted().unwrap().contains("ceiling"));
         }
-        let rails = Rails::with_config(config);
+        let rails = Rails::with_config(config.clone());
         assert_eq!(rails.halted(), None, "ceiling trips never persist");
+        // A write that fails is said as it fails, and the mark stands in
+        // memory: a restart would not keep it.
+        let blocker = temp.path().join("blocker");
+        std::fs::write(&blocker, b"").unwrap();
+        let rails = Rails::with_config(RailsConfig {
+            state_path: Some(blocker.join("rails.json")),
+            ..config
+        });
+        assert!(rails.mark_refresh_failed("u-a", "400 invalid_grant"));
+        assert_eq!(
+            rails.refresh_failed("u-a").as_deref(),
+            Some("400 invalid_grant")
+        );
+        let said = rails.news.said();
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(
+            said[0].starts_with("RAILS STATE NOT WRITTEN: ")
+                && said[0].ends_with("; what a restart keeps differs from what this daemon holds"),
+            "{said:?}"
+        );
     }
 
     /// C83: the world's rails state is read strictly, once, before a
@@ -1269,7 +1296,8 @@ mod tests {
         // The rails hold what the strict read found, and read nothing
         // again: the file spoiled after the read costs no mark.
         std::fs::write(&current, "{corrupt").unwrap();
-        let rails = Rails::restored(config, Arc::new(SystemClock), read);
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+        let rails = Rails::restored(config, clock.clone(), News::scratch(clock), read);
         assert_eq!(rails.halted(), None);
         assert_eq!(rails.refresh_failed("u-a").as_deref(), Some("400"));
         drop(rails);

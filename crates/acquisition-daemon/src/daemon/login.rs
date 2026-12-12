@@ -80,8 +80,6 @@ impl Daemon {
                         &wanted,
                     )
                     .await;
-                    // A block on the exchange is announced as on any send.
-                    daemon.announce_halt();
                     let staged = match exchanged {
                         Err(error) if error.cancelled => Ok(None),
                         exchanged => {
@@ -404,7 +402,6 @@ impl Daemon {
                 // mark is the id's (C211), so the login that brings the
                 // account back under another name clears it.
                 self.rails().clear_refresh_failed(uuid);
-                self.announce_halt();
                 self.log(&format!("logged in as {username} ({uuid})"));
                 if let Some(warning) = warning {
                     self.note_error(&warning);
@@ -547,7 +544,6 @@ impl Daemon {
             // C158: the live session dropped (a forget changes no session).
             self.auth_changed.notify_one();
             self.rails().clear_refresh_failed(&id);
-            self.announce_halt();
         }
         self.settle(Settled {
             username: &username,

@@ -149,15 +149,17 @@ fn session_daemon_on(
         .write(true)
         .open(&log_path)
         .unwrap();
+    let news = News::new(log, clock.clone());
     let rails = Arc::new(Rails::with_config_and_clock(
         RailsConfig {
             journal_path: journal.then(|| journal_of(&log_path)),
             ..RailsConfig::default()
         },
-        clock.clone(),
+        clock,
+        news.clone(),
     ));
     let credentials = Arc::new(RecordingCredentialStore::default());
-    let mut builder = Daemon::builder(Provider::mock(base), clock, credentials.clone(), log)
+    let mut builder = Daemon::builder(Provider::mock(base), credentials.clone(), news)
         .transport(Box::new(transport))
         .rails(rails)
         .log_path(log_path.to_str().map(str::to_string))
@@ -1414,15 +1416,7 @@ fn a_response_is_filed_under_the_job_account_not_the_session() {
         ),
         "{failed:?}"
     );
-    assert!(
-        daemon
-            .shared
-            .lock()
-            .unwrap()
-            .errors
-            .iter()
-            .any(|(_, m)| m.contains("no account"))
-    );
+    assert!(daemon.news.said().iter().any(|m| m.contains("no account")));
     // The daemon holds the store open, and Windows removes no open file.
     finish_harness(None, &log_path);
     drop(daemon);

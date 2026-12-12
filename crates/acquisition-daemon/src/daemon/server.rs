@@ -476,11 +476,6 @@ impl Daemon {
                 }
             }
             Request::Dashboard {} => {
-                // The ring's one reader drains the news first, so what it
-                // answers never lags the send that made it: a closure a
-                // HEAD made while its GET waits included. Before `shared`
-                // is taken here, as the drain takes it.
-                self.announce_halt();
                 let jobs = match self.job_list() {
                     Ok(jobs) => jobs,
                     Err(refusal) => {
@@ -515,13 +510,14 @@ impl Daemon {
                     jobs,
                     sends: self.choke.recent_sends(),
                     rails: self.rails_status(),
-                    errors: s
-                        .errors
-                        .iter()
+                    errors: self
+                        .news
+                        .errors()
+                        .into_iter()
                         .rev()
                         .map(|(at, message)| ErrorRecord {
-                            seconds_ago: now.saturating_duration_since(*at).as_secs_f64(),
-                            message: message.clone(),
+                            seconds_ago: now.saturating_duration_since(at).as_secs_f64(),
+                            message,
                         })
                         .collect(),
                 }
@@ -625,9 +621,8 @@ impl Daemon {
     /// (acquisition-cli).
     pub(super) fn leave(&self) -> ! {
         // Each checkpoint's result is bound before it is reported, so its
-        // guard is dropped first: `note_error` takes `shared`, which comes
-        // before `jobs_db` in the lock order (`struct Daemon`), and a
-        // `match` keeps its scrutinee's guard alive through every arm.
+        // guard is dropped first (a `match` keeps its scrutinee's guard
+        // alive through every arm): a report holds no lock but the news'.
         let store_checkpoint = self
             .store
             .lock()

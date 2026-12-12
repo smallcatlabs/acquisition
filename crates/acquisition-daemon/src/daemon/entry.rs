@@ -346,8 +346,7 @@ impl Daemon {
                 entry.info.state,
                 state_of(&outcome)
             );
-            self.keep_error(s, &message);
-            self.log(&message);
+            self.note_error(&message);
             return None;
         }
         self.mark_activity(self.choke.now());

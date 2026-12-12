@@ -357,7 +357,8 @@ impl ChokePoint {
 
     /// The daemon's choke point over another transport, for a test: a
     /// shipped daemon holds the production one alone. Its ladder keeps
-    /// its closures in memory, on the same clock.
+    /// its closures in memory, on the same clock, and says its news where
+    /// the rails say theirs.
     #[cfg(test)]
     pub(crate) fn with_transport(
         clock: Arc<dyn Clock>,
@@ -365,7 +366,7 @@ impl ChokePoint {
         provider: &Provider,
         transport: Box<dyn Transport>,
     ) -> Self {
-        let ladder = Ladder::open(None, clock.clone());
+        let ladder = Ladder::open(None, clock.clone(), rails.news().clone());
         ChokePoint::over(clock, rails, ladder, provider, transport)
     }
 
