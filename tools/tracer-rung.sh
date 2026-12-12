@@ -9,8 +9,15 @@
 # takes, or a first start on a platform. Refreshing a store is `acq
 # refresh` or `acq web`, never this.
 #
-#   tools/tracer-rung.sh --account SEL [--realm R] [--league L] [--cycles K]   # live, from a terminal
-#   tools/tracer-rung.sh --mock [--realm R] [--league L] [--cycles K]          # rehearsal, any shell
+#   tools/tracer-rung.sh --account SEL [--realm R] [--league L] [--cycles K]               # live, a person at a terminal
+#   tools/tracer-rung.sh --account SEL --at-most N [--realm R] [--league L] [--cycles K]   # live, a session (C228)
+#   tools/tracer-rung.sh --mock [--at-most N] [--realm R] [--league L] [--cycles K]        # rehearsal, any shell
+#
+# A person at a terminal reads each cycle's plan and answers Enter. A
+# session has no terminal, so it states the bound first: `--at-most N` is
+# the most the run's cycles may send together, and a cycle whose ceiling
+# would pass it stops the run before that cycle's daemon starts (C228).
+# With no terminal a live run needs the bound; with one it is optional.
 #
 # It applies the stored sync policy as it stands and writes none: what a
 # run covers is `acq policy set`'s to say, before the run, and a run
@@ -52,12 +59,13 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 ACQ="$here/target/debug/acq"
 ACQD="$here/target/debug/acqd"   # the daemon beside acq (C82); the driver starts it and owns the pid
 
-usage="usage: tracer-rung.sh [--mock] [--account SEL] [--realm R] [--league L] [--cycles K]"
+usage="usage: tracer-rung.sh [--mock] [--account SEL] [--at-most N] [--realm R] [--league L] [--cycles K]"
 MODE=live
 ACCOUNT=
 REALM=pc
 LEAGUE=Standard
 CYCLES=4
+AT_MOST=
 while [ $# -gt 0 ]; do
     case "$1" in
     --mock) MODE=mock; shift ;;
@@ -65,6 +73,7 @@ while [ $# -gt 0 ]; do
     --realm) REALM=${2:?--realm needs a value}; shift 2 ;;
     --league) LEAGUE=${2:?--league needs a value}; shift 2 ;;
     --cycles) CYCLES=${2:?--cycles needs a value}; shift 2 ;;
+    --at-most) AT_MOST=${2:?--at-most needs a value}; shift 2 ;;
     --tabs | --characters | --max-age)
         echo "refusing: $1 names coverage, and this driver writes no policy: it applies the stored one. Narrow it first with \`acq policy set\`, whose \`--json\` answer carries the command that puts the prior policy back (\`.undo.request\`)." >&2
         exit 2 ;;
@@ -78,8 +87,8 @@ command -v jq >/dev/null || { echo "jq is required" >&2; exit 2; }
 command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 2; }
 INTERACTIVE=0
 if [ -t 0 ]; then INTERACTIVE=1; fi
-if [ "$MODE" = live ] && [ "$INTERACTIVE" = 0 ]; then
-    echo "refusing: stdin is not a terminal — a live run is a person's, and each cycle waits for one" >&2
+if [ "$MODE" = live ] && [ "$INTERACTIVE" = 0 ] && [ -z "$AT_MOST" ]; then
+    echo "refusing: stdin is not a terminal, so nobody reads each cycle's plan before it is applied. Say the most the run may send: --at-most N (read \`acq refresh --plan\` first)." >&2
     exit 2
 fi
 
@@ -89,6 +98,7 @@ fi
 . "$here/tools/preflight.sh"
 # No leftover isolation knob; the ceiling is set per daemon below.
 refuse_leftovers
+if [ -n "$AT_MOST" ]; then ceiling_ok "$AT_MOST" || exit 2; fi
 
 RUN_START=$(date +%s)
 RUN_DIR="$here/runs/$(date -u +%F)-tracer"
@@ -270,6 +280,15 @@ CYCLE_ROWS="$RUN_DIR/cycles.tsv"
 : >"$CYCLE_ROWS"
 LIFETIMES=$LOGIN_LIFETIME
 CLOSED=0
+# The ceilings of the cycles applied so far, and the stated bound's check
+# (C228): asked before a cycle's daemon starts, and again when a token
+# refresh joins its ceiling, each time with no daemon up.
+SPENT=0
+within_bound() { # <cycle> <its ceiling>
+    [ -z "$AT_MOST" ] && return 0
+    [ $((SPENT + $2)) -le "$AT_MOST" ] && return 0
+    stop "cycle $1 needs a ceiling of $2 sends, which with the $SPENT already sent passes the run's bound of $AT_MOST (--at-most); no daemon is up, and nothing of this cycle was sent"
+}
 for c in $(seq 1 "$CYCLES"); do
     tag="c$c"
     offline="$RUN_DIR/plan-$tag-offline.json"
@@ -337,6 +356,7 @@ for c in $(seq 1 "$CYCLES"); do
     # The daemon, under the ceiling its token calls for.
     posts=0
     ceiling=$((probes + logical))
+    within_bound "$c" "$ceiling"
     cycle_offset=$(journal_size)
     launch_daemon "$ceiling" "daemon-$tag.out"
     LIFETIMES=$((LIFETIMES + 1))
@@ -356,6 +376,7 @@ for c in $(seq 1 "$CYCLES"); do
         fi
         posts=1
         ceiling=$((1 + probes + logical))
+        within_bound "$c" "$ceiling"
         launch_daemon "$ceiling" "daemon-$tag.out"
         LIFETIMES=$((LIFETIMES + 1))
     fi
@@ -423,6 +444,7 @@ for c in $(seq 1 "$CYCLES"); do
     check_rails "cycle $c" "$cycle_offset" "$ceiling"
     save_status "$tag"
     stop_daemon || stop "cycle $c: its lifetime stopped the run"
+    SPENT=$((SPENT + ceiling))
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$c" "$LIFETIMES" "$logical" "$probes" "$ceiling" "$posts" "$quote" >>"$CYCLE_ROWS"
     echo "cycle $c: $logical of $logical applied; the daemon halted on its ceiling at $ceiling of $ceiling sends"
 done
@@ -482,6 +504,6 @@ else
     echo "pass on the wire: every send verified against its plan; the loop did not close in $(some "$CYCLES" cycle)."
 fi
 echo "bundle: $RUN_DIR (summary.txt is the verdict per send; ./verify.sh reproduces it)"
-if [ "$MODE" = live ]; then
+if [ "$MODE" = live ] && [ "$INTERACTIVE" = 1 ]; then
     echo "next: tell the session the run is done; it writes the RUN-LEDGER.md row from the bundle."
 fi

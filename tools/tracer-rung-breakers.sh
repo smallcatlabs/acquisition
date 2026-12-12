@@ -4,7 +4,9 @@
 # no policy, so the stored one stands at the revision the run found; a
 # selection asked of the driver is refused before anything is made; and
 # a failed apply's own words are in the bundle, with the policy still as
-# found. A fault is one line changed in a copy of the driver (`drift`),
+# found; and a run whose cycle would pass its stated bound starts no
+# daemon for it, while a live run with no terminal and no bound is
+# refused before anything is made (C228). A fault is one line changed in a copy of the driver (`drift`),
 # never a knob in the driver.
 #
 #   tools/tracer-rung-breakers.sh
@@ -73,5 +75,24 @@ name="a failed apply's own words are in the bundle, and the policy is as found"
 drift '--apply="$plan" 2>' '--apply="$plan" --league NoSuchLeague 2>'
 run
 if [ "$RC" != 0 ] && ! passed && grep -qF -- '--league NoSuchLeague conflicts' "$B/apply-c1.err" && [ "$(stored)" = "$(found)" ]; then ok "$name"; else bad "$name"; fi
+
+name="a cycle past the run's stated bound starts no daemon (C228)"
+# the rehearsal's first cycle is two listings under two probes: 4 sends
+drift
+run --at-most 3
+if [ "$RC" = 1 ] && ! passed && [[ $OUT == *"passes the run's bound of 3"* ]] && [ ! -e "$B/daemon-c1.out" ] && [ ! -e "$B/apply-c1.txt" ]; then ok "$name"; else bad "$name"; fi
+# the drift is the bound's own check gone: the same run then applies
+drift '    [ -z "$AT_MOST" ] && return 0' '    return 0'
+run --at-most 3
+if [ -e "$B/apply-c1.txt" ]; then ok "$name (the case tells a driver without the check)"; else bad "$name (the case tells a driver without the check)"; fi
+
+name="a bound that is no whole number is refused before anything is made"
+drift
+run --at-most 0
+if [ "$RC" = 2 ] && [ -z "$B" ]; then ok "$name"; else bad "$name"; fi
+
+name="a live run with no terminal and no bound is refused before anything is made (C228)"
+OUT=$("$copy" --account nobody </dev/null 2>&1); RC=$?
+if [ "$RC" = 2 ] && [[ $OUT == *"--at-most N"* ]] && [[ $OUT != *"bundle:"* ]]; then ok "$name"; else bad "$name"; fi
 
 if [ "$fails" = 0 ]; then echo "tracer-rung breakers: all held"; else echo "tracer-rung breakers: $fails FAILED"; exit 1; fi
