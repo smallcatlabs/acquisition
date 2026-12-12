@@ -65,6 +65,11 @@ pub(super) struct Entry {
     /// A parent's own result, held back until its descendants finish. Set
     /// means "running, waiting on children, with no active dispatcher task".
     deferred: Option<Outcome>,
+    /// C227: a stash job not yet judged against the store, as every one
+    /// is when it is made, whoever queued it and from a row too. The
+    /// pass takes none for its send; in memory alone, so a restored row
+    /// is judged again.
+    unjudged: bool,
     /// A test's outcomes with no JSON form ([`Entry::unwritable`]): no
     /// outcome a job makes lacks one, so a test marks one.
     #[cfg(test)]
@@ -75,6 +80,7 @@ impl Entry {
     /// A job as submitted: waiting, nothing held, no cancel asked.
     pub(super) fn waiting(info: JobInfo) -> Entry {
         Entry {
+            unjudged: info.kind == "stash",
             info,
             outcome: Kept::Nothing,
             cancel_requested: false,
@@ -83,6 +89,16 @@ impl Entry {
             #[cfg(test)]
             unwritable: false,
         }
+    }
+
+    /// C227: whether the store has yet to be asked about this stash job.
+    pub(super) fn unjudged(&self) -> bool {
+        self.unjudged
+    }
+
+    /// C227: the store has been asked about this job as it is now.
+    pub(super) fn judged(&mut self) {
+        self.unjudged = false;
     }
 
     /// A test's job in a given state, holding no outcome: a fixture,
@@ -291,6 +307,7 @@ impl Entry {
             Kept::Nothing
         };
         let entry = Entry {
+            unjudged: row.kind == "stash",
             info: JobInfo {
                 id: row.id,
                 kind: row.kind,

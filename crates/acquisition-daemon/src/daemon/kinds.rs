@@ -435,17 +435,18 @@ impl Daemon {
                 .collect()
         };
         for id in waiting {
-            self.end_if_unnamed(id, false);
+            self.end_if_unnamed(id);
         }
     }
 
     /// C227 — one queued stash job judged against the store as it is
     /// now, and ended not found, unsent, where the store does not name
-    /// it and its row is waiting still. `held`: the job was queued held
-    /// from the dispatcher by its submitter (a plan's fetch, judged
-    /// before any pass can take it), and is let go here, whatever the
-    /// verdict.
-    fn end_if_unnamed(&self, id: JobId, held: bool) {
+    /// it and its row is waiting still. Whatever the verdict the job is
+    /// judged from here ([`Entry::judged`]): the pass takes no stash job
+    /// that is not, so this runs for every one before its send, however
+    /// it was queued, a restored row included, and again at each landing
+    /// that could change its answer ([`Self::end_unlisted`]).
+    pub(super) fn end_if_unnamed(&self, id: JobId) {
         let job = {
             let s = self.shared.lock().unwrap();
             s.jobs.get(&id).map(|e| e.info().clone())
@@ -458,22 +459,17 @@ impl Daemon {
         });
         let ended = {
             let mut s = self.shared.lock().unwrap();
-            if held {
-                s.active_jobs.remove(&id);
-            }
-            let waits = |e: &Entry| e.info().state == JobState::Waiting;
-            words
-                .as_ref()
-                .filter(|_| s.jobs.get(&id).is_some_and(waits))
-                .and_then(|words| {
-                    self.end(&mut s, id, Outcome::failure(FailureKind::NotFound, words))
-                })
+            let waits = s.jobs.get_mut(&id).is_some_and(|entry| {
+                entry.judged();
+                entry.info().state == JobState::Waiting
+            });
+            words.as_ref().filter(|_| waits).and_then(|words| {
+                self.end(&mut s, id, Outcome::failure(FailureKind::NotFound, words))
+            })
         };
         if let (Some(ended), Some(words)) = (ended, words) {
             self.note_error(&format!("job {id} (stash): {words}"));
             self.after_end(ended);
-        } else if held {
-            self.work.notify_one();
         }
     }
 
@@ -599,24 +595,8 @@ impl Daemon {
                 for job in &jobs {
                     let kind = job.get("kind").and_then(Value::as_str).unwrap_or_default();
                     let child_params = job.get("params").cloned().unwrap_or_else(|| json!({}));
-                    // C227: a plan's stash fetch is queued held from the
-                    // dispatcher, as a job with a task is, until it is
-                    // judged against the store as it is now. Judged after
-                    // its insert, so a landing whose own judging missed it
-                    // has been recorded before this reads.
-                    let judged = kind == "stash";
-                    let queued = self.submit_child_marked(id, kind, child_params, |s, cid| {
-                        if judged {
-                            s.active_jobs.insert(cid);
-                        }
-                    });
-                    match queued {
-                        Ok(cid) => {
-                            if judged {
-                                self.end_if_unnamed(cid, true);
-                            }
-                            submitted.push(cid);
-                        }
+                    match self.submit_child(id, kind, child_params) {
+                        Ok(cid) => submitted.push(cid),
                         Err(e) => {
                             return fan_out_stopped(
                                 self.cancelled(id),

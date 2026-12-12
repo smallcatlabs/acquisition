@@ -1170,18 +1170,6 @@ impl Daemon {
         kind: &str,
         params: Value,
     ) -> Result<JobId, Refusal> {
-        self.submit_child_marked(parent, kind, params, |_, _| {})
-    }
-
-    /// [`Self::submit_child`], with `mark` run on the new id where the
-    /// job is inserted ([`Self::submit_marked`]).
-    pub(super) fn submit_child_marked(
-        &self,
-        parent: JobId,
-        kind: &str,
-        params: Value,
-        mark: impl FnOnce(&mut Shared, JobId),
-    ) -> Result<JobId, Refusal> {
         let (priority, by, account) = {
             let s = self.shared.lock().unwrap();
             let p = s.jobs.get(&parent).ok_or_else(|| parent_gone(parent))?;
@@ -1199,7 +1187,7 @@ impl Daemon {
             account,
             Some(parent),
             false,
-            mark,
+            |_, _| {},
         )
     }
 

@@ -24,6 +24,9 @@ pub(super) enum Task {
     /// C226: its account's token is none or due, so the refresh comes
     /// first; the job is waiting, and nothing of it is sent by this task.
     Refresh,
+    /// C227: a stash job the store has not been asked about, which is
+    /// asked first, with no lock held; the job is waiting.
+    Judge,
     /// C226: its own request, handed off in the pass that wrote its row
     /// running, and polled once since.
     Sent(kinds::Sending, Carried),
@@ -368,6 +371,10 @@ impl Daemon {
             s.active_jobs.insert(id);
             return Taken::Task(Task::Unsent { username });
         };
+        if s.jobs[&id].unjudged() {
+            s.active_jobs.insert(id);
+            return Taken::Task(Task::Judge);
+        }
         let (sending, bearer) = match self.prepare_send(s, info, &url) {
             kinds::Ready::Send(sending, bearer) => (sending, bearer),
             kinds::Ready::Refresh => {
@@ -434,6 +441,10 @@ impl Daemon {
                 Some(self.run_unsent(id, &kind, params, username).await)
             }
             Task::Refresh => self.refresh_for(id).await,
+            Task::Judge => {
+                self.end_if_unnamed(id);
+                None
+            }
             // C223: a block or a 401 on its route's opening HEAD fails
             // the job as a GET's would; any other answer, or none, leaves
             // the job waiting for its own send, which the dispatcher,

@@ -949,10 +949,11 @@ fn c164_a_stash_job_for_a_tab_the_stored_listing_does_not_name_is_refused_and_se
 /// the door's words and saying nothing was sent, and no request for
 /// either is in the journal; A, M and S1 are fetched. Then the plan's
 /// fetch of G applied again, with no listing ahead of it: the store no
-/// longer names G, and the fetch ends the same way as it is queued, A
-/// beside it fetched. Breaker: drop the landing's judging, and G and S2
-/// are each sent and answered 404; drop the judging of a plan's fetch as
-/// it is queued, and the second G is.
+/// longer names G, and the fetch ends the same way before any pass
+/// takes it for its send, A beside it fetched. Breaker: drop the
+/// landing's judging, and G and S2 are each sent and answered 404; let
+/// the pass take a stash job the store was not asked about, and the
+/// second G is.
 #[test]
 fn c227_a_landing_ends_the_waiting_fetches_the_store_no_longer_names_unsent() {
     let store_dir = TestPath::dir();
@@ -1101,6 +1102,78 @@ X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n",
             }
             door.finish().await;
         });
+}
+
+/// C227 at a start: a stash fetch the last lifetime left waiting is
+/// judged before it is sent, as one queued now is. The row is seeded as
+/// a daemon killed after its listing landed leaves it: the store names
+/// A alone, and the queue holds a waiting fetch of G. It ends not found,
+/// and nothing is sent.
+#[test]
+fn c227_a_restored_stash_fetch_is_judged_before_it_is_sent() {
+    let dir = TestPath::dir();
+    let store_dir = TestPath::dir();
+    Index::load(&store_dir)
+        .unwrap()
+        .record_login("Alice#1234", ALICE_ID, false, 1)
+        .unwrap();
+    let mut store = FactsWriter::open(&account_path(&store_dir, "Alice#1234")).unwrap();
+    store
+        .record(
+            &Endpoint::Stashes {
+                realm: "pc".into(),
+                league: "Standard".into(),
+            },
+            &json!({ "league": "Standard" }),
+            200,
+            &json!({ "stashes": [ { "id": "A", "name": "A", "type": "PremiumStash", "index": 0 } ] }),
+            acquisition_store::now() - 60,
+        )
+        .unwrap();
+    drop(store);
+    let seed = JobDb::open(&daemon_db_path(&dir)).unwrap();
+    seed.upsert(&JobRow {
+        id: 1,
+        kind: "stash".into(),
+        state: "waiting".into(),
+        priority: 0,
+        submitted_by: "client".into(),
+        parent: None,
+        retries: 0,
+        account: Some(ALICE_ID.into()),
+        params: json!({ "league": "Standard", "id": "G" }),
+        outcome: None,
+        deferred: None,
+        cancel_requested: false,
+        submitted_at: 0,
+        updated_at: 0,
+        started_at: None,
+        finished_at: None,
+    })
+    .unwrap();
+    drop(seed);
+    let clock = Arc::new(ParkingClock::new());
+    let sessions = live_sessions(&clock);
+    Door::open(
+        Server::Script(Vec::new()),
+        clock,
+        Arc::new(RecordingCredentialStore::default()),
+    )
+    .sessions(sessions)
+    .store_dir(store_dir.to_path_buf())
+    .jobs_db(JobDb::open(&daemon_db_path(&dir)).unwrap())
+    .restore_jobs(Retention::default())
+    .run(|mut door| async move {
+        let (job, outcome) = door.await_terminal(1).await;
+        assert_eq!(job.state, JobState::Failed, "{outcome:?}");
+        assert!(
+            matches!(&outcome, Outcome::Failure { error, kind: Some(FailureKind::NotFound), .. }
+                if error.contains("not sent: ") && error.contains(r#""G""#)),
+            "{outcome:?}"
+        );
+        assert!(door.journal().is_empty(), "{:?}", door.journal());
+        door.finish().await;
+    });
 }
 
 /// C164: a substash's refusal names the fetch that makes the retry pass.
