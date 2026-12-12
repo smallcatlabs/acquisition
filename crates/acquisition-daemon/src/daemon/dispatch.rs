@@ -1,7 +1,8 @@
-//! The dispatcher and a job's life: picking what runs, running it,
-//! concluding it, and finishing its parent. C148: nothing is picked
-//! before the start's restore lands (the fifth landing), which wakes the
-//! dispatcher for the jobs the queue restored.
+//! The dispatcher and a job's life: the pass that starts each job's
+//! request (C226), the task that carries it to its end, concluding it,
+//! and finishing its parent. C148: nothing is taken before the start's
+//! restore lands (the fifth landing), which wakes the dispatcher for the
+//! jobs the queue restored.
 //!
 //! Rulings: `decisions/daemon.md`, `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 //!
@@ -14,24 +15,82 @@
 
 use super::*;
 
-/// What `execute` hands back to `process`.
-pub(super) enum Exec {
-    Done(Outcome),
-    RateLimited(String),
-    /// C25: the job was turned away before its send, for this cause (a
-    /// halt, the exit, another job's turn); nothing of it reached GGG.
-    /// It is waiting, as it was, with no retry spent (C225).
-    TurnedAway(String),
+/// What the pass gives a task to do for one job ([`Daemon::pass`]). A
+/// job has at most one, and while it has one its lane is passed over.
+pub(super) enum Task {
+    /// A job that sends nothing, running from the pass that began it
+    /// (C225), `username` its session's where it needed a token.
+    Unsent { username: Option<String> },
+    /// C226: its account's token is none or due, so the refresh comes
+    /// first; the job is waiting, and nothing of it is sent by this task.
+    Refresh,
+    /// C226: its own request, handed off in the pass that wrote its row
+    /// running, and polled once since.
+    Sent(kinds::Sending, Carried),
+    /// C223: its route's opening HEAD, the lane's; the job is waiting.
+    Head(kinds::Sending, Carried),
+}
+
+/// What one pass came to ([`Daemon::pass`]).
+#[derive(Default)]
+pub(super) struct Pass {
+    /// C226: the send this pass handed off, which ended it: carried
+    /// before anything else is done with the pass.
+    go: Option<(JobId, kinds::Sending, Box<Leaving>)>,
+    /// The tasks it made that carry no send of the job's.
+    tasks: Vec<(JobId, Task)>,
+    /// The waiting jobs it found could not be sent, each with its end.
+    failed: Vec<(JobId, Outcome)>,
+    /// The shortest wait a lane answered.
+    wait: Option<Duration>,
+}
+
+impl Pass {
+    /// Whether the pass started nothing and ended nothing: the
+    /// dispatcher then waits.
+    fn idle(&self) -> bool {
+        self.go.is_none() && self.tasks.is_empty() && self.failed.is_empty()
+    }
+
+    /// A test's reading: the jobs this pass failed unsent, each with
+    /// its end.
+    #[cfg(test)]
+    pub(super) fn failed(&self) -> &[(JobId, Outcome)] {
+        &self.failed
+    }
+
+    /// A test's reading: the jobs this pass gave a task, in its order.
+    #[cfg(test)]
+    pub(super) fn started(&self) -> Vec<JobId> {
+        let tasks = self.tasks.iter().map(|(id, _)| *id);
+        tasks.chain(self.go.iter().map(|(id, ..)| *id)).collect()
+    }
+}
+
+/// What the pass made of one job ([`Daemon::take`]).
+enum Taken {
+    /// Its lane is busy: a report or an end wakes the dispatcher.
+    Nothing,
+    /// Its lane answered a wait.
+    Wait(Duration),
+    /// A halt: no job that sends goes in this pass.
+    Halted,
+    Task(Task),
+    Failed(Outcome),
+    Go(kinds::Sending, Box<Leaving>),
 }
 
 tokio::task_local! {
-    /// C134: the job whose task is being polled, set by `run_active` for
-    /// the whole of `process`. A panic happens inside a poll, on the
-    /// polling thread, so the panic hook reads it there (`try_with`)
-    /// and its fault marker names the job; outside a job's task it is
-    /// unset and the hook writes no marker. No job spawns a task of its
-    /// own, so the daemon's half of every send a job makes is polled
-    /// under it; the one thread a job hands work to, a landing's blocking
+    /// C134: the job being worked on, set by a job's task for the whole
+    /// of its run ([`Daemon::run`]) and by the dispatcher's pass around
+    /// each job's work in it ([`Daemon::pass`]). A panic happens on the
+    /// thread that does the work, so the panic hook reads it there
+    /// (`try_with`) and its fault marker names the job; outside a job's
+    /// work it is unset and the hook writes no marker. No job spawns a
+    /// task of its own, so the daemon's half of every send a job makes
+    /// is polled under it, the first poll at the handoff aside, which is
+    /// the choke point's; the one thread a job hands work to, a
+    /// landing's blocking
     /// thread, runs under it too (`spawn_landing`, C148). The HTTP library's half is not: hyper-util spawns the
     /// connection tasks that read and parse GGG's bytes, and a panic in
     /// one of them writes no marker: its job, running with its request
@@ -96,248 +155,373 @@ fn unreadable_held_result(pid: JobId, tally: Children) -> Outcome {
 
 /// C25: whether a job is still wanted: open, and no cancel asked of it.
 /// A cancel ends a waiting job at once and flags a running one, so this
-/// is the one question a job's turn and a refresh's two checks ask.
+/// is the one question a job's refresh asks at each of its checks.
 pub(super) fn wanted(entry: &Entry) -> bool {
     !entry.info().state.is_terminal() && !entry.cancel_requested()
-}
-
-/// C225 — a job's turn at the choke point's step: the daemon's lock held
-/// through the step, so a cancel, a change of priority and the row's
-/// write are one lock's. Entered, it turns away a job no longer wanted
-/// and a waiting job that another waiting job of its lane is ahead of
-/// (rule 5: a lane takes its waiting job of the highest priority; the
-/// dispatcher then picks that one). Asked to begin, it writes the row
-/// running and says so ([`Daemon::begin_in`]), all of it before the
-/// step reads the instant its request leaves at: nothing of a job's
-/// stands between that instant and the transport.
-pub(super) struct JobTurn<'a> {
-    pub(super) daemon: &'a Daemon,
-    pub(super) id: JobId,
-}
-
-impl Turn for JobTurn<'_> {
-    fn enter(&self) -> Result<Box<dyn Entered + '_>, SendError> {
-        let (daemon, id) = (self.daemon, self.id);
-        let shared = daemon.shared.lock().unwrap();
-        let Some(me) = shared.jobs.get(&id).filter(|e| wanted(e)) else {
-            return Err(SendError::Cancelled);
-        };
-        // The row's step from waiting to running is the one licence for
-        // a job's request: a job has one, so a turn that finds it
-        // running sends nothing, whatever gave it a second turn. Halted
-        // and never cancelled, for its request is out.
-        if me.info().state != JobState::Waiting {
-            return Err(SendError::Halted(format!(
-                "job {id}'s request has already left"
-            )));
-        }
-        let lane = daemon.serial_key(me);
-        let ahead = shared
-            .queue_order()
-            .into_iter()
-            .take_while(|&q| q != id)
-            .find(|q| {
-                shared
-                    .jobs
-                    .get(q)
-                    .is_some_and(|e| daemon.serial_key(e) == lane)
-            });
-        if let Some(ahead) = ahead {
-            return Err(SendError::Halted(format!(
-                "job {ahead} is ahead of it on its rate limit"
-            )));
-        }
-        Ok(Box::new(JobEntered { daemon, id, shared }))
-    }
-}
-
-struct JobEntered<'a> {
-    daemon: &'a Daemon,
-    id: JobId,
-    shared: std::sync::MutexGuard<'a, Shared>,
-}
-
-impl Entered for JobEntered<'_> {
-    fn begin(&mut self) -> bool {
-        self.daemon.begin_in(&mut self.shared, self.id)
-    }
 }
 
 impl Daemon {
     // ---- dispatcher -----------------------------------------------------
 
-    /// Starts at most one task per scheduling key. The choke point's step
-    /// (C222, P-B's bound), not this dispatcher, owns the send bound. Woken by submits, completions,
-    /// and reprioritization.
+    /// C226 — the dispatcher: the one place a job's request starts. It
+    /// passes ([`Self::dispatch`]) and then waits on three things and no
+    /// more: work (a submit, a change of priority, a task's end, the
+    /// restore's landing), a lane freed (a report or a send's end, its
+    /// wake enabled before the pass), and the shortest wait a lane
+    /// answered, slept on the daemon's clock (C160). No task polls, and
+    /// a waiting job costs no wake.
     pub(super) async fn dispatcher(self: Arc<Self>) {
         loop {
-            let picks = self.pick_runnable();
-            for id in picks {
-                tokio::spawn(self.clone().run_active(id));
+            let freed = self.choke.freed();
+            let mut freed = std::pin::pin!(freed);
+            freed.as_mut().enable();
+            let wait = self.dispatch();
+            let timer = async {
+                match wait {
+                    Some(wait) => self.choke.sleep(wait).await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                () = self.work.notified() => {}
+                () = &mut freed => {}
+                () = timer => {}
             }
-            self.work.notified().await;
         }
     }
 
-    /// Waiting jobs, in dispatch order, that can start a task right now.
-    pub(super) fn pick_runnable(&self) -> Vec<JobId> {
-        // C133: an exiting daemon starts nothing, of any kind, and a job
-        // its halt turned away is not picked again at once (the drain
-        // would spin). The queue is the next
-        // daemon's. Asked before the lock: the exit wakes the dispatcher,
-        // and a wake must not park a worker behind a keyring prompt
-        // holding `shared`.
-        if self.exit.begun() {
-            return Vec::new();
+    /// Pass until a pass starts nothing and ends nothing; the shortest
+    /// wait that last pass was answered. C226, invariant 1: a pass ends
+    /// at its first handoff, and the first thing done once its locks are
+    /// let go is that send's carry ([`Leaving::carry`]: the transport
+    /// called and polled once, here, on the dispatcher's own thread,
+    /// under the job's mark as its work in the pass is, C134), with no
+    /// `.await`, no spawn and no I/O before it; the task that carries
+    /// the rest is spawned after.
+    pub(super) fn dispatch(self: &Arc<Self>) -> Option<Duration> {
+        loop {
+            let pass = self.pass();
+            let idle = pass.idle();
+            let Pass {
+                go,
+                tasks,
+                failed,
+                wait,
+            } = pass;
+            let carried = go.map(|(id, sending, leaving)| {
+                let head = leaving.head();
+                let carried = RUNNING_JOB.sync_scope(id, || leaving.carry());
+                (id, sending, head, carried)
+            });
+            if let Some((id, sending, head, carried)) = carried {
+                let task = match head {
+                    true => Task::Head(sending, carried),
+                    false => Task::Sent(sending, carried),
+                };
+                tokio::spawn(self.clone().run(id, task));
+            }
+            for (id, task) in tasks {
+                tokio::spawn(self.clone().run(id, task));
+            }
+            for (id, outcome) in failed {
+                self.conclude_open(id, outcome);
+            }
+            if idle {
+                return wait;
+            }
         }
-        // C148: nothing starts before the start's restore lands: a job the
-        // queue restored (C6) would read a session that is not there yet
-        // and fail as not logged in. The landing wakes the dispatcher.
-        if !self.restore_landed() {
-            return Vec::new();
+    }
+
+    /// C226 — one pass over the waiting jobs, under `shared` and then one
+    /// hold of the limiter for the whole of it, so every lane is read
+    /// once and a job's lane, its token and its step are one reading.
+    /// The jobs are walked in dispatch order; a lane a job with a task is
+    /// on is passed over (the job running its send through to its
+    /// outcome row, one waiting through its route's opening HEAD or its
+    /// account's refresh, one that sends nothing), and so is every job
+    /// behind a lane's first waiting job: a lane takes its waiting job of
+    /// the highest priority. That job is then taken ([`Self::take`]),
+    /// its work under [`RUNNING_JOB`] (C134). A pass ends at its first
+    /// handoff.
+    ///
+    /// C133: an exiting daemon starts nothing, of any kind; the queue is
+    /// the next daemon's. Asked before the lock: the exit wakes the
+    /// dispatcher, and a wake must not park a worker behind a keyring
+    /// prompt holding `shared`. C148: nothing starts before the start's
+    /// restore lands: a job the queue restored (C6) would read a session
+    /// that is not there yet and fail as not logged in; the landing
+    /// wakes the dispatcher. A failed queue means no new dispatch at
+    /// all: every transition a job makes from here would widen the
+    /// memory/disk divergence. A halted daemon (the rails, `rails.rs`)
+    /// sends nothing: network jobs wait, on disk, for the next daemon,
+    /// and so does the kind with no route whose refresh is due
+    /// (`whoami`, [`Self::take`]).
+    pub(super) fn pass(self: &Arc<Self>) -> Pass {
+        let mut pass = Pass::default();
+        if self.exit.begun() || !self.restore_landed() {
+            return pass;
         }
-        let mut s = self.shared.lock().unwrap();
-        // A failed queue means no new dispatch at all: every transition
-        // a job makes from here would widen the memory/disk divergence.
+        let mut shared = self.shared.lock().unwrap();
         if self.queue_failed().is_some() {
-            return Vec::new();
+            return pass;
         }
-        // Each key as its job reads now: a job that sends is waiting
-        // through its task's waits (C225), and its own key, which a
-        // report may have renamed, keeps it from a second task.
+        let s = &mut *shared;
+        let mut lanes = self.choke.lanes();
+        let lane_of = |lanes: &Lanes<'_>, route: Option<&str>, id: JobId| match route {
+            Some(route) => lanes.key(route),
+            None => format!("solo:{id}"),
+        };
+        let routed = |entry: &Entry| {
+            let info = entry.info();
+            self.keyed_route_for(&info.kind, &info.params, info.account.as_deref())
+        };
         let mut busy: HashSet<String> = s
             .active_jobs
             .iter()
             .filter_map(|id| s.jobs.get(id))
-            .map(|entry| self.serial_key(entry))
+            .map(|entry| {
+                let route = routed(entry).map(|(route, _)| route);
+                lane_of(&lanes, route.as_deref(), entry.info().id)
+            })
             .collect();
-        let halted = self.rails().halted().is_some();
-        let mut picks = Vec::new();
+        let mut halted = self.rails().halted().is_some();
         for id in s.queue_order() {
             let entry = &s.jobs[&id];
-            let route = self.keyed_route_for(
-                &entry.info().kind,
-                &entry.info().params,
-                entry.info().account.as_deref(),
-            );
-            // A halted daemon (the rails, `rails.rs`) sends nothing:
-            // network jobs wait, on disk, for the next daemon, and so does
-            // the kind with no route that may still send (`whoami`'s
-            // refresh). A job a halt turned away after its pick (C25) is
-            // so not picked again at once.
-            if halted && Self::may_send(route.is_some(), &entry.info().kind) {
+            let route = routed(entry);
+            if halted && route.is_some() {
                 continue;
             }
-            // By its id first: a report can rename a lane between the
-            // read above and this one, and a job has one task whatever
-            // its lane is called.
-            if s.active_jobs.contains(&id) || !busy.insert(self.serial_key(entry)) {
+            let lane = route.as_ref().map(|(route, _)| route.as_str());
+            if !busy.insert(lane_of(&lanes, lane, id)) {
                 continue;
             }
-            picks.push(id);
+            match RUNNING_JOB.sync_scope(id, || self.take(s, &mut lanes, id, route, halted)) {
+                Taken::Nothing => {}
+                Taken::Wait(wait) => {
+                    pass.wait = Some(pass.wait.map_or(wait, |shortest| shortest.min(wait)));
+                }
+                Taken::Halted => halted = true,
+                Taken::Task(task) => pass.tasks.push((id, task)),
+                Taken::Failed(outcome) => pass.failed.push((id, outcome)),
+                Taken::Go(sending, leaving) => {
+                    pass.go = Some((id, sending, leaving));
+                    break;
+                }
+            }
         }
-        s.active_jobs.extend(&picks);
-        picks
+        pass
     }
 
-    async fn run_active(self: Arc<Self>, id: JobId) {
-        RUNNING_JOB.scope(id, self.process(id)).await;
+    /// One lane's first waiting job, in the pass (C226), its lane free
+    /// of any job with a task:
+    /// - a kind that sends nothing begins (C225) and gets its task;
+    /// - a job whose send cannot be made fails unsent, waiting as it was
+    ///   until the pass ends;
+    /// - a job whose token is none, or has no more life than a send's
+    ///   deadline, gets a task that asks for its account's refresh, and
+    ///   waits; under a halt (`halted`, C25) it waits with no task, a
+    ///   refresh being a send;
+    /// - otherwise the choke point's step is taken with the token just
+    ///   read ([`Lanes::get`]): on go the row is written running inside
+    ///   the step and the send is the job's, or it is its route's opening
+    ///   HEAD, no row written and the job waiting (C223); a busy lane or
+    ///   a wait leaves it waiting, with no task.
+    fn take(
+        self: &Arc<Self>,
+        s: &mut Shared,
+        lanes: &mut Lanes<'_>,
+        id: JobId,
+        route: Option<(String, String)>,
+        halted: bool,
+    ) -> Taken {
+        let info = s.jobs[&id].info();
+        let Some((route, url)) = route else {
+            let (kind, account) = (info.kind.clone(), info.account.clone());
+            let username = match kind.as_str() {
+                // Fake data, so in real mode it must not cost a token
+                // POST.
+                "whoami" if self.provider.is_real() => {
+                    return Taken::Failed(Outcome::failure(
+                        FailureKind::Internal,
+                        "whoami is a mock-only job kind; not run against real GGG",
+                    ));
+                }
+                "whoami" => match self.token_in(s, account.as_deref()) {
+                    kinds::Token::Held(_, username) => Some(username),
+                    kinds::Token::Due if halted => return Taken::Nothing,
+                    kinds::Token::Due => {
+                        s.active_jobs.insert(id);
+                        return Taken::Task(Task::Refresh);
+                    }
+                    kinds::Token::Refused(refusal) => {
+                        return Taken::Failed(Outcome::failure(
+                            kinds::token_failure(&refusal),
+                            refusal.message,
+                        ));
+                    }
+                },
+                _ => None,
+            };
+            if !self.begin_in(s, id) {
+                return Taken::Nothing;
+            }
+            s.active_jobs.insert(id);
+            return Taken::Task(Task::Unsent { username });
+        };
+        let (sending, bearer) = match self.prepare_send(s, info, &url) {
+            kinds::Ready::Send(sending, bearer) => (sending, bearer),
+            kinds::Ready::Refresh => {
+                s.active_jobs.insert(id);
+                return Taken::Task(Task::Refresh);
+            }
+            kinds::Ready::Failed(outcome) => return Taken::Failed(outcome),
+        };
+        let now = self.choke.now();
+        let Some(since) = s.jobs.get_mut(&id).map(|entry| entry.ready_since(now)) else {
+            return Taken::Nothing;
+        };
+        let kind = sending.kind.clone();
+        let step = lanes.get(&route, &url, bearer, since, || {
+            let begun = self.begin_in(s, id);
+            if !begun {
+                self.note_error(&format!(
+                    "job {id} ({kind}): still waiting with no retry spent: {UNRECORDED}"
+                ));
+            }
+            begun
+        });
+        match step {
+            Ok(Step::Go(leaving)) => {
+                s.active_jobs.insert(id);
+                if let Some(entry) = s.jobs.get_mut(&id) {
+                    entry.left();
+                }
+                Taken::Go(sending, leaving)
+            }
+            Ok(Step::Busy) => Taken::Nothing,
+            Ok(Step::Wait(wait)) => Taken::Wait(wait),
+            Ok(Step::Halted(_)) => Taken::Halted,
+            Err(SendError::Transport(error)) => Taken::Failed(Outcome::failure(
+                FailureKind::Upstream,
+                format!("GET {url} failed: {error}"),
+            )),
+            Err(error) => Taken::Failed(Outcome::failure(
+                FailureKind::Upstream,
+                format!("GET {}: {error}", url_path(&url)),
+            )),
+        }
+    }
+
+    /// One job's task, from the pass that made it to the job's end or its
+    /// return to waiting with no task; then its lane is given back and
+    /// the dispatcher woken.
+    async fn run(self: Arc<Self>, id: JobId, task: Task) {
+        RUNNING_JOB.scope(id, self.work_on(id, task)).await;
         self.shared.lock().unwrap().active_jobs.remove(&id);
         self.work.notify_one();
     }
 
-    /// One picked job's run. C225: a job that sends is waiting until its
-    /// own request is handed off, so nothing here writes its row or waits
-    /// for its lane: its token, its lane, the spacing, a closure and its
-    /// route's opening HEAD are the choke point's one wait, and its turn
-    /// ([`JobTurn`]) writes the row running inside the step that starts
-    /// the send. A job that never sends is running from here.
-    async fn process(self: &Arc<Self>, id: JobId) {
-        let ready = self.choke.now();
-        let (route, account, kind, params) = {
+    async fn work_on(self: &Arc<Self>, id: JobId, task: Task) {
+        let outcome = match task {
+            Task::Unsent { username } => {
+                let (kind, params) = {
+                    let s = self.shared.lock().unwrap();
+                    let Some(entry) = s.jobs.get(&id) else {
+                        return;
+                    };
+                    (entry.info().kind.clone(), entry.info().params.clone())
+                };
+                Some(self.run_unsent(id, &kind, params, username).await)
+            }
+            Task::Refresh => self.refresh_for(id).await,
+            // C223: a block or a 401 on its route's opening HEAD fails
+            // the job as a GET's would; any other answer, or none, leaves
+            // the job waiting for its own send, which the dispatcher,
+            // woken as this task ends, takes up.
+            Task::Head(sending, carried) => {
+                let sent = carried.await;
+                match &sent {
+                    Ok(response) if response.ends_its_job() => {
+                        match self.answered(&sending, sent).await {
+                            Err(ApiError::Other(kind, error)) => {
+                                Some(Outcome::failure(kind, error))
+                            }
+                            Err(ApiError::RateLimited(evidence)) => {
+                                Some(Outcome::failure(FailureKind::RateLimited, evidence))
+                            }
+                            Ok(_) => None,
+                        }
+                    }
+                    _ => None,
+                }
+            }
+            Task::Sent(sending, carried) => {
+                let sent = carried.await;
+                match self.answered(&sending, sent).await {
+                    Ok((body, rate)) => Some(self.land(id, &sending, body, rate)),
+                    Err(ApiError::Other(kind, error)) => Some(Outcome::failure(kind, error)),
+                    Err(ApiError::RateLimited(evidence)) => {
+                        self.requeue_429(id, &sending.kind, evidence)
+                    }
+                }
+            }
+        };
+        if let Some(outcome) = outcome {
+            self.conclude_open(id, outcome);
+        }
+    }
+
+    /// C26: a GET's 429 with GGG's policy headers is recovered from, not
+    /// surfaced, unless it keeps happening. Its answer closed its lane
+    /// for its Retry-After and a minute (C216); putting the job back to
+    /// waiting (it keeps its place: order is priority, then id) makes it
+    /// go out once that closure ends, with the ETA visible meanwhile. It
+    /// is waiting again and has no task from one hold of `shared`
+    /// (C226), so the pass that next finds it waiting finds its lane its
+    /// own. `None`: re-queued; else its failure.
+    fn requeue_429(&self, id: JobId, kind: &str, evidence: String) -> Option<Outcome> {
+        let requeued = {
+            let mut s = self.shared.lock().unwrap();
+            let entry = s.jobs.get_mut(&id)?;
+            if may_requeue_429(entry.info().retries, entry.cancel_requested()) {
+                entry.requeue_429();
+                self.persist(entry);
+                let info = entry.info().clone();
+                s.active_jobs.remove(&id);
+                Some(info)
+            } else {
+                None
+            }
+        };
+        match requeued {
+            Some(info) => {
+                self.note_error(&format!(
+                    "job {id} ({kind}): rate limited (429), re-queued behind its closure (retry {}/{MAX_429_RETRIES}): {evidence}",
+                    info.retries
+                ));
+                self.emit(info);
+                None
+            }
+            None => Some(Outcome::failure(
+                FailureKind::RateLimited,
+                format!("rate limited (429) {MAX_429_RETRIES} times; giving up: {evidence}"),
+            )),
+        }
+    }
+
+    /// A job's end from its task or from the pass: logged where it is a
+    /// failure, and concluded. Only an open job's: a cancel ends a waiting
+    /// job at once (`cancel`), and what its task then returns is no second
+    /// ending; a cancel asked of a running job is the one ending's to
+    /// arbitrate ([`Self::end`]).
+    fn conclude_open(&self, id: JobId, outcome: Outcome) {
+        let kind = {
             let s = self.shared.lock().unwrap();
             match s.jobs.get(&id) {
-                Some(e) if e.info().state == JobState::Waiting => (
-                    self.keyed_route_for(
-                        &e.info().kind,
-                        &e.info().params,
-                        e.info().account.as_deref(),
-                    ),
-                    e.info().account.clone(),
-                    e.info().kind.clone(),
-                    e.info().params.clone(),
-                ),
+                Some(entry) if !entry.info().state.is_terminal() => entry.info().kind.clone(),
                 _ => return,
             }
         };
-        if Self::may_send(route.is_some(), &kind) {
-            // A halted daemon (C25) sends nothing, and the pick passes
-            // the job over for the lifetime.
-            if self.rails().halted().is_some() {
-                return;
-            }
-        } else if !self.begin(id) {
-            return;
-        }
-
-        let route = route.map(|(route, _)| route);
-        let outcome = match self
-            .execute(id, &kind, params, route, account.as_deref(), ready)
-            .await
-        {
-            Exec::Done(outcome) => outcome,
-            Exec::RateLimited(evidence) => {
-                // P-A: a 429 is recovered from, not surfaced — unless it keeps
-                // happening. Its answer closed its lane for its Retry-After
-                // and a minute (C216); putting the job back to waiting (it
-                // keeps its place: order is priority, then id) makes it go
-                // out once that closure ends, with the ETA visible meanwhile.
-                let requeued = {
-                    let mut s = self.shared.lock().unwrap();
-                    let Some(entry) = s.jobs.get_mut(&id) else {
-                        return;
-                    };
-                    if may_requeue_429(entry.info().retries, entry.cancel_requested()) {
-                        entry.requeue_429();
-                        self.persist(entry);
-                        Some(entry.info().clone())
-                    } else {
-                        None
-                    }
-                };
-                match requeued {
-                    Some(info) => {
-                        self.note_error(&format!(
-                            "job {id} ({kind}): rate limited (429), re-queued behind its closure (retry {}/{MAX_429_RETRIES}): {evidence}",
-                            info.retries
-                        ));
-                        self.emit(info);
-                        return; // scheduling key released; re-pick after the closure
-                    }
-                    None => Outcome::failure(
-                        FailureKind::RateLimited,
-                        format!(
-                            "rate limited (429) {MAX_429_RETRIES} times; giving up: {evidence}"
-                        ),
-                    ),
-                }
-            }
-            // C25: turned away before its send. Its row was never written
-            // running, so there is nothing to undo: it is waiting, in
-            // memory and on disk, with no retry spent, and its key is
-            // given back on return.
-            Exec::TurnedAway(cause) => {
-                self.log(&format!(
-                    "job {id} ({kind}): turned away before its send, still waiting with no retry spent: {cause}"
-                ));
-                return;
-            }
-        };
-        // A cancel ends a waiting job at once (`cancel`), and what its
-        // task then returns is no second ending.
-        if !self.is_open(id) {
-            return;
-        }
         if let Outcome::Failure { error, .. } = &outcome {
             self.note_error(&format!("job {id} ({kind}): {error}"));
         }
@@ -346,7 +530,13 @@ impl Daemon {
 
     /// C225 — the one place a job's row is written running: `id` started,
     /// its row written and its event emitted, under `shared` (the log's
-    /// locks are innermost). `false` where the row could not be written:
+    /// locks are innermost). A job that sends is begun by the pass inside
+    /// the choke point's step, once the lane, the spacing, the count and
+    /// the closures all admit its request, after the closures' file is
+    /// written (C217) and before the handoff, whose instant is read after
+    /// this returns: nothing of a job's stands between that instant and
+    /// the transport. A job that sends nothing is begun by the pass that
+    /// takes it. `false` where the row could not be written:
     /// memory is as it was (C165, no start that did not happen), and the
     /// queue's failure is sticky (C6). `false` too for a job that is not
     /// waiting: it began once.
@@ -363,24 +553,6 @@ impl Daemon {
         }
         self.emit(entry.info().clone());
         true
-    }
-
-    /// [`Self::begin_in`] for a job that starts with no send of its own:
-    /// a kind that never sends, at its pick, and `whoami` once it holds
-    /// its token. `false`: it did not start, and does not run.
-    pub(super) fn begin(&self, id: JobId) -> bool {
-        let mut s = self.shared.lock().unwrap();
-        s.jobs.get(&id).is_some_and(wanted) && self.begin_in(&mut s, id)
-    }
-
-    /// Whether job `id` is open, so still its own task's to conclude: a
-    /// cancel asked of it while it ran included (the one ending
-    /// arbitrates that, [`Self::end`]).
-    fn is_open(&self, id: JobId) -> bool {
-        let s = self.shared.lock().unwrap();
-        s.jobs
-            .get(&id)
-            .is_some_and(|e| !e.info().state.is_terminal())
     }
 
     /// A finished job's landing. A job that spawned children holds its
@@ -614,32 +786,5 @@ impl Daemon {
         };
         self.emit(info);
         self.finish(id, outcome);
-    }
-
-    /// `ready` is when the dispatcher picked the job: every send it makes
-    /// journals its wait from that instant.
-    pub(super) async fn execute(
-        self: &Arc<Self>,
-        id: JobId,
-        kind: &str,
-        params: Value,
-        route: Option<String>,
-        account: Option<&str>,
-        ready: Instant,
-    ) -> Exec {
-        // Network kinds bubble a 429 up as `Exec::RateLimited`; everything
-        // else is an ordinary outcome.
-        match self
-            .execute_inner(id, kind, params, route, account, ready)
-            .await
-        {
-            Ok(outcome) => Exec::Done(outcome),
-            Err(ApiError::RateLimited(evidence)) => Exec::RateLimited(evidence),
-            Err(ApiError::Other(kind, error)) => Exec::Done(Outcome::failure(kind, error)),
-            Err(ApiError::Halted(cause)) => Exec::TurnedAway(cause),
-            // C25: cancelled while it waited at the choke point; nothing
-            // of it was sent.
-            Err(ApiError::Cancelled) => Exec::Done(Outcome::Cancelled),
-        }
     }
 }

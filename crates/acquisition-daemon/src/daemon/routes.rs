@@ -112,19 +112,6 @@ impl Daemon {
         self.provider.is_real() || route != "fetch"
     }
 
-    /// What a job must not overlap with: network jobs with anything under
-    /// the same policy, everything else only with itself.
-    pub(super) fn serial_key(&self, e: &Entry) -> String {
-        match self.keyed_route_for(
-            &e.info().kind,
-            &e.info().params,
-            e.info().account.as_deref(),
-        ) {
-            Some((route, _)) => self.choke.serial_key(&route),
-            None => format!("solo:{}", e.info().id),
-        }
-    }
-
     /// Per-route knowledge about GGG that headers cannot teach, in two
     /// declarations, both given to the choke point here: the policyless
     /// route, and in `NO_HEAD_ROUTES` the routes excused from a route's
@@ -157,8 +144,8 @@ impl Daemon {
     /// Whether a job of `kind`, routed or not, may send, and so is held
     /// by a halt (C25): every routed job, and the kind with no route of
     /// its own that may still send, the mock's `whoami` (a refresh when
-    /// its token is due). The dispatcher's pick, its run and the estimate
-    /// each ask this, so none can hold a job the others let go.
+    /// its token is due). The estimate asks this; the dispatcher's pass
+    /// holds a `whoami` only while that refresh is due.
     pub(super) fn may_send(routed: bool, kind: &str) -> bool {
         routed || kind == "whoami"
     }

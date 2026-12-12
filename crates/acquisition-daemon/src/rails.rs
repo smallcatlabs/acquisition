@@ -50,9 +50,9 @@
 //!
 //! # Rulings held here
 //!
-//! - **C25** (a halt leaves jobs waiting): the dispatcher does not pick a
-//!   network job while halted, and a job that finds the halt after being
-//!   picked gives its key back. No halt persists: the ceiling is per
+//! - **C25** (a halt leaves jobs waiting): the dispatcher's pass starts no
+//!   network job while halted, and a waiting job has no task for a halt
+//!   to turn away (C226). No halt persists: the ceiling is per
 //!   lifetime, so a queue it halted resumes under the next daemon —
 //!   `acq jobs` and `acq cancel` before respawning.
 
@@ -356,8 +356,9 @@ pub struct SendReport<'a> {
     /// answer never landed.
     pub heard: Option<SystemTime>,
     /// How long the send was held before it reached the transport: from
-    /// the moment it was ready (a job picked by the dispatcher, a token
-    /// refresh entering the choke) to its start, on the monotonic clock.
+    /// the moment it was ready (a job first taken by a pass of the
+    /// dispatcher as its lane's first, a token refresh entering the
+    /// choke) to its start, on the monotonic clock.
     /// Pacing made observable without recording reasons.
     pub wait: Duration,
     /// C205: the reply set GGG's anonymous session (`Set-Cookie:

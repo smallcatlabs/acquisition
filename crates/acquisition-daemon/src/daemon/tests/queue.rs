@@ -2499,7 +2499,7 @@ async fn a_failed_queue_write_refuses_new_jobs_and_stops_dispatch() {
         "the refused submit rolled its id back"
     );
     assert!(
-        daemon.pick_runnable().is_empty(),
+        daemon.pass().started().is_empty(),
         "a failed queue dispatches nothing"
     );
     finish_harness(None, &log);

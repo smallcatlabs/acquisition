@@ -1,5 +1,6 @@
-//! What each job kind does and what it records: the kinds' one match, the
-//! API send and its bearers, and apply's admission.
+//! What each job kind does and what it records: a job's send as the
+//! dispatcher's pass makes it and its answer as its task lands it, the
+//! bearers, and apply's admission.
 //!
 //! Rulings: `decisions/daemon.md`, `decisions/plans.md`, `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 //!
@@ -21,7 +22,7 @@
 
 use super::*;
 
-/// What a network call can fail with; 429 is its own arm so the job can
+/// What a job's answer can fail with; 429 is its own arm so the job can
 /// be re-queued rather than failed.
 #[derive(Debug)]
 pub(super) enum ApiError {
@@ -29,24 +30,6 @@ pub(super) enum ApiError {
     /// A failure of the kind it names (C165), read here where the daemon
     /// knows it.
     Other(FailureKind, String),
-    /// C25: a halt refused a send this job needed, after the pick (its
-    /// own, its route's opening HEAD, or its refresh's), or the block
-    /// that sets one answered it. It is waiting still (C225).
-    Halted(String),
-    /// C25: the job was cancelled while it waited at the choke point
-    /// (its own send's admission, or its refresh's), and nothing of it
-    /// was sent. It concludes cancelled.
-    Cancelled,
-}
-
-/// C25: a token refusal reaching its job. A halt's turns the job away to
-/// wait for the next daemon; a refresh called off when its owner was cancelled
-/// reaches a job only once that job is cancelled too (one still wanting
-/// the token asks again), and it concludes cancelled; any other fails it
-/// in the refusal's words.
-fn refused(refusal: Refusal) -> Result<Outcome, ApiError> {
-    let kind = token_failure(&refusal);
-    turned_away(refusal, |message| Ok(Outcome::failure(kind, message)))
 }
 
 /// C165: the failure kind of a token refusal that fails its job: the
@@ -67,57 +50,20 @@ pub(super) fn token_failure(refusal: &Refusal) -> FailureKind {
     }
 }
 
-/// [`refused`]'s split, with what any other refusal becomes given by the
-/// caller: the one place a refusal is turned into cancelled, halted or a
-/// failure.
-fn turned_away<T>(
-    refusal: Refusal,
-    failed: impl FnOnce(String) -> Result<T, ApiError>,
-) -> Result<T, ApiError> {
-    if refusal.cancelled {
-        Err(ApiError::Cancelled)
-    } else if refusal.halted {
-        Err(ApiError::Halted(refusal.message))
-    } else {
-        failed(refusal.message)
-    }
-}
-
-/// How a GET authenticates (C87): through the account's session, whose
-/// token is read before the send's step and told of a 401; through a
-/// login's staged tokens, which no session holds yet (a 401 fails the
-/// login whole, C50); or not at all (the mock's fake data endpoint).
-enum Auth {
-    None,
-    Session {
-        token: auth::Secret,
-        username: String,
-    },
-    Staged(auth::Secret),
-}
-
 /// C210: what a login's own profile fetch ends with where a newer login
 /// took the staging slot before it ran: it names no account, so there is
 /// no session it could be sent on.
 const SUPERSEDED_LOGIN_WORDS: &str = "this profile fetch was a login's, and a newer login took \
 its place before it was sent, so nothing is sent for it";
 
-/// C87 — the session's token, as the choke point reads it before each try
-/// at the send's step.
-/// `expected` is the token the job learned before it waited; what goes out
-/// is whatever the session holds *now*: the same token, or the one a
-/// refresh installed meanwhile, or nothing — the token was rejected while
-/// this send waited, and the send does not go out. A rejection reaches
-/// the session through `rejected`, before the rejecting send ends.
-pub(super) struct SessionBearer<'a> {
-    daemon: &'a Daemon,
-    /// The job's account, as its token was taken under
-    /// (`valid_access_token`): an account's id (C210), or none for the
-    /// sole session.
-    account: Option<&'a str>,
-    /// The session's username when the token was taken, for the words.
-    username: &'a str,
-    expected: &'a auth::Secret,
+/// C87 — who hears of a 401 on a session's token: the daemon, which
+/// clears that token from the session that holds it and no other
+/// ([`Daemon::reject_access_token`], its compare the 401 rule: a token
+/// a refresh installed meanwhile stands). The token itself is read by
+/// the dispatcher's pass as the send starts (C226) and travels with the
+/// send.
+pub(super) struct SessionBearer {
+    daemon: Arc<Daemon>,
     /// Set when `rejected` cleared the session's token, to the session's
     /// key and its generations then: the job's error says so, and the job
     /// lands the clear in the keyring entry (C135,
@@ -125,18 +71,10 @@ pub(super) struct SessionBearer<'a> {
     cleared: Mutex<Option<(String, AuthGenerations)>>,
 }
 
-impl<'a> SessionBearer<'a> {
-    pub(super) fn new(
-        daemon: &'a Daemon,
-        account: Option<&'a str>,
-        username: &'a str,
-        expected: &'a auth::Secret,
-    ) -> Self {
+impl SessionBearer {
+    pub(super) fn new(daemon: Arc<Daemon>) -> Self {
         SessionBearer {
             daemon,
-            account,
-            username,
-            expected,
             cleared: Mutex::new(None),
         }
     }
@@ -148,20 +86,7 @@ impl<'a> SessionBearer<'a> {
     }
 }
 
-impl Bearer for SessionBearer<'_> {
-    fn token(&self) -> Option<auth::Secret> {
-        let s = self.daemon.shared.lock().unwrap();
-        let session = s.auth.get(self.account).ok()?;
-        let current = session.access_token.clone()?;
-        if current != *self.expected {
-            self.daemon.log(&format!(
-                "send for {} carries the token a refresh installed while it waited",
-                self.username
-            ));
-        }
-        Some(current)
-    }
-
+impl Bearer for SessionBearer {
     fn rejected(&self, token: &auth::Secret) {
         if let Some(cleared) = self.daemon.reject_access_token(token) {
             *self.cleared.lock().unwrap() = Some(cleared);
@@ -170,15 +95,52 @@ impl Bearer for SessionBearer<'_> {
 }
 
 /// A login's staged access token (C50): held outside the session map, so
-/// there is nothing to re-read or to forget — a 401 fails the login whole.
-struct StagedBearer(auth::Secret);
+/// there is nothing to forget — a 401 fails the login whole.
+struct StagedBearer;
 
 impl Bearer for StagedBearer {
-    fn token(&self) -> Option<auth::Secret> {
-        Some(self.0.clone())
-    }
-
     fn rejected(&self, _token: &auth::Secret) {}
+}
+
+/// C226 — a job's send as the pass made it, for the task that carries it
+/// from its handoff to the job's outcome: what was rendered and read
+/// under the pass's hold, so the task reads nothing of them again.
+pub(super) struct Sending {
+    pub(super) kind: String,
+    params: Value,
+    /// The job's account, an id (C210), or none.
+    account: Option<String>,
+    url: String,
+    /// The username the job runs as: its session's when its token was
+    /// read, or the login's whose staged token it carries.
+    username: String,
+    /// C210: a login's own profile fetch, on its staged token.
+    logins_own: bool,
+    /// The session's bearer, where the send carries a session's token.
+    session: Option<Arc<SessionBearer>>,
+}
+
+/// What the pass found of a job's token ([`Daemon::token_in`]).
+pub(super) enum Token {
+    /// A token that outlives a send's deadline, and its session's
+    /// username.
+    Held(auth::Secret, String),
+    /// None, or one with no more life than a send's deadline: the
+    /// account's refresh comes first (C226).
+    Due,
+    /// No session gives one: the job fails in these words.
+    Refused(Refusal),
+}
+
+/// What the pass made of a routed job before its step
+/// ([`Daemon::prepare_send`]).
+pub(super) enum Ready {
+    /// Its send, and the bearer its request carries.
+    Send(Sending, Option<(Arc<dyn Bearer>, auth::Secret)>),
+    /// Its account's refresh comes first.
+    Refresh,
+    /// It fails unsent.
+    Failed(Outcome),
 }
 
 impl Daemon {
@@ -409,283 +371,108 @@ impl Daemon {
         .map_err(refused)
     }
 
-    /// Whether job `id` was submitted by the daemon itself (C136, the
-    /// submitter no client can name).
-    fn is_daemons_own(&self, id: JobId) -> bool {
-        self.shared
-            .lock()
-            .unwrap()
-            .jobs
-            .get(&id)
-            .is_some_and(|e| e.info().submitted_by == DAEMON_SUBMITTER)
+    /// C226 — the access token of `account`'s session as a send would
+    /// carry it now, read under the caller's hold of `shared`
+    /// ([`refresh::live_token`], the one judge of a token's life).
+    pub(super) fn token_in(&self, s: &Shared, account: Option<&str>) -> Token {
+        let session = match s.auth.get(account) {
+            Ok(session) => session,
+            Err(refusal) => return Token::Refused(refusal),
+        };
+        match refresh::live_token(session, self.choke.wall()) {
+            Some(token) => Token::Held(token.clone(), session.username.clone().unwrap_or_default()),
+            None => Token::Due,
+        }
     }
 
-    /// C127 — render, then authenticate: the URL a session's job sends
-    /// on, its bearer, and the username it runs as. A row whose params
-    /// render no URL fails in the door's words before any token is taken,
-    /// so it never spends a refresh nor reports a session failure in
-    /// place of its own. The login's own profile job runs on the staged
-    /// tokens (C144, `staged_profile_token`): the account may have no
-    /// registered session yet, or a dead one being replaced — the new
-    /// tokens are the ones being proven; where a newer login took the
-    /// staging slot it is sent on no session and fails unsent (C210: it
-    /// names no account). Any other job, a client's profile
-    /// in the same window included, runs on the session. What stops the job is what
-    /// `execute_inner` returns: a failure, or a halt's refusal (C25).
-    async fn render_then_authenticate(
-        self: &Arc<Self>,
-        id: JobId,
-        kind: &str,
-        params: &Value,
-        account: Option<&str>,
-    ) -> Result<(String, Auth, String), Box<Result<Outcome, ApiError>>> {
-        let Some((_, url)) = self.route_for(kind, params) else {
-            return Err(Box::new(Ok(Outcome::failure(
-                FailureKind::Internal,
-                why_no_url(kind, params),
-            ))));
+    /// C127, C226 — authenticate a routed job's send, under the pass's
+    /// hold of `shared`: its bearer, and the username it runs as. The
+    /// mock's `fetch` carries none. The login's own profile job runs on
+    /// the staged tokens (C144): the account may have no registered
+    /// session yet, or a dead one being replaced — the new tokens are
+    /// the ones being proven; where a newer login took the staging slot
+    /// it is sent on no session and fails unsent (C210: it names no
+    /// account). Any other job, a client's profile in the same window
+    /// included, runs on its account's session, whose token is read
+    /// here, as its send starts; one that is due is no send's (C226). A
+    /// bearer's URL is judged before any token is read (C128).
+    pub(super) fn prepare_send(self: &Arc<Self>, s: &Shared, info: &JobInfo, url: &str) -> Ready {
+        let (id, kind, params) = (info.id, info.kind.as_str(), &info.params);
+        let account = info.account.as_deref();
+        let sending = |username: String, logins_own: bool, session| Sending {
+            kind: kind.to_string(),
+            params: params.clone(),
+            account: account.map(str::to_string),
+            url: url.to_string(),
+            username,
+            logins_own,
+            session,
         };
-        let staged = (kind == "profile")
-            .then(|| self.staged_profile_token(id))
-            .flatten();
-        let (auth, username) = match staged {
-            Some((token, username)) => (Auth::Staged(token), username),
+        if kind == "fetch" {
+            return Ready::Send(sending(String::new(), false, None), None);
+        }
+        if let Err(reason) = self.choke.bearer_goes_to(url) {
+            return Ready::Failed(Outcome::failure(
+                FailureKind::Upstream,
+                format!("GET {}: {reason}", url_path(url)),
+            ));
+        }
+        let staged = s
+            .auth
+            .staging
+            .as_ref()
+            .filter(|staging| kind == "profile" && staging.profile_job == Some(id))
+            .map(|staging| (staging.access_token.clone(), staging.username.clone()));
+        match staged {
+            Some((token, username)) => Ready::Send(
+                sending(username, true, None),
+                Some((Arc::new(StagedBearer), token)),
+            ),
             // C210: a profile fetch that names no account is a login's
-            // own, and runs on that login's staged tokens alone. With
-            // none (a newer login took the slot) it is sent on no
-            // session.
-            None if kind == "profile" && self.is_daemons_own(id) => {
-                return Err(Box::new(Ok(Outcome::failure(
-                    FailureKind::NotLoggedIn,
-                    SUPERSEDED_LOGIN_WORDS,
-                ))));
-            }
-            None => {
-                let (token, username) = self
-                    .valid_access_token(account, false, Some(id))
-                    .await
-                    .map_err(|e| Box::new(refused(e)))?;
-                (
-                    Auth::Session {
-                        token,
-                        username: username.clone(),
-                    },
-                    username,
-                )
-            }
-        };
-        Ok((url, auth, username))
+            // own (C136, the daemon's own submitter), and runs on that
+            // login's staged tokens alone. With none (a newer login took
+            // the slot) it is sent on no session.
+            None if kind == "profile" && info.submitted_by == DAEMON_SUBMITTER => Ready::Failed(
+                Outcome::failure(FailureKind::NotLoggedIn, SUPERSEDED_LOGIN_WORDS),
+            ),
+            None => match self.token_in(s, account) {
+                Token::Refused(refusal) => {
+                    Ready::Failed(Outcome::failure(token_failure(&refusal), refusal.message))
+                }
+                Token::Due => Ready::Refresh,
+                Token::Held(token, username) => {
+                    let bearer = Arc::new(SessionBearer::new(self.clone()));
+                    Ready::Send(
+                        sending(username, false, Some(bearer.clone())),
+                        Some((bearer, token)),
+                    )
+                }
+            },
+        }
     }
 
-    pub(super) async fn execute_inner(
+    /// A job that sends nothing, run from the pass that began it (C225):
+    /// a fan-out parent, the mock's `sleep` and `whoami`, and a row whose
+    /// params render no URL, which fails in the door's words (C127)
+    /// having spent no refresh. `username` is `whoami`'s, its session's
+    /// when the pass read its token.
+    pub(super) async fn run_unsent(
         self: &Arc<Self>,
         id: JobId,
         kind: &str,
         params: Value,
-        route: Option<String>,
-        account: Option<&str>,
-        ready: Instant,
-    ) -> Result<Outcome, ApiError> {
-        Ok(match kind {
-            // The one real API call: GET {api_base}/character. Same code in
-            // both modes; only the provider's base URL differs. The choke
-            // point classifies and observes every response; the dispatcher
-            // requeues only acceptable 429s, while Cloudflare-shaped blocks
-            // are never retried.
-            "characters" => {
-                let (url, auth, username) = match self
-                    .render_then_authenticate(id, kind, &params, account)
-                    .await
-                {
-                    Ok(rendered) => rendered,
-                    Err(stop) => return *stop,
-                };
-                let route = route.as_deref().expect("characters is a network kind");
-                let (v, rate) = self.api_get(id, account, route, &url, auth, ready).await?;
-                // A 2xx without the `characters` array is a malformed
-                // response, not an empty account: the job fails and
-                // nothing is recorded (the store would refuse it too —
-                // ingesting it as empty would retire every character).
-                let Some(characters) = v.get("characters").and_then(Value::as_array) else {
-                    return Ok(Outcome::failure(
-                        FailureKind::Upstream,
-                        "characters response without a `characters` array",
-                    ));
-                };
-                let characters = json!(characters);
-                if let Err(failure) = self.record(account, kind, &params, &v) {
-                    return Ok(*failure);
-                }
-                Outcome::Success {
-                    payload: json!({
-                        "provider": self.provider.name,
-                        "username": username,
-                        "characters": characters,
-                        "rate_limit": rate,
-                    }),
-                }
+        username: Option<String>,
+    ) -> Outcome {
+        match kind {
+            "characters" | "character" | "leagues" | "profile" | "stashes" | "stash" => {
+                Outcome::failure(FailureKind::Internal, why_no_url(kind, &params))
             }
-            "character" | "leagues" | "profile" => {
-                let (url, auth, username) = match self
-                    .render_then_authenticate(id, kind, &params, account)
-                    .await
-                {
-                    Ok(rendered) => rendered,
-                    Err(stop) => return *stop,
-                };
-                let route = route.as_deref().expect("network kind");
-                let logins_own = matches!(auth, Auth::Staged(_));
-                let (v, rate) = self.api_get(id, account, route, &url, auth, ready).await?;
-                // C210, C201: a login's own profile fetch names no
-                // account, no id existing before its answer, so its
-                // landing records under the uuid the answer carries: the
-                // id is bound to the file the account has (a re-login
-                // under a new name lands in the file it had), read from
-                // the index here, before the record, never under `shared`.
-                // Any other job records under its own account.
-                let logged_in_as = match (logins_own, v.get("uuid").and_then(Value::as_str)) {
-                    (true, Some(uuid)) => {
-                        if let Some(dir) = &self.store_dir {
-                            // An index that cannot be read binds what
-                            // the username gives; the login then fails
-                            // at its index write, in that write's words.
-                            let file = Index::load(dir)
-                                .map(|index| index.facts_for(uuid, &username))
-                                .ok();
-                            let mut s = self.shared.lock().unwrap();
-                            match file {
-                                Some(file) => s.auth.facts.bind(uuid, file),
-                                None => s.auth.facts.bind_unbound(uuid, &username),
-                            }
-                        }
-                        Some(uuid)
-                    }
-                    // C50: no uuid, no login; there is no account to
-                    // record the answer under.
-                    (true, None) => {
-                        return Ok(Outcome::failure(
-                            FailureKind::Upstream,
-                            "profile response carried no uuid",
-                        ));
-                    }
-                    (false, _) => None,
-                };
-                if let Err(failure) = self.record(logged_in_as.or(account), kind, &params, &v) {
-                    return Ok(*failure);
-                }
-                Outcome::Success {
-                    payload: json!({
-                        "provider": self.provider.name,
-                        "username": username,
-                        "params": params,
-                        "body": v,
-                        "rate_limit": rate,
-                    }),
-                }
-            }
-            // The stash list: one request under stash-list-request-limit, the
-            // second real policy. Tab contents are a later step.
-            "stashes" => {
-                let (url, auth, username) = match self
-                    .render_then_authenticate(id, kind, &params, account)
-                    .await
-                {
-                    Ok(rendered) => rendered,
-                    Err(stop) => return *stop,
-                };
-                let league = params
-                    .get("league")
-                    .and_then(Value::as_str)
-                    .unwrap_or("Standard")
-                    .to_string();
-                let route = route.as_deref().expect("stashes is a network kind");
-                let (v, rate) = self.api_get(id, account, route, &url, auth, ready).await?;
-                // A 2xx without the `stashes` array is a malformed
-                // response, not an empty account: the job fails and
-                // nothing is recorded — ingested as empty it would retire
-                // every tab and mint a false listing basis.
-                let Some(stashes) = v.get("stashes").and_then(Value::as_array) else {
-                    return Ok(Outcome::failure(
-                        FailureKind::Upstream,
-                        "stashes response without a `stashes` array",
-                    ));
-                };
-                let stashes = json!(stashes);
-                if let Err(failure) = self.record(account, kind, &params, &v) {
-                    return Ok(*failure);
-                }
-                Outcome::Success {
-                    payload: json!({
-                        "provider": self.provider.name,
-                        "username": username,
-                        "league": league,
-                        "stashes": stashes,
-                        "rate_limit": rate,
-                    }),
-                }
-            }
-            "stash" => {
-                let (url, auth, _) = match self
-                    .render_then_authenticate(id, kind, &params, account)
-                    .await
-                {
-                    Ok(rendered) => rendered,
-                    Err(stop) => return *stop,
-                };
-                let route = route.as_deref().expect("stash is a network kind");
-                let (v, rate) = self.api_get(id, account, route, &url, auth, ready).await?;
-                if let Err(failure) = self.record(account, kind, &params, &v) {
-                    return Ok(*failure);
-                }
-                let stash = v.get("stash").cloned().unwrap_or(v);
-                // Map/unique tabs carry their substashes as stubs; following
-                // them is opt-in per tab (--deep) because one map tab can
-                // hold hundreds. Each substash becomes a child job.
-                let deep = params.get("deep").and_then(Value::as_bool).unwrap_or(false);
-                let children = stash
-                    .get("children")
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default();
-                let mut submitted = Vec::new();
-                if deep {
-                    // `route_for` rendered this job's URL from the same realm.
-                    let Ok(realm) = Realm::from_params(&params) else {
-                        let words = why_no_url(kind, &params);
-                        return Ok(Outcome::failure(FailureKind::Internal, words));
-                    };
-                    let league = params.get("league").cloned().unwrap_or(json!("Standard"));
-                    let tab = params.get("id").cloned().unwrap_or(Value::Null);
-                    for child in &children {
-                        let Some(sub) = child.get("id").and_then(Value::as_str) else {
-                            continue;
-                        };
-                        match self.submit_child(
-                            id,
-                            "stash",
-                            json!({ "realm": realm, "league": league, "id": tab, "sub": sub, "deep": false }),
-                        ) {
-                            Ok(cid) => submitted.push(cid),
-                            Err(e) => {
-                                return Ok(fan_out_stopped(
-                                    self.cancelled(id),
-                                    submitted.len(),
-                                    &e.message,
-                                ));
-                            }
-                        }
-                    }
-                }
-                Outcome::Success {
-                    payload: json!({
-                        "provider": self.provider.name,
-                        "stash": stash,
-                        "substashes_listed": children.len(),
-                        "substash_jobs": submitted,
-                        "rate_limit": rate,
-                    }),
-                }
-            }
+            // Never sent to GGG: real mode has no such endpoint, and so
+            // no route for it.
+            "fetch" => Outcome::failure(
+                FailureKind::Internal,
+                "fetch is a mock-only kind; real mode has no fake data endpoint",
+            ),
             // A plan's action set, executed exactly (C38): a pure
             // fan-out parent. Each admitted tuple becomes one child job; the
             // parent sends nothing itself, so it has no route and no token —
@@ -695,7 +482,7 @@ impl Daemon {
             // possibly an earlier build.
             "apply" => {
                 if let Err(error) = validate_apply(&params) {
-                    return Ok(Outcome::failure(FailureKind::Internal, error.to_string()));
+                    return Outcome::failure(FailureKind::Internal, error.to_string());
                 }
                 let jobs = params
                     .get("jobs")
@@ -709,11 +496,11 @@ impl Daemon {
                     match self.submit_child(id, kind, child_params) {
                         Ok(cid) => submitted.push(cid),
                         Err(e) => {
-                            return Ok(fan_out_stopped(
+                            return fan_out_stopped(
                                 self.cancelled(id),
                                 submitted.len(),
                                 &e.message,
-                            ));
+                            );
                         }
                     }
                 }
@@ -734,13 +521,13 @@ impl Daemon {
                 // never passed the door fails in its words rather than
                 // panic in the timer or run a default it would refuse.
                 if let Err(words) = check_sleep(&params) {
-                    return Ok(Outcome::failure(FailureKind::Internal, words));
+                    return Outcome::failure(FailureKind::Internal, words);
                 }
                 let seconds = params.get("seconds").and_then(Value::as_f64).unwrap_or(3.0);
                 let deadline = self.choke.now() + Duration::from_secs_f64(seconds);
                 while self.choke.now() < deadline {
                     if self.cancelled(id) {
-                        return Ok(Outcome::Cancelled);
+                        return Outcome::Cancelled;
                     }
                     self.choke.sleep(Duration::from_millis(200)).await;
                 }
@@ -748,65 +535,23 @@ impl Daemon {
                     payload: json!({ "slept_seconds": seconds }),
                 }
             }
-            "fetch" => {
-                // A real request to the mock's fake data endpoint, so the
-                // limiter learns a second policy from real headers. Never
-                // sent to GGG: real mode has no such endpoint.
-                if self.provider.is_real() {
-                    return Ok(Outcome::failure(
-                        FailureKind::Internal,
-                        "fetch is a mock-only kind; real mode has no fake data endpoint",
-                    ));
-                }
-                let url = format!("{}/fetch", self.provider.api_base);
-                let route = route.as_deref().expect("mock fetch is a network kind");
-                let (v, rate) = self
-                    .api_get(id, account, route, &url, Auth::None, ready)
-                    .await?;
-                Outcome::Success {
-                    payload: json!({
-                        "note": "fake data from the in-process mock",
-                        "params": params,
-                        "items": v.get("items").cloned().unwrap_or(v),
-                        "rate_limit": rate,
-                    }),
-                }
-            }
+            // The mock-only auth-exercising kind: access-token expiry and
+            // silent refresh through the daemon-owned session. Fake data,
+            // so in real mode it is not run and costs no token POST (the
+            // pass fails it there). The token the pass read proves the
+            // session; no part of it is in the payload, which any
+            // connected client may read (as C7 keeps params free of
+            // secrets). C225: it sends nothing of its own, and is running
+            // once its token is held.
             "whoami" => {
-                // The mock-only auth-exercising kind: access-token expiry and
-                // silent refresh through the daemon-owned session. Fake data,
-                // so in real mode it must not cost a token POST.
-                if self.provider.is_real() {
-                    return Ok(Outcome::failure(
-                        FailureKind::Internal,
-                        "whoami is a mock-only job kind; not run against real GGG",
-                    ));
-                }
-                // The token proves the session; no part of it is in the
-                // payload, which any connected client may read (as C7
-                // keeps params free of secrets).
-                let (_token, username) =
-                    match self.valid_access_token(account, false, Some(id)).await {
-                        Ok(pair) => pair,
-                        Err(error) => return refused(error),
-                    };
-                // C225: it sends nothing of its own, and is running once
-                // it holds its token.
-                if !self.begin(id) {
-                    return Err(if self.cancelled(id) {
-                        ApiError::Cancelled
-                    } else {
-                        ApiError::Halted("its start could not be recorded".into())
-                    });
-                }
                 self.choke.sleep(Duration::from_millis(300)).await;
                 if self.cancelled(id) {
-                    return Ok(Outcome::Cancelled);
+                    return Outcome::Cancelled;
                 }
                 Outcome::Success {
                     payload: json!({
                         "note": "fake data — the mock never talks to GGG",
-                        "username": username,
+                        "username": username.unwrap_or_default(),
                         "league": "Standard",
                         "characters": [
                             { "name": "StashHoarder", "class": "Scion", "level": 97 },
@@ -818,138 +563,258 @@ impl Daemon {
             // C47, a broken invariant: the door refuses a kind outside the
             // table (C127), and the restore makes no entry of a row of one.
             other => unreachable!("job kind {other:?} is no row of the kind table"),
-        })
+        }
     }
 
-    /// One rate-limited GET: sends with the receipt, logs the rate headers,
-    /// and turns non-2xx into a typed error. A 429 is distinguishable so the
-    /// caller can re-queue the job behind the limiter's hold (P-A); a
-    /// Cloudflare-shaped 403/503 is never retried (invariant 3). Where the
-    /// route is unopened, the choke point sends its opening HEAD first
-    /// (C223): the answer here is the HEAD's only where a block or a 401
-    /// answered it, and its words name the HEAD.
-    async fn api_get(
-        self: &Arc<Self>,
-        id: JobId,
-        account: Option<&str>,
-        route: &str,
-        url: &str,
-        mut auth: Auth,
-        ready: Instant,
-    ) -> Result<(Value, Value), ApiError> {
-        let mut retried = false;
-        // C225: the job's turn at the step, which a cancel reaches until
-        // the step starts its send, and which writes its row running.
-        let turn = &dispatch::JobTurn { daemon: self, id };
-        loop {
-            let (sent, cleared_for) = match &auth {
-                Auth::Session { token, username } => {
-                    let bearer = SessionBearer::new(self, account, username, token);
-                    let sent = self
-                        .choke
-                        .get_bearer(route, url, &bearer, ready, turn)
-                        .await;
-                    let cleared_at = bearer.cleared_at();
-                    if let Some((key, generations)) = &cleared_at {
-                        self.land_rejection(key, *generations).await;
-                    }
-                    (sent, cleared_at.map(|_| username.clone()))
-                }
-                Auth::Staged(token) => (
-                    self.choke
-                        .get_bearer(route, url, &StagedBearer(token.clone()), ready, turn)
-                        .await,
-                    None,
-                ),
-                Auth::None => (self.choke.get(route, url, ready, turn).await, None),
-            };
-            let response = match sent {
-                // C87: the token this send was to carry was rejected while
-                // it waited for its start. Nothing was sent; refresh and
-                // try once more.
-                Err(SendError::StaleBearer) if !retried => {
-                    retried = true;
-                    match self.valid_access_token(account, false, Some(id)).await {
-                        Ok((token, username)) => {
-                            auth = Auth::Session { token, username };
-                            continue;
-                        }
-                        Err(mut refusal) => {
-                            refusal.message = format!("GET {}: {}", url_path(url), refusal.message);
-                            let kind = token_failure(&refusal);
-                            return turned_away(refusal, |message| {
-                                Err(ApiError::Other(kind, message))
-                            });
-                        }
-                    }
-                }
-                Err(SendError::StaleBearer) => {
-                    return Err(ApiError::Other(
+    /// What a job's 2xx becomes: each sending kind's parse and record,
+    /// after its send ([`Self::answered`]). `v` is the body and `rate`
+    /// its rate-limit headers.
+    pub(super) fn land(&self, id: JobId, sending: &Sending, v: Value, rate: Value) -> Outcome {
+        let Sending {
+            kind,
+            params,
+            account,
+            username,
+            logins_own,
+            ..
+        } = sending;
+        let (kind, account) = (kind.as_str(), account.as_deref());
+        match kind {
+            // The one real API call: GET {api_base}/character. Same code in
+            // both modes; only the provider's base URL differs.
+            "characters" => {
+                // A 2xx without the `characters` array is a malformed
+                // response, not an empty account: the job fails and
+                // nothing is recorded (the store would refuse it too —
+                // ingesting it as empty would retire every character).
+                let Some(characters) = v.get("characters").and_then(Value::as_array) else {
+                    return Outcome::failure(
                         FailureKind::Upstream,
-                        format!(
-                            "GET {}: {} — twice; giving up",
-                            url_path(url),
-                            SendError::StaleBearer
-                        ),
-                    ));
+                        "characters response without a `characters` array",
+                    );
+                };
+                let characters = json!(characters);
+                if let Err(failure) = self.record(account, kind, params, &v) {
+                    return *failure;
                 }
-                Err(SendError::Transport(error)) => {
-                    return Err(ApiError::Other(
-                        FailureKind::Upstream,
-                        format!("GET {url} failed: {error}"),
-                    ));
+                Outcome::Success {
+                    payload: json!({
+                        "provider": self.provider.name,
+                        "username": username,
+                        "characters": characters,
+                        "rate_limit": rate,
+                    }),
                 }
-                Err(SendError::Halted(cause)) => {
-                    return Err(ApiError::Halted(format!(
-                        "GET {} refused: {cause}",
-                        url_path(url)
-                    )));
-                }
-                Err(SendError::OffOrigin(reason)) => {
-                    return Err(ApiError::Other(
-                        FailureKind::Upstream,
-                        format!("GET {}: {reason}", url_path(url)),
-                    ));
-                }
-                Err(SendError::Cancelled) => return Err(ApiError::Cancelled),
-                Ok(response) => response,
-            };
-            let method = response.method;
-            let status = response.status;
-            let rate = response.rate;
-            let retry_after = response.retry_after;
-            let path = url_path(url);
-            // C220: a 2xx whose rate-limit headers were unusable keeps its
-            // body, and the log says so beside the journal's line.
-            let unusable = response
-                .protocol
-                .as_ref()
-                .map(|error| format!("; its rate-limit headers were unusable: {error}"))
-                .unwrap_or_default();
-            self.log(&format!(
-                "{method} {path} -> {status} | {}{unusable}",
-                crate::ratelimit::rate_words(&rate)
-            ));
-            let classified = classify_api_body(
-                method,
-                status,
-                &retry_after,
-                &path,
-                rate,
-                response.body,
-                response.verdict,
-                &response.closed,
-            );
-            if let Some(username) = cleared_for {
-                return classified.map_err(|error| match error {
-                    ApiError::Other(kind, evidence) => ApiError::Other(kind, format!(
-                        "{evidence} — the access token for {username} was rejected and is forgotten; the next send refreshes it first"
-                    )),
-                    other => other,
-                });
             }
-            return classified;
+            "character" | "leagues" | "profile" => {
+                // C210, C201: a login's own profile fetch names no
+                // account, no id existing before its answer, so its
+                // landing records under the uuid the answer carries: the
+                // id is bound to the file the account has (a re-login
+                // under a new name lands in the file it had), read from
+                // the index here, before the record, never under `shared`.
+                // Any other job records under its own account.
+                let logged_in_as = match (logins_own, v.get("uuid").and_then(Value::as_str)) {
+                    (true, Some(uuid)) => {
+                        if let Some(dir) = &self.store_dir {
+                            // An index that cannot be read binds what
+                            // the username gives; the login then fails
+                            // at its index write, in that write's words.
+                            let file = Index::load(dir)
+                                .map(|index| index.facts_for(uuid, username))
+                                .ok();
+                            let mut s = self.shared.lock().unwrap();
+                            match file {
+                                Some(file) => s.auth.facts.bind(uuid, file),
+                                None => s.auth.facts.bind_unbound(uuid, username),
+                            }
+                        }
+                        Some(uuid)
+                    }
+                    // C50: no uuid, no login; there is no account to
+                    // record the answer under.
+                    (true, None) => {
+                        return Outcome::failure(
+                            FailureKind::Upstream,
+                            "profile response carried no uuid",
+                        );
+                    }
+                    (false, _) => None,
+                };
+                if let Err(failure) = self.record(logged_in_as.or(account), kind, params, &v) {
+                    return *failure;
+                }
+                Outcome::Success {
+                    payload: json!({
+                        "provider": self.provider.name,
+                        "username": username,
+                        "params": params,
+                        "body": v,
+                        "rate_limit": rate,
+                    }),
+                }
+            }
+            // The stash list: one request under stash-list-request-limit, the
+            // second real policy.
+            "stashes" => {
+                let league = params
+                    .get("league")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Standard")
+                    .to_string();
+                // A 2xx without the `stashes` array is a malformed
+                // response, not an empty account: the job fails and
+                // nothing is recorded — ingested as empty it would retire
+                // every tab and mint a false listing basis.
+                let Some(stashes) = v.get("stashes").and_then(Value::as_array) else {
+                    return Outcome::failure(
+                        FailureKind::Upstream,
+                        "stashes response without a `stashes` array",
+                    );
+                };
+                let stashes = json!(stashes);
+                if let Err(failure) = self.record(account, kind, params, &v) {
+                    return *failure;
+                }
+                Outcome::Success {
+                    payload: json!({
+                        "provider": self.provider.name,
+                        "username": username,
+                        "league": league,
+                        "stashes": stashes,
+                        "rate_limit": rate,
+                    }),
+                }
+            }
+            "stash" => {
+                if let Err(failure) = self.record(account, kind, params, &v) {
+                    return *failure;
+                }
+                let stash = v.get("stash").cloned().unwrap_or(v);
+                // Map/unique tabs carry their substashes as stubs; following
+                // them is opt-in per tab (--deep) because one map tab can
+                // hold hundreds. Each substash becomes a child job.
+                let deep = params.get("deep").and_then(Value::as_bool).unwrap_or(false);
+                let children = stash
+                    .get("children")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
+                let mut submitted = Vec::new();
+                if deep {
+                    // `route_for` rendered this job's URL from the same realm.
+                    let Ok(realm) = Realm::from_params(params) else {
+                        let words = why_no_url(kind, params);
+                        return Outcome::failure(FailureKind::Internal, words);
+                    };
+                    let league = params.get("league").cloned().unwrap_or(json!("Standard"));
+                    let tab = params.get("id").cloned().unwrap_or(Value::Null);
+                    for child in &children {
+                        let Some(sub) = child.get("id").and_then(Value::as_str) else {
+                            continue;
+                        };
+                        match self.submit_child(
+                            id,
+                            "stash",
+                            json!({ "realm": realm, "league": league, "id": tab, "sub": sub, "deep": false }),
+                        ) {
+                            Ok(cid) => submitted.push(cid),
+                            Err(e) => {
+                                return fan_out_stopped(
+                                    self.cancelled(id),
+                                    submitted.len(),
+                                    &e.message,
+                                );
+                            }
+                        }
+                    }
+                }
+                Outcome::Success {
+                    payload: json!({
+                        "provider": self.provider.name,
+                        "stash": stash,
+                        "substashes_listed": children.len(),
+                        "substash_jobs": submitted,
+                        "rate_limit": rate,
+                    }),
+                }
+            }
+            // A real request to the mock's fake data endpoint, so the
+            // limiter learns a second policy from real headers.
+            "fetch" => Outcome::Success {
+                payload: json!({
+                    "note": "fake data from the in-process mock",
+                    "params": params,
+                    "items": v.get("items").cloned().unwrap_or(v),
+                    "rate_limit": rate,
+                }),
+            },
+            // C47, a broken invariant: only a routed kind has a send.
+            other => unreachable!("job kind {other:?} sends nothing"),
         }
+    }
+
+    /// The answer to a job's send, for its job: the rate headers logged,
+    /// and a non-2xx turned into a typed error. A 429 is distinguishable
+    /// so the job can be re-queued behind its lane's closure (C26); a
+    /// Cloudflare-shaped 403/503 is never retried (invariant 3). The
+    /// answer is its route's opening HEAD's only where a block or a 401
+    /// answered that (C223), and its words name the HEAD. C87: a 401
+    /// that cleared the session's token is landed in the keyring entry
+    /// here, and the failure says the token is forgotten; the job fails,
+    /// and no send is tried again for it (C226).
+    pub(super) async fn answered(
+        self: &Arc<Self>,
+        sending: &Sending,
+        sent: Result<CompletedResponse, SendError>,
+    ) -> Result<(Value, Value), ApiError> {
+        let url = sending.url.as_str();
+        let cleared = sending
+            .session
+            .as_ref()
+            .and_then(|bearer| bearer.cleared_at());
+        if let Some((key, generations)) = &cleared {
+            self.land_rejection(key, *generations).await;
+        }
+        let response = sent.map_err(|error| {
+            ApiError::Other(FailureKind::Upstream, format!("GET {url} failed: {error}"))
+        })?;
+        let method = response.method;
+        let status = response.status;
+        let rate = response.rate;
+        let retry_after = response.retry_after;
+        let path = url_path(url);
+        // C220: a 2xx whose rate-limit headers were unusable keeps its
+        // body, and the log says so beside the journal's line.
+        let unusable = response
+            .protocol
+            .as_ref()
+            .map(|error| format!("; its rate-limit headers were unusable: {error}"))
+            .unwrap_or_default();
+        self.log(&format!(
+            "{method} {path} -> {status} | {}{unusable}",
+            crate::ratelimit::rate_words(&rate)
+        ));
+        let classified = classify_api_body(
+            method,
+            status,
+            &retry_after,
+            &path,
+            rate,
+            response.body,
+            response.verdict,
+            &response.closed,
+        );
+        if cleared.is_some() {
+            let username = &sending.username;
+            return classified.map_err(|error| match error {
+                ApiError::Other(kind, evidence) => ApiError::Other(kind, format!(
+                    "{evidence} — the access token for {username} was rejected and is forgotten; the next send refreshes it first"
+                )),
+                other => other,
+            });
+        }
+        classified
     }
 }
 

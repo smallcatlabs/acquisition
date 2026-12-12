@@ -5,19 +5,39 @@
 //! `credentials` alone, its keyring mark written under `shared` after.
 //! C135: what a landing saves is one keyring entry, the access token and
 //! its expiry beside the refresh token (`auth::KeyringEntry`), so a start
-//! restores a session that refreshes only within [`REFRESH_MARGIN`] of
-//! that token's expiry.
+//! restores a session that refreshes only once that token has no more
+//! life than a send's deadline ([`live_token`], C226).
 //!
 //! Rulings: `decisions/daemon.md`, `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 
 use super::*;
 
-/// C135: the refresh margin. An access token with no more than this
-/// left of its life when it is looked up is refreshed rather than used.
-/// Nothing rechecks it after: a send that waits past the rest of its life
-/// still carries it, and a 401 it meets fails that job and makes the
-/// account's next send the refresh (C87).
-pub(super) const REFRESH_MARGIN: Duration = Duration::from_secs(5);
+/// C226, C135 — the one judge of an access token's life: `session`'s
+/// token, where it outlives a send's deadline ([`REQUEST_TIMEOUT`]) from
+/// `wall`. A send is cut at its deadline (C161), so a token that lives
+/// longer than that when its send starts lives through the send. The
+/// dispatcher's pass asks as it takes a job's step, so no wait stands
+/// between the answer and the send, and [`Daemon::valid_access_token`]
+/// asks before it refreshes. `None`: no token, or one that is due, and
+/// the account's refresh comes first.
+pub(super) fn live_token(session: &AuthSession, wall: SystemTime) -> Option<&auth::Secret> {
+    let left = session.access_expires_at?.duration_since(wall).ok()?;
+    session
+        .access_token
+        .as_ref()
+        .filter(|_| left > REQUEST_TIMEOUT)
+}
+
+/// C226: what a job ends with where its account's refresh granted a
+/// token that is due as it lands. It is not asked for again: the grant
+/// is GGG's, and a second would be no longer.
+fn short_grant_words(username: &str, left: Duration) -> String {
+    format!(
+        "the token refresh for {username} granted an access token with {} s of life, and a send needs one that outlives its deadline of {} s; nothing was sent for this job",
+        left.as_secs(),
+        REQUEST_TIMEOUT.as_secs()
+    )
+}
 
 pub(super) type AccessTokenResult = Result<(auth::Secret, String), Refusal>;
 
@@ -291,8 +311,53 @@ impl Daemon {
         }
     }
 
-    /// Current access token, refreshing through the provider if it is
-    /// expired (or about to be). Jobs call this; clients never see tokens.
+    /// C226 — a waiting job's ask for its account's refresh, as the task
+    /// the pass gave it: the job's token was none or due, so the refresh
+    /// goes first ([`Self::valid_access_token`], the single flight every
+    /// asker shares) and the job waits, with nothing of its own sent.
+    /// `None` leaves it waiting, for the pass this task's end wakes: the
+    /// token is installed; or a halt refused the refresh (C25: no send
+    /// goes in this lifetime, and the pass passes the job over); or the
+    /// job was cancelled, and has ended. Any other refusal fails the job
+    /// in its words, and so does a grant that is due as it lands
+    /// ([`short_grant_words`]): the job is not sent on it, and no second
+    /// refresh is asked for it.
+    pub(super) async fn refresh_for(self: &Arc<Self>, id: JobId) -> Option<Outcome> {
+        let account = {
+            let s = self.shared.lock().unwrap();
+            s.jobs.get(&id)?.info().account.clone()
+        };
+        let account = account.as_deref();
+        match self.valid_access_token(account, false, Some(id)).await {
+            Ok((token, username)) => {
+                let s = self.shared.lock().unwrap();
+                let wall = self.choke.wall();
+                let session = s.auth.get(account).ok()?;
+                if session.access_token.as_ref() != Some(&token)
+                    || live_token(session, wall).is_some()
+                {
+                    return None;
+                }
+                let left = session
+                    .access_expires_at
+                    .and_then(|expires| expires.duration_since(wall).ok())
+                    .unwrap_or_default();
+                Some(Outcome::failure(
+                    FailureKind::Upstream,
+                    short_grant_words(&username, left),
+                ))
+            }
+            Err(refusal) if refusal.cancelled || refusal.halted => None,
+            Err(refusal) => Some(Outcome::failure(
+                kinds::token_failure(&refusal),
+                refusal.message,
+            )),
+        }
+    }
+
+    /// Current access token, refreshing through the provider if it has
+    /// no more life than a send's deadline ([`live_token`]). A job's
+    /// refresh and `auth check` call this; clients never see tokens.
     /// `force_refresh` skips the cached token so the provider round-trip is
     /// guaranteed — that's what makes `auth check` an actual proof.
     /// `account` is the job's account (fixed at submit), an id (C210): the
@@ -350,13 +415,7 @@ impl Daemon {
             let session = s.auth.get_mut(account)?;
             let key = session.key();
             let username = session.username.clone().unwrap_or_default();
-            if !force_refresh
-                && let (Some(token), Some(expires)) =
-                    (&session.access_token, session.access_expires_at)
-                && expires
-                    .duration_since(wall)
-                    .is_ok_and(|left| left > REFRESH_MARGIN)
-            {
+            if !force_refresh && let Some(token) = live_token(session, wall) {
                 return Ok((token.clone(), username));
             }
             let refresh_token = match &session.refresh_token {

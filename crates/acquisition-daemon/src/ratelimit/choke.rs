@@ -1,11 +1,14 @@
 //! The choke point: the one transport (the transport crate's, C161), the
 //! bearer and the session a send carries (C128, C205), the send errors and
 //! the classification of a landed response, and every send's start: one
-//! step under the limiter's lock (C222, [`ChokePoint::start`]) reads the
+//! step under the limiter's lock (C222, [`Lanes::step`]) reads the
 //! rails' halt, the lane, the count and the spacing, the ladder's
 //! closures (C216) and whether the route is opened (C223), and the send
 //! it starts is one [`Started`] value until its answer is heard
-//! ([`ChokePoint::record_completed`]).
+//! ([`ChokePoint::record_completed`]). A job's step is taken by the
+//! dispatcher's pass, which reads the job's token under the same hold
+//! (C226); a refresh's and a login's by the loop over it
+//! ([`ChokePoint::start`]).
 //!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 //!
@@ -33,22 +36,20 @@
 //!   to order.
 //! - **C223** (a route's opening): the step chooses the HEAD. A send on a
 //!   route neither excused nor opened this lifetime starts as its HEAD,
-//!   uncounted (N24), and a send's exchange ([`ChokePoint::exchange`])
-//!   asks the step again until its own method goes: a second job meets
-//!   the route opened. The HEAD's answer takes the one answer path every
+//!   uncounted (N24), its job waiting still, and the step is asked again
+//!   for the job's own request once the HEAD has ended: a second job
+//!   meets the route opened. The HEAD's answer takes the one answer path every
 //!   send takes (its report at its headers, the rails, the ladder, the
 //!   bearer), and the record that frees its lane opens its route unless a
-//!   block or a 401 answered it. A block or a 401 ends the exchange with
-//!   the HEAD's answer, for its job to fail as a GET's would (C129, C87);
+//!   block or a 401 answered it. A block or a 401 is the HEAD's
+//!   answer to its job, which fails as a GET's would (C129, C87);
 //!   any other answer, or none, leaves the job to its own send, and fails
-//!   nothing. A HEAD never handed off (a halt, a cancel, a stale bearer,
-//!   a bearer that is no header value) opens nothing.
+//!   nothing. A HEAD never handed off (a halt, a cancel, a bearer that
+//!   is no header value) opens nothing.
 
 use super::session::{Destinations, SiteSession};
 use super::*;
-#[cfg(test)]
-use crate::ladder::ASK_AGAIN;
-use crate::ladder::{Admit, Heard, Hold, Ladder, Ticket};
+use crate::ladder::{ASK_AGAIN, Admit, Heard, Hold, Ladder, Ticket};
 use crate::provider::Provider;
 
 // The seam's types are this file's alone in a production build, and the one
@@ -60,102 +61,43 @@ use acquisition_transport::{Answer, Prepared, Transport};
 
 // ---- the choke point ------------------------------------------------------
 
-/// The bearer of an authenticated send, as the choke point sees it (C87).
-/// A job learns its token before it waits for the limiter, and that wait
-/// can be minutes; in the meantime another send may have carried the same
-/// token to a 401. So the token is not a string handed in up front: it is
-/// *read before each try at the send's step*, from the session, and the
-/// session hears of a rejection *before the rejecting send ends*, so a
-/// send its lane held reads the cleared token at its next try
-/// (`ChokePoint::start`). A token read before a rejection landed, on
-/// another lane or on its own in the instant it lands, may land 401
-/// too, as a send on the wire may: nothing guards the instant.
+/// The bearer of an authenticated send, as the choke point sees it (C87):
+/// who hears of a 401. The token itself is read by whoever takes the
+/// send's step, as it takes it (C226: the dispatcher's pass, under the
+/// daemon's lock), and travels with the send (`Started`); the session
+/// hears of a rejection *before the rejecting send ends*, so the next
+/// step for its account reads the cleared session. A token read before a
+/// rejection landed, on another lane, may land 401 too, as a send on the
+/// wire may: nothing guards the instant.
 pub trait Bearer: Send + Sync {
-    /// The token this send carries, read before its step. `None`: the
-    /// token it was going to carry is gone (rejected, C87), so the send
-    /// does not go out — the caller refreshes and tries again.
-    fn token(&self) -> Option<crate::auth::Secret>;
     /// A 401 of GGG's own landed on `token`; called before its send ends.
     fn rejected(&self, token: &crate::auth::Secret);
 }
 
-const STALE_BEARER: &str = "the bearer this send was to carry was rejected before the send started";
+/// A send nobody can cancel: the choke point's own tests.
+#[cfg(test)]
+pub const ALWAYS: fn() -> bool = || true;
 
-/// C225 — a send's turn, entered at each try at the choke point's step
-/// (`ChokePoint::start`), after the bearer's token is read and before the
-/// limiter's lock. An `Err` turns the send away with nothing sent: no
-/// longer wanted (C25, `SendError::Cancelled`), or not now
-/// (`SendError::Halted`). What it returns is held through the step and
-/// dropped after it, so whoever owns the send can make its own state and
-/// the step one: a job's turn holds the daemon's lock (taken before the
-/// limiter's, the order every path takes), and writes the job's row
-/// running when the step asks it to begin.
-///
-/// A predicate is a turn that only asks whether the send is wanted: a
-/// login's, and a refresh's, which is its flight owner's alone (a waiter
-/// on a flight called off asks again, as the owner of a fresh one if it
-/// still wants the token).
-pub trait Turn: Sync {
-    fn enter(&self) -> Result<Box<dyn Entered + '_>, SendError>;
-}
-
-/// A turn entered ([`Turn::enter`]), held through one try at the step.
-pub trait Entered {
-    /// Asked inside the step, under the limiter's lock, once the lane, the
-    /// spacing, the count and the closures all admit the send's own
-    /// request, after the closures' file is written (C217) and before the
-    /// handoff, whose instant is read after this returns: the spacing
-    /// counts from the request's leaving (C222). Never asked for a route's
-    /// opening HEAD, which is its lane's (C223). `false`: the start could
-    /// not be recorded, and the step hands nothing off.
-    fn begin(&mut self) -> bool;
-}
-
-/// The turn of a send that has no state to record.
-struct Unrecorded;
-
-impl Entered for Unrecorded {
-    fn begin(&mut self) -> bool {
-        true
-    }
-}
-
-impl<F: Fn() -> bool + Sync> Turn for F {
-    fn enter(&self) -> Result<Box<dyn Entered + '_>, SendError> {
-        if self() {
-            Ok(Box::new(Unrecorded))
-        } else {
-            Err(SendError::Cancelled)
-        }
-    }
-}
-
-/// The turn of a send nobody can cancel: the choke point's own tests.
-pub const ALWAYS: &dyn Turn = &|| true;
-
-/// Why a send whose start could not be recorded was turned away (C225).
-const UNRECORDED: &str = "its start could not be recorded, so nothing was sent";
+/// Why a send whose start could not be recorded did not start (C225).
+pub(crate) const UNRECORDED: &str = "its start could not be recorded, so nothing was sent";
 
 const CANCELLED: &str = "cancelled before it was sent";
 
 #[derive(Debug)]
 pub enum SendError {
-    /// The bearer read before the step was gone (C87): nothing was sent;
-    /// refresh, then try again.
-    StaleBearer,
     /// The send landed no answer, or its request could not be made (a
     /// bearer that is no header value, before its step: nothing sent).
     Transport(String),
     /// Turned away at the step, not now and for this cause: the live-test
-    /// rails (their ceiling), the exit, a turn that is another's first, or
-    /// a start that could not be recorded (C225). Nothing was sent, and
-    /// what asked is as it was.
+    /// rails (their ceiling) or the exit. Nothing was sent, and what
+    /// asked is as it was.
     Halted(String),
     /// Refused before any wait: the send was to carry a bearer to a URL
     /// off the provider's API origin (C128). Nothing was sent.
     OffOrigin(String),
-    /// C25: the send was no longer wanted at its turn (its job was
-    /// cancelled while it waited); nothing was sent.
+    /// C25: the send was no longer wanted at a try (the job that owned
+    /// its refresh was cancelled, a newer login took its place); nothing
+    /// was sent.
     Cancelled,
 }
 
@@ -186,10 +128,20 @@ pub struct CompletedResponse {
     pub closed: Vec<String>,
 }
 
+impl CompletedResponse {
+    /// C223: whether this answer, a route's opening HEAD's, ends the job
+    /// it was sent for: a block (C129) or a 401 (C87), which fails that
+    /// job as a GET's would and leaves the route unopened. Any other
+    /// answer of a HEAD's opens the route and leaves the job to its own
+    /// send.
+    pub(crate) fn ends_its_job(&self) -> bool {
+        keeps_unopened(self.status, self.verdict)
+    }
+}
+
 impl fmt::Display for SendError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            SendError::StaleBearer => f.write_str(STALE_BEARER),
             SendError::Transport(error) => write!(f, "{error}"),
             SendError::Halted(cause) => write!(f, "{cause}"),
             SendError::OffOrigin(reason) => write!(f, "{reason}"),
@@ -266,7 +218,7 @@ pub struct ChokePoint {
     // reports the response back to it.
     transport: Box<dyn Transport>,
     /// C222: the lanes, the count and the spacing. Its lock is the step's
-    /// ([`Self::start`]); the rails' and the ladder's are taken under it,
+    /// ([`Lanes`]); the rails' and the ladder's are taken under it,
     /// never it under theirs.
     pub(super) limiter: Mutex<Limiter>,
     /// C222: told after every report and every end, the two events that
@@ -276,7 +228,7 @@ pub struct ChokePoint {
     clock: Arc<dyn Clock>,
     rails: Arc<Rails>,
     /// C216: the closures. A send starts only at its admission
-    /// ([`Ladder::admit`]), in the step of [`Self::start`], and every
+    /// ([`Ladder::admit`]), in the step ([`Lanes::step`]), and every
     /// completed exchange answers its ticket.
     ladder: Arc<Ladder>,
     /// Where a send goes: the provider's API origin and its token
@@ -312,30 +264,27 @@ pub(crate) fn body_expired() -> String {
     )
 }
 
-/// Longest uninterrupted wait inside the start's loop, so a halt that
-/// happens while a task sleeps out a wait is honored within about this
-/// long rather than at the end of the wait.
-const HALT_POLL: Duration = Duration::from_secs(1);
-
 /// C222: a send the step started, from its handoff ([`Limiter::hand_off`])
 /// until its answer is heard: its id, its leave from the ladder, and the
-/// bearer it carries. Only the step makes one ([`ChokePoint::start`]);
-/// [`ChokePoint::carry`] and [`ChokePoint::body_by`] borrow it, and
+/// bearer it carries. It owns what it needs (C226: the choke point, its
+/// route, its token), so it moves into the task that carries it. Only
+/// the step makes one ([`Lanes::step`]); [`ChokePoint::carry`] and
+/// [`ChokePoint::body_by`] borrow it, and
 /// [`ChokePoint::record_completed`] consumes it: the rails record, the
 /// ladder answers, a 401 of GGG's own reaches the bearer, then the send
 /// ends in the limiter, which frees its lane. Neither `Clone` nor
 /// detachable; dropped, it is an answer of nothing (C161, a cut send):
 /// a trial's closures stand again as long, and the send ends then.
 #[must_use = "a started send is recorded, or its drop is an answer of nothing"]
-pub(crate) struct Started<'a> {
-    choke: &'a ChokePoint,
+struct Started {
+    choke: Arc<ChokePoint>,
     id: SendId,
-    route: &'a str,
+    route: String,
     /// C223: the route's opening HEAD, uncounted (N24).
     head: bool,
     /// `None` once its answer was heard, or as its drop begins.
     ticket: Option<Ticket>,
-    bearer: Option<(&'a dyn Bearer, crate::auth::Secret)>,
+    bearer: Option<(Arc<dyn Bearer>, crate::auth::Secret)>,
     /// From the send's ready instant to its start: the journal's `wait_ms`.
     wait: Duration,
     /// Its start on the clock's monotonic face: its deadline's origin.
@@ -347,14 +296,14 @@ pub(crate) struct Started<'a> {
     heard: Option<SystemTime>,
 }
 
-impl Started<'_> {
+impl Started {
     /// C161: the send's one deadline, [`REQUEST_TIMEOUT`] from its start.
     fn deadline(&self) -> Instant {
         self.at + REQUEST_TIMEOUT
     }
 }
 
-impl Drop for Started<'_> {
+impl Drop for Started {
     fn drop(&mut self) {
         let Some(ticket) = self.ticket.take() else {
             return;
@@ -371,14 +320,88 @@ impl Drop for Started<'_> {
     }
 }
 
-/// What a try at the step came to ([`ChokePoint::start`]).
-enum Step<'a> {
-    /// The send started.
-    Go(Started<'a>),
-    /// Its lane is busy: try again once a report or an end frees it.
+/// What a try at the step came to ([`Lanes::step`]).
+pub(crate) enum Step {
+    /// The send started: its request is to be carried at once.
+    Go(Box<Leaving>),
+    /// Its lane is busy, or a closure's trial over it is out: try again
+    /// once a report or an end frees it.
     Busy,
     /// Try again after this long.
     Wait(Duration),
+    /// Not now, for this cause: the live-test rails (their ceiling), the
+    /// exit, or a start that could not be recorded (C225). Nothing was
+    /// sent, and what asked is as it was.
+    Halted(String),
+}
+
+/// C226 — a send the step handed off, with the request it leaves as:
+/// all [`Lanes::step`] gives its caller, and all that can reach the
+/// transport. Its caller lets go of every lock and calls
+/// [`Leaving::carry`] with no `.await`, no spawn and no I/O between
+/// (invariant 1: the spacing counts from the handoff, so the transport
+/// must hear of the request then). Dropped uncarried, its send is an
+/// answer of nothing ([`Started`]).
+#[must_use = "a send handed off is carried at once"]
+pub(crate) struct Leaving {
+    started: Started,
+    request: Prepared,
+    /// The method of the send's own request, for its journal line: a
+    /// HEAD in its place says HEAD.
+    method: &'static str,
+    url: String,
+}
+
+impl Leaving {
+    /// C223: whether this is the route's opening HEAD, sent in place of
+    /// the request that asked: its job is waiting still.
+    pub(crate) fn head(&self) -> bool {
+        self.started.head
+    }
+
+    /// The request given to the transport, and its send polled once,
+    /// here, on the caller's thread: the transport's first poll is the
+    /// handoff's own, whenever the task that carries the rest is next
+    /// run. What comes back is the send from that poll on, to its
+    /// record ([`ChokePoint::finish_send`]): a task awaits it. The poll
+    /// takes no waker: whoever awaits [`Carried`] polls it again with
+    /// its own.
+    pub(crate) fn carry(self) -> Carried {
+        let Leaving {
+            started,
+            request,
+            method,
+            url,
+        } = self;
+        let choke = started.choke.clone();
+        let mut send: Pin<Box<dyn Future<Output = Sent> + Send>> = Box::pin(async move {
+            let result = choke.carry(&started, request).await;
+            choke.finish_send(started, method, &url, result).await
+        });
+        let mut first = std::task::Context::from_waker(std::task::Waker::noop());
+        match send.as_mut().poll(&mut first) {
+            std::task::Poll::Ready(sent) => Carried(Box::pin(std::future::ready(sent))),
+            std::task::Poll::Pending => Carried(send),
+        }
+    }
+}
+
+/// What a send comes to: its completed response, or why none.
+type Sent = Result<CompletedResponse, SendError>;
+
+/// A send on the wire, polled once at its handoff ([`Leaving::carry`]):
+/// the send still out, or what that poll answered.
+pub(crate) struct Carried(Pin<Box<dyn Future<Output = Sent> + Send>>);
+
+impl Future for Carried {
+    type Output = Sent;
+
+    fn poll(
+        self: Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Self::Output> {
+        self.get_mut().0.as_mut().poll(cx)
+    }
 }
 
 impl ChokePoint {
@@ -412,9 +435,9 @@ impl ChokePoint {
         rails: Arc<Rails>,
         provider: &Provider,
         transport: Box<dyn Transport>,
-    ) -> Self {
+    ) -> Arc<Self> {
         let ladder = Ladder::open(None, clock.clone(), rails.news().clone());
-        ChokePoint::over(clock, rails, ladder, provider, transport)
+        Arc::new(ChokePoint::over(clock, rails, ladder, provider, transport))
     }
 
     /// This choke point with `transport` in its transport's place, for
@@ -450,7 +473,7 @@ impl ChokePoint {
     /// place a bearer is attached, before any wait or step, so the
     /// property holds whatever URL a caller hands in. A refused send sent
     /// nothing, so it leaves no journal line, as a halted one leaves none.
-    fn admit_bearer_url(&self, url: &str) -> Result<(), String> {
+    pub(crate) fn bearer_goes_to(&self, url: &str) -> Result<(), String> {
         if self.destinations.of_url(url).takes_bearer() {
             return Ok(());
         }
@@ -503,14 +526,14 @@ impl ChokePoint {
     /// as [`Self::body_by`] does: a send method the seam's table does not
     /// walk still cannot reach the transport, or read a body, with no
     /// send started (invariant 1). Its caller holds no `.await` and no I/O
-    /// from the step ([`Self::start`]) to here.
+    /// from the step ([`Lanes::step`]) to here ([`Leaving::carry`]).
     ///
     /// C205 — the one place the session is attached and heard: a send to
     /// the API origin or the token endpoint carries the session held, and
     /// its answer's headers, as they land and before its body, replace it
     /// with any GGG set. A send anywhere else neither carries nor hears
     /// one.
-    async fn carry(&self, started: &Started<'_>, mut request: Prepared) -> Result<Answer, String> {
+    async fn carry(&self, started: &Started, mut request: Prepared) -> Result<Answer, String> {
         let session = self
             .destinations
             .of_url(&request.url)
@@ -537,7 +560,7 @@ impl ChokePoint {
     /// [`body_expired`]'s words, the status kept by the caller.
     async fn body_by(
         &self,
-        started: &Started<'_>,
+        started: &Started,
         body: acquisition_transport::Pending<'static, Result<String, String>>,
     ) -> Result<String, String> {
         by_on(&*self.clock, started.deadline(), body)
@@ -568,7 +591,7 @@ impl ChokePoint {
 
     /// Ask whether `route` may send now, or learn how long to wait: its
     /// lane's count and the spacing (C222), and the closures over it: a
-    /// test's reading of what the step of `ChokePoint::start` would say,
+    /// test's reading of what the step ([`Lanes::step`]) would say,
     /// and no production path's.
     ///
     /// C216: a closure over the route is a wait here, for its remainder
@@ -620,101 +643,74 @@ impl ChokePoint {
         Some((now.checked_add(left).unwrap_or(now), left))
     }
 
-    /// The key of the lane `route` is on, the dispatcher's scheduling key:
-    /// its policy's state key once known (same-name policies share
-    /// counters across routes, N6), else the route itself.
+    /// The key of the lane `route` is on (`lane_key`), under a hold of
+    /// its own: the quote's read, until its reads are one (#549).
     pub fn serial_key(&self, route: &str) -> String {
-        match self.limiter.lock().unwrap().endpoint_state(route) {
-            EndpointState::Policy(name) => name,
-            _ => route.to_string(),
+        lane_key(&self.limiter.lock().unwrap(), route)
+    }
+
+    /// C222: told after every report and every end, the two events that
+    /// free a lane, and where a trial's leave is given back unsent: who
+    /// waits for a lane enables this before its step, so no wake between
+    /// the step and the wait is lost.
+    pub(crate) fn freed(&self) -> tokio::sync::futures::Notified<'_> {
+        self.freed.notified()
+    }
+
+    /// The limiter's lock, taken: the lanes and the step ([`Lanes`]).
+    pub(crate) fn lanes(self: &Arc<Self>) -> Lanes<'_> {
+        Lanes {
+            choke: self,
+            limiter: self.limiter.lock().unwrap(),
         }
     }
 
-    /// C222 — a send's start, the one way a request reaches the transport.
-    /// Each try reads first, with no lock held, what may block or fail:
-    /// the bearer's token (C87), read afresh each try, and the request
-    /// `prepare` makes, authorized. Then its `turn` is entered (C225),
-    /// which may take the daemon's lock and says whether the send is
-    /// still wanted (C25) and whether it is its turn. Then one step under
-    /// the limiter's lock: the rails' halt; [`Limiter::admit`] (its lane
-    /// busy, its count's or the spacing's wait, or go); the ladder's
-    /// admission (C216), which may write a trial out; the turn's
-    /// [`Entered::begin`] for the send's own request, which writes a
-    /// job's row running; and on go the handoff ([`Limiter::hand_off`]),
-    /// its instant read after those writes, as the route's opening HEAD
-    /// where a GET's route is due one ([`Limiter::head_due`], C223),
-    /// uncounted (N24), the request's method then HEAD; a POST is never
-    /// one. Nothing after the handoff can fail before the transport is
-    /// called, so no send the step handed off is withdrawn. A busy lane waits
-    /// for a report or an end, its wake enabled before the step; a wait
-    /// sleeps on the clock, at most [`HALT_POLL`] at a time.
+    /// The loop over the step ([`Lanes::step`]) for a send that is no
+    /// job's: a token refresh, a login's code exchange, a test's GET. A
+    /// job's send has no loop: the dispatcher's pass takes its step
+    /// (C226). Each try asks `wanted` first, with no lock held (C25: a
+    /// refresh is its flight owner's alone, and a waiter on a flight
+    /// called off asks again as the owner of a fresh one), makes the
+    /// request `prepare` makes, authorized with `bearer`'s token, and
+    /// takes the step, where `begin` records the start of the send's own
+    /// request (a test's; a refresh and a login record none). A busy
+    /// lane waits for a report or an end, its
+    /// wake enabled before the step; a wait sleeps on the clock, at most
+    /// [`ASK_AGAIN`] at a time, so a halt that comes while it sleeps is
+    /// met within that long.
     ///
     /// A bearer that is no header value fails here, before the step: no
     /// send, counted nowhere, its words the transport failure's (C161).
-    async fn start<'a>(
-        &'a self,
-        route: &'a str,
+    async fn start(
+        self: &Arc<Self>,
+        route: &str,
         since: Instant,
-        turn: &dyn Turn,
-        bearer: Option<&'a dyn Bearer>,
-        prepare: &impl Fn() -> Prepared,
-    ) -> Result<(Started<'a>, Prepared), SendError> {
+        wanted: &(impl Fn() -> bool + Sync),
+        bearer: Option<&(Arc<dyn Bearer>, crate::auth::Secret)>,
+        prepare: &(impl Fn() -> Prepared + Sync),
+        begin: &(impl Fn() -> bool + Sync),
+    ) -> Result<Leaving, SendError> {
         loop {
             let freed = self.freed.notified();
             let mut freed = std::pin::pin!(freed);
             freed.as_mut().enable();
-            let token = match bearer {
-                Some(bearer) => Some(bearer.token().ok_or(SendError::StaleBearer)?),
-                None => None,
-            };
+            if !wanted() {
+                return Err(SendError::Cancelled);
+            }
             let mut request = prepare();
-            if let Some(token) = &token {
+            if let Some((_, token)) = bearer {
                 token
                     .authorize(&mut request.headers)
                     .map_err(SendError::Transport)?;
             }
-            let step = {
-                let mut entered = turn.enter()?;
-                let mut limiter = self.limiter.lock().unwrap();
-                if let Some(cause) = self.rails.halted() {
-                    return Err(SendError::Halted(cause));
-                }
-                match limiter.admit(route, self.now()) {
-                    Admission::Busy => Step::Busy,
-                    Admission::Wait(wait) => Step::Wait(wait),
-                    Admission::Go => match self.ladder.admit(route) {
-                        Admit::Wait(wait) => Step::Wait(wait),
-                        Admit::Go(ticket) => {
-                            let head =
-                                request.method == http::Method::GET && limiter.head_due(route);
-                            if head {
-                                request.method = http::Method::HEAD;
-                            } else if !entered.begin() {
-                                // C225: no handoff. The ticket drops here,
-                                // a trial's as an answer of nothing (C217).
-                                return Err(SendError::Halted(UNRECORDED.to_string()));
-                            }
-                            let at = self.now();
-                            Step::Go(Started {
-                                choke: self,
-                                id: limiter.hand_off(route, !head, at),
-                                route,
-                                head,
-                                ticket: Some(ticket),
-                                bearer: bearer.zip(token),
-                                wait: at.saturating_duration_since(since),
-                                at,
-                                start: self.wall(),
-                                heard: None,
-                            })
-                        }
-                    },
-                }
-            };
+            let step = self
+                .lanes()
+                .step(route, request, bearer.cloned(), since, begin);
             match step {
-                Step::Go(started) => return Ok((started, request)),
+                Step::Go(leaving) => return Ok(*leaving),
+                Step::Halted(cause) => return Err(SendError::Halted(cause)),
                 Step::Busy => freed.await,
-                Step::Wait(wait) => self.sleep(wait.min(HALT_POLL)).await,
+                Step::Wait(wait) => self.sleep(wait.min(ASK_AGAIN)).await,
             }
         }
     }
@@ -774,7 +770,7 @@ impl ChokePoint {
     /// the report may have moved a route off it (C222).
     fn observe(
         &self,
-        started: &mut Started<'_>,
+        started: &mut Started,
         result: &Result<Answer, String>,
     ) -> Result<(), PolicyObservationError> {
         let Ok(answer) = result else {
@@ -783,7 +779,7 @@ impl ChokePoint {
         started.heard = Some(self.wall());
         let observation = self.limiter.lock().unwrap().heard(
             started.id,
-            started.route,
+            &started.route,
             Policy::from_headers(&answer.headers),
             rate_limit_snapshot(&answer.headers),
             answer.status.as_u16(),
@@ -793,34 +789,35 @@ impl ChokePoint {
         observation
     }
 
-    /// One send of a GET or a POST from its start to its record: `method`
-    /// to `url`, its request what `prepare` makes, its bearer's token
-    /// read before its step ([`Self::start`]). C223: where the step hands
-    /// off the route's opening HEAD in its place, the HEAD's answer is
-    /// recorded as any send's, and the step is asked again, until `method`
-    /// goes, ready from the HEAD's end; but a HEAD that a block or a 401
-    /// answered ends the exchange with its answer ([`keeps_unopened`]),
-    /// and a cancel, a halt or a stale bearer before the next step ends it
-    /// as for any send.
-    #[allow(clippy::too_many_arguments)]
+    /// A test's GET from its start to its record, by the loop a refresh
+    /// takes ([`Self::start`]). C223: where the step hands off the
+    /// route's opening HEAD in its place, the HEAD's answer is recorded
+    /// as any send's, and the step is asked again, until the GET goes,
+    /// ready from the HEAD's end; but a HEAD that a block or a 401
+    /// answered ends the exchange with its answer
+    /// ([`CompletedResponse::ends_its_job`]), and a cancel or a halt
+    /// before the next step ends it as for any send. The dispatcher does
+    /// the same for a job, a pass at a time (C226).
+    #[cfg(test)]
     async fn exchange(
-        &self,
+        self: &Arc<Self>,
         route: &str,
-        method: &'static str,
         url: &str,
-        bearer: Option<&dyn Bearer>,
+        bearer: Option<(Arc<dyn Bearer>, crate::auth::Secret)>,
         since: Instant,
-        turn: &dyn Turn,
-        prepare: impl Fn() -> Prepared,
+        wanted: impl Fn() -> bool + Sync,
+        begin: impl Fn() -> bool + Sync,
     ) -> Result<CompletedResponse, SendError> {
+        let prepare = || Prepared::new(http::Method::GET, url, crate::provider::USER_AGENT);
         let mut since = since;
         loop {
-            let (started, request) = self.start(route, since, turn, bearer, &prepare).await?;
-            let head = started.head;
-            let result = self.carry(&started, request).await;
-            let answer = self.finish_send(started, method, url, result).await;
+            let leaving = self
+                .start(route, since, &wanted, bearer.as_ref(), &prepare, &begin)
+                .await?;
+            let head = leaving.head();
+            let answer = leaving.carry().await;
             match &answer {
-                Ok(response) if head && !keeps_unopened(response.status, response.verdict) => {}
+                Ok(response) if head && !response.ends_its_job() => {}
                 Err(SendError::Transport(_)) if head => {}
                 _ => return answer,
             }
@@ -850,20 +847,21 @@ impl ChokePoint {
     /// as the exchange records it, and no send after it.
     #[cfg(test)]
     pub(crate) async fn opening(
-        &self,
+        self: &Arc<Self>,
         route: &str,
         url: &str,
-        bearer: Option<&dyn Bearer>,
+        bearer: Option<(Arc<dyn Bearer>, crate::auth::Secret)>,
         since: Instant,
-        turn: &dyn Turn,
+        wanted: impl Fn() -> bool + Sync,
     ) -> Result<CompletedResponse, SendError> {
         if bearer.is_some() {
-            self.admit_bearer_url(url).map_err(SendError::OffOrigin)?;
+            self.bearer_goes_to(url).map_err(SendError::OffOrigin)?;
         }
         let prepare = || Prepared::new(http::Method::GET, url, crate::provider::USER_AGENT);
-        let (started, request) = self.start(route, since, turn, bearer, &prepare).await?;
-        let result = self.carry(&started, request).await;
-        self.finish_send(started, "GET", url, result).await
+        let leaving = self
+            .start(route, since, &wanted, bearer.as_ref(), &prepare, &|| true)
+            .await?;
+        leaving.carry().await
     }
 
     /// Observation is independent of status classification. Full matching
@@ -875,7 +873,7 @@ impl ChokePoint {
     /// exchange ends when its body does (C219).
     async fn finish_send(
         &self,
-        mut started: Started<'_>,
+        mut started: Started,
         method: &'static str,
         url: &str,
         result: Result<Answer, String>,
@@ -1027,7 +1025,7 @@ impl ChokePoint {
     #[allow(clippy::too_many_arguments)]
     fn record_completed(
         &self,
-        mut started: Started<'_>,
+        mut started: Started,
         method: &'static str,
         url: &str,
         result: &Result<(http::StatusCode, Result<String, String>), String>,
@@ -1040,7 +1038,8 @@ impl ChokePoint {
         session_set: bool,
         ended: Instant,
     ) -> Vec<String> {
-        let endpoint = started.route;
+        let endpoint = started.route.clone();
+        let endpoint = endpoint.as_str();
         let (outcome, ok) = match (result, protocol_failure) {
             (_, Some(error)) => (format!("protocol failure: {error}"), false),
             (Ok((status, Err(error))), None) => {
@@ -1109,14 +1108,16 @@ impl ChokePoint {
     /// The one way to send a form POST. Its only caller is the token
     /// request: a clean 2xx whose pacing headers are unusable comes back
     /// with its body and the failure named (C220), and its tokens are
-    /// installed (C131).
+    /// installed (C131). `wanted` is asked before each try at the step
+    /// (`Self::start`). A POST is never a route's opening HEAD, so its
+    /// start is its own send's.
     pub async fn post_form(
-        &self,
+        self: &Arc<Self>,
         route: &str,
         url: &str,
         params: &[(&str, &str)],
         since: Instant,
-        turn: &dyn Turn,
+        wanted: impl Fn() -> bool + Sync,
     ) -> Result<CompletedResponse, SendError> {
         let prepare = || {
             let mut request = Prepared::new(http::Method::POST, url, crate::provider::USER_AGENT);
@@ -1128,40 +1129,187 @@ impl ChokePoint {
             );
             request
         };
-        self.exchange(route, "POST", url, None, since, turn, prepare)
-            .await
+        let leaving = self
+            .start(route, since, &wanted, None, &prepare, &|| true)
+            .await?;
+        leaving.carry().await
     }
 
-    /// Bearer-authenticated GET. Its turn is entered at each try of the
-    /// step, which decides (`ChokePoint::start`). The token is
-    /// read from `bearer` before each try at the step, and a 401 is told
-    /// to it before the send ends (C87).
-    pub async fn get_bearer(
-        &self,
+    /// A test's bearer-authenticated GET through the loop a refresh
+    /// takes ([`Self::exchange`]): `bearer` is the token it carries and
+    /// who is told of a 401 before the send ends (C87). A job's GET is the
+    /// dispatcher's ([`Lanes::get`]).
+    #[cfg(test)]
+    pub(crate) async fn get_bearer(
+        self: &Arc<Self>,
         route: &str,
         url: &str,
-        bearer: &dyn Bearer,
+        bearer: (Arc<dyn Bearer>, crate::auth::Secret),
         since: Instant,
-        turn: &dyn Turn,
+        wanted: impl Fn() -> bool + Sync,
     ) -> Result<CompletedResponse, SendError> {
-        self.admit_bearer_url(url).map_err(SendError::OffOrigin)?;
-        let prepare = || Prepared::new(http::Method::GET, url, crate::provider::USER_AGENT);
-        self.exchange(route, "GET", url, Some(bearer), since, turn, prepare)
+        self.bearer_goes_to(url).map_err(SendError::OffOrigin)?;
+        self.exchange(route, url, Some(bearer), since, wanted, || true)
             .await
     }
 
-    /// Unauthenticated GET (mock-only fake data endpoints).
+    /// A test's unauthenticated GET ([`Self::exchange`]).
     /// `since` is when the send became ready (see `SendReport::wait`).
-    pub async fn get(
-        &self,
+    #[cfg(test)]
+    pub(crate) async fn get(
+        self: &Arc<Self>,
         route: &str,
         url: &str,
         since: Instant,
-        turn: &dyn Turn,
+        wanted: impl Fn() -> bool + Sync,
     ) -> Result<CompletedResponse, SendError> {
-        let prepare = || Prepared::new(http::Method::GET, url, crate::provider::USER_AGENT);
-        self.exchange(route, "GET", url, None, since, turn, prepare)
+        self.exchange(route, url, None, since, wanted, || true)
             .await
+    }
+
+    /// [`Self::get`] whose own request's start is recorded by `begin`,
+    /// as a job's row is written running in the step (C225).
+    #[cfg(test)]
+    pub(crate) async fn get_begun(
+        self: &Arc<Self>,
+        route: &str,
+        url: &str,
+        since: Instant,
+        begin: impl Fn() -> bool + Sync,
+    ) -> Result<CompletedResponse, SendError> {
+        self.exchange(route, url, None, since, ALWAYS, begin).await
+    }
+}
+
+/// C226 — the limiter's lock, held: the lanes as one reader sees them,
+/// and the step taken under it ([`ChokePoint::lanes`]). The dispatcher's
+/// pass holds one for the whole pass, under the daemon's lock, so each
+/// job's lane, its token and its step are read under one hold; a refresh
+/// and a login hold one for each try ([`ChokePoint::start`]). The rails'
+/// and the ladder's locks are taken under it, never it under theirs.
+pub(crate) struct Lanes<'a> {
+    choke: &'a Arc<ChokePoint>,
+    limiter: std::sync::MutexGuard<'a, Limiter>,
+}
+
+impl Lanes<'_> {
+    /// The key of the lane `route` is on now ([`lane_key`]).
+    pub(crate) fn key(&self, route: &str) -> String {
+        lane_key(&self.limiter, route)
+    }
+
+    /// C222, C226 — a send's start, the one way a request reaches the
+    /// transport: one step under the limiter's lock, with nothing in it
+    /// that waits. In this order: the rails' halt; [`Limiter::admit`]
+    /// (its lane busy, its count's or the spacing's wait, or go); the
+    /// ladder's admission (C216), which may write a trial out, and says
+    /// busy while another's trial is out (its end frees the lane's
+    /// waiters as any send's does); `begin` for the send's own request,
+    /// which writes a job's row running (C225) and is never asked for a
+    /// route's opening HEAD, which is its lane's (C223); and on go the
+    /// handoff ([`Limiter::hand_off`]), its instant read after those
+    /// writes, so the spacing counts from the request's leaving. The
+    /// send starts as the route's opening HEAD where a GET's route is
+    /// due one ([`Limiter::head_due`]), uncounted (N24), the request's
+    /// method then HEAD; a POST is never one. `request` is whole as it
+    /// comes: its bearer's token read and attached by the caller under
+    /// the hold it takes this step in. Nothing after the handoff can
+    /// fail before the transport is called ([`Leaving::carry`]), so no
+    /// send the step handed off is withdrawn.
+    ///
+    /// `begin` answering `false` hands nothing off: the ticket drops
+    /// here, a trial's as an answer of nothing (C217), and the lane's
+    /// waiters are told.
+    fn step(
+        &mut self,
+        route: &str,
+        mut request: Prepared,
+        bearer: Option<(Arc<dyn Bearer>, crate::auth::Secret)>,
+        since: Instant,
+        begin: impl FnOnce() -> bool,
+    ) -> Step {
+        let choke = self.choke;
+        if let Some(cause) = choke.rails.halted() {
+            return Step::Halted(cause);
+        }
+        match self.limiter.admit(route, choke.now()) {
+            Admission::Busy => Step::Busy,
+            Admission::Wait(wait) => Step::Wait(wait),
+            Admission::Go => match choke.ladder.admit(route) {
+                Admit::Wait(wait) => Step::Wait(wait),
+                Admit::Trial => Step::Busy,
+                Admit::Go(ticket) => {
+                    let method = if request.method == http::Method::POST {
+                        "POST"
+                    } else {
+                        "GET"
+                    };
+                    let head = request.method == http::Method::GET && self.limiter.head_due(route);
+                    if head {
+                        request.method = http::Method::HEAD;
+                    } else if !begin() {
+                        drop(ticket);
+                        choke.freed.notify_waiters();
+                        return Step::Halted(UNRECORDED.to_string());
+                    }
+                    let at = choke.now();
+                    Step::Go(Box::new(Leaving {
+                        started: Started {
+                            choke: choke.clone(),
+                            id: self.limiter.hand_off(route, !head, at),
+                            route: route.to_string(),
+                            head,
+                            ticket: Some(ticket),
+                            bearer,
+                            wait: at.saturating_duration_since(since),
+                            at,
+                            start: choke.wall(),
+                            heard: None,
+                        },
+                        method,
+                        url: request.url.clone(),
+                        request,
+                    }))
+                }
+            },
+        }
+    }
+
+    /// C226 — the step of a job's GET to `url` on `route`, for the
+    /// dispatcher's pass: `bearer` is the token the pass read under its
+    /// hold of the daemon's lock, and who hears of its 401 (C87);
+    /// `begin` writes the job's row running (C225). `Err` before the
+    /// step, nothing sent and nothing counted: a bearer bound off the
+    /// provider's API origin (C128), or one that is no header value, in
+    /// the transport failure's words (C161).
+    pub(crate) fn get(
+        &mut self,
+        route: &str,
+        url: &str,
+        bearer: Option<(Arc<dyn Bearer>, crate::auth::Secret)>,
+        since: Instant,
+        begin: impl FnOnce() -> bool,
+    ) -> Result<Step, SendError> {
+        let mut request = Prepared::new(http::Method::GET, url, crate::provider::USER_AGENT);
+        if let Some((_, token)) = &bearer {
+            self.choke
+                .bearer_goes_to(url)
+                .map_err(SendError::OffOrigin)?;
+            token
+                .authorize(&mut request.headers)
+                .map_err(SendError::Transport)?;
+        }
+        Ok(self.step(route, request, bearer, since, begin))
+    }
+}
+
+/// The key of the lane `route` is on: its policy's state key once known
+/// (same-name policies share counters across routes, N6), else the route
+/// itself.
+fn lane_key(limiter: &Limiter, route: &str) -> String {
+    match limiter.endpoint_state(route) {
+        EndpointState::Policy(name) => name,
+        _ => route.to_string(),
     }
 }
 

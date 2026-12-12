@@ -58,8 +58,9 @@ pub(crate) const FLOOR: Duration = Duration::from_secs(60);
 /// C216: the longest closure. A trial answered the same after it closes
 /// for as long again: one trial an hour.
 pub(crate) const CAP: Duration = Duration::from_secs(3600);
-/// How long a send waits before it asks again while another's trial is
-/// out, or after its own trial's write failed.
+/// How long a send waits before it asks again after its own trial's
+/// write failed, and the slice an estimate takes while another's trial
+/// is out.
 pub(crate) const ASK_AGAIN: Duration = Duration::from_secs(1);
 
 /// C190: what a run's closure leaves to do once its routes reopen.
@@ -361,6 +362,10 @@ pub(crate) enum Admit {
     Go(Ticket),
     /// Ask again after this long.
     Wait(Duration),
+    /// A closure's trial over the route is out, and every closure over
+    /// it has otherwise ended: nothing says when the trial is answered,
+    /// so ask again when a send ends (C226, no task polls).
+    Trial,
 }
 
 /// A send's leave to start, and the closures it is the trial of. Neither
@@ -563,26 +568,32 @@ impl Ladder {
 
     /// Whether a send on `route` may start now. Every closure over it
     /// must have ended with no trial out; the send is then the trial of
-    /// each, written out before this returns. A trial whose write fails
-    /// does not start, and asks again.
+    /// each, written out before this returns. A closure still running is
+    /// a wait for the longest left; with none running, a trial out is
+    /// [`Admit::Trial`]. A trial whose write fails does not start, and
+    /// asks again.
     pub(crate) fn admit(self: &Arc<Self>, route: &str) -> Admit {
         let (mut guard, wall) = self.state();
         let s = &mut *guard;
         let mut wait = Duration::ZERO;
+        let mut trial_out = false;
         let mut trial_of = Vec::new();
         for (id, closure) in &mut s.closures {
             if !closure.over(route) {
                 continue;
             }
-            wait = wait.max(if closure.trial_out {
-                ASK_AGAIN
+            if closure.trial_out {
+                trial_out = true;
             } else {
-                closure.left(wall)
-            });
+                wait = wait.max(closure.left(wall));
+            }
             trial_of.push(*id);
         }
         if !wait.is_zero() {
             return Admit::Wait(wait);
+        }
+        if trial_out {
+            return Admit::Trial;
         }
         if !trial_of.is_empty() {
             for id in &trial_of {

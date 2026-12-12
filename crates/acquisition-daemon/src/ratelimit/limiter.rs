@@ -134,7 +134,7 @@ pub(crate) fn policy_name_of(state_key: &str) -> &str {
 
 /// C219: a send, by the order the choke point handed it to the transport:
 /// a later handoff has a greater id. A send refused before its start
-/// (a stale bearer, C87) has none, and is no send.
+/// (a bearer bound off the API origin, C128) has none, and is no send.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct SendId(u64);
 

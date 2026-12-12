@@ -22,7 +22,7 @@
 //! `a_response_is_filed_under_the_job_account_not_the_session`
 //! (`record` as a function);
 //! `authentication_completes_before_the_api_send_takes_a_gate_slot`
-//! (the choke point and `execute_inner` called directly);
+//! (the choke point called directly, beside the dispatcher);
 //! `abandoned_refresh_owner_completes_all_waiters_and_allows_retry` and
 //! `abandoned_refresh_owner_without_waiters_allows_retry` (a refresh
 //! owner aborted by the test, which production never does: the guard's
@@ -424,7 +424,7 @@ fn realm_is_a_segment_before_league_or_name_and_pc_is_silent() {
     finish_harness(None, &log_path);
 }
 
-async fn wait_for_refresh_waiters(daemon: &Daemon, expected: usize) {
+async fn wait_for_refresh_waiters(daemon: &Daemon, waiters: usize) {
     tokio::time::timeout(HANG, async {
         loop {
             let receivers = daemon
@@ -436,7 +436,7 @@ async fn wait_for_refresh_waiters(daemon: &Daemon, expected: usize) {
                 .refresh_flight
                 .as_ref()
                 .map_or(0, |flight| flight.result.receiver_count());
-            if receivers == expected {
+            if receivers == waiters {
                 return;
             }
             tokio::task::yield_now().await;
@@ -449,8 +449,8 @@ async fn wait_for_refresh_waiters(daemon: &Daemon, expected: usize) {
 /// A refresh needed by an API send completes before that send starts,
 /// and a send held on another lane holds neither (C222, a send's start:
 /// no cap across lanes), each start the spacing after the one before. A
-/// component test: the choke point and `execute_inner` are called
-/// directly, beside a held send on a route of the test's own, the
+/// component test: the choke point is called directly for a held send
+/// on a route of the test's own, beside the dispatcher and its job, the
 /// spacing passed by the test's hand. Its daemon journals nothing: that
 /// send is fabricated (no probe precedes it), and the wire contract's
 /// oracles judge the daemon's own sends alone.
@@ -551,28 +551,15 @@ async fn a_send_held_on_another_lane_holds_neither_a_refresh_nor_its_send() {
         })
     };
     hold_arrived.await.unwrap();
-    picked_fixture(&daemon, 1, "characters");
-    let api = {
-        let daemon = daemon.clone();
-        tokio::spawn(async move {
-            daemon
-                .execute_inner(
-                    1,
-                    "characters",
-                    serde_json::Value::Null,
-                    Some("character-list".into()),
-                    None,
-                    daemon.choke.now(),
-                )
-                .await
-        })
-    };
+    waiting_fixture(&daemon, 1, "characters");
+    let dispatcher = tokio::spawn(daemon.clone().dispatcher());
+    let ended = || held(&daemon, 1).and_then(|(_, outcome)| outcome);
 
     let clock = daemon.choke.clock();
     let clock = clock.parking().expect("the session daemon's parking clock");
     let mut token_arrived = std::pin::pin!(token_arrived);
     tokio::time::timeout(HANG, async {
-        while !api.is_finished() {
+        while ended().is_none() {
             clock.pass_spacing();
             tokio::task::yield_now().await;
         }
@@ -583,10 +570,8 @@ async fn a_send_held_on_another_lane_holds_neither_a_refresh_nor_its_send() {
         token_arrived.as_mut().await.is_ok(),
         "the refresh reached the server"
     );
-    assert!(matches!(
-        api.await.unwrap().unwrap(),
-        Outcome::Success { .. }
-    ));
+    assert!(matches!(ended(), Some(Outcome::Success { .. })));
+    dispatcher.abort();
     release_hold.send(()).unwrap();
     hold.await.unwrap().unwrap();
     assert_eq!(

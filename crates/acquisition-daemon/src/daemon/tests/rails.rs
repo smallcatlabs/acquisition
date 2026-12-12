@@ -188,9 +188,9 @@ struct Ceiling {
     wire: &'static [&'static str],
 }
 
-/// C25, the ceiling's table: each row's jobs are turned away and wait,
+/// C25, the ceiling's table: each row's jobs are held and wait,
 /// no retry spent, as `Status` reads them once the runtime has settled
-/// (a turned-away job is not picked again at once: a re-pick would
+/// (a held job is not taken again at once: a pass that took it would
 /// never let it settle) and as an observer reads the ledger after the
 /// run; the halt's bare cause carries the row's words, and the wire and
 /// the journal hold the row's sends.
@@ -199,11 +199,11 @@ struct Ceiling {
 ///   then refused by the halt.
 /// - Two accounts, each with a refresh due, picked together: the token
 ///   route admits one `POST` at a time; the first meets the ceiling of
-///   one, and the second account's refresh, already running, is refused
-///   by the halt. That job is turned away as the first is.
-/// - A ceiling of none: the daemon is halted from its start, the pick
-///   passes the job over, and it waits with nothing sent (the pick's
-///   arm, not the turn-away after it).
+///   one, and the second account's refresh, its task already running,
+///   is refused by the halt. That job waits as the first does.
+/// - A ceiling of none: the daemon is halted from its start, the pass
+///   passes the job over, and it waits with nothing sent (the pass's
+///   hold, not the step's refusal after it).
 #[test]
 fn the_ceiling_turns_jobs_away_after_and_at_the_pick() {
     let rows = [

@@ -201,7 +201,14 @@ fn dispatcher_rate_waits_do_not_cap_independent_job_progress() {
             )
             .unwrap();
         door.settle().await;
-        assert_eq!(clock.sleepers(), 2, "the two jobs reached their rate waits");
+        assert_eq!(
+            clock.sleepers(),
+            1,
+            "the two jobs wait with no task, the dispatcher parked on the shorter wait"
+        );
+        for id in [characters, stashes] {
+            assert_eq!(door.status(id).await.state, JobState::Waiting, "job {id}");
+        }
 
         let hold = door.hold_clock();
         let independent = daemon
@@ -215,7 +222,7 @@ fn dispatcher_rate_waits_do_not_cap_independent_job_progress() {
             .unwrap();
         let (info, _) = door.await_terminal(independent).await;
         assert_eq!(info.state, JobState::Done);
-        assert_eq!(clock.sleepers(), 2, "the two rate waits stayed parked");
+        assert_eq!(clock.sleepers(), 1, "the rate waits stayed, one park");
         drop(hold);
 
         // The hook moves the clock deadline by deadline until both end.
@@ -400,10 +407,13 @@ async fn whoami_is_refused_in_real_mode_without_a_token_request() {
         RailsConfig::default(),
     );
     logged_in(&mut daemon);
-    let outcome = daemon
-        .execute_inner(1, "whoami", json!({}), None, None, daemon.choke.now())
-        .await
-        .unwrap();
+    waiting_fixture(&daemon, 1, "whoami");
+    let pass = daemon.pass();
+    let [(1, outcome)] = pass.failed() else {
+        panic!("the pass fails whoami unsent, and starts nothing")
+    };
+    let outcome = outcome.clone();
+    assert!(pass.started().is_empty());
     assert!(
         requests.lock().unwrap().is_empty(),
         "whoami in real mode cost a token request: {outcome:?}"
@@ -564,41 +574,6 @@ fn c225_a_cancel_during_its_routes_head_ends_the_job_at_once_and_sends_no_get() 
     });
 }
 
-/// C225, one request a job: the row's step from waiting to running is
-/// the licence for a job's request, so a turn that finds its job running
-/// sends nothing, whatever gave the job a second turn. A component test:
-/// no door gives a job two tasks, so a job's task is called directly for
-/// a job placed as the pick leaves one and then begun. It is turned
-/// away, never concluded, and the transport sees no request.
-#[test]
-fn c225_a_turn_for_a_job_already_running_sends_nothing() {
-    Door::open(
-        Server::Script(Vec::new()),
-        Arc::new(ParkingClock::new()),
-        Arc::new(RecordingCredentialStore::default()),
-    )
-    .run(|mut door| async move {
-        let daemon = door.daemon().clone();
-        let id: JobId = 9_001;
-        picked_fixture(&daemon, id, "fetch");
-        assert!(daemon.begin(id), "the job's one start");
-        let (route, _) = daemon
-            .keyed_route_for("fetch", &json!({}), None)
-            .expect("a network kind");
-        let ready = daemon.choke.now();
-        let second = daemon
-            .execute_inner(id, "fetch", json!({}), Some(route), None, ready)
-            .await;
-        assert!(
-            matches!(&second, Err(ApiError::Halted(cause)) if cause.contains("has already left")),
-            "a second turn is turned away"
-        );
-        assert_eq!(door.status(id).await.state, JobState::Running);
-        assert_eq!(door.journal_methods(), Vec::<String>::new());
-        door.finish().await;
-    });
-}
-
 /// A server for the mock's `fetch` route whose HEAD reads its window
 /// full (two of two per ten seconds) and whose every GET reports one:
 /// the requests it saw come back in `seen`.
@@ -701,13 +676,12 @@ fn c225_a_job_waiting_for_its_lane_is_cancelled_or_outranked_with_nothing_to_und
         .run(move |mut door| async move {
             let first = door.submit("fetch", None).await;
             door.settle().await;
-            // Its HEAD's report renamed its lane under it, and it has
-            // its task still: read at the pick itself, since a second
-            // task's GET needs the first's answer still unconcluded,
-            // which no door stages.
+            // Its HEAD's report renamed its lane under it and filled its
+            // window: it waits with no task, and a pass starts nothing
+            // for it.
             assert!(
-                door.daemon().pick_runnable().is_empty(),
-                "a waiting job with a task is not picked again"
+                door.daemon().pass().started().is_empty(),
+                "a waiting job behind its window is not started"
             );
             let later = Request::Submit {
                 kind: "fetch".into(),
@@ -974,6 +948,409 @@ async fn a_get_3xx_keeps_its_target_out_of_the_daemon_log() {
     finish_harness_wire(dispatcher, &log_path, &requests);
 }
 
+// ---- C226: a job's request starts in the dispatcher's pass ----------------
+
+/// A server for C226's waits. Every route's HEAD reads its window full
+/// (one per `period` seconds) and every GET reports the one; the token
+/// endpoint rotates to `at-new`; a GET carrying `at-old` is answered
+/// 401, any other GET answered. Each request's method and bearer come
+/// back in `seen`.
+fn one_a_window_server(period: u64, seen: Arc<Mutex<Vec<(String, String)>>>) -> Server {
+    let headers = format!(
+        "X-Rate-Limit-Policy: c226-policy\r\nX-Rate-Limit-Rules: Account\r\n\
+X-Rate-Limit-Account: 1:{period}:60\r\nX-Rate-Limit-Account-State: 1:{period}:0\r\n"
+    );
+    Server::own(move |request: mockggg::HttpRequest| {
+        let bearer = request
+            .headers
+            .get("authorization")
+            .cloned()
+            .unwrap_or_default();
+        let answer = if request.path == "/token" {
+            let grant = token_body("at-new", "rt-rotated", "test-user");
+            reply("200 OK", TOKEN_HEADERS, &grant)
+        } else if request.method == "HEAD" {
+            reply("204 No Content", &headers, "")
+        } else if bearer == "Bearer at-old" {
+            reply("401 Unauthorized", &headers, r#"{"error":"expired"}"#)
+        } else {
+            reply("200 OK", &headers, r#"{"items":[],"characters":[]}"#)
+        };
+        seen.lock().unwrap().push((request.method.clone(), bearer));
+        async move { answer }
+    })
+}
+
+/// `test-user` holding `at-old` with `life` left on `clock`'s wall,
+/// beside its refresh token.
+fn session_with_life(clock: &ParkingClock, life: Duration) -> Sessions {
+    let mut sessions = logged_in_sessions();
+    let session = sessions.one_mut();
+    session.access_token = Some("at-old".into());
+    session.access_expires_at = Some(clock.wall() + life);
+    sessions
+}
+
+/// C226 at the door: a job whose token has no more life than a send's
+/// deadline sends its account's refresh before its GET, and reads
+/// waiting through it, no start kept. The account transport holds the
+/// refresh; the GET that follows carries the token it granted. (A token
+/// with a second more is sent on: `refresh.rs`,
+/// `a_restored_session_refreshes_within_the_margin_of_expiry`.)
+#[test]
+fn c226_a_token_with_no_more_life_than_a_sends_deadline_is_refreshed_first_its_job_waiting() {
+    let clock = Arc::new(ParkingClock::new());
+    let mut sessions = two_accounts();
+    let session = sessions.find_mut(TEST_ID).expect("test-user's session");
+    session.access_token = Some("at-old".into());
+    session.access_expires_at = Some(clock.wall() + REQUEST_TIMEOUT);
+    Door::open(
+        Server::Account(("POST", "/token", 0)),
+        clock,
+        Arc::new(RecordingCredentialStore::default()),
+    )
+    .sessions(sessions)
+    .run(|mut door| async move {
+        let (arrived, release) = door.held();
+        let id = door.submit("profile", Some(TEST_ID)).await;
+        door.await_behind_own_holds("awaiting the refresh at the server", arrived)
+            .await
+            .unwrap();
+        let job = door.status(id).await;
+        assert_eq!(job.state, JobState::Waiting, "through its refresh: {job:?}");
+        assert_eq!(job.times.started_at, None, "{job:?}");
+        release.send(()).unwrap();
+        let (job, outcome) = door.await_terminal(id).await;
+        assert_eq!(job.state, JobState::Done, "{outcome:?}");
+        let wire = door.sent();
+        assert_eq!(
+            wire,
+            [sent("test-user", "POST"), sent("test-user", "GET")],
+            "the refresh, then the GET on the token it granted"
+        );
+        assert_eq!(door.journal_methods(), wire_methods_of(&wire));
+        door.finish().await;
+    });
+}
+
+/// C226 at the door: a token that expires while its job waits out a full
+/// window costs no 401. The token has seventy seconds when the route's
+/// HEAD carries it; the window the HEAD reports holds the job a minute,
+/// waiting; the pass that then takes its step reads ten seconds of life,
+/// so the refresh goes first and the GET carries the new token. Breaker:
+/// read the token when the job is first taken and keep it across the
+/// wait, and the GET carries `at-old`, answered 401.
+#[test]
+fn c226_a_token_that_expires_while_its_job_waits_out_a_window_costs_no_401() {
+    let clock = Arc::new(ParkingClock::new());
+    let sessions = session_with_life(&clock, Duration::from_secs(70));
+    let seen: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
+    let wire = seen.clone();
+    Door::open(
+        one_a_window_server(60, seen),
+        clock,
+        Arc::new(RecordingCredentialStore::default()),
+    )
+    .sessions(sessions)
+    .run(move |mut door| async move {
+        let id = door.submit("characters", Some(TEST_ID)).await;
+        door.settle().await;
+        {
+            let _hold = door.hold_clock();
+            assert_eq!(door.status(id).await.state, JobState::Waiting);
+            assert_eq!(
+                *wire.lock().unwrap(),
+                [("HEAD".to_string(), "Bearer at-old".to_string())],
+                "the HEAD went on the token it had; the window holds the GET"
+            );
+        }
+        let (job, outcome) = door.await_terminal(id).await;
+        assert_eq!(job.state, JobState::Done, "{outcome:?}");
+        assert_eq!(door.journal_methods(), ["HEAD", "POST", "GET"]);
+        let statuses: Vec<u64> = door
+            .journal()
+            .iter()
+            .filter_map(|line| line["status"].as_u64())
+            .collect();
+        assert_eq!(statuses, [204, 200, 200], "no 401");
+        assert_eq!(
+            wire.lock().unwrap().last(),
+            Some(&("GET".to_string(), "Bearer at-new".to_string()))
+        );
+        door.finish().await;
+    });
+}
+
+/// C226 at the door: a refresh that grants a token with no more life
+/// than a send's deadline fails its job in words that give both numbers,
+/// and nothing loops: one POST in the journal, no GET, however far the
+/// clock then moves. Breaker: leave the job waiting after such a grant,
+/// and every pass asks for another refresh.
+#[test]
+fn c226_a_refresh_granting_no_more_than_a_sends_deadline_fails_its_job_unsent() {
+    let grant = json!({
+        "access_token": "at-short",
+        "refresh_token": "rt-rotated",
+        "expires_in": REQUEST_TIMEOUT.as_secs(),
+        "username": "test-user",
+    })
+    .to_string();
+    Door::open(
+        Server::Script(vec![token_answer("200 OK", TOKEN_HEADERS, Some(&grant))]),
+        Arc::new(ParkingClock::new()),
+        Arc::new(RecordingCredentialStore::default()),
+    )
+    .sessions(logged_in_sessions())
+    .run(|mut door| async move {
+        let id = door.submit("profile", Some(TEST_ID)).await;
+        let (job, outcome) = door.await_terminal(id).await;
+        assert_eq!(job.state, JobState::Failed, "{outcome:?}");
+        let Outcome::Failure { error, kind, .. } = outcome else {
+            panic!("the job failed")
+        };
+        assert_eq!(
+            error,
+            "the token refresh for test-user granted an access token with 60 s of life, and a \
+             send needs one that outlives its deadline of 60 s; nothing was sent for this job"
+        );
+        assert_eq!(kind, Some(FailureKind::Upstream));
+        door.settle().await;
+        door.advance(Duration::from_secs(120));
+        door.settle().await;
+        assert_eq!(door.journal_methods(), ["POST"], "one refresh, no GET");
+        door.finish().await;
+    });
+}
+
+/// C226: a waiting job costs no wake. Nothing runs for it until it can
+/// send: it has no task, the dispatcher is the one thing parked on the
+/// clock for it, to the instant its wait ends, and no log line is
+/// written meanwhile. A component test on the door's runtime (C158): it
+/// reads the clock's sleepers and their deadline.
+///
+/// - Behind a window of a minute, which its route's HEAD read full: the
+///   one park is the dispatcher's, for the whole of the wait. Breaker:
+///   slice the dispatcher's wait to a second, and the park is due in one.
+/// - Behind another lane's trial of a block, held at the server: nothing
+///   says when the trial is answered, so the dispatcher parks on no
+///   clock for it and its answer's end wakes the pass; the one park is
+///   the held send's deadline. Breaker: answer a trial that is out with
+///   a wait to ask again, and the dispatcher's park is a second one.
+#[test]
+fn c226_a_waiting_job_costs_no_wake() {
+    // Behind its window.
+    let clock = Arc::new(ParkingClock::new());
+    let parking = clock.clone();
+    Door::open(
+        one_a_window_server(60, Arc::default()),
+        clock,
+        Arc::new(RecordingCredentialStore::default()),
+    )
+    .run(|mut door| async move {
+        let clock = parking;
+        let id = door.submit("fetch", None).await;
+        door.settle().await;
+        let hold = door.hold_clock();
+        assert_eq!(door.status(id).await.state, JobState::Waiting);
+        assert_eq!(clock.sleepers(), 1, "the dispatcher's park, and no other");
+        let due = clock.next_deadline().expect("its deadline") - clock.now();
+        assert!(
+            due > Duration::from_secs(59),
+            "parked for the whole of the window's wait, not a slice of it: {due:?}"
+        );
+        let log = door.log_text();
+        door.advance(Duration::from_secs(30));
+        door.quiet().await;
+        assert_eq!(clock.sleepers(), 1);
+        assert_eq!(door.status(id).await.state, JobState::Waiting);
+        assert_eq!(door.log_text(), log, "no log line till it sends");
+        drop(hold);
+        let (job, outcome) = door.await_terminal(id).await;
+        assert_eq!(job.state, JobState::Done, "{outcome:?}");
+        door.finish().await;
+    });
+
+    // Behind another lane's held trial.
+    let clock = Arc::new(ParkingClock::new());
+    let parking = clock.clone();
+    let sessions = live_sessions(&clock);
+    let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+    let wire = seen.clone();
+    let (arrived_tx, arrived) = tokio::sync::oneshot::channel::<()>();
+    let (release, released) = tokio::sync::oneshot::channel::<()>();
+    let barriers = Mutex::new(Some((arrived_tx, released)));
+    let server = Server::own(move |request: mockggg::HttpRequest| {
+        let headers = format!(
+            "X-Rate-Limit-Policy: c226-{}\r\nX-Rate-Limit-Rules: Account\r\n\
+X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n",
+            request.path.trim_start_matches('/')
+        );
+        let line = format!("{} {}", request.method, request.path);
+        let fetches = {
+            let mut seen = seen.lock().unwrap();
+            seen.push(line.clone());
+            seen.iter().filter(|seen| *seen == "GET /fetch").count()
+        };
+        let challenge = ScriptedResponse::cloudflare_403_challenge();
+        let (answer, held) = match (line.as_str(), fetches) {
+            ("GET /fetch", 1) => (
+                reply(challenge.status, &challenge.headers, &challenge.body),
+                None,
+            ),
+            ("GET /fetch", _) => (
+                reply("200 OK", &headers, r#"{"items":["the trial"]}"#),
+                barriers.lock().unwrap().take(),
+            ),
+            _ if request.method == "HEAD" => (reply("204 No Content", &headers, ""), None),
+            _ => (reply("200 OK", &headers, r#"{"characters":[]}"#), None),
+        };
+        async move {
+            if let Some((arrived, released)) = held {
+                let _ = arrived.send(());
+                let _ = released.await;
+            }
+            answer
+        }
+    });
+    Door::open(server, clock, Arc::new(RecordingCredentialStore::default()))
+        .sessions(sessions)
+        .run(move |mut door| async move {
+            let clock = parking;
+            let blocked = door.submit("fetch", None).await;
+            let (job, outcome) = door.await_terminal(blocked).await;
+            assert_eq!(job.state, JobState::Failed, "{outcome:?}");
+            door.advance(crate::ladder::FLOOR + Duration::from_secs(1));
+            let trial = door.submit("fetch", None).await;
+            door.await_behind_own_holds("awaiting the trial held at the server", arrived)
+                .await
+                .unwrap();
+            // The clock stands under the held trial: the spacing after its
+            // start passes by the scenario's hand.
+            door.advance(crate::ratelimit::SPACING);
+            let behind = door.submit("characters", Some(ALICE_ID)).await;
+            door.quiet().await;
+            let sent_so_far = wire.lock().unwrap().len();
+            assert_eq!(sent_so_far, 3, "{:?}", wire.lock().unwrap());
+            assert_eq!(door.status(behind).await.state, JobState::Waiting);
+            assert_eq!(
+                clock.sleepers(),
+                1,
+                "the held trial's deadline, and no park of the dispatcher's"
+            );
+            let due = clock.next_deadline().expect("its deadline") - clock.now();
+            assert!(
+                due > Duration::from_secs(50),
+                "the one park is the trial's deadline: {due:?}"
+            );
+            let log = door.log_text();
+            door.advance(Duration::from_secs(5));
+            door.quiet().await;
+            assert_eq!(clock.sleepers(), 1);
+            assert_eq!(door.status(behind).await.state, JobState::Waiting);
+            assert_eq!(door.log_text(), log, "no log line till it sends");
+            assert_eq!(wire.lock().unwrap().len(), sent_so_far);
+            release.send(()).unwrap();
+            for id in [trial, behind] {
+                let (job, outcome) = door.await_terminal(id).await;
+                assert_eq!(job.state, JobState::Done, "job {id}: {outcome:?}");
+            }
+            assert_eq!(
+                *wire.lock().unwrap(),
+                [
+                    "HEAD /fetch",
+                    "GET /fetch",
+                    "GET /fetch",
+                    "HEAD /character",
+                    "GET /character"
+                ]
+            );
+            door.finish().await;
+        });
+}
+
+/// C226 with invariant 1: a send reaches the transport inside the
+/// dispatcher's pass that hands it off, at the instant the limiter read
+/// as its start, so the spacing is between two requests' reaching the
+/// transport. A component test (C158): the dispatcher's own loop body is
+/// called by hand, with the runtime never yielded to between its calls,
+/// so no task the dispatcher spawned has been polled when the transport
+/// is read: a transport reached from a task would be reached by none of
+/// the two jobs. Two lanes' first sends: the second reaches the
+/// transport the spacing after the first reached it, to the millisecond.
+/// Breaker: leave the transport's first poll to the task that carries
+/// the send, and the transport has seen nothing when the pass returns.
+#[tokio::test]
+async fn c226_a_send_reaches_the_transport_in_the_pass_that_hands_it_off() {
+    let clock = Arc::new(ParkingClock::new());
+    let reached: Arc<Mutex<Vec<(String, Instant)>>> = Arc::default();
+    let transport = {
+        let (reached, clock) = (reached.clone(), clock.clone());
+        InProcess::new(&Hold::new(), move |request: mockggg::HttpRequest| {
+            reached
+                .lock()
+                .unwrap()
+                .push((format!("{} {}", request.method, request.path), clock.now()));
+            let headers = format!(
+                "X-Rate-Limit-Policy: c226-{}\r\nX-Rate-Limit-Rules: Account\r\n\
+X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n",
+                request.path.trim_start_matches('/').replace('/', "-")
+            );
+            async move { reply("204 No Content", &headers, "") }
+        })
+    };
+    let (daemon, log_path) = test_daemon_at(
+        Boundary::Clock,
+        Provider::mock(BASE),
+        transport,
+        clock.clone(),
+        RailsConfig::default(),
+        test_log_path(),
+        live_sessions(&clock),
+    );
+    for (kind, params) in [
+        ("characters", json!({})),
+        ("stashes", json!({ "league": "Standard" })),
+    ] {
+        daemon
+            .submit(kind.into(), params, 0, "test".into(), Some(ALICE_ID.into()))
+            .unwrap();
+    }
+    let first = clock.now();
+    let spacing = crate::ratelimit::SPACING;
+    let short = Duration::from_millis(1);
+
+    assert_eq!(daemon.dispatch(), Some(spacing), "the next lane's wait");
+    assert_eq!(
+        *reached.lock().unwrap(),
+        [("HEAD /character".to_string(), first)],
+        "reached inside the pass, at its start's instant"
+    );
+    clock.advance(spacing - short);
+    assert_eq!(daemon.dispatch(), Some(short));
+    assert_eq!(reached.lock().unwrap().len(), 1, "not within the spacing");
+    clock.advance(short);
+    daemon.dispatch();
+    assert_eq!(
+        *reached.lock().unwrap(),
+        [
+            ("HEAD /character".to_string(), first),
+            ("HEAD /stash/Standard".to_string(), first + spacing),
+        ],
+        "the spacing after the first reached the transport"
+    );
+
+    // The two sends' tasks, polled only now, land their answers.
+    tokio::time::timeout(HANG, async {
+        while !daemon.shared.lock().unwrap().active_jobs.is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the two sends end");
+    assert_journal_matches_wire(&log_path, &["HEAD".to_string(), "HEAD".to_string()]);
+    finish_harness(None, &log_path);
+}
+
 // ---- C25: a cancel reaches a job parked at the choke point ----------------
 
 /// The cancel family's door: the account server holding the request
@@ -1000,12 +1377,12 @@ async fn outcome_of(door: &mut Door, id: JobId) -> Outcome {
     door.await_terminal(id).await.1
 }
 
-/// C25: a cancel reaches a job parked Running in its refresh's wait on
-/// the token route. `other` refreshes once, so the route's policy is
+/// C25: a cancel reaches a job waiting on its refresh's wait on the
+/// token route. `other` refreshes once, so the route's policy is
 /// learned; the clock moves past the token that refresh installed, so
 /// `other`'s second job refreshes again, and that POST is held on the
 /// wire, holding the token's lane (C222, a send's start); `test-user`'s
-/// job, already running, owns its own refresh flight and waits for the
+/// job, waiting, owns its own refresh flight and waits for the
 /// lane (the runtime quiet under the held send). The job is cancelled and
 /// the POST released: the job's refresh is turned away at its next try at
 /// its start, nothing is sent for it, and it concludes cancelled. The next job
@@ -1065,10 +1442,11 @@ fn a_cancel_reaches_a_job_waiting_on_the_token_route() {
     });
 }
 
-/// C25: a cancel reaches a job's own send at the choke point's admission.
-/// The job is cancelled while its refresh's POST is on the wire; the POST,
-/// already admitted, lands and its tokens are kept; the job's GET is
-/// turned away before it is sent, and it concludes cancelled. The next
+/// C25: a cancel reaches a job before its own send. The job is cancelled
+/// while its refresh's POST is on the wire and concludes cancelled, as a
+/// waiting job does; the POST, already admitted, lands and its tokens
+/// are kept; no pass takes the ended job, so its GET never starts. The
+/// next
 /// job goes out on the kept token, with no second refresh.
 #[test]
 fn a_cancel_during_the_refresh_turns_the_jobs_send_away() {
@@ -1189,12 +1567,12 @@ fn a_cancel_of_one_job_on_a_shared_refresh_keeps_it_for_the_other() {
                 .map(|(method, _)| method.clone())
                 .collect();
             test_user.sort();
-            let expected: &[&str] = match (cancel_owner, cancel_waiter) {
+            let sent: &[&str] = match (cancel_owner, cancel_waiter) {
                 (true, true) => &[],
                 (true, false) => &["POST"],
                 (false, _) => &["GET", "POST"],
             };
-            assert_eq!(test_user, expected, "{case}");
+            assert_eq!(test_user, sent, "{case}");
             // `other`'s GET and `test-user`'s POST may cross on the wire,
             // so the journal is held to the wire as a count of each
             // method.
@@ -3290,8 +3668,9 @@ X-Rate-Limit-Account: 2:10:60\r\nX-Rate-Limit-Account-State: 2:10:0\r\n";
     // open on the wire twenty seconds, a send offered meanwhile on another
     // lane, the token's (a `whoami`'s refresh), whose own closure there
     // is none, waits for that answer; GGG's 200 ends the block, and only
-    // then does the token's send go, having waited the twenty seconds and
-    // the spacing its asks of the ladder are phased by (C222).
+    // then does the token's send go, at that answer's end (C226, no ask
+    // of the ladder on a timer while a trial is out), having waited the
+    // twenty seconds.
     {
         let (_, challenge, _, _) = cloudflare_blocks().into_iter().nth(1).unwrap();
         let late = Duration::from_secs(20);
@@ -3343,7 +3722,7 @@ X-Rate-Limit-Account: 2:10:60\r\nX-Rate-Limit-Account-State: 2:10:0\r\n";
                     200,
                     true,
                     true,
-                    late.as_millis() as u64 + SPACING_MS,
+                    late.as_millis() as u64,
                     null,
                     null
                 ]),

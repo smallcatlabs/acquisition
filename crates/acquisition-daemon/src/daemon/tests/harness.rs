@@ -1839,12 +1839,10 @@ pub(super) fn logged_in_sessions() -> Sessions {
     sessions
 }
 
-/// A component test's own job, for a test that is a job's task itself
-/// (`execute_inner` called directly): job `id` placed in memory waiting
-/// and among the jobs that have a task, as the pick leaves one, so the
-/// dispatcher never picks it and its turn at the choke point's step
-/// (C225) begins it.
-pub(super) fn picked_fixture(daemon: &Daemon, id: JobId, kind: &str) {
+/// A component test's own job, for a test that drives the dispatcher's
+/// pass itself: job `id` placed in memory waiting, as a submit leaves
+/// one, with no row and no event.
+pub(super) fn waiting_fixture(daemon: &Daemon, id: JobId, kind: &str) {
     let info = JobInfo {
         id,
         kind: kind.into(),
@@ -1860,7 +1858,6 @@ pub(super) fn picked_fixture(daemon: &Daemon, id: JobId, kind: &str) {
     };
     let mut s = daemon.shared.lock().unwrap();
     s.jobs.insert(id, Entry::fixture(info));
-    s.active_jobs.insert(id);
 }
 
 /// Job `id` as an observer reads it from the ledger under `dir`, with no

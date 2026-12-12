@@ -1447,10 +1447,10 @@ fn a_restored_session_sends_no_refresh_before_expiry() {
     });
 }
 
-/// C135 at the refresh margin: a restored access token serves while more
-/// than the margin (5 s) of its life is left and is refreshed, with one
-/// token POST, once no more than the margin is left, though it has not
-/// yet expired.
+/// C135 at the refresh margin: a restored access token serves while it
+/// has more life than a send's deadline (60 s) and is refreshed, with
+/// one token POST, once it has no more than that, though it has not yet
+/// expired.
 #[test]
 fn a_restored_session_refreshes_within_the_margin_of_expiry() {
     let clock = Arc::new(ParkingClock::new());
@@ -1474,20 +1474,20 @@ fn a_restored_session_refreshes_within_the_margin_of_expiry() {
         assert_eq!(door.journal_methods(), ["GET"]);
         assert_eq!(last_bearer(&door), "at-kept");
 
-        // To 6 s before the access token's expiry on the wall: outside
-        // the refresh margin; nothing parks on it.
-        door.advance(Duration::from_secs(3594));
+        // To 61 s before the access token's expiry on the wall: it
+        // outlives a send's deadline; nothing parks on it.
+        door.advance(Duration::from_secs(3539));
         profile_job(&mut door).await;
-        assert_eq!(door.journal_methods(), ["GET", "GET"], "6 s left: no POST");
+        assert_eq!(door.journal_methods(), ["GET", "GET"], "61 s left: no POST");
         assert_eq!(last_bearer(&door), "at-kept");
 
-        // To 5 s before the expiry: the refresh margin reached.
+        // To 60 s before the expiry: no more life than a send's deadline.
         door.advance(Duration::from_secs(1));
         profile_job(&mut door).await;
         assert_eq!(
             door.journal_methods(),
             ["GET", "GET", "POST", "GET"],
-            "5 s left: one POST"
+            "60 s left: one POST"
         );
         assert_eq!(last_bearer(&door), "at-new");
         door.finish().await;

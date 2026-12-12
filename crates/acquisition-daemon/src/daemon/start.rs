@@ -4,8 +4,8 @@
 //! so the socket serves while it reads the keyring. C135: the restore
 //! reads each persisted account's keyring entry, the refresh token and,
 //! beside it, the access token and its expiry, so a restored session
-//! sends no token POST until within the refresh margin
-//! ([`refresh::REFRESH_MARGIN`]) of that token's expiry.
+//! sends no token POST until that token has no more life than a send's
+//! deadline ([`refresh::live_token`]).
 //!
 //! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
 
@@ -817,9 +817,9 @@ impl AcceptErrors {
 /// is never read. C135: the entry is read here alone
 /// ([`auth::KeyringEntry::read`], at `wall` on the daemon's clock), and
 /// the session gets the refresh token and, when the entry holds them,
-/// the access token and its expiry. No expiry is judged here: the one check in `valid_access_token_once`
-/// decides at the first use, so a token outside the refresh margin
-/// ([`refresh::REFRESH_MARGIN`]) of its expiry sends no POST. Every
+/// the access token and its expiry. No expiry is judged here: the one judge
+/// ([`refresh::live_token`]) decides at the first use, so a token that
+/// outlives a send's deadline sends no POST. Every
 /// result of a load reaches the words (C144): an entry the store does
 /// not hold, a load that fails (the keyring status then says so, as
 /// `auth status` reads it), an index that cannot be read, each a log

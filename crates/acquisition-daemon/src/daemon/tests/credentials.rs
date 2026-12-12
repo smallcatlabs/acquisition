@@ -170,10 +170,11 @@ async fn c148_hello_is_answered_while_a_refresh_saves() {
     finish_harness(None, &log_path);
 }
 
-/// C148: a send at its start (the route's first, its HEAD probe) reads
-/// its bearer from the session while a refresh's save is held, and
-/// carries the token that refresh installed, where it waited behind the
-/// lock the save ran under.
+/// C148: a send at its start (the route's first, its HEAD probe) has
+/// its bearer read from the session, as the dispatcher's pass reads it
+/// (C226), while a refresh's save is held, and carries the token that
+/// refresh installed, where it waited behind the lock the save ran
+/// under.
 /// Under the read the session's mark says the save has not landed;
 /// released, it lands `ok`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -185,12 +186,15 @@ async fn c148_a_send_at_its_start_reads_the_installed_token_while_the_save_block
         let daemon = daemon.clone();
         let url = format!("{base}/profile");
         answered(async move {
-            let expected = "at-old".into();
-            let bearer = SessionBearer::new(&daemon, Some(TEST_ID), "test-user", &expected);
+            let read = daemon.token_in(&daemon.shared.lock().unwrap(), Some(TEST_ID));
+            let kinds::Token::Held(token, _) = read else {
+                panic!("the installed token is read while the save is held")
+            };
+            let bearer: Arc<dyn Bearer> = Arc::new(SessionBearer::new(daemon.clone()));
             let ready = daemon.choke.now();
             daemon
                 .choke
-                .opening("c148-bearer", &url, Some(&bearer), ready, ALWAYS)
+                .opening("c148-bearer", &url, Some((bearer, token)), ready, ALWAYS)
                 .await
                 // The account server answers without rate headers, as
                 // GGG serves the profile, so the probe may not parse;
@@ -206,11 +210,7 @@ async fn c148_a_send_at_its_start_reads_the_installed_token_while_the_save_block
         .and_then(|s| s.auth.find(TEST_ID).map(|x| x.keyring.clone()));
     held.release.send(()).unwrap();
 
-    let refused = carried.expect("the bearer is read while the save is held");
-    assert!(
-        !matches!(refused.as_deref(), Some(e) if e.contains("rejected before the send started")),
-        "the send went out: {refused:?}"
-    );
+    carried.expect("the bearer is read while the save is held");
     assert_eq!(
         sent_log.lock().unwrap().as_slice(),
         [sent("test-user", "POST"), sent("test-user", "HEAD")],
@@ -814,7 +814,7 @@ async fn c148_the_dispatcher_the_idle_verdict_and_the_drain_hold_for_the_restore
             Some("u-1".into()),
         )
         .unwrap();
-    let picked_while_reading = daemon.pick_runnable();
+    let picked_while_reading = daemon.pass().started();
     held.release.send(()).unwrap();
     answered({
         let daemon = daemon.clone();
@@ -822,7 +822,7 @@ async fn c148_the_dispatcher_the_idle_verdict_and_the_drain_hold_for_the_restore
     })
     .expect("the restore lands once released");
     assert!(picked_while_reading.is_empty(), "{picked_while_reading:?}");
-    assert_eq!(daemon.pick_runnable(), [id]);
+    assert_eq!(daemon.pass().started(), [id]);
     finish_harness(None, &log_path);
 
     // The idle verdict and the drain.

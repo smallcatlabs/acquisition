@@ -112,8 +112,8 @@ that says "door" says which it means.
   the code, run over every test daemon's journal at teardown.
 - **park**: a "Not doing" line at the foot of an area's rulings file,
   declined until a named trigger.
-- **parked** (a job): one turned away before its send by a halt, an
-  exit or a cancel.
+- **parked** (a job): one left waiting before its send by a halt or an
+  exit.
 - **phase**: one of the project's numbered stages, such as phase 4,
   the GUI; its close adds one `HISTORY.md` line.
 - **pin** (a test): to hold a behaviour or a ruling with a test; every

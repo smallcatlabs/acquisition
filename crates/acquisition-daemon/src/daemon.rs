@@ -146,8 +146,8 @@ use crate::news::{News, write_log_line};
 use crate::provider::{CALLBACK_PATH, Provider, SCOPES};
 use crate::rails::{BlockShape, Rails, RailsConfig, Verdict, read_state};
 use crate::ratelimit::{
-    Bearer, ChokePoint, Clock, EndpointState, Entered, RetryAfter, SendError, SystemClock, Turn,
-    url_path,
+    Bearer, Carried, ChokePoint, Clock, CompletedResponse, EndpointState, Lanes, Leaving,
+    REQUEST_TIMEOUT, RetryAfter, SendError, Step, SystemClock, UNRECORDED, url_path,
 };
 use crate::ratelimit::{Expired, endpoint_key, split_endpoint_key, within_on};
 use acquisition_protocol::artifact::Artifact;
@@ -393,7 +393,7 @@ fn listed_info(row: ListedJob) -> Option<JobInfo> {
 /// reaches the wire through is `auth_check`, whose forced refresh the
 /// choke point refuses under the halt: that is `upstream`, the provider
 /// not answered, with the session still standing. To a job, the same
-/// refusal carries `halted`: the job is turned away, not failed (C25).
+/// refusal carries `halted`: the job waits on, not failed (C25).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal {
     pub kind: ErrorKind,
@@ -533,7 +533,7 @@ struct RefreshFlight {
 /// session map: the previously live session for the same account keeps
 /// serving its jobs untouched. C144 — the staged access token serves the
 /// login's own profile job alone, the one `profile_job` names
-/// (`staged_profile_token`): a client's profile job for the same account
+/// (`Daemon::prepare_send`): a client's profile job for the same account
 /// in the window runs on the account's session, or fails `not_logged_in`
 /// when there is none. A login whose profile fetch fails drops this
 /// slot: it fails whole.
@@ -847,14 +847,18 @@ struct Shared {
     /// account-index write the exit's drain waits for
     /// ([`Daemon::spawn_landing`]).
     landings: usize,
-    /// The jobs with a dispatcher task. A job has one task at a time,
-    /// and a scheduling key one job with a task: the key is read from
-    /// the job as it is at each pick ([`Daemon::serial_key`]), since a
-    /// report can rename a waiting job's lane under it (C225).
+    /// The jobs with a task (C226): a running job, from the pass that
+    /// started its send or began it to its outcome row; and a waiting
+    /// job through its route's opening HEAD or its account's refresh,
+    /// neither of which sends anything of the job's. A job has one task
+    /// at a time, and a lane one job with a task: each pass reads every
+    /// lane from its one hold of the limiter ([`Daemon::pass`]), since a
+    /// report can rename a lane.
     ///
     /// This is ordering ownership, not HTTP capacity: the choke point's
-    /// step owns the send bound (C222). One active task per key keeps same-policy priority
-    /// and FIFO stable without letting auth or pacing waits block other keys.
+    /// step owns the send bound (C222). One task per lane keeps
+    /// same-policy priority and FIFO stable, and holds a lane's next job
+    /// until its last job's outcome row is written.
     active_jobs: HashSet<JobId>,
 }
 
@@ -1127,7 +1131,7 @@ pub struct Daemon {
     /// The single rate-limit choke point (`AGENTS.md` invariant 1). It owns the
     /// HTTP client, so all outbound requests — OAuth included — consult the
     /// header-driven limiter and feed their responses back to it.
-    choke: ChokePoint,
+    choke: Arc<ChokePoint>,
     /// Real GGG by default; the in-process mock when the daemon was
     /// started under `ACQ_PROVIDER=mock` (C88).
     provider: Provider,
@@ -1427,7 +1431,7 @@ impl Builder {
             events: broadcast::channel(self.events_capacity).0,
             work: Notify::new(),
             news: self.news,
-            choke,
+            choke: Arc::new(choke),
             provider: self.provider,
             artifact: self.artifact,
             credential_store: self.credential_store,

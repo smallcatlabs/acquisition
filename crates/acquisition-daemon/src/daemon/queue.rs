@@ -1236,7 +1236,7 @@ impl Daemon {
             // are made. What the window keeps, a check passed before the
             // exit began and an insert landing after, is a submit-then-stop
             // ordering, not a lost job: the row is persisted waiting, not
-            // picked this lifetime (the drain is for what is past
+            // taken this lifetime (the drain is for what is past
             // admission), run by the next daemon (C6) and reattached
             // by its id (C27), as a submit a moment earlier would be, so the
             // client's `Submitted` is true. Closing it would put a lock on

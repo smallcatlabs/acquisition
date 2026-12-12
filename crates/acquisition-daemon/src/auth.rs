@@ -12,7 +12,8 @@ use sha2::{Digest, Sha256};
 use std::time::{Duration, SystemTime};
 
 use crate::provider::{Provider, SCOPES};
-use crate::ratelimit::{ChokePoint, SendError, Turn};
+use crate::ratelimit::{ChokePoint, SendError};
+use std::sync::Arc;
 
 pub fn random_token(prefix: &str) -> String {
     let mut bytes = [0u8; 24];
@@ -234,12 +235,12 @@ pub const MAX_ACCESS_TOKEN_LIFETIME_SECS: u64 = 366 * 24 * 60 * 60;
 /// `wanted` is the login flow's check (C25): the POST is turned away
 /// before it is sent once a newer login has superseded the flow.
 pub async fn exchange_code(
-    choke: &ChokePoint,
+    choke: &Arc<ChokePoint>,
     provider: &Provider,
     code: &Secret,
     verifier: &Secret,
     redirect_uri: &str,
-    wanted: &dyn Turn,
+    wanted: impl Fn() -> bool + Sync,
 ) -> Result<TokenResponse, TokenError> {
     // GGG's public-client docs include `scope` in the exchange; no secret is
     // ever sent (and must not be — an empty client_secret is a server error).
@@ -263,10 +264,10 @@ pub async fn exchange_code(
 /// `wanted` is the refresh flight's check (C25): the POST is turned away
 /// before it is sent once no one waiting on the flight still wants it.
 pub async fn refresh(
-    choke: &ChokePoint,
+    choke: &Arc<ChokePoint>,
     provider: &Provider,
     refresh_token: &Secret,
-    wanted: &dyn Turn,
+    wanted: impl Fn() -> bool + Sync,
 ) -> Result<TokenResponse, TokenError> {
     token_request(
         choke,
@@ -282,10 +283,10 @@ pub async fn refresh(
 }
 
 async fn token_request(
-    choke: &ChokePoint,
+    choke: &Arc<ChokePoint>,
     provider: &Provider,
     params: &[(&str, &str)],
-    wanted: &dyn Turn,
+    wanted: impl Fn() -> bool + Sync,
 ) -> Result<TokenResponse, TokenError> {
     // Accountless on purpose: the token endpoint is `Ip`-scoped (N33) and
     // sent no HEAD first (C223), so every account's login shares this one
@@ -504,8 +505,8 @@ pub fn oauth_error_words(code: &str) -> &'static str {
 // `tools/sign-acqd.sh` gives it a stable identity after the build.
 /// C135 — what one keyring entry holds: the refresh token, and beside it
 /// the access token and its expiry as unix seconds, so a restored session
-/// sends no token POST until within the refresh margin
-/// (`daemon::refresh::REFRESH_MARGIN`) of that access token's expiry. The
+/// sends no token POST until that access token has no more life than a
+/// send's deadline (`daemon::refresh::live_token`). The
 /// entry is one JSON object the daemon alone writes ([`Self::to_secret`])
 /// and reads ([`Self::read`]). No version number: the object's shape is
 /// the version, and a later field is optional. Holds both tokens, so its
@@ -904,7 +905,7 @@ mod tests {
     /// A choke point on a parking clock over `transport` (C161: the token
     /// request's tests are in-process), rails off, the fixture's base its
     /// API origin.
-    fn choke_over(transport: InProcess) -> ChokePoint {
+    fn choke_over(transport: InProcess) -> Arc<ChokePoint> {
         ChokePoint::with_transport(
             Arc::new(ParkingClock::new()),
             Arc::new(Rails::disabled()),

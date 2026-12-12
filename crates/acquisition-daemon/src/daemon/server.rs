@@ -601,9 +601,9 @@ impl Daemon {
     }
 
     /// C133: the lifetime's halt is set in the rails: the choke point
-    /// admits nothing more, and a job before its send is turned away,
-    /// waiting as it was (C25). The dispatcher is woken so its tasks
-    /// see it, and from here a submit is refused as stopping; `hello` is
+    /// admits nothing more, and a job before its send is waiting as it
+    /// was (C25), with no task to turn away (C226). The dispatcher is
+    /// woken so its pass sees it, and from here a submit is refused as stopping; `hello` is
     /// still answered.
     fn stop_admitting(&self, why: &str) {
         self.rails().begin_stopping();
@@ -1104,8 +1104,8 @@ impl Daemon {
 pub(super) struct InFlight {
     /// Jobs Running past admission, by id.
     pub(super) jobs: Vec<JobId>,
-    /// Jobs picked but still waiting (at the limiter, before their send):
-    /// waited for until their task gives the key back.
+    /// Jobs waiting with a task (C226): through their route's opening
+    /// HEAD or their account's refresh, waited for until the task ends.
     pub(super) held: Vec<JobId>,
     /// Accounts whose token refresh is in flight.
     pub(super) refreshes: Vec<String>,

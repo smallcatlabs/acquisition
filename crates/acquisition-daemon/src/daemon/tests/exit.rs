@@ -335,11 +335,12 @@ async fn park_a_job_at_the_token_route(door: &mut Door) -> Parked {
     }
 }
 
-/// C133 with C25: a job parked Running before its send, here behind
-/// another account's refresh on the token's lane, is turned away
-/// by the exit and returns to waiting with no retry spent, in memory and
-/// on disk. The held POST, already on the wire, lands; the job it was
-/// for is turned away before its GET. Nothing more is sent. Through the
+/// C133 with C25: a job whose refresh waits before its send, here behind
+/// another account's refresh on the token's lane, has that refresh
+/// turned away by the exit and is left waiting with no retry spent, in
+/// memory and on disk. The held POST, already on the wire, lands; the
+/// job it was for is left waiting, its GET never started. Nothing more
+/// is sent. Through the
 /// door, a component test (C158): it stages the park through the
 /// daemon's internals and reads the jobs in memory, the rows on disk and
 /// what the bound cut.
@@ -376,7 +377,7 @@ fn exit_turns_away_a_job_parked_past_running() {
 }
 
 /// C133: the dispatcher starts nothing while the daemon exits. A job the
-/// exit turned away is not picked again (the drain would spin, a queue
+/// exit left waiting is not taken again (the drain would spin, a queue
 /// write per pass), and a job queued afterwards, even one of a kind that
 /// never sends, is not started, the runtime settled with the dispatcher
 /// live. Through the door, a component test (C158): the job queued after
@@ -395,7 +396,7 @@ fn a_turned_away_job_is_not_picked_again_while_exiting() {
         let local = submit_for(door.daemon(), "sleep", json!({ "seconds": 0 }), None);
         door.settle().await;
         assert!(
-            door.daemon().pick_runnable().is_empty(),
+            door.daemon().pass().started().is_empty(),
             "the pick takes nothing"
         );
         assert_eq!(state_of(door.daemon(), local), JobState::Waiting);
@@ -671,17 +672,18 @@ async fn the_bound_ends_the_exit_though_every_worker_is_blocked() {
     finish_harness(None, &log_path);
 }
 
-/// C133 with C25: a job picked before the exit and held at the limiter
-/// before its send (here behind a 429's closure, C216, whose pacing slices
-/// park on the daemon's clock) is turned away: the drain does not wait out
-/// the closure, and the exit leaves before its `BOUND` on the clock (a
-/// drain that waited out the 90 s closure would be cut at it), the job Waiting with only
-/// the 429's retry spent, in memory and on disk, and nothing sent but
-/// the probe and the one GET. The stop comes only once the state it
-/// interrupts is seen: the job requeued with its retry, picked again and
-/// its pacing wait registered on the clock. A component test (C158): it
-/// reads `active_jobs`, the clock's sleepers and the queue's row through
-/// a connection of its own, and drives the clock by hand: to the pacing
+/// C133 with C25: a job held before its send when the exit begins (here
+/// behind a 429's closure, C216, the dispatcher parked on the daemon's
+/// clock for it) has no task (C226), so the exit has nothing of its to
+/// wait for: the drain does not wait out the closure, and the exit
+/// leaves before its `BOUND` on the clock (a drain that waited out the
+/// 90 s closure would be cut at it), the job Waiting with only the 429's
+/// retry spent, in memory and on disk, and nothing sent but the probe
+/// and the one GET. The stop comes only once the state it interrupts is
+/// seen: the job requeued with its retry, its task ended and the
+/// dispatcher's wait registered on the clock. A component test (C158):
+/// it reads `active_jobs`, the clock's sleepers and the queue's row
+/// through a connection of its own, and drives the clock by hand: to the
 /// wait's own deadline, below the bound, then through [`drive_drain`].
 #[tokio::test]
 async fn exit_turns_away_a_job_held_at_the_limiter() {
@@ -698,7 +700,7 @@ async fn exit_turns_away_a_job_held_at_the_limiter() {
             let held = {
                 let s = daemon.shared.lock().unwrap();
                 let info = s.jobs[&id].info();
-                info.retries == 1 && info.state == JobState::Waiting && s.active_jobs.contains(&id)
+                info.retries == 1 && info.state == JobState::Waiting && s.active_jobs.is_empty()
             };
             if held && clock.sleepers() >= 1 {
                 break;
@@ -711,17 +713,14 @@ async fn exit_turns_away_a_job_held_at_the_limiter() {
         }
     })
     .await
-    .expect("the job is held at the limiter's pacing wait after its 429");
+    .expect("the job waits behind its 429's closure, the dispatcher parked for it");
     assert_whole(&ends);
-    assert_eq!(clock.sleepers(), 1, "only the pacing wait is parked");
-    let pacing = clock.next_deadline().expect("the pacing wait's deadline");
+    assert_eq!(clock.sleepers(), 1, "only the dispatcher's wait is parked");
+    let pacing = clock.next_deadline().expect("the wait's deadline");
 
     let stopped = clock.now();
     assert!(daemon.begin_exit("test: exit"));
-    assert!(
-        pacing < stopped + BOUND,
-        "the pacing wait wakes before the bound"
-    );
+    assert!(pacing < stopped + BOUND, "the wait ends before the bound");
     clock.advance_to(pacing);
     let cut = drive_drain(&clock, &daemon, drain(&daemon)).await;
     let drained = clock.now() - stopped;
@@ -737,13 +736,6 @@ async fn exit_turns_away_a_job_held_at_the_limiter() {
     let row = row_of(&db, id);
     assert_eq!(row.state, JobState::Waiting.to_string(), "on disk");
     assert_eq!(row.retries, 1, "the 429's retry, on disk");
-    let log = std::fs::read_to_string(&log_path).unwrap();
-    assert!(
-        log.contains(&format!(
-            "job {id} (fetch): turned away before its send, still waiting with no retry spent: GET /fetch refused: halted: the daemon is stopping"
-        )),
-        "the held pacing task was turned away:\n{log}"
-    );
     assert_eq!(requests.lock().unwrap().as_slice(), ["HEAD", "GET"]);
     assert_journal_matches_wire(&log_path, &requests.lock().unwrap());
     finish_harness(dispatcher, &log_path);
@@ -770,7 +762,7 @@ fn exit_waits_for_a_login_code_exchange() {
     let (release, release_rx) = tokio::sync::oneshot::channel::<()>();
     let (answered_tx, answered) = tokio::sync::oneshot::channel();
     // The scenario's own transport, which holds the exchange; its barriers
-    // are the scenario's. One request is expected: the exchange, its
+    // are the scenario's. It expects one request: the exchange, its
     // barriers taken once, anything else refused in words that say so.
     let barriers = Mutex::new(Some((arrived_tx, release_rx, answered_tx)));
     let own = Server::own(move |request: mockggg::HttpRequest| {
@@ -1807,7 +1799,8 @@ async fn a_fault_marker_outlives_a_failure_the_queue_could_not_write() {
 const HOOK_ENDED: i32 = 86;
 
 /// Set in the child to the directory it writes in, and to where it
-/// panics: `job` inside a job's task, `free` outside any.
+/// panics: `job` inside a job's task, `pass` inside a job's work in the
+/// dispatcher's pass, `free` outside any.
 const HOOK_CHILD_DIR: &str = "ACQ_TEST_PANIC_HOOK_DIR";
 const HOOK_CHILD_WHERE: &str = "ACQ_TEST_PANIC_HOOK_WHERE";
 
@@ -1815,10 +1808,61 @@ fn hook_ended() -> ! {
     std::process::exit(HOOK_ENDED)
 }
 
+/// A clock that panics at its next reading once armed: a broken
+/// invariant met where the dispatcher's pass reads the clock for a job
+/// it takes.
+struct FaultyClock {
+    clock: ParkingClock,
+    armed: std::sync::atomic::AtomicBool,
+}
+
+impl Clock for FaultyClock {
+    fn now(&self) -> Instant {
+        if self.armed.load(Ordering::SeqCst) {
+            panic!("a broken invariant in the pass, for the hook");
+        }
+        self.clock.now()
+    }
+
+    fn wall(&self) -> SystemTime {
+        self.clock.wall()
+    }
+
+    fn sleep(&self, duration: Duration) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        self.clock.sleep(duration)
+    }
+
+    fn kind(&self) -> &'static str {
+        self.clock.kind()
+    }
+}
+
+/// The child's `pass`: a daemon whose one waiting job, 7, is taken by a
+/// pass (C226) whose reading of the clock for it panics. A job waiting
+/// has no task; its work in the pass is under its mark all the same.
+fn panic_in_the_pass(dir: &std::path::Path) {
+    let clock = Arc::new(FaultyClock {
+        clock: ParkingClock::new(),
+        armed: false.into(),
+    });
+    let (daemon, _log_path) = test_daemon_at(
+        Boundary::Child,
+        Provider::mock(BASE),
+        refused(),
+        clock.clone(),
+        RailsConfig::default(),
+        TestPath::file_in(dir, "daemon.log"),
+        Sessions::with(AuthSession::of(HARNESS_ID)),
+    );
+    waiting_fixture(&daemon, 7, "fetch");
+    clock.armed.store(true, Ordering::SeqCst);
+    let _ = daemon.pass();
+}
+
 /// The child: the hook installed as `run` installs it, then a panic on a
-/// tokio worker, inside job 7's task or outside any. (The hook holds no
-/// `Daemon`, so it can take no daemon lock; that is by construction, not
-/// by this test.)
+/// tokio worker, inside job 7's task, inside its work in the pass, or
+/// outside any. (The hook holds no `Daemon`, so it can take no daemon
+/// lock; that is by construction, not by this test.)
 fn panic_hook_child(dir: &std::path::Path) -> ! {
     let log = std::fs::File::create(dir.join("daemon.log")).unwrap();
     super::super::start::install_panic_hook(
@@ -1832,8 +1876,14 @@ fn panic_hook_child(dir: &std::path::Path) -> ! {
         .enable_all()
         .build()
         .unwrap();
-    let in_job = std::env::var(HOOK_CHILD_WHERE).as_deref() == Ok("job");
+    let at = std::env::var(HOOK_CHILD_WHERE).unwrap_or_default();
+    let in_job = at == "job";
+    let child_dir = dir.to_path_buf();
     runtime.block_on(async move {
+        if at == "pass" {
+            panic_in_the_pass(&child_dir);
+            return;
+        }
         let task = async move {
             panic!("a broken invariant, for the hook");
         };
@@ -1872,7 +1922,9 @@ fn run_panic_hook_child(at: &str) -> (TestPath, std::process::ExitStatus) {
 /// C134: a panic in a job's task writes one log line naming the job, the
 /// place and the words, writes the marker naming the job (and nothing
 /// else), and ends the process: tokio's catch of a task's panic never
-/// runs. A panic outside any job is logged the same and leaves no marker.
+/// runs. A panic in a job's work in the dispatcher's pass (C226) names
+/// the job the same. A panic outside any job is logged the same and
+/// leaves no marker.
 /// A component test (C158): a child process, this test's own binary,
 /// whose end is the property.
 #[test]
@@ -1893,6 +1945,23 @@ fn a_panic_is_logged_marks_its_job_and_ends_the_process() {
         std::fs::read_to_string(dir.join("fault.json")).unwrap(),
         "{\"job\":7}\n",
         "the marker names the job and carries nothing else"
+    );
+
+    // C226: a job's work in the dispatcher's pass, which no task runs.
+    let (dir, status) = run_panic_hook_child("pass");
+    assert_eq!(status.code(), Some(HOOK_ENDED), "{status}");
+    let log = std::fs::read_to_string(dir.join("daemon.log")).unwrap();
+    assert!(log.contains("PANIC in job 7 at "), "{log}");
+    assert!(
+        log.contains("a broken invariant in the pass, for the hook"),
+        "{log}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.join("fault.json"))
+            .ok()
+            .as_deref(),
+        Some("{\"job\":7}\n"),
+        "the marker names the job the pass was taking"
     );
 
     let (dir, status) = run_panic_hook_child("free");

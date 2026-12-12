@@ -58,6 +58,10 @@ pub(super) struct Entry {
     info: JobInfo,
     outcome: Kept,
     cancel_requested: bool,
+    /// When a pass first took this job as its lane's first waiting job
+    /// and could not start its send: the origin of that send's journaled
+    /// wait. In memory alone, and none once a send of its has left.
+    ready: Option<Instant>,
     /// A parent's own result, held back until its descendants finish. Set
     /// means "running, waiting on children, with no active dispatcher task".
     deferred: Option<Outcome>,
@@ -74,6 +78,7 @@ impl Entry {
             info,
             outcome: Kept::Nothing,
             cancel_requested: false,
+            ready: None,
             deferred: None,
             #[cfg(test)]
             unwritable: false,
@@ -105,6 +110,18 @@ impl Entry {
     /// The job as a client reads it.
     pub(super) fn info(&self) -> &JobInfo {
         &self.info
+    }
+
+    /// When this job was first ready for the send a pass is now trying
+    /// to start, `now` where this is that pass.
+    pub(super) fn ready_since(&mut self, now: Instant) -> Instant {
+        *self.ready.get_or_insert(now)
+    }
+
+    /// A send of its has left: its next is ready when a pass next takes
+    /// it.
+    pub(super) fn left(&mut self) {
+        self.ready = None;
     }
 
     /// Whether a cancel was asked of it while it ran.
@@ -294,6 +311,7 @@ impl Entry {
             },
             outcome: kept,
             cancel_requested: row.cancel_requested,
+            ready: None,
             deferred: if state == JobState::Running {
                 outcome(row.deferred)
             } else {

@@ -30,17 +30,32 @@ fn go(ladder: &Arc<Ladder>, route: &str) -> Ticket {
     match ladder.admit(route) {
         Admit::Go(ticket) => ticket,
         Admit::Wait(wait) => panic!("{route} waits {wait:?}"),
+        Admit::Trial => panic!("{route} waits for a trial that is out"),
     }
 }
 
 fn waits(ladder: &Arc<Ladder>, route: &str) -> Duration {
     match ladder.admit(route) {
         Admit::Wait(wait) => wait,
+        Admit::Trial => panic!("{route} waits for a trial that is out"),
         Admit::Go(ticket) => {
             let trial = ticket.is_trial();
             // Spent, so the drop counts nothing.
             ladder.answer(ticket, &ok(), &Lane::alone(route));
             panic!("{route} goes (trial: {trial})")
+        }
+    }
+}
+
+/// Whether a send on `route` is held by a trial that is out, every
+/// closure over it otherwise ended: it asks again when a send ends.
+fn held_by_a_trial(ladder: &Arc<Ladder>, route: &str) -> bool {
+    match ladder.admit(route) {
+        Admit::Trial => true,
+        Admit::Wait(_) => false,
+        Admit::Go(ticket) => {
+            ladder.answer(ticket, &ok(), &Lane::alone(route));
+            false
         }
     }
 }
@@ -379,8 +394,8 @@ fn a_trial_goes_alone_in_its_closures_scope() {
     let trial = go(&ladder, LIST);
     assert!(trial.is_trial());
     assert!(ladder.closures()[0].trial_out);
-    assert_eq!(waits(&ladder, STASH), ASK_AGAIN, "nothing else of its lane");
-    assert_eq!(waits(&ladder, LIST), ASK_AGAIN);
+    assert!(held_by_a_trial(&ladder, STASH), "nothing else of its lane");
+    assert!(held_by_a_trial(&ladder, LIST));
     assert_eq!(ladder.hold(STASH), Some(Hold::Trial));
     assert!(!go(&ladder, CHARACTER).is_trial());
     ladder.answer(trial, &ok(), &stash_lane());
@@ -395,8 +410,8 @@ fn a_trial_goes_alone_in_its_closures_scope() {
     clock.advance(secs(60));
     let trial = go(&ladder, CHARACTER);
     assert!(trial.is_trial());
-    assert_eq!(waits(&ladder, STASH), ASK_AGAIN);
-    assert_eq!(waits(&ladder, "oauth-token"), ASK_AGAIN);
+    assert!(held_by_a_trial(&ladder, STASH));
+    assert!(held_by_a_trial(&ladder, "oauth-token"));
     ladder.answer(trial, &own(404), &Lane::alone(CHARACTER));
     assert_eq!(ladder.closures(), vec![], "any answer of GGG's own ends it");
 }

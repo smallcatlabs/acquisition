@@ -34,17 +34,23 @@ const NO_BEARER_API: &str = "http://127.0.0.1:9";
 /// The production choke point over a ladder in memory on its own clock,
 /// for a test that sends through the production transport to a local
 /// server.
-fn production_choke(clock: Arc<dyn Clock>, rails: Arc<Rails>, provider: &Provider) -> ChokePoint {
+fn production_choke(
+    clock: Arc<dyn Clock>,
+    rails: Arc<Rails>,
+    provider: &Provider,
+) -> Arc<ChokePoint> {
     let ladder = crate::ladder::Ladder::open(None, clock.clone(), rails.news().clone());
-    ChokePoint::with_clock_and_rails(clock, rails, ladder, provider)
+    Arc::new(ChokePoint::with_clock_and_rails(
+        clock, rails, ladder, provider,
+    ))
 }
 
-fn parked_choke() -> ChokePoint {
+fn parked_choke() -> Arc<ChokePoint> {
     parked_over(transport::refusing(&Hold::new()))
 }
 
 /// [`parked_choke`] over `transport`.
-fn parked_over(transport: InProcess) -> ChokePoint {
+fn parked_over(transport: InProcess) -> Arc<ChokePoint> {
     ChokePoint::with_transport(
         Arc::new(ParkingClock::new()),
         Arc::new(Rails::disabled()),
@@ -2533,7 +2539,7 @@ async fn transport_failure_on_an_established_policy_paces_as_if_counted() {
 
 /// Drive `send` on `choke`'s clock, letting each spacing pass (C222) and no
 /// longer wait: a route's opening HEAD and its GET start 200 ms apart.
-async fn driven<T>(choke: &ChokePoint, send: impl std::future::Future<Output = T>) -> T {
+async fn driven<T>(choke: &Arc<ChokePoint>, send: impl std::future::Future<Output = T>) -> T {
     let clock = choke.clock();
     let clock = clock
         .parking()
@@ -2588,7 +2594,7 @@ fn header_map(raw: &str) -> http::HeaderMap {
 
 /// `policy`, one hit of two in its 10 s window, learned on `route` at
 /// the choke point's now.
-fn establish_one_of_two(choke: &ChokePoint, route: &str, policy: &'static str) {
+fn establish_one_of_two(choke: &Arc<ChokePoint>, route: &str, policy: &'static str) {
     choke
         .limiter
         .lock()
@@ -2621,13 +2627,7 @@ fn establish_one_of_two(choke: &ChokePoint, route: &str, policy: &'static str) {
 async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words() {
     use crate::auth::INVALID_BEARER;
     use crate::rails::RailsConfig;
-    struct Unwritable;
-    impl Bearer for Unwritable {
-        fn token(&self) -> Option<crate::auth::Secret> {
-            Some("c161-token\ntext".into())
-        }
-        fn rejected(&self, _token: &crate::auth::Secret) {}
-    }
+    let unwritable = || bearing("c161-token\ntext");
     let temp = tempfile::tempdir().unwrap();
     let journal = temp.path().join("c161-journal.jsonl");
     let rails = Arc::new(Rails::with_config(RailsConfig {
@@ -2646,7 +2646,7 @@ async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words
     // The GET row.
     establish_one_of_two(&choke, "c161-get", "c161-get-policy");
     let refused = choke
-        .get_bearer("c161-get", &url, &Unwritable, choke.now(), ALWAYS)
+        .get_bearer("c161-get", &url, unwritable(), choke.now(), ALWAYS)
         .await
         .err()
         .expect("a transport failure");
@@ -2664,7 +2664,7 @@ async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words
     // route's opening HEAD (C223). It fails the same way, before its
     // step, so it was never handed off and opens nothing.
     let refused = choke
-        .get_bearer("c161-head", &url, &Unwritable, choke.now(), ALWAYS)
+        .get_bearer("c161-head", &url, unwritable(), choke.now(), ALWAYS)
         .await
         .err()
         .expect("a transport failure");
@@ -2696,7 +2696,7 @@ async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words
         choke.get_bearer(
             "c161-head",
             &url,
-            &CountingBearer(Default::default()),
+            bearing("c128-token"),
             choke.now(),
             ALWAYS,
         ),
@@ -2716,7 +2716,7 @@ async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words
 
 /// One send of the seam's table: what the choke point is asked to send,
 /// and what the request it prepares must carry. Every row but the
-/// unauthenticated GET carries `CountingBearer`'s token. The HEAD row is a
+/// unauthenticated GET carries [`bearing`]'s token. The HEAD row is a
 /// route's opening HEAD (C223), sent by a bearer GET on a route not yet
 /// opened, its GET after it ([`requests_of`]); every other row's route is
 /// opened first ([`ChokePoint::opened`]), so it is sent alone.
@@ -2762,7 +2762,7 @@ const SEAM_TABLE: &[SeamRow] = &[
     },
 ];
 
-/// The bearer header `CountingBearer` writes.
+/// The bearer header [`bearing`]'s token writes.
 const SEAM_BEARER: &str = "Bearer c128-token";
 
 /// The methods of the requests a row of the seam's table reaches the
@@ -2787,7 +2787,7 @@ fn seam_requests() -> Vec<(&'static SeamRow, &'static str)> {
 
 /// Each row of the seam's table sent through `choke`, its URL on `base`,
 /// each landing the 200 its transport answers.
-async fn send_the_seam_table(choke: &ChokePoint, base: &str) {
+async fn send_the_seam_table(choke: &Arc<ChokePoint>, base: &str) {
     for row in SEAM_TABLE {
         let landed = send_seam_row(choke, row, base).await;
         assert_eq!(landed, Ok(200), "{} {}", row.method, row.route);
@@ -2797,18 +2797,18 @@ async fn send_the_seam_table(choke: &ChokePoint, base: &str) {
 
 /// One row of the seam's table sent through `choke`, its URL on `base`:
 /// the status it landed with, or its failure in words.
-async fn send_seam_row(choke: &ChokePoint, row: &SeamRow, base: &str) -> Result<u16, String> {
+async fn send_seam_row(choke: &Arc<ChokePoint>, row: &SeamRow, base: &str) -> Result<u16, String> {
     send_seam_row_as(choke, row, row.route, &format!("{base}{}", row.path)).await
 }
 
 /// One row of the seam's table sent through `choke` as `route` to `url`.
 async fn send_seam_row_as(
-    choke: &ChokePoint,
+    choke: &Arc<ChokePoint>,
     row: &SeamRow,
     route: &str,
     url: &str,
 ) -> Result<u16, String> {
-    let bearer = CountingBearer(std::sync::atomic::AtomicUsize::new(0));
+    let bearer = || bearing("c128-token");
     // A GET row's subject is the GET, so its route is opened first; a POST
     // row's route is left unopened, as a POST is never a HEAD (C223).
     if row.method == "GET" {
@@ -2817,7 +2817,7 @@ async fn send_seam_row_as(
     match (row.method, row.bearer) {
         ("HEAD", _) => driven(
             choke,
-            choke.get_bearer(route, url, &bearer, choke.now(), ALWAYS),
+            choke.get_bearer(route, url, bearer(), choke.now(), ALWAYS),
         )
         .await
         .map(|landed| landed.status.as_u16())
@@ -2828,7 +2828,7 @@ async fn send_seam_row_as(
             .map(|landed| landed.status.as_u16())
             .map_err(|error| error.to_string()),
         (_, true) => choke
-            .get_bearer(route, url, &bearer, choke.now(), ALWAYS)
+            .get_bearer(route, url, bearer(), choke.now(), ALWAYS)
             .await
             .map(|landed| landed.status.as_u16())
             .map_err(|error| error.to_string()),
@@ -2842,7 +2842,7 @@ async fn send_seam_row_as(
 
 /// The choke point's record of each send, oldest first, without its URL
 /// (whose base differs between the runs) or its age.
-fn seam_records(choke: &ChokePoint) -> Vec<(String, String, String, bool)> {
+fn seam_records(choke: &Arc<ChokePoint>) -> Vec<(String, String, String, bool)> {
     let mut records: Vec<_> = choke
         .recent_sends()
         .into_iter()
@@ -2981,12 +2981,12 @@ async fn c161_each_send_is_prepared_by_the_choke_point_and_reaches_the_wire_as_p
             let form: Vec<(String, String)> = url::form_urlencoded::parse(request.body.as_bytes())
                 .into_owned()
                 .collect();
-            let expected: Vec<(String, String)> = row
+            let scripted: Vec<(String, String)> = row
                 .form
                 .iter()
                 .map(|(name, value)| (name.to_string(), value.to_string()))
                 .collect();
-            assert_eq!(form, expected, "{name}");
+            assert_eq!(form, scripted, "{name}");
             if !row.form.is_empty() {
                 assert_eq!(
                     request.headers.get("content-type").map(String::as_str),
@@ -3003,17 +3003,17 @@ async fn c161_each_send_is_prepared_by_the_choke_point_and_reaches_the_wire_as_p
 /// A choke point on `clock` over `transport`, a bearer admitted at
 /// [`BASE`] (C128): the deadline's cases move the clock by hand.
 fn parked_on(clock: &Arc<ParkingClock>, transport: InProcess) -> Arc<ChokePoint> {
-    Arc::new(ChokePoint::with_transport(
+    ChokePoint::with_transport(
         clock.clone(),
         Arc::new(Rails::disabled()),
         &Provider::mock(BASE),
         Box::new(transport),
-    ))
+    )
 }
 
 /// C222: the spacing a next send waits out (a send's start), let go by
 /// the test's hand on `choke`'s parking clock.
-fn spaced(choke: &ChokePoint) {
+fn spaced(choke: &Arc<ChokePoint>) {
     let clock = choke.clock();
     clock
         .parking()
@@ -3245,7 +3245,7 @@ async fn c161_the_deadline_closes_the_production_transports_connection() {
 }
 
 /// The one send record the choke point holds for `endpoint`.
-fn record_of(choke: &ChokePoint, endpoint: &str) -> SendRecord {
+fn record_of(choke: &Arc<ChokePoint>, endpoint: &str) -> SendRecord {
     let mut records: Vec<SendRecord> = choke
         .recent_sends()
         .into_iter()
@@ -4134,13 +4134,13 @@ async fn a_3xx_is_one_send_one_journal_line_and_no_second_request() {
                 Arc::new(Rails::disabled()),
                 &Provider::mock(&base),
             );
-            let bearer = CountingBearer(std::sync::atomic::AtomicUsize::new(0));
+            let bearer = || bearing("c128-token");
             choke.opened("c130-bearer");
             let landed = choke
                 .get_bearer(
                     "c130-bearer",
                     &format!("{base}/profile"),
-                    &bearer,
+                    bearer(),
                     choke.now(),
                     ALWAYS,
                 )
@@ -4487,23 +4487,6 @@ async fn c222_a_moved_route_holds_its_new_lane_until_its_body_ends() {
     assert_eq!(*hits.lock().unwrap(), ["GET /x", "GET /w", "GET /y"]);
 }
 
-/// A turn whose record of its start takes `0.3 s` of the clock, as a slow
-/// disk would.
-struct SlowRecord(Arc<ParkingClock>);
-
-impl Turn for SlowRecord {
-    fn enter(&self) -> Result<Box<dyn Entered + '_>, SendError> {
-        Ok(Box::new(SlowRecord(self.0.clone())))
-    }
-}
-
-impl Entered for SlowRecord {
-    fn begin(&mut self) -> bool {
-        self.0.advance(Duration::from_millis(300));
-        true
-    }
-}
-
 /// C225 with C222 (a send's start): a send's start is recorded before
 /// its request leaves, and the spacing counts from the leaving. A GET on
 /// lane `a` whose record takes 0.3 s; a GET on lane `b` asked for the
@@ -4519,8 +4502,13 @@ async fn c225_the_spacing_counts_from_a_request_leaving_not_from_its_record() {
     choke.opened("a");
     choke.opened("b");
 
-    let slow = SlowRecord(clock.clone());
-    let sent = choke.get("a", &at("/a"), choke.now(), &slow).await;
+    // A record of its start that takes 0.3 s of the clock, as a slow
+    // disk would.
+    let slow = || {
+        clock.advance(Duration::from_millis(300));
+        true
+    };
+    let sent = choke.get_begun("a", &at("/a"), choke.now(), slow).await;
     assert_eq!(
         sent.map(|response| response.status.as_u16()).ok(),
         Some(200)
@@ -4887,15 +4875,17 @@ fn the_eta_frees_a_full_window_at_its_report_time_plus_period_and_margin() {
     }
 }
 
-/// A bearer that counts how often its token was read.
-struct CountingBearer(std::sync::atomic::AtomicUsize);
+/// A bearer nobody hears a 401 for.
+struct Unheard;
 
-impl Bearer for CountingBearer {
-    fn token(&self) -> Option<crate::auth::Secret> {
-        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        Some("c128-token".into())
-    }
+impl Bearer for Unheard {
     fn rejected(&self, _token: &crate::auth::Secret) {}
+}
+
+/// `token` as a send carries it ([`ChokePoint::get_bearer`]), its 401
+/// heard by nobody.
+fn bearing(token: &str) -> (Arc<dyn Bearer>, crate::auth::Secret) {
+    (Arc::new(Unheard), token.into())
 }
 
 /// `send`'s answer at its first poll, polled once with a waker that does
@@ -4932,14 +4922,14 @@ async fn c128_a_bearer_goes_only_to_the_api_origin_and_nothing_reaches_either_se
             Arc::new(Rails::disabled()),
             &Provider::mock(&format!("http://127.0.0.1:{api_port}")),
         );
-        let bearer = CountingBearer(std::sync::atomic::AtomicUsize::new(0));
+        let bearer = || bearing("c128-token");
         let off_origin = [
             format!("http://127.0.0.1:{foreign_port}/profile"),
             format!("http://localhost:{api_port}/profile"),
             format!("https://127.0.0.1:{api_port}/profile"),
         ];
         for url in &off_origin {
-            let get = at_first_poll(choke.get_bearer("c128", url, &bearer, choke.now(), ALWAYS))
+            let get = at_first_poll(choke.get_bearer("c128", url, bearer(), choke.now(), ALWAYS))
                 .unwrap_or_else(|| {
                     panic!("a bearer GET to {url} was not refused at its first poll")
                 });
@@ -4960,11 +4950,6 @@ async fn c128_a_bearer_goes_only_to_the_api_origin_and_nothing_reaches_either_se
         assert!(
             choke.head_due("c128"),
             "a refused send is no HEAD handed off: it opens nothing"
-        );
-        assert_eq!(
-            bearer.0.load(std::sync::atomic::Ordering::SeqCst),
-            0,
-            "the token was read for a send that was refused"
         );
         for (name, listener) in [("the foreign server", &foreign), ("the API's", &api)] {
             assert!(
@@ -4999,7 +4984,7 @@ async fn c128_a_bearer_goes_only_to_the_api_origin_and_nothing_reaches_either_se
             .get_bearer(
                 "c128-control",
                 &format!("http://127.0.0.1:{api_port}/profile"),
-                &bearer,
+                bearer(),
                 choke.now(),
                 ALWAYS,
             )
@@ -5088,7 +5073,7 @@ async fn c205_the_session_goes_to_the_api_and_the_token_endpoint_alone() {
         &[],
         &[],
     ]);
-    let bearer = CountingBearer(std::sync::atomic::AtomicUsize::new(0));
+    let bearer = || bearing("c128-token");
     let profile = format!("{API}/profile");
     let forum = "http://www.c205.test/forum";
     let now = choke.now();
@@ -5112,13 +5097,13 @@ async fn c205_the_session_goes_to_the_api_and_the_token_endpoint_alone() {
     spaced(&choke);
     driven(
         &choke,
-        choke.get_bearer("c205-opening", &profile, &bearer, now, ALWAYS),
+        choke.get_bearer("c205-opening", &profile, bearer(), now, ALWAYS),
     )
     .await
     .unwrap();
     spaced(&choke);
     choke
-        .get_bearer("c205-bearer", &profile, &bearer, now, ALWAYS)
+        .get_bearer("c205-bearer", &profile, bearer(), now, ALWAYS)
         .await
         .unwrap();
     spaced(&choke);

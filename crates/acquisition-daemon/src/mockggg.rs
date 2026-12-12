@@ -22,7 +22,10 @@ use crate::auth;
 /// attributed and counted per account (N37: `Account` rules are per
 /// account on real GGG).
 pub(crate) const USERNAME: &str = "ExileTester";
-const ACCESS_TOKEN_TTL_SECONDS: u64 = 60;
+/// C226: ten minutes, so a mock token outlives a send's deadline (60 s)
+/// as GGG's does (ten hours, N33): one that lived no longer would be
+/// due at every send, and no job would go.
+const ACCESS_TOKEN_TTL_SECONDS: u64 = 600;
 
 /// The user-agent the registration is known by (invariant 4), the shipped
 /// app's shape with this package's version.
