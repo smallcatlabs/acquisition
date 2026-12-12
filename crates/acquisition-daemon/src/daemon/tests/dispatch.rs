@@ -3321,8 +3321,9 @@ fn c165_a_refresh_ended_by_gggs_429_fails_its_job_rate_limited() {
 /// once, before any submit, as a frontend does: every job a row ends
 /// published exactly one terminal event, and a job it leaves waiting
 /// none; a subscription that lost events fails the row. It reads nothing
-/// but the protocol's answers, the journal and its own clock. What the
-/// hook did prints under `--no-capture`, asserted by nothing.
+/// but the protocol's answers, the journal, the daemon's log where a row
+/// asks what it says, and its own clock. What the hook did prints under
+/// `--no-capture`, asserted by nothing.
 #[test]
 fn c158_the_wire_table_through_the_door() {
     for row in wire_rows() {
