@@ -17,12 +17,11 @@ production code holds no word for it.
   route's opening); C47 (bad stored input is a structured error); C134
   (a fault marker); C127 (the kind table); C38 (a plan is binding);
   C84 (the contract revision, derived from the protocol's sources).
-- `audits/lanes-2026-12/step-2-readers.md`, M2 to M4 and M10, read at
-  `ad3bc0d13`: check each row against the tree.
+- `audits/lanes-2026-12/step-2-readers.md`, M2 to M4 and M10, an
+  audit of the tree at `ad3bc0d13`: check each row against this one.
 - The owner's approval of 2026-12-11 for this build, on the three
   shapes below (decisions 1, 3 and 4).
-- CI on `cdfe15042`: Gate (Linux) 48932217021 and Gate (Windows)
-  48932217014, both success.
+- CI: `gh run list --commit "$(git rev-parse cdfe15042)"`.
 
 ## Decisions
 
@@ -54,9 +53,11 @@ production code holds no word for it.
    naming a row that is no entry is treated as one naming no job is
    today), the protocol's `"probe"` summary arm, and `execute`'s arm
    for a kind outside the table, which no entry can now reach (C47: a
-   broken invariant, not an input). A finished `probe` row is never
-   loaded: it stays until retention prunes it, and a lookup by id
-   answers what the row holds, its kind by name with no description.
+   broken invariant, not an input). Every row `load_open` selects
+   is judged, a finished child of an open parent too. A finished row
+   with no open parent is never loaded: it stays until retention
+   prunes it, and a lookup by id answers what the row holds, its kind
+   by name with no description.
 5. **A reader with no daemon shows a kind it does not name by its
    name alone.** That is the fallback every unknown kind has; the test
    that pins it uses a made-up kind, never `probe`.
@@ -82,8 +83,7 @@ production code holds no word for it.
 ## Accepted, not built
 
 - **An open `probe` row an earlier daemon was stopped on** is said in
-  the log at each start and stays on disk, as any row of the class
-  does. A probe was open for about one HEAD.
+  the log at each start and stays on disk, as any row of the class.
 
 ## Find first
 
@@ -98,7 +98,8 @@ production code holds no word for it.
   for every place a request meets a row that is no entry (`status`,
   `cancel`, `result`, `ended_elsewhere`).
 - Producers for decision 7: for each variant of `FailureKind` and
-  `ErrorKind`, `git grep -n '<Variant>' -- 'crates/*/src'`.
+  `ErrorKind`, `git grep -n '<Variant>' -- crates`, the hits sorted
+  into producers and readers.
 - Goldens and fixtures: regenerate all under `ACQ_UPDATE_FIXTURES=1`
   and read each diff.
 - `grep -nE 'probe|NO_PROBE|degrad' .cargo/mutants.toml tools/arch-check.sh tools/arch-check-breakers.sh tools/*.py`.
@@ -107,8 +108,10 @@ production code holds no word for it.
 
 - The fields' grep prints nothing outside `sends_since`'s own uses,
   and `git grep -nE '"probe"|NO_PROBE_ROUTES|probe_exempt|delete_kind'
-  -- crates tools decisions .claude` prints only test fixtures that
-  seed an earlier build's row.
+  -- crates tools decisions .claude ':!crates/acquisition-search'`
+  prints only test fixtures that seed an earlier build's row.
+- The commit message gives the word sweep's hits by class, and none
+  describes a probe job or a degraded route as present.
 - `REFRESH_PLAN_SCHEMA` is 8; a test hands the parser a schema-7 plan
   and reads the refusal's kind and both numbers.
 - At the restore, in `daemon/tests/queue.rs`: an open `probe` row and
@@ -118,7 +121,7 @@ production code holds no word for it.
   whose child is one fails as a tainted tree does; a finished `probe`
   row dated now survives the restore and answers by id; a fault marker
   naming an open `probe` row is removed and fails no job; the next id
-  is one past the highest row on disk.
+  is the sequence's, as `next_id_never_reuses_a_pruned_id` holds it.
 - With no daemon, a ledger row of a made-up kind lists and opens by
   its kind alone, in the test that holds that read.
 - Each retired test or check has its C154 line (`retired X; held by
