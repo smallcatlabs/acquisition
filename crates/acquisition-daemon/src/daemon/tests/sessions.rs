@@ -551,7 +551,7 @@ async fn a_send_held_on_another_lane_holds_neither_a_refresh_nor_its_send() {
         })
     };
     hold_arrived.await.unwrap();
-    running_fixture(&daemon, 1, "characters");
+    picked_fixture(&daemon, 1, "characters");
     let api = {
         let daemon = daemon.clone();
         tokio::spawn(async move {

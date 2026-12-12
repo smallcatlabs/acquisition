@@ -564,6 +564,41 @@ fn c225_a_cancel_during_its_routes_head_ends_the_job_at_once_and_sends_no_get() 
     });
 }
 
+/// C225, one request a job: the row's step from waiting to running is
+/// the licence for a job's request, so a turn that finds its job running
+/// sends nothing, whatever gave the job a second turn. A component test:
+/// no door gives a job two tasks, so a job's task is called directly for
+/// a job placed as the pick leaves one and then begun. It is turned
+/// away, never concluded, and the transport sees no request.
+#[test]
+fn c225_a_turn_for_a_job_already_running_sends_nothing() {
+    Door::open(
+        Server::Script(Vec::new()),
+        Arc::new(ParkingClock::new()),
+        Arc::new(RecordingCredentialStore::default()),
+    )
+    .run(|mut door| async move {
+        let daemon = door.daemon().clone();
+        let id: JobId = 9_001;
+        picked_fixture(&daemon, id, "fetch");
+        assert!(daemon.begin(id), "the job's one start");
+        let (route, _) = daemon
+            .keyed_route_for("fetch", &json!({}), None)
+            .expect("a network kind");
+        let ready = daemon.choke.now();
+        let second = daemon
+            .execute_inner(id, "fetch", json!({}), Some(route), None, ready)
+            .await;
+        assert!(
+            matches!(&second, Err(ApiError::Halted(cause)) if cause.contains("has already left")),
+            "a second turn is turned away"
+        );
+        assert_eq!(door.status(id).await.state, JobState::Running);
+        assert_eq!(door.journal_methods(), Vec::<String>::new());
+        door.finish().await;
+    });
+}
+
 /// A server for the mock's `fetch` route whose HEAD reads its window
 /// full (two of two per ten seconds) and whose every GET reports one:
 /// the requests it saw come back in `seen`.

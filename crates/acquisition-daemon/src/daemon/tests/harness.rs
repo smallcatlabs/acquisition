@@ -1840,14 +1840,15 @@ pub(super) fn logged_in_sessions() -> Sessions {
 }
 
 /// A component test's own job, for a test that is a job's task itself
-/// (`execute_inner` called directly): job `id` placed in memory already
-/// running, so the dispatcher never picks it and its turn at the choke
-/// point's step (C225) finds a job that is wanted and writes no row.
-pub(super) fn running_fixture(daemon: &Daemon, id: JobId, kind: &str) {
+/// (`execute_inner` called directly): job `id` placed in memory waiting
+/// and among the jobs that have a task, as the pick leaves one, so the
+/// dispatcher never picks it and its turn at the choke point's step
+/// (C225) begins it.
+pub(super) fn picked_fixture(daemon: &Daemon, id: JobId, kind: &str) {
     let info = JobInfo {
         id,
         kind: kind.into(),
-        state: JobState::Running,
+        state: JobState::Waiting,
         priority: 0,
         submitted_by: "test".into(),
         eta_seconds: None,
@@ -1859,6 +1860,7 @@ pub(super) fn running_fixture(daemon: &Daemon, id: JobId, kind: &str) {
     };
     let mut s = daemon.shared.lock().unwrap();
     s.jobs.insert(id, Entry::fixture(info));
+    s.active_jobs.insert(id);
 }
 
 /// Job `id` as an observer reads it from the ledger under `dir`, with no

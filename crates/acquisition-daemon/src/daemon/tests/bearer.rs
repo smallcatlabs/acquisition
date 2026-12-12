@@ -542,7 +542,7 @@ fn c222_a_send_waiting_on_its_lane_reads_the_cleared_token_at_its_next_try() {
         const ACCOUNT: &str = "uuid-scenario-user";
         let run = |id: JobId, (kind, params): (&'static str, Value)| {
             let daemon = daemon.clone();
-            running_fixture(&daemon, id, kind);
+            picked_fixture(&daemon, id, kind);
             tokio::spawn(async move {
                 let (route, _) = daemon
                     .keyed_route_for(kind, &params, Some(ACCOUNT))

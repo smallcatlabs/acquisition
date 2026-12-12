@@ -122,23 +122,30 @@ impl Turn for JobTurn<'_> {
         let Some(me) = shared.jobs.get(&id).filter(|e| wanted(e)) else {
             return Err(SendError::Cancelled);
         };
-        if me.info().state == JobState::Waiting {
-            let lane = daemon.serial_key(me);
-            let ahead = shared
-                .queue_order()
-                .into_iter()
-                .take_while(|&q| q != id)
-                .find(|q| {
-                    shared
-                        .jobs
-                        .get(q)
-                        .is_some_and(|e| daemon.serial_key(e) == lane)
-                });
-            if let Some(ahead) = ahead {
-                return Err(SendError::Halted(format!(
-                    "job {ahead} is ahead of it on its rate limit"
-                )));
-            }
+        // The row's step from waiting to running is the one licence for
+        // a job's request: a job has one, so a turn that finds it
+        // running sends nothing, whatever gave it a second turn. Halted
+        // and never cancelled, for its request is out.
+        if me.info().state != JobState::Waiting {
+            return Err(SendError::Halted(format!(
+                "job {id}'s request has already left"
+            )));
+        }
+        let lane = daemon.serial_key(me);
+        let ahead = shared
+            .queue_order()
+            .into_iter()
+            .take_while(|&q| q != id)
+            .find(|q| {
+                shared
+                    .jobs
+                    .get(q)
+                    .is_some_and(|e| daemon.serial_key(e) == lane)
+            });
+        if let Some(ahead) = ahead {
+            return Err(SendError::Halted(format!(
+                "job {ahead} is ahead of it on its rate limit"
+            )));
         }
         Ok(Box::new(JobEntered { daemon, id, shared }))
     }
@@ -341,15 +348,13 @@ impl Daemon {
     /// its row written and its event emitted, under `shared` (the log's
     /// locks are innermost). `false` where the row could not be written:
     /// memory is as it was (C165, no start that did not happen), and the
-    /// queue's failure is sticky (C6). A job already running, as at a
-    /// second send of its own, has nothing to write.
+    /// queue's failure is sticky (C6). `false` too for a job that is not
+    /// waiting: it began once.
     fn begin_in(&self, s: &mut Shared, id: JobId) -> bool {
-        let Some(entry) = s.jobs.get_mut(&id) else {
+        let waiting = |e: &&mut Entry| e.info().state == JobState::Waiting;
+        let Some(entry) = s.jobs.get_mut(&id).filter(waiting) else {
             return false;
         };
-        if entry.info().state != JobState::Waiting {
-            return true;
-        }
         let first_start = entry.info().times.started_at;
         entry.start(self.unix_now());
         if !self.persist(entry) {
