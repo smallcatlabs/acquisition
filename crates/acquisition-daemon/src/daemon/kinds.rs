@@ -806,16 +806,9 @@ impl Daemon {
                     }),
                 }
             }
-            // The door refuses a kind outside the table (C127); this is a
-            // restored row from a build with another table.
-            other => Outcome::failure(
-                FailureKind::Internal,
-                format!(
-                    "unknown job kind {}; a client may submit: {}",
-                    describe_str(other),
-                    client_kinds(self.provider.is_real())
-                ),
-            ),
+            // C47, a broken invariant: the door refuses a kind outside the
+            // table (C127), and the restore makes no entry of a row of one.
+            other => unreachable!("job kind {other:?} is no row of the kind table"),
         })
     }
 

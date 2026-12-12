@@ -244,10 +244,14 @@ impl Entry {
         serde_json::to_value(outcome)
     }
 
-    /// [`Entry::from_row`], a state word this daemon does not know
-    /// refused rather than read as no row.
+    /// [`Entry::from_row`], a state word this daemon does not know, or an
+    /// open row of a kind it does not know (`known_kind`), refused rather
+    /// than read as no row (C47).
     pub(super) fn from_row_read(row: JobRow) -> Result<Option<(Entry, Option<Outcome>)>, Refusal> {
         match job_state(&row.state) {
+            Some(state) if !state.is_terminal() && !known_kind(&row.kind) => {
+                Err(Refusal::unknown_kind(row.id, &row.kind))
+            }
             Some(_) => Ok(Entry::from_row(row)),
             None => Err(Refusal::unknown_state(row.id, &row.state)),
         }
@@ -255,9 +259,9 @@ impl Entry {
 
     /// A row as an entry, and beside it the row's outcome as this build
     /// reads it: `None` where the row holds none or one that no longer
-    /// reads. What a restart does with `running` (re-queue) or an earlier
-    /// daemon's `probe` (drop), and with the outcome, is decided by the caller; this is the
-    /// plain mapping. The entry keeps no outcome: a finished row's is on
+    /// reads. What a restart does with `running` (re-queue), with a kind
+    /// it does not run, and with the outcome, is decided by the caller;
+    /// this is the plain mapping. The entry keeps no outcome: a finished row's is on
     /// disk, which is where it was read from. A held result (`deferred`)
     /// is kept only on a running row, the one state this daemon writes
     /// one in (`conclude`, and the restore's holds), and dropped from any

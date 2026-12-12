@@ -18,9 +18,8 @@
 //!   at start is `restore_jobs`'s doc. Ids continue from the table's
 //!   sequence (`AUTOINCREMENT`, never reused, so a stale `acq result <id>`
 //!   can never name a different job). A queue **write** failure is
-//!   sticky, at runtime and at the restore alike (a `probe` row's delete is
-//!   a queue write like any other; the row it leaves is answered by
-//!   `ended_elsewhere`; retention's prune is not, see `restore_jobs`): a submit whose insert fails is refused with its id rolled
+//!   sticky, at runtime and at the restore alike (retention's prune is
+//!   not, see `restore_jobs`): a submit whose insert fails is refused with its id rolled
 //!   back (a job exists only once its row does), later submits are refused
 //!   outright, and the dispatcher stops picking while running jobs finish.
 //!   Completions are the accepted residual: a job already running when the
@@ -309,9 +308,8 @@ impl Daemon {
     /// has diverged from memory: the sticky queue failure is set, and the
     /// first failure of a lifetime logged (safe under `shared`: `log`
     /// takes no lock but its own). From here new submits are refused as
-    /// `queue_failed` and the dispatcher picks nothing. Its callers are
-    /// `persist` and the restore's `probe` delete; retention's prune is
-    /// not one (`restore_jobs`).
+    /// `queue_failed` and the dispatcher picks nothing. Its caller is
+    /// `persist`; retention's prune is not one (`restore_jobs`).
     pub(super) fn trip_queue_failure(&self, what: &str, e: &anyhow::Error) {
         let mut failure = self.queue_failure.lock().unwrap();
         if failure.is_none() {
@@ -363,11 +361,11 @@ impl Daemon {
     }
 
     /// Take the previous lifetime's open jobs from `daemon.db` (C6), in
-    /// this order, before the dispatcher starts. Every `probe` row an
-    /// earlier daemon wrote, open or finished, is deleted first, in one
-    /// write, so none is restored, listed or looked up; a fault marker
-    /// naming one goes with it (C134). The job a fault marker names fails unless cancelling or a
-    /// parent (C134). A login's
+    /// this order, before the dispatcher starts. A row this daemon cannot
+    /// read is never an entry, and its tree fails (C47, the comment at the
+    /// loop below). The job a fault marker names fails unless cancelling or a
+    /// parent (C134); a marker naming a row that is no entry fails no job,
+    /// as a marker naming no job fails none. A login's
     /// profile fetch (kind `profile` under the daemon's own submitter,
     /// C136), waiting or running and not cancelling, fails: its login was
     /// lost with the lifetime that ran it, and nothing is sent for it
@@ -392,25 +390,21 @@ impl Daemon {
     /// `result`, pruned by age first.
     /// A read failure is fatal to startup, like an unopenable file: a
     /// daemon that cannot see the previous lifetime's rows would reissue
-    /// ids from 1 against them. A write at the restore, the `probe` rows'
-    /// delete as much as a persist, is a queue write like any other: one
-    /// that fails trips the sticky queue failure and the restore goes on
-    /// (C6). Retention's prune is logged and not sticky: it deletes only
+    /// ids from 1 against them. A write at the restore is a queue write
+    /// like any other: one that fails trips the sticky queue failure and
+    /// the restore goes on (C6). Retention's prune is logged and not sticky: it deletes only
     /// terminal rows memory never holds, so a failed one leaves old rows
     /// on disk longer and no job that memory and disk disagree on.
     pub(super) fn restore_jobs(&self, retention: Retention) -> Result<()> {
         let db = &self.jobs_db;
-        let (rows, next_id, pruned, probes) = {
+        let (rows, next_id, pruned) = {
             let db = db.lock().unwrap();
             let pruned = db.prune(retention, self.unix_now()).unwrap_or_else(|e| {
                 self.log(&format!("JOBS: prune failed: {e:#}"));
                 0
             });
-            // C223: an earlier daemon's `probe` rows, which no daemon now
-            // runs or shows.
-            let probes = db.delete_kind("probe");
             match (db.load_open(), db.next_id()) {
-                (Ok(rows), Ok(next)) => (rows, next, pruned, probes),
+                (Ok(rows), Ok(next)) => (rows, next, pruned),
                 (Err(e), _) | (_, Err(e)) => {
                     anyhow::bail!("could not read {}: {e:#}", db.path().display());
                 }
@@ -424,8 +418,10 @@ impl Daemon {
             .and_then(|path| self.read_fault_marker(path))
             .flatten();
         // C47: a row this daemon cannot read (a state word it does
-        // not know, a finished row whose outcome no longer reads, or a row
-        // whose parents lead back to it) is
+        // not know, a kind that is no row of `KINDS`, as an earlier
+        // build's may be, a finished row whose outcome no longer reads,
+        // or a row whose parents lead back to it) is judged wherever
+        // `load_open` found it, a finished child of an open parent too, and
         // said, each and then their count, never dropped in silence. It is
         // never an entry: its row stays on disk as written, and a request
         // for it is refused as unreadable. Loaded only as a child of an
@@ -454,8 +450,15 @@ impl Daemon {
             let (id, word, parent) = (row.id, row.state.clone(), row.parent);
             let written = row.outcome.is_some();
             let on_a_loop = matches!(Chain::of(&parent_of, id), Chain::Loop { on_it: true, .. });
+            let unknown_kind = (!known_kind(&row.kind)).then(|| {
+                format!(
+                    "its stored kind {} is not one this daemon knows",
+                    describe_str(&row.kind)
+                )
+            });
             let why = match Entry::from_row(row) {
                 _ if on_a_loop => "its stored parents lead back to it".to_string(),
+                _ if unknown_kind.is_some() => unknown_kind.unwrap_or_default(),
                 Some((entry, outcome))
                     if written && entry.info().state.is_terminal() && outcome.is_none() =>
                 {
@@ -504,27 +507,16 @@ impl Daemon {
         });
         let mut no_account = 0;
         let mut unreadable_tree = 0;
-        // C134 with the one ending: every write this restore makes, the
-        // `probe` rows' delete and, under the lock, each ending's and each
-        // re-queue's, is folded into one fact, and the marker is removed only
+        // C134 with the one ending: every write this restore makes, under
+        // the lock, each ending's and each re-queue's, is folded into one
+        // fact, and the marker is removed only
         // when all landed. A parent `maybe_finish_parent` ends after the
         // lock is outside it, the unreadable tree's parents among them:
         // the marker's job is never a parent (C134's
         // arm excludes one), so its failure is in the fact, and a
         // parent's write refused after the lock trips the sticky queue
         // failure, the parent finished by the next restore.
-        // C6: the `probe` rows' delete is a queue write like any other; a
-        // failed one is sticky, and the restore goes on, the rows left on
-        // disk and none of them restored.
         let mut every_write_landed = true;
-        let dropped = match probes {
-            Ok(dropped) => dropped,
-            Err(e) => {
-                every_write_landed = false;
-                self.trip_queue_failure("deleting earlier daemons' probe rows at the restore", &e);
-                0
-            }
-        };
         let mut finish_parents = Vec::new();
         let mut restored = Vec::new();
         {
@@ -539,11 +531,6 @@ impl Daemon {
             // still to be visited among it.
             let mut loaded: Vec<JobInfo> = Vec::with_capacity(entries.len());
             for entry in entries {
-                // A `probe` row the delete above left on disk, its write
-                // failed: never restored (`ended_elsewhere` answers it).
-                if entry.info().kind == "probe" {
-                    continue;
-                }
                 loaded.push(entry.info().clone());
                 s.jobs.insert(entry.info().id, entry);
             }
@@ -744,9 +731,9 @@ resubmit if still wanted",
                 )),
             }
         }
-        if !restored.is_empty() || dropped > 0 {
+        if !restored.is_empty() {
             self.log(&format!(
-                "JOBS: restored {} from {} ({requeued} re-queued from running, {held} parents held mid-fan-out, {not_replayed} not replayed on excused routes, {fault} failed by a fault, {lost_login} lost logins' profile fetches failed, {no_account} failed under an account that is no known id, {unreadable_tree} failed in trees holding an unreadable row, {dropped} earlier daemons' probes dropped, {pruned} old rows pruned); next id {next_id}",
+                "JOBS: restored {} from {} ({requeued} re-queued from running, {held} parents held mid-fan-out, {not_replayed} not replayed on excused routes, {fault} failed by a fault, {lost_login} lost logins' profile fetches failed, {no_account} failed under an account that is no known id, {unreadable_tree} failed in trees holding an unreadable row, {pruned} old rows pruned); next id {next_id}",
                 restored.len(),
                 db.lock().unwrap().path().display()
             ));
@@ -799,12 +786,18 @@ resubmit if still wanted",
     /// C6: a job this daemon does not hold in memory, as the table
     /// records it — a tree concluded and evicted, or an earlier daemon's
     /// job. `Ok(None)` is genuinely no such job; a queue that cannot be
-    /// read is an error, never "no job".
+    /// read is an error, never "no job". A row this daemon cannot read is
+    /// refused (C47): a state word it does not know, or an open row of a
+    /// kind that is no row of [`KINDS`], which the restore left on disk; a
+    /// finished row of such a kind is answered as it stands.
     pub(super) fn stored_job(&self, id: JobId) -> Result<Option<JobInfo>, Refusal> {
         let read = self.jobs_db.lock().unwrap().listed(id);
         match read {
             Ok(None) => Ok(None),
             Ok(Some(row)) => match job_state(&row.state) {
+                Some(state) if !state.is_terminal() && !known_kind(&row.kind) => {
+                    Err(Refusal::unknown_kind(id, &row.kind))
+                }
                 Some(_) => Ok(listed_info(row)),
                 None => Err(Refusal::unknown_state(id, &row.state)),
             },
@@ -1384,20 +1377,21 @@ resubmit if still wanted",
     /// C6: how a job this daemon does not hold in memory ended, read from
     /// the table after `shared` is released. A job not in memory is read
     /// and never acted on: a terminal row is its end, for the caller's
-    /// `wrong_state` refusal; a row still open on disk (an earlier
-    /// daemon's `probe` whose delete failed at the restore) is `queue_failed`, since a queue
-    /// write left it there, in words that say this daemon does not hold
-    /// it and the next start drops or replays it; no row at all is no
-    /// job; a table that cannot be read is an error.
+    /// `wrong_state` refusal; a row still open on disk that memory does
+    /// not hold (one the restore could not read, as a loop of parents, or
+    /// one written behind this daemon) is `queue_failed`, in words that
+    /// say this daemon does not hold it and the next start restores it or
+    /// says why it cannot; an open row of a kind this daemon does not know
+    /// is refused as unreadable by [`Self::stored_job`]; no row at all is
+    /// no job; a table that cannot be read is an error.
     fn ended_elsewhere(&self, id: JobId) -> Result<JobState, Refusal> {
         match self.stored_job(id)? {
             Some(job) if job.state.is_terminal() => Ok(job.state),
             Some(_) => Err(Refusal::new(
                 ErrorKind::QueueFailed,
                 format!(
-                    "job {id} is open on disk but this daemon does not hold it (a queue write \
-                     failed when it was restored), so nothing is done to it; the next start of \
-                     the daemon drops or replays it"
+                    "job {id} is open on disk but this daemon does not hold it, so nothing is \
+                     done to it; the next start of the daemon restores it or says why it cannot"
                 ),
             )),
             None => Err(Refusal::no_job(id)),
@@ -1590,6 +1584,14 @@ pub(super) const KINDS: &[KindRow] = &[
         check: None,
     },
 ];
+
+/// C47: whether `kind` is a row of [`KINDS`], the kinds this daemon runs.
+/// A stored row of any other kind, as an earlier build's may be, is one
+/// this daemon cannot read: never an entry, and refused by a lookup while
+/// open.
+pub(super) fn known_kind(kind: &str) -> bool {
+    KINDS.iter().any(|row| row.kind == kind)
+}
 
 /// C127 — A row's door, as the protocol names the kinds a client may
 /// submit (`acquisition_protocol::job::CLIENT_KINDS` and
@@ -1907,8 +1909,8 @@ submit under it; name the frontend instead"
 /// `submit` directly and never pass this door; `submit` still judges an
 /// `apply`'s tuples.
 ///
-/// Before an id exists the door refuses an unknown kind (an earlier
-/// daemon's own `probe` among them), a mock-only kind in real mode, a path param missing where
+/// Before an id exists the door refuses an unknown kind, a mock-only kind
+/// in real mode, a path param missing where
 /// required, too long, or not one segment as any server reads it
 /// ([`admit_segments`]), a `sleep` beyond its bound ([`check_sleep`], the
 /// row's check), and params over theirs ([`admit_params_size`] and

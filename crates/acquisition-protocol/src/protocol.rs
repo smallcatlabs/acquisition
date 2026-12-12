@@ -279,8 +279,8 @@ pub enum ErrorKind {
     /// priority change off `waiting`. Re-read the job.
     WrongState,
     /// Well-formed work the daemon will not admit, judged before a job id
-    /// exists: an unknown kind, a kind only the daemon submits, a mock-only
-    /// kind in real mode, a param that is not one path segment or is out
+    /// exists: an unknown kind, a mock-only kind in real mode, a param
+    /// that is not one path segment or is out
     /// of bounds, a kind outside a plan's vocabulary, a realm the kind's
     /// family does not take, a plan over its budget, a malformed tuple.
     /// Nothing was submitted.

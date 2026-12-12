@@ -184,7 +184,7 @@ use kinds::{ApiError, admit_work_count, validate_apply};
 use queue::{
     APPLY_MAX_ACTIONS, DAEMON_SUBMITTER, Evicted, admit_client, admit_client_submitter,
     admit_realm, admit_segments, bounded_message, check_sleep, describe, describe_str,
-    judge_listed,
+    judge_listed, known_kind,
 };
 use refresh::AccessTokenResult;
 use routes::why_no_url;
@@ -438,6 +438,21 @@ impl Refusal {
             ErrorKind::QueueFailed,
             format!(
                 "job {id} is on disk, but its stored state {word:?} is not one this daemon knows, so it cannot be read here; the build that wrote it can read it"
+            ),
+        )
+    }
+
+    /// C47: an open row the table holds whose kind is no row of the kind
+    /// table (`queue::KINDS`), as an earlier build's may be: the restore
+    /// left it on disk and holds no entry for it. The job exists, so never
+    /// `unknown_job`; the queue's read of it failed, so `queue_failed`, as
+    /// a state word this daemon does not know is.
+    fn unknown_kind(id: JobId, kind: &str) -> Self {
+        Refusal::new(
+            ErrorKind::QueueFailed,
+            format!(
+                "job {id} is on disk, but its stored kind {} is not one this daemon knows, so it cannot be read here; the build that wrote it can read it",
+                describe_str(kind)
             ),
         )
     }

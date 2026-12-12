@@ -215,18 +215,6 @@ fn admission_rows() -> Vec<Admission> {
         submit_of(kind, params, 0, "client", account)
     };
 
-    // C127: a client's `probe`, naming a route and a URL of its own, as
-    // an older daemon's kind: no kind now (C223), refused as unknown.
-    rows.push(Admission::new(
-        "c127_a_client_probe_is_refused_and_sends_nothing".into(),
-        client(
-            "probe",
-            json!({ "route": "fetch", "url": "http://127.0.0.1:1/fetch" }),
-            None,
-        ),
-        &["probe", "unknown job kind"],
-    ));
-
     // C127 (a path param is one segment), through `Submit` and through an
     // `apply` tuple, for a live session whose admitted job would send at
     // once. The first case is the shape that steered a character fetch
@@ -430,25 +418,22 @@ fn admission_rows() -> Vec<Admission> {
     }
 
     // C127 (the kind table): a kind the daemon does not run names only
-    // the kinds a client may submit in this provider mode: never the
-    // daemon's own `probe`, and in real mode none of the mock-only kinds.
+    // the kinds a client may submit in this provider mode: in real mode
+    // none of the mock-only kinds.
     let name = "c127_an_unknown_kind_is_refused_naming_only_client_kinds";
-    rows.push(
-        Admission::new(
-            format!("{name}: bogus in mock mode"),
-            client("bogus", json!({}), None),
-            &[
-                "unknown job kind \"bogus\"",
-                "profile",
-                "stash",
-                "apply",
-                "sleep",
-                "fetch",
-                "whoami",
-            ],
-        )
-        .lacking(&["probe"]),
-    );
+    rows.push(Admission::new(
+        format!("{name}: bogus in mock mode"),
+        client("bogus", json!({}), None),
+        &[
+            "unknown job kind \"bogus\"",
+            "profile",
+            "stash",
+            "apply",
+            "sleep",
+            "fetch",
+            "whoami",
+        ],
+    ));
     rows.push(
         Admission::new(
             format!("{name}: bogus in real mode"),
@@ -456,7 +441,7 @@ fn admission_rows() -> Vec<Admission> {
             &["unknown job kind \"bogus\"", "profile", "stash", "apply"],
         )
         .mode(Mode::RealNamed)
-        .lacking(&["probe", "sleep", "fetch", "whoami"]),
+        .lacking(&["sleep", "fetch", "whoami"]),
     );
 
     // C127 (a refused value is described, never echoed whole): each value
@@ -2155,8 +2140,7 @@ fn c50_a_lost_logins_profile_fetch_fails_at_restore_and_sends_nothing() {
     );
 }
 
-/// C6, the restore: a probe from the previous daemon is dropped (gone
-/// from the table too); a running job that was asked to cancel concludes
+/// C6, the restore: a running job that was asked to cancel concludes
 /// cancelled; a running job on a declared no-probe route is not replayed
 /// (a replay would send against an empty limiter) and fails; an apply
 /// whose last child finished before the daemon died finishes with its
@@ -2167,10 +2151,9 @@ fn c50_a_lost_logins_profile_fetch_fails_at_restore_and_sends_nothing() {
 /// outcome, gives its own result while the apply still runs, read from
 /// the table. Ids continue past the restored rows. Read through `List`,
 /// `Result`, a cancel and a submit, the restore held unlanded so the
-/// dispatcher runs nothing restored; after the run, an observer finds no
-/// probe row.
+/// dispatcher runs nothing restored.
 #[test]
-fn restore_drops_probes_and_finishes_a_parent_whose_children_are_done() {
+fn restore_finishes_a_parent_whose_children_are_done() {
     let dir = TestPath::dir();
     let seed = JobDb::open(&daemon_db_path(&dir)).unwrap();
     let row = |id: u64, kind: &str, state: &str, parent: Option<u64>| JobRow {
@@ -2197,14 +2180,6 @@ fn restore_drops_probes_and_finishes_a_parent_whose_children_are_done() {
     parent.deferred = Some(json!({ "outcome": "success", "payload": { "tabs_listed": 1 } }));
     seed.upsert(&parent).unwrap();
     seed.upsert(&row(2, "stash", "done", Some(1))).unwrap();
-    // Per-lifetime: a probe from the previous daemon, and one it
-    // finished (C223: no daemon now runs or shows either).
-    seed.upsert(&row(3, "probe", "waiting", None)).unwrap();
-    // Finished now, so retention keeps it and only the probe rule
-    // removes it.
-    let mut finished = row(9, "probe", "done", None);
-    finished.updated_at = MANUAL_WALL_ORIGIN.as_secs() as i64;
-    seed.upsert(&finished).unwrap();
     // A running job that was asked to cancel: it never ran again.
     let mut cancelling = row(4, "sleep", "running", None);
     cancelling.cancel_requested = true;
@@ -2309,28 +2284,14 @@ fn restore_drops_probes_and_finishes_a_parent_whose_children_are_done() {
                 }),
                 "the interrupted parent carries its children's tally as a field"
             );
-            // The finished probe is looked up as no job.
-            match door.request(Request::Status { id: 9 }).await {
-                Response::Error {
-                    kind: ErrorKind::UnknownJob,
-                    ..
-                } => {}
-                other => panic!("the finished probe's status answered {other:?}"),
-            }
             let next = submit_of("sleep", json!({}), 0, "client", None);
             assert_eq!(
                 submitted(door.request(next).await, "a sleep after the restore"),
-                10,
+                9,
                 "ids continue past the restored rows"
             );
             door.finish().await;
         });
-    for id in [3, 9] {
-        assert!(
-            on_disk(&dir, id).is_none(),
-            "the probe row {id} is gone from the table too"
-        );
-    }
 }
 /// C47 (a row is input): a held result is kept only on a running row,
 /// the one state this daemon writes one in, and a row that carries one in
@@ -2450,62 +2411,6 @@ fn a_held_result_on_a_row_that_is_not_running_is_dropped_at_the_restore() {
             assert!(!log.contains("asked to end again"), "{log}");
             door.finish().await;
         });
-}
-
-/// C6 (a failed queue write is sticky, the restore's delete
-/// too): probe rows whose delete the table refuses (a `BEFORE DELETE`
-/// trigger) trip the sticky queue failure, logged once; the restore goes
-/// on, the rows left on disk and none restored, and a submit after it is
-/// refused as `queue_failed`.
-#[tokio::test]
-async fn c6_a_probe_row_the_restore_cannot_delete_fails_the_queue() {
-    let db = test_db_path();
-    {
-        let seed = JobDb::open(&db).unwrap();
-        seed.upsert(&disk_row(3, "probe", "waiting", None)).unwrap();
-        seed.upsert(&disk_row(4, "sleep", "waiting", None)).unwrap();
-    }
-    rusqlite::Connection::open(&db)
-        .unwrap()
-        .execute_batch(
-            "CREATE TRIGGER staged_refusal BEFORE DELETE ON jobs
-             BEGIN SELECT RAISE(ABORT, 'staged refusal'); END;",
-        )
-        .unwrap();
-    let (daemon, log) = persisting_daemon(&db);
-    let failure = daemon.queue_failed().expect("the failed delete is sticky");
-    assert!(failure.contains("staged refusal"), "{failure}");
-    {
-        let s = daemon.shared.lock().unwrap();
-        assert!(
-            s.jobs.contains_key(&4),
-            "the restore went on past the probe"
-        );
-        assert!(
-            !s.jobs.contains_key(&3),
-            "the probe left on disk is not restored"
-        );
-    }
-    assert!(
-        JobDb::open(&db).unwrap().get(3).unwrap().is_some(),
-        "the probe row is left on disk"
-    );
-    let text = std::fs::read_to_string(&*log).unwrap();
-    let lines: Vec<&str> = text
-        .lines()
-        .filter(|line| line.contains("JOBS QUEUE FAILED"))
-        .collect();
-    assert_eq!(lines.len(), 1, "{text}");
-    assert!(
-        lines[0].contains("deleting earlier daemons' probe rows at the restore"),
-        "{}",
-        lines[0]
-    );
-    let refused = daemon
-        .submit("sleep".into(), json!({}), 0, "t".into(), None)
-        .unwrap_err();
-    assert_eq!(refused.kind, ErrorKind::QueueFailed, "{}", refused.message);
-    finish_harness(None, &log);
 }
 
 /// C6: a submit whose queue write fails rolls its id back, and a failed
@@ -3057,6 +2962,18 @@ fn c6_the_queue_file_failing_through_the_door() {
 /// under a root with a waiting child of its own. And one standalone row
 /// in "paused", which no restore loads.
 ///
+/// So is a row whose kind is no row of the kind table, as an earlier
+/// build's `probe` row is: a waiting `probe` and a waiting row of a
+/// made-up kind, each standing alone, logged with its kind, absent from
+/// the list and refused by `status`, `cancel` and `result` as a row this
+/// daemon cannot read; and a parent over a waiting `probe`, a finished one
+/// and a waiting `sleep`, which fails as a tainted tree does, the finished
+/// child judged as the open one is. A finished `probe` row standing alone,
+/// dated now so retention keeps it, is no row the restore loads: it stays
+/// as written and answers by id what it holds, and the next id is the
+/// sequence's, past it. The three open rows of kinds it does not know,
+/// still open, are said again at the second start.
+///
 /// So is a held result whose row gives it one that cannot be used: a
 /// parent holding a success whose payload is no object, which has no
 /// place for its tally, and a parent holding a failure whose own tally
@@ -3101,7 +3018,20 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
         disk_row(81, "sleep", "waiting", Some(81)),
         disk_row(91, "sleep", "waiting", Some(92)),
         disk_row(92, "sleep", "waiting", Some(91)),
+        disk_row(111, "probe", "waiting", None),
+        disk_row(112, "no-such-kind", "waiting", None),
+        disk_row(122, "probe", "waiting", Some(121)),
+        // recent, so retention's prune keeps it once its parent has ended
+        JobRow {
+            updated_at: MANUAL_WALL_ORIGIN.as_secs() as i64,
+            ..disk_row(124, "probe", "done", Some(121))
+        },
     ];
+    // recent, so retention's prune keeps it at both starts
+    let finished_probe = JobRow {
+        updated_at: MANUAL_WALL_ORIGIN.as_secs() as i64,
+        ..disk_row(131, "probe", "done", None)
+    };
     {
         let other = JobDb::open(&daemon_db_path(&dir)).unwrap();
         for row in [
@@ -3136,6 +3066,9 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
             },
             disk_row(72, "sleep", "done", Some(71)),
             disk_row(93, "sleep", "waiting", Some(92)),
+            held(121, None),
+            disk_row(123, "sleep", "waiting", Some(121)),
+            finished_probe.clone(),
             held(101, None),
             JobRow {
                 params: json!({ "seconds": 0 }),
@@ -3155,7 +3088,7 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
             .unwrap()
             .expect("the unreadable row stays")
     };
-    let unreadable_ids = [7, 12, 22, 32, 42, 53, 81, 91, 92];
+    let unreadable_ids = [7, 12, 22, 32, 42, 53, 81, 91, 92, 111, 112, 122, 124, 131];
     let before: Vec<JobRow> = unreadable_ids.map(as_written).into();
     let path = dir.to_path_buf();
     finished_within("the first start", move || {
@@ -3184,6 +3117,40 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                 refusal_of(door.request(Request::Result { id: 22 }).await, "result 22");
             assert_eq!(kind, ErrorKind::QueueFailed, "{message}");
             assert!(message.starts_with("job 22 ended, but its stored outcome"), "{message}");
+            for (id, stored) in [(111, "probe"), (112, "no-such-kind")] {
+                for (request, what) in [
+                    (Request::Status { id }, "status"),
+                    (Request::Cancel { id }, "cancel"),
+                    (Request::Result { id }, "result"),
+                ] {
+                    let (kind, message) = refusal_of(door.request(request).await, what);
+                    assert_eq!(kind, ErrorKind::QueueFailed, "{what} {id}: {message}");
+                    assert_eq!(
+                        message,
+                        format!(
+                            "job {id} is on disk, but its stored kind \"{stored}\" is not one \
+                             this daemon knows, so it cannot be read here; the build that wrote \
+                             it can read it"
+                        ),
+                        "{what} {id}"
+                    );
+                }
+            }
+            // the finished `probe` row answers by id what it holds, its
+            // kind by name
+            match door.request(Request::Status { id: 131 }).await {
+                Response::Status { job } => {
+                    assert_eq!((job.kind.as_str(), job.state), ("probe", JobState::Done))
+                }
+                other => panic!("the finished probe row's status answered {other:?}"),
+            }
+            match door.request(Request::Result { id: 131 }).await {
+                Response::Result {
+                    outcome: Outcome::Success { payload },
+                    ..
+                } => assert_eq!(payload, json!({})),
+                other => panic!("the finished probe row's result answered {other:?}"),
+            }
 
             for (job, row) in [
                 (11, 12),
@@ -3199,6 +3166,7 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                 (54, 53),
                 (55, 53),
                 (93, 91),
+                (123, 122),
             ] {
                 let (info, outcome) = door.await_terminal(job).await;
                 assert_eq!(info.state, JobState::Failed, "job {job}: {outcome:?}");
@@ -3230,6 +3198,7 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                 (41, 1, 0, vec![42]),
                 (52, 2, 0, vec![53, 54]),
                 (51, 2, 0, vec![52, 55]),
+                (121, 3, 0, vec![122, 123, 124]),
             ] {
                 let (_, outcome) = door.await_terminal(parent).await;
                 let Outcome::Failure {
@@ -3278,7 +3247,7 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
             // parent's does, and is never picked either: none has a
             // start time (above), and nothing is sent
             let log = door.log_text();
-            for id in [14, 15, 23, 33, 34, 54, 55, 81, 91, 92, 93] {
+            for id in [14, 15, 23, 33, 34, 54, 55, 81, 91, 92, 93, 111, 112, 122, 123] {
                 assert!(!log.contains(&format!("job {id} -> running")), "{log}");
             }
             assert!(door.journal().is_empty(), "nothing is sent");
@@ -3290,7 +3259,13 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                 "job 81 not restored: its stored parents lead back to it; its row is left on disk",
                 "job 91 not restored: its stored parents lead back to it; its row is left on disk",
                 "job 92 not restored: its stored parents lead back to it; its row is left on disk",
-                "8 rows not restored: this daemon cannot read them, and the open jobs of their \
+                "job 111 not restored: its stored kind \"probe\" is not one this daemon knows; \
+                 its row is left on disk",
+                "job 112 not restored: its stored kind \"no-such-kind\" is not one this daemon \
+                 knows; its row is left on disk",
+                "job 122 not restored: its stored kind \"probe\"",
+                "job 124 not restored: its stored kind \"probe\"",
+                "12 rows not restored: this daemon cannot read them, and the open jobs of their \
                  trees fail",
             ] {
                 assert!(log.contains(line), "{line}\n{log}");
@@ -3314,13 +3289,16 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                 ids,
                 [
                     11, 14, 15, 21, 23, 31, 33, 34, 41, 51, 52, 54, 55, 61, 62, 71, 72, 93, 101,
-                    102
+                    102, 121, 123
                 ],
                 "{jobs:?}"
             );
-            assert_eq!(counts.total, 20, "{counts:?}");
-            assert_eq!(counts.failed, 15, "{counts:?}");
+            assert_eq!(counts.total, 22, "{counts:?}");
+            assert_eq!(counts.failed, 17, "{counts:?}");
             assert_eq!(counts.cancelled, 1, "{counts:?}");
+            // the next id is the sequence's, past every row on disk
+            let next = submit_of("sleep", json!({}), 0, "client", None);
+            assert_eq!(submitted(door.request(next).await, "a sleep after the restore"), 132);
             door.finish().await;
         });
     });
@@ -3328,8 +3306,9 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
     assert_eq!(after_the_tree, before, "the unreadable rows, as written");
 
     // A second restart loads none of these trees (none is open) but the
-    // loops' rows, open on disk, which it says again, and writes nothing
-    // over the unreadable rows.
+    // loops' rows and the three open rows of kinds it does not know, the
+    // child of a failed parent among them, which it says again, and
+    // writes nothing over the unreadable rows.
     let path = dir.to_path_buf();
     finished_within("the second start", move || {
         queue_door(&path)
@@ -3340,12 +3319,15 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                     .lines()
                     .filter(|line| line.contains("not restored"))
                     .collect();
-                assert_eq!(unread.len(), 4, "{log}");
+                assert_eq!(unread.len(), 7, "{log}");
                 for line in [
                     "job 81 not restored",
                     "job 91 not restored",
                     "job 92 not restored",
-                    "3 rows not restored",
+                    "job 111 not restored",
+                    "job 112 not restored",
+                    "job 122 not restored",
+                    "6 rows not restored",
                 ] {
                     assert!(log.contains(line), "{line}\n{log}");
                 }
@@ -3502,10 +3484,10 @@ fn cancel_and_reprioritize_report_a_failed_queue_write() {
 }
 
 /// C6: a job not in memory is read from the table and never acted on.
-/// A row still waiting on disk that memory does not hold (a probe whose
-/// delete failed at the restore) is refused to `cancel` and
-/// `set-priority` as `queue_failed`, in words saying the daemon does not
-/// hold it and the next start drops or replays it; a finished row
+/// A row still waiting on disk that memory does not hold (one written
+/// behind the daemon) is refused to `cancel` and `set-priority` as
+/// `queue_failed`, in words saying the daemon does not hold it and the
+/// next start restores it or says why it cannot; a finished row
 /// is the `wrong_state` refusal. Nothing panics, and the open row is
 /// left as it was: after the run, an observer reads it waiting. The two
 /// rows are written behind the daemon, as a neighbour connection would,
@@ -3518,7 +3500,7 @@ fn a_waiting_row_on_disk_and_not_in_memory_is_never_acted_on() {
         {
             let other = JobDb::open(&path).unwrap();
             other
-                .upsert(&disk_row(40, "probe", "waiting", None))
+                .upsert(&disk_row(40, "sleep", "waiting", None))
                 .unwrap();
             other.upsert(&disk_row(41, "sleep", "done", None)).unwrap();
         }
@@ -3535,7 +3517,7 @@ fn a_waiting_row_on_disk_and_not_in_memory_is_never_acted_on() {
             for words in [
                 "job 40 is open on disk",
                 "does not hold it",
-                "next start of the daemon drops or replays it",
+                "next start of the daemon restores it or says why it cannot",
             ] {
                 assert!(message.contains(words), "{what}: {message}");
             }

@@ -51,8 +51,8 @@ pub const MAX_429_RETRIES: u32 = 2;
 /// order every surface lists them. The daemon's door and its refusal of
 /// an unknown kind, `acq submit`'s help and the MCP's `submit_job` read
 /// this list and [`MOCK_ONLY_KINDS`], so no surface names a kind the door
-/// refuses or leaves out one it admits. A kind in neither list is the
-/// daemon's own (`probe`).
+/// refuses or leaves out one it admits. The daemon runs no kind of its
+/// own: every kind it runs is in one of the two lists.
 pub const CLIENT_KINDS: &[&str] = &[
     "profile",
     "characters",
@@ -178,7 +178,6 @@ pub fn target_of(kind: &str, p: &Value) -> String {
                 "plan ({} requests)",
                 p.get("jobs").and_then(Value::as_array).map_or(0, Vec::len)
             ),
-            "probe" => s("route").unwrap_or("").to_string(),
             _ => String::new(),
         }
     }
@@ -253,8 +252,7 @@ pub enum FailureKind {
     /// GGG answered and the answer could not be used — a status it gives
     /// for a fault of its own or a request it refuses (other than a 403
     /// or a 503), a response the daemon could not read, a send that never
-    /// reached it — or a route closed after its probe failed. The way on
-    /// is the same job, later.
+    /// reached it. The way on is the same job, later.
     Upstream,
     /// A 429 ended the job: its re-queues spent, or a `Retry-After` the
     /// daemon will not wait. The way on is the same job once the closure

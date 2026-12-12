@@ -1651,9 +1651,9 @@ fn c165_a_failures_way_on_follows_its_kind() {
         assert_eq!(ways(kind, ("stash", &tab)), [submit("stash", tab.clone())]);
     }
     assert_eq!(
-        ways(FailureKind::Upstream, ("probe", &tab)),
+        ways(FailureKind::Upstream, ("no-such-kind", &tab)),
         [],
-        "a daemon's own kind is no client's to submit"
+        "a kind no client may submit is offered no resubmit"
     );
     assert_eq!(
         ways(FailureKind::NotRecorded, ("stash", &tab)),

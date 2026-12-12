@@ -1734,7 +1734,7 @@ fn endpoint_from_job_kinds() {
         })
     );
     assert_eq!(Endpoint::from_job("stash", &json!({})), None);
-    assert_eq!(Endpoint::from_job("probe", &json!({})), None);
+    assert_eq!(Endpoint::from_job("no-such-kind", &json!({})), None);
     assert_eq!(
         Endpoint::from_job("stashes", &json!({})),
         Some(Endpoint::Stashes {

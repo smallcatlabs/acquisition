@@ -8,8 +8,7 @@
 //! ([`drive_drain`]). None calls `leave`, which ends the process: the
 //! leave is recorded. C134, the panic's end: the hook
 //! that writes the log line and the fault marker, and the restore that
-//! fails the marker's job once, or closes its probe's route for the
-//! cooldown. C134, the listener: an accept error is
+//! fails the marker's job once. C134, the listener: an accept error is
 //! served through, logged with a backoff.
 //!
 //! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
@@ -1651,15 +1650,17 @@ fn a_fault_marker_fails_its_job_once() {
     assert_eq!(state(1), "failed", "the failure stays on disk");
 }
 
-/// C134 with C223 (a route's opening): a fault marker naming a `probe`
-/// row, which an earlier daemon queued and no daemon now runs, is dropped
-/// with the row. The job waiting behind it on the route is restored as
-/// any other and runs, its route's opening HEAD first. Through the door
-/// ([`fault_door`], the dispatcher running): the probe's row, the job's
-/// and the marker are staged inputs; the probe's URL is its row's alone,
-/// so a restore that sent it would fail on its record.
+/// C134 with C47 (a row this daemon cannot read): a fault marker naming
+/// an open `probe` row, which an earlier build queued and this daemon
+/// cannot read, fails no job, as a marker naming no job does not, and is
+/// removed. The row stays on disk as written, never an entry, and the job
+/// waiting beside it on the route is restored as any other and runs, its
+/// route's opening HEAD first. Through the door ([`fault_door`], the
+/// dispatcher running): the `probe` row, the job's and the marker are
+/// staged inputs; the row's URL is its own alone, so a restore that sent
+/// it would fail on its record.
 #[test]
-fn a_marker_naming_an_earlier_daemons_probe_is_dropped_with_it() {
+fn a_marker_naming_a_row_this_daemon_cannot_read_fails_no_job() {
     let dir = TestPath::dir();
     {
         let db = JobDb::open(&acquisition_store::jobs::daemon_db_path(&dir)).unwrap();
@@ -1678,13 +1679,21 @@ fn a_marker_naming_an_earlier_daemons_probe_is_dropped_with_it() {
     }
     stage_fault_marker(&dir);
     let marker = dir.join("fault.json");
+    let row_1 = || {
+        JobDb::open(&acquisition_store::jobs::daemon_db_path(&dir))
+            .unwrap()
+            .get(1)
+            .unwrap()
+            .expect("the probe row stays")
+    };
+    let as_written = row_1();
     fault_door(&dir).run(|mut door| async move {
         let (info, outcome) = door.await_terminal(2).await;
         assert_eq!(info.state, JobState::Done, "{outcome:?}");
         assert_eq!(
             listed_states(&mut door).await,
             [(2, JobState::Done)],
-            "the probe row is dropped"
+            "the probe row is no entry, and no job failed"
         );
         let methods: Vec<String> = door
             .journal()
@@ -1694,8 +1703,11 @@ fn a_marker_naming_an_earlier_daemons_probe_is_dropped_with_it() {
         assert_eq!(methods, ["HEAD", "GET"]);
         door.finish().await;
     });
-    assert!(!marker.exists(), "the marker outlived its dropped row");
-    assert!(on_disk(&dir, 1).is_none(), "the probe row is on disk");
+    assert!(
+        !marker.exists(),
+        "the marker outlived a restore that failed no job"
+    );
+    assert_eq!(row_1(), as_written, "the probe row, as written");
 }
 
 /// C134: a fault whose failure the queue could not write keeps its

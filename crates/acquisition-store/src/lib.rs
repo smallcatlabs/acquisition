@@ -765,7 +765,7 @@ pub enum Endpoint {
 
 impl Endpoint {
     /// The daemon's job vocabulary → endpoint. `None` for kinds that carry
-    /// no storable response (probe, sleep, fetch, refresh…). This is the
+    /// no storable response (sleep, fetch, whoami, an unknown kind). This is the
     /// decode boundary where an omitted realm means pc and an omitted
     /// league means Standard, so persisted pre-realm jobs still decode;
     /// the daemon sends both explicitly.
