@@ -1079,7 +1079,7 @@ impl Daemon {
     pub(super) fn has_live_jobs(s: &Shared, halted: bool, at_cap: &dyn Fn(&Entry) -> bool) -> bool {
         s.jobs.values().any(|e| match e.info().state {
             JobState::Running if e.deferred().is_some() => {
-                !halted && s.active_jobs.contains_key(&e.info().id)
+                !halted && s.active_jobs.contains(&e.info().id)
             }
             JobState::Running => !at_cap(e),
             JobState::Waiting => !halted && !at_cap(e),
@@ -1124,7 +1124,7 @@ pub(super) struct InFlight {
 impl InFlight {
     pub(super) fn of(s: &Shared) -> InFlight {
         let (mut jobs, mut held): (Vec<JobId>, Vec<JobId>) =
-            s.active_jobs.keys().copied().partition(|id| {
+            s.active_jobs.iter().copied().partition(|id| {
                 s.jobs
                     .get(id)
                     .is_some_and(|e| e.info().state == JobState::Running)

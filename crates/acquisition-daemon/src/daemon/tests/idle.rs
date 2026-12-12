@@ -366,12 +366,7 @@ fn a_fan_out_whose_unfinished_children_wait_at_the_cap_idles_out() {
         assert_eq!(s.jobs[&waiting].info().state, JobState::Waiting);
     }
 
-    daemon
-        .shared
-        .lock()
-        .unwrap()
-        .active_jobs
-        .insert(parent, "fetch".into());
+    daemon.shared.lock().unwrap().active_jobs.insert(parent);
     assert!(
         !daemon.is_idle(knob),
         "a parent whose own task still holds its slot holds the daemon"

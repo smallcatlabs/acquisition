@@ -847,12 +847,15 @@ struct Shared {
     /// account-index write the exit's drain waits for
     /// ([`Daemon::spawn_landing`]).
     landings: usize,
-    /// Jobs with an active dispatcher task → their scheduling key.
+    /// The jobs with a dispatcher task. A job has one task at a time,
+    /// and a scheduling key one job with a task: the key is read from
+    /// the job as it is at each pick ([`Daemon::serial_key`]), since a
+    /// report can rename a waiting job's lane under it (C225).
     ///
     /// This is ordering ownership, not HTTP capacity: the choke point's
     /// step owns the send bound (C222). One active task per key keeps same-policy priority
     /// and FIFO stable without letting auth or pacing waits block other keys.
-    active_jobs: HashMap<JobId, String>,
+    active_jobs: HashSet<JobId>,
 }
 
 impl Shared {
@@ -1415,7 +1418,7 @@ impl Builder {
                 evicted: Evicted::default(),
                 auth: self.sessions,
                 landings: 0,
-                active_jobs: HashMap::new(),
+                active_jobs: HashSet::new(),
             }),
             connections: Connections::default(),
             last_activity: AtomicU64::new(0),

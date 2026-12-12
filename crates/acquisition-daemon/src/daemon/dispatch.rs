@@ -195,7 +195,15 @@ impl Daemon {
         if self.queue_failed().is_some() {
             return Vec::new();
         }
-        let mut busy: HashSet<String> = s.active_jobs.values().cloned().collect();
+        // Each key as its job reads now: a job that sends is waiting
+        // through its task's waits (C225), and its own key, which a
+        // report may have renamed, keeps it from a second task.
+        let mut busy: HashSet<String> = s
+            .active_jobs
+            .iter()
+            .filter_map(|id| s.jobs.get(id))
+            .map(|entry| self.serial_key(entry))
+            .collect();
         let halted = self.rails().halted().is_some();
         let mut picks = Vec::new();
         for id in s.queue_order() {
@@ -213,17 +221,13 @@ impl Daemon {
             if halted && Self::may_send(route.is_some(), &entry.info().kind) {
                 continue;
             }
-            let key = self.serial_key(entry);
-            if busy.contains(&key) {
+            if !busy.insert(self.serial_key(entry)) {
                 continue;
             }
-            busy.insert(key.clone());
-            picks.push((id, key));
+            picks.push(id);
         }
-        for (id, key) in &picks {
-            s.active_jobs.insert(*id, key.clone());
-        }
-        picks.into_iter().map(|(id, _)| id).collect()
+        s.active_jobs.extend(&picks);
+        picks
     }
 
     async fn run_active(self: Arc<Self>, id: JobId) {

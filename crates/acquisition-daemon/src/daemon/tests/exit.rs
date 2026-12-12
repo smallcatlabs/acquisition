@@ -698,9 +698,7 @@ async fn exit_turns_away_a_job_held_at_the_limiter() {
             let held = {
                 let s = daemon.shared.lock().unwrap();
                 let info = s.jobs[&id].info();
-                info.retries == 1
-                    && info.state == JobState::Waiting
-                    && s.active_jobs.contains_key(&id)
+                info.retries == 1 && info.state == JobState::Waiting && s.active_jobs.contains(&id)
             };
             if held && clock.sleepers() >= 1 {
                 break;

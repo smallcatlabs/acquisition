@@ -595,7 +595,9 @@ X-Rate-Limit-Account: 2:10:60\r\nX-Rate-Limit-Account-State: {hits}:10:0\r\n"
 ///   once, and nothing more is sent however far the clock then moves.
 /// - A job of higher priority submitted in the wait is sent first: the
 ///   lane takes its waiting job of the highest priority at the step, so
-///   the later job's start is the log's first.
+///   the later job's start is the log's first. One of the same priority
+///   is sent second, and the waiting job, whose lane its HEAD's report
+///   renamed under it, has one task and one GET.
 #[test]
 fn c225_a_job_waiting_for_its_lane_is_cancelled_or_outranked_with_nothing_to_undo() {
     let window = || full_window_server(Arc::default());
@@ -651,43 +653,58 @@ fn c225_a_job_waiting_for_its_lane_is_cancelled_or_outranked_with_nothing_to_und
         });
     }
 
-    let seen: Arc<Mutex<Vec<String>>> = Arc::default();
-    let wire = seen.clone();
-    Door::open(
-        full_window_server(seen),
-        Arc::new(ParkingClock::new()),
-        Arc::new(RecordingCredentialStore::default()),
-    )
-    .run(|mut door| async move {
-        let first = door.submit("fetch", None).await;
-        door.settle().await;
-        let urgent = Request::Submit {
-            kind: "fetch".into(),
-            params: json!({}),
-            priority: 5,
-            submitted_by: "test".into(),
-            account: None,
-        };
-        let Response::Submitted { id: urgent } = door.request(urgent).await else {
-            panic!("the urgent submit was not taken")
-        };
-        for id in [urgent, first] {
-            let (job, outcome) = door.await_terminal(id).await;
-            assert_eq!(job.state, JobState::Done, "job {id}: {outcome:?}");
-        }
-        let log = door.log_text();
-        let started = |id: JobId| {
-            log.find(&format!("job {id} -> running"))
-                .unwrap_or_else(|| panic!("job {id} never started:\n{log}"))
-        };
-        assert!(
-            started(urgent) < started(first),
-            "the job of higher priority was sent first:\n{log}"
-        );
-        assert_eq!(*wire.lock().unwrap(), ["HEAD", "GET", "GET"]);
-        assert_eq!(door.journal_methods(), ["HEAD", "GET", "GET"]);
-        door.finish().await;
-    });
+    // The job submitted in the wait: of higher priority it goes first,
+    // of the same it goes second, and either way each job is sent once.
+    for priority in [5, 0] {
+        let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+        let wire = seen.clone();
+        Door::open(
+            full_window_server(seen),
+            Arc::new(ParkingClock::new()),
+            Arc::new(RecordingCredentialStore::default()),
+        )
+        .run(move |mut door| async move {
+            let first = door.submit("fetch", None).await;
+            door.settle().await;
+            // Its HEAD's report renamed its lane under it, and it has
+            // its task still: read at the pick itself, since a second
+            // task's GET needs the first's answer still unconcluded,
+            // which no door stages.
+            assert!(
+                door.daemon().pick_runnable().is_empty(),
+                "a waiting job with a task is not picked again"
+            );
+            let later = Request::Submit {
+                kind: "fetch".into(),
+                params: json!({}),
+                priority,
+                submitted_by: "test".into(),
+                account: None,
+            };
+            let Response::Submitted { id: later } = door.request(later).await else {
+                panic!("the later submit was not taken")
+            };
+            for id in [later, first] {
+                let (job, outcome) = door.await_terminal(id).await;
+                assert_eq!(job.state, JobState::Done, "job {id}: {outcome:?}");
+            }
+            door.settle().await;
+            let log = door.log_text();
+            let started = |id: JobId| {
+                log.find(&format!("job {id} -> running"))
+                    .unwrap_or_else(|| panic!("job {id} never started:\n{log}"))
+            };
+            assert_eq!(
+                started(later) < started(first),
+                priority > 0,
+                "the job of higher priority is sent first, priority {priority}:\n{log}"
+            );
+            let sent = ["HEAD", "GET", "GET"];
+            assert_eq!(*wire.lock().unwrap(), sent, "priority {priority}:\n{log}");
+            assert_eq!(door.journal_methods(), sent);
+            door.finish().await;
+        });
+    }
 }
 
 /// C217, the closure on disk: a component case of the closures' file,
