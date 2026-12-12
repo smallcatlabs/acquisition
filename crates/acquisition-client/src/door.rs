@@ -26,9 +26,10 @@
 //! ([`Effect::LookForWinner`]) are effects: their own pins force their
 //! tie and their lateness, and the door takes each as one value.
 //!
-//! The policy is read once, at the door's start: the caller's options,
-//! `ACQ_NO_SPAWN` and whether a human is present (C88, a human starts a
-//! real daemon). A change to `ACQ_NO_SPAWN` during a door is not seen.
+//! The policy is read once, at the door's start: the caller's options
+//! and `ACQ_NO_SPAWN`. A change to `ACQ_NO_SPAWN` during a door is not
+//! seen. Nothing asks who is at the door (C88, no rule on who starts a
+//! real-mode daemon).
 //!
 //! Pinned by the table of event scripts below, one row per transition, in
 //! a synchronous test; the driver by the real-wiring tests of
@@ -222,8 +223,7 @@ enum State {
 #[derive(Debug)]
 pub(crate) struct Machine {
     door: Door,
-    no_spawn: bool,
-    /// The effective policy: the caller's, under `ACQ_NO_SPAWN` and C88.
+    /// The effective policy: the caller's, under `ACQ_NO_SPAWN`.
     spawn: bool,
     replace: bool,
     state: State,
@@ -244,19 +244,16 @@ pub(crate) struct Machine {
 
 impl Machine {
     /// A door's machine, from what is read once at its start: the door,
-    /// `ACQ_NO_SPAWN`, whether a human is present (C88), and `child`, the
-    /// pid of a child this door already spawned (the driver's seam: it
-    /// holds that child and its deadline, and nothing is armed afresh).
-    pub(crate) fn new(door: Door, no_spawn: bool, human: bool, child: Option<u32>) -> Machine {
+    /// `ACQ_NO_SPAWN`, and `child`, the pid of a child this door already
+    /// spawned (the driver's seam: it holds that child and its deadline,
+    /// and nothing is armed afresh).
+    pub(crate) fn new(door: Door, no_spawn: bool, child: Option<u32>) -> Machine {
         let (spawn, replace) = match door {
-            Door::Use { spawn, replace } => {
-                (spawn && !no_spawn && human, replace && !no_spawn && human)
-            }
+            Door::Use { spawn, replace } => (spawn && !no_spawn, replace && !no_spawn),
             Door::Observe | Door::Stop => (false, false),
         };
         Machine {
             door,
-            no_spawn,
             spawn,
             replace,
             state: State::Reaching,
@@ -404,12 +401,10 @@ impl Machine {
             }
             // The caller's policy first: a door that never spawns is
             // absent by policy whatever the knob says.
-            Door::Use { spawn, .. } => self.report(Outcome::NotSpawned(if !spawn {
-                NotSpawned::Policy
-            } else if self.no_spawn {
+            Door::Use { spawn, .. } => self.report(Outcome::NotSpawned(if spawn {
                 NotSpawned::NoSpawnEnv
             } else {
-                NotSpawned::NoTerminal
+                NotSpawned::Policy
             })),
         }
     }
@@ -445,12 +440,10 @@ impl Machine {
             }));
         }
         if !self.replace {
-            return self.report(Outcome::NotReplaced(if !replace_asked {
-                NotReplaced::NeverReplaces
-            } else if self.no_spawn {
+            return self.report(Outcome::NotReplaced(if replace_asked {
                 NotReplaced::NoSpawn
             } else {
-                NotReplaced::NoTerminal
+                NotReplaced::NeverReplaces
             }));
         }
         self.stop(Stopping::ToReplace)
@@ -500,7 +493,6 @@ mod tests {
         name: &'static str,
         door: Door,
         no_spawn: bool,
-        human: bool,
         child: Option<u32>,
         script: Vec<Event>,
         expect: Vec<Effect>,
@@ -515,13 +507,12 @@ mod tests {
         replace: false,
     };
 
-    /// A use door at the interactive policy, a human present.
+    /// A use door at the interactive policy.
     fn row(name: &'static str, script: Vec<Event>, expect: Vec<Effect>) -> Row {
         Row {
             name,
             door: INTERACTIVE,
             no_spawn: false,
-            human: true,
             child: None,
             script,
             expect,
@@ -770,14 +761,6 @@ mod tests {
                     hello(vec![Report(Outcome::NotReplaced(NotReplaced::NoSpawn))]),
                 )
             },
-            Row {
-                human: false,
-                ..row(
-                    "use: no terminal forbids a real-mode replace",
-                    vec![Reached, STALE],
-                    hello(vec![Report(Outcome::NotReplaced(NotReplaced::NoTerminal))]),
-                )
-            },
             // Nothing listening, on a door that may not spawn, each reason.
             on(
                 Door::Use {
@@ -796,14 +779,6 @@ mod tests {
                     "use: ACQ_NO_SPAWN forbids the spawn",
                     vec![Nothing],
                     vec![Connect, Report(Outcome::NotSpawned(NotSpawned::NoSpawnEnv))],
-                )
-            },
-            Row {
-                human: false,
-                ..row(
-                    "use: no terminal forbids a real-mode spawn",
-                    vec![Nothing],
-                    vec![Connect, Report(Outcome::NotSpawned(NotSpawned::NoTerminal))],
                 )
             },
             on(
@@ -1193,7 +1168,7 @@ mod tests {
     fn c157_the_door_is_a_table_of_event_scripts() {
         let rows = table();
         for row in &rows {
-            let machine = Machine::new(row.door, row.no_spawn, row.human, row.child);
+            let machine = Machine::new(row.door, row.no_spawn, row.child);
             assert_eq!(
                 drive(machine, &row.script),
                 row.expect,
@@ -1217,10 +1192,9 @@ mod tests {
     /// The policy is read once (Do 1): the effective spawn of each door.
     #[test]
     fn the_door_may_spawn_only_as_its_caller_and_the_policy_allow() {
-        assert!(Machine::new(INTERACTIVE, false, true, None).may_spawn());
-        assert!(!Machine::new(INTERACTIVE, true, true, None).may_spawn());
-        assert!(!Machine::new(INTERACTIVE, false, false, None).may_spawn());
-        assert!(!Machine::new(Door::Observe, false, true, None).may_spawn());
-        assert!(!Machine::new(Door::Stop, false, true, None).may_spawn());
+        assert!(Machine::new(INTERACTIVE, false, None).may_spawn());
+        assert!(!Machine::new(INTERACTIVE, true, None).may_spawn());
+        assert!(!Machine::new(Door::Observe, false, None).may_spawn());
+        assert!(!Machine::new(Door::Stop, false, None).may_spawn());
     }
 }

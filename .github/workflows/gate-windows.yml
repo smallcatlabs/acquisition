@@ -10,8 +10,9 @@ name: Gate (Windows)
 # commands acq prints through PowerShell 7 (`pwsh`), the shell they are
 # quoted for on Windows (C156, decisions/frontends.md), and the Git Bash
 # case through `sh`: Git for Windows' bin directory is on the runner's
-# PATH. Nothing here talks to GGG: every harness sets ACQ_PROVIDER=mock
-# (C88) and no test process has a terminal.
+# PATH. Nothing here talks to GGG: every harness sets ACQ_PROVIDER=mock,
+# which a build of the tree defaults to (C88), and a test that names the
+# real provider runs under a ceiling of no sends.
 
 on:
   push:

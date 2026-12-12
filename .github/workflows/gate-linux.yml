@@ -7,7 +7,8 @@ name: Gate (Linux)
 # The runner has no desktop session, so gnome-keyring is started unlocked
 # with a throwaway password inside a private D-Bus session — the keyring
 # crate's own CI recipe. Nothing here talks to GGG: every harness sets
-# ACQ_PROVIDER=mock (C88) and no test process has a terminal.
+# ACQ_PROVIDER=mock, which a build of the tree defaults to (C88), and a
+# test that names the real provider runs under a ceiling of no sends.
 
 # Weekly too, Mondays at 05:00 UTC, so a RustSec advisory, a moved
 # runner image or a crate yanked under the lockfile surfaces without a

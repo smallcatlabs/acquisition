@@ -122,9 +122,10 @@ Step 2:
 - `git grep -n -e human_present -e 'is_terminal' -- crates/acquisition-client/src`
   finds no door check, and the MCP in real mode spawns into an empty
   socket: a test shows it under the rails that send nothing.
-- C13, C3 and C139 are amended, C14 names a pin that exists, the two
-  "Not doing" lines are gone, and each retired test has its `retired
-  X; held by Y` line.
+- C13, C3 and C139 are amended, C14 names a pin that exists, and each
+  retired test has its `retired X; held by Y` line. The two "Not
+  doing" lines that name these rulings stand: a login stays a person's
+  act, and a GUI still hosts no daemon.
 - `AGENTS.md`'s hard rule reads as drafted; the live-run skill, both
   workflows' opening comments and the README's three lines match.
 - The gate exits 0 on the step's tree.

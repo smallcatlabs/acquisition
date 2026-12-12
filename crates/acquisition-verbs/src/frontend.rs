@@ -29,7 +29,6 @@ use acquisition_plan::{
     LeagueNote, PolicyWrite, PutPolicyError, SyncPolicy, league_notes, put_sync_policy_over,
 };
 use acquisition_protocol::protocol::ListState;
-use acquisition_protocol::provider::GGG;
 use acquisition_protocol::realm::Realm;
 use acquisition_store::world::intended_root;
 use acquisition_store::{
@@ -45,14 +44,15 @@ use crate::leagues::{LeagueListShown, LeaguesHeld, PolicyRead};
 use crate::refusal::{self, Pointed, Way};
 
 /// The connect policy a frontend's verbs use (C10, the doors; C13, the
-/// MCP never spawns in real mode).
+/// MCP never replaces a daemon). Either door starts a daemon into an
+/// empty socket, in either mode (C88, no rule on who starts one).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Door {
     /// A human at a terminal: a use verb spawns, and replaces a daemon of
     /// another contract, artifact or provider (C84).
     Human,
-    /// An agent's server: never replaces a daemon, and spawns into an
-    /// empty socket in mock mode only (C13).
+    /// An agent's server: spawns into an empty socket and never replaces
+    /// a daemon, which may be a person's run in flight (C13).
     Agent,
 }
 
@@ -313,13 +313,12 @@ impl Frontend {
     }
 
     /// C10 and C13: the use door under this frontend's [`Door`]. A human
-    /// door spawns and replaces; an agent door never replaces and spawns
-    /// in mock mode only. Absence this door may not fill is
+    /// door spawns and replaces; an agent door spawns and never replaces. Absence this door may not fill is
     /// [`Fault::NoDaemon`]; the caller reads [`Client::spawned`].
     pub async fn connect(&self) -> Result<Client, Fault> {
         let options = match self.door {
             Door::Human => ConnectOptions::interactive(true),
-            Door::Agent => ConnectOptions::autonomous(self.provider != GGG),
+            Door::Agent => ConnectOptions::autonomous(true),
         };
         match Client::connect_at(&self.root, options).await {
             Ok(client) => Ok(client),
@@ -359,8 +358,8 @@ impl Frontend {
         })
     }
 
-    /// C13 (a real-mode daemon is a human's act): the shell line that
-    /// starts a daemon in this world, as printed — always this frontend's
+    /// The shell line that starts a daemon in this world, for a door the
+    /// knob closed or an observation that found none, as printed — always this frontend's
     /// provider and store root (C147, the world it acts on), set in the
     /// declared shell's own syntax (C156), so it runs as printed beside
     /// this frontend whatever the shell's own `ACQ_PROVIDER` and

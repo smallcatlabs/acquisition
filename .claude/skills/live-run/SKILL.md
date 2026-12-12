@@ -1,16 +1,18 @@
 ---
 name: live-run
-description: Run the Rust daemon against the real GGG API to answer a question about the wire — a first contact on a new endpoint, the refresh loop under the rails after a change to the path a send takes, a first start on a platform. Human-run, from a terminal. Use before asking the owner for any run against the real provider; his own use of the tool is no live run (C189).
+description: Run the Rust daemon against the real GGG API to answer a question about the wire — a first contact on a new endpoint, the refresh loop under the rails after a change to the path a send takes, a first start on a platform. The owner's go-ahead comes first, and he runs it. Use before asking the owner for any run against the real provider; his own use of the tool is no live run (C189).
 ---
 
 # Live run
 
-Nothing here talks to GGG from an agent's shell: the real provider is
-the default (C88), and a real-mode daemon is started only from a
-terminal (the CLI refuses to spawn one without a terminal on stderr,
-and a daemon spawned from cron or a background shell would have no
-keychain and no session). A live run is the owner's, from a terminal,
-under this procedure. The invariants in `AGENTS.md` apply.
+A build of the tree talks to GGG only when a run names the real
+provider: it defaults to the mock and a world in its tree (C88). That
+naming is a live run. The first real contact of changed send-path code
+waits for the owner's go-ahead, and he runs it under this procedure,
+from a terminal: the drivers ask for one, and a daemon spawned from
+cron or a background shell would have no keychain and no session. An
+installed release is a user's tool, and using it as a user does is no
+live run (C189). The invariants in `AGENTS.md` apply.
 
 A live run answers a question about the wire (C189): a first contact
 on an endpoint, a change to the path a send takes, a first start on a

@@ -990,8 +990,8 @@ impl ServerHandler for AcqMcp {
             "Acquisition (provider: {}).\n\
              - price_set, price_clear, set_sync_policy, policy_clear, saved_search_set and \
              saved_search_clear write locally and send nothing.\n\
-             - submit_job, apply_plan and cancel_job talk to the daemon; in real mode only a \
-             human starts one.\n\
+             - submit_job, apply_plan and cancel_job talk to the daemon; the first two start \
+             one if none runs.\n\
              - list_jobs, job_status, job_result and daemon_status observe, and with no daemon \
              answer from disk.\n\
              - Every other tool reads locally; refresh_plan adds a running daemon's quote.\n\

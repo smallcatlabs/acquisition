@@ -6,7 +6,7 @@
 //!
 //! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 
-use acquisition_client::client::{ConnectError, NotSpawned};
+use acquisition_client::client::ConnectError;
 use acquisition_plan::pricing::Expect;
 use acquisition_protocol::protocol::ErrorKind;
 use acquisition_protocol::realm::Realm;
@@ -79,16 +79,6 @@ impl acquisition_verbs::ways::Spelling for Spoken<'_> {
                 .into(),
             Act::LoginAgain { .. } => "; a human can fix it with one login, from a terminal".into(),
             Act::StartDaemon { next } | Act::MakeFile { next } => format!(" — {next}"),
-            // Absent by this server's own policy in real mode: the remedy
-            // is the human's, and the words say so rather than promising
-            // a spawn.
-            Act::DaemonAbsent {
-                because: NotSpawned::Policy,
-                next,
-            } if acquisition_protocol::provider::ggg_mode() => format!(
-                "no daemon running in real-GGG mode, and this server never starts one there — \
-                 {next}: "
-            ),
             Act::DaemonAbsent { next, .. } => format!("no daemon running — {next}: "),
             Act::ResumeJob { next } => format!("a daemon resumes it — {next}"),
             Act::ReplaceDaemon { world_matches, .. } => format!(

@@ -500,8 +500,8 @@ async fn run_with_log(
     // own file does not start: no client could use it.
     let artifact = crate::artifact::of_current_exe()?;
 
-    // Real GGG by default (C88); under `ACQ_PROVIDER=mock` the in-process
-    // mock, which in real mode is never even started.
+    // The provider this build or its environment names (C88): real GGG,
+    // or the in-process mock, which in real mode is never even started.
     let provider = if ggg_mode() {
         Provider::ggg()
     } else {

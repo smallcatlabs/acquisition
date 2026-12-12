@@ -1,15 +1,11 @@
 //! C88 through the binaries: a development build, which every build the
 //! gate makes is, wants the mock and a world in its own tree where the
 //! environment names neither, and either provider where it names one;
-//! the retired knob and an unknown provider word are
-//! refused at start by `acq` and by `acqd`, naming the remedy; and a
-//! real-mode daemon is started by a human — a use verb in real mode
-//! without a terminal on stderr (every process here has its streams
-//! piped, as an agent's shell, cron or ssh without a tty would) reports
-//! absence and the remedy instead of spawning, while the mock spawns
-//! freely from the same place. Nothing reaches GGG: the real-mode
-//! commands here never get a daemon, by the rule under test, and the
-//! world's root is checked to prove no spawn was attempted.
+//! the retired knob and an unknown provider word are refused at start by
+//! `acq` and by `acqd`, naming the remedy. Then what a lazily spawned
+//! daemon keeps of the command that started it: no pipe, and its life
+//! past a hangup and until its stop returns. Nothing reaches GGG: every
+//! daemon here is the mock's.
 
 use crate::harness;
 
@@ -136,54 +132,6 @@ fn c88_a_development_build_wants_the_mock_and_a_world_in_its_tree_and_the_retire
         !base.join("store").exists(),
         "the refused daemon made a world"
     );
-}
-
-#[test]
-fn c88_a_real_mode_daemon_is_started_from_a_terminal_and_the_mock_from_anywhere() {
-    let scratch = scratch("c88-tty");
-    let base = &scratch.0;
-
-    // Real mode, no terminal on stderr (piped here): the use door observes
-    // absence and names the remedy; nothing is spawned — the world's root
-    // is never created (a spawn creates it first, C83).
-    let out = command(base, &SLEEP)
-        .env("ACQ_PROVIDER", "ggg")
-        .output()
-        .unwrap();
-    assert!(!out.status.success(), "{}", text(&out));
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        stderr.contains("started from a terminal")
-            && !stderr.contains("C88")
-            && stderr.contains("ACQ_PROVIDER=mock"),
-        "{stderr}"
-    );
-    assert!(
-        !base.join("store").exists(),
-        "a real-mode use verb without a terminal created the world's root — a spawn"
-    );
-    let out = command(base, &[&SLEEP[..], &["--json"]].concat())
-        .env("ACQ_PROVIDER", "ggg")
-        .output()
-        .unwrap();
-    assert!(!out.status.success(), "{}", text(&out));
-    assert!(
-        sole_json(&out)["error"]
-            .as_str()
-            .unwrap()
-            .contains("started from a terminal"),
-        "{}",
-        text(&out)
-    );
-
-    // The mock, from the same non-terminal: spawned freely.
-    let out = acq(base, &SLEEP);
-    assert!(out.status.success(), "{}", text(&out));
-    let status = sole_json(&acq(base, &["daemon", "status", "--json"]));
-    assert_eq!(status["running"], true, "{status}");
-    assert_eq!(status["provider"], "mock", "{status}");
-    let out = acq(base, &["daemon", "stop", "--json"]);
-    assert!(out.status.success(), "{}", text(&out));
 }
 
 /// A command that lazily starts a daemon hands it none of its own pipes:

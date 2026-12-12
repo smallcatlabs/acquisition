@@ -79,11 +79,15 @@ what fails if it breaks, and says where nothing does yet.
 
 ## Hard rules
 
-- **The real provider is the default (C88). Never start a real-mode
-  daemon from an agent shell.** Every `acq` an agent runs is in a mock
-  world: `ACQ_PROVIDER=mock` and `ACQ_STORE_DIR` under your scratch
-  (the mock-session skill). A bare `acq` opens the owner's store. Live
-  runs are the owner's, from a terminal, under the live-run skill.
+- **The build decides its world (C88).** A build made in the tree
+  opens the mock and a world under `target/`, so a bare `acq` there
+  reaches neither GGG nor the owner's store. A session that starts a
+  daemon names a world of its own (the mock-session skill): the tree's
+  is shared by every session in it. Naming the real provider with a
+  tree build is a live run, and the first real contact of changed
+  send-path code waits for the owner's go-ahead (the live-run skill).
+  An installed release is a user's tool, and a session may use it as a
+  user does.
 - **Rulings first, findings after.** A ruling is recorded in
   `decisions/<area>.md` before the code that depends on it. Which
   decisions are the owner's and which a session takes is C170 (who
@@ -159,7 +163,7 @@ file.
 - **C2 — The daemon owns shared state; clients talk to it over local IPC.** *Why:* invariant 1 becomes structural. *Pinned:* `tools/arch-check.sh` (check 5: no package but the daemon names the daemon).
 - **C4 — API requests are jobs, not calls.** A job has an id, a state and a priority. *Why:* a rate-limit wait can reach 300 s, which a blocking call cannot represent across three frontends. *Pinned:* `acquisition-protocol/tests/wire.rs`, `c85_every_request_variant_has_a_pinned_wire_shape`.
 - **C12 — A frontend consumes exactly two surfaces: the daemon protocol and the store's read API.** A third channel is a protocol or store change, ruled first. *Why:* the contract stays in two places, enforced by what a frontend links. *Pinned:* `acquisition-protocol/tests/wire.rs`.
-- **C14 — Agent traffic against GGG is allowed; the daemon is the single gate.** *Why:* GGG permits agent use that respects the API rules, and one gate every client passes through is the only enforceable line. *Pinned:* `acquisition-mcp/tests/ggg_refusal.rs`.
+- **C14 — Agent traffic against GGG is allowed; the daemon is the single gate.** *Why:* GGG permits agent use that respects the API rules, and one gate every client passes through is the only enforceable line. *Pinned:* `acquisition-mcp/tests/ggg_door.rs`.
 - **C15 — Async code runs on tokio, HTTP is reqwest's, and the crates that hold data and rules are synchronous.** The store, the planner, the search, the protocol and a window's rules have no `async fn` and link no runtime. The client, the verbs and the listener's crate are async on tokio, and each program starts its own runtime. Reqwest is the transport crate's alone (C161, one transport seam). *Why:* the ecosystem default; a library that starts no runtime lets each program own its own. *Pinned:* `tools/arch-check.sh` (check 5 refuses a runtime in the store, the planner, the search, the protocol and a window's rules, and reqwest outside the transport crate).
 - **C34 — Four layers, each with one authoritative mutation path: facts through the store's ingest, intent through its annotation API, derivations reproducible from declared inputs, effects through the daemon.** The daemon is blind to intent and creates work only in service of client-submitted work: no schedules, no policy execution. *Why:* a sync can never clobber intent, structurally. *Pinned:* `tools/arch-check.sh` (the daemon, the protocol and the client never name the intent API).
 - **C35 — Annotations are irreplaceable local state.** One per-account file named by the account uuid, keyed on stable GGG ids, written only through the store crate under revision compare-and-swap; no fact-side event deletes intent; backup is a store-managed snapshot. *Why:* intent has no server to refetch from; what an account holds now is refetchable, and its history is kept beside the intent (C201, the facts' history). *Pinned:* the `c35_` tests in `annotations.rs`.

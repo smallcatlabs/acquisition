@@ -103,8 +103,9 @@ acq auth   # prints GGG's login link and asks your system to open it in your bro
 acq auth status   # who is logged in, and whether the keyring holds the login
 ```
 
-Logging in is a person's act at a terminal: `acq` refuses to start a
-daemon against GGG without one. GGG is the provider unless
+Logging in is a person's act, in a browser. After it, `acq` and
+`acq-mcp` start the daemon when a verb needs one, whoever runs them.
+GGG is the provider unless
 `ACQ_PROVIDER=mock` is set; with it, a built-in stand-in serves
 made-up stashes and a login page that takes any name, for trying the
 tool or an agent with no account. Without a keyring, a login lasts as
@@ -167,8 +168,7 @@ price items and render the shop (`price_status`, `price_list`,
 `daemon_status`).
 
 The store, saved-search and pricing tools need no daemon. The tools that fetch do,
-and against GGG `acq-mcp` never starts one (under `ACQ_PROVIDER=mock`
-it does, for the stand-in): it uses the daemon you started, which
+and `acq-mcp` starts one where none is running, which
 exits an hour after it goes idle, or as long as the idle knob under
 "Knobs" sets (`acq daemon status` says which). When none is running,
 start one:
@@ -309,7 +309,7 @@ else every known account's.
 
 | Knob | Default | Effect | Read in |
 | --- | --- | --- | --- |
-| `ACQ_PROVIDER=mock` | `ggg` (a development build: `mock`) | the built-in stand-in for GGG; a real daemon starts only from a terminal; the retired `ACQ_GGG` is refused | [provider.rs][provider] |
+| `ACQ_PROVIDER=mock` | `ggg` (a development build: `mock`) | the built-in stand-in for GGG; the retired `ACQ_GGG` is refused | [provider.rs][provider] |
 | `ACQ_STORE_DIR=<dir>` | `store` under the platform data dir (a development build: `target/dev-world` of its tree) | the store root (its `mock/` or `ggg/` holds the databases), and the daemon that serves it: one daemon per directory | [world.rs][world] |
 | `ACQ_LOG_DIR=<dir>` | the platform log dir (a development build: `target/dev-logs` of its tree) | bounded daemon log and default journal, by store and provider | [world.rs][world] |
 | `ACQ_NO_KEYRING=1` | off | logins in memory only, never plaintext on disk | [auth.rs][auth] |

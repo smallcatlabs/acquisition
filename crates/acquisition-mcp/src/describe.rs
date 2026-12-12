@@ -7,12 +7,12 @@
 /// What the job tools answer, read once by name (`describe` with names
 /// `["daemon"]`): words the tools' own texts would otherwise carry. The
 /// document is the verbs crate's; the words are this adapter's, since
-/// what this server does about a daemon (never spawning one in real mode,
+/// what this server does about a daemon (starting one where none runs,
 /// never replacing one) is its own (C13).
 const DAEMON: [(&str, &str); 8] = [
     (
         "real mode",
-        "in real-GGG mode the daemon must already be running: a human starts it from the CLI, which also does the login, and this server never spawns or replaces one there — it submits, applies and quotes only through one a human started; in mock mode it starts one into an empty socket",
+        "in either mode this server starts a daemon where none runs and never replaces one that does; in real-GGG mode the login is a person's, made once with the CLI in a browser, and a job for an account with no session is refused as not_logged_in until then",
     ),
     (
         "jobs",

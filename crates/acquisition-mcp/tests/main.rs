@@ -8,7 +8,7 @@ mod harness;
 
 mod counted_tasks;
 mod daemon_status;
-mod ggg_refusal;
+mod ggg_door;
 mod journey;
 mod mcp_reference;
 mod persisted_queue;

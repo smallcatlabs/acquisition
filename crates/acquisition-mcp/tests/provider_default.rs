@@ -1,8 +1,6 @@
 //! C88 at the MCP boundary: `acq-mcp` refuses the retired `ACQ_GGG` and
 //! an unknown provider word at start, on stderr, before it serves —
-//! the host shows the line. The real-mode spawn rule itself is the
-//! client's and is pinned in the CLI's `provider_default.rs`; this
-//! server never spawns in real mode regardless (C13, `ggg_refusal.rs`).
+//! the host shows the line.
 
 use std::process::Stdio;
 

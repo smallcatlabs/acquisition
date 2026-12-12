@@ -23,10 +23,9 @@
 //!   listening, this build's or not. Stopping is how a human resolves a
 //!   mismatch, so it is the one verb that acts on a daemon it would not use.
 //!
-//! `ACQ_NO_SPAWN=1` turns every use door into an observation. In real
-//! mode (C88) a use door spawns or replaces only with a terminal on
-//! stderr — a real daemon is started by a human; an agent's shell, cron
-//! or ssh without a tty gets the remedy instead.
+//! `ACQ_NO_SPAWN=1` turns every use door into an observation. Nothing
+//! else closes one: a use door spawns in either mode, whoever opens it
+//! (C88, no rule on who starts a real-mode daemon).
 //!
 //! What a use door spawns is the `acqd` beside this executable and nothing
 //! else (`locator.rs`, C82): the daemon is its own artifact, never a mode
@@ -49,8 +48,8 @@
 //! reaches that world's daemon whatever the environment names, and the
 //! daemon a door spawns is told the door's root. Only the world is
 //! captured: a door's other knobs (`ACQ_NO_SPAWN`, `ACQ_PROVIDER`,
-//! `ACQ_HELLO_WITHIN`, `ACQ_STARTUP_WITHIN`, `ACQ_STOP_WITHIN`, a
-//! terminal on stderr) are read at each door.
+//! `ACQ_HELLO_WITHIN`, `ACQ_STARTUP_WITHIN`, `ACQ_STOP_WITHIN`) are read
+//! at each door.
 //!
 //! A daemon on another world (C83) is the one mismatch no door resolves:
 //! `hello` names the daemon's canonical root, the client compares it with
@@ -544,17 +543,14 @@ fn lock_holder(own: &Result<World, AbsentWorld>) -> Option<u32> {
 }
 
 /// Why an absent daemon was not started. The remedy differs: under the
-/// caller's policy it is the caller's to name (the MCP server in real
-/// mode says "start it from the CLI"), under the knob it is the knob.
+/// caller's policy it is the caller's to name, under the knob it is the
+/// knob.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotSpawned {
     /// The caller's door does not spawn (`ConnectOptions::spawn` false).
     Policy,
     /// The caller would have spawned; `ACQ_NO_SPAWN=1` forbids it.
     NoSpawnEnv,
-    /// The caller would have spawned a real-mode daemon, and no terminal
-    /// is on stderr (C88): a real daemon is started by a human.
-    NoTerminal,
 }
 
 /// What a stop the daemon acknowledged came to.
@@ -583,9 +579,6 @@ pub enum Stopped {
 pub enum NotReplaced {
     /// `ACQ_NO_SPAWN=1` forbids replacing it.
     NoSpawn,
-    /// Replacing it would start a real-mode daemon, and no terminal is on
-    /// stderr (C88).
-    NoTerminal,
     /// An autonomous client (the MCP server) never replaces (C13).
     NeverReplaces,
     /// This client replaced it, and the daemon it then found is still not
@@ -615,17 +608,8 @@ impl fmt::Display for ConnectError {
             } => {
                 f.write_str("daemon is not running and ACQ_NO_SPAWN forbids starting one from here")
             }
-            ConnectError::Absent {
-                because: NotSpawned::NoTerminal,
-            } => f.write_str(
-                "daemon is not running, and a real-mode daemon is started from a terminal (none is on stderr here) — start one there with a job command (`acq profile`), or ACQ_PROVIDER=mock for the mock",
-            ),
             ConnectError::Incompatible { found, because } => match because {
                 NotReplaced::NoSpawn => write!(f, "{found}, and ACQ_NO_SPAWN forbids replacing it"),
-                NotReplaced::NoTerminal => write!(
-                    f,
-                    "{found}, and replacing it with a real-mode daemon is done from a terminal (none is on stderr here)"
-                ),
                 NotReplaced::NeverReplaces => write!(
                     f,
                     "{found}, and this client never replaces a daemon — resolve it with the CLI (`acq daemon stop`)"
@@ -1177,15 +1161,6 @@ fn no_spawn() -> bool {
     std::env::var_os("ACQ_NO_SPAWN").is_some_and(|v| v == "1")
 }
 
-/// Whether this door may start a daemon of the wanted provider (C88): in
-/// mock mode always; in real mode only with a terminal on stderr — the
-/// stream a pipeline leaves on the terminal and an agent's shell, cron
-/// or ssh without a tty does not have.
-fn human_present() -> bool {
-    use std::io::IsTerminal;
-    !acquisition_protocol::provider::ggg_mode() || std::io::stderr().is_terminal()
-}
-
 /// A connect failure that means nothing is listening — the socket absent
 /// or refusing — as opposed to a transport problem worth reporting.
 fn is_absent(e: &std::io::Error) -> bool {
@@ -1661,9 +1636,7 @@ impl Client {
     /// from a non-interactive parent, cron or launchd, has no keychain
     /// access on macOS and comes up with no session; the live drivers set
     /// it so their scripts can only talk to a daemon they started
-    /// themselves), and a real-mode daemon is started by a human (C88):
-    /// without a terminal on stderr the door observes and names the
-    /// remedy; the mock spawns freely.
+    /// themselves).
     async fn open_door(
         root: &Path,
         opts: ConnectOptions,
@@ -1676,7 +1649,6 @@ impl Client {
         let machine = Machine::new(
             door,
             no_spawn(),
-            human_present(),
             child.as_ref().map(|(spawned, _)| spawned.pid),
         );
         // The world first (C83): created if this door may spawn, else
@@ -1724,7 +1696,7 @@ impl Client {
     /// nothing.
     pub async fn observe_at(root: &Path) -> Result<Observed> {
         // An observer reads no spawn policy: it never spawns or replaces.
-        let machine = Machine::new(Door::Observe, false, false, None);
+        let machine = Machine::new(Door::Observe, false, None);
         let own = World::observe_at(root).map_err(absent_world);
         let (outcome, mut driver) = Driver::new(Door::Observe, own, None).run(machine).await;
         Ok(match outcome {
@@ -1755,7 +1727,7 @@ impl Client {
     /// the world at `root` rather than the environment's.
     pub async fn stop_any_at(root: &Path) -> Result<Option<(DaemonId, Stopped)>> {
         // `daemon stop` reads no spawn policy: it never spawns.
-        let machine = Machine::new(Door::Stop, false, false, None);
+        let machine = Machine::new(Door::Stop, false, None);
         let own = World::observe_at(root).map_err(absent_world);
         let (outcome, mut driver) = Driver::new(Door::Stop, own, None).run(machine).await;
         match outcome {

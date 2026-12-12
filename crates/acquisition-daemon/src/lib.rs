@@ -16,10 +16,11 @@
 //!
 //! Rulings: `decisions/daemon.md`, `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 //!
-//! The daemon serves the real provider by default (C88) — real OAuth
-//! against the existing "acquisition" registration and the real API —
-//! behind the single rate-limit choke point; `ACQ_PROVIDER=mock` starts
-//! it against the in-process mock instead, where job kinds are fakes and
+//! The daemon serves the real provider, a released build's default
+//! (C88) — real OAuth against the existing "acquisition" registration
+//! and the real API — behind the single rate-limit choke point;
+//! `ACQ_PROVIDER=mock`, a development build's default, starts it
+//! against the in-process mock instead, where job kinds are fakes and
 //! nothing talks to GGG: the test double and the rehearsal stage.
 //!
 //! `frame.rs`, the bounded reader both sides need, is one copy here and one

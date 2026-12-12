@@ -93,8 +93,8 @@ fn c84_daemon_status_reports_the_identity_and_the_sibling_it_is_judged_against()
 fn a_job_tool_with_no_daemon_names_the_command_that_starts_one() {
     let scratch = harness::scratch("mcp-remedy");
     let base = scratch.0.clone();
-    // A host that forbids a spawn, as real mode does by this server's own
-    // policy: the refusal for want of a daemon, in words.
+    // A host that forbids a spawn: the refusal for want of a daemon, in
+    // words.
     let mut mcp = Mcp::start(&base, &[("ACQ_NO_SPAWN", "1")]);
     // The tools that act refuse for want of a daemon; the observers
     // answer from the ledger (C45), below.

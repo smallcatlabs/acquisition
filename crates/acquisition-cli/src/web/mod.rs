@@ -34,7 +34,7 @@
 //!   server launched from a terminal is a dev server. The URL is the first
 //!   line on stdout (`--json`: `{"url": …}`, as `auth` prints its URL);
 //!   `--no-browser` prints it alone.
-//! - **The door is the human's** (`Frontend::human("web")`, C88): a
+//! - **The door is the human's** (`Frontend::human("web")`, C10): a
 //!   submit from a page reaches the daemon as every CLI verb does, and
 //!   its jobs say `web` as their channel (C65).
 //! - **One account, named on every call**: the server resolves the

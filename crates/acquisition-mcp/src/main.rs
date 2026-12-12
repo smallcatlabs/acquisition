@@ -15,11 +15,11 @@
 //!
 //! - **It never kills or replaces a daemon** (`ConnectOptions::autonomous`).
 //!   A contract, artifact or provider mismatch (C84) may be a human's live
-//!   GGG run; the MCP reports it and stops. It lazy-spawns only in mock
-//!   mode, into an empty socket.
-//! - **It never spawns a daemon in real-GGG mode.** A real-mode daemon is
-//!   a human's act, via the CLI (it needs the keychain and the browser);
-//!   the MCP talks to the one that is running or reports that none is.
+//!   GGG run; the MCP reports it and stops. It lazy-spawns into an empty
+//!   socket, in either mode (C88, no rule on who starts a real-mode
+//!   daemon).
+//! - **It never logs anyone in.** A login is a person's act, in a
+//!   browser, through the CLI.
 //!   Agent traffic against GGG itself is allowed (C14): humans, scripts
 //!   and agents are all clients of the one daemon, and the daemon is the
 //!   single gate that enforces GGG's rules.
@@ -176,10 +176,10 @@
 //!
 //! # Rulings held here
 //!
-//! - **C13** (the MCP is a thin client): in real mode it talks to the
-//!   daemon that is running and never spawns one.
+//! - **C13** (the MCP is a thin client): it talks to the daemon that is
+//!   running, starts one where none is, and never replaces one.
 //! - **C14** (agent traffic, one gate): `acq-mcp` submits, applies and
-//!   quotes in either mode against a running daemon; a quote
+//!   quotes in either mode; a quote
 //!   (`refresh_plan`'s) asks the running daemon and sends nothing to GGG.
 
 mod describe;
