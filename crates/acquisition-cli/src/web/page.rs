@@ -5012,7 +5012,7 @@ fn result_words(result: &acquisition_verbs::jobs::JobResult, spell: Spell) -> St
 /// The jobs page: the daemon's halts in prose, the job the
 /// URL opens where the list leaves it out, the counts, and the listed
 /// jobs as a table, a child under its listed parent; with no daemon, the
-/// ledger's rows, how old, and that the next job resumes them. No `pre`,
+/// ledger's rows, how old, and that the next job resumes those its daemon can read. No `pre`,
 /// no command line, no channel, no priority.
 pub(crate) fn jobs(view: &JobsPage) -> String {
     use acquisition_verbs::Jobs;
@@ -5053,7 +5053,7 @@ pub(crate) fn jobs(view: &JobsPage) -> String {
                 .map(|j| JobRow::recorded(j, view.account))
                 .collect(),
             format!(
-                "No daemon is running. The queue on record, written {}: {}, {} waiting, {} running when the daemon stopped. The next job submitted starts a daemon, which resumes them.",
+                "No daemon is running. The queue on record, written {}: {}, {} waiting, {} running when the daemon stopped. The next job submitted starts a daemon, which resumes those it can read.",
                 p.written_at_age,
                 plural(p.total, "job", "jobs"),
                 p.waiting,

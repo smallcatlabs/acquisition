@@ -5339,7 +5339,7 @@ fn the_jobs_page_opens_a_job_the_list_leaves_out_by_its_url() {
         &[
             "No daemon is running. The queue on record",
             "5 jobs, 4 waiting, 1 running when the daemon stopped",
-            "The next job submitted starts a daemon, which resumes them",
+            "The next job submitted starts a daemon, which resumes those it can read",
             "<td>\u{21b3} Tab uniq in Standard</td><td>waiting</td>",
             // a job of an account the page does not serve says whose it
             // is
