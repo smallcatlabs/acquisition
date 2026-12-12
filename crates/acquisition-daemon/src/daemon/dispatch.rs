@@ -107,8 +107,9 @@ pub(super) fn wanted(entry: &Entry) -> bool {
 /// and a waiting job that another waiting job of its lane is ahead of
 /// (rule 5: a lane takes its waiting job of the highest priority; the
 /// dispatcher then picks that one). Asked to begin, it writes the row
-/// running ([`Daemon::begin_in`]); the job's event is emitted once the
-/// locks are released.
+/// running and says so ([`Daemon::begin_in`]), all of it before the
+/// step reads the instant its request leaves at: nothing of a job's
+/// stands between that instant and the transport.
 pub(super) struct JobTurn<'a> {
     pub(super) daemon: &'a Daemon,
     pub(super) id: JobId,
@@ -139,44 +140,19 @@ impl Turn for JobTurn<'_> {
                 )));
             }
         }
-        Ok(Box::new(JobEntered {
-            daemon,
-            id,
-            shared: Some(shared),
-            began: None,
-        }))
+        Ok(Box::new(JobEntered { daemon, id, shared }))
     }
 }
 
 struct JobEntered<'a> {
     daemon: &'a Daemon,
     id: JobId,
-    /// `None` only as the turn is dropped.
-    shared: Option<std::sync::MutexGuard<'a, Shared>>,
-    began: Option<JobInfo>,
+    shared: std::sync::MutexGuard<'a, Shared>,
 }
 
 impl Entered for JobEntered<'_> {
     fn begin(&mut self) -> bool {
-        let Some(shared) = self.shared.as_mut() else {
-            return false;
-        };
-        match self.daemon.begin_in(shared, self.id) {
-            Some(began) => {
-                self.began = began;
-                true
-            }
-            None => false,
-        }
-    }
-}
-
-impl Drop for JobEntered<'_> {
-    fn drop(&mut self) {
-        drop(self.shared.take());
-        if let Some(info) = self.began.take() {
-            self.daemon.emit(info);
-        }
+        self.daemon.begin_in(&mut self.shared, self.id)
     }
 }
 
@@ -355,44 +331,34 @@ impl Daemon {
     }
 
     /// C225 — the one place a job's row is written running: `id` started,
-    /// its row written, under `shared`. `None` where the row could not be
-    /// written: memory is as it was (C165, no start that did not happen),
-    /// and the queue's failure is sticky (C6). `Some(None)` for a job
-    /// already running, or gone.
-    fn begin_in(&self, s: &mut Shared, id: JobId) -> Option<Option<JobInfo>> {
+    /// its row written and its event emitted, under `shared` (the log's
+    /// locks are innermost). `false` where the row could not be written:
+    /// memory is as it was (C165, no start that did not happen), and the
+    /// queue's failure is sticky (C6). A job already running, as at a
+    /// second send of its own, has nothing to write.
+    fn begin_in(&self, s: &mut Shared, id: JobId) -> bool {
         let Some(entry) = s.jobs.get_mut(&id) else {
-            return Some(None);
+            return false;
         };
         if entry.info().state != JobState::Waiting {
-            return Some(None);
+            return true;
         }
         let first_start = entry.info().times.started_at;
         entry.start(self.unix_now());
         if !self.persist(entry) {
             entry.revert_start(first_start);
-            return None;
+            return false;
         }
-        Some(Some(entry.info().clone()))
+        self.emit(entry.info().clone());
+        true
     }
 
     /// [`Self::begin_in`] for a job that starts with no send of its own:
     /// a kind that never sends, at its pick, and `whoami` once it holds
     /// its token. `false`: it did not start, and does not run.
     pub(super) fn begin(&self, id: JobId) -> bool {
-        let began = {
-            let mut s = self.shared.lock().unwrap();
-            if !s.jobs.get(&id).is_some_and(wanted) {
-                return false;
-            }
-            self.begin_in(&mut s, id)
-        };
-        match began {
-            Some(info) => {
-                info.into_iter().for_each(|info| self.emit(info));
-                true
-            }
-            None => false,
-        }
+        let mut s = self.shared.lock().unwrap();
+        s.jobs.get(&id).is_some_and(wanted) && self.begin_in(&mut s, id)
     }
 
     /// Whether job `id` is open, so still its own task's to conclude: a

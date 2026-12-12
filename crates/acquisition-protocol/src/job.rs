@@ -281,7 +281,7 @@ pub enum FailureKind {
     /// login it belonged to was lost: the way on is a login, a person's.
     NotLoggedIn,
     /// A daemon's end or fault stopped the job before it finished, and
-    /// it was not replayed: the way on is the same job again.
+    /// it was not sent again: the way on is a new plan, or the same job again.
     Interrupted,
     /// The daemon's own fault: a row it cannot run, a rate-limit state it
     /// could not read, a fan-out it could not finish submitting. No way

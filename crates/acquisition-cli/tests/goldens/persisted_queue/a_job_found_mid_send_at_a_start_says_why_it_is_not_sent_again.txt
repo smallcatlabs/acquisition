@@ -6,6 +6,6 @@ $ acq result <j1>
 # holds "a new plan asks for whatever is still missing"
 --- stderr
 Error: job <j1> failed: interrupted: its request had started when the daemon stopped, and GGG may have answered it, so the daemon does not send it again; a new plan asks for whatever is still missing
-  a daemon's end stopped it; submit the same job again: `acq submit leagues --params '{}'`
+  a daemon's end stopped it; a new plan asks only for what is still missing, or submit the same job again: `acq submit leagues --params '{}'`
   submitted <age> ago, started <age> ago, finished <age> ago
 --- exit 1

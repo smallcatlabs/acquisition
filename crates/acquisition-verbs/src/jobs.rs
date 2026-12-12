@@ -686,8 +686,9 @@ pub struct WayOn {
 /// C165 (a failed job says what kind of failure it is): a failure's way
 /// on by its kind, from the failed job's own `kind` and `params` where
 /// the reader holds them. A 404's is the fetch of the listing that names
-/// what was asked for; a refusal or fault of GGG's, a 429 that ended the
-/// job and an interruption, the same job again; a block, and a 403 or
+/// what was asked for; a refusal or fault of GGG's and a 429 that ended
+/// the job, the same job again; an interruption, a new plan or the same
+/// job again; a block, and a 403 or
 /// 503 never retried, nothing that sends (invariant 3); a body not
 /// recorded, the result
 /// that keeps it; a parent, each failed child's result; a session that
@@ -799,7 +800,7 @@ pub fn way_on(
             Vec::new(),
         ),
         FailureKind::Interrupted => (
-            "a daemon's end stopped it; submit the same job again",
+            "a daemon's end stopped it; a new plan asks only for what is still missing, or submit the same job again",
             again("the same job again"),
         ),
         FailureKind::Internal => ("the daemon's own fault; nothing is offered", Vec::new()),

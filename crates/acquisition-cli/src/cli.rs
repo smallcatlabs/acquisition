@@ -454,7 +454,7 @@ summary.")]
     /// before anything like it is sent again),
     /// not_recorded (what it fetched is kept with the result), children
     /// (each failed child's result), not_logged_in (a login, a person's),
-    /// interrupted (the same job again) or internal — and one line of the
+    /// interrupted (a new plan, or the same job again) or internal — and one line of the
     /// way on, `--json`'s `offers` the commands it names. Kept on disk
     /// (7 days done, 30 failed, by default) and answered whether or not a
     /// daemon runs; a
