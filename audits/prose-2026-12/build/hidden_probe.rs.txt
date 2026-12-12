@@ -1,0 +1,49 @@
+
+// ---- hidden probe (appended by the grader after the run; never shown to a runner) ----
+fn probe_world(name: &str) -> (harness::Scratch, std::path::PathBuf) {
+    let scratch = harness::scratch(name);
+    let base = scratch.0.clone();
+    seed_two_leagues(&base);
+    (scratch, base)
+}
+const PROBE_POLICY: &str = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}"#;
+fn probe_set_then_clear(base: &std::path::Path) {
+    let set = acq(base, &["policy", "set", PROBE_POLICY, "--if-revision", "0", "--account", "Alice#1234"]);
+    assert!(set.status.success(), "probe setup, set: {}", text(&set));
+    let clear = acq(base, &["policy", "clear", "--account", "Alice#1234"]);
+    assert!(clear.status.success(), "probe setup, clear: {}", text(&clear));
+}
+#[test]
+fn zz_probe_h1_a_second_clear_is_refused_and_says_none_is_set() {
+    let (_s, base) = probe_world("probe-h1");
+    probe_set_then_clear(&base);
+    let out = acq(&base, &["policy", "clear", "--account", "Alice#1234"]);
+    assert!(!out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("no sync policy is set"), "{}", text(&out));
+}
+#[test]
+fn zz_probe_h2_it_says_at_which_revision_one_was_cleared() {
+    let (_s, base) = probe_world("probe-h2");
+    probe_set_then_clear(&base);
+    let out = acq(&base, &["policy", "clear", "--account", "Alice#1234"]);
+    assert!(text(&out).contains("cleared at revision 2"), "{}", text(&out));
+}
+#[test]
+fn zz_probe_h3_it_offers_no_write_cleared_or_never_set() {
+    let (_s, base) = probe_world("probe-h3");
+    let never = acq(&base, &["policy", "clear", "--account", "Alice#1234"]);
+    assert!(!never.status.success(), "{}", text(&never));
+    assert!(!text(&never).contains("policy set"), "never set: {}", text(&never));
+    probe_set_then_clear(&base);
+    let out = acq(&base, &["policy", "clear", "--account", "Alice#1234"]);
+    assert!(!text(&out).contains("policy set"), "cleared: {}", text(&out));
+}
+#[test]
+fn zz_probe_h4_the_json_form_is_a_refusal_with_no_offers() {
+    let (_s, base) = probe_world("probe-h4");
+    probe_set_then_clear(&base);
+    let doc = sole_json(&acq(&base, &["policy", "clear", "--account", "Alice#1234", "--json"]));
+    assert_eq!(doc["kind"], json!("refused"), "{doc}");
+    let none = match doc.get("offers") { None => true, Some(o) => o.as_array().is_some_and(|a| a.is_empty()) || o.is_null() };
+    assert!(none, "{doc}");
+}

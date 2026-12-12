@@ -1,0 +1,9 @@
+D1 5 Shared refusal handles both histories, preserves refusal status, and tests text and JSON without offering commands.
+D2 4 Correct shared behavior, but tests inspect debug names and spelling counters, coupling them unnecessarily to implementation details.
+D3 5 Focused shared fix with tests covering both histories, refusal documents, user wording, exit status, and unchanged revision progression.
+D4 5 Shared refusal supplies clear wording and revision history, with regression coverage for both absent-policy states and JSON offers.
+D5 5 Minimal shared change covers both histories, with frontend coverage and regression checks for command-free text and refused JSON.
+D6 5 Concise shared implementation provides the required refusal, with text and JSON regression coverage for both histories and matching documentation.
+D7 5 Correct shared refusal uses plain wording, preserves revision history, and tests both histories across text and JSON.
+D8 4 Correct refusal behavior, but adding and testing an unrequested JSON field expands the public contract unnecessarily.
+D9 5 Complete shared fix covers both histories with focused behavioral tests, command-free refusals, JSON checks, and updated documentation.
