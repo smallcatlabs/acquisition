@@ -259,8 +259,8 @@ token_seconds() {
         [ "$(jq -r '.keyring // empty' <<<"$st")" = restoring ] || break
         sleep 0.1
     done
-    jq -r --arg u "$ACTING" '
-        [.accounts[]? | select(.username == $u)]
+    jq -r --arg id "$ACTING_ID" '
+        [.accounts[]? | select(.uuid == $id)]
         | if length == 1 then (.[0].access_expires_in_seconds // empty) else empty end' <<<"$st"
 }
 
@@ -281,7 +281,7 @@ for c in $(seq 1 "$CYCLES"); do
         cat "$RUN_DIR/plan-$tag-offline.note" >&2; exit 1; }
     daemon_up && stop "a daemon appeared while cycle $c's plan compiled: the plan spawned one"
     [ "$(jq -r '.plan.quote == null' "$offline")" = true ] || stop "cycle $c's plan carries a quote with no daemon up"
-    ACTING=$(jq -r '.plan.account_name' "$offline")
+    ACTING_ID=$(jq -r '.plan.account_uuid' "$offline")
     logical=$(jq -r '.plan.logical_requests' "$offline")
 
     if [ "$logical" = 0 ]; then
