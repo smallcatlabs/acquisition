@@ -1,16 +1,29 @@
 ---
 name: live-run
-description: Run the Rust daemon against the real GGG API to answer a question about the wire — a first contact on a new endpoint, the refresh loop under the rails after a change to the path a send takes, a first start on a platform. The owner's go-ahead comes first, and he runs it. Use before asking the owner for any run against the real provider; his own use of the tool is no live run (C189).
+description: Run the Rust daemon against the real GGG API to answer a question about the wire — a first contact on a new endpoint, the refresh loop under the rails after a change to the path a send takes, a first start on a platform. A session runs the refresh loop's driver itself under a stated bound (C228); a first contact waits for the owner's go-ahead, and he runs it. Use before any run against the real provider; his own use of the tool is no live run (C189).
 ---
 
 # Live run
 
 A build of the tree talks to GGG only when a run names the real
 provider: it defaults to the mock and a world in its tree (C88). That
-naming is a live run. The first real contact of changed send-path code
-waits for the owner's go-ahead, and he runs it under this procedure,
-from a terminal: the drivers ask for one, and a daemon spawned from
-cron or a background shell would have no keychain and no session. An
+naming is a live run. Who runs it is C228 (a session's live run):
+
+- **A session runs the refresh loop's driver itself**, after a change to
+  the path a send takes, on routes already contacted: "The refresh
+  loop" below, the session's form. It tells the owner before and after
+  and writes the row, and asks nothing.
+- **The owner's go-ahead comes first, and he runs it from a terminal,**
+  for a first contact on an endpoint or a platform, the bucket probe
+  and `tools/persist-check.sh`: those drivers ask for a terminal.
+- **The login is his** (`acq auth`, every credential), and so is
+  whatever follows a stop ("If a run stops").
+- **No session runs one while he uses the account**, which he sees to:
+  counters are per account (N24), a driver refuses to start beside a
+  running daemon, and the verifier fails a run whose first probe
+  reports hits the run did not send.
+
+A daemon spawned from cron would have no keychain and no session. An
 installed release is a user's tool, and using it as a user does is no
 live run (C189). The invariants in `AGENTS.md` apply.
 
@@ -180,7 +193,27 @@ files. It refuses working-tree changes to its own files, leftover
 env, a running daemon, a queue left on disk and a run that stopped. Rehearse first with
 `--mock` (a scratch world under `runs/mock/`). Expect holds: none while a cycle stays under 15 stash
 GETs, about 15 s before the 16th, about 343 s at most above 30: the
-limiter working, not a hang. macOS has no `timeout`. A Ctrl-C at a driver
+limiter working, not a hang. macOS has no `timeout`.
+
+The session's form (C228): the session's shell is no terminal, so the
+driver asks nothing and takes the run's bound instead.
+
+```sh
+acq refresh --plan --realm R --league L          # read first, in the owner's world and with no daemon: "A first contact" below has the exports
+tools/tracer-rung.sh --account <SEL> --at-most N [--realm R] [--league L] [--cycles K]
+```
+
+N is the most the run's cycles may send together, chosen from the plan
+just read: its requests, a probe per route, a token refresh, and what
+its later cycles are expected to add (a tab's substashes land a cycle
+after the tab). A cycle whose ceiling would pass N stops the run before
+that cycle's daemon starts, and that stop is read like any other, never
+answered with a larger N on the spot: a plan larger than expected is
+the finding. The session narrows the policy and puts it back by the
+write's own undo, as above, says in one line before the run what it
+will send and why, and after it what the verdict was. A run that
+stopped, or a daemon that could not restore the session from the
+keyring, goes to the owner as it stands. A Ctrl-C at a driver
 reaches its `acqd`: it drains (sends in flight have 15 s to land, then
 it exits), and a second Ctrl-C exits at once (C133).
 

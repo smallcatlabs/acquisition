@@ -84,8 +84,11 @@ what fails if it breaks, and says where nothing does yet.
   reaches neither GGG nor the owner's store. A session that starts a
   daemon names a world of its own (the mock-session skill): the tree's
   is shared by every session in it. Naming the real provider with a
-  tree build is a live run, and the first real contact of changed
-  send-path code waits for the owner's go-ahead (the live-run skill).
+  tree build is a live run. A session runs one itself where a driver
+  bounds it and every route it sends on has been contacted (C228, a
+  session's live run); a first contact on an endpoint or a platform
+  waits for the owner's go-ahead, and the login and whatever follows a
+  stop are his (the live-run skill).
   An installed release is a user's tool, and a session may use it as a
   user does.
 - **Rulings first, findings after.** A ruling is recorded in
