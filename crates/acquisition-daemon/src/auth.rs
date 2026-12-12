@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use std::time::{Duration, SystemTime};
 
 use crate::provider::{Provider, SCOPES};
-use crate::ratelimit::{ChokePoint, SendError, Wanted};
+use crate::ratelimit::{ChokePoint, SendError, Turn};
 
 pub fn random_token(prefix: &str) -> String {
     let mut bytes = [0u8; 24];
@@ -239,7 +239,7 @@ pub async fn exchange_code(
     code: &Secret,
     verifier: &Secret,
     redirect_uri: &str,
-    wanted: Wanted<'_>,
+    wanted: &dyn Turn,
 ) -> Result<TokenResponse, TokenError> {
     // GGG's public-client docs include `scope` in the exchange; no secret is
     // ever sent (and must not be — an empty client_secret is a server error).
@@ -266,7 +266,7 @@ pub async fn refresh(
     choke: &ChokePoint,
     provider: &Provider,
     refresh_token: &Secret,
-    wanted: Wanted<'_>,
+    wanted: &dyn Turn,
 ) -> Result<TokenResponse, TokenError> {
     token_request(
         choke,
@@ -285,7 +285,7 @@ async fn token_request(
     choke: &ChokePoint,
     provider: &Provider,
     params: &[(&str, &str)],
-    wanted: Wanted<'_>,
+    wanted: &dyn Turn,
 ) -> Result<TokenResponse, TokenError> {
     // Accountless on purpose: the token endpoint is `Ip`-scoped (N33) and
     // sent no HEAD first (C223), so every account's login shares this one
@@ -895,7 +895,7 @@ mod tests {
     }
 
     use crate::rails::Rails;
-    use crate::ratelimit::{ALWAYS_WANTED, EndpointState};
+    use crate::ratelimit::{ALWAYS, EndpointState};
     use crate::testing::ParkingClock;
     use crate::transport::{BASE, Hold, InProcess, Reply, ScriptedResponse};
     use std::sync::Arc;
@@ -969,7 +969,7 @@ mod tests {
         let choke = choke_over(transport);
         let provider = Provider::mock(BASE);
 
-        let error = refresh(&choke, &provider, &"rt-test".into(), ALWAYS_WANTED)
+        let error = refresh(&choke, &provider, &"rt-test".into(), ALWAYS)
             .await
             .unwrap_err();
         assert!(!error.message.contains("expected value"), "{error}");
@@ -1014,14 +1014,14 @@ mod tests {
         );
         let choke = choke_over(transport);
         let provider = Provider::mock(BASE);
-        let taken = refresh(&choke, &provider, &"rt-test".into(), ALWAYS_WANTED)
+        let taken = refresh(&choke, &provider, &"rt-test".into(), ALWAYS)
             .await
             .expect("a grant at the bound is installed");
         assert_eq!(taken.expires_in, bound);
         // C222: the next start waits out the spacing, by the test's hand.
         let clock = choke.clock();
         clock.parking().unwrap().advance(crate::ratelimit::SPACING);
-        let error = refresh(&choke, &provider, &"rt-test".into(), ALWAYS_WANTED)
+        let error = refresh(&choke, &provider, &"rt-test".into(), ALWAYS)
             .await
             .unwrap_err();
         assert!(
@@ -1091,7 +1091,7 @@ mod tests {
                     &"code".into(),
                     &"verifier".into(),
                     "http://callback",
-                    ALWAYS_WANTED,
+                    ALWAYS,
                 )
                 .await
             })
@@ -1111,9 +1111,7 @@ mod tests {
         let refresh = {
             let choke = choke.clone();
             let provider = provider.clone();
-            tokio::spawn(async move {
-                refresh(&choke, &provider, &"rt-old".into(), ALWAYS_WANTED).await
-            })
+            tokio::spawn(async move { refresh(&choke, &provider, &"rt-old".into(), ALWAYS).await })
         };
         assert!(
             tokio::time::timeout(std::time::Duration::from_millis(50), arrived_rx.recv())

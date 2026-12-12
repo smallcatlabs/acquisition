@@ -146,7 +146,8 @@ use crate::news::{News, write_log_line};
 use crate::provider::{CALLBACK_PATH, Provider, SCOPES};
 use crate::rails::{BlockShape, Rails, RailsConfig, Verdict, read_state};
 use crate::ratelimit::{
-    Bearer, ChokePoint, Clock, EndpointState, RetryAfter, SendError, SystemClock, url_path,
+    Bearer, ChokePoint, Clock, EndpointState, Entered, RetryAfter, SendError, SystemClock, Turn,
+    url_path,
 };
 use crate::ratelimit::{Expired, endpoint_key, split_endpoint_key, within_on};
 use acquisition_protocol::artifact::Artifact;
@@ -399,7 +400,7 @@ pub struct Refusal {
     pub message: String,
     /// C25: the refresh was refused by a halt, or answered by the block
     /// that sets one; GGG saw nothing. Never on the wire (the kind is
-    /// `upstream`); a job that meets it returns to waiting and spends no
+    /// `upstream`); a job that meets it is waiting still and spends no
     /// retry.
     pub halted: bool,
     /// C25: the refresh was called off before it was sent, for the job

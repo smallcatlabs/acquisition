@@ -261,7 +261,8 @@ fn end_at_once(daemon: &Arc<Daemon>, log: std::fs::File) -> EndAtOnce {
 /// hook that waited on one would wedge the process instead of ending
 /// it. The marker carries the job id alone, never a panic's words,
 /// which may quote a body. A panic outside a job writes no marker: only
-/// a job is replayed (C6), so only a job can bring the fault back.
+/// a job comes back at the next start (C6), so only a job can bring the
+/// fault back.
 pub(super) fn install_panic_hook(
     log: std::fs::File,
     marker: Option<PathBuf>,

@@ -545,12 +545,13 @@ async fn a_send_held_on_another_lane_holds_neither_a_refresh_nor_its_send() {
                     "hold-route",
                     &url,
                     daemon.choke.now(),
-                    crate::ratelimit::ALWAYS_WANTED,
+                    crate::ratelimit::ALWAYS,
                 )
                 .await
         })
     };
     hold_arrived.await.unwrap();
+    running_fixture(&daemon, 1, "characters");
     let api = {
         let daemon = daemon.clone();
         tokio::spawn(async move {

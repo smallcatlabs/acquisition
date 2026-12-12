@@ -31,7 +31,7 @@ pub(super) enum ApiError {
     Other(FailureKind, String),
     /// C25: a halt refused a send this job needed, after the pick (its
     /// own, its route's opening HEAD, or its refresh's), or the block
-    /// that sets one answered it. It returns to waiting.
+    /// that sets one answered it. It is waiting still (C225).
     Halted(String),
     /// C25: the job was cancelled while it waited at the choke point
     /// (its own send's admission, or its refresh's), and nothing of it
@@ -790,6 +790,15 @@ impl Daemon {
                         Ok(pair) => pair,
                         Err(error) => return refused(error),
                     };
+                // C225: it sends nothing of its own, and is running once
+                // it holds its token.
+                if !self.begin(id) {
+                    return Err(if self.cancelled(id) {
+                        ApiError::Cancelled
+                    } else {
+                        ApiError::Halted("its start could not be recorded".into())
+                    });
+                }
                 self.choke.sleep(Duration::from_millis(300)).await;
                 if self.cancelled(id) {
                     return Ok(Outcome::Cancelled);
@@ -829,15 +838,16 @@ impl Daemon {
         ready: Instant,
     ) -> Result<(Value, Value), ApiError> {
         let mut retried = false;
-        // C25: a cancel reaches the send until its step starts it.
-        let wanted = || !self.cancel_asked(id);
+        // C225: the job's turn at the step, which a cancel reaches until
+        // the step starts its send, and which writes its row running.
+        let turn = &dispatch::JobTurn { daemon: self, id };
         loop {
             let (sent, cleared_for) = match &auth {
                 Auth::Session { token, username } => {
                     let bearer = SessionBearer::new(self, account, username, token);
                     let sent = self
                         .choke
-                        .get_bearer(route, url, &bearer, ready, &wanted)
+                        .get_bearer(route, url, &bearer, ready, turn)
                         .await;
                     let cleared_at = bearer.cleared_at();
                     if let Some((key, generations)) = &cleared_at {
@@ -847,11 +857,11 @@ impl Daemon {
                 }
                 Auth::Staged(token) => (
                     self.choke
-                        .get_bearer(route, url, &StagedBearer(token.clone()), ready, &wanted)
+                        .get_bearer(route, url, &StagedBearer(token.clone()), ready, turn)
                         .await,
                     None,
                 ),
-                Auth::None => (self.choke.get(route, url, ready, &wanted).await, None),
+                Auth::None => (self.choke.get(route, url, ready, turn).await, None),
             };
             let response = match sent {
                 // C87: the token this send was to carry was rejected while

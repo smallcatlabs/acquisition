@@ -601,8 +601,8 @@ impl Daemon {
     }
 
     /// C133: the lifetime's halt is set in the rails: the choke point
-    /// admits nothing more, and a job parked before its send is turned
-    /// away to waiting (C25). The dispatcher is woken so the parked jobs
+    /// admits nothing more, and a job before its send is turned away,
+    /// waiting as it was (C25). The dispatcher is woken so its tasks
     /// see it, and from here a submit is refused as stopping; `hello` is
     /// still answered.
     fn stop_admitting(&self, why: &str) {

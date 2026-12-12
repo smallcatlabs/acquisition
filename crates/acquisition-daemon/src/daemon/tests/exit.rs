@@ -56,14 +56,6 @@ fn submitted(response: Response) -> JobId {
     }
 }
 
-/// Job `id` as the protocol's `Status` reads it.
-async fn status_of(door: &mut Door, id: JobId) -> JobInfo {
-    match door.request(Request::Status { id }).await {
-        Response::Status { job } => job,
-        other => panic!("job {id}'s status reads {other:?}"),
-    }
-}
-
 /// The journal's methods, in order.
 fn journal_methods(door: &Door) -> Vec<String> {
     door.journal()
@@ -178,7 +170,7 @@ fn exit_waits_for_a_landed_body_to_persist() {
             "a clean drain leaves before its bound: {drained:?}"
         );
 
-        assert_eq!(status_of(&mut door, id).await.state, JobState::Done);
+        assert_eq!(door.status(id).await.state, JobState::Done);
         assert_eq!(
             wire.lock().unwrap().as_slice(),
             [sent("test-user", "POST"), sent("test-user", "GET")]
@@ -328,8 +320,6 @@ async fn park_a_job_at_the_token_route(door: &mut Door) -> Parked {
         door.request(submit_request("profile", json!({}), Some(TEST_ID)))
             .await,
     );
-    door.await_job(parked, |job| job.state == JobState::Running)
-        .await;
     door.quiet().await;
     let warmed = vec![
         sent("other", "POST"),
@@ -453,7 +443,7 @@ fn exit_cuts_a_stuck_job_at_the_bound() {
         door.stop();
         door.await_leave().await;
 
-        assert_eq!(status_of(&mut door, id).await.state, JobState::Running);
+        assert_eq!(door.status(id).await.state, JobState::Running);
         let waited = clock.now() - began;
         assert!(waited >= bound, "the drain ran to its bound: {waited:?}");
         assert_eq!(journal_methods(&door), Vec::<String>::new());
@@ -752,7 +742,7 @@ async fn exit_turns_away_a_job_held_at_the_limiter() {
     let log = std::fs::read_to_string(&log_path).unwrap();
     assert!(
         log.contains(&format!(
-            "job {id} (fetch): turned away before its send by the exit"
+            "job {id} (fetch): turned away before its send, still waiting with no retry spent: GET /fetch refused: halted: the daemon is stopping"
         )),
         "the held pacing task was turned away:\n{log}"
     );

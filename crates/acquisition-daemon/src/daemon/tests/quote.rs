@@ -427,7 +427,7 @@ async fn quote_counts_queued_jobs_ahead_and_keys_scopes_per_account() {
             &format!("{base}/fetch"),
             None,
             daemon.choke.now(),
-            ALWAYS_WANTED,
+            ALWAYS,
         )
         .await
         .unwrap();
@@ -569,8 +569,9 @@ a sync policy that covers fewer tabs or characters plans fewer actions",
 
 /// C223 (a route's opening) at the door: a job's route's opening HEAD is
 /// the job's own step, not a job of its own. Its HEAD reads a full window,
-/// which its GET waits out: through that wait the job is running, with no
-/// ETA, and the queue lists it alone. A quote then, after a headerless
+/// which its GET waits out: through that wait the job is waiting, with
+/// its ETA, since a job is running only once its own request has started
+/// (C225), and the queue lists it alone. A quote then, after a headerless
 /// HEAD and a headerless GET on another route, names no HEAD due there:
 /// the route is opened, though it taught nothing.
 #[test]
@@ -599,8 +600,12 @@ X-Rate-Limit-Account: 2:10:60\r\nX-Rate-Limit-Account-State: 2:10:0\r\n";
         let [job] = jobs.as_slice() else {
             panic!("the queue lists the job alone: {jobs:?}")
         };
-        assert_eq!((job.id, job.state), (id, JobState::Running));
-        assert_eq!(job.eta_seconds, None, "a running job has no ETA");
+        assert_eq!((job.id, job.state), (id, JobState::Waiting));
+        assert_eq!(
+            job.eta_seconds,
+            Some(10),
+            "C225: it waits out the window its HEAD read, and says how long"
+        );
         let methods: Vec<String> = door
             .journal()
             .iter()

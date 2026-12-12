@@ -1460,6 +1460,14 @@ impl Door {
             .collect()
     }
 
+    /// Job `id` as the protocol's `Status` reads it.
+    pub(super) async fn status(&mut self, id: JobId) -> JobInfo {
+        match self.request(Request::Status { id }).await {
+            Response::Status { job } => job,
+            other => panic!("job {id}'s status answered {other:?}"),
+        }
+    }
+
     /// A client's submit of `kind` with empty params as `account` (the
     /// sole session's when `None`), as a frontend sends it: the id the
     /// daemon answered.
@@ -1993,7 +2001,7 @@ fn c160_the_transports_hold_holds_the_clock_through_the_door() {
                 );
                 daemon
                     .choke
-                    .opening(&route, &url, None, daemon.choke.now(), ALWAYS_WANTED)
+                    .opening(&route, &url, None, daemon.choke.now(), ALWAYS)
                     .await
                     .expect("the row's opening HEAD");
             }
@@ -2008,7 +2016,7 @@ fn c160_the_transports_hold_holds_the_clock_through_the_door() {
                     tokio::spawn(async move {
                         daemon
                             .choke
-                            .get(&route, &url, daemon.choke.now(), ALWAYS_WANTED)
+                            .get(&route, &url, daemon.choke.now(), ALWAYS)
                             .await
                             .map(|response| response.status.as_u16())
                     })
@@ -2115,13 +2123,13 @@ fn c160_a_wait_behind_its_own_holds_fails_where_they_are_all_that_is_pending() {
             let url = format!("{}/a", transport::BASE);
             daemon
                 .choke
-                .opening("row-a", &url, None, daemon.choke.now(), ALWAYS_WANTED)
+                .opening("row-a", &url, None, daemon.choke.now(), ALWAYS)
                 .await
                 .expect("the row's opening HEAD");
             let _send = tokio::spawn(async move {
                 daemon
                     .choke
-                    .get("row-a", &url, daemon.choke.now(), ALWAYS_WANTED)
+                    .get("row-a", &url, daemon.choke.now(), ALWAYS)
                     .await
                     .map(|response| response.status.as_u16())
             });

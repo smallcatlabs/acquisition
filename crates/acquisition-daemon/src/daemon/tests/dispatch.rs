@@ -80,7 +80,7 @@ fn received_methods(door: &Door) -> Vec<String> {
 /// server holds the refresh of `old-user`'s `rt-old` (a refresh-due
 /// session of its own name, no keyring word), the jobs a client's
 /// `whoami`s; once the refresh has arrived and the runtime is quiet, both
-/// read Running through `Status`, a zero-second sleep runs to its end,
+/// read Waiting through `Status` (C225), a zero-second sleep runs to its end,
 /// and after the release the journal holds the one POST.
 #[test]
 fn dispatcher_auth_waits_do_not_cap_independent_job_progress() {
@@ -105,7 +105,9 @@ fn dispatcher_auth_waits_do_not_cap_independent_job_progress() {
         arrived.await.expect("the refresh reached the token server");
         door.quiet().await;
         for id in [first, second] {
-            door.await_job(id, |job| job.state == JobState::Running)
+            // C225: a job with no send of its own is waiting until it
+            // holds its token.
+            door.await_job(id, |job| job.state == JobState::Waiting)
                 .await;
         }
         let sleep = Request::Submit {
@@ -150,11 +152,15 @@ fn dispatcher_rate_waits_do_not_cap_independent_job_progress() {
     let probes: Arc<Mutex<Vec<String>>> = Arc::default();
     let clock = Arc::new(ParkingClock::new());
     let parking = clock.clone();
+    // C225: a job takes its token before its lane's wait, so the two
+    // have a live session to wait with.
+    let sessions = live_sessions(&clock);
     Door::open(
         saturated_probe_server(probes.clone()),
         clock,
         Arc::new(RecordingCredentialStore::default()),
     )
+    .sessions(sessions)
     .run(|mut door| async move {
         let clock = parking;
         let daemon = door.daemon().clone();
@@ -166,11 +172,11 @@ fn dispatcher_rate_waits_do_not_cap_independent_job_progress() {
             daemon
                 .choke
                 .opening(
-                    route,
+                    &crate::ratelimit::endpoint_key(route, Some(ALICE_ID)),
                     &format!("{base}/{path}"),
                     None,
                     daemon.choke.now(),
-                    ALWAYS_WANTED,
+                    ALWAYS,
                 )
                 .await
                 .unwrap();
@@ -181,8 +187,9 @@ fn dispatcher_rate_waits_do_not_cap_independent_job_progress() {
             "the probe server answered both"
         );
 
+        let alice = || Some(ALICE_ID.to_string());
         let characters = daemon
-            .submit("characters".into(), json!({}), 0, "test".into(), None)
+            .submit("characters".into(), json!({}), 0, "test".into(), alice())
             .unwrap();
         let stashes = daemon
             .submit(
@@ -190,7 +197,7 @@ fn dispatcher_rate_waits_do_not_cap_independent_job_progress() {
                 json!({ "league": "Standard" }),
                 0,
                 "test".into(),
-                None,
+                alice(),
             )
             .unwrap();
         door.settle().await;
@@ -489,6 +496,200 @@ fn c223_a_heads_block_fails_its_job_and_the_next_job_opens_the_route() {
     }
 }
 
+/// C225 at the door, the two sides of a job's own send. A `profile` job
+/// whose session is refresh-due: with its refresh held at the server it
+/// is waiting, no start kept; with its own GET held it is running, its
+/// start kept, and the log has its one start. Each a door of its own,
+/// the account transport holding the request named.
+#[test]
+fn c225_a_job_is_waiting_through_its_refresh_and_running_from_its_own_request() {
+    for (held, state) in [
+        (("POST", "/token", 0), JobState::Waiting),
+        (("GET", "/profile", 0), JobState::Running),
+    ] {
+        cancel_door(held).run(move |mut door| async move {
+            let (arrived, release) = door.held();
+            let id = door.submit("profile", Some(TEST_ID)).await;
+            door.await_behind_own_holds("awaiting the held request at the server", arrived)
+                .await
+                .unwrap();
+            let job = door.status(id).await;
+            assert_eq!(job.state, state, "with its {} held: {job:?}", held.0);
+            assert_eq!(
+                job.times.started_at.is_some(),
+                state == JobState::Running,
+                "C165: its start is its own request's: {job:?}"
+            );
+            release.send(()).unwrap();
+            let (job, outcome) = door.await_terminal(id).await;
+            assert_eq!(job.state, JobState::Done, "{outcome:?}");
+            let log = door.log_text();
+            assert_eq!(
+                log.matches(&format!("job {id} -> running")).count(),
+                1,
+                "one start:\n{log}"
+            );
+            assert_eq!(door.journal_methods(), ["POST", "GET"]);
+            door.finish().await;
+        });
+    }
+}
+
+/// C225 with C223: a route's opening HEAD is its lane's, and the job
+/// waits through it. A `characters` job whose HEAD is held at the server
+/// reads waiting; cancelled then, it ends cancelled at once, by the
+/// protocol, while its HEAD is still out. Released, the HEAD's answer is
+/// recorded as any send's, and no GET follows it.
+#[test]
+fn c225_a_cancel_during_its_routes_head_ends_the_job_at_once_and_sends_no_get() {
+    cancel_door(("HEAD", "/character", 0)).run(|mut door| async move {
+        let (arrived, release) = door.held();
+        let id = door.submit("characters", Some(TEST_ID)).await;
+        door.await_behind_own_holds("awaiting the HEAD held at the server", arrived)
+            .await
+            .unwrap();
+        let job = door.status(id).await;
+        assert_eq!(job.state, JobState::Waiting, "through its HEAD: {job:?}");
+        cancel(&mut door, id).await;
+        let job = door.status(id).await;
+        assert_eq!(job.state, JobState::Cancelled, "at once: {job:?}");
+        release.send(()).unwrap();
+        door.settle().await;
+        door.advance(crate::ratelimit::SPACING);
+        door.settle().await;
+        let wire = [sent("test-user", "POST"), sent("test-user", "HEAD")];
+        assert_eq!(door.sent(), wire, "no GET follows the HEAD");
+        assert_eq!(door.journal_methods(), wire_methods_of(&wire));
+        door.finish().await;
+    });
+}
+
+/// A server for the mock's `fetch` route whose HEAD reads its window
+/// full (two of two per ten seconds) and whose every GET reports one:
+/// the requests it saw come back in `seen`.
+fn full_window_server(seen: Arc<Mutex<Vec<String>>>) -> Server {
+    let headers = |hits: u8| {
+        format!(
+            "X-Rate-Limit-Policy: c225-policy\r\nX-Rate-Limit-Rules: Account\r\n\
+X-Rate-Limit-Account: 2:10:60\r\nX-Rate-Limit-Account-State: {hits}:10:0\r\n"
+        )
+    };
+    Server::own(move |request: mockggg::HttpRequest| {
+        seen.lock().unwrap().push(request.method.clone());
+        let answer = match request.method.as_str() {
+            "HEAD" => reply("204 No Content", &headers(2), ""),
+            _ => reply("200 OK", &headers(1), r#"{"items":[]}"#),
+        };
+        async move { answer }
+    })
+}
+
+/// C225, the waits for a lane: a job that waits for its lane is waiting,
+/// and what happens to it there needs no undo. Doors over
+/// [`full_window_server`] and a script.
+///
+/// - Each wait a send can meet before it leaves, as a row: the window
+///   its route's HEAD read full; the spacing after another job's GET; the
+///   closure its own 429 made (re-queued as ever, its retry spent, C216).
+///   In each the job reads waiting; cancelled there, it ends cancelled at
+///   once, and nothing more is sent however far the clock then moves.
+/// - A job of higher priority submitted in the wait is sent first: the
+///   lane takes its waiting job of the highest priority at the step, so
+///   the later job's start is the log's first.
+#[test]
+fn c225_a_job_waiting_for_its_lane_is_cancelled_or_outranked_with_nothing_to_undo() {
+    let window = || full_window_server(Arc::default());
+    let closing = || {
+        Server::Script(vec![
+            ScriptedResponse::full("HEAD", "204 No Content", None, ""),
+            ScriptedResponse::full("GET", "429 Too Many Requests", Some(30), "{}"),
+        ])
+    };
+    // The wait, the jobs that end before the one that waits, and the
+    // wire when it is cancelled.
+    let rows: [(&str, usize, &[&str]); 3] = [
+        ("its window", 0, &["HEAD"]),
+        ("the spacing", 1, &["HEAD", "GET"]),
+        ("its closure", 0, &["HEAD", "GET"]),
+    ];
+    for (wait, before, wire) in rows {
+        let server = if wait == "its closure" {
+            closing()
+        } else {
+            window()
+        };
+        Door::open(
+            server,
+            Arc::new(ParkingClock::new()),
+            Arc::new(RecordingCredentialStore::default()),
+        )
+        .run(move |mut door| async move {
+            for _ in 0..before {
+                let earlier = door.submit("fetch", None).await;
+                door.await_terminal(earlier).await;
+            }
+            let id = door.submit("fetch", None).await;
+            // The closure's wait begins once its 429 has re-queued it.
+            let spent = u32::from(wait == "its closure");
+            door.await_job(id, |job| job.retries == spent).await;
+            door.settle().await;
+            let job = door.status(id).await;
+            assert_eq!(job.state, JobState::Waiting, "behind {wait}: {job:?}");
+            assert_eq!(
+                job.times.started_at.is_some(),
+                wait == "its closure",
+                "C165: only a request of its own starts it, {wait}: {job:?}\n{}",
+                door.log_text()
+            );
+            cancel(&mut door, id).await;
+            let job = door.status(id).await;
+            assert_eq!(job.state, JobState::Cancelled, "in {wait}: {job:?}");
+            door.advance(Duration::from_secs(200));
+            door.settle().await;
+            assert_eq!(door.journal_methods(), wire, "cancelled in {wait}");
+            door.finish().await;
+        });
+    }
+
+    let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+    let wire = seen.clone();
+    Door::open(
+        full_window_server(seen),
+        Arc::new(ParkingClock::new()),
+        Arc::new(RecordingCredentialStore::default()),
+    )
+    .run(|mut door| async move {
+        let first = door.submit("fetch", None).await;
+        door.settle().await;
+        let urgent = Request::Submit {
+            kind: "fetch".into(),
+            params: json!({}),
+            priority: 5,
+            submitted_by: "test".into(),
+            account: None,
+        };
+        let Response::Submitted { id: urgent } = door.request(urgent).await else {
+            panic!("the urgent submit was not taken")
+        };
+        for id in [urgent, first] {
+            let (job, outcome) = door.await_terminal(id).await;
+            assert_eq!(job.state, JobState::Done, "job {id}: {outcome:?}");
+        }
+        let log = door.log_text();
+        let started = |id: JobId| {
+            log.find(&format!("job {id} -> running"))
+                .unwrap_or_else(|| panic!("job {id} never started:\n{log}"))
+        };
+        assert!(
+            started(urgent) < started(first),
+            "the job of higher priority was sent first:\n{log}"
+        );
+        assert_eq!(*wire.lock().unwrap(), ["HEAD", "GET", "GET"]);
+        assert_eq!(door.journal_methods(), ["HEAD", "GET", "GET"]);
+        door.finish().await;
+    });
+}
+
 /// C217, the closure on disk: a component case of the closures' file,
 /// which no frontend reads (a restart's report of a closure is the wire
 /// table's second lifetime), read through the door once the job has
@@ -777,8 +978,6 @@ fn a_cancel_reaches_a_job_waiting_on_the_token_route() {
         // send beside it waits (C222) passes by the scenario's hand.
         door.advance(crate::ratelimit::SPACING);
         let parked = door.submit("profile", Some(TEST_ID)).await;
-        door.await_job(parked, |job| job.state == JobState::Running)
-            .await;
         door.quiet().await;
         let warmed = [
             sent("other", "POST"),
@@ -905,12 +1104,8 @@ fn a_cancel_of_one_job_on_a_shared_refresh_keeps_it_for_the_other() {
             // send beside it waits (C222) passes by the scenario's hand.
             door.advance(crate::ratelimit::SPACING);
             let owner = door.submit("profile", Some(TEST_ID)).await;
-            door.await_job(owner, |job| job.state == JobState::Running)
-                .await;
             door.quiet().await;
             let waiter = door.submit("whoami", Some(TEST_ID)).await;
-            door.await_job(waiter, |job| job.state == JobState::Running)
-                .await;
             door.quiet().await;
             if cancel_owner {
                 cancel(&mut door, owner).await;

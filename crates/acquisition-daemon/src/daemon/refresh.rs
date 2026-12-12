@@ -322,7 +322,7 @@ impl Daemon {
                 .await;
             match &result {
                 Err(refusal)
-                    if refusal.cancelled && party.is_none_or(|job| !self.cancel_asked(job)) => {}
+                    if refusal.cancelled && party.is_none_or(|job| !self.cancelled(job)) => {}
                 _ => return result,
             }
         }
@@ -417,7 +417,7 @@ impl Daemon {
                 };
                 // May wait on the token endpoint's limiter; the shared lock is
                 // not held here, so every concurrent caller can join this owner.
-                let wanted = || party.is_none_or(|job| !self.cancel_asked(job));
+                let wanted = || party.is_none_or(|job| !self.cancelled(job));
                 let refresh =
                     auth::refresh(&self.choke, &self.provider, &refresh_token, &wanted).await;
                 // The dead-token stop (C24): mark a rejected grant before

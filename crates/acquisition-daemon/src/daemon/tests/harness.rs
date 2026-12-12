@@ -8,7 +8,7 @@ use crate::daemon::life::{Effect, Event as LifeEvent, Life};
 use crate::daemon::server::{InFlight, Leave};
 use crate::daemon::*;
 /// The check of a send no test cancels (C25).
-pub(super) use crate::ratelimit::ALWAYS_WANTED;
+pub(super) use crate::ratelimit::ALWAYS;
 use crate::ratelimit::Clock;
 use acquisition_transport::Transport;
 use std::collections::HashSet;
@@ -1837,6 +1837,28 @@ pub(super) fn logged_in_sessions() -> Sessions {
     sessions.identify(TEST_ID, "test-user");
     sessions.keyring = "ok".into();
     sessions
+}
+
+/// A component test's own job, for a test that is a job's task itself
+/// (`execute_inner` called directly): job `id` placed in memory already
+/// running, so the dispatcher never picks it and its turn at the choke
+/// point's step (C225) finds a job that is wanted and writes no row.
+pub(super) fn running_fixture(daemon: &Daemon, id: JobId, kind: &str) {
+    let info = JobInfo {
+        id,
+        kind: kind.into(),
+        state: JobState::Running,
+        priority: 0,
+        submitted_by: "test".into(),
+        eta_seconds: None,
+        parent: None,
+        retries: 0,
+        account: None,
+        params: json!({}),
+        times: JobTimes::default(),
+    };
+    let mut s = daemon.shared.lock().unwrap();
+    s.jobs.insert(id, Entry::fixture(info));
 }
 
 /// Job `id` as an observer reads it from the ledger under `dir`, with no

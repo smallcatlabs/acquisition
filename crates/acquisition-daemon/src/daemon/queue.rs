@@ -29,15 +29,14 @@
 //!   record nothing at all. The same residual, for the same reason, is
 //!   every other change a running job's own end makes: a 429's
 //!   requeue (memory waiting with its retry counted, disk running with
-//!   none), a halt's park (memory waiting, disk running) and a parent's
-//!   deferred result (held in memory, not on disk). Each write's failure
-//!   trips the flag, so no new work is taken, though jobs already running
-//!   may also finish or park ahead of disk, and the next lifetime replays
-//!   their rows; the park is pinned
-//!   (`a_job_parked_after_a_failed_queue_write_is_waiting_in_memory_and_running_on_disk`).
+//!   none) and a parent's deferred result (held in memory, not on disk).
+//!   Each write's failure trips the flag, so no new work is taken, though
+//!   jobs already running may also finish ahead of disk, and the next
+//!   lifetime restores their rows as `restore_jobs` says.
 //!   The same teeth apply per transition: a
-//!   `waiting→running` write that fails reverts the job instead of running
-//!   it (a send the queue cannot see must not happen), `cancel` and
+//!   `waiting→running` write that fails reverts the job and hands off
+//!   no send (C225: a send the queue cannot see must not happen,
+//!   `c225_a_row_that_cannot_be_written_running_starts_no_send`), `cancel` and
 //!   `set-priority` report a failed write instead of claiming success (the
 //!   cancel still wins the job's terminal surface in this lifetime, though
 //!   an already-running job may still complete its in-flight send — sends
@@ -68,6 +67,11 @@ pub(super) const FAULT_MARKER: &str = "fault.json";
 /// C134: what the job a panic ran in concludes with in the next lifetime.
 const FAULT_WORDS: &str = "interrupted by a fault in the daemon while it ran (the daemon log has the \
 panic), and not replayed, so whatever broke the daemon is not sent again; resubmit if still wanted";
+
+/// C225: what a job that sends concludes with where a start finds its
+/// row running: its request had started, and a crash is an answer of
+/// nothing.
+const INTERRUPTED_SEND_WORDS: &str = "interrupted: its request had started when the daemon stopped, and GGG may have answered it, so the daemon does not send it again; a new plan asks for whatever is still missing";
 
 /// C50: what a login's profile fetch left open by the last lifetime
 /// concludes with in this one.
@@ -380,10 +384,10 @@ impl Daemon {
     /// it; a parent whose children exist is mid-fan-out (its held result
     /// was not yet written) — re-running it would submit a duplicate child
     /// set, so it is held for its existing children with a synthetic
-    /// result; a job on a route excused from its opening HEAD (C223) would
-    /// send blind, so it fails as interrupted; the rest are re-queued as
-    /// waiting, where the route's opening HEAD reads GGG's current
-    /// counters before the send. Every other
+    /// result; a job that sends (its kind has a route) was running
+    /// only because its request had started, so it fails as interrupted
+    /// and is never sent again (C225); a job that sends nothing runs
+    /// again. Every other
     /// waiting job resumes as it was. An open parent's finished children
     /// come back with it (its summary counts them). Ids continue from the
     /// table's sequence. Other terminal rows stay in the table for
@@ -491,7 +495,7 @@ impl Daemon {
             ));
         }
         let has_children: HashSet<JobId> = entries.iter().filter_map(|e| e.info().parent).collect();
-        let (mut requeued, mut held, mut not_replayed, mut fault, mut lost_login) = (0, 0, 0, 0, 0);
+        let (mut requeued, mut held, mut interrupted, mut fault, mut lost_login) = (0, 0, 0, 0, 0);
         // C210: the ids the account index holds, which an open job's
         // account is judged against; `None` where this daemon keeps no
         // index or cannot read it, and then no job is judged here.
@@ -627,13 +631,11 @@ impl Daemon {
                             Some(failure)
                         }
                     } else if state == JobState::Running {
-                        let excused = self
-                            .keyed_route_for(
-                                &entry.info().kind,
-                                &entry.info().params,
-                                entry.info().account.as_deref(),
-                            )
-                            .is_some_and(|(route, _)| self.choke.excused(&route));
+                        // C225: a kind with a route is running only once
+                        // its own request was handed off.
+                        let sent = self
+                            .route_for(&entry.info().kind, &entry.info().params)
+                            .is_some();
                         if entry.cancel_requested() {
                             Some(Outcome::Cancelled)
                         } else if entry.deferred().is_some() {
@@ -661,23 +663,17 @@ impl Daemon {
                             finish_parents.push(id);
                             every_write_landed &= self.persist(entry);
                             None
-                        } else if excused {
-                            // The replay premise — the route's opening HEAD
-                            // reads the previous lifetime's hits before
-                            // anything sends — does not hold on an excused
-                            // route; a replay would go out against an empty
-                            // limiter.
-                            not_replayed += 1;
+                        } else if sent {
+                            // C225: a crash is an answer of nothing. GGG
+                            // may have answered the request, so the job
+                            // fails and is never sent again.
+                            interrupted += 1;
                             Some(Outcome::failure(
                                 FailureKind::Interrupted,
-                                format!(
-                                    "interrupted by a daemon restart and not replayed: \
-{} sends no HEAD first, so a replay could not learn the previous lifetime's hits first; \
-resubmit if still wanted",
-                                    entry.info().kind
-                                ),
+                                INTERRUPTED_SEND_WORDS,
                             ))
                         } else {
+                            // A job that sends nothing runs again.
                             entry.requeue();
                             requeued += 1;
                             every_write_landed &= self.persist(entry);
@@ -733,7 +729,7 @@ resubmit if still wanted",
         }
         if !restored.is_empty() {
             self.log(&format!(
-                "JOBS: restored {} from {} ({requeued} re-queued from running, {held} parents held mid-fan-out, {not_replayed} not replayed on excused routes, {fault} failed by a fault, {lost_login} lost logins' profile fetches failed, {no_account} failed under an account that is no known id, {unreadable_tree} failed in trees holding an unreadable row, {pruned} old rows pruned); next id {next_id}",
+                "JOBS: restored {} from {} ({requeued} re-queued from running, {held} parents held mid-fan-out, {interrupted} failed with their requests started, {fault} failed by a fault, {lost_login} lost logins' profile fetches failed, {no_account} failed under an account that is no known id, {unreadable_tree} failed in trees holding an unreadable row, {pruned} old rows pruned); next id {next_id}",
                 restored.len(),
                 db.lock().unwrap().path().display()
             ));
@@ -1241,7 +1237,7 @@ resubmit if still wanted",
             // exit began and an insert landing after, is a submit-then-stop
             // ordering, not a lost job: the row is persisted waiting, not
             // picked this lifetime (the drain is for what is past
-            // admission), replayed by the next daemon (C6) and reattached
+            // admission), run by the next daemon (C6) and reattached
             // by its id (C27), as a submit a moment earlier would be, so the
             // client's `Submitted` is true. Closing it would put a lock on
             // the exit every cause reaches. The daemon's own submits are
@@ -1426,21 +1422,11 @@ resubmit if still wanted",
         Ok(())
     }
 
+    /// C25: whether job `id` is no longer wanted ([`dispatch::wanted`]):
+    /// cancelled, ended, or gone from memory with its tree.
     pub(super) fn cancelled(&self, id: JobId) -> bool {
         let s = self.shared.lock().unwrap();
-        s.jobs
-            .get(&id)
-            .map(|e| e.cancel_requested())
-            .unwrap_or(true)
-    }
-
-    /// C25: whether a cancel was asked of job `id` while it ran, the check
-    /// its sends carry to the choke point. Only a cancel turns a send away:
-    /// a job not in the queue (a test driving `execute_inner` directly)
-    /// is still wanted.
-    pub(super) fn cancel_asked(&self, id: JobId) -> bool {
-        let s = self.shared.lock().unwrap();
-        s.jobs.get(&id).is_some_and(|e| e.cancel_requested())
+        !s.jobs.get(&id).is_some_and(dispatch::wanted)
     }
 }
 

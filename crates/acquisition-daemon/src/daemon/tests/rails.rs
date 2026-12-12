@@ -48,14 +48,6 @@ async fn dashboard_errors(door: &mut Door) -> Vec<String> {
     }
 }
 
-/// Job `id` as `Status` reads it.
-async fn status(door: &mut Door, id: JobId) -> JobInfo {
-    match door.request(Request::Status { id }).await {
-        Response::Status { job } => job,
-        other => panic!("job {id}'s status answered {other:?}"),
-    }
-}
-
 /// `AuthCheck` for the sole session, refused: the refusal's kind and
 /// words.
 async fn auth_check_refused(door: &mut Door) -> (ErrorKind, String) {
@@ -67,7 +59,7 @@ async fn auth_check_refused(door: &mut Door) -> (ErrorKind, String) {
 
 /// C25: job `id` parked, as `Status` reads it: waiting, no retry spent.
 async fn assert_waiting(door: &mut Door, id: JobId, what: &str) {
-    let job = status(door, id).await;
+    let job = door.status(id).await;
     assert_eq!(job.state, JobState::Waiting, "{what}: job {id}");
     assert_eq!(job.retries, 0, "{what}: job {id}: a halt spends no retry");
 }
@@ -119,7 +111,7 @@ fn the_ceiling_halts_after_n_sends_and_holds_the_queue() {
         );
         let second = door.submit("fetch", None).await;
         door.settle().await;
-        let job = status(&mut door, second).await;
+        let job = door.status(second).await;
         assert_eq!(
             job.state,
             JobState::Waiting,
@@ -384,53 +376,6 @@ fn a_cloudflare_503_fails_its_job_quoting_no_page_and_halts_nothing() {
         assert_eq!(door.journal_methods(), ["HEAD", "GET"]);
         door.finish().await;
     });
-}
-
-/// C25's cancel arm: a cancel that lands while the job runs, and that a
-/// halt then meets before the job's send, concludes the job cancelled.
-/// It never returns to waiting, where the next daemon would send it. The job's
-/// refresh POST is held on the wire and the job cancelled; once the
-/// runtime is quiet the POST is released, lands and meets the ceiling of
-/// one; the job's GET is refused by the halt, which comes before the
-/// cancel at the choke point, and the job, parked by it, concludes
-/// cancelled, through the protocol and, after the run, on disk.
-#[test]
-fn a_cancel_before_the_halt_parks_the_job_concludes_it_cancelled() {
-    let dir = TestPath::dir();
-    let ids: Mutex<Vec<JobId>> = Mutex::default();
-    let cancelled = &ids;
-    Door::open(
-        Server::Account(("POST", "/token", 0)),
-        Arc::new(ParkingClock::new()),
-        Arc::new(RecordingCredentialStore::default()),
-    )
-    .rails(ceiling(1))
-    .sessions(logged_in_sessions())
-    .jobs_db(JobDb::open(&daemon_db_path(&dir)).unwrap())
-    .run(|mut door| async move {
-        let (arrived, release) = door.held();
-        let id = door.submit("profile", Some(TEST_ID)).await;
-        cancelled.lock().unwrap().push(id);
-        tokio::time::timeout(HANG, arrived)
-            .await
-            .expect("the job's refresh reached the server")
-            .unwrap();
-        match door.request(Request::Cancel { id }).await {
-            Response::Ack { .. } => {}
-            other => panic!("the cancel of job {id} answered {other:?}"),
-        }
-        door.quiet().await;
-        release.send(()).unwrap();
-        let (job, outcome) = door.await_terminal(id).await;
-        assert_eq!(job.state, JobState::Cancelled, "{outcome:?}");
-        let wire = door.sent();
-        assert_eq!(wire, [sent("test-user", "POST")]);
-        assert_eq!(door.journal_methods(), wire_methods_of(&wire));
-        door.finish().await;
-    });
-    let id = ids.into_inner().unwrap()[0];
-    let row = on_disk(&dir, id).expect("the row");
-    assert_eq!(row.job.state, "cancelled", "on disk");
 }
 
 /// C218: under a live run's ceiling, a daemon sends nothing after its

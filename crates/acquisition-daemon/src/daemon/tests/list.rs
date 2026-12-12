@@ -65,7 +65,7 @@ async fn learned_daemon() -> Arc<Daemon> {
                 &format!("{base}/fetch"),
                 None,
                 daemon.choke.now(),
-                ALWAYS_WANTED,
+                ALWAYS,
             )
             .await
             .unwrap();

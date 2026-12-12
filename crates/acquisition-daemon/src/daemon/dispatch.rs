@@ -18,9 +18,10 @@ use super::*;
 pub(super) enum Exec {
     Done(Outcome),
     RateLimited(String),
-    /// C25: a halt turned the job away after the pick; nothing of it
-    /// reached GGG. It returns to waiting with no retry spent.
-    Parked(String),
+    /// C25: the job was turned away before its send, for this cause (a
+    /// halt, the exit, another job's turn); nothing of it reached GGG.
+    /// It is waiting, as it was, with no retry spent (C225).
+    TurnedAway(String),
 }
 
 tokio::task_local! {
@@ -33,8 +34,8 @@ tokio::task_local! {
     /// under it; the one thread a job hands work to, a landing's blocking
     /// thread, runs under it too (`spawn_landing`, C148). The HTTP library's half is not: hyper-util spawns the
     /// connection tasks that read and parse GGG's bytes, and a panic in
-    /// one of them writes no marker, so its job is replayed on the next
-    /// start (one send for each start a client causes).
+    /// one of them writes no marker: its job, running with its request
+    /// out, fails at the next start as any cut send does (C225).
     pub(super) static RUNNING_JOB: JobId;
 }
 
@@ -93,6 +94,92 @@ fn unreadable_held_result(pid: JobId, tally: Children) -> Outcome {
     }
 }
 
+/// C25: whether a job is still wanted: open, and no cancel asked of it.
+/// A cancel ends a waiting job at once and flags a running one, so this
+/// is the one question a job's turn and a refresh's two checks ask.
+pub(super) fn wanted(entry: &Entry) -> bool {
+    !entry.info().state.is_terminal() && !entry.cancel_requested()
+}
+
+/// C225 — a job's turn at the choke point's step: the daemon's lock held
+/// through the step, so a cancel, a change of priority and the row's
+/// write are one lock's. Entered, it turns away a job no longer wanted
+/// and a waiting job that another waiting job of its lane is ahead of
+/// (rule 5: a lane takes its waiting job of the highest priority; the
+/// dispatcher then picks that one). Asked to begin, it writes the row
+/// running ([`Daemon::begin_in`]); the job's event is emitted once the
+/// locks are released.
+pub(super) struct JobTurn<'a> {
+    pub(super) daemon: &'a Daemon,
+    pub(super) id: JobId,
+}
+
+impl Turn for JobTurn<'_> {
+    fn enter(&self) -> Result<Box<dyn Entered + '_>, SendError> {
+        let (daemon, id) = (self.daemon, self.id);
+        let shared = daemon.shared.lock().unwrap();
+        let Some(me) = shared.jobs.get(&id).filter(|e| wanted(e)) else {
+            return Err(SendError::Cancelled);
+        };
+        if me.info().state == JobState::Waiting {
+            let lane = daemon.serial_key(me);
+            let ahead = shared
+                .queue_order()
+                .into_iter()
+                .take_while(|&q| q != id)
+                .find(|q| {
+                    shared
+                        .jobs
+                        .get(q)
+                        .is_some_and(|e| daemon.serial_key(e) == lane)
+                });
+            if let Some(ahead) = ahead {
+                return Err(SendError::Halted(format!(
+                    "job {ahead} is ahead of it on its rate limit"
+                )));
+            }
+        }
+        Ok(Box::new(JobEntered {
+            daemon,
+            id,
+            shared: Some(shared),
+            began: None,
+        }))
+    }
+}
+
+struct JobEntered<'a> {
+    daemon: &'a Daemon,
+    id: JobId,
+    /// `None` only as the turn is dropped.
+    shared: Option<std::sync::MutexGuard<'a, Shared>>,
+    began: Option<JobInfo>,
+}
+
+impl Entered for JobEntered<'_> {
+    fn begin(&mut self) -> bool {
+        let Some(shared) = self.shared.as_mut() else {
+            return false;
+        };
+        match self.daemon.begin_in(shared, self.id) {
+            Some(began) => {
+                self.began = began;
+                true
+            }
+            None => false,
+        }
+    }
+}
+
+impl Drop for JobEntered<'_> {
+    fn drop(&mut self) {
+        drop(self.shared.take());
+        if let Some(info) = self.began.take() {
+            self.daemon.emit(info);
+        }
+    }
+}
+
 impl Daemon {
     // ---- dispatcher -----------------------------------------------------
 
@@ -113,7 +200,7 @@ impl Daemon {
     pub(super) fn pick_runnable(&self) -> Vec<JobId> {
         // C133: an exiting daemon starts nothing, of any kind, and a job
         // its halt turned away is not picked again at once (the drain
-        // would spin, a queue write per pass). The queue is the next
+        // would spin). The queue is the next
         // daemon's. Asked before the lock: the exit wakes the dispatcher,
         // and a wake must not park a worker behind a keyring prompt
         // holding `shared`.
@@ -169,12 +256,18 @@ impl Daemon {
         self.work.notify_one();
     }
 
+    /// One picked job's run. C225: a job that sends is waiting until its
+    /// own request is handed off, so nothing here writes its row or waits
+    /// for its lane: its token, its lane, the spacing, a closure and its
+    /// route's opening HEAD are the choke point's one wait, and its turn
+    /// ([`JobTurn`]) writes the row running inside the step that starts
+    /// the send. A job that never sends is running from here.
     async fn process(self: &Arc<Self>, id: JobId) {
         let ready = self.choke.now();
-        let (route, account, kind) = {
+        let (route, account, kind, params) = {
             let s = self.shared.lock().unwrap();
             match s.jobs.get(&id) {
-                Some(e) => (
+                Some(e) if e.info().state == JobState::Waiting => (
                     self.keyed_route_for(
                         &e.info().kind,
                         &e.info().params,
@@ -182,91 +275,20 @@ impl Daemon {
                     ),
                     e.info().account.clone(),
                     e.info().kind.clone(),
+                    e.info().params.clone(),
                 ),
-                None => return,
+                _ => return,
             }
         };
-
-        // A halted daemon (C25) sends nothing — no pacing wait, no
-        // start. The job stays waiting (the dispatcher will not pick it
-        // again in this lifetime); its key is given back. `whoami`
-        // (`may_send`) is held the same way. Whether its first send is
-        // its route's opening HEAD is the choke point's step's (C223).
-        if self.rails().halted().is_some() && Self::may_send(route.is_some(), &kind) {
+        if Self::may_send(route.is_some(), &kind) {
+            // A halted daemon (C25) sends nothing, and the pick passes
+            // the job over for the lifetime.
+            if self.rails().halted().is_some() {
+                return;
+            }
+        } else if !self.begin(id) {
             return;
         }
-
-        // Dispatcher pacing remains while the job is still `waiting`, in
-        // short slices so cancellation and reprioritization stay responsive.
-        // This is only a scheduling hint: after authentication, the choke
-        // point's step decides (C222).
-        if let Some((route, _)) = &route {
-            loop {
-                // C133 with C25: the exit, or a halt, turns a job held here
-                // away. It is still waiting, in memory and on disk, and no
-                // retry is spent; returning gives its key back, so the
-                // drain does not wait out the limiter's hold for it.
-                if self.exit.begun() {
-                    self.log(&format!(
-                        "job {id} ({kind}): turned away before its send by the exit; still waiting, no retry spent"
-                    ));
-                    return;
-                }
-                if let Some(cause) = self.rails().halted() {
-                    self.log(&format!(
-                        "job {id} ({kind}): turned away before its send by a halt; still waiting, no retry spent: {cause}"
-                    ));
-                    return;
-                }
-                let step = {
-                    let s = self.shared.lock().unwrap();
-                    let Some(me) = s.jobs.get(&id) else { return };
-                    if me.info().state != JobState::Waiting {
-                        return; // cancelled out from under us
-                    }
-                    // A higher-priority job on the same key may have arrived;
-                    // give the key back so the dispatcher picks it instead.
-                    let my_key = self.serial_key(me);
-                    let outranked = s
-                        .queue_order()
-                        .into_iter()
-                        .take_while(|&q| q != id)
-                        .any(|q| s.jobs.get(&q).is_some_and(|e| self.serial_key(e) == my_key));
-                    if outranked {
-                        return;
-                    }
-                    self.choke.check(route)
-                };
-                match step {
-                    Ok(()) => break,
-                    Err(d) => self.choke.sleep(d.min(Duration::from_secs(1))).await,
-                }
-            }
-        }
-
-        let job = {
-            let mut s = self.shared.lock().unwrap();
-            let Some(entry) = s.jobs.get_mut(&id) else {
-                return;
-            };
-            if entry.info().state != JobState::Waiting {
-                return;
-            }
-            let first_start = entry.info().times.started_at;
-            entry.start(self.unix_now());
-            if !self.persist(entry) {
-                // Disk still says waiting: after a restart this run would
-                // be invisible (a job on a route that sends no HEAD first
-                // would replay blind). A send
-                // the queue cannot see must not happen — revert, don't run,
-                // and keep no start that did not happen (C165).
-                entry.revert_start(first_start);
-                return;
-            }
-            (entry.info().clone(), entry.info().params.clone())
-        };
-        let (info, params) = job;
-        self.emit(info);
 
         let route = route.map(|(route, _)| route);
         let outcome = match self
@@ -310,41 +332,77 @@ impl Daemon {
                     ),
                 }
             }
-            // C25: turned away by a halt after the pick. Back to waiting,
-            // persisted, no retry spent; the key is given back on return,
-            // and the pick passes it over for the lifetime. A cancel that
-            // landed while it ran is honoured here, under the lock `cancel`
-            // takes: the job concludes cancelled instead.
-            Exec::Parked(cause) => {
-                let parked = {
-                    let mut s = self.shared.lock().unwrap();
-                    let Some(entry) = s.jobs.get_mut(&id) else {
-                        return;
-                    };
-                    if entry.cancel_requested() {
-                        None
-                    } else {
-                        entry.park();
-                        self.persist(entry);
-                        Some(entry.info().clone())
-                    }
-                };
-                match parked {
-                    Some(info) => {
-                        self.log(&format!(
-                            "job {id} ({kind}): turned away by a halt, back to waiting with no retry spent: {cause}"
-                        ));
-                        self.emit(info);
-                        return;
-                    }
-                    None => Outcome::Cancelled,
-                }
+            // C25: turned away before its send. Its row was never written
+            // running, so there is nothing to undo: it is waiting, in
+            // memory and on disk, with no retry spent, and its key is
+            // given back on return.
+            Exec::TurnedAway(cause) => {
+                self.log(&format!(
+                    "job {id} ({kind}): turned away before its send, still waiting with no retry spent: {cause}"
+                ));
+                return;
             }
         };
+        // A cancel ends a waiting job at once (`cancel`), and what its
+        // task then returns is no second ending.
+        if !self.is_open(id) {
+            return;
+        }
         if let Outcome::Failure { error, .. } = &outcome {
             self.note_error(&format!("job {id} ({kind}): {error}"));
         }
         self.conclude(id, outcome);
+    }
+
+    /// C225 — the one place a job's row is written running: `id` started,
+    /// its row written, under `shared`. `None` where the row could not be
+    /// written: memory is as it was (C165, no start that did not happen),
+    /// and the queue's failure is sticky (C6). `Some(None)` for a job
+    /// already running, or gone.
+    fn begin_in(&self, s: &mut Shared, id: JobId) -> Option<Option<JobInfo>> {
+        let Some(entry) = s.jobs.get_mut(&id) else {
+            return Some(None);
+        };
+        if entry.info().state != JobState::Waiting {
+            return Some(None);
+        }
+        let first_start = entry.info().times.started_at;
+        entry.start(self.unix_now());
+        if !self.persist(entry) {
+            entry.revert_start(first_start);
+            return None;
+        }
+        Some(Some(entry.info().clone()))
+    }
+
+    /// [`Self::begin_in`] for a job that starts with no send of its own:
+    /// a kind that never sends, at its pick, and `whoami` once it holds
+    /// its token. `false`: it did not start, and does not run.
+    pub(super) fn begin(&self, id: JobId) -> bool {
+        let began = {
+            let mut s = self.shared.lock().unwrap();
+            if !s.jobs.get(&id).is_some_and(wanted) {
+                return false;
+            }
+            self.begin_in(&mut s, id)
+        };
+        match began {
+            Some(info) => {
+                info.into_iter().for_each(|info| self.emit(info));
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Whether job `id` is open, so still its own task's to conclude: a
+    /// cancel asked of it while it ran included (the one ending
+    /// arbitrates that, [`Self::end`]).
+    fn is_open(&self, id: JobId) -> bool {
+        let s = self.shared.lock().unwrap();
+        s.jobs
+            .get(&id)
+            .is_some_and(|e| !e.info().state.is_terminal())
     }
 
     /// A finished job's landing. A job that spawned children holds its
@@ -600,7 +658,7 @@ impl Daemon {
             Ok(outcome) => Exec::Done(outcome),
             Err(ApiError::RateLimited(evidence)) => Exec::RateLimited(evidence),
             Err(ApiError::Other(kind, error)) => Exec::Done(Outcome::failure(kind, error)),
-            Err(ApiError::Halted(cause)) => Exec::Parked(cause),
+            Err(ApiError::Halted(cause)) => Exec::TurnedAway(cause),
             // C25: cancelled while it waited at the choke point; nothing
             // of it was sent.
             Err(ApiError::Cancelled) => Exec::Done(Outcome::Cancelled),

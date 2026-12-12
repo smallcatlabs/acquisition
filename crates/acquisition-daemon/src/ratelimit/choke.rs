@@ -46,7 +46,9 @@
 
 use super::session::{Destinations, SiteSession};
 use super::*;
-use crate::ladder::{ASK_AGAIN, Admit, Heard, Hold, Ladder, Ticket};
+#[cfg(test)]
+use crate::ladder::ASK_AGAIN;
+use crate::ladder::{Admit, Heard, Hold, Ladder, Ticket};
 use crate::provider::Provider;
 
 // The seam's types are this file's alone in a production build, and the one
@@ -79,17 +81,60 @@ pub trait Bearer: Send + Sync {
 
 const STALE_BEARER: &str = "the bearer this send was to carry was rejected before the send started";
 
-/// C25: whether the send is still wanted, asked before each try at the
-/// choke point's step (`ChokePoint::start`). A job's check is "not cancelled";
-/// a refresh's is its flight owner's alone (the owner's job is not
-/// cancelled, or the owner is no job), and a waiter on a flight called
-/// off that way asks again, as the owner of a fresh one if it still
-/// wants the token. `false` turns the send away with nothing sent (`SendError::Cancelled`);
-/// a send already started is never called back.
-pub type Wanted<'a> = &'a (dyn Fn() -> bool + Sync);
+/// C225 — a send's turn, entered at each try at the choke point's step
+/// (`ChokePoint::start`), after the bearer's token is read and before the
+/// limiter's lock. An `Err` turns the send away with nothing sent: no
+/// longer wanted (C25, `SendError::Cancelled`), or not now
+/// (`SendError::Halted`). What it returns is held through the step and
+/// dropped after it, so whoever owns the send can make its own state and
+/// the step one: a job's turn holds the daemon's lock (taken before the
+/// limiter's, the order every path takes), and writes the job's row
+/// running when the step asks it to begin.
+///
+/// A predicate is a turn that only asks whether the send is wanted: a
+/// login's, and a refresh's, which is its flight owner's alone (a waiter
+/// on a flight called off asks again, as the owner of a fresh one if it
+/// still wants the token).
+pub trait Turn: Sync {
+    fn enter(&self) -> Result<Box<dyn Entered + '_>, SendError>;
+}
 
-/// The check of a send nobody can cancel: the choke point's own tests.
-pub const ALWAYS_WANTED: Wanted<'static> = &|| true;
+/// A turn entered ([`Turn::enter`]), held through one try at the step.
+pub trait Entered {
+    /// Asked inside the step, under the limiter's lock, once the lane, the
+    /// spacing, the count and the closures all admit the send's own
+    /// request, after the closures' file is written (C217) and before the
+    /// handoff, whose instant is read after this returns: the spacing
+    /// counts from the request's leaving (C222). Never asked for a route's
+    /// opening HEAD, which is its lane's (C223). `false`: the start could
+    /// not be recorded, and the step hands nothing off.
+    fn begin(&mut self) -> bool;
+}
+
+/// The turn of a send that has no state to record.
+struct Unrecorded;
+
+impl Entered for Unrecorded {
+    fn begin(&mut self) -> bool {
+        true
+    }
+}
+
+impl<F: Fn() -> bool + Sync> Turn for F {
+    fn enter(&self) -> Result<Box<dyn Entered + '_>, SendError> {
+        if self() {
+            Ok(Box::new(Unrecorded))
+        } else {
+            Err(SendError::Cancelled)
+        }
+    }
+}
+
+/// The turn of a send nobody can cancel: the choke point's own tests.
+pub const ALWAYS: &dyn Turn = &|| true;
+
+/// Why a send whose start could not be recorded was turned away (C225).
+const UNRECORDED: &str = "its start could not be recorded, so nothing was sent";
 
 const CANCELLED: &str = "cancelled before it was sent";
 
@@ -101,13 +146,15 @@ pub enum SendError {
     /// The send landed no answer, or its request could not be made (a
     /// bearer that is no header value, before its step: nothing sent).
     Transport(String),
-    /// Refused at the step by the live-test rails (their ceiling) or by
-    /// the exit; nothing was sent.
+    /// Turned away at the step, not now and for this cause: the live-test
+    /// rails (their ceiling), the exit, a turn that is another's first, or
+    /// a start that could not be recorded (C225). Nothing was sent, and
+    /// what asked is as it was.
     Halted(String),
     /// Refused before any wait: the send was to carry a bearer to a URL
     /// off the provider's API origin (C128). Nothing was sent.
     OffOrigin(String),
-    /// C25: the send was no longer wanted before its step (its job was
+    /// C25: the send was no longer wanted at its turn (its job was
     /// cancelled while it waited); nothing was sent.
     Cancelled,
 }
@@ -520,12 +567,13 @@ impl ChokePoint {
     }
 
     /// Ask whether `route` may send now, or learn how long to wait: its
-    /// lane's count and the spacing (C222), and the closures over it. This
-    /// is a pacing hint for the cancellation-aware dispatcher; the step of
-    /// `ChokePoint::start` decides.
+    /// lane's count and the spacing (C222), and the closures over it: a
+    /// test's reading of what the step of `ChokePoint::start` would say,
+    /// and no production path's.
     ///
     /// C216: a closure over the route is a wait here, for its remainder
     /// on the wall clock, so a send parked in admission waits it out too.
+    #[cfg(test)]
     pub fn check(&self, route: &str) -> Result<(), Duration> {
         let wait = self.limiter.lock().unwrap().wait_for(route, self.now());
         // A trial out says no time: the send asks again.
@@ -583,18 +631,21 @@ impl ChokePoint {
     }
 
     /// C222 — a send's start, the one way a request reaches the transport.
-    /// Each try reads first, with no lock held, whatever may take `shared`,
-    /// block or fail: whether the send is still `wanted` (C25), the
-    /// bearer's token (C87), read afresh each try, and the request
-    /// `prepare` makes, authorized. Then one step under the limiter's
-    /// lock: the rails' halt; [`Limiter::admit`] (its lane busy,
-    /// its count's or the spacing's wait, or go); the ladder's admission
-    /// (C216), which may write a trial out; and on go the handoff
-    /// ([`Limiter::hand_off`]), its instant read after the ladder's write,
-    /// as the route's opening HEAD where a GET's route is due one
-    /// ([`Limiter::head_due`], C223), uncounted (N24), the request's method
-    /// then HEAD; a POST is never one. Nothing after the step can fail before the transport is
-    /// called, so no send the step admitted is withdrawn. A busy lane waits
+    /// Each try reads first, with no lock held, what may block or fail:
+    /// the bearer's token (C87), read afresh each try, and the request
+    /// `prepare` makes, authorized. Then its `turn` is entered (C225),
+    /// which may take the daemon's lock and says whether the send is
+    /// still wanted (C25) and whether it is its turn. Then one step under
+    /// the limiter's lock: the rails' halt; [`Limiter::admit`] (its lane
+    /// busy, its count's or the spacing's wait, or go); the ladder's
+    /// admission (C216), which may write a trial out; the turn's
+    /// [`Entered::begin`] for the send's own request, which writes a
+    /// job's row running; and on go the handoff ([`Limiter::hand_off`]),
+    /// its instant read after those writes, as the route's opening HEAD
+    /// where a GET's route is due one ([`Limiter::head_due`], C223),
+    /// uncounted (N24), the request's method then HEAD; a POST is never
+    /// one. Nothing after the handoff can fail before the transport is
+    /// called, so no send the step handed off is withdrawn. A busy lane waits
     /// for a report or an end, its wake enabled before the step; a wait
     /// sleeps on the clock, at most [`HALT_POLL`] at a time.
     ///
@@ -604,14 +655,11 @@ impl ChokePoint {
         &'a self,
         route: &'a str,
         since: Instant,
-        wanted: Wanted<'_>,
+        turn: &dyn Turn,
         bearer: Option<&'a dyn Bearer>,
         prepare: &impl Fn() -> Prepared,
     ) -> Result<(Started<'a>, Prepared), SendError> {
         loop {
-            if !wanted() {
-                return Err(SendError::Cancelled);
-            }
             let freed = self.freed.notified();
             let mut freed = std::pin::pin!(freed);
             freed.as_mut().enable();
@@ -626,6 +674,7 @@ impl ChokePoint {
                     .map_err(SendError::Transport)?;
             }
             let step = {
+                let mut entered = turn.enter()?;
                 let mut limiter = self.limiter.lock().unwrap();
                 if let Some(cause) = self.rails.halted() {
                     return Err(SendError::Halted(cause));
@@ -636,12 +685,16 @@ impl ChokePoint {
                     Admission::Go => match self.ladder.admit(route) {
                         Admit::Wait(wait) => Step::Wait(wait),
                         Admit::Go(ticket) => {
-                            let at = self.now();
                             let head =
                                 request.method == http::Method::GET && limiter.head_due(route);
                             if head {
                                 request.method = http::Method::HEAD;
+                            } else if !entered.begin() {
+                                // C225: no handoff. The ticket drops here,
+                                // a trial's as an answer of nothing (C217).
+                                return Err(SendError::Halted(UNRECORDED.to_string()));
                             }
+                            let at = self.now();
                             Step::Go(Started {
                                 choke: self,
                                 id: limiter.hand_off(route, !head, at),
@@ -757,12 +810,12 @@ impl ChokePoint {
         url: &str,
         bearer: Option<&dyn Bearer>,
         since: Instant,
-        wanted: Wanted<'_>,
+        turn: &dyn Turn,
         prepare: impl Fn() -> Prepared,
     ) -> Result<CompletedResponse, SendError> {
         let mut since = since;
         loop {
-            let (started, request) = self.start(route, since, wanted, bearer, &prepare).await?;
+            let (started, request) = self.start(route, since, turn, bearer, &prepare).await?;
             let head = started.head;
             let result = self.carry(&started, request).await;
             let answer = self.finish_send(started, method, url, result).await;
@@ -802,13 +855,13 @@ impl ChokePoint {
         url: &str,
         bearer: Option<&dyn Bearer>,
         since: Instant,
-        wanted: Wanted<'_>,
+        turn: &dyn Turn,
     ) -> Result<CompletedResponse, SendError> {
         if bearer.is_some() {
             self.admit_bearer_url(url).map_err(SendError::OffOrigin)?;
         }
         let prepare = || Prepared::new(http::Method::GET, url, crate::provider::USER_AGENT);
-        let (started, request) = self.start(route, since, wanted, bearer, &prepare).await?;
+        let (started, request) = self.start(route, since, turn, bearer, &prepare).await?;
         let result = self.carry(&started, request).await;
         self.finish_send(started, "GET", url, result).await
     }
@@ -1063,7 +1116,7 @@ impl ChokePoint {
         url: &str,
         params: &[(&str, &str)],
         since: Instant,
-        wanted: Wanted<'_>,
+        turn: &dyn Turn,
     ) -> Result<CompletedResponse, SendError> {
         let prepare = || {
             let mut request = Prepared::new(http::Method::POST, url, crate::provider::USER_AGENT);
@@ -1075,12 +1128,12 @@ impl ChokePoint {
             );
             request
         };
-        self.exchange(route, "POST", url, None, since, wanted, prepare)
+        self.exchange(route, "POST", url, None, since, turn, prepare)
             .await
     }
 
-    /// Bearer-authenticated GET. The dispatcher may pre-wait while the job
-    /// is cancellable; the step decides (`ChokePoint::start`). The token is
+    /// Bearer-authenticated GET. Its turn is entered at each try of the
+    /// step, which decides (`ChokePoint::start`). The token is
     /// read from `bearer` before each try at the step, and a 401 is told
     /// to it before the send ends (C87).
     pub async fn get_bearer(
@@ -1089,11 +1142,11 @@ impl ChokePoint {
         url: &str,
         bearer: &dyn Bearer,
         since: Instant,
-        wanted: Wanted<'_>,
+        turn: &dyn Turn,
     ) -> Result<CompletedResponse, SendError> {
         self.admit_bearer_url(url).map_err(SendError::OffOrigin)?;
         let prepare = || Prepared::new(http::Method::GET, url, crate::provider::USER_AGENT);
-        self.exchange(route, "GET", url, Some(bearer), since, wanted, prepare)
+        self.exchange(route, "GET", url, Some(bearer), since, turn, prepare)
             .await
     }
 
@@ -1104,10 +1157,10 @@ impl ChokePoint {
         route: &str,
         url: &str,
         since: Instant,
-        wanted: Wanted<'_>,
+        turn: &dyn Turn,
     ) -> Result<CompletedResponse, SendError> {
         let prepare = || Prepared::new(http::Method::GET, url, crate::provider::USER_AGENT);
-        self.exchange(route, "GET", url, None, since, wanted, prepare)
+        self.exchange(route, "GET", url, None, since, turn, prepare)
             .await
     }
 }

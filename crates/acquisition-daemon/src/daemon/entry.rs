@@ -4,7 +4,7 @@
 //! another module reads a job through [`Entry::info`] and the readers
 //! beside it, and its outcome through [`Daemon::result_of`] alone, the
 //! one reader; changes an open job only by a named transition (a start, a
-//! re-queue, a park, a priority, a cancel request, a held result), and
+//! re-queue, a priority, a cancel request, a held result), and
 //! can make one terminal only by calling [`Daemon::end`], which carries
 //! every duty an ending has. Adding a site that sets a terminal state or
 //! an outcome by hand fails to build.
@@ -141,13 +141,8 @@ impl Entry {
         self.info.state = JobState::Waiting;
     }
 
-    /// C25: turned away by a halt after the pick: back to waiting, no
-    /// retry spent.
-    pub(super) fn park(&mut self) {
-        self.info.state = JobState::Waiting;
-    }
-
-    /// C6: a job a restart found running, re-queued to run again.
+    /// C6: a job that sends nothing, found running at a start, re-queued
+    /// to run again (C225).
     pub(super) fn requeue(&mut self) {
         self.info.state = JobState::Waiting;
     }

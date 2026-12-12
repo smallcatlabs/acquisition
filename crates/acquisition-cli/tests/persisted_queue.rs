@@ -8,7 +8,8 @@
 //! writer): two waiting rows (one a child), one recorded running, one
 //! done that must not appear.
 //! And C6's retention beside it: a result a previous daemon left is
-//! served to `result --wait` as to `result`.
+//! served to `result --wait` as to `result`. And C225's words: a job a
+//! start finds mid-send reads failed, saying why it is not sent again.
 
 use acquisition_store::jobs::{JobDb, JobRow, daemon_db_path};
 use serde_json::json;
@@ -126,4 +127,47 @@ fn result_wait_serves_a_previous_daemons_result() {
     let waited = acq(&base, &["result", &id.to_string(), "--wait", "--json"]);
     assert!(waited.status.success(), "{}", text(&waited));
     assert_eq!(sole_json(&waited), sole_json(&plain));
+}
+
+/// C225 as a person reads it: a daemon that starts over a ledger whose
+/// row is running, a job that sends, fails it, and its result says that
+/// its request had started, that the daemon does not send it again, and
+/// the way on. The rule itself is the daemon's
+/// (`c225_a_restore_fails_a_running_send_and_finishes_a_parent_whose_children_are_done`);
+/// here, the words.
+#[test]
+fn c225_a_job_found_mid_send_at_a_start_says_why_it_is_not_sent_again() {
+    let scratch = harness::scratch("c225");
+    let base = scratch.0.clone();
+    let dir = base.join("store").join("mock");
+    let db = JobDb::open(&daemon_db_path(&dir)).unwrap();
+    // A kind that needs no account, so no login stands between the
+    // start and the rule.
+    db.upsert(&JobRow {
+        kind: "leagues".into(),
+        account: None,
+        params: json!({}),
+        started_at: Some(1_700_000_001),
+        ..row(1, "running", None, 1_700_000_030)
+    })
+    .unwrap();
+    db.checkpoint().unwrap();
+    drop(db);
+
+    let (_daemon, _) = start_daemon(&base);
+    let mut t = Transcript::new(&base);
+    let out = t.run(
+        &["result", "1"],
+        &[
+            "its request had started when the daemon stopped",
+            "GGG may have answered it, so the daemon does not send it again",
+            "a new plan asks for whatever is still missing",
+        ],
+    );
+    assert!(!out.status.success(), "a failed job's result: {out:?}");
+    golden(
+        file!(),
+        "a_job_found_mid_send_at_a_start_says_why_it_is_not_sent_again",
+        &t,
+    );
 }

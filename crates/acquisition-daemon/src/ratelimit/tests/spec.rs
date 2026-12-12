@@ -2114,7 +2114,7 @@ async fn full_200_with_truncated_body_is_network_after_observing_policy() {
         );
 
         choke.opened(route);
-        let result = choke.get(route, &url, choke.now(), ALWAYS_WANTED).await;
+        let result = choke.get(route, &url, choke.now(), ALWAYS).await;
         assert!(matches!(result, Err(SendError::Transport(_))));
         assert_eq!(
             choke.endpoint_state(route),
@@ -2156,10 +2156,7 @@ async fn the_ceiling_halts_the_next_send_before_its_start() {
     // Excused from its opening HEAD, so the ceiling's one send is a GET.
     choke.declare_excused(route);
 
-    let landed = choke
-        .get(route, &url, choke.now(), ALWAYS_WANTED)
-        .await
-        .unwrap();
+    let landed = choke.get(route, &url, choke.now(), ALWAYS).await.unwrap();
     assert_eq!(landed.status.as_u16(), 200);
     assert_eq!(*seen.lock().unwrap(), ["GET /test"]);
     assert!(rails.halted().unwrap().contains("ceiling: 1 of 1"));
@@ -2168,7 +2165,7 @@ async fn the_ceiling_halts_the_next_send_before_its_start() {
     // so a `Halted` result proves nothing was attempted.
     let unreachable = "http://127.0.0.1:9/never";
     let refused = choke
-        .get(route, unreachable, choke.now(), ALWAYS_WANTED)
+        .get(route, unreachable, choke.now(), ALWAYS)
         .await
         .err()
         .expect("halted");
@@ -2177,7 +2174,7 @@ async fn the_ceiling_halts_the_next_send_before_its_start() {
     // and a HEAD never handed off opens nothing.
     let unopened = "unopened-route";
     let head = choke
-        .get(unopened, unreachable, choke.now(), ALWAYS_WANTED)
+        .get(unopened, unreachable, choke.now(), ALWAYS)
         .await
         .err()
         .expect("halted");
@@ -2189,7 +2186,7 @@ async fn the_ceiling_halts_the_next_send_before_its_start() {
             unreachable,
             &[("a", "b")],
             choke.now(),
-            ALWAYS_WANTED,
+            ALWAYS,
         )
         .await
         .err()
@@ -2230,7 +2227,7 @@ async fn a_send_spaced_behind_another_lanes_send_does_not_go_after_its_block() {
     // Lane a's route is unopened: its send is its opening HEAD (C223).
     let head = tokio::spawn(async move {
         head_choke
-            .get("lane-a", &head_url, head_choke.now(), ALWAYS_WANTED)
+            .get("lane-a", &head_url, head_choke.now(), ALWAYS)
             .await
     });
     head_arrived.await.unwrap();
@@ -2241,7 +2238,7 @@ async fn a_send_spaced_behind_another_lanes_send_does_not_go_after_its_block() {
         Err(SPACING),
         "the GET waits the spacing alone"
     );
-    let mut get = std::pin::pin!(choke.get("lane-b", &get_url, choke.now(), ALWAYS_WANTED));
+    let mut get = std::pin::pin!(choke.get("lane-b", &get_url, choke.now(), ALWAYS));
     macro_rules! poll_once {
         () => {
             std::future::poll_fn(|cx| std::task::Poll::Ready(get.as_mut().poll(cx))).await
@@ -2319,7 +2316,7 @@ async fn a_send_its_lane_held_is_refused_after_the_ceiling_is_met() {
     let head_url = at("/probe");
     let head = tokio::spawn(async move {
         head_choke
-            .get("parked", &head_url, head_choke.now(), ALWAYS_WANTED)
+            .get("parked", &head_url, head_choke.now(), ALWAYS)
             .await
     });
     head_arrived.await.unwrap();
@@ -2328,7 +2325,7 @@ async fn a_send_its_lane_held_is_refused_after_the_ceiling_is_met() {
     // waits for the lane to free, no clock sleep, so nothing counts it
     // and no sleep is owed for it to arrive.
     let get_url = at("/data");
-    let mut get = std::pin::pin!(choke.get("parked", &get_url, choke.now(), ALWAYS_WANTED));
+    let mut get = std::pin::pin!(choke.get("parked", &get_url, choke.now(), ALWAYS));
     let first = std::future::poll_fn(|cx| std::task::Poll::Ready(get.as_mut().poll(cx))).await;
     assert!(first.is_pending(), "the GET must wait for the HEAD's lane");
 
@@ -2455,7 +2452,7 @@ async fn headerless_503_on_an_established_policy_paces_as_if_counted() {
     assert!(choke.check(route).is_ok());
 
     let completed = choke
-        .get(route, &url, choke.now(), ALWAYS_WANTED)
+        .get(route, &url, choke.now(), ALWAYS)
         .await
         .expect("landed");
     assert_eq!(completed.status.as_u16(), 503);
@@ -2497,7 +2494,7 @@ async fn transport_failure_on_an_established_policy_paces_as_if_counted() {
     assert!(choke.check(route).is_ok());
 
     let refused = choke
-        .get(route, "http://127.0.0.1:9/lost", choke.now(), ALWAYS_WANTED)
+        .get(route, "http://127.0.0.1:9/lost", choke.now(), ALWAYS)
         .await
         .err()
         .expect("transport failure");
@@ -2518,12 +2515,7 @@ async fn transport_failure_on_an_established_policy_paces_as_if_counted() {
     let head_choke = parked_choke();
     let failed = driven(
         &head_choke,
-        head_choke.get(
-            route,
-            "http://127.0.0.1:9/lost",
-            head_choke.now(),
-            ALWAYS_WANTED,
-        ),
+        head_choke.get(route, "http://127.0.0.1:9/lost", head_choke.now(), ALWAYS),
     )
     .await
     .err()
@@ -2654,7 +2646,7 @@ async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words
     // The GET row.
     establish_one_of_two(&choke, "c161-get", "c161-get-policy");
     let refused = choke
-        .get_bearer("c161-get", &url, &Unwritable, choke.now(), ALWAYS_WANTED)
+        .get_bearer("c161-get", &url, &Unwritable, choke.now(), ALWAYS)
         .await
         .err()
         .expect("a transport failure");
@@ -2672,7 +2664,7 @@ async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words
     // route's opening HEAD (C223). It fails the same way, before its
     // step, so it was never handed off and opens nothing.
     let refused = choke
-        .get_bearer("c161-head", &url, &Unwritable, choke.now(), ALWAYS_WANTED)
+        .get_bearer("c161-head", &url, &Unwritable, choke.now(), ALWAYS)
         .await
         .err()
         .expect("a transport failure");
@@ -2706,7 +2698,7 @@ async fn a_bearer_that_is_no_header_value_fails_at_the_send_in_the_daemons_words
             &url,
             &CountingBearer(Default::default()),
             choke.now(),
-            ALWAYS_WANTED,
+            ALWAYS,
         ),
     )
     .await;
@@ -2825,23 +2817,23 @@ async fn send_seam_row_as(
     match (row.method, row.bearer) {
         ("HEAD", _) => driven(
             choke,
-            choke.get_bearer(route, url, &bearer, choke.now(), ALWAYS_WANTED),
+            choke.get_bearer(route, url, &bearer, choke.now(), ALWAYS),
         )
         .await
         .map(|landed| landed.status.as_u16())
         .map_err(|error| error.to_string()),
         ("POST", _) => choke
-            .post_form(route, url, row.form, choke.now(), ALWAYS_WANTED)
+            .post_form(route, url, row.form, choke.now(), ALWAYS)
             .await
             .map(|landed| landed.status.as_u16())
             .map_err(|error| error.to_string()),
         (_, true) => choke
-            .get_bearer(route, url, &bearer, choke.now(), ALWAYS_WANTED)
+            .get_bearer(route, url, &bearer, choke.now(), ALWAYS)
             .await
             .map(|landed| landed.status.as_u16())
             .map_err(|error| error.to_string()),
         (_, false) => choke
-            .get(route, url, choke.now(), ALWAYS_WANTED)
+            .get(route, url, choke.now(), ALWAYS)
             .await
             .map(|landed| landed.status.as_u16())
             .map_err(|error| error.to_string()),
@@ -3124,7 +3116,7 @@ async fn c161_a_silent_body_after_a_500_keeps_its_status() {
         let choke = choke.clone();
         async move {
             choke
-                .get("silent-body", &at("/fetch"), choke.now(), ALWAYS_WANTED)
+                .get("silent-body", &at("/fetch"), choke.now(), ALWAYS)
                 .await
         }
     });
@@ -3180,7 +3172,7 @@ async fn c161_a_dropped_send_releases_its_hold_its_lane_and_its_deadline() {
             }),
         );
         let url = at("/fetch");
-        let mut send = Box::pin(choke.get("dropped", &url, choke.now(), ALWAYS_WANTED));
+        let mut send = Box::pin(choke.get("dropped", &url, choke.now(), ALWAYS));
         tokio::select! {
             biased;
             _ = &mut send => panic!("{name}: the send ended"),
@@ -3229,7 +3221,7 @@ async fn c161_the_deadline_closes_the_production_transports_connection() {
         let dispatch = clock.now();
         let send = tokio::spawn({
             let choke = choke.clone();
-            async move { choke.get("silent", &url, choke.now(), ALWAYS_WANTED).await }
+            async move { choke.get("silent", &url, choke.now(), ALWAYS).await }
         });
         assert_eq!(arrived.await.unwrap(), "/silent");
         parked(&clock, 1).await;
@@ -3294,12 +3286,7 @@ async fn a_heads_record_names_a_protocol_failure_only_on_a_2xx() {
     };
     let _ = driven(
         &choke,
-        choke.get(
-            "headerless-head",
-            &at("/headerless"),
-            choke.now(),
-            ALWAYS_WANTED,
-        ),
+        choke.get("headerless-head", &at("/headerless"), choke.now(), ALWAYS),
     )
     .await;
     assert_eq!(
@@ -3313,7 +3300,7 @@ async fn a_heads_record_names_a_protocol_failure_only_on_a_2xx() {
     spaced(&choke);
     let _ = driven(
         &choke,
-        choke.get("refused-head", &at("/refused"), choke.now(), ALWAYS_WANTED),
+        choke.get("refused-head", &at("/refused"), choke.now(), ALWAYS),
     )
     .await;
     assert_eq!(seen.lock().unwrap().len(), 4);
@@ -3348,7 +3335,7 @@ async fn malformed_200_with_truncated_body_is_network_and_preserves_policy() {
             .unwrap();
         let (url, server) = serve_one_raw(raw_response("200 OK", "", 100, "{}")).await;
 
-        let result = choke.get(route, &url, choke.now(), ALWAYS_WANTED).await;
+        let result = choke.get(route, &url, choke.now(), ALWAYS).await;
         assert!(matches!(result, Err(SendError::Transport(_))));
         let status = choke.policy_statuses().pop().unwrap();
         assert_eq!(status.headers, established_raw);
@@ -3389,12 +3376,7 @@ async fn c220_a_2xx_with_unusable_headers_keeps_its_body_and_names_its_failure()
     choke.opened("headerless-get");
 
     let completed = choke
-        .get(
-            "headerless-get",
-            &at("/headerless"),
-            choke.now(),
-            ALWAYS_WANTED,
-        )
+        .get("headerless-get", &at("/headerless"), choke.now(), ALWAYS)
         .await
         .expect("the 2xx comes back");
     assert_eq!(completed.status, http::StatusCode::OK);
@@ -3427,7 +3409,7 @@ async fn c220_a_2xx_with_unusable_headers_keeps_its_body_and_names_its_failure()
         )
         .unwrap();
     let completed = choke
-        .get(route, &at("/malformed"), choke.now(), ALWAYS_WANTED)
+        .get(route, &at("/malformed"), choke.now(), ALWAYS)
         .await
         .expect("the 2xx comes back");
     assert_eq!(completed.body.as_deref(), Ok("{}"));
@@ -3509,7 +3491,7 @@ async fn c219_a_held_bodys_report_is_dated_at_its_headers_and_its_lost_report_at
             let choke = choke.clone();
             async move {
                 let now = choke.now();
-                choke.get("held", &at("/held"), now, ALWAYS_WANTED).await
+                choke.get("held", &at("/held"), now, ALWAYS).await
             }
         });
         arrival.await.unwrap();
@@ -3566,7 +3548,7 @@ async fn c219_a_pair_at_one_instant_is_counted_once_and_a_maximum_count_saturate
     choke.opened("pair");
     for path in ["/1", "/2"] {
         choke
-            .get("pair", &at(path), choke.now(), ALWAYS_WANTED)
+            .get("pair", &at(path), choke.now(), ALWAYS)
             .await
             .unwrap();
         spaced(&choke);
@@ -3607,7 +3589,7 @@ async fn c219_a_pair_at_one_instant_is_counted_once_and_a_maximum_count_saturate
     assert_eq!(choke.check("widest"), Err(Duration::from_millis(10_100)));
     clock.advance(Duration::from_millis(10_100));
     choke
-        .get("widest", &at("/max"), choke.now(), ALWAYS_WANTED)
+        .get("widest", &at("/max"), choke.now(), ALWAYS)
         .await
         .unwrap();
     assert_eq!(choke.check("widest"), Err(Duration::from_millis(10_100)));
@@ -3687,7 +3669,7 @@ fn get_on(
     let choke = choke.clone();
     tokio::spawn(async move {
         let now = choke.now();
-        choke.get(route, &at(path), now, ALWAYS_WANTED).await
+        choke.get(route, &at(path), now, ALWAYS).await
     })
 }
 
@@ -3859,7 +3841,7 @@ X-Rate-Limit-Account: 10:10:60\r\nX-Rate-Limit-Account-State: 1:10:0\r\n";
             let choke = choke.clone();
             async move {
                 choke
-                    .get("opening", &at("/opening"), choke.now(), ALWAYS_WANTED)
+                    .get("opening", &at("/opening"), choke.now(), ALWAYS)
                     .await
             }
         });
@@ -3881,11 +3863,7 @@ X-Rate-Limit-Account: 10:10:60\r\nX-Rate-Limit-Account-State: 1:10:0\r\n";
         );
         let peer = tokio::spawn({
             let choke = choke.clone();
-            async move {
-                choke
-                    .get("peer", &at("/peer"), choke.now(), ALWAYS_WANTED)
-                    .await
-            }
+            async move { choke.get("peer", &at("/peer"), choke.now(), ALWAYS).await }
         });
         for _ in 0..64 {
             clock.pass_spacing();
@@ -3945,11 +3923,7 @@ X-Rate-Limit-Account: 10:10:60\r\nX-Rate-Limit-Account-State: 1:10:0\r\n";
     let choke = parked_on(&clock, served);
     let send = |path: &'static str| {
         let choke = choke.clone();
-        tokio::spawn(async move {
-            choke
-                .get("one", &at(path), choke.now(), ALWAYS_WANTED)
-                .await
-        })
+        tokio::spawn(async move { choke.get("one", &at(path), choke.now(), ALWAYS).await })
     };
     let first = send("/first");
     arrived.await.unwrap();
@@ -4102,14 +4076,14 @@ async fn a_3xx_is_one_send_one_journal_line_and_no_second_request() {
                                 ("refresh_token", "c130-rt"),
                             ],
                             choke.now(),
-                            ALWAYS_WANTED,
+                            ALWAYS,
                         )
                         .await
                 }
                 _ => {
                     choke.opened("c130-get");
                     choke
-                        .get("c130-get", &url, choke.now(), ALWAYS_WANTED)
+                        .get("c130-get", &url, choke.now(), ALWAYS)
                         .await
                 }
             };
@@ -4168,7 +4142,7 @@ async fn a_3xx_is_one_send_one_journal_line_and_no_second_request() {
                     &format!("{base}/profile"),
                     &bearer,
                     choke.now(),
-                    ALWAYS_WANTED,
+                    ALWAYS,
                 )
                 .await;
             assert_eq!(
@@ -4275,7 +4249,7 @@ async fn truncated_429_and_500_keep_status_and_record_transfer_evidence() {
 
             choke.opened(&route);
             let response = choke
-                .get(&route, &url, choke.now(), ALWAYS_WANTED)
+                .get(&route, &url, choke.now(), ALWAYS)
                 .await
                 .expect("non-2xx status keeps precedence over body failure");
             assert_eq!(response.status.as_u16(), status);
@@ -4426,7 +4400,7 @@ fn spawn_get(
     let (choke, url) = (choke.clone(), at(path));
     tokio::spawn(async move {
         choke
-            .get(route, &url, choke.now(), ALWAYS_WANTED)
+            .get(route, &url, choke.now(), ALWAYS)
             .await
             .map(|response| response.status.as_u16())
             .map_err(|error| error.to_string())
@@ -4511,6 +4485,58 @@ async fn c222_a_moved_route_holds_its_new_lane_until_its_body_ends() {
     assert_eq!(x.await.unwrap(), Ok(200));
     assert_eq!(y.await.unwrap(), Ok(200), "y starts at x's end");
     assert_eq!(*hits.lock().unwrap(), ["GET /x", "GET /w", "GET /y"]);
+}
+
+/// A turn whose record of its start takes `0.3 s` of the clock, as a slow
+/// disk would.
+struct SlowRecord(Arc<ParkingClock>);
+
+impl Turn for SlowRecord {
+    fn enter(&self) -> Result<Box<dyn Entered + '_>, SendError> {
+        Ok(Box::new(SlowRecord(self.0.clone())))
+    }
+}
+
+impl Entered for SlowRecord {
+    fn begin(&mut self) -> bool {
+        self.0.advance(Duration::from_millis(300));
+        true
+    }
+}
+
+/// C225 with C222 (a send's start): a send's start is recorded before
+/// its request leaves, and the spacing counts from the leaving. A GET on
+/// lane `a` whose record takes 0.3 s; a GET on lane `b` asked for the
+/// moment it has left waits the whole spacing from then, not from before
+/// the record. Breaker: read the handoff's instant before the record,
+/// and `b` leaves at once, 0 ms after `a`.
+#[tokio::test]
+async fn c225_the_spacing_counts_from_a_request_leaving_not_from_its_record() {
+    let ok = |policy| answer(raw_response("200 OK", &roomy_headers(policy), 2, "{}"));
+    let (served, hits) = answering(vec![("/a", ok("a")), ("/b", ok("b"))]);
+    let clock = Arc::new(ParkingClock::new());
+    let choke = parked_on(&clock, served);
+    choke.opened("a");
+    choke.opened("b");
+
+    let slow = SlowRecord(clock.clone());
+    let sent = choke.get("a", &at("/a"), choke.now(), &slow).await;
+    assert_eq!(
+        sent.map(|response| response.status.as_u16()).ok(),
+        Some(200)
+    );
+    let b = spawn_get(&choke, "b", "/b");
+    let_run().await;
+    clock.advance(SPACING - Duration::from_millis(1));
+    let_run().await;
+    assert_eq!(
+        *hits.lock().unwrap(),
+        ["GET /a"],
+        "b waits the spacing from a's leaving"
+    );
+    clock.advance(Duration::from_millis(1));
+    assert_eq!(b.await.unwrap(), Ok(200));
+    assert_eq!(*hits.lock().unwrap(), ["GET /a", "GET /b"]);
 }
 
 /// C222 with C216 (a 429 closes its lane): the next send on a lane meets
@@ -4913,11 +4939,10 @@ async fn c128_a_bearer_goes_only_to_the_api_origin_and_nothing_reaches_either_se
             format!("https://127.0.0.1:{api_port}/profile"),
         ];
         for url in &off_origin {
-            let get =
-                at_first_poll(choke.get_bearer("c128", url, &bearer, choke.now(), ALWAYS_WANTED))
-                    .unwrap_or_else(|| {
-                        panic!("a bearer GET to {url} was not refused at its first poll")
-                    });
+            let get = at_first_poll(choke.get_bearer("c128", url, &bearer, choke.now(), ALWAYS))
+                .unwrap_or_else(|| {
+                    panic!("a bearer GET to {url} was not refused at its first poll")
+                });
             assert!(
                 matches!(&get, Err(SendError::OffOrigin(_))),
                 "a bearer GET to {url}: {:?}",
@@ -4976,7 +5001,7 @@ async fn c128_a_bearer_goes_only_to_the_api_origin_and_nothing_reaches_either_se
                 &format!("http://127.0.0.1:{api_port}/profile"),
                 &bearer,
                 choke.now(),
-                ALWAYS_WANTED,
+                ALWAYS,
             )
             .await
             .expect("a bearer GET to the API origin goes out");
@@ -5076,30 +5101,24 @@ async fn c205_the_session_goes_to_the_api_and_the_token_endpoint_alone() {
             TOKEN,
             &[("grant_type", "authorization_code")],
             now,
-            ALWAYS_WANTED,
+            ALWAYS,
         )
         .await
         .unwrap();
     spaced(&choke);
-    choke
-        .get("c205-get", &profile, now, ALWAYS_WANTED)
-        .await
-        .unwrap();
+    choke.get("c205-get", &profile, now, ALWAYS).await.unwrap();
     spaced(&choke);
-    choke
-        .get("c205-forum", forum, now, ALWAYS_WANTED)
-        .await
-        .unwrap();
+    choke.get("c205-forum", forum, now, ALWAYS).await.unwrap();
     spaced(&choke);
     driven(
         &choke,
-        choke.get_bearer("c205-opening", &profile, &bearer, now, ALWAYS_WANTED),
+        choke.get_bearer("c205-opening", &profile, &bearer, now, ALWAYS),
     )
     .await
     .unwrap();
     spaced(&choke);
     choke
-        .get_bearer("c205-bearer", &profile, &bearer, now, ALWAYS_WANTED)
+        .get_bearer("c205-bearer", &profile, &bearer, now, ALWAYS)
         .await
         .unwrap();
     spaced(&choke);
@@ -5109,7 +5128,7 @@ async fn c205_the_session_goes_to_the_api_and_the_token_endpoint_alone() {
             TOKEN,
             &[("grant_type", "refresh_token")],
             now,
-            ALWAYS_WANTED,
+            ALWAYS,
         )
         .await
         .unwrap();

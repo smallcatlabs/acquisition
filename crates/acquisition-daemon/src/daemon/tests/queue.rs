@@ -2067,6 +2067,53 @@ async fn the_queue_and_results_survive_a_daemon_restart() {
     }
 }
 
+/// C225 with C223, the kill no restore can tell from a wait: a daemon
+/// killed while a job's route's HEAD was out leaves the row waiting, and
+/// the next lifetime sends it as any waiting job, its HEAD first. The
+/// row is seeded as that kill leaves it.
+#[test]
+fn c225_a_row_left_waiting_by_a_kill_during_its_head_is_sent_head_first() {
+    let dir = TestPath::dir();
+    let seed = JobDb::open(&daemon_db_path(&dir)).unwrap();
+    seed.upsert(&JobRow {
+        id: 1,
+        kind: "fetch".into(),
+        state: "waiting".into(),
+        priority: 0,
+        submitted_by: "t".into(),
+        parent: None,
+        retries: 0,
+        account: None,
+        params: json!({}),
+        outcome: None,
+        deferred: None,
+        cancel_requested: false,
+        submitted_at: 0,
+        updated_at: 0,
+        started_at: None,
+        finished_at: None,
+    })
+    .unwrap();
+    drop(seed);
+    let script = vec![
+        ScriptedResponse::full("HEAD", "204 No Content", None, ""),
+        ScriptedResponse::full("GET", "200 OK", None, "{}"),
+    ];
+    Door::open(
+        Server::Script(script),
+        Arc::new(ParkingClock::new()),
+        Arc::new(RecordingCredentialStore::default()),
+    )
+    .jobs_db(JobDb::open(&daemon_db_path(&dir)).unwrap())
+    .restore_jobs(Retention::default())
+    .run(|mut door| async move {
+        let (job, outcome) = door.await_terminal(1).await;
+        assert_eq!(job.state, JobState::Done, "{outcome:?}");
+        assert_eq!(door.journal_methods(), ["HEAD", "GET"]);
+        door.finish().await;
+    });
+}
+
 /// C50 (the fetch belongs to its login's lifetime): a login's profile
 /// fetch the last lifetime left waiting (a stop that landed after GGG
 /// answered the code exchange) fails at restore, in words that name
@@ -2140,9 +2187,11 @@ fn c50_a_lost_logins_profile_fetch_fails_at_restore_and_sends_nothing() {
     );
 }
 
-/// C6, the restore: a running job that was asked to cancel concludes
-/// cancelled; a running job on a declared no-probe route is not replayed
-/// (a replay would send against an empty limiter) and fails; an apply
+/// C6 and C225, the restore: a running job that was asked to cancel
+/// concludes cancelled; a running job that sends, on a route excused
+/// from its HEAD or not, had its request started, so it fails as
+/// interrupted and is never sent again, where a running job that sends
+/// nothing waits to run again; an apply
 /// whose last child finished before the daemon died finishes with its
 /// held result; and an apply caught mid-fan-out holds for its waiting
 /// child, finishing as interrupted, never success (the full child set is
@@ -2153,7 +2202,7 @@ fn c50_a_lost_logins_profile_fetch_fails_at_restore_and_sends_nothing() {
 /// `Result`, a cancel and a submit, the restore held unlanded so the
 /// dispatcher runs nothing restored.
 #[test]
-fn restore_finishes_a_parent_whose_children_are_done() {
+fn c225_a_restore_fails_a_running_send_and_finishes_a_parent_whose_children_are_done() {
     let dir = TestPath::dir();
     let seed = JobDb::open(&daemon_db_path(&dir)).unwrap();
     let row = |id: u64, kind: &str, state: &str, parent: Option<u64>| JobRow {
@@ -2184,9 +2233,14 @@ fn restore_finishes_a_parent_whose_children_are_done() {
     let mut cancelling = row(4, "sleep", "running", None);
     cancelling.cancel_requested = true;
     seed.upsert(&cancelling).unwrap();
-    // Running on a declared no-probe route: a replay would send
-    // against an empty limiter, so it is not replayed.
+    // C225: running, so its request had started: on a route opened by
+    // a HEAD, and on one excused from it.
+    let mut tab = row(3, "stash", "running", None);
+    tab.params = json!({ "league": "Standard", "id": "tab-3" });
+    seed.upsert(&tab).unwrap();
     seed.upsert(&row(5, "leagues", "running", None)).unwrap();
+    // C225: a job that sends nothing runs again.
+    seed.upsert(&row(9, "sleep", "running", None)).unwrap();
     // Mid-fan-out: children submitted, held result not yet
     // written. Re-running would duplicate the children.
     seed.upsert(&row(6, "apply", "running", None)).unwrap();
@@ -2211,13 +2265,15 @@ fn restore_finishes_a_parent_whose_children_are_done() {
                 [
                     (1, JobState::Done),
                     (2, JobState::Done),
+                    (3, JobState::Failed),
                     (4, JobState::Cancelled),
                     (5, JobState::Failed),
                     (6, JobState::Running),
                     (7, JobState::Waiting),
-                    (8, JobState::Done)
+                    (8, JobState::Done),
+                    (9, JobState::Waiting)
                 ],
-                "no-probe replays fail; a mid-fan-out parent holds for its children"
+                "a running send fails; a mid-fan-out parent holds for its children"
             );
             // C165: the rows record no start, as schema v1 wrote them,
             // and a parent the restore persists still running, its result
@@ -2228,16 +2284,22 @@ fn restore_finishes_a_parent_whose_children_are_done() {
                     assert_eq!(job.times.started_at, None, "{job:?}");
                 }
             }
-            let (_, outcome) = door.await_terminal(5).await;
-            let Outcome::Failure {
-                error,
-                kind: Some(FailureKind::Interrupted),
-                ..
-            } = outcome
-            else {
-                panic!("the leagues replay did not fail: {outcome:?}")
-            };
-            assert!(error.contains("not replayed"), "{error}");
+            for sent in [3, 5] {
+                let (_, outcome) = door.await_terminal(sent).await;
+                let Outcome::Failure {
+                    error,
+                    kind: Some(FailureKind::Interrupted),
+                    ..
+                } = outcome
+                else {
+                    panic!("job {sent}, found running, did not fail: {outcome:?}")
+                };
+                assert!(
+                    error
+                        .contains("GGG may have answered it, so the daemon does not send it again"),
+                    "{error}"
+                );
+            }
             let (_, outcome) = door.await_terminal(1).await;
             let Outcome::Success { payload } = outcome else {
                 panic!("parent did not finish with its held result: {outcome:?}")
@@ -2287,7 +2349,7 @@ fn restore_finishes_a_parent_whose_children_are_done() {
             let next = submit_of("sleep", json!({}), 0, "client", None);
             assert_eq!(
                 submitted(door.request(next).await, "a sleep after the restore"),
-                9,
+                10,
                 "ids continue past the restored rows"
             );
             door.finish().await;
@@ -2664,62 +2726,51 @@ fn freeze_queue_row(db: &std::path::Path, id: JobId) {
         .unwrap();
 }
 
-/// C6's residual beside the completion's: a job a halt turns away after
-/// its pick goes back to waiting in memory, and when that write fails
-/// the queue is failed (sticky: the next submit is refused) while the
-/// row still says running, as the start left it. Memory is ahead of disk
-/// until the next lifetime, which restores the row as `restore_jobs`
-/// says. Two accounts' `whoami` under a ceiling of one send: the first
-/// refresh is held at the server while the other job waits behind it on
-/// the token's lane; the waiting job's row alone is frozen; the release lands the
-/// first, the ceiling halts, and the halt turns the other away.
+/// C225: a row that cannot be written running starts no send. A
+/// `profile` job whose refresh is held at the server; its row is frozen
+/// and the refresh released. The step that would hand off its GET asks
+/// its turn to begin, the row's write fails, and nothing is handed off:
+/// the wire holds the POST alone. The job is waiting in memory, as its
+/// row says, with no start kept (C165), and the queue is failed (C6: the
+/// next submit is refused).
 #[test]
-fn a_job_parked_after_a_failed_queue_write_is_waiting_in_memory_and_running_on_disk() {
+fn c225_a_row_that_cannot_be_written_running_starts_no_send() {
     let dir = TestPath::dir();
     let path = daemon_db_path(&dir);
-    let ids: Mutex<Vec<JobId>> = Mutex::default();
-    let parked = &ids;
     Door::open(
         Server::Account(("POST", "/token", 0)),
         Arc::new(ParkingClock::new()),
         Arc::new(RecordingCredentialStore::default()),
     )
-    .rails(RailsConfig {
-        max_sends: Some(1),
-        ..RailsConfig::default()
-    })
     .sessions(two_accounts())
     .jobs_db(JobDb::open(&path).unwrap())
     .run(|mut door| async move {
         let (arrived, release) = door.held();
-        let mut jobs = Vec::new();
-        for (account, id) in [("test-user", TEST_ID), ("other", OTHER_ID)] {
-            jobs.push((account, door.submit("whoami", Some(id)).await));
-        }
+        let id = door.submit("profile", Some(TEST_ID)).await;
         tokio::time::timeout(HANG, arrived)
             .await
-            .expect("a refresh reached the server")
+            .expect("the refresh reached the server")
             .unwrap();
-        let first = door.sent()[0].1.clone();
-        let (landed, turned_away) = if first == jobs[0].0 {
-            (jobs[0].1, jobs[1].1)
-        } else {
-            (jobs[1].1, jobs[0].1)
-        };
-        // the turned-away job's row alone: the landed job's completion
-        // writes, so the flag is the park's write's to trip
-        freeze_queue_row(&path, turned_away);
+        freeze_queue_row(&path, id);
         release.send(()).unwrap();
-        door.await_terminal(landed).await;
         door.settle().await;
-        let Response::Status { job } = door.request(Request::Status { id: turned_away }).await
-        else {
-            panic!("job {turned_away}'s status did not read")
+        // The GET waits out the spacing behind the POST (C222), which
+        // passes by the scenario's hand.
+        door.advance(crate::ratelimit::SPACING);
+        door.settle().await;
+        let Response::Status { job } = door.request(Request::Status { id }).await else {
+            panic!("job {id}'s status did not read")
         };
-        assert_eq!(job.state, JobState::Waiting, "parked in memory");
+        assert_eq!(job.state, JobState::Waiting, "no start that did not happen");
+        assert_eq!(job.times.started_at, None, "{job:?}");
+        assert_eq!(
+            door.journal_methods(),
+            ["POST"],
+            "the GET was never handed off"
+        );
         assert!(
-            door.log_text().contains("turned away by a halt"),
-            "the halt turned it away: {}",
+            door.log_text().contains("its start could not be recorded"),
+            "the log says why: {}",
             door.log_text()
         );
         let (kind, message) = refusal_of(
@@ -2728,12 +2779,13 @@ fn a_job_parked_after_a_failed_queue_write_is_waiting_in_memory_and_running_on_d
             "a submit after the failed write",
         );
         assert_eq!(kind, ErrorKind::QueueFailed, "{message}");
-        parked.lock().unwrap().push(turned_away);
         door.finish().await;
     });
-    let id = ids.into_inner().unwrap()[0];
-    let row = on_disk(&dir, id).expect("the parked job's row");
-    assert_eq!(row.job.state, "running", "disk still says running");
+    let row = on_disk(&dir, 1).expect("the job's row");
+    assert_eq!(
+        row.job.state, "waiting",
+        "disk says waiting, as memory does"
+    );
 }
 
 /// A row as a previous daemon (or a neighbour connection) wrote it.

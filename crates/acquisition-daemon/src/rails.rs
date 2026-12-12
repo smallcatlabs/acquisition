@@ -506,8 +506,8 @@ impl Rails {
     }
 
     /// C133: the daemon's exit has begun. From here the choke point admits
-    /// nothing more, as under any halt, so a job parked before its send is
-    /// turned away to waiting (C25) and what is already on the wire lands.
+    /// nothing more, as under any halt, so a job before its send is turned
+    /// away, waiting as it was (C25), and what is already on the wire lands.
     /// Held for the rest of the lifetime, and nothing persists it. It is
     /// the choke point's alone: the status's `halted` never carries it
     /// (its words name a remedy, and an exit has none), and the status's
