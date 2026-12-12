@@ -425,33 +425,55 @@ impl Daemon {
                             && parent.is_none_or(|parent| *parent == id && sub.is_some())
                 )
         };
-        let waiting: Vec<(JobId, Value)> = {
+        let waiting: Vec<JobId> = {
             let s = self.shared.lock().unwrap();
             s.jobs
                 .values()
                 .map(Entry::info)
                 .filter(|info| touched(info))
-                .map(|info| (info.id, info.params.clone()))
+                .map(|info| info.id)
                 .collect()
         };
-        for (id, params) in waiting {
-            let Err(Unlisted::Unnamed(words)) = self.judge_stored("stash", &params, account) else {
-                continue;
-            };
-            let words = format!("not sent: {words}");
-            let ended = {
-                let mut s = self.shared.lock().unwrap();
-                let waits = |e: &Entry| e.info().state == JobState::Waiting;
-                s.jobs
-                    .get(&id)
-                    .is_some_and(waits)
-                    .then(|| self.end(&mut s, id, Outcome::failure(FailureKind::NotFound, &words)))
-                    .flatten()
-            };
-            if let Some(ended) = ended {
-                self.note_error(&format!("job {id} (stash): {words}"));
-                self.after_end(ended);
+        for id in waiting {
+            self.end_if_unnamed(id, false);
+        }
+    }
+
+    /// C227 — one queued stash job judged against the store as it is
+    /// now, and ended not found, unsent, where the store does not name
+    /// it and its row is waiting still. `held`: the job was queued held
+    /// from the dispatcher by its submitter (a plan's fetch, judged
+    /// before any pass can take it), and is let go here, whatever the
+    /// verdict.
+    fn end_if_unnamed(&self, id: JobId, held: bool) {
+        let job = {
+            let s = self.shared.lock().unwrap();
+            s.jobs.get(&id).map(|e| e.info().clone())
+        };
+        let words = job.and_then(|job| {
+            match self.judge_stored(&job.kind, &job.params, job.account.as_deref()) {
+                Err(Unlisted::Unnamed(words)) => Some(format!("not sent: {words}")),
+                _ => None,
             }
+        });
+        let ended = {
+            let mut s = self.shared.lock().unwrap();
+            if held {
+                s.active_jobs.remove(&id);
+            }
+            let waits = |e: &Entry| e.info().state == JobState::Waiting;
+            words
+                .as_ref()
+                .filter(|_| s.jobs.get(&id).is_some_and(waits))
+                .and_then(|words| {
+                    self.end(&mut s, id, Outcome::failure(FailureKind::NotFound, words))
+                })
+        };
+        if let (Some(ended), Some(words)) = (ended, words) {
+            self.note_error(&format!("job {id} (stash): {words}"));
+            self.after_end(ended);
+        } else if held {
+            self.work.notify_one();
         }
     }
 
@@ -577,8 +599,24 @@ impl Daemon {
                 for job in &jobs {
                     let kind = job.get("kind").and_then(Value::as_str).unwrap_or_default();
                     let child_params = job.get("params").cloned().unwrap_or_else(|| json!({}));
-                    match self.submit_child(id, kind, child_params) {
-                        Ok(cid) => submitted.push(cid),
+                    // C227: a plan's stash fetch is queued held from the
+                    // dispatcher, as a job with a task is, until it is
+                    // judged against the store as it is now. Judged after
+                    // its insert, so a landing whose own judging missed it
+                    // has been recorded before this reads.
+                    let judged = kind == "stash";
+                    let queued = self.submit_child_marked(id, kind, child_params, |s, cid| {
+                        if judged {
+                            s.active_jobs.insert(cid);
+                        }
+                    });
+                    match queued {
+                        Ok(cid) => {
+                            if judged {
+                                self.end_if_unnamed(cid, true);
+                            }
+                            submitted.push(cid);
+                        }
                         Err(e) => {
                             return fan_out_stopped(
                                 self.cancelled(id),

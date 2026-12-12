@@ -1162,13 +1162,25 @@ impl Daemon {
     }
 
     /// A child inherits its parent's priority, submitter, and account.
-    /// The cancellation guard lives in `submit_with_parent`, inside the
+    /// The cancellation guard lives in `submit_marked`, inside the
     /// same critical section as the insert.
     pub(super) fn submit_child(
         &self,
         parent: JobId,
         kind: &str,
         params: Value,
+    ) -> Result<JobId, Refusal> {
+        self.submit_child_marked(parent, kind, params, |_, _| {})
+    }
+
+    /// [`Self::submit_child`], with `mark` run on the new id where the
+    /// job is inserted ([`Self::submit_marked`]).
+    pub(super) fn submit_child_marked(
+        &self,
+        parent: JobId,
+        kind: &str,
+        params: Value,
+        mark: impl FnOnce(&mut Shared, JobId),
     ) -> Result<JobId, Refusal> {
         let (priority, by, account) = {
             let s = self.shared.lock().unwrap();
@@ -1179,34 +1191,21 @@ impl Daemon {
                 p.info().account.clone(),
             )
         };
-        self.submit_with_parent(kind.into(), params, priority, by, account, Some(parent))
+        self.submit_marked(
+            kind.into(),
+            params,
+            priority,
+            by,
+            account,
+            Some(parent),
+            false,
+            mark,
+        )
     }
 
     /// A job exists only once its row does: an insert that fails rolls the
     /// id back and refuses the submit, so memory can never run ahead of
-    /// the ids disk has seen.
-    pub(super) fn submit_with_parent(
-        &self,
-        kind: String,
-        params: Value,
-        priority: Priority,
-        submitted_by: String,
-        account: Option<String>,
-        parent: Option<JobId>,
-    ) -> Result<JobId, Refusal> {
-        self.submit_marked(
-            kind,
-            params,
-            priority,
-            submitted_by,
-            account,
-            parent,
-            false,
-            |_, _| {},
-        )
-    }
-
-    /// [`Self::submit_with_parent`], with `mark` run on the new id inside
+    /// the ids disk has seen. `mark` is run on the new id inside
     /// the critical section that inserts the job: no worker can pick the
     /// job before the mark is made. The login's profile job is the one
     /// caller with a mark (C144: its staged token serves that job alone).

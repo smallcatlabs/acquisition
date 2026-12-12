@@ -947,8 +947,12 @@ fn c164_a_stash_job_for_a_tab_the_stored_listing_does_not_name_is_refused_and_se
 /// alone, and M's body names S1 alone. The listing lands before any tab
 /// is fetched, and M before its substashes: G and S2 end not found, in
 /// the door's words and saying nothing was sent, and no request for
-/// either is in the journal; A, M and S1 are fetched. Breaker: drop the
-/// landing's judging, and G and S2 are each sent and answered 404.
+/// either is in the journal; A, M and S1 are fetched. Then the plan's
+/// fetch of G applied again, with no listing ahead of it: the store no
+/// longer names G, and the fetch ends the same way as it is queued, A
+/// beside it fetched. Breaker: drop the landing's judging, and G and S2
+/// are each sent and answered 404; drop the judging of a plan's fetch as
+/// it is queued, and the second G is.
 #[test]
 fn c227_a_landing_ends_the_waiting_fetches_the_store_no_longer_names_unsent() {
     let store_dir = TestPath::dir();
@@ -1063,7 +1067,18 @@ X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n",
                     assert!(error.contains(words), "{words:?} in {error:?}");
                 }
             }
-            for id in [child(1), child(2), child(4), child(5)] {
+            let again = json!({ "jobs": [stash("G", None), stash("A", None)] });
+            let again = submit_of("apply", again, 0, "client", Some(ALICE_ID));
+            let second = submitted(door.request(again).await, "the plan's fetches again");
+            door.await_terminal(second).await;
+            let (job, outcome) = door.await_terminal(second + 1).await;
+            assert_eq!(job.state, JobState::Failed, "{outcome:?}");
+            assert!(
+                matches!(&outcome, Outcome::Failure { error, kind: Some(FailureKind::NotFound), .. }
+                    if error.contains("not sent: ") && error.contains(r#""G""#)),
+                "{outcome:?}"
+            );
+            for id in [child(1), child(2), child(4), child(5), second + 2] {
                 let (job, outcome) = door.await_terminal(id).await;
                 assert_eq!(job.state, JobState::Done, "job {id}: {outcome:?}");
             }

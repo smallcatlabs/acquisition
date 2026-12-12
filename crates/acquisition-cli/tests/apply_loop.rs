@@ -308,8 +308,8 @@ fn the_plan_apply_replan_loop_closes_against_the_mock() {
 
 /// A failed apply prints in the daemon's own words, its count sentence,
 /// and the rows of the failed children its tally lists (C23): a plan
-/// naming a tab the provider does not have fails that one child, through
-/// the real pair of binaries.
+/// naming a tab the stored listing does not name fails that one child,
+/// unsent (C227), through the real pair of binaries.
 #[test]
 fn a_failed_apply_counts_its_failed_requests_from_the_daemons_own_words() {
     let scratch = harness::scratch("af");
