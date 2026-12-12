@@ -48,6 +48,18 @@ fn seed_ggg_account(base: &Path) {
 /// or another suite's test of the lock.
 const LOCK_HELD: &str = "one real-mode daemon per OS user";
 
+/// Stops the world's daemon when the test ends, however it ends: a
+/// real-mode daemon left behind by a failed assertion would hold this OS
+/// user's real-mode lock until it idled out. Declared after the scratch
+/// directory, so it runs before that is removed.
+struct StopsTheDaemon<'a>(&'a Path, &'a [(&'a str, &'a str)]);
+
+impl Drop for StopsTheDaemon<'_> {
+    fn drop(&mut self) {
+        let _ = harness::acq_with(self.0, &["daemon", "stop", "--json"], self.1);
+    }
+}
+
 #[test]
 fn c14_in_real_mode_a_spending_tool_starts_the_daemon_and_the_daemon_is_the_gate() {
     let scratch = harness::scratch("m8g");
@@ -55,6 +67,7 @@ fn c14_in_real_mode_a_spending_tool_starts_the_daemon_and_the_daemon_is_the_gate
     let real = [("ACQ_PROVIDER", "ggg"), ("ACQ_MAX_SENDS", "0")];
 
     seed_ggg_account(&base);
+    let _stops = StopsTheDaemon(&base, &real);
     let mut mcp = Mcp::start(&base, &real);
     assert!(harness::no_daemon_appeared(&base));
 

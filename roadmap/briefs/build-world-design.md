@@ -69,8 +69,9 @@ real daemon on the owner's world.
    set `ACQ_PROVIDER=ggg` on a use door and rely on the refusal go in
    the rule's own commit, or they start a real daemon.
 8. **What the owner keeps**: the first real contact of changed
-   send-path code waits for his go-ahead. The live-run skill says that
-   and no longer says who types.
+   send-path code waits for his go-ahead. Who runs a live run is
+   C172's (the owner runs anything live), which this step does not
+   change.
 
 Drafts, taken as written unless the tree disproves a sentence.
 
