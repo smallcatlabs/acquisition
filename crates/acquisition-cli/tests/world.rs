@@ -13,16 +13,17 @@
 //! to them, and belt and braces, `ACQ_MAX_SENDS=0` halts every send
 //! before it could happen. The real-mode lock is per OS user
 //! at a fixed path in the user's own data directory (C132), which no
-//! variable the harness moves can relocate, so this test takes the
-//! owner's real lock: it contends with any real-mode daemon of his — a
-//! live driver's, or the one a bare `acq` spawns and leaves idling — and
-//! with this test in a second gate, which is why `AGENTS.md` forbids a
-//! bare `acq` or a second gate while the gate runs; the failure names the
-//! holder's pid. Both of its daemons are killed when it ends, however it
-//! ends, so it never leaves the lock held.
+//! variable the harness moves can relocate, so this test meets the
+//! user's real lock, and whoever holds it: a real-mode daemon of the
+//! user's own, or this test in another suite on the machine. It asks
+//! only that a real-mode daemon finding the lock held is refused, so it
+//! passes beside any holder. While its own first daemon holds the lock,
+//! a little under a second, a real-mode daemon the user starts is
+//! refused. Its daemons are killed when it ends, however it ends, so it
+//! never leaves the lock held.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, ExitStatus, Output};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -52,8 +53,25 @@ fn daemon_command(base: &Path, store: &str) -> Command {
 }
 
 /// Start a daemon and wait until `acq daemon status` (under `env`) sees
-/// it running; returns it with its pid.
+/// it running; returns it with its pid. A daemon that exits first fails
+/// the test at once, with what it said.
 fn start_daemon(base: &Path, store: &str, env: &[(&str, &str)]) -> (Proc, u64) {
+    try_start_daemon(base, store, env).unwrap_or_else(|(status, stderr)| {
+        panic!(
+            "the daemon ({}) exited at its start ({status}):\n{stderr}",
+            acqd().display()
+        )
+    })
+}
+
+/// [`start_daemon`] for a daemon that may refuse: the daemon with its
+/// pid once it runs, or its exit status and stderr where it exited
+/// first.
+fn try_start_daemon(
+    base: &Path,
+    store: &str,
+    env: &[(&str, &str)],
+) -> Result<(Proc, u64), (ExitStatus, String)> {
     let mut cmd = daemon_command(base, store);
     for (k, v) in env {
         cmd.env(k, v);
@@ -61,9 +79,12 @@ fn start_daemon(base: &Path, store: &str, env: &[(&str, &str)]) -> (Proc, u64) {
     let child = cmd
         .spawn()
         .unwrap_or_else(|e| panic!("spawning {}: {e}", acqd().display()));
-    let daemon = Proc(child, acqd());
+    let mut daemon = Proc(child, acqd());
     let deadline = Instant::now() + Duration::from_secs(120);
     loop {
+        if let Some(exit) = daemon.0.try_wait().unwrap() {
+            return Err((exit, stderr_of(&mut daemon)));
+        }
         let mut status = command(base, store, &["daemon", "status", "--json"]);
         for (k, v) in env {
             status.env(k, v);
@@ -72,7 +93,7 @@ fn start_daemon(base: &Path, store: &str, env: &[(&str, &str)]) -> (Proc, u64) {
         let status = sole_json(&out);
         if let Some(pid) = status["pid"].as_u64() {
             assert_eq!(status["compatible"], true, "{status}");
-            return (daemon, pid);
+            return Ok((daemon, pid));
         }
         assert!(
             Instant::now() < deadline,
@@ -83,20 +104,25 @@ fn start_daemon(base: &Path, store: &str, env: &[(&str, &str)]) -> (Proc, u64) {
     }
 }
 
+/// What an exited daemon wrote to its piped stderr.
+fn stderr_of(daemon: &mut Proc) -> String {
+    let mut stderr = String::new();
+    if let Some(mut pipe) = daemon.0.stderr.take() {
+        use std::io::Read as _;
+        let _ = pipe.read_to_string(&mut stderr);
+    }
+    stderr
+}
+
 /// Start a daemon that is expected to refuse: wait for it to exit and
 /// return its exit status and stderr.
-fn refused_daemon(mut cmd: Command) -> (std::process::ExitStatus, String) {
+fn refused_daemon(mut cmd: Command) -> (ExitStatus, String) {
     let child = cmd.spawn().expect("spawning acqd");
     let deadline = Instant::now() + Duration::from_secs(120);
     let mut daemon = Proc(child, acqd());
     loop {
         if let Some(status) = daemon.0.try_wait().unwrap() {
-            let mut stderr = String::new();
-            if let Some(mut pipe) = daemon.0.stderr.take() {
-                use std::io::Read as _;
-                let _ = pipe.read_to_string(&mut stderr);
-            }
-            return (status, stderr);
+            return (status, stderr_of(&mut daemon));
         }
         assert!(
             Instant::now() < deadline,
@@ -356,77 +382,92 @@ fn c6_a_daemon_that_cannot_read_its_queue_refuses_to_start() {
     );
 }
 
-/// C83, C31, C132: a second real-mode daemon for this OS user refuses to
-/// start whatever its world and whatever its temp, runtime and home
-/// variables — `TMPDIR`, `TEMP`, `TMP`, `XDG_RUNTIME_DIR`, `HOME`,
-/// `XDG_DATA_HOME`, `USERPROFILE` and `LOCALAPPDATA` all moved from the
-/// first's, so a lock derived from any of them would be a second lock —
-/// naming the holder and the real-mode lock; a mock daemon on
-/// that other world starts, since the lock is real mode's. Nothing reaches
-/// GGG (module doc), and the first daemon has sent nothing after the
-/// refusal.
+/// C83, C31, C132: a real-mode daemon that finds this OS user's
+/// real-mode lock held refuses to start, whatever its world and whatever
+/// its temp, runtime and home variables, naming the holder and the lock;
+/// a mock daemon on that world starts, since the lock is real mode's.
+/// Each of the two real-mode daemons has `TMPDIR`, `TEMP`, `TMP`,
+/// `XDG_RUNTIME_DIR`, `HOME`, `XDG_DATA_HOME`, `USERPROFILE` and
+/// `LOCALAPPDATA` all moved to a directory of its own, so a lock derived
+/// from any of them would be a lock of its own. The first is refused
+/// only where the lock is already held outside this test, and that
+/// refusal is then the property; where it starts, the second is refused
+/// naming it. Nothing reaches GGG (module doc), and the first daemon has
+/// sent nothing after the refusal.
 #[test]
 fn c83_c31_a_second_real_mode_daemon_for_this_user_refuses_naming_the_holder() {
     let scratch = scratch("real");
     let base = &scratch.0;
-    let real = [("ACQ_PROVIDER", "ggg"), ("ACQ_MAX_SENDS", "0")];
-    let (_first, pid) = start_daemon(base, "one", &real);
-    let out = command(base, "one", &["daemon", "status", "--json"])
-        .env("ACQ_PROVIDER", "ggg")
-        .output()
-        .unwrap();
-    let status = sole_json(&out);
+    // No longer than the harness's own `tmp`, so the socket a daemon binds
+    // there stays under the cap (`harness::socket_fits_under`). Each
+    // exists, so a lock read from it would be made there and its daemon
+    // would start.
+    let moved = |name: &str| {
+        let elsewhere = base.join(name);
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        assert_ne!(elsewhere, scratch_tmp(base));
+        elsewhere.to_str().unwrap().to_string()
+    };
+    let (t1, t2) = (moved("t1"), moved("t2"));
+    let real = |elsewhere| -> Vec<(&str, &str)> {
+        [("ACQ_PROVIDER", "ggg"), ("ACQ_MAX_SENDS", "0")]
+            .into_iter()
+            .chain(
+                TEMP_VARS
+                    .into_iter()
+                    .chain(["HOME", "XDG_DATA_HOME", "USERPROFILE", "LOCALAPPDATA"])
+                    .map(move |k| (k, elsewhere)),
+            )
+            .collect()
+    };
+    // The refusal: the words, the lock by name, what it says of the
+    // holder (`held`), and no lock under the refused daemon's own moved
+    // directories, since the path derives from the OS user's recorded
+    // home and not from them.
+    let refused = |status: ExitStatus, stderr: &str, held: &str, elsewhere: &str| {
+        eprintln!("the real-mode lock's refusal, verbatim:\n{stderr}");
+        assert!(!status.success(), "a real-mode daemon started: {stderr}");
+        assert!(
+            stderr.contains("another real-mode daemon is running for this OS user")
+                && stderr.contains(held)
+                && stderr.contains("ggg.lock")
+                && stderr.contains("one real-mode daemon per OS user"),
+            "{stderr}"
+        );
+        assert!(
+            !stderr.contains(elsewhere),
+            "the refusal named a lock under the moved directories: {stderr}"
+        );
+    };
+
+    let one = real(&t1);
+    let (_first, pid) = match try_start_daemon(base, "one", &one) {
+        Ok(started) => started,
+        // The lock is held outside this test: a real-mode daemon of the
+        // user's, or this test in another suite. This daemon is the one
+        // refused, and a second would race the holder's exit. Its pid
+        // is the holder's to write, and a holder just started has not
+        // written it yet.
+        Err((status, stderr)) => {
+            return refused(status, &stderr, "is held by another process (", &t1);
+        }
+    };
+    let status = sole_json(&acq_in(base, "one", &["daemon", "status", "--json"], &one));
     assert_eq!(status["provider"], "ggg", "{status}");
     // Belt and braces (module doc): the ceiling is zero, so `Rails::halted`
     // refuses every send before it could happen (`rails.rs`).
     assert_eq!(status["rails"]["max_sends"], 0, "{status}");
     assert_eq!(status["rails"]["sends"], 0, "{status}");
 
-    // Another world, another socket, real mode, and every variable a temp,
-    // runtime, home or data directory is read from moved elsewhere (C132):
-    // refused on the real-mode lock all the same, and the refusal names
-    // it. The moved home exists, so a lock read from it would be made
-    // there and the contender would start.
-    // No longer than the harness's own `tmp`, so the socket a contender
-    // would bind there stays under the cap (`harness::socket_fits_under`).
-    let elsewhere = base.join("t2");
-    std::fs::create_dir_all(&elsewhere).unwrap();
-    assert_ne!(elsewhere, scratch_tmp(base));
+    // Another world, another socket, real mode, its variables moved
+    // elsewhere again: refused on the real-mode lock all the same, naming
+    // the first.
     let mut second = daemon_command(base, "two");
-    for (k, v) in &real {
-        second.env(k, v);
-    }
-    for k in TEMP_VARS
-        .into_iter()
-        .chain(["HOME", "XDG_DATA_HOME", "USERPROFILE", "LOCALAPPDATA"])
-    {
-        second.env(k, &elsewhere);
-    }
+    second.envs(real(&t2));
     let (status, stderr) = refused_daemon(second);
-    eprintln!("the real-mode lock's refusal, verbatim:\n{stderr}");
-    assert!(
-        !status.success(),
-        "the second real-mode daemon started: {stderr}"
-    );
-    assert!(
-        stderr.contains("another real-mode daemon is running for this OS user")
-            && stderr.contains(&format!("pid {pid}"))
-            && stderr.contains("ggg.lock")
-            && stderr.contains("one real-mode daemon per OS user"),
-        "{stderr}"
-    );
-    // The lock it met is not under its own moved directories: the path
-    // derives from the OS user's recorded home, not from them.
-    assert!(
-        !stderr.contains(&elsewhere.display().to_string()),
-        "the refusal named a lock under the moved directories: {stderr}"
-    );
+    refused(status, &stderr, &format!("(pid {pid})"), &t2);
     // No send: the first daemon's count is still zero.
-    let out = command(base, "one", &["daemon", "status", "--json"])
-        .env("ACQ_PROVIDER", "ggg")
-        .output()
-        .unwrap();
-    let status = sole_json(&out);
+    let status = sole_json(&acq_in(base, "one", &["daemon", "status", "--json"], &one));
     assert_eq!(status["pid"], pid, "{status}");
     assert_eq!(status["rails"]["sends"], 0, "{status}");
     // The refused contender held no lock, so it made nothing in its world's log
@@ -443,10 +484,7 @@ fn c83_c31_a_second_real_mode_daemon_for_this_user_refuses_naming_the_holder() {
     let out = acq(base, "two", &["daemon", "status", "--json"]);
     assert_eq!(sole_json(&out)["provider"], "mock");
 
-    let out = command(base, "one", &["daemon", "stop", "--json"])
-        .env("ACQ_PROVIDER", "ggg")
-        .output()
-        .unwrap();
+    let out = acq_in(base, "one", &["daemon", "stop", "--json"], &one);
     assert!(out.status.success(), "{out:?}");
     let out = acq(base, "two", &["daemon", "stop", "--json"]);
     assert!(out.status.success(), "{out:?}");

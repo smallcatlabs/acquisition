@@ -99,8 +99,8 @@ what fails if it breaks, and says where nothing does yet.
   starts a daemon. A `--workspace` test run writes the same
   executables as that build, held by the gate's `artifacts` stage, so
   no build is owed after a test run; a `-p` run that leaves out the
-  daemon's package writes no `acqd`. Never run the live drivers, a bare
-  `acq` or a second gate while the gate runs.
+  daemon's package writes no `acqd`. Never run the live drivers or a
+  bare `acq` while the gate runs.
 - **The gate decides.** Every change keeps `tools/gate.sh` green, and a
   push is gated on its exit status, never on a filtered grep. When the
   full gate runs is C171's to say.
